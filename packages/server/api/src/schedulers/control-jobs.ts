@@ -8,6 +8,7 @@ import { JOB_CLASSES, type ControlKind } from "@server/common/jobs/kinds";
 import type { Clock } from "@server/common/platform/clock";
 import { AppError, errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
+import type { JobSettlements } from "./job-settlements";
 
 type HandlerResult =
   | { kind: "complete"; resultSummary: unknown; effects?: JobEffects }
@@ -49,6 +50,8 @@ type RunnerOptions = {
   readonly clock: Clock;
   readonly ticks: EventTarget;
   readonly enqueued: EventTarget;
+  /** Told when a job's complete batch committed, for requests waiting on this replica's work. */
+  readonly settlements: JobSettlements;
   readonly signal: AbortSignal;
   readonly logger: Readonly<ReturnType<typeof createLogger>>;
 };
@@ -212,7 +215,7 @@ class ControlJobRunner {
       if (recorded.kind === "ok")
         await this.#options.jobs.release({ ...lease, retryAfterMs: 0 }, signal);
     } else {
-      await this.#options.jobs.complete(
+      const completed = await this.#options.jobs.complete(
         {
           ...lease,
           resultSummary: result.resultSummary,
@@ -220,6 +223,8 @@ class ControlJobRunner {
         },
         signal,
       );
+      if (completed.kind === "ok")
+        this.#options.settlements.completed(job.kind, job.tenant_id);
     }
   }
 

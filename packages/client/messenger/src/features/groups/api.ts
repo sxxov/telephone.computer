@@ -5,7 +5,6 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import * as Crypto from "expo-crypto";
 import { useEffect, useMemo } from "react";
 import { Platform } from "react-native";
 import type { AppApi } from "../../api/app";
@@ -18,9 +17,8 @@ import {
 import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
-import { PendingGroupCreation } from "./creation";
+import { creationStore } from "./creation-store";
 import { inviteToken } from "./invite-link";
-import type { CreatedProgress } from "./draft";
 import { readMembers } from "./members";
 import {
   groupKeys,
@@ -41,11 +39,7 @@ import {
   type GroupsPage,
 } from "./requests";
 import { readSelection, type SelectionChange } from "./selection";
-import {
-  createSpace,
-  liveCreationSteps,
-  type SpaceRequest,
-} from "./space-creation";
+import { useResumeSpaceCreation } from "./hooks/useSpaceCreation";
 import { isUsableGroup } from "./view";
 
 type MembershipChange = Awaited<ReturnType<typeof leaveGroup>>;
@@ -108,6 +102,8 @@ export function usePaidGroups(paid: PaidAccount) {
  * read, is not settled, so a chosen group is kept while the list is unknown.
  */
 export function useUsableGroups(paid: PaidAccount) {
+  // The Chats screen is where a start lands: a Space creation a killed app left carries on from here (C131).
+  useResumeSpaceCreation(paid);
   const groups = usePaidGroups(paid);
   const { hasMore, loadingMore, failed, loadMore } = groups;
   useEffect(() => {
@@ -266,10 +262,6 @@ export function useSetMemberRole(account: ReadyAccount, groupId: string) {
   );
 }
 
-async function creationStore(): Promise<PendingGroupCreation> {
-  return new PendingGroupCreation(await localDatabase(), Crypto.randomUUID);
-}
-
 const pendingKey = (account: ReadyAccount) =>
   [...groupKeys.account(account.userId), "pending-creation"] as const;
 
@@ -284,49 +276,19 @@ export function usePendingCreation(account: ReadyAccount | null) {
         ? [...groupKeys.all, "pending-creation", "signed-out"]
         : pendingKey(account),
     enabled: account !== null,
-    queryFn: async () =>
-      account === null
-        ? null
-        : (await creationStore()).read({
-            origin: account.api.origin,
-            ownerId: account.userId,
-          }),
-  });
-}
-
-/** One try at creating a Space, and where the draft learns how far it got. */
-export type CreateSpaceInput = {
-  readonly request: SpaceRequest;
-  readonly onProgress: (progress: r<CreatedProgress>) => void;
-};
-
-/**
- * Creates a Space: a new paid group (a pending creation is confirmed, not
- * repeated), then the chosen chats and the invitations. Without a signed-in
- * account the try fails at once.
- */
-export function useCreateSpace(paid: PaidAccount) {
-  const queryClient = useQueryClient();
-  const account = paid.kind === "ready" ? paid.account : null;
-  return useMutation({
-    mutationFn: async (input: r<CreateSpaceInput>) => {
-      if (account === null)
-        throw new Error("Creating a Space needs a signed-in account");
-      const steps = liveCreationSteps({
-        client: account.api.client,
-        store: await creationStore(),
-        scope: { origin: account.api.origin, ownerId: account.userId },
-        installation: { read: getInstallationId, forget: forgetInstallationId },
-        settled: selectionHints.emit,
+    queryFn: async () => {
+      if (account === null) return null;
+      const saved = await (
+        await creationStore()
+      ).read({
+        origin: account.api.origin,
+        ownerId: account.userId,
       });
-      return createSpace(steps, input.request, input.onProgress);
+      // Once the Space exists its name is the server's; only an unconfirmed creation is sent again as it was.
+      return saved === null || saved.progress !== null
+        ? null
+        : { name: saved.choices.name };
     },
-    onSettled: () =>
-      account === null
-        ? undefined
-        : queryClient.invalidateQueries({
-            queryKey: groupKeys.account(account.userId),
-          }),
   });
 }
 

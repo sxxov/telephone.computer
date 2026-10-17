@@ -26,6 +26,8 @@ const input = type({
   capacity: "number.integer > 0",
   maxAttempts: "number.integer > 0",
   migrationFault: "boolean",
+  // How long a new Space's request waits for its database; none unless a test is about the wait.
+  "readyWaitMs?": "number >= 0",
 }).assert(JSON.parse(process.argv[2] ?? "null"));
 const clock = createManualClock(input.now);
 const ticks = new EventTarget();
@@ -131,6 +133,12 @@ const runtime = await startApi(
   { oldestSchema: 1, readerVersion: 1 },
   { concurrency: 8, enqueueBatchSize: 100, canaryPercent: 1 },
   fakeEmbedder(),
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  undefined,
+  input.readyWaitMs ?? 0,
 );
 process.on("message", (message: unknown) => {
   const command = type({ now: "number" }).assert(message);

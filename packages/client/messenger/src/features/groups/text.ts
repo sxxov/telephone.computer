@@ -1,6 +1,6 @@
 import { ApiError } from "../../api/client";
 import type { PaidAccount } from "./api";
-import type { CreationOutcome } from "./creation";
+import { CreationTimeout, type CreationOutcome } from "./creation";
 import { GroupSessionError } from "./requests";
 import type { CreateSpaceResult } from "./space-creation";
 
@@ -22,6 +22,8 @@ export function accountText(kind: Exclude<PaidAccount["kind"], "ready">) {
 
 /** A failed Space request, in words. */
 export function errorText(error: unknown): string {
+  if (error instanceof CreationTimeout)
+    return "Creating your Space is taking longer than it should. Check your connection and try again: nothing is repeated.";
   if (error instanceof GroupSessionError)
     return error.kind === "unauthenticated"
       ? "Your session ended. Sign in again."
@@ -94,6 +96,10 @@ function creationText(outcome: r<CreationOutcome>): string {
       return "This Space could not be created. Choose a name and try again.";
     case "capacity_exhausted":
       return "The Space service is busy. Try again shortly.";
+    case "unknown_chat":
+    case "device_revoked":
+    case "session_bound_to_other_device":
+      return changeText(outcome.kind);
   }
 }
 

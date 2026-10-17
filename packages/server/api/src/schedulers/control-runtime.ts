@@ -17,6 +17,7 @@ import type { TenantDbEraser } from "@server/common/tenant-db/eraser";
 import type { NotificationRelay } from "../adapters/notification-relay";
 import { startControlJobs, type ControlHandler } from "./control-jobs";
 import { createOutboxRepair } from "../jobs/apply-outbox";
+import { JobSettlements } from "./job-settlements";
 import {
   ACCOUNT_ERASURE_BATCH_SIZE,
   ACCOUNT_ERASURE_RETRY_MS,
@@ -58,6 +59,8 @@ export type ControlRuntimePolicy = {
 
 class ControlRuntime {
   readonly jobs;
+  /** Wakes requests that wait for a job this replica finishes (a new Space waits for its tenant database). */
+  readonly settlements = new JobSettlements();
   readonly #db: ControlDb;
   readonly #clock: Clock;
   readonly #startTicks: r<typeof startJobTicks>;
@@ -150,6 +153,7 @@ class ControlRuntime {
       clock: this.#clock,
       ticks: this.#ticks.events,
       enqueued: this.#enqueued,
+      settlements: this.settlements,
       signal: this.#signal.signal,
       logger: this.#logger,
     });

@@ -1,32 +1,30 @@
 import type { GroupIcon } from "@common/contracts/http/group-icons";
+import { CHAT_REGISTRATION_MAX } from "@common/contracts/limits";
 import type { ApiClient } from "../../api/client";
-import type { CreatedProgress } from "./draft";
+import type { CreatedProgress, SpaceChoices } from "./draft";
 import {
+  CreationTimeout,
   createPaidGroup,
+  restChats,
   type CreationOutcome,
   type CreationScope,
   type PendingGroupCreation,
+  type SavedCreation,
 } from "./creation";
 import {
   changeRegisteredSelection,
+  registerChats,
   type ChatIdentity,
+  type DeviceRefusal,
   type Installation,
 } from "./registration";
 import {
   createInviteLink,
   inviteMember,
-  readSelectionPage,
   setGroupIcon,
   type Invitation,
   type InviteLink,
 } from "./requests";
-
-/** How the chosen chats go to the new group: every chat, or the listed ones. */
-type SelectionPick = {
-  all: boolean;
-  /** The chosen chats on this phone; the server learns them before it assigns them. */
-  chats: readonly r<ChatIdentity>[];
-};
 
 /** Why choosing the chats did not finish: the server's answer, or this phone's refusal. */
 type SelectFailure = Exclude<
@@ -38,94 +36,123 @@ type SelectOutcome = Awaited<ReturnType<typeof changeRegisteredSelection>>;
 
 /** The calls creating a Space makes; the app passes the real ones, tests fakes. */
 export type CreationSteps = {
-  create: (name: string) => Promise<CreationOutcome>;
-  select: (groupId: string, pick: r<SelectionPick>) => Promise<SelectOutcome>;
+  /** Registers the chats, then makes the Space with its first chats in one request. */
+  create: (
+    saved: r<SavedCreation>,
+    register: readonly r<ChatIdentity>[],
+    signal: AbortSignal,
+  ) => Promise<CreationOutcome>;
+  /** Shares the picked chats the creation request could not carry. */
+  select: (
+    groupId: string,
+    chats: readonly r<ChatIdentity>[],
+    signal: AbortSignal,
+  ) => Promise<SelectOutcome>;
   /** Stores the chosen preset icon on the Space. */
   setIcon: (
     groupId: string,
     icon: r<GroupIcon>,
+    signal: AbortSignal,
   ) => Promise<"changed" | "existing" | "not_authorized">;
   invite: (
     groupId: string,
     email: string,
+    signal: AbortSignal,
   ) => Promise<Invitation | { kind: "not_authorized" }>;
   /** Makes the Space's invite link. */
-  link: (groupId: string) => Promise<InviteLink | { kind: "not_authorized" }>;
+  link: (
+    groupId: string,
+    signal: AbortSignal,
+  ) => Promise<InviteLink | { kind: "not_authorized" }>;
 };
 
 /** What the app must have to create a Space. */
 export type LiveDeps = {
   readonly client: ApiClient;
-  readonly store: PendingGroupCreation;
-  readonly scope: r<CreationScope>;
   readonly installation: r<Installation>;
   /** Tells the sync services a selection change settled. */
   readonly settled: () => void;
 };
 
-async function selectChats(
+/** Gives up between calls once the budget is spent, so a long run of calls stops at it too. */
+function checkBudget(signal: AbortSignal): void {
+  if (signal.aborted) throw new CreationTimeout();
+}
+
+/** Registers the chats a page at a time, so the budget is checked between pages. */
+async function registerAhead(
+  deps: LiveDeps,
+  chats: readonly r<ChatIdentity>[],
+  signal: AbortSignal,
+): Promise<DeviceRefusal | null> {
+  for (let start = 0; start < chats.length; start += CHAT_REGISTRATION_MAX) {
+    checkBudget(signal);
+    const outcome = await registerChats(
+      deps.client,
+      chats.slice(start, start + CHAT_REGISTRATION_MAX),
+      deps.installation,
+    );
+    if (outcome !== "registered") return outcome;
+  }
+  return null;
+}
+
+async function createWithChats(
+  deps: LiveDeps,
+  saved: r<SavedCreation>,
+  register: readonly r<ChatIdentity>[],
+  signal: AbortSignal,
+): Promise<CreationOutcome> {
+  const refused = await registerAhead(deps, register, signal);
+  if (refused !== null) return { kind: refused };
+  checkBudget(signal);
+  const outcome = await createPaidGroup(deps.client, saved, signal);
+  // The Space and its chats are settled: the sync services ask about the chats it may have funded.
+  if (outcome.kind === "created") deps.settled();
+  return outcome;
+}
+
+async function assignRest(
   deps: LiveDeps,
   groupId: string,
-  pick: r<SelectionPick>,
+  chats: readonly r<ChatIdentity>[],
+  signal: AbortSignal,
 ): Promise<SelectOutcome> {
-  const { client, installation, settled } = deps;
-  if (pick.all) {
-    // Select All needs the epoch the group is at now.
-    const page = await readSelectionPage(client, groupId, null);
-    if (page.kind !== "selection") return page.kind;
-    return changeRegisteredSelection(
-      client,
-      groupId,
-      { kind: "mode", mode: "all", expectedAccessEpoch: page.accessEpoch },
-      pick.chats,
-      installation,
-      settled,
-    );
-  }
-  // Each change names its chat; the chats are registered with the first one.
-  let register: readonly r<ChatIdentity>[] = pick.chats;
   let outcome: SelectOutcome = "existing";
-  for (const chat of pick.chats) {
+  for (const chat of chats) {
+    checkBudget(signal);
+    // The chats were registered before the Space was made.
     outcome = await changeRegisteredSelection(
-      client,
+      deps.client,
       groupId,
       { kind: "assign", chatKey: chat.chatKey },
-      register,
-      installation,
-      settled,
+      [],
+      deps.installation,
+      deps.settled,
     );
-    register = [];
     if (outcome !== "changed" && outcome !== "existing") return outcome;
   }
   return outcome;
 }
 
-/** The real calls: the pilot-grant creation, the selection routes, the icon, email invitations and the invite link. */
+/** The real calls: the registration and creation request, the assignment route, the icon, email invitations and the invite link. */
 export function liveCreationSteps(deps: LiveDeps): CreationSteps {
   return {
-    create: (name: string) =>
-      createPaidGroup(deps.store, deps.client, deps.scope, name),
-    select: (groupId: string, pick: r<SelectionPick>) =>
-      selectChats(deps, groupId, pick),
-    setIcon: (groupId: string, icon: r<GroupIcon>) =>
-      setGroupIcon(deps.client, groupId, icon),
-    invite: (groupId: string, email: string) =>
-      inviteMember(deps.client, groupId, { email, role: "member" }),
-    link: (groupId: string) => createInviteLink(deps.client, groupId),
+    create: (saved, register, signal) =>
+      createWithChats(deps, saved, register, signal),
+    select: (groupId, chats, signal) =>
+      assignRest(deps, groupId, chats, signal),
+    setIcon: (groupId, icon, signal) =>
+      setGroupIcon(deps.client, groupId, icon, signal),
+    invite: (groupId, email, signal) =>
+      inviteMember(deps.client, groupId, { email, role: "member" }, signal),
+    link: (groupId, signal) => createInviteLink(deps.client, groupId, signal),
   };
 }
 
 /** What the person typed and chose in the steps. */
-export type SpaceRequest = {
-  name: string;
-  all: boolean;
-  chats: readonly r<ChatIdentity>[];
-  /** The preset icon to store on the Space, or null for none. */
-  icon: r<GroupIcon> | null;
-  emails: readonly string[];
-  /** Whether to make the Space's invite link: the owner chose it, or marked someone to invite by it. */
-  link: boolean;
-  /** Where an earlier try got to: a retry carries on from there. */
+export type SpaceRequest = SpaceChoices & {
+  /** The Space an earlier try of this flow made: a retry carries on with it. */
   created: r<CreatedProgress> | null;
 };
 
@@ -157,52 +184,62 @@ export type CreateSpaceResult =
   | { kind: "invite_failed"; email: string }
   | { kind: "link_failed" };
 
-type Progress = (progress: r<CreatedProgress>) => void;
+type Progress = (progress: r<CreatedProgress>) => Promise<void>;
+
+function copy(progress: r<CreatedProgress>): CreatedProgress {
+  return { ...progress, invited: [...progress.invited] };
+}
 
 /** The Space, made now or by an earlier try; or why it could not be made. */
 async function begin(
   steps: r<CreationSteps>,
-  request: r<SpaceRequest>,
+  saved: r<SavedCreation>,
+  register: readonly r<ChatIdentity>[],
   onProgress: Progress,
+  signal: AbortSignal,
 ): Promise<CreatedProgress | CreateSpaceResult> {
-  if (request.created !== null)
-    return { ...request.created, invited: [...request.created.invited] };
-  const outcome = await steps.create(request.name);
+  if (saved.progress !== null) return copy(saved.progress);
+  const outcome = await steps.create(saved, register, signal);
   if (outcome.kind !== "created")
     return { kind: "create_failed", outcome: outcome.kind };
+  // The request carried the chats it could; a longer pick is shared next.
   const progress = {
     groupId: outcome.groupId,
-    selected: false,
+    selected: restChats(saved.choices).length === 0,
     icon: false,
     invited: [],
+    link: false,
   };
-  onProgress(progress);
+  await onProgress(progress);
   return progress;
 }
 
-/** Shares the chosen chats and stores the chosen icon, each once. */
+/** Shares the picked chats the creation could not carry and stores the chosen icon, each once. */
 async function configure(
   steps: r<CreationSteps>,
-  request: r<SpaceRequest>,
+  choices: r<SpaceChoices>,
   start: r<CreatedProgress>,
   onProgress: Progress,
+  signal: AbortSignal,
 ): Promise<CreatedProgress | CreateSpaceResult> {
-  let progress: CreatedProgress = { ...start, invited: [...start.invited] };
+  let progress = copy(start);
   if (!progress.selected) {
-    const outcome = await steps.select(progress.groupId, {
-      all: request.all,
-      chats: request.chats,
-    });
+    const outcome = await steps.select(
+      progress.groupId,
+      restChats(choices),
+      signal,
+    );
     if (outcome !== "changed" && outcome !== "existing")
       return { kind: "select_failed", outcome };
     progress = { ...progress, selected: true };
-    onProgress(progress);
+    await onProgress(progress);
   }
-  if (request.icon !== null && !progress.icon) {
-    const outcome = await steps.setIcon(progress.groupId, request.icon);
+  if (choices.icon !== null && !progress.icon) {
+    checkBudget(signal);
+    const outcome = await steps.setIcon(progress.groupId, choices.icon, signal);
     if (outcome === "not_authorized") return { kind: "icon_failed" };
     progress = { ...progress, icon: true };
-    onProgress(progress);
+    await onProgress(progress);
   }
   return progress;
 }
@@ -210,54 +247,69 @@ async function configure(
 /** Invites the people named by email, skipping those an earlier try invited. */
 async function inviteAll(
   steps: r<CreationSteps>,
-  request: r<SpaceRequest>,
+  choices: r<SpaceChoices>,
   start: r<CreatedProgress>,
   onProgress: Progress,
-): Promise<{ invitations: readonly IssuedInvitation[] } | CreateSpaceResult> {
-  let progress: CreatedProgress = { ...start, invited: [...start.invited] };
+  signal: AbortSignal,
+): Promise<
+  | { invitations: readonly IssuedInvitation[]; progress: CreatedProgress }
+  | CreateSpaceResult
+> {
+  let progress = copy(start);
   const invitations: IssuedInvitation[] = [];
-  for (const email of request.emails) {
+  for (const email of choices.emails) {
     if (progress.invited.includes(email)) continue;
-    const invited = await steps.invite(progress.groupId, email);
+    checkBudget(signal);
+    const invited = await steps.invite(progress.groupId, email, signal);
     if (invited.kind !== "invited") return { kind: "invite_failed", email };
     invitations.push({ email, token: invited.token });
     progress = { ...progress, invited: [...progress.invited, email] };
-    onProgress(progress);
+    await onProgress(progress);
   }
-  return { invitations };
+  return { invitations, progress };
 }
 
 /**
- * Creates the Space, shares the chosen chats with it, stores its icon, invites
- * the people named by email and makes its invite link, in that order (C46:
- * always a new group). Each stage but the last reports its progress when it
- * is done, and a retry with that progress carries on from it, so a failure
- * after the Space exists never makes a second Space or repeats an invitation.
- * The link comes last, so a try that made it has nothing left to repeat.
- * Calls that fail outright throw: the caller reports them and retries the
- * same request.
+ * Makes the Space with its chats in one request, then stores its icon, invites the people named by email
+ * and makes its invite link, in that order (C46: always a new group). Each stage reports its progress once
+ * it is confirmed, and a retry with that progress (the saved creation) carries on from it, so a failure or a
+ * kill after the Space exists never makes a second Space or repeats an invitation. The link comes last:
+ * its token is shown once, and a try that made it has nothing left to repeat. Calls that fail outright
+ * throw: the caller reports them and retries the same creation. `register` lists the chats to register
+ * ahead of the request, which with Select All need not be kept.
  */
-export async function createSpace(
+async function createSpace(
   steps: r<CreationSteps>,
-  request: r<SpaceRequest>,
+  saved: r<SavedCreation>,
+  register: readonly r<ChatIdentity>[],
   onProgress: Progress,
+  signal: AbortSignal,
 ): Promise<CreateSpaceResult> {
-  const begun = await begin(steps, request, onProgress);
+  const { choices } = saved;
+  const begun = await begin(steps, saved, register, onProgress, signal);
   if ("kind" in begun) return begun;
-  const configured = await configure(steps, request, begun, onProgress);
+  const configured = await configure(steps, choices, begun, onProgress, signal);
   if ("kind" in configured) return configured;
-  const invited = await inviteAll(steps, request, configured, onProgress);
+  const invited = await inviteAll(
+    steps,
+    choices,
+    configured,
+    onProgress,
+    signal,
+  );
   if ("kind" in invited) return invited;
   const { groupId } = configured;
-  if (!request.link)
+  if (!choices.link || invited.progress.link)
     return {
       kind: "created",
       groupId,
       invitations: invited.invitations,
       link: null,
     };
-  const link = await steps.link(groupId);
+  checkBudget(signal);
+  const link = await steps.link(groupId, signal);
   if (link.kind !== "created") return { kind: "link_failed" };
+  await onProgress({ ...invited.progress, link: true });
   return {
     kind: "created",
     groupId,
@@ -270,4 +322,85 @@ export async function createSpace(
       maxUses: link.maxUses,
     },
   };
+}
+
+/** A creation whose refusal means nothing exists under its operation id, so it is forgotten. */
+function refusedWithNothingMade(result: r<CreateSpaceResult>): boolean {
+  if (result.kind !== "create_failed") return false;
+  // `capacity_exhausted` is the one refusal the same operation may succeed after.
+  return result.outcome !== "capacity_exhausted";
+}
+
+/** What runs a creation: the saved record, who it belongs to and the calls. */
+export type CreationRun = {
+  readonly store: PendingGroupCreation;
+  readonly scope: r<CreationScope>;
+  readonly steps: r<CreationSteps>;
+};
+
+/**
+ * Runs a saved creation from where it stopped. The record is cleared once the Space and every follow-up are
+ * confirmed, or the server refused the creation with nothing made; any other stop keeps it for the next try.
+ * Past `signal`'s budget the run stops between calls with a `CreationTimeout`.
+ */
+async function runSaved(
+  run: r<CreationRun>,
+  saved: r<SavedCreation>,
+  register: readonly r<ChatIdentity>[],
+  onProgress: (progress: r<CreatedProgress>) => void,
+  signal: AbortSignal,
+): Promise<CreateSpaceResult> {
+  const { store, scope } = run;
+  try {
+    const result = await createSpace(
+      run.steps,
+      saved,
+      register,
+      async (progress) => {
+        await store.saveProgress(scope, saved.operationId, progress);
+        onProgress(progress);
+      },
+      signal,
+    );
+    if (result.kind === "created" || refusedWithNothingMade(result))
+      await store.clear(scope, saved.operationId);
+    return result;
+  } catch (error) {
+    if (signal.aborted && !(error instanceof CreationTimeout))
+      throw new CreationTimeout({ cause: error });
+    throw error;
+  }
+}
+
+/**
+ * Creates the Space this request asks for: the request is saved with its operation id before the first call,
+ * so a retry or a restart sends the same operation (C131). An earlier creation the server has not confirmed
+ * is sent again as it was, whatever this request chose.
+ */
+export async function startSpaceCreation(
+  run: r<CreationRun>,
+  request: r<SpaceRequest>,
+  onProgress: (progress: r<CreatedProgress>) => void,
+  signal: AbortSignal,
+): Promise<CreateSpaceResult> {
+  const saved = await run.store.begin(
+    run.scope,
+    request,
+    request.created?.groupId ?? null,
+  );
+  // With Select All the loaded chats are registered ahead of the request but not saved.
+  const register = saved.choices.all ? request.chats : saved.choices.chats;
+  return runSaved(run, saved, register, onProgress, signal);
+}
+
+/** Carries on with the creation a killed or failed run left in the local database; null when there is none. */
+export async function resumeSpaceCreation(
+  run: r<CreationRun>,
+  onProgress: (progress: r<CreatedProgress>) => void,
+  signal: AbortSignal,
+): Promise<CreateSpaceResult | null> {
+  const saved = await run.store.read(run.scope);
+  return saved === null
+    ? null
+    : runSaved(run, saved, saved.choices.chats, onProgress, signal);
 }

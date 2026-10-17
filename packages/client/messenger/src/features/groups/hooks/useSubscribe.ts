@@ -2,7 +2,8 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { creditText, restoreNote } from "../../billing/text";
 import { useStoreBilling } from "../../billing/useStoreBilling";
-import { usePaidAccount, useCreateSpace, type CreateSpaceInput } from "../api";
+import { usePaidAccount } from "../api";
+import { CreationTimeout } from "../creation";
 import {
   canSubscribe,
   pickedRows,
@@ -14,6 +15,7 @@ import type { ChatIdentity } from "../registration";
 import type { CreateSpaceResult } from "../space-creation";
 import { accountText, errorText, spaceResultText } from "../text";
 import { useEveryChat } from "./useEveryChat";
+import { useCreateSpace, type CreateSpaceInput } from "./useSpaceCreation";
 import {
   resetDraft,
   setIssuedInvitations,
@@ -21,6 +23,12 @@ import {
   updateDraft,
   useGroupDraft,
 } from "./useGroupDraft";
+
+/**
+ * Why creating the Space stopped waiting (C131): it went on past its budget. The progress is saved, so
+ * Subscribe again carries on from where it stopped and repeats nothing.
+ */
+export type SubscribeStuck = "creation_timeout";
 
 /** The plan the subscription step offers: Space, billed monthly. */
 const DEFAULT_CHOICE = { plan: "space", period: "monthly" } as const;
@@ -56,10 +64,12 @@ function createInput(
 function createHandlers(
   go: r<{ toChats: () => void; toSpace: (groupId: string) => void }>,
   setStatus: (text: string) => void,
+  setStuck: (stuck: SubscribeStuck | null) => void,
 ) {
   return {
     onSuccess: (result: r<CreateSpaceResult>) => {
       setStatus(spaceResultText(result));
+      setStuck(null);
       if (result.kind !== "created") return;
       resetDraft();
       setIssuedInvitations(result.invitations);
@@ -68,7 +78,10 @@ function createHandlers(
       if (result.invitations.length > 0 || result.link !== null)
         go.toSpace(result.groupId);
     },
-    onError: (error: unknown) => setStatus(errorText(error)),
+    onError: (error: unknown) => {
+      setStatus(errorText(error));
+      setStuck(error instanceof CreationTimeout ? "creation_timeout" : null);
+    },
   };
 }
 
@@ -91,6 +104,7 @@ export function useSubscribe(
   const billing = useStoreBilling(paid);
   const [status, setStatus] = useState("");
   const [note, setNote] = useState("");
+  const [stuck, setStuck] = useState<SubscribeStuck | null>(null);
   const createSpace = () =>
     create.mutate(
       createInput(draft, chats.rows),
@@ -101,11 +115,13 @@ export function useSubscribe(
             router.push({ pathname: "/groups/[id]", params: { id } }),
         },
         setStatus,
+        setStuck,
       ),
     );
   const subscribe = async () => {
     setStatus("");
     setNote("");
+    setStuck(null);
     try {
       const outcome = await billing.buy(choice);
       if (outcome.kind === "ready") return createSpace();
@@ -142,5 +158,7 @@ export function useSubscribe(
             ? ""
             : creditText({ kind: "unavailable" }, billing.platform),
     note,
+    /** Set when creating the Space went past its budget; null otherwise. */
+    stuck,
   };
 }

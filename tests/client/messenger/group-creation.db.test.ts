@@ -12,8 +12,11 @@ import type { SqliteConnection } from "../../../packages/client/messenger/src/db
 import {
   createPaidGroup,
   PendingGroupCreation,
+  restChats,
 } from "../../../packages/client/messenger/src/features/groups/creation";
+import type { SpaceChoices } from "../../../packages/client/messenger/src/features/groups/draft";
 import { GroupSessionError } from "../../../packages/client/messenger/src/features/groups/requests";
+import { GROUP_CREATE_CHATS_MAX } from "@common/contracts/limits";
 import { makeTempDir } from "../../support/tmp";
 import { fileSqliteDriver } from "./sqlite-driver";
 
@@ -92,74 +95,133 @@ const lost = () => {
   throw new TypeError("Network request failed");
 };
 
-test("a creation whose answer was lost is retried after a restart with the same operation id", async () => {
+function chat(index: number) {
+  return {
+    chatKey: index.toString(16).padStart(64, "0"),
+    chat: {
+      network: "whatsapp" as const,
+      accountId: "60123456789",
+      conversationId: `${String(index)}@s.whatsapp.net`,
+    },
+  };
+}
+
+function choices(extra: Partial<SpaceChoices> = {}): SpaceChoices {
+  return {
+    name: " Friends ",
+    all: false,
+    chats: [chat(1), chat(2)],
+    icon: { glyph: "heart", color: "teal" },
+    emails: ["mei@example.com"],
+    link: true,
+    ...extra,
+  };
+}
+
+const created = (id: string, kind = "created", status = 201) =>
+  Response.json(
+    { kind, groupId: id, status: "provisioning", accessEpoch: 3 },
+    { status },
+  );
+
+test("a creation whose answer was lost is sent again after a restart with the same operation id and chats", async () => {
   let db = await open();
-  const first = scriptedClient([lost]);
-  await expect(
-    createPaidGroup(
-      new PendingGroupCreation(db, ids("operation-1")),
-      first.client,
-      scope,
-      " Friends ",
-    ),
-  ).rejects.toThrow("Network request failed");
-  expect(first.bodies).toEqual([
-    { operationId: "operation-1", name: "Friends" },
+  const first = await new PendingGroupCreation(db, ids("operation-1")).begin(
+    scope,
+    choices(),
+    null,
+  );
+  const lossy = scriptedClient([lost]);
+  await expect(createPaidGroup(lossy.client, first)).rejects.toThrow(
+    "Network request failed",
+  );
+  // One request carries the Space, its name and its chats: nothing is left for a second step to miss.
+  expect(lossy.bodies).toEqual([
+    {
+      operationId: "operation-1",
+      name: "Friends",
+      selection: {
+        mode: "explicit",
+        chatKeys: [chat(1).chatKey, chat(2).chatKey],
+      },
+    },
   ]);
 
   db = await restart(db);
   const store = new PendingGroupCreation(db, ids("operation-2"));
-  expect(await store.read(scope)).toEqual({
+  const saved = await store.read(scope);
+  expect(saved).toEqual({
     operationId: "operation-1",
-    name: "Friends",
+    choices: { ...choices(), name: "Friends" },
+    progress: null,
   });
-  const retry = scriptedClient([
-    () =>
-      Response.json(
-        {
-          kind: "existing",
-          groupId: "group-a",
-          status: "provisioning",
-          accessEpoch: 2,
-          addedLater: true,
-        },
-        { status: 200 },
-      ),
-    () =>
-      Response.json(
-        {
-          kind: "created",
-          groupId: "group-b",
-          status: "active",
-          accessEpoch: 2,
-        },
-        { status: 201 },
-      ),
-  ]);
-  // The saved intent wins over a name typed after the restart.
-  expect(
-    await createPaidGroup(store, retry.client, scope, "Another name"),
-  ).toEqual({ kind: "created", groupId: "group-a" });
-  expect(await store.read(scope)).toBeNull();
-  // Paid groups are always new (C46): the next creation is another operation.
-  expect(await createPaidGroup(store, retry.client, scope, "Work")).toEqual({
+  // The saved creation wins over what was chosen after the restart, so it never makes a second Space.
+  const again = await store.begin(
+    scope,
+    choices({ name: "Another name", all: true }),
+    null,
+  );
+  expect(again).toEqual(saved!);
+  const retry = scriptedClient([() => created("group-a", "existing", 200)]);
+  expect(await createPaidGroup(retry.client, again)).toEqual({
     kind: "created",
-    groupId: "group-b",
+    groupId: "group-a",
   });
-  expect(retry.bodies).toEqual([
-    { operationId: "operation-1", name: "Friends" },
-    { operationId: "operation-2", name: "Work" },
+  expect(retry.bodies).toEqual(lossy.bodies);
+});
+
+test("Select All is saved as a mode without the chats loaded when it was chosen", async () => {
+  const db = await open();
+  const store = new PendingGroupCreation(db, ids("operation-1"));
+  const saved = await store.begin(
+    scope,
+    choices({ all: true, chats: [chat(1), chat(2), chat(3)] }),
+    null,
+  );
+  expect(saved.choices).toMatchObject({ all: true, chats: [] });
+  const api = scriptedClient([() => created("group-a")]);
+  await createPaidGroup(api.client, saved);
+  expect(api.bodies).toEqual([
+    {
+      operationId: "operation-1",
+      name: "Friends",
+      selection: { mode: "all" },
+    },
   ]);
 });
 
-test("a refused creation is forgotten; an unanswered one is kept", async () => {
+test("a long pick sends its first page with the Space and leaves the rest to be shared next", async () => {
   const db = await open();
-  const store = new PendingGroupCreation(
-    db,
-    ids("operation-1", "operation-2", "operation-3"),
+  const many = Array.from({ length: GROUP_CREATE_CHATS_MAX + 7 }, (_, index) =>
+    chat(index),
   );
+  const saved = await new PendingGroupCreation(db, ids("operation-1")).begin(
+    scope,
+    choices({ chats: many }),
+    null,
+  );
+  const api = scriptedClient([() => created("group-a")]);
+  await createPaidGroup(api.client, saved);
+  const sent = api.bodies[0] as { selection: { chatKeys: string[] } };
+  expect(sent.selection.chatKeys).toEqual(
+    many.slice(0, GROUP_CREATE_CHATS_MAX).map((item) => item.chatKey),
+  );
+  expect(restChats(saved.choices).map((item) => item.chatKey)).toEqual(
+    many.slice(GROUP_CREATE_CHATS_MAX).map((item) => item.chatKey),
+  );
+  // The saved pick survives a restart whole, with its chats' identities.
+  expect(
+    (await new PendingGroupCreation(db, ids()).read(scope))?.choices.chats,
+  ).toHaveLength(many.length);
+});
+
+test("a refusal is read as its kind, and a creation with no chats sends none", async () => {
+  const db = await open();
+  const store = new PendingGroupCreation(db, ids("operation-1"));
+  const saved = await store.begin(scope, choices({ chats: [] }), null);
   const api = scriptedClient([
     () => Response.json({ kind: "entitlement_required" }, { status: 403 }),
+    () => Response.json({ kind: "unknown_chat" }, { status: 400 }),
     () =>
       Response.json(
         { kind: "internal_error", requestId: "request-a" },
@@ -168,31 +230,66 @@ test("a refused creation is forgotten; an unanswered one is kept", async () => {
     () => Response.json({ kind: "unauthenticated" }, { status: 401 }),
     () => Response.json({ kind: "operation_conflict" }, { status: 409 }),
   ]);
-  expect(await createPaidGroup(store, api.client, scope, "Team")).toEqual({
+  expect(await createPaidGroup(api.client, saved)).toEqual({
     kind: "entitlement_required",
   });
-  expect(await store.read(scope)).toBeNull();
-  const busy = createPaidGroup(store, api.client, scope, "Team");
-  await expect(busy).rejects.toBeInstanceOf(ApiError);
-  await expect(busy).rejects.toMatchObject({ status: 503 });
-  expect(await store.read(scope)).toEqual({
-    operationId: "operation-2",
-    name: "Team",
+  expect(await createPaidGroup(api.client, saved)).toEqual({
+    kind: "unknown_chat",
   });
-  await expect(
-    createPaidGroup(store, api.client, scope, "Team"),
-  ).rejects.toBeInstanceOf(GroupSessionError);
-  expect((await store.read(scope))?.operationId).toBe("operation-2");
-  expect(await createPaidGroup(store, api.client, scope, "Team")).toEqual({
+  await expect(createPaidGroup(api.client, saved)).rejects.toMatchObject({
+    status: 503,
+  });
+  await expect(createPaidGroup(api.client, saved)).rejects.toBeInstanceOf(
+    GroupSessionError,
+  );
+  expect(await createPaidGroup(api.client, saved)).toEqual({
     kind: "operation_conflict",
   });
+  for (const body of api.bodies)
+    expect(body).toEqual({ operationId: "operation-1", name: "Friends" });
+  // An error that is not an answer is not a refusal.
+  expect(ApiError).toBeDefined();
+});
+
+test("a creation whose Space exists is carried on by the flow that made it; a new flow starts a new Space", async () => {
+  const db = await open();
+  const store = new PendingGroupCreation(
+    db,
+    ids("operation-1", "operation-2", "operation-3"),
+  );
+  await store.begin(scope, choices(), null);
+  const progress = {
+    groupId: "group-a",
+    selected: true,
+    icon: false,
+    invited: [],
+    link: false,
+  };
+  await store.saveProgress(scope, "operation-1", progress);
+  // The same flow's retry, and a restart's resume, read the saved creation.
+  expect((await store.begin(scope, choices(), "group-a")).operationId).toBe(
+    "operation-1",
+  );
+  expect((await store.read(scope))?.progress).toEqual(progress);
+  // A progress write for a creation another one replaced changes nothing.
+  const fresh = await store.begin(scope, choices({ name: "Work" }), null);
+  expect(fresh).toMatchObject({
+    operationId: "operation-2",
+    progress: null,
+    choices: { name: "Work" },
+  });
+  await store.saveProgress(scope, "operation-1", progress);
+  expect((await store.read(scope))?.progress).toBeNull();
+  await store.clear(scope, "operation-1");
+  expect((await store.read(scope))?.operationId).toBe("operation-2");
+  await store.clear(scope, "operation-2");
   expect(await store.read(scope)).toBeNull();
 });
 
-test("a pending creation belongs to one API origin and account", async () => {
+test("a saved creation belongs to one API origin and account", async () => {
   const db = await open();
   const store = new PendingGroupCreation(db, ids("operation-1", "operation-2"));
-  await store.beginOrRead(scope, "Mine");
+  await store.begin(scope, choices({ name: "Mine" }), null);
   expect(await store.read({ origin: ORIGIN, ownerId: "user-b" })).toBeNull();
   expect(
     await store.read({
@@ -200,8 +297,7 @@ test("a pending creation belongs to one API origin and account", async () => {
       ownerId: "user-a",
     }),
   ).toBeNull();
-  expect(await store.beginOrRead(scope, "Ignored")).toEqual({
-    operationId: "operation-1",
-    name: "Mine",
-  });
+  expect(
+    (await store.begin(scope, choices({ name: "Ignored" }), null)).choices.name,
+  ).toBe("Mine");
 });

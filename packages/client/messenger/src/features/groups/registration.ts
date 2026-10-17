@@ -126,7 +126,7 @@ async function registerPage(
  * Registers chats with the API a page at a time, registering this phone
  * first when the API asks. Registration is idempotent, so a retry is safe.
  */
-async function registerChats(
+export async function registerChats(
   client: ApiClient,
   chats: readonly r<ChatIdentity>[],
   installation: r<Installation>,

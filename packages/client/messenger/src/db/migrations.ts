@@ -187,10 +187,36 @@ const addRecentSearches: Migration = (db, _driver, commit) =>
     CREATE INDEX recent_searches_newest ON recent_searches (scope, searched_at DESC);`),
   );
 
+/**
+ * Migration 5: a Space being created, with what its follow-ups need, kept until each is confirmed (C131). The
+ * `request` holds the choices (name, chats, icon, invitations, link) and `progress` how far the creation got, so a
+ * killed app carries on with the same operation and the same Space. It replaces `pending_group_creation`, which
+ * held only an operation id and a name. Its rows are dropped, not carried over: they are creations the server never
+ * confirmed, with no chats chosen, and the new flow would send them again as Spaces nobody asked for.
+ */
+const addSpaceCreation: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`DROP TABLE IF EXISTS pending_group_creation;
+    CREATE TABLE space_creation (
+      control_origin TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      operation_id TEXT NOT NULL,
+      request TEXT NOT NULL,
+      progress TEXT,
+      PRIMARY KEY (control_origin, owner_id),
+      CHECK (length(control_origin) > 0),
+      CHECK (length(owner_id) > 0),
+      CHECK (length(operation_id) > 0),
+      CHECK (length(request) BETWEEN 2 AND 8388608),
+      CHECK (progress IS NULL OR length(progress) BETWEEN 2 AND 1048576)
+    );`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
 export const migrations: readonly Migration[] = [
   adoptLegacyTables,
   addChangeFeedCursors,
   dropLocalChatFilters,
   addRecentSearches,
+  addSpaceCreation,
 ];

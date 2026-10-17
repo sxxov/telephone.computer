@@ -81,6 +81,17 @@ function chatsChanged(groupId: string, now: number) {
   });
 }
 
+/**
+ * A fresh UUIDv7 per row, generated in SQL to preserve many chats without an unbounded JS list.
+ * The platform supplies the timestamp and version; SQL fills the 74 random bits.
+ */
+export function assignmentIdSql() {
+  const prefix = uuidv7().slice(0, 15);
+  return sql<string>`lower(${prefix} || substr(hex(randomblob(2)), 1, 3)
+    || '-' || substr('89ab', (random() & 3) + 1, 1)
+    || substr(hex(randomblob(2)), 1, 3) || '-' || hex(randomblob(6)))`;
+}
+
 function explicitChats(
   actor: string,
   groupId: string,
@@ -88,12 +99,7 @@ function explicitChats(
   now: number,
   excluded: string | null,
 ) {
-  // Generate IDs in SQL to preserve every current chat without an unbounded JS list.
-  // The platform supplies the UUIDv7 timestamp/version; SQL fills its 74 random bits.
-  const prefix = uuidv7().slice(0, 15);
-  const id = sql<string>`lower(${prefix} || substr(hex(randomblob(2)), 1, 3)
-    || '-' || substr('89ab', (random() & 3) + 1, 1)
-    || substr(hex(randomblob(2)), 1, 3) || '-' || hex(randomblob(6)))`;
+  const id = assignmentIdSql();
   return sql`INSERT INTO group_assignments
     (id, group_id, owner_tenant_id, mode, chat_key, created_at)
     SELECT ${id}, ${groupId}, ${actor}, 'chat', chat_key, ${now}

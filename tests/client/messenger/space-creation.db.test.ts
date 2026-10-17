@@ -8,19 +8,25 @@ import {
 import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
 import { openLocalDatabase } from "../../../packages/client/messenger/src/db/open";
 import type { SqliteConnection } from "../../../packages/client/messenger/src/db/sqlite";
-import { PendingGroupCreation } from "../../../packages/client/messenger/src/features/groups/creation";
+import {
+  CreationTimeout,
+  PendingGroupCreation,
+} from "../../../packages/client/messenger/src/features/groups/creation";
 import type { CreatedProgress } from "../../../packages/client/messenger/src/features/groups/draft";
 import {
-  createSpace,
   liveCreationSteps,
+  resumeSpaceCreation,
+  startSpaceCreation,
+  type CreationRun,
   type SpaceRequest,
 } from "../../../packages/client/messenger/src/features/groups/space-creation";
+import { GROUP_CREATE_CHATS_MAX } from "@common/contracts/limits";
 import { makeTempDir } from "../../support/tmp";
 import { fileSqliteDriver } from "./sqlite-driver";
 
-// Creating a Space through the pilot-grant creation that already exists: the
-// new group, its chats and its invitations, over a scripted API and the real
-// pending-creation store on a local database (UI-07).
+// Creating a Space: one request makes it with its chats (C131), then its icon,
+// invitations and link, each confirmed in the local database, over a scripted
+// API and the real saved-creation store.
 
 const ORIGIN = "https://api.example.test";
 const SCOPE = { origin: ORIGIN, ownerId: "user-a" };
@@ -157,25 +163,28 @@ function scriptedApi(answer: Answer = () => undefined) {
 const lines = (sent: readonly r<Sent>[]) =>
   sent.map((request) => `${request.method} ${request.path}`);
 
-async function steps(
+const never = new AbortController().signal;
+
+/** A run over the scripted API: the real store on `db`, the live steps, and the hints the sync services heard. */
+function runOver(
   db: SqliteConnection,
   client: ApiClient,
   sent: readonly r<Sent>[],
 ) {
   const hints: number[] = [];
-  return {
-    live: liveCreationSteps({
+  const run: CreationRun = {
+    store: new PendingGroupCreation(db, () => "operation-1"),
+    scope: SCOPE,
+    steps: liveCreationSteps({
       client,
-      store: new PendingGroupCreation(db, () => "operation-1"),
-      scope: SCOPE,
       installation: {
         read: async () => "phone-1",
         forget: async () => undefined,
       },
       settled: () => hints.push(sent.length),
     }),
-    hints,
   };
+  return { run, hints };
 }
 
 function request(extra: Partial<SpaceRequest> = {}): SpaceRequest {
@@ -191,19 +200,39 @@ function request(extra: Partial<SpaceRequest> = {}): SpaceRequest {
   };
 }
 
-test("Select All creates the group, registers every loaded chat, then switches the group to all chats", async () => {
+/** Closes the database as a killed app leaves it, then reopens it with a new run over the same files. */
+async function restart(db: SqliteConnection): Promise<SqliteConnection> {
+  opened = opened.filter((item: SqliteConnection) => item !== db);
+  await db.closeAsync();
+  return open();
+}
+
+function progressRecorder() {
+  const seen: CreatedProgress[] = [];
+  return {
+    seen,
+    onProgress: (now: r<CreatedProgress>) =>
+      seen.push({ ...now, invited: [...now.invited] }),
+  };
+}
+
+const stored = (db: SqliteConnection) =>
+  new PendingGroupCreation(db, () => "x").read(SCOPE);
+
+test("Select All registers the loaded chats, then one request makes the Space with every chat", async () => {
   const db = await open();
   const api = scriptedApi();
-  const { live, hints } = await steps(db, api.client, api.sent);
-  const progress: CreatedProgress[] = [];
-  const result = await createSpace(
-    live,
+  const { run, hints } = runOver(db, api.client, api.sent);
+  const recorder = progressRecorder();
+  const result = await startSpaceCreation(
+    run,
     request({
       all: true,
       chats: [chat(1), chat(2), chat(3)],
       emails: ["mei@example.com"],
     }),
-    (now) => progress.push({ ...now, invited: [...now.invited] }),
+    recorder.onProgress,
+    never,
   );
   expect(result).toEqual({
     kind: "created",
@@ -211,269 +240,295 @@ test("Select All creates the group, registers every loaded chat, then switches t
     invitations: [{ email: "mei@example.com", token: TOKEN }],
     link: null,
   });
+  // No epoch read and no mode change: the Space and its selection are one request.
   expect(lines(api.sent)).toEqual([
-    "POST /v2/groups",
-    "GET /v2/groups/group-a/selection",
     "PUT /v2/chats",
-    "PATCH /v2/groups/group-a/selection",
+    "POST /v2/groups",
     "POST /v2/groups/group-a/invitations",
   ]);
-  // The creation is the existing operation: an operation id and the trimmed name.
-  expect(api.sent[0]!.body).toEqual({
+  expect((api.sent[0]!.body as { chats: unknown[] }).chats).toHaveLength(3);
+  expect(api.sent[1]!.body).toEqual({
     operationId: "operation-1",
     name: "Family",
+    selection: { mode: "all" },
   });
-  expect((api.sent[2]!.body as { chats: unknown[] }).chats).toHaveLength(3);
-  // The mode change names the epoch the group was read at.
-  expect(api.sent[3]!.body).toEqual({ mode: "all", expectedAccessEpoch: 2 });
-  expect(api.sent[4]!.body).toEqual({
-    email: "mei@example.com",
-    role: "member",
-  });
-  // The sync services hear the selection settled, once.
-  expect(hints).toEqual([4]);
-  expect(progress).toEqual([
-    { groupId: "group-a", selected: false, icon: false, invited: [] },
-    { groupId: "group-a", selected: true, icon: false, invited: [] },
+  // The sync services hear the Space and its chats settled, once.
+  expect(hints).toEqual([2]);
+  expect(recorder.seen).toEqual([
+    {
+      groupId: "group-a",
+      selected: true,
+      icon: false,
+      invited: [],
+      link: false,
+    },
     {
       groupId: "group-a",
       selected: true,
       icon: false,
       invited: ["mei@example.com"],
+      link: false,
     },
   ]);
-  // The confirmed creation is forgotten.
-  expect(await new PendingGroupCreation(db, () => "x").read(SCOPE)).toBeNull();
+  // A finished creation is forgotten.
+  expect(await stored(db)).toBeNull();
 });
 
-test("chosen chats are registered once and assigned one by one, with no mode change", async () => {
+test("chosen chats are registered once and named in the creation request, with no assignment after", async () => {
   const db = await open();
   const api = scriptedApi();
-  const { live } = await steps(db, api.client, api.sent);
-  const result = await createSpace(live, request(), () => undefined);
+  const { run } = runOver(db, api.client, api.sent);
+  const result = await startSpaceCreation(
+    run,
+    request(),
+    () => undefined,
+    never,
+  );
   expect(result.kind).toBe("created");
-  expect(lines(api.sent)).toEqual([
-    "POST /v2/groups",
-    "PUT /v2/chats",
-    `PUT /v2/groups/group-a/assignments/${chat(1).chatKey}`,
-    `PUT /v2/groups/group-a/assignments/${chat(2).chatKey}`,
-  ]);
-  expect((api.sent[1]!.body as { chats: unknown[] }).chats).toEqual([
+  expect(lines(api.sent)).toEqual(["PUT /v2/chats", "POST /v2/groups"]);
+  expect((api.sent[0]!.body as { chats: unknown[] }).chats).toEqual([
     chat(1).chat,
     chat(2).chat,
   ]);
+  expect(api.sent[1]!.body).toEqual({
+    operationId: "operation-1",
+    name: "Family",
+    selection: {
+      mode: "explicit",
+      chatKeys: [chat(1).chatKey, chat(2).chatKey],
+    },
+  });
 });
 
-test("a failure after the group exists never makes a second group: the retry carries on from where it stopped", async () => {
-  const db = await open();
+test("a pick longer than one request carries shares the rest after the Space exists, and a failure there is carried on after a restart", async () => {
+  let db = await open();
+  const picked = Array.from(
+    { length: GROUP_CREATE_CHATS_MAX + 3 },
+    (_, index) => chat(index + 1),
+  );
   let refuse = true;
   const api = scriptedApi((sent) =>
     refuse && sent.method === "PUT" && sent.path.includes("/assignments/")
       ? Response.json({ kind: "conflict" }, { status: 409 })
       : undefined,
   );
-  const { live } = await steps(db, api.client, api.sent);
-  const state: { progress: CreatedProgress | null } = { progress: null };
-  const remember = (now: r<CreatedProgress>) => {
-    state.progress = { ...now, invited: [...now.invited] };
-  };
-  const first = await createSpace(live, request(), remember);
-  expect(first).toEqual({ kind: "select_failed", outcome: "conflict" });
-  expect(state.progress).toEqual({
-    groupId: "group-a",
-    selected: false,
-    icon: false,
-    invited: [],
+  const first = runOver(db, api.client, api.sent);
+  expect(
+    await startSpaceCreation(
+      first.run,
+      request({ chats: picked }),
+      () => undefined,
+      never,
+    ),
+  ).toEqual({ kind: "select_failed", outcome: "conflict" });
+  expect(await stored(db)).toMatchObject({
+    operationId: "operation-1",
+    progress: { groupId: "group-a", selected: false },
   });
 
+  // The app is killed here; the next start carries on from the saved progress.
+  db = await restart(db);
   refuse = false;
-  const second = await createSpace(
-    live,
-    request({ created: state.progress }),
-    remember,
-  );
-  expect(second).toMatchObject({ kind: "created", groupId: "group-a" });
-  // One creation, two tries at the chats.
+  const second = runOver(db, api.client, api.sent);
   expect(
-    lines(api.sent).filter((line) => line === "POST /v2/groups"),
-  ).toHaveLength(1);
-  expect(state.progress).toEqual({
-    groupId: "group-a",
-    selected: true,
-    icon: false,
-    invited: [],
-  });
+    await resumeSpaceCreation(second.run, () => undefined, never),
+  ).toMatchObject({ kind: "created", groupId: "group-a" });
+  const sent = lines(api.sent);
+  expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);
+  // The creation carried the first page; the last three are assigned, the refused one again.
+  const assigned = sent.filter((line) => line.includes("/assignments/"));
+  expect(assigned.slice(-3)).toEqual(
+    picked
+      .slice(-3)
+      .map((item) => `PUT /v2/groups/group-a/assignments/${item.chatKey}`),
+  );
+  expect(await stored(db)).toBeNull();
 });
 
 test("an invitation that fails is the only one tried again, and none is sent twice", async () => {
   const db = await open();
   let refuse = true;
   const api = scriptedApi((sent) =>
-    refuse && sent.path.endsWith("/invitations")
-      ? (sent.body as { email: string }).email === "late@example.com"
-        ? Response.json({ kind: "not_authorized" }, { status: 403 })
-        : undefined
+    refuse &&
+    sent.path.endsWith("/invitations") &&
+    (sent.body as { email: string }).email === "late@example.com"
+      ? Response.json({ kind: "not_authorized" }, { status: 403 })
       : undefined,
   );
-  const { live } = await steps(db, api.client, api.sent);
-  const state: { progress: CreatedProgress | null } = { progress: null };
-  const remember = (now: r<CreatedProgress>) => {
-    state.progress = { ...now, invited: [...now.invited] };
-  };
+  const { run } = runOver(db, api.client, api.sent);
   const emails = ["early@example.com", "late@example.com"];
-  expect(await createSpace(live, request({ emails }), remember)).toEqual({
-    kind: "invite_failed",
-    email: "late@example.com",
+  expect(
+    await startSpaceCreation(run, request({ emails }), () => undefined, never),
+  ).toEqual({ kind: "invite_failed", email: "late@example.com" });
+  expect((await stored(db))?.progress).toMatchObject({
+    invited: ["early@example.com"],
   });
-  expect(state.progress).toMatchObject({ invited: ["early@example.com"] });
   refuse = false;
-  const retry = await createSpace(
-    live,
-    request({ emails, created: state.progress }),
-    remember,
-  );
-  expect(retry).toEqual({
+  expect(await resumeSpaceCreation(run, () => undefined, never)).toEqual({
     kind: "created",
     groupId: "group-a",
     invitations: [{ email: "late@example.com", token: TOKEN }],
     link: null,
   });
-  const invited = api.sent
-    .filter((sent) => sent.path.endsWith("/invitations"))
-    .map((sent) => (sent.body as { email: string }).email);
-  expect(invited).toEqual([
-    "early@example.com",
-    "late@example.com",
-    "late@example.com",
-  ]);
+  expect(
+    api.sent
+      .filter((sent) => sent.path.endsWith("/invitations"))
+      .map((sent) => (sent.body as { email: string }).email),
+  ).toEqual(["early@example.com", "late@example.com", "late@example.com"]);
+  expect(await stored(db)).toBeNull();
 });
 
-test("a refused creation stops there: no chats are shared and nobody is invited", async () => {
+test("a refused creation stops there, forgets its record, and nothing is shared or invited", async () => {
+  for (const kind of ["entitlement_required", "unknown_chat"] as const) {
+    const db = await open();
+    const api = scriptedApi((sent) =>
+      sent.path === "/v2/groups"
+        ? Response.json(
+            { kind },
+            { status: kind === "unknown_chat" ? 400 : 403 },
+          )
+        : undefined,
+    );
+    const { run } = runOver(db, api.client, api.sent);
+    expect(
+      await startSpaceCreation(
+        run,
+        request({ emails: ["mei@example.com"] }),
+        () => undefined,
+        never,
+      ),
+    ).toEqual({ kind: "create_failed", outcome: kind });
+    expect(lines(api.sent)).toEqual(["PUT /v2/chats", "POST /v2/groups"]);
+    // Nothing exists under the operation id, so the person may start again.
+    expect(await stored(db)).toBeNull();
+  }
+});
+
+test("a busy service keeps the creation, and the retry sends the same operation id with the same chats", async () => {
   const db = await open();
+  let busy = true;
   const api = scriptedApi((sent) =>
-    sent.path === "/v2/groups"
-      ? Response.json({ kind: "entitlement_required" }, { status: 403 })
+    busy && sent.path === "/v2/groups"
+      ? Response.json(
+          { kind: "internal_error", requestId: "request-a" },
+          { status: 503 },
+        )
       : undefined,
   );
-  const { live } = await steps(db, api.client, api.sent);
-  const result = await createSpace(
-    live,
-    request({ emails: ["mei@example.com"] }),
+  const { run } = runOver(db, api.client, api.sent);
+  await expect(
+    startSpaceCreation(run, request(), () => undefined, never),
+  ).rejects.toMatchObject({ status: 503 });
+  busy = false;
+  // A retry names other chats; the saved creation wins, so the request is the same.
+  const retry = await startSpaceCreation(
+    run,
+    request({ name: "Other", chats: [chat(9)] }),
     () => undefined,
+    never,
   );
-  expect(result).toEqual({
-    kind: "create_failed",
-    outcome: "entitlement_required",
-  });
-  expect(lines(api.sent)).toEqual(["POST /v2/groups"]);
-  // Nothing exists under the operation id, so it is forgotten and the person may try again.
-  expect(await new PendingGroupCreation(db, () => "x").read(SCOPE)).toBeNull();
-});
-
-test("a creation whose answer is lost is kept and sent again with the same operation id", async () => {
-  const db = await open();
-  let lost = true;
-  const api = scriptedApi((sent) => {
-    if (sent.path === "/v2/groups" && lost) {
-      lost = false;
-      throw new TypeError("Network request failed");
-    }
-    return undefined;
-  });
-  const { live } = await steps(db, api.client, api.sent);
-  await expect(createSpace(live, request(), () => undefined)).rejects.toThrow(
-    "Network request failed",
-  );
-  expect(await new PendingGroupCreation(db, () => "x").read(SCOPE)).toEqual({
-    operationId: "operation-1",
-    name: "Family",
-  });
-  const retry = await createSpace(live, request(), () => undefined);
   expect(retry.kind).toBe("created");
   const creations = api.sent.filter((sent) => sent.path === "/v2/groups");
-  expect(creations.map((sent) => sent.body)).toEqual([
-    { operationId: "operation-1", name: "Family" },
-    { operationId: "operation-1", name: "Family" },
-  ]);
+  expect(creations).toHaveLength(2);
+  expect(creations[1]!.body).toEqual(creations[0]!.body);
 });
 
-test("the chosen icon is stored after the chats and the invite link is made last, its token handed to the owner", async () => {
-  const db = await open();
-  const api = scriptedApi();
-  const { live } = await steps(db, api.client, api.sent);
-  const progress: CreatedProgress[] = [];
-  const result = await createSpace(
-    live,
-    request({
-      icon: { glyph: "heart", color: "teal" },
-      emails: ["mei@example.com"],
-      link: true,
-    }),
-    (now) => progress.push({ ...now, invited: [...now.invited] }),
-  );
-  expect(result).toEqual({
+test("killed before the create answer: the restart sends the same operation, and the Space is made once with its chats", async () => {
+  let db = await open();
+  let lost = true;
+  let made = 0;
+  const api = scriptedApi((sent) => {
+    if (sent.path !== "/v2/groups") return undefined;
+    made += 1;
+    if (!lost) return undefined;
+    // The API makes the Space; its answer never reaches the app, which is killed.
+    lost = false;
+    throw new TypeError("Network request failed");
+  });
+  const first = runOver(db, api.client, api.sent);
+  await expect(
+    startSpaceCreation(
+      first.run,
+      request({ emails: ["mei@example.com"], link: true }),
+      () => undefined,
+      never,
+    ),
+  ).rejects.toThrow("Network request failed");
+  expect(await stored(db)).toMatchObject({ progress: null });
+
+  db = await restart(db);
+  const second = runOver(db, api.client, api.sent);
+  expect(
+    await resumeSpaceCreation(second.run, () => undefined, never),
+  ).toMatchObject({
     kind: "created",
     groupId: "group-a",
     invitations: [{ email: "mei@example.com", token: TOKEN }],
-    link: {
-      groupId: "group-a",
-      linkId: "link-1",
-      token: LINK_TOKEN,
-      expiresAt: 99,
-      maxUses: 50,
-    },
+    link: { linkId: "link-1" },
   });
-  expect(lines(api.sent)).toEqual([
-    "POST /v2/groups",
-    "PUT /v2/chats",
-    `PUT /v2/groups/group-a/assignments/${chat(1).chatKey}`,
-    `PUT /v2/groups/group-a/assignments/${chat(2).chatKey}`,
-    "PUT /v2/groups/group-a/icon",
-    "POST /v2/groups/group-a/invitations",
-    "POST /v2/groups/group-a/invite-links",
-  ]);
-  expect(api.sent[4]!.body).toEqual({
-    icon: { glyph: "heart", color: "teal" },
-  });
-  // The link is the last stage, so it reports no progress of its own.
-  expect(progress.map((now) => [now.selected, now.icon, now.invited])).toEqual([
-    [false, false, []],
-    [true, false, []],
-    [true, true, []],
-    [true, true, ["mei@example.com"]],
-  ]);
+  expect(made).toBe(2);
+  const bodies = api.sent
+    .filter((sent) => sent.path === "/v2/groups")
+    .map((sent) => sent.body);
+  expect(bodies[1]).toEqual(bodies[0]);
+  expect(await stored(db)).toBeNull();
 });
 
-test("an icon the server refuses stops the creation there, and the retry stores it without repeating the earlier stages", async () => {
-  const db = await open();
-  let refuse = true;
-  const api = scriptedApi((sent) =>
-    refuse && sent.path.endsWith("/icon")
-      ? Response.json({ kind: "not_authorized" }, { status: 403 })
-      : undefined,
-  );
-  const { live } = await steps(db, api.client, api.sent);
-  const state: { progress: CreatedProgress | null } = { progress: null };
-  const remember = (now: r<CreatedProgress>) => {
-    state.progress = { ...now, invited: [...now.invited] };
-  };
-  const icon = { glyph: "star", color: "blue" } as const;
-  expect(await createSpace(live, request({ icon }), remember)).toEqual({
-    kind: "icon_failed",
+test("killed after the create answer: the restart does the icon, invitations and link once, and makes no second Space", async () => {
+  let db = await open();
+  const killed = { now: true };
+  const api = scriptedApi((sent) => {
+    if (killed.now && sent.path.endsWith("/icon"))
+      throw new TypeError("Network request failed");
+    return undefined;
   });
-  expect(state.progress).toMatchObject({ selected: true, icon: false });
-  refuse = false;
-  const retry = await createSpace(
-    live,
-    request({ icon, created: state.progress }),
-    remember,
-  );
-  expect(retry).toMatchObject({ kind: "created", link: null });
-  expect(state.progress).toMatchObject({ icon: true });
+  const choices = {
+    icon: { glyph: "heart", color: "teal" } as const,
+    emails: ["mei@example.com", "li@example.com"],
+    link: true,
+  };
+  const first = runOver(db, api.client, api.sent);
+  await expect(
+    startSpaceCreation(first.run, request(choices), () => undefined, never),
+  ).rejects.toThrow("Network request failed");
+  // The Space was confirmed before the app died; nothing after it was.
+  expect((await stored(db))?.progress).toEqual({
+    groupId: "group-a",
+    selected: true,
+    icon: false,
+    invited: [],
+    link: false,
+  });
+
+  killed.now = false;
+  db = await restart(db);
+  const second = runOver(db, api.client, api.sent);
+  const recorder = progressRecorder();
+  expect(
+    await resumeSpaceCreation(second.run, recorder.onProgress, never),
+  ).toMatchObject({
+    kind: "created",
+    groupId: "group-a",
+    invitations: [
+      { email: "mei@example.com", token: TOKEN },
+      { email: "li@example.com", token: TOKEN },
+    ],
+    link: { linkId: "link-1", token: LINK_TOKEN },
+  });
   const sent = lines(api.sent);
   expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);
-  expect(sent.filter((line) => line.includes("/assignments/"))).toHaveLength(2);
   expect(sent.filter((line) => line.endsWith("/icon"))).toHaveLength(2);
+  expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(2);
+  expect(sent.filter((line) => line.endsWith("/invite-links"))).toHaveLength(1);
+  expect(
+    recorder.seen.map((now) => [now.icon, now.invited.length, now.link]),
+  ).toEqual([
+    [true, 0, false],
+    [true, 1, false],
+    [true, 2, false],
+    [true, 2, true],
+  ]);
+  expect(await stored(db)).toBeNull();
 });
 
 test("a link that fails is the only stage tried again", async () => {
@@ -484,24 +539,17 @@ test("a link that fails is the only stage tried again", async () => {
       ? Response.json({ kind: "not_authorized" }, { status: 403 })
       : undefined,
   );
-  const { live } = await steps(db, api.client, api.sent);
-  const state: { progress: CreatedProgress | null } = { progress: null };
-  const remember = (now: r<CreatedProgress>) => {
-    state.progress = { ...now, invited: [...now.invited] };
-  };
-  const emails = ["mei@example.com"];
-  const icon = { glyph: "home", color: "green" } as const;
-  const first = request({ emails, icon, link: true });
-  expect(await createSpace(live, first, remember)).toEqual({
+  const { run } = runOver(db, api.client, api.sent);
+  const first = request({
+    emails: ["mei@example.com"],
+    icon: { glyph: "home", color: "green" },
+    link: true,
+  });
+  expect(await startSpaceCreation(run, first, () => undefined, never)).toEqual({
     kind: "link_failed",
   });
   refuse = false;
-  const retry = await createSpace(
-    live,
-    { ...first, created: state.progress },
-    remember,
-  );
-  expect(retry).toMatchObject({
+  expect(await resumeSpaceCreation(run, () => undefined, never)).toMatchObject({
     kind: "created",
     invitations: [],
     link: { linkId: "link-1", token: LINK_TOKEN },
@@ -511,4 +559,53 @@ test("a link that fails is the only stage tried again", async () => {
   expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(1);
   expect(sent.filter((line) => line.endsWith("/icon"))).toHaveLength(1);
   expect(sent.filter((line) => line.endsWith("/invite-links"))).toHaveLength(2);
+});
+
+test("a creation past its budget stops between calls with a timeout, keeps its progress, and the next try carries on", async () => {
+  const db = await open();
+  const budget = new AbortController();
+  const api = scriptedApi((sent) => {
+    // The budget runs out just as the Space is confirmed.
+    if (sent.path === "/v2/groups") budget.abort();
+    return undefined;
+  });
+  const { run } = runOver(db, api.client, api.sent);
+  const choices = { icon: { glyph: "star", color: "blue" } as const };
+  await expect(
+    startSpaceCreation(run, request(choices), () => undefined, budget.signal),
+  ).rejects.toBeInstanceOf(CreationTimeout);
+  expect(lines(api.sent)).toEqual(["PUT /v2/chats", "POST /v2/groups"]);
+  expect((await stored(db))?.progress).toMatchObject({ groupId: "group-a" });
+  const next = await resumeSpaceCreation(run, () => undefined, never);
+  expect(next).toMatchObject({ kind: "created", groupId: "group-a" });
+  expect(
+    lines(api.sent).filter((line) => line === "POST /v2/groups"),
+  ).toHaveLength(1);
+  expect(await stored(db)).toBeNull();
+});
+
+test("a call that fails after the budget ran out is a timeout, not an unknown failure", async () => {
+  const db = await open();
+  const budget = new AbortController();
+  const api = scriptedApi((sent) => {
+    if (sent.path === "/v2/groups") {
+      budget.abort();
+      throw new TypeError("Aborted");
+    }
+    return undefined;
+  });
+  const { run } = runOver(db, api.client, api.sent);
+  await expect(
+    startSpaceCreation(run, request(), () => undefined, budget.signal),
+  ).rejects.toBeInstanceOf(CreationTimeout);
+  // Sent, and unanswered: it stays unconfirmed for the next try to send again.
+  expect((await stored(db))?.progress).toBeNull();
+});
+
+test("resuming with nothing saved does nothing", async () => {
+  const db = await open();
+  const api = scriptedApi();
+  const { run } = runOver(db, api.client, api.sent);
+  expect(await resumeSpaceCreation(run, () => undefined, never)).toBeNull();
+  expect(api.sent).toEqual([]);
 });

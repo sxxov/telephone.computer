@@ -91,6 +91,48 @@
         "type": "string",
         "maxLength": 256,
         "minLength": 1
+      },
+      "selection": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "chatKeys": {
+                "type": "array",
+                "maxItems": 500,
+                "minItems": 1,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                }
+              },
+              "mode": {
+                "const": "explicit"
+              }
+            },
+            "required": [
+              "chatKeys",
+              "mode"
+            ],
+            "additionalProperties": false,
+            "x-unjsonifiable": [
+              "predicate"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "const": "all"
+              }
+            },
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false
+          }
+        ]
       }
     },
     "required": [
@@ -145,7 +187,8 @@
             "enum": [
               "capacity_exhausted",
               "entitlement_required",
-              "operation_conflict"
+              "operation_conflict",
+              "unknown_chat"
             ]
           }
         },
@@ -236,6 +279,49 @@
       }
     },
     "additionalProperties": false
+  },
+  "InitialSelection": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "chatKeys": {
+            "type": "array",
+            "maxItems": 500,
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "maxLength": 64
+            }
+          },
+          "mode": {
+            "const": "explicit"
+          }
+        },
+        "required": [
+          "chatKeys",
+          "mode"
+        ],
+        "additionalProperties": false,
+        "x-unjsonifiable": [
+          "predicate"
+        ]
+      },
+      {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "const": "all"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    ]
   },
   "InvalidGroupRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

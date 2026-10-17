@@ -16,6 +16,7 @@ import { CHANGED, changeStatements, groupRecipients } from "./changes";
 import { deleteGroup } from "./group-deletion";
 import { setGroupIcon } from "./group-icons";
 import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
+import { initialSelection } from "./group-initial-selection";
 import { createInviteLinkQueries } from "./group-links";
 import { createMembershipQueries, listGroupMembers } from "./group-members";
 import {
@@ -106,6 +107,9 @@ export function createGroupQueries(
     ) => setGroupIcon(control, actor, groupId, input, clock.now(), signal),
     listMembers: (actor: string, groupId: string, page: r<MembersPage>) =>
       listGroupMembers(control, actor, groupId, page, policy),
+    /** A group's status and epoch as its member reads them now, or null: the one read after a wait for provisioning. */
+    readStatus: (actor: string, groupId: string) =>
+      readGroupStatus(control, actor, groupId),
     delete: (actor: string, groupId: string, signal: AbortSignal) =>
       deleteGroup(control, actor, groupId, clock.now(), signal),
     ...createMembershipQueries(control, clock),
@@ -154,6 +158,22 @@ async function listGroups(
   };
 }
 
+async function readGroupStatus(
+  control: ControlDb,
+  actor: string,
+  groupId: string,
+) {
+  const row = await control.db
+    .selectFrom("groups")
+    .innerJoin("group_members", "group_members.group_id", "groups.id")
+    .select(["groups.status", "groups.access_epoch as accessEpoch"])
+    .where("groups.id", "=", groupId)
+    .where("group_members.tenant_id", "=", actor)
+    .where("groups.deleted_at", "is", null)
+    .executeTakeFirst();
+  return row ?? null;
+}
+
 async function createGroup(
   control: ControlDb,
   actor: string,
@@ -180,12 +200,16 @@ async function createGroup(
     ]);
     const operation = results.at(-2)!.rows[0];
     if (operation === undefined) {
-      if (results.at(-1)!.rows[0]?.grant_available === 1)
-        return {
-          outcome: { kind: "capacity_exhausted" as const },
-          enqueue: readEnqueueResult(prepared, results),
-        };
-      return { outcome: { kind: "entitlement_required" as const } };
+      const flags = results.at(-1)!.rows[0];
+      if (flags?.grant_available !== 1)
+        return { outcome: { kind: "entitlement_required" as const } };
+      // Nothing was written: a chat the picked list names is not registered.
+      if (flags.selection_known !== 1)
+        return { outcome: { kind: "unknown_chat" as const } };
+      return {
+        outcome: { kind: "capacity_exhausted" as const },
+        enqueue: readEnqueueResult(prepared, results),
+      };
     }
     if (operation.name !== input.name)
       return { outcome: { kind: "operation_conflict" as const } };
@@ -229,9 +253,11 @@ function createGroupStatements(
   );
   const accepted = sql<boolean>`EXISTS (SELECT 1 FROM group_creation_operations
     WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId} AND name = ${input.name})`;
+  const selection = initialSelection(actor, groupId, input.selection, now);
   const eligible = sql<boolean>`NOT ${tenantReady(actor, requiredSchemaVersion)} AND (
     (NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
-      AND EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL))
+      AND EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL)
+      AND ${selection.known})
     OR EXISTS (SELECT 1 FROM group_creation_operations AS operation
       JOIN groups ON groups.id = operation.group_id JOIN entitlements ON entitlements.group_id = groups.id
       JOIN group_members ON group_members.group_id = groups.id AND group_members.tenant_id = ${actor}
@@ -244,7 +270,7 @@ function createGroupStatements(
         SELECT ${groupId}, 'provisioning', ${input.name}, ${actor}, 0, ${now}
         WHERE EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL)
           AND NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
-          AND ${available}
+          AND ${available} AND ${selection.known}
         ON CONFLICT (id) DO NOTHING`,
       sql`INSERT INTO entitlements (group_id, grant_id, active, activated_at)
         SELECT ${groupId}, id, 1, ${now} FROM pilot_grants
@@ -265,6 +291,8 @@ function createGroupStatements(
         when: CHANGED,
         now,
       }),
+      // The chosen chats commit with the group, so a Space never exists without them (C131).
+      ...selection.effects,
       sql`INSERT INTO group_creation_operations (actor_tenant_id, operation_id, name, group_id)
         SELECT ${actor}, ${input.operationId}, ${input.name}, ${groupId} WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId})
         ON CONFLICT (actor_tenant_id, operation_id) DO NOTHING`,
@@ -284,7 +312,8 @@ function createGroupStatements(
               AND groups.status IN ('provisioning', 'active')) AS requires_ready
         FROM group_creation_operations AS operation JOIN groups ON groups.id = operation.group_id
         WHERE operation.actor_tenant_id = ${actor} AND operation.operation_id = ${input.operationId}`,
-      sql`SELECT EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL) AS grant_available`,
+      sql`SELECT EXISTS (SELECT 1 FROM pilot_grants WHERE tenant_id = ${actor} AND consumed_group_id IS NULL) AS grant_available,
+        ${selection.known} AS selection_known`,
     ],
   };
 }

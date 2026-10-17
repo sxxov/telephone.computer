@@ -1,5 +1,6 @@
 import type { GroupIcon } from "@common/contracts/http/group-icons";
 import { InviteMember } from "@common/contracts/http/groups";
+import type { ChatIdentity } from "./registration";
 
 /** How far the creation has got once the server made the Space (C46). */
 export type CreatedProgress = {
@@ -10,12 +11,35 @@ export type CreatedProgress = {
   icon: boolean;
   /** The addresses already invited, so a retry does not invite them twice. */
   invited: readonly string[];
+  /** The invite link is made, so a retry does not make a second one. */
+  link: boolean;
+};
+
+/**
+ * What the person chose when they tapped Subscribe. The local database keeps it with the operation id until
+ * the Space is finished, so a killed app carries on with the same Space and sends nothing twice (C131).
+ */
+export type SpaceChoices = {
+  name: string;
+  /** Select All: every chat, including chats linked later (C44). */
+  all: boolean;
+  /**
+   * The chosen chats on this phone; the server learns them before it assigns them. With Select All they are
+   * the chats loaded now, registered ahead of the creation but not kept: Select All needs no list.
+   */
+  chats: readonly r<ChatIdentity>[];
+  /** The preset icon to store on the Space, or null for none. */
+  icon: r<GroupIcon> | null;
+  emails: readonly string[];
+  /** Whether to make the Space's invite link: the owner chose it, or marked someone to invite by it. */
+  link: boolean;
 };
 
 /**
  * A Space being created: what the steps collect before Subscribe makes it.
- * It lives in memory only; the one thing that must survive a failure, that
- * the server already made the Space, is `created`.
+ * It lives in memory. Once Subscribe starts the creation, the local database
+ * keeps the choices and how far the creation got (C131); `created` only names
+ * the Space this flow's retries carry on with.
  */
 export type GroupDraft = {
   name: string;

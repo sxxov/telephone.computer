@@ -22,6 +22,15 @@ export const DEVICE_PAGE_MAX = 100;
 export const DEVICE_MODEL_MAX_LENGTH = 64;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
+// A new Space's first request names at most this many chats, which the app registered first; a longer pick sends the
+// rest one by one through the assignment route, so no pick is refused. Each key travels twice in one statement (the
+// check that the chats are known, and the insert), so 500 keeps it far below SQLite's variable limit and the body near 35 KiB.
+export const GROUP_CREATE_CHATS_MAX = 500;
+// `POST /v2/groups` waits this long for the tenant database it enqueued on its own replica, so a Space whose database
+// is made within it is answered active (C131). Creating a Turso database and applying the schema takes a few seconds;
+// past this the answer is `provisioning` and the change feed brings the Space active, so a slow platform costs a
+// request this long, never a failure.
+export const SPACE_READY_WAIT_MS = 8_000;
 // Keep invitation recipients within the existing durable authentication-email bound.
 export const GROUP_INVITATION_EMAIL_MAX_LENGTH = 254;
 // Alternative replies generated together for one target in one group (C104); 3 is the planner's default.

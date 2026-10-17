@@ -32,7 +32,7 @@ export async function makeProvisioningFixture(capacity = 100, maxAttempts = 5) {
       control.logger,
       capacity,
     ).jobs;
-    const start = async (now = 1000, migrationFault = false) => {
+    const start = async (now = 1000, migrationFault = false, waitMs = 0) => {
       const api = await spawnProvisioningApi({
         url: control.url,
         root,
@@ -41,6 +41,7 @@ export async function makeProvisioningFixture(capacity = 100, maxAttempts = 5) {
         capacity,
         maxAttempts,
         migrationFault,
+        readyWaitMs: waitMs,
       });
       processes.push(api);
       return api;

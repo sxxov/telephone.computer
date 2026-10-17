@@ -1,3 +1,4 @@
+import { SPACE_READY_WAIT_MS } from "@common/contracts/limits";
 import {
   openControlDb,
   type ControlDb,
@@ -57,6 +58,7 @@ import { createGroupsRoutes } from "./routes/groups";
 import { createMeRoutes } from "./routes/me";
 import { createMemoryRoutes } from "./routes/memory-routes";
 import { createUploadLocksRoutes } from "./routes/upload-locks";
+import type { SpaceReadyWait } from "./routes/groups-create";
 import type { TenantPool } from "./commit/tenant";
 import { createWorkerRoutes, type WorkerPool } from "./routes/worker-routes";
 import {
@@ -137,6 +139,7 @@ function createAuthenticatedApp(
   clock: Clock,
   auth: r<ControlAuth>,
   jobs: r<AppJobs>,
+  ready: r<SpaceReadyWait>,
   groupPolicy: r<GroupPolicy>,
   uploadLockTtlMs: number,
   tenants: TenantPool,
@@ -186,11 +189,9 @@ function createAuthenticatedApp(
       db,
       clock,
       logger,
-      {
-        ...GROUP_INVITE_POLICY,
-        ...groupPolicy,
-      },
+      { ...GROUP_INVITE_POLICY, ...groupPolicy },
       jobs,
+      ready,
     ),
   );
   app.public.route(
@@ -308,7 +309,7 @@ async function startApiJobs(
         ...running,
         logger: options.logger,
       });
-    return { jobs: control.jobs, pool, stop };
+    return { jobs: control.jobs, settlements: control.settlements, pool, stop };
   } catch (error) {
     try {
       await stop();
@@ -357,6 +358,7 @@ export async function startApi(
   machinePool?: r<WorkerPool>,
   tenantMigrationWaitMs: number = TENANT_MIGRATION_WAIT_MS,
   stores: r<StoreVerifiers> = NO_STORES,
+  spaceReadyWaitMs: number = SPACE_READY_WAIT_MS,
 ) {
   const db = await openControl({
     url: env.CONTROL_DB_URL,
@@ -393,6 +395,7 @@ export async function startApi(
       clock,
       createApiAuth(env, db, clock, idTokens, logger),
       running.jobs,
+      { settlements: running.settlements, waitMs: spaceReadyWaitMs },
       {
         requiredSchemaVersion: range.readerVersion,
         capacityRetryAfterSeconds: Math.ceil(policy.sweepMs / 1000),

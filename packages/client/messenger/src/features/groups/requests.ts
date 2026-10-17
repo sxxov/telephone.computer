@@ -132,8 +132,9 @@ export async function changeSelection(
 export async function requestGroup(
   client: ApiClient,
   intent: r<CreateGroup>,
+  signal?: AbortSignal,
 ): Promise<CreateGroupResult> {
-  const body = await call(client, groupRoutes.create, intent);
+  const body = await call(client, groupRoutes.create, intent, signal);
   return body.kind === "created" || body.kind === "existing"
     ? {
         kind: body.kind,
@@ -172,8 +173,9 @@ export async function inviteMember(
   client: ApiClient,
   groupId: string,
   input: r<InviteMember>,
+  signal?: AbortSignal,
 ): Promise<Invitation | { kind: "not_authorized" }> {
-  const body = await call(client, groupRoutes.invite(groupId), input);
+  const body = await call(client, groupRoutes.invite(groupId), input, signal);
   return body.kind === "invited"
     ? {
         kind: "invited",
@@ -190,11 +192,13 @@ export type InviteLink = Extract<CreateInviteLinkResult, { kind: "created" }>;
 export async function createInviteLink(
   client: ApiClient,
   groupId: string,
+  signal?: AbortSignal,
 ): Promise<InviteLink | { kind: "not_authorized" }> {
   const body = await call(
     client,
     groupRoutes.createInviteLink(groupId),
     undefined,
+    signal,
   );
   return body.kind === "created"
     ? {
@@ -258,11 +262,17 @@ export async function setGroupIcon(
   client: ApiClient,
   groupId: string,
   icon: r<GroupIcon> | null,
+  signal?: AbortSignal,
 ): Promise<SetGroupIconResult["kind"]> {
   return (
-    await call(client, groupRoutes.setIcon(groupId), {
-      icon: icon === null ? null : { glyph: icon.glyph, color: icon.color },
-    })
+    await call(
+      client,
+      groupRoutes.setIcon(groupId),
+      {
+        icon: icon === null ? null : { glyph: icon.glyph, color: icon.color },
+      },
+      signal,
+    )
   ).kind;
 }
 

@@ -13,17 +13,18 @@ const LOCAL_DB_FILE = "telephone.computer.db";
 const LEGACY_DB_FILE = "telephone-local.db";
 
 // Every table of the current schema, and its version. The local filter tables
-// of free groups were adopted by migration 1 and dropped by migration 3 (C125).
+// of free groups were adopted by migration 1 and dropped by migration 3 (C125);
+// the pending group creation was adopted too and replaced by migration 5 (C131).
 const TABLES = [
   "change_feed_cursors",
   "composer_drafts",
   "pending_chat_selection",
   "pending_file_removals",
-  "pending_group_creation",
   "recent_searches",
+  "space_creation",
 ].sort();
 const FILTER_TABLES = ["local_chat_filter_members", "local_chat_filters"];
-const CURRENT_VERSION = 4;
+const CURRENT_VERSION = 5;
 
 // The definitions the four legacy modules created in telephone-local.db.
 const LEGACY_SCHEMA = `
@@ -143,9 +144,8 @@ test("migration 1 moves every legacy row, including unflushed WAL rows, then del
   expect(
     await rows(db, "SELECT group_id, operation_id FROM pending_chat_selection"),
   ).toEqual([{ group_id: "group-a", operation_id: "operation-a" }]);
-  expect(
-    await rows(db, "SELECT operation_id, name FROM pending_group_creation"),
-  ).toEqual([{ operation_id: "operation-b", name: "Friends" }]);
+  // The pending group creation was adopted by migration 1 and dropped by migration 5.
+  expect(await rows(db, "SELECT * FROM space_creation")).toEqual([]);
   expect(await new SQLiteDraftPersistence(db).load()).toEqual([
     { key: '["owner-a","chat"]', body: '{"text":"saved"}' },
   ]);
@@ -213,7 +213,7 @@ test("migration 2 adds the change feed cursors to a database from before it", as
   );
   // The database as migration 1 left it.
   await first.execAsync(
-    "DROP TABLE change_feed_cursors; DROP TABLE recent_searches; PRAGMA user_version = 1;",
+    "DROP TABLE change_feed_cursors; DROP TABLE recent_searches; DROP TABLE space_creation; PRAGMA user_version = 1;",
   );
   await close(first);
   const second = await open();
@@ -241,10 +241,13 @@ test("migration 3 drops the local filter tables of free groups with their rows a
     INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Family', '2026-10-01');
     INSERT INTO local_chat_filter_members VALUES ('owner-a', 'filter-a', 'chat-1');
     DROP TABLE recent_searches;
+    DROP TABLE space_creation;
     PRAGMA user_version = 2;`);
   expect(await tables(first)).toEqual(
     [
-      ...TABLES.filter((name) => name !== "recent_searches"),
+      ...TABLES.filter(
+        (name) => name !== "recent_searches" && name !== "space_creation",
+      ),
       ...FILTER_TABLES,
     ].sort(),
   );
@@ -268,7 +271,9 @@ test("migration 4 adds the recent searches to a database from before it and keep
     "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
   );
   // The database as migration 3 left it.
-  await first.execAsync("DROP TABLE recent_searches; PRAGMA user_version = 3;");
+  await first.execAsync(
+    "DROP TABLE recent_searches; DROP TABLE space_creation; PRAGMA user_version = 3;",
+  );
   await close(first);
   const second = await open();
   expect(await version(second)).toBe(CURRENT_VERSION);
@@ -294,5 +299,46 @@ test("migration 4 adds the recent searches to a database from before it and keep
   ).rejects.toThrow();
   await expect(
     second.runAsync("INSERT INTO recent_searches VALUES ('all', 'x', -1)"),
+  ).rejects.toThrow();
+});
+
+test("migration 5 replaces the pending group creation with the saved Space creation, drops its unconfirmed rows and keeps everything else", async () => {
+  const first = await open();
+  await first.runAsync(
+    "INSERT INTO composer_drafts VALUES ('kept', 'text', '2026-10-04')",
+  );
+  // The database as migration 4 left it: a creation the server never confirmed.
+  await first.execAsync(`
+    DROP TABLE space_creation;
+    CREATE TABLE pending_group_creation (control_origin TEXT NOT NULL,
+      owner_id TEXT NOT NULL, operation_id TEXT NOT NULL, name TEXT NOT NULL,
+      PRIMARY KEY (control_origin, owner_id));
+    INSERT INTO pending_group_creation VALUES
+      ('https://control.example.test', 'owner-a', 'operation-b', 'Friends');
+    PRAGMA user_version = 4;`);
+  await close(first);
+  const second = await open();
+  expect(await version(second)).toBe(CURRENT_VERSION);
+  expect(await tables(second)).toEqual(TABLES);
+  expect(await rows(second, "SELECT * FROM space_creation")).toEqual([]);
+  expect(await rows(second, "SELECT draft_key FROM composer_drafts")).toEqual([
+    { draft_key: "kept" },
+  ]);
+  // One creation per origin and account, with an operation id and a request, and a progress that is null or a record.
+  const insert = (extra: string) =>
+    second.runAsync(`INSERT INTO space_creation VALUES ${extra}`);
+  await insert("('https://a.test', 'owner-a', 'operation-1', '{}', NULL)");
+  await insert("('https://a.test', 'owner-b', 'operation-2', '{}', '{}')");
+  await expect(
+    insert("('https://a.test', 'owner-a', 'operation-3', '{}', NULL)"),
+  ).rejects.toThrow();
+  await expect(
+    insert("('https://a.test', 'owner-c', '', '{}', NULL)"),
+  ).rejects.toThrow();
+  await expect(
+    insert("('https://a.test', 'owner-c', 'operation-4', '', NULL)"),
+  ).rejects.toThrow();
+  await expect(
+    insert("('https://a.test', 'owner-c', 'operation-4', '{}', '')"),
   ).rejects.toThrow();
 });

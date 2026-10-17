@@ -1,3 +1,4 @@
+import { JobSettlements } from "@server/api/schedulers/job-settlements";
 import { startControlJobs } from "@server/api/schedulers/control-jobs";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { Clock } from "@server/common/platform/clock";
@@ -51,6 +52,7 @@ export function makeJobRunner(
     clock,
     ticks,
     enqueued,
+    settlements: new JobSettlements(),
     signal: controller.signal,
     logger,
   });

@@ -1,9 +1,7 @@
 import {
-  CreateGroup,
   EmptyGroupAction,
   GroupParams,
   GroupsPage,
-  type CreateGroupResult,
   type DeleteGroupResult,
 } from "@common/contracts/http/groups";
 import type { ControlDb } from "@server/common/control-db/client";
@@ -15,6 +13,7 @@ import type { createLogger } from "@server/common/platform/logger";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import { createGroupRoute, type SpaceReadyWait } from "./groups-create";
 import { createGroupIconRoutes } from "./groups-icon";
 import { createGroupLinkRoutes } from "./groups-links";
 import { createGroupMemberRoutes } from "./groups-members";
@@ -27,13 +26,6 @@ import {
   groupResult,
 } from "./groups-validation";
 
-const createStatus = {
-  created: 201,
-  existing: 200,
-  entitlement_required: 403,
-  operation_conflict: 409,
-  capacity_exhausted: 503,
-} satisfies Record<CreateGroupResult["kind"], ContentfulStatusCode>;
 const deleteStatus = {
   deleted: 200,
   existing: 200,
@@ -79,6 +71,7 @@ export function createGroupsRoutes(
   jobs: r<
     Pick<ReturnType<typeof createJobLifecycle>, "prepare" | "notifyEnqueued">
   >,
+  ready: r<SpaceReadyWait>,
 ) {
   const groups = createGroupQueries(control, clock, policy, {
     prepare: (tenantId) =>
@@ -104,24 +97,16 @@ export function createGroupsRoutes(
     const result = await groups.list(context.get("actor").userId, page);
     return groupResult(context, logger, result, 200);
   });
-  routes.post("/", async (context) => {
-    const input = await groupBody(context, logger, CreateGroup);
-    if (input instanceof Response) return input;
-    const result = await groups.create(
-      context.get("actor").userId,
-      input,
-      context.req.raw.signal,
-    );
-    if (result.kind === "capacity_exhausted")
-      context.header("Retry-After", String(policy.capacityRetryAfterSeconds));
-    return groupResult(
-      context,
+  routes.post(
+    "/",
+    createGroupRoute(
+      groups,
+      ready,
+      clock,
       logger,
-      result,
-      createStatus[result.kind],
-      "groupId" in result ? result.groupId : undefined,
-    );
-  });
+      policy.capacityRetryAfterSeconds,
+    ),
+  );
   routes.delete("/:groupId", deleteGroup(groups, logger));
   routes.route(
     "/",

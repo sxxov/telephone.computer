@@ -14,10 +14,7 @@ import {
 } from "../../../packages/client/messenger/src/auth/session";
 import { openLocalDatabase } from "../../../packages/client/messenger/src/db/open";
 import type { SqliteConnection } from "../../../packages/client/messenger/src/db/sqlite";
-import {
-  createPaidGroup,
-  PendingGroupCreation,
-} from "../../../packages/client/messenger/src/features/groups/creation";
+import { PendingGroupCreation } from "../../../packages/client/messenger/src/features/groups/creation";
 import {
   readMembers,
   type MembersPage,
@@ -43,6 +40,7 @@ import {
   readMembersPage,
   readSelectionPage,
   removeMember,
+  requestGroup,
   revokeInvitation,
   revokeInviteLink,
   setGroupIcon,
@@ -55,8 +53,10 @@ import {
   type ReplyablePage,
 } from "../../../packages/client/messenger/src/features/conversation/replyable";
 import {
-  createSpace,
   liveCreationSteps,
+  resumeSpaceCreation,
+  startSpaceCreation,
+  type CreationRun,
 } from "../../../packages/client/messenger/src/features/groups/space-creation";
 import {
   chatsToRegister,
@@ -181,13 +181,11 @@ async function localDatabase() {
 async function newGroup(index: number, name: string) {
   const session = await signIn(index);
   await seedGroupGrant(api.control, session.user.userId, `grant-${name}`);
-  const db = await (await localDatabase()).open();
-  const created = await createPaidGroup(
-    new PendingGroupCreation(db, () => crypto.randomUUID()),
-    session.client,
-    { origin: api.origin, ownerId: session.user.userId },
+  // A Space with no chats: the tests seed and select what they need.
+  const created = await requestGroup(session.client, {
+    operationId: crypto.randomUUID(),
     name,
-  );
+  });
   if (created.kind !== "created") throw new Error(`Group ${created.kind}`);
   return { ...session, groupId: created.groupId };
 }
@@ -212,45 +210,101 @@ async function selection(
   return read.selection;
 }
 
-test("a paid group is created once when its answer is lost and the app restarts", async () => {
+/** The creation's run over a local database, for this client and the chats' phone. */
+function creationRun(
+  db: SqliteConnection,
+  client: ApiClient,
+  owner: string,
+  settled: () => void = () => undefined,
+): CreationRun {
+  return {
+    store: new PendingGroupCreation(db, () => crypto.randomUUID()),
+    scope: { origin: api.origin, ownerId: owner },
+    steps: liveCreationSteps({
+      client,
+      installation: {
+        read: async () => "creation-e2e-phone",
+        forget: async () => undefined,
+      },
+      settled,
+    }),
+  };
+}
+
+const budget = () => AbortSignal.timeout(30_000);
+
+test("a Space is made once, with its chats, when the create answer is lost and the app restarts", async () => {
   const session = await signIn(0);
   await seedGroupGrant(api.control, session.user.userId, "grant-restart");
-  const scope = { origin: api.origin, ownerId: session.user.userId };
+  const owner = session.user.userId;
   const local = await localDatabase();
   const first = await local.open();
-  // The request reaches the API; its answer never reaches the app.
+  // The create request reaches the API; its answer never reaches the app, which then dies.
   const lossy = appClient(session.cookies, async (url, init) => {
     const response = await httpsFetch(url, init);
+    if (init.method !== "POST" || !url.endsWith("/v2/groups")) return response;
     await response.arrayBuffer();
     throw new TypeError("Network request failed");
   });
+  const request = {
+    name: "Family",
+    all: false,
+    chats: phoneChats.slice(0, 2),
+    icon: null,
+    emails: [],
+    link: false,
+    created: null,
+  };
   await expect(
-    createPaidGroup(
-      new PendingGroupCreation(first, () => crypto.randomUUID()),
-      lossy,
-      scope,
-      "Family",
+    startSpaceCreation(
+      creationRun(first, lossy, owner),
+      request,
+      () => undefined,
+      budget(),
     ),
   ).rejects.toThrow("Network request failed");
   await local.close(first);
 
-  const reopened = await local.open();
-  const store = new PendingGroupCreation(reopened, () => crypto.randomUUID());
-  const retried = await createPaidGroup(store, session.client, scope, "Other");
-  expect(retried.kind).toBe("created");
-  expect(await store.read(scope)).toBeNull();
-  const owned = await api.control.db
+  // The Space and its chats are already on the server, in the request that made it.
+  const made = await api.control.db
     .selectFrom("groups")
     .select(["id", "name"])
-    .where("owner_tenant_id", "=", session.user.userId)
+    .where("owner_tenant_id", "=", owner)
     .execute();
-  expect(owned).toEqual([
-    { id: retried.kind === "created" ? retried.groupId : "", name: "Family" },
-  ]);
+  expect(made).toHaveLength(1);
+
+  const reopened = await local.open();
+  const resumed = await resumeSpaceCreation(
+    creationRun(reopened, session.client, owner),
+    () => undefined,
+    budget(),
+  );
+  expect(resumed).toMatchObject({ kind: "created", groupId: made[0]!.id });
+  expect(
+    await new PendingGroupCreation(reopened, () => "x").read({
+      origin: api.origin,
+      ownerId: owner,
+    }),
+  ).toBeNull();
+  expect(
+    await api.control.db
+      .selectFrom("groups")
+      .select(["id", "name"])
+      .where("owner_tenant_id", "=", owner)
+      .execute(),
+  ).toEqual([{ id: made[0]!.id, name: "Family" }]);
+  const current = await selection(session.client, made[0]!.id);
+  expect(current.mode).toBe("explicit");
+  expect([...current.keys].sort()).toEqual(
+    phoneChats
+      .slice(0, 2)
+      .map((chat) => chat.chatKey)
+      .sort(),
+  );
   const listed = await readGroupsPage(session.client, null);
   expect(listed.items).toEqual([
     {
-      groupId: owned[0]!.id,
+      groupId: made[0]!.id,
       name: "Family",
       status: "active",
       role: "owner",
@@ -619,27 +673,18 @@ test("a member's conversation reads the chat's replyable targets a page at a tim
   ]);
 });
 
-test("the new Space flow makes the Space, shares every chat with Select All and invites by email (UI-07)", async () => {
+test("the new Space flow makes the Space with every chat through Select All in one request and invites by email (UI-07)", async () => {
   const owner = await signIn(8);
   await seedGroupGrant(api.control, owner.user.userId, "grant-flow");
   const db = await (await localDatabase()).open();
   const invitee = users[3]!;
   let settled = 0;
-  const live = liveCreationSteps({
-    client: owner.client,
-    store: new PendingGroupCreation(db, () => crypto.randomUUID()),
-    scope: { origin: api.origin, ownerId: owner.user.userId },
-    installation: {
-      read: async () => "flow-e2e-phone",
-      forget: async () => undefined,
-    },
-    settled: () => {
-      settled += 1;
-    },
+  const run = creationRun(db, owner.client, owner.user.userId, () => {
+    settled += 1;
   });
   const progress: string[] = [];
-  const result = await createSpace(
-    live,
+  const result = await startSpaceCreation(
+    run,
     {
       name: " Flow ",
       all: true,
@@ -653,9 +698,10 @@ test("the new Space flow makes the Space, shares every chat with Select All and 
       progress.push(
         `${now.selected ? "selected" : "created"} ${String(now.invited.length)}`,
       ),
+    budget(),
   );
   if (result.kind !== "created") throw new Error(`Space ${result.kind}`);
-  expect(progress).toEqual(["created 0", "selected 0", "selected 1"]);
+  expect(progress).toEqual(["selected 0", "selected 1"]);
   // The Space is the owner's, under the trimmed name, and is listed.
   const listed = await readGroupsPage(owner.client, null);
   expect(listed.items).toEqual([
@@ -671,7 +717,7 @@ test("the new Space flow makes the Space, shares every chat with Select All and 
   expect([...current.keys].sort()).toEqual(
     phoneChats.map((chat) => chat.chatKey).sort(),
   );
-  // The sync services hear the selection settled, once.
+  // The sync services hear the Space and its chats settled, once.
   expect(settled).toBe(1);
   // The invited person joins with the code the flow issued.
   expect(result.invitations).toHaveLength(1);
@@ -685,19 +731,9 @@ test("a Space made with an icon and an invite link: members read the icon, and a
   const owner = await signIn(9);
   await seedGroupGrant(api.control, owner.user.userId, "grant-links");
   const db = await (await localDatabase()).open();
-  const live = liveCreationSteps({
-    client: owner.client,
-    store: new PendingGroupCreation(db, () => crypto.randomUUID()),
-    scope: { origin: api.origin, ownerId: owner.user.userId },
-    installation: {
-      read: async () => "links-e2e-phone",
-      forget: async () => undefined,
-    },
-    settled: () => undefined,
-  });
   const icon = { glyph: "trophy", color: "purple" } as const;
-  const result = await createSpace(
-    live,
+  const result = await startSpaceCreation(
+    creationRun(db, owner.client, owner.user.userId),
     {
       name: "Links",
       all: false,
@@ -708,6 +744,7 @@ test("a Space made with an icon and an invite link: members read the icon, and a
       created: null,
     },
     () => undefined,
+    budget(),
   );
   if (result.kind !== "created" || result.link === null)
     throw new Error(`Space ${result.kind}`);

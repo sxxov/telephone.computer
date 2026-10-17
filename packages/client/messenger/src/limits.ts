@@ -1,3 +1,5 @@
+import { SPACE_READY_WAIT_MS } from "@common/contracts/limits";
+
 // A chat list page is about two screens of rows. A change re-reads the top at
 // NATIVE_PAGE_MAX, which leaves room above the next page for chats that moved up.
 export const CHAT_PAGE = 50;
@@ -43,6 +45,10 @@ export const SEARCH_SORTED_ROWS_MAX = 1_000;
 // needs one page). A Space shares a person's chats by hand, so a couple of pages cover a real one; past this
 // many pages the chats not reached show no Space name rather than a wrong one.
 export const SPACE_SELECTION_PAGES_MAX = 20;
+// Creating a Space gives up waiting after this long, with the reason on screen and a retry that carries on from where
+// it stopped (C131). The create request may itself wait SPACE_READY_WAIT_MS for the Space's database; the 30 s on top
+// cover registering the chosen chats and the icon, invitation and link calls, each a round trip well under a second.
+export const SPACE_CREATION_BUDGET_MS = SPACE_READY_WAIT_MS + 30_000;
 // Recent searches kept for each scope (every chat, or one chat), and how many show before View all recent searches.
 export const RECENT_SEARCHES_MAX = 10;
 export const RECENT_SEARCHES_SHOWN = 3;

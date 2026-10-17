@@ -1,6 +1,7 @@
 import { type } from "arktype";
 import {
   AUTH_NAME_MAX_LENGTH,
+  GROUP_CREATE_CHATS_MAX,
   GROUP_INVITATION_EMAIL_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
   GROUP_PAGE_DEFAULT,
@@ -107,10 +108,31 @@ export const ReplyablePage = type({
 }).narrow((page) => page.from < page.to);
 export type ReplyablePage = typeof ReplyablePage.infer;
 
+const ExplicitChats = type({
+  "+": "reject",
+  mode: "'explicit'",
+  chatKeys: ChatKey.array()
+    .atLeastLength(1)
+    .atMostLength(GROUP_CREATE_CHATS_MAX),
+}).narrow(
+  (selection) => new Set(selection.chatKeys).size === selection.chatKeys.length,
+);
+
+/**
+ * The chats a new Space starts with, in the request that creates it (C131): every chat, now and linked
+ * later, or the listed chats, which the app registered first. The Space and its selection commit in one batch.
+ */
+export const InitialSelection = type({ "+": "reject", mode: "'all'" }).or(
+  ExplicitChats,
+);
+export type InitialSelection = typeof InitialSelection.infer;
+
 export const CreateGroup = type({
   "+": "reject",
   operationId: OpaqueId,
   name: type("string > 0").atMostLength(GROUP_NAME_MAX_LENGTH).matching(/\S/),
+  // Absent, the Space starts with no chats and the assignment routes add them.
+  "selection?": InitialSelection,
 });
 export type CreateGroup = typeof CreateGroup.infer;
 
@@ -166,7 +188,7 @@ export const CreateGroupResult = type({
   accessEpoch: SafeNonnegativeRevision,
 }).or({
   "+": "reject",
-  kind: "'entitlement_required' | 'operation_conflict' | 'capacity_exhausted'",
+  kind: "'entitlement_required' | 'operation_conflict' | 'capacity_exhausted' | 'unknown_chat'",
 });
 export type CreateGroupResult = typeof CreateGroupResult.infer;
 

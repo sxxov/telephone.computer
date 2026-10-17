@@ -21,6 +21,7 @@ type ProvisioningOptions = {
   capacity: number;
   maxAttempts: number;
   migrationFault: boolean;
+  readyWaitMs?: number;
 };
 
 class ProvisionEvents {
