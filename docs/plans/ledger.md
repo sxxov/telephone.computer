@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-05 done — 2026-10-17
+
+- **Change:** `ee2dfaaf`, `57e830ef`: Chats searches through `Stack.SearchBar` with results in place (both platforms, since Compose's search view cannot host RN rows), chat search is a pushed screen with its own bar, scope is the native segmented control and sort a native menu; Sources is a formSheet (detents 0.5 and 1) on NU-11's form with a native delete confirmation; shared memories use the kit; the clear-progress poll is gone, re-read on sync hints, focus and foreground (a server signal is P3-23). SearchScreen, SearchField, SearchCapsule, TabRow and Menu are deleted.
+- **Evidence:** second pass by the review session; after rebase all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. The Maestro chats, search and settings flows are rewritten at NU-16.
+
 ## NU-17 and BP-02 done; tests stop reading docs — 2026-10-17
 
 - **NU-17** (`e31e6ca1`, `ac3a52a0`): no brand tint (C135): a #171717/#EDEDED accent with #FFFFFF/#0A0A0A on it, iOS system fills and system-green switches, Android exact greys with Compose seeded in `SchemeMonochrome` through a `bun patch` of `@expo/ui` 57.0.23 (reason C135; `expo-ui` now builds from source so the patch applies), neutral monogram avatars, a separate Space icon palette, WhatsApp's six emoji reactions, splash and pairing colours pinned to tokens; Android toggle rows are one `toggleable` control for TalkBack.

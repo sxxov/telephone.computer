@@ -159,7 +159,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | done | 1ca84a05 |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | done | 0f883879 |
 | NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | done | 675a6503 |
-| NU-05 | Native search and the Sources sheet | NU-04 | orch | todo | |
+| NU-05 | Native search and the Sources sheet | NU-04 | orch | done | ee2dfaaf |
 | NU-06 | Message context menu and popovers | NU-04 | orch | done | a0ce4c70 |
 | NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | todo | |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
