@@ -60,6 +60,12 @@ async function seedSubscriptions(fixture: r<Pick<Fixture, "store" | "users">>) {
     fixture.store,
     play(leaving, "play-lapsed", { state: "lapsed", accessUntil: 1000 }),
   );
+  // Ended for good: the store took the purchase back.
+  for (const state of ["refunded", "revoked"] as const)
+    await subscribe(
+      fixture.store,
+      play(leaving, `play-${state}`, { state, accessUntil: 1000 }),
+    );
   await subscribe(
     fixture.store,
     snapshotOf(leaving, { storeRef: "apple-active", store: "app_store" }),
@@ -68,7 +74,7 @@ async function seedSubscriptions(fixture: r<Pick<Fixture, "store" | "users">>) {
   return { leaving, staying };
 }
 
-test("deleting an account marks the Play subscriptions that still pay, claimable at once, and nobody else's", async () => {
+test("deleting an account marks its Play subscriptions that are not refunded or revoked, a lapsed one too, claimable at once, and nobody else's", async () => {
   const fixture = await makeStoreFixture();
   try {
     const { clock } = fixture;
@@ -94,9 +100,21 @@ test("deleting an account marks the Play subscriptions that still pay, claimable
         close_requested_at: 5000,
         checked_at: 0,
       }),
+      // Lapsed is not over for good: an account hold or a pause can resume and charge again.
       expect.objectContaining({
         store_ref: "play-lapsed",
         state: "lapsed",
+        close_requested_at: 5000,
+        checked_at: 0,
+      }),
+      expect.objectContaining({
+        store_ref: "play-refunded",
+        state: "refunded",
+        close_requested_at: null,
+      }),
+      expect.objectContaining({
+        store_ref: "play-revoked",
+        state: "revoked",
         close_requested_at: null,
       }),
       expect.objectContaining({
@@ -116,6 +134,7 @@ test("deleting an account marks the Play subscriptions that still pay, claimable
     ).toEqual([
       expect.objectContaining({ store_ref: "play-active" }),
       expect.objectContaining({ store_ref: "play-grace" }),
+      expect.objectContaining({ store_ref: "play-lapsed" }),
     ]);
     expect(
       (await rows(fixture.control)).every(
@@ -152,19 +171,20 @@ test("a mark is claimed once per interval, oldest first and within the batch, an
       }),
     ]);
     const second = await store.claimClosing(10, clock.now() - HOUR_MS, SIGNAL);
-    expect(second).toHaveLength(1);
-    expect(second[0]!.id).not.toBe(first[0]!.id);
+    expect(second).toHaveLength(2);
+    expect(second.map((one) => one.id)).not.toContain(first[0]!.id);
     expect(await store.claimClosing(10, clock.now() - HOUR_MS, SIGNAL)).toEqual(
       [],
     );
 
-    // The store was told about the first only: the other comes back after the interval.
+    // The store was told about two of the three: the other comes back after the interval.
     expect(await store.markClosed(first[0]!.id, SIGNAL)).toBe(true);
     expect(await store.markClosed(first[0]!.id, SIGNAL)).toBe(false);
+    expect(await store.markClosed(second[0]!.id, SIGNAL)).toBe(true);
     clock.advance(HOUR_MS + 1);
     const again = await store.claimClosing(10, clock.now() - HOUR_MS, SIGNAL);
-    expect(again.map((one) => one.id)).toEqual([second[0]!.id]);
-    expect(await store.markClosed(second[0]!.id, SIGNAL)).toBe(true);
+    expect(again.map((one) => one.id)).toEqual([second[1]!.id]);
+    expect(await store.markClosed(second[1]!.id, SIGNAL)).toBe(true);
     clock.advance(HOUR_MS + 1);
     expect(await store.claimClosing(10, clock.now() - HOUR_MS, SIGNAL)).toEqual(
       [],
@@ -174,9 +194,11 @@ test("a mark is claimed once per interval, oldest first and within the batch, an
     expect(
       (await rows(fixture.control)).filter(
         (row) =>
-          row.store_ref.startsWith("play-a") || row.store_ref === "play-grace",
+          row.store_ref.startsWith("play-a") ||
+          ["play-grace", "play-lapsed"].includes(row.store_ref),
       ),
     ).toEqual([
+      expect.objectContaining({ state: "lapsed", close_requested_at: null }),
       expect.objectContaining({ state: "lapsed", close_requested_at: null }),
       expect.objectContaining({ state: "lapsed", close_requested_at: null }),
     ]);

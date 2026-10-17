@@ -5,8 +5,10 @@ import type { DueSubscription } from "./store-subscriptions";
 
 /**
  * The statement that asks for a deleted payer's Google Play subscriptions to be closed at the store (P3-22),
- * for the account deletion's batch: one that still pays (active or in grace) is marked, and is claimable at
- * once. `live` is the batch's check that the account is not yet deleted, so a repeated deletion marks nothing.
+ * for the account deletion's batch: every one but a refunded or revoked one is marked, and is claimable at
+ * once. A lapsed one is marked too: Play's account hold and pause can resume and charge a person who has no
+ * account, and cancelling a subscription that is truly over only answers that Play has nothing to cancel.
+ * `live` is the batch's check that the account is not yet deleted, so a repeated deletion marks nothing.
  * The App Store has no such call: people end an Apple subscription in Settings, which the deletion says.
  */
 export function closeRequestStatement(
@@ -15,7 +17,7 @@ export function closeRequestStatement(
   live: r<RawBuilder<boolean>>,
 ): RawBuilder<unknown> {
   return sql`UPDATE store_subscriptions SET close_requested_at = ${now}, checked_at = 0
-    WHERE tenant_id = ${userId} AND store = 'google_play' AND state IN ('active', 'grace')
+    WHERE tenant_id = ${userId} AND store = 'google_play' AND state NOT IN ('refunded', 'revoked')
       AND close_requested_at IS NULL AND ${live}`;
 }
 

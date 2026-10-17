@@ -23,12 +23,8 @@ import { useReadModel } from "../../native/context";
 import { readModelKeys } from "../../native/read-model";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
-import { useDeletionSubscriptionNote } from "../billing/useDeletionSubscriptionNote";
-import {
-  confirmAndDeleteAccount,
-  deletionMessage,
-  type DeleteOutcome,
-} from "./deletion";
+import { useDeletionMessageLoader } from "../billing/useDeletionMessageLoader";
+import { confirmAndDeleteAccount, type DeleteOutcome } from "./deletion";
 import {
   readDevicesPage,
   revokeDevice,
@@ -209,7 +205,8 @@ export function useRevokeDevice(account: r<SignedInAccount>) {
  * installation id and drops what the app cached for it (P3-15). `onOutcome`
  * hears each answer even after the screen that asked has gone: once the
  * account is deleted, the screens read it again and leave the signed-in view.
- * `confirmationMessage` is what the confirmation tells the person before they confirm.
+ * `loadConfirmationMessage()` reads what the confirmation tells the person, and is for it to call as it opens:
+ * what is erased, and what their store subscriptions need.
  */
 export function useDeleteAccount(
   account: r<SignedInAccount>,
@@ -217,7 +214,7 @@ export function useDeleteAccount(
 ) {
   const queryClient = useQueryClient();
   const { bridge } = useReadModel();
-  const subscriptionNote = useDeletionSubscriptionNote(account);
+  const loadConfirmationMessage = useDeletionMessageLoader(account);
   const mutation = useMutation({
     mutationFn: (provider: AuthProvider) =>
       confirmAndDeleteAccount(account.api.client, provider, nativeSignIn, {
@@ -244,11 +241,8 @@ export function useDeleteAccount(
     onSuccess: (outcome: DeleteOutcome) => onOutcome?.(outcome),
     onSettled: () => refreshAccount(queryClient),
   });
-  // What the confirmation says (P3-22): what is erased, and what the person's store subscriptions need.
-  return {
-    ...mutation,
-    confirmationMessage: deletionMessage(subscriptionNote),
-  };
+  // What the confirmation says (P3-22), read when it opens.
+  return { ...mutation, loadConfirmationMessage };
 }
 
 /** Empties the media read cache of each connection (M10, U15) and has the screens read their media again. */

@@ -4,6 +4,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { ArkErrors } from "arktype";
 import { ApiError } from "../../../packages/client/messenger/src/api/client";
 import type { NativeSignIn } from "../../../packages/client/messenger/src/auth/providers";
+import { loadConfirmationMessage } from "../../../packages/client/messenger/src/features/billing/deletion-note";
 import {
   confirmAndDeleteAccount,
   deletionErrorText,
@@ -270,4 +271,47 @@ test("a note about store subscriptions follows what is erased, and no note leave
   expect(deletionMessage("Cancel it in Settings.")).toBe(
     `${DELETION_MESSAGE}\n\nCancel it in Settings.`,
   );
+});
+
+test("the confirmation reads the store subscriptions when it is asked for, never before, and again each time", async () => {
+  const reads: string[] = [];
+  const deps = (
+    list: readonly { store: "app_store" | "google_play"; state: "active" }[],
+  ) => ({
+    read: () => {
+      reads.push("read");
+      return Promise.resolve(list);
+    },
+    platform: "ios" as const,
+    report: () => reads.push("report"),
+  });
+  const apple = deps([{ store: "app_store", state: "active" }]);
+  // Building the loader's inputs asks the server nothing.
+  expect(reads).toEqual([]);
+  const message = await loadConfirmationMessage(apple);
+  expect(message).toContain(DELETION_MESSAGE);
+  expect(message).toContain("cancel it in Settings");
+  expect(reads).toEqual(["read"]);
+  await loadConfirmationMessage(apple);
+  expect(reads).toEqual(["read", "read"]);
+  // No subscription to mention leaves the message as it was.
+  expect(await loadConfirmationMessage(deps([]))).toBe(DELETION_MESSAGE);
+});
+
+test("a subscriptions read that fails is reported, and the confirmation still carries the words for the phone's own store", async () => {
+  const reports: unknown[] = [];
+  const down = new Error("offline");
+  const failing = (platform: "ios" | "android") => ({
+    read: () => Promise.reject(down),
+    platform,
+    report: (error: unknown) => reports.push(error),
+  });
+  const ios = await loadConfirmationMessage(failing("ios"));
+  expect(ios).toContain(DELETION_MESSAGE);
+  expect(ios).toContain("cancel it in Settings");
+  // An Android phone cannot hold an App Store subscription, so it has nothing to add.
+  expect(await loadConfirmationMessage(failing("android"))).toBe(
+    DELETION_MESSAGE,
+  );
+  expect(reports).toEqual([down, down]);
 });
