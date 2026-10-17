@@ -190,8 +190,8 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
   - The mock has no popover screen. This section sets the behaviour.
 - Inline suggestion card: shown under an incoming message that needs a reply. It replaces the "Needs reply" pill. It is an opaque card, not glass (glass is not used on content), 78% wide, starting after the 36px avatar column, so it lines up with the incoming bubbles.
   - When the message has a real reply, meaning an explicit reply link from the connector, the card opens with a "Daniel already replied" row and its quote, as the reply sheet does. The row uses the Reply icon.
-  - Then comes a "Suggested" caption with the Memory icon, the first suggestion in full as a tappable row with the Insert icon, and the second suggestion partly visible under a fade.
-  - Tapping the first suggestion puts its text in the composer and does not send. Tapping the faded area opens the reply sheet.
+  - Then comes a "Suggested" caption with the Memory icon, the first suggestion in full as a tappable row with the Insert icon, and a secondary row for the other suggestions.
+  - Tapping the first suggestion puts its text in the composer and does not send. Tapping the secondary row opens the reply sheet.
   - The card is hidden while the reply sheet is open.
 - Composer: floating above the keyboard, or above the home indicator safe area when the keyboard is down. It moves with the keyboard, and dragging the timeline down dismisses the keyboard interactively. On iOS its pieces are one glass group; on Android an M3 surface. From left to right: an attach button (Plus icon, accessibility label "Attach"), the text field (placeholder "Message"), a refine button (Wand icon, accessibility label "Refine with a prompt"), and send (Send icon). Send is disabled until the field has text. Sending is always an explicit tap. There is no mic.
 - Send states for an outgoing message:
@@ -228,7 +228,7 @@ Screens: `LongPress.dc.html` (content reference).
 
 Screens: `Suggestions.dc.html` (expanded) and `SuggestionsCollapsed.dc.html` (collapsed).
 
-- The reply sheet is the platform's sheet with two heights ([C132](decisions.md)): a strip above the composer and about half the screen. The timeline stays usable behind it at both heights, with no dim. On iOS it is the system sheet, which draws its own glass; on Android an M3 bottom sheet.
+- The reply sheet has two states ([C132](decisions.md)). Expanded, it is the platform's own sheet at about half the screen, with a grabber and no dim, and the timeline stays usable behind it (the system sheet on iOS, which draws its own glass; the platform sheet on Android). Collapsed, it is a strip: an ordinary row above the composer, not a sheet, so nothing covers the composer.
 - Expanded: no blur and no dim. The timeline stays fully visible. The selected bubble, Wei Jie's, sits just above the sheet's top edge. The sheet's content scrolls inside it.
 - Sheet content, top to bottom:
   1. A real reply row, shown first when one exists: the Reply icon, "Daniel already replied", and Daniel's reply in a small quote, "I'm near there, I can go". There is no caption.
@@ -242,9 +242,9 @@ Screens: `Suggestions.dc.html` (expanded) and `SuggestionsCollapsed.dc.html` (co
 - Controls:
   - Tapping a suggestion fills the composer and closes the sheet back to the conversation. It never sends.
   - Refine asks for new suggestions from the prompt. The mock changes state only.
-  - Scrolling the timeline moves the sheet to its strip height. Tapping the strip, or dragging it up, expands it again.
-  - Dragging the sheet down from the strip dismisses it. Dragging between the heights is the sheet's own gesture.
-- Collapsed strip: the sheet at its strip height, above the composer, with the Reply icon at the left, the message clone (up to two lines, then an ellipsis), a capsule holding the Memory icon and the number "3" only, and the Expand icon (ChevronUp) at the right. Tapping the strip expands the sheet. The composer below shows the reply context.
+  - Scrolling the timeline collapses the sheet into the strip. Tapping the strip expands it again.
+  - Dragging the sheet down collapses it into the strip, and closing the strip ends the reply.
+- Collapsed strip: a row above the composer, with the Reply icon at the left, the message clone (up to two lines, then an ellipsis), a capsule holding the Memory icon and the number "3" only, and the Expand icon (ChevronUp) at the right. Tapping the strip expands the sheet. The composer below shows the reply context.
 - States: expanded or collapsed; refine open or closed; a suggestion picked, with the composer filled.
 
 ### 3.5 Chat settings
