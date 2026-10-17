@@ -7,6 +7,7 @@ import * as gallery from "@common/contracts/native/gallery";
 import * as jobs from "@common/contracts/native/jobs";
 import * as media from "@common/contracts/native/media";
 import * as members from "@common/contracts/native/members";
+import * as messageActions from "@common/contracts/native/message-actions";
 import * as metaLogin from "@common/contracts/native/meta-login";
 import * as pairing from "@common/contracts/native/pairing";
 import * as push from "@common/contracts/native/push";
@@ -38,7 +39,7 @@ function nativeCalls1(native: NativeBridgeModule) {
     ),
     readMessages: call(
       "readMessages",
-      readModel.ReadMessagesRequest,
+      messageActions.ReadReactionsRequest,
       readModel.ReadMessagesResponse,
     ),
     countMutedChats: call(
@@ -116,20 +117,20 @@ function nativeCalls2(native: NativeBridgeModule) {
       chatFeatures.LeaveChatRequest,
       chatFeatures.ActionResponse,
     ),
+    reactToMessage: call(
+      "reactToMessage",
+      messageActions.ReactToMessageRequest,
+      chatFeatures.ActionResponse,
+    ),
+    readReactions: call(
+      "readReactions",
+      messageActions.ReadReactionsRequest,
+      messageActions.ReadReactionsResponse,
+    ),
     readGallery: call(
       "readGallery",
       gallery.ReadGalleryRequest,
       gallery.ReadGalleryResponse,
-    ),
-    readMembers: call(
-      "readMembers",
-      members.ReadMembersRequest,
-      members.ReadMembersResponse,
-    ),
-    searchMessages: call(
-      "searchMessages",
-      search.SearchMessagesRequest,
-      search.SearchMessagesResponse,
     ),
   };
 }
@@ -140,6 +141,16 @@ function nativeCalls3(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    readMembers: call(
+      "readMembers",
+      members.ReadMembersRequest,
+      members.ReadMembersResponse,
+    ),
+    searchMessages: call(
+      "searchMessages",
+      search.SearchMessagesRequest,
+      search.SearchMessagesResponse,
+    ),
     readSyncStatus: call(
       "readSyncStatus",
       media.ClearMediaCacheRequest,
@@ -180,6 +191,15 @@ function nativeCalls3(native: NativeBridgeModule) {
       readModel.ListChatsRequest,
       sync.ReadChatCoverageResponse,
     ),
+  };
+}
+function nativeCalls4(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
     unlinkAccount: call(
       "unlinkAccount",
       account.ReadAccountProfileRequest,
@@ -190,15 +210,6 @@ function nativeCalls3(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       unlink.UnlinkResponse,
     ),
-  };
-}
-function nativeCalls4(native: NativeBridgeModule) {
-  const call = <Q extends Type, S extends Type>(
-    method: string,
-    request: Q,
-    response: S,
-  ) => nativeMethod(native, method, request, response);
-  return {
     streamJob: call("streamJob", jobs.StreamJobRequest, jobs.JobStreamState),
     readJobStream: call(
       "readJobStream",

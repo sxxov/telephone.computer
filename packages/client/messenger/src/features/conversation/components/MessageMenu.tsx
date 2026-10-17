@@ -5,11 +5,15 @@ import { Fragment, useContext, useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MENU_MEMORIES_SHOWN } from "../../../limits";
+import type { CanonicalChatRef } from "@common/contracts/source";
+import type { LinkedLocalAccount } from "../../../connectors/runtime";
 import type { Layout } from "../../../ui/components/layout";
 import { SPACE } from "../../../ui/theme/scale";
 import { useChatSpaces } from "../../memories/search-api";
 import { usePaidAccount } from "../../groups/api";
 import { MemoriesContext } from "../memories";
+import { useMessageReactions, useReactToMessage } from "../message-actions";
+import { ownReaction, reactionChoices, reactionRequest } from "../reactions";
 import {
   menuActions,
   placeMenu,
@@ -21,8 +25,10 @@ import { RememberContext, type Remember } from "../remember";
 import { rememberRow, requestOf } from "../remember-row";
 import { chatMemoriesRoute, sourcesRoute, type ChatRoute } from "../routes";
 import { useRememberRequest } from "../../memories/remember";
+import { useChatFeatureRead } from "../../chats/chat-features";
 import { MemoriesGroup } from "./MemoriesGroup";
 import { MessageMenuView } from "./MessageMenuView";
+import { ReactionsRow } from "./ReactionsRow";
 import { RememberRowView } from "./RememberRowView";
 
 /** The menu's width, and the room it keeps to the window's edges. */
@@ -85,6 +91,9 @@ function MemoriesHost(props: r<MenuHostProps & { layout: Layout }>) {
 }
 
 export type MessageMenuProps = MenuHostProps & {
+  /** The account and chat the message belongs to, which the reactions go through. */
+  account: LinkedLocalAccount;
+  chatRef: CanonicalChatRef;
   /** The chat sends from this app, so Reply is offered. */
   canReply: boolean;
   /** Reply to the message: the composer's reply context and, in a Space, the reply sheet. */
@@ -92,9 +101,46 @@ export type MessageMenuProps = MenuHostProps & {
 };
 
 /**
- * The long-press menu of one message. It lists Reply, Copy and Remember this
- * as far as the chat and the account allow, and the message's memories; the
- * lifted bubble stays where it was pressed.
+ * The reactions above a pressed message, when the chat's source takes them:
+ * the account's own is shown picked, and a tap reacts or takes it back.
+ */
+function ReactionsHost(props: r<MessageMenuProps & { layout: Layout }>) {
+  const { account, chat, press } = props;
+  const features = useChatFeatureRead(
+    account.connection,
+    chat.chatKey,
+    props.chatRef,
+  );
+  const counts = useMessageReactions(
+    account,
+    chat.chatKey,
+    press.event.messageId,
+  );
+  const react = useReactToMessage(account, props.chatRef, chat.chatKey);
+  const choices = reactionChoices(features?.reactions ?? null);
+  if (press.event.removed || choices.length === 0) return null;
+  const own = ownReaction(counts);
+  return (
+    <ReactionsRow
+      choices={choices}
+      own={own}
+      layout={props.layout}
+      onReact={(emoji: string) => {
+        props.onClose();
+        react.mutate({
+          messageId: press.event.messageId,
+          partId: press.event.partId,
+          emoji: reactionRequest(emoji, own),
+        });
+      }}
+    />
+  );
+}
+
+/**
+ * The long-press menu of one message. It lists the reactions the chat takes,
+ * Reply, Copy and Remember this as far as the chat and the account allow, and
+ * the message's memories; the lifted bubble stays where it was pressed.
  */
 export function MessageMenu(props: r<MessageMenuProps>) {
   const window = useWindowDimensions();
@@ -122,6 +168,12 @@ export function MessageMenu(props: r<MessageMenuProps>) {
       windowWidth={window.width}
       bottomRoom={insets.bottom + MARGIN}
       actions={menuActions(press.event, can)}
+      reactions={
+        <ReactionsHost
+          {...props}
+          layout={{ marginBottom: GROUP_GAP, marginLeft: placement.menuLeft }}
+        />
+      }
       remember={
         remember === null ? null : (
           <Fragment key="remember">

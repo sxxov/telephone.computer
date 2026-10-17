@@ -1,5 +1,6 @@
 import type { ReadChatFeaturesResponse } from "@common/contracts/native/chat-features";
 import type { GroupMember } from "@common/contracts/native/members";
+import type { ReactionCount } from "@common/contracts/native/message-actions";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { FakeDevice } from "./read-model.support";
 
@@ -32,7 +33,9 @@ export type ChatFeatureReads = {
   readonly features: Map<string, ReadChatFeaturesResponse>;
   /** A group's members as the runtime lists them (admins first), by chat key. */
   readonly members: Map<string, readonly GroupMember[]>;
-  /** How the next invite link or leave ends; the default is done. */
+  /** A message's reactions, by `chatKey:messageId`. */
+  readonly reactions: Map<string, readonly ReactionCount[]>;
+  /** How the next invite link, leave or reaction ends; the default is done. */
   readonly outcomes: Map<string, "done" | "unavailable" | "refused">;
 };
 
@@ -78,6 +81,7 @@ export function withChatFeatures(fake: wr<FakeDevice>): ChatFeatureReads {
   const reads: ChatFeatureReads = {
     features: new Map(),
     members: new Map(),
+    reactions: new Map(),
     outcomes: new Map(),
   };
   fake.extensions.push((method, network, request) => {
@@ -96,7 +100,19 @@ export function withChatFeatures(fake: wr<FakeDevice>): ChatFeatureReads {
         };
       }
       case "leaveChat":
+      case "reactToMessage":
         return { outcome: reads.outcomes.get(method) ?? "done" };
+      case "readReactions":
+        return {
+          messages: (request.messageIds as readonly string[]).flatMap(
+            (messageId: string) => {
+              const reactions = reads.reactions.get(
+                `${String(request.chatKey)}:${messageId}`,
+              );
+              return reactions === undefined ? [] : [{ messageId, reactions }];
+            },
+          ),
+        };
       case "readMembers": {
         const all = reads.members.get(String(request.chatKey)) ?? [];
         const after = Number(request.after ?? 0);

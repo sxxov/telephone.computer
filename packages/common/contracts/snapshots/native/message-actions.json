@@ -1,0 +1,234 @@
+{
+  "MessageReactions": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "reactions": {
+        "type": "array",
+        "maxItems": 64,
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "count": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 1
+            },
+            "emoji": {
+              "type": "string",
+              "maxLength": 32,
+              "minLength": 1
+            },
+            "mine": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "count",
+            "emoji",
+            "mine"
+          ]
+        }
+      }
+    },
+    "required": [
+      "messageId",
+      "reactions"
+    ]
+  },
+  "ReactToMessageRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "emoji": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "messageId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "partId": {
+        "type": "string",
+        "maxLength": 256
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "emoji",
+      "generation",
+      "messageId",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReactionCount": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "count": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 1
+      },
+      "emoji": {
+        "type": "string",
+        "maxLength": 32,
+        "minLength": 1
+      },
+      "mine": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "count",
+      "emoji",
+      "mine"
+    ]
+  },
+  "ReadReactionsRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "messageIds": {
+        "type": "array",
+        "maxItems": 100,
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        }
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "chatKey",
+      "connectionId",
+      "generation",
+      "messageIds",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadReactionsResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "messages": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "messageId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "reactions": {
+              "type": "array",
+              "maxItems": 64,
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 1
+                  },
+                  "emoji": {
+                    "type": "string",
+                    "maxLength": 32,
+                    "minLength": 1
+                  },
+                  "mine": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "count",
+                  "emoji",
+                  "mine"
+                ]
+              }
+            }
+          },
+          "required": [
+            "messageId",
+            "reactions"
+          ]
+        }
+      }
+    },
+    "required": [
+      "messages"
+    ]
+  }
+}

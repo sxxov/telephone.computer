@@ -60,6 +60,13 @@ import {
   ReadMembersResponse,
 } from "./members";
 import {
+  MessageReactions,
+  ReactionCount,
+  ReactToMessageRequest,
+  ReadReactionsRequest,
+  ReadReactionsResponse,
+} from "./message-actions";
+import {
   MetaLoginAttemptRequest,
   MetaLoginField,
   MetaLoginOption,
@@ -199,6 +206,14 @@ export const nativeBridge = {
       response: ReadInviteLinkResponse,
     },
     leaveChat: { request: LeaveChatRequest, response: ActionResponse },
+    reactToMessage: {
+      request: ReactToMessageRequest,
+      response: ActionResponse,
+    },
+    readReactions: {
+      request: ReadReactionsRequest,
+      response: ReadReactionsResponse,
+    },
     readGallery: { request: ReadGalleryRequest, response: ReadGalleryResponse },
     readMembers: { request: ReadMembersRequest, response: ReadMembersResponse },
     searchMessages: {
@@ -332,6 +347,7 @@ export const nativeBridge = {
     jobStreamState: JobStreamState,
     localChange: LocalChange,
     mediaChange: MediaChange,
+    messageReactions: MessageReactions,
     messageRef: MessageRef,
     metaLoginAttempt: MetaLoginAttemptRequest,
     metaLoginField: MetaLoginField,
@@ -339,6 +355,7 @@ export const nativeBridge = {
     metaLoginStep: MetaLoginStep,
     metaLoginStepChange: MetaLoginStepChange,
     profile: Profile,
+    reactionCount: ReactionCount,
     refinedDraft: RefinedDraft,
     replyReference: ReplyReference,
     searchMatch: SearchMatch,

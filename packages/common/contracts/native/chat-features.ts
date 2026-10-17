@@ -7,7 +7,7 @@ import { NativeConnection } from "./read-model";
 // to the source: a feature is offered only when the connector reports it.
 
 /** A chat of one linked account, named as the bridge names it. */
-const ChatTarget = {
+export const ChatTarget = {
   ...NativeConnection,
   accountId: OpaqueId,
   conversationId: OpaqueId,
@@ -18,7 +18,7 @@ const Milliseconds = type("number.integer")
   .atMost(Number.MAX_SAFE_INTEGER);
 
 /** One emoji, or the short sequence of codepoints that draws one. */
-const Emoji = type("string > 0").atMostLength(32);
+export const Emoji = type("string > 0").atMostLength(32);
 
 /**
  * The chat's disappearing-messages setting: how long messages stay, 0 for

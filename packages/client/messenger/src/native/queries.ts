@@ -8,6 +8,7 @@ import type {
   ReadGalleryResponse,
 } from "@common/contracts/native/gallery";
 import type { ReadMembersResponse } from "@common/contracts/native/members";
+import type { ReadReactionsResponse } from "@common/contracts/native/message-actions";
 import type {
   GetProfilesResponse,
   ListChatsResponse,
@@ -273,6 +274,30 @@ export function membersQuery(
       }),
     initialPageParam: 0,
     getNextPageParam: (last: r<ReadMembersResponse>) => last.next,
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The reactions of the named messages of one chat (M14), read for the message
+ * a long press opened; a change naming the chat reads them again.
+ */
+export function reactionsQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  messageIds: readonly string[],
+) {
+  return queryOptions({
+    queryKey: readModelKeys.reactions(connection, chatKey, messageIds),
+    queryFn: (): Promise<ReadReactionsResponse> =>
+      readModel.bridge.readReactions({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        messageIds: [...messageIds],
+      }),
     staleTime: Infinity,
   });
 }

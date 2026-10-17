@@ -206,6 +206,22 @@ export const readModelKeys = {
       "members",
       chatKey,
     ] as const,
+  /** Every read of one chat's message reactions; a change naming the chat reads the shown ones again. */
+  reactionsOf: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "reactions",
+      chatKey,
+    ] as const,
+  /** The reactions of the named messages of one chat. */
+  reactions: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    messageIds: readonly string[],
+  ) => [...readModelKeys.reactionsOf(connection, chatKey), messageIds] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

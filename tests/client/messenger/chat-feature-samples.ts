@@ -9,6 +9,15 @@ export function chatFeatureSamples(
   event: r<object>,
 ) {
   return {
+    ...groupSamples(connection),
+    ...messageSamples(connection, chatKey),
+    ...shelfSamples(connection, chatKey, event),
+  };
+}
+
+/** The group options and what the chat takes: features, the invite link and leaving. */
+function groupSamples(connection: r<object>) {
+  return {
     readChatFeatures: {
       request: { ...connection, ...chat },
       response: {
@@ -36,6 +45,50 @@ export function chatFeatureSamples(
       request: { ...connection, ...chat },
       response: { outcome: "unavailable" },
     },
+  };
+}
+
+/** What the person does to one message. */
+function messageSamples(connection: r<object>, chatKey: string) {
+  return {
+    reactToMessage: {
+      request: {
+        ...connection,
+        ...chat,
+        messageId: "message-1",
+        partId: "",
+        emoji: "❤️",
+      },
+      response: { outcome: "done" },
+    },
+    readReactions: {
+      request: {
+        ...connection,
+        chatKey,
+        messageIds: ["message-1", "message-2"],
+      },
+      response: {
+        messages: [
+          {
+            messageId: "message-1",
+            reactions: [
+              { emoji: "👍", count: 2, mine: false },
+              { emoji: "❤️", count: 1, mine: true },
+            ],
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** A chat's gallery and members. */
+function shelfSamples(
+  connection: r<object>,
+  chatKey: string,
+  event: r<object>,
+) {
+  return {
     readGallery: {
       request: {
         ...connection,
@@ -76,6 +129,16 @@ export function invalidChatFeatureRequests(
     ],
     readInviteLink: [{ ...connection, conversationId: "club@g.us" }],
     leaveChat: [{ ...connection, ...chat, force: true }],
+    reactToMessage: [
+      { ...connection, ...chat, emoji: "👍" },
+      { ...connection, ...chat, messageId: "message-1" },
+      { ...connection, ...chat, messageId: "message-1", emoji: "" },
+      { ...connection, ...chat, messageId: "message-1", emoji: "x".repeat(33) },
+    ],
+    readReactions: [
+      { ...connection, chatKey, messageIds: [] },
+      { ...connection, chatKey, messageIds: Array(101).fill("m") as string[] },
+    ],
     readGallery: [
       { ...connection, chatKey, tab: "starred", limit: 10 },
       { ...connection, chatKey, tab: "media", limit: 0 },

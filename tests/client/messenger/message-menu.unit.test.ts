@@ -548,3 +548,19 @@ test("a failed row says why and asks again when tapped", () => {
   call(item, "onPress");
   expect(calls).toEqual(["remember"]);
 });
+
+test("the reactions the chat takes sit above the lifted bubble, and a chat that takes none shows none", () => {
+  const { tree } = menu({
+    reactions: createElement("View", { testID: "reactions-row" }),
+  });
+  const order = nodes(tree, "View").map((node) => node.props.testID);
+  expect(order.indexOf("reactions-row")).toBeGreaterThanOrEqual(0);
+  expect(order.indexOf("reactions-row")).toBeLessThan(
+    order.indexOf("lifted-bubble"),
+  );
+  expect(
+    nodes(menu().tree, "View").some(
+      (node) => node.props.testID === "reactions-row",
+    ),
+  ).toBe(false);
+});

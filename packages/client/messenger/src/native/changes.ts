@@ -55,6 +55,10 @@ export async function applyChange(
         refetchType: "none",
       }),
       cache.invalidateQueries({
+        queryKey: readModelKeys.reactionsOf(change, chatKey),
+        exact: false,
+      }),
+      cache.invalidateQueries({
         queryKey: readModelKeys.members(change, chatKey),
         exact: true,
         refetchType: "none",

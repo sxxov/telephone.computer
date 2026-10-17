@@ -96,6 +96,8 @@ function Floating(
       {model.menu !== null && (
         <MessageMenu
           press={model.menu}
+          account={props.chat.account}
+          chatRef={props.chat.chat}
           chat={model.env.chat}
           canReply={composer.canReply}
           onReply={(press: r<MenuPress>) => {

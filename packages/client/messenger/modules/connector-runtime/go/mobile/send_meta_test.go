@@ -75,10 +75,32 @@ type metaSender struct {
 	login   *bridgev2.UserLogin
 	server  *httptest.Server
 
-	mu       sync.Mutex
-	wires    []metaWire
-	uploads  []uploadedFile
-	failures []error
+	mu        sync.Mutex
+	wires     []metaWire
+	uploads   []uploadedFile
+	failures  []error
+	reactions []metaReaction
+}
+
+// metaReaction is one reaction, or with no emoji the taking back of one, as the
+// connector's handler was asked for it (reactions_meta_test.go).
+type metaReaction struct {
+	MessageID networkid.MessageID
+	Emoji     string
+}
+
+// react records a reaction handler call: the stand-in takes the place of the
+// call to Meta, as accept does for a send.
+func (sender *metaSender) react(messageID networkid.MessageID, emoji string) {
+	sender.mu.Lock()
+	defer sender.mu.Unlock()
+	sender.reactions = append(sender.reactions, metaReaction{MessageID: messageID, Emoji: emoji})
+}
+
+func (sender *metaSender) reacted() []metaReaction {
+	sender.mu.Lock()
+	defer sender.mu.Unlock()
+	return append([]metaReaction(nil), sender.reactions...)
 }
 
 // failNext makes the next sends answer with these errors, in order.
@@ -186,6 +208,16 @@ func (client *sendingMessenger) HandleMatrixMessage(ctx context.Context, msg *br
 	return client.sender.accept(wire)
 }
 
+func (client *sendingMessenger) HandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	client.sender.react(msg.TargetMessage.ID, msg.PreHandleResp.Emoji)
+	return &database.Reaction{}, nil
+}
+
+func (client *sendingMessenger) HandleMatrixReactionRemove(_ context.Context, msg *bridgev2.MatrixReactionRemove) error {
+	client.sender.react(msg.TargetReaction.MessageID, "")
+	return nil
+}
+
 type sendingInstagram struct {
 	*igconnector.IGClient
 	sender *metaSender
@@ -212,6 +244,16 @@ func (client *sendingInstagram) HandleMatrixMessage(ctx context.Context, msg *br
 		wire.ReplyTo = *reply
 	}
 	return client.sender.accept(wire)
+}
+
+func (client *sendingInstagram) HandleMatrixReaction(_ context.Context, msg *bridgev2.MatrixReaction) (*database.Reaction, error) {
+	client.sender.react(msg.TargetMessage.ID, msg.PreHandleResp.Emoji)
+	return &database.Reaction{}, nil
+}
+
+func (client *sendingInstagram) HandleMatrixReactionRemove(_ context.Context, msg *bridgev2.MatrixReactionRemove) error {
+	client.sender.react(msg.TargetReaction.MessageID, "")
+	return nil
 }
 
 // newMetaSender opens a runtime with one linked, connected account whose

@@ -893,6 +893,26 @@ func validateMediaChange(value mediaChange) bool {
 	return true
 }
 
+type messageReactions struct {
+	MessageID string          `json:"messageId"`
+	Reactions []reactionCount `json:"reactions"`
+}
+
+func validateMessageReactions(value messageReactions) bool {
+	if !nativeLength(value.MessageID, 1, 256) {
+		return false
+	}
+	if value.Reactions == nil || len(value.Reactions) < 1 || len(value.Reactions) > 64 {
+		return false
+	}
+	for _, item1 := range value.Reactions {
+		if !validateReactionCount(item1) {
+			return false
+		}
+	}
+	return true
+}
+
 type messageRef struct {
 	MessageID string `json:"messageId"`
 	PartID    string `json:"partId"`
@@ -1095,6 +1115,121 @@ type profile struct {
 
 func validateProfile(value profile) bool {
 	if !nativeLength(value.UserID, 1, 256) {
+		return false
+	}
+	return true
+}
+
+type reactToMessageRequest struct {
+	AccountID      string  `json:"accountId"`
+	ConnectionID   string  `json:"connectionId"`
+	ConversationID string  `json:"conversationId"`
+	Emoji          *string `json:"emoji"`
+	Generation     string  `json:"generation"`
+	MessageID      string  `json:"messageId"`
+	Network        string  `json:"network"`
+	PartID         *string `json:"partId,omitempty"`
+}
+
+func validateReactToMessageRequest(value reactToMessageRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if value.Emoji != nil {
+		if !nativeLength(*value.Emoji, 1, 32) {
+			return false
+		}
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.MessageID, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.PartID != nil {
+		if !nativeLength(*value.PartID, 0, 256) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReactToMessageRequest(raw json.RawMessage) (reactToMessageRequest, bool) {
+	var value reactToMessageRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "emoji", "generation", "messageId", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "emoji":
+			if nativeNull(item) {
+				value.Emoji = nil
+			} else {
+				var decoded string
+				decoded, ok = nativeString(item)
+				value.Emoji = &decoded
+			}
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "messageId":
+			value.MessageID, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "partId":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.PartID = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReactToMessageRequest(value)
+}
+
+type reactToMessageResponse struct {
+	Outcome string `json:"outcome"`
+}
+
+func validateReactToMessageResponse(value reactToMessageResponse) bool {
+	if !nativeOneOf(value.Outcome, "done", "refused", "unavailable") {
+		return false
+	}
+	return true
+}
+
+type reactionCount struct {
+	Count int64  `json:"count"`
+	Emoji string `json:"emoji"`
+	Mine  bool   `json:"mine"`
+}
+
+func validateReactionCount(value reactionCount) bool {
+	if value.Count < 1 {
+		return false
+	}
+	if value.Count > 9007199254740991 {
+		return false
+	}
+	if !nativeLength(value.Emoji, 1, 32) {
 		return false
 	}
 	return true
@@ -2093,6 +2228,85 @@ func validateReadMessagesResponse(value readMessagesResponse) bool {
 	}
 	for _, item1 := range value.Events {
 		if !validateTimelineEvent(item1) {
+			return false
+		}
+	}
+	return true
+}
+
+type readReactionsRequest struct {
+	ChatKey      string   `json:"chatKey"`
+	ConnectionID string   `json:"connectionId"`
+	Generation   string   `json:"generation"`
+	MessageIds   []string `json:"messageIds"`
+	Network      string   `json:"network"`
+}
+
+func validateReadReactionsRequest(value readReactionsRequest) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.MessageIds == nil || len(value.MessageIds) < 1 || len(value.MessageIds) > 100 {
+		return false
+	}
+	for _, item1 := range value.MessageIds {
+		if !nativeLength(item1, 1, 256) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadReactionsRequest(raw json.RawMessage) (readReactionsRequest, bool) {
+	var value readReactionsRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("chatKey", "connectionId", "generation", "messageIds", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "chatKey":
+			value.ChatKey, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "messageIds":
+			value.MessageIds, ok = decodeStringList(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadReactionsRequest(value)
+}
+
+type readReactionsResponse struct {
+	Messages []messageReactions `json:"messages"`
+}
+
+func validateReadReactionsResponse(value readReactionsResponse) bool {
+	if value.Messages == nil || len(value.Messages) > 100 {
+		return false
+	}
+	for _, item1 := range value.Messages {
+		if !validateMessageReactions(item1) {
 			return false
 		}
 	}
@@ -3974,6 +4188,8 @@ type nativeHandlers interface {
 	nativeReadChatFeatures(readChatFeaturesRequest) (readChatFeaturesResponse, error)
 	nativeReadInviteLink(readInviteLinkRequest) (readInviteLinkResponse, error)
 	nativeLeaveChat(leaveChatRequest) (leaveChatResponse, error)
+	nativeReactToMessage(reactToMessageRequest) (reactToMessageResponse, error)
+	nativeReadReactions(readReactionsRequest) (readReactionsResponse, error)
 	nativeReadGallery(readGalleryRequest) (readGalleryResponse, error)
 	nativeReadMembers(readMembersRequest) (readMembersResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
@@ -4178,6 +4394,26 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateLeaveChatResponse)
+	case "reactToMessage":
+		decoded, ok := decodeReactToMessageRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReactToMessage(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReactToMessageResponse)
+	case "readReactions":
+		decoded, ok := decodeReadReactionsRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadReactions(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadReactionsResponse)
 	case "readGallery":
 		decoded, ok := decodeReadGalleryRequest(json.RawMessage(request))
 		if !ok {

@@ -72,3 +72,28 @@ func (runtime *Runtime) nativeReadMembers(request readMembersRequest) (readMembe
 	}
 	return response, nil
 }
+
+// nativeReadReactions reads the reactions of the named messages of one chat
+// from the bridge's reaction table; a message without any is left out.
+func (runtime *Runtime) nativeReadReactions(request readReactionsRequest) (readReactionsResponse, error) {
+	readers, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation)
+	if err != nil {
+		return readReactionsResponse{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
+	defer cancel()
+	found, err := readmodel.ReadReactions(ctx, readers, readmodel.ReactionsQuery{
+		Network: runtime.network, ChatKey: request.ChatKey, MessageIDs: request.MessageIds})
+	if err != nil {
+		return readReactionsResponse{}, readFailure(err)
+	}
+	response := readReactionsResponse{Messages: make([]messageReactions, 0, len(found.Messages))}
+	for _, message := range found.Messages {
+		item := messageReactions{MessageID: message.MessageID, Reactions: make([]reactionCount, 0, len(message.Reactions))}
+		for _, reaction := range message.Reactions {
+			item.Reactions = append(item.Reactions, reactionCount{Emoji: reaction.Emoji, Count: reaction.Count, Mine: reaction.Mine})
+		}
+		response.Messages = append(response.Messages, item)
+	}
+	return response, nil
+}

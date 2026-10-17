@@ -33,6 +33,9 @@ func (intent *Intent) IsDoublePuppet() bool {
 }
 
 func (intent *Intent) SendMessage(ctx context.Context, roomID id.RoomID, eventType event.Type, content *event.Content, extra *bridgev2.MatrixSendExtra) (*mautrix.RespSendEvent, error) {
+	if content != nil && extra != nil && isReactionEvent(eventType, extra) {
+		return intent.sendReaction(ctx, roomID, eventType, content, extra)
+	}
 	if content == nil || extra == nil || extra.MessageMeta == nil {
 		return nil, fmt.Errorf("local conversation cannot persist event type %s without source metadata", eventType.Type)
 	}

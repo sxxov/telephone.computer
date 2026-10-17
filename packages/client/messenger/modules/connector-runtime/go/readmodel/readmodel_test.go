@@ -33,7 +33,11 @@ const bridgeTablesForTest = `
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',
 		PRIMARY KEY (bridge_id, id));
 	CREATE TABLE user_login (bridge_id TEXT NOT NULL, user_mxid TEXT NOT NULL, id TEXT NOT NULL,
-		remote_name TEXT NOT NULL, remote_profile jsonb, PRIMARY KEY (bridge_id, id));`
+		remote_name TEXT NOT NULL, remote_profile jsonb, PRIMARY KEY (bridge_id, id));
+	CREATE TABLE reaction (bridge_id TEXT NOT NULL, message_id TEXT NOT NULL, message_part_id TEXT NOT NULL,
+		sender_id TEXT NOT NULL, sender_mxid TEXT NOT NULL DEFAULT '', emoji_id TEXT NOT NULL, room_id TEXT NOT NULL,
+		room_receiver TEXT NOT NULL, mxid TEXT NOT NULL, timestamp BIGINT NOT NULL, emoji TEXT NOT NULL,
+		PRIMARY KEY (bridge_id, room_receiver, message_id, message_part_id, sender_id, emoji_id));`
 
 // whatsmeowTablesForTest are the columns of whatsmeow's store (pinned
 // v0.0.0-20260916100317) that the read model reads.

@@ -36,6 +36,8 @@ func newChatFixture(t *testing.T, accountID string) *chatFixture {
 	server := startFakeWhatsApp(t)
 	runtime := openWhatsAppSourceRuntime(t)
 	client := connectFakeWhatsApp(t, server, runtime, accountID)
+	// A test reads what an action put on the wire from the retry store.
+	client.Client.UseRetryMessageStore = true
 	return &chatFixture{server: server, runtime: runtime, client: client, account: accountID,
 		self: types.NewJID(accountID+"99", types.HiddenUserServer)}
 }

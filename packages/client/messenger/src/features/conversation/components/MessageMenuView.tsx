@@ -14,6 +14,8 @@ export type MessageMenuViewProps = {
   /** The room under the stack, past the home indicator. */
   bottomRoom: number;
   actions: readonly MenuAction[];
+  /** The reactions above the pressed bubble; nothing when the chat's source takes none. */
+  reactions: ReactNode;
   /** The Remember this row; null when the account cannot ask. */
   remember: ReactNode;
   /** The "Memories" group, which places itself under the actions; nothing when the message has none. */
@@ -101,6 +103,7 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
             props.onStackHeight(event.nativeEvent.layout.height)
           }
         >
+          {props.reactions}
           <Lifted press={props.press} windowWidth={props.windowWidth} />
           {props.actions.length > 0 && (
             <ActionMenu

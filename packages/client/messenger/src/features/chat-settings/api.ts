@@ -17,7 +17,6 @@ import { Alert, Linking, Share } from "react-native";
 import { appPlatform } from "../../native/app";
 import { useReadModel } from "../../native/context";
 import {
-  chatFeaturesQuery,
   galleryQuery,
   membersQuery,
   profilesQuery,
@@ -25,6 +24,7 @@ import {
 import { unopenedConnection } from "../../native/read-model";
 import { GALLERY_PAGE } from "../../limits";
 import type { ConversationTarget } from "../conversation/api";
+import { useChatFeatureRead } from "../chats/chat-features";
 import { memberRefs } from "./members";
 import {
   usePaidGroups,
@@ -136,26 +136,11 @@ function chatOf(target: r<ConversationTarget>) {
   return target.chat?.ref ?? null;
 }
 
-/**
- * What the chat's source lets the person do in it (M14); null until the
- * runtime answers, and for a chat no list page has yet. A change naming the
- * chat reads it again.
- */
+/** What the chat's source lets the person do in it; null until the runtime answers. */
 function useChatFeatures(
   target: r<ConversationTarget>,
 ): r<ReadChatFeaturesResponse> | null {
-  const readModel = useReadModel();
-  const chat = chatOf(target);
-  const query = useQuery({
-    ...chatFeaturesQuery(
-      readModel,
-      target.connection,
-      target.chatKey,
-      chat ?? { accountId: "-", conversationId: "-" },
-    ),
-    enabled: chat !== null,
-  });
-  return query.data ?? null;
+  return useChatFeatureRead(target.connection, target.chatKey, chatOf(target));
 }
 
 /**

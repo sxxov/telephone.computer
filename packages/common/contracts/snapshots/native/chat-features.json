@@ -86,6 +86,12 @@
       "allowed"
     ]
   },
+  "Emoji": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "maxLength": 32,
+    "minLength": 1
+  },
   "LeaveChatRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
