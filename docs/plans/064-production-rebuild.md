@@ -133,7 +133,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | done | ac7d7fc0 |
 | BP-02 | Seat limits (C134) | BP-01 | orch | done | fe86d2ec |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | done | f11cf75c |
-| BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | todo | |
+| BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | done | 7f84af93 |
 | BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
 | BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | blocked | 3e020fdd |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
