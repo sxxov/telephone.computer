@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UI-10 run hotfix and C131 first-run track — 2026-10-17
+
+- **Change:** `9b1ad216` creates chats from WhatsApp's history sync (`MaxInitialConversations` -1 instead of the zero value, dispatch wait 1m, bridgev2 backfill on for WhatsApp, 1000/500 messages); `462e4505` registers the device at app start (the owner's Space had 0 chats, so no device, halted sync and no push).
+- **Evidence:** new Go e2e `whatsapp_history_sync_test.go` (2 chats, 4 messages through the pinned connector); `./mobile` `./localmatrix` `./sync` pass (two known flakes pass on rerun); 7 TS files, 44 tests; static checks pass. Owner APK reinstalled with `-r`: the device row now exists. The existing link stays empty (its history sync was never stored), so the owner relinks.
+- **Plan:** C131 adopted from the owner's answers; target §10 setup checklist, ui.md FTUE08/FTUE11, and cards FT-01…FT-09 added, run in parallel lanes by file ownership.
+
 ## UI-10 part 1: flows on the final UI — 2026-10-17
 
 - **Change:** `656080b3`–`9612078a`:

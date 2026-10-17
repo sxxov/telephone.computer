@@ -135,6 +135,15 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-22 | Billing follow-ups | P3-19 | orch | todo | |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14, M15 | orch, user | doing | |
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
+| FT-01 | Connector settings from upstream defaults | — | orch | todo | |
+| FT-02 | First-run scenario harness | — | orch | todo | |
+| FT-03 | Setup checklist in the sync service | — | orch | todo | |
+| FT-04 | The app on the checklist | FT-03 | orch | todo | |
+| FT-05 | One-request Space creation | — | orch | todo | |
+| FT-06 | Importing Chats shows the phone import | FT-03, FT-04 | orch | todo | |
+| FT-07 | Every wait has a deadline | — | orch | todo | |
+| FT-08 | Setup summary on the server | FT-03 | orch | todo | |
+| FT-09 | First-run milestone flow | FT-04…FT-07 | orch | todo | |
 
 ## Blockers
 
@@ -2462,6 +2471,146 @@ Steps:
 Acceptance: the flows pass on both platforms 3 times in a row, with the output in the ledger; the owner steps recorded.
 
 Commit: `Rewrite the mobile flows for the final UI`
+
+## First-run reliability track (C131)
+
+Added by the orchestrator, 2026-10-17, after the owner's milestone run found an empty chat list (zero-value WhatsApp settings), a phone never registered as a device, and a Space shown as getting ready for minutes. **Read target §10 "Setup checklist (C131)" before any FT card.** The owner asked for these cards to run in parallel with the remaining work where files allow, so each card names the files it owns. A card that needs a file another running card owns waits for it, or asks the orchestrator.
+
+Rules for every FT card:
+- No setup step may depend on another step's side effect having happened; it checks its fact and runs its own idempotent `ensure`.
+- Every wait has a budget in `limits.ts` (TS) or `limits.go` (Go) with a rationale, and an exit: a reason code and a fix the person can take.
+- Each card adds its own cases to the first-run scenario (FT-02) for the faults it fixes. A case lands green with the card that makes it pass, never as a skipped or expected failure.
+- Paths: `src/` and `app/` are under `packages/client/messenger/`; `CR` is the connector runtime, as elsewhere in this plan.
+- Logs and the setup summary are content-free: fact ids, states, counts, reason codes and durations only.
+
+### FT-01 Connector settings from upstream defaults
+
+Files: `CR/go/mobile/{runtime.go,platform_policy.go,platform_policy_test.go,whatsapp_config_test.go}` and a new `CR/go/mobile/connector_config*.go`.
+
+Steps:
+1. Build the WhatsApp connector's `Config` by unmarshalling upstream's embedded `ExampleConfig` (`go.mau.fi/mautrix-whatsapp/pkg/connector`, `config.go:25`) before the platform policy (C130) and the app's own fields. Do the same for mautrix-meta's connector config, and build bridgev2's `BridgeConfig` from bridgev2's shipped defaults where the library exposes them, then the app's fields (permissions, command prefix, split portals) and the backfill policy.
+2. A golden test per connector: the effective config, compared field by field with upstream's defaults, may differ only on a reviewed override list kept in the test, each with its reason (C130 policy, local Matrix, app identity). A new upstream field, or an override missing from the list, fails the test.
+3. Keep the hotfix's values (commit `9b1ad216`) as overrides or defaults, whichever upstream already gives.
+
+Acceptance: the golden tests; `whatsapp_history_sync_test.go` still passes; the step 7 gate for the Go packages touched.
+
+Commit: `Build connector settings from upstream defaults`
+
+### FT-02 First-run scenario harness
+
+Files: `tests/scenario/first-run/**`, `tests/support/**` (additions only), and Go test-only files under `CR/go/mobile/*_test.go` or a test helper command under `CR/go/cmd/` if the harness needs one.
+
+Steps:
+1. A `.scenario` test of the first run, without an emulator: the messenger core (Go runtime) against the fake WhatsApp server, the real local API stack used by the e2e flows (file tenants, the fake sign-in provider, a fake LLM in the ingest worker), and the app's TS modules where they hold logic (no React rendering). It drives: sign in → link WhatsApp by pairing code → a realistic history sync (at least 300 conversations and 50,000 messages, in several payloads, with progress) → chats in the read model → create a Space with Select All (pilot grant) → device and chats registered → Space active → a history run makes progress → the first suggestion for a replyable message is ready.
+2. Each step asserts its outcome within its budget on an injected clock, and the run records time to chats, time to Space active and time to first suggestion as metrics (not gated).
+3. A fault-injection API for the harness: kill and restart the Go runtime at a named step, kill -9 and restart the API, fail or time out a named API route N times, refuse push, take the network away and give it back, revoke the device, start with a stale session in the keychain. FT-01 and FT-03 to FT-09 add their cases on top of it.
+4. Whatever today's code already passes lands green now; the cases later cards fix are added by those cards.
+
+Acceptance: the golden path passes from a clean state three times in a row; the harness runs under `bun run test:scenario`; the step 7 gate.
+
+Commit: `Add the first-run scenario harness`
+
+### FT-03 Setup checklist in the sync service
+
+Files: `CR/go/sync/**`, `CR/go/mobile/sync.go`, `CR/go/mobile/setup*.go` (new), `packages/common/contracts/native/**` and the generated bridge (`bun scripts/gen-native.ts`), the native modules' generated dispatch only.
+
+Steps:
+1. The native contract first, in its own commit so FT-04, FT-06 and FT-08 can build on it: `readSetupStatus()` returns every fact with its state (`done`, `working`, `needs_user`, `failing`), reason code, since, budget and counts; a `setupStatusChanged` event; `reportSetupFact({ fact, state, code?, counts? })` for the facts the app owns (push registered, Space active, first suggestion ready).
+2. The checklist table in the sync service's database and one reconciler that runs every fact's `ensure` on each trigger (start, Resume, foreground, sign-in, link, connector change events, network back from a platform call, the end of any `ensure`), with bounded backoff for failing facts and no polling.
+3. Device registered moves into the sync service: `POST /v2/devices` with the installation id (read natively, as startSync reads the session) right after sign-in, with the revoked-installation handling the app has today (`registerDevice` in `src/features/groups/registration.ts`). `device_registration_required` re-runs this fact instead of halting; `unauthenticated` turns signed in to `needs_user`; `upgrade_required` is `needs_user` with "update the app". No answer halts the service until a hint.
+4. History received from the messenger core: conversations received from the history sync, chats created, messages loaded, and the phase (waiting for the phone, receiving, creating chats, done), from the history sync notifications and the connector's tables.
+5. Chats registered and sync running as facts over the existing queue code. Parking for `not_entitled` stays, but a Space change reported into the checklist ends it at once.
+6. The job socket read gets a deadline (`go/sync/session.go`), with a reason code when it ends.
+7. Fault cases in FT-02: device revoked mid-run, `device_registration_required` on the first upload, the runtime killed at each fact, the network taken away during history.
+
+Acceptance: Go tests for each fact's `ensure`, the reconciler (a missing fact repaired on every trigger, an already-true fact costing no request) and no halting answers; the FT-02 cases above; the step 7 gate.
+
+Commit: `Keep a setup checklist in the sync service`
+
+### FT-04 The app on the checklist
+
+Deps: FT-03 (the contract commit).
+
+Files: `src/features/{auth,sync,push}/**`, `src/features/groups/registration.ts`, `src/db/migrations.ts` (local DB version 5), `app/onboarding/**`, `app/_layout.tsx`.
+
+Steps:
+1. A `useSetupStatus` hook over `readSetupStatus` and its event. Remove the chained device registration from the app: `registerDeviceAtStart` (hotfix `462e4505`) and the `device_registration_required` fallback in `registration.ts` go, because the sync service owns the fact.
+2. Report the app's facts: push registration's result (not dropped any more; ensure runs again whenever device registered turns `done`), the Space's status from the API and the change feed, and the first suggestion ready.
+3. First-run progress in the local DB (version 5): the current step and the steps done. The entry gate reads it instead of deriving completion from "a chat app is linked", so a killed app resumes on the same screen, and How It Works, About You, Importing, Notifications and First Space are not skipped. The About You name draft is kept until saved.
+4. Fault cases in FT-02: the app killed after linking, after Notifications, and during First Space; push refused.
+
+Acceptance: unit tests through the hooks and the gate; the FT-02 cases; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Drive the first run from the setup checklist`
+
+### FT-05 One-request Space creation
+
+Files: `packages/server/api/src/routes/groups.ts`, `packages/server/common/control-db/queries/{groups,group-provisioning}.ts`, `packages/common/contracts/http/**` (groups only), `src/features/groups/{creation,space-creation,draft,requests}.ts`, `src/features/groups/hooks/useSubscribe.ts`, `src/db/migrations.ts` (local DB version 6, after FT-04's 5).
+
+Steps:
+1. `POST /v2/groups` takes the initial selection: Select All, or chat refs the app registers first. The Space is created with its selection in one batch, idempotent on the operation id, so a retry never makes a second Space and a kill never leaves a Space without its chats.
+2. The route waits up to a budget (`SPACE_READY_WAIT_MS`, a few seconds) for the tenant provisioning job it enqueued on its own replica, and answers with the Space already active when it finished; otherwise the change feed brings it, as now.
+3. The app keeps the draft (selection, name, icon, invites) with the operation id in the local DB until each follow-up (icon, invites, invite link) is confirmed, and resumes them after a kill. The Subscribing spinner gets its budget and exit.
+4. Fault cases in FT-02: the app killed before and after the create answer; the API killed during provisioning.
+
+Acceptance: db and e2e tests for create-with-selection, idempotent retry and the ready wait; unit tests for the resumable draft; the FT-02 cases; the step 7 gate.
+
+Commit: `Create a Space with its chats in one request`
+
+### FT-06 Importing Chats shows the phone import
+
+Deps: FT-03, FT-04.
+
+Files: `src/features/sync/{screens/ImportingScreen.tsx,import-progress.ts}`, `src/features/auth/screens/DoneScreen.tsx`, `src/features/groups/components/space/SpaceTop.tsx` and a new memory-progress component.
+
+Steps:
+1. FTUE08 reads the history received fact: one ring per linked app with conversations received, chats ready and messages loaded, and the phase (ui.md §3.11). It never waits on a Space or the server.
+2. Memory reading progress (from the existing import coverage) moves to the Space screen under its status line and to FTUE11 when a Space was created.
+3. Past the history budget, FTUE08 says why ("Keep WhatsApp open on your phone and connected") instead of an endless "Starting".
+
+Acceptance: unit tests through the screens for each phase, the stuck state and the moved progress; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Show the phone import on Importing Chats`
+
+### FT-07 Every wait has a deadline
+
+Files: `src/api/client.ts`, `src/features/auth/screens/WelcomeScreen.tsx`, `src/features/connections/{whatsapp-login.ts,whatsapp-stages.ts,whatsapp-stage-hook.ts,components/**}`, `src/features/suggestions/{slot.ts,api.ts}`, `src/features/chats/components/ChatsView.tsx`, `src/limits.ts`, `CR/go/mobile/runtime.go` (the pairing functions only).
+
+Steps:
+1. Every API request carries `AbortSignal.timeout` (sign-in and `POST /v2/groups` have none today); a timeout is a reason code, not a hang.
+2. WhatsApp pairing: each step that waits for the connector has a deadline in Go and in TS; the relinking refusal gets its own code and text ("Unlink WhatsApp first"), not "could not start". The code countdown reaching zero ends the attempt.
+3. Suggestions: "Preparing suggestions…" and "Reading suggestions…" end at their budget with a retry; `not_processed` refreshes when the sync service reports progress for the chat.
+4. A stuck state reports a content-free `setup.stuck` error (step, reason code, duration) to Sentry.
+
+Acceptance: unit tests for each deadline and exit on an injected clock; Go tests for the pairing deadline; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Give every first-run wait a deadline and an exit`
+
+### FT-08 Setup summary on the server
+
+Deps: FT-03.
+
+Files: `packages/server/common/control-db/migrations/0022-*`, `packages/server/common/control-db/queries/devices.ts`, `packages/server/api/src/routes/devices.ts`, `packages/common/contracts/http/**` (devices only), `CR/go/sync/setup_summary.go` (new).
+
+Steps:
+1. `PUT /v2/devices/self/setup` takes the setup summary: fact ids, states, reason codes, counts and durations only, validated strictly, at most one write per device per `SETUP_SUMMARY_MIN_INTERVAL_MS`. It is stored with the device row (control-DB migration 0022) and listed in a content-free operator view (a script under `scripts/`, not a public route).
+2. The sync service sends it when a fact changes state, coalesced to that interval.
+
+Acceptance: db tests for validation, the rate bound and the device scoping; a Go test that a state change sends one summary; the step 7 gate.
+
+Commit: `Keep each device's setup summary on the server`
+
+### FT-09 First-run milestone flow
+
+Deps: FT-04, FT-05, FT-06, FT-07.
+
+Steps:
+1. A Maestro first-run flow on the emulator against the e2e stack and the fake source build (UI-10): sign in, link, Importing Chats with phone progress, Notifications, First Space with Select All, Space active, chats listed, a suggestion. Run it at each milestone (C124).
+2. Then the owner's real-account run (UI-10).
+
+Acceptance: the flow passes twice in a row on the emulator; the owner's run.
+
+Commit: `Add the first-run milestone flow`
 
 ## Mobile track
 
