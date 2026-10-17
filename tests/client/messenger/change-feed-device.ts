@@ -60,7 +60,10 @@ const running = {
   synced: 0,
   locksHeld: 0,
   waitingForLock: 0,
+  working: 0,
   notEntitled: 0,
+  quotaExhausted: 0,
+  historyPaused: 0,
   lastSyncedAt: null,
   lastError: null,
 };

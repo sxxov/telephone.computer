@@ -27,6 +27,7 @@ import { setupSummaryPerNetworkMigration } from "./migrations/0024-setup-summary
 import { planTermsMigration } from "./migrations/0025-plan-terms";
 import { spaceUsageMigration } from "./migrations/0026-space-usage";
 import { changeFeedMemoriesMigration } from "./migrations/0027-change-feed-memories";
+import { historyPauseMigration } from "./migrations/0028-history-pause";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -65,6 +66,7 @@ export async function migrateControlDb(
         "0025-plan-terms": planTermsMigration,
         "0026-space-usage": spaceUsageMigration,
         "0027-change-feed-memories": changeFeedMemoriesMigration,
+        "0028-history-pause": historyPauseMigration,
       }),
     },
   });

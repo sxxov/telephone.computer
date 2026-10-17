@@ -33,6 +33,10 @@ const (
 	streamUnknownJob
 	// streamExhausted: the bounded attempts ran out.
 	streamExhausted
+	// streamPaused: the API will give a history job no machine while its
+	// Space's history (or this member's) is paused (BP-04); After is the
+	// period's end.
+	streamPaused
 )
 
 type streamResult struct {
@@ -90,6 +94,8 @@ func (s *Service) streamJob(ctx context.Context, jobID string, session *streamSe
 				continue
 			case "job_finished":
 				return streamResult{End: streamFinished}, nil
+			case "history_paused":
+				return streamResult{End: streamPaused, After: issued.RetryAfter}, nil
 			case "upload_lock_required":
 				return streamResult{End: streamLockLost}, nil
 			case "unknown_job":

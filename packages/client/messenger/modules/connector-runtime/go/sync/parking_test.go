@@ -30,6 +30,11 @@ func notEntitledOf(service *Service) int64 {
 	return status.NotEntitled
 }
 
+func quotaExhaustedOf(service *Service) int64 {
+	status, _ := service.Status(context.Background())
+	return status.QuotaExhausted
+}
+
 // streamedTexts lists the text of every message streamed, in job order.
 func streamedTexts(api *fakeAPI) []string {
 	texts := []string{}
@@ -57,7 +62,7 @@ func parkedItems(t *testing.T, db *sql.DB) int {
 
 func queuedFor(t *testing.T, service *Service, chat localmatrix.ChatScope) bool {
 	t.Helper()
-	pending, err := service.queue.pendingFor(context.Background(), chat.Key(), 0)
+	pending, err := service.queue.pendingFor(context.Background(), chat.Key(), 0, service.clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +182,11 @@ func TestAQuotaExhaustedChatWaitsForTheFeedHintAndKeepsItsWindow(t *testing.T) {
 	wait := 6 * time.Hour
 	api.quotaExhausted[testChat.Key()] = wait
 	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	awaitStatus(t, hints, func() bool { return notEntitledOf(service) == 1 && parkedItems(t, db) == 1 })
+	awaitStatus(t, hints, func() bool { return quotaExhaustedOf(service) == 1 && parkedItems(t, db) == 1 })
+	// A chat parked for want of messages is not one that no paid group funds.
+	if notEntitledOf(service) != 0 {
+		t.Fatalf("a quota-parked chat counted as not entitled")
+	}
 	// Nothing was enqueued, and the window waits in the queue, parked until the period's end.
 	if len(api.jobs) != 0 || !queuedFor(t, service, testChat) {
 		t.Fatalf("jobs %d, queued %v", len(api.jobs), queuedFor(t, service, testChat))
@@ -221,7 +230,7 @@ func TestAQuotaExhaustedChatSyncsAtThePeriodEndWithoutAHint(t *testing.T) {
 	wait := 90 * time.Minute
 	api.quotaExhausted[testChat.Key()] = wait
 	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	awaitStatus(t, hints, func() bool { return notEntitledOf(service) == 1 && parkedItems(t, db) == 1 })
+	awaitStatus(t, hints, func() bool { return quotaExhaustedOf(service) == 1 && parkedItems(t, db) == 1 })
 	// The period renews: nothing reaches the phone, and its time comes.
 	api.mu.Lock()
 	delete(api.quotaExhausted, testChat.Key())

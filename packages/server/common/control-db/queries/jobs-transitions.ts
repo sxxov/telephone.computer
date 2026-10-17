@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import { historyRunIn, requeuedState } from "./assignment-sql";
+import { historyOpen } from "./history-gate";
 import { liveLease, runLeaseBatch } from "./jobs-lease";
 import type {
   CheckpointInput,
@@ -24,13 +25,15 @@ export async function heartbeatJob(
       updated_at: input.now,
     })
     .where(liveLease(input))
-    // A history job yields when a live window of its chat waits, or its run was paused or cancelled.
+    // A history job yields when a live window of its chat waits, its run was paused or cancelled, or its Space
+    // or member closed history (BP-04): it ends after its current window.
     .returning(
       sql<number>`CASE WHEN kind = 'history' AND (
       EXISTS (SELECT 1 FROM jobs AS waiting WHERE waiting.state = 'queued'
         AND waiting.kind = 'window' AND waiting.tenant_id = jobs.tenant_id
         AND waiting.chat_key = jobs.chat_key)
-      OR ${historyRunIn("jobs", ["paused", "cancelled"])}) THEN 1 ELSE 0 END`.as(
+      OR ${historyRunIn("jobs", ["paused", "cancelled"])}
+      OR NOT ${historyOpen("jobs", input.now)}) THEN 1 ELSE 0 END`.as(
         "should_yield",
       ),
     );

@@ -3,12 +3,12 @@ import type { ControlDb } from "../client";
 import { CONTROL_INSERT_MAX_ROWS } from "../limits";
 import { historyRunOf } from "./assignment-sql";
 import type { EnqueueInput } from "./jobs-types";
+import { memberPaused } from "./history-gate";
 import {
   calendarMonth,
   ensureUsage,
-  exhaustedUntil,
   hasRoom,
-  readRoom,
+  readHistoryRoom,
   reserve,
   type UsagePeriod,
 } from "./space-usage";
@@ -52,7 +52,9 @@ export type StartRunResult =
   | { kind: "created" | "existing"; runId: string; jobs: RunJob[] }
   | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" }
   /** The funding Space has no import gift or monthly messages left; `resetsAt` is the end of its period (C134). */
-  | { kind: "quota_exhausted"; resetsAt: number };
+  | { kind: "quota_exhausted"; resetsAt: number }
+  /** The Space's history paused itself, or the member paused their own (BP-04); `resetsAt` is the end of the period. */
+  | { kind: "history_paused"; reason: "auto" | "manual"; resetsAt: number };
 type Action = "pause" | "resume" | "cancel";
 type RunState = "active" | "paused" | "cancelled" | "done";
 export type ControlRunResult =
@@ -93,6 +95,7 @@ function insertRun(
       ${input.discovered}, ${input.fetched}, ${input.committed ?? 0}
     WHERE ${generation} IS NOT NULL AND ${group} IS NOT NULL
       AND ${planRun(input)} IS NULL AND ${hasRoom(group, month, true)}
+      AND NOT ${memberPaused(group, input.tenantId)}
       AND (SELECT COUNT(*) FROM jobs WHERE state = 'queued'
           OR (state = 'leased' AND kind = 'history')) + ${input.jobs.length}
         <= ${input.maxQueuedJobs - input.liveQueueReserve}
@@ -185,7 +188,7 @@ function startStatements(input: r<StartInput>) {
       sql<boolean>`${generation} IS NOT NULL`,
     ),
     scope,
-    readRoom(group, month, true),
+    readHistoryRoom(group, month, input.tenantId),
     insertRun(input, generation, group, month),
     ...insertWindows(input),
     ...insertJobs(input, generation, group),
@@ -215,6 +218,24 @@ function runJobs(rows: r<readonly Record<string, unknown>[]>): RunJob[] {
   }));
 }
 
+/**
+ * Why a start created nothing, from `readHistoryRoom`'s row: the Space has neither gift nor quota left, the member
+ * paused their own history, history spent its allowance, or (none of these) the queue had no room.
+ */
+function refusal(row: r<Record<string, unknown>> | undefined): StartRunResult {
+  if (row === undefined || row.ends_at === null)
+    return { kind: "capacity_exhausted" };
+  // libSQL batch erases result types; `readHistoryRoom` returns these integer columns.
+  const resetsAt = Number(row.ends_at);
+  if (Number(row.quota_left) <= 0 && Number(row.gift_left) <= 0)
+    return { kind: "quota_exhausted", resetsAt };
+  if (Number(row.paused) === 1)
+    return { kind: "history_paused", reason: "manual", resetsAt };
+  if (Number(row.room) <= 0)
+    return { kind: "history_paused", reason: "auto", resetsAt };
+  return { kind: "capacity_exhausted" };
+}
+
 /** The run, its windows and its jobs in one batch: everything or nothing. */
 async function startRun(
   control: ControlDb,
@@ -232,13 +253,9 @@ async function startRun(
       return { kind: "upload_lock_required" };
     if (typeof scope.existing === "string")
       return { kind: "existing", runId: scope.existing, jobs };
-    if ((results[3]?.rows.length ?? 0) === 0) {
-      // Nothing was created: the Space had no messages left, or the queue had no room.
-      const resetsAt = exhaustedUntil(results[2]?.rows[0]);
-      return resetsAt === null
-        ? { kind: "capacity_exhausted" }
-        : { kind: "quota_exhausted", resetsAt };
-    }
+    // Nothing was created: the Space had no messages left, history was paused, or the queue had no room.
+    if ((results[3]?.rows.length ?? 0) === 0)
+      return refusal(results[2]?.rows[0]);
     return { kind: "created", runId: input.runId, jobs };
   }, signal);
 }

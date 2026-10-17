@@ -200,7 +200,8 @@ func syncStatusResponse(status devicesync.Status) syncStatus {
 	response := syncStatus{
 		State: status.State, Queued: status.Queued, HistoryRuns: status.HistoryRuns, Failed: status.Failed,
 		Synced: status.Synced, LocksHeld: int64(status.LocksHeld), WaitingForLock: int64(status.WaitingForLock),
-		NotEntitled: status.NotEntitled,
+		Working: status.Working, NotEntitled: status.NotEntitled, QuotaExhausted: status.QuotaExhausted,
+		HistoryPaused: status.HistoryPaused,
 	}
 	if !status.LastSyncedAt.IsZero() {
 		at := status.LastSyncedAt.UTC().Format(time.RFC3339Nano)

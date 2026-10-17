@@ -257,6 +257,11 @@ export const PLAN_COMPANY_MONTHLY_MESSAGES = 5_000_000;
 // A new paid Space's one-time import gift, per seat, spent first by history so a first import of recent chats does
 // not eat the first month's messages (C134).
 export const IMPORT_GIFT_PER_SEAT = 10_000;
+// The share of a period's monthly messages that history may spend, after the gift, before it pauses itself (C134). The
+// rest stays for live messages, which keep flowing until the quota is spent; the Space may choose to continue and let
+// history use the rest of the period. Half keeps a first import of a person's whole history from leaving the
+// conversations of the next weeks without messages.
+export const HISTORY_QUOTA_SHARE_PERCENT = 50;
 // A store account holds one active subscription per subscription group (Apple) or product (Google), so each paid
 // Space takes a store slot, `space1` to `space5`, and a Space's plan changes stay inside its slot. Five paid Spaces per
 // store account covers a person or a small business and bounds what the owner creates in each console: five Apple

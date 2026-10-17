@@ -8,7 +8,8 @@ import {
 
 // A Space's monthly message quota and import gift (BP-03, C134): work reserves its messages when it is enqueued and
 // settles them when its window commits; the reservation is what is left, never more, and work already accepted is
-// never dropped.
+// never dropped. History reserves no more than the gift and its share of the quota (BP-04), so the rest of the
+// quota stays for live windows.
 
 test("a live window reserves its messages, and a Space with none left refuses until its period ends", async () => {
   const world = await makeUsageWorld({ monthly: 100, gift: false });
@@ -143,18 +144,18 @@ test("history spends the import gift first, then the quota, and live work never 
     await world.setGift(120);
     const { result } = await world.startRun([50, 50, 50, 50]);
     if (result.kind !== "created") throw new Error(result.kind);
-    // The run of 200 reserves the whole gift and 80 of the quota.
+    // The run of 200 reserves the whole gift and 50 of the quota, history's half of the plan's 100.
     expect((await world.usage()).reservations).toEqual([
       {
         owner: result.runId,
         kind: "run",
         start: OCTOBER.start,
         gift: 120,
-        quota: 80,
+        quota: 50,
       },
     ]);
-    // Twenty of the quota are left for live windows; the gift is not theirs.
-    expect((await world.enqueue(20)).result.kind).toBe("enqueued");
+    // The other 50 of the quota are left for live windows; the gift is not theirs.
+    expect((await world.enqueue(50)).result.kind).toBe("enqueued");
     expect((await world.enqueue(1)).result.kind).toBe("quota_exhausted");
 
     const windows = await world.control.db
@@ -176,14 +177,16 @@ test("history spends the import gift first, then the quota, and live work never 
       (await world.usage()).reservations.find((row) => row.kind === "run");
     await settle(0);
     await settle(1);
-    expect(await reserved()).toMatchObject({ gift: 20, quota: 80 });
+    expect(await reserved()).toMatchObject({ gift: 20, quota: 50 });
     expect((await world.usage()).periods[0]).toMatchObject({
       history: 100,
       giftUsed: 100,
     });
     // The third window takes the last 20 of the gift and 30 of the quota.
     await settle(2);
-    expect(await reserved()).toMatchObject({ gift: 0, quota: 50 });
+    expect(await reserved()).toMatchObject({ gift: 0, quota: 20 });
+    // The fourth is past what the run reserved (it was the run's last, still inside history's share when it
+    // started) and counts in full.
     await settle(3);
     expect(await reserved()).toMatchObject({ gift: 0, quota: 0 });
     const usage = await world.usage();
@@ -193,25 +196,27 @@ test("history spends the import gift first, then the quota, and live work never 
       giftUsed: 120,
     });
     expect(usage.gift).toEqual({ total: 120, used: 120 });
-    // The quota counts what the gift did not pay for: 80 of the history, and the 20 reserved for live work.
-    expect(usage.reservedQuota).toBe(20);
+    // The 50 reserved for live work are all that is held now.
+    expect(usage.reservedQuota).toBe(50);
   } finally {
     await world.cleanup();
   }
 });
 
-test("a run takes what the gift and the quota have left, and a Space with neither refuses the next run", async () => {
+test("a run takes the gift and history's share of the quota, and the next run waits while live work keeps the rest", async () => {
   const world = await makeUsageWorld({ monthly: 100 });
   try {
     await world.setGift(30);
     const first = await world.startRun([200]);
     expect(first.result.kind).toBe("created");
-    // The whole run is accepted, though it is more than there is: it reserves the gift and the quota.
+    // The whole run is accepted, though it is more than there is: it reserves the gift and half of the quota.
     expect((await world.usage()).reservations).toMatchObject([
-      { kind: "run", gift: 30, quota: 100 },
+      { kind: "run", gift: 30, quota: 50 },
     ]);
+    // Half of the quota is the share history has: the next run waits, though the rest of the quota is not spent.
     expect((await world.startRun([10])).result).toEqual({
-      kind: "quota_exhausted",
+      kind: "history_paused",
+      reason: "auto",
       resetsAt: OCTOBER.end,
     });
     // The refused run left nothing behind.
@@ -219,6 +224,14 @@ test("a run takes what the gift and the quota have left, and a Space with neithe
       await world.control.db.selectFrom("history_runs").select("id").execute(),
     ).toHaveLength(1);
     expect((await world.usage()).reservations).toHaveLength(1);
+    // The other half is live work's.
+    expect((await world.enqueue(50)).result.kind).toBe("enqueued");
+    expect((await world.enqueue(1)).result.kind).toBe("quota_exhausted");
+    // With the whole quota held, a run is refused for want of messages, not as a pause.
+    expect((await world.startRun([10])).result).toEqual({
+      kind: "quota_exhausted",
+      resetsAt: OCTOBER.end,
+    });
   } finally {
     await world.cleanup();
   }
@@ -231,7 +244,7 @@ test("a Space made before the gift existed has none, and history spends its quot
     const { result } = await world.startRun([60, 60]);
     expect(result.kind).toBe("created");
     expect((await world.usage()).reservations).toMatchObject([
-      { kind: "run", gift: 0, quota: 100 },
+      { kind: "run", gift: 0, quota: 50 },
     ]);
     expect(
       await world.control.db

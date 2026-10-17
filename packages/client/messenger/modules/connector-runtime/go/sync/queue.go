@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 )
 
@@ -139,15 +140,28 @@ func laneWhere(kinds lane) (string, []any) {
 	return `kind IN (` + marks + `)`, args
 }
 
-// next returns the lane's first due item in plan order, or nil and the time
-// the lane's next item is due (zero when none is queued).
+// nextSQL is the query for a lane's first due item: in plan order, except the history lane, which takes
+// the chats with the newest activity first and a chat's runs in plan order, so each chat's history still goes
+// oldest first (BP-04).
+func nextSQL(kinds lane, where string) string {
+	if slices.Equal(kinds, historyLane) {
+		return `SELECT q.id, q.kind, q.chat_key, q.idempotency_key, q.attempts, q.payload FROM sync_queue AS q
+			LEFT JOIN sync_chat AS c ON c.chat_key = q.chat_key
+			WHERE q.state = 'queued' AND q.` + where + ` AND q.next_attempt_at <= ?
+			ORDER BY COALESCE(c.activity, '') DESC, q.id LIMIT 1`
+	}
+	return `SELECT id, kind, chat_key, idempotency_key, attempts, payload FROM sync_queue
+		WHERE state = 'queued' AND ` + where + ` AND next_attempt_at <= ? ORDER BY id LIMIT 1`
+}
+
+// next returns the lane's first due item, or nil and the time the lane's next
+// item is due (zero when none is queued).
 func (q queue) next(ctx context.Context, kinds lane, now time.Time) (*item, time.Time, error) {
 	where, args := laneWhere(kinds)
 	var found item
 	var payload string
-	err := q.db.QueryRowContext(ctx, `SELECT id, kind, chat_key, idempotency_key, attempts, payload FROM sync_queue
-		WHERE state = 'queued' AND `+where+` AND next_attempt_at <= ? ORDER BY id LIMIT 1`,
-		append(args, millis(now))...).Scan(&found.ID, &found.Kind, &found.ChatKey, &found.Key, &found.Attempts, &payload)
+	err := q.db.QueryRowContext(ctx, nextSQL(kinds, where), append(args, millis(now))...).
+		Scan(&found.ID, &found.Kind, &found.ChatKey, &found.Key, &found.Attempts, &payload)
 	if err == nil {
 		found.Payload = json.RawMessage(payload)
 		return &found, time.Time{}, nil
@@ -226,11 +240,15 @@ func (q queue) retry(ctx context.Context, current *item, now time.Time, after ti
 	return false, nil
 }
 
-// pendingFor reports whether a chat has queued items other than except.
-func (q queue) pendingFor(ctx context.Context, chatKey string, except int64) (bool, error) {
+// pendingFor reports whether a chat has queued items other than except. A history item parked on a
+// pause (BP-04) is not pending: it does not keep the chat's upload lock from another device.
+func (q queue) pendingFor(ctx context.Context, chatKey string, except int64, now time.Time) (bool, error) {
 	var pending bool
-	err := q.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sync_queue
-		WHERE chat_key = ? AND state = 'queued' AND id != ?)`, chatKey, except).Scan(&pending)
+	err := q.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM sync_queue AS item
+		WHERE item.chat_key = ? AND item.state = 'queued' AND item.id != ?
+			AND NOT (item.kind = 'history_run' AND EXISTS (SELECT 1 FROM sync_chat AS chat
+				WHERE chat.chat_key = item.chat_key AND chat.history_after > ?)))`,
+		chatKey, except, millis(now)).Scan(&pending)
 	if err != nil {
 		return false, fmt.Errorf("read pending sync items: %w", err)
 	}
@@ -250,14 +268,18 @@ func (q queue) postponeChat(ctx context.Context, chatKey string, due time.Time) 
 // queueCounts are the queue's totals for the status.
 type queueCounts struct {
 	Queued, Failed, Done, History int64
+	// Due counts the queued items ready to work at the time asked, the one in progress included:
+	// items waiting out a backoff, another device's lock or a parking are not.
+	Due int64
 }
 
-func (q queue) counts(ctx context.Context) (queueCounts, error) {
+func (q queue) counts(ctx context.Context, now time.Time) (queueCounts, error) {
 	var counts queueCounts
 	err := q.db.QueryRowContext(ctx, `SELECT
 		COALESCE(sum(state = 'queued'), 0), COALESCE(sum(state = 'failed'), 0), COALESCE(sum(state = 'done'), 0),
-		COALESCE(sum(state = 'queued' AND kind = 'history_run'), 0)
-		FROM sync_queue`).Scan(&counts.Queued, &counts.Failed, &counts.Done, &counts.History)
+		COALESCE(sum(state = 'queued' AND kind = 'history_run'), 0),
+		COALESCE(sum(state = 'queued' AND next_attempt_at <= ?), 0)
+		FROM sync_queue`, millis(now)).Scan(&counts.Queued, &counts.Failed, &counts.Done, &counts.History, &counts.Due)
 	if err != nil {
 		return queueCounts{}, fmt.Errorf("count sync items: %w", err)
 	}

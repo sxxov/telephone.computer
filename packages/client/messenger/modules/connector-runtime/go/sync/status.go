@@ -31,8 +31,16 @@ type Status struct {
 	// LocksHeld chats this device streams now; WaitingForLock chats another device streams.
 	LocksHeld      int
 	WaitingForLock int
+	// Working items ready to sync now, the one in progress included; the rest wait out a
+	// backoff, another device's lock or a parking.
+	Working int64
 	// NotEntitled chats no paid group funds right now.
 	NotEntitled int64
+	// QuotaExhausted chats whose Space has no messages left this period (C134), waiting for the
+	// change feed, a renewal or an upgrade, or the period's end.
+	QuotaExhausted int64
+	// HistoryPaused chats whose history waits on a pause (BP-04), live windows going on.
+	HistoryPaused int64
 	// LastSyncedAt is when an item last finished, zero when none did.
 	LastSyncedAt time.Time
 	// LastError is the code of the last failure, empty when none.
@@ -72,11 +80,12 @@ func (s *Service) waiting(chatKey string, waiting bool) {
 
 // Status reads the queue's counts and the service's state.
 func (s *Service) Status(ctx context.Context) (Status, error) {
-	counts, err := s.queue.counts(ctx)
+	now := s.clock.Now()
+	counts, err := s.queue.counts(ctx, now)
 	if err != nil {
 		return Status{}, err
 	}
-	notEntitled, err := s.chats.notEntitled(ctx, s.clock.Now())
+	parked, err := s.chats.parked(ctx, now)
 	if err != nil {
 		return Status{}, err
 	}
@@ -89,6 +98,7 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	return Status{
 		State: state, Queued: counts.Queued, HistoryRuns: counts.History, Failed: counts.Failed,
 		Synced: counts.Done, LocksHeld: s.locks.count(), WaitingForLock: len(s.status.waitingFor),
-		NotEntitled: notEntitled, LastSyncedAt: s.status.lastSynced, LastError: s.status.lastError,
+		Working: counts.Due, NotEntitled: parked.NotEntitled, QuotaExhausted: parked.QuotaExhausted,
+		HistoryPaused: parked.HistoryPaused, LastSyncedAt: s.status.lastSynced, LastError: s.status.lastError,
 	}, nil
 }

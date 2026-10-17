@@ -151,6 +151,8 @@ export interface ControlSchema extends SpaceUsageTables {
     tenant_id: string;
     role: Generated<"owner" | "admin" | "member">;
     joined_at: number;
+    /** When the member paused their own history import in this Space (BP-04); null while it runs. */
+    history_paused_at: number | null;
   };
   group_creation_operations: {
     actor_tenant_id: string;

@@ -15,8 +15,13 @@ export interface SpaceUsageTables {
     history_messages: Generated<number>;
     /** History messages the import gift paid for, a part of `history_messages`. */
     gift_used: Generated<number>;
-    /** The usage state the members' feeds were last told: 3 all open, 1 only history (the gift), 0 closed. */
-    notified_state: Generated<0 | 1 | 3>;
+    /**
+     * The usage state the members' feeds were last told, live work 2 plus history work 1: 3 all open, 2 only live
+     * (history paused itself), 1 only history (the gift), 0 closed.
+     */
+    notified_state: Generated<0 | 1 | 2 | 3>;
+    /** The Space chose to let history use the rest of this period (BP-04). */
+    history_continued: Generated<0 | 1>;
     updated_at: number;
   };
   /** A Space's one-time import gift (C134), credited with its first entitlement. */

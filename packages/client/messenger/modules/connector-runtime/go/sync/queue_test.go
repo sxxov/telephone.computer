@@ -56,7 +56,7 @@ func TestQueueDeduplicatesPlannedWorkAndRetriesWithBackoff(t *testing.T) {
 	if err != nil || !failed {
 		t.Fatalf("the last attempt should fail the item: %v %v", failed, err)
 	}
-	counts, err := q.counts(ctx)
+	counts, err := q.counts(ctx, now)
 	if err != nil || counts.Failed != 1 || counts.Queued != 0 {
 		t.Fatalf("counts = %+v, %v", counts, err)
 	}
@@ -66,7 +66,7 @@ func TestQueueDeduplicatesPlannedWorkAndRetriesWithBackoff(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = txn.Commit()
-	if counts, _ := q.counts(ctx); counts.Queued != 0 {
+	if counts, _ := q.counts(ctx, now); counts.Queued != 0 {
 		t.Fatalf("a failed item was planned again: %+v", counts)
 	}
 }

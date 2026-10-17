@@ -325,6 +325,16 @@ describe("worker and ticket HTTP contracts", () => {
     rejects(RedeemStreamTicket, { ticket: "a".repeat(44) });
     rejects(StreamTicket, "a".repeat(42));
     rejects(IssueStreamTicketResult, { kind: "queued", position: 0 });
+    // A history pause names why and when the period ends; nothing else.
+    rejects(IssueStreamTicketResult, {
+      kind: "history_paused",
+      reason: "sometimes",
+      resetsAt: "2026-11-01T00:00:00.000Z",
+    });
+    rejects(IssueStreamTicketResult, {
+      kind: "history_paused",
+      reason: "auto",
+    });
     rejects(JobStreamRefusal, { kind: "queued", position: 1.5 });
   });
 
@@ -348,6 +358,14 @@ describe("worker and ticket HTTP contracts", () => {
         { kind: "issued", ticket: "a".repeat(43), expiresAt: 5 },
       ],
       [IssueStreamTicketResult, { kind: "queued", position: 1 }],
+      [
+        IssueStreamTicketResult,
+        {
+          kind: "history_paused",
+          reason: "manual",
+          resetsAt: "2026-11-01T00:00:00.000Z",
+        },
+      ],
       [IssueStreamTicketResult, { kind: "upload_lock_required" }],
       [JobStreamRefusal, { kind: "worker_starting" }],
       [JobStreamRefusal, { kind: "queued", position: 3 }],

@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { Unauthenticated } from "./errors";
+import { HistoryPaused, Unauthenticated } from "./errors";
 
 /** Job ids are UUIDv7 tokens minted by the API. */
 export const JobId = type("string > 0")
@@ -24,7 +24,10 @@ const Queued = type({
  * streamed only by the device holding the chat's upload lock at the
  * generation the job was enqueued under. `not_requesting_device`: a `suggest`
  * or `refine` job is streamed only by the device that asked for it. `queued`
- * comes with `Retry-After`: the job has no machine yet.
+ * comes with `Retry-After`: the job has no machine yet. `history_paused` (BP-04) is a
+ * `history` job with no machine that its Space's history pause (or the member's own)
+ * keeps from getting one: the device waits for the change feed instead of asking again;
+ * a job that already has a machine finishes its current window.
  */
 export const IssueStreamTicketResult = type({
   "+": "reject",
@@ -33,6 +36,7 @@ export const IssueStreamTicketResult = type({
   expiresAt: type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER),
 })
   .or(Queued)
+  .or(HistoryPaused)
   .or({ "+": "reject", kind: "'job_finished'" })
   .or({ "+": "reject", kind: "'unknown_job'" })
   .or({ "+": "reject", kind: "'upload_lock_required'" })

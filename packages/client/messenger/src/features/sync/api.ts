@@ -2,9 +2,15 @@ import type { LocalConnection } from "@common/contracts/connector";
 import type {
   ChatCoverage,
   ReadImportCoverageResponse,
+  ReadSyncStatusResponse,
   SyncStatusChange,
 } from "@common/contracts/native/sync";
-import { useQueries, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { useEffect, useMemo } from "react";
@@ -40,6 +46,13 @@ import { resumeOnForeground, resumeSync, selectionHints } from "./resume";
 import { runSync } from "./start";
 import { useSetupStatus } from "./setup";
 import { setupReports } from "./setup-reports";
+import {
+  controlSpaceHistory,
+  readSpaceUsage,
+  usageKey,
+  type HistoryAction,
+} from "./usage-requests";
+import { deviceSync, usageStatus, type UsageStatus } from "./usage-status";
 import { syncedConnections } from "./status";
 
 const syncKeys = {
@@ -231,4 +244,83 @@ export function useSpaceMemoryProgress(groupId: string): MemoryProgress | null {
 export function useAllSetMemoryProgress(): MemoryProgress | null {
   const { facts } = useSetupStatus();
   return allSetMemoryProgress(facts, useCoverages());
+}
+
+/**
+ * One Space's message usage and where its history stands (BP-04), read again when a `group_usage` or
+ * `group_entitlement` feed entry names the Space (its key is under the account's groups, C120). Disabled without a
+ * signed-in account.
+ */
+function useSpaceUsage(groupId: string) {
+  const paid = usePaidAccount();
+  const account = paid.kind === "ready" ? paid.account : null;
+  return useQuery({
+    queryKey: usageKey(account?.userId ?? "", groupId),
+    queryFn: ({ signal }) => {
+      if (account === null) throw new Error("Space usage needs an account");
+      return readSpaceUsage(account.api.client, groupId, signal);
+    },
+    enabled: account !== null,
+  });
+}
+
+/** Each synced connection's sync status, none until it answers; read again on a sync status hint. */
+function useDeviceStatuses(): readonly r<ReadSyncStatusResponse>[] {
+  const { bridge } = useReadModel();
+  const connections = useSyncedConnections();
+  const reads = useQueries({
+    queries: connections.map((connection: r<LocalConnection>) => ({
+      queryKey: syncKeys.status(connection),
+      queryFn: () =>
+        bridge.readSyncStatus({
+          network: connection.network,
+          connectionId: connection.connectionId,
+          generation: connection.generation,
+        }),
+    })),
+  });
+  return useMemo(
+    () => reads.flatMap((read) => (read.data === undefined ? [] : [read.data])),
+    [reads],
+  );
+}
+
+/**
+ * The status of one Space's sync (BP-04): up to date, analysing the latest messages, paused to save usage, paused
+ * by the member, or stopped for want of monthly messages, with the figures and the action each offers; null until
+ * the Space's usage is read.
+ *
+ * @public knip: BP-05 draws it in Settings and on the Space; remove this tag when it does.
+ */
+export function useSpaceSyncStatus(groupId: string): UsageStatus | null {
+  const usage = useSpaceUsage(groupId);
+  const statuses = useDeviceStatuses();
+  return useMemo(
+    () => usageStatus(usage.data, deviceSync(statuses)),
+    [usage.data, statuses],
+  );
+}
+
+/**
+ * Continue, pause or resume a Space's history (BP-04). The answer is the Space's usage after the change, which
+ * replaces the cached one, and the phone's sync services hear it at once, so a resumed history asks again and a
+ * paused one parks without waiting for the change feed.
+ *
+ * @public knip: BP-05 calls it from Settings and the Space banner; remove this tag when it does.
+ */
+export function useHistoryControl(groupId: string) {
+  const paid = usePaidAccount();
+  const queryClient = useQueryClient();
+  const account = paid.kind === "ready" ? paid.account : null;
+  return useMutation({
+    mutationFn: (action: HistoryAction) => {
+      if (account === null) throw new Error("Space history needs an account");
+      return controlSpaceHistory(account.api.client, groupId, action);
+    },
+    onSuccess: (usage) => {
+      if (account !== null)
+        queryClient.setQueryData(usageKey(account.userId, groupId), usage);
+      selectionHints.emit();
+    },
+  });
 }

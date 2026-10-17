@@ -22,13 +22,13 @@ func TestSetupChecklistUpgradeAddsTheFactTable(t *testing.T) {
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `DROP TABLE sync_setup_fact; UPDATE local_schema_version SET version = 24, compat = 24`); err != nil {
+	if _, err := db.ExecContext(ctx, `ALTER TABLE sync_chat DROP COLUMN parked_for; ALTER TABLE sync_chat DROP COLUMN history_after; ALTER TABLE sync_chat DROP COLUMN activity; DROP TABLE sync_setup_fact; UPDATE local_schema_version SET version = 24, compat = 24`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("upgrade to 25: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 26)
+	assertLocalSchemaVersion(t, ctx, db, 27)
 	insert := func(fact, state, code string) error {
 		var stored any
 		if code != "" {

@@ -19,6 +19,7 @@ import { createGroupLinkRoutes } from "./groups-links";
 import { createGroupMemberRoutes } from "./groups-members";
 import { createGroupReplyableRoutes } from "./groups-replyable";
 import { createGroupSelectionRoutes } from "./groups-selection";
+import { createGroupUsageRoutes } from "./groups-usage";
 import {
   groupBody,
   groupInput,
@@ -116,5 +117,6 @@ export function createGroupsRoutes(
   routes.route("/", createGroupIconRoutes(groups, logger));
   routes.route("/", createGroupSelectionRoutes(assignments, logger));
   routes.route("/", createGroupReplyableRoutes(control, logger));
+  routes.route("/", createGroupUsageRoutes(control, clock, logger));
   return routes;
 }

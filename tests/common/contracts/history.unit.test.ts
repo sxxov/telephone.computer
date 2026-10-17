@@ -81,6 +81,33 @@ test("history answers parse with parseResponse and tolerate later kinds and fiel
   expect(parseResponse(StartHistoryRunResult, refused)).toEqual(
     refused as StartHistoryRunResult,
   );
+  // A Space whose history is paused, by itself or by the member, refuses a start until its period ends (BP-04).
+  for (const reason of ["auto", "manual"] as const) {
+    const paused = {
+      kind: "history_paused",
+      reason,
+      resetsAt: "2026-11-01T00:00:00.000Z",
+    };
+    expect(parseResponse(StartHistoryRunResult, paused)).toEqual(
+      paused as StartHistoryRunResult,
+    );
+  }
+  for (const invalid of [
+    { kind: "history_paused", reason: "auto" },
+    {
+      kind: "history_paused",
+      reason: "later",
+      resetsAt: "2026-11-01T00:00:00.000Z",
+    },
+    { kind: "history_paused", reason: "auto", resetsAt: "soon" },
+    {
+      kind: "history_paused",
+      reason: "auto",
+      resetsAt: "2026-11-01T00:00:00.000Z",
+      extra: 1,
+    },
+  ])
+    expect(StartHistoryRunResult.allows(invalid)).toBe(false);
   const status = {
     kind: "history" as const,
     runs: [

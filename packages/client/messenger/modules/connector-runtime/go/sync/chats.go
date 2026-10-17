@@ -21,19 +21,30 @@ type chatState struct {
 	LockGeneration int64
 	LockExpiresAt  int64
 	EligibleAfter  int64
+	// ParkedFor says why EligibleAfter parks the chat: parkQuota when the funding
+	// Space has no messages left, else the chat has no paid group (C46).
+	ParkedFor string
+	// HistoryAfter is when the chat's history items ask the API again after it
+	// answered that history is paused (BP-04): a chat's history waits without
+	// the chat, live windows included, waiting with it.
+	HistoryAfter int64
 }
+
+// parkQuota is the parking reason of a chat whose Space has no messages left (C134).
+const parkQuota = "quota_exhausted"
 
 type chats struct {
 	db *sql.DB
 }
 
 const chatColumns = `chat_key, network, account_id, portal_id, planned_through, registered,
-	COALESCE(lock_generation, 0), COALESCE(lock_expires_at, 0), eligible_after`
+	COALESCE(lock_generation, 0), COALESCE(lock_expires_at, 0), eligible_after, parked_for, history_after`
 
 func scanChat(row interface{ Scan(...any) error }) (chatState, error) {
 	var state chatState
 	err := row.Scan(&state.Key, &state.Scope.Network, &state.Scope.AccountID, &state.Scope.PortalID,
-		&state.PlannedThrough, &state.Registered, &state.LockGeneration, &state.LockExpiresAt, &state.EligibleAfter)
+		&state.PlannedThrough, &state.Registered, &state.LockGeneration, &state.LockExpiresAt, &state.EligibleAfter,
+		&state.ParkedFor, &state.HistoryAfter)
 	return state, err
 }
 
@@ -117,10 +128,22 @@ func (c chats) setLock(ctx context.Context, key string, generation int64, expire
 	return nil
 }
 
-func (c chats) setEligibleAfter(ctx context.Context, key string, after time.Time) error {
-	_, err := c.db.ExecContext(ctx, `UPDATE sync_chat SET eligible_after = ? WHERE chat_key = ?`, millis(after), key)
+// setEligibleAfter parks a chat until after, for reason ("" when no paid group funds it, else parkQuota).
+func (c chats) setEligibleAfter(ctx context.Context, key string, after time.Time, reason string) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE sync_chat SET eligible_after = ?, parked_for = ? WHERE chat_key = ?`,
+		millis(after), reason, key)
 	if err != nil {
 		return fmt.Errorf("record chat eligibility: %w", err)
+	}
+	return nil
+}
+
+// setActivity records the chat's activity key as of its latest plan, which the
+// history lane takes the newest chats first by.
+func (c chats) setActivity(ctx context.Context, key, activity string) error {
+	_, err := c.db.ExecContext(ctx, `UPDATE sync_chat SET activity = ? WHERE chat_key = ? AND activity <> ?`, activity, key, activity)
+	if err != nil {
+		return fmt.Errorf("record chat activity: %w", err)
 	}
 	return nil
 }
@@ -140,12 +163,25 @@ func (c chats) advance(ctx context.Context, txn *sql.Tx, key string, from, to in
 	return changed == 1, nil
 }
 
-// notEntitled counts chats no paid group funds right now.
-func (c chats) notEntitled(ctx context.Context, now time.Time) (int64, error) {
-	var count int64
-	err := c.db.QueryRowContext(ctx, `SELECT count(*) FROM sync_chat WHERE eligible_after > ?`, millis(now)).Scan(&count)
+// parkedCounts are the chats waiting on an answer the API gave, by what they wait for.
+type parkedCounts struct {
+	// NotEntitled chats no paid group funds right now.
+	NotEntitled int64
+	// QuotaExhausted chats whose Space has no messages left this period.
+	QuotaExhausted int64
+	// HistoryPaused chats whose history waits on a pause, live windows going on.
+	HistoryPaused int64
+}
+
+func (c chats) parked(ctx context.Context, now time.Time) (parkedCounts, error) {
+	var counts parkedCounts
+	err := c.db.QueryRowContext(ctx, `SELECT
+		COALESCE(sum(eligible_after > ?1 AND parked_for <> ?2), 0),
+		COALESCE(sum(eligible_after > ?1 AND parked_for = ?2), 0),
+		COALESCE(sum(history_after > ?1), 0) FROM sync_chat`, millis(now), parkQuota).
+		Scan(&counts.NotEntitled, &counts.QuotaExhausted, &counts.HistoryPaused)
 	if err != nil {
-		return 0, fmt.Errorf("count chats without funding: %w", err)
+		return parkedCounts{}, fmt.Errorf("count parked chats: %w", err)
 	}
-	return count, nil
+	return counts, nil
 }

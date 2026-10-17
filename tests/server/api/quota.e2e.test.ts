@@ -179,7 +179,7 @@ test("a Space with no messages left refuses a window with quota_exhausted until 
   }
 }, 30_000);
 
-test("a history run takes the gift and the quota that are left, and a Space with neither refuses the next run", async () => {
+test("a history run takes the gift and its share of the quota, and the next run waits while the Space has the rest for live work", async () => {
   const api = await startApi();
   try {
     const session = await lockedPhone(api);
@@ -193,13 +193,13 @@ test("a history run takes the gift and the quota that are left, and a Space with
       fetched: 30,
     });
     expect(started).toMatchObject({ status: 201, result: { kind: "created" } });
-    // The 30 messages of the run reserve the gift of 8 and the quota of 5; nothing is left for another run.
+    // The 30 messages of the run reserve the gift of 8 and history's share of the quota of 5, which is 2 (BP-04).
     expect(
       await api.control.db
         .selectFrom("usage_reservations")
         .select(["kind", "gift_messages", "quota_messages"])
         .execute(),
-    ).toEqual([{ kind: "run", gift_messages: 8, quota_messages: 5 }]);
+    ).toEqual([{ kind: "run", gift_messages: 8, quota_messages: 2 }]);
     const [window] = deviceWindows(1, 3, 100);
     const { chatKey, ...descriptor } = window!.descriptor;
     const second = await ask(session, `/v2/chats/${chatKey}/history-runs`, {
@@ -207,11 +207,17 @@ test("a history run takes the gift and the quota that are left, and a Space with
       discovered: 3,
       fetched: 3,
     });
-    expect(refusalOf(second)).toMatchObject({
-      status: 429,
-      body: { kind: "quota_exhausted" },
+    // The Space still has 3 of its quota: another run waits, as a pause, not as a Space without messages.
+    expect(second).toMatchObject({
+      status: 409,
+      body: { kind: "history_paused", reason: "auto" },
     });
     expect(await jobCount(api, "history")).toBe(1);
+    // The rest is live work's.
+    expect(await postWindow(session, 1)).toMatchObject({
+      status: 201,
+      body: { kind: "enqueued" },
+    });
   } finally {
     await api.cleanup();
   }

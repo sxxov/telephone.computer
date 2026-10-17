@@ -1,6 +1,7 @@
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import type { AssignmentOrder } from "./assignment-sql";
+import { historyHold, periodEnd } from "./history-gate";
 import {
   isFencingKind,
   mayStream,
@@ -23,6 +24,8 @@ type IssueInput = {
 type IssueResult =
   | { kind: "issued"; machineId: string; expiresAt: number }
   | { kind: "queued"; position: number }
+  /** A history job its Space's pause or its member's own keeps from a machine (BP-04); `resetsAt` ends the period. */
+  | { kind: "history_paused"; reason: "auto" | "manual"; resetsAt: number }
   | {
       kind:
         | "unknown_job"
@@ -67,10 +70,14 @@ function issueStatements(input: r<IssueInput>, order: r<AssignmentOrder>) {
     job_kind: string | null;
     authorized: number;
     position: number | null;
+    hold: number;
+    resets_at: number;
     device_valid: number;
   }>`SELECT job.state AS job_state, job.kind AS job_kind,
       ${mayStream("job", device, input.now)} AS authorized,
       CASE WHEN job.id IS NOT NULL THEN ${queuePosition("job", order)} END AS position,
+      CASE WHEN job.id IS NOT NULL THEN ${historyHold("job", input.now)} ELSE 0 END AS hold,
+      CASE WHEN job.id IS NOT NULL THEN ${periodEnd(sql.ref<string | null>("job.group_id"), input.now)} END AS resets_at,
       EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
         AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid
     FROM (SELECT 1) AS one
@@ -93,7 +100,14 @@ function refusal(
         ? "upload_lock_required"
         : "not_requesting_device",
     };
-  // Authorized and live, yet no ticket: the job has no machine yet.
+  // Authorized and live, yet no ticket: the job has no machine yet, because its Space (or member) holds its history
+  // back, or because machines are busy.
+  if (scope.hold === 1 || scope.hold === 2)
+    return {
+      kind: "history_paused",
+      reason: scope.hold === 1 ? "manual" : "auto",
+      resetsAt: Number(scope.resets_at),
+    };
   return { kind: "queued", position: Number(scope.position) };
 }
 

@@ -24,7 +24,8 @@ const PageLimit = type("string.numeric.parse").narrow(
  *   All, or a chat registered under Select All);
  * - `group_entitlement`: the group's entitlement or status changed;
  * - `group_usage`: the group's monthly message usage changed state: its quota or import gift ran out, or work
- *   became possible again (a reservation released, a new period, an upgrade);
+ *   became possible again (a reservation released, a new period, an upgrade), its history paused itself or was
+ *   told to continue, or the reader paused or resumed their own history there (BP-04);
  * - `group_members`: a member joined, left, was removed or changed role,
  *   including the reader, or the group's icon changed (the entry says the
  *   group's own reads are stale, not which one);

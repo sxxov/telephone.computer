@@ -5,6 +5,7 @@ import {
   underHistoryCap,
   type AssignmentOrder,
 } from "./assignment-sql";
+import { historyOpen } from "./history-gate";
 
 const WORKER_KINDS = [
   "window",
@@ -22,7 +23,8 @@ function list(values: readonly string[]) {
 /**
  * A queued worker job is assignable when it has no machine yet; for a fencing
  * job, no other fencing job of its chat is leased or holds a machine; and for
- * a history job, its run is active and its tenant is below the history cap.
+ * a history job, its run is active, its Space and member have history open (BP-04) and its tenant is below the
+ * history cap.
  */
 function assignable(
   alias: string,
@@ -33,7 +35,7 @@ function assignable(
   const fencing = list(FENCING_KINDS);
   return sql<boolean>`${job}.state = 'queued'
     AND ${job}.kind IN (${list(WORKER_KINDS)}) AND ${job}.run_after <= ${now}
-    AND ${runActive(alias)} AND ${underHistoryCap(alias, order)}
+    AND ${runActive(alias)} AND ${historyOpen(alias, now)} AND ${underHistoryCap(alias, order)}
     AND NOT EXISTS (SELECT 1 FROM worker_machines AS held
       WHERE held.job_id = ${job}.id AND held.state IN ('assigned', 'running'))
     AND NOT (${job}.kind IN (${fencing}) AND (
@@ -91,7 +93,7 @@ export function assignableJobs(
           json_extract(candidate.payload, '$.fromWindow'), candidate.id) AS in_chat
       FROM jobs AS candidate
       WHERE candidate.kind = 'history' AND candidate.state = 'queued'
-        AND ${runActive("candidate")}
+        AND ${runActive("candidate")} AND ${historyOpen("candidate", now)}
     ), turns AS (
       SELECT ${columns}, row_number() OVER (PARTITION BY candidate.tenant_id
         ORDER BY candidate.created_at, candidate.id) AS turn

@@ -285,14 +285,38 @@ export class FirstRunStack {
     });
   }
 
-  /** Operator-granted pilot grants, as the e2e stack seeds them: each lets the user create one paid Space. */
-  grantPilot(userId: string, count: number, prefix = "first-run"): void {
+  /**
+   * Operator-granted pilot grants, as the e2e stack seeds them: each lets the user create one paid Space. A grant
+   * carries terms (BP-01): none gives the default Company plan; `terms` gives the Space its plan, seats and
+   * monthly messages, as `grant-pilot --plan enterprise --seats --messages` does (BP-04: a small quota reaches the
+   * history pause quickly).
+   */
+  grantPilot(
+    userId: string,
+    count: number,
+    prefix = "first-run",
+    terms?: r<{ plan: string; seats: number; monthlyMessages: number }>,
+  ): void {
     withControlDb(this.#root, (db) => {
       for (let grant = 1; grant <= count; grant++)
-        db.run(
-          "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
-          [`${prefix}-grant-${String(grant)}`, userId, Date.now()],
-        );
+        if (terms === undefined)
+          db.run(
+            "INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id) VALUES (?, ?, ?, NULL)",
+            [`${prefix}-grant-${String(grant)}`, userId, Date.now()],
+          );
+        else
+          db.run(
+            `INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id, plan, seats, monthly_messages, source)
+              VALUES (?, ?, ?, NULL, ?, ?, ?, 'operator')`,
+            [
+              `${prefix}-grant-${String(grant)}`,
+              userId,
+              Date.now(),
+              terms.plan,
+              terms.seats,
+              terms.monthlyMessages,
+            ],
+          );
     });
   }
 

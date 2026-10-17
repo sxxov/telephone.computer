@@ -23,14 +23,20 @@ const SPACE = "Everything";
 /** What the first run made: the account and the Space. */
 export type FirstRun = { readonly userId: string; readonly groupId: string };
 
-/** The person signs in (the fake Google), holding one pilot grant; the app opens with its session. */
-export function signedIn(world: r<World>): Promise<string> {
+/**
+ * The person signs in (the fake Google), holding one pilot grant, with the plan terms given (the default plan
+ * otherwise); the app opens with its session.
+ */
+export function signedIn(
+  world: r<World>,
+  grant?: Parameters<World["stack"]["grantPilot"]>[3],
+): Promise<string> {
   return world.run.step("signed_in", 30_000, async () => {
     expect(await world.app.signIn()).toEqual({ kind: "done" });
     const userId = (await world.app.userId()) ?? "";
     expect(userId).not.toBe("");
     expect(world.stack.userId(SCENARIO_USER.email)).toBe(userId);
-    world.stack.grantPilot(userId, 1);
+    world.stack.grantPilot(userId, 1, undefined, grant);
     await world.shell.signedIn();
     return userId;
   });

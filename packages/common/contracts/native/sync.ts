@@ -46,8 +46,16 @@ export type ResumeSyncRequest = typeof ResumeSyncRequest.infer;
  * to sync, `historyRuns` of them history imports; `failed` items gave up
  * after their bounded attempts; `synced` items finished. `locksHeld` chats
  * this phone streams now and `waitingForLock` chats another of the user's
- * devices streams (C53); `notEntitled` chats no paid group funds, asked
- * about again at once on `resumeSync` or after an hour's recheck.
+ * devices streams (C53); `working` items are ready to sync now (the one in
+ * progress included: the rest wait out a backoff, another device's lock or a
+ * parking); `notEntitled` chats no paid group funds, asked about again at
+ * once on `resumeSync` or after an hour's recheck; `quotaExhausted` chats
+ * whose Space has no messages left this period (C134), asked about again on
+ * `resumeSync` (a renewal, an upgrade) or at the period's end;
+ * `historyPaused` chats whose history waits on a pause (BP-04: the Space's
+ * history paused itself at the gift plus its share of the period's messages,
+ * or this member paused their own), their live windows going on, asked about
+ * again on `resumeSync` (a continue or a resume) or at the period's end.
  */
 export const ReadSyncStatusResponse = type({
   state: SyncState,
@@ -57,7 +65,10 @@ export const ReadSyncStatusResponse = type({
   synced: Count,
   locksHeld: Count,
   waitingForLock: Count,
+  working: Count,
   notEntitled: Count,
+  quotaExhausted: Count,
+  historyPaused: Count,
   lastSyncedAt: type("string > 0").atMostLength(64).or("null"),
   lastError: type(/^[a-z_]{1,64}$/).or("null"),
 });

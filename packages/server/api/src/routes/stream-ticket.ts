@@ -12,6 +12,7 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { randomBytes } from "node:crypto";
 import type { ApiEnvironment } from "../app";
+import { historyPausedRefusal } from "../quota";
 import { streamRetryAfter, type StreamRetryPolicy } from "./job-stream";
 
 type TicketPolicy = {
@@ -33,6 +34,7 @@ const invalidRequest: r<InvalidStreamTicketRequest> = {
 const status = {
   issued: 201,
   queued: 503,
+  history_paused: 409,
   job_finished: 409,
   unknown_job: 404,
   upload_lock_required: 409,
@@ -108,6 +110,9 @@ export function createStreamTicketRoutes(
       ...(issued.kind === "issued" ? { machineId: issued.machineId } : {}),
       state: issued.kind,
     });
+    // A history job its Space or member holds back waits for the change feed, not for a machine (BP-04).
+    if (issued.kind === "history_paused")
+      return historyPausedRefusal(context, issued, clock.now());
     const result: IssueStreamTicketResult =
       issued.kind === "issued"
         ? { kind: "issued", ticket, expiresAt: issued.expiresAt }

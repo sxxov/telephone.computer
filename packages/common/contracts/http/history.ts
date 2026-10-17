@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { HISTORY_STATUS_PAGE_MAX, MAX_HISTORY_RUN_WINDOWS } from "../limits";
 import { ChatKey } from "../primitives";
 import { HexSha256 } from "../upload";
-import { QuotaExhausted, Unauthenticated } from "./errors";
+import { HistoryPaused, QuotaExhausted, Unauthenticated } from "./errors";
 import { JobId } from "./stream";
 
 const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
@@ -70,8 +70,11 @@ const HistoryJob = type({
  * `quota_exhausted` (with `Retry-After` until the period ends, C134): the
  * funding Space has no import gift or monthly messages left; nothing was
  * created. A run that starts takes what is left for its messages, and the
- * rest of the run goes on as it commits. `capacity_exhausted` (with `Retry-After`): the run's jobs do not fit the
- * queue now; nothing was created.
+ * rest of the run goes on as it commits. `history_paused` (with `Retry-After` until the period ends, BP-04): the
+ * Space's history paused itself at the gift plus its share of the period's messages, or the member paused their own;
+ * nothing was created, and the device waits for the change feed. A run takes at most that share, so the rest of the
+ * period stays for live messages. `capacity_exhausted` (with `Retry-After`): the run's jobs do not fit the queue now;
+ * nothing was created.
  */
 const StartedRun = {
   "+": "reject",
@@ -85,6 +88,7 @@ export const StartHistoryRunResult = type({ ...StartedRun, kind: "'created'" })
   .or({ "+": "reject", kind: "'upload_lock_required'" })
   .or({ "+": "reject", kind: "'not_entitled'" })
   .or(QuotaExhausted)
+  .or(HistoryPaused)
   .or({ "+": "reject", kind: "'capacity_exhausted'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })
   .or(Unauthenticated);

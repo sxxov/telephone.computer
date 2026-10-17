@@ -4241,15 +4241,18 @@ func decodeSubmitMetaLoginStepRequest(raw json.RawMessage) (submitMetaLoginStepR
 
 type syncStatus struct {
 	Failed         int64   `json:"failed"`
+	HistoryPaused  int64   `json:"historyPaused"`
 	HistoryRuns    int64   `json:"historyRuns"`
 	LastError      *string `json:"lastError"`
 	LastSyncedAt   *string `json:"lastSyncedAt"`
 	LocksHeld      int64   `json:"locksHeld"`
 	NotEntitled    int64   `json:"notEntitled"`
 	Queued         int64   `json:"queued"`
+	QuotaExhausted int64   `json:"quotaExhausted"`
 	State          string  `json:"state"`
 	Synced         int64   `json:"synced"`
 	WaitingForLock int64   `json:"waitingForLock"`
+	Working        int64   `json:"working"`
 }
 
 func validateSyncStatus(value syncStatus) bool {
@@ -4257,6 +4260,12 @@ func validateSyncStatus(value syncStatus) bool {
 		return false
 	}
 	if value.Failed > 9007199254740991 {
+		return false
+	}
+	if value.HistoryPaused < 0 {
+		return false
+	}
+	if value.HistoryPaused > 9007199254740991 {
 		return false
 	}
 	if value.HistoryRuns < 0 {
@@ -4293,6 +4302,12 @@ func validateSyncStatus(value syncStatus) bool {
 	if value.Queued > 9007199254740991 {
 		return false
 	}
+	if value.QuotaExhausted < 0 {
+		return false
+	}
+	if value.QuotaExhausted > 9007199254740991 {
+		return false
+	}
 	if !nativeOneOf(value.State, "device_unregistered", "running", "signed_out", "stopped", "upgrade_required") {
 		return false
 	}
@@ -4306,6 +4321,12 @@ func validateSyncStatus(value syncStatus) bool {
 		return false
 	}
 	if value.WaitingForLock > 9007199254740991 {
+		return false
+	}
+	if value.Working < 0 {
+		return false
+	}
+	if value.Working > 9007199254740991 {
 		return false
 	}
 	return true

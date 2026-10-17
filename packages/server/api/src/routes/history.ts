@@ -25,7 +25,11 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import { refuseWhenReached, type LlmBudget } from "../llm-budget";
-import { quotaRefusal, type WithQuotaRefused } from "../quota";
+import {
+  historyPausedRefusal,
+  quotaRefusal,
+  type WithHistoryRefusals,
+} from "../quota";
 import { planHistoryJobs } from "./history-plan";
 
 type HistoryJobs = Pick<
@@ -71,6 +75,7 @@ const startStatus = {
   upload_lock_required: 409,
   not_entitled: 403,
   quota_exhausted: 429,
+  history_paused: 409,
   capacity_exhausted: 503,
   device_registration_required: 409,
   unauthenticated: 401,
@@ -141,7 +146,7 @@ async function start(
   run: r<StartHistoryRun>,
   policy: r<HistoryPolicy>,
   signal: AbortSignal,
-): Promise<WithQuotaRefused<StartHistoryRunResult>> {
+): Promise<WithHistoryRefusals<StartHistoryRunResult>> {
   const runId = uuidv7();
   const prepared = prepareJobs(deps.jobs, scope, runId, run, policy);
   const result = await deps.queries.runs.start(
@@ -182,7 +187,7 @@ function chatRoutes(
     const refused = await refuseWhenReached(context, budget);
     if (refused !== undefined) return refused;
     const actor = context.get("actor");
-    const result: WithQuotaRefused<StartHistoryRunResult> =
+    const result: WithHistoryRefusals<StartHistoryRunResult> =
       actor.deviceId === null
         ? { kind: "device_registration_required" }
         : await start(
@@ -203,6 +208,8 @@ function chatRoutes(
     });
     if (result.kind === "quota_exhausted")
       return quotaRefusal(context, result, deps.clock.now());
+    if (result.kind === "history_paused")
+      return historyPausedRefusal(context, result, deps.clock.now());
     if (result.kind === "capacity_exhausted")
       context.header("retry-after", String(policy.capacityRetryAfterSeconds));
     return context.json(result, startStatus[result.kind]);

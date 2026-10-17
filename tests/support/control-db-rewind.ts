@@ -11,12 +11,27 @@ const TERMS = [
 ] as const;
 
 /**
- * Puts a migrated control database back as migration 0026 left it: the change entries of finished clears go
+ * Puts a migrated control database back as migration 0027 left it: the members' pause column goes, and the
+ * usage table keeps the wider state check and the continue column 0028 gave it, which the next run of 0028 (or
+ * the drop of the table, one step further back) leaves no trace of.
+ */
+async function rewindHistoryPause(db: Kysely<ControlSchema>): Promise<void> {
+  await sql`ALTER TABLE group_members DROP COLUMN history_paused_at`.execute(
+    db,
+  );
+  await sql`DELETE FROM control_migrations WHERE name = '0028-history-pause'`.execute(
+    db,
+  );
+}
+
+/**
+ * Puts a migrated control database back as migration 0026 left it (after 0028, see above): the change entries of finished clears go
  * and the table is rebuilt with the kind check it had, so a test can run 0027 again or rewind further.
  */
 export async function rewindChangeFeedMemories(
   db: Kysely<ControlSchema>,
 ): Promise<void> {
+  await rewindHistoryPause(db);
   await sql`DELETE FROM change_entries WHERE kind IN ('chat_memories', 'group_memories')`.execute(
     db,
   );

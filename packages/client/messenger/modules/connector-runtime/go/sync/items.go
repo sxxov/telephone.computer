@@ -25,6 +25,11 @@ const (
 	// period (C134); the chat waits for the change feed, a renewal or an
 	// upgrade, or the period's end.
 	outcomeQuotaExhausted
+	// outcomeHistoryPaused: the chat's history is paused (BP-04), by the Space at
+	// the gift plus its share of the period's messages or by this member; the
+	// chat's history items wait for the change feed, a continue or a resume, or
+	// the period's end, and its live windows go on.
+	outcomeHistoryPaused
 	// outcomeFailed gives the item up: the API refused it for good.
 	outcomeFailed
 )
@@ -147,9 +152,11 @@ func (s *Service) settle(current *item, result outcome) {
 		s.log("sync.item_failed", Fields{"kind": string(current.Kind), "code": result.code})
 		s.recordError(result.code)
 	case outcomeNotEntitled:
-		err = s.park(ctx, current.ChatKey, now, result.hints, notEntitledRecheck, "sync.not_entitled")
+		err = s.park(ctx, current.ChatKey, now, result.hints, notEntitledRecheck, "sync.not_entitled", "")
 	case outcomeQuotaExhausted:
-		err = s.park(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after), "sync.quota_exhausted")
+		err = s.park(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after), "sync.quota_exhausted", parkQuota)
+	case outcomeHistoryPaused:
+		err = s.parkHistory(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after))
 	case outcomeLockLost:
 		err = s.queue.postpone(ctx, current.ID, now.Add(retryBase))
 	default:
@@ -169,9 +176,9 @@ func (s *Service) settle(current *item, result outcome) {
 	s.changed()
 }
 
-// releaseIdle gives the lock back when the chat has no queued item left.
+// releaseIdle gives the lock back when the chat has no queued item left (but history parked on a pause, BP-04).
 func (s *Service) releaseIdle(current *item) {
-	pending, err := s.queue.pendingFor(s.ctx, current.ChatKey, current.ID)
+	pending, err := s.queue.pendingFor(s.ctx, current.ChatKey, current.ID, s.clock.Now())
 	if err != nil || pending {
 		return
 	}
@@ -230,6 +237,9 @@ func (s *Service) enqueueAnswer(result answer) outcome {
 	case "quota_exhausted":
 		// Retry-After is the end of the Space's period; a feed entry ends it sooner (parking.go).
 		return outcome{kind: outcomeQuotaExhausted, after: result.RetryAfter, code: result.Kind}
+	case "history_paused":
+		// The same wait, for the history alone.
+		return outcome{kind: outcomeHistoryPaused, after: result.RetryAfter, code: result.Kind}
 	case "capacity_exhausted", "tenant_unavailable":
 		return retry(result.Kind, result.RetryAfter)
 	case "invalid_request":
@@ -255,6 +265,8 @@ func (s *Service) streamOutcome(result streamResult, err error) outcome {
 		return retry("unknown_job", 0)
 	case streamExhausted:
 		return retry("stream_exhausted", 0)
+	case streamPaused:
+		return outcome{kind: outcomeHistoryPaused, after: result.After, code: "history_paused"}
 	}
 	switch result.Code {
 	case "lease_lost", "worker_error", "not_requesting_device", "worker_silent":

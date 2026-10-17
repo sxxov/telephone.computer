@@ -1,10 +1,12 @@
 package sync
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"time"
 
 	"telephone.computer/connector-runtime/localmatrix"
@@ -33,13 +35,38 @@ func (s *Service) planLoop() {
 	}
 }
 
-// planChats plans each taken chat; takeDue counted the pass as work.
+// recent is a chat to plan and its activity key (localmatrix.ChatActivity).
+type recent struct {
+	key, activity string
+}
+
+// byRecency orders chats by the source time of their newest message, newest first, and by key
+// for equal activity, so the newest conversations are planned first, and are memorised first (BP-04).
+// A chat whose activity cannot be read is planned last, in key order, and the failure is recorded.
+func (s *Service) byRecency(keys []string) []recent {
+	chats := make([]recent, len(keys))
+	for index, key := range keys {
+		activity, err := localmatrix.ChatActivity(s.ctx, s.cfg.Readers, key)
+		if err != nil && s.ctx.Err() == nil {
+			s.log("sync.activity_failed", Fields{"chatKey": key})
+			s.recordError("plan_order")
+		}
+		chats[index] = recent{key: key, activity: activity}
+	}
+	slices.SortFunc(chats, func(a, b recent) int {
+		return cmp.Or(cmp.Compare(b.activity, a.activity), cmp.Compare(a.key, b.key))
+	})
+	return chats
+}
+
+// planChats plans each taken chat, the newest first; takeDue counted the pass as work.
 func (s *Service) planChats(keys []string) {
-	for _, key := range keys {
+	for _, chat := range s.byRecency(keys) {
+		key := chat.key
 		if s.ctx.Err() != nil {
 			return
 		}
-		if err := s.planChat(s.ctx, key); err != nil && s.ctx.Err() == nil {
+		if err := s.planChat(s.ctx, key, chat.activity); err != nil && s.ctx.Err() == nil {
 			s.log("sync.plan_failed", Fields{"chatKey": key})
 			s.recordError("plan")
 			s.markDirty(key, s.clock.Now().Add(retryBase))
@@ -97,8 +124,9 @@ func (s *Service) markAllDirty() error {
 // planChat plans one chat's unplanned observations: a backlog larger than a
 // live window becomes a history run, anything less a live window once it is
 // due. A chat no paid group funded is planned again when it may be asked
-// again: at its recheck, or at once when the app's hint unparks it.
-func (s *Service) planChat(ctx context.Context, key string) error {
+// again: at its recheck, or at once when the app's hint unparks it. activity is
+// the chat's activity key, kept with its row for the history lane's order.
+func (s *Service) planChat(ctx context.Context, key, activity string) error {
 	local, found, err := localmatrix.ReadLocalChat(ctx, s.cfg.Readers, key)
 	if err != nil || !found || local.Network != s.cfg.Network {
 		return err
@@ -115,6 +143,9 @@ func (s *Service) planChat(ctx context.Context, key string) error {
 		if current, err = s.chats.ensure(ctx, local.ChatScope); err != nil {
 			return err
 		}
+	}
+	if err := s.chats.setActivity(ctx, key, activity); err != nil {
+		return err
 	}
 	now := s.clock.Now()
 	if current.EligibleAfter > millis(now) {
@@ -203,7 +234,12 @@ func (s *Service) commitPlan(ctx context.Context, chat chatState, result plan, k
 	now := s.clock.Now()
 	if len(result.Windows) > 0 {
 		key, payload := windowItem(result, kind)
-		if err := s.queue.enqueue(ctx, txn, kind, chat.Key, key, payload, now); err != nil {
+		due := now
+		if kind == kindHistory {
+			// A chat whose history is paused does not ask the API about each new run.
+			due = time.UnixMilli(max(millis(now), chat.HistoryAfter))
+		}
+		if err := s.queue.enqueue(ctx, txn, kind, chat.Key, key, payload, due); err != nil {
 			return err
 		}
 	}

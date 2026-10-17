@@ -257,6 +257,11 @@
         "maximum": 9007199254740991,
         "minimum": 0
       },
+      "historyPaused": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
       "historyRuns": {
         "type": "integer",
         "maximum": 9007199254740991,
@@ -300,6 +305,11 @@
         "maximum": 9007199254740991,
         "minimum": 0
       },
+      "quotaExhausted": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
       "state": {
         "enum": [
           "device_unregistered",
@@ -318,19 +328,27 @@
         "type": "integer",
         "maximum": 9007199254740991,
         "minimum": 0
+      },
+      "working": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
       }
     },
     "required": [
       "failed",
+      "historyPaused",
       "historyRuns",
       "lastError",
       "lastSyncedAt",
       "locksHeld",
       "notEntitled",
       "queued",
+      "quotaExhausted",
       "state",
       "synced",
-      "waitingForLock"
+      "waitingForLock",
+      "working"
     ]
   },
   "ResumeSyncRequest": {

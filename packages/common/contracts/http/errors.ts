@@ -39,3 +39,19 @@ export const QuotaExhausted = type({
   resetsAt: "string.date.iso",
 });
 export type QuotaExhausted = typeof QuotaExhausted.infer;
+
+/**
+ * The refusal of new history work while a Space's history is paused (C134), answered with 409 and `Retry-After`
+ * until the period ends: `auto` when history has used the import gift and its share of the period's messages and the
+ * Space has not chosen to continue, `manual` when the member paused their own history. Live work is not affected,
+ * and work already accepted finishes its current window. A continue or a resume, a renewal or an upgrade ends the
+ * refusal sooner, and the member's change feed says so (`group_usage`, `group_entitlement`), so a device waits for
+ * it without asking again. `resetsAt` is when the Space's period ends and automatic pausing starts over.
+ */
+export const HistoryPaused = type({
+  "+": "reject",
+  kind: "'history_paused'",
+  reason: "'auto' | 'manual'",
+  resetsAt: "string.date.iso",
+});
+export type HistoryPaused = typeof HistoryPaused.infer;

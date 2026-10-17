@@ -1,4 +1,7 @@
-import { IMPORT_GIFT_PER_SEAT } from "@common/contracts/limits";
+import {
+  HISTORY_QUOTA_SHARE_PERCENT,
+  IMPORT_GIFT_PER_SEAT,
+} from "@common/contracts/limits";
 import { sql, type RawBuilder } from "kysely";
 import { changeStatements } from "./changes";
 
@@ -14,6 +17,10 @@ import { changeStatements } from "./changes";
  * - `usage_reservations`: what a job, or a whole history run, holds and has not settled. Reserved messages are the
  *   sum of these rows, so a settled or released reservation cannot leave a stale total behind.
  * - `usage_commits`: one row per committed window, so a replayed commit counts once.
+ *
+ * History spends at most the gift plus `HISTORY_QUOTA_SHARE_PERCENT` of the quota (BP-04) unless the Space chose to
+ * continue for the rest of the period: a run reserves only that much, so the rest stays for live messages, and once
+ * history has spent it new history work is refused and queued history work waits (history-gate.ts).
  *
  * Every statement below is for the caller's batch and decides inside it: the control DB runs one write at a time,
  * so a reservation sees every earlier one and two replicas cannot spend the last message twice. Nothing here reads
@@ -35,7 +42,7 @@ export function calendarMonth(now: number): UsagePeriod {
   return { start: Date.UTC(year, month, 1), end: Date.UTC(year, month + 1, 1) };
 }
 
-type Row = {
+export type Row = {
   group: r<RawBuilder<string | null>>;
   start: r<RawBuilder<number | null>>;
 };
@@ -48,7 +55,7 @@ function groupOf(group: SpaceRef): r<RawBuilder<string | null>> {
  * The Space's current period: a store entitlement's billing period (it stays on it until the store reports the
  * renewal, so a late notice never grants a free month), or the calendar month. One definition for every statement.
  */
-function periodOf(group: SpaceRef, month: r<UsagePeriod>): Row {
+export function periodOf(group: SpaceRef, month: r<UsagePeriod>): Row {
   const ref = groupOf(group);
   return {
     group: ref,
@@ -74,9 +81,40 @@ function giftLeft(group: r<RawBuilder<string | null>>) {
     FROM space_gifts AS g WHERE g.group_id = ${group}), 0)`;
 }
 
-/** What new work can reserve: the quota left, and for history the gift too. */
+/**
+ * The most history may spend of the quota in a period: its share of the plan's messages, or all of them once the Space
+ * chose to continue. `u` is the alias of the period's `space_usage` row; `quota` is the plan's messages, the row's own
+ * until given (the row follows the entitlement when a batch reserves or settles).
+ */
+export function historyAllowance(
+  u: string,
+  quota: r<RawBuilder<number>> = sql.ref<number>(`${u}.quota`),
+) {
+  return sql<number>`(CASE WHEN ${sql.ref(`${u}.history_continued`)} = 1 THEN ${quota}
+    ELSE ${quota} * ${sql.lit(HISTORY_QUOTA_SHARE_PERCENT)} / 100 END)`;
+}
+
+/**
+ * What history may still take from the quota: its allowance less what it spent after the gift and what its runs
+ * hold (may be negative).
+ */
+function historyQuotaLeft(row: r<Row>) {
+  return sql<number>`coalesce((SELECT ${historyAllowance("u")} - (u.history_messages - u.gift_used)
+      - (SELECT coalesce(sum(held.quota_messages), 0) FROM usage_reservations AS held
+        WHERE held.group_id = u.group_id AND held.period_start = u.period_start AND held.kind = 'run')
+    FROM space_usage AS u WHERE u.group_id = ${row.group} AND u.period_start = ${row.start}), 0)`;
+}
+
+/** What new work can take from the quota: what is left of it, and for history no more than its allowance. */
+function quotaRoom(row: r<Row>, history: boolean) {
+  return history
+    ? sql<number>`max(min(${quotaLeft(row)}, ${historyQuotaLeft(row)}), 0)`
+    : sql<number>`max(${quotaLeft(row)}, 0)`;
+}
+
+/** What new work can reserve: the quota room, and for history the gift too. */
 function room(row: r<Row>, history: boolean) {
-  const quota = sql<number>`max(${quotaLeft(row)}, 0)`;
+  const quota = quotaRoom(row, history);
   return history
     ? sql<number>`(${quota} + max(${giftLeft(row.group)}, 0))`
     : quota;
@@ -84,7 +122,8 @@ function room(row: r<Row>, history: boolean) {
 
 /**
  * The state the members' feeds are told, as a number: 2 for work that spends the quota (live windows), 1 for work
- * that history can still do (the quota or the gift), 0 for none. Live work implies history work, so 3, 1 or 0.
+ * that history can still take (the gift, or the quota within its allowance), 0 for none: 3, 2 (history paused
+ * itself, or runs hold its whole allowance), 1 (only the gift) or 0.
  */
 function stateOf(row: r<Row>) {
   return sql<number>`(CASE WHEN ${quotaLeft(row)} > 0 THEN 2 ELSE 0 END
@@ -122,7 +161,8 @@ export function hasRoom(
 
 /**
  * One row with `room` (what could be reserved) and `ends_at` (when the period ends), read before the insert, for
- * the refusal's retry time when nothing was enqueued.
+ * the refusal's retry time when nothing was enqueued. For a history run, `quota_left` and `gift_left` (what the
+ * Space has at all, held reservations aside) tell exhaustion from a pause, and `paused` is the member's own pause.
  */
 export function readRoom(
   group: SpaceRef,
@@ -133,6 +173,21 @@ export function readRoom(
   return sql`SELECT ${room(row, history)} AS room,
     (SELECT u.period_end FROM space_usage AS u
       WHERE u.group_id = ${row.group} AND u.period_start = ${row.start}) AS ends_at`;
+}
+
+/** `readRoom` for a history run started by `tenant`: with what tells exhaustion from a pause, and the member's own. */
+export function readHistoryRoom(
+  group: SpaceRef,
+  month: r<UsagePeriod>,
+  tenant: string,
+) {
+  const row = periodOf(group, month);
+  return sql`SELECT ${room(row, true)} AS room,
+    (SELECT u.period_end FROM space_usage AS u
+      WHERE u.group_id = ${row.group} AND u.period_start = ${row.start}) AS ends_at,
+    max(${quotaLeft(row)}, 0) AS quota_left, max(${giftLeft(row.group)}, 0) AS gift_left,
+    EXISTS (SELECT 1 FROM group_members AS m WHERE m.group_id = ${row.group} AND m.tenant_id = ${tenant}
+      AND m.history_paused_at IS NOT NULL) AS paused`;
 }
 
 /** A `readRoom` row: when the period ends if the Space had no room, else null. */
@@ -163,6 +218,15 @@ function edge(row: r<Row>, now: number) {
     sql`UPDATE space_usage SET notified_state = ${state}, updated_at = ${now}
       WHERE group_id = ${row.group} AND period_start = ${row.start} AND notified_state <> ${state}`,
   ];
+}
+
+/** The edge check for the Space's current period, after something changed what history may take (a continue). */
+export function currentUsageEdge(
+  group: string,
+  month: r<UsagePeriod>,
+  now: number,
+) {
+  return edge(periodOf(group, month), now);
 }
 
 /** The edge check for a period that is known by its start, after a sweep released reservations in it. */
@@ -200,7 +264,7 @@ export function reserve(input: r<Reserve>) {
   return [
     sql`WITH gift (messages) AS (SELECT ${gift}),
         take (gift, quota) AS (SELECT gift.messages,
-          min(${input.messages} - gift.messages, max(${quotaLeft(row)}, 0)) FROM gift)
+          min(${input.messages} - gift.messages, ${quotaRoom(row, input.history)}) FROM gift)
       INSERT INTO usage_reservations (owner_id, kind, group_id, period_start, gift_messages, quota_messages, created_at)
       SELECT ${input.owner}, ${input.kind}, ${row.group}, ${row.start}, take.gift, take.quota, ${input.now}
       FROM take WHERE ${inserted} AND take.gift + take.quota > 0

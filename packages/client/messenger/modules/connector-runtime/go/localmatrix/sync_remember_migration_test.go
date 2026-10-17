@@ -41,6 +41,9 @@ func TestSyncRememberUpgradeMovesRememberItemsToTheirOwnKind(t *testing.T) {
 		CREATE INDEX sync_queue_chat ON sync_queue(chat_key, state, id);
 		DROP INDEX local_send_source_message;
 		ALTER TABLE local_send_outbox DROP COLUMN source_message_id;
+		ALTER TABLE sync_chat DROP COLUMN parked_for;
+		ALTER TABLE sync_chat DROP COLUMN history_after;
+		ALTER TABLE sync_chat DROP COLUMN activity;
 		DROP TABLE sync_setup_fact;
 		UPDATE local_schema_version SET version = 22, compat = 22`); err != nil {
 		t.Fatal(err)
@@ -65,7 +68,7 @@ func TestSyncRememberUpgradeMovesRememberItemsToTheirOwnKind(t *testing.T) {
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("upgrade to 23: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 26)
+	assertLocalSchemaVersion(t, ctx, db, 27)
 	rows, err := db.QueryContext(ctx, `SELECT id, kind, idempotency_key, state, attempts, next_attempt_at, payload FROM sync_queue ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
