@@ -272,7 +272,7 @@ Screens: `ChatSettings.dc.html`.
 
 Screens: `Search.dc.html`.
 
-- Shows: the platform's search ([C132](decisions.md)). On iOS, the Chats search bar activates in place and the results replace the list; cancelling returns to Chats. On Android, the M3 search bar expands into a full-screen search view; back returns to Chats.
+- Shows: the platform's search ([C132](decisions.md)). On iOS, the Chats search bar activates in place and the results replace the list; cancelling returns to Chats. On Android, search opens in the top app bar (the platform's toolbar search), and the results replace the list; back returns to Chats. The sort menu sits at the top of the results on both platforms, because iOS hides bar buttons while search is active.
 - Field: the platform's field, with the placeholder "Search messages and memories" and its own clear button.
 - Scopes: All, Messages, Memories, in the platform's scope control (a segmented control under the search bar on iOS, segmented buttons on Android).
 - Sort: a Sort button that opens the platform's menu: Relevance, Newest first, Oldest first. The menu marks the choice with a checkmark.
