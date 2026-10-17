@@ -397,13 +397,13 @@ Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`
 - Step 3, "Invite Members":
   - "Skip" is a text button at the top right and goes to step 4.
   - A "Share invite link" row with the caption "Anyone with the link can ask to join". Its state reads "Ready to share once your Space is made". An "Invite by email" field.
-  - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps. Don't see your contact?" An Info button toggles a note: "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
+  - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps." A "Don't see your contact?" row opens a note: "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
   - Each person has an avatar, a name, "From WhatsApp" (or Instagram or Messenger) and an Invite button, which shows "Invited" when pressed.
 - Step 4, "Your Space":
   - A header with the Space icon, its name ("Family") and "Your new Space · 3 chats".
   - A plan card: "Space", "[PRICE] / month", with features marked by the Check icon: shared memories across members; reply suggestions from shared memories; up to [N] members; 30-day recovery if you cancel.
   - Fine print: "Billed to you as the Space owner through the App Store. Cancel anytime."
-  - "Not now" (top right) and "See all plans" are text buttons that go to All Plans.
+  - "Not now" is a bar button that closes the flow without subscribing. "See all plans" is a text button that goes to All Plans.
   - Subscribe is the primary button. After a successful subscription it goes to Chats.
   - "Restore purchase" is a text button. Its result reads "No earlier purchase found for this Apple Account."
 - All Plans (`Plans.dc.html`):
