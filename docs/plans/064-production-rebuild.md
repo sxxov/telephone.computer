@@ -136,6 +136,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | done | 7f84af93 |
 | BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
 | BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | blocked | 3e020fdd |
+| BP-07 | Change a Space's plan in the app (C134) | BP-05 | orch, user | todo | |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
@@ -3296,6 +3297,23 @@ Steps:
 Acceptance: the runbook reviewed by the owner; a sandbox purchase per store on staging (owner step); the step 7 gate for the command.
 
 Commit: `Add the store console runbook and enterprise grants`
+
+### BP-07 Change a Space's plan in the app (C134)
+
+Added by the orchestrator, 2026-10-18, from BP-05: Upgrade opens the plans page, which can only send the person to the store's subscriptions page.
+
+Deps: BP-05; a sandbox purchase per store (BP-06's owner steps) to verify.
+
+Files: `src/features/billing/**`, `src/features/groups/**` (the plans route only), `API/billing/**` only if a replacement needs server handling beyond BP-01's.
+
+Steps:
+1. iOS: buy the sibling product in the Space's slot group; StoreKit applies an upgrade at once and a downgrade at renewal (BP-01 already follows both on the server).
+2. Android: purchase the new base plan with the current purchase token and a replacement mode (immediate with proration for an upgrade, deferred for a downgrade), through expo-iap.
+3. The plans route's current-plan row offers Upgrade or Downgrade per plan, and shows a pending downgrade until renewal.
+
+Acceptance: unit tests for the purchase arguments per store and direction; a sandbox upgrade and downgrade per store on staging (owner step).
+
+Commit: `Change a Space's plan in the app`
 
 ## Mobile track
 
