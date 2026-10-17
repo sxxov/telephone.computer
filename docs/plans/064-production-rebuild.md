@@ -2531,12 +2531,12 @@ Commit: `Keep a setup checklist in the sync service`
 
 Deps: FT-03 (the contract commit).
 
-Files: `src/features/{auth,sync,push}/**`, `src/features/groups/registration.ts`, `src/db/migrations.ts` (local DB version 5), `app/onboarding/**`, `app/_layout.tsx`.
+Files: `src/features/{auth,sync,push}/**`, `src/features/groups/registration.ts`, `src/db/migrations.ts` (local DB version 6, after FT-05's 5), `app/onboarding/**`, `app/_layout.tsx`.
 
 Steps:
 1. A `useSetupStatus` hook over `readSetupStatus` and its event. Remove the chained device registration from the app: `registerDeviceAtStart` (hotfix `462e4505`) and the `device_registration_required` fallback in `registration.ts` go, because the sync service owns the fact.
 2. Report the app's facts: push registration's result (not dropped any more; ensure runs again whenever device registered turns `done`), the Space's status from the API and the change feed, and the first suggestion ready.
-3. First-run progress in the local DB (version 5): the current step and the steps done. The entry gate reads it instead of deriving completion from "a chat app is linked", so a killed app resumes on the same screen, and How It Works, About You, Importing, Notifications and First Space are not skipped. The About You name draft is kept until saved.
+3. First-run progress in the local DB (version 6): the current step and the steps done. The entry gate reads it instead of deriving completion from "a chat app is linked", so a killed app resumes on the same screen, and How It Works, About You, Importing, Notifications and First Space are not skipped. The About You name draft is kept until saved.
 4. Fault cases in FT-02: the app killed after linking, after Notifications, and during First Space; push refused.
 
 Acceptance: unit tests through the hooks and the gate; the FT-02 cases; the step 7 gate with `typecheck:mobile`.
@@ -2545,7 +2545,7 @@ Commit: `Drive the first run from the setup checklist`
 
 ### FT-05 One-request Space creation
 
-Files: `packages/server/api/src/routes/groups.ts`, `packages/server/common/control-db/queries/{groups,group-provisioning}.ts`, `packages/common/contracts/http/**` (groups only), `src/features/groups/{creation,space-creation,draft,requests}.ts`, `src/features/groups/hooks/useSubscribe.ts`, `src/db/migrations.ts` (local DB version 6, after FT-04's 5).
+Files: `packages/server/api/src/routes/groups.ts`, `packages/server/common/control-db/queries/{groups,group-provisioning}.ts`, `packages/common/contracts/http/**` (groups only), `src/features/groups/{creation,space-creation,draft,requests}.ts`, `src/features/groups/hooks/useSubscribe.ts`, `src/db/migrations.ts` (local DB version 5).
 
 Steps:
 1. `POST /v2/groups` takes the initial selection: Select All, or chat refs the app registers first. The Space is created with its selection in one batch, idempotent on the operation id, so a retry never makes a second Space and a kill never leaves a Space without its chats.
