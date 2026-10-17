@@ -50,3 +50,8 @@ export const DEFAULT_COUNTRY: Country = COUNTRIES[0] ?? {
   name: "Malaysia",
   dial: "60",
 };
+
+/** "Malaysia +60": a country as the pickers' options and field say it. */
+export function optionText(country: r<Country>): string {
+  return `${country.name} +${country.dial}`;
+}

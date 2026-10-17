@@ -1,0 +1,689 @@
+import { existsSync, readdirSync } from "node:fs";
+import { expect, mock, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import {
+  decideEntry,
+  type FirstRunStep,
+} from "../../../packages/client/messenger/src/features/auth/first-run";
+import {
+  requestNotificationPermission,
+  type PermissionPlatform,
+} from "../../../packages/client/messenger/src/features/auth/notification-permission";
+import { alerts, fact, importsOf, settings } from "./first-run-ui.support";
+import {
+  draw,
+  env,
+  loadSource,
+  mount,
+  nodes,
+  pressable,
+  styleOf,
+  symbols,
+  text,
+  useThemeKind,
+  type Component,
+  type Node,
+} from "./ui.support";
+
+// The first run's pages on the platform's own components (C132, NU-12): what
+// each asks of the native bar, the pager, the notification question on both
+// platforms, the country picker, the reading progress of FTUE11, and how a
+// killed app resumes. The import is in first-run-import, the WhatsApp stages
+// in first-run-screens, and their waits in first-run-linking.
+
+const messenger = (path: string) =>
+  fileURLToPath(
+    new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
+  );
+
+// The screens' hooks are the app's: each is replaced by a recorder.
+const signIn: {
+  pending: boolean;
+  calls: {
+    provider: string;
+    options: Record<string, (value: unknown) => void>;
+  }[];
+} = { pending: false, calls: [] };
+await mock.module(messenger("src/features/account/api.ts"), () => ({
+  useSignInWithProvider: () => ({
+    isPending: signIn.pending,
+    mutate: (
+      provider: string,
+      options: r<Record<string, (value: unknown) => void>>,
+    ) => signIn.calls.push({ provider, options }),
+  }),
+}));
+await mock.module(messenger("src/features/connections/api.ts"), () => ({
+  useLinkedAccounts: () => ({ accounts: [] }),
+}));
+await mock.module(messenger("src/auth/native-providers.ts"), () => ({
+  appleSignInAvailable: true,
+  googleSignInAvailable: true,
+}));
+const asked: { done: (result: string) => void }[] = [];
+await mock.module(messenger("src/features/auth/api.ts"), () => ({
+  useAskForNotifications: (done: (result: string) => void) => ({
+    isPending: false,
+    mutate: () => asked.push({ done }),
+  }),
+}));
+
+const page = (path: string, name: string) =>
+  loadSource(`features/${path}`, name);
+const HowItWorksPage = await page(
+  "auth/components/HowItWorksPage.tsx",
+  "HowItWorksPage",
+);
+const WelcomePage = await page(
+  "auth/components/WelcomePage.tsx",
+  "WelcomePage",
+);
+const WelcomeScreen = await page(
+  "auth/screens/WelcomeScreen.tsx",
+  "WelcomeScreen",
+);
+const NotificationsPage = await page(
+  "auth/components/NotificationsPage.tsx",
+  "NotificationsPage",
+);
+const NotificationsScreen = await page(
+  "auth/screens/NotificationsScreen.tsx",
+  "NotificationsScreen",
+);
+const AllSetPage = await page("auth/components/AllSetPage.tsx", "AllSetPage");
+const ImportingPage = await page(
+  "sync/components/ImportingPage.tsx",
+  "ImportingPage",
+);
+const CountryPicker = await page(
+  "connections/components/CountryPicker.tsx",
+  "CountryPicker",
+);
+const Layout = (
+  (await import(messenger("app/onboarding/_layout.tsx"))) as {
+    default: Component;
+  }
+).default;
+
+const noop = () => undefined;
+const call = (
+  node: r<Node> | undefined,
+  prop = "onPress",
+  ...args: readonly unknown[]
+) => (node?.props[prop] as (...given: readonly unknown[]) => unknown)(...args);
+
+/** The title a page gives the native bar. */
+const titleOf = (tree: unknown) =>
+  (nodes(tree, "Stack.Screen")[0]?.props.options as { title: string }).title;
+
+/** The bar items on one side. */
+const toolbar = (tree: unknown, placement: "left" | "right") =>
+  nodes(tree, "Stack.Toolbar").find(
+    (node) => node.props.placement === placement,
+  );
+
+/** The primary button, the last pressable on the page. */
+const primary = (tree: unknown) => nodes(tree, "Pressable").at(-1)!;
+
+// ---------------------------------------------------------------- the bar
+
+test("the onboarding stack is the platform's own bar: a large title on iOS, the top app bar on Android, the page colour behind both", () => {
+  useThemeKind("ios");
+  const ios = draw(Layout, {}) as unknown as Node;
+  expect(ios.type).toBe("Stack");
+  expect(ios.props.screenOptions).toMatchObject({
+    headerLargeTitleEnabled: true,
+    headerTransparent: true,
+    contentStyle: { backgroundColor: env.theme.colors.page },
+  });
+  // iOS draws its own bar material and tint; the title is the label colour.
+  expect(ios.props.screenOptions).not.toHaveProperty("headerShown");
+  expect(ios.props.screenOptions).not.toHaveProperty("headerStyle");
+  useThemeKind("android");
+  const android = draw(Layout, {}) as unknown as Node;
+  expect(android.props.screenOptions).not.toHaveProperty(
+    "headerLargeTitleEnabled",
+  );
+  expect(android.props.screenOptions).toMatchObject({
+    headerTintColor: env.theme.tokens.foreground,
+    headerStyle: { backgroundColor: env.theme.colors.page },
+  });
+});
+
+test("every page of the first run is a route with its own title, which the bar shows from its first frame", () => {
+  useThemeKind("ios");
+  const layout = draw(Layout, {}) as unknown as Node;
+  const screens = nodes(layout, "Stack.Screen").map((node) => [
+    node.props.name,
+    (node.props.options as { title: string }).title,
+  ]);
+  const files = readdirSync(messenger("app/onboarding"))
+    .filter((name) => name !== "_layout.tsx")
+    .map((name) => name.replace(/\.tsx$/u, ""))
+    .sort();
+  expect(screens.map(([name]) => name).sort()).toEqual(files);
+  expect(Object.fromEntries(screens)).toEqual({
+    index: "All Your Chats",
+    "how-it-works": "One Inbox",
+    "about-you": "About You",
+    "link-apps": "Link Your Chat Apps",
+    whatsapp: "Link WhatsApp",
+    instagram: "Link Instagram",
+    messenger: "Link Messenger",
+    importing: "Importing Chats",
+    notifications: "Get a Nudge",
+    "first-space": "First Space",
+    done: "You're All Set",
+  });
+});
+
+test("a killed app resumes on the step it was on: every step opens its own route, and the pages only render it, with the system's back", () => {
+  useThemeKind("ios");
+  const layout = nodes(draw(Layout, {}), "Stack.Screen").map(
+    (node) => node.props.name,
+  );
+  const steps: FirstRunStep[] = [
+    "welcome",
+    "how-it-works",
+    "about-you",
+    "link-apps",
+    "importing",
+    "notifications",
+    "first-space",
+    "done",
+  ];
+  for (const step of steps) {
+    const entry = decideEntry({
+      inFirstRun: false,
+      session: "present",
+      account: "signed_in",
+      linked: "some",
+      progress: { kind: "in_progress", step },
+      linkedChecked: false,
+    });
+    if (entry.kind !== "go") throw new Error(`${step} did not resume`);
+    const route = entry.path.replace(/^\/onboarding\/?/u, "") || "index";
+    expect(layout).toContain(route);
+    expect(existsSync(messenger(`app/onboarding/${route}.tsx`))).toBe(true);
+  }
+  // A page reached by replacing the route has no history: it asks for no back of its own.
+  const resumed = draw(ImportingPage, {
+    imports: importsOf([fact("chat_app_linked", "done")]),
+    onContinue: noop,
+    onLinkApp: noop,
+  });
+  expect(nodes(resumed, "Stack.Screen")[0]?.props.options).toEqual({
+    title: "Importing Chats",
+  });
+  expect(toolbar(resumed, "left")).toBeUndefined();
+});
+
+// ------------------------------------------------------------------ pager
+
+function pager(pageNumber: number) {
+  const chosen: number[] = [];
+  let done = 0;
+  const props = {
+    page: pageNumber,
+    onPage: (next: number) => chosen.push(next),
+    onDone: () => done++,
+  };
+  return {
+    mounted: mount(HowItWorksPage, props),
+    chosen,
+    done: () => done,
+    props,
+  };
+}
+
+test("How It Works is a real pager: three pages side by side, a title per page in the bar, Skip as a bar button on all but the last page", () => {
+  useThemeKind("ios");
+  const titles: string[] = [];
+  for (const [index, label] of [
+    [0, "Next"],
+    [1, "Next"],
+    [2, "Continue"],
+  ] as const) {
+    const { mounted } = pager(index);
+    titles.push(titleOf(mounted.tree));
+    expect(primary(mounted.tree).props.accessibilityLabel).toBe(label);
+    expect(toolbar(mounted.tree, "right") === undefined).toBe(index === 2);
+  }
+  expect(titles).toEqual([
+    "One Inbox",
+    "Memories That Help",
+    "Private by Design",
+  ]);
+  const { mounted } = pager(0);
+  const scroll = nodes(mounted.tree, "ScrollView").find(
+    (node) => node.props.horizontal === true,
+  );
+  expect(scroll?.props).toMatchObject({
+    pagingEnabled: true,
+    showsHorizontalScrollIndicator: false,
+  });
+  // Each page is as wide as the screen, and the pager reaches the edges whatever the page's padding.
+  expect(styleOf(scroll!).marginHorizontal).toBe(-20);
+  const pages = nodes(scroll, "View").filter(
+    (node) => styleOf(node).width === env.window.width,
+  );
+  expect(pages).toHaveLength(3);
+  // Only the page in view is read by a screen reader.
+  expect(pages.map((node) => node.props.accessibilityElementsHidden)).toEqual([
+    undefined,
+    true,
+    true,
+  ]);
+  expect(text(pages[0])).toContain("WhatsApp, Instagram and Messenger");
+});
+
+test("the page indicator and the buttons move the pager, a swipe that settles on a page reports it, and the last page's button goes on", () => {
+  useThemeKind("ios");
+  const first = pager(0);
+  const dots = nodes(first.mounted.tree, "Pressable").filter((node) =>
+    String(node.props.accessibilityLabel).startsWith("Page "),
+  );
+  expect(dots).toHaveLength(3);
+  call(dots[2]);
+  call(primary(first.mounted.tree));
+  expect(first.chosen).toEqual([2, 1]);
+  // Skip leaves the pager from any page.
+  call(nodes(toolbar(first.mounted.tree, "right"), "Stack.Toolbar.Button")[0]);
+  expect(first.done()).toBe(1);
+  // A swipe settles at an offset: its page is reported, and a settle on the same page is not.
+  const scroll = nodes(first.mounted.tree, "ScrollView").find(
+    (node) => node.props.horizontal === true,
+  );
+  const settled = (x: number) =>
+    call(scroll, "onMomentumScrollEnd", {
+      nativeEvent: { contentOffset: { x } },
+    });
+  settled(env.window.width);
+  settled(0);
+  expect(first.chosen).toEqual([2, 1, 1]);
+  const last = pager(2);
+  call(primary(last.mounted.tree));
+  expect(last.done()).toBe(1);
+  expect(last.chosen).toEqual([]);
+});
+
+test("a page change scrolls the pager to it, by the screen's width", () => {
+  useThemeKind("ios");
+  const { mounted, props } = pager(0);
+  const scroll = nodes(mounted.tree, "ScrollView").find(
+    (node) => node.props.horizontal === true,
+  );
+  const scrolled: unknown[] = [];
+  (scroll!.props.ref as { current: unknown }).current = {
+    scrollTo: (target: unknown) => scrolled.push(target),
+  };
+  mounted.update({ ...props, page: 2 });
+  mounted.flush();
+  expect(scrolled).toEqual([{ x: 2 * env.window.width, animated: true }]);
+});
+
+// ------------------------------------------------------------ the welcome
+
+test("the welcome offers the providers' own buttons under the terms, with the app's name in the bar and the title large", () => {
+  useThemeKind("ios");
+  const chosen: string[] = [];
+  const tree = draw(WelcomePage, {
+    providers: { apple: true, google: true },
+    signingIn: false,
+    onChoose: (provider: string) => chosen.push(provider),
+  });
+  expect(titleOf(tree)).toBe("All Your Chats");
+  expect(nodes(toolbar(tree, "left"), "Stack.Toolbar.View")).toHaveLength(1);
+  expect(text(tree)).toContain(
+    "By continuing you agree to the Terms of Service",
+  );
+  call(nodes(tree, "AppleAuthenticationButton")[0]);
+  call(pressable(tree, "Continue with Google"));
+  expect(chosen).toEqual(["apple", "google"]);
+  // Not signing in: no spinner, and nothing is dimmed.
+  expect(nodes(tree, "ProgressView")).toHaveLength(0);
+  const without = draw(WelcomePage, {
+    providers: { apple: false, google: false },
+    signingIn: false,
+    onChoose: noop,
+  });
+  expect(nodes(without, "AppleAuthenticationButton")).toHaveLength(0);
+  expect(text(without)).toContain("Google is not available in this build.");
+});
+
+test("a sign-in under way shows the system spinner and holds the buttons, so the wait is never silent", () => {
+  useThemeKind("ios");
+  const tree = draw(WelcomePage, {
+    providers: { apple: true, google: true },
+    signingIn: true,
+    onChoose: noop,
+  });
+  expect(text(tree)).toContain("Signing in…");
+  expect(nodes(tree, "ProgressView")).toHaveLength(1);
+  expect(
+    nodes(tree, "AppleAuthenticationButton")[0]?.props.onPress,
+  ).toBeDefined();
+  expect(
+    pressable(tree, "Continue with Google").props.accessibilityState,
+  ).toEqual({ disabled: true });
+});
+
+test("a sign-in that timed out or failed is a system alert saying why and what to do, and the first run goes on after one that worked", async () => {
+  useThemeKind("ios");
+  alerts.length = 0;
+  signIn.calls.length = 0;
+  env.native.routes.length = 0;
+  const { ApiError } = await import(messenger("src/api/client.ts"));
+  const tree = draw(WelcomeScreen, {});
+  call(nodes(tree, "AppleAuthenticationButton")[0]);
+  expect(signIn.calls.map((each) => each.provider)).toEqual(["apple"]);
+  // The budget ran out: the call ended in `timeout`.
+  signIn.calls[0]!.options.onError!(
+    new ApiError("timeout", null, { waitedMs: 30_000 }),
+  );
+  expect(alerts).toEqual([
+    {
+      title: "Couldn't Sign In",
+      message:
+        "The account service did not answer. Check your connection and try again.",
+    },
+  ]);
+  // The service answered with a failure the provider's token earned.
+  signIn.calls[0]!.options.onSuccess!({
+    kind: "failed",
+    code: "INVALID_TOKEN",
+  });
+  expect(alerts.at(-1)).toEqual({
+    title: "Couldn't Sign In",
+    message: "That sign-in could not be verified. Try again.",
+  });
+  // A cancelled prompt says nothing; a sign-in that worked goes on to How It Works.
+  signIn.calls[0]!.options.onSuccess!({ kind: "cancelled" });
+  expect(alerts).toHaveLength(2);
+  expect(env.native.routes).toEqual([]);
+  signIn.calls[0]!.options.onSuccess!({ kind: "done" });
+  expect(env.native.routes).toEqual(["replace /onboarding/how-it-works"]);
+});
+
+// ---------------------------------------------------------- notifications
+
+function platform(
+  os: string,
+  more: Partial<PermissionPlatform> & { version?: number | string } = {},
+) {
+  const log: string[] = [];
+  const platform: PermissionPlatform = {
+    os,
+    version: more.version ?? "26.0",
+    readIos: async () => {
+      log.push("read");
+      return { granted: false, canAskAgain: true };
+    },
+    requestIos: async () => {
+      log.push("prompt");
+      return { granted: true, canAskAgain: false };
+    },
+    requestAndroid: async () => {
+      log.push("prompt");
+      return "granted";
+    },
+    ...more,
+  };
+  return { platform, log };
+}
+
+test("on iOS the question is the system's authorization prompt, shown once: a person who answered before is sent to the settings", async () => {
+  // Not asked yet: the prompt is shown, and its answer is the result.
+  const fresh = platform("ios");
+  expect(await requestNotificationPermission(fresh.platform)).toBe("granted");
+  expect(fresh.log).toEqual(["read", "prompt"]);
+  const refused = platform("ios", {
+    requestIos: async () => ({ granted: false, canAskAgain: false }),
+  });
+  expect(await requestNotificationPermission(refused.platform)).toBe("denied");
+  // Already allowed: nothing is asked.
+  const allowed = platform("ios", {
+    readIos: async () => ({ granted: true, canAskAgain: false }),
+  });
+  expect(await requestNotificationPermission(allowed.platform)).toBe("granted");
+  expect(allowed.log).toEqual([]);
+  // Already refused: the system will not show its prompt again, and a tap that did nothing would be a lie.
+  const before = platform("ios", {
+    readIos: async () => ({ granted: false, canAskAgain: false }),
+  });
+  expect(await requestNotificationPermission(before.platform)).toBe("blocked");
+  expect(before.log).toEqual([]);
+});
+
+test("on Android 13 and later the question is the POST_NOTIFICATIONS prompt, and never asking again leads to the settings; earlier releases need no asking", async () => {
+  const android = (
+    answer: "granted" | "denied" | "never_ask_again",
+    version = 36,
+  ) => platform("android", { version, requestAndroid: async () => answer });
+  expect(await requestNotificationPermission(android("granted").platform)).toBe(
+    "granted",
+  );
+  expect(await requestNotificationPermission(android("denied").platform)).toBe(
+    "denied",
+  );
+  expect(
+    await requestNotificationPermission(android("never_ask_again").platform),
+  ).toBe("blocked");
+  expect(
+    await requestNotificationPermission(
+      platform("android", { version: "33" }).platform,
+    ),
+  ).toBe("granted");
+  const older = platform("android", { version: 32 });
+  expect(await requestNotificationPermission(older.platform)).toBe("granted");
+  expect(older.log).toEqual([]);
+  // A system call that fails is the caller's to report: it is not turned into an answer.
+  await expect(
+    requestNotificationPermission({
+      ...platform("android", { version: 36 }).platform,
+      requestAndroid: async () => {
+        throw new Error("permission service gone");
+      },
+    }),
+  ).rejects.toThrow("permission service gone");
+});
+
+test("Get a Nudge shows the system's prompt from its button, with no imitation of a notification, and goes on after any answer but one the system will not ask for", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const tree = draw(NotificationsPage, {
+      asking: false,
+      blocked: false,
+      onTurnOn: noop,
+      onOpenSettings: noop,
+      onSkip: noop,
+    });
+    expect(titleOf(tree)).toBe("Get a Nudge");
+    expect(pressable(tree, "Turn on notifications")).toBeDefined();
+    expect(pressable(tree, "Not now")).toBeDefined();
+    // The art is rings and a bell: no sender, no message, no banner.
+    expect(nodes(tree, "Text").map(text).join(" ")).not.toMatch(
+      /Needs a reply|Wei Jie/u,
+    );
+    expect(symbols(tree, "bell").length).toBeGreaterThan(0);
+    const busy = draw(NotificationsPage, {
+      asking: true,
+      blocked: false,
+      onTurnOn: noop,
+      onOpenSettings: noop,
+      onSkip: noop,
+    });
+    expect(
+      pressable(busy, "Turn on notifications").props.accessibilityState,
+    ).toEqual({
+      disabled: true,
+    });
+  }
+});
+
+test("when the system will not ask again the page says so and its button opens the system's settings; Continue still goes on", () => {
+  useThemeKind("ios");
+  const log: string[] = [];
+  const tree = draw(NotificationsPage, {
+    asking: false,
+    blocked: true,
+    onTurnOn: () => log.push("turn on"),
+    onOpenSettings: () => log.push("settings"),
+    onSkip: () => log.push("skip"),
+  });
+  expect(text(tree)).toContain("Notifications are off for telephone.computer");
+  expect(text(tree)).toContain("Turn them on in Settings");
+  expect(() => pressable(tree, "Turn on notifications")).toThrow();
+  call(pressable(tree, "Open Settings"));
+  call(pressable(tree, "Continue"));
+  expect(log).toEqual(["settings", "skip"]);
+});
+
+test("the screen goes on to First Space after a grant, a refusal or Not now, stays for a blocked question, and opens the settings from there", () => {
+  useThemeKind("ios");
+  env.native.routes.length = 0;
+  asked.length = 0;
+  settings.opened = 0;
+  const mounted = mount(NotificationsScreen, {});
+  call(pressable(mounted.tree, "Turn on notifications"));
+  expect(asked).toHaveLength(1);
+  asked[0]!.done("granted");
+  asked[0]!.done("denied");
+  call(pressable(mounted.tree, "Not now"));
+  expect(env.native.routes).toEqual([
+    "push /onboarding/first-space",
+    "push /onboarding/first-space",
+    "push /onboarding/first-space",
+  ]);
+  // The system will not ask again: nothing moves, the page offers the settings.
+  asked[0]!.done("blocked");
+  mounted.flush();
+  expect(env.native.routes).toHaveLength(3);
+  expect(text(mounted.tree)).toContain(
+    "Notifications are off for telephone.computer",
+  );
+  call(pressable(mounted.tree, "Open Settings"));
+  expect(settings.opened).toBe(1);
+  call(pressable(mounted.tree, "Continue"));
+  expect(env.native.routes).toHaveLength(4);
+});
+
+// ---------------------------------------------------------------- picker
+
+test("on iOS the country is the system's menu picker, keyed by region so Canada and the United States stay apart", () => {
+  useThemeKind("ios");
+  const chosen: unknown[] = [];
+  const tree = draw(CountryPicker, {
+    selected: { region: "CA", name: "Canada", dial: "1" },
+    onSelect: (country: unknown) => chosen.push(country),
+  });
+  const [picker] = nodes(tree, "Picker");
+  expect(picker?.props).toMatchObject({
+    label: "Country code",
+    selection: "CA",
+  });
+  expect(nodes(picker, "SwiftText")).toHaveLength(27);
+  expect(text(nodes(picker, "SwiftText")[0])).toBe("Malaysia +60");
+  const us = nodes(picker, "SwiftText").find(
+    (node) => text(node) === "United States +1",
+  );
+  expect(us?.props.modifiers).toEqual([{ $type: "tag", tag: "US" }]);
+  expect(
+    (picker?.props.modifiers as { $type: string; style?: string }[])[0],
+  ).toMatchObject({ $type: "pickerStyle", style: "menu" });
+  call(picker, "onSelectionChange", "US");
+  call(picker, "onSelectionChange", "ZZ");
+  expect(chosen).toEqual([{ region: "US", name: "United States", dial: "1" }]);
+  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(env.theme.size.row);
+});
+
+test("on Android the country is Material 3's dropdown, which is given the country and takes the choice", () => {
+  useThemeKind("android");
+  const chosen: unknown[] = [];
+  const malaysia = { region: "MY", name: "Malaysia", dial: "60" };
+  const tree = draw(CountryPicker, {
+    selected: malaysia,
+    onSelect: (country: unknown) => chosen.push(country),
+  });
+  const [dropdown] = nodes(tree, "CountryDropdown");
+  expect(dropdown?.props.selected).toBe(malaysia);
+  call(dropdown, "onSelect", { region: "SG", name: "Singapore", dial: "65" });
+  expect(chosen).toEqual([{ region: "SG", name: "Singapore", dial: "65" }]);
+  expect(nodes(tree, "Picker")).toHaveLength(0);
+  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(env.theme.size.row);
+});
+
+// ------------------------------------------------------------------- FTUE11
+
+const reading = (more: object = {}) => ({
+  state: "reading",
+  read: 1240,
+  found: 18000,
+  unread: 0,
+  fraction: 1240 / 18000,
+  text: "1,240 of 18,000 messages read",
+  note: null,
+  ...more,
+});
+const allSet = (memories: object | null) => ({
+  apps: 3,
+  chats: 185,
+  memories,
+  onOpen: noop,
+});
+
+test("You're All Set recaps the apps and chats, and shows the reading progress in a native bar only when a Space was created", () => {
+  useThemeKind("ios");
+  const none = draw(AllSetPage, allSet(null));
+  expect(titleOf(none)).toBe("You're All Set");
+  expect(text(none)).toContain("3 chat apps linked");
+  expect(text(none)).toContain("185 chats imported");
+  expect(text(none)).toContain("Memories appear as we find them");
+  // No Space: nothing about reading is drawn.
+  expect(nodes(none, "ProgressView")).toHaveLength(0);
+  const progress = draw(AllSetPage, allSet(reading()));
+  expect(text(progress)).toContain("1,240 of 18,000 messages read");
+  const [bar] = nodes(progress, "ProgressView");
+  // The bar shows whole percentages, as the percentage it speaks.
+  expect(bar?.props.value).toBe(0.07);
+  expect(
+    nodes(progress, "View").find(
+      (node) =>
+        node.props.accessibilityLabel === "Reading your messages for memories",
+    )?.props.accessibilityValue,
+  ).toMatchObject({ now: 7 });
+});
+
+test("the reading progress is indeterminate until the first message is found, and names the messages that could not be read", () => {
+  useThemeKind("android");
+  const waiting = draw(
+    AllSetPage,
+    allSet(
+      reading({
+        state: "waiting",
+        read: 0,
+        found: 0,
+        fraction: 0,
+        text: "Looking for messages to read",
+      }),
+    ),
+  );
+  expect(text(waiting)).toContain("Looking for messages to read");
+  expect("progress" in (nodes(waiting, "LinearProgress")[0]?.props ?? {})).toBe(
+    false,
+  );
+  const partial = draw(
+    AllSetPage,
+    allSet(reading({ unread: 12, note: "12 messages could not be read" })),
+  );
+  expect(text(partial)).toContain("12 messages could not be read");
+  expect(nodes(partial, "LinearProgress")[0]?.props.progress).toBe(0.07);
+  // Open my chats opens the app.
+  const opened: string[] = [];
+  call(
+    primary(
+      draw(AllSetPage, { ...allSet(null), onOpen: () => opened.push("open") }),
+    ),
+  );
+  expect(opened).toEqual(["open"]);
+});

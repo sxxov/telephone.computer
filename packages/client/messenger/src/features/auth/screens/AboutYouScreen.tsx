@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
+import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Avatar } from "../../../ui/components/Avatar";
 import { FieldRow } from "../../../ui/components/FieldRow";
 import { GlassIconButton } from "../../../ui/components/GlassIconButton";
@@ -19,6 +20,49 @@ const NOTHING = () => undefined;
 
 /** The photo circle's diameter. */
 const PHOTO = 96;
+
+/** The optional photo: a circle with a camera button, and what it is. */
+function ProfilePhoto(
+  props: r<{
+    name: string;
+    photoUri: string | null;
+    busy: boolean;
+    onPick: () => void;
+  }>,
+) {
+  const theme = useTheme();
+  return (
+    <View style={{ alignItems: "center", gap: theme.space.sm }}>
+      <View style={{ width: PHOTO, height: PHOTO }}>
+        <Avatar
+          name={props.name}
+          size={PHOTO}
+          {...(props.photoUri === null
+            ? {}
+            : {
+                image: {
+                  uri: props.photoUri,
+                  attempt: 0,
+                  onLoad: NOTHING,
+                  onError: NOTHING,
+                },
+              })}
+        />
+        <GlassIconButton
+          icon="camera"
+          size="small"
+          label="Add a profile photo (optional)"
+          disabled={props.busy}
+          onPress={props.onPick}
+          layout={{ position: "absolute", right: -4, bottom: -4 }}
+        />
+      </View>
+      <Text role="caption" color="labelSecondary">
+        Profile photo · optional
+      </Text>
+    </View>
+  );
+}
 
 /**
  * FTUE03, "About You": the name, filled in from the provider when it gave
@@ -45,7 +89,6 @@ export function AboutYouScreen() {
           ? "Add your name and, if you like, a photo."
           : `We filled in your name from ${draft.source}. Add a photo if you like.`
       }
-      {...(router.canGoBack() ? { onBack: () => router.back() } : {})}
       actions={{
         primary: {
           label: "Continue",
@@ -54,35 +97,12 @@ export function AboutYouScreen() {
         },
       }}
     >
-      <View style={{ alignItems: "center", gap: theme.space.sm }}>
-        <View style={{ width: PHOTO, height: PHOTO }}>
-          <Avatar
-            name={draft.name}
-            size={PHOTO}
-            {...(draft.photoUri === null
-              ? {}
-              : {
-                  image: {
-                    uri: draft.photoUri,
-                    attempt: 0,
-                    onLoad: NOTHING,
-                    onError: NOTHING,
-                  },
-                })}
-          />
-          <GlassIconButton
-            icon="camera"
-            size="small"
-            label="Add a profile photo (optional)"
-            disabled={pick.isPending}
-            onPress={() => pick.mutate()}
-            layout={{ position: "absolute", right: -4, bottom: -4 }}
-          />
-        </View>
-        <Text role="caption" color="labelSecondary">
-          Profile photo · optional
-        </Text>
-      </View>
+      <ProfilePhoto
+        name={draft.name}
+        photoUri={draft.photoUri}
+        busy={pick.isPending}
+        onPick={() => pick.mutate()}
+      />
       <View style={{ marginTop: theme.space.xxl }}>
         <ListGroup
           footer={
@@ -102,6 +122,13 @@ export function AboutYouScreen() {
           />
         </ListGroup>
       </View>
+      {save.isPending && (
+        <ActivityLabel
+          label="Saving your name…"
+          role="caption"
+          layout={{ marginTop: theme.space.lg }}
+        />
+      )}
     </FirstRunPage>
   );
 }

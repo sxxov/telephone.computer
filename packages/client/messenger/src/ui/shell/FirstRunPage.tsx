@@ -1,240 +1,153 @@
-import type { ReactNode } from "react";
-import { ScrollView, View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  BottomAction,
-  type BottomActionProps,
-} from "../components/BottomAction";
+import { Stack } from "expo-router";
+import type { ReactElement, ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import type { BottomActionProps } from "../components/BottomAction";
+import { BottomDock } from "../components/BottomDock";
 import { HIDDEN } from "../components/a11y";
-import type { Layout } from "../components/layout";
+import { PrimaryButton } from "../components/PrimaryButton";
+import { SecondaryButton } from "../components/SecondaryButton";
 import { Text } from "../components/Text";
-import { HIT_TARGET } from "../theme/scale";
-import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { ScreenHeader } from "./ScreenHeader";
-
-/**
- * The first-run grid (ui.md 1.4): a 44 pt top bar, the 34 pt title 66 pt below
- * the status bar inset, a subtitle 12 pt under it that holds two lines, and a
- * fixed 280 pt illustration box 32 pt below the subtitle. Lists and forms
- * start 24 pt below the subtitle, or below the illustration.
- */
-const TITLE_BELOW_INSET = 66;
-const SUBTITLE_GAP = 12;
-const SUBTITLE_MIN_HEIGHT = 44;
-const ILLUSTRATION_WIDTH = 350;
-const ILLUSTRATION_HEIGHT = 280;
-const ILLUSTRATION_GAP = 32;
-const CONTENT_GAP = 24;
-/** The gap between the page indicator and the button below it. */
-const DOTS_GAP = 16;
-const GAP = 8;
-/** Where the top bar starts below the status bar, as ScreenHeader places its controls. */
-const TOP_GAP = 4;
+import { useBarButton } from "./BarButton";
 
 export type FirstRunPageProps = {
+  /** The bar's title: the system draws it large on iOS, and in the top app bar on Android. */
   title: string;
-  /** At most three lines. */
   subtitle?: string;
-  /** The back button; the first page has none. */
+  /**
+   * A back that is not the stack's: a page with stages of its own steps back
+   * through them. The stack's own back button and swipe are replaced by it.
+   * A page without it keeps the system's back, which pops to the page before.
+   */
   onBack?: () => void;
-  /** What a screen reader says for it, when it is not "Back": a pager's "Previous page". */
-  backLabel?: string;
-  /** A plain text action at the top right ("Skip"). */
+  /** A plain text action in the bar's trailing side ("Skip"). */
   skip?: { label: string; onPress: () => void };
-  /** Drawn in a 350 by 280 box, scaled down on a narrower phone. Decoration. */
+  /** Drawn under the subtitle. It scales with the width (see ArtParts) and is decoration. */
   illustration?: ReactNode;
   /** A list or form under the subtitle (or the illustration). */
   children?: ReactNode;
   /** The screen's one primary button, and an optional secondary above it. */
   actions?: BottomActionProps;
-  /** In place of the buttons: a different bottom stack (see BottomDock). */
+  /** In place of the buttons: a different stack at the bottom (see BottomDock). */
   dock?: ReactNode;
-  /** How tall that stack's content is, so scrolled content clears it. */
-  dockHeight?: number;
-  /** In the top bar, at the left: the first page has no back button, so it shows the app's name. */
-  topLeft?: ReactNode;
-  /** The page indicator, 16 pt above the buttons. */
+  /** In the bar's leading side: the first page has no back button, so it shows the app's name. */
+  topLeft?: ReactElement;
+  /** The page indicator, above the buttons. */
   pager?: ReactNode;
 };
 
-function Illustration(props: r<{ children: ReactNode; available: number }>) {
-  const scale = Math.min(1, props.available / ILLUSTRATION_WIDTH);
-  return (
-    <View
-      {...HIDDEN}
-      style={{
-        marginTop: ILLUSTRATION_GAP,
-        height: ILLUSTRATION_HEIGHT * scale,
-        alignItems: "center",
-      }}
-    >
-      <View
-        style={{
-          width: ILLUSTRATION_WIDTH,
-          height: ILLUSTRATION_HEIGHT,
-          transform: [{ scale }],
-          transformOrigin: "top",
-        }}
-      >
-        {props.children}
-      </View>
-    </View>
-  );
-}
+/** Nothing to do: the stand-in press of a back button that is not drawn. */
+const NOTHING = () => undefined;
 
-/** How far scrolled content must stay clear of the bottom stack. */
-function bottomClearance(
-  props: r<FirstRunPageProps>,
-  theme: r<Theme>,
-  bottomInset: number,
-): number {
-  if (props.dock !== undefined)
-    return bottomInset + (props.dockHeight ?? 0) + theme.space.xxl;
-  if (theme.platform === "android") return theme.size.actionBar + bottomInset;
-  const second =
-    props.actions?.secondary === undefined ? 0 : theme.size.button + GAP;
-  return theme.size.actionFade + bottomInset + second;
-}
-
-/** Where the page indicator's 44 pt box sits so its dots are 16 pt above the buttons. */
-function pagerBottom(theme: r<Theme>, bottomInset: number): number {
-  const dotsMiddle = 4;
-  const rest =
-    theme.platform === "android"
-      ? theme.size.actionBar + bottomInset + GAP
-      : bottomInset + GAP + theme.size.button + DOTS_GAP;
-  return rest + dotsMiddle - HIT_TARGET / 2;
-}
-
-/** The top bar: back at the left, an optional text action at the right. */
-function PageHeader(
-  props: r<Pick<FirstRunPageProps, "onBack" | "backLabel" | "skip">>,
+/**
+ * What the page asks of the native bar (C132): its title, a back that steps
+ * through the page's own stages when it has them, the app's name on the first
+ * page, and Skip. The route says what is the same every time (large titles,
+ * the page colour: `app/onboarding/_layout.tsx`).
+ */
+function PageBar(
+  props: r<Pick<FirstRunPageProps, "title" | "onBack" | "skip" | "topLeft">>,
 ) {
-  return (
-    <ScreenHeader
-      {...(props.onBack === undefined
-        ? {}
-        : {
-            leading: {
-              label: props.backLabel ?? "Back",
-              icon: "back",
-              onPress: props.onBack,
-            },
-          })}
-      {...(props.skip === undefined
-        ? {}
-        : {
-            trailing: [
-              {
-                label: props.skip.label,
-                text: props.skip.label,
-                onPress: props.skip.onPress,
-              },
-            ],
-          })}
-      surface="page"
-    />
-  );
-}
-
-/** The title and the subtitle under it, which holds two lines so the page below keeps its place. */
-function TitleBlock(props: r<{ title: string; subtitle?: string }>) {
+  const back = useBarButton({
+    label: "Back",
+    icon: "back",
+    onPress: props.onBack ?? NOTHING,
+  });
+  const leading = props.onBack !== undefined || props.topLeft !== undefined;
   return (
     <>
-      <Text role="largeTitle" header>
-        {props.title}
-      </Text>
-      {props.subtitle !== undefined && (
-        <View
-          style={{ marginTop: SUBTITLE_GAP, minHeight: SUBTITLE_MIN_HEIGHT }}
-        >
-          <Text role="body" color="labelSecondary">
-            {props.subtitle}
-          </Text>
-        </View>
+      <Stack.Screen
+        options={{
+          title: props.title,
+          ...(props.onBack === undefined
+            ? {}
+            : { headerBackVisible: false, gestureEnabled: false }),
+        }}
+      />
+      {leading && (
+        <Stack.Toolbar placement="left">
+          {props.onBack !== undefined && back}
+          {props.topLeft !== undefined && (
+            <Stack.Toolbar.View>{props.topLeft}</Stack.Toolbar.View>
+          )}
+        </Stack.Toolbar>
+      )}
+      {props.skip !== undefined && (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button
+            accessibilityLabel={props.skip.label}
+            onPress={props.skip.onPress}
+          >
+            {props.skip.label}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
       )}
     </>
   );
 }
 
-/** A piece of the top bar or the bottom, placed absolutely. */
-function Placed(props: r<{ layout: Layout; children: ReactNode }>) {
+/** The primary button, with the secondary above it: a glass button on iOS and a text button on Android. */
+function Actions(props: r<BottomActionProps>) {
+  const theme = useTheme();
+  const variant =
+    props.secondary?.variant ?? (theme.platform === "ios" ? "glass" : "text");
   return (
-    <View style={{ position: "absolute", ...props.layout }}>
-      {props.children}
-    </View>
+    <BottomDock>
+      {props.secondary !== undefined && (
+        <SecondaryButton {...props.secondary} variant={variant} />
+      )}
+      <PrimaryButton {...props.primary} />
+    </BottomDock>
   );
 }
 
-/** One first-run page on the strict grid, on the page colour, with its bottom action. */
+/**
+ * One first-run page under the native bar: the subtitle, the illustration and
+ * the content scroll under it (iOS starts them below the large title by
+ * itself), and the buttons sit under the content as a row of the page, not a
+ * layer over it. Nothing here is placed by a measured offset or a fixed box,
+ * so the page follows the text size and the phone.
+ */
 export function FirstRunPage(props: r<FirstRunPageProps>) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const window = useWindowDimensions();
-  const ios = theme.platform === "ios";
-  const header = (
-    <PageHeader
-      {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      {...(props.backLabel === undefined ? {} : { backLabel: props.backLabel })}
-      {...(props.skip === undefined ? {} : { skip: props.skip })}
-    />
-  );
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
-      {!ios && header}
+      <PageBar
+        title={props.title}
+        {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
+        {...(props.skip === undefined ? {} : { skip: props.skip })}
+        {...(props.topLeft === undefined ? {} : { topLeft: props.topLeft })}
+      />
       <ScrollView
         automaticallyAdjustKeyboardInsets
+        contentInsetAdjustmentBehavior="automatic"
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
-          paddingTop: ios ? insets.top + TITLE_BELOW_INSET : theme.space.md,
           paddingHorizontal: theme.space.xl,
-          paddingBottom: bottomClearance(props, theme, insets.bottom),
+          paddingTop: theme.space.sm,
+          paddingBottom: theme.space.xl,
         }}
       >
-        <TitleBlock
-          title={props.title}
-          {...(props.subtitle === undefined
-            ? {}
-            : { subtitle: props.subtitle })}
-        />
+        {props.subtitle !== undefined && (
+          <Text role="body" color="labelSecondary">
+            {props.subtitle}
+          </Text>
+        )}
         {props.illustration !== undefined && (
-          <Illustration available={window.width - 2 * theme.space.xl}>
+          <View {...HIDDEN} style={{ marginTop: theme.space.xxxl }}>
             {props.illustration}
-          </Illustration>
+          </View>
         )}
         {props.children !== undefined && (
-          <View style={{ marginTop: CONTENT_GAP }}>{props.children}</View>
+          <View style={{ marginTop: theme.space.xxl }}>{props.children}</View>
         )}
       </ScrollView>
-      {ios && header}
-      {props.topLeft !== undefined && (
-        <Placed
-          layout={{
-            top: insets.top + (ios ? TOP_GAP : theme.space.sm),
-            left: theme.space.xl,
-            height: HIT_TARGET,
-          }}
-        >
-          <View style={{ height: HIT_TARGET, justifyContent: "center" }}>
-            {props.topLeft}
-          </View>
-        </Placed>
-      )}
       {props.pager !== undefined && (
-        <Placed
-          layout={{
-            left: 0,
-            right: 0,
-            bottom: pagerBottom(theme, insets.bottom),
-          }}
-        >
-          {props.pager}
-        </Placed>
+        <View style={{ alignItems: "center" }}>{props.pager}</View>
       )}
       {props.dock ??
-        (props.actions !== undefined && <BottomAction {...props.actions} />)}
+        (props.actions !== undefined && <Actions {...props.actions} />)}
     </View>
   );
 }

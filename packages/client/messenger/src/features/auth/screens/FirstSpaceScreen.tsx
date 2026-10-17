@@ -22,7 +22,6 @@ export function FirstSpaceScreen() {
       title="First Space"
       subtitle="A Space shares memories from chats you choose with family or teammates."
       illustration={<FirstSpaceArt />}
-      {...(router.canGoBack() ? { onBack: () => router.back() } : {})}
       actions={{
         primary: {
           label: "Create Space",

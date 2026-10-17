@@ -3,6 +3,7 @@ import { ListGroup } from "../../../ui/components/ListGroup";
 import { ListRow } from "../../../ui/components/ListRow";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { BEFORE_NOTE } from "../pairing-display-copy";
 
 type Step = readonly [title: string, detail: string];
 
@@ -51,12 +52,7 @@ export function WhatsAppBeforeStage(
       onBack={props.onBack}
       actions={{ primary: { label: "Get my code", onPress: props.onGetCode } }}
     >
-      <ListGroup
-        inset="icon"
-        footer={`Keep this app open in the background. We'll show the code ${
-          ios ? "in your Dynamic Island" : "in a small floating window"
-        } while you're in WhatsApp.`}
-      >
+      <ListGroup inset="icon" footer={BEFORE_NOTE}>
         {steps(ios).map(([title, detail]: Step, index: number) => (
           <ListRow
             key={title}

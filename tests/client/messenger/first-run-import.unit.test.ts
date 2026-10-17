@@ -1,0 +1,136 @@
+import type { SetupFact } from "@common/contracts/native/setup";
+import { expect, test } from "bun:test";
+import { counts, fact, importsOf } from "./first-run-ui.support";
+import {
+  draw,
+  loadSource,
+  nodes,
+  pressable,
+  symbols,
+  text,
+  useThemeKind,
+  type Node,
+} from "./ui.support";
+
+// FTUE08, "Importing Chats" (C131, NU-12): the import onto the phone of each
+// linked app, drawn in each phase, past its budget and before it is known.
+
+const ImportingPage = await loadSource(
+  "features/sync/components/ImportingPage.tsx",
+  "ImportingPage",
+);
+
+const noop = () => undefined;
+const call = (node: r<Node> | undefined) =>
+  (node?.props.onPress as () => void)();
+
+/** The title a page gives the native bar. */
+const titleOf = (tree: unknown) =>
+  (nodes(tree, "Stack.Screen")[0]?.props.options as { title: string }).title;
+
+const WAITING = fact("history_received", "working", {
+  code: "waiting_for_phone",
+});
+const RECEIVING = fact("history_received", "working", {
+  code: "receiving",
+  counts: counts(312, 120, 4300),
+});
+const CREATING = fact("history_received", "working", {
+  code: "creating_chats",
+  counts: counts(312, 300, 41_000),
+});
+const DONE = fact("history_received", "done", {
+  counts: counts(312, 312, 50_000),
+});
+/** One linked WhatsApp whose history fact is this one. */
+const importing = (history: r<SetupFact>) =>
+  importsOf([fact("chat_app_linked", "done"), history]);
+
+function importPage(imports: unknown) {
+  return draw(ImportingPage, { imports, onContinue: noop, onLinkApp: noop });
+}
+
+test("each phase of the import is drawn with its words and counts, in a native bar that is indeterminate until chats arrive, and it never mentions a Space or the server", () => {
+  useThemeKind("ios");
+  const waiting = importPage(importing(WAITING));
+  expect(titleOf(waiting)).toBe("Importing Chats");
+  expect(text(waiting)).toContain("WhatsApp");
+  expect(text(waiting)).toContain("Waiting for your phone");
+  expect("value" in (nodes(waiting, "ProgressView")[0]?.props ?? {})).toBe(
+    false,
+  );
+  expect(text(waiting)).not.toContain("received");
+  const receiving = importPage(importing(RECEIVING));
+  expect(text(receiving)).toContain("Receiving chats · 38%");
+  expect(text(receiving)).toContain(
+    "312 conversations received · 120 chats ready · 4,300 messages loaded",
+  );
+  expect(nodes(receiving, "ProgressView")[0]?.props.value).toBe(0.38);
+  const creating = importPage(importing(CREATING));
+  expect(text(creating)).toContain("Creating chats · 96%");
+  const done = importPage(importing(DONE));
+  expect(titleOf(done)).toBe("History imported");
+  expect(text(done)).toContain("Everything we found is imported.");
+  expect(symbols(done, "check")).toHaveLength(1);
+  expect(pressable(done, "Done")).toBeDefined();
+  for (const tree of [waiting, receiving, creating, done])
+    expect(text(tree)).not.toMatch(/Space|server/u);
+  // The footnote and the button come from the model, and Continue is there while it runs.
+  expect(text(waiting)).toContain(
+    "Your chats are read on this phone. Memories appear as they are found.",
+  );
+  expect(pressable(waiting, "Continue")).toBeDefined();
+});
+
+test("an import stuck past its budget replaces its bar with the reason and the fix, and one app's trouble leaves the others' bars alone", () => {
+  useThemeKind("ios");
+  const stuck = fact("history_received", "failing", {
+    code: "receiving",
+    stuck: true,
+    counts: counts(312, 120, 4300),
+  });
+  const tree = importPage(
+    importsOf(
+      [fact("chat_app_linked", "done"), stuck],
+      [fact("chat_app_linked", "done"), RECEIVING],
+    ),
+  );
+  expect(text(tree)).toContain("Importing hit a problem");
+  expect(text(tree)).toContain(
+    "Keep WhatsApp open on your phone and connected",
+  );
+  // WhatsApp has no bar; Instagram, which is fine, has its own.
+  expect(nodes(tree, "ProgressView")).toHaveLength(1);
+  const needsYou = importPage(
+    importsOf([
+      fact("chat_app_linked", "done"),
+      fact("history_received", "needs_user"),
+    ]),
+  );
+  expect(text(needsYou)).toContain("WhatsApp is not connected");
+  expect(text(needsYou)).toContain("Link WhatsApp again");
+  expect(nodes(needsYou, "ProgressView")).toHaveLength(0);
+});
+
+test("before the checklists are read the page waits on the system spinner; with no app linked it says so and offers to link one", () => {
+  useThemeKind("ios");
+  const reading = importPage({
+    ...importsOf(),
+    ready: false,
+  });
+  expect(text(reading)).toContain("Checking your chat apps…");
+  expect(nodes(reading, "ProgressView")).toHaveLength(1);
+  const linked: string[] = [];
+  const none = draw(ImportingPage, {
+    imports: { ...importsOf(), ready: true },
+    onContinue: noop,
+    onLinkApp: () => linked.push("link"),
+  });
+  expect(text(none)).toContain("No chat app is linked yet");
+  call(pressable(none, "Link a chat app"));
+  expect(linked).toEqual(["link"]);
+  // An app that is linked never offers it.
+  expect(() =>
+    pressable(importPage(importing(RECEIVING)), "Link a chat app"),
+  ).toThrow();
+});

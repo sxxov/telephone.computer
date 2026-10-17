@@ -4,9 +4,8 @@ import { HIDDEN } from "./a11y";
 import { hitSlopFor } from "./hit";
 import { pressFeedback } from "./press";
 
-/** A dot, and how wide the current page's dot stretches. */
+/** A dot: all are the same, as the platforms' own page indicators draw them. */
 const DOT = 8;
-const CURRENT_WIDTH = 22;
 const GAP = 10;
 
 export type PageDotsProps = {
@@ -18,9 +17,10 @@ export type PageDotsProps = {
 };
 
 /**
- * The page indicator of a short pager: the current page's dot is stretched
- * and in the tint colour. Each dot is a touch target named by its page, and
- * dims (iOS) or ripples (Android) while pressed.
+ * The page indicator of a short pager, drawn as the platform draws its own:
+ * a row of round dots, the current page's in the tint colour and the rest
+ * quiet. A dot goes to its page, is a touch target named by it, and dims (iOS)
+ * or ripples (Android) while pressed.
  */
 export function PageDots(props: r<PageDotsProps>) {
   const theme = useTheme();
@@ -60,7 +60,7 @@ export function PageDots(props: r<PageDotsProps>) {
             <View
               {...HIDDEN}
               style={{
-                width: selected ? CURRENT_WIDTH : DOT,
+                width: DOT,
                 height: DOT,
                 borderRadius: DOT / 2,
                 backgroundColor: selected

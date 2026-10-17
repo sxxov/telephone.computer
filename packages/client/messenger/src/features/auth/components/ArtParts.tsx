@@ -1,65 +1,117 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
-import { View } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
+import { View, useWindowDimensions, type ColorValue } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import type { Layout } from "../../../ui/components/layout";
-import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
 import { NETWORKS } from "../../../ui/networks";
 import { cornerStyle, corners } from "../../../ui/theme/radius";
+import type { ColorRole, Theme } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 
-// The pieces the first run's illustrations are drawn from: shapes, Lucide
-// glyphs and the theme's colours, never a real logo. Each sits at a place in
-// the 350 by 280 box (FirstRunPage), so they take a `place`.
+// The pieces the first run's illustrations are drawn from: shapes, symbols and
+// the theme's colours, never a real logo and never text (the words are the
+// page's, outside the picture, so they follow the text size). Each sits at a
+// place in a 350 by 280 design and is scaled to the phone's width, so the
+// picture is the same shape on every phone.
 
-/** Where a piece sits in the illustration box. */
-export type Place = { left: number; top: number; width?: number };
+/** The illustration's design size, in points. */
+const ART_WIDTH = 350;
+const ART_HEIGHT = 280;
+/** A wide phone grows the picture up to this much, and no more. */
+const ART_MAX_SCALE = 1.2;
 
-function placed(place: r<Place>): Layout {
+/** How much the 350 by 280 design is scaled: the width the page leaves it, over its own. */
+export function useArtScale(): number {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  return Math.min(ART_MAX_SCALE, (width - 2 * theme.space.xl) / ART_WIDTH);
+}
+
+/** The box an illustration is drawn in, as wide as its scale makes it. */
+export function ArtFrame(props: r<{ children: ReactNode }>) {
+  const scale = useArtScale();
+  return (
+    <View
+      style={{
+        width: ART_WIDTH * scale,
+        height: ART_HEIGHT * scale,
+        alignSelf: "center",
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** Where a piece sits in the design. */
+export type Place = {
+  left: number;
+  top: number;
+  width?: number;
+  height?: number;
+};
+
+function placed(place: r<Place>, scale: number): Layout {
   return {
     position: "absolute",
-    left: place.left,
-    top: place.top,
-    ...(place.width === undefined ? {} : { width: place.width }),
+    left: place.left * scale,
+    top: place.top * scale,
+    ...(place.width === undefined ? {} : { width: place.width * scale }),
+    ...(place.height === undefined ? {} : { height: place.height * scale }),
   };
 }
 
-/** A round disc with a glyph: an app's mark, or the memory mark. */
-export function Disc(
-  props: r<{
-    place: Place;
-    size: number;
-    icon: IconName;
-    fill: "tint" | SourceNetwork;
-  }>,
+type Fill = "tint" | SourceNetwork;
+
+function fillColor(theme: r<Theme>, fill: Fill): ColorValue {
+  return fill === "tint" ? theme.colors.tint : theme.colors.network[fill];
+}
+
+/** A round disc, with a glyph when it has one. */
+function RoundDisc(
+  props: r<{ size: number; icon?: IconName; fill: Fill; layout?: Layout }>,
 ) {
   const theme = useTheme();
-  const fill =
-    props.fill === "tint"
-      ? theme.colors.tint
-      : theme.colors.network[props.fill];
+  const scale = useArtScale();
+  const size = props.size * scale;
   return (
     <View
       style={[
         {
-          width: props.size,
-          height: props.size,
-          borderRadius: props.size / 2,
-          backgroundColor: fill,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: fillColor(theme, props.fill),
           alignItems: "center",
           justifyContent: "center",
         },
-        placed(props.place),
+        props.layout,
       ]}
     >
-      <Icon
-        name={props.icon}
-        size={Math.round(props.size / 2)}
-        color={props.fill === "tint" ? "onTint" : "onFixed"}
-      />
+      {props.icon !== undefined && (
+        <Icon
+          name={props.icon}
+          size={Math.round(size / 2)}
+          color={props.fill === "tint" ? "onTint" : "onFixed"}
+        />
+      )}
     </View>
+  );
+}
+
+/** A round disc at a place: an app's mark, or the memory mark. */
+export function Disc(
+  props: r<{ place: Place; size: number; icon?: IconName; fill: Fill }>,
+) {
+  const scale = useArtScale();
+  return (
+    <RoundDisc
+      size={props.size}
+      fill={props.fill}
+      {...(props.icon === undefined ? {} : { icon: props.icon })}
+      layout={placed(props.place, scale)}
+    />
   );
 }
 
@@ -75,59 +127,178 @@ export function AppDisc(props: r<{ place: Place; network: SourceNetwork }>) {
   );
 }
 
-/** A chat bubble on glass, or the person's own in the tint colour. */
-export function Bubble(
-  props: r<{ place: Place; children: ReactNode; mine?: boolean }>,
+/** A disc inside a row or a panel, which places it itself. */
+export function InlineDisc(
+  props: r<{ size: number; icon?: IconName; fill: Fill }>,
+) {
+  return (
+    <RoundDisc
+      size={props.size}
+      fill={props.fill}
+      {...(props.icon === undefined ? {} : { icon: props.icon })}
+    />
+  );
+}
+
+/** A line of text, as a bar: the picture shows where words go and says none. */
+export function Bar(
+  props: r<{ width: number; tone?: ColorRole; strong?: boolean }>,
 ) {
   const theme = useTheme();
-  const { bubble, bubbleTight } = theme.radius;
-  const mine = props.mine === true;
-  const radius = corners({
-    topLeft: bubble,
-    topRight: bubble,
-    bottomRight: mine ? bubbleTight : bubble,
-    bottomLeft: mine ? bubble : bubbleTight,
-  });
-  const body = (
+  const scale = useArtScale();
+  const height = (props.strong === true ? 10 : 8) * scale;
+  return (
     <View
       style={{
-        minHeight: 56,
-        paddingHorizontal: theme.space.lg,
-        justifyContent: "center",
-        ...(mine ? { backgroundColor: theme.colors.bubbleOut } : {}),
+        width: props.width * scale,
+        height,
+        borderRadius: height / 2,
+        backgroundColor: theme.colors[props.tone ?? "labelTertiary"],
+      }}
+    />
+  );
+}
+
+/** Pieces side by side, spaced in the design's points. */
+export function Row(
+  props: r<{ gap?: number; center?: boolean; children: ReactNode }>,
+) {
+  const scale = useArtScale();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: props.center === true ? "center" : "flex-start",
+        gap: (props.gap ?? 0) * scale,
       }}
     >
       {props.children}
     </View>
   );
-  if (mine)
-    return (
-      <View
-        style={[
-          { overflow: "hidden" },
-          cornerStyle(radius),
-          placed(props.place),
-        ]}
-      >
-        {body}
-      </View>
-    );
+}
+
+/** Pieces stacked, spaced in the design's points; `indent` moves them in from the left, `center` centres them. */
+export function Column(
+  props: r<{
+    gap?: number;
+    indent?: number;
+    center?: boolean;
+    children: ReactNode;
+  }>,
+) {
+  const scale = useArtScale();
   return (
-    <GlassSurface radius={radius} layout={placed(props.place)}>
-      {body}
-    </GlassSurface>
+    <View
+      style={{
+        gap: (props.gap ?? 0) * scale,
+        paddingLeft: (props.indent ?? 0) * scale,
+        ...(props.center === true ? { alignItems: "center" as const } : {}),
+      }}
+    >
+      {props.children}
+    </View>
   );
 }
 
-/** A line of text in a bubble. */
-export function BubbleText(props: r<{ text: string; mine?: boolean }>) {
+/** A filled panel at a place, or inside a row. It is flat: no glass, no shadow. */
+export function Panel(
+  props: r<{
+    place?: Place;
+    radius?: number;
+    fill?: ColorRole;
+    padding?: number;
+    gap?: number;
+    children: ReactNode;
+  }>,
+) {
+  const theme = useTheme();
+  const scale = useArtScale();
   return (
-    <Text
-      role="body"
-      color={props.mine === true ? "onBubbleOut" : "label"}
-      numberOfLines={1}
+    <View
+      style={[
+        {
+          borderRadius: props.radius ?? theme.radius.card,
+          backgroundColor: theme.colors[props.fill ?? "surface"],
+          padding: (props.padding ?? 16) * scale,
+          gap: (props.gap ?? 12) * scale,
+        },
+        props.place === undefined ? undefined : placed(props.place, scale),
+      ]}
     >
-      {props.text}
-    </Text>
+      {props.children}
+    </View>
+  );
+}
+
+/** A chat bubble made of text bars: the person's own in the bubble-out colour, the others' in the bubble-in colour. */
+export function Bubble(
+  props: r<{ place: Place; lines: readonly number[]; mine?: boolean }>,
+) {
+  const theme = useTheme();
+  const scale = useArtScale();
+  const { bubble, bubbleTight } = theme.radius;
+  const mine = props.mine === true;
+  return (
+    <View
+      style={[
+        {
+          minHeight: 56 * scale,
+          paddingHorizontal: 16 * scale,
+          paddingVertical: 14 * scale,
+          justifyContent: "center",
+          gap: 8 * scale,
+          backgroundColor: mine
+            ? theme.colors.bubbleOut
+            : theme.colors.bubbleIn,
+        },
+        cornerStyle(
+          corners({
+            topLeft: bubble,
+            topRight: bubble,
+            bottomRight: mine ? bubbleTight : bubble,
+            bottomLeft: mine ? bubble : bubbleTight,
+          }),
+        ),
+        placed(props.place, scale),
+      ]}
+    >
+      {props.lines.map((width: number, index: number) => (
+        <Bar
+          key={index}
+          width={width}
+          tone={mine ? "onBubbleOut" : "labelTertiary"}
+        />
+      ))}
+    </View>
+  );
+}
+
+/** Soft rings round the middle of a picture, in one colour. */
+export function Rings(props: r<{ fill: Fill }>) {
+  const theme = useTheme();
+  const scale = useArtScale();
+  const rings = [
+    { left: 40, top: 5, size: 270, alpha: 0.05 },
+    { left: 75, top: 40, size: 200, alpha: 0.07 },
+    { left: 107, top: 72, size: 136, alpha: 0.09 },
+  ];
+  return (
+    <>
+      {rings.map((ring: r<(typeof rings)[number]>) => (
+        <View
+          key={ring.size}
+          style={{
+            position: "absolute",
+            left: ring.left * scale,
+            top: ring.top * scale,
+            width: ring.size * scale,
+            height: ring.size * scale,
+            borderRadius: (ring.size * scale) / 2,
+            backgroundColor: fillColor(theme, props.fill),
+            opacity: ring.alpha,
+          }}
+        />
+      ))}
+    </>
   );
 }

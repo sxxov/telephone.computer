@@ -29,12 +29,6 @@ import {
   readImportCoverage,
 } from "./coverage";
 import {
-  importOverall,
-  importRow,
-  type ImportOverall,
-  type ImportRow,
-} from "./import-progress";
-import {
   allSetMemoryProgress,
   spaceMemoryProgress,
   spaceReading,
@@ -165,29 +159,9 @@ function useImportCoverage(connections: readonly r<LocalConnection>[]) {
 }
 
 /**
- * Each linked network's history import and the whole of it, for the first
- * run's "Importing Chats" screen: read from the coverage counts, and again
- * whenever a sync status hint says a connection moved.
- */
-export function useImportProgress(accounts: readonly r<LinkedLocalAccount>[]): {
-  rows: ImportRow[];
-  overall: ImportOverall;
-} {
-  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
-  const coverages = useImportCoverage(connections);
-  const rows = connections.map(
-    (connection: r<LocalConnection>, index: number) =>
-      importRow(connection.network, coverages[index]?.data),
-  );
-  return { rows, overall: importOverall(rows) };
-}
-
-/**
  * The import onto the phone of each linked chat app, with the screen's copy:
  * the counts, the phase and, past the budget, why it is stuck and the fix. It
  * reads the setup checklist and never waits on a Space or the server.
- *
- * @public No screen uses it yet: remove this tag when NU-12 imports it.
  */
 export function usePhoneImports(): PhoneImports {
   const status = useSetupStatus();
@@ -253,8 +227,6 @@ export function useSpaceMemoryProgress(groupId: string): MemoryProgress | null {
 /**
  * FTUE11's reading progress, the phone's total; null unless a Space was
  * created.
- *
- * @public No screen uses it yet: remove this tag when NU-12 imports it.
  */
 export function useAllSetMemoryProgress(): MemoryProgress | null {
   const { facts } = useSetupStatus();

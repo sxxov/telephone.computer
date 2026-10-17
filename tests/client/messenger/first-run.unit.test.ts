@@ -12,12 +12,11 @@ import {
   reducePage,
   type EntryInput,
 } from "../../../packages/client/messenger/src/features/auth/first-run";
-import { requestNotificationPermission } from "../../../packages/client/messenger/src/features/auth/notification-permission";
 import { profileDraft } from "../../../packages/client/messenger/src/features/auth/profile";
 import { afterSignIn } from "../../../packages/client/messenger/src/features/auth/sign-in-step";
 
 // The first run's flow state machine (UI-08): which screen follows which, when
-// the app opens it, the pager, the profile draft and the permission step.
+// the app opens it, the pager and the profile draft. The permission step is in first-run-pages.
 
 test("the first run goes welcome, how it works, about you, link apps, import, notifications, first Space, done, and then opens Chats", () => {
   const route = (path: string) => path.replace("/onboarding", "") || "/";
@@ -308,58 +307,6 @@ test("About You fills the name from the provider once, never over what was typed
   profileDraft.prefill(null, "Apple");
   profileDraft.prefill("   ", "Apple");
   expect(profileDraft.getDraft().name).toBe("");
-});
-
-function platform(os: string, version: number | string, answer = "granted") {
-  const calls: string[] = [];
-  return {
-    calls,
-    platform: {
-      os,
-      version,
-      requestAndroid: async () => {
-        calls.push("asked");
-        return answer as "granted" | "denied" | "never_ask_again";
-      },
-    },
-  };
-}
-
-test("the Nudge step asks Android 13 and later, and allows what needs no asking before", async () => {
-  const granted = platform("android", 36);
-  expect(await requestNotificationPermission(granted.platform)).toBe("granted");
-  expect(granted.calls).toEqual(["asked"]);
-  const older = platform("android", 32);
-  expect(await requestNotificationPermission(older.platform)).toBe("granted");
-  expect(older.calls).toEqual([]);
-  const firstWithPrompt = platform("android", "33");
-  await requestNotificationPermission(firstWithPrompt.platform);
-  expect(firstWithPrompt.calls).toEqual(["asked"]);
-});
-
-test("a refusal, including 'never ask again', is denied; iOS has no prompt yet and says so", async () => {
-  for (const answer of ["denied", "never_ask_again"])
-    expect(
-      await requestNotificationPermission(
-        platform("android", 34, answer).platform,
-      ),
-    ).toBe("denied");
-  const ios = platform("ios", "26.0");
-  expect(await requestNotificationPermission(ios.platform)).toBe("unavailable");
-  expect(ios.calls).toEqual([]);
-});
-
-test("a system call that fails is the caller's to report: it is not turned into an answer", async () => {
-  const failing = {
-    os: "android",
-    version: 36,
-    requestAndroid: async () => {
-      throw new Error("permission service gone");
-    },
-  };
-  await expect(requestNotificationPermission(failing)).rejects.toThrow(
-    "permission service gone",
-  );
 });
 
 test("after a sign-in the welcome screen goes on to the first run with the provider's name, or to Chats on a phone with a chat app linked", () => {

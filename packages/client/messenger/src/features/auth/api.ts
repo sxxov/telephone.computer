@@ -1,6 +1,10 @@
 import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
+import {
+  getPermissionsAsync,
+  requestPermissionsAsync,
+} from "expo-notifications/build/NotificationPermissions";
 import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { useApi } from "../../api/context";
@@ -8,6 +12,7 @@ import { accountKeys } from "../account/api";
 import { firstRun } from "./first-run";
 import {
   requestNotificationPermission,
+  type PermissionPlatform,
   type PermissionResult,
 } from "./notification-permission";
 import { profileDraft, type ProfileDraft } from "./profile";
@@ -59,23 +64,37 @@ export function usePickProfilePhoto() {
   });
 }
 
+/** The platform calls behind the notification question: the system's own prompt on each platform. */
+const systemPermission: PermissionPlatform = {
+  os: Platform.OS,
+  version: Platform.Version,
+  readIos: getPermissionsAsync,
+  requestIos: () =>
+    requestPermissionsAsync({
+      ios: { allowAlert: true, allowBadge: true, allowSound: true },
+    }),
+  requestAndroid: () =>
+    PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    ),
+};
+
 /**
  * Asks the system for permission to show notifications, then calls `onDone`
- * whatever the answer (or a failure of the system call, which is reported):
- * the step is a question, and never stops the first run.
+ * with how it ended. A system call that fails is reported and ends as
+ * `denied`: the step is a question, and never stops the first run. The caller
+ * decides what each answer does (a `blocked` one sends to the settings).
  */
-export function useAskForNotifications(onDone: () => void) {
+export function useAskForNotifications(
+  onDone: (result: PermissionResult) => void,
+) {
   return useMutation({
     mutationFn: (): Promise<PermissionResult> =>
-      requestNotificationPermission({
-        os: Platform.OS,
-        version: Platform.Version,
-        requestAndroid: () =>
-          PermissionsAndroid.request(
-            PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
-          ),
-      }),
-    onError: (error: unknown) => Sentry.captureException(error),
-    onSettled: onDone,
+      requestNotificationPermission(systemPermission),
+    onSuccess: onDone,
+    onError: (error: unknown) => {
+      Sentry.captureException(error);
+      onDone("denied");
+    },
   });
 }

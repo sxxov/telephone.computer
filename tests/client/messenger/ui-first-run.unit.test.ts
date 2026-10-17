@@ -15,8 +15,10 @@ import {
   text,
   touchHeight,
   useThemeKind,
+  type Node,
   type ThemeKind,
 } from "./ui.support";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 
 // The primitives the first run added or extended (UI-08).
 
@@ -27,7 +29,6 @@ const NetworkTile = await load("components/NetworkTile.tsx", "NetworkTile");
 const FieldRow = await load("components/FieldRow.tsx", "FieldRow");
 const PageDots = await load("components/PageDots.tsx", "PageDots");
 const ProgressBar = await load("components/ProgressBar.tsx", "ProgressBar");
-const ProgressRing = await load("components/ProgressRing.tsx", "ProgressRing");
 const AppleSignInButton = await load(
   "components/AppleSignInButton.tsx",
   "AppleSignInButton",
@@ -196,34 +197,39 @@ test("a field row reports typing and its return key, and a disabled one cannot b
   expect(nodes(off, "TextInput")[0]?.props.editable).toBe(false);
 });
 
-test("the page indicator stretches the current page's dot in the tint colour, and every dot is a named 44 pt tab", () => {
-  useThemeKind("ios-glass");
-  const chosen: number[] = [];
-  const tree = draw(PageDots, {
-    count: 3,
-    current: 1,
-    onSelect: (page: number) => chosen.push(page),
-  });
-  const tabs = nodes(tree, "Pressable");
-  expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
-    "Page 1 of 3",
-    "Page 2 of 3",
-    "Page 3 of 3",
-  ]);
-  expect(tabs.map((tab) => tab.props.accessibilityState)).toEqual([
-    { selected: false },
-    { selected: true },
-    { selected: false },
-  ]);
-  for (const tab of tabs) expect(touchHeight(tab)).toBeGreaterThanOrEqual(44);
-  const dots = tabs.map((tab) =>
-    styleOf(nodes(tab.props.children, "View")[0]!),
-  );
-  expect(dots.map((dot) => dot.width)).toEqual([8, 22, 8]);
-  expect(dots[1]?.backgroundColor).toBe(env.theme.colors.tint);
-  expect(dots[0]?.backgroundColor).toBe(env.theme.colors.labelTertiary);
-  (tabs[2]?.props.onPress as () => void)();
-  expect(chosen).toEqual([2]);
+test("the page indicator draws round dots as the platforms do, the current page's in the tint colour, and every dot is a named touch target", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const chosen: number[] = [];
+    const tree = draw(PageDots, {
+      count: 3,
+      current: 1,
+      onSelect: (page: number) => chosen.push(page),
+    });
+    const tabs = nodes(tree, "Pressable");
+    expect(tabs.map((tab) => tab.props.accessibilityLabel)).toEqual([
+      "Page 1 of 3",
+      "Page 2 of 3",
+      "Page 3 of 3",
+    ]);
+    expect(tabs.map((tab) => tab.props.accessibilityState)).toEqual([
+      { selected: false },
+      { selected: true },
+      { selected: false },
+    ]);
+    for (const tab of tabs)
+      expect(touchHeight(tab)).toBeGreaterThanOrEqual(env.theme.size.hit);
+    const dots = tabs.map((tab) =>
+      styleOf(nodes(tab.props.children, "View")[0]!),
+    );
+    // Every dot is the same size: the current page is told by colour, not by a stretched pill.
+    expect(dots.map((dot) => dot.width)).toEqual([8, 8, 8]);
+    expect(dots.map((dot) => dot.borderRadius)).toEqual([4, 4, 4]);
+    expect(dots[1]?.backgroundColor).toBe(env.theme.colors.tint);
+    expect(dots[0]?.backgroundColor).toBe(env.theme.colors.labelTertiary);
+    (tabs[2]?.props.onPress as () => void)();
+    expect(chosen).toEqual([2]);
+  }
 });
 
 test("every page dot gives press feedback and keeps a full touch target: it dims on iOS, ripples past the dot on Android", () => {
@@ -290,64 +296,25 @@ test("a progress bar is the native determinate bar with its percentage spoken, c
   expect(nodes(android, "ProgressView")).toHaveLength(0);
 });
 
-test("the progress ring is the native gauge for its share, with the figure and caption over it, spoken together", () => {
+test("a progress bar with no value is the native indeterminate bar: it reads as busy, with no percentage", () => {
   useThemeKind("ios-glass");
-  const ring = draw(ProgressRing, {
-    value: 0.5,
-    figure: "138",
-    caption: "of 185 messages",
-    label: "Imported 138 of 185 messages",
-  });
-  const [outer] = nodes(ring, "View");
-  expect(outer?.props).toMatchObject({
+  const ios = draw(ProgressBar, { value: null, label: "WhatsApp import" });
+  const [bar] = nodes(ios, "View");
+  expect(bar?.props).toMatchObject({
+    accessible: true,
     accessibilityRole: "progressbar",
-    accessibilityLabel: "Imported 138 of 185 messages",
-    accessibilityValue: { min: 0, max: 100, now: 50 },
+    accessibilityLabel: "WhatsApp import",
+    accessibilityState: { busy: true },
   });
-  expect(styleOf(outer!)).toMatchObject({ width: 120, height: 120 });
-  const [gauge] = nodes(ring, "Gauge");
-  expect(gauge?.props.value).toBe(0.5);
-  expect(modifierOf(gauge!, "gaugeStyle").style).toBe("circularCapacity");
-  expect(modifierOf(gauge!, "tint").tint).toBe(env.theme.tokens.primary);
-  expect(modifierOf(gauge!, "frame")).toMatchObject({
-    width: 120,
-    height: 120,
-  });
-  // The ring fills the 120 pt circle behind the text.
-  expect(nodes(ring, "SwiftHost")[0]?.props.style).toEqual([
-    { position: "absolute" },
-    { width: 120, height: 120 },
-  ]);
-  expect(text(ring)).toContain("138");
-  expect(text(ring)).toContain("of 185 messages");
-  const [figure] = nodes(ring, "Text");
-  expect(styleOf(figure!).fontSize).toBe(34);
-  // Nothing imported yet is an empty ring.
-  expect(
-    nodes(
-      draw(ProgressRing, { value: 0, figure: "0", caption: "x", label: "x" }),
-      "Gauge",
-    )[0]?.props.value,
-  ).toBe(0);
+  expect(bar?.props.accessibilityValue).toBeUndefined();
+  const [view] = nodes(ios, "ProgressView");
+  expect("value" in (view?.props ?? {})).toBe(false);
+  expect(modifierOf(view!, "progressViewStyle").style).toBe("linear");
   useThemeKind("android");
-  const android = draw(ProgressRing, {
-    value: 0.5,
-    figure: "138",
-    caption: "x",
-    label: "x",
-  });
-  const [circular] = nodes(android, "CircularProgress");
-  expect(circular?.props).toMatchObject({
-    progress: 0.5,
-    color: "#006971",
-    trackColor: "#E3E9EA",
-    strokeWidth: 10,
-  });
-  expect(modifierOf(circular!, "size")).toMatchObject({
-    width: 120,
-    height: 120,
-  });
-  expect(nodes(android, "Gauge")).toHaveLength(0);
+  const android = draw(ProgressBar, { value: null, label: "x" });
+  expect("progress" in (nodes(android, "LinearProgress")[0]?.props ?? {})).toBe(
+    false,
+  );
 });
 
 test("Continue with Apple is the system's own button: the Continue wording, black, as round as the primary button", () => {
@@ -449,34 +416,26 @@ test("Continue with Google has its dark variant in dark mode: Google's dark fill
   ).toBe("#FFFFFF");
 });
 
-test("the bottom dock floats its stack over a fade on iOS and sits in a flat tonal bar on Android", () => {
-  useThemeKind("ios-glass");
-  const ios = draw(BottomDock, { extraHeight: 60, children: "stack" });
-  const fade = nodes(ios, "View").find((node) =>
-    String(styleOf(node).experimental_backgroundImage).startsWith(
-      "linear-gradient",
-    ),
-  );
-  expect(styleOf(fade!)).toMatchObject({ bottom: 0, height: 90 + 34 + 60 });
-  const stack = nodes(ios, "View").find(
-    (node) =>
-      styleOf(node).position === "absolute" && styleOf(node).left === 16,
-  );
-  expect(styleOf(stack!)).toMatchObject({ bottom: 42, right: 16, gap: 8 });
-  expect(text(ios)).toBe("stack");
-  useThemeKind("android");
-  const android = draw(BottomDock, { children: "stack" });
-  const [bar] = nodes(android, "View");
-  expect(styleOf(bar!)).toMatchObject({
-    minHeight: 80 + 34,
-    backgroundColor: "#E3E9EA",
-    bottom: 0,
-    position: "absolute",
-  });
-  expect(nodes(android, "GlassView")).toHaveLength(0);
+test("the bottom dock is a row of the page under the content, in flow, with no fade or overlay, kept clear of the home indicator", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    expect(decorations(draw(BottomDock, { children: "x" }))).toEqual([]);
+    const tree = draw(BottomDock, { children: "stack" });
+    const [dock] = nodes(tree, "View");
+    expect(styleOf(dock!)).toMatchObject({
+      paddingHorizontal: 16,
+      paddingTop: 8,
+      paddingBottom: 34 + 8,
+      gap: 8,
+    });
+    expect(styleOf(dock!).position).toBeUndefined();
+    expect(text(tree)).toBe("stack");
+    expect(
+      everyNode(tree).some(
+        (node) => styleOf(node).experimental_backgroundImage !== undefined,
+      ),
+    ).toBe(false);
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(decorations(tree)).toEqual([]);
   }
 });
 
@@ -509,138 +468,176 @@ const PAGE = {
   actions: { primary: { label: "Continue", onPress: noop } },
 };
 
-test("a first-run page puts the title 66 pt under the status bar, the subtitle 12 pt below it in two lines of room, and the list 24 pt under that", () => {
+/** The bar items declared on one side of the native bar. */
+function toolbar(tree: unknown, placement: "left" | "right"): Node | undefined {
+  return nodes(tree, "Stack.Toolbar").find(
+    (node) => node.props.placement === placement,
+  );
+}
+
+test("a first-run page gives the title to the system's bar and draws none; the subtitle and the list scroll under the bar by the system's own inset", () => {
   useThemeKind("ios-glass");
   const tree = draw(FirstRunPage, { ...PAGE, children: "list" });
+  const [screen] = nodes(tree, "Stack.Screen");
+  expect(screen?.props.options).toEqual({ title: "Link Your Chat Apps" });
   const [scroll] = nodes(tree, "ScrollView");
-  const content = scroll?.props.contentContainerStyle as Record<string, number>;
-  expect(content).toMatchObject({ paddingTop: 54 + 66, paddingHorizontal: 20 });
-  expect(content.paddingBottom).toBe(90 + 34);
-  const title = nodes(tree, "Text")[0]!;
-  expect(styleOf(title)).toMatchObject({
-    fontSize: 34,
-    lineHeight: 41,
-    fontWeight: "700",
+  // The system starts the content below the large title; no offset of ours is added to the status bar's inset.
+  expect(scroll?.props.contentInsetAdjustmentBehavior).toBe("automatic");
+  expect(scroll?.props.contentContainerStyle).toEqual({
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 20,
   });
-  expect(title.props.accessibilityRole).toBe("header");
-  const subtitle = nodes(tree, "View").find(
-    (node) => styleOf(node).minHeight === 44,
+  // The words are the bar's, not the page's, and nothing is a fixed box around text.
+  expect(nodes(tree, "Text").map(text)).toEqual(["Pick the apps you chat on."]);
+  expect(everyNode(tree).some((node) => styleOf(node).minHeight === 44)).toBe(
+    false,
   );
-  expect(styleOf(subtitle!)).toMatchObject({ marginTop: 12, minHeight: 44 });
-  const list = nodes(tree, "View").find(
-    (node) => styleOf(node).marginTop === 24,
-  );
-  expect(text(list)).toBe("list");
+  expect(
+    nodes(tree, "View").find((node) => styleOf(node).marginTop === 24),
+  ).toBeDefined();
   expect(pressable(tree, "Continue")).toBeDefined();
 });
 
-test("a first-run page holds its illustration in a fixed 280 pt box 32 pt below the subtitle, scaled down on a narrow phone, and hides it from screen readers", () => {
+test("Skip is a bar button on the trailing side, spoken by its word, and a page without one has no trailing items", () => {
   useThemeKind("ios-glass");
-  const wide = draw(FirstRunPage, { ...PAGE, illustration: "art" });
-  const box = nodes(wide, "View").find(
-    (node) => styleOf(node).marginTop === 32,
-  );
+  const skipped: string[] = [];
+  const tree = draw(FirstRunPage, {
+    ...PAGE,
+    skip: { label: "Skip", onPress: () => skipped.push("skip") },
+  });
+  const [skip] = nodes(toolbar(tree, "right"), "Stack.Toolbar.Button");
+  expect(skip?.props).toMatchObject({ accessibilityLabel: "Skip" });
+  expect(text(skip)).toBe("Skip");
+  (skip?.props.onPress as () => void)();
+  expect(skipped).toEqual(["skip"]);
+  // Skip is not drawn in the page, and a page that has none declares no bar items.
+  expect(pressable(tree, "Continue")).toBeDefined();
+  expect(toolbar(draw(FirstRunPage, PAGE), "right")).toBeUndefined();
+  expect(toolbar(draw(FirstRunPage, PAGE), "left")).toBeUndefined();
+});
+
+test("a page keeps the system's back unless it steps back through stages of its own, and then its back is a bar button and the swipe is off", () => {
+  useThemeKind("ios-glass");
+  const plain = draw(FirstRunPage, PAGE);
+  expect(nodes(plain, "Stack.Screen")[0]?.props.options).toEqual({
+    title: "Link Your Chat Apps",
+  });
+  const backed: string[] = [];
+  const staged = draw(FirstRunPage, {
+    ...PAGE,
+    onBack: () => backed.push("stage"),
+  });
+  expect(nodes(staged, "Stack.Screen")[0]?.props.options).toEqual({
+    title: "Link Your Chat Apps",
+    headerBackVisible: false,
+    gestureEnabled: false,
+  });
+  const [back] = nodes(toolbar(staged, "left"), "Stack.Toolbar.Button");
+  expect(back?.props).toMatchObject({
+    icon: ICONS.back.ios,
+    accessibilityLabel: "Back",
+  });
+  (back?.props.onPress as () => void)();
+  expect(backed).toEqual(["stage"]);
+});
+
+test("the app's name leads the bar as a view, on the first page that has no back", () => {
+  useThemeKind("ios-glass");
+  const tree = draw(FirstRunPage, {
+    ...PAGE,
+    topLeft: createElement("View", {}),
+  });
+  const [view] = nodes(toolbar(tree, "left"), "Stack.Toolbar.View");
+  expect(view).toBeDefined();
+  expect(nodes(toolbar(tree, "left"), "Stack.Toolbar.Button")).toHaveLength(0);
+  expect(
+    (nodes(tree, "Stack.Screen")[0]?.props.options as object) ?? {},
+  ).not.toHaveProperty("headerBackVisible");
+});
+
+test("the illustration is decoration under the subtitle, and the content follows it", () => {
+  useThemeKind("ios-glass");
+  const tree = draw(FirstRunPage, {
+    ...PAGE,
+    illustration: "art",
+    children: "list",
+  });
+  const box = nodes(tree, "View").find((node) => text(node) === "art");
   expect(box?.props).toMatchObject({
     accessible: false,
     accessibilityElementsHidden: true,
   });
-  expect(styleOf(box!).height).toBe(280);
-  const inner = nodes(box!.props.children, "View")[0];
-  expect(styleOf(inner!)).toMatchObject({
-    width: 350,
-    height: 280,
-    transformOrigin: "top",
-  });
-  expect((styleOf(inner!).transform as { scale: number }[])[0]?.scale).toBe(1);
-  env.window.width = 360;
-  const narrow = draw(FirstRunPage, { ...PAGE, illustration: "art" });
-  const narrowBox = nodes(narrow, "View").find(
-    (node) => styleOf(node).marginTop === 32,
-  );
-  const scale = (360 - 40) / 350;
-  expect(styleOf(narrowBox!).height).toBeCloseTo(280 * scale, 5);
+  expect(styleOf(box!)).toEqual({ marginTop: 32 });
   expect(
-    (
-      styleOf(nodes(narrowBox!.props.children, "View")[0]!).transform as {
-        scale: number;
-      }[]
-    )[0]?.scale,
-  ).toBeCloseTo(scale, 5);
-  env.window.width = 390;
+    nodes(tree, "View").find((node) => text(node) === "list"),
+  ).toBeDefined();
 });
 
-test("a page with a secondary button clears both buttons, and a page with a custom dock clears the dock", () => {
+test("the buttons are a row under the content: the primary with the glass secondary above it on iOS, a text one on Android, and a custom dock in their place", () => {
   useThemeKind("ios-glass");
-  const two = draw(FirstRunPage, {
+  const two = {
     ...PAGE,
     actions: {
       primary: { label: "Create Space", onPress: noop },
       secondary: { label: "Maybe later", onPress: noop },
     },
-  });
-  const content = nodes(two, "ScrollView")[0]?.props
-    .contentContainerStyle as Record<string, number>;
-  expect(content.paddingBottom).toBe(90 + 34 + 52 + 8);
+  };
+  const ios = draw(FirstRunPage, two);
+  const order = everyNode(ios).map((node) => String(node.type));
+  expect(order.indexOf("ScrollView")).toBeLessThan(
+    order.indexOf("SwiftButton"),
+  );
+  const [maybe, create] = nodes(ios, "SwiftButton");
+  expect(modifierOf(maybe!, "buttonStyle").style).toBe("glass");
+  expect(modifierOf(create!, "buttonStyle").style).toBe("glassProminent");
+  // The content does not clear a floating layer: it ends where the buttons begin.
+  expect(
+    nodes(ios, "ScrollView")[0]?.props.contentContainerStyle,
+  ).toMatchObject({ paddingBottom: 20 });
+  useThemeKind("android");
+  const android = draw(FirstRunPage, two);
+  expect(nodes(android, "TextButton")).toHaveLength(1);
+  expect(nodes(android, "ComposeButton")).toHaveLength(1);
   const docked = draw(FirstRunPage, {
     title: "All Your Chats",
     dock: createElement("Dock", {}),
-    dockHeight: 156,
   });
-  const dockContent = nodes(docked, "ScrollView")[0]?.props
-    .contentContainerStyle as Record<string, number>;
-  expect(dockContent.paddingBottom).toBe(34 + 156 + 24);
   expect(nodes(docked, "Dock")).toHaveLength(1);
   expect(nodes(docked, "Pressable")).toHaveLength(0);
 });
 
-test("the back button, the Skip action and the app's name sit in the top bar; the page indicator sits 16 pt above the button", () => {
+test("the page indicator sits between the content and the buttons", () => {
   useThemeKind("ios-glass");
   const tree = draw(FirstRunPage, {
     ...PAGE,
-    onBack: noop,
-    backLabel: "Previous page",
-    skip: { label: "Skip", onPress: noop },
-    topLeft: "name",
-    pager: "dots",
+    pager: createElement("Dots", {}),
   });
-  expect(pressable(tree, "Previous page")).toBeDefined();
-  expect(pressable(tree, "Skip")).toBeDefined();
-  const brand = nodes(tree, "View").find(
-    (node) => text(node) === "name" && styleOf(node).top === 58,
-  );
-  expect(styleOf(brand!)).toMatchObject({
-    left: 20,
-    height: 44,
-    position: "absolute",
-  });
-  const pager = nodes(tree, "View").find(
-    (node) => text(node) === "dots" && styleOf(node).bottom !== undefined,
-  );
-  // 34 inset + 8 + 52 button + 16 gap, with the 8 pt dot's middle 4 pt up, in a 44 pt box.
-  expect(styleOf(pager!).bottom).toBe(34 + 8 + 52 + 16 + 4 - 22);
+  const order = everyNode(tree).map((node) => String(node.type));
+  expect(order.indexOf("ScrollView")).toBeLessThan(order.indexOf("Dots"));
+  expect(order.indexOf("Dots")).toBeLessThan(order.indexOf("SwiftButton"));
 });
 
-test("on Android the header sits in the page above the content, the title follows it at once, and the pager clears the 80 pt bar", () => {
-  useThemeKind("android");
-  const tree = draw(FirstRunPage, {
-    ...PAGE,
-    onBack: noop,
-    pager: "dots",
-  }) as { props: { children: unknown[] } };
-  const [root] = nodes(tree, "View");
-  const order = everyNode(root!.props.children).map((node) =>
-    String(node.type),
-  );
-  expect(order.indexOf("ScrollView")).toBeGreaterThan(
-    order.indexOf("Pressable"),
-  );
-  const content = nodes(tree, "ScrollView")[0]?.props
-    .contentContainerStyle as Record<string, number>;
-  expect(content.paddingTop).toBe(12);
-  expect(content.paddingBottom).toBe(80 + 34);
-  const pager = nodes(tree, "View").find((node) => text(node) === "dots");
-  expect(styleOf(pager!).bottom).toBe(80 + 34 + 8 + 4 - 22);
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
+test("a first-run page draws no fade, glass, shadow or measured offset on any platform", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const tree = draw(FirstRunPage, {
+      ...PAGE,
+      onBack: noop,
+      skip: { label: "Skip", onPress: noop },
+      illustration: "art",
+      children: "list",
+    });
+    expect(
+      everyNode(tree).some(
+        (node) => styleOf(node).experimental_backgroundImage !== undefined,
+      ),
+    ).toBe(false);
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(
+      nodes(tree, "View").some((node) => styleOf(node).position === "absolute"),
+    ).toBe(false);
+  }
 });
 
 test("no first-run primitive draws a shadow, border or elevation, on any platform", () => {
@@ -653,7 +650,6 @@ test("no first-run primitive draws a shadow, border or elevation, on any platfor
       draw(FieldRow, { label: "Name", value: "", onChangeText: noop }),
       draw(PageDots, { count: 3, current: 0, onSelect: noop }),
       draw(ProgressBar, { value: 0.5, label: "x" }),
-      draw(ProgressRing, { value: 0.5, figure: "1", caption: "x", label: "x" }),
       draw(FirstRunPage, {
         ...PAGE,
         onBack: noop,

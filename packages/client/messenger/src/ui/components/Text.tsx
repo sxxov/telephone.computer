@@ -17,6 +17,8 @@ export type TextProps = {
   /** A fixed-width face, for a code the person reads out and types elsewhere. */
   mono?: boolean;
   numberOfLines?: number;
+  /** The person can long-press it to select and copy the text, as in the system's own text. */
+  selectable?: boolean;
   /** A section or screen title, announced as a heading. */
   header?: boolean;
   children: ReactNode;
@@ -32,6 +34,7 @@ export function Text(props: r<TextProps>) {
       dynamicTypeRamp={theme.ramp[props.role]}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       numberOfLines={props.numberOfLines}
+      selectable={props.selectable}
       style={[
         type,
         { color: props.tint ?? colorOf(theme, props.color ?? "label") },

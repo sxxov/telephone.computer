@@ -22,11 +22,7 @@ type PhoneImportStuck = {
   fix: string;
 };
 
-/**
- * One linked app's import.
- *
- * @public No screen names it yet: remove this tag when NU-12 imports it.
- */
+/** One linked app's import. */
 export type PhoneImport = {
   network: SourceNetwork;
   /** "WhatsApp". */

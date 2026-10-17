@@ -1,12 +1,11 @@
-import { View } from "react-native";
 import { FieldRow } from "../../../ui/components/FieldRow";
 import { IconTile } from "../../../ui/components/IconTile";
 import { ListGroup } from "../../../ui/components/ListGroup";
 import { ListRow } from "../../../ui/components/ListRow";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
 import type { StageAction, StageState } from "../whatsapp-stages";
+import { CountryPicker } from "./CountryPicker";
 
 /** The three stages of linking, as the overview lists them. */
 const OVERVIEW = [
@@ -15,24 +14,19 @@ const OVERVIEW = [
   ["Enter the code", "Type the 8-character code we give you."],
 ] as const;
 
-/** FTUE05, "Link WhatsApp": the three stages, and the number to link. */
+/** FTUE05, "Link WhatsApp": the three stages, and the number to link. The system's back leaves the link. */
 export function WhatsAppNumberStage(
   props: r<{
     state: StageState;
     dispatch: (action: r<StageAction>) => void;
     valid: boolean;
-    onBack: () => void;
-    onPickCountry: () => void;
   }>,
 ) {
-  const theme = useTheme();
-  const { country } = props.state;
   const next = () => props.dispatch({ type: "continue" });
   return (
     <FirstRunPage
       title="Link WhatsApp"
       subtitle="It takes about a minute. You will switch to WhatsApp for one step, then come right back."
-      onBack={props.onBack}
       actions={{
         primary: { label: "Continue", disabled: !props.valid, onPress: next },
       }}
@@ -50,12 +44,9 @@ export function WhatsAppNumberStage(
       </ListGroup>
       <SectionHeader title="Your WhatsApp number" />
       <ListGroup footer="We only use your number to get your link code from WhatsApp. We never message your contacts.">
-        <ListRow
-          title="Country code"
-          value={`${country.name} +${country.dial}`}
-          chevron
-          accessibilityLabel={`Country code, ${country.name} plus ${country.dial}, change`}
-          onPress={props.onPickCountry}
+        <CountryPicker
+          selected={props.state.country}
+          onSelect={(country) => props.dispatch({ type: "country", country })}
         />
         <FieldRow
           label="Phone number"
@@ -69,7 +60,6 @@ export function WhatsAppNumberStage(
           {...(props.valid ? { onSubmit: next } : {})}
         />
       </ListGroup>
-      <View style={{ height: theme.space.sm }} />
     </FirstRunPage>
   );
 }

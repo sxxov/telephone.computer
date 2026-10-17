@@ -1,238 +1,161 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
-import { Avatar } from "../../../ui/components/Avatar";
-import { Badge } from "../../../ui/components/Badge";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
-import { IconTile } from "../../../ui/components/IconTile";
-import { Sparkle } from "../../../ui/components/Sparkle";
-import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { AppDisc, Bubble, BubbleText, Disc } from "./ArtParts";
+import {
+  AppDisc,
+  ArtFrame,
+  Bar,
+  Bubble,
+  Column,
+  Disc,
+  InlineDisc,
+  Panel,
+  Rings,
+  Row,
+  useArtScale,
+} from "./ArtParts";
 
-// The first run's illustrations (ui.md 3.11): 350 by 280 boxes of simple
-// shapes and Lucide glyphs. They are decoration, so FirstRunPage hides them
-// from screen readers, and their sample names and messages are made up.
+// The first run's illustrations (ui.md 3.11): simple shapes and symbols in a
+// 350 by 280 design, scaled to the phone's width (ArtParts). They hold no
+// text: the page's words sit outside the picture and follow the text size.
+// They are decoration, so FirstRunPage hides them from screen readers.
 
 /** The welcome picture: a message from each app, and a reply with a memory. */
 export function WelcomeArt() {
   return (
-    <View style={{ width: 350, height: 280 }}>
-      <Bubble place={{ left: 24, top: 10, width: 188 }}>
-        <BubbleText text="Jom makan tonight?" />
-      </Bubble>
+    <ArtFrame>
+      <Bubble place={{ left: 24, top: 10, width: 188 }} lines={[110]} />
       <AppDisc place={{ left: 0, top: 0 }} network="whatsapp" />
-      <Bubble place={{ left: 112, top: 78, width: 224 }}>
-        <BubbleText text="That café was so good!" />
-      </Bubble>
+      <Bubble place={{ left: 112, top: 78, width: 224 }} lines={[150, 90]} />
       <AppDisc place={{ left: 306, top: 60 }} network="instagram" />
-      <Bubble place={{ left: 32, top: 146, width: 184 }}>
-        <BubbleText text="Charger tomorrow?" />
-      </Bubble>
+      <Bubble place={{ left: 32, top: 146, width: 184 }} lines={[100]} />
       <AppDisc place={{ left: 8, top: 170 }} network="facebook_messenger" />
-      <Bubble place={{ left: 96, top: 216, width: 240 }} mine>
-        <BubbleText text="Okay lah, see you at 8" mine />
-      </Bubble>
+      <Bubble place={{ left: 96, top: 216, width: 240 }} lines={[160]} mine />
       <Disc
         place={{ left: 302, top: 196 }}
         size={48}
         icon="memory"
         fill="tint"
       />
-    </View>
+    </ArtFrame>
   );
 }
 
-function ChatLine(
-  props: r<{
-    name: string;
-    preview: string;
-    network: SourceNetwork;
-    unread?: number;
-  }>,
-) {
-  const theme = useTheme();
+/** A chat in the list: the app's disc, a name and a preview as bars, and an unread dot. */
+function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
   return (
-    <View
-      style={{
-        height: 48,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.space.md,
-        paddingHorizontal: theme.space.lg,
-      }}
-    >
-      <Avatar
-        name={props.name}
-        size={36}
-        network={props.network}
-        ring="surfaceFloating"
-      />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text role="callout" strong numberOfLines={1}>
-          {props.name}
-        </Text>
-        <Text role="caption" color="labelSecondary" numberOfLines={1}>
-          {props.preview}
-        </Text>
-      </View>
-      {props.unread !== undefined && <Badge count={props.unread} />}
-    </View>
+    <Row gap={12} center>
+      <InlineDisc size={36} fill={props.network} />
+      <Column gap={6}>
+        <Bar width={90} strong tone="labelSecondary" />
+        <Bar width={170} />
+      </Column>
+      {props.unread === true && <InlineDisc size={10} fill="tint" />}
+    </Row>
   );
 }
 
 /** "One Inbox": the three apps flowing into one list with Space tabs. */
 export function InboxArt() {
-  const theme = useTheme();
   return (
-    <View style={{ width: 350, height: 280 }}>
+    <ArtFrame>
       <AppDisc place={{ left: 30, top: 0 }} network="whatsapp" />
       <AppDisc place={{ left: 153, top: 0 }} network="instagram" />
       <AppDisc place={{ left: 276, top: 0 }} network="facebook_messenger" />
-      <GlassSurface
+      <Panel
+        place={{ left: 10, top: 76, width: 330, height: 204 }}
         radius={22}
-        layout={{
-          position: "absolute",
-          left: 10,
-          top: 76,
-          width: 330,
-          height: 204,
-        }}
+        gap={16}
       >
-        <View
-          style={{
-            height: 44,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.space.xxxl,
-            paddingHorizontal: theme.space.lg,
-          }}
-        >
-          <Text role="title">All</Text>
-          <Text role="title" color="labelSecondary">
-            Family
-          </Text>
-        </View>
-        <ChatLine
-          name="Mum"
-          preview="Jom makan tonight? Dad's buying satay"
-          network="whatsapp"
-          unread={2}
-        />
-        <ChatLine
-          name="Priya Nair"
-          preview="That café was so good, sending pics"
-          network="instagram"
-          unread={1}
-        />
-        <ChatLine
-          name="Hafiz"
-          preview="Can pass me the charger tomorrow?"
-          network="facebook_messenger"
-        />
-      </GlassSurface>
-    </View>
+        <Row gap={24}>
+          <Bar width={34} strong tone="label" />
+          <Bar width={54} strong />
+        </Row>
+        <ChatLine network="whatsapp" unread />
+        <ChatLine network="instagram" unread />
+        <ChatLine network="facebook_messenger" />
+      </Panel>
+    </ArtFrame>
   );
 }
 
 /** "Memories That Help": a message, the memory drawn from it, and a reply that uses it. */
 export function MemoryArt() {
-  const theme = useTheme();
   return (
-    <View style={{ width: 350, height: 280 }}>
-      <Bubble place={{ left: 0, top: 0, width: 300 }}>
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Text role="caption" strong>
-            Wei Jie
-          </Text>
-          <Sparkle count={1} />
-        </View>
-        <Text role="callout" numberOfLines={1}>
-          Can someone pick up Ah Ma at 11?
-        </Text>
-      </Bubble>
-      <GlassSurface
-        radius={theme.radius.card}
-        layout={{ position: "absolute", left: 20, top: 82, width: 310 }}
+    <ArtFrame>
+      <Bubble place={{ left: 0, top: 0, width: 300 }} lines={[90, 200]} />
+      <Disc place={{ left: 266, top: 6 }} size={28} icon="memory" fill="tint" />
+      <Panel
+        place={{ left: 20, top: 82, width: 310 }}
+        radius={18}
+        padding={12}
+        gap={10}
       >
-        <View style={{ padding: theme.space.md, gap: theme.space.sm }}>
-          <View style={{ flexDirection: "row", gap: theme.space.md }}>
-            <IconTile round icon="memory" size={24} />
-            <View style={{ flex: 1 }}>
-              <Text role="callout" strong>
-                Ah Ma's check-up is every second Saturday
-              </Text>
-            </View>
-          </View>
-          <View style={{ flexDirection: "row", paddingLeft: 36 }}>
-            <Badge label="Yours" />
-          </View>
-        </View>
-      </GlassSurface>
-      <GlassSurface
-        radius={theme.radius.inlineCard}
-        layout={{ position: "absolute", left: 40, top: 196, width: 310 }}
+        <Row gap={12} center>
+          <InlineDisc size={24} icon="memory" fill="tint" />
+          <Column gap={6}>
+            <Bar width={200} strong tone="labelSecondary" />
+            <Bar width={120} />
+          </Column>
+        </Row>
+        <Column indent={36}>
+          <Bar width={44} strong tone="tintContainer" />
+        </Column>
+      </Panel>
+      <Panel
+        place={{ left: 40, top: 196, width: 310 }}
+        radius={16}
+        padding={10}
+        gap={8}
       >
-        <View style={{ padding: theme.space.sm, gap: theme.space.xs }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: theme.space.xs,
-              paddingHorizontal: theme.space.sm,
-            }}
-          >
-            <Icon name="memory" size={14} color="labelSecondary" />
-            <Text role="caption" color="labelSecondary">
-              Suggested
-            </Text>
-          </View>
-          <View
-            style={{
-              borderRadius: theme.radius.inlineCardInner,
-              backgroundColor: theme.colors.tintContainer,
-              padding: theme.space.md,
-            }}
-          >
-            <Text role="callout" color="onTintContainer">
-              I can pick her up, I'll leave at 10:30
-            </Text>
-          </View>
-        </View>
-      </GlassSurface>
-    </View>
+        <Column indent={6}>
+          <Bar width={60} />
+        </Column>
+        <Panel fill="tintContainer" radius={12} padding={12} gap={8}>
+          <Bar width={210} tone="onTintContainer" />
+          <Bar width={140} tone="onTintContainer" />
+        </Panel>
+      </Panel>
+    </ArtFrame>
   );
 }
 
-/** Avatars side by side, each tucked under the one before. */
-function AvatarStack(props: r<{ names: readonly string[]; size: number }>) {
+/** Discs side by side, each tucked under the one before, in the avatar tints. */
+function AvatarStack(props: r<{ count: number; size: number }>) {
+  const theme = useTheme();
+  const scale = useArtScale();
+  const size = props.size * scale;
   return (
     <View style={{ flexDirection: "row" }}>
-      {props.names.map((name: string, index: number) => (
-        <View key={name} style={{ marginLeft: index === 0 ? 0 : -8 }}>
-          <Avatar name={name} size={props.size} ring="surfaceFloating" />
-        </View>
+      {Array.from({ length: props.count }, (_, index: number) => (
+        <View
+          key={index}
+          style={{
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            marginLeft: index === 0 ? 0 : -8 * scale,
+            backgroundColor:
+              theme.avatarTints[index % theme.avatarTints.length]?.background,
+          }}
+        />
       ))}
     </View>
   );
 }
 
-/** A grey bubble shape: a message that stays on the phone. */
+/** A message that stays on the phone, as a bubble shape. */
 function MessageShape(props: r<{ width: number; mine?: boolean }>) {
   const theme = useTheme();
+  const scale = useArtScale();
   const mine = props.mine === true;
   return (
     <View
       style={{
-        width: props.width,
-        height: mine ? 26 : 30,
-        borderRadius: 14,
+        width: props.width * scale,
+        height: (mine ? 26 : 30) * scale,
+        borderRadius: 14 * scale,
         backgroundColor: mine ? theme.colors.bubbleOut : theme.colors.bubbleIn,
         alignSelf: mine ? "flex-end" : "flex-start",
       }}
@@ -242,165 +165,122 @@ function MessageShape(props: r<{ width: number; mine?: boolean }>) {
 
 function PhoneCard() {
   const theme = useTheme();
+  const scale = useArtScale();
   return (
-    <GlassSurface
-      radius={34}
-      layout={{
-        position: "absolute",
-        left: 0,
-        top: 0,
-        width: 140,
-        height: 280,
-      }}
+    <Panel
+      place={{ left: 0, top: 0, width: 140, height: 280 }}
+      radius={34 * scale}
+      padding={8}
     >
       <View
         style={{
           flex: 1,
-          margin: theme.space.sm,
-          borderRadius: 26,
+          borderRadius: 26 * scale,
           backgroundColor: theme.colors.fill,
-          padding: theme.space.md,
-          paddingTop: theme.space.xxxl,
-          gap: theme.space.sm,
+          padding: theme.space.md * scale,
+          paddingTop: theme.space.xxxl * scale,
+          gap: theme.space.sm * scale,
           alignItems: "center",
         }}
       >
         <MessageShape width={76} />
         <MessageShape width={64} mine />
         <MessageShape width={88} />
-        <Icon name="lock" size={28} color="tint" />
-        <Text role="caption" strong center>
-          Stays on this phone
-        </Text>
+        <Icon name="lock" size={Math.round(28 * scale)} color="tint" />
       </View>
-    </GlassSurface>
+    </Panel>
   );
 }
 
 /** "Private by Design": messages stay inside the phone; only a memory reaches a Space. */
 export function PrivacyArt() {
-  const theme = useTheme();
   return (
-    <View style={{ width: 350, height: 280 }}>
+    <ArtFrame>
       <PhoneCard />
-      <View style={{ position: "absolute", left: 150, top: 118 }}>
-        <Icon name="memory" size={24} color="tint" />
-      </View>
-      <GlassSurface
+      <Disc
+        place={{ left: 150, top: 112 }}
+        size={36}
+        icon="memory"
+        fill="tint"
+      />
+      <Panel
+        place={{ left: 210, top: 76, width: 140 }}
         radius={22}
-        layout={{ position: "absolute", left: 210, top: 76, width: 140 }}
+        padding={12}
+        gap={8}
       >
-        <View
-          style={{
-            padding: theme.space.md,
-            alignItems: "center",
-            gap: theme.space.xs,
-          }}
-        >
-          <IconTile round icon="people" size={44} />
-          <Text role="headline">Family</Text>
-          <Text role="caption" color="labelSecondary" center>
-            Memories you choose to share
-          </Text>
-          <AvatarStack names={["Mum", "Wei Jie", "Auntie Grace"]} size={28} />
-        </View>
-      </GlassSurface>
-    </View>
+        <Column gap={8} center>
+          <InlineDisc size={44} icon="people" fill="tint" />
+          <Bar width={64} strong tone="label" />
+          <Bar width={96} />
+          <AvatarStack count={3} size={28} />
+        </Column>
+      </Panel>
+    </ArtFrame>
   );
 }
 
-function MemoryLine(props: r<{ text: string }>) {
-  const theme = useTheme();
+/** A memory the Space would share: its mark and the bar of its words. */
+function MemoryLine(props: r<{ width: number }>) {
   return (
-    <View
-      style={{
-        flexDirection: "row",
-        gap: theme.space.md,
-        alignItems: "center",
-      }}
-    >
-      <IconTile round icon="memory" size={24} />
-      <View style={{ flex: 1 }}>
-        <Text role="callout">{props.text}</Text>
-      </View>
-    </View>
+    <Row gap={12} center>
+      <InlineDisc size={24} icon="memory" fill="tint" />
+      <Bar width={props.width} />
+    </Row>
   );
 }
 
 /** "First Space": a Space with its chats, members and the memories it would share. */
 export function FirstSpaceArt() {
-  const theme = useTheme();
   return (
-    <View style={{ width: 350, height: 280 }}>
-      <GlassSurface
+    <ArtFrame>
+      <Panel
+        place={{ left: 10, top: 0, width: 330, height: 280 }}
         radius={22}
-        layout={{
-          position: "absolute",
-          left: 10,
-          top: 0,
-          width: 330,
-          height: 280,
-        }}
+        gap={20}
       >
-        <View style={{ padding: theme.space.lg, gap: theme.space.lg }}>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: theme.space.md,
-            }}
-          >
-            <IconTile round icon="people" size={44} />
-            <View style={{ flex: 1 }}>
-              <Text role="headline">Family</Text>
-              <Text role="caption" color="labelSecondary">
-                3 chats · 4 members
-              </Text>
-            </View>
-          </View>
-          <AvatarStack
-            names={["Mum", "Wei Jie", "Auntie Grace", "Aisha"]}
-            size={36}
-          />
-          <View style={{ gap: theme.space.md }}>
-            <MemoryLine text="Ah Ma's check-up is every second Saturday" />
-            <MemoryLine text="Lunch moved to Auntie Grace's from November" />
-          </View>
-        </View>
-      </GlassSurface>
-    </View>
+        <Row gap={12} center>
+          <InlineDisc size={44} icon="people" fill="tint" />
+          <Column gap={8}>
+            <Bar width={70} strong tone="label" />
+            <Bar width={110} />
+          </Column>
+        </Row>
+        <AvatarStack count={4} size={36} />
+        <Column gap={14}>
+          <MemoryLine width={210} />
+          <MemoryLine width={190} />
+        </Column>
+      </Panel>
+    </ArtFrame>
   );
 }
 
 /** "You're All Set": soft rings, a check, and the three apps. */
 export function AllSetArt() {
-  const theme = useTheme();
-  const rings = [
-    { left: 40, top: 5, size: 270, alpha: 0.05 },
-    { left: 75, top: 40, size: 200, alpha: 0.07 },
-    { left: 107, top: 72, size: 136, alpha: 0.09 },
-  ];
   return (
-    <View style={{ width: 350, height: 280 }}>
-      {rings.map((ring: r<(typeof rings)[number]>) => (
-        <View
-          key={ring.size}
-          style={{
-            position: "absolute",
-            left: ring.left,
-            top: ring.top,
-            width: ring.size,
-            height: ring.size,
-            borderRadius: ring.size / 2,
-            backgroundColor: theme.colors.tint,
-            opacity: ring.alpha,
-          }}
-        />
-      ))}
+    <ArtFrame>
+      <Rings fill="tint" />
       <Disc place={{ left: 127, top: 92 }} size={96} icon="check" fill="tint" />
       <AppDisc place={{ left: 70, top: 40 }} network="whatsapp" />
       <AppDisc place={{ left: 250, top: 70 }} network="instagram" />
       <AppDisc place={{ left: 150, top: 220 }} network="facebook_messenger" />
-    </View>
+    </ArtFrame>
+  );
+}
+
+/** "Get a Nudge": soft rings round a bell. The system draws the real notification, so there is no imitation of one. */
+export function NotificationArt() {
+  return (
+    <ArtFrame>
+      <Rings fill="tint" />
+      <Disc place={{ left: 127, top: 92 }} size={96} icon="bell" fill="tint" />
+      <Disc
+        place={{ left: 224, top: 76 }}
+        size={36}
+        icon="memory"
+        fill="tint"
+      />
+    </ArtFrame>
   );
 }

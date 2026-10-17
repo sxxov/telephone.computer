@@ -54,7 +54,6 @@ export function LinkAppsScreen() {
     <FirstRunPage
       title="Link Your Chat Apps"
       subtitle="Pick the apps you chat on. All your chats then show up in one list."
-      {...(router.canGoBack() ? { onBack: () => router.back() } : {})}
       actions={{
         primary: {
           label: action.label,

@@ -1,43 +1,36 @@
+import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
-import { View } from "react-native";
-import { Text } from "../../../ui/components/Text";
-import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { useState } from "react";
+import { Linking } from "react-native";
 import { useAskForNotifications } from "../api";
-import { NotificationCards } from "../components/NotificationCards";
+import { NotificationsPage } from "../components/NotificationsPage";
 import { pathAfter } from "../first-run";
 
 /**
- * FTUE09, "Get a Nudge": says what the notifications are for, then asks the
- * system for permission. Turning them on and "Not now" both go on to "First
- * Space"; the answer never stops the first run.
+ * FTUE09's screen. Turning notifications on, refusing at the system's prompt
+ * and "Not now" all go on to "First Space": the answer never stops the first
+ * run. Only a question the system will not ask again stays, to offer its
+ * settings.
  */
 export function NotificationsScreen() {
   const router = useRouter();
-  const theme = useTheme();
+  const [blocked, setBlocked] = useState(false);
   const goOn = () => router.push(pathAfter("notifications"));
-  const ask = useAskForNotifications(goOn);
+  const ask = useAskForNotifications((result) => {
+    if (result === "blocked") setBlocked(true);
+    else goOn();
+  });
   return (
-    <FirstRunPage
-      title="Get a Nudge"
-      subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
-      {...(router.canGoBack() ? { onBack: () => router.back() } : {})}
-      actions={{
-        primary: {
-          label: "Turn on notifications",
-          disabled: ask.isPending,
-          onPress: () => ask.mutate(),
-        },
-        secondary: { label: "Not now", onPress: goOn },
+    <NotificationsPage
+      asking={ask.isPending}
+      blocked={blocked}
+      onTurnOn={() => ask.mutate()}
+      onOpenSettings={() => {
+        Linking.openSettings().catch((error: unknown) =>
+          Sentry.captureException(error),
+        );
       }}
-    >
-      <NotificationCards />
-      <View style={{ marginTop: theme.space.lg }}>
-        <Text role="caption" color="labelSecondary">
-          Sender names and message previews show on this phone only. You can
-          turn them off in Settings.
-        </Text>
-      </View>
-    </FirstRunPage>
+      onSkip={goOn}
+    />
   );
 }

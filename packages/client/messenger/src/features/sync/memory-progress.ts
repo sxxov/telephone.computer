@@ -49,7 +49,7 @@ function isCoverage(coverage: Coverage | undefined): coverage is Coverage {
 }
 
 /** Messages the history runs are finished with, one way or another, never more than were found. */
-export function handledMessages(coverage: Coverage): number {
+function handledMessages(coverage: Coverage): number {
   return Math.min(
     coverage.discovered,
     coverage.processed + coverage.failed + coverage.unavailable,

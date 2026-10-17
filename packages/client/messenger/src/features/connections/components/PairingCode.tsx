@@ -1,51 +1,34 @@
 import { View } from "react-native";
 import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
 
-/** One character's tile. */
-const TILE_WIDTH = 34;
-const TILE_HEIGHT = 56;
+/** What a screen reader says: each character on its own, a pause between the two groups. */
+function spoken(code: string): string {
+  const groups = code
+    .split("-")
+    .map((group: string) => [...group].join(" "))
+    .join(", ");
+  return `Link code ${groups}`;
+}
 
 /**
- * WhatsApp's 8-character code in two groups of four, one tile per character,
- * in a fixed-width face the person can read out and type in WhatsApp. The
- * code is shown on screen and in the platform display; it is never logged.
+ * WhatsApp's 8-character code in two groups of four, as text in a fixed-width
+ * face the person can read out and type in WhatsApp, or press and hold to
+ * select and copy. It is sized by the large title text style, so it follows
+ * the person's text size and wraps between the groups when it must, instead of
+ * clipping in fixed tiles. The code is shown on screen and in the platform
+ * display; it is never logged.
  */
 export function PairingCode(props: r<{ code: string }>) {
-  const theme = useTheme();
-  const groups = props.code.split("-");
   return (
     <View
       accessible
-      accessibilityRole="image"
-      accessibilityLabel={`Link code ${props.code}`}
-      style={{
-        flexDirection: "row",
-        justifyContent: "center",
-        gap: theme.space.md + 2,
-      }}
+      accessibilityRole="text"
+      accessibilityLabel={spoken(props.code)}
+      style={{ alignItems: "center" }}
     >
-      {groups.map((group: string, index: number) => (
-        <View key={index} style={{ flexDirection: "row", gap: theme.space.xs }}>
-          {[...group].map((character: string, place: number) => (
-            <View
-              key={place}
-              style={{
-                width: TILE_WIDTH,
-                height: TILE_HEIGHT,
-                borderRadius: 10,
-                backgroundColor: theme.colors.fill,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Text role="largeTitle" strong mono center>
-                {character}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ))}
+      <Text role="largeTitle" strong mono center selectable>
+        {props.code}
+      </Text>
     </View>
   );
 }
