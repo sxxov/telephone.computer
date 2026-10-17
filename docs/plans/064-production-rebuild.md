@@ -169,9 +169,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | done | eee5519c |
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | done | b3b81bdc |
 | NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
-| NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
-| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, UI-10 | orch, user | todo | |
-| NU-18 | Screen snapshots and a design review page | NU-15, NU-17 | orch, user | todo | |
+| NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | done | e4a4eb8c |
+| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, NU-19, UI-10 | orch, user | todo | |
+| NU-19 | Native forms and fields for the remaining lists | NU-15 | orch | todo | |
+| NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | todo | |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
 
 ## Blockers
@@ -3102,6 +3103,24 @@ Steps:
 Acceptance: tests that find no `lucide-react-native`, `experimental_backgroundImage`, overlay `measureInWindow` or hex colour outside the token files; the step 7 gate with `typecheck:mobile` and `knip`.
 
 Commit: `Remove the hand-built UI kit`
+
+### NU-19 Native forms and fields for the remaining lists
+
+Added by the orchestrator, 2026-10-17, from the NU-15 review: three hand-built primitives still have consumers.
+
+Deps: NU-15. Runs before NU-16, so the device run covers the final forms.
+
+Files: `src/ui/components/{ListGroup,ListRow,CardRow,FieldRow}.tsx` and `cardRowPosition`, their consumers (AllSetPage, NotificationsPage, AboutYouScreen, LinkAppsScreen, MetaPages, WhatsAppBeforeStage, WhatsAppNumberStage, MetaSignInWindow, PasscodeNotice, SearchList, MemoryRowView, AssignmentList), and their tests.
+
+Steps:
+1. Move the short static lists (first run, linking, the passcode notice) onto NU-11's FormScreen (SwiftUI `Form` on iOS, `ListItem`s on Android).
+2. Replace FieldRow with native text fields: an `@expo/ui` SwiftUI `TextField` in a Form row on iOS, a Compose `TextField` with label, supporting text and isError on Android, for the name and the phone number, keeping their content types for autofill.
+3. Keep the virtualized result lists (search, memories, assignments) as RN rows in FlashList, but drop CardRow's hand-drawn group corners: a plain list with platform highlights and dividers on iOS, spacing only on Android, like the chat list.
+4. Delete ListGroup, ListRow, CardRow, cardRowPosition and FieldRow, with a source-scan test that they stay gone.
+
+Acceptance: unit tests through the converted screens and fields; the source-scan test; the step 7 gate with `typecheck:mobile` and `knip`.
+
+Commit: `Use native forms and fields for the remaining lists`
 
 ### NU-18 Screen snapshots and a design review page
 

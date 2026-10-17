@@ -1,5 +1,11 @@
 # Planning ledger
 
+## NU-15 done; NU-19 added — 2026-10-17
+
+- **Change:** `e4a4eb8c`…`4a90dde2`: ScreenHeader, BottomSheet, ScrollEdge, GlassCard, SelectableCard, dead glass variants and the `primaryGlass` tokens are deleted; every file names tokens instead of colour roles (no visual change); glass is grouped (the composer's pieces in one container, stacked first-run actions in one SwiftUI glass container, chat-settings actions together) and BottomAction's fade is gone; source-scan tests keep gradients, `measureInWindow`, hex outside `tokens.ts`, `HIT_TARGET` and the backdrop tone out. The UI catalogue stays as a dev-only route under the native bar, superseding UI-10 step 4's "delete it".
+- **Evidence:** second pass by the review session; after rebase onto BP-04 all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+- **Plan:** NU-19 (native forms and fields for ListGroup, ListRow, CardRow and FieldRow consumers) added before NU-16 and NU-18.
+
 ## BP-04 done — 2026-10-17
 
 - **Change:** `7f84af93`: the Go planner and history lane take the newest-active chats first (local schema 27; each chat still oldest first); control migration 0028 adds per-period `history_continued` and per-member `history_paused_at`; history pauses itself once it has used the gift plus 50% of the period (derived from `space_usage`, nothing written at the crossing; runs reserve only that share, so live keeps the rest) and answers 409 `history_paused` (auto or manual) on run start and stream tickets, with running jobs yielding after their window; `GET /v2/groups/{id}/usage` and `POST …/history/{continue|pause|resume}` (Continue by owner or admin for the period; Pause and Resume per member); Go parks only that chat's history until a `group_usage` wake, Resume or the period end, with no polling; the app's `usageStatus` model gives up to date, analysing, auto-paused, manually paused or exhausted (BP-05 draws it). target.md records the history pause.
