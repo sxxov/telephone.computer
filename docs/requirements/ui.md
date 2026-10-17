@@ -276,17 +276,21 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 
 Screens: `LongPress.dc.html` (content reference).
 
-- iOS: a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic.
-- Android: a long-press selects the message (selection mode). The top app bar shows the number selected and the actions. Back or tapping outside the selection ends it.
-- Actions, each with its icon: Reply, Forward, Copy, Message info, Remember this (Memory icon), and Delete for me (destructive). Only actions the connectors can carry out are listed. Today that is Reply, Copy and Remember this.
-- Memories: on iOS, a section titled "Memories" inside the same menu, one item per memory (one line of its text and its owner), and "View all message memories…" when there are more. On Android, a Memories action in the top app bar opens the same list in a menu.
-- Reactions (Love, Thumbs up, Laugh, Surprised, Sad, Emphasise) show above the preview only once the connectors support them.
+- **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The menu reads, top to bottom:
+  1. **Reactions,** where the chat's source takes them: a palette row of the six reactions (Love, Thumbs up, Laugh, Surprised, Sad, Emphasise), drawn as the symbols of section 1.8, with the account's own reaction shown picked. When the account has reacted, a "Remove Reaction" item follows the palette.
+  2. **Actions:** the ones the chat's source can carry out, each with its symbol. These are Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar.
+  3. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
+- **Android:** a long-press selects the message (selection mode), tinted in the conversation.
+  - The top app bar shows a close action, the number selected, and Reply, Copy and Forward as actions. A Memories action opens the message's memories in a menu, and the overflow menu holds the rest: Message info, Remember this, Star or Unstar.
+  - The reactions sit in an M3 surface above the selected bubble.
+  - Back, or tapping outside the selection, ends it.
 - Controls:
   - Reply opens `Suggestions.dc.html`.
-  - Remember this queues a memory from this message and confirms: "Saved to Family memories" for a chat in a Space, or "Saved to your memories" for a chat in no Space, with Undo. Undo cancels the new memory. On iOS the confirmation is a short notice after the menu closes; on Android a Snackbar.
+  - Forward opens "Forward To", a list of chats with the platform's search bar. Message info opens the message's details as a native list.
+  - Remember this queues a memory from this message and confirms "Saved to Family memories" for a chat in a Space, or "Saved to your memories" for a chat in no Space, with Undo. Undo cancels the new memory. On iOS the confirmation is a short notice above the composer; on Android it is a Snackbar.
   - A memory item opens `Sources.dc.html`.
   - Tapping outside the menu, or ending selection mode, returns to the conversation.
-- States: default; saved, with the Undo confirmation. The mock lists two memories for Wei Jie's message.
+- States: default; reacted, with Remove Reaction; saved, with the Undo confirmation; starred. The mock lists two memories for Wei Jie's message.
 
 ### 3.4 Reply sheet and collapsed strip
 
