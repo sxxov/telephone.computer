@@ -283,9 +283,10 @@ func (m *summarySender) stored(facts []Fact) {
 	m.s.log("sync.summary_sent", Fields{"kind": "stored", "count": len(facts)})
 }
 
-// tooSoon: the device wrote less than the interval ago (this connection or
-// another of the phone's). The newest summary goes once more after the wait
-// the API named; refused again, it waits for the next change instead.
+// tooSoon: this network's summary was written less than the interval ago (the
+// API holds each network of a phone to its own interval, so only an earlier run
+// of this connection can have written it). The newest summary goes once more
+// after the wait the API named; refused again, it waits for the next change.
 func (m *summarySender) tooSoon(reply answer) {
 	wait := reply.RetryAfter
 	var ms int64

@@ -20,10 +20,12 @@ export const DEVICE_PAGE_DEFAULT = 50;
 export const DEVICE_PAGE_MAX = 100;
 // A phone's model as its maker names it ("Pixel 8 Pro", "iPhone 17 Pro Max") is far shorter; this keeps one device row small.
 export const DEVICE_MODEL_MAX_LENGTH = 64;
-// A device's setup summary (C131) is stored with its row and written at most this often: a first run changes a
-// fact every few seconds at most, so ten seconds keeps the operator view within one history progress tick and
-// bounds a device to six one-row writes a minute. The sync service coalesces its sends to this interval and an
-// earlier write answers `too_soon`, so the newest summary is never dropped, only sent later.
+// A device's setup summary (C131) is stored with its row, one entry per network, and each network's entry is
+// written at most this often: a first run changes a fact every few seconds at most, so ten seconds keeps the
+// operator view within one history progress tick and bounds a connection to six one-row writes a minute. The
+// bound is per network because a phone has a sync service for each network and they must not contend. The sync
+// service coalesces its sends to this interval and an earlier write answers `too_soon`, so the newest summary is
+// never dropped, only sent later.
 export const SETUP_SUMMARY_MIN_INTERVAL_MS = 10_000;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;

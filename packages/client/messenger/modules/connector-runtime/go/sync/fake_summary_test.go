@@ -8,15 +8,16 @@ import (
 )
 
 // summaryFake is the fake API's setup summary side (`PUT /v2/devices/self/setup`).
-// It keeps the real API's bound: a write less than the interval after the last
-// stored one is answered too_soon with the wait left.
+// It keeps the real API's bound: a write of a network less than the interval
+// after the last stored write of that network is answered too_soon with the
+// wait left. Each network of a device has its own clock.
 type summaryFake struct {
 	// interval is the bound; zero is the limits' summaryInterval.
 	interval time.Duration
 	// stored holds each stored body; attempts counts every request.
 	stored    []map[string]any
 	attempts  int
-	lastWrite time.Time
+	lastWrite map[string]time.Time
 	// script answers the next requests first: "garbage" answers 500 with no
 	// kind (an answer this version cannot read), "too_soon:<ms>" refuses with
 	// that wait, "invalid" answers 400, and "unauthenticated" answers 401.
@@ -55,12 +56,16 @@ func (f *fakeAPI) putSummary(w http.ResponseWriter, body map[string]any) {
 	if interval == 0 {
 		interval = summaryInterval
 	}
-	if !d.lastWrite.IsZero() && now.Sub(d.lastWrite) < interval {
-		wait := d.lastWrite.Add(interval).Sub(now)
+	network, _ := body["network"].(string)
+	if last, written := d.lastWrite[network]; written && now.Sub(last) < interval {
+		wait := last.Add(interval).Sub(now)
 		f.answer(w, 429, map[string]any{"kind": "too_soon", "retryAfterMs": wait.Milliseconds()})
 		return
 	}
-	d.lastWrite = now
+	if d.lastWrite == nil {
+		d.lastWrite = map[string]time.Time{}
+	}
+	d.lastWrite[network] = now
 	d.stored = append(d.stored, body)
 	f.answer(w, 200, map[string]any{"kind": "stored"})
 }

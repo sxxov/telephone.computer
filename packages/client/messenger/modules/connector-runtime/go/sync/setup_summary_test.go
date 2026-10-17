@@ -62,10 +62,17 @@ func captureLog(cfg *Config) chan loggedLine {
 // device, a fake API that keeps the real bound, and a checklist the test fills.
 func newSummaryRig(t *testing.T) *summaryRig {
 	t.Helper()
-	db, _ := openTestStore(t)
 	clock := newFakeClock(time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC))
-	api := newFakeAPI(t, clock)
+	return newSummaryRigOn(t, newFakeAPI(t, clock), clock, testChat.Network)
+}
+
+// newSummaryRigOn is a rig for one network's connection of a phone whose other
+// connections share its API and clock.
+func newSummaryRigOn(t *testing.T, api *fakeAPI, clock *fakeClock, network string) *summaryRig {
+	t.Helper()
+	db, _ := openTestStore(t)
 	cfg := summaryConfig(db, api, clock)
+	cfg.Network = network
 	events := captureLog(&cfg)
 	cfg.OnStatus, cfg.OnSetup = func() {}, func([]FactID) {}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -199,6 +206,34 @@ func TestTheSenderSendsTheWholeChecklistAndThenNothingUntilAFactChanges(t *testi
 		t.Errorf("since = %v, %v", facts["device_registered"]["since"], err)
 	}
 	r.quiet(1)
+}
+
+// A phone has a connection for each network, and each sends its own summary at
+// start: the API holds each network to its own interval, so all three land, with
+// no refusal to retry.
+func TestAPhonesConnectionsAllLandTheirSummaries(t *testing.T) {
+	clock := newFakeClock(time.Date(2026, 10, 17, 9, 0, 0, 0, time.UTC))
+	api := newFakeAPI(t, clock)
+	networks := []string{"whatsapp", "facebook_messenger", "instagram"}
+	rigs := make([]*summaryRig, len(networks))
+	for index, network := range networks {
+		rigs[index] = newSummaryRigOn(t, api, clock, network)
+		rigs[index].put(FactSignedIn, StateDone, "")
+		rigs[index].put(FactDeviceRegistered, StateDone, "")
+	}
+	for _, rig := range rigs {
+		rig.start()
+	}
+	for _, rig := range rigs {
+		rig.outcome("sync.summary_sent")
+	}
+	landed := map[any]bool{}
+	for _, body := range api.summaries() {
+		landed[body["network"]] = true
+	}
+	if got := api.summaryRequests(); got != len(networks) || len(landed) != len(networks) {
+		t.Fatalf("%d requests, summaries of %v", got, landed)
+	}
 }
 
 // One fact changing state sends one summary, carrying that change, and no more.

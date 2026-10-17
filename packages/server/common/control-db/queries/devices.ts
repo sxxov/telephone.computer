@@ -60,7 +60,7 @@ export function createDeviceQueries(control: ControlDb, clock: Clock) {
       signal: AbortSignal,
     ): Promise<Exclude<RevokeDeviceResult, { kind: "unauthenticated" }>> =>
       revokeDevice(control, clock, userId, deviceId, signal),
-    /** Keeps the device's setup summary for one network (FT-08, C131), at most once per `SETUP_SUMMARY_MIN_INTERVAL_MS`. */
+    /** Keeps the device's setup summary for one network (FT-08, C131), each network at most once per `SETUP_SUMMARY_MIN_INTERVAL_MS`. */
     putSetupSummary: (
       userId: string,
       deviceId: string,
@@ -120,12 +120,13 @@ async function touchDevice(
 }
 
 /**
- * Replaces the device's setup summary for the summary's network and stamps
- * the write, in one statement that holds the rate bound: it changes the row
- * only when the device has never written or last wrote at least the minimum
- * interval ago, so replicas agree and the stamp only moves forward. The
- * other networks' summaries stay. A refused write answers how long to wait;
- * a device that is gone or revoked answers that it must register again.
+ * Replaces the device's setup summary for the summary's network, in one
+ * statement that holds the rate bound: it changes the row only when that
+ * network has never been written or its own `reportedAt` is at least the
+ * minimum interval old, so replicas agree, a write only moves that network's
+ * time forward, and a phone's connections (one per network) never contend.
+ * The other networks' summaries stay. A refused write answers how long to
+ * wait; a device that is gone or revoked answers that it must register again.
  */
 async function putSetupSummary(
   control: ControlDb,
@@ -135,16 +136,18 @@ async function putSetupSummary(
   summary: r<PutSetupSummary>,
   signal: AbortSignal,
 ): Promise<Exclude<PutSetupSummaryResult, { kind: "unauthenticated" }>> {
+  const entryPath = `$.${summary.network}`;
+  const reportedPath = `${entryPath}.reportedAt`;
   return control.withWriteRetry(async () => {
     const now = clock.now();
     const entry = JSON.stringify({ reportedAt: now, facts: summary.facts });
     const results = await control.batch([
       sql`UPDATE devices
-        SET setup_summary = json_set(coalesce(setup_summary, '{}'), ${`$.${summary.network}`}, json(${entry})),
-          setup_summary_at = ${now}
+        SET setup_summary = json_set(coalesce(setup_summary, '{}'), ${entryPath}, json(${entry}))
         WHERE id = ${deviceId} AND user_id = ${userId} AND revoked_at IS NULL
-          AND (setup_summary_at IS NULL OR setup_summary_at <= ${now - SETUP_SUMMARY_MIN_INTERVAL_MS})`,
-      sql`SELECT revoked_at, setup_summary_at FROM devices
+          AND (json_extract(setup_summary, ${reportedPath}) IS NULL
+            OR json_extract(setup_summary, ${reportedPath}) <= ${now - SETUP_SUMMARY_MIN_INTERVAL_MS})`,
+      sql`SELECT revoked_at, json_extract(setup_summary, ${reportedPath}) AS reported_at FROM devices
         WHERE id = ${deviceId} AND user_id = ${userId}`,
     ]);
     if (results[0]!.rowsAffected > 0) return { kind: "stored" };
@@ -155,7 +158,7 @@ async function putSetupSummary(
       kind: "too_soon",
       retryAfterMs: Math.max(
         1,
-        Number(device.setup_summary_at) + SETUP_SUMMARY_MIN_INTERVAL_MS - now,
+        Number(device.reported_at) + SETUP_SUMMARY_MIN_INTERVAL_MS - now,
       ),
     };
   }, signal);

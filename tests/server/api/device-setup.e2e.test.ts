@@ -66,7 +66,7 @@ async function put(request: Caller, body: r<Record<string, unknown>>) {
 function storedOf(deviceId: string) {
   return api.control.db
     .selectFrom("devices")
-    .select(["setup_summary", "setup_summary_at"])
+    .select("setup_summary")
     .where("id", "=", deviceId)
     .executeTakeFirstOrThrow();
 }
@@ -79,22 +79,16 @@ test("the calling device stores its summary, and only its own row changes", asyn
   expect(result).toEqual({ kind: "stored" });
   const row = await storedOf(mine.deviceId);
   expect(JSON.parse(row.setup_summary!)).toEqual({
-    whatsapp: { reportedAt: row.setup_summary_at, facts: summary.facts },
+    whatsapp: { reportedAt: expect.any(Number), facts: summary.facts },
   });
-  expect(await storedOf(other.deviceId)).toEqual({
-    setup_summary: null,
-    setup_summary_at: null,
-  });
+  expect(await storedOf(other.deviceId)).toEqual({ setup_summary: null });
   // A request names no device: one that tries to is refused, and the other device stays untouched.
   const aimed = await put(mine.request, {
     ...summary,
     deviceId: other.deviceId,
   });
   expect(aimed.response.status).toBe(400);
-  expect(await storedOf(other.deviceId)).toEqual({
-    setup_summary: null,
-    setup_summary_at: null,
-  });
+  expect(await storedOf(other.deviceId)).toEqual({ setup_summary: null });
 });
 
 test("a request that is not exactly a setup summary answers 400 and stores nothing", async () => {
@@ -145,10 +139,7 @@ test("a request that is not exactly a setup summary answers 400 and stores nothi
     expect([path, response.status]).toEqual([path, 400]);
     await response.arrayBuffer();
   }
-  expect(await storedOf(caller.deviceId)).toEqual({
-    setup_summary: null,
-    setup_summary_at: null,
-  });
+  expect(await storedOf(caller.deviceId)).toEqual({ setup_summary: null });
 });
 
 test("a session with no device is told to register, and a caller with no session is signed out", async () => {
@@ -168,14 +159,28 @@ test("a session with no device is told to register, and a caller with no session
   ).toBe(true);
 });
 
-test("a device writes at most once per interval on the API's clock, and the refusal says how long to wait", async () => {
+test("a network is written at most once per interval on the API's clock, the refusal says how long to wait, and another network is not held back", async () => {
   const caller = await deviceSession(1, "setup-installation-rate");
+  const instagram = {
+    network: "instagram",
+    facts: [fact("signed_in", "done")],
+  };
+  const keys = async () =>
+    Object.keys(
+      JSON.parse((await storedOf(caller.deviceId)).setup_summary!),
+    ).sort();
   expect((await put(caller.request, summary)).result).toEqual({
     kind: "stored",
   });
+  // Another network of the same device writes at once: each connection has its own clock.
+  const beside = await put(caller.request, instagram);
+  expect(beside.response.status).toBe(200);
+  expect(beside.result).toEqual({ kind: "stored" });
+  expect(await keys()).toEqual(["instagram", "whatsapp"]);
+  // The same network again is refused with the wait it owes, and stores nothing.
   const refused = await put(caller.request, {
-    network: "instagram",
-    facts: [fact("signed_in", "done")],
+    ...summary,
+    facts: [fact("signed_in", "failing", "unauthenticated")],
   });
   expect(refused.response.status).toBe(429);
   expect(refused.result).toEqual({
@@ -185,23 +190,12 @@ test("a device writes at most once per interval on the API's clock, and the refu
   expect(refused.response.headers.get("retry-after")).toBe(
     String(Math.ceil(SETUP_SUMMARY_MIN_INTERVAL_MS / 1000)),
   );
-  expect(
-    Object.keys(JSON.parse((await storedOf(caller.deviceId)).setup_summary!)),
-  ).toEqual(["whatsapp"]);
+  const kept = JSON.parse((await storedOf(caller.deviceId)).setup_summary!);
+  expect(kept.whatsapp.facts).toEqual(summary.facts);
   await api.advance(SETUP_SUMMARY_MIN_INTERVAL_MS);
-  expect(
-    (
-      await put(caller.request, {
-        network: "instagram",
-        facts: [fact("signed_in", "done")],
-      })
-    ).result,
-  ).toEqual({ kind: "stored" });
-  expect(
-    Object.keys(
-      JSON.parse((await storedOf(caller.deviceId)).setup_summary!),
-    ).sort(),
-  ).toEqual(["instagram", "whatsapp"]);
+  expect((await put(caller.request, summary)).result).toEqual({
+    kind: "stored",
+  });
 });
 
 test("the logs name the device, the outcome and the stuck facts' ids, states and codes, and nothing else", async () => {

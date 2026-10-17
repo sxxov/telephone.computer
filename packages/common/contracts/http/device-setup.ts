@@ -64,10 +64,11 @@ export type PutSetupSummary = typeof PutSetupSummary.infer;
 
 /**
  * `stored` means the summary is kept with the device. `too_soon` (429, with
- * `Retry-After`) means the device wrote less than the minimum interval ago;
- * nothing was stored and the caller sends its newest summary after
- * `retryAfterMs`. `device_registration_required` (409) means the session has
- * no device, or its device was revoked: the sync service registers again.
+ * `Retry-After`) means the device wrote this network's summary less than the
+ * minimum interval ago (another network's write does not count): nothing was
+ * stored and the caller sends its newest summary after `retryAfterMs`.
+ * `device_registration_required` (409) means the session has no device, or
+ * its device was revoked: the sync service registers again.
  */
 export const PutSetupSummaryResult = type({ "+": "reject", kind: "'stored'" })
   // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
