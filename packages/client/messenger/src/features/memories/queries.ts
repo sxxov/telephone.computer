@@ -4,6 +4,10 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
+import {
+  onStartAndForeground,
+  type AppStateEvents,
+} from "../../api/foreground";
 import { MEMORY_SOURCES_STALE_MS } from "../../limits";
 import {
   readClearProgress,
@@ -101,9 +105,12 @@ export function memoriesForMessagesQuery(
 }
 
 /**
- * How far a clear got. Nothing polls it: the read is made when the clear
- * starts, and again when a sync status hint or the change feed's refresh
- * reaches the phone (`invalidatePendingClears`), until it ends.
+ * How far a clear got. Nothing polls it, and nothing tells the phone that the
+ * server finished (the change feed has no such entry): the read is made when
+ * the clear starts, and again on events, until it ends. Those are a sync
+ * status hint (`invalidatePendingClears`), the screen coming into focus
+ * (`rereadClearsOnFocus`) and the app returning to the foreground
+ * (`rereadClearsOnForeground`).
  */
 export function clearProgressQuery(
   client: ApiClient,
@@ -130,13 +137,47 @@ function clearEnded(data: r<ClearProgress> | undefined): boolean {
  * `invalidateRememberRequests` answers; there is no timer).
  */
 export function invalidatePendingClears(cache: QueryClient): Promise<void> {
-  return cache.invalidateQueries({
-    predicate: (
-      query: r<{ queryKey: readonly unknown[]; state: { data: unknown } }>,
-    ) =>
-      query.queryKey[0] === "memories" &&
-      query.queryKey[2] === "clear" &&
-      !clearEnded(query.state.data as ClearProgress | undefined),
+  // A read already on its way is let finish: several events at once ask for one read.
+  return cache.invalidateQueries(
+    {
+      predicate: (
+        query: r<{ queryKey: readonly unknown[]; state: { data: unknown } }>,
+      ) =>
+        query.queryKey[0] === "memories" &&
+        query.queryKey[2] === "clear" &&
+        !clearEnded(query.state.data as ClearProgress | undefined),
+    },
+    { cancelRefetch: false },
+  );
+}
+
+/**
+ * What a screen that shows a clear's progress does when it comes into focus
+ * (for `useFocusEffect`): the pending clear is read again, since it may have
+ * finished while another screen was on top. A screen with no clear to show
+ * (`jobId` null) reads nothing.
+ */
+export function rereadClearsOnFocus(
+  cache: QueryClient,
+  jobId: string | null,
+): () => undefined {
+  return () => {
+    if (jobId !== null) void invalidatePendingClears(cache);
+    return undefined;
+  };
+}
+
+/**
+ * Reads the pending clears again now and each time the app returns to the
+ * foreground, where the server may have finished them while the phone was
+ * away. Returns the function that stops it.
+ */
+export function rereadClearsOnForeground(
+  appState: AppStateEvents,
+  cache: QueryClient,
+): () => void {
+  return onStartAndForeground(appState, () => {
+    void invalidatePendingClears(cache);
   });
 }
 

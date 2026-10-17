@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import type { AppStateEvents } from "../../../packages/client/messenger/src/api/foreground";
 import { ApiError } from "../../../packages/client/messenger/src/api/client";
 import {
   clearChatMemories,
@@ -16,6 +17,8 @@ import {
   invalidatePendingClears,
   memoriesForMessagesQuery,
   memoryKeys,
+  rereadClearsOnFocus,
+  rereadClearsOnForeground,
 } from "../../../packages/client/messenger/src/features/memories/queries";
 import {
   clearAndRefresh,
@@ -370,6 +373,95 @@ test("a sync status hint reads the clears that are still pending again, and no o
       (key) => cache.getQueryState(key)?.isInvalidated,
     ),
   ).toEqual([true, false, false, false, false]);
+});
+
+function fakeAppState() {
+  const listeners = new Set<(state: string) => void>();
+  const appState: AppStateEvents = {
+    addEventListener: (_type: "change", listener: (state: string) => void) => {
+      listeners.add(listener);
+      return { remove: () => void listeners.delete(listener) };
+    },
+  };
+  return {
+    appState,
+    emit: (state: string) => {
+      for (const listener of listeners) listener(state);
+    },
+    listening: () => listeners.size,
+  };
+}
+
+/** Lets the reads a test started finish: waits for the server to have been asked `count` times. */
+async function asked(sent: readonly unknown[], count: number): Promise<void> {
+  for (let turn = 0; turn < 100 && sent.length < count; turn += 1)
+    await new Promise<void>((done) => setTimeout(done, 0));
+  // And for the answer to be read, so the next event finds the query settled.
+  await new Promise<void>((done) => setTimeout(done, 0));
+  expect(sent).toHaveLength(count);
+}
+
+test("a pending clear is read again when its screen gains focus and when the app returns to the foreground, until it ends, and never on a timer", async () => {
+  const progress = ["pending", "pending", "pending", "pending", "done"];
+  const script = scriptedClient(() =>
+    json({
+      kind: "status",
+      state: progress[script.sent.length - 1] ?? "done",
+      clearedCount: 5,
+    }),
+  );
+  const cache = harness.client() as unknown as {
+    getQueryState(
+      key: readonly unknown[],
+    ): { isInvalidated: boolean } | undefined;
+  };
+  harness.watch(clearProgressQuery(script.client, "user-a", "job-1"));
+  // The read when the clear starts, and then nothing: no event, no read.
+  await asked(script.sent, 1);
+  await new Promise<void>((done) => setTimeout(done, 20));
+  expect(script.sent).toHaveLength(1);
+  // The screen comes back into focus: one read.
+  rereadClearsOnFocus(cache as never, "job-1")();
+  await asked(script.sent, 2);
+  // Several events at once ask for one read, and the read on its way is not started again.
+  const focused = rereadClearsOnFocus(cache as never, "job-1");
+  focused();
+  focused();
+  await asked(script.sent, 3);
+  // The app returns to the foreground: a read now and on each return, not on leaving it.
+  const app = fakeAppState();
+  const stop = rereadClearsOnForeground(app.appState, cache as never);
+  await asked(script.sent, 4);
+  app.emit("inactive");
+  app.emit("background");
+  await new Promise<void>((done) => setTimeout(done, 5));
+  expect(script.sent).toHaveLength(4);
+  app.emit("active");
+  await asked(script.sent, 5);
+  // It said done: a finished clear is read no more, by any of the events.
+  app.emit("active");
+  focused();
+  await new Promise<void>((done) => setTimeout(done, 20));
+  expect(script.sent).toHaveLength(5);
+  stop();
+  expect(app.listening()).toBe(0);
+});
+
+test("a screen with no clear to show reads nothing when it gains focus, and a clear's read says when the foreground return is for nothing", async () => {
+  const script = scriptedClient(() =>
+    json({ kind: "status", state: "pending", clearedCount: 0 }),
+  );
+  const cache = harness.client();
+  rereadClearsOnFocus(cache as never, null)();
+  await new Promise<void>((done) => setTimeout(done, 10));
+  expect(script.sent).toHaveLength(0);
+  // With no pending clear in the cache the foreground return reads nothing either.
+  const app = fakeAppState();
+  const stop = rereadClearsOnForeground(app.appState, cache as never);
+  app.emit("active");
+  await new Promise<void>((done) => setTimeout(done, 10));
+  expect(script.sent).toHaveLength(0);
+  stop();
 });
 
 test("a memory the user deleted says so in the history", () => {

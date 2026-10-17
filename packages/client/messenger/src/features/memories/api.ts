@@ -6,7 +6,9 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useMemo } from "react";
+import { AppState } from "react-native";
 import type { ReadyAccount } from "../groups/api";
 import {
   combineSources,
@@ -25,6 +27,8 @@ import {
   clearProgressQuery,
   groupMemoriesQuery,
   memoriesForMessagesQuery,
+  rereadClearsOnFocus,
+  rereadClearsOnForeground,
 } from "./queries";
 import {
   clearAndRefresh,
@@ -178,10 +182,12 @@ export function useClearChatMemories(account: ReadyAccount) {
 }
 
 /**
- * How far a clear got: read when it starts and again on each sync status hint
- * until it ends (`invalidatePendingClears`), never on a timer; the memory
- * screens are read again as it ends, since its batches removed them as they
- * ran.
+ * How far a clear got: read when it starts and again on events until it ends,
+ * never on a timer. The events are a sync status hint, the screen coming into
+ * focus and the app returning to the foreground; the server's own finish
+ * reaches the phone no other way (the change feed has no entry for it). The
+ * memory screens are read again as it ends, since its batches removed them as
+ * they ran.
  */
 export function useClearMemoriesProgress(
   account: ReadyAccount,
@@ -196,6 +202,14 @@ export function useClearMemoriesProgress(
   useEffect(() => {
     if (done) void refreshMemories(cache, account.userId);
   }, [done]);
+  useFocusEffect(
+    useCallback(rereadClearsOnFocus(cache, jobId), [cache, jobId]),
+  );
+  useEffect(
+    () =>
+      jobId === null ? undefined : rereadClearsOnForeground(AppState, cache),
+    [cache, jobId],
+  );
   return {
     progress: query.data ?? null,
     failed: query.isError,
