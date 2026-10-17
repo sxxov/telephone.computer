@@ -63,6 +63,13 @@ type fakeWhatsApp struct {
 	limited    int
 	presences  []string
 	chatStates int
+	// phone pairs companions by pairing code (whatsapp_phone_test.go); with
+	// none, every connection is a logged-in device.
+	phone *fakePhone
+	// offline refuses new sockets and closes the open ones: the phone's side
+	// of the network gone.
+	offline  bool
+	sessions map[*websocket.Conn]struct{}
 }
 
 type fakePicture struct {
@@ -77,7 +84,7 @@ func startFakeWhatsApp(t *testing.T) *fakeWhatsApp {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	server := &fakeWhatsApp{ctx: ctx, root: keys.NewKeyPair(), intermediate: keys.NewKeyPair(), static: keys.NewKeyPair(),
-		files: map[string][]byte{}, pictures: map[string]fakePicture{}}
+		files: map[string][]byte{}, pictures: map[string]fakePicture{}, sessions: map[*websocket.Conn]struct{}{}}
 	previous := whatsmeow.WACertPubKey
 	whatsmeow.WACertPubKey = *server.root.Pub
 	server.server = httptest.NewTLSServer(http.HandlerFunc(server.serveHTTP))
@@ -153,12 +160,25 @@ func (server *fakeWhatsApp) served() int {
 func (server *fakeWhatsApp) serveHTTP(writer http.ResponseWriter, request *http.Request) {
 	switch {
 	case request.URL.Path == "/ws/chat":
+		server.mu.Lock()
+		offline := server.offline
+		server.mu.Unlock()
+		if offline {
+			http.Error(writer, "offline", http.StatusServiceUnavailable)
+			return
+		}
 		conn, err := websocket.Accept(writer, request, &websocket.AcceptOptions{InsecureSkipVerify: true})
 		if err != nil {
 			return
 		}
 		conn.SetReadLimit(1 << 24)
+		server.mu.Lock()
+		server.sessions[conn] = struct{}{}
+		server.mu.Unlock()
 		_ = server.session(conn)
+		server.mu.Lock()
+		delete(server.sessions, conn)
+		server.mu.Unlock()
 		_ = conn.CloseNow()
 	case request.Method == http.MethodPost && strings.HasPrefix(request.URL.Path, "/mms/"):
 		server.upload(writer, request)
@@ -197,12 +217,12 @@ func (server *fakeWhatsApp) upload(writer http.ResponseWriter, request *http.Req
 // answer to each info query until the client leaves.
 func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 	frames := &frameConn{conn: conn, ctx: server.ctx}
-	send, receive, err := server.handshake(frames)
+	send, receive, payload, err := server.handshake(frames)
 	if err != nil {
 		return err
 	}
 	transport := &noiseTransport{frames: frames, send: send, receive: receive}
-	if err := transport.write(waBinary.Node{Tag: "success", Attrs: waBinary.Attrs{"t": strconv.FormatInt(time.Now().Unix(), 10)}}); err != nil {
+	if err := server.greet(transport, payload); err != nil {
 		return err
 	}
 	for {
@@ -212,7 +232,7 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 		}
 		switch node.Tag {
 		case "iq":
-			if err := transport.write(server.answer(node)); err != nil {
+			if done, err := server.pairing(transport, node); err != nil || done {
 				return err
 			}
 		case "presence":
@@ -244,47 +264,53 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 
 // handshake runs the server side of WhatsApp's Noise XX handshake and
 // returns the keys that encrypt what it sends and decrypt what it receives.
-func (server *fakeWhatsApp) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, error) {
+func (server *fakeWhatsApp) handshake(frames *frameConn) (cipher.AEAD, cipher.AEAD, *waWa6.ClientPayload, error) {
 	var hello waWa6.HandshakeMessage
 	if err := frames.readProto(&hello); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	clientEphemeral := hello.GetClientHello().GetEphemeral()
 	if len(clientEphemeral) != 32 || !frames.sawHeader {
-		return nil, nil, errors.New("malformed client hello")
+		return nil, nil, nil, errors.New("malformed client hello")
 	}
 	state, err := newNoiseState(socket.WAConnHeader)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	ephemeral := keys.NewKeyPair()
 	state.authenticate(clientEphemeral)
 	state.authenticate(ephemeral.Pub[:])
 	staticCipher, certificateCipher, err := state.serverHello(ephemeral, server.static, clientEphemeral, server.certificate())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	err = frames.writeProto(&waWa6.HandshakeMessage{ServerHello: &waWa6.HandshakeMessage_ServerHello{
 		Ephemeral: ephemeral.Pub[:], Static: staticCipher, Payload: certificateCipher,
 	}})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	var finish waWa6.HandshakeMessage
 	if err := frames.readProto(&finish); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	clientStatic, err := state.decrypt(finish.GetClientFinish().GetStatic())
 	if err != nil || len(clientStatic) != 32 {
-		return nil, nil, errors.Join(errors.New("client static key unreadable"), err)
+		return nil, nil, nil, errors.Join(errors.New("client static key unreadable"), err)
 	}
 	if err := state.mix(ephemeral.Priv[:], clientStatic); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if _, err := state.decrypt(finish.GetClientFinish().GetPayload()); err != nil {
-		return nil, nil, err
+	payloadBytes, err := state.decrypt(finish.GetClientFinish().GetPayload())
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	return state.split()
+	var payload waWa6.ClientPayload
+	if err := proto.Unmarshal(payloadBytes, &payload); err != nil {
+		return nil, nil, nil, err
+	}
+	send, receive, err := state.split()
+	return send, receive, &payload, err
 }
 
 // certificate is the chain the client checks: an intermediate signed by the
@@ -427,6 +453,8 @@ type noiseTransport struct {
 	frames                  *frameConn
 	send, receive           cipher.AEAD
 	sendCount, receiveCount uint32
+	// writes are serialised: the session and a fake phone both write.
+	writeMu sync.Mutex
 }
 
 func (transport *noiseTransport) read() (*waBinary.Node, error) {
@@ -447,6 +475,8 @@ func (transport *noiseTransport) read() (*waBinary.Node, error) {
 }
 
 func (transport *noiseTransport) write(node waBinary.Node) error {
+	transport.writeMu.Lock()
+	defer transport.writeMu.Unlock()
 	encoded, err := waBinary.Marshal(node)
 	if err != nil {
 		return err
