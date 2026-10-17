@@ -96,6 +96,10 @@ const fetchCall = {
 };
 const outsidePlatform = [...commonSyntax, clone];
 const ordinarySyntax = [...outsidePlatform, consoleUse];
+const tursoPlatformPath = {
+  name: "@server/api/adapters/turso-platform",
+  message: "Only API main.ts may import the Turso Platform adapter.",
+};
 const importGroups = [
   "**/packages/*/*/**",
   "../../*/src/**",
@@ -272,12 +276,7 @@ export default [
     [
       "error",
       {
-        paths: [
-          {
-            name: "@server/api/adapters/turso-platform",
-            message: "Only API main.ts may import the Turso Platform adapter.",
-          },
-        ],
+        paths: [tursoPlatformPath],
         patterns: [{ group: importGroups, caseSensitive: true }],
       },
     ],
@@ -310,6 +309,21 @@ export default [
       },
     ],
     ["tests/client/messenger/**/*.{js,mjs,ts,tsx}"],
+  ),
+  // Route files reach `src` through the `@/` alias (tsconfig `paths`); inside `src` imports stay relative.
+  safety(
+    "no-restricted-imports",
+    [
+      "error",
+      {
+        paths: [tursoPlatformPath],
+        patterns: [
+          { group: importGroups, caseSensitive: true },
+          { group: ["@/*"], message: "Use relative imports inside src." },
+        ],
+      },
+    ],
+    ["packages/client/messenger/{src,modules}/**/*.{js,mjs,ts,tsx}"],
   ),
   {
     files: ["scripts/mvcc-spike/turso-driver.ts"],

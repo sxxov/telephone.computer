@@ -16,7 +16,7 @@ import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
-import { GROUP_SCREENS } from "../src/features/groups/steps";
+import { flowPresentation } from "../src/features/groups/steps";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import {
@@ -159,15 +159,18 @@ function WarmBarSymbols() {
   return null;
 }
 
-// The app's screens. Chats, the conversation and the update screen use the
-// platform's own bar (C132): the route says what is the same every time (its
-// title, a large title, a transparent bar over the list) and the screen sets
-// what depends on its data (the conversation's title view, bar items), so the
-// header is declared in one place and never hidden by the screen. The other
-// routes draw their own header (`ScreenHeader`) until their own cards, and say
-// so with `headerShown: false`.
+// The app's screens. Chats, the conversation, the update screen and the Space
+// routes use the platform's own bar (C132): the route says what is the same
+// every time (its title, a large title, a transparent bar over the list) and
+// the screen sets what depends on its data (the conversation's title view, bar
+// items), so the header is declared in one place and never hidden by the
+// screen. A route that has not moved yet draws its own header (`ScreenHeader`)
+// and says so with `headerShown: false`; a route that is a stack of its own
+// (the first run, the new Space flow) declares its bars in that stack, so this
+// stack's is off.
 function Routes() {
   const bar = useBar();
+  const platform = useTheme().platform;
   return (
     <ShellStack>
       <Stack.Screen
@@ -196,20 +199,17 @@ function Routes() {
         name="memories/group"
         options={{ title: "Shared memories" }}
       />
-      {/* The new Space flow and the Space screen bring their own headers. */}
-      {GROUP_SCREENS.map((name: string) => (
-        <Stack.Screen key={name} name={name} options={{ headerShown: false }} />
-      ))}
-      {/* A Space invite link opens here, draws its own header and hands on to the Space. */}
-      <Stack.Screen
-        name="join/[token]"
-        options={{ headerShown: false, title: "Join a Space" }}
-      />
+      {/* The new Space flow is a stack of its own, a sheet on iOS and a full-screen modal on Android; its steps declare their bars. */}
+      <Stack.Screen name="groups/new" options={flowPresentation(platform)} />
+      {/* The Space screen is a native form below the bar; the Space's name is the bar's title, which the screen sets. */}
+      <Stack.Screen name="groups/[id]" options={{ title: "Space" }} />
+      {/* A Space invite link opens here, with Close in the bar, and hands on to the Space. */}
+      <Stack.Screen name="join/[token]" options={{ title: "Join a Space" }} />
       <Stack.Screen
         name="settings/index"
         options={{ headerShown: false, title: "Settings" }}
       />
-      {/* The first run and linking a chat app: each page draws its own header. */}
+      {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       {/* The one title is the bar's; the screen draws none. */}
       <Stack.Screen name="update" options={{ title: "Update" }} />

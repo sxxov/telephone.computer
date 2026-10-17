@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { Share } from "react-native";
 import { type ReadyAccount } from "../../api";
 import { setIssuedLink, useIssuedLink } from "../../hooks/useGroupDraft";
 import {
@@ -7,14 +6,17 @@ import {
   useInviteLinks,
   useRevokeInviteLink,
 } from "../../hooks/useInviteLinks";
-import { inviteMessage } from "../../invite-link";
 import { linkAnswerText, linkRows } from "../../invite-links";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
+import { useConfirm } from "../form/ConfirmHost";
+import { nativeActions } from "../form/native-actions";
+import { shareInvite } from "./share";
+import { revokeLinkQuestion } from "./confirmations";
 import { InviteLinkView } from "./InviteLinkView";
 
 /** Whether the Space can still admit people: it is not paused, expired or gone. */
-function canInvite(group: r<GroupItem>): boolean {
+export function canInvite(group: r<GroupItem>): boolean {
   return (
     group.role !== "member" &&
     (group.status === "active" || group.status === "provisioning")
@@ -24,13 +26,15 @@ function canInvite(group: r<GroupItem>): boolean {
 /**
  * The Space's invite links for the owner or an admin (nothing for a member).
  * The link made with the Space, or one made here, can be shared until this
- * screen closes; the server never shows a token again.
+ * screen closes; the server never shows a token again. Revoking a link asks
+ * first.
  */
 export function InviteLinkSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { account, group } = props;
   const allowed = canInvite(group);
+  const ask = useConfirm();
   const links = useInviteLinks(account, group.groupId, allowed);
   const create = useCreateInviteLink(account, group.groupId);
   const revoke = useRevokeInviteLink(account, group.groupId);
@@ -55,8 +59,7 @@ export function InviteLinkSection(
       onRetry={links.retry}
       shareable={fresh !== null}
       onShare={() => {
-        if (fresh !== null)
-          void Share.share({ message: inviteMessage(group.name, fresh.token) });
+        if (fresh !== null) shareInvite(nativeActions, group.name, fresh.token);
       }}
       rows={linkRows(links.items)}
       more={
@@ -80,12 +83,16 @@ export function InviteLinkSection(
         })
       }
       onRevoke={(linkId: string) =>
-        revoke.mutate(linkId, {
-          // A revoked link has nothing left to share.
-          onSuccess: () => {
-            if (fresh?.linkId === linkId) setIssuedLink(null);
-          },
-        })
+        ask(
+          revokeLinkQuestion(() =>
+            revoke.mutate(linkId, {
+              // A revoked link has nothing left to share.
+              onSuccess: () => {
+                if (fresh?.linkId === linkId) setIssuedLink(null);
+              },
+            }),
+          ),
+        )
       }
       status={failure !== null ? errorText(failure) : linkAnswerText(answer)}
     />

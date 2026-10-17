@@ -1,12 +1,7 @@
-import { View } from "react-native";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { ListGroup } from "../../../../ui/components/ListGroup";
-import { ListRow } from "../../../../ui/components/ListRow";
-import { RowAction } from "../../../../ui/components/RowAction";
-import { SectionHeader } from "../../../../ui/components/SectionHeader";
-import { Text } from "../../../../ui/components/Text";
-import { useTheme } from "../../../../ui/theme/useTheme";
 import type { LinkRow } from "../../invite-links";
+import { FormRow } from "../form/FormRow";
+import { FormSection } from "../form/FormSection";
 
 export type InviteLinkViewProps = {
   /** Why the list is not shown yet, and the way to try again. */
@@ -22,6 +17,7 @@ export type InviteLinkViewProps = {
   /** A link is being made or revoked. */
   busy: boolean;
   onCreate: () => void;
+  /** Asks to revoke a link: the screen confirms first. */
   onRevoke: (linkId: string) => void;
   /** The answer to the last try, or "". */
   status: string;
@@ -33,75 +29,67 @@ const FOOTER =
 /**
  * The Space's invite links for the owner or an admin: make one and share it,
  * or revoke one. A link's token is shown once, so only the link made on this
- * phone since the screen opened can be shared again; the rest can be revoked.
+ * phone since the screen opened can be shared again; the rest can be revoked
+ * (a tap or, on iOS, a swipe, after a confirmation).
  */
 export function InviteLinkView(props: r<InviteLinkViewProps>) {
-  const theme = useTheme();
   return (
-    <View style={{ paddingHorizontal: theme.space.lg, gap: theme.space.md }}>
-      <SectionHeader title="Invite link" />
-      <ListGroup inset="icon" footer={FOOTER}>
-        {props.shareable && (
-          <ListRow
-            title="Share invite link"
-            subtitle="Send it in any app"
-            leading={<IconTile icon="link" tone="tint" />}
-            trailing={<RowAction label="Share" onPress={props.onShare} />}
-          />
-        )}
-        <ListRow
-          tinted
-          title="Create invite link"
-          leading={<IconTile icon="add" tone="tint" />}
-          disabled={props.busy}
-          onPress={props.onCreate}
+    <FormSection title="Invite link" footer={FOOTER}>
+      {props.shareable && (
+        <FormRow
+          tone="tint"
+          title="Share invite link"
+          subtitle="Send it in any app"
+          leading={<IconTile icon="link" tone="tint" />}
+          onPress={props.onShare}
         />
-      </ListGroup>
-      {(props.state !== "ready" || props.rows.length > 0) && (
-        <ListGroup inset="icon">
-          {props.state === "loading" && (
-            <ListRow title="Reading invite links…" />
-          )}
-          {props.state === "failed" && (
-            <ListRow title="Could not read the invite links." />
-          )}
-          {props.state === "failed" && (
-            <ListRow tinted title="Try again" onPress={props.onRetry} />
-          )}
-          {props.rows.map((row: r<LinkRow>) => (
-            <ListRow
-              key={row.linkId}
-              title="Invite link"
-              subtitle={row.subtitle}
-              leading={<IconTile icon="link" tone="muted" />}
-              trailing={
-                <RowAction
-                  label="Revoke"
-                  accessibilityLabel={row.revokeLabel}
-                  destructive
-                  disabled={props.busy}
-                  onPress={() => props.onRevoke(row.linkId)}
-                />
-              }
-            />
-          ))}
-          {props.more !== null && (
-            <ListRow
-              tinted
-              title={props.more.loading ? "Reading links…" : "Show more links"}
-              disabled={props.more.loading}
-              onPress={props.more.onLoad}
-            />
-          )}
-        </ListGroup>
+      )}
+      <FormRow
+        tone="tint"
+        title="Create invite link"
+        leading={<IconTile icon="add" tone="tint" />}
+        disabled={props.busy}
+        onPress={props.onCreate}
+      />
+      {props.state === "loading" && (
+        <FormRow title="Reading invite links…" busy />
+      )}
+      {props.state === "failed" && (
+        <FormRow title="Could not read the invite links." tone="destructive" />
+      )}
+      {props.state === "failed" && (
+        <FormRow tone="tint" title="Try again" onPress={props.onRetry} />
+      )}
+      {props.rows.map((row: r<LinkRow>) => (
+        <FormRow
+          key={row.linkId}
+          title="Invite link"
+          subtitle={row.subtitle}
+          value="Revoke"
+          leading={<IconTile icon="link" tone="muted" />}
+          accessibilityLabel={row.revokeLabel}
+          disabled={props.busy}
+          onPress={() => props.onRevoke(row.linkId)}
+          swipe={[
+            {
+              label: "Revoke",
+              destructive: true,
+              onPress: () => props.onRevoke(row.linkId),
+            },
+          ]}
+        />
+      ))}
+      {props.more !== null && (
+        <FormRow
+          tone="tint"
+          title={props.more.loading ? "Reading links…" : "Show more links"}
+          disabled={props.more.loading}
+          onPress={props.more.onLoad}
+        />
       )}
       {props.status !== "" && (
-        <View style={{ paddingHorizontal: theme.space.xs }}>
-          <Text role="caption" color="error">
-            {props.status}
-          </Text>
-        </View>
+        <FormRow title={props.status} tone="destructive" />
       )}
-    </View>
+    </FormSection>
   );
 }

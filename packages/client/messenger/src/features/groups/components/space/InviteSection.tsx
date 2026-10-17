@@ -1,32 +1,35 @@
-import { useState } from "react";
-import { Share } from "react-native";
 import { useInvite, useRevokeInvite, type ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
-import { InviteForm, type InviteRole } from "./InviteForm";
+import { useConfirm } from "../form/ConfirmHost";
+import { nativeActions } from "../form/native-actions";
+import { shareInvite } from "./share";
+import { inviteByEmailPrompt, revokeInvitationQuestion } from "./confirmations";
+import { canInvite } from "./InviteLinkSection";
+import { InviteForm } from "./InviteForm";
 
 /** Invite by email for the Space's owner or an admin; nothing for a member. */
 export function InviteSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { group } = props;
+  const ask = useConfirm();
   const invite = useInvite(props.account, group.groupId);
   const revoke = useRevokeInvite(props.account, group.groupId);
-  const [email, setEmail] = useState("");
-  const [role, setRole] = useState<InviteRole>("member");
-  const allowed =
-    group.role !== "member" &&
-    (group.status === "active" || group.status === "provisioning");
-  if (!allowed) return null;
+  if (!canInvite(group)) return null;
   const sent = invite.data?.kind === "invited" ? invite.data : null;
   return (
     <InviteForm
-      email={email}
-      onEmail={setEmail}
-      role={group.role === "owner" ? role : null}
-      onRole={setRole}
       busy={invite.isPending}
-      onInvite={() => invite.mutate({ email: email.trim(), role })}
+      onAsk={() =>
+        ask(
+          inviteByEmailPrompt(
+            group.role === "owner",
+            (email: string, role: "admin" | "member") =>
+              invite.mutate({ email, role }),
+          ),
+        )
+      }
       issued={
         sent === null
           ? null
@@ -36,10 +39,11 @@ export function InviteSection(
             }
       }
       onShare={() => {
-        if (sent !== null) void Share.share({ message: sent.token });
+        if (sent !== null) shareInvite(nativeActions, group.name, sent.token);
       }}
       onRevoke={() => {
-        if (sent !== null) revoke.mutate(sent.invitationId);
+        if (sent !== null)
+          ask(revokeInvitationQuestion(() => revoke.mutate(sent.invitationId)));
       }}
       status={
         invite.isError

@@ -1,26 +1,34 @@
 import { ScrollView, View } from "react-native";
-import { Avatar } from "../../../../ui/components/Avatar";
+import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { PlanCard } from "../../../../ui/components/PlanCard";
 import { SecondaryButton } from "../../../../ui/components/SecondaryButton";
+import { SpaceIcon } from "../../../../ui/components/SpaceIcon";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
+import type { SpaceIconLook } from "../../icon";
 import {
   billingNote,
   periodText,
   PRICE,
   SPACE_PLAN_FEATURES,
 } from "../../plans";
-import { StepFrame, StepHeading, useFrameInsets } from "./StepFrame";
+import type { SubscribeStuck } from "../../hooks/useSubscribe";
+import { StepFrame, StepHeading, useFrameBottom } from "./StepFrame";
 
 export type SubscriptionViewProps = {
   name: string;
+  /** The Space's chosen icon, or null for none: its name's first letter is drawn instead. */
+  icon: SpaceIconLook | null;
   /** "3 chats", or "All chats" with Select All. */
   chats: string;
-  onBack: () => void;
-  /** Not now, and See all plans, both go to All Plans. */
+  /** Not now: leaves the flow without a Space. */
+  onNotNow: () => void;
+  /** See all plans. */
   onPlans: () => void;
   onSubscribe: () => void;
   subscribing: boolean;
+  /** Creating the Space went past its budget (C131): the reason and the way on replace the wait. */
+  stuck: SubscribeStuck | null;
   /** Subscribe has what it needs: a signed-in account, a name and chats. */
   canSubscribe: boolean;
   /** The last try's answer, or "". */
@@ -30,13 +38,10 @@ export type SubscriptionViewProps = {
   note: string;
 };
 
-/** Step 4's subtitle: "Your new Space · 3 chats". */
-function spaceSummary(chats: string): string {
-  return `Your new Space · ${chats}`;
-}
-
-/** The new Space's icon, name and what it holds. */
-function SpaceHeader(props: r<Pick<SubscriptionViewProps, "name" | "chats">>) {
+/** The Space's icon, name and what it holds. */
+function SpaceHeader(
+  props: r<Pick<SubscriptionViewProps, "name" | "icon" | "chats">>,
+) {
   const theme = useTheme();
   return (
     <View
@@ -46,27 +51,34 @@ function SpaceHeader(props: r<Pick<SubscriptionViewProps, "name" | "chats">>) {
         paddingHorizontal: theme.space.xl,
       }}
     >
-      <Avatar name={props.name} seed={props.name} size={56} />
+      <SpaceIcon look={props.icon} name={props.name} size={56} />
       <View style={{ marginTop: theme.space.md }}>
         <Text role="title" center header>
           {props.name}
         </Text>
       </View>
       <Text role="callout" color="labelSecondary" center>
-        {spaceSummary(props.chats)}
+        {`Your new Space · ${props.chats}`}
       </Text>
     </View>
   );
 }
 
-/** The billing note, what the person is waiting on or a restore found, and the last try's answer. */
-function FinePrint(props: r<Pick<SubscriptionViewProps, "note" | "status">>) {
+/**
+ * What the screen says under the plan: the billing note; while the Space is
+ * being made the system spinner, and past the budget the reason and the way
+ * on in its place; what a restore found; and the last try's answer.
+ */
+function FinePrint(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
   return (
     <View style={{ marginHorizontal: theme.space.xxxl, gap: theme.space.sm }}>
       <Text role="caption" color="labelSecondary" center>
         {billingNote(theme.platform)}
       </Text>
+      {props.subscribing && props.stuck === null && (
+        <ActivityLabel label="Creating your Space…" />
+      )}
       {props.note !== "" && (
         <Text role="caption" color="labelSecondary" center>
           {props.note}
@@ -81,26 +93,26 @@ function FinePrint(props: r<Pick<SubscriptionViewProps, "note" | "status">>) {
   );
 }
 
+/** The bottom action's label: the try that is running, the way on after a stuck one, or Subscribe. */
+function subscribeLabel(props: r<SubscriptionViewProps>): string {
+  if (props.subscribing) return "Subscribing…";
+  return props.stuck === null ? "Subscribe" : "Try again";
+}
+
 /**
- * Step 4: the Space's header, its plan (prices and limits are placeholders
- * until the owner sets them, C129; Subscribe buys through the store), and the
- * ways to see other plans, restore a purchase or skip for now.
+ * Step 4: the Space's header with its chosen icon, its plan (prices and limits
+ * are placeholders until the owner sets them, C129; Subscribe buys through the
+ * store), and the ways to see other plans, restore a purchase or leave. Not now
+ * is the bar's button and dismisses the flow.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
-  const inset = useFrameInsets("text");
+  const bottom = useFrameBottom("text");
   return (
     <StepFrame
-      title="Your Space"
-      leading={{ label: "Back", icon: "back", onPress: props.onBack }}
-      trailing={{
-        label: "Not now",
-        text: "Not now",
-        glass: true,
-        onPress: props.onPlans,
-      }}
+      trailing={{ label: "Not now", onPress: props.onNotNow }}
       primary={{
-        label: props.subscribing ? "Subscribing…" : "Subscribe",
+        label: subscribeLabel(props),
         onPress: props.onSubscribe,
         disabled: props.subscribing || !props.canSubscribe,
       }}
@@ -111,13 +123,11 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
       }}
     >
       <ScrollView
-        contentContainerStyle={{
-          paddingTop: inset.top,
-          paddingBottom: inset.bottom,
-        }}
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={{ paddingBottom: bottom }}
       >
-        <StepHeading title="Your Space" step="plan" />
-        <SpaceHeader name={props.name} chats={props.chats} />
+        <StepHeading step="plan" />
+        <SpaceHeader name={props.name} icon={props.icon} chats={props.chats} />
         <PlanCard
           name="Space"
           price={PRICE}
@@ -135,7 +145,7 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
             onPress={props.onPlans}
           />
         </View>
-        <FinePrint note={props.note} status={props.status} />
+        <FinePrint {...props} />
       </ScrollView>
     </StepFrame>
   );

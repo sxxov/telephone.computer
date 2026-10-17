@@ -1,4 +1,3 @@
-import type { CardRowPosition } from "../../ui/components/cardRowPosition";
 import { networkLabel } from "../chats/format";
 import type { ChatListRow } from "../chats/merge";
 
@@ -76,24 +75,23 @@ export function chatSections(
   });
 }
 
+/** The chats that match the query, sorted by name, as one list without the letters. */
+export function chatsByName(
+  rows: readonly r<ChatListRow>[],
+  query: string,
+): readonly r<ChatListRow>[] {
+  return chatSections(rows, query).flatMap(
+    (section: r<ChooserSection>) => section.rows,
+  );
+}
+
 /**
- * One item of the chooser's list: a letter, or a chat with where it sits in
- * its letter's card. The list is flat so it can be virtualized row by row.
+ * One item of the chooser's list: a letter, or a chat under it. The list is
+ * flat so it can be virtualized row by row.
  */
 export type ChooserItem =
   | { kind: "letter"; key: string; letter: string }
-  | {
-      kind: "row";
-      key: string;
-      row: r<ChatListRow>;
-      position: CardRowPosition;
-    };
-
-function positionOf(index: number, count: number): CardRowPosition {
-  if (count === 1) return "only";
-  if (index === 0) return "first";
-  return index === count - 1 ? "last" : "middle";
-}
+  | { kind: "row"; key: string; row: r<ChatListRow> };
 
 /** The sections as a flat list: each letter, then its chats. */
 export function chooserItems(
@@ -101,13 +99,19 @@ export function chooserItems(
 ): readonly ChooserItem[] {
   return sections.flatMap((section: r<ChooserSection>): ChooserItem[] => [
     { kind: "letter", key: `letter:${section.letter}`, letter: section.letter },
-    ...section.rows.map((row: r<ChatListRow>, index: number): ChooserItem => ({
+    ...section.rows.map((row: r<ChatListRow>): ChooserItem => ({
       kind: "row",
       key: `${row.summary.network}:${row.chatKey}`,
       row,
-      position: positionOf(index, section.rows.length),
     })),
   ]);
+}
+
+/** The places of the letters' headers in the flat list, which stick to the top on Android. */
+export function letterIndices(items: readonly r<ChooserItem>[]): number[] {
+  return items.flatMap((item: r<ChooserItem>, index: number) =>
+    item.kind === "letter" ? [index] : [],
+  );
 }
 
 /**

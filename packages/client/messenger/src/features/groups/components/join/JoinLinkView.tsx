@@ -1,13 +1,16 @@
 import { View } from "react-native";
+import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { JoinViewState } from "../../pending-invite";
-import { StepFrame, useFrameInsets } from "../flow/StepFrame";
+import { StepFrame } from "../flow/StepFrame";
 
 export type JoinLinkViewProps = {
   state: JoinViewState;
   onRetry: () => void;
   onChats: () => void;
+  /** Close, in the bar: leaves the page for Chats, as the link has nothing to go back to. */
+  onClose: () => void;
 };
 
 const SAYS: Record<JoinViewState, string> = {
@@ -21,19 +24,20 @@ const SAYS: Record<JoinViewState, string> = {
 
 /**
  * What opening a Space invite link shows while it joins, and why it did not
- * when it could not: the way on is Chats, or another try when trying again
- * can help.
+ * when it could not: the system's activity indicator while it joins, then the
+ * way on, which is Chats, or another try when trying again can help. The bar
+ * (title "Join a Space") has Close, since a link opened cold has nothing to go
+ * back to.
  */
 export function JoinLinkView(props: r<JoinLinkViewProps>) {
   const theme = useTheme();
-  const inset = useFrameInsets();
   const retry = props.state === "busy" || props.state === "error";
   const action = retry
     ? { label: "Try again", onPress: props.onRetry }
     : { label: "Go to Chats", onPress: props.onChats };
   return (
     <StepFrame
-      title="Join a Space"
+      close={{ label: "Close", onPress: props.onClose }}
       {...(props.state === "joining" ? {} : { primary: action })}
       {...(retry
         ? {
@@ -47,19 +51,18 @@ export function JoinLinkView(props: r<JoinLinkViewProps>) {
     >
       <View
         style={{
-          paddingTop: inset.top,
+          paddingTop: theme.space.xl,
           paddingHorizontal: theme.space.xl,
           gap: theme.space.md,
         }}
       >
-        {theme.platform === "ios" && (
-          <Text role="largeTitle" header>
-            Join a Space
+        {props.state === "joining" ? (
+          <ActivityLabel label={SAYS.joining} />
+        ) : (
+          <Text role="body" color="labelSecondary">
+            {SAYS[props.state]}
           </Text>
         )}
-        <Text role="body" color="labelSecondary">
-          {SAYS[props.state]}
-        </Text>
       </View>
     </StepFrame>
   );

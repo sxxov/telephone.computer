@@ -32,7 +32,6 @@ export function SpaceDetailsScreen() {
       pendingName={pendingName}
       canContinue={canContinueFromDetails(draft)}
       onContinue={nav.next}
-      onBack={nav.back}
     />
   );
 }

@@ -1,11 +1,10 @@
 import { ScrollView, View } from "react-native";
-import { GlassSurface } from "../../../../ui/components/GlassSurface";
-import { Icon } from "../../../../ui/components/Icon";
+import { IconTile } from "../../../../ui/components/IconTile";
 import { Text } from "../../../../ui/components/Text";
 import type { IconName } from "../../../../ui/icons";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { SpaceIllustration } from "./SpaceIllustration";
-import { StepFrame, useFrameInsets } from "./StepFrame";
+import { StepFrame, useFrameBottom } from "./StepFrame";
 
 /** What a Space gives, in the order the welcome lists it. */
 export const BENEFITS: readonly { icon: IconName; text: string }[] = [
@@ -27,18 +26,7 @@ function Benefit(props: r<{ icon: IconName; text: string }>) {
         gap: theme.space.lg,
       }}
     >
-      <GlassSurface radius={theme.radius.capsule}>
-        <View
-          style={{
-            width: 44,
-            height: 44,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name={props.icon} color="tint" />
-        </View>
-      </GlassSurface>
+      <IconTile round icon={props.icon} size={theme.size.hit} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text role="headline">{props.text}</Text>
       </View>
@@ -51,27 +39,29 @@ export type WelcomeViewProps = {
   onContinue: () => void;
 };
 
-/** Step 0: what a Space is, before the four steps that make one. */
+/**
+ * Step 0: what a Space is, before the four steps that make one. The title is
+ * the native large title ("Create a Space"); Close is the system's button in
+ * the bar, and Continue the bottom action.
+ */
 export function WelcomeView(props: r<WelcomeViewProps>) {
   const theme = useTheme();
-  const inset = useFrameInsets();
+  const bottom = useFrameBottom();
   return (
     <StepFrame
-      trailing={{ label: "Close", icon: "close", onPress: props.onClose }}
+      close={{ label: "Close", onPress: props.onClose }}
       primary={{ label: "Continue", onPress: props.onContinue }}
     >
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: inset.top,
-          paddingBottom: inset.bottom,
+          paddingTop: theme.space.lg,
+          paddingBottom: bottom,
           paddingHorizontal: theme.space.lg,
           gap: theme.space.xxl,
         }}
       >
         <SpaceIllustration />
-        <Text role="largeTitle" center header>
-          Create a Space
-        </Text>
         <View
           style={{ gap: theme.space.xl, paddingHorizontal: theme.space.sm }}
         >

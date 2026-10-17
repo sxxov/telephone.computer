@@ -7,13 +7,24 @@ import {
 import { memberRow, type Member, type MemberRow } from "../../members";
 import type { GroupItem } from "../../requests";
 import { errorText, memberChangeText } from "../../text";
+import { useTheme } from "../../../../ui/theme/useTheme";
+import { presentActions } from "../form/actions";
+import { useConfirm } from "../form/ConfirmHost";
+import { nativeActions } from "../form/native-actions";
+import { removeMemberQuestion } from "./confirmations";
+import { memberActions } from "./member-actions";
 import { MembersView } from "./MembersView";
 
-/** The Space's members and what the viewer may do with each. */
+/**
+ * The Space's members and what the viewer may do with each. Every change
+ * asks first: removing a member, and giving or taking away the admin role.
+ */
 export function MembersSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { account, group } = props;
+  const platform = useTheme().platform;
+  const ask = useConfirm();
   const members = useMembers(account, group.groupId);
   const remove = useRemoveMember(account, group.groupId);
   const role = useSetMemberRole(account, group.groupId);
@@ -25,6 +36,8 @@ export function MembersSection(
     expired: group.status === "expired",
     selfId: account.userId,
   };
+  const removeMember = (member: r<MemberRow>) =>
+    remove.mutate(member.memberTenantId);
   return (
     <MembersView
       state={
@@ -41,15 +54,25 @@ export function MembersSection(
           ? { loading: members.loadingMore, onLoad: members.loadMore }
           : null
       }
-      busy={remove.isPending || role.isPending}
-      onRole={(member: r<MemberRow>) => {
-        if (member.makeRole !== null)
-          role.mutate({
-            memberTenantId: member.memberTenantId,
-            role: member.makeRole,
-          });
-      }}
-      onRemove={(member: r<MemberRow>) => remove.mutate(member.memberTenantId)}
+      onMember={(member: r<MemberRow>) =>
+        presentActions(
+          nativeActions,
+          platform,
+          member.name,
+          memberActions(member, {
+            ask,
+            setRole: (target, next) =>
+              role.mutate({
+                memberTenantId: target.memberTenantId,
+                role: next,
+              }),
+            remove: removeMember,
+          }),
+        )
+      }
+      onRemove={(member: r<MemberRow>) =>
+        ask(removeMemberQuestion(member.name, () => removeMember(member)))
+      }
       status={
         failure !== null
           ? errorText(failure)

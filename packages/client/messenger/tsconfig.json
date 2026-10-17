@@ -4,7 +4,8 @@
     "strict": true,
     "noEmit": true,
     "exactOptionalPropertyTypes": true,
-    "noUncheckedIndexedAccess": true
+    "noUncheckedIndexedAccess": true,
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["**/*.ts", "**/*.tsx", "../../../types/mutability.d.ts"]
 }

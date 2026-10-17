@@ -327,12 +327,18 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
   // Update: the bar's title is the only one.
   expect(routeOf("update")).toContain('title: "Update"');
   expect(routeOf("update")).not.toContain("headerShown");
+  // The Space routes (NU-11): the new Space flow is a stack of its own that hides the outer bar and draws
+  // its steps' bars; the Space screen and a Space invite link use the native bar with the title the route gives.
+  expect(routeOf("groups/new")).toContain("flowPresentation(platform)");
+  for (const name of ["groups/[id]", "join/[token]"])
+    expect(routeOf(name)).not.toContain("headerShown");
+  expect(routeOf("join/[token]")).toContain('title: "Join a Space"');
+  expect(routeOf("groups/[id]")).toContain('title: "Space"');
   // The rest keep their `ScreenHeader` until their own cards.
   for (const name of [
     "chat-settings/[chatKey]",
     "settings/index",
     "onboarding",
-    "join/[token]",
   ])
     expect(routeOf(name)).toContain("headerShown: false");
 });

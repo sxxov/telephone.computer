@@ -1,14 +1,17 @@
-import { StyleSheet, View, type ColorValue } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
+import type { ColorValue } from "react-native";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { Icon } from "../../../../ui/components/Icon";
 import { NetworkBadge } from "../../../../ui/components/NetworkBadge";
 import { useTheme } from "../../../../ui/theme/useTheme";
 
-/** The picture's box: a fixed size, as in the design, centred on the screen. */
+/** The picture's own size; it is scaled to fit a narrower screen. */
 const WIDTH = 358;
 const HEIGHT = 240;
 const BUBBLE_RADIUS = 28;
+/** The room the screen keeps at the picture's two sides. */
+const SIDE = 32;
 
 /**
  * A stand-in for a line of text inside a bubble. A system colour cannot be
@@ -111,49 +114,52 @@ function OutgoingBubble() {
 /**
  * What a Space is, drawn from shapes: an incoming and an outgoing chat bubble
  * that overlap, a memory sparkle in a soft disc, and the three networks'
- * badges. It is decoration, so a screen reader skips it.
+ * badges. It scales down with the screen's width (the shapes carry no real
+ * text, so nothing can overflow), and a screen reader skips it.
  */
 export function SpaceIllustration() {
   const theme = useTheme();
+  const scale = Math.min(1, (useWindowDimensions().width - SIDE) / WIDTH);
   return (
-    <View
-      {...HIDDEN}
-      style={{
-        width: WIDTH,
-        height: HEIGHT,
-        maxWidth: "100%",
-        alignSelf: "center",
-      }}
-    >
-      <IncomingBubble />
-      <OutgoingBubble />
+    <View {...HIDDEN} style={{ height: HEIGHT * scale, alignItems: "center" }}>
       <View
         style={{
-          position: "absolute",
-          right: 24,
-          top: 0,
-          width: 80,
-          height: 80,
-          borderRadius: 40,
-          backgroundColor: theme.colors.tintContainer,
-          alignItems: "center",
-          justifyContent: "center",
+          width: WIDTH,
+          height: HEIGHT,
+          transform: [{ scale }],
+          transformOrigin: "top",
         }}
       >
-        <Icon name="memory" size={40} color="tint" />
-      </View>
-      <View
-        style={{
-          position: "absolute",
-          left: 24,
-          bottom: 8,
-          flexDirection: "row",
-          gap: theme.space.sm,
-        }}
-      >
-        <NetworkBadge network="whatsapp" ring="page" decorative />
-        <NetworkBadge network="instagram" ring="page" decorative />
-        <NetworkBadge network="facebook_messenger" ring="page" decorative />
+        <IncomingBubble />
+        <OutgoingBubble />
+        <View
+          style={{
+            position: "absolute",
+            right: 24,
+            top: 0,
+            width: 80,
+            height: 80,
+            borderRadius: 40,
+            backgroundColor: theme.colors.tintContainer,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name="memory" size={40} color="tint" />
+        </View>
+        <View
+          style={{
+            position: "absolute",
+            left: 24,
+            bottom: 8,
+            flexDirection: "row",
+            gap: theme.space.sm,
+          }}
+        >
+          <NetworkBadge network="whatsapp" ring="page" decorative />
+          <NetworkBadge network="instagram" ring="page" decorative />
+          <NetworkBadge network="facebook_messenger" ring="page" decorative />
+        </View>
       </View>
     </View>
   );

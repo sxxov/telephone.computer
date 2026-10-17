@@ -1,0 +1,45 @@
+import type { ReactElement } from "react";
+import type { RowAction } from "./actions";
+
+/** The colour of a row's title: the ordinary label, the tint for an action, or red for a loss. */
+type RowTone = "default" | "tint" | "destructive";
+
+export type FormRowProps = {
+  title: string;
+  /** A second line under the title, in the quiet colour. */
+  subtitle?: string;
+  /** A React Native view before the text, such as an avatar or an icon tile; the form hosts it. */
+  leading?: ReactElement;
+  /** A short value at the end: "12". */
+  value?: string;
+  /** iOS disclosure chevron: the row opens a page. Android lists draw none. */
+  chevron?: boolean;
+  /**
+   * A row that is picked or not, such as a chat to share. iOS draws a check
+   * mark at the end of a picked row and nothing on one that is not; Android
+   * draws Material's `Checkbox`, ticked or not.
+   */
+  selected?: boolean;
+  tone?: RowTone;
+  disabled?: boolean;
+  /** A spinner at the end: the row's action is running. */
+  busy?: boolean;
+  /** Without it the row is plain information. */
+  onPress?: () => void;
+  /** iOS swipe actions from the trailing edge, the destructive one last; Android ignores them. */
+  swipe?: readonly r<RowAction>[];
+  /** Runs when the row scrolls into view (iOS), so the list can read the next page. */
+  onAppear?: () => void;
+  /** What a screen reader says; by default the title, the subtitle and the value. */
+  accessibilityLabel?: string;
+};
+
+/** What a screen reader says for a row: the text it draws, unless the screen names it. */
+export function rowLabel(props: r<FormRowProps>): string {
+  return (
+    props.accessibilityLabel ??
+    [props.title, props.subtitle, props.value]
+      .filter((part: string | undefined) => part !== undefined)
+      .join(", ")
+  );
+}

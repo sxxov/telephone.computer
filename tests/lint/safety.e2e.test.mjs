@@ -235,6 +235,43 @@ test("package and legacy imports fail while only the messenger source exception 
   ).toEqual(["no-restricted-imports"]);
 });
 
+test("the @/ alias is for the messenger's route files: source and modules import relatively", async () => {
+  const alias = 'import "@/features/groups/steps";';
+  for (const target of [
+    "packages/client/messenger/src/features/groups/example.ts",
+    "packages/client/messenger/modules/connector-runtime/example.ts",
+  ])
+    expect(
+      (
+        await lintResolvedFixture(
+          target,
+          "no-restricted-imports/invalid/source.mjs",
+          "no-restricted-imports",
+          alias,
+        )
+      ).map((message) => message.ruleId),
+    ).toEqual(["no-restricted-imports"]);
+  // A route file takes it, and so does the old relative path rule still hold there for other packages.
+  expect(
+    await lintResolvedFixture(
+      "packages/client/messenger/app/groups/new/chats.tsx",
+      "no-restricted-imports/invalid/source.mjs",
+      "no-restricted-imports",
+      alias,
+    ),
+  ).toEqual([]);
+  expect(
+    (
+      await lintResolvedFixture(
+        "packages/client/messenger/app/groups/new/chats.tsx",
+        "no-restricted-imports/invalid/source.mjs",
+        "no-restricted-imports",
+        'import "../../../src/features/groups/steps";',
+      )
+    ).map((message) => message.ruleId),
+  ).toEqual(["no-restricted-imports"]);
+});
+
 for (const ruleId of [
   "max-lines",
   "max-lines-per-function",

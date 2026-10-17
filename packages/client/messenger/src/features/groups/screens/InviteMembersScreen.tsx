@@ -30,31 +30,28 @@ export function InviteMembersScreen() {
     () => suggestedContacts(newest, SUGGESTED_CONTACTS_MAX),
     [newest],
   );
-  const [email, setEmail] = useState("");
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
+  // The address field empties when one is added, by starting it again.
+  const [emailResetKey, setEmailResetKey] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
-  const add = () => {
-    const entry = addEmail(draft, email);
+  const add = (typed: string) => {
+    const entry = addEmail(draft, typed);
     if (entry.kind !== "added") {
       setEmailError(EMAIL_ERRORS[entry.kind]);
       return;
     }
     updateDraft(() => entry.draft);
-    setEmail("");
     setEmailError(undefined);
+    setEmailResetKey((key: number) => key + 1);
   };
   return (
     <InviteView
       linkChosen={draft.link}
       onLink={() => updateDraft((now) => ({ ...now, link: !now.link }))}
-      email={email}
-      onEmail={(typed: string) => {
-        setEmail(typed);
-        setEmailError(undefined);
-      }}
-      onAddEmail={add}
-      emailError={emailError}
       emails={draft.emails}
+      emailError={emailError}
+      emailResetKey={emailResetKey}
+      onAddEmail={add}
       onRemoveEmail={(address: string) =>
         updateDraft((now) => removeEmail(now, address))
       }
@@ -68,7 +65,6 @@ export function InviteMembersScreen() {
       onToggleNote={() => setNoteOpen((open: boolean) => !open)}
       onSkip={nav.next}
       onContinue={nav.next}
-      onBack={nav.back}
     />
   );
 }

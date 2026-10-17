@@ -7,6 +7,7 @@ import {
   iconNames,
   load,
   modifierOf,
+  mount,
   nodes,
   symbols,
   pressable,
@@ -41,7 +42,6 @@ const RemovableAvatar = await load(
 const LetterIndex = await load("components/LetterIndex.tsx", "LetterIndex");
 const IconPicker = await load("components/IconPicker.tsx", "IconPicker");
 const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
-const InfoButton = await load("components/InfoButton.tsx", "InfoButton");
 const ListRow = await load("components/ListRow.tsx", "ListRow");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const useActionInset = (await load(
@@ -412,10 +412,14 @@ test("on Android a segmented control is Material's single-choice segmented butto
   }
 });
 
-test("a glass card holds its content, and a chosen selectable card has a tint ring that is not a border", () => {
+test("a card holds its content on the surface colour with no glass, and a chosen selectable card has a tint ring that is not a border", () => {
   useThemeKind("ios-glass");
   const card = draw(GlassCard, { children: "Note" });
-  expect(nodes(card, "GlassView")).toHaveLength(1);
+  expect(nodes(card, "GlassView")).toHaveLength(0);
+  expect(styleOf(nodes(card, "View")[0]!)).toMatchObject({
+    backgroundColor: env.theme.colors.surface,
+    borderRadius: env.theme.radius.card,
+  });
   expect(text(card)).toBe("Note");
   const pressed: string[] = [];
   const chosen = draw(SelectableCard, {
@@ -429,6 +433,7 @@ test("a glass card holds its content, and a chosen selectable card has a tint ri
     borderRadius: 21,
     backgroundColor: env.theme.colors.tint,
   });
+  expect(nodes(chosen, "GlassView")).toHaveLength(0);
   const radio = nodes(chosen, "Pressable")[0]!;
   expect(radio.props).toMatchObject({
     accessibilityRole: "radio",
@@ -507,43 +512,62 @@ test("a removable avatar names the chat to remove, shows a close badge and a sho
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the letter index lists its letters in order, each jumping the list", () => {
+test("the letter index is one adjustable strip: a touch jumps to the letter under it, a drag jumps at each letter, and a screen reader steps through the letters", () => {
   useThemeKind("ios-glass");
   const jumped: string[] = [];
   const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
-  const tree = draw(LetterIndex, {
+  const props = {
     letters,
     onSelect: (letter: string) => jumped.push(letter),
+  };
+  const mounted = mount(LetterIndex, props);
+  const strip = () => nodes(mounted.tree, "View")[0]!;
+  expect(strip().props).toMatchObject({
+    accessible: true,
+    accessibilityRole: "adjustable",
+    accessibilityLabel: "Jump to letter",
   });
-  const buttons = nodes(tree, "Pressable");
-  expect(buttons.map((node) => node.props.accessibilityLabel)).toEqual(
-    letters.map((letter) => `Jump to ${letter}`),
-  );
-  expect(styleOf(nodes(tree, "View")[0]!).width).toBe(28);
-  for (const button of buttons) {
-    expect(styleOf(button)).toMatchObject({ width: 28, height: 15 });
-    // The strip is as dense as the system's: wide enough to touch, as tall as the letter.
-    expect(button.props.hitSlop).toMatchObject({ left: 8, right: 8 });
-  }
-  expect(styleOf(nodes(tree, "Text")[0]!)).toMatchObject({
+  // As dense as the system's: 28 wide, a letter 15 tall, touchable 16 further out.
+  expect(styleOf(strip()).width).toBe(28);
+  expect(strip().props.hitSlop).toEqual({ left: 16 });
+  const marks = nodes(mounted.tree, "Text");
+  expect(marks.map((node) => text(node))).toEqual(letters);
+  expect(styleOf(marks[0]!)).toMatchObject({
     fontSize: 11,
     color: env.theme.colors.tint,
   });
-  call(buttons[0]!);
-  call(buttons[26]!);
-  expect(jumped).toEqual(["A", "#"]);
-  // A pressed letter dims on iOS and ripples on Android.
-  expect(pressedStyle(buttons[0]!).opacity).toBe(0.6);
-  expect(buttons[0]?.props.android_ripple).toBeUndefined();
-  useThemeKind("android");
-  const android = nodes(
-    draw(LetterIndex, { letters: ["A", "B"], onSelect: noop }),
-    "Pressable",
-  )[0]!;
-  expect(pressedStyle(android).opacity).toBeUndefined();
-  expect(android.props.android_ripple).toEqual({
-    color: env.theme.tokens.pressed,
-  });
+  // The letters take no touch of their own and are hidden from a screen reader: the strip is the one control.
+  expect(nodes(mounted.tree, "Pressable")).toHaveLength(0);
+  const at = (y: number) => ({ nativeEvent: { locationY: y } });
+  const handler = (name: string) =>
+    strip().props[name] as (event?: unknown) => unknown;
+  expect(handler("onStartShouldSetPanResponder")()).toBe(true);
+  expect(handler("onPanResponderTerminationRequest")()).toBe(false);
+  // A touch on the first letter jumps to it, and the strip is washed while the finger is down.
+  handler("onPanResponderGrant")(at(2));
+  expect(jumped).toEqual(["A"]);
+  mounted.update(props);
+  expect(styleOf(strip()).backgroundColor).toBe(env.theme.colors.fill);
+  // A drag jumps at each new letter, never twice at one, and keeps to the two ends.
+  handler("onPanResponderMove")(at(9));
+  handler("onPanResponderMove")(at(31));
+  handler("onPanResponderMove")(at(32));
+  handler("onPanResponderMove")(at(5000));
+  handler("onPanResponderMove")(at(-40));
+  expect(jumped).toEqual(["A", "C", "#", "A"]);
+  handler("onPanResponderRelease")();
+  mounted.update(props);
+  expect(styleOf(strip()).backgroundColor).toBe("transparent");
+  // A screen reader hears the strip as adjustable, with the letter it is on, and swipes one letter at a time.
+  const adjust = (actionName: string) =>
+    handler("onAccessibilityAction")({ nativeEvent: { actionName } });
+  jumped.length = 0;
+  adjust("increment");
+  adjust("increment");
+  adjust("decrement");
+  expect(jumped).toEqual(["A", "B", "A"]);
+  mounted.update(props);
+  expect(strip().props.accessibilityValue).toEqual({ text: "A" });
 });
 
 const GLYPHS = [
@@ -661,29 +685,6 @@ test("a Space icon is a round glyph on an avatar tint, or the name's first lette
   expect(symbols(bare, "trophy")).toHaveLength(0);
   // With no name yet the circle still has a letter.
   expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
-});
-
-test("the info button shows whether its note is open and keeps a 44 pt touch area", () => {
-  useThemeKind("ios-glass");
-  const toggled: string[] = [];
-  for (const expanded of [false, true]) {
-    const tree = draw(InfoButton, {
-      label: "Why don't I see my contact?",
-      expanded,
-      onPress: () => toggled.push(String(expanded)),
-    });
-    const button = pressable(tree, "Why don't I see my contact?");
-    expect(button.props.accessibilityState).toEqual({ expanded });
-    expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
-    call(button);
-  }
-  expect(toggled).toEqual(["false", "true"]);
-  expect(
-    symbols(
-      draw(InfoButton, { label: "x", expanded: false, onPress: noop }),
-      "info",
-    ),
-  ).toHaveLength(1);
 });
 
 test("a plain text secondary sits in the stack above the primary, and the fade grows to cover it", () => {

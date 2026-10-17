@@ -1,3 +1,5 @@
+import type { NativeStackNavigationOptions } from "expo-router";
+
 /** The new Space flow's screens, in order: a welcome, then four numbered steps. */
 export type FlowStep = "welcome" | "chats" | "details" | "invite" | "plan";
 
@@ -13,47 +15,67 @@ const ORDER: readonly FlowStep[] = [
 export const STEP_COUNT = ORDER.length - 1;
 
 /**
- * Where each screen lives. Flat route files under `app/groups`: the import
- * lint rule rejects the `../../../src` path a nested folder would need.
+ * Where each screen lives: route files of the nested stack `app/groups/new`,
+ * which they reach through the `@/` alias, so the flow needs no flat folder.
  */
 export const FLOW_ROUTES = {
   welcome: "/groups/new",
-  chats: "/groups/new-chats",
-  details: "/groups/new-details",
-  invite: "/groups/new-invite",
-  plan: "/groups/new-plan",
-  plans: "/groups/plans",
+  chats: "/groups/new/chats",
+  details: "/groups/new/details",
+  invite: "/groups/new/invite",
+  plan: "/groups/new/plan",
+  plans: "/groups/new/plans",
 } as const;
+
+/**
+ * The flow's screens as the nested stack declares them: the route file's name
+ * in `app/groups/new`, the native bar's title (the large title), and whether
+ * the page is a native form, which scrolls itself below an opaque bar rather
+ * than under a transparent one. All Plans is no numbered step.
+ */
+export const FLOW_SCREENS = [
+  { name: "index", title: "Create a Space", form: false },
+  { name: "chats", title: "Choose Chats", form: false },
+  { name: "details", title: "Space Details", form: true },
+  { name: "invite", title: "Invite Members", form: true },
+  { name: "plan", title: "Your Space", form: false },
+  { name: "plans", title: "All Plans", form: false },
+] as const;
 
 /** The step's number on the progress bar; the welcome is step 0. */
 export function stepNumber(step: FlowStep): number {
   return ORDER.indexOf(step);
 }
 
-/** The step after this one; null after the last. */
-function nextStep(step: FlowStep): FlowStep | null {
-  return ORDER[ORDER.indexOf(step) + 1] ?? null;
-}
-
-/** The step before this one; null at the welcome. */
-export function previousStep(step: FlowStep): FlowStep | null {
-  const index = ORDER.indexOf(step);
-  return index > 0 ? (ORDER[index - 1] ?? null) : null;
+/** "Step 2 of 4": where the person is, under the screen's title. */
+export function stepLabel(step: FlowStep): string {
+  return `Step ${String(stepNumber(step))} of ${String(STEP_COUNT)}`;
 }
 
 /** The route of the step after this one, or null after the last. */
 export function nextRoute(step: FlowStep): string | null {
-  const next = nextStep(step);
-  return next === null ? null : FLOW_ROUTES[next];
+  const next = ORDER[ORDER.indexOf(step) + 1];
+  return next === undefined ? null : FLOW_ROUTES[next];
 }
 
-/** The Space routes that draw their own header: the flow and the Space screen. */
-export const GROUP_SCREENS: readonly string[] = [
-  "groups/new",
-  "groups/new-chats",
-  "groups/new-details",
-  "groups/new-invite",
-  "groups/new-plan",
-  "groups/plans",
-  "groups/[id]",
-];
+/**
+ * How the flow is presented over Chats (ui.md 3.9): a sheet on iOS, which the
+ * person can drag down, and a full-screen modal on Android. The flow's own
+ * stack draws the bar, so the route hides the outer one.
+ */
+export function flowPresentation(
+  platform: "ios" | "android",
+): NativeStackNavigationOptions {
+  return platform === "ios"
+    ? {
+        headerShown: false,
+        presentation: "formSheet",
+        sheetAllowedDetents: [1],
+        sheetGrabberVisible: true,
+      }
+    : {
+        headerShown: false,
+        presentation: "fullScreenModal",
+        animation: "slide_from_bottom",
+      };
+}

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
 
@@ -20,15 +19,26 @@ function useCardRadius(): number {
 }
 
 /**
- * A card of glass on iOS and a flat tonal surface on Android, with room for
- * its content: an explanation or a plan.
+ * A flat card on the surface colour, with room for its content: a plan. It
+ * holds content, so it is no glass (C132: glass is for controls floating over
+ * content). The name is the glass card it was; NU-15 renames it with the rest
+ * of the kit.
  */
 export function GlassCard(props: r<GlassCardProps>) {
   const theme = useTheme();
   return (
-    <GlassSurface radius={useCardRadius()} layout={props.layout}>
-      <View style={{ padding: theme.space.lg }}>{props.children}</View>
-    </GlassSurface>
+    <View
+      style={[
+        {
+          backgroundColor: theme.colors.surface,
+          borderRadius: useCardRadius(),
+          padding: theme.space.lg,
+        },
+        props.layout,
+      ]}
+    >
+      {props.children}
+    </View>
   );
 }
 
@@ -60,7 +70,13 @@ export function SelectableCard(props: r<SelectableCardProps>) {
         props.layout,
       ]}
     >
-      <GlassSurface radius={radius} interactive>
+      <View
+        style={{
+          borderRadius: radius,
+          overflow: "hidden",
+          backgroundColor: theme.colors.surface,
+        }}
+      >
         <Pressable
           accessibilityRole="radio"
           {...(props.label === undefined
@@ -75,7 +91,7 @@ export function SelectableCard(props: r<SelectableCardProps>) {
         >
           {props.children}
         </Pressable>
-      </GlassSurface>
+      </View>
     </View>
   );
 }

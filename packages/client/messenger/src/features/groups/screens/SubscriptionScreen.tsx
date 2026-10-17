@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { SubscriptionView } from "../components/flow/SubscriptionView";
 import { chatsSummary } from "../draft";
+import { iconLook } from "../icon";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { useGroupDraft } from "../hooks/useGroupDraft";
 import { useSubscribe } from "../hooks/useSubscribe";
@@ -15,11 +16,13 @@ export function SubscriptionScreen() {
   return (
     <SubscriptionView
       name={draft.name.trim() === "" ? "Your Space" : draft.name.trim()}
+      icon={iconLook(draft.icon)}
       chats={chatsSummary(draft)}
-      onBack={nav.back}
+      onNotNow={nav.leave}
       onPlans={() => router.push(FLOW_ROUTES.plans)}
       onSubscribe={subscribe.subscribe}
       subscribing={subscribe.subscribing}
+      stuck={subscribe.stuck}
       canSubscribe={subscribe.canSubscribe}
       status={subscribe.status}
       onRestore={subscribe.restore}

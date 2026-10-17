@@ -8,7 +8,7 @@ import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
 /** The avatar's size, the remove badge's, and the widest the name may be. */
-const AVATAR = 52;
+export const AVATAR_SIZE = 52;
 const BADGE = 20;
 const NAME_WIDTH = 64;
 
@@ -39,10 +39,10 @@ export function RemovableAvatar(props: r<RemovableAvatarProps>) {
         paddingVertical: theme.space.xs,
       })}
     >
-      <View style={{ width: AVATAR, height: AVATAR }}>
+      <View style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}>
         <Avatar
           name={props.name}
-          size={AVATAR}
+          size={AVATAR_SIZE}
           {...(props.seed === undefined ? {} : { seed: props.seed })}
           {...(props.network === undefined ? {} : { network: props.network })}
           ring="page"

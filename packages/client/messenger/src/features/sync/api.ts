@@ -206,8 +206,6 @@ function useChatCoverages(
  * the status line: the share of the chats the Space's selection names (every
  * chat for Select All), counted once the selection is read. Null while the
  * Space is unknown or not active (nothing is read).
- *
- * @public No screen uses it yet: remove this tag when NU-11 imports it.
  */
 export function useSpaceMemoryProgress(groupId: string): MemoryProgress | null {
   const paid = usePaidAccount();

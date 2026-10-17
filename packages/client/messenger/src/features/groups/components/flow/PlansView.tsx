@@ -1,4 +1,5 @@
 import { ScrollView, View } from "react-native";
+import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { PlanCard } from "../../../../ui/components/PlanCard";
 import { SecondaryButton } from "../../../../ui/components/SecondaryButton";
 import { SegmentedControl } from "../../../../ui/components/SegmentedControl";
@@ -16,16 +17,18 @@ import {
   type Plan,
   type PlanKey,
 } from "../../plans";
-import { StepFrame, useFrameInsets } from "./StepFrame";
+import type { SubscribeStuck } from "../../hooks/useSubscribe";
+import { StepFrame, useFrameBottom } from "./StepFrame";
 
 export type PlansViewProps = {
   period: Period;
   onPeriod: (period: Period) => void;
   plan: PlanKey;
   onPlan: (plan: PlanKey) => void;
-  onBack: () => void;
   onContinue: () => void;
   subscribing: boolean;
+  /** Creating the Space went past its budget (C131): the reason and the way on replace the wait. */
+  stuck: SubscribeStuck | null;
   canContinue: boolean;
   /** The last try's answer, or "". */
   status: string;
@@ -67,24 +70,27 @@ function Legal(props: r<Pick<PlansViewProps, "legal" | "onLegal">>) {
   );
 }
 
+/** The bottom action's label: the try that is running, the way on after a stuck one, or Continue with the plan. */
+function continueText(props: r<PlansViewProps>, chosen: r<Plan>): string {
+  if (props.subscribing) return "Subscribing…";
+  return props.stuck === null ? continueLabel(chosen) : "Try again";
+}
+
 /**
- * All Plans: a monthly or yearly period and two plans, one chosen. Prices and
- * limits are placeholders until the owner sets them (C129); Continue buys the
- * chosen plan and period through the store. Terms and Privacy sit at the very
- * bottom of the content.
+ * All Plans under the native large title: a monthly or yearly period and two
+ * plans, one chosen. Prices and limits are placeholders until the owner sets
+ * them (C129); Continue buys the chosen plan and period through the store.
+ * Terms and Privacy sit at the very bottom of the content.
  */
 export function PlansView(props: r<PlansViewProps>) {
   const theme = useTheme();
-  const platform = theme.platform;
-  const inset = useFrameInsets("text");
+  const bottom = useFrameBottom("text");
   const chosen =
     PLANS.find((one: r<Plan>) => one.key === props.plan) ?? PLANS[0]!;
   return (
     <StepFrame
-      title="All Plans"
-      leading={{ label: "Back", icon: "back", onPress: props.onBack }}
       primary={{
-        label: props.subscribing ? "Subscribing…" : continueLabel(chosen),
+        label: continueText(props, chosen),
         onPress: props.onContinue,
         disabled: props.subscribing || !props.canContinue,
       }}
@@ -95,20 +101,14 @@ export function PlansView(props: r<PlansViewProps>) {
       }}
     >
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: inset.top,
-          paddingBottom: inset.bottom,
+          paddingTop: theme.space.lg,
+          paddingBottom: bottom,
           paddingHorizontal: theme.space.lg,
           gap: theme.space.md,
         }}
       >
-        {theme.platform === "ios" && (
-          <View style={{ paddingHorizontal: theme.space.xs }}>
-            <Text role="largeTitle" header>
-              All Plans
-            </Text>
-          </View>
-        )}
         <SegmentedControl
           label="Billing period"
           options={PERIODS}
@@ -134,6 +134,9 @@ export function PlansView(props: r<PlansViewProps>) {
             }}
           />
         ))}
+        {props.subscribing && props.stuck === null && (
+          <ActivityLabel label="Creating your Space…" />
+        )}
         {props.note !== "" && (
           <Text role="caption" color="labelSecondary" center>
             {props.note}

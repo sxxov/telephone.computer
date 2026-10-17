@@ -1,1 +1,1 @@
-export { JoinLinkScreen as default } from "../../src/features/groups/screens/JoinLinkScreen";
+export { JoinLinkScreen as default } from "@/features/groups/screens/JoinLinkScreen";

@@ -9,6 +9,8 @@ import {
   readyToJoin,
   runHeldJoin,
 } from "../../../packages/client/messenger/src/features/groups/pending-invite";
+import "./ui.support";
+import { barButton, waitFor } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   draw,
@@ -51,7 +53,8 @@ test("the link the share sheet sends is the route the app registers, and the roo
   expect(link?.slice(1)).toEqual(["join", TOKEN]);
   const route = readFileSync(messenger("app/join/[token].tsx"), "utf8");
   expect(route).toContain("JoinLinkScreen as default");
-  // The layout registers the route without a stack header, and the join runs from it whichever screen is open.
+  expect(route).toContain('from "@/features/groups/screens/JoinLinkScreen"');
+  // The layout registers the route with the native bar (title, and Close from the screen), and the join runs from it whichever screen is open.
   const layout = readFileSync(messenger("app/_layout.tsx"), "utf8");
   expect(layout).toContain('name="join/[token]"');
   expect(layout).toContain("<JoinPendingInvite />");
@@ -172,6 +175,7 @@ function view(state: string) {
     state,
     onRetry: () => calls.push("retry"),
     onChats: () => calls.push("chats"),
+    onClose: () => calls.push("close"),
   });
   return { calls, tree };
 }
@@ -182,6 +186,14 @@ test("while it joins the screen offers nothing to press; a refused link goes to 
     const joining = view("joining");
     expect(text(joining.tree)).toContain("Joining the Space…");
     expect(nodes(joining.tree, "Pressable")).toHaveLength(0);
+    // The system's activity indicator shows it is working, and Close is in the bar: a link opened
+    // cold has nothing to go back to.
+    expect(waitFor(joining.tree, "Joining the Space…")).toHaveLength(1);
+    expect(waitFor(view("busy").tree, "Joining the Space…")).toHaveLength(0);
+    if (kind === "ios") {
+      call(barButton(joining.tree, "Close"));
+      expect(joining.calls).toEqual(["close"]);
+    }
 
     for (const state of ["invalid", "not_a_link"]) {
       const refused = view(state);

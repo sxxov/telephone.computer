@@ -1,3 +1,4 @@
+import { Stack } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import {
@@ -6,51 +7,54 @@ import {
   type BottomActionProps,
 } from "../../../../ui/components/BottomAction";
 import { StepProgress } from "../../../../ui/components/StepProgress";
-import { Text } from "../../../../ui/components/Text";
-import type { IconName } from "../../../../ui/icons";
-import {
-  ScreenHeader,
-  useHeaderInset,
-} from "../../../../ui/shell/ScreenHeader";
+import { useBarButton } from "../../../../ui/shell/BarButton";
 import { useTheme } from "../../../../ui/theme/useTheme";
-import { STEP_COUNT, stepNumber, type FlowStep } from "../../steps";
+import { FormProgress } from "../form/FormProgress";
+import { FormSection } from "../form/FormSection";
+import { STEP_COUNT, stepLabel, stepNumber, type FlowStep } from "../../steps";
 
 type Control = { label: string; onPress: () => void };
 
 export type StepFrameProps = {
-  /** The app bar's title on Android; iOS draws the large title in the content. */
-  title?: string;
-  /** The back or close control on the left. */
-  leading?: Control & { icon: IconName };
-  /** A word or an icon on the right: "Skip", "Not now", Close. */
-  trailing?: Control & { icon?: IconName; text?: string; glass?: boolean };
+  /** A Close button at the start of the bar, for the screen that has no back to go to. */
+  close?: Control;
+  /** A word at the end of the bar: "Skip", "Not now". */
+  trailing?: Control;
   /** The screen's one primary button; a screen with none (a Space) leaves it out. */
   primary?: BottomActionProps["primary"];
   secondary?: NonNullable<BottomActionProps["secondary"]>;
   children: ReactNode;
 };
 
+/** The system's Close button, in the bar's leading side. */
+function CloseButton(props: r<Control>) {
+  const button = useBarButton({
+    label: props.label,
+    icon: "close",
+    onPress: props.onPress,
+  });
+  return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
+}
+
 /**
- * The frame of each screen of the new Space flow: the page, its floating
- * header and its bottom action. The content comes first on iOS, so the header
- * floats over it, and after the header on Android, whose app bar takes its
- * own row.
+ * The frame of each screen of the new Space flow, under the native bar (the
+ * title, the back button and the large title are the stack's): the page, the
+ * bar's own buttons and the bottom action. A screen sets its bar buttons here,
+ * because what they do depends on the screen.
  */
 export function StepFrame(props: r<StepFrameProps>) {
   const theme = useTheme();
-  const ios = theme.platform === "ios";
-  const header = (
-    <ScreenHeader
-      {...(ios || props.title === undefined ? {} : { title: props.title })}
-      {...(props.leading === undefined ? {} : { leading: props.leading })}
-      {...(props.trailing === undefined ? {} : { trailing: [props.trailing] })}
-    />
-  );
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
-      {!ios && header}
+    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+      {props.close !== undefined && <CloseButton {...props.close} />}
+      {props.trailing !== undefined && (
+        <Stack.Toolbar placement="right">
+          <Stack.Toolbar.Button onPress={props.trailing.onPress}>
+            {props.trailing.label}
+          </Stack.Toolbar.Button>
+        </Stack.Toolbar>
+      )}
       {props.children}
-      {ios && header}
       {props.primary !== undefined && (
         <BottomAction
           primary={props.primary}
@@ -63,40 +67,35 @@ export function StepFrame(props: r<StepFrameProps>) {
   );
 }
 
-/** How much a screen's content leaves free at the top and bottom of the frame. */
-export function useFrameInsets(secondary: "glass" | "text" | null = null) {
-  const theme = useTheme();
-  return {
-    top: useHeaderInset(),
-    bottom: useActionInset(secondary) + theme.space.lg,
-  };
+/** How much room a screen's scrolled content leaves at the bottom for the bottom action. */
+export function useFrameBottom(secondary: "glass" | "text" | null = null) {
+  return useActionInset(secondary) + useTheme().space.lg;
 }
 
-export type StepHeadingProps = {
-  title: string;
-  /** The step this is; the bar counts it from 1. */
-  step: FlowStep;
-};
-
-/**
- * The top of a numbered step: the large title on iOS (Android has it in the
- * app bar) and the progress bar with "Step 2 of 4" under it.
- */
-export function StepHeading(props: r<StepHeadingProps>) {
+/** "Step 2 of 4" under the native large title: a native progress bar with the words. */
+export function StepHeading(props: r<{ step: FlowStep }>) {
   const theme = useTheme();
-  const ios = theme.platform === "ios";
   return (
-    <View style={{ paddingHorizontal: theme.space.xl }}>
-      {ios && (
-        <Text role="largeTitle" header>
-          {props.title}
-        </Text>
-      )}
-      <StepProgress
-        step={stepNumber(props.step)}
-        total={STEP_COUNT}
-        layout={{ marginTop: ios ? theme.space.sm : theme.space.xs }}
+    <StepProgress
+      step={stepNumber(props.step)}
+      total={STEP_COUNT}
+      layout={{
+        marginHorizontal: theme.space.lg,
+        marginTop: theme.space.md,
+        marginBottom: theme.space.lg,
+      }}
+    />
+  );
+}
+
+/** The same line inside a native form: its first section, a progress row. */
+export function StepProgressSection(props: r<{ step: FlowStep }>) {
+  return (
+    <FormSection>
+      <FormProgress
+        title={stepLabel(props.step)}
+        fraction={stepNumber(props.step) / STEP_COUNT}
       />
-    </View>
+    </FormSection>
   );
 }

@@ -18,14 +18,16 @@ export function JoinLinkScreen() {
   useEffect(() => {
     if (token !== null) pendingInvite.hold(token);
   }, [token]);
+  const toChats = () => {
+    pendingInvite.dismiss();
+    router.replace("/chats");
+  };
   return (
     <JoinLinkView
       state={joinViewState(token, state)}
       onRetry={() => pendingInvite.retry()}
-      onChats={() => {
-        pendingInvite.dismiss();
-        router.replace("/chats");
-      }}
+      onChats={toChats}
+      onClose={toChats}
     />
   );
 }

@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   chatSections,
+  chatsByName,
   chatSubtitle,
   chooserItems,
   INDEX_LETTERS,
   jumpTarget,
+  letterIndices,
   shortName,
 } from "../../../packages/client/messenger/src/features/groups/chooser";
 import { suggestedContacts } from "../../../packages/client/messenger/src/features/groups/contacts";
@@ -35,10 +37,11 @@ import {
 } from "../../../packages/client/messenger/src/features/groups/plans";
 import {
   FLOW_ROUTES,
-  GROUP_SCREENS,
+  FLOW_SCREENS,
+  flowPresentation,
   nextRoute,
-  previousStep,
   STEP_COUNT,
+  stepLabel,
   stepNumber,
   type FlowStep,
 } from "../../../packages/client/messenger/src/features/groups/steps";
@@ -54,33 +57,61 @@ import { message } from "./read-model.support";
 
 const STEPS: FlowStep[] = ["welcome", "chats", "details", "invite", "plan"];
 
-test("the flow goes welcome, then four numbered steps, and each step's route is a flat file under app/groups", () => {
+test("the flow goes welcome, then four numbered steps, each a route of the nested stack under app/groups/new", () => {
   expect(STEPS.map(stepNumber)).toEqual([0, 1, 2, 3, 4]);
   expect(STEP_COUNT).toBe(4);
   expect(STEPS.map(nextRoute)).toEqual([
-    "/groups/new-chats",
-    "/groups/new-details",
-    "/groups/new-invite",
-    "/groups/new-plan",
+    "/groups/new/chats",
+    "/groups/new/details",
+    "/groups/new/invite",
+    "/groups/new/plan",
     null,
   ]);
-  expect(STEPS.map(previousStep)).toEqual([
-    null,
-    "welcome",
+  // "Step 2 of 4" sits under each numbered step's title.
+  expect(STEPS.slice(1).map(stepLabel)).toEqual([
+    "Step 1 of 4",
+    "Step 2 of 4",
+    "Step 3 of 4",
+    "Step 4 of 4",
+  ]);
+  // The route the Chats carousel already pushes is the welcome, the stack's first screen.
+  expect(FLOW_ROUTES.welcome).toBe("/groups/new");
+  expect(FLOW_ROUTES.plans).toBe("/groups/new/plans");
+  // Every route is a screen of the nested stack, named once, with the large title it draws.
+  expect(FLOW_SCREENS.map((screen) => screen.name)).toEqual([
+    "index",
     "chats",
     "details",
     "invite",
+    "plan",
+    "plans",
   ]);
-  // The route the Chats carousel already pushes is the welcome.
-  expect(FLOW_ROUTES.welcome).toBe("/groups/new");
-  expect(FLOW_ROUTES.plans).toBe("/groups/plans");
-  // Every route is `/groups/<name>`, never nested deeper: the import lint rule
-  // rejects the longer path a nested route file would need.
   for (const route of Object.values(FLOW_ROUTES)) {
-    expect(route).toMatch(/^\/groups\/[a-z-]+$/u);
-    expect(GROUP_SCREENS).toContain(route.slice(1));
+    const name = route.slice("/groups/new".length + 1) || "index";
+    expect(FLOW_SCREENS.map((screen) => String(screen.name))).toContain(name);
   }
-  expect(GROUP_SCREENS).toContain("groups/[id]");
+  expect(FLOW_SCREENS.map((screen) => screen.title)).toEqual([
+    "Create a Space",
+    "Choose Chats",
+    "Space Details",
+    "Invite Members",
+    "Your Space",
+    "All Plans",
+  ]);
+});
+
+test("the flow is a sheet on iOS that can be dragged down and a full-screen modal on Android, and the outer route draws no bar", () => {
+  expect(flowPresentation("ios")).toEqual({
+    headerShown: false,
+    presentation: "formSheet",
+    sheetAllowedDetents: [1],
+    sheetGrabberVisible: true,
+  });
+  expect(flowPresentation("android")).toEqual({
+    headerShown: false,
+    presentation: "fullScreenModal",
+    animation: "slide_from_bottom",
+  });
 });
 
 const keysOf = (draft: r<GroupDraft>) => [...draft.keys].sort();
@@ -224,7 +255,7 @@ test("a search keeps the chats whose name or source matches, in any case", () =>
   expect(shortName(rows[0]!)).toBe("Tan");
 });
 
-test("the list is flat, a letter then its chats, each chat knowing where it sits in its card", () => {
+test("the list is flat, a letter then its chats, and the letters' places are where Android's headers stick", () => {
   const rows = rowsOf(
     ["Mum", "Mei", "Badminton", "Hafiz", "Hana"].map((title, index) =>
       chatWith(index + 1, 100 - index, { title }),
@@ -233,35 +264,24 @@ test("the list is flat, a letter then its chats, each chat knowing where it sits
   const items = chooserItems(chatSections(rows, ""));
   expect(
     items.map((item) =>
-      item.kind === "letter"
-        ? item.letter
-        : `${item.row.summary.title}:${item.position}`,
+      item.kind === "letter" ? item.letter : item.row.summary.title,
     ),
-  ).toEqual([
-    "B",
-    "Badminton:only",
-    "H",
-    "Hafiz:first",
-    "Hana:last",
-    "M",
-    "Mei:first",
-    "Mum:last",
-  ]);
+  ).toEqual(["B", "Badminton", "H", "Hafiz", "Hana", "M", "Mei", "Mum"]);
+  expect(letterIndices(items)).toEqual([0, 2, 5]);
   expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
   expect(chooserItems([])).toEqual([]);
-  const three = chooserItems(
-    chatSections(
-      rowsOf(
-        ["Ann", "Amy", "Abe"].map((title, index) =>
-          chatWith(index + 1, 50 - index, { title }),
-        ),
-      ),
-      "",
-    ),
-  );
-  expect(
-    three.flatMap((item) => (item.kind === "row" ? [item.position] : [])),
-  ).toEqual(["first", "middle", "last"]);
+  expect(letterIndices([])).toEqual([]);
+  // The same chats as one list by name, for the form's section on the Space screen, narrowed by a search.
+  expect(chatsByName(rows, "").map((row) => row.summary.title)).toEqual([
+    "Badminton",
+    "Hafiz",
+    "Hana",
+    "Mei",
+    "Mum",
+  ]);
+  expect(chatsByName(rows, "han").map((row) => row.summary.title)).toEqual([
+    "Hana",
+  ]);
 });
 
 test("the index jumps to the first letter at or after the one tapped, '#' to the last letter, and nowhere with no chats", () => {
@@ -438,29 +458,59 @@ const app = (path: string) =>
     "utf8",
   );
 
-test("each route of the flow is its own file under app/groups and opens its screen; the layout hides the stack's own header for them", () => {
+test("each route of the flow is a file of the nested stack under app/groups/new, importing its screen through the @/ alias, and the layout declares the sheet and the Space routes' bars", () => {
   const screens = {
-    "new.tsx": "NewSpaceWelcomeScreen",
-    "new-chats.tsx": "ChooseChatsScreen",
-    "new-details.tsx": "SpaceDetailsScreen",
-    "new-invite.tsx": "InviteMembersScreen",
-    "new-plan.tsx": "SubscriptionScreen",
+    "index.tsx": "NewSpaceWelcomeScreen",
+    "chats.tsx": "ChooseChatsScreen",
+    "details.tsx": "SpaceDetailsScreen",
+    "invite.tsx": "InviteMembersScreen",
+    "plan.tsx": "SubscriptionScreen",
     "plans.tsx": "PlansScreen",
-    "[id].tsx": "SpaceScreen",
   };
   for (const [file, screen] of Object.entries(screens))
-    expect(app(`app/groups/${file}`).trim()).toBe(
-      `export { ${screen} as default } from "../../src/features/groups/screens/${screen}";`,
+    expect(app(`app/groups/new/${file}`).trim()).toBe(
+      `export { ${screen} as default } from "@/features/groups/screens/${screen}";`,
     );
-  // Each flow route names a file that exists, and every route file is in the list.
-  for (const route of Object.values(FLOW_ROUTES))
-    expect(Object.keys(screens)).toContain(
-      `${route.slice("/groups/".length)}.tsx`,
-    );
-  expect(GROUP_SCREENS).toHaveLength(Object.keys(screens).length);
+  expect(app("app/groups/[id].tsx").trim()).toBe(
+    'export { SpaceScreen as default } from "@/features/groups/screens/SpaceScreen";',
+  );
+  // The nested stack's own layout: the flow's bars, with the welcome under a step opened cold.
+  expect(app("app/groups/new/_layout.tsx")).toContain(
+    'export { FlowStack as default } from "@/features/groups/components/flow/FlowStack"',
+  );
+  expect(app("app/groups/new/_layout.tsx")).toContain(
+    'unstable_settings = { initialRouteName: "index" }',
+  );
+  // The flat route files are gone, and no route file reaches into src by a relative path.
+  for (const gone of [
+    "new",
+    "new-chats",
+    "new-details",
+    "new-invite",
+    "new-plan",
+    "plans",
+  ])
+    expect(
+      existsSync(
+        fileURLToPath(
+          new URL(
+            `../../../packages/client/messenger/app/groups/${gone}.tsx`,
+            import.meta.url,
+          ),
+        ),
+      ),
+    ).toBe(false);
   const layout = app("app/_layout.tsx");
-  expect(layout).toContain("GROUP_SCREENS.map");
-  expect(layout).toContain("headerShown: false");
+  expect(layout).toContain(
+    '<Stack.Screen name="groups/new" options={flowPresentation(platform)} />',
+  );
+  expect(layout).toContain('name="groups/[id]"');
+  expect(layout).toContain('name="join/[token]"');
+  expect(layout).not.toContain("GROUP_SCREENS");
+});
+
+test("the @/ alias is declared once, in the messenger's tsconfig", () => {
+  expect(app("tsconfig.json")).toContain('"paths": { "@/*": ["./src/*"] }');
 });
 
 test("Chats and Settings both open the new Space flow at its welcome", () => {
