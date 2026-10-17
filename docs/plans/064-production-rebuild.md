@@ -2750,7 +2750,11 @@ Steps:
    Content insets come from the native header (`contentInsetAdjustmentBehavior`), so `useHeaderInset` and `TITLE_EXTRA` go. The keyboard and composer stay as they are until NU-07.
 5. **Update screen:** one title, and an Update button that opens the store listing. The button is hidden, and says why, until the app has store URLs (owner input at publication).
 6. The status bar follows the appearance instead of `barStyle="dark-content"`.
-7. **Waits on Chats (C131):** "Reading chats…" renders FT-07's wait state (`{state, reason code}`). Past its budget it shows the reason and a native retry instead of waiting forever. FT-07 lands the state only; this card draws it.
+7. **Waits on Chats (C131).** `useChatList` (FT-07) returns `reading: "reading" | "overdue" | null`, with a 15-second budget.
+   - `ChatsView` and `ChatList` render `"overdue"` as the reason with a native Try again button that calls `chats.retry`, which also re-asks a first read that never answered.
+   - Fix on the way: "Reading chats…" is hidden today while `hasMore` is true, because the empty block is suppressed, so "More chats" shows over a blank list. The reading state shows whenever there are no rows.
+
+   FT-07 lands the state only; this card draws it.
 
 Acceptance: unit tests that converted routes declare native header options (title, large title, toolbar items with labels and symbols), that Chats switches Space by tap and by swipe, that the conversation title opens chat settings, and that the chats wait shows its reason and retry past the budget; the step 7 gate with `typecheck:mobile`.
 
@@ -2822,7 +2826,7 @@ Steps:
 4. **Composer.**
    - On iOS it is one glass group (`GlassContainer`): attach, the field with the wand, and send as the prominent glass button. On Android it is an M3 surface.
    - Add press feedback to the wand, close, send, Retry and "Older sent messages".
-5. **Suggestion waits (C131):** the inline card and the reply sheet render FT-07's suggestion wait states. Past its budget, "Preparing suggestions…" or "Reading suggestions…" ends with the reason and a native retry. FT-07 lands the states only.
+5. **Suggestion waits (C131):** the suggestion slots already render FT-07's states (`unavailable` with `retry: true`, `errorText`) through the existing status rows. This card restyles those rows only: native text, a native retry button and press feedback.
 
 Acceptance: unit tests for the sheet heights and transitions, the keyboard insets with mocked keyboard frames, the composer controls with their feedback, and the suggestion waits' reason and retry; the step 7 gate with `typecheck:mobile` and `knip`.
 
@@ -2939,7 +2943,7 @@ Steps:
 6. **Importing Chats (FTUE08, C131):** the import onto the phone, from FT-04's `useSetupStatus`, fact `history_received`, through FT-06's model.
    - One native progress view per linked app (NU-03), with the counts (conversations received, chats ready, messages loaded) and the phase (`waiting_for_phone`, `receiving`, `creating_chats`), worded as in ui.md §3.11.
    - It never waits on a Space or the server.
-7. **Every first-run wait has an exit (C131).** Past its budget, each wait replaces its spinner with the reason and the fix. That covers sign-in, the WhatsApp pairing stages, and the relinking refusal ("Unlink WhatsApp first"), with the states from FT-07's `whatsapp-login.ts`, `whatsapp-stages.ts` and the API client. The FT cards land the states only; this card draws them.
+7. **Every first-run wait has an exit (C131).** Past its budget, each wait replaces its spinner with the reason and the fix. That covers the WhatsApp pairing stages and the relinking refusal ("Unlink WhatsApp first"), with the states from FT-07's `whatsapp-login.ts`, `whatsapp-stages.ts` and the API client. The FT cards land the states only; this card draws them. `WelcomeScreen` already renders FT-07's sign-in states, so for sign-in this card restyles them only, and shows a failure in a native alert.
 8. **FTUE11** shows memory reading progress (FT-06's model) when a Space was created.
 9. **Resume:** the first run opens on the persisted step from FT-04 after a kill; the screens only render it.
 
