@@ -340,8 +340,13 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
   );
   expect(routeOf("settings/index")).not.toContain("headerShown");
   expect(routeOf("settings/sign-in")).toContain("SIGN_IN_SHEET");
+  // Chat settings (NU-10) are a native form below the bar, with the title the route gives.
+  expect(routeOf("chat-settings/[chatKey]")).toContain(
+    'title: "Chat Settings"',
+  );
+  expect(routeOf("chat-settings/[chatKey]")).not.toContain("headerShown");
   // The rest keep their `ScreenHeader` until their own cards.
-  for (const name of ["chat-settings/[chatKey]", "onboarding"])
+  for (const name of ["onboarding"])
     expect(routeOf(name)).toContain("headerShown: false");
 });
 

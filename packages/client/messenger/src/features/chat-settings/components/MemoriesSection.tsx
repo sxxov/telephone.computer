@@ -1,19 +1,22 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { usePaidAccount, type ReadyAccount } from "../../groups/api";
+import { useConfirm } from "../../groups/components/form/ConfirmHost";
 import { chatMemoriesRoute, type ChatRoute } from "../../conversation/routes";
 import {
   useClearChatMemories,
   useClearMemoriesProgress,
 } from "../../memories/api";
+import { useAnnounce } from "../announce";
 import { useChatMemoryCount } from "../api";
-import { clearStep } from "../clear";
-import { MemoriesGroup } from "./MemoriesGroup";
+import { clearCaption, clearStep } from "../clear";
+import { clearMemoriesQuestion } from "../confirmations";
+import { MemoriesView } from "./MemoriesView";
 
 function Memories(
   props: r<{ account: ReadyAccount; chat: ChatRoute; title: string }>,
 ) {
   const router = useRouter();
+  const ask = useConfirm();
   const { account, chat } = props;
   const count = useChatMemoryCount(account, chat.chatKey);
   const start = useClearChatMemories(account);
@@ -22,24 +25,30 @@ function Memories(
       ? start.data.jobId
       : null;
   const progress = useClearMemoriesProgress(account, job);
-  const [asking, setAsking] = useState(false);
+  const step = clearStep(
+    { status: start.status, data: start.data },
+    progress.progress,
+    progress.failed,
+  );
+  // A clear that did not go through is announced; its other outcomes are not failures.
+  useAnnounce(step === "failed" || step === "busy" ? clearCaption(step) : null);
   return (
-    <MemoriesGroup
-      title={props.title}
+    <MemoriesView
       count={count}
-      clear={clearStep(
-        { status: start.status, data: start.data },
-        progress.progress,
-        progress.failed,
-      )}
-      asking={asking}
+      clear={step}
+      cleared={
+        progress.progress?.kind === "status"
+          ? progress.progress.clearedCount
+          : null
+      }
       onOpen={() => router.push(chatMemoriesRoute(chat))}
-      onAskClear={() => setAsking(true)}
-      onConfirmClear={() => {
-        setAsking(false);
-        start.mutate(chat.chatKey);
-      }}
-      onCancel={() => setAsking(false)}
+      onAskClear={() =>
+        ask(
+          clearMemoriesQuestion(count, props.title, () =>
+            start.mutate(chat.chatKey),
+          ),
+        )
+      }
     />
   );
 }

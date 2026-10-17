@@ -37,7 +37,7 @@ import type { Selection } from "../groups/selection";
 import { spaceChatsQuery } from "../memories/search-queries";
 import { sourceFeaturesOf } from "./features";
 import { chatMemoryCountQuery, type MemoryCount } from "./memory-count";
-import { isNoHandler, openSourceApp, type SourceOpeners } from "./open-app";
+import { openIfInstalled, openSourceApp, type SourceOpeners } from "./open-app";
 import { NO_SOURCE_FEATURES, type SourceFeatures } from "./source-features";
 import { chatSpaceOf, type ChatSpace, type SpaceReads } from "./space";
 
@@ -96,20 +96,9 @@ export function useChatSpace(
   );
 }
 
-/** Opens a URL scheme: false when no installed app handles it, an error for anything else. */
-async function launchUrl(url: string): Promise<boolean> {
-  try {
-    await Linking.openURL(url);
-    return true;
-  } catch (error) {
-    if (isNoHandler(error)) return false;
-    throw error;
-  }
-}
-
 const OPENERS: SourceOpeners = {
   whatsapp: async () => (await appPlatform.openWhatsApp({})).opened,
-  url: launchUrl,
+  url: (url: string) => openIfInstalled(Linking, url),
 };
 
 /** Opens the chat's source app (its launch scheme; no link into the chat is documented). */

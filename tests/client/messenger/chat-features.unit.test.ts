@@ -5,11 +5,10 @@ import type { ReadMembersResponse } from "@common/contracts/native/members";
 import type { Profile } from "@common/contracts/native/read-model";
 import { sourceFeaturesOf } from "../../../packages/client/messenger/src/features/chat-settings/features";
 import {
-  fileSizeLine,
-  fileTitle,
+  fileRowOf,
   galleryCounts,
-  galleryItems,
   galleryTotal,
+  shelfOf,
   tabTitle,
 } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
 import {
@@ -218,7 +217,13 @@ test("the gallery pages one shelf and carries the size of all three on every pag
   const pages = (media.getCurrentResult().data?.pages ??
     []) as ReadGalleryResponse[];
   expect(pages).toHaveLength(2);
-  expect(galleryItems(pages).map((item) => item.event.sequence)).toEqual([
+  const read = {
+    isPending: false,
+    isPlaceholderData: false,
+    isError: false,
+    data: { pages },
+  };
+  expect(shelfOf(read).items.map((item) => item.event.sequence)).toEqual([
     "6",
     "4",
     "2",
@@ -243,14 +248,18 @@ test("the gallery pages one shelf and carries the size of all three on every pag
   await readAll(docs);
   const file = (docs.getCurrentResult().data?.pages as ReadGalleryResponse[])[0]
     ?.items[0];
-  expect(file === undefined ? "" : fileTitle(file)).toBe("notes.txt");
-  expect(file === undefined ? "" : fileSizeLine(file)).toBe("2 KB");
+  const now = Date.parse(message(1).sentAt);
+  // A file's row is its name, then its size when the source said it, then its day.
+  const rowOf = (item: Parameters<typeof fileRowOf>[0]) => fileRowOf(item, now);
+  expect(file === undefined ? "" : rowOf(file).title).toBe("notes.txt");
+  expect(file === undefined ? "" : rowOf(file).subtitle).toStartWith("2 KB · ");
   const sized = (mediaSize: number) =>
-    fileSizeLine({ event: message(1, { mediaSize }), links: [] });
-  expect(sized(512)).toBe("512 B");
-  expect(sized(3.4 * 1024 * 1024)).toBe("3.4 MB");
-  expect(fileTitle({ event: message(1), links: [] })).toBe("File");
-  expect(fileSizeLine({ event: message(1), links: [] })).toBeUndefined();
+    rowOf({ event: message(1, { mediaSize }), links: [] }).subtitle;
+  expect(sized(512)).toStartWith("512 B · ");
+  expect(sized(3.4 * 1024 * 1024)).toStartWith("3.4 MB · ");
+  const unnamed = rowOf({ event: message(1), links: [] });
+  expect(unnamed.title).toBe("File");
+  expect(unnamed.subtitle).not.toMatch(/ B|KB|MB/u);
 });
 
 test("a change naming the chat reads a shown shelf's chat features but not its pages", async () => {

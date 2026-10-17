@@ -1,5 +1,6 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet } from "react-native";
 import { Text } from "../../../ui/components/Text";
+import { pressFeedback } from "../../../ui/components/press";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { MediaImage } from "../../media/api";
 
@@ -8,31 +9,48 @@ type ThumbnailViewProps = {
   image: MediaImage | null;
   /** What a screen reader says, and what a tile without a picture shows. */
   label: string;
-  size: number;
+  /** The square's side; without it the tile fills its share of a row, as wide as it is tall. */
+  size?: number;
+  /**
+   * What a press does. A tile with none still answers a touch with the
+   * platform's press feedback and is read as a picture, not a button.
+   */
+  onPress?: () => void;
 };
 
 /**
  * One square of a photo or video: the photo once it draws, else a plain tile
- * that names it. Render-only; `Thumbnail` reads the photo.
+ * that names it. It is a pressable square with the platform's feedback (dimmed
+ * on iOS, a ripple on Android). Render-only; `Thumbnail` reads the photo.
  */
 export function ThumbnailView(props: r<ThumbnailViewProps>) {
   const theme = useTheme();
   const { image } = props;
   const drawable = image !== null && image.uri !== null;
+  const radius = theme.radius.inlineCardInner;
+  const feedback = pressFeedback(theme, { borderRadius: radius });
+  const square =
+    props.size === undefined
+      ? { flex: 1, aspectRatio: 1 }
+      : { width: props.size, height: props.size };
   return (
-    <View
+    <Pressable
       accessible
-      accessibilityRole="image"
+      accessibilityRole={props.onPress === undefined ? "image" : "imagebutton"}
       accessibilityLabel={props.label}
-      style={{
-        width: props.size,
-        height: props.size,
-        overflow: "hidden",
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: theme.radius.inlineCardInner,
-        backgroundColor: theme.colors.photoPlaceholder,
-      }}
+      onPress={props.onPress}
+      android_ripple={feedback.android_ripple}
+      style={(state) => [
+        square,
+        {
+          overflow: "hidden",
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: radius,
+          backgroundColor: theme.colors.photoPlaceholder,
+        },
+        feedback.style(state),
+      ]}
     >
       {drawable ? (
         <Image
@@ -48,6 +66,6 @@ export function ThumbnailView(props: r<ThumbnailViewProps>) {
           {image === null ? props.label : ""}
         </Text>
       )}
-    </View>
+    </Pressable>
   );
 }

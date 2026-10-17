@@ -65,3 +65,13 @@ export function leaveStateOf(
       return "failed";
   }
 }
+
+/** What a failed Exit or Report says, under the rows; null while neither failed. */
+export function leaveFailure(
+  exit: LeaveState,
+  report: LeaveState,
+): string | null {
+  if (exit === "failed") return "Couldn't leave the group. Try again.";
+  if (report === "failed") return "Couldn't send the report. Try again.";
+  return null;
+}

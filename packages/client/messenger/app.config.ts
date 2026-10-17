@@ -20,6 +20,12 @@ function googleIosUrlScheme(clientId: string | undefined): string {
   return `${GOOGLE_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_IOS_SUFFIX.length)}`;
 }
 
+// The launch schemes of the source apps Open in app asks about with `Linking.canOpenURL` (chat settings, NU-10):
+// iOS lists them in Info.plist and Android in the manifest's <queries> (plugins/android-app-queries.cjs); without
+// them the system answers "not installed" even for an app that is. WhatsApp is opened through the connector module,
+// which needs none.
+const SOURCE_APP_SCHEMES = ["instagram", "fb-messenger"];
+
 // iOS 26 is the product floor (AGENTS.md section 6); the Live Activity's widget
 // extension is built for the same version as the app.
 const IOS_DEPLOYMENT_TARGET = "26.0";
@@ -59,6 +65,7 @@ const config = {
     bundleIdentifier: "computer.telephone.messenger",
     // Sign in with Apple (C126): the capability EAS enables for the app id.
     usesAppleSignIn: true,
+    infoPlist: { LSApplicationQueriesSchemes: SOURCE_APP_SCHEMES },
   },
   android: {
     package: "computer.telephone.messenger",
@@ -157,6 +164,7 @@ const config = {
       { deploymentTarget: IOS_DEPLOYMENT_TARGET },
     ],
     "./plugins/android-whatsapp-queries.cjs",
+    ["./plugins/android-app-queries.cjs", { schemes: SOURCE_APP_SCHEMES }],
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).

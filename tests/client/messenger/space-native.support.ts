@@ -87,6 +87,9 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  listRowBackground: modifier("listRowBackground", "color"),
+  listRowInsets: modifier("listRowInsets"),
+  listRowSeparator: modifier("listRowSeparator", "visibility"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onAppear: (handler: () => void) => ({
     $type: "onAppear",

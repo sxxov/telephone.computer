@@ -24,3 +24,15 @@ export function sourceCaption(network: SourceNetwork): string {
 export function removeFromSpaceText(spaceName: string): string {
   return `Memories from this chat stop being shared with ${spaceName} members.`;
 }
+
+/**
+ * The start of a message for a list row: the whole of it up to `limit`
+ * characters, else its first words and an ellipsis. It cuts at a space when
+ * one is near the end, so a word is not split.
+ */
+export function previewOf(words: string, limit: number): string {
+  if (words.length <= limit) return words;
+  const cut = words.slice(0, limit);
+  const space = cut.lastIndexOf(" ");
+  return `${cut.slice(0, space > limit / 2 ? space : limit).trimEnd()}…`;
+}

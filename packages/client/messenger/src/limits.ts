@@ -116,6 +116,10 @@ export const STUCK_REPORT_GAP_MS = 60_000;
 // Android, whose list reports no scrolling to the app, from a "Show more" row.
 // It is a drawing window, not a limit: every row can be reached.
 export const ROWS_PER_PAGE = 100;
+// A native list row has no line limit, so a long message in one (the starred messages, the links shelf) would fill the
+// screen; a row shows this many characters of it, about five lines at the default text size. The conversation has the
+// whole message.
+export const ROW_PREVIEW_CHARS = 280;
 
 // What Remember this tells after the menu closes stays this long once there is an outcome, then goes. It is long
 // enough to read "Saved to Family memories" and reach Undo, and short enough not to sit over the composer.

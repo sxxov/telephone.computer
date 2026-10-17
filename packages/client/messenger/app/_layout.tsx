@@ -184,10 +184,10 @@ function Routes() {
       />
       {/* The reply sheet is the platform's half sheet over the conversation, which stays usable behind it. */}
       <Stack.Screen name="reply-sheet" options={REPLY_SHEET} />
-      {/* Chat settings draw their own header. */}
+      {/* Chat settings are a native form below the platform's bar; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
-        options={{ headerShown: false, title: "Chat Settings" }}
+        options={{ title: "Chat Settings" }}
       />
       {headerScreens()}
       {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own. */}

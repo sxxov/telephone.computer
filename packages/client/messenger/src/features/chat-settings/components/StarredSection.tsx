@@ -5,7 +5,7 @@ import { starredRoute } from "../../conversation/routes";
 import { useChatFeatureRead } from "../../chats/chat-features";
 import { useStarred } from "../api";
 import { showsStarred, starredCount } from "../starred";
-import { StarredGroup } from "./StarredGroup";
+import { StarredView } from "./StarredView";
 
 /**
  * The chat's starred messages: how many there are, and a way to open them.
@@ -25,7 +25,7 @@ export function StarredSection(props: r<{ target: ConversationTarget }>) {
   if (!showsStarred(features?.star === true, count) || count === null)
     return null;
   return (
-    <StarredGroup
+    <StarredView
       count={count}
       onOpen={() =>
         router.push(

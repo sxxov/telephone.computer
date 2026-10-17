@@ -16,10 +16,11 @@ export type ActionsRowProps = {
 };
 
 /**
- * The actions under the header: Search this chat, and Open in app, which
- * opens the source app on its own screen (every source has a launch scheme,
- * none a documented link into a chat). Mute is not here yet: the read model
- * keeps no mute state per chat (card M13).
+ * The actions under the header, as native round buttons: Search this chat, and
+ * Open in app, which opens the source app on its own screen (every source has a
+ * launch scheme, none a documented link into a chat). Mute is not here yet: the
+ * read model keeps no mute state per chat (card M13). A failure is said in the
+ * line under the buttons, and to a screen reader by the screen (`useAnnounce`).
  */
 export function ActionsRow(props: r<ActionsRowProps>) {
   const theme = useTheme();
@@ -43,7 +44,6 @@ export function ActionsRow(props: r<ActionsRowProps>) {
       </View>
       {props.status !== null && (
         <View
-          accessibilityLiveRegion="polite"
           style={{
             marginTop: theme.space.md,
             paddingHorizontal: theme.space.lg,

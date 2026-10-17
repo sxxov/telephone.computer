@@ -24,7 +24,6 @@ import { withChatFeatures } from "./chat-features.support";
 import {
   call,
   draw,
-  labelled,
   loadSource,
   nodes,
   text,
@@ -32,7 +31,7 @@ import {
 } from "./conversation.support";
 import "./message-menu.support";
 import { onAndroid, onIos } from "./message-menu.support";
-import { createElement, pressable, render, symbols } from "./ui.support";
+import { createElement, pressable, render } from "./ui.support";
 import { queryHarness, readAll } from "./query.support";
 import {
   FakeDevice,
@@ -52,10 +51,6 @@ const MessageMenuView = await loadSource(
 const MessageInfoForm = await loadSource(
   "features/conversation/components/MessageInfoForm.tsx",
   "MessageInfoForm",
-);
-const StarredGroup = await loadSource(
-  "features/chat-settings/components/StarredGroup.tsx",
-  "StarredGroup",
 );
 
 const harness = queryHarness();
@@ -270,18 +265,6 @@ test("the starred list pages newest first with its count, and the menu asks whic
       "me",
     ),
   ).toEqual(["wei"]);
-});
-
-test("the settings row shows how many messages are starred and opens them", () => {
-  useThemeKind("ios-glass");
-  const opened: string[] = [];
-  const tree = draw(StarredGroup, {
-    count: 3,
-    onOpen: () => opened.push("open"),
-  });
-  call(labelled(tree, "Starred messages, 3")[0]!, "onPress");
-  expect(opened).toEqual(["open"]);
-  expect(symbols(tree, "star")).toHaveLength(1);
 });
 
 const people = [

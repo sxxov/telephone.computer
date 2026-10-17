@@ -20,7 +20,7 @@ export type ProfileHeaderProps = {
   memberCount: number | null;
 };
 
-/** The chat's avatar, name, source app badge and size, centred. */
+/** The chat's avatar, name, source app badge and size, centred under the bar. */
 export function ProfileHeader(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
   return (
@@ -46,7 +46,7 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
           gap: theme.space.sm - 2,
         }}
       >
-        <NetworkBadge network={props.network} ring="page" />
+        <NetworkBadge network={props.network} />
         <Text role="callout" color="labelSecondary">
           {detailText(props.network, props.memberCount)}
         </Text>

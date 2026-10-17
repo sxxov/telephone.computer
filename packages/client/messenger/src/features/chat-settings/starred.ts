@@ -1,3 +1,7 @@
+import { ROW_PREVIEW_CHARS } from "../../limits";
+import { dayLabel, messageText } from "../chats/format";
+import { joined, type TextRow } from "./rows";
+import { previewOf } from "./text";
 import type { ReadStarredResponse } from "@common/contracts/native/message-actions";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 
@@ -38,4 +42,24 @@ export function starredSenders(
         .filter((sender: string) => sender !== ownId),
     ),
   ].sort();
+}
+
+/**
+ * A starred message as a row: its words, then who sent it (in a group) and
+ * the day. A long message shows its start; the conversation has the rest.
+ */
+export function starredRowOf(
+  event: r<TimelineEvent>,
+  sender: string | null,
+  now: number,
+): TextRow {
+  const words = previewOf(messageText(event), ROW_PREVIEW_CHARS);
+  const day = dayLabel(event.sentAt, now);
+  return {
+    key: `${event.messageId}:${event.partId}`,
+    title: words,
+    subtitle: joined([sender ?? undefined, day], " · ") || undefined,
+    label: joined([sender ?? undefined, words, day], ", "),
+    link: undefined,
+  };
 }

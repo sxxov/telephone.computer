@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   clearCaption,
   clearStep,
@@ -11,13 +13,21 @@ import {
   hasMemories,
 } from "../../../packages/client/messenger/src/features/chat-settings/memory-count";
 import {
-  isNoHandler,
+  openFailureText,
+  openIfInstalled,
   openSourceApp,
   openStatusText,
 } from "../../../packages/client/messenger/src/features/chat-settings/open-app";
 import {
+  moreOf,
+  readsMoreOnAppear,
+} from "../../../packages/client/messenger/src/features/chat-settings/paging";
+import { shelfOf } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
+import { listState } from "../../../packages/client/messenger/src/features/chat-settings/rows";
+import {
   hasLeaveOptions,
   hasSettings,
+  leaveFailure,
   leaveStateOf,
   NO_SOURCE_FEATURES,
 } from "../../../packages/client/messenger/src/features/chat-settings/source-features";
@@ -27,6 +37,7 @@ import {
 } from "../../../packages/client/messenger/src/features/chat-settings/space";
 import {
   detailText,
+  previewOf,
   removeFromSpaceText,
   sourceCaption,
 } from "../../../packages/client/messenger/src/features/chat-settings/text";
@@ -224,17 +235,85 @@ test("Open in app opens WhatsApp through the connector and the other apps by the
   expect(opened).toEqual(["whatsapp", "instagram://app", "fb-messenger://"]);
 });
 
-test("only React Native's no-handler failure means the app is missing; any other failure is not", () => {
-  expect(isNoHandler(new Error("Unable to open URL: instagram://app"))).toBe(
-    true,
+/** The system's link opener, which knows the schemes it was told of and answers for each. */
+function launcher(installed: readonly string[]) {
+  const calls: string[] = [];
+  return {
+    calls,
+    canOpenURL: async (url: string) => {
+      calls.push(`can ${url}`);
+      return installed.includes(url);
+    },
+    openURL: async (url: string) => {
+      calls.push(`open ${url}`);
+      return true;
+    },
+  };
+}
+
+test("Open in app asks the system whether an app handles the scheme before it opens it, and an app that is not there is the answer false", async () => {
+  const there = launcher(["instagram://app"]);
+  expect(await openIfInstalled(there, "instagram://app")).toBe(true);
+  expect(there.calls).toEqual(["can instagram://app", "open instagram://app"]);
+  const missing = launcher([]);
+  expect(await openIfInstalled(missing, "fb-messenger://")).toBe(false);
+  // Nothing is opened for a scheme no app handles, and no error text is read.
+  expect(missing.calls).toEqual(["can fb-messenger://"]);
+});
+
+test("a failure to open an app that is installed is an error, never 'not installed'", async () => {
+  const broken = {
+    canOpenURL: async () => true,
+    openURL: async () => {
+      throw new Error("Unable to open URL: instagram://app");
+    },
+  };
+  await expect(openIfInstalled(broken, "instagram://app")).rejects.toThrow(
+    "Unable to open URL",
   );
-  expect(
-    isNoHandler(
-      new Error("Could not open URL 'instagram://app': No Activity found"),
-    ),
-  ).toBe(true);
-  expect(isNoHandler(new Error("Network request failed"))).toBe(false);
-  expect(isNoHandler("Unable to open URL")).toBe(false);
+  const gone = {
+    canOpenURL: async () => {
+      throw new Error("Network request failed");
+    },
+    openURL: async () => true,
+  };
+  await expect(openIfInstalled(gone, "instagram://app")).rejects.toThrow(
+    "Network request failed",
+  );
+});
+
+const messenger = fileURLToPath(
+  new URL("../../../packages/client/messenger/", import.meta.url),
+);
+
+test("the launch schemes Open in app asks about are declared for iOS and for Android's package visibility", async () => {
+  const asked: string[] = [];
+  const openers = {
+    whatsapp: async () => true,
+    url: async (url: string) => {
+      asked.push(url);
+      return true;
+    },
+  };
+  await openSourceApp("instagram", openers);
+  await openSourceApp("facebook_messenger", openers);
+  const schemes = asked.map((url) => url.slice(0, url.indexOf(":")));
+  expect(schemes).toEqual(["instagram", "fb-messenger"]);
+  const config = (await import(join(messenger, "app.config.ts"))) as {
+    default: {
+      ios: { infoPlist: { LSApplicationQueriesSchemes: string[] } };
+      plugins: unknown[];
+    };
+  };
+  expect(config.default.ios.infoPlist.LSApplicationQueriesSchemes).toEqual(
+    schemes,
+  );
+  const android = config.default.plugins.find(
+    (plugin) =>
+      Array.isArray(plugin) &&
+      String(plugin[0]).includes("android-app-queries"),
+  ) as [string, { schemes: string[] }] | undefined;
+  expect(android?.[1].schemes).toEqual(schemes);
 });
 
 test("the line under the actions says when the app is opening, is not installed, or failed", () => {
@@ -327,6 +406,18 @@ test("removing a chat from a chosen list tells the server about that chat, and f
   });
 });
 
+test("only a failure to open the app is announced, never the wait", () => {
+  const failure = (state: string, data?: boolean) =>
+    openFailureText("whatsapp", { status: state, data } as never);
+  expect(failure("idle")).toBeNull();
+  expect(failure("pending")).toBeNull();
+  expect(failure("success", true)).toBeNull();
+  expect(failure("success", false)).toBe(
+    "Couldn't open WhatsApp. Is it installed on this phone?",
+  );
+  expect(failure("error")).toBe("Couldn't open WhatsApp.");
+});
+
 test("a source shows an option only when it reports it", () => {
   expect(hasSettings(NO_SOURCE_FEATURES)).toBe(false);
   expect(hasLeaveOptions(NO_SOURCE_FEATURES)).toBe(false);
@@ -350,7 +441,7 @@ test("an Exit or Report action is idle, pending, done or failed as its mutation 
   expect(leaveStateOf("error")).toBe("failed");
 });
 
-test("the settings route the conversation links is a route file, and the stack names it and draws its own header", () => {
+test("the settings route the conversation links is a route file, and the stack gives it the native bar with its title", () => {
   const route = chatSettingsRoute({ chatKey: CHAT_KEY, network: "whatsapp" });
   const app = new URL(
     "../../../packages/client/messenger/app/",
@@ -361,8 +452,101 @@ test("the settings route the conversation links is a route file, and the stack n
   expect(readFileSync(file, "utf8")).toContain("ChatSettingsScreen as default");
   const layout = readFileSync(new URL("_layout.tsx", app), "utf8");
   const name = route.pathname.slice(1);
-  expect(layout).toContain(`name="${name}"`);
-  expect(layout.slice(layout.indexOf(`name="${name}"`))).toContain(
-    "headerShown: false",
+  const entry = layout.slice(
+    layout.indexOf(`name="${name}"`),
+    layout.indexOf("/>", layout.indexOf(`name="${name}"`)),
+  );
+  expect(entry).toContain('title: "Chat Settings"');
+  // The screen no longer draws a bar of its own, so the stack's is not turned off.
+  expect(entry).not.toContain("headerShown");
+});
+
+test("a message in a row shows its whole text up to the limit, else its first words and an ellipsis at a word", () => {
+  expect(previewOf("Short message", 280)).toBe("Short message");
+  expect(previewOf("a".repeat(280), 280)).toBe("a".repeat(280));
+  const long = previewOf(`${"word ".repeat(100)}end`, 20);
+  expect(long).toBe("word word word word…");
+  // With no space near the end the cut is at the limit.
+  expect(previewOf("x".repeat(40), 10)).toBe(`${"x".repeat(10)}…`);
+});
+
+test("a paged list is reading, failed, empty or ready, and rows already in hand survive a later failure", () => {
+  const read = (isPending: boolean, isError: boolean) => ({
+    isPending,
+    isError,
+  });
+  expect(listState(read(true, false), 0)).toBe("reading");
+  expect(listState(read(false, true), 0)).toBe("failed");
+  expect(listState(read(false, true), 5)).toBe("ready");
+  expect(listState(read(false, false), 0)).toBe("empty");
+  expect(listState(read(false, false), 5)).toBe("ready");
+});
+
+test("a shelf waiting on its own read has no messages, though the read of another shelf is kept for the counts", () => {
+  const item = (id: string) =>
+    ({ event: { messageId: id, partId: "" }, links: [] }) as never;
+  const page = { counts: { media: 1, links: 0, docs: 0 }, items: [item("a")] };
+  const read = (extra: r<Record<string, unknown>>) =>
+    shelfOf({
+      isPending: false,
+      isPlaceholderData: false,
+      isError: false,
+      data: { pages: [page] },
+      ...extra,
+    } as never);
+  expect(read({})).toMatchObject({ state: "ready" });
+  expect(read({}).items).toHaveLength(1);
+  // A shelf read in place of another shows that other shelf's messages as placeholder: none of them are its own.
+  expect(read({ isPlaceholderData: true })).toEqual({
+    items: [],
+    state: "reading",
+  });
+  expect(read({ isPending: true, data: undefined })).toEqual({
+    items: [],
+    state: "reading",
+  });
+  expect(read({ isError: true, data: undefined }).state).toBe("failed");
+  // A later page that failed leaves the messages already read.
+  expect(read({ isError: true }).state).toBe("ready");
+  expect(read({ data: { pages: [{ ...page, items: [] }] } }).state).toBe(
+    "empty",
+  );
+});
+
+test("the next page is there while the read has one, and the last row of a list asks for it only on iOS and only when none is coming", async () => {
+  const fetched: string[] = [];
+  const pages = (hasNextPage: boolean, isFetching: boolean) => ({
+    hasNextPage,
+    isFetching,
+    fetchNextPage: async () => {
+      fetched.push("page");
+    },
+  });
+  expect(moreOf(pages(false, false))).toBeNull();
+  const more = moreOf(pages(true, false));
+  expect(more?.loading).toBe(false);
+  more?.onLoad();
+  expect(fetched).toEqual(["page"]);
+  expect(moreOf(pages(true, true))?.loading).toBe(true);
+  const onLoad = () => undefined;
+  expect(readsMoreOnAppear(true, 2, 3, { loading: false, onLoad })).toEqual({
+    onAppear: onLoad,
+  });
+  expect(readsMoreOnAppear(true, 1, 3, { loading: false, onLoad })).toEqual({});
+  expect(readsMoreOnAppear(true, 2, 3, { loading: true, onLoad })).toEqual({});
+  expect(readsMoreOnAppear(true, 2, 3, null)).toEqual({});
+  expect(readsMoreOnAppear(false, 2, 3, { loading: false, onLoad })).toEqual(
+    {},
+  );
+});
+
+test("a failed Exit or Report says to try again, and nothing is said before one fails", () => {
+  expect(leaveFailure("idle", "idle")).toBeNull();
+  expect(leaveFailure("done", "pending")).toBeNull();
+  expect(leaveFailure("failed", "idle")).toBe(
+    "Couldn't leave the group. Try again.",
+  );
+  expect(leaveFailure("idle", "failed")).toBe(
+    "Couldn't send the report. Try again.",
   );
 });

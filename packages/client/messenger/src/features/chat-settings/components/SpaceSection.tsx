@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { useChatList } from "../../chats/api";
 import { useLinkedAccounts } from "../../connections/api";
 import { type ChatRoute } from "../../conversation/routes";
@@ -9,10 +8,13 @@ import {
   type PaidAccount,
   type ReadyAccount,
 } from "../../groups/api";
+import { useConfirm } from "../../groups/components/form/ConfirmHost";
 import { changeText, errorText } from "../../groups/text";
+import { useAnnounce } from "../announce";
+import { removeFromSpaceQuestion } from "../confirmations";
 import { useChatSpace } from "../api";
 import { removeRequest, type ChatSpace } from "../space";
-import { SpaceGroup } from "./SpaceGroup";
+import { SpaceView } from "./SpaceView";
 
 type In = Extract<ChatSpace, { kind: "in" }>;
 
@@ -24,27 +26,31 @@ function RemovableSpace(
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
   const change = useChangeSelection(props.account, space.groupId);
-  const [asking, setAsking] = useState(false);
+  const ask = useConfirm();
   const status = change.isError
     ? errorText(change.error)
     : change.data === undefined
       ? ""
       : changeText(change.data);
+  // A removal that did not go through is announced; the caption under the rows says it too.
+  useAnnounce(status);
   return (
-    <SpaceGroup
+    <SpaceView
       name={space.name}
       status={status}
       removing={change.isPending}
-      asking={asking}
       onOpen={() =>
         router.push({ pathname: "/groups/[id]", params: { id: space.groupId } })
       }
-      onAskRemove={() => setAsking(true)}
-      onConfirmRemove={() => {
-        setAsking(false);
-        change.mutate(removeRequest(space.selection, chat.chatKey, chats.rows));
-      }}
-      onCancel={() => setAsking(false)}
+      onAskRemove={() =>
+        ask(
+          removeFromSpaceQuestion(space.name, () =>
+            change.mutate(
+              removeRequest(space.selection, chat.chatKey, chats.rows),
+            ),
+          ),
+        )
+      }
     />
   );
 }
