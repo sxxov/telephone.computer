@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-13 done — 2026-10-17
+
+- **Change:** `b3b81bdc`, `ef9e9e43`, `8c9c40c7`: Instagram and Messenger sign in on the provider's own page in a locked-down `react-native-webview` 13.16.1 window (https on the step's domains, no injected script, no message bridge); Swift and Kotlin read the window's cookie store and hand the cookies to Go through `CookieSource`, so JS never sees one; Go keeps only reviewed cookie names and wipes them; the window's cookies, storage, cache and form data are cleared before and after on both platforms; a `checkpoint` failure never retries (C130); the password form is gone. Messenger linking stays off until the owner's check (`MESSENGER_LINKING_ENABLED`). Research: `docs/research/2026-10-17T21-31-22.meta-login-on-the-providers-page.md`.
+- **Evidence:** second pass by the review session; Go `./mobile` (14 new login tests, `-race`, eight mutations each fail a test); after rebase all messenger and contracts files one by one, Go `./mobile`, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Swift and Kotlin not compiled (NU-16).
+
 ## NU-05 done — 2026-10-17
 
 - **Change:** `ee2dfaaf`, `57e830ef`: Chats searches through `Stack.SearchBar` with results in place (both platforms, since Compose's search view cannot host RN rows), chat search is a pushed screen with its own bar, scope is the native segmented control and sort a native menu; Sources is a formSheet (detents 0.5 and 1) on NU-11's form with a native delete confirmation; shared memories use the kit; the clear-progress poll is gone, re-read on sync hints, focus and foreground (a server signal is P3-23). SearchScreen, SearchField, SearchCapsule, TabRow and Menu are deleted.
