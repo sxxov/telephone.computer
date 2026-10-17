@@ -36,10 +36,6 @@ const GlassIconButton = await load(
   "components/GlassIconButton.tsx",
   "GlassIconButton",
 );
-const SearchCapsule = await load(
-  "components/SearchCapsule.tsx",
-  "SearchCapsule",
-);
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
@@ -754,53 +750,4 @@ test("press feedback: iOS highlights a pressed row and dims anything else, Andro
   // Material's pressed state layer is 10% of the foreground colour.
   expect(themeOf("android").tokens.pressed).toBe("rgba(23,23,23,0.10)");
   expect(themeOf("android-dark").tokens.pressed).toBe("rgba(237,237,237,0.10)");
-});
-
-test("the search capsule is one button that opens search: a quiet 44 pt capsule on iOS, a 56 pt Material bar on Android", () => {
-  const pressed: string[] = [];
-  const props = {
-    label: "Search messages and memories",
-    onPress: () => pressed.push("search"),
-  };
-  useThemeKind("ios");
-  const ios = draw(SearchCapsule, props);
-  const [frame] = nodes(ios, "View");
-  expect(styleOf(frame!)).toMatchObject({
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: env.theme.colors.fill,
-  });
-  const button = pressable(ios, "Search messages and memories");
-  expect(button.props.accessibilityRole).toBe("button");
-  expect(touchHeight(button)).toBe(44);
-  (button.props.onPress as () => void)();
-  expect(pressed).toEqual(["search"]);
-  expect(text(ios)).toBe("Search messages and memories");
-  expect(symbols(ios, "search")[0]?.props.size).toBe(20);
-  expect(decorations(ios)).toEqual([]);
-
-  useThemeKind("android");
-  const android = draw(SearchCapsule, props);
-  expect(styleOf(nodes(android, "View")[0]!)).toMatchObject({
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "#E8E8E8",
-  });
-  expect(touchHeight(pressable(android, props.label))).toBe(56);
-  expect(symbols(android, "search")[0]?.props.size).toBe(24);
-});
-
-test("the search capsule takes its place from the screen, never its look", () => {
-  useThemeKind("ios");
-  const placed = draw(SearchCapsule, {
-    label: "Search messages and memories",
-    onPress: noop,
-    layout: { marginHorizontal: 16, marginTop: 12, marginBottom: 16 },
-  });
-  expect(styleOf(nodes(placed, "View")[0]!)).toMatchObject({
-    height: 44,
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 16,
-  });
 });

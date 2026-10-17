@@ -35,13 +35,16 @@ type SearchData = {
 };
 
 /**
- * What the sheet finds for its state: the messages on this phone (one chat or
+ * What Search finds for its state: the messages on this phone (one chat or
  * every chat) and the memories across the person's chats and Spaces (or in one
- * chat). A scope reads only what it shows.
+ * chat). A scope reads only what it shows, and nothing is read while the
+ * search is not `active` (Chats holds the state all the time, and searches
+ * only once its search bar is on).
  */
 function useSearchData(
   state: r<SearchState>,
   route: r<SearchRoute>,
+  active: boolean,
 ): SearchData {
   const linked = useLinkedAccounts();
   const paid = usePaidAccount();
@@ -54,13 +57,18 @@ function useSearchData(
   const listed = useMemo(
     () =>
       new Map(
-        chatList.rows.map((row: r<ChatListRow>) => [row.chatKey, chatOf(row)]),
+        active
+          ? chatList.rows.map((row: r<ChatListRow>) => [
+              row.chatKey,
+              chatOf(row),
+            ])
+          : [],
       ),
-    [chatList.rows],
+    [active, chatList.rows],
   );
   const messages = useMessageSearch(
     linked.accounts,
-    state.tab === "memories" ? "" : state.query,
+    state.tab === "memories" || !active ? "" : state.query,
     scopeChat === null || scopeChat.chatKey === null
       ? null
       : { chatKey: scopeChat.chatKey, network: scopeChat.network },
@@ -70,7 +78,7 @@ function useSearchData(
     paid,
     scopeChat === null ? null : scopeChat.chatKey,
     state.query,
-    state.tab !== "messages",
+    active && state.tab !== "messages",
     listed,
   );
   return {
@@ -84,7 +92,7 @@ function useSearchData(
   };
 }
 
-/** The Search sheet as its view draws it: the list, and what each control does. */
+/** Search as its view draws it: the list, and what each control does. */
 export type Search = {
   readonly state: SearchState;
   /** The chat searched, named in the field; null when every chat is. */
@@ -94,7 +102,8 @@ export type Search = {
   readonly onEndReached: (() => void) | undefined;
   type(text: string): void;
   submit(text: string): void;
-  clear(): void;
+  /** The search bar was cancelled: state starts again. */
+  reset(): void;
   tab(tab: SearchTab): void;
   sort(sort: SearchSort): void;
   viewAll(section: "messages" | "memories"): void;
@@ -104,15 +113,17 @@ export type Search = {
 };
 
 /**
- * The Search sheet's state and results for a route. A search runs when it is
- * submitted, and is remembered among the recent searches of its scope.
+ * Search's state and results for a route. A search runs when it is submitted,
+ * and is remembered among the recent searches of its scope. While `active` is
+ * false it only holds its state: Chats keeps it, and reads nothing, until the
+ * person opens the search bar.
  */
-export function useSearch(route: r<SearchRoute>): Search {
+export function useSearch(route: r<SearchRoute>, active = true): Search {
   const [state, dispatch] = useReducer(searchReducer, route.tab, initialSearch);
   const [allRecents, setAllRecents] = useState(false);
   const scope = recentScope(route.chatKey);
   const recents = useRecentSearches(scope);
-  const { scopeChat, messages, memories } = useSearchData(state, route);
+  const { scopeChat, messages, memories } = useSearchData(state, route, active);
   const items = useMemo(
     () =>
       searchItems({
@@ -159,7 +170,10 @@ export function useSearch(route: r<SearchRoute>): Search {
           : undefined,
     type: (text: string) => dispatch({ type: "type", text }),
     submit: (text: string) => search("submit", text),
-    clear: () => dispatch({ type: "clear" }),
+    reset: () => {
+      dispatch({ type: "reset", tab: route.tab });
+      setAllRecents(false);
+    },
     tab: (tab: SearchTab) => dispatch({ type: "tab", tab }),
     sort: (sort: SearchSort) => dispatch({ type: "sort", sort }),
     viewAll: (section: "messages" | "memories") =>

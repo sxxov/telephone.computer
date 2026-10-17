@@ -17,6 +17,7 @@ import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { useLinkedAccounts } from "../connections/api";
 import { usePaidAccount, usePaidGroupOf, useSelection } from "../groups/api";
+import { invalidatePendingClears } from "../memories/queries";
 import { invalidateRememberRequests } from "../memories/remember";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
@@ -141,6 +142,7 @@ export function useSyncStatusChanges(): void {
         });
         void invalidateJobStreams(queryClient, change);
         void invalidateRememberRequests(queryClient);
+        void invalidatePendingClears(queryClient);
       },
     );
     return () => subscription.remove();

@@ -112,37 +112,66 @@ export function ownerLabel(owner: r<MemoryOwner>): string {
   return owner.kind === "own" ? "Yours" : `Shared by ${owner.name}`;
 }
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-] as const;
+/** How a date is read: the phone's own locale and time zone unless a caller names them (tests do). */
+export type DateFormat = {
+  readonly locale?: string;
+  readonly timeZone?: string;
+};
 
-/** "12 Oct" this year, "12 Oct 2025" before; "" when the time is unreadable. */
-export function dayLabel(sentAt: string, now: number): string {
-  const sent = new Date(sentAt);
-  if (Number.isNaN(sent.getTime())) return "";
-  const day = `${String(sent.getDate())} ${MONTHS[sent.getMonth()] ?? ""}`;
-  return sent.getFullYear() === new Date(now).getFullYear()
-    ? day
-    : `${day} ${String(sent.getFullYear())}`;
+function zoned(format: r<DateFormat>, options: r<Intl.DateTimeFormatOptions>) {
+  return new Intl.DateTimeFormat(format.locale, {
+    ...options,
+    ...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
+  });
 }
 
-/** "12 Oct, 9:03": a cited message's day and its time on this phone's clock. */
-export function dayTimeLabel(sentAt: string, now: number): string {
-  const day = dayLabel(sentAt, now);
+/** A time as milliseconds since the epoch: an ISO string is read, a number is one already; NaN when unreadable. */
+function instantOf(time: string | number): number {
+  return typeof time === "number" ? time : Date.parse(time);
+}
+
+/** The calendar year of an instant on the phone's clock, as a number whatever the locale's digits. */
+function yearOf(time: number, format: r<DateFormat>): number {
+  const parts = new Intl.DateTimeFormat("en-u-nu-latn", {
+    year: "numeric",
+    ...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
+  }).formatToParts(time);
+  return Number(parts.find((part) => part.type === "year")?.value);
+}
+
+/**
+ * The day a message or memory is from, on the phone's own calendar: the day,
+ * and the month in the phone's language ("12 Oct"), with the year when it is
+ * not this year ("12 Oct 2025"); "" when the time is unreadable.
+ */
+export function dayLabel(
+  sentAt: string | number,
+  now: number,
+  format: r<DateFormat> = {},
+): string {
+  const sent = instantOf(sentAt);
+  if (Number.isNaN(sent)) return "";
+  const withYear = yearOf(sent, format) !== yearOf(now, format);
+  return zoned(format, {
+    day: "numeric",
+    month: "short",
+    ...(withYear ? { year: "numeric" } : {}),
+  }).format(sent);
+}
+
+/**
+ * A cited message's day and its time on the phone's clock ("12 Oct, 9:03 am"
+ * or "12 Oct, 09:03", as the phone's region writes it).
+ */
+export function dayTimeLabel(
+  sentAt: string | number,
+  now: number,
+  format: r<DateFormat> = {},
+): string {
+  const day = dayLabel(sentAt, now, format);
   if (day === "") return "";
-  const sent = new Date(sentAt);
-  return `${day}, ${String(sent.getHours())}:${String(sent.getMinutes()).padStart(2, "0")}`;
+  const time = zoned(format, { timeStyle: "short" }).format(instantOf(sentAt));
+  return `${day}, ${time}`;
 }
 
 /** "Family Space": a Space's name as a memory names where it is shared. */

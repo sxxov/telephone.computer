@@ -2,9 +2,8 @@ import { OpaqueId } from "@common/contracts/source";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { BottomSheet } from "../../../ui/components/BottomSheet";
+import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { ConfirmDialog } from "../../../ui/components/ConfirmDialog";
-import { GlassIconButton } from "../../../ui/components/GlassIconButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
@@ -17,6 +16,7 @@ import {
 } from "../../groups/api";
 import { useSearchedChat } from "../../search/api";
 import { useDeleteMemory } from "../api";
+import { SheetClose } from "../components/SheetClose";
 import { SourcesContent } from "../components/SourcesContent";
 import { deleteDialog, deleteStep } from "../deletion";
 import type { FoundMemory } from "../found";
@@ -46,13 +46,18 @@ function routeOf(params: r<RouteParams>): Route | null {
     : null;
 }
 
-function Status(props: r<{ text: string }>) {
+/** What the sheet says when it has no memory to show: the system's activity indicator while it reads, words otherwise. */
+function Status(props: r<{ text: string; waiting?: boolean }>) {
   const theme = useTheme();
   return (
-    <View style={{ paddingVertical: theme.space.xxl }}>
-      <Text role="body" color="labelSecondary" center>
-        {props.text}
-      </Text>
+    <View style={{ padding: theme.space.xl }}>
+      {props.waiting === true ? (
+        <ActivityLabel label={props.text} />
+      ) : (
+        <Text role="body" color="labelSecondary" center>
+          {props.text}
+        </Text>
+      )}
     </View>
   );
 }
@@ -131,12 +136,22 @@ function useSourcesModel(props: r<SourcesProps>) {
   return { memory, entries, read: read.data ?? null, failed: read.isError };
 }
 
-/** What the sheet says while it has no memory to show. */
-function missingText(model: r<ReturnType<typeof useSourcesModel>>): string {
+/** What the sheet says while it has no memory to show, and whether it is still reading. */
+function missingText(model: r<ReturnType<typeof useSourcesModel>>): {
+  text: string;
+  waiting: boolean;
+} {
   if (model.failed || model.read?.kind === "unavailable")
-    return "Couldn't read this memory just now. Close this and try again.";
-  if (model.read === null) return "Reading this memory…";
-  return "This memory is no longer available. Close this and search again.";
+    return {
+      text: "Couldn't read this memory just now. Close this and try again.",
+      waiting: false,
+    };
+  if (model.read === null)
+    return { text: "Reading this memory…", waiting: true };
+  return {
+    text: "This memory is no longer available. Close this and search again.",
+    waiting: false,
+  };
 }
 
 function Sources(props: r<SourcesProps>) {
@@ -145,7 +160,7 @@ function Sources(props: r<SourcesProps>) {
   const { memory, entries } = model;
   const remove = useDeleteMemory(props.account);
   const [asking, setAsking] = useState(false);
-  if (memory === null) return <Status text={missingText(model)} />;
+  if (memory === null) return <Status {...missingText(model)} />;
   return (
     <>
       <SourcesContent
@@ -179,28 +194,21 @@ function Sources(props: r<SourcesProps>) {
 }
 
 /**
- * The messages a memory comes from (`/memories/sources`), as a
- * sheet over Search: the memory, who it belongs to, the messages it cites
- * (their text only for the person's own memory, and only while the message is
- * still on this phone), and for the person's own memory a Delete.
+ * The messages a memory comes from (`/memories/sources`), as the platform's
+ * own sheet over Search (the route holds its detents, `SOURCES_SHEET`): the
+ * bar has the title and the system Close button, and the body is a native
+ * form with the memory, who it belongs to, the messages it cites (their text
+ * only for the person's own memory, and only while the message is still on
+ * this phone), and for the person's own memory a destructive Delete confirmed
+ * by the system.
  */
 export function SourcesScreen() {
-  const router = useRouter();
+  const theme = useTheme();
   const route = routeOf(useLocalSearchParams<RouteParams>());
   const paid = usePaidAccount();
-  const close = () => router.back();
   return (
-    <BottomSheet
-      visible
-      docked
-      dim
-      label="Sources"
-      maxHeightRatio={0.74}
-      onClose={close}
-      corner={
-        <GlassIconButton label="Close sources" icon="close" onPress={close} />
-      }
-    >
+    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+      <SheetClose />
       {route === null ? (
         <Status text="Open sources from a memory in Search." />
       ) : paid.kind !== "ready" ? (
@@ -208,6 +216,6 @@ export function SourcesScreen() {
       ) : (
         <Sources paid={paid} account={paid.account} route={route} />
       )}
-    </BottomSheet>
+    </View>
   );
 }

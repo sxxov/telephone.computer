@@ -3,7 +3,7 @@ import type { MemoryResult } from "../../../packages/client/messenger/src/featur
 import type { SearchRow } from "../../../packages/client/messenger/src/features/search/merge";
 import { searchNavigation } from "../../../packages/client/messenger/src/features/search/navigation";
 
-// Where the Search sheet's controls lead, and that the keyboard goes away before the next screen draws.
+// Where Search's controls lead, and that the native search bar lets go of the keyboard before the next screen draws.
 
 function fakes() {
   const calls: string[] = [];
@@ -13,8 +13,8 @@ function fakes() {
     dismissTo: (href: unknown) =>
       calls.push(`dismissTo ${JSON.stringify(href)}`),
   };
-  const keyboard = { dismiss: () => calls.push("keyboard") };
-  return { calls, router, keyboard };
+  const bar = { blur: () => calls.push("blur") };
+  return { calls, router, bar };
 }
 
 const MEMORY = {
@@ -26,11 +26,11 @@ const ROW = {
   network: "whatsapp",
 } as unknown as SearchRow;
 
-test("opening a memory's sources puts the keyboard away first, then opens the sheet for the memory", () => {
-  const { calls, router, keyboard } = fakes();
-  searchNavigation(router, keyboard, false).openSources(MEMORY);
+test("opening a memory's sources blurs the search bar first, then opens the sheet for the memory", () => {
+  const { calls, router, bar } = fakes();
+  searchNavigation(router, bar, false).openSources(MEMORY);
   expect(calls).toEqual([
-    "keyboard",
+    "blur",
     `push ${JSON.stringify({
       pathname: "/memories/sources",
       params: { memoryId: "memory-1" },
@@ -39,12 +39,12 @@ test("opening a memory's sources puts the keyboard away first, then opens the sh
 });
 
 test("another member's memory names its owner in the route", () => {
-  const { calls, router, keyboard } = fakes();
+  const { calls, router, bar } = fakes();
   const shared = {
     id: "memory-2",
     owner: { kind: "shared", tenantId: "tenant-9", name: "Grace" },
   } as unknown as MemoryResult;
-  searchNavigation(router, keyboard, false).openSources(shared);
+  searchNavigation(router, bar, false).openSources(shared);
   expect(calls[1]).toBe(
     `push ${JSON.stringify({
       pathname: "/memories/sources",
@@ -59,15 +59,15 @@ test("a message opens its chat above the results, or returns to the chat a one-c
     params: { chatKey: "chat-1", network: "whatsapp" },
   });
   const all = fakes();
-  searchNavigation(all.router, all.keyboard, false).openMessage(ROW);
-  expect(all.calls).toEqual(["keyboard", `push ${target}`]);
+  searchNavigation(all.router, all.bar, false).openMessage(ROW);
+  expect(all.calls).toEqual(["blur", `push ${target}`]);
   const scoped = fakes();
-  searchNavigation(scoped.router, scoped.keyboard, true).openMessage(ROW);
-  expect(scoped.calls).toEqual(["keyboard", `dismissTo ${target}`]);
+  searchNavigation(scoped.router, scoped.bar, true).openMessage(ROW);
+  expect(scoped.calls).toEqual(["blur", `dismissTo ${target}`]);
 });
 
-test("closing the sheet goes back", () => {
-  const { calls, router, keyboard } = fakes();
-  searchNavigation(router, keyboard, false).close();
+test("closing Search goes back", () => {
+  const { calls, router, bar } = fakes();
+  searchNavigation(router, bar, false).close();
   expect(calls).toEqual(["back"]);
 });

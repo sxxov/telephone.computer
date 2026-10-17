@@ -1,6 +1,4 @@
-import { afterEach, expect, mock, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { afterEach, expect, test } from "bun:test";
 import { groupMemoriesQuery } from "../../../packages/client/messenger/src/features/memories/queries";
 import {
   assignmentList,
@@ -252,87 +250,4 @@ test("owner memories and assignments are read with their declared fields, and a 
     ],
     next: null,
   });
-});
-
-const rowFile = fileURLToPath(
-  new URL(
-    "../../../packages/client/messenger/src/features/memories/components/MemoryRowView.tsx",
-    import.meta.url,
-  ),
-);
-await mock.module(
-  realpathSync(Bun.resolveSync("react-native", rowFile)),
-  () => ({
-    View: "View",
-    Text: "Text",
-    Pressable: "Pressable",
-    StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
-  }),
-);
-const { MemoryRowView } = (await import(rowFile)) as {
-  MemoryRowView: (props: r<Record<string, unknown>>) => unknown;
-};
-
-type Node = { type: unknown; props: Record<string, unknown> };
-function walk(value: unknown): Node[] {
-  if (Array.isArray(value)) return value.flatMap(walk);
-  if (typeof value !== "object" || value === null || !("props" in value))
-    return [];
-  const node = value as Node;
-  return [node, ...walk(node.props.children)];
-}
-function text(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number")
-    return String(value);
-  if (Array.isArray(value)) return value.map(text).join("");
-  return walk(value)[0] === undefined
-    ? ""
-    : text((value as Node).props.children);
-}
-
-test("a superseded memory is struck through and links its replacement; an invalidated one says why", () => {
-  const shown: string[] = [];
-  const base = {
-    id: "m2",
-    text: "Dinner at 7",
-    sourceStartAt: "2026-10-01T00:00:00.000Z",
-    sourceEndAt: "2026-10-02T00:00:00.000Z",
-    supersededBy: ["m3"],
-    reasons: [],
-  };
-  const superseded = MemoryRowView({
-    memory: {
-      ...base,
-      status: "superseded",
-      replacements: [{ id: "m3", text: "Dinner at 8" }],
-    },
-    onShow: (id: string) => shown.push(id),
-  });
-  const nodes = walk(superseded);
-  const struck = nodes.find((node: r<Node>) => text(node) === "Dinner at 7");
-  expect(JSON.stringify(struck?.props.style)).toContain("line-through");
-  const link = nodes.find(
-    (node: r<Node>) => node.props.accessibilityRole === "link",
-  );
-  expect(text(link)).toBe("Replaced by: Dinner at 8");
-  (link?.props.onPress as () => void)();
-  expect(shown).toEqual(["m3"]);
-  expect(text(superseded)).toContain("2026-10-01 to 2026-10-02");
-
-  const invalidated = MemoryRowView({
-    memory: {
-      ...base,
-      status: "invalidated",
-      supersededBy: [],
-      reasons: ["source_deleted"],
-      replacements: [],
-    },
-    onShow: () => undefined,
-  });
-  expect(text(invalidated)).toContain(
-    "No longer used: a message it cites was deleted.",
-  );
-  expect(JSON.stringify(walk(invalidated)[1]?.props.style)).not.toContain(
-    "line-through",
-  );
 });

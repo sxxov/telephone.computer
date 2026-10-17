@@ -13,6 +13,7 @@ import {
 import { invalidationText } from "../../../packages/client/messenger/src/features/memories/history";
 import {
   clearProgressQuery,
+  invalidatePendingClears,
   memoriesForMessagesQuery,
   memoryKeys,
 } from "../../../packages/client/messenger/src/features/memories/queries";
@@ -20,10 +21,7 @@ import {
   clearAndRefresh,
   deleteMemoryAndRefresh,
 } from "../../../packages/client/messenger/src/features/memories/refresh";
-import {
-  CLEAR_STATUS_POLL_MS,
-  MEMORY_SOURCES_STALE_MS,
-} from "../../../packages/client/messenger/src/limits";
+import { MEMORY_SOURCES_STALE_MS } from "../../../packages/client/messenger/src/limits";
 import { scriptedClient } from "./api.support";
 import { queryHarness } from "./query.support";
 
@@ -304,7 +302,7 @@ test("a clear is one strict request and refreshes the same reads once the server
   await expect(clearChatMemories(client, "short")).rejects.toThrow();
 });
 
-test("a clear's progress is read again every few seconds until it is done or failed", async () => {
+test("a clear's progress is read when it starts and when a sync hint reaches the phone, never on a timer", async () => {
   const answers = [
     () => json({ kind: "status", state: "pending", clearedCount: 500 }),
     () => json({ kind: "status", state: "done", clearedCount: 1200 }),
@@ -336,18 +334,42 @@ test("a clear's progress is read again every few seconds until it is done or fai
     "clear",
     "job-1",
   ]);
-  const interval = options.refetchInterval as (query: unknown) => unknown;
-  const after = (data: unknown) => interval({ state: { data } });
-  expect(after({ kind: "status", state: "pending", clearedCount: 1 })).toBe(
-    CLEAR_STATUS_POLL_MS,
-  );
-  for (const data of [
-    undefined,
-    { kind: "status", state: "done", clearedCount: 1 },
-    { kind: "status", state: "failed", clearedCount: 1 },
-    { kind: "not_found" },
-  ])
-    expect(after(data)).toBe(false);
+  // Nothing polls: the query has no interval, and a read stays as it was until it is invalidated.
+  expect(options).not.toHaveProperty("refetchInterval");
+  expect(options.staleTime).toBe(Infinity);
+});
+
+test("a sync status hint reads the clears that are still pending again, and no others", async () => {
+  const cache = harness.client() as unknown as {
+    setQueryData(key: readonly unknown[], data: unknown): void;
+    getQueryState(
+      key: readonly unknown[],
+    ): { isInvalidated: boolean } | undefined;
+  };
+  const pending = memoryKeys.clear("user-a", "job-1");
+  const done = memoryKeys.clear("user-a", "job-2");
+  const failed = memoryKeys.clear("user-a", "job-3");
+  const gone = memoryKeys.clear("user-a", "job-4");
+  const other = memoryKeys.sources("user-a", CHAT_KEY, ["message-9"]);
+  cache.setQueryData(pending, {
+    kind: "status",
+    state: "pending",
+    clearedCount: 1,
+  });
+  cache.setQueryData(done, { kind: "status", state: "done", clearedCount: 9 });
+  cache.setQueryData(failed, {
+    kind: "status",
+    state: "failed",
+    clearedCount: 2,
+  });
+  cache.setQueryData(gone, { kind: "not_found" });
+  cache.setQueryData(other, "cached");
+  await invalidatePendingClears(cache as never);
+  expect(
+    [pending, done, failed, gone, other].map(
+      (key) => cache.getQueryState(key)?.isInvalidated,
+    ),
+  ).toEqual([true, false, false, false, false]);
 });
 
 test("a memory the user deleted says so in the history", () => {

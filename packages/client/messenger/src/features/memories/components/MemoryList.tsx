@@ -1,8 +1,11 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useRef, type ReactElement } from "react";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { View } from "react-native";
+import { ActivityLabel } from "../../../ui/components/ActivityLabel";
+import { useTheme } from "../../../ui/theme/useTheme";
 import type { BrowserList } from "../api";
 import type { MemoryRow, PagedList } from "../history";
+import { ListState, type ListStateProps } from "./ListState";
 import { MemoryRowView } from "./MemoryRowView";
 
 export type MemoryListProps = {
@@ -10,28 +13,34 @@ export type MemoryListProps = {
   /** What an empty list says. */
   empty: string;
   header: ReactElement | null;
+  /** The time the rows are drawn at, for the year of their dates. */
+  now: number;
 };
 
-function stateText<T>(list: r<PagedList<T>>, failed: boolean): string | null {
-  if (failed) return "Memories could not be read. Try again";
+function stateOf<T>(
+  list: r<PagedList<T>>,
+  failed: boolean,
+  empty: string,
+): Pick<ListStateProps, "state" | "text"> {
+  if (failed) return { state: "failed", text: "Memories could not be read." };
   switch (list.kind) {
     case "loading":
-      return "Reading memories…";
+      return { state: "loading", text: "Reading memories…" };
     case "changed":
-      return "Access changed. Reading again…";
+      return { state: "loading", text: "Access changed. Reading again…" };
     case "unavailable":
-      return list.text;
+      return { state: "empty", text: list.text };
     case "ready":
-      return null;
+      return { state: "empty", text: empty };
   }
 }
 
 /** Memories newest first, read a page at a time as the list scrolls. */
 export function MemoryList(props: r<MemoryListProps>) {
+  const theme = useTheme();
   const list = useRef<FlashListRef<r<MemoryRow>>>(null);
   const { memories } = props;
   const rows = memories.list.kind === "ready" ? memories.list.rows : [];
-  const state = stateText(memories.list, memories.failed);
   // A replacement further down is shown once its page is read.
   const show = (id: string) => {
     const index = rows.findIndex((row: r<MemoryRow>) => row.id === id);
@@ -42,33 +51,33 @@ export function MemoryList(props: r<MemoryListProps>) {
     <FlashList
       ref={list}
       data={rows}
-      keyExtractor={(row) => row.id}
-      renderItem={({ item }) => <MemoryRowView memory={item} onShow={show} />}
+      keyExtractor={(row: r<MemoryRow>) => row.id}
+      renderItem={({ item }: r<{ item: MemoryRow }>) => (
+        <View style={{ marginBottom: theme.space.md }}>
+          <MemoryRowView memory={item} now={props.now} onShow={show} />
+        </View>
+      )}
       onEndReached={memories.hasMore ? memories.loadMore : undefined}
       onEndReachedThreshold={0.5}
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{
+        padding: theme.space.lg,
+        paddingBottom: theme.space.xxxl,
+      }}
       ListHeaderComponent={props.header}
       ListEmptyComponent={
-        state === null ? (
-          <Text style={styles.detail}>{props.empty}</Text>
-        ) : (
-          <Pressable
-            accessibilityRole={memories.failed ? "button" : "text"}
-            disabled={!memories.failed}
-            onPress={memories.retry}
-          >
-            <Text style={styles.detail}>{state}</Text>
-          </Pressable>
-        )
+        <ListState
+          {...stateOf(memories.list, memories.failed, props.empty)}
+          {...(memories.failed ? { onRetry: memories.retry } : {})}
+        />
       }
       ListFooterComponent={
         memories.loadingMore ? (
-          <Text style={styles.detail}>Reading older memories…</Text>
+          <View style={{ paddingVertical: theme.space.lg }}>
+            <ActivityLabel role="caption" label="Reading older memories…" />
+          </View>
         ) : null
       }
     />
   );
 }
-
-const styles = StyleSheet.create({
-  detail: { marginTop: 12, color: "#35454f", fontSize: 15 },
-});

@@ -53,7 +53,10 @@ export function starredRoute(chat: r<ChatRoute>) {
   };
 }
 
-/** Search in this chat (UI-05): the chat scopes the search. */
+/**
+ * Search in this chat (ui.md 3.7): a screen pushed over the conversation with a
+ * search bar of its own, which the chat scopes.
+ */
 export function chatSearchRoute(chat: r<ChatRoute>) {
   return {
     pathname: "/search",
@@ -70,7 +73,25 @@ export function chatMemoriesRoute(chat: r<ChatRoute>) {
 }
 
 /**
- * The sources of one memory (UI-05's Sources sheet). The sheet reads the memory by id, so it needs no chat:
+ * Search of every chat is the search bar on Chats: this opens Chats with the
+ * bar open, which is where a link to `/search` goes.
+ */
+export function chatsSearchRoute() {
+  return { pathname: "/chats", params: { search: OPEN_SEARCH } };
+}
+
+/** The `search` param value that opens Chats with its search bar open. */
+const OPEN_SEARCH = "1";
+
+/** Whether Chats was opened with its search bar to open (`chatsSearchRoute`). */
+export function opensSearch(
+  param: string | readonly string[] | undefined,
+): boolean {
+  return param === OPEN_SEARCH;
+}
+
+/**
+ * The sources of one memory (the Sources sheet). The sheet reads the memory by id, so it needs no chat:
  * `owner` names the member whose memory it is when it is not the person's own, as the message's popover
  * listed it (P3-20).
  */

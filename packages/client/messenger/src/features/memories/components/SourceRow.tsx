@@ -1,11 +1,12 @@
 import { View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
-import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FormCustom } from "../../groups/components/form/FormCustom";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { dayTimeLabel, type MemoryChat } from "../results";
 import type { SourceDisplay } from "../sources";
 
@@ -18,6 +19,10 @@ export type SourceRowProps = {
   /** Who sent it, when this phone knows. */
   sender: string | null;
   display: SourceDisplay;
+  /** The section's title: the first source says how many messages the memory cites. */
+  title?: string | undefined;
+  /** A caption under the section: the last source carries the note about where text stays. */
+  footer?: string | undefined;
   onOpenInChat: () => void;
 };
 
@@ -43,11 +48,36 @@ function absent(display: r<SourceDisplay>): {
   }
 }
 
+/** Why a cited message is not shown, in the quiet colour with its glyph. */
+function Absent(props: r<{ icon: IconName; text: string }>) {
+  const theme = useTheme();
+  return (
+    <FormCustom>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "flex-start",
+          gap: theme.space.sm,
+          paddingVertical: theme.space.xs,
+        }}
+      >
+        <Icon name={props.icon} size={16} color="labelSecondary" />
+        <View style={{ flex: 1 }}>
+          <Text role="callout" color="labelSecondary">
+            {props.text}
+          </Text>
+        </View>
+      </View>
+    </FormCustom>
+  );
+}
+
 /**
- * One message a memory cites, as a glass row: its chat, sender and time, then
- * its quote with a link to the chat when it is on this phone, or why it is
- * not shown. A shared memory's sources show no text, as only their owner
- * can open them.
+ * One message a memory cites, as a section of the Sources sheet's native form
+ * (no glass): its chat, sender and time, then its one-line quote with a row
+ * that opens the chat when the message is on this phone, or why it is not
+ * shown. A shared memory's sources show no text, as only their owner can
+ * open them.
  */
 export function SourceRow(props: r<SourceRowProps>) {
   const theme = useTheme();
@@ -58,61 +88,40 @@ export function SourceRow(props: r<SourceRowProps>) {
   );
   const missing = absent(display);
   return (
-    <GlassSurface radius={theme.radius.card}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "flex-start",
-          gap: theme.space.md,
-          paddingVertical: 14,
-          paddingHorizontal: theme.space.lg,
-        }}
-      >
-        <Avatar
-          name={chat.title}
-          size={40}
-          seed={chat.chatKey ?? chat.title}
-          {...(chat.network === null ? {} : { network: chat.network })}
+    <FormSection
+      {...(props.title === undefined ? {} : { title: props.title })}
+      {...(props.footer === undefined ? {} : { footer: props.footer })}
+    >
+      <FormRow
+        title={chat.title}
+        subtitle={who.join(" · ")}
+        leading={
+          <Avatar
+            name={chat.title}
+            size={40}
+            seed={chat.chatKey ?? chat.title}
+            {...(chat.network === null ? {} : { network: chat.network })}
+          />
+        }
+      />
+      {display.kind === "present" && (
+        <FormCustom>
+          <View style={{ paddingVertical: theme.space.xs }}>
+            <Text role="callout" numberOfLines={1}>
+              {`“${display.message.snippet}”`}
+            </Text>
+          </View>
+        </FormCustom>
+      )}
+      {display.kind === "present" && (
+        <FormRow
+          tone="tint"
+          title="Open in chat"
+          chevron
+          onPress={props.onOpenInChat}
         />
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text role="headline" numberOfLines={1}>
-            {chat.title}
-          </Text>
-          <Text role="caption" color="labelSecondary" numberOfLines={1}>
-            {who.join(" · ")}
-          </Text>
-          {display.kind === "present" && (
-            <View style={{ marginTop: theme.space.sm }}>
-              <Text role="callout" numberOfLines={1}>
-                {`“${display.message.snippet}”`}
-              </Text>
-              <SecondaryButton
-                variant="text"
-                label="Open in chat"
-                onPress={props.onOpenInChat}
-                layout={{ alignSelf: "flex-start" }}
-              />
-            </View>
-          )}
-          {missing !== null && (
-            <View
-              style={{
-                marginTop: theme.space.sm,
-                flexDirection: "row",
-                alignItems: "flex-start",
-                gap: theme.space.sm - 2,
-              }}
-            >
-              <Icon name={missing.icon} size={16} color="labelSecondary" />
-              <View style={{ flex: 1 }}>
-                <Text role="callout" color="labelSecondary">
-                  {missing.text}
-                </Text>
-              </View>
-            </View>
-          )}
-        </View>
-      </View>
-    </GlassSurface>
+      )}
+      {missing !== null && <Absent icon={missing.icon} text={missing.text} />}
+    </FormSection>
   );
 }

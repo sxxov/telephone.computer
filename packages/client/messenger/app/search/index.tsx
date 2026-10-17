@@ -1,1 +1,1 @@
-export { SearchScreen as default } from "../../src/features/search/screens/SearchScreen";
+export { SearchRoute as default } from "../../src/features/search/screens/SearchRoute";

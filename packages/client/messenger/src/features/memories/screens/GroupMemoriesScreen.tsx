@@ -1,9 +1,9 @@
 import { OpaqueId } from "@common/contracts/source";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo } from "react";
-import { StyleSheet, Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { FormScreen, Status } from "../../account/components/Form";
+import { View } from "react-native";
+import { Text } from "../../../ui/components/Text";
+import { useTheme } from "../../../ui/theme/useTheme";
 import {
   useMembers,
   usePaidAccount,
@@ -21,17 +21,26 @@ type RouteParams = {
   assignmentId?: string | string[];
 };
 
-/** A shared-memories screen that cannot show memories, and why. */
+/** A shared-memories screen that cannot show memories, and why, under the bar. */
 function MemoriesStatus(props: r<{ text: string }>) {
+  const theme = useTheme();
   return (
-    <FormScreen title="Shared memories">
-      <Stack.Screen options={{ title: "Shared memories" }} />
-      <Status text={props.text} />
-    </FormScreen>
+    <View
+      style={{
+        flex: 1,
+        padding: theme.space.xl,
+        backgroundColor: theme.colors.pageList,
+      }}
+    >
+      <Text role="body" color="labelSecondary">
+        {props.text}
+      </Text>
+    </View>
   );
 }
 
 function SharedChats(props: r<{ account: ReadyAccount; groupId: string }>) {
+  const theme = useTheme();
   const router = useRouter();
   const assignments = useAssignments(props.account, props.groupId);
   const members = useMembers(props.account, props.groupId);
@@ -52,11 +61,14 @@ function SharedChats(props: r<{ account: ReadyAccount; groupId: string }>) {
       assignments={assignments}
       names={names}
       ownId={props.account.userId}
+      now={Date.now()}
       header={
-        <Text style={styles.detail}>
-          Memories members share with this group, by the chat they come from.
-          The chats themselves stay on their owners' phones.
-        </Text>
+        <View style={{ paddingBottom: theme.space.lg }}>
+          <Text role="caption" color="labelSecondary">
+            Memories members share with this group, by the chat they come from.
+            The chats themselves stay on their owners' phones.
+          </Text>
+        </View>
       }
       onOpen={(assignment: r<SharedAssignment>) =>
         router.push({
@@ -83,15 +95,18 @@ function SharedMemories(
       memories={memories}
       empty="No memories from this chat yet."
       header={null}
+      now={Date.now()}
     />
   );
 }
 
 /**
  * A paid group's shared memories (C17, C31): the chats members share, then
- * one chat's memories with their history, a page at a time.
+ * one chat's memories with their history, a page at a time. The lists use the
+ * kit's rows and tokens under the native bar.
  */
 export function GroupMemoriesScreen() {
+  const theme = useTheme();
   const params = useLocalSearchParams<RouteParams>();
   const paid = usePaidAccount();
   if (!OpaqueId.allows(params.groupId))
@@ -102,7 +117,7 @@ export function GroupMemoriesScreen() {
     ? params.assignmentId
     : null;
   return (
-    <SafeAreaView edges={["bottom"]} style={styles.root}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
       <Stack.Screen
         options={{
           title: assignmentId === null ? "Shared memories" : "Shared chat",
@@ -117,11 +132,6 @@ export function GroupMemoriesScreen() {
           assignmentId={assignmentId}
         />
       )}
-    </SafeAreaView>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  root: { flex: 1, paddingHorizontal: 20, backgroundColor: "#ffffff" },
-  detail: { marginTop: 12, color: "#35454f", fontSize: 15 },
-});

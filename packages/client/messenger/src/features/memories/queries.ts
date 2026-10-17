@@ -1,7 +1,15 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  type QueryClient,
+} from "@tanstack/react-query";
 import type { ApiClient } from "../../api/client";
-import { CLEAR_STATUS_POLL_MS, MEMORY_SOURCES_STALE_MS } from "../../limits";
-import { readClearProgress, readMemoriesBySources } from "./actions";
+import { MEMORY_SOURCES_STALE_MS } from "../../limits";
+import {
+  readClearProgress,
+  readMemoriesBySources,
+  type ClearProgress,
+} from "./actions";
 import {
   readAssignments,
   readGroupMemories,
@@ -92,7 +100,11 @@ export function memoriesForMessagesQuery(
   });
 }
 
-/** How far a clear got; read again every few seconds until it ends. */
+/**
+ * How far a clear got. Nothing polls it: the read is made when the clear
+ * starts, and again when a sync status hint or the change feed's refresh
+ * reaches the phone (`invalidatePendingClears`), until it ends.
+ */
 export function clearProgressQuery(
   client: ApiClient,
   userId: string,
@@ -101,12 +113,30 @@ export function clearProgressQuery(
   return queryOptions({
     queryKey: memoryKeys.clear(userId, jobId),
     queryFn: ({ signal }) => readClearProgress(client, jobId, signal),
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      return data?.kind === "status" && data.state === "pending"
-        ? CLEAR_STATUS_POLL_MS
-        : false;
-    },
+    staleTime: Infinity,
+  });
+}
+
+/** Whether a read of a clear is final: the clear is done, failed or gone. */
+function clearEnded(data: r<ClearProgress> | undefined): boolean {
+  return (
+    data !== undefined && (data.kind !== "status" || data.state !== "pending")
+  );
+}
+
+/**
+ * A sync status hint reaches the phone while the app is open: the clears that
+ * are still pending are read again, and no others (the same hint
+ * `invalidateRememberRequests` answers; there is no timer).
+ */
+export function invalidatePendingClears(cache: QueryClient): Promise<void> {
+  return cache.invalidateQueries({
+    predicate: (
+      query: r<{ queryKey: readonly unknown[]; state: { data: unknown } }>,
+    ) =>
+      query.queryKey[0] === "memories" &&
+      query.queryKey[2] === "clear" &&
+      !clearEnded(query.state.data as ClearProgress | undefined),
   });
 }
 

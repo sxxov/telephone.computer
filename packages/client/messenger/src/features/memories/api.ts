@@ -178,9 +178,10 @@ export function useClearChatMemories(account: ReadyAccount) {
 }
 
 /**
- * How far a clear got, read again every few seconds until it ends; the
- * memory screens are read again as it ends, since its batches removed them as
- * they ran.
+ * How far a clear got: read when it starts and again on each sync status hint
+ * until it ends (`invalidatePendingClears`), never on a timer; the memory
+ * screens are read again as it ends, since its batches removed them as they
+ * ran.
  */
 export function useClearMemoriesProgress(
   account: ReadyAccount,

@@ -32,9 +32,6 @@ export const SHEET_MAX_HEIGHT_RATIO = 0.55;
 // The memories of the messages on screen are read when rows scroll into view and kept this long: scrolling back
 // and forth reads them once, and a memory a new extraction adds appears when the chat is next read.
 export const MEMORY_SOURCES_STALE_MS = 30_000;
-// A clear runs in batches on the server; the app asks how far it got this often until it ends, a few seconds
-// being as quickly as a person looks for the memories to disappear.
-export const CLEAR_STATUS_POLL_MS = 2_000;
 // The Search sheet's All scope shows a few results of each kind, then a View all row that opens that scope.
 export const SEARCH_ALL_MESSAGES = 3;
 export const SEARCH_ALL_MEMORIES = 2;

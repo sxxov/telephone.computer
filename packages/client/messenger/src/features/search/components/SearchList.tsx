@@ -1,8 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
+import type { ReactElement } from "react";
 import { Pressable, View } from "react-native";
+import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { CardRow } from "../../../ui/components/CardRow";
 import { Icon } from "../../../ui/components/Icon";
 import { ListRow } from "../../../ui/components/ListRow";
+import { pressFeedback } from "../../../ui/components/press";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -14,6 +17,8 @@ import { MessageResultRow } from "./MessageResultRow";
 
 export type SearchListProps = {
   items: readonly SearchItem[];
+  /** Above the first row: the scope and sort controls. */
+  header: ReactElement;
   /** The words searched for, marked in message snippets. */
   query: string;
   now: number;
@@ -37,6 +42,12 @@ function Note(
 ) {
   const theme = useTheme();
   const { item } = props;
+  if (item.busy === true)
+    return (
+      <View style={{ paddingVertical: theme.space.lg }}>
+        <ActivityLabel role="caption" label={item.text} />
+      </View>
+    );
   const body = (
     <Text
       role={item.tone === "footer" ? "caption" : "callout"}
@@ -55,7 +66,11 @@ function Note(
     <Pressable
       accessibilityRole="button"
       onPress={() => props.onNote(action)}
-      style={{ ...box, minHeight: 44, justifyContent: "center" }}
+      {...pressFeedback(
+        theme,
+        { ...box, minHeight: theme.size.hit, justifyContent: "center" },
+        { row: true },
+      )}
     >
       {body}
     </Pressable>
@@ -138,9 +153,10 @@ function Row(
 }
 
 /**
- * The Search sheet's results: sections of grouped rows (recent searches,
- * messages, memories) with their notes, virtualized, read page by page as
- * the list scrolls.
+ * Search's results under the native search bar: the scope and sort controls,
+ * then sections of grouped rows (recent searches, messages, memories) with
+ * their notes, virtualized, read page by page as the list scrolls. On iOS the
+ * list starts below the bar and scrolls under it (the automatic content inset).
  */
 export function SearchList(props: r<SearchListProps>) {
   const theme = useTheme();
@@ -152,8 +168,10 @@ export function SearchList(props: r<SearchListProps>) {
       renderItem={({ item, index }: r<{ item: SearchItem; index: number }>) => (
         <Row list={props} item={item} index={index} />
       )}
+      ListHeaderComponent={props.header}
       onEndReached={props.onEndReached}
       onEndReachedThreshold={0.5}
+      contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       automaticallyAdjustKeyboardInsets

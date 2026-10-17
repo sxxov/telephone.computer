@@ -1,12 +1,13 @@
 import { View } from "react-native";
 import { Chip } from "../../../ui/components/Chip";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
-import { ListRow } from "../../../ui/components/ListRow";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
-import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FormCustom } from "../../groups/components/form/FormCustom";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormScreen } from "../../groups/components/form/FormScreen";
+import { FormSection } from "../../groups/components/form/FormSection";
 import type { DeleteStep } from "../deletion";
 import {
   citedFromLabel,
@@ -30,8 +31,9 @@ export type SourcesContentProps = {
   onBackToSearch: () => void;
 };
 
-/** Room kept at the text's right edge for the sheet's Close button. */
-const CLOSE_ROOM = 56;
+/** Said under the sources, whoever's memory it is. */
+const STAYS_ON_PHONE =
+  "Message text stays on the phone it was sent from. Only the memory is shared.";
 
 function Deleted(props: r<{ onBack: () => void }>) {
   const theme = useTheme();
@@ -44,18 +46,7 @@ function Deleted(props: r<{ onBack: () => void }>) {
         paddingHorizontal: theme.space.xxl,
       }}
     >
-      <GlassSurface radius={32}>
-        <View
-          style={{
-            width: 64,
-            height: 64,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name="check" size={28} color="tint" />
-        </View>
-      </GlassSurface>
+      <Icon name="checkCircle" size={44} color="labelSecondary" />
       <Text role="title" strong center header>
         Memory deleted
       </Text>
@@ -80,105 +71,91 @@ function Heading(props: r<{ memory: MemoryResult; now: number }>) {
     dayLabel(memory.at, props.now),
   ].filter((part: string) => part !== "");
   return (
-    <>
-      <View style={{ marginRight: CLOSE_ROOM }}>
-        <Text role="title" strong>
-          {memory.text}
-        </Text>
-      </View>
-      <View
-        style={{
-          marginTop: theme.space.md,
-          flexDirection: "row",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: theme.space.sm,
-        }}
-      >
-        <Chip
-          label={ownerLabel(memory.owner)}
-          tone={memory.owner.kind === "own" ? "tint" : "neutral"}
-          strong
-        />
-        <Text role="caption" color="labelSecondary">
-          {where.join(" · ")}
-        </Text>
-      </View>
-    </>
+    <FormSection>
+      <FormCustom>
+        <View style={{ paddingVertical: theme.space.xs }}>
+          <Text role="title" strong>
+            {memory.text}
+          </Text>
+          <View
+            style={{
+              marginTop: theme.space.md,
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: theme.space.sm,
+            }}
+          >
+            <Chip
+              label={ownerLabel(memory.owner)}
+              tone={memory.owner.kind === "own" ? "tint" : "neutral"}
+              strong
+            />
+            <Text role="caption" color="labelSecondary">
+              {where.join(" · ")}
+            </Text>
+          </View>
+        </View>
+      </FormCustom>
+    </FormSection>
   );
 }
 
 /** Delete this memory, for the person's own memory, with why a delete failed. */
 function DeleteMemory(props: r<{ step: DeleteStep; onDelete: () => void }>) {
-  const theme = useTheme();
+  const deleting = props.step === "deleting";
   return (
-    <View style={{ marginTop: theme.space.xxl }}>
-      <GlassSurface radius={theme.radius.card}>
-        <ListRow
-          title="Delete this memory"
-          destructive
-          disabled={props.step === "deleting"}
-          leading={<Icon name="trash" color="destructive" />}
-          onPress={props.onDelete}
-        />
-      </GlassSurface>
+    <FormSection>
+      <FormRow
+        tone="destructive"
+        title="Delete this memory"
+        leading={<Icon name="trash" color="destructive" />}
+        disabled={deleting}
+        busy={deleting}
+        onPress={props.onDelete}
+      />
       {props.step === "failed" && (
-        <View
-          style={{
-            marginTop: theme.space.sm,
-            marginHorizontal: theme.space.xs,
-          }}
-        >
-          <Text role="caption" color="error">
-            Couldn't delete this memory. Try again.
-          </Text>
-        </View>
+        <FormRow
+          tone="destructive"
+          title="Couldn't delete this memory. Try again."
+        />
       )}
-    </View>
+    </FormSection>
   );
 }
 
 /**
- * The Sources sheet for one memory: its text, owner, Space and date, the
- * messages it cites, and for the person's own memory a Delete. After a
- * delete it says the memory is gone.
+ * The Sources sheet for one memory, as a native grouped form with no glass: its
+ * text, owner, Space and date, the messages it cites (a group each), and for
+ * the person's own memory a destructive Delete, confirmed by the screen. After
+ * a delete it says the memory is gone.
  */
 export function SourcesContent(props: r<SourcesContentProps>) {
-  const theme = useTheme();
   const { memory } = props;
   if (props.step === "deleted")
     return <Deleted onBack={props.onBackToSearch} />;
+  const last = props.sources.length - 1;
   return (
-    <View style={{ paddingTop: theme.space.sm }}>
+    <FormScreen>
       <Heading memory={memory} now={props.now} />
-      <SectionHeader
-        title={citedFromLabel(memory.citations.length)}
-        icon="memory"
-      />
-      <View style={{ gap: theme.space.md }}>
-        {props.sources.map((source: r<SourceEntry>) => (
-          <SourceRow
-            key={source.key}
-            chat={memory.chat}
-            sentAt={source.sentAt}
-            now={props.now}
-            sender={source.sender}
-            display={source.display}
-            onOpenInChat={props.onOpenInChat}
-          />
-        ))}
-      </View>
-      <View
-        style={{ marginTop: theme.space.md, marginHorizontal: theme.space.xs }}
-      >
-        <Text role="caption" color="labelSecondary">
-          Message text stays on the phone it was sent from. Only the memory is
-          shared.
-        </Text>
-      </View>
+      {props.sources.map((source: r<SourceEntry>, index: number) => (
+        <SourceRow
+          key={source.key}
+          chat={memory.chat}
+          sentAt={source.sentAt}
+          now={props.now}
+          sender={source.sender}
+          display={source.display}
+          title={
+            index === 0 ? citedFromLabel(memory.citations.length) : undefined
+          }
+          footer={index === last ? STAYS_ON_PHONE : undefined}
+          onOpenInChat={props.onOpenInChat}
+        />
+      ))}
       {memory.owner.kind === "own" && (
         <DeleteMemory step={props.step} onDelete={props.onDelete} />
       )}
-    </View>
+    </FormScreen>
   );
 }

@@ -32,7 +32,7 @@ function after(
   return actions.reduce(searchReducer, start);
 }
 
-test("a search runs when it is submitted, and emptying the field returns to the empty state", () => {
+test("a search runs when it is submitted, and emptying the search bar returns to the empty state", () => {
   const typed = after([{ type: "type", text: "clin" }]);
   expect(typed).toMatchObject({ draft: "clin", query: "" });
   const found = after([{ type: "submit", text: "  clinic " }]);
@@ -45,7 +45,8 @@ test("a search runs when it is submitted, and emptying the field returns to the 
     },
   );
   expect(searchReducer(found, { type: "type", text: "  " }).query).toBe("");
-  expect(searchReducer(found, { type: "clear" })).toMatchObject({
+  // The search bar's own clear button reports the text as empty.
+  expect(searchReducer(found, { type: "type", text: "" })).toMatchObject({
     draft: "",
     query: "",
   });
@@ -53,6 +54,21 @@ test("a search runs when it is submitted, and emptying the field returns to the 
     draft: "satay",
     query: "satay",
   });
+});
+
+test("cancelling the search bar starts again, on the scope the route opens on, keeping nothing", () => {
+  const used = after([
+    { type: "submit", text: "clinic" },
+    { type: "sort", sort: "oldest" },
+    { type: "tab", tab: "messages" },
+  ]);
+  expect(searchReducer(used, { type: "reset", tab: "all" })).toEqual(
+    initialSearch("all"),
+  );
+  // A search of a chat's memories opens on Memories again.
+  expect(searchReducer(used, { type: "reset", tab: "memories" })).toEqual(
+    initialSearch("memories"),
+  );
 });
 
 test("scope and sort are chosen independently, and a View all row switches to its own scope", () => {
@@ -420,6 +436,11 @@ test("the list says what is happening: searching, nothing found, failures, index
   );
   expect(kinds(searching)).toContain("note: Searching…");
   expect(kinds(searching)).toContain("note: Searching memories…");
+  // What is being waited for is drawn with the system's activity indicator; the other notes are text.
+  const busy = searching.flatMap((item) =>
+    item.kind === "note" && item.busy === true ? [item.text] : [],
+  );
+  expect(busy).toEqual(["Searching…", "Searching memories…"]);
   const none = items({ query: "x" });
   expect(kinds(none)).toContain("note: No messages match.");
   expect(kinds(none)).toContain("note: No memories match.");

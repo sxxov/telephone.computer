@@ -17,7 +17,7 @@ import type { SearchState } from "./state";
 export type NoteAction =
   "load-more" | "load-more-memories" | "retry-messages" | "retry-memories";
 
-/** One row of the Search sheet's list, in the order it is drawn. */
+/** One row of the Search list, in the order it is drawn. */
 export type SearchItem =
   | {
       kind: "header";
@@ -52,6 +52,8 @@ export type SearchItem =
       /** `footer` is the quiet caption under a section. */
       tone: "info" | "error" | "footer";
       action?: NoteAction;
+      /** The note says what is being waited for: it is drawn with the system's activity indicator. */
+      busy?: true;
     };
 
 /** The messages found so far, as `useMessageSearch` reports them. */
@@ -119,7 +121,11 @@ function card(rows: readonly r<Unplaced>[]): CardItem[] {
 function note(
   key: string,
   text: string,
-  options: r<{ tone?: "info" | "error" | "footer"; action?: NoteAction }> = {},
+  options: r<{
+    tone?: "info" | "error" | "footer";
+    action?: NoteAction;
+    busy?: true;
+  }> = {},
 ): SearchItem {
   return {
     kind: "note",
@@ -127,6 +133,7 @@ function note(
     text,
     tone: options.tone ?? "info",
     ...(options.action === undefined ? {} : { action: options.action }),
+    ...(options.busy === undefined ? {} : { busy: true }),
   };
 }
 
@@ -175,14 +182,14 @@ function messageStatus(view: r<SearchView>, found: number): SearchItem[] {
   const { messages, state } = view;
   if (found === 0) {
     if (messages.searching || messages.loadingMore)
-      return [note("note:messages-searching", "Searching…")];
+      return [note("note:messages-searching", "Searching…", { busy: true })];
     return !messages.hasMore && messages.failed.length === 0
       ? [note("note:messages-none", "No messages match.")]
       : [];
   }
   if (state.tab !== "messages") return [];
   if (messages.loadingMore)
-    return [note("note:more", "Searching older messages…")];
+    return [note("note:more", "Searching older messages…", { busy: true })];
   if (!messages.hasMore) return [];
   return [
     state.sort === "oldest"
@@ -239,6 +246,7 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
       note(
         "note:memories-pending",
         state.query === "" ? "Reading memories…" : "Searching memories…",
+        { busy: true },
       ),
     );
   else if (found === 0 && !memories.failed)
@@ -257,7 +265,9 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
     );
   if (state.tab === "memories" && found > 0) {
     if (memories.loadingMore)
-      notes.push(note("note:memories-more", "Reading more memories…"));
+      notes.push(
+        note("note:memories-more", "Reading more memories…", { busy: true }),
+      );
     else if (memories.hasMore)
       notes.push(
         note("note:memories-more", "More memories", {
@@ -301,7 +311,7 @@ function memorySection(view: r<SearchView>): SearchItem[] {
 }
 
 /**
- * The Search sheet's list for what the person has typed and chosen: before
+ * Search's list for what the person has typed and chosen: before
  * anything is searched, recent searches and the newest memories; after, the
  * messages and memories that match. The All scope shows a few of each with a
  * "View all…" row; Messages and Memories show their own in full.

@@ -17,6 +17,7 @@ import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
 import { flowPresentation } from "../src/features/groups/steps";
+import { SOURCES_SHEET } from "../src/features/memories/sources-sheet";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
 import {
@@ -52,14 +53,6 @@ if (sentry !== undefined) Sentry.init(sentry);
 void holdSplashUntil(loadSymbolFont(), (error: unknown) =>
   Sentry.captureException(error),
 );
-
-/** A route drawn as a sheet: it brings its own dim, so the screen below shows through. */
-const SHEET = {
-  headerShown: false,
-  presentation: "transparentModal",
-  animation: "slide_from_bottom",
-  contentStyle: { backgroundColor: "transparent" },
-} as const;
 
 /** The screens that use the platform's own header, by route and title (M14). */
 const HEADER_SCREENS = [
@@ -192,9 +185,13 @@ function Routes() {
         options={{ headerShown: false, title: "Chat Settings" }}
       />
       {headerScreens()}
-      {/* Search and Sources are sheets over the screen behind them. */}
-      <Stack.Screen name="search/index" options={SHEET} />
-      <Stack.Screen name="memories/sources" options={SHEET} />
+      {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own. */}
+      <Stack.Screen
+        name="search/index"
+        options={{ title: "Search", ...bar.standard }}
+      />
+      {/* The sources of a memory are the platform's sheet over Search, half height or full. */}
+      <Stack.Screen name="memories/sources" options={SOURCES_SHEET} />
       <Stack.Screen
         name="memories/group"
         options={{ title: "Shared memories" }}

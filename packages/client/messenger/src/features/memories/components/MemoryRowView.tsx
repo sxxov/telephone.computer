@@ -1,74 +1,84 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
+import { CardRow } from "../../../ui/components/CardRow";
+import { Icon } from "../../../ui/components/Icon";
+import { ListRow } from "../../../ui/components/ListRow";
+import { Text } from "../../../ui/components/Text";
+import { useTheme } from "../../../ui/theme/useTheme";
 import { invalidationText, type MemoryRow } from "../history";
+import { dayLabel } from "../results";
 
 export type MemoryRowProps = {
   memory: MemoryRow;
+  /** The time the row is drawn at, for the year of its dates. */
+  now: number;
   /** Brings a replacement into view. */
   onShow: (id: string) => void;
 };
 
-function dateLabel(memory: r<MemoryRow>): string {
-  const start = memory.sourceStartAt.slice(0, 10);
-  const end = memory.sourceEndAt.slice(0, 10);
-  return start === end ? start : `${start} to ${end}`;
+/**
+ * The days the memory's messages were sent on, on the phone's calendar: one
+ * day, or the first and last ("12 Oct to 14 Oct"). Two instants on the same
+ * local day are one day, wherever the server's UTC day would cut them.
+ */
+function dateLabel(memory: r<MemoryRow>, now: number): string {
+  const start = dayLabel(memory.sourceStartAt, now);
+  const end = dayLabel(memory.sourceEndAt, now);
+  return start === end || end === "" ? start : `${start} to ${end}`;
 }
 
 /**
- * One memory and its history (C31): a superseded memory is struck through
- * and links to the memories that replaced it; an invalidated one says why.
+ * One memory and its history (C31) as a card: a superseded memory is struck
+ * through and links to the memories that replaced it, each link a full-height
+ * row with the system's press highlight; an invalidated one says why.
  */
 export function MemoryRowView(props: r<MemoryRowProps>) {
+  const theme = useTheme();
   const { memory } = props;
   const superseded = memory.status === "superseded";
+  const quiet = superseded || memory.status === "invalidated";
   return (
-    <View style={styles.row}>
-      <Text
-        style={[
-          styles.text,
-          superseded && styles.struck,
-          memory.status === "invalidated" && styles.muted,
-        ]}
+    <CardRow position="only">
+      <View
+        style={{
+          gap: theme.space.xs,
+          paddingHorizontal: theme.space.lg,
+          paddingVertical: theme.space.md,
+        }}
       >
-        {memory.text}
-      </Text>
-      <Text style={styles.meta}>{dateLabel(memory)}</Text>
+        <Text
+          role="body"
+          strike={superseded}
+          color={quiet ? "labelSecondary" : "label"}
+        >
+          {memory.text}
+        </Text>
+        <Text role="caption" color="labelSecondary">
+          {dateLabel(memory, props.now)}
+        </Text>
+        {memory.status === "invalidated" && (
+          <Text role="caption" color="error">
+            {invalidationText(memory.reasons)}
+          </Text>
+        )}
+        {superseded && memory.replacements.length === 0 && (
+          <Text role="caption" color="labelSecondary">
+            Replaced by a newer memory.
+          </Text>
+        )}
+      </View>
       {superseded &&
-        (memory.replacements.length === 0 ? (
-          <Text style={styles.meta}>Replaced by a newer memory.</Text>
-        ) : (
-          memory.replacements.map(
-            (replacement: r<{ id: string; text: string | null }>) => (
-              <Pressable
-                key={replacement.id}
-                accessibilityRole="link"
-                onPress={() => props.onShow(replacement.id)}
-              >
-                <Text numberOfLines={2} style={styles.link}>
-                  Replaced by:{" "}
-                  {replacement.text ?? "a memory further down the list"}
-                </Text>
-              </Pressable>
-            ),
-          )
-        ))}
-      {memory.status === "invalidated" && (
-        <Text style={styles.reason}>{invalidationText(memory.reasons)}</Text>
-      )}
-    </View>
+        memory.replacements.map(
+          (replacement: r<{ id: string; text: string | null }>) => (
+            <ListRow
+              key={replacement.id}
+              tinted
+              leading={<Icon name="replacedBy" size={16} color="tint" />}
+              title={`Replaced by: ${replacement.text ?? "a memory further down the list"}`}
+              accessibilityHint="Shows the newer memory"
+              onPress={() => props.onShow(replacement.id)}
+            />
+          ),
+        )}
+    </CardRow>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    paddingVertical: 12,
-    gap: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "#aab6bd",
-  },
-  text: { color: "#101820", fontSize: 16 },
-  struck: { textDecorationLine: "line-through", color: "#35454f" },
-  muted: { color: "#35454f" },
-  meta: { color: "#35454f", fontSize: 13 },
-  link: { color: "#204d75", fontSize: 14, fontWeight: "600" },
-  reason: { color: "#7a3b00", fontSize: 14 },
-});

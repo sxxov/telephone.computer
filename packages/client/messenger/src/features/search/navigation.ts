@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import type { MemoryResult } from "../memories/results";
 import type { SearchRow } from "./merge";
 
-/** The screens the sheet opens: a message's chat, and a memory's sources. */
+/** The screens Search opens: a message's chat, and a memory's sources. */
 type SearchTarget =
   | {
       pathname: "/chats/[chatKey]";
@@ -13,25 +13,26 @@ type SearchTarget =
       params: { memoryId: string; owner?: string };
     };
 
-/** What the sheet asks of the router; the screen passes the app's. */
+/** What Search asks of the router; the screen passes the app's. */
 type SearchRouter = {
   readonly back: () => void;
   readonly push: (target: r<SearchTarget>) => void;
   readonly dismissTo: (target: r<SearchTarget>) => void;
 };
 
-/** The system keyboard, which the search field keeps open while the sheet is on show. */
-type KeyboardHandle = { readonly dismiss: () => void };
+/** The native search bar, which owns the keyboard while Search is open. */
+type SearchBarHandle = { readonly blur: () => void };
 
 /**
- * Where the sheet's controls lead: back, a message's chat, a memory's
- * sources. Leaving for another screen puts the keyboard away first: the
- * field keeps it open, and over the Sources sheet it hid the memory's
- * messages.
+ * Where Search's controls lead: back, a message's chat, a memory's sources.
+ * Leaving for another screen takes the keyboard off the search bar first: the
+ * bar owns it (the system, not an input of ours, so `Keyboard.dismiss` cannot
+ * reach it), and a form sheet does not dismiss it, so it would cover the
+ * memory's messages over the Sources sheet.
  */
 export function searchNavigation(
   router: r<SearchRouter>,
-  keyboard: r<KeyboardHandle>,
+  bar: r<SearchBarHandle>,
   scoped: boolean,
 ) {
   return {
@@ -41,13 +42,13 @@ export function searchNavigation(
         pathname: "/chats/[chatKey]",
         params: { chatKey: row.match.chatKey, network: row.network },
       } as const;
-      keyboard.dismiss();
+      bar.blur();
       // A search of one chat returns to that chat; a search of every chat opens it above the results.
       if (scoped) router.dismissTo(target);
       else router.push(target);
     },
     openSources: (memory: r<MemoryResult>) => {
-      keyboard.dismiss();
+      bar.blur();
       router.push({
         pathname: "/memories/sources",
         params: {

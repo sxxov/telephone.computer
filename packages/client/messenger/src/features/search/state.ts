@@ -1,4 +1,4 @@
-/** The three scopes of the Search sheet. */
+/** The three scopes of Search. */
 export type SearchTab = "all" | "messages" | "memories";
 
 /** How results are ordered. */
@@ -17,7 +17,7 @@ export const SEARCH_SORTS: readonly { key: SearchSort; label: string }[] = [
 ];
 
 /**
- * What the sheet holds. `draft` is what the field shows; `query` is the
+ * What Search holds. `draft` is what the search bar shows; `query` is the
  * text last submitted, which the results answer (a search runs when it is
  * submitted, not on every keystroke).
  */
@@ -31,7 +31,8 @@ export type SearchState = {
 export type SearchAction =
   | { type: "type"; text: string }
   | { type: "submit"; text: string }
-  | { type: "clear" }
+  /** The search bar was cancelled or closed: everything starts again, on the scope the route opens on. */
+  | { type: "reset"; tab: SearchTab }
   | { type: "tab"; tab: SearchTab }
   | { type: "sort"; sort: SearchSort }
   /** A section's "View all…" row: it opens that section's own scope. */
@@ -42,14 +43,14 @@ export function initialSearch(tab: SearchTab): SearchState {
   return { draft: "", query: "", tab, sort: "relevance" };
 }
 
-/** The sheet's state after something happened in it. */
+/** Search's state after something happened in it. */
 export function searchReducer(
   state: r<SearchState>,
   action: r<SearchAction>,
 ): SearchState {
   switch (action.type) {
     case "type":
-      // Emptying the field is clearing it: the results go back to the empty state.
+      // Emptying the bar (its own clear button, or deleting the text) clears it: the results go back to the empty state.
       return {
         ...state,
         draft: action.text,
@@ -58,8 +59,8 @@ export function searchReducer(
     case "submit":
     case "restore":
       return { ...state, draft: action.text, query: action.text.trim() };
-    case "clear":
-      return { ...state, draft: "", query: "" };
+    case "reset":
+      return initialSearch(action.tab);
     case "tab":
       return { ...state, tab: action.tab };
     case "sort":

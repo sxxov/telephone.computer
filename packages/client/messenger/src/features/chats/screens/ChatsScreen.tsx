@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useDraftWriteFailed } from "../../../db/stores";
 import { useAccount } from "../../account/api";
 import { useAccountNoticeList } from "../../connections/account-status-api";
@@ -8,6 +8,8 @@ import {
   useLinkedAccounts,
 } from "../../connections/api";
 import { usePaidAccount, useUsableGroups } from "../../groups/api";
+import { opensSearch } from "../../conversation/routes";
+import { useChatsSearch } from "../../search/use-chats-search";
 import {
   chooseGroupView,
   useExistingView,
@@ -22,27 +24,34 @@ import { nameOfEmail } from "../identity";
 import type { ChatListRow } from "../merge";
 import { tabKey, viewOfTab } from "../tabs";
 
+/** The signed-in person, for the avatar that opens Settings; null while signed out. */
+function useIdentity(): ChatsAccount | null {
+  const account = useAccount();
+  return account.data?.kind === "signed_in"
+    ? {
+        name: account.data.name ?? nameOfEmail(account.data.email),
+        seed: account.data.userId,
+      }
+    : null;
+}
+
 /** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
 export function ChatsScreen() {
   const router = useRouter();
+  // A link to `/search` lands here with the search param: the search bar opens as the screen appears.
+  const params = useLocalSearchParams<{ search?: string | string[] }>();
+  const search = useChatsSearch(opensSearch(params.search));
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
   const view = useGroupView();
   const paid = usePaidAccount();
   const groups = useUsableGroups(paid);
-  const account = useAccount();
+  const identity = useIdentity();
   const draftsFailed = useDraftWriteFailed();
   // What a source holds back or asks of an account (M12): rate limits, bans, a quiet source.
   const accountNoticeList = useAccountNoticeList(linked.accounts);
   useExistingView(view, groups);
   const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
-  const identity: ChatsAccount | null =
-    account.data?.kind === "signed_in"
-      ? {
-          name: account.data.name ?? nameOfEmail(account.data.email),
-          seed: account.data.userId,
-        }
-      : null;
   const moreAccounts = linked.more.length > 0;
   const status = [
     linked.status === CONNECTIONS_READY ? "" : linked.status,
@@ -69,9 +78,11 @@ export function ChatsScreen() {
         onSelect={(key: string) => chooseGroupView(viewOfTab(key))}
         onNewGroup={() => router.push("/groups/new")}
         onSettings={() => router.push("/settings")}
-        // The design gives Compose no target; it opens search, where a chat to write in is found.
-        onCompose={() => router.push("/search")}
-        onSearch={() => router.push("/search")}
+        // The design gives Compose no target; it opens the search bar, where a chat to write in is found.
+        onCompose={search.focus}
+        searchBar={search.bar}
+        searching={search.searching}
+        results={search.results}
         notices={
           <ChatsNotices
             accountNotices={accountNoticeList}

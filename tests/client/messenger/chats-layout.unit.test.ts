@@ -63,7 +63,9 @@ function frameProps(
     onNewGroup: () => pressed.push("new group"),
     onSettings: () => pressed.push("settings"),
     onCompose: () => pressed.push("compose"),
-    onSearch: () => pressed.push("search"),
+    searchBar: createElement("View", { testID: "search-bar" }),
+    searching: false,
+    results: createElement("View", { testID: "results" }),
     notices: createElement("View", { testID: "notices" }),
     list: (given: unknown) => {
       seen.header = given;
@@ -134,7 +136,7 @@ test("on iOS the bar is the system's: the avatar leads, Compose trails, and the 
   expect(decorations(tree)).toEqual([]);
 });
 
-test("on iOS the list carries the Space tabs, the search capsule and the notices as its header, under the large title", () => {
+test("on iOS the list carries the Space tabs and the notices as its header, under the large title, and the search bar is the system's", () => {
   useThemeKind("ios-glass");
   const { header, tree } = frame();
   expect(
@@ -144,7 +146,6 @@ test("on iOS the list carries the Space tabs, the search capsule and the notices
     "Family, 7 unread",
     "Work, 1 unread",
     "New Space",
-    "Search messages and memories",
   ]);
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
@@ -155,6 +156,8 @@ test("on iOS the list carries the Space tabs, the search capsule and the notices
   ).toHaveLength(0);
   // Nothing of it is drawn beside the list, and the bar's items come before the list, so the list is the first scroll view.
   expect(position(tree, "All, 9 unread")).toBe(-1);
+  // The search bar is declared in the navigation bar, and the page draws no capsule of its own.
+  expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
   expect(position(tree, "Search messages and memories")).toBe(-1);
   const bar = everyNode(tree).findIndex(
     (node) => node.type === "Stack.Toolbar",
@@ -163,21 +166,20 @@ test("on iOS the list carries the Space tabs, the search capsule and the notices
   expect(bar).toBeLessThan(position(tree, "list"));
 });
 
-test("on Android the tab row and search bar stay above a list that scrolls beneath the top app bar", () => {
+test("on Android the tab row stays above a list that scrolls beneath the top app bar, and the search bar is the app bar's", () => {
   useThemeKind("android");
   const { tree, header } = frame();
   const tabs = position(tree, "Family, 7 unread");
-  const search = position(tree, "Search messages and memories");
   const list = position(tree, "list");
   expect(tabs).toBeGreaterThanOrEqual(0);
-  expect(tabs).toBeLessThan(search);
-  expect(search).toBeLessThan(list);
+  expect(tabs).toBeLessThan(list);
+  expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
+  expect(position(tree, "Search messages and memories")).toBe(-1);
   // What scrolls with the rows is only the notices.
   expect(nodes(header, "Pressable")).toHaveLength(0);
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
   ).toBe(true);
-  expect(touchHeight(pressable(tree, "Search messages and memories"))).toBe(56);
   // The avatar is 48 dp, in the app bar's leading slot.
   const [view] = nodes(toolbar(tree, "left"), "Stack.Toolbar.View");
   expect(touchHeight(pressable(view, "Settings"))).toBe(48);
@@ -536,7 +538,7 @@ test("each tab's badge is its unread count; a group still being read has none, a
   expect(counts).toEqual(["99+", "7"]);
 });
 
-test("the carousel ends with the New Space button, and the capsule opens search", () => {
+test("the carousel ends with the New Space button", () => {
   useThemeKind("ios-glass");
   const { header, pressed } = frame();
   const add = nodes(header, "Pressable").find(
@@ -548,22 +550,36 @@ test("the carousel ends with the New Space button, and the capsule opens search"
     minHeight: 44,
   });
   (add.props.onPress as () => void)();
-  const capsule = nodes(header, "Pressable").find(
-    (node) => node.props.accessibilityLabel === "Search messages and memories",
-  )!;
-  (capsule.props.onPress as () => void)();
-  expect(pressed).toEqual(["new group", "search"]);
-  // The capsule has the design's 16 pt margins.
-  const frameOf = nodes(header, "View").find(
-    (node) =>
-      styleOf(node).borderRadius === 22 &&
-      styleOf(node).marginHorizontal !== undefined,
-  );
-  expect(styleOf(frameOf!)).toMatchObject({
-    marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 16,
-  });
+  expect(pressed).toEqual(["new group"]);
+});
+
+test("while the search bar is open its results are the page: no Space tabs, notices or chats, and the bar stays declared", () => {
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const { tree } = frame({ searching: true });
+    expect(position(tree, "results")).toBeGreaterThanOrEqual(0);
+    expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
+    expect(position(tree, "list")).toBe(-1);
+    expect(position(tree, "notices")).toBe(-1);
+    expect(position(tree, "All, 9 unread")).toBe(-1);
+    expect(position(tree, "New Space")).toBe(-1);
+    // The bar's own items stay: Settings leads and Compose trails (Android draws Compose once its symbol is drawn).
+    expect(toolbar(tree, "left")).toBeDefined();
+    expect(toolbar(tree, "right")).toBeDefined();
+    // Swiping sideways does not change the Space under the results.
+    const page = tree as unknown as Node;
+    expect(page.props.onMoveShouldSetPanResponder).toBeUndefined();
+  }
+});
+
+test("with the search bar shut the page is the chats, and the results are not drawn", () => {
+  useThemeKind("ios-glass");
+  const { tree } = frame();
+  expect(position(tree, "results")).toBe(-1);
+  expect(position(tree, "list")).toBeGreaterThanOrEqual(0);
+  expect(
+    ((tree as Node).props as Handlers).onMoveShouldSetPanResponder,
+  ).toBeDefined();
 });
 
 const quietNotices = {

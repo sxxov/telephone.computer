@@ -163,11 +163,53 @@ test("labels say who owns a memory, how many messages it cites, and the Space an
   expect(citedFromLabel(2)).toBe("Cited from 2 messages");
   expect(spaceLabel("Family")).toBe("Family Space");
   expect(spaceLabel("Family Space")).toBe("Family Space");
-  const now = Date.parse("2026-10-17T12:00:00");
-  expect(dayLabel("2026-10-12T09:03:00", now)).toBe("12 Oct");
-  expect(dayLabel("2025-09-28T09:03:00", now)).toBe("28 Sep 2025");
+});
+
+// Dates are the phone's own: its calendar day, in its language and its 12 or 24 hour clock (`Intl`),
+// with the year only when it is not this year. The tests name the locale and zone the phone would give.
+const now = Date.parse("2026-10-17T12:00:00Z");
+const UTC = { locale: "en-GB", timeZone: "UTC" } as const;
+const KUALA_LUMPUR = {
+  locale: "en-GB",
+  timeZone: "Asia/Kuala_Lumpur",
+} as const;
+const LOS_ANGELES = {
+  locale: "en-GB",
+  timeZone: "America/Los_Angeles",
+} as const;
+
+test("a day is the phone's calendar day: the same instant is the next day in Kuala Lumpur and the same day in Los Angeles", () => {
+  // 16:30 UTC is 00:30 the next morning in Kuala Lumpur (UTC+8) and 09:30 in Los Angeles (UTC-7).
+  const sent = "2026-10-12T16:30:00Z";
+  expect(dayLabel(sent, now, UTC)).toBe("12 Oct");
+  expect(dayLabel(sent, now, KUALA_LUMPUR)).toBe("13 Oct");
+  expect(dayLabel(sent, now, LOS_ANGELES)).toBe("12 Oct");
+  expect(dayTimeLabel(sent, now, UTC)).toBe("12 Oct, 16:30");
+  expect(dayTimeLabel(sent, now, KUALA_LUMPUR)).toBe("13 Oct, 00:30");
+  expect(dayTimeLabel(sent, now, LOS_ANGELES)).toBe("12 Oct, 09:30");
+  // A time is a number of milliseconds too (a Space shares a chat at one).
+  expect(dayLabel(Date.parse(sent), now, KUALA_LUMPUR)).toBe("13 Oct");
+});
+
+test("the year shows when it is not this year, read on the same calendar as the day", () => {
+  expect(dayLabel("2025-03-08T09:03:00Z", now, UTC)).toBe("8 Mar 2025");
+  // New Year's Eve in UTC is already next year in Kuala Lumpur, which is not the year of the day it is "now".
+  const eve = Date.parse("2026-12-31T12:00:00Z");
+  expect(dayLabel("2026-12-31T20:00:00Z", eve, UTC)).toBe("31 Dec");
+  expect(dayLabel("2026-12-31T20:00:00Z", eve, KUALA_LUMPUR)).toBe(
+    "1 Jan 2027",
+  );
   expect(dayLabel("not a time", now)).toBe("");
-  expect(dayTimeLabel("2026-10-12T09:03:00", now)).toBe("12 Oct, 9:03");
+  expect(dayTimeLabel("not a time", now)).toBe("");
+});
+
+test("with no locale or zone named, a date is written in the phone's own", () => {
+  const phone = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+  });
+  const sent = "2026-10-12T09:03:00";
+  expect(dayLabel(sent, now)).toBe(phone.format(new Date(sent)));
 });
 
 function selectionPage(
