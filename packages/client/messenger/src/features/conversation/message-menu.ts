@@ -17,20 +17,22 @@ export type MenuPress = {
 };
 
 /**
- * What the long-press menu offers for a message, in its order: Reply, Copy,
- * Message info, Remember this, Star or Unstar. Only what the connectors can
- * carry out is offered (AP-23): reactions are their own row above the
- * message; Forward waits for its picker; there is no Delete for me, which no
- * connector reports.
+ * What the long-press menu offers for a message, in its order: Reply,
+ * Forward, Copy, Message info, Remember this, Star or Unstar. Only what the
+ * connectors can carry out is offered (AP-23): reactions are their own row
+ * above the message, and there is no Delete for me, which no connector
+ * reports.
  */
 export type MenuAction =
-  "reply" | "copy" | "info" | "remember" | "star" | "unstar";
+  "reply" | "forward" | "copy" | "info" | "remember" | "star" | "unstar";
 
 export type MenuCapabilities = {
   /** The chat takes replies (the runtime's read of its room features, M15), so a reply can be written. */
   readonly canReply: boolean;
   /** A signed-in account can ask for a memory. */
   readonly canRemember: boolean;
+  /** The message has words or a file to send to another chat (M14). */
+  readonly canForward?: boolean;
   /** The chat reports receipts and the message is the account's own, so who read it can be shown (M14). */
   readonly canInfo?: boolean;
   /** The chat's source takes stars (M14), and whether this message is starred. */
@@ -46,6 +48,7 @@ export function menuActions(
   const actions: MenuAction[] = [];
   const hasText = event.text.trim() !== "";
   if (can.canReply) actions.push("reply");
+  if (can.canForward === true) actions.push("forward");
   if (hasText) actions.push("copy");
   if (can.canInfo === true) actions.push("info");
   if (can.canRemember && hasText) actions.push("remember");

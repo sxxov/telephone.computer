@@ -37,6 +37,14 @@ export function messageInfoRoute(chat: r<ChatRoute>, messageId: string) {
   };
 }
 
+/** Forwards one message: the picker of the chat it goes to (M14), at `app/forward.tsx`. */
+export function forwardRoute(chat: r<ChatRoute>, messageId: string) {
+  return {
+    pathname: "/forward",
+    params: { chatKey: chat.chatKey, network: chat.network, messageId },
+  };
+}
+
 /** A chat's starred messages (M14), at `app/chat-starred/[chatKey].tsx`. */
 export function starredRoute(chat: r<ChatRoute>) {
   return {

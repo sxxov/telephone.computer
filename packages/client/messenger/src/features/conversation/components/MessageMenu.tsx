@@ -186,6 +186,7 @@ export function MessageMenu(props: r<MessageMenuProps>) {
       }
       onReply={() => props.onReply(press)}
       onCopy={menu.onCopy}
+      onForward={menu.onForward}
       onInfo={menu.onInfo}
       onStar={menu.onStar}
       onClose={onClose}

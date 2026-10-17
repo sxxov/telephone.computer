@@ -264,6 +264,21 @@ export const readModelKeys = {
   ) => [...readModelKeys.starsOf(connection, chatKey), messageIds] as const,
   starred: (connection: r<ReadConnection>, chatKey: string, limit: number) =>
     [...readModelKeys.starsOf(connection, chatKey), "list", limit] as const,
+  /** One message of a chat read by its source id, for a screen that opens on it. */
+  message: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    messageId: string,
+  ) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "message",
+      chatKey,
+      messageId,
+    ] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [

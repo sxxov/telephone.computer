@@ -23,6 +23,8 @@ export type MessageMenuViewProps = {
   memories: ReactNode;
   onReply: () => void;
   onCopy: () => void;
+  /** Opens the picker of the chat the message is forwarded to. */
+  onForward: () => void;
   /** Opens the message's receipts. */
   onInfo: () => void;
   /** Stars the message, or takes its star back. */
@@ -39,6 +41,7 @@ const ROWS: Record<
   { label: string; icon: IconName }
 > = {
   reply: { label: "Reply", icon: "reply" },
+  forward: { label: "Forward", icon: "forwardMessage" },
   copy: { label: "Copy", icon: "copy" },
   info: { label: "Message info", icon: "info" },
   star: { label: "Star", icon: "star" },
@@ -142,6 +145,7 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
                     onPress={
                       {
                         reply: props.onReply,
+                        forward: props.onForward,
                         copy: props.onCopy,
                         info: props.onInfo,
                         star: props.onStar,

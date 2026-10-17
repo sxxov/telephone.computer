@@ -66,6 +66,7 @@ const SHEET = {
 const HEADER_SCREENS = [
   { name: "chat-gallery/[chatKey]", title: "Media, Links and Docs" },
   { name: "message-info", title: "Message Info" },
+  { name: "forward", title: "Forward To" },
   { name: "chat-starred/[chatKey]", title: "Starred Messages" },
 ] as const;
 

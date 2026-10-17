@@ -374,3 +374,30 @@ export function starredQuery(
     staleTime: Infinity,
   });
 }
+
+/**
+ * One message of a chat by its source id, as a timeline shows it; null when
+ * the phone does not have it. A screen that opens on one message (Forward)
+ * reads it once.
+ */
+export function messageQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  messageId: string,
+) {
+  return queryOptions({
+    queryKey: readModelKeys.message(connection, chatKey, messageId),
+    queryFn: async () => {
+      const found = await readModel.bridge.readMessages({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        messageIds: [messageId],
+      });
+      return found.events[0] ?? null;
+    },
+    staleTime: Infinity,
+  });
+}

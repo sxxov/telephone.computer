@@ -5,8 +5,9 @@ import { useRouter } from "expo-router";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useChatFeatureRead } from "../chats/chat-features";
 import { useMessageStarred, useStarMessage } from "./message-actions";
+import { forwardable } from "./forward";
 import type { MenuCapabilities, MenuPress } from "./message-menu";
-import { messageInfoRoute, type ChatRoute } from "./routes";
+import { forwardRoute, messageInfoRoute, type ChatRoute } from "./routes";
 
 type MenuActionsInput = {
   account: LinkedLocalAccount;
@@ -43,6 +44,7 @@ export function useMenuActions(input: r<MenuActionsInput>) {
   const can: MenuCapabilities = {
     canReply: input.canReply,
     canRemember: input.canRemember,
+    canForward: forwardable(press.event),
     canInfo: features?.messageInfo === true && press.mine,
     ...(features?.star === true ? { stars: { starred } } : {}),
   };
@@ -53,6 +55,10 @@ export function useMenuActions(input: r<MenuActionsInput>) {
       void setStringAsync(press.event.text).then(undefined, (error: unknown) =>
         Sentry.captureException(error),
       );
+    },
+    onForward: () => {
+      onClose();
+      router.push(forwardRoute(chat, press.event.messageId));
     },
     onInfo: () => {
       onClose();
