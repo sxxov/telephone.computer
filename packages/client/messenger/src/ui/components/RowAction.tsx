@@ -17,7 +17,7 @@ export type RowActionProps = {
 /**
  * A text button at the end of a list row (small button, 15 pt semibold): it
  * takes its own touches, so the row around it is not pressable. It is a full
- * touch target high, and its width follows the word.
+ * touch target high and at least as wide, and its width follows a longer word.
  */
 export function RowAction(props: r<RowActionProps>) {
   const theme = useTheme();
@@ -36,6 +36,8 @@ export function RowAction(props: r<RowActionProps>) {
       onPress={props.onPress}
       {...pressFeedback(theme, {
         height: theme.size.hit,
+        // A short word ("Undo") is still a whole touch target wide.
+        minWidth: theme.size.hit,
         paddingHorizontal: theme.space.md,
         alignItems: "center",
         justifyContent: "center",

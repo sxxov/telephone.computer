@@ -161,6 +161,17 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   width: modifier("width", "width"),
 }));
 
+// What the app announces to a screen reader: the shared stand-in for
+// AccessibilityInfo has no `announceForAccessibility`, so this adds one that
+// records each announcement, in order.
+const reactNative = (await import(resolved("react-native"))) as {
+  AccessibilityInfo: Record<string, unknown>;
+};
+export const announced: string[] = [];
+reactNative.AccessibilityInfo.announceForAccessibility = (text: string) => {
+  announced.push(text);
+};
+
 /** Makes the platform Android, as a component that reads `Platform.OS` sees it; the theme is the test's own (`useThemeKind`). */
 export function onAndroid(): void {
   env.system.os = "android";

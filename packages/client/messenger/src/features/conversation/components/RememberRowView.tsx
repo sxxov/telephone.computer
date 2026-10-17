@@ -4,7 +4,7 @@ import {
   type SnackbarHostRef,
 } from "@expo/ui/jetpack-compose";
 import { useEffect, useRef } from "react";
-import { View } from "react-native";
+import { AccessibilityInfo, View } from "react-native";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import { RowAction } from "../../../ui/components/RowAction";
@@ -49,7 +49,12 @@ function IosNotice(props: r<RememberRowViewProps>) {
   const theme = useTheme();
   const { row } = props;
   const action = actionOf(props);
+  const message = rememberText(row, props.space);
   const bad = row.kind === "failed" || (row.kind === "saved" && row.undoFailed);
+  // VoiceOver does not read a live region, so the notice is announced when it appears and when its words change.
+  useEffect(() => {
+    AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
   return (
     <View
       pointerEvents="box-none"
@@ -85,7 +90,7 @@ function IosNotice(props: r<RememberRowViewProps>) {
               color={bad ? "error" : "label"}
               numberOfLines={2}
             >
-              {rememberText(row, props.space)}
+              {message}
             </Text>
           </View>
           {action !== null && (

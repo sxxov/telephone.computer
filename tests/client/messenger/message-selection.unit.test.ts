@@ -11,7 +11,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { onAndroid, onIos } from "./message-menu.support";
+import { announced, onAndroid, onIos } from "./message-menu.support";
 import { mount, pressable } from "./ui.support";
 
 const { warmNativeSymbols } =
@@ -232,6 +232,8 @@ test("on iOS a saved memory is a short notice above the composer with a Check an
   });
   const undo = pressable(tree, "Undo remember this");
   expect(text(undo)).toBe("Undo");
+  // Undo is a whole 44 pt touch target, however short its word.
+  expect(styleOf(undo)).toMatchObject({ minWidth: 44, height: 44 });
   call(undo, "onPress");
   expect(calls).toEqual(["undo memory-1"]);
   // A chat in no Space saves to the user's own memories.
@@ -240,6 +242,29 @@ test("on iOS a saved memory is a short notice above the composer with a Check an
       notice({ kind: "saved", memoryId: "m", undoFailed: false }, null).tree,
     ),
   ).toContain("Saved to your memories");
+  onIos();
+});
+
+test("on iOS the notice is announced to VoiceOver when it appears and when its words change", () => {
+  announced.length = 0;
+  const { props } = notice({ kind: "saving" });
+  const shown = mount(RememberRowView, props);
+  shown.flush();
+  expect(announced).toEqual(["Saving to Family memories…"]);
+  // The same words drawn again are not announced again.
+  shown.update(props);
+  shown.flush();
+  expect(announced).toHaveLength(1);
+  shown.update({
+    ...props,
+    row: { kind: "saved", memoryId: "memory-1", undoFailed: false },
+  });
+  shown.flush();
+  expect(announced).toEqual([
+    "Saving to Family memories…",
+    "Saved to Family memories",
+  ]);
+  shown.unmount();
   onIos();
 });
 

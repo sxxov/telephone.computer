@@ -32,6 +32,13 @@ export type BubbleProps = {
    * chat has none.
    */
   onLongPress?: () => void;
+  /**
+   * The bubble's width in points (`bubbleBudget`): at most this wide, or this
+   * wide for a photo. For a bubble drawn inside a native view, which sizes to
+   * its content and so has no parent width for a percentage; otherwise the
+   * bubble takes 78% of its row.
+   */
+  width?: number;
 };
 
 function inkOf(view: r<BubbleView>): ColorRole {
@@ -189,7 +196,13 @@ export function Bubble(props: r<BubbleProps>) {
   const room = sparkleRoom(view, props.sparkle !== null);
   const Body = photo ? PhotoBody : TextBody;
   return (
-    <View style={photo ? { width: BUBBLE_WIDTH } : { maxWidth: BUBBLE_WIDTH }}>
+    <View
+      style={
+        photo
+          ? { width: props.width ?? BUBBLE_WIDTH }
+          : { maxWidth: props.width ?? BUBBLE_WIDTH }
+      }
+    >
       <Pressable
         accessible
         accessibilityLabel={view.label}

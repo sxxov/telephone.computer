@@ -15,6 +15,7 @@ import {
   type Node,
 } from "./conversation.support";
 import { createElement, load } from "./ui.support";
+import { bubbleBudget } from "../../../packages/client/messenger/src/features/conversation/bubbles";
 
 const Bubble = await loadSource(
   "features/conversation/components/Bubble.tsx",
@@ -244,6 +245,44 @@ test("a long press asks for the message's options, which a screen reader gets as
   const [outer] = nodes(tree, "View");
   expect(outer?.props.ref).toBeUndefined();
   expect(outer?.props.collapsable).toBeUndefined();
+});
+
+test("a bubble in the context menu's host has no parent to take 78% of, so its width is a budget in points", () => {
+  useThemeKind("ios-glass");
+  // 390 wide, 16 of list padding on each side: 78% of the 358 the row has, less the 44 a group's avatar column takes.
+  const budget = (avatarColumn: number, windowWidth = 390) =>
+    bubbleBudget({ windowWidth, sidePadding: 16, avatarColumn });
+  expect(budget(0)).toBe(279);
+  expect(budget(44)).toBe(244);
+  // Whole points, and it follows the window: a rotation or a narrower phone draws it again.
+  expect(Number.isInteger(budget(44, 393))).toBe(true);
+  expect(budget(0, 844)).toBeGreaterThan(budget(0));
+  expect(budget(0, 320)).toBeLessThan(budget(0));
+  // A window narrower than its padding leaves no room, never a negative width.
+  expect(budget(44, 40)).toBe(0);
+
+  // A text bubble is at most that wide; a photo is exactly that wide: numbers, never a percentage.
+  const text = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+    width: budget(44),
+  });
+  expect(nodes(text, "View")[0]?.props.style).toEqual({ maxWidth: 244 });
+  const photo = draw(Bubble, {
+    view: bubbleFixture({ photo: true, text: null }),
+    media: () => createElement("View", { testID: "photo" }),
+    sparkle: null,
+    width: budget(0),
+  });
+  expect(nodes(photo, "View")[0]?.props.style).toEqual({ width: 279 });
+  // Where nothing hosts the bubble (Android, and its preview of nothing) the row's 78% stands.
+  expect(
+    nodes(
+      draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
+      "View",
+    )[0]?.props.style,
+  ).toEqual({ maxWidth: "78%" });
 });
 
 test("a photo fills the bubble at the message width, inset 3 with concentric corners, and carries the time when it has no caption", () => {

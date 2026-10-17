@@ -11,6 +11,7 @@ const PRESSED_OPACITY = 0.6;
 export type PressBox = {
   width?: number;
   height?: number;
+  minWidth?: number;
   minHeight?: number;
   borderRadius?: number;
   paddingHorizontal?: number;

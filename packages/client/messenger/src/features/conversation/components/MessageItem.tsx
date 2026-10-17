@@ -1,7 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { Profile } from "@common/contracts/native/read-model";
 import { useContext } from "react";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { Sparkle } from "../../../ui/components/Sparkle";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -9,7 +9,7 @@ import { useMediaImage } from "../../media/api";
 import { TimelineMedia } from "../../media/components/LoadedMedia";
 import type { SuggestionScope } from "../../suggestions/api";
 import { bubbleView, sparkleOnDark, type BubbleView } from "../bubble-view";
-import type { MessageRow as Row } from "../bubbles";
+import { bubbleBudget, type MessageRow as Row } from "../bubbles";
 import { MemoriesContext, type ChatMemories } from "../memories";
 import { repliedRow } from "../replied";
 import type { Replies } from "../replies";
@@ -106,6 +106,24 @@ function staticSparkle(
 }
 
 /**
+ * The bubble's width where the system's context menu hosts it (iOS): a native
+ * view that sizes to its content, so the bubble is given points, not 78% of a
+ * parent that has no width. Nothing elsewhere, where the row's 78% stands.
+ */
+function useHostedWidth(row: r<Row>): { width?: number } {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  if (theme.platform !== "ios") return {};
+  return {
+    width: bubbleBudget({
+      windowWidth: window.width,
+      sidePadding: theme.space.lg,
+      avatarColumn: bubbleIndent(row),
+    }),
+  };
+}
+
+/**
  * One message of the timeline: its bubble (with the memory sparkle drawn from
  * the memories read for the messages on screen), the sender's avatar beside
  * the last bubble of a run in a group, and, under a message that needs a
@@ -137,6 +155,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
     : null;
   const press: MenuPress = { event: row.event, mine: row.mine };
   const ios = theme.platform === "ios";
+  const hosted = useHostedWidth(row);
   const selected =
     !ios && state.selection?.event.messageId === row.event.messageId;
   const bubble = (
@@ -144,6 +163,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       view={view}
       media={media}
       sparkle={sparkleFor(row, view, env, memories)}
+      {...hosted}
       {...(ios ? {} : { onLongPress: () => state.select(press) })}
     />
   );
@@ -166,6 +186,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
                   view={view}
                   media={media}
                   sparkle={staticSparkle(row, view, memories)}
+                  {...hosted}
                 />
               }
             >
