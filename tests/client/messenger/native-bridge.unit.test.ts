@@ -10,6 +10,7 @@ import {
   subscribeSyncStatusChange,
   type NativeBridgeModule,
 } from "../../../packages/client/messenger/src/native/bridge";
+import { invalidSetupRequests, setupMethodSamples } from "./setup-samples";
 
 type Method = keyof typeof nativeBridge.methods;
 
@@ -237,6 +238,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       lastError: null,
     },
   },
+  ...setupMethodSamples(connection),
   resumeSync: {
     request: { ...connection },
     response: {
@@ -545,6 +547,7 @@ test("invalid requests never reach the native module", async () => {
     ],
     readSyncStatus: [{ ...connection, chatKey }, { network: "whatsapp" }],
     resumeSync: [{ ...connection, chatKey }, { network: "whatsapp" }],
+    ...invalidSetupRequests(connection, chatKey),
     streamJob: [
       {
         ...sendChat,

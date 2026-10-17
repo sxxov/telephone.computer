@@ -9,6 +9,7 @@ interface ConnectorRuntimeNative {
     event:
       | "onReadModelChange"
       | "onSyncStatusChange"
+      | "onSetupStatusChange"
       | "onMetaLoginStep"
       | "onMediaChange",
     listener: r<(event: r<{ change: unknown }>) => void>,

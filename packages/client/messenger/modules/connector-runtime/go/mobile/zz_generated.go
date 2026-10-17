@@ -58,7 +58,8 @@ var (
 	nativePattern7    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
 	nativePattern8    = regexp.MustCompile(`^file:\/\/\/`)
 	nativePattern9    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
-	nativePattern10   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
+	nativePattern10   = regexp.MustCompile(`^[a-z_]{1,32}$`)
+	nativePattern11   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
 )
 
 type accountStatus struct {
@@ -1659,6 +1660,49 @@ func validateReadSendStatusResponse(value readSendStatusResponse) bool {
 	return true
 }
 
+type readSetupStatusRequest struct {
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Network      string `json:"network"`
+}
+
+func validateReadSetupStatusRequest(value readSetupStatusRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadSetupStatusRequest(raw json.RawMessage) (readSetupStatusRequest, bool) {
+	var value readSetupStatusRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadSetupStatusRequest(value)
+}
+
 type readSyncStatusRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -1915,6 +1959,82 @@ func validateReplyReference(value replyReference) bool {
 		}
 	}
 	return true
+}
+
+type reportSetupFactRequest struct {
+	ConnectionID string       `json:"connectionId"`
+	Counts       []setupCount `json:"counts"`
+	Fact         string       `json:"fact"`
+	Generation   string       `json:"generation"`
+	Network      string       `json:"network"`
+	State        string       `json:"state"`
+	Code         *string      `json:"code,omitempty"`
+}
+
+func validateReportSetupFactRequest(value reportSetupFactRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if value.Counts == nil || len(value.Counts) > 8 {
+		return false
+	}
+	for _, item1 := range value.Counts {
+		if !validateSetupCount(item1) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Fact, "first_suggestion_ready", "push_registered", "space_active") {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeOneOf(value.State, "done", "failing", "needs_user", "working") {
+		return false
+	}
+	if value.Code != nil {
+		if !nativePattern3.MatchString(*value.Code) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReportSetupFactRequest(raw json.RawMessage) (reportSetupFactRequest, bool) {
+	var value reportSetupFactRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "counts", "fact", "generation", "network", "state") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "counts":
+			value.Counts, ok = decodeSetupCountList(item)
+		case "fact":
+			value.Fact, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "state":
+			value.State, ok = nativeString(item)
+		case "code":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.Code = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReportSetupFactRequest(value)
 }
 
 type resumeSyncRequest struct {
@@ -2510,6 +2630,132 @@ func decodeSendReply(raw json.RawMessage) (sendReply, bool) {
 	return value, validateSendReply(value)
 }
 
+type setupCount struct {
+	Name  string `json:"name"`
+	Value int64  `json:"value"`
+}
+
+func validateSetupCount(value setupCount) bool {
+	if !nativePattern10.MatchString(value.Name) {
+		return false
+	}
+	if value.Value < 0 {
+		return false
+	}
+	if value.Value > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
+func decodeSetupCount(raw json.RawMessage) (setupCount, bool) {
+	var value setupCount
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("name", "value") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "name":
+			value.Name, ok = nativeString(item)
+		case "value":
+			value.Value, ok = nativeInteger(item)
+		default:
+			ok = true
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateSetupCount(value)
+}
+
+type setupFact struct {
+	BudgetMs int64        `json:"budgetMs"`
+	Code     *string      `json:"code"`
+	Counts   []setupCount `json:"counts"`
+	Fact     string       `json:"fact"`
+	Since    string       `json:"since"`
+	State    string       `json:"state"`
+	Stuck    bool         `json:"stuck"`
+}
+
+func validateSetupFact(value setupFact) bool {
+	if value.BudgetMs < 0 {
+		return false
+	}
+	if value.BudgetMs > 9007199254740991 {
+		return false
+	}
+	if value.Code != nil {
+		if !nativePattern3.MatchString(*value.Code) {
+			return false
+		}
+	}
+	if value.Counts == nil || len(value.Counts) > 8 {
+		return false
+	}
+	for _, item1 := range value.Counts {
+		if !validateSetupCount(item1) {
+			return false
+		}
+	}
+	if !nativeOneOf(value.Fact, "chat_app_linked", "chats_registered", "device_registered", "first_suggestion_ready", "history_received", "push_registered", "signed_in", "space_active", "sync_running") {
+		return false
+	}
+	if !nativeLength(value.Since, 1, 64) {
+		return false
+	}
+	if !nativeOneOf(value.State, "done", "failing", "needs_user", "working") {
+		return false
+	}
+	return true
+}
+
+type setupStatus struct {
+	Facts []setupFact `json:"facts"`
+}
+
+func validateSetupStatus(value setupStatus) bool {
+	if value.Facts == nil || len(value.Facts) < 1 || len(value.Facts) > 16 {
+		return false
+	}
+	for _, item1 := range value.Facts {
+		if !validateSetupFact(item1) {
+			return false
+		}
+	}
+	return true
+}
+
+type setupStatusChange struct {
+	ConnectionID string   `json:"connectionId"`
+	Facts        []string `json:"facts"`
+	Generation   string   `json:"generation"`
+	Network      string   `json:"network"`
+}
+
+func validateSetupStatusChange(value setupStatusChange) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if value.Facts == nil || len(value.Facts) < 1 || len(value.Facts) > 16 {
+		return false
+	}
+	for _, item1 := range value.Facts {
+		if !nativeOneOf(item1, "chat_app_linked", "chats_registered", "device_registered", "first_suggestion_ready", "history_received", "push_registered", "signed_in", "space_active", "sync_running") {
+			return false
+		}
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
 type startMetaLoginRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -2861,7 +3107,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 		}
 	}
 	if value.MediaKind != nil {
-		if !nativePattern10.MatchString(*value.MediaKind) {
+		if !nativePattern11.MatchString(*value.MediaKind) {
 			return false
 		}
 	}
@@ -2964,6 +3210,19 @@ func validateUnlinkAccountResponse(value unlinkAccountResponse) bool {
 	return true
 }
 
+func decodeSetupCountList(raw json.RawMessage) ([]setupCount, bool) {
+	items, ok := nativeArray(raw)
+	values := make([]setupCount, 0, len(items))
+	for _, item := range items {
+		value, valid := decodeSetupCount(item)
+		if !valid {
+			return nil, false
+		}
+		values = append(values, value)
+	}
+	return values, ok
+}
+
 func decodeStringList(raw json.RawMessage) ([]string, bool) {
 	items, ok := nativeArray(raw)
 	values := make([]string, 0, len(items))
@@ -3008,6 +3267,8 @@ type nativeHandlers interface {
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
+	nativeReadSetupStatus(readSetupStatusRequest) (setupStatus, error)
+	nativeReportSetupFact(reportSetupFactRequest) (setupStatus, error)
 	nativeReadAccountStatus(readAccountStatusRequest) (accountStatus, error)
 	nativeReadAccountProfile(readAccountProfileRequest) (readAccountProfileResponse, error)
 	nativeReadImportCoverage(readImportCoverageRequest) (readImportCoverageResponse, error)
@@ -3204,6 +3465,26 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateSyncStatus)
+	case "readSetupStatus":
+		decoded, ok := decodeReadSetupStatusRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadSetupStatus(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSetupStatus)
+	case "reportSetupFact":
+		decoded, ok := decodeReportSetupFactRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReportSetupFact(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateSetupStatus)
 	case "readAccountStatus":
 		decoded, ok := decodeReadAccountStatusRequest(json.RawMessage(request))
 		if !ok {
@@ -3337,6 +3618,11 @@ func encodeLocalChange(value localChange) (string, error) {
 // encodeSyncStatusChange encodes the payload of the native onSyncStatusChange event.
 func encodeSyncStatusChange(value syncStatusChange) (string, error) {
 	return nativeEncode(value, validateSyncStatusChange)
+}
+
+// encodeSetupStatusChange encodes the payload of the native onSetupStatusChange event.
+func encodeSetupStatusChange(value setupStatusChange) (string, error) {
+	return nativeEncode(value, validateSetupStatusChange)
 }
 
 // encodeMetaLoginStepChange encodes the payload of the native onMetaLoginStep event.

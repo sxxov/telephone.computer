@@ -1,9 +1,11 @@
 import type { MediaChange } from "@common/contracts/native/media";
 import type { LocalChange } from "@common/contracts/native/read-model";
+import type { SetupStatusChange } from "@common/contracts/native/setup";
 import {
   createNativeBridge,
   subscribeMediaChange,
   subscribeReadModelChange,
+  subscribeSetupStatusChange,
   type NativeBridgeModule,
 } from "./bridge";
 
@@ -19,6 +21,10 @@ export interface ReadModel {
   subscribeMedia(listener: r<(change: r<MediaChange>) => void>): {
     remove(): void;
   };
+  /** Hints that a connection's setup checklist changed (native/setup.ts). */
+  subscribeSetup(listener: r<(change: r<SetupStatusChange>) => void>): {
+    remove(): void;
+  };
 }
 
 export function createReadModel(native: NativeBridgeModule): ReadModel {
@@ -28,6 +34,8 @@ export function createReadModel(native: NativeBridgeModule): ReadModel {
       subscribeReadModelChange(native, listener),
     subscribeMedia: (listener: r<(change: r<MediaChange>) => void>) =>
       subscribeMediaChange(native, listener),
+    subscribeSetup: (listener: r<(change: r<SetupStatusChange>) => void>) =>
+      subscribeSetupStatusChange(native, listener),
   };
 }
 

@@ -18,14 +18,14 @@ import java.util.concurrent.ConcurrentHashMap
 
 class ConnectorRuntimeModule : Module() {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val nativeEvents = setOf("onSyncStatusChange", "onMetaLoginStep", "onMediaChange")
+    private val nativeEvents = setOf("onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
     // Networks whose local change is already posted to the main thread.
     private val changeScheduled = ConcurrentHashMap.newKeySet<String>()
 
     override fun definition() =
         ModuleDefinition {
             Name("ConnectorRuntime")
-            Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onMetaLoginStep", "onMediaChange")
+            Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
 
             Function("version") { Mobile.version() }
 

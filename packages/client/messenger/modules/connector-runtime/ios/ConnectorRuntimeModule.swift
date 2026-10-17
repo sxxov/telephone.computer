@@ -29,7 +29,7 @@ public class ConnectorRuntimeModule: Module {
       event(name, payload)
     }
   }
-  private static let nativeEvents: Set<String> = ["onSyncStatusChange", "onMetaLoginStep", "onMediaChange"]
+  private static let nativeEvents: Set<String> = ["onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange"]
   private enum RuntimeState { case opening, active, closing }
   private final class RuntimeSlot {
     var state: RuntimeState = .opening
@@ -43,7 +43,7 @@ public class ConnectorRuntimeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ConnectorRuntime")
-    Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onMetaLoginStep", "onMediaChange")
+    Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
 
     Function("version") {
       MobileVersion()

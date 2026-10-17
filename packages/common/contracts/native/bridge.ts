@@ -110,6 +110,14 @@ import {
   SearchMessagesResponse,
 } from "./search";
 import {
+  ReadSetupStatusRequest,
+  ReadSetupStatusResponse,
+  ReportSetupFactRequest,
+  SetupCount,
+  SetupFact,
+  SetupStatusChange,
+} from "./setup";
+import {
   ListSendsRequest,
   ListSendsResponse,
   MessageRef,
@@ -203,6 +211,14 @@ export const nativeBridge = {
       request: ResumeSyncRequest,
       response: ReadSyncStatusResponse,
     },
+    readSetupStatus: {
+      request: ReadSetupStatusRequest,
+      response: ReadSetupStatusResponse,
+    },
+    reportSetupFact: {
+      request: ReportSetupFactRequest,
+      response: ReadSetupStatusResponse,
+    },
     readAccountStatus: {
       request: ReadAccountStatusRequest,
       response: ReadAccountStatusResponse,
@@ -293,6 +309,7 @@ export const nativeBridge = {
   events: {
     onReadModelChange: LocalChange,
     onSyncStatusChange: SyncStatusChange,
+    onSetupStatusChange: SetupStatusChange,
     onMetaLoginStep: MetaLoginStepChange,
     onMediaChange: MediaChange,
   },
@@ -315,6 +332,10 @@ export const nativeBridge = {
     searchMatch: SearchMatch,
     syncStatus: ReadSyncStatusResponse,
     syncStatusChange: SyncStatusChange,
+    setupCount: SetupCount,
+    setupFact: SetupFact,
+    setupStatus: ReadSetupStatusResponse,
+    setupStatusChange: SetupStatusChange,
     sendAttachmentSummary: SendAttachmentSummary,
     sendFile: SendFile,
     sendLocation: SendLocation,

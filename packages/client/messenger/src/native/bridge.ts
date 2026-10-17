@@ -10,6 +10,7 @@ import * as push from "@common/contracts/native/push";
 import * as readModel from "@common/contracts/native/read-model";
 import * as search from "@common/contracts/native/search";
 import * as send from "@common/contracts/native/send";
+import * as setup from "@common/contracts/native/setup";
 import * as sync from "@common/contracts/native/sync";
 import * as unlink from "@common/contracts/native/unlink";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -24,6 +25,10 @@ export interface NativeBridgeModule {
   ): { remove(): void };
   addListener(
     event: "onSyncStatusChange",
+    listener: r<(event: r<{ change: unknown }>) => void>,
+  ): { remove(): void };
+  addListener(
+    event: "onSetupStatusChange",
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };
   addListener(
@@ -138,20 +143,20 @@ function nativeCalls2(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       sync.ReadSyncStatusResponse,
     ),
+    readSetupStatus: call(
+      "readSetupStatus",
+      media.ClearMediaCacheRequest,
+      setup.ReadSetupStatusResponse,
+    ),
+    reportSetupFact: call(
+      "reportSetupFact",
+      setup.ReportSetupFactRequest,
+      setup.ReadSetupStatusResponse,
+    ),
     readAccountStatus: call(
       "readAccountStatus",
       account.ReadAccountProfileRequest,
       account.ReadAccountStatusResponse,
-    ),
-    readAccountProfile: call(
-      "readAccountProfile",
-      account.ReadAccountProfileRequest,
-      account.ReadAccountProfileResponse,
-    ),
-    readImportCoverage: call(
-      "readImportCoverage",
-      media.ClearMediaCacheRequest,
-      sync.ReadImportCoverageResponse,
     ),
   };
 }
@@ -162,6 +167,16 @@ function nativeCalls3(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    readAccountProfile: call(
+      "readAccountProfile",
+      account.ReadAccountProfileRequest,
+      account.ReadAccountProfileResponse,
+    ),
+    readImportCoverage: call(
+      "readImportCoverage",
+      media.ClearMediaCacheRequest,
+      sync.ReadImportCoverageResponse,
+    ),
     unlinkAccount: call(
       "unlinkAccount",
       account.ReadAccountProfileRequest,
@@ -198,6 +213,15 @@ function nativeCalls3(native: NativeBridgeModule) {
       metaLogin.MetaLoginAttemptRequest,
       metaLogin.MetaLoginStep,
     ),
+  };
+}
+function nativeCalls4(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
     registerSourcePush: call(
       "registerSourcePush",
       push.RegisterSourcePushRequest,
@@ -212,6 +236,7 @@ export function createNativeBridge(native: NativeBridgeModule) {
     ...nativeCalls1(native),
     ...nativeCalls2(native),
     ...nativeCalls3(native),
+    ...nativeCalls4(native),
   };
 }
 
@@ -322,6 +347,21 @@ export function subscribeSyncStatusChange(
   return native.addListener("onSyncStatusChange", (event) => {
     const payload = parseResponse(
       sync.SyncStatusChange,
+      parseJson(event.change),
+    );
+    if (!(payload instanceof ArkErrors) && !isUnsupported(payload))
+      listener(payload);
+  });
+}
+
+/** Delivers each valid native onSetupStatusChange payload; invalid hints are dropped. */
+export function subscribeSetupStatusChange(
+  native: NativeBridgeModule,
+  listener: r<(payload: r<setup.SetupStatusChange>) => void>,
+): { remove(): void } {
+  return native.addListener("onSetupStatusChange", (event) => {
+    const payload = parseResponse(
+      setup.SetupStatusChange,
       parseJson(event.change),
     );
     if (!(payload instanceof ArkErrors) && !isUnsupported(payload))
