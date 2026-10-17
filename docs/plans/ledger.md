@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-10 done — 2026-10-17
+
+- **Change:** `e82ce03e`: coverage counts live windows as well as history runs (a chat with at most 100 pending messages was invisible to progress); a paginated native `readChatCoverage` (100 chats a page); `useSpaceMemoryProgress(groupId)` filters by the Space's selection (Select All reads the totals). A replanned window can count its kept messages twice (rare).
+- **Evidence (scenario):** new `small-history.scenario.test.ts` (20 chats, 1,000 messages, none over 100) reaches "1,000 of 1,000 messages read" with 20 `window` jobs and no history runs, and times out when coverage counts runs only. Go sync 8 and mobile 1 new tests; TS 10 new; after rebase 4 changed test files, guard, format:check, typecheck, typecheck:mobile, knip and lint pass; `go test ./sync` passes, with FT-08's two summary tests flaky under load (fix in flight).
+
 ## FT-02 done — 2026-10-17
 
 - **Change:** `e9d74e05`: a first-run scenario without an emulator. The Go `mobile` test binary (`FIRST_RUN_DEVICE=1`) runs the real runtime, sync service and mautrix-whatsapp against the fake WhatsApp server with a fake phone that pairs by code and a seeded history generator; the real API with local workers and the fake LLM sits behind a byte-level fault proxy; the app side runs its own modules (`runSync`, `resumeOnForeground`, `startSpaceCreation`, change feed, suggestion reads). Fault hooks: kill runtime, app or API, fail or hang a route, refuse push, network away, revoke from a second phone, stale session.

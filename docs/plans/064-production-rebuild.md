@@ -144,7 +144,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-07 | Every wait has a deadline | — | orch | done | 6bc4d5e4 |
 | FT-08 | Setup summary on the server | FT-03 | orch | done | ccb644af |
 | FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |
-| FT-10 | Per-Space memory progress | FT-06 | orch | todo | |
+| FT-10 | Per-Space memory progress | FT-06 | orch | done | e82ce03e |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | todo | |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | todo | |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | todo | |
