@@ -34,11 +34,13 @@ func TestWhatsAppOpenInitializesApprovedRuntimeConfiguration(t *testing.T) {
 	if runtime.bridge.Config.PrivateChatPortalMeta || !runtime.bridge.Config.PhoneNumbersInProfile {
 		t.Fatal("WhatsApp bridge copies names into direct chats or drops phone numbers")
 	}
-	if runtime.bridge.Config.Backfill.Enabled || runtime.bridge.Config.Backfill.Queue.AnyEnabled() {
-		t.Fatal("WhatsApp bridge unexpectedly enabled backfill")
+	// Backfill itself is on (a new chat gets its history), the backward queue
+	// is not; platform_policy_test.go pins the values.
+	if !runtime.bridge.Config.Backfill.Enabled || runtime.bridge.Config.Backfill.Queue.AnyEnabled() {
+		t.Fatal("WhatsApp bridge backfill is off, or its backward queue is on")
 	}
 	history := config.HistorySync
-	if history.MaxInitialConversations != 0 || history.RequestFullSync || history.FullSyncConfig.DaysLimit != 0 ||
+	if history.RequestFullSync || history.FullSyncConfig.DaysLimit != 0 ||
 		history.FullSyncConfig.SizeLimit != 0 || history.FullSyncConfig.StorageQuota != 0 ||
 		history.MediaRequests.AutoRequestMedia || history.BackwardsOnDemand {
 		t.Fatalf("WhatsApp history configuration unexpectedly enabled work: %+v", history)

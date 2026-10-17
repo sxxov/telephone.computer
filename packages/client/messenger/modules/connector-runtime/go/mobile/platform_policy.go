@@ -7,6 +7,7 @@ import (
 	"go.mau.fi/mautrix-meta/pkg/igconnector"
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"maunium.net/go/mautrix/bridgev2"
+	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 )
 
 // Bridge settings of the platform policy (C130, research 2026-10-17T00-49-32
@@ -35,6 +36,55 @@ const metaThreadBackfillDelay = 2 * time.Second
 // sign-ins are what Meta answers with a checkpoint.
 const metaMinFullReconnect = 3600
 
+// whatsAppInitialConversations is how many of the conversations in the phone's
+// first history sync become chats: -1, all of them, upstream's default (research
+// 2026-10-17T00-49-32 F19). The sync is the phone's own bounded one (about the
+// last three months) because request_full_sync stays off, and zero here, the
+// value an unset field has, creates no chat at all: the list stays empty.
+const whatsAppInitialConversations = -1
+
+// whatsAppHistoryDispatchWait is how long the connector waits after the last
+// history sync chunk before it creates the chats, upstream's default. Left at
+// zero it creates them after the first chunk and backfills them from a partial
+// history, since a chat already created is not backfilled again.
+const whatsAppHistoryDispatchWait = time.Minute
+
+// whatsAppBackfillInitialMessages is how many of a new WhatsApp chat's newest
+// history messages bridgev2 writes into it, one local event each (the local
+// Matrix has no batch send). A thousand is two history windows
+// (historyWindowMessages in sync) of one chat, enough for the product's
+// whole-history reading of a recent chat. It bounds the work of one unit: the
+// connector converts one chat's batch in memory (a few kilobytes a message, an
+// estimate, not a measurement), so a thousand is a few megabytes for each chat
+// backfilling at once, and it is a thousand one-row writes. Older messages in the history sync are deleted
+// after the batch, never kept; the backward queue is off.
+const whatsAppBackfillInitialMessages = 1000
+
+// whatsAppBackfillCatchupMessages is the same bound for a chat that already
+// has messages and gets more from a later history sync: upstream's default.
+const whatsAppBackfillCatchupMessages = 500
+
+// whatsAppBackfillUnreadHours marks a backfilled chat read when its newest
+// message is older than this, upstream's thirty days, so old chats do not
+// show as unread.
+const whatsAppBackfillUnreadHours = 720
+
+// backfillPolicy is the bridge-wide backfill setting. Only WhatsApp has one:
+// Messenger and Instagram keep bridgev2's backfill off, so a new thread's
+// history is not fetched from Meta (their own bound is ThreadBackfill above).
+// The backward queue is off for both; it serves Beeper's server only.
+func backfillPolicy(network string) bridgeconfig.BackfillConfig {
+	if network != "whatsapp" {
+		return bridgeconfig.BackfillConfig{}
+	}
+	return bridgeconfig.BackfillConfig{
+		Enabled:              true,
+		MaxInitialMessages:   whatsAppBackfillInitialMessages,
+		MaxCatchupMessages:   whatsAppBackfillCatchupMessages,
+		UnreadHoursThreshold: whatsAppBackfillUnreadHours,
+	}
+}
+
 // applyWhatsAppPolicy sets the settings that keep the account quiet toward
 // WhatsApp. The account never shows as online (presence is not sent on
 // typing), the phone is never asked for its whole history (neither at pairing
@@ -50,6 +100,10 @@ func applyWhatsAppPolicy(config *wa.Config) {
 	config.HistorySync.RequestFullSync = false
 	config.HistorySync.BackwardsOnDemand = false
 	config.HistorySync.MediaRequests.AutoRequestMedia = false
+	// What the first sync brings in: the phone's own bounded sync, every
+	// conversation in it, created once its chunks have all arrived.
+	config.HistorySync.MaxInitialConversations = whatsAppInitialConversations
+	config.HistorySync.DispatchWait = whatsAppHistoryDispatchWait
 }
 
 // applyMetaPolicy sets the same for Messenger and Instagram: no typing or

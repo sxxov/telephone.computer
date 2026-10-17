@@ -336,6 +336,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 		// PrivateChatPortalMeta stays off; ghost rows keep tel: identifiers.
 		&bridgeconfig.BridgeConfig{
 			CommandPrefix: "!bridge", SplitPortals: true, PhoneNumbersInProfile: true,
+			Backfill: backfillPolicy(network),
 			Permissions: bridgeconfig.PermissionConfig{
 				string(localmatrix.OwnerID): &bridgeconfig.Permissions{
 					SendEvents: true, Login: true, DoublePuppet: true,

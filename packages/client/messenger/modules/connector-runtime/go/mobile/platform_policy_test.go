@@ -29,14 +29,55 @@ func TestWhatsAppBridgeSettingsAreThePlatformPolicy(t *testing.T) {
 	if history.BackwardsOnDemand {
 		t.Error("backwards_on_demand is on: the phone would be asked for older history")
 	}
-	if history.MaxInitialConversations != 0 {
-		t.Errorf("max_initial_conversations = %d: the first sync is bounded to none", history.MaxInitialConversations)
+	// Zero is the value an unset field has, and it creates no chat from the
+	// first history sync: the chat list stays empty. The sync's size is the
+	// phone's own bounded one (request_full_sync is off), so every
+	// conversation in it becomes a chat.
+	if history.MaxInitialConversations != -1 {
+		t.Errorf("max_initial_conversations = %d, want -1 (every conversation in the first sync)", history.MaxInitialConversations)
+	}
+	if history.DispatchWait != time.Minute {
+		t.Errorf("dispatch_wait = %v, want 1m: zero creates the chats after the first chunk, from a partial history", history.DispatchWait)
 	}
 	if history.MediaRequests.AutoRequestMedia {
 		t.Error("auto_request_media is on: media would be requested without the person asking")
 	}
 	if config.EnableStatusBroadcast || !config.DisableStatusBroadcastSend {
 		t.Errorf("status broadcast: enable=%v, disable send=%v", config.EnableStatusBroadcast, config.DisableStatusBroadcastSend)
+	}
+}
+
+// A new WhatsApp chat gets its history as bridgev2 forward backfill, one local
+// event per message (the local Matrix refuses batch send). With backfill off,
+// the chats the first sync creates stay empty.
+func TestWhatsAppBackfillIsOnAndBounded(t *testing.T) {
+	backfill := openWhatsAppSourceRuntime(t).bridge.Config.Backfill
+	if !backfill.Enabled {
+		t.Fatal("bridgev2 backfill is off: new WhatsApp chats would stay empty")
+	}
+	if backfill.MaxInitialMessages != 1000 {
+		t.Errorf("max_initial_messages = %d, want 1000: zero or less backfills no new chat", backfill.MaxInitialMessages)
+	}
+	if backfill.MaxCatchupMessages != 500 {
+		t.Errorf("max_catchup_messages = %d, want 500", backfill.MaxCatchupMessages)
+	}
+	if backfill.UnreadHoursThreshold != 720 {
+		t.Errorf("unread_hours_threshold = %d, want 720", backfill.UnreadHoursThreshold)
+	}
+	if backfill.Queue.AnyEnabled() || backfill.Threads.MaxInitialMessages != 0 {
+		t.Errorf("the backward queue or thread backfill is on: %+v", backfill)
+	}
+}
+
+// Messenger and Instagram keep bridgev2 backfill off: it would fetch each new
+// thread's history from Meta, which the policy bounds to the thread backfill
+// above and nothing more.
+func TestMetaBridgeKeepsBackfillOff(t *testing.T) {
+	for _, network := range []string{"facebook_messenger", "instagram"} {
+		runtime, _ := openMetaRuntime(t, network)
+		if backfill := runtime.bridge.Config.Backfill; backfill.Enabled || backfill.Queue.AnyEnabled() {
+			t.Errorf("%s bridgev2 backfill is on: %+v", network, backfill)
+		}
 	}
 }
 
