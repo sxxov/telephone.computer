@@ -7,16 +7,17 @@ Approved by the owner on 2026-10-17 as mock-up v5 ([C127](decisions.md)). Canvas
 ### 1.1 Platforms
 
 - Each platform's own components come first ([C132](decisions.md)). On iOS 26 and later these are the system navigation bar, toolbars, search bar, sheets, alerts, menus, context menus, popovers, lists and buttons (UIKit, and SwiftUI through `@expo/ui`), which draw Liquid Glass themselves. Custom views use glass only for floating controls the system has no component for, such as the composer.
-- Android phones use Material 3 components (Jetpack Compose through `@expo/ui`) with a teal tonal palette. Android has no glass.
+- Android phones use Material 3 components (Jetpack Compose through `@expo/ui`) with a monochrome palette: neutral greys and no wallpaper colour ([C135](decisions.md)). Android has no glass.
 - Every screen has an Android version (section 3.12).
 - The UI is in English only. Chat content can be English, Malay or Chinese.
 - There is no bottom tab bar, no calls, and no voice or mic input.
 - Light and dark appearance follow the system setting.
+- No brand colour ([C135](decisions.md)). System components keep the platform's own colours (iOS 26's monochrome bar items, system switches and alerts; Material 3's roles). Where the app has to pick a colour itself, it uses the accent: a high-contrast neutral in the style of Vercel.
 - Layout is responsive. Safe areas, bar heights and text sizes come from the device, and every screen works from the smallest supported phone to the largest, at every text size. Nothing assumes a status bar or home indicator height.
 
 ### 1.2 Colours
 
-Colours come from one design system of semantic tokens in the style of shadcn and Tailwind: each token has a name, a light value and a dark value ([C132](decisions.md)). On iOS a token resolves to a system colour (`PlatformColor`) where one fits, with the teal as the tint. On Android it resolves to a Material 3 light and dark scheme seeded from the same teal. Components and screens name tokens, never colour values. The tables below give the light values. Dark values come from the system's dark colours and the M3 dark scheme, and every pair meets section 1.9.
+Colours come from one design system of semantic tokens in the style of shadcn and Tailwind: each token has a name, a light value and a dark value ([C132](decisions.md)). On iOS a token resolves to a system colour (`PlatformColor`) where one fits. Where the app picks a colour itself, it is the neutral accent: near-black #171717 in light mode and near-white #EDEDED in dark mode, with the opposite neutral for text on it ([C135](decisions.md)). On Android a token resolves to a monochrome Material 3 light and dark scheme, with no hue. Components and screens name tokens, never colour values. The tables below give the light values. Dark values come from the system's dark colours and the M3 dark scheme, and every pair meets section 1.9.
 
 | Token | iOS | Android (M3 role) |
 | --- | --- | --- |
@@ -24,13 +25,13 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | foreground | label | onSurface |
 | card | secondarySystemGroupedBackground | surfaceContainerLow |
 | muted / muted-foreground | tertiarySystemFill / secondaryLabel | surfaceContainerHigh / onSurfaceVariant |
-| primary / primary-foreground | the tint / white | primary / onPrimary |
-| accent / accent-foreground | the tint fill / label | primaryContainer / onPrimaryContainer |
+| primary / primary-foreground | the accent: #171717 / white (dark: #EDEDED / #0A0A0A) | primary / onPrimary |
+| accent / accent-foreground | a neutral fill (tertiarySystemFill) / label | primaryContainer / onPrimaryContainer (neutral greys) |
 | destructive | systemRed | error |
 | border | separator | outlineVariant |
-| ring | the tint | primary |
+| ring | the accent | primary |
 
-App tokens beyond these: bubble-in, bubble-out, failure, offline, the network colours, the avatar tints and the photo placeholder.
+App tokens beyond these: bubble-in, bubble-out, failure, offline, the network colours, the avatar fill and the photo placeholder.
 
 iOS, light:
 
@@ -43,30 +44,30 @@ iOS, light:
 | Tertiary label | rgba(60,60,67,0.30) | Decoration only, never meaning |
 | Separator | rgba(60,60,67,0.18) | Inset hairlines inside lists |
 | Fill | rgba(120,120,128,0.12) | Search capsule, disabled buttons |
-| Tint | #0B6F78 | Links, toggles, selected tab, unread badges, outgoing bubbles, primary buttons |
-| Tint fill | #DDF0F1 | Quote boxes and other tinted fills |
+| Accent | #171717 (dark: #EDEDED) | Primary buttons, selected tabs and segments, unread badges, outgoing bubbles, selection checks and rings, links in content. System switches and bar items keep their system colours |
+| Accent fill | tertiarySystemFill | Quote boxes, chips and other quiet fills |
 | Destructive | #CC0014 in app-drawn text; dark #FF6961 | Destructive text and glyphs the app draws. System alerts and menus draw systemRed (#FF3B30) themselves, which is 3.4:1 on white |
 | Failure | #B42318 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #9A5B00 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus and the composer |
 
-Android, light (Material 3, seeded from the same teal):
+Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens and their contrast tests):
 
 | Role | Value |
 | --- | --- |
-| Surface | #F5FAFB (screen background) |
-| Surface container low / container / high | #EFF5F6 / #E9EFF0 / #E3E9EA (search bar) |
-| Primary / on primary | #006971 / #FFFFFF |
-| Primary container / on it | #9EF0F8 / #002023 |
-| Secondary container | #CDE7EA |
-| On surface / on surface variant | #171D1E / #3F484A |
-| Outline variant | #BEC8CA, dividers only |
+| Surface | a neutral near-white, about #FAFAFA (screen background) |
+| Surface container low / container / high | neutral greys, about #F4F4F4 / #EEEEEE / #E8E8E8 (search bar) |
+| Primary / on primary | #171717 / #FFFFFF (dark: #EDEDED / #0A0A0A) |
+| Primary container / on it | a neutral grey, about #E5E5E5 / #171717 |
+| Secondary container | a neutral grey, about #E8E8E8 |
+| On surface / on surface variant | #171717 / #4A4A4A |
+| Outline variant | about #CACACA, dividers only |
 
 Both platforms:
 
-- Network badges: WhatsApp #168A4A, Instagram #C1356F, Messenger #0A6CF0.
-- Avatar initials are weight 600, dark text on a light fill. Rotate through #E4ECF7/#24456E, #F6E7DC/#7A3E14, #E3F1E6/#1F5A2E, #EFE5F5/#5A2D78, #F5E9E9/#7A2323, #E6EEF0/#21505A.
-- Photo placeholders use #D9E0E6.
+- Network badges keep their identifying colours, because they tell the source apart: WhatsApp #168A4A, Instagram #C1356F, Messenger #0A6CF0.
+- Avatar initials are weight 600 on a neutral grey, as the system's monograms are: dark grey initials on a light grey (about #E5E5EA / #3C3C43) in light mode, light on dark grey (about #3A3A3C / #EBEBF5) in dark mode. There is no per-person colour.
+- Photo placeholders use a neutral grey (about #E5E5EA; dark #2C2C2E).
 
 ### 1.3 Type scale
 
@@ -120,7 +121,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 
 ### 1.7 Primary buttons
 
-- On iOS, the primary button is the system prominent glass button (`glassProminent`) in the tint. It spans the layout margins and sits just above the home indicator safe area. No bar or card sits around it.
+- On iOS, the primary button is the system prominent glass button (`glassProminent`) in the accent. It spans the layout margins and sits just above the home indicator safe area. No bar or card sits around it.
 - Content scrolls under it with the platform's scroll edge effect.
 - Each screen has one primary button. A secondary action is the system glass button stacked above the primary, or a bar button.
 - A disabled button uses the system's disabled style.
@@ -163,7 +164,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | Mute | bell.slash | notifications_off | Mute toggle |
 | Open in app | arrow.up.right.square | open_in_new | Open in app |
 | Image | photo | image | Photo placeholders |
-| Reactions | heart, hand.thumbsup, face.smiling, exclamationmark.2 and the closest others | favorite, thumb_up, sentiment_very_satisfied, priority_high and the closest others | Reactions, when the connectors support them |
+| Reactions | none: reactions are emoji (C135) | none | WhatsApp's six: 👍 ❤️ 😂 😮 😢 🙏 |
 | Collapse | chevron.down | expand_more | Expanded strip, disclosure that opens |
 | More | ellipsis | more_horiz | Overflow button, "More" actions |
 | Overflow | ellipsis | more_vert | Overflow menu in an Android bar |
@@ -203,7 +204,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 
 - Network brand badges stay small coloured badges: a 16px circle with a white mark. The mark is the closest generic symbol: a chat bubble for WhatsApp (bubble.left.fill, chat_bubble), a camera for Instagram (camera.fill, photo_camera) and a bolt for Messenger (bolt.fill, bolt). Real logos are never drawn.
 - Illustrations are built from simple shapes and symbols.
-- No emoji anywhere. Reactions are symbols too. Icon-only buttons have an accessibility label, and decorative icons are hidden from screen readers.
+- No emoji in the app's own UI. Reactions are the one exception: they are emoji, as WhatsApp shows them, on every network, and a reaction someone sends shows the emoji they used ([C135](decisions.md)). Icon-only buttons have an accessibility label, and decorative icons are hidden from screen readers.
 
 ### 1.9 Contrast and touch
 
@@ -235,9 +236,9 @@ Screens: `Main.dc.html`. Android is in 3.12.
 - Shows: the system bar with the person's avatar as the leading bar button and Compose as the trailing one, and the large title "Chats" ([C132](decisions.md)). Under the title, the Spaces as tabs: All, Family, Work. Then the platform's search bar and the chat list, full width.
 - There is no sidebar and no drawer. Spaces switch through the tabs, by tapping a tab or by swiping the list sideways.
 - Tabs: on iOS a scrollable row of capsule tabs under the large title, with the selected tab filled; on Android M3 scrollable tabs (section 3.12). The row scrolls sideways to the screen edge.
-- Each tab has an unread badge: a tint circle, at least 16px, with white numerals in the Micro style. The add button, with the New Space icon and the accessibility label "New Space", sits at the end of the row.
+- Each tab has an unread badge: an accent circle, at least 16px, with numerals in the opposite neutral, in the Micro style. The add button, with the New Space icon and the accessibility label "New Space", sits at the end of the row.
 - The search bar is the platform's (section 3.6). It shows the placeholder "Search messages and memories".
-- Chat row: the avatar is 52px, with the network badge at its bottom-right. The name uses row-title style and the preview uses row-preview style. A group preview starts with the sender's name. The time is a caption at the top-right. The unread badge is a tint pill of at least 22px with white 13px semibold numerals, at the bottom-right.
+- Chat row: the avatar is 52px, with the network badge at its bottom-right. The name uses row-title style and the preview uses row-preview style. A group preview starts with the sender's name. The time is a caption at the top-right. The unread badge is an accent pill of at least 22px with 13px semibold numerals in the opposite neutral, at the bottom-right.
 - When two accounts of one network are linked, the row names the account. The mock does not draw this.
 - Controls: the avatar opens Settings (`Settings.dc.html`). Compose has no target in the mock. A tab tap or swipe switches the list. The add button opens `NewWorkspace0.dc.html`. The search bar opens search (`Search.dc.html`) in place. A chat row opens `Conversation.dc.html`.
 - States: tab selected or not. Each badge is the unread count of the chats in that view. All shows 9 chats, newest first. Family (badge 7) shows Mum, Tan family and Wei Jie Tan. Work (badge 1) shows Office — Q4 launch and Hafiz.
@@ -247,11 +248,11 @@ Screens: `Main.dc.html`. Android is in 3.12.
 Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc.html`, `LongPress.dc.html`, `Suggestions.dc.html`, `SuggestionsCollapsed.dc.html`, `Sources.dc.html`.
 
 - Header: the system bar. Its back button goes to Chats. Its title is a custom title view: the 36 group avatar beside the chat name, with "6 members" and the network badge under the name, so it fits the native bar's height. Tapping the title opens Chat settings. A Search bar button at the trailing side opens Search in chat. There is no kebab menu.
-- Timeline: a date separator ("Today"). Incoming bubbles are white with no border. Outgoing bubbles are #0B6F78 with white text, on the right. Bubbles are at most 78% of the screen wide, with padding 9px 13px. Time and status sit inside the bubble, bottom-right, at 11px.
-- In a group, the sender's name sits above the first incoming bubble of a run, at 13px semibold in the sender's tint, with the 36px avatar beside the run.
-- A reply quote has a 3px accent bar and a tint-fill box with the quoted sender and a line of text.
-- Photo: fills the message width (about 300px) with a 3px inset and a 4:3 frame on #D9E0E6, with the Image icon. The time sits in a small translucent dark pill at the bottom-right.
-- Memory sparkle: the Memory icon, inside the bubble at the top-right, on the sender-name line, or in the bubble's top-right corner when there is no name line. Nothing sits outside the bubble. One sparkle means one memory and two overlapping sparkles mean several. It is 14px, tint at 70% opacity. Wei Jie's "Can someone pick up Ah Ma from the clinic at 11?" shows two. Mum's "Lunch at 12, bring the durian" shows one.
+- Timeline: a date separator ("Today"). Incoming bubbles are white with no border. Outgoing bubbles are the accent with text in the opposite neutral (near-black with white text in light mode, near-white with black text in dark mode), on the right. Bubbles are at most 78% of the screen wide, with padding 9px 13px. Time and status sit inside the bubble, bottom-right, at 11px.
+- In a group, the sender's name sits above the first incoming bubble of a run, at 13px semibold in the secondary label, with the 36px avatar beside the run.
+- A reply quote has a 3px bar in the secondary label and an accent-fill box with the quoted sender and a line of text.
+- Photo: fills the message width (about 300px) with a 3px inset and a 4:3 frame on the neutral photo placeholder, with the Image icon. The time sits in a small translucent dark pill at the bottom-right.
+- Memory sparkle: the Memory icon, inside the bubble at the top-right, on the sender-name line, or in the bubble's top-right corner when there is no name line. Nothing sits outside the bubble. One sparkle means one memory and two overlapping sparkles mean several. It is 14px, in the secondary label. Wei Jie's "Can someone pick up Ah Ma from the clinic at 11?" shows two. Mum's "Lunch at 12, bring the durian" shows one.
 - Memory popover: tapping a sparkle opens the system popover anchored on the sparkle (iOS), with its arrow pointing at it. On Android the same content opens in an M3 menu or popup anchored on the sparkle. Tapping outside it closes it.
   - One memory: the memory text and its owner chip. Tapping the memory opens `Sources.dc.html` for it.
   - Several memories: the first in full, with the second fading out under a gradient. Below them is a "View all message memories…" row with the Chevron icon, which opens `Sources.dc.html`. Tapping a memory opens its sources.
@@ -277,10 +278,10 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 Screens: `LongPress.dc.html` (content reference).
 
 - **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The menu reads, top to bottom:
-  1. **Reactions,** where the chat's source takes them: a palette row of the six reactions (Love, Thumbs up, Laugh, Surprised, Sad, Emphasise), drawn as the symbols of section 1.8, with the account's own reaction shown picked. When the account has reacted, a "Remove Reaction" item follows the palette.
+  1. **Reactions,** where the chat's source takes them: a palette row of WhatsApp's six reaction emoji (👍 ❤️ 😂 😮 😢 🙏) on every network, with the account's own reaction shown picked. A reaction someone sends shows the emoji they used. When the account has reacted, a "Remove Reaction" item follows the palette.
   2. **Actions:** the ones the chat's source can carry out, each with its symbol. These are Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar.
   3. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
-- **Android:** a long-press selects the message (selection mode), tinted in the conversation.
+- **Android:** a long-press selects the message (selection mode), highlighted in the conversation.
   - The top app bar shows a close action, the number selected, and Reply, Copy and Forward as actions. A Memories action opens the message's memories in a menu, and the overflow menu holds the rest: Message info, Remember this, Star or Unstar.
   - The reactions sit in an M3 surface above the selected bubble.
   - Back, or tapping outside the selection, ends it.
@@ -407,7 +408,7 @@ Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`
   - "Restore purchase" is a text button. Its result reads "No earlier purchase found for this Apple Account."
 - All Plans (`Plans.dc.html`):
   - The platform's segmented control, "Monthly" or "Yearly · Save [X]%". It is state only.
-  - Two cards, "Space" and "Space Plus", each with [PRICE] per period. Each lists up to [N] members, up to [N] memories and suggestions from shared memories. Space Plus adds "Refine any suggestion with a prompt". The selected card has a tint ring.
+  - Two cards, "Space" and "Space Plus", each with [PRICE] per period. Each lists up to [N] members, up to [N] memories and suggestions from shared memories. Space Plus adds "Refine any suggestion with a prompt". The selected card has an accent ring.
   - The primary button reads "Continue with" and the plan name. "Restore purchase" sits above it as a plain text button. "Terms of Service" and "Privacy Policy" sit at the very bottom of the scrolling content.
   - Back goes to step 4. Continue goes to Chats.
 - States: step validity; plan selected; period; restore result.
@@ -419,7 +420,7 @@ Screens: `Settings.dc.html`.
 - Header: the system bar with the large title "Settings", whose back button goes to Chats. Profile row: the avatar, "Aisha Rahman", and "Signed in with Apple". There is no email.
 - Sections, headed in sentence case: Chat apps, Devices, Notifications, Spaces, Storage and Privacy. Lists are the platform's grouped lists (an iOS inset grouped list, M3 list items on Android), and confirmations are the system's alerts.
 - Chat apps: WhatsApp, Instagram and Messenger, each "Linked". A "Link a chat app" row goes to `FTUE04.dc.html`. The caption reads "3 apps linked. Your logins stay on this phone."
-- Devices: "This phone (Pixel 8)", with a small tint chip "This device" under the title. "iPhone 17", with "Last active 2h ago" and a Revoke button. Revoke asks "Revoke iPhone 17?" and "It will be signed out of your account." (Cancel, Revoke). The result reads "Signed out".
+- Devices: "This phone (Pixel 8)", with a small neutral chip "This device" under the title. "iPhone 17", with "Last active 2h ago" and a Revoke button. Revoke asks "Revoke iPhone 17?" and "It will be signed out of your account." (Cancel, Revoke). The result reads "Signed out".
 - Notifications:
   - A toggle, "Show sender and message preview", with the caption "Applies to this phone only. Your lock-screen settings still apply." The setting is per device and is not synced ([C123](decisions.md)).
   - Rule from [C123](decisions.md): while the app is open, a new message in another chat posts a normal notification with sound and vibration. The chat on screen stays quiet.
@@ -454,7 +455,7 @@ Screens: `FTUE01.dc.html` to `FTUE11.dc.html`, including the link sub-screens FT
 - FTUE01: the app name, the title "All Your Chats", and the subtitle "Together in one place, with a memory that helps you reply." A small illustration of chat bubbles, drawn as shapes. Two stacked buttons: "Continue with Apple" (black, white label) and "Continue with Google" (white with a 1px hairline, black label). The build uses each provider's official sign-in button artwork. A terms line links to the Terms of Service and Privacy Policy. Neither button asks for an email or password.
 - FTUE02: three pages, "One Inbox", "Memories That Help" and "Private by Design", with a page indicator ("Page 1 of 3"). The last page's button reads Continue.
 - FTUE03: "About You", with the subtitle "We filled in your name from Apple. Add a photo if you like." An optional photo circle with the Camera icon. The name field is filled from Apple. The helper reads "Your name is shown to people you invite to a Space." There is no email or password field.
-- FTUE04: three rows, WhatsApp ("Phone number and a pairing code"), Instagram ("Sign in with Instagram") and Messenger ("Sign in with Facebook"). Each has a Link control: a small tinted platform button with the Plus icon and the word "Link", the platform's minimum hit area, and an accessibility label such as "Link WhatsApp". A linked app shows the Check icon and "Linked". Continue is disabled until one app is linked, and then reads "Link an app to continue". The footnote reads "Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings."
+- FTUE04: three rows, WhatsApp ("Phone number and a pairing code"), Instagram ("Sign in with Instagram") and Messenger ("Sign in with Facebook"). Each has a Link control: a small platform button in the accent with the Plus icon and the word "Link", the platform's minimum hit area, and an accessibility label such as "Link WhatsApp". A linked app shows the Check icon and "Linked". Continue is disabled until one app is linked, and then reads "Link an app to continue". The footnote reads "Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings."
 - FTUE05: "Link WhatsApp", with three numbered steps (your number, open WhatsApp, enter the code), a country row "Malaysia +60" with a change control, and a phone field. The footnote reads "We only use your number to get your link code from WhatsApp. We never message your contacts."
 - FTUE05b: "Before You Switch", with six numbered steps in WhatsApp: open it; tap Settings (bottom right on iPhone, the three-dot menu at top right on Android); tap Linked devices; tap Link a device (WhatsApp may ask for Face ID or a passcode, and nothing is scanned); tap Link with phone number instead; type the code. The footnote says to keep the app open in the background. The code then shows in the Dynamic Island on iOS, or in a small floating window on Android. The primary button reads "Get my code".
 - FTUE05c: "Enter This Code", with the 8-character code, shown as K7Q2-9XMB, and a countdown "Expires in 2:41". "Copy code" (Copy icon) changes to "Copied". When the code expires, the screen offers "Get a new code". The short steps repeat. The status reads "Waiting for WhatsApp…", with the footnote "We move on as soon as the link goes through." There is no QR code anywhere. "Open WhatsApp" goes to FTUE05d on iOS. On Android it leaves the app with the picture-in-picture window open. On success the screen shows "WhatsApp linked" and "Your WhatsApp chats will start showing up in a moment.", with Continue.
