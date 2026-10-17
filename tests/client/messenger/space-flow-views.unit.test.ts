@@ -8,6 +8,7 @@ import {
   draw,
   env,
   modifierOf,
+  mount,
   nodes,
   pressable,
   pressedStyle,
@@ -430,12 +431,15 @@ test("the chooser's list starts below the bar; iOS has a draggable index and And
   expect(strip).toBeDefined();
   expect(text(strip)).toContain("A");
   useThemeKind("android");
-  const android = draw(ChooserList, props);
-  expect(nodes(android, "FlashList")[0]?.props.stickyHeaderIndices).toEqual([
-    0, 2,
-  ]);
+  const android = mount(ChooserList, props);
+  const androidList = () => nodes(android.tree, "FlashList")[0];
+  // The sticky letters wait for the list's first layout: FlashList's StickyHeaders throws before it has one.
+  expect(androidList()?.props.stickyHeaderIndices).toBeUndefined();
+  (androidList()?.props.onLoad as () => void)();
+  android.flush();
+  expect(androidList()?.props.stickyHeaderIndices).toEqual([0, 2]);
   expect(
-    nodes(android, "View").find(
+    nodes(android.tree, "View").find(
       (node) => node.props.accessibilityLabel === "Jump to letter",
     ),
   ).toBeUndefined();

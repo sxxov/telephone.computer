@@ -1,5 +1,5 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useRef, type ReactElement, type ReactNode } from "react";
+import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
 import { LetterIndex } from "../../../../ui/components/LetterIndex";
 import { useTheme } from "../../../../ui/theme/useTheme";
@@ -37,6 +37,12 @@ export type ChooserListProps = {
 export function ChooserList(props: r<ChooserListProps>) {
   const ios = useTheme().platform === "ios";
   const listRef = useRef<FlashListRef<r<ChooserItem>>>(null);
+  // Android's sticky letters read the list's layouts (FlashList's StickyHeaders), which exist only once the list
+  // has been laid out: asked for them on its first frame it throws "not enough layouts" and the app closes,
+  // which a list mounted under the strip of picks, or one that is slow to lay out, reaches. So they start with
+  // the first layout (`onLoad`).
+  const [loaded, setLoaded] = useState(false);
+  const stickyLetters = !ios && loaded;
   const jump = (letter: string) => {
     const index = jumpTarget(letter, props.items);
     if (index !== null)
@@ -59,7 +65,10 @@ export function ChooserList(props: r<ChooserListProps>) {
           />
         )}
         contentInsetAdjustmentBehavior="automatic"
-        {...(ios ? {} : { stickyHeaderIndices: letterIndices(props.items) })}
+        {...(stickyLetters
+          ? { stickyHeaderIndices: letterIndices(props.items) }
+          : {})}
+        onLoad={() => setLoaded(true)}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ paddingBottom: props.bottomInset }}
