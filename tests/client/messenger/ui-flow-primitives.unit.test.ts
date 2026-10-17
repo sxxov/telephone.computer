@@ -6,6 +6,7 @@ import {
   load,
   nodes,
   pressable,
+  pressedStyle,
   styleOf,
   text,
   touchHeight,
@@ -46,7 +47,7 @@ const useActionInset = (await load(
 const ScreenHeader = await load("shell/ScreenHeader.tsx", "ScreenHeader");
 
 const noop = () => undefined;
-const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
+const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
   (node.props[prop] as (...args: readonly unknown[]) => void)(...args);
 
@@ -57,15 +58,15 @@ test("a select mark is a filled tint circle with a check when on and an outline 
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "#0B6F78",
+    backgroundColor: env.theme.colors.tint,
   });
   expect(nodes(on, "Lucide:Check")).toHaveLength(1);
   const off = draw(SelectMark, { checked: false });
   const [outer, inner] = nodes(off, "View");
-  expect(styleOf(outer!).backgroundColor).toBe("rgba(60,60,67,0.75)");
+  expect(styleOf(outer!).backgroundColor).toBe(env.theme.colors.labelSecondary);
   expect(styleOf(inner!)).toMatchObject({
     width: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: env.theme.colors.surface,
   });
   expect(nodes(off, "Lucide:Check")).toHaveLength(0);
   for (const tree of [on, off]) {
@@ -273,7 +274,7 @@ test("a segmented control is a radio group of segments, one checked, each tall e
     expect(touchHeight(yearly)).toBeGreaterThanOrEqual(44);
     call(yearly);
     expect(chosen).toEqual(["yearly"]);
-    expect(nodes(tree, "GlassView").length > 0).toBe(kind === "ios-glass");
+    expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));
     expect(decorations(tree)).toEqual([]);
   }
 });
@@ -293,7 +294,7 @@ test("a glass card holds its content, and a chosen selectable card has a tint ri
   expect(styleOf(ring!)).toMatchObject({
     padding: 3,
     borderRadius: 21,
-    backgroundColor: "#0B6F78",
+    backgroundColor: env.theme.colors.tint,
   });
   const radio = nodes(chosen, "Pressable")[0]!;
   expect(radio.props).toMatchObject({
@@ -389,11 +390,23 @@ test("the letter index lists its letters in order, each jumping the list", () =>
   }
   expect(styleOf(nodes(tree, "Text")[0]!)).toMatchObject({
     fontSize: 11,
-    color: "#0B6F78",
+    color: env.theme.colors.tint,
   });
   call(buttons[0]!);
   call(buttons[26]!);
   expect(jumped).toEqual(["A", "#"]);
+  // A pressed letter dims on iOS and ripples on Android.
+  expect(pressedStyle(buttons[0]!).opacity).toBe(0.6);
+  expect(buttons[0]?.props.android_ripple).toBeUndefined();
+  useThemeKind("android");
+  const android = nodes(
+    draw(LetterIndex, { letters: ["A", "B"], onSelect: noop }),
+    "Pressable",
+  )[0]!;
+  expect(pressedStyle(android).opacity).toBeUndefined();
+  expect(android.props.android_ripple).toEqual({
+    color: env.theme.tokens.pressed,
+  });
 });
 
 const GLYPHS = [
@@ -498,7 +511,7 @@ test("a Space icon is a round glyph on an avatar tint, or the name's first lette
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#E3F1E6",
+    backgroundColor: env.theme.avatarTints[2]?.background,
   });
   expect(decorations(chosen)).toEqual([]);
   const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });

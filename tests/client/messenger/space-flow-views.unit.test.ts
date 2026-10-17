@@ -11,6 +11,7 @@ import {
   styleOf,
   text,
   touchHeight,
+  env,
   useThemeKind,
   type Node,
   type ThemeKind,
@@ -698,7 +699,7 @@ test("choosing the yearly period or Space Plus changes the prices' words, the ba
   // Only the chosen card has a ring.
   const rings = nodes(yearly.tree, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === "#0B6F78" &&
+      styleOf(node).backgroundColor === env.theme.colors.tint &&
       styleOf(node).padding === 3,
   );
   expect(rings).toHaveLength(1);

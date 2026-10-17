@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { HIT_TARGET } from "../theme/scale";
 import type { ColorRole } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { GlassSurface } from "./GlassSurface";
@@ -26,7 +25,7 @@ export function SecondaryButton(props: r<SecondaryButtonProps>) {
   const theme = useTheme();
   const text = props.variant === "text";
   const disabled = props.disabled === true;
-  const height = text ? HIT_TARGET : theme.size.button;
+  const height = text ? theme.size.hit : theme.size.button;
   const color: ColorRole = disabled
     ? "disabledLabel"
     : props.destructive === true
@@ -40,7 +39,7 @@ export function SecondaryButton(props: r<SecondaryButtonProps>) {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ height })}
+      hitSlop={hitSlopFor(theme, { height })}
       onPress={props.onPress}
       {...pressFeedback(theme, { ...styles.press, height })}
     >

@@ -9,6 +9,7 @@ import {
   styleOf,
   text,
   touchHeight,
+  env,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -423,7 +424,9 @@ test("Delete account is destructive and asks first; the sheet names what is eras
   useThemeKind("ios-glass");
   const { calls, tree } = privacy();
   const row = pressable(tree, "Delete account");
-  expect(styleOf(nodes(row, "Text")[0]!).color).toBe("#CC0014");
+  expect(styleOf(nodes(row, "Text")[0]!).color).toBe(
+    env.theme.colors.destructive,
+  );
   call(row);
   expect(calls).toEqual(["ask"]);
   expect(text(tree)).toContain(

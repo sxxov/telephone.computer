@@ -3,6 +3,7 @@ import {
   createElement,
   decorations,
   draw,
+  env,
   load,
   nodes,
   pressable,
@@ -15,7 +16,7 @@ import {
 
 const ActionButton = await load("components/ActionButton.tsx", "ActionButton");
 
-const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
+const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
 
 // The round action with its name under it (the chat settings' Search and Open in app).
@@ -52,7 +53,7 @@ test("an action is a 56 pt glass circle on iOS with its name under it, and the w
   expect(styleOf(label!)).toMatchObject({
     fontSize: 13,
     fontWeight: "600",
-    color: "#000000",
+    color: env.theme.colors.label,
     textAlign: "center",
   });
   // The tile is 80 pt wide and holds a 56 pt circle above its label, so it is well past a 44 pt target.
@@ -78,7 +79,7 @@ test("a spoken label can say more than the visible one", () => {
   expect(nodes(tree, "Lucide:ArrowUpRight")).toHaveLength(1);
 });
 
-test("on Android and with Reduce Transparency the circle is an opaque tonal or floating surface", () => {
+test("on Android the circle is an opaque tonal surface", () => {
   useThemeKind("android");
   const tonal = draw(ActionButton, {
     label: "Search",
@@ -91,17 +92,6 @@ test("on Android and with Reduce Transparency the circle is an opaque tonal or f
   );
   expect(styleOf(circle!).backgroundColor).toBe("#CDE7EA");
   expect(Number(styleOf(circle!).borderRadius) * 2).toBeGreaterThanOrEqual(44);
-  useThemeKind("ios-opaque");
-  const opaque = draw(ActionButton, {
-    label: "Search",
-    icon: "search",
-    onPress: noop,
-  });
-  expect(nodes(opaque, "GlassView")).toHaveLength(0);
-  const floating = nodes(opaque, "View").find(
-    (node) => styleOf(node).borderTopLeftRadius === 28,
-  );
-  expect(styleOf(floating!).backgroundColor).toBe("#E5E5EA");
 });
 
 test("a disabled action is announced as disabled and fades its glyph and label", () => {
@@ -117,9 +107,11 @@ test("a disabled action is announced as disabled and fades its glyph and label",
     accessibilityState: { disabled: true },
   });
   expect(nodes(tree, "Lucide:ArrowUpRight")[0]?.props.color).toBe(
-    "rgba(60,60,67,0.30)",
+    env.theme.colors.labelTertiary,
   );
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("rgba(60,60,67,0.60)");
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
+    env.theme.colors.disabledLabel,
+  );
 });
 
 test("an action can hold its own content, and a placement, and never draws a shadow or border", () => {

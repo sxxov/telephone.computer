@@ -7,6 +7,7 @@ import {
   load,
   nodes,
   pressable,
+  pressedStyle,
   styleOf,
   text,
   touchHeight,
@@ -29,14 +30,14 @@ const row = (title: string) =>
   createElement(ListRow as never, { title, onPress: noop });
 
 test("on iOS a group is one rounded surface with hairlines between rows, inset to the text, and no borders", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(ListGroup, {
     inset: "icon",
     children: [row("WhatsApp"), row("Instagram"), row("Messenger")],
   });
   const [, surface] = nodes(tree, "View");
   expect(styleOf(surface!)).toMatchObject({
-    backgroundColor: "#FFFFFF",
+    backgroundColor: env.theme.colors.surface,
     overflow: "hidden",
   });
   expect(styleOf(surface!).borderRadius).toBe(18);
@@ -46,12 +47,14 @@ test("on iOS a group is one rounded surface with hairlines between rows, inset t
   );
   expect(separators).toHaveLength(2);
   expect(separators.map((node) => styleOf(node).left)).toEqual([60, 60]);
-  expect(styleOf(separators[0]!).backgroundColor).toBe("rgba(60,60,67,0.18)");
+  expect(styleOf(separators[0]!).backgroundColor).toBe(
+    env.theme.colors.separator,
+  );
   expect(decorations(tree)).toEqual([]);
 });
 
 test("a group's separators start where its leading element ends", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const left = (inset: string) =>
     styleOf(
       nodes(
@@ -72,7 +75,7 @@ test("on Android each row is its own tonal segment, rounded at the group's ends,
   const [, stack] = nodes(tree, "View");
   expect(styleOf(stack!).gap).toBe(2);
   const segments = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === "#E9EFF0",
+    (node) => styleOf(node).backgroundColor === env.theme.colors.surface,
   );
   expect(segments).toHaveLength(3);
   expect(
@@ -91,7 +94,7 @@ test("on Android each row is its own tonal segment, rounded at the group's ends,
 });
 
 test("a group can carry a caption below it", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(ListGroup, {
     footer: "Options follow WhatsApp.",
     children: row("a"),
@@ -100,7 +103,7 @@ test("a group can carry a caption below it", () => {
 });
 
 test("a pressable row is a button named by its title, subtitle and value, with a 44 pt minimum", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const pressed: string[] = [];
   const tree = draw(ListRow, {
     title: "WhatsApp",
@@ -122,7 +125,7 @@ test("a pressable row is a button named by its title, subtitle and value, with a
 });
 
 test("a row can name itself for screen readers, be destructive, or be disabled", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(ListRow, {
     title: "Delete account",
     destructive: true,
@@ -134,7 +137,9 @@ test("a row can name itself for screen readers, be destructive, or be disabled",
     accessibilityLabel: "Delete your account",
     accessibilityHint: "Asks you to confirm",
   });
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#CC0014");
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
+    env.theme.colors.destructive,
+  );
   const off = draw(ListRow, { title: "Mute", disabled: true, onPress: noop });
   expect(nodes(off, "Pressable")[0]?.props).toMatchObject({
     disabled: true,
@@ -142,8 +147,40 @@ test("a row can name itself for screen readers, be destructive, or be disabled",
   });
 });
 
+test("a pressed row shows a highlight behind it on iOS instead of dimming, and ripples on Android", () => {
+  useThemeKind("ios");
+  const ios = nodes(
+    draw(ListRow, { title: "WhatsApp", onPress: noop }),
+    "Pressable",
+  )[0]!;
+  expect(styleOf(ios).backgroundColor).toBeUndefined();
+  expect(pressedStyle(ios)).toMatchObject({
+    backgroundColor: env.theme.tokens.pressed,
+  });
+  expect(pressedStyle(ios).opacity).toBeUndefined();
+  expect(ios.props.android_ripple).toBeUndefined();
+  for (const kind of ["android", "android-dark"] as const) {
+    useThemeKind(kind);
+    const android = nodes(
+      draw(ListRow, { title: "WhatsApp", onPress: noop }),
+      "Pressable",
+    )[0]!;
+    expect(pressedStyle(android)).toEqual({
+      minHeight: 56,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 16,
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+    });
+    expect(android.props.android_ripple).toEqual({
+      color: env.theme.tokens.pressed,
+    });
+  }
+});
+
 test("an information row is read as one element unless it holds its own control", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const info = draw(ListRow, { title: "Messages", value: "On" });
   expect(nodes(info, "Pressable")).toHaveLength(0);
   expect(nodes(info, "View")[0]?.props).toMatchObject({
@@ -158,7 +195,7 @@ test("an information row is read as one element unless it holds its own control"
 });
 
 test("a section header keeps the caller's casing and is announced as a heading", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(SectionHeader, { title: "Chat apps" });
   expect(text(tree)).toBe("Chat apps");
   const [title] = nodes(tree, "Text");
@@ -172,7 +209,7 @@ test("a section header keeps the caller's casing and is announced as a heading",
 });
 
 test("a toggle row hands the native switch its label, value and tint", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const changes: boolean[] = [];
   const tree = draw(ToggleRow, {
     label: "Show sender and message preview",
@@ -181,7 +218,7 @@ test("a toggle row hands the native switch its label, value and tint", () => {
   });
   const [host] = nodes(tree, "Host");
   expect(host?.props).toMatchObject({
-    seedColor: "#0B6F78",
+    seedColor: env.theme.tokens.primary,
     colorScheme: "light",
   });
   const [native] = nodes(tree, "Switch");
@@ -212,6 +249,20 @@ test("a toggle row hands the native switch its label, value and tint", () => {
   ).toBe("#006971");
 });
 
+test("a toggle row's native host follows the system appearance, and Android seeds its palette from the teal in both", () => {
+  const host = () =>
+    nodes(
+      draw(ToggleRow, { label: "a", value: false, onValueChange: noop }),
+      "Host",
+    )[0]?.props;
+  useThemeKind("ios-dark");
+  expect(host()).toMatchObject({ colorScheme: "dark" });
+  useThemeKind("android-dark");
+  expect(host()).toMatchObject({ colorScheme: "dark", seedColor: "#006971" });
+  useThemeKind("android");
+  expect(host()).toMatchObject({ colorScheme: "light", seedColor: "#006971" });
+});
+
 const TABS = [
   { key: "all", label: "All", count: 9 },
   { key: "family", label: "Family", count: 120 },
@@ -219,7 +270,7 @@ const TABS = [
 ];
 
 test("tabs are a tab list: each tab says whether it is selected, with its unread count", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const chosen: string[] = [];
   const tree = draw(TabCarousel, {
     tabs: TABS,
@@ -267,12 +318,12 @@ test("the add button after the tabs is Plus on iOS and the New Space icon on And
       nodes(tree, "Lucide:LayersPlus").length,
     ];
   };
-  expect(glyph("ios-glass")).toEqual([1, 0]);
+  expect(glyph("ios")).toEqual([1, 0]);
   expect(glyph("android")).toEqual([0, 1]);
 });
 
 test("iOS tabs are 28 pt bold with the selected one in the label colour and counts at the corner", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(TabCarousel, {
     tabs: TABS,
     selected: "all",
@@ -283,9 +334,9 @@ test("iOS tabs are 28 pt bold with the selected one in the label colour and coun
     ["All", "Family", "Work"].includes(text(node)),
   );
   expect(labels.map((node) => styleOf(node).color)).toEqual([
-    "#000000",
-    "rgba(60,60,67,0.75)",
-    "rgba(60,60,67,0.75)",
+    env.theme.colors.label,
+    env.theme.colors.labelSecondary,
+    env.theme.colors.labelSecondary,
   ]);
   expect(styleOf(labels[0]!)).toMatchObject({
     fontSize: 28,
@@ -298,7 +349,7 @@ test("iOS tabs are 28 pt bold with the selected one in the label colour and coun
   expect(styleOf(counts[0]!).fontSize).toBe(11);
   expect(
     nodes(tree, "View").filter(
-      (node) => styleOf(node).backgroundColor === "#0B6F78",
+      (node) => styleOf(node).backgroundColor === env.theme.colors.tint,
     ),
   ).toHaveLength(2);
 });
@@ -325,7 +376,7 @@ test("Android tabs are small Material tabs with a 3 pt indicator under the selec
 });
 
 test("a hidden sheet draws nothing", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   expect(
     draw(BottomSheet, {
       visible: false,
@@ -337,7 +388,7 @@ test("a hidden sheet draws nothing", () => {
 });
 
 test("a sheet is at most 55% of the window high, scrolls its content inside, and fades it at the bottom", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   env.window.height = 844;
   const tree = draw(BottomSheet, {
     visible: true,
@@ -374,7 +425,7 @@ test("a sheet is at most 55% of the window high, scrolls its content inside, and
 });
 
 test("a sheet takes another share of the window when asked", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   env.window.height = 1000;
   const [placement] = nodes(
     draw(BottomSheet, {
@@ -391,7 +442,7 @@ test("a sheet takes another share of the window when asked", () => {
 });
 
 test("the sheet's handle and VoiceOver's escape gesture close it", () => {
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const closed: string[] = [];
   const tree = draw(BottomSheet, {
     visible: true,

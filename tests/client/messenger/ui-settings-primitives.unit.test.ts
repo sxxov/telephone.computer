@@ -3,6 +3,7 @@ import {
   createElement,
   decorations,
   draw,
+  env,
   everyNode,
   load,
   nodes,
@@ -37,7 +38,7 @@ test("an icon tile is a 30 pt rounded square on iOS, a 40 pt circle on Android, 
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: "rgba(11,111,120,0.12)",
+    backgroundColor: env.theme.colors.tintContainer,
   });
   expect(nodes(ios, "Lucide:Smartphone")).toHaveLength(1);
   useThemeKind("android");
@@ -60,12 +61,13 @@ test("a tile takes its network's fill with a white glyph, a kind's avatar tint, 
       .backgroundColor;
   expect(fill({ network: "whatsapp" })).toBe("#168A4A");
   expect(fill({ network: "instagram" })).toBe("#C1356F");
-  expect(fill({ kind: 0 })).toBe("#E4ECF7");
-  expect(fill({ kind: 1 })).toBe("#F6E7DC");
+  expect(fill({ kind: 0 })).toBe(env.theme.avatarTints[0]?.background);
+  expect(fill({ kind: 1 })).toBe(env.theme.avatarTints[1]?.background);
   // A kind past the table wraps round to the first tint.
-  expect(fill({ kind: 6 })).toBe("#E4ECF7");
-  expect(fill("destructive")).toBe("rgba(204,0,20,0.12)");
-  expect(fill("muted")).toBe("rgba(120,120,128,0.12)");
+  expect(fill({ kind: 6 })).toBe(env.theme.avatarTints[0]?.background);
+  // A wash is a token of its own.
+  expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
+  expect(fill("muted")).toBe(env.theme.colors.fill);
   const glyph = nodes(
     draw(IconTile, { icon: "whatsapp", tone: { network: "whatsapp" } }),
     "Lucide:MessageCircle",
@@ -91,7 +93,7 @@ test("a row action is a 44 pt text button with its own screen-reader name, in ti
   expect(touchHeight(button!)).toBeGreaterThanOrEqual(44);
   expect(text(tree)).toBe("Revoke");
   expect(styleOf(nodes(tree, "Text")[0]!)).toMatchObject({
-    color: "#CC0014",
+    color: env.theme.colors.destructive,
     fontSize: 15,
     fontWeight: "600",
   });
@@ -99,7 +101,7 @@ test("a row action is a 44 pt text button with its own screen-reader name, in ti
   expect(pressed).toEqual(["revoke"]);
   const quiet = draw(RowAction, { label: "Clear", onPress: noop });
   expect(nodes(quiet, "Pressable")[0]?.props.accessibilityLabel).toBe("Clear");
-  expect(styleOf(nodes(quiet, "Text")[0]!).color).toBe("#0B6F78");
+  expect(styleOf(nodes(quiet, "Text")[0]!).color).toBe(env.theme.colors.tint);
   const off = draw(RowAction, {
     label: "Clear",
     onPress: noop,
@@ -142,10 +144,10 @@ test("a confirmation on iOS is a glass sheet over a dim, with the question, the 
   );
   expect(labels).toEqual(["Dismiss Revoke iPhone 17?", "Revoke", "Cancel"]);
   expect(styleOf(nodes(pressable(tree, "Revoke"), "Text")[0]!).color).toBe(
-    "#CC0014",
+    env.theme.colors.destructive,
   );
   expect(styleOf(nodes(pressable(tree, "Cancel"), "Text")[0]!).color).toBe(
-    "#0B6F78",
+    env.theme.colors.tint,
   );
   // The sheet's top corners are 30 pt, its bottom square against the screen edge.
   const sheet = nodes(tree, "View").find(
@@ -197,8 +199,8 @@ test("a confirmation can ask for a line of text, which is a labelled 44 pt field
   });
   expect(styleOf(field!)).toMatchObject({
     height: 44,
-    backgroundColor: "rgba(120,120,128,0.12)",
-    color: "#000000",
+    backgroundColor: env.theme.colors.fill,
+    color: env.theme.colors.label,
   });
   (field?.props.onChangeText as (value: string) => void)("Family");
   expect(typed).toEqual(["Family"]);
@@ -206,7 +208,7 @@ test("a confirmation can ask for a line of text, which is a labelled 44 pt field
   expect(nodes(confirm().tree, "TextInput")).toHaveLength(0);
 });
 
-test("a provider action is a black capsule on iOS and a filled tint button on Android", () => {
+test("a provider action is a label-coloured capsule on iOS (black, white in dark) and a filled tint button on Android", () => {
   const actions = [
     { label: "Confirm with Apple", tone: "provider", onPress: noop },
   ];
@@ -222,10 +224,13 @@ test("a provider action is a black capsule on iOS and a filled tint button on An
     (node: r<Node>) => styleOf(node).backgroundColor !== undefined,
   );
   expect(styleOf(fill!)).toMatchObject({
-    backgroundColor: "#000000",
+    backgroundColor: env.theme.colors.label,
     borderRadius: 25,
   });
-  expect(styleOf(nodes(button, "Text")[0]!).color).toBe("#FFFFFF");
+  // Its text is the page colour, so it reads on the capsule in light and in dark.
+  expect(styleOf(nodes(button, "Text")[0]!).color).toBe(
+    env.theme.colors.pageList,
+  );
   useThemeKind("android");
   const android = draw(ConfirmDialog, {
     visible: true,
@@ -294,10 +299,10 @@ test("a tinted row is an action in the tint colour; a plain row is not", () => {
     styleOf(
       nodes(draw(ListRow, { title: "Link a chat app", ...props }), "Text")[0]!,
     ).color;
-  expect(color({ tinted: true, onPress: noop })).toBe("#0B6F78");
-  expect(color({ onPress: noop })).toBe("#000000");
+  expect(color({ tinted: true, onPress: noop })).toBe(env.theme.colors.tint);
+  expect(color({ onPress: noop })).toBe(env.theme.colors.label);
   expect(color({ tinted: true, destructive: true, onPress: noop })).toBe(
-    "#CC0014",
+    env.theme.colors.destructive,
   );
 });
 

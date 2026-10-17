@@ -1,8 +1,8 @@
 import { Pressable, View } from "react-native";
-import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { hitSlopFor } from "./hit";
+import { pressFeedback } from "./press";
 
 /** A dot, and how wide the current page's dot stretches. */
 const DOT = 8;
@@ -19,7 +19,8 @@ export type PageDotsProps = {
 
 /**
  * The page indicator of a short pager: the current page's dot is stretched
- * and in the tint colour. Each dot is a 44 pt touch target named by its page.
+ * and in the tint colour. Each dot is a touch target named by its page, and
+ * dims (iOS) or ripples (Android) while pressed.
  */
 export function PageDots(props: r<PageDotsProps>) {
   const theme = useTheme();
@@ -33,7 +34,7 @@ export function PageDots(props: r<PageDotsProps>) {
         alignItems: "center",
         justifyContent: "center",
         gap: GAP - 2 * theme.space.xs,
-        height: HIT_TARGET,
+        height: theme.size.hit,
       }}
     >
       {pages.map((page: number) => {
@@ -44,13 +45,17 @@ export function PageDots(props: r<PageDotsProps>) {
             accessibilityRole="tab"
             accessibilityLabel={`Page ${String(page + 1)} of ${String(props.count)}`}
             accessibilityState={{ selected }}
-            hitSlop={hitSlopFor({ width: DOT + 2 * theme.space.xs })}
+            hitSlop={hitSlopFor(theme, { width: DOT + 2 * theme.space.xs })}
             onPress={() => props.onSelect(page)}
-            style={{
-              paddingHorizontal: theme.space.xs,
-              height: HIT_TARGET,
-              justifyContent: "center",
-            }}
+            {...pressFeedback(
+              theme,
+              {
+                paddingHorizontal: theme.space.xs,
+                height: theme.size.hit,
+                justifyContent: "center",
+              },
+              { borderless: true },
+            )}
           >
             <View
               {...HIDDEN}

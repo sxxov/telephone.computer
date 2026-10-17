@@ -10,7 +10,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, decorations } from "./ui.support";
+import { createElement, decorations, env } from "./ui.support";
 
 const PopoverFrame = await loadSource(
   "ui/components/PopoverFrame.tsx",
@@ -110,16 +110,18 @@ test("a tap outside, the back button and VoiceOver's escape gesture close it, an
   ).toBe(true);
 });
 
-test("the surface is a glass sheet on iOS, an opaque sheet under Reduce Transparency, and a tonal Material popup on Android; none has a shadow", () => {
+test("the surface is a glass sheet with an arrow on iOS, and a tonal Material popup on Android; none has a shadow", () => {
   useThemeKind("ios-glass");
   const glass = frame().tree;
   expect(nodes(glass, "GlassView")).toHaveLength(1);
   expect(styleOf(nodes(glass, "GlassView")[0]!).borderTopLeftRadius).toBe(18);
   expect(decorations(glass)).toEqual([]);
-  useThemeKind("ios-opaque");
-  const opaque = frame().tree;
-  expect(nodes(opaque, "GlassView")).toHaveLength(0);
-  expect(nodes(opaque, "Path")[0]?.props.fill).toBe("#FAFBFC");
+  // The arrow is the sheet's opaque colour, in the current appearance.
+  expect(nodes(glass, "Path")[0]?.props.fill).toBe(
+    env.theme.colors.surfaceSheet,
+  );
+  useThemeKind("ios-dark");
+  expect(nodes(frame().tree, "GlassView")).toHaveLength(1);
   useThemeKind("android");
   const android = frame().tree;
   expect(nodes(android, "GlassView")).toHaveLength(0);

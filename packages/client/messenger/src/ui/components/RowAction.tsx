@@ -1,5 +1,4 @@
 import { Pressable } from "react-native";
-import { HIT_TARGET } from "../theme/scale";
 import type { ColorRole } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { pressFeedback } from "./press";
@@ -17,8 +16,8 @@ export type RowActionProps = {
 
 /**
  * A text button at the end of a list row (small button, 15 pt semibold): it
- * takes its own touches, so the row around it is not pressable. It is 44 pt
- * high, and its width follows the word.
+ * takes its own touches, so the row around it is not pressable. It is a full
+ * touch target high, and its width follows the word.
  */
 export function RowAction(props: r<RowActionProps>) {
   const theme = useTheme();
@@ -36,7 +35,7 @@ export function RowAction(props: r<RowActionProps>) {
       disabled={disabled}
       onPress={props.onPress}
       {...pressFeedback(theme, {
-        height: HIT_TARGET,
+        height: theme.size.hit,
         paddingHorizontal: theme.space.md,
         alignItems: "center",
         justifyContent: "center",

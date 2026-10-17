@@ -28,7 +28,7 @@ export type GlassIconButtonProps = {
   layout?: Layout | undefined;
 };
 
-/** A round icon button: 44 pt, or 32 pt with a 44 pt touch area. */
+/** A round icon button: 44 pt, or 32 pt with a 44 pt touch area (48 dp on Android). */
 export function GlassIconButton(props: r<GlassIconButtonProps>) {
   const theme = useTheme();
   const small = props.size === "small";
@@ -40,7 +40,7 @@ export function GlassIconButton(props: r<GlassIconButtonProps>) {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ width: diameter, height: diameter })}
+      hitSlop={hitSlopFor(theme, { width: diameter, height: diameter })}
       onPress={props.onPress}
       {...pressFeedback(theme, {
         ...styles.press,

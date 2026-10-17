@@ -17,6 +17,20 @@ export type TextRole =
 
 export type FontWeight = "400" | "500" | "600" | "700";
 
+/** The iOS text style a role scales with (`Text`'s `dynamicTypeRamp`). */
+export type DynamicTypeRamp =
+  | "caption2"
+  | "caption1"
+  | "footnote"
+  | "subheadline"
+  | "callout"
+  | "body"
+  | "headline"
+  | "title3"
+  | "title2"
+  | "title1"
+  | "largeTitle";
+
 export type TypeStyle = {
   fontSize: number;
   lineHeight: number;
@@ -56,6 +70,23 @@ export const IOS_TYPE: Record<TextRole, TypeStyle> = {
   micro: style(11, 13, "600", { letterSpacing: 0.3, compact: true }),
 };
 
+/**
+ * The iOS text style each role follows as the person changes the text size
+ * (ui.md section 1.3), so Dynamic Type grows it along that style's own curve.
+ * The sizes above are those styles at the default text size. Android has no
+ * ramp: React Native scales its sp sizes by the system font size.
+ */
+export const IOS_RAMP: Record<TextRole, DynamicTypeRamp> = {
+  largeTitle: "largeTitle",
+  tab: "title1",
+  title: "title2",
+  headline: "headline",
+  body: "body",
+  callout: "subheadline",
+  caption: "footnote",
+  micro: "caption2",
+};
+
 export const ANDROID_TYPE: Record<TextRole, TypeStyle> = {
   largeTitle: style(28, 36, "400"),
   tab: style(16, 24, "500", { compact: true }),
@@ -78,7 +109,11 @@ export const SPACE = {
   xxxl: 32,
 } as const;
 
-/** The smallest touch target, in points. */
+/**
+ * The smallest touch target in points on iOS. Android's is 48 dp; kit code
+ * reads it from `theme.size.hit`, and this stays for files still sized in
+ * iOS points until their own cards move them.
+ */
 export const HIT_TARGET = 44;
 
 export type Radii = {
@@ -119,7 +154,9 @@ export const IOS_RADII: Radii = radii(18, 30, 20);
 export const ANDROID_RADII: Radii = radii(16, 28, 16);
 
 export type Sizes = {
-  /** Round icon buttons, regular and small (small keeps a 44 pt target). */
+  /** The smallest touch target: 44 pt on iOS, 48 dp on Android. */
+  hit: number;
+  /** Round icon buttons, regular and small (small keeps the touch target). */
   iconButton: number;
   iconButtonSmall: number;
   /** The primary and secondary button heights. */
@@ -151,6 +188,7 @@ export type Sizes = {
 };
 
 export const IOS_SIZES: Sizes = {
+  hit: 44,
   iconButton: 44,
   iconButtonSmall: 32,
   button: 52,
@@ -171,6 +209,7 @@ export const IOS_SIZES: Sizes = {
 };
 
 export const ANDROID_SIZES: Sizes = {
+  hit: 48,
   iconButton: 40,
   iconButtonSmall: 28,
   button: 40,

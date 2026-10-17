@@ -1,68 +1,106 @@
-import { ANDROID_COLORS, IOS_COLORS, type Colors } from "./palette";
+import type { ColorValue } from "react-native";
+import {
+  avatarTintsOf,
+  colorsOf,
+  resolveTokens,
+  type AvatarTint,
+  type Colors,
+  type Tokens,
+} from "./palette";
 import {
   ANDROID_RADII,
   ANDROID_SIZES,
   ANDROID_TYPE,
   IOS_RADII,
+  IOS_RAMP,
   IOS_SIZES,
   IOS_TYPE,
   SPACE,
+  type DynamicTypeRamp,
   type Radii,
   type Sizes,
   type TextRole,
   type TypeStyle,
 } from "./scale";
+import {
+  BRAND_SEED,
+  type ColorRole,
+  type Scheme,
+  type TokenName,
+} from "./tokens";
+
+export type { ColorRole, Scheme, TokenName };
 
 type Platform = "ios" | "android";
 
-/** A colour role whose value is one colour (not the network table). */
-export type ColorRole = {
-  [K in keyof Colors]: Colors[K] extends string ? K : never;
-}[keyof Colors];
-
-/** Everything a component reads to draw itself on this platform. */
+/** Everything a component reads to draw itself on this platform and appearance. */
 export type Theme = {
   platform: Platform;
-  /** Native Liquid Glass is drawn: iOS 26, and not Reduce Transparency. */
-  glass: boolean;
+  /** The system appearance; `@expo/ui` hosts take it. iOS colours adapt to it by themselves. */
+  scheme: Scheme;
+  /** The design-system tokens: new code names these. */
+  tokens: Tokens;
+  /** The old colour roles, each one a token under another name. */
   colors: Colors;
+  /** What a `@expo/ui` host seeds its native palette from: the tint on iOS, the teal on Android. */
+  seed: ColorValue;
+  avatarTints: readonly AvatarTint[];
   type: Record<TextRole, TypeStyle>;
+  /** The iOS text style of each role; Android has none. */
+  ramp: Partial<Record<TextRole, DynamicTypeRamp>>;
   space: typeof SPACE;
   radius: Radii;
   size: Sizes;
 };
 
-function iosTheme(glass: boolean): Theme {
+function build(
+  platform: Platform,
+  scheme: Scheme,
+  sibling: r<Theme> | undefined,
+): Theme {
+  const ios = platform === "ios";
+  // An iOS colour adapts to the appearance itself, so both schemes share one set.
+  const tokens = sibling?.tokens ?? resolveTokens(platform, scheme);
   return {
-    platform: "ios",
-    glass,
-    colors: IOS_COLORS,
-    type: IOS_TYPE,
+    platform,
+    scheme,
+    tokens,
+    colors: sibling?.colors ?? colorsOf(tokens),
+    seed: ios ? tokens.primary : BRAND_SEED,
+    avatarTints: sibling?.avatarTints ?? avatarTintsOf(platform, scheme),
+    type: ios ? IOS_TYPE : ANDROID_TYPE,
+    ramp: ios ? IOS_RAMP : {},
     space: SPACE,
-    radius: IOS_RADII,
-    size: IOS_SIZES,
+    radius: ios ? IOS_RADII : ANDROID_RADII,
+    size: ios ? IOS_SIZES : ANDROID_SIZES,
   };
 }
 
-const IOS_GLASS = iosTheme(true);
-const IOS_OPAQUE = iosTheme(false);
-const ANDROID: Theme = {
-  platform: "android",
-  glass: false,
-  colors: ANDROID_COLORS,
-  type: ANDROID_TYPE,
-  space: SPACE,
-  radius: ANDROID_RADII,
-  size: ANDROID_SIZES,
-};
+const themes = new Map<string, Theme>();
 
 /**
- * The theme for a platform. `nativeGlass` says iOS may draw Liquid Glass (the
- * OS has it and the person has not asked to reduce transparency); without it
- * iOS keeps its colours and metrics on opaque surfaces. Android never draws
- * glass.
+ * The theme for a platform and appearance. It is built the first time it is
+ * asked for, because resolving an iOS system colour on Android means nothing,
+ * and kept, so a component can depend on it.
  */
-export function selectTheme(platform: string, nativeGlass: boolean): Theme {
-  if (platform !== "ios") return ANDROID;
-  return nativeGlass ? IOS_GLASS : IOS_OPAQUE;
+export function selectTheme(platform: string, scheme: Scheme): Theme {
+  const name: Platform = platform === "ios" ? "ios" : "android";
+  const key = `${name}-${scheme}`;
+  const known = themes.get(key);
+  if (known !== undefined) return known;
+  const other: Scheme = scheme === "light" ? "dark" : "light";
+  const sibling = name === "ios" ? themes.get(`${name}-${other}`) : undefined;
+  const theme = build(name, scheme, sibling);
+  themes.set(key, theme);
+  return theme;
+}
+
+/** The colour of a role or a token. A role is the older name of a token. */
+export function colorOf(
+  theme: r<Theme>,
+  name: ColorRole | TokenName,
+): ColorValue {
+  return name in theme.colors
+    ? theme.colors[name as ColorRole]
+    : theme.tokens[name as TokenName];
 }

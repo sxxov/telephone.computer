@@ -1,6 +1,5 @@
 import { Pressable, View } from "react-native";
 import type { IconName } from "../icons";
-import { HIT_TARGET } from "../theme/scale";
 import type { ColorRole } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Chip } from "./Chip";
@@ -35,9 +34,9 @@ function colorOf(tone: ActionRowProps["tone"]): ColorRole {
 }
 
 /**
- * One row of an ActionMenu: 44 pt, a 17 pt label with its glyph; or, with a
- * chip, a 15 pt one-line label, the chip and a chevron, 48 pt high. It dims
- * (iOS) or ripples (Android) while pressed.
+ * One row of an ActionMenu: a touch target high, a 17 pt label with its glyph; or, with a
+ * chip, a 15 pt one-line label, the chip and a chevron, 48 pt high. It shows
+ * a highlight (iOS) or ripples (Android) while pressed.
  */
 export function ActionRow(props: r<ActionRowProps>) {
   const theme = useTheme();
@@ -60,14 +59,18 @@ export function ActionRow(props: r<ActionRowProps>) {
         ? {}
         : { accessibilityHint: props.accessibilityHint })}
       onPress={props.onPress}
-      {...pressFeedback(theme, {
-        minHeight: memory ? HIT_TARGET + 4 : HIT_TARGET,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: memory ? theme.space.sm : theme.space.md,
-        paddingLeft: theme.space.lg,
-        paddingRight: memory ? theme.space.md : theme.space.lg,
-      })}
+      {...pressFeedback(
+        theme,
+        {
+          minHeight: memory ? theme.size.hit + 4 : theme.size.hit,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: memory ? theme.space.sm : theme.space.md,
+          paddingLeft: theme.space.lg,
+          paddingRight: memory ? theme.space.md : theme.space.lg,
+        },
+        { row: true },
+      )}
     >
       {!ios && glyph}
       <View style={{ flex: 1, minWidth: 0 }}>

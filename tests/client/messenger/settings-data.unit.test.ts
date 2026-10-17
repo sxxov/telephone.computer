@@ -24,6 +24,7 @@ import {
   pressable,
   styleOf,
   text,
+  env,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -259,7 +260,7 @@ test("a linked app's row names its account, and says when its source holds it ba
   );
   expect(styleOf(detail!)).toMatchObject({
     fontSize: 13,
-    color: "rgba(60,60,67,0.75)",
+    color: env.theme.colors.labelSecondary,
   });
 });
 

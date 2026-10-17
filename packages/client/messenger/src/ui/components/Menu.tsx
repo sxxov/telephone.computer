@@ -1,5 +1,4 @@
 import { Pressable, View } from "react-native";
-import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { GlassSurface } from "./GlassSurface";
@@ -25,6 +24,59 @@ export type MenuProps<Key extends string> = {
   /** Where the menu's top right corner sits in the surface it covers. */
   readonly anchor: { readonly top: number; readonly right: number };
 };
+
+/** One choice: a check column, the label, and on iOS a hairline above it unless it is the first. */
+function MenuRow(
+  props: r<{
+    label: string;
+    selected: boolean;
+    divided: boolean;
+    onPress: () => void;
+  }>,
+) {
+  const theme = useTheme();
+  return (
+    <View>
+      {props.divided && theme.platform === "ios" && (
+        <View
+          {...HIDDEN}
+          style={{
+            position: "absolute",
+            top: 0,
+            left: theme.space.lg + CHECK_COLUMN + theme.space.sm,
+            right: 0,
+            height: 1,
+            backgroundColor: theme.colors.separator,
+          }}
+        />
+      )}
+      <Pressable
+        accessibilityRole="radio"
+        accessibilityLabel={props.label}
+        accessibilityState={{ checked: props.selected }}
+        onPress={props.onPress}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: theme.size.hit,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.sm,
+            paddingHorizontal: theme.space.lg,
+          },
+          { row: true },
+        )}
+      >
+        <View style={{ width: CHECK_COLUMN, height: CHECK_COLUMN }}>
+          {props.selected && (
+            <Icon name="check" size={CHECK_COLUMN} color="tint" />
+          )}
+        </View>
+        <Text role="body">{props.label}</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * A pull-down menu: a glass popover on iOS, a Material menu on Android, with
@@ -65,46 +117,15 @@ export function Menu<Key extends string>(props: MenuProps<Key>) {
             (
               item: { readonly key: Key; readonly label: string },
               index: number,
-            ) => {
-              const selected = item.key === props.selected;
-              return (
-                <View key={item.key}>
-                  {index > 0 && theme.platform === "ios" && (
-                    <View
-                      {...HIDDEN}
-                      style={{
-                        position: "absolute",
-                        top: 0,
-                        left: theme.space.lg + CHECK_COLUMN + theme.space.sm,
-                        right: 0,
-                        height: 1,
-                        backgroundColor: theme.colors.separator,
-                      }}
-                    />
-                  )}
-                  <Pressable
-                    accessibilityRole="radio"
-                    accessibilityLabel={item.label}
-                    accessibilityState={{ checked: selected }}
-                    onPress={() => props.onSelect(item.key)}
-                    {...pressFeedback(theme, {
-                      minHeight: HIT_TARGET,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: theme.space.sm,
-                      paddingHorizontal: theme.space.lg,
-                    })}
-                  >
-                    <View style={{ width: CHECK_COLUMN, height: CHECK_COLUMN }}>
-                      {selected && (
-                        <Icon name="check" size={CHECK_COLUMN} color="tint" />
-                      )}
-                    </View>
-                    <Text role="body">{item.label}</Text>
-                  </Pressable>
-                </View>
-              );
-            },
+            ) => (
+              <MenuRow
+                key={item.key}
+                label={item.label}
+                selected={item.key === props.selected}
+                divided={index > 0}
+                onPress={() => props.onSelect(item.key)}
+              />
+            ),
           )}
         </View>
       </GlassSurface>

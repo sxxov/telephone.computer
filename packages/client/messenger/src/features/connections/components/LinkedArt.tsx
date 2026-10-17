@@ -2,7 +2,6 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { NETWORKS } from "../../../ui/networks";
-import { withAlpha } from "../../../ui/theme/color";
 import { useTheme } from "../../../ui/theme/useTheme";
 
 /** The linked app's picture: soft rings round its mark, with a check badge. A 350 by 280 box; decoration. */
@@ -26,7 +25,8 @@ export function LinkedArt(props: r<{ network: SourceNetwork }>) {
             width: ring.size,
             height: ring.size,
             borderRadius: ring.size / 2,
-            backgroundColor: withAlpha(color, ring.alpha),
+            backgroundColor: color,
+            opacity: ring.alpha,
           }}
         />
       ))}
@@ -43,7 +43,7 @@ export function LinkedArt(props: r<{ network: SourceNetwork }>) {
           justifyContent: "center",
         }}
       >
-        <Icon name={NETWORKS[props.network].icon} size={48} color="onTint" />
+        <Icon name={NETWORKS[props.network].icon} size={48} color="onFixed" />
         <View
           style={{
             position: "absolute",

@@ -47,7 +47,7 @@ function Segment(
         accessibilityRole="radio"
         accessibilityLabel={props.option.label}
         accessibilityState={{ checked: props.selected }}
-        hitSlop={hitSlopFor({ height: SEGMENT })}
+        hitSlop={hitSlopFor(theme, { height: SEGMENT })}
         onPress={() => props.onSelect(props.option.key)}
         {...pressFeedback(theme, {
           height: SEGMENT,

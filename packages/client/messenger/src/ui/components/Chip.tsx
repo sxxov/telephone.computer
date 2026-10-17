@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { withAlpha } from "../theme/color";
 import { useTheme } from "../theme/useTheme";
 import type { Layout } from "./layout";
 import { Text } from "./Text";
@@ -30,11 +29,7 @@ export function Chip(props: r<ChipProps>) {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const tinted = props.tone === "tint";
-  const fill = tinted
-    ? ios
-      ? withAlpha(theme.colors.tint, 0.12)
-      : theme.colors.tintContainer
-    : theme.colors.fill;
+  const fill = tinted ? theme.colors.tintContainer : theme.colors.fill;
   const color = tinted ? (ios ? "tint" : "onTintContainer") : "label";
   return (
     <View

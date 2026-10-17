@@ -8,6 +8,7 @@ import {
   load,
   nodes,
   pressable,
+  pressedStyle,
   styleOf,
   text,
   touchHeight,
@@ -38,7 +39,7 @@ const BottomDock = await load("components/BottomDock.tsx", "BottomDock");
 const ScreenHeader = await load("shell/ScreenHeader.tsx", "ScreenHeader");
 const FirstRunPage = await load("shell/FirstRunPage.tsx", "FirstRunPage");
 
-const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
+const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
 
 test("text can ask for a fixed-width face, which is Menlo on iOS and monospace on Android", () => {
@@ -58,20 +59,23 @@ test("text can ask for a fixed-width face, which is Menlo on iOS and monospace o
   expect(styleOf(android!).fontFamily).toBe("monospace");
 });
 
-test("a softly tinted surface is glass tinted at 14% on iOS and the tint container where nothing is glass", () => {
-  useThemeKind("ios-glass");
+test("a softly tinted surface is glass tinted at 14% on iOS and the tint container on Android", () => {
+  useThemeKind("ios");
   const [glass] = nodes(draw(GlassSurface, { tone: "softTint" }), "GlassView");
-  expect(glass?.props.tintColor).toBe("rgba(11,111,120,0.14)");
-  useThemeKind("ios-opaque");
-  expect(
-    styleOf(nodes(draw(GlassSurface, { tone: "softTint" }), "View")[0]!)
-      .backgroundColor,
-  ).toBe("#DDF0F1");
+  expect(glass?.props.tintColor).toBe(env.theme.tokens.primaryGlassSoft);
+  expect<unknown>(env.theme.tokens.primaryGlassSoft).toEqual({
+    dynamic: { light: "rgba(11,111,120,0.14)", dark: "rgba(79,209,220,0.14)" },
+  });
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(GlassSurface, { tone: "softTint" }), "View")[0]!)
       .backgroundColor,
   ).toBe("#9EF0F8");
+  useThemeKind("android-dark");
+  expect(
+    styleOf(nodes(draw(GlassSurface, { tone: "softTint" }), "View")[0]!)
+      .backgroundColor,
+  ).toBe("#004F56");
 });
 
 test("the Link pill is a 32 pt tinted capsule with a 44 pt touch area, an icon and a 15 pt label, named for what it links", () => {
@@ -95,10 +99,10 @@ test("the Link pill is a 32 pt tinted capsule with a 44 pt touch area, an icon a
   expect(styleOf(label!)).toMatchObject({
     fontSize: 15,
     fontWeight: "600",
-    color: "#0B6F78",
+    color: env.theme.colors.tint,
   });
   expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    "rgba(11,111,120,0.14)",
+    env.theme.tokens.primaryGlassSoft,
   );
   (button.props.onPress as () => void)();
   expect(pressed).toEqual(["link"]);
@@ -143,7 +147,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: "rgba(11,111,120,0.12)",
+    backgroundColor: env.theme.colors.tintContainer,
   });
   expect(nodes(glyph, "Lucide:Lock")[0]?.props.size).toBe(18);
   const numbered = draw(IconTile, { label: "2", round: true, size: 28 });
@@ -152,7 +156,9 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
     width: 28,
     borderRadius: 14,
   });
-  expect(styleOf(nodes(numbered, "Text")[0]!).color).toBe("#000000");
+  expect(styleOf(nodes(numbered, "Text")[0]!).color).toBe(
+    env.theme.colors.label,
+  );
   // Without `round` it is the list row's tile: 30 pt with an 8 pt radius on iOS.
   expect(
     styleOf(nodes(draw(IconTile, { icon: "lock" }), "View")[0]!),
@@ -209,7 +215,10 @@ test("a field row labels its field, speaks that label, and asks the keyboard and
     editable: true,
   });
   expect(text(tree)).toContain("Phone number");
-  expect(styleOf(input!)).toMatchObject({ fontSize: 17, color: "#000000" });
+  expect(styleOf(input!)).toMatchObject({
+    fontSize: 17,
+    color: env.theme.colors.label,
+  });
   expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(60);
   const name = draw(FieldRow, {
     label: "Name",
@@ -286,10 +295,32 @@ test("the page indicator stretches the current page's dot in the tint colour, an
     styleOf(nodes(tab.props.children, "View")[0]!),
   );
   expect(dots.map((dot) => dot.width)).toEqual([8, 22, 8]);
-  expect(dots[1]?.backgroundColor).toBe("#0B6F78");
-  expect(dots[0]?.backgroundColor).toBe("rgba(60,60,67,0.30)");
+  expect(dots[1]?.backgroundColor).toBe(env.theme.colors.tint);
+  expect(dots[0]?.backgroundColor).toBe(env.theme.colors.labelTertiary);
   (tabs[2]?.props.onPress as () => void)();
   expect(chosen).toEqual([2]);
+});
+
+test("every page dot gives press feedback and keeps a full touch target: it dims on iOS, ripples past the dot on Android", () => {
+  useThemeKind("ios");
+  const dot = nodes(
+    draw(PageDots, { count: 3, current: 0, onSelect: noop }),
+    "Pressable",
+  )[1]!;
+  expect(pressedStyle(dot).opacity).toBe(0.6);
+  expect(dot.props.android_ripple).toBeUndefined();
+  expect(touchHeight(dot)).toBeGreaterThanOrEqual(44);
+  useThemeKind("android");
+  const android = nodes(
+    draw(PageDots, { count: 3, current: 0, onSelect: noop }),
+    "Pressable",
+  )[1]!;
+  expect(pressedStyle(android).opacity).toBeUndefined();
+  expect(android.props.android_ripple).toEqual({
+    color: env.theme.tokens.pressed,
+    borderless: true,
+  });
+  expect(touchHeight(android)).toBeGreaterThanOrEqual(48);
 });
 
 test("a progress bar is a determinate bar with its percentage spoken, clamped to 0 to 100", () => {
@@ -337,7 +368,7 @@ test("the progress ring draws the arc for its share, shows the figure and captio
   expect(circles[1]?.props.strokeDasharray).toBe(
     `${String(circumference / 2)} ${String(circumference)}`,
   );
-  expect(circles[1]?.props.stroke).toBe("#0B6F78");
+  expect(circles[1]?.props.stroke).toBe(env.theme.colors.tint);
   expect(text(ring)).toContain("138");
   expect(text(ring)).toContain("of 185 messages");
   const [figure] = nodes(ring, "Text");
@@ -464,7 +495,9 @@ test("a top bar can hold a plain text action, which is spoken and 44 pt high", (
   const skip = pressable(tree, "Skip");
   expect(touchHeight(skip)).toBeGreaterThanOrEqual(44);
   expect(text(skip)).toBe("Skip");
-  expect(styleOf(nodes(skip.props.children, "Text")[0]!).color).toBe("#0B6F78");
+  expect(styleOf(nodes(skip.props.children, "Text")[0]!).color).toBe(
+    env.theme.colors.tint,
+  );
   // The back control is still a round glass button, and Skip is not one.
   expect(styleOf(pressable(tree, "Back"))).toMatchObject({
     width: 44,

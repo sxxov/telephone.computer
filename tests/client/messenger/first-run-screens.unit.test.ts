@@ -129,7 +129,7 @@ test("the code is two groups of four tiles in a fixed-width face, spoken as one 
     (node) => styleOf(node).width === 34 && styleOf(node).height === 56,
   );
   expect(tiles).toHaveLength(8);
-  expect(styleOf(tiles[0]!).backgroundColor).toBe("rgba(120,120,128,0.12)");
+  expect(styleOf(tiles[0]!).backgroundColor).toBe(env.theme.colors.fill);
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -552,7 +552,9 @@ test("a sign-in step draws the fields the source asks for, with the right keyboa
   expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
   expect(text(tree)).toContain("Where should we send the code?");
   expect(text(tree)).toContain("Complete every field before continuing");
-  expect(styleOf(nodes(tree, "Text").at(-1)!).color).toBe("#B42318");
+  expect(styleOf(nodes(tree, "Text").at(-1)!).color).toBe(
+    env.theme.colors.error,
+  );
 });
 
 test("an import row shows its network, how far it is and the counts, and a finished one shows a check instead of a share", () => {

@@ -57,7 +57,7 @@ export function Disc(
       <Icon
         name={props.icon}
         size={Math.round(props.size / 2)}
-        color="onTint"
+        color={props.fill === "tint" ? "onTint" : "onFixed"}
       />
     </View>
   );

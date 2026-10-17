@@ -33,7 +33,7 @@ function TabItem(
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const count = props.tab.count ?? 0;
-  const height = ios ? 44 : 48;
+  const height = theme.size.hit;
   return (
     <Pressable
       accessibilityRole="tab"

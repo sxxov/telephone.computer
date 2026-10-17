@@ -1,6 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
 import type { IconName } from "../icons";
-import { HIT_TARGET } from "../theme/scale";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { GlassSurface } from "./GlassSurface";
@@ -12,7 +11,7 @@ import { Text } from "./Text";
 
 /** The glyph beside a small button's label. */
 const GLYPH = 14;
-/** The visual height of the small pill; its touch area stays 44 pt. */
+/** The visual height of the small pill; its touch area stays the platform minimum (44 pt, 48 dp). */
 const PILL_HEIGHT = 32;
 /** The filled button inside a field or row (Refine): 36 pt on iOS, Material's own height on Android. */
 const FILLED_HEIGHT = 36;
@@ -38,12 +37,12 @@ function heightOf(
   theme: r<Theme>,
   variant: PillButtonProps["variant"],
 ): number {
-  if (variant === "text") return HIT_TARGET;
+  if (variant === "text") return theme.size.hit;
   if (variant !== "filled") return PILL_HEIGHT;
   return theme.platform === "ios" ? FILLED_HEIGHT : theme.size.button;
 }
 
-/** A small action: 15 pt semibold in the tint colour, with a 44 pt touch area. */
+/** A small action: 15 pt semibold in the tint colour, with the platform minimum touch area (44 pt, 48 dp). */
 export function PillButton(props: r<PillButtonProps>) {
   const theme = useTheme();
   const pill = props.variant !== "text";
@@ -57,7 +56,7 @@ export function PillButton(props: r<PillButtonProps>) {
       accessibilityLabel={props.accessibilityLabel ?? props.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ height })}
+      hitSlop={hitSlopFor(theme, { height })}
       onPress={props.onPress}
       {...pressFeedback(theme, {
         ...styles.press,

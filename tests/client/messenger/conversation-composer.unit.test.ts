@@ -8,6 +8,7 @@ import {
   nodes,
   styleOf,
   text,
+  env,
   useThemeKind,
   type Node,
 } from "./conversation.support";
@@ -93,12 +94,12 @@ test("Send is disabled until there is something to send, and sends only on a tap
   const send = button(empty.tree, "Send");
   expect(send.props.disabled).toBe(true);
   expect(send.props.accessibilityState).toEqual({ disabled: true });
-  expect(styleOf(send).backgroundColor).toBe("rgba(120,120,128,0.16)");
+  expect(styleOf(send).backgroundColor).toBe(env.theme.colors.disabledFill);
   expect(glyphs(send)).toEqual(["ArrowUp"]);
   const ready = view({ text: "Ok", canSend: true });
   const enabled = button(ready.tree, "Send");
   expect(enabled.props.disabled).toBe(false);
-  expect(styleOf(enabled).backgroundColor).toBe("#0B6F78");
+  expect(styleOf(enabled).backgroundColor).toBe(env.theme.colors.tint);
   // Nothing is sent by typing, by the wand or by the attach button.
   call(nodes(ready.tree, "TextInput")[0]!, "onChangeText", "Ok then");
   call(button(ready.tree, "Refine with a prompt"), "onPress");
@@ -201,7 +202,7 @@ test("a send waiting for the network is told above the composer and tried now on
   const label = nodes(waiting.tree, "Text").find((node) =>
     text(node).includes("Waiting for network"),
   )!;
-  expect(styleOf(label).color).toBe("#8F5400");
+  expect(styleOf(label).color).toBe(env.theme.colors.warning);
   expect(glyphs(waiting.tree)[0]).toBe("Clock");
 });
 
@@ -219,7 +220,7 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
       text(node).includes("too large"),
     )!,
   ).color;
-  expect(colour).toBe("#B42318");
+  expect(colour).toBe(env.theme.colors.error);
   for (const state of [
     { kind: "sending" },
     { kind: "sent" },

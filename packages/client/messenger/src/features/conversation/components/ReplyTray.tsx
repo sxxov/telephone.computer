@@ -85,7 +85,9 @@ function Strip(props: r<Open>) {
     >
       <CollapsedStrip
         name={original?.name ?? "Earlier message"}
-        nameColor={tintFor(original?.seed ?? "")?.text ?? theme.colors.label}
+        nameColor={
+          tintFor(theme, original?.seed ?? "")?.text ?? theme.colors.label
+        }
         text={original?.text ?? ""}
         count={slot.view.kind === "options" ? slot.view.options.length : 0}
         onExpand={props.sheet.expand}

@@ -3,6 +3,7 @@ import {
   createElement,
   decorations,
   draw,
+  env,
   load,
   nodes,
   styleOf,
@@ -74,9 +75,9 @@ test("the tint action is semibold tint, the destructive one is red, the rest are
     const label = nodes(row({ tone }), "Text")[0]!;
     return styleOf(label).color;
   };
-  expect(colorOf("tint")).toBe("#0B6F78");
-  expect(colorOf("destructive")).toBe("#CC0014");
-  expect(colorOf("default")).toBe("#000000");
+  expect(colorOf("tint")).toBe(env.theme.colors.tint);
+  expect(colorOf("destructive")).toBe(env.theme.colors.destructive);
+  expect(colorOf("default")).toBe(env.theme.colors.label);
   expect(styleOf(nodes(row({ tone: "tint" }), "Text")[0]!).fontWeight).toBe(
     "600",
   );
@@ -138,7 +139,7 @@ test("the iOS group is one glass surface whose rows are divided by hairlines ins
   expect(lines).toHaveLength(2);
   expect(styleOf(lines[0]!)).toMatchObject({
     right: 16,
-    backgroundColor: "rgba(60,60,67,0.18)",
+    backgroundColor: env.theme.colors.separator,
   });
   expect(decorations(tree)).toEqual([]);
 });
@@ -187,12 +188,12 @@ test("a backdrop blurs and dims: glass tinted with the scrim, or the scrim alone
     layout: fill,
   });
   expect(nodes(glass, "GlassView")[0]?.props).toMatchObject({
-    tintColor: "rgba(0,0,0,0.32)",
+    tintColor: env.theme.tokens.scrim,
     glassEffectStyle: "regular",
     pointerEvents: "none",
   });
   expect(styleOf(nodes(glass, "View")[0]!)).toMatchObject(fill);
-  for (const kind of ["ios-opaque", "android"] as const) {
+  for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const flat = draw(GlassSurface, {
       tone: "backdrop",
@@ -202,7 +203,7 @@ test("a backdrop blurs and dims: glass tinted with the scrim, or the scrim alone
     expect(nodes(flat, "GlassView")).toHaveLength(0);
     expect(styleOf(nodes(flat, "View")[0]!)).toMatchObject({
       ...fill,
-      backgroundColor: "rgba(0,0,0,0.32)",
+      backgroundColor: env.theme.tokens.scrim,
     });
   }
 });
@@ -215,12 +216,12 @@ test("the filled pill is a 36 pt tint glass capsule with a white label, and Mate
     onPress: noop,
   });
   expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    "rgba(11,111,120,0.88)",
+    env.theme.tokens.primaryGlass,
   );
   const press = nodes(tree, "Pressable")[0]!;
   expect(styleOf(press)).toMatchObject({ height: 36, borderRadius: 18 });
   expect(touchHeight(press)).toBe(44);
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#FFFFFF");
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(env.theme.colors.onTint);
   useThemeKind("android");
   const android = draw(PillButton, {
     variant: "filled",
@@ -246,7 +247,7 @@ test("a disabled filled pill is the faint pill, not a tint capsule that cannot b
     onPress: noop,
   });
   expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    "rgba(11,111,120,0.14)",
+    env.theme.tokens.primaryGlassSoft,
   );
   expect(nodes(tree, "Pressable")[0]?.props.disabled).toBe(true);
 });

@@ -38,6 +38,7 @@ function Attachment(props: r<{ label: string }>) {
 
 /** The line under a bubble that did not go as planned. */
 function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
+  const theme = useTheme();
   const { row } = props;
   const failure = row.mark === "not_sent" || row.mark === "failed";
   if (!failure && row.mark !== "unconfirmed") return null;
@@ -60,7 +61,7 @@ function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Retry sending: ${row.bubble.text ?? row.attachment ?? "message"}`}
-          hitSlop={hitSlopFor({ height: 24, width: 44 })}
+          hitSlop={hitSlopFor(theme, { height: 24, width: 44 })}
           onPress={props.onRetry}
         >
           <Text role="caption" strong color="error">

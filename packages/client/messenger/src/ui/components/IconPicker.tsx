@@ -1,8 +1,6 @@
 import { Pressable, View } from "react-native";
 import type { IconName } from "../icons";
-import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
-import { AVATAR_TINTS } from "../theme/palette";
 import { GlassSurface } from "./GlassSurface";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
@@ -13,7 +11,7 @@ import { SpaceIcon } from "./SpaceIcon";
 /** The default circle's size, and the Camera glyph inside it. */
 const SIZE = 112;
 const GLYPH = 36;
-/** A glyph or colour choice is a 44 pt target; the colour's swatch inside it is smaller. */
+/** A glyph or colour choice is a full touch target; the colour's swatch inside it is smaller. */
 const SWATCH = 28;
 /** The ring round a swatch is a larger fill under it, never a border. */
 const RING = 2;
@@ -49,7 +47,7 @@ function Colors(props: r<Choices>) {
     <View style={{ flexDirection: "row", justifyContent: "center" }}>
       {props.colors.map((color: r<ColorOption>) => {
         const chosen = props.value.color === color.key;
-        const tint = AVATAR_TINTS[color.tone % AVATAR_TINTS.length];
+        const tint = theme.avatarTints[color.tone % theme.avatarTints.length];
         return (
           <Pressable
             key={color.key}
@@ -60,9 +58,9 @@ function Colors(props: r<Choices>) {
               props.onChange({ glyph: props.value.glyph, color: color.key })
             }
             {...pressFeedback(theme, {
-              width: HIT_TARGET,
-              height: HIT_TARGET,
-              borderRadius: HIT_TARGET / 2,
+              width: theme.size.hit,
+              height: theme.size.hit,
+              borderRadius: theme.size.hit / 2,
               alignItems: "center",
               justifyContent: "center",
             })}
@@ -123,18 +121,18 @@ function Glyphs(props: r<Choices>) {
               props.onChange({ glyph: glyph.key, color: props.value.color })
             }
             {...pressFeedback(theme, {
-              width: HIT_TARGET,
-              height: HIT_TARGET,
-              borderRadius: HIT_TARGET / 2,
+              width: theme.size.hit,
+              height: theme.size.hit,
+              borderRadius: theme.size.hit / 2,
               alignItems: "center",
               justifyContent: "center",
             })}
           >
             <View
               style={{
-                width: HIT_TARGET,
-                height: HIT_TARGET,
-                borderRadius: HIT_TARGET / 2,
+                width: theme.size.hit,
+                height: theme.size.hit,
+                borderRadius: theme.size.hit / 2,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: chosen ? theme.colors.tint : theme.colors.fill,

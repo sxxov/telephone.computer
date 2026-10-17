@@ -8,7 +8,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { corners } from "../theme/radius";
-import { HIT_TARGET } from "../theme/scale";
 import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { GlassSurface } from "./GlassSurface";
@@ -76,7 +75,7 @@ function Field(props: r<{ field: ConfirmDialogField }>) {
       style={[
         type,
         {
-          height: HIT_TARGET,
+          height: theme.size.hit,
           borderRadius: theme.radius.capsule,
           paddingHorizontal: theme.space.md,
           marginTop: theme.space.md,
@@ -128,7 +127,7 @@ function ProviderAction(props: r<{ action: ConfirmDialogAction }>) {
       accessibilityLabel={props.action.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ height })}
+      hitSlop={hitSlopFor(theme, { height })}
       onPress={props.action.onPress}
       {...pressFeedback(theme, {
         height,
@@ -154,7 +153,8 @@ function ProviderAction(props: r<{ action: ConfirmDialogAction }>) {
       />
       <Text
         role="headline"
-        color={disabled ? "disabledLabel" : "onTint"}
+        // The iOS capsule is the label colour (black, white in dark), so its text is the page's.
+        color={disabled ? "disabledLabel" : ios ? "pageList" : "onTint"}
         numberOfLines={1}
       >
         {props.action.label}
@@ -253,7 +253,7 @@ function DialogAction(props: r<{ action: ConfirmDialogAction }>) {
       accessibilityLabel={action.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ height: theme.size.button })}
+      hitSlop={hitSlopFor(theme, { height: theme.size.button })}
       onPress={action.onPress}
       {...pressFeedback(theme, {
         height: theme.size.button,

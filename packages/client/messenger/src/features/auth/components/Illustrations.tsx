@@ -7,7 +7,6 @@ import { Icon } from "../../../ui/components/Icon";
 import { IconTile } from "../../../ui/components/IconTile";
 import { Sparkle } from "../../../ui/components/Sparkle";
 import { Text } from "../../../ui/components/Text";
-import { withAlpha } from "../../../ui/theme/color";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { AppDisc, Bubble, BubbleText, Disc } from "./ArtParts";
 
@@ -393,7 +392,8 @@ export function AllSetArt() {
             width: ring.size,
             height: ring.size,
             borderRadius: ring.size / 2,
-            backgroundColor: withAlpha(theme.colors.tint, ring.alpha),
+            backgroundColor: theme.colors.tint,
+            opacity: ring.alpha,
           }}
         />
       ))}

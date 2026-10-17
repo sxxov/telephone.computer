@@ -30,6 +30,7 @@ import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
 import { ShellStack } from "../src/ui/shell/ShellStack";
+import { useTheme } from "../src/ui/theme/useTheme";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
 const sentry = sentryOptions(
@@ -115,13 +116,24 @@ function ChangeFeed() {
   return null;
 }
 
+// The bar's icons follow the system appearance: dark on the light page, light on
+// the dark one.
+function AppStatusBar() {
+  const theme = useTheme();
+  return (
+    <StatusBar
+      barStyle={theme.scheme === "dark" ? "light-content" : "dark-content"}
+    />
+  );
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
       <ReadModelContext value={appReadModel}>
         <QueryClientProvider client={queryClient}>
           <SafeAreaProvider>
-            <StatusBar barStyle="dark-content" />
+            <AppStatusBar />
             <ApiNavigation />
             <FirstRunGate />
             <ReadModelChanges />

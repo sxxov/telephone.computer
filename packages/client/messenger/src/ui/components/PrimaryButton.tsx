@@ -1,5 +1,4 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { withAlpha } from "../theme/color";
 import type { ColorRole } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { GlassSurface } from "./GlassSurface";
@@ -34,12 +33,12 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      hitSlop={hitSlopFor({ height })}
+      hitSlop={hitSlopFor(theme, { height })}
       onPress={props.onPress}
       {...pressFeedback(
         theme,
         { ...styles.press, height },
-        withAlpha(theme.colors.onTint, 0.16),
+        { ripple: theme.tokens.pressedOnPrimary },
       )}
     >
       <Text role="headline" color={labelColor} numberOfLines={1}>
@@ -48,7 +47,8 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
     </Pressable>
   );
   const radius = height / 2;
-  if (disabled && !theme.glass)
+  // Android draws no glass; iOS 26 always does, and adapts to Reduce Transparency itself.
+  if (disabled && theme.platform === "android")
     return (
       <View
         style={[

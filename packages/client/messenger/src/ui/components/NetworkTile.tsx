@@ -29,7 +29,7 @@ export function NetworkTile(props: r<NetworkTileProps>) {
         justifyContent: "center",
       }}
     >
-      <Icon name={NETWORKS[props.network].icon} size={GLYPH} color="onTint" />
+      <Icon name={NETWORKS[props.network].icon} size={GLYPH} color="onFixed" />
     </View>
   );
 }

@@ -1,5 +1,4 @@
 import { Pressable, View } from "react-native";
-import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import type { Layout } from "./layout";
@@ -23,7 +22,7 @@ export type TabRowProps<Key extends string> = {
 /**
  * A row of plain text tabs (no box, no pill): the selected one is tint and
  * semibold with a 3 pt tint bar under it, the others use the secondary
- * label. Each tab is a 44 pt target. Material text tabs on Android.
+ * label. Each tab is a full touch target. Material text tabs on Android.
  */
 export function TabRow<Key extends string>(props: TabRowProps<Key>) {
   const theme = useTheme();
@@ -44,7 +43,7 @@ export function TabRow<Key extends string>(props: TabRowProps<Key>) {
             accessibilityState={{ selected }}
             onPress={() => props.onSelect(tab.key)}
             {...pressFeedback(theme, {
-              minHeight: HIT_TARGET,
+              minHeight: theme.size.hit,
               paddingHorizontal: theme.space.md,
               justifyContent: "center",
             })}

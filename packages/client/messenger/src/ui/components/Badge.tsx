@@ -1,6 +1,5 @@
 import { NATIVE_UNREAD_COUNT_MAX } from "@common/contracts/limits";
-import { StyleSheet, View } from "react-native";
-import { withAlpha } from "../theme/color";
+import { StyleSheet, View, type ColorValue } from "react-native";
 import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
@@ -31,7 +30,7 @@ type Look = {
     borderRadius: number;
     paddingHorizontal: number;
   };
-  fill: string;
+  fill: ColorValue;
   color: ColorRole;
 };
 
@@ -58,7 +57,7 @@ function lookOf(theme: r<Theme>, counted: boolean, compact: boolean): Look {
       borderRadius: 10,
       paddingHorizontal: 8,
     },
-    fill: ios ? withAlpha(theme.colors.tint, 0.12) : theme.colors.tintContainer,
+    fill: theme.colors.tintContainer,
     color: ios ? "tint" : "onTintContainer",
   };
 }

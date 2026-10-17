@@ -9,6 +9,7 @@ import {
   nodes,
   styleOf,
   text,
+  env,
   useThemeKind,
 } from "./conversation.support";
 
@@ -96,7 +97,7 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
   // Rows are inset 6, so their corners are 14.
   expect(styleOf(labelled(tree, OPTIONS[0]!)[0]!)).toMatchObject({
     borderRadius: 14,
-    backgroundColor: "#DDF0F1",
+    backgroundColor: env.theme.colors.tintContainer,
     minHeight: 44,
   });
   expect(text(tree)).toContain("Suggested");
@@ -302,13 +303,15 @@ test("a send that did not go but can be tried again says 'Not sent ·' in red wi
   const { tree, calls } = sends([record(1, "not_sent", { retry: true })]);
   // The alert beside the bubble, no clock or check inside it.
   expect(glyphs(tree)).toEqual(["CircleAlert"]);
-  expect(nodes(tree, "Lucide:CircleAlert")[0]?.props.color).toBe("#B42318");
+  expect(nodes(tree, "Lucide:CircleAlert")[0]?.props.color).toBe(
+    env.theme.colors.error,
+  );
   const texts = nodes(tree, "Text").map((node) => text(node));
   expect(texts).toContain("Not sent ·");
   const notSent = nodes(tree, "Text").find(
     (node) => text(node) === "Not sent ·",
   )!;
-  expect(styleOf(notSent).color).toBe("#B42318");
+  expect(styleOf(notSent).color).toBe(env.theme.colors.error);
   const retry = nodes(tree, "Pressable").find(
     (node) => text(node) === "Retry",
   )!;
@@ -335,7 +338,7 @@ test("a send that is permanently not sent shows the Failed icon and 'Couldn't se
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Couldn't send",
   )!;
-  expect(styleOf(line).color).toBe("#B42318");
+  expect(styleOf(line).color).toBe(env.theme.colors.error);
   expect(nodes(tree, "Pressable").some((node) => text(node) === "Retry")).toBe(
     false,
   );
@@ -350,7 +353,7 @@ test("a send the source did not confirm says so quietly and is never retried", (
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Sent, not confirmed",
   )!;
-  expect(styleOf(line).color).not.toBe("#B42318");
+  expect(styleOf(line).color).not.toBe(env.theme.colors.error);
   expect(nodes(tree, "Pressable")).toHaveLength(1);
 });
 

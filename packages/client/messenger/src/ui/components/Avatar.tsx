@@ -2,8 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { initials } from "../../features/media/labels";
-import { AVATAR_TINTS } from "../theme/palette";
-import type { ColorRole } from "../theme/theme";
+import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { NetworkBadge } from "./NetworkBadge";
@@ -38,19 +37,23 @@ export type AvatarProps = {
   ring?: ColorRole;
 };
 
-/** A stable pick from the tint table (FNV-1a over the seed). */
-export function tintFor(seed: string) {
+/**
+ * A stable pick from the theme's tint table (FNV-1a over the seed), in the
+ * current appearance: a pale fill with dark text in light, a deep fill with
+ * pale text in dark.
+ */
+export function tintFor(theme: r<Pick<Theme, "avatarTints">>, seed: string) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < seed.length; i += 1) {
     hash = Math.imul(hash ^ seed.charCodeAt(i), 0x01000193) >>> 0;
   }
-  return AVATAR_TINTS[hash % AVATAR_TINTS.length] ?? AVATAR_TINTS[0];
+  return theme.avatarTints[hash % theme.avatarTints.length];
 }
 
 /** A round avatar: initials on a light tint, a photo once there is one. */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
-  const tint = tintFor(props.seed ?? props.name);
+  const tint = tintFor(theme, props.seed ?? props.name);
   const decorative = props.label === undefined;
   return (
     <View

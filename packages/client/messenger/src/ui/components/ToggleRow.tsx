@@ -16,7 +16,7 @@ export type ToggleRowProps = {
 /**
  * A labelled switch row for a ListGroup: the native SwiftUI toggle on iOS and
  * the Material 3 Jetpack Compose switch on Android, through @expo/ui, tinted
- * from the app colour.
+ * from the app colour and in the system appearance.
  */
 export function ToggleRow(props: r<ToggleRowProps>) {
   const theme = useTheme();
@@ -34,8 +34,8 @@ export function ToggleRow(props: r<ToggleRowProps>) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <Host
           matchContents={{ vertical: true }}
-          colorScheme="light"
-          seedColor={theme.colors.tint}
+          colorScheme={theme.scheme}
+          seedColor={theme.seed}
         >
           <Switch
             label={props.label}

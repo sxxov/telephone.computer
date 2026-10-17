@@ -1,11 +1,4 @@
 import { expect, test } from "bun:test";
-import { withAlpha } from "../../../packages/client/messenger/src/ui/theme/color";
-import {
-  ANDROID_COLORS,
-  AVATAR_TINTS,
-  IOS_COLORS,
-  type Colors,
-} from "../../../packages/client/messenger/src/ui/theme/palette";
 import {
   concentric,
   cornerStyle,
@@ -14,12 +7,28 @@ import {
 } from "../../../packages/client/messenger/src/ui/theme/radius";
 import {
   ANDROID_TYPE,
+  IOS_RAMP,
   IOS_TYPE,
 } from "../../../packages/client/messenger/src/ui/theme/scale";
-import { selectTheme } from "../../../packages/client/messenger/src/ui/theme/theme";
+import {
+  AVATAR_TINTS,
+  NETWORK_TOKEN,
+  ROLE_TOKEN,
+  TOKENS,
+  type Scheme,
+  type TokenName,
+} from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { env, realUseTheme, themeOf, type ThemeKind } from "./ui.support";
 
-// WCAG contrast of a text colour on a background; a translucent text colour is
-// first laid over the background, as the screen draws it.
+const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
+const SCHEMES: Scheme[] = ["light", "dark"];
+const PLATFORMS = ["ios", "android"] as const;
+const NAMES = Object.keys(TOKENS) as TokenName[];
+
+// WCAG contrast of a text colour on a background. A translucent colour is laid
+// over what is under it, as the screen draws it. The values are the ones the
+// tokens are drawn from; an iOS system colour carries the value the system
+// draws for it, so iOS and Android are held to the same pairs.
 type Rgba = [number, number, number, number];
 
 function parse(color: string): Rgba {
@@ -38,6 +47,16 @@ function parse(color: string): Rgba {
   ];
 }
 
+function over(top: r<Rgba>, under: r<Rgba>): Rgba {
+  const [red, green, blue, alpha] = top;
+  return [
+    red * alpha + under[0] * (1 - alpha),
+    green * alpha + under[1] * (1 - alpha),
+    blue * alpha + under[2] * (1 - alpha),
+    1,
+  ];
+}
+
 function luminance([red, green, blue]: r<Rgba>): number {
   const linear = (channel: number) => {
     const unit = channel / 255;
@@ -46,120 +65,308 @@ function luminance([red, green, blue]: r<Rgba>): number {
   return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 }
 
-function contrast(foreground: string, background: string): number {
-  const back = parse(background);
-  const fore = parse(foreground);
-  const laid: Rgba = [
-    fore[0] * fore[3] + back[0] * (1 - fore[3]),
-    fore[1] * fore[3] + back[1] * (1 - fore[3]),
-    fore[2] * fore[3] + back[2] * (1 - fore[3]),
-    1,
-  ];
-  const [light, dark] = [luminance(laid), luminance(back)].sort(
+type Platform = (typeof PLATFORMS)[number];
+
+function drawn(platform: Platform, scheme: Scheme, name: TokenName): Rgba {
+  return parse(TOKENS[name][platform][scheme]);
+}
+
+/** A background as an opaque colour: a translucent fill is laid over the page. */
+function surface(platform: Platform, scheme: Scheme, name: TokenName): Rgba {
+  return over(
+    drawn(platform, scheme, name),
+    drawn(platform, scheme, "background"),
+  );
+}
+
+function contrast(foreground: r<Rgba>, background: r<Rgba>): number {
+  const laid = over(foreground, background);
+  const [light, dark] = [luminance(laid), luminance(background)].sort(
     (a: number, b: number) => b - a,
   );
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
 }
 
 const TEXT_MIN = 4.5;
+const GRAPHIC_MIN = 3;
 
-function readableOn(colors: r<Colors>, background: string): void {
-  expect(contrast(colors.label, background)).toBeGreaterThanOrEqual(TEXT_MIN);
-  expect(contrast(colors.labelSecondary, background)).toBeGreaterThanOrEqual(
-    TEXT_MIN,
+/** Every surface text sits on. */
+const SURFACES: TokenName[] = [
+  "background",
+  "backgroundList",
+  "card",
+  "popover",
+  "floating",
+  "muted",
+];
+const PAIRS: [TokenName, TokenName[], number][] = [
+  ["foreground", SURFACES, TEXT_MIN],
+  ["mutedForeground", SURFACES, TEXT_MIN],
+  ["primary", [...SURFACES, "accent", "bubbleIn"], TEXT_MIN],
+  ["destructive", [...SURFACES, "bubbleIn"], TEXT_MIN],
+  ["failure", [...SURFACES, "bubbleIn"], TEXT_MIN],
+  ["offline", [...SURFACES, "bubbleIn"], TEXT_MIN],
+  ["primaryForeground", ["primary"], TEXT_MIN],
+  ["accentForeground", ["accent"], TEXT_MIN],
+  ["secondaryForeground", ["secondary"], TEXT_MIN],
+  ["bubbleInForeground", ["bubbleIn"], TEXT_MIN],
+  ["bubbleOutForeground", ["bubbleOut"], TEXT_MIN],
+  // A glyph is graphics, held to 3:1.
+  ["destructive", ["destructiveWash"], GRAPHIC_MIN],
+  ["mutedForeground", ["photoPlaceholder"], GRAPHIC_MIN],
+];
+
+test("each platform and appearance picks its own theme, and iOS colours are one set for both appearances", () => {
+  for (const [kind, platform, scheme] of [
+    ["ios", "ios", "light"],
+    ["ios-dark", "ios", "dark"],
+    ["android", "android", "light"],
+    ["android-dark", "android", "dark"],
+  ] as const)
+    expect([themeOf(kind).platform, themeOf(kind).scheme]).toEqual([
+      platform,
+      scheme,
+    ]);
+  // A theme is made once, so a component can depend on it.
+  expect(themeOf("ios")).toBe(themeOf("ios"));
+  // An iOS colour adapts to the appearance itself: both appearances share it.
+  expect(themeOf("ios-dark").colors).toBe(themeOf("ios").colors);
+  expect(themeOf("ios-dark").tokens).toBe(themeOf("ios").tokens);
+  // An Android colour is picked with the scheme.
+  expect(themeOf("android-dark").tokens).not.toBe(themeOf("android").tokens);
+  expect(themeOf("android").tokens.background).toBe("#F5FAFB");
+  expect(themeOf("android-dark").tokens.background).toBe("#0E1415");
+  // Nothing about transparency, glass or the old flags is left on the theme.
+  expect(Object.keys(themeOf("ios")).sort()).toEqual(
+    [
+      "avatarTints",
+      "colors",
+      "platform",
+      "radius",
+      "ramp",
+      "scheme",
+      "seed",
+      "size",
+      "space",
+      "tokens",
+      "type",
+    ].sort(),
   );
-  expect(contrast(colors.tint, background)).toBeGreaterThanOrEqual(TEXT_MIN);
-  expect(contrast(colors.destructive, background)).toBeGreaterThanOrEqual(
-    TEXT_MIN,
-  );
-  expect(contrast(colors.error, background)).toBeGreaterThanOrEqual(TEXT_MIN);
-  expect(contrast(colors.warning, background)).toBeGreaterThanOrEqual(TEXT_MIN);
+});
+
+test("the theme follows the system appearance: light until the system says dark, and the platform's own colours", () => {
+  env.system.os = "ios";
+  for (const [scheme, expected] of [
+    ["light", "light"],
+    ["dark", "dark"],
+    [null, "light"],
+    [undefined, "light"],
+  ] as const) {
+    env.system.scheme = scheme;
+    expect(realUseTheme()).toBe(
+      themeOf(expected === "dark" ? "ios-dark" : "ios"),
+    );
+  }
+  env.system.os = "android";
+  env.system.scheme = "dark";
+  expect(realUseTheme()).toBe(themeOf("android-dark"));
+  env.system.scheme = "light";
+  expect(realUseTheme()).toBe(themeOf("android"));
+  env.system.os = "ios";
+});
+
+test("the design system has the shadcn tokens and the app's, each with a light and a dark value on both platforms", () => {
+  for (const name of [
+    "background",
+    "foreground",
+    "card",
+    "muted",
+    "mutedForeground",
+    "primary",
+    "primaryForeground",
+    "accent",
+    "accentForeground",
+    "destructive",
+    "border",
+    "ring",
+    "bubbleIn",
+    "bubbleInForeground",
+    "bubbleOut",
+    "bubbleOutForeground",
+    "failure",
+    "offline",
+    "networkWhatsapp",
+    "networkInstagram",
+    "networkMessenger",
+    "photoPlaceholder",
+    "mediaScrim",
+  ] as const)
+    expect(NAMES).toContain(name);
+  for (const name of NAMES)
+    for (const platform of PLATFORMS)
+      for (const scheme of SCHEMES)
+        expect(typeof TOKENS[name][platform][scheme]).toBe("string");
+  expect(AVATAR_TINTS).toHaveLength(6);
+  for (const tint of AVATAR_TINTS)
+    for (const scheme of SCHEMES) {
+      expect(tint.background.ios[scheme]).toBe(tint.background.android[scheme]);
+      expect(tint.text.ios[scheme]).toBe(tint.text.android[scheme]);
+    }
+});
+
+test("iOS resolves a token to its system colour, and the teal and its fill to a light and a dark value", () => {
+  // Compared as what they are, opaque values, not as colour strings.
+  const tokens: Record<string, unknown> = themeOf("ios").tokens;
+  expect(tokens.foreground).toEqual({ semantic: ["label"] });
+  expect(tokens.background).toEqual({ semantic: ["systemGroupedBackground"] });
+  expect(tokens.backgroundList).toEqual({ semantic: ["systemBackground"] });
+  expect(tokens.card).toEqual({
+    semantic: ["secondarySystemGroupedBackground"],
+  });
+  expect(tokens.muted).toEqual({ semantic: ["tertiarySystemFill"] });
+  expect(tokens.border).toEqual({ semantic: ["separator"] });
+  expect(tokens.primary).toEqual({
+    dynamic: { light: "#0B6F78", dark: "#4FD1DC" },
+  });
+  expect(tokens.accent).toEqual({
+    dynamic: { light: "#DDF0F1", dark: "#12353A" },
+  });
+  // A colour that is the same in both appearances is a plain colour.
+  expect(tokens.networkWhatsapp).toBe("#168A4A");
+  expect(tokens.bubbleOut).toBe("#0B6F78");
+  for (const name of NAMES) {
+    const spec = TOKENS[name].ios;
+    const value = tokens[name];
+    if ("system" in spec) expect(value).toEqual({ semantic: [spec.system] });
+    else if (spec.light === spec.dark) expect(value).toBe(spec.light);
+    else
+      expect(value).toEqual({
+        dynamic: { light: spec.light, dark: spec.dark },
+      });
+  }
+});
+
+test("Android resolves a token to its Material 3 light or dark value, seeded from the teal", () => {
+  const light = themeOf("android").tokens;
+  const dark = themeOf("android-dark").tokens;
+  expect([light.primary, dark.primary]).toEqual(["#006971", "#4FD8E3"]);
+  expect([light.foreground, dark.foreground]).toEqual(["#171D1E", "#DEE3E5"]);
+  expect([light.card, dark.card]).toEqual(["#EFF5F6", "#171D1E"]);
+  expect([light.accent, dark.accent]).toEqual(["#9EF0F8", "#004F56"]);
+  for (const name of NAMES) {
+    expect(light[name]).toBe(TOKENS[name].android.light);
+    expect(dark[name]).toBe(TOKENS[name].android.dark);
+  }
+  // A Host seeds its palette from the teal on Android and the tint on iOS.
+  expect(themeOf("android").seed).toBe("#006971");
+  expect(themeOf("android-dark").seed).toBe("#006971");
+  expect(themeOf("ios").seed).toBe(themeOf("ios").tokens.primary);
+});
+
+test("each old colour role resolves to a token, in every platform and appearance", () => {
+  for (const kind of KINDS) {
+    const theme = themeOf(kind);
+    for (const [role, token] of Object.entries(ROLE_TOKEN))
+      expect(theme.colors[role as keyof typeof ROLE_TOKEN]).toBe(
+        theme.tokens[token],
+      );
+    for (const [network, token] of Object.entries(NETWORK_TOKEN))
+      expect(theme.colors.network[network as keyof typeof NETWORK_TOKEN]).toBe(
+        theme.tokens[token],
+      );
+  }
+  // A wash is a token of its own, not a colour mixed with alpha.
+  expect(ROLE_TOKEN.tintContainer).toBe("accent");
+  expect(NAMES).toContain("destructiveWash");
+  expect(NAMES).toContain("primaryGlass");
+});
+
+/** The pairs that miss their minimum on a platform and appearance, as text. */
+function failures(platform: Platform, scheme: Scheme): string[] {
+  const missed: string[] = [];
+  for (const [foreground, backgrounds, minimum] of PAIRS)
+    for (const background of backgrounds) {
+      const ratio = contrast(
+        drawn(platform, scheme, foreground),
+        surface(platform, scheme, background),
+      );
+      if (ratio < minimum)
+        missed.push(
+          `${foreground} on ${background} is ${ratio.toFixed(2)}:1, under ${String(minimum)}:1`,
+        );
+    }
+  return missed;
 }
 
-test("the platform picks the theme: iOS with or without glass, Android never with glass", () => {
-  const glass = selectTheme("ios", true);
-  const opaque = selectTheme("ios", false);
-  const android = selectTheme("android", false);
-  expect([glass.platform, glass.glass]).toEqual(["ios", true]);
-  expect([opaque.platform, opaque.glass]).toEqual(["ios", false]);
-  expect([android.platform, android.glass]).toEqual(["android", false]);
-  // Glass available is no reason for Android to draw it.
-  expect(selectTheme("android", true)).toBe(android);
-  // Reduce Transparency changes the surfaces, not the colours or the metrics.
-  expect(opaque.colors).toBe(glass.colors);
-  expect(opaque.size).toBe(glass.size);
-  expect(selectTheme("ios", true)).toBe(glass);
-  expect(glass.colors.tint).toBe("#0B6F78");
-  expect(android.colors.tint).toBe("#006971");
+test("every text and glyph pair meets 4.5:1 and 3:1 on Android and on what iOS draws, in light and in dark", () => {
+  for (const platform of PLATFORMS)
+    for (const scheme of SCHEMES)
+      expect({ platform, scheme, missed: failures(platform, scheme) }).toEqual({
+        platform,
+        scheme,
+        missed: [],
+      });
 });
 
-test("every text colour reads at 4.5:1 on the surfaces it sits on", () => {
-  for (const colors of [IOS_COLORS, ANDROID_COLORS]) {
-    for (const background of [
-      colors.page,
-      colors.pageList,
-      colors.surface,
-      colors.surfaceFloating,
-      colors.surfaceSheet,
-    ])
-      readableOn(colors, background);
-    expect(contrast(colors.onTint, colors.tint)).toBeGreaterThanOrEqual(
-      TEXT_MIN,
-    );
-    expect(
-      contrast(colors.onBubbleOut, colors.bubbleOut),
-    ).toBeGreaterThanOrEqual(TEXT_MIN);
-    expect(contrast(colors.onBubbleIn, colors.bubbleIn)).toBeGreaterThanOrEqual(
-      TEXT_MIN,
-    );
-    expect(contrast(colors.onTonal, colors.tonal)).toBeGreaterThanOrEqual(
-      TEXT_MIN,
-    );
-    expect(
-      contrast(colors.onTintContainer, colors.tintContainer),
-    ).toBeGreaterThanOrEqual(TEXT_MIN);
-  }
-  // The iOS chip is the tint at 12% over the page.
-  expect(contrast(IOS_COLORS.tint, "#E6F0F1")).toBeGreaterThanOrEqual(TEXT_MIN);
-});
-
-test("what a bubble holds reads on it: a sender's name on the incoming bubble, the quote's name on its tint, the Image icon on the photo placeholder", () => {
-  for (const colors of [IOS_COLORS, ANDROID_COLORS]) {
-    for (const tint of AVATAR_TINTS)
-      expect(contrast(tint.text, colors.bubbleIn)).toBeGreaterThanOrEqual(
+test("what a bubble holds reads on it: a sender's name on the incoming bubble, the quote's name on its tint, the time on a photo", () => {
+  for (const platform of PLATFORMS)
+    for (const scheme of SCHEMES) {
+      const bubble = surface(platform, scheme, "bubbleIn");
+      for (const tint of AVATAR_TINTS) {
+        expect(
+          contrast(parse(tint.text[platform][scheme]), bubble),
+        ).toBeGreaterThanOrEqual(TEXT_MIN);
+        // The initials on their own tint.
+        expect(
+          contrast(
+            parse(tint.text[platform][scheme]),
+            parse(tint.background[platform][scheme]),
+          ),
+        ).toBeGreaterThanOrEqual(TEXT_MIN);
+      }
+      // The time on a photo is white on the dark pill laid over the placeholder.
+      const pill = over(
+        drawn(platform, scheme, "mediaScrim"),
+        surface(platform, scheme, "photoPlaceholder"),
+      );
+      expect(contrast([255, 255, 255, 1], pill)).toBeGreaterThanOrEqual(
         TEXT_MIN,
       );
-    expect(contrast(colors.tint, colors.tintContainer)).toBeGreaterThanOrEqual(
-      TEXT_MIN,
-    );
-    // A glyph is graphics, held to 3:1.
+      // A network glyph is graphics: white on the badge fill.
+      for (const token of Object.values(NETWORK_TOKEN))
+        expect(
+          contrast([255, 255, 255, 1], surface(platform, scheme, token)),
+        ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+    }
+});
+
+test("the iOS dark tint meets 4.5:1 on the dark backgrounds the light teal fails on", () => {
+  // #0B6F78 on black is 3.6:1, which is why dark has its own teal.
+  expect(contrast(parse("#0B6F78"), parse("#000000"))).toBeLessThan(TEXT_MIN);
+  for (const background of [
+    "background",
+    "backgroundList",
+    "card",
+    "popover",
+  ] as const)
     expect(
-      contrast(colors.labelSecondary, colors.photoPlaceholder),
-    ).toBeGreaterThanOrEqual(3);
-    expect(colors.photoPlaceholder).toBe("#D9E0E6");
-    // The time on a photo is white on the dark pill laid over the placeholder.
-    const [red, green, blue, alpha] = parse(colors.mediaScrim);
-    const [baseRed, baseGreen, baseBlue] = parse(colors.photoPlaceholder);
-    const lay = (top: number, base: number) =>
-      Math.round(top * alpha + base * (1 - alpha))
-        .toString(16)
-        .padStart(2, "0");
-    const mixed = `#${lay(red, baseRed)}${lay(green, baseGreen)}${lay(blue, baseBlue)}`;
-    expect(contrast("#FFFFFF", mixed)).toBeGreaterThanOrEqual(TEXT_MIN);
-  }
+      contrast(
+        drawn("ios", "dark", "primary"),
+        surface("ios", "dark", background),
+      ),
+    ).toBeGreaterThanOrEqual(TEXT_MIN);
+  expect(
+    contrast(drawn("ios", "dark", "primary"), drawn("ios", "dark", "accent")),
+  ).toBeGreaterThanOrEqual(TEXT_MIN);
+  expect(
+    contrast(
+      drawn("ios", "dark", "primaryForeground"),
+      drawn("ios", "dark", "primary"),
+    ),
+  ).toBeGreaterThanOrEqual(TEXT_MIN);
 });
 
-test("the avatar initials read on their tints, and the network glyphs show on their fills", () => {
-  for (const tint of AVATAR_TINTS)
-    expect(contrast(tint.text, tint.background)).toBeGreaterThanOrEqual(
-      TEXT_MIN,
-    );
-  // A glyph is graphics, held to 3:1.
-  for (const fill of Object.values(IOS_COLORS.network))
-    expect(contrast("#FFFFFF", fill)).toBeGreaterThanOrEqual(3);
-});
-
-test("iOS text uses only the design's type scale, and compact roles stop growing sooner", () => {
+test("iOS text follows a Dynamic Type style per role, Android keeps the Material sizes, and compact roles stop growing sooner", () => {
   const scale = new Set([34, 28, 22, 17, 15, 13, 11]);
   for (const role of Object.values(IOS_TYPE)) {
     expect(scale.has(role.fontSize)).toBe(true);
@@ -167,6 +374,19 @@ test("iOS text uses only the design's type scale, and compact roles stop growing
   }
   expect(IOS_TYPE.largeTitle).toMatchObject({ fontSize: 34, lineHeight: 41 });
   expect(IOS_TYPE.body).toMatchObject({ fontSize: 17, lineHeight: 22 });
+  expect(IOS_RAMP).toEqual({
+    largeTitle: "largeTitle",
+    tab: "title1",
+    title: "title2",
+    headline: "headline",
+    body: "body",
+    callout: "subheadline",
+    caption: "footnote",
+    micro: "caption2",
+  });
+  expect(themeOf("ios").ramp).toBe(IOS_RAMP);
+  expect(themeOf("android").ramp).toEqual({});
+  expect(ANDROID_TYPE.body).toMatchObject({ fontSize: 16, lineHeight: 24 });
   for (const type of [IOS_TYPE, ANDROID_TYPE]) {
     expect(type.tab.maxFontSizeMultiplier).toBeLessThan(
       type.body.maxFontSizeMultiplier,
@@ -177,13 +397,19 @@ test("iOS text uses only the design's type scale, and compact roles stop growing
   }
 });
 
+test("the touch target is 44 pt on iOS and 48 dp on Android", () => {
+  expect(themeOf("ios").size.hit).toBe(44);
+  expect(themeOf("android").size.hit).toBe(48);
+  expect(themeOf("android-dark").size.hit).toBe(48);
+});
+
 test("an inset shape's radius is the outer radius minus the inset, never below square", () => {
   expect(concentric(18, 3)).toBe(15);
   expect(concentric(6, 3)).toBe(3);
   expect(concentric(2, 6)).toBe(0);
-  expect(selectTheme("ios", true).radius.sheetInner).toBe(18);
-  expect(selectTheme("ios", true).radius.inlineCardInner).toBe(14);
-  expect(selectTheme("android", false).radius.sheetInner).toBe(16);
+  expect(themeOf("ios").radius.sheetInner).toBe(18);
+  expect(themeOf("ios").radius.inlineCardInner).toBe(14);
+  expect(themeOf("android").radius.sheetInner).toBe(16);
 });
 
 test("a photo in a bubble keeps concentric corners, and elsewhere stays small", () => {
@@ -215,10 +441,4 @@ test("a photo in a bubble keeps concentric corners, and elsewhere stays small", 
     borderBottomRightRadius: 0,
     borderBottomLeftRadius: 0,
   });
-});
-
-test("a tint at a given alpha is an rgba string, and a non-hex colour is refused", () => {
-  expect(withAlpha("#0B6F78", 0.88)).toBe("rgba(11,111,120,0.88)");
-  expect(withAlpha("#FFFFFF", 0)).toBe("rgba(255,255,255,0)");
-  expect(() => withAlpha("rgba(0,0,0,1)", 0.5)).toThrow();
 });

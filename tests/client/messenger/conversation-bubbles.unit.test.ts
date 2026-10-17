@@ -8,6 +8,7 @@ import {
   nodes,
   styleOf,
   text,
+  env,
   useThemeKind,
   draw,
   type Node,
@@ -48,7 +49,7 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
     sparkle: null,
   });
   expect(styleOf(surface(theirs))).toMatchObject({
-    backgroundColor: "#FFFFFF",
+    backgroundColor: env.theme.colors.bubbleIn,
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderTopLeftRadius: 18,
@@ -60,10 +61,14 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(mine)).backgroundColor).toBe("#0B6F78");
+  expect(styleOf(surface(mine)).backgroundColor).toBe(
+    env.theme.colors.bubbleOut,
+  );
   // The text is white on the tint, black on white.
   expect(styleOf(nodes(mine, "Text")[0]!).color).toBe("#FFFFFF");
-  expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe("#000000");
+  expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe(
+    env.theme.colors.onBubbleIn,
+  );
   useThemeKind("android");
   const android = draw(Bubble, {
     view: bubbleFixture(),
@@ -122,7 +127,9 @@ test("in a group the sender's name is above the first bubble of a run, in their 
   expect(text(name)).toBe("Mum");
   expect(styleOf(name)).toMatchObject({ fontSize: 13, fontWeight: "600" });
   // The colour is one of the avatar tints, dark on its light fill.
-  expect(styleOf(name).color).toMatch(/^#[0-9A-F]{6}$/u);
+  expect<unknown[]>(
+    env.theme.avatarTints.map((tint) => tint.text),
+  ).toContainEqual(styleOf(name).color);
   const noted = draw(Bubble, {
     view: bubbleFixture({
       name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
@@ -149,9 +156,9 @@ test("a reply shows its quote with a 3 pt accent bar, and an unreachable one say
   });
   expect(text(quoted)).toContain("Wei JieWhich clinic?");
   const bar = nodes(quoted, "View").find((node) => styleOf(node).width === 3);
-  expect(styleOf(bar!).backgroundColor).toBe("#0B6F78");
+  expect(styleOf(bar!).backgroundColor).toBe(env.theme.colors.tint);
   const box = nodes(quoted, "View").find(
-    (node) => styleOf(node).backgroundColor === "#DDF0F1",
+    (node) => styleOf(node).backgroundColor === env.theme.colors.tintContainer,
   );
   expect(box).toBeDefined();
   const earlier = draw(Bubble, {
@@ -358,7 +365,7 @@ test("a photo that has not drawn shows the Image icon on its placeholder at 4:3 
   expect(styleOf(box!)).toMatchObject({
     width: "100%",
     aspectRatio: 4 / 3,
-    backgroundColor: "#D9E0E6",
+    backgroundColor: env.theme.colors.photoPlaceholder,
     borderTopLeftRadius: 15,
     borderBottomLeftRadius: 3,
   });

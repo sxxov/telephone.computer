@@ -14,6 +14,7 @@ import {
   styleOf,
   text,
   touchHeight,
+  env,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -103,8 +104,8 @@ test("a memory row shows its text, owner, the chat and date it came from, its Sp
     (node) => node.props.accessibilityRole === "text",
   );
   expect(chips.map((node) => styleOf(node).backgroundColor)).toEqual([
-    "rgba(11,111,120,0.12)",
-    "rgba(120,120,128,0.12)",
+    env.theme.colors.tintContainer,
+    env.theme.colors.fill,
   ]);
   expect(nodes(tree, "Lucide:Layers")).toHaveLength(1);
   expect(nodes(tree, "Lucide:Zap")).toHaveLength(0);
@@ -130,7 +131,7 @@ test("a replaced memory is struck through in the secondary colour, with what rep
   const [body, replaced] = nodes(tree, "Text");
   expect(styleOf(body!)).toMatchObject({
     textDecorationLine: "line-through",
-    color: "rgba(60,60,67,0.75)",
+    color: env.theme.colors.labelSecondary,
   });
   expect(text(replaced)).toBe("Replaced by “Lunch moved to Auntie Grace's”");
   expect(nodes(tree, "Lucide:CornerDownRight")).toHaveLength(1);
@@ -153,7 +154,7 @@ test("another member's memory carries a quiet owner chip, and a chat in no Space
   const [owner] = nodes(tree, "View").filter(
     (node) => node.props.accessibilityRole === "text",
   );
-  expect(styleOf(owner!).backgroundColor).toBe("rgba(120,120,128,0.12)");
+  expect(styleOf(owner!).backgroundColor).toBe(env.theme.colors.fill);
   expect(nodes(tree, "Lucide:Layers")).toHaveLength(0);
   const unnamed = row({
     chat: { chatKey: chatKeyOf(1), network: null, title: "Tan family" },
@@ -292,9 +293,13 @@ test("only the person's own memory can be deleted, and a shared one has no Delet
   useThemeKind("ios-glass");
   const { tree, calls } = sheet();
   const del = pressable(tree, "Delete this memory");
-  expect(styleOf(nodes(del, "Text")[0]!).color).toBe("#CC0014");
+  expect(styleOf(nodes(del, "Text")[0]!).color).toBe(
+    env.theme.colors.destructive,
+  );
   expect(touchHeight(del)).toBeGreaterThanOrEqual(44);
-  expect(nodes(tree, "Lucide:Trash2")[0]?.props.color).toBe("#CC0014");
+  expect(nodes(tree, "Lucide:Trash2")[0]?.props.color).toBe(
+    env.theme.colors.destructive,
+  );
   (del.props.onPress as () => void)();
   expect(calls.deleted).toBe(1);
   const shared = sheet({
@@ -564,7 +569,7 @@ test("each kind of row draws as its card row and does what it says when pressed"
   const memoryRow = draws(ROW_ITEMS[4]!);
   (nodes(memoryRow, "Pressable")[0]?.props.onPress as () => void)();
   const viewAll = draws(ROW_ITEMS[5]!);
-  expect(styleOf(nodes(viewAll, "Text")[0]!).color).toBe("#0B6F78");
+  expect(styleOf(nodes(viewAll, "Text")[0]!).color).toBe(env.theme.colors.tint);
   (pressable(viewAll, "View all messages…").props.onPress as () => void)();
   const more = draws(ROW_ITEMS[6]!);
   (nodes(more, "Pressable")[0]?.props.onPress as () => void)();

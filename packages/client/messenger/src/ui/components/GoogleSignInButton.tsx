@@ -9,9 +9,12 @@ import { Text } from "./Text";
 
 // Google's sign-in button artwork: a white button with a thin edge, its
 // four-colour "G" and a black label. These are Google's brand colours, not the
-// app's, so they are not theme roles. This is the one bordered control in the
+// app's, so they are not theme roles and stay the same in light and dark (the
+// label is a fixed black, never the `label` colour, which is white in dark on
+// this white fill; a dark variant is NU-03). This is the one bordered control in the
 // app, and a button, not a card or a list (ui.md 1.6).
 const GOOGLE_FILL = "#FFFFFF";
+const GOOGLE_INK = "#000000";
 const GOOGLE_EDGE = "rgba(60,60,67,0.18)";
 const LOGO = 20;
 
@@ -70,7 +73,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
         accessibilityLabel="Continue with Google"
         accessibilityState={{ disabled }}
         disabled={disabled}
-        hitSlop={hitSlopFor({ height })}
+        hitSlop={hitSlopFor(theme, { height })}
         onPress={props.onPress}
         {...pressFeedback(theme, {
           height: height - 2,
@@ -82,7 +85,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
       >
         <GoogleLogo />
         <View style={{ flexShrink: 1 }}>
-          <Text role="headline" color="label" numberOfLines={1}>
+          <Text role="headline" tint={GOOGLE_INK} numberOfLines={1}>
             Continue with Google
           </Text>
         </View>

@@ -1,8 +1,30 @@
 import { View } from "react-native";
-import { withAlpha } from "../theme/color";
-import type { ColorRole } from "../theme/theme";
+import type { ColorRole, Theme } from "../theme/theme";
+import { ROLE_TOKEN, TOKENS } from "../theme/tokens";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
+
+/**
+ * The red, green and blue of the colour a role is drawn in. A gradient is a
+ * CSS string, which cannot hold a system colour, so a fade reads the colour
+ * the system draws for the role (the token's `light` or `dark` value) in the
+ * current appearance.
+ */
+function channelsOf(theme: r<Theme>, role: ColorRole): string {
+  const spec = TOKENS[ROLE_TOKEN[role]];
+  const value =
+    theme.platform === "ios"
+      ? spec.ios[theme.scheme]
+      : spec.android[theme.scheme];
+  const hex = /^#([0-9a-f]{6})$/iu.exec(value);
+  if (hex?.[1] !== undefined) {
+    const rgb = Number.parseInt(hex[1], 16);
+    return [rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff].join(",");
+  }
+  const rgba = /^rgba\((\d+),(\d+),(\d+),[\d.]+\)$/u.exec(value);
+  if (rgba === null) throw new Error(`Not a colour a fade can use: ${value}`);
+  return `${rgba[1] ?? "0"},${rgba[2] ?? "0"},${rgba[3] ?? "0"}`;
+}
 
 /**
  * A soft fade from the page colour over the edge of scrolled content, so rows
@@ -10,11 +32,11 @@ import { HIDDEN } from "./a11y";
  * off. `edge="top"` is stronger, as the design's scrim under the top
  * controls; `edge="bottom"` fades in from clear.
  */
-function scrimGradient(color: string, edge: "top" | "bottom"): string {
-  const clear = withAlpha(color, 0);
+function scrimGradient(channels: string, edge: "top" | "bottom"): string {
+  const at = (alpha: number) => `rgba(${channels},${String(alpha)})`;
   if (edge === "top")
-    return `linear-gradient(to bottom, ${withAlpha(color, 0.94)} 0%, ${withAlpha(color, 0.78)} 55%, ${clear} 100%)`;
-  return `linear-gradient(to bottom, ${clear} 0%, ${withAlpha(color, 0.7)} 50%, ${color} 100%)`;
+    return `linear-gradient(to bottom, ${at(0.94)} 0%, ${at(0.78)} 55%, ${at(0)} 100%)`;
+  return `linear-gradient(to bottom, ${at(0)} 0%, ${at(0.7)} 50%, ${at(1)} 100%)`;
 }
 
 export type ScrollEdgeProps = {
@@ -38,7 +60,7 @@ export function ScrollEdge(props: r<ScrollEdgeProps>) {
         [props.edge]: 0,
         height: props.height,
         experimental_backgroundImage: scrimGradient(
-          theme.colors[props.color ?? "page"],
+          channelsOf(theme, props.color ?? "page"),
           props.edge,
         ),
       }}

@@ -120,7 +120,7 @@ export function ListRow(props: r<ListRowProps>) {
       }}
       disabled={disabled}
       onPress={props.onPress}
-      {...pressFeedback(theme, box)}
+      {...pressFeedback(theme, box, { row: true })}
     >
       {content}
     </Pressable>

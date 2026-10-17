@@ -2,10 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  ANDROID_COLORS,
-  IOS_COLORS,
-} from "../../../packages/client/messenger/src/ui/theme/palette";
+import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 // The brand icon, adaptive icon and splash the config points Expo at (UI-11).
 
@@ -76,10 +73,10 @@ test("the splash shows the mark on each platform's page colour", () => {
   expect(image).toBe("./assets/brand/splash.png");
   expect(resizeMode).toBe("contain");
   expect(imageWidth).toBe(200);
-  expect(backgroundColor).toBe(IOS_COLORS.page);
-  expect(android.backgroundColor).toBe(ANDROID_COLORS.page);
+  expect(backgroundColor).toBe(TOKENS.background.ios.light);
+  expect(android.backgroundColor).toBe(TOKENS.background.android.light);
   expect(config.android?.adaptiveIcon?.backgroundColor).toBe(
-    ANDROID_COLORS.page,
+    TOKENS.background.android.light,
   );
 });
 

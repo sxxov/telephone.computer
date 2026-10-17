@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { Pressable, View, type ColorValue } from "react-native";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import type { Layout } from "../../../ui/components/layout";
@@ -10,7 +10,7 @@ export type CollapsedStripProps = {
   /** Who sent the message the sheet is for, as its bubble names them; "You" for the user's own. */
   name: string;
   /** The name's colour: the sender's tint from the avatar table. */
-  nameColor: string;
+  nameColor: ColorValue;
   /** The message's text, a clone of the bubble's. */
   text: string;
   /** How many suggestions wait; none draws no count. */

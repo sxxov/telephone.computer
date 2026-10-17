@@ -49,7 +49,7 @@ export function NetworkBadge(props: r<NetworkBadgeProps>) {
           justifyContent: "center",
         }}
       >
-        <Icon name={meta.icon} size={GLYPH} color="onTint" />
+        <Icon name={meta.icon} size={GLYPH} color="onFixed" />
       </View>
     </View>
   );

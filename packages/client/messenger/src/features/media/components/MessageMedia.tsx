@@ -45,7 +45,7 @@ function TimePill(props: r<{ frame: PhotoFrame }>) {
         backgroundColor: theme.colors.mediaScrim,
       }}
     >
-      <Text role="micro" color="onTint">
+      <Text role="micro" color="onFixed">
         {props.frame.pill}
       </Text>
     </View>

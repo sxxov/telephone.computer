@@ -1,33 +1,11 @@
 import { mock } from "bun:test";
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
-  selectTheme,
-  type Theme,
-} from "../../../packages/client/messenger/src/ui/theme/theme";
+import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
 
 // React Native, the native UI modules and the theme hook do not load outside
 // the app. The primitives are render-only (AP-21): they are rendered to host
 // elements by calling them, with the theme the test picks.
-
-export type ThemeKind = "ios-glass" | "ios-opaque" | "android";
-
-const THEMES: Record<ThemeKind, Theme> = {
-  "ios-glass": selectTheme("ios", true),
-  "ios-opaque": selectTheme("ios", false),
-  android: selectTheme("android", false),
-};
-
-/** What the mocked hooks return; tests set it before rendering. */
-export const env = {
-  theme: THEMES["ios-glass"],
-  window: { width: 390, height: 800, fontScale: 1 },
-  insets: { top: 54, bottom: 34, left: 0, right: 0 },
-};
-
-export function useThemeKind(kind: ThemeKind): void {
-  env.theme = THEMES[kind];
-}
 
 const messenger = (path: string) =>
   fileURLToPath(
@@ -46,6 +24,7 @@ await mock.module(resolved("react-native"), () => ({
   Modal: "Modal",
   KeyboardAvoidingView: "KeyboardAvoidingView",
   TextInput: "TextInput",
+  Animated: { View: "Animated.View" },
   StyleSheet: {
     create: (styles: unknown) => styles,
     hairlineWidth: 1,
@@ -58,6 +37,18 @@ await mock.module(resolved("react-native"), () => ({
     },
   },
   useWindowDimensions: () => env.window,
+  // The system appearance and platform, for the real `useTheme` (see `realUseTheme`).
+  useColorScheme: () => env.system.scheme,
+  Platform: {
+    get OS() {
+      return env.system.os;
+    },
+  },
+  // What React Native returns on iOS: an opaque value that holds the names.
+  PlatformColor: (...names: readonly string[]) => ({ semantic: names }),
+  DynamicColorIOS: (colors: r<{ light: string; dark: string }>) => ({
+    dynamic: colors,
+  }),
 }));
 // Each Lucide icon the app imports renders as a host element named after it,
 // so a test can see which glyph was drawn and how.
@@ -109,6 +100,61 @@ await mock.module(resolved("expo-router"), () => ({ Stack: "Stack" }));
 await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({
   useTheme: () => env.theme,
 }));
+
+// The theme module reads React Native's colour helpers, so it loads only now,
+// after the mocks above.
+const { selectTheme } =
+  await import("../../../packages/client/messenger/src/ui/theme/theme");
+
+/**
+ * A platform and appearance. "ios-glass" and "ios-opaque" are the names tests
+ * outside the kit still use from before the theme followed the system
+ * appearance (NU-01 removed the transparency store, so they are both iOS
+ * light); a rename of them waits until no card is editing those tests.
+ */
+export type ThemeKind =
+  "ios" | "ios-dark" | "android" | "android-dark" | "ios-glass" | "ios-opaque";
+
+const THEMES: Record<ThemeKind, Theme> = {
+  ios: selectTheme("ios", "light"),
+  "ios-dark": selectTheme("ios", "dark"),
+  android: selectTheme("android", "light"),
+  "android-dark": selectTheme("android", "dark"),
+  "ios-glass": selectTheme("ios", "light"),
+  "ios-opaque": selectTheme("ios", "light"),
+};
+
+/** What the mocked hooks return; tests set it before rendering. */
+export const env = {
+  theme: THEMES.ios,
+  window: { width: 390, height: 800, fontScale: 1 },
+  insets: { top: 54, bottom: 34, left: 0, right: 0 },
+  /** What React Native says of the system: the platform and its appearance (null before it settles). */
+  system: {
+    os: "ios" as "ios" | "android",
+    scheme: "light" as "light" | "dark" | null | undefined,
+  },
+};
+
+export function useThemeKind(kind: ThemeKind): void {
+  env.theme = THEMES[kind];
+}
+
+/**
+ * The app's own `useTheme`, which every other test replaces with a mock: it
+ * reads the platform and appearance from `env.system`. A query on the path
+ * makes it a module of its own, outside the mock.
+ */
+export const realUseTheme = (
+  (await import(`${messenger("src/ui/theme/useTheme.ts")}?real`)) as {
+    useTheme: () => Theme;
+  }
+).useTheme;
+
+/** The theme of a kind, without making it the one the mocked hook returns. */
+export function themeOf(kind: ThemeKind): Theme {
+  return THEMES[kind];
+}
 
 const react = (await import(resolved("react"))) as {
   createElement: (type: unknown, props: r<Record<string, unknown>>) => unknown;

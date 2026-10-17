@@ -192,13 +192,13 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   const stack = draw(ShellStack, { children: "screens" }) as {
     type: string;
     props: {
-      screenOptions: { contentStyle: { backgroundColor: string } };
+      screenOptions: { contentStyle: { backgroundColor: unknown } };
       children: unknown;
     };
   };
   expect(stack.type).toBe("Stack");
   expect(stack.props.screenOptions.contentStyle.backgroundColor).toBe(
-    "#FFFFFF",
+    env.theme.colors.pageList,
   );
   expect(stack.props.children).toBe("screens");
   useThemeKind("android");
@@ -208,7 +208,7 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   ).toBe("#F5FAFB");
 });
 
-const KINDS: ThemeKind[] = ["ios-glass", "ios-opaque", "android"];
+const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const CATALOGUE = {
   tab: "family",
   onTab: noop,
@@ -235,7 +235,7 @@ test("the catalogue draws every primitive on each platform, and every control in
       );
       const style = styleOf(control);
       if (style.height !== undefined || style.minHeight !== undefined)
-        expect(touchHeight(control)).toBeGreaterThanOrEqual(44);
+        expect(touchHeight(control)).toBeGreaterThanOrEqual(env.theme.size.hit);
     }
     // Both platforms show the same screens' primitives: tabs, rows, sheet, action.
     const labels = controls.map((control) => control.props.accessibilityLabel);
@@ -249,7 +249,7 @@ test("the catalogue draws every primitive on each platform, and every control in
     expect(
       nodes(tree, "View").some((node) => node.props.testID === "popover-demo"),
     ).toBe(true);
-    expect(nodes(tree, "GlassView").length > 0).toBe(kind === "ios-glass");
+    expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));
     expect(decorations(tree)).toEqual([]);
   }
 });

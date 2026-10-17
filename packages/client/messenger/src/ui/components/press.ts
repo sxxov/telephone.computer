@@ -1,11 +1,11 @@
-import type { PressableStateCallbackType } from "react-native";
+import type { ColorValue, PressableStateCallbackType } from "react-native";
 import type { Theme } from "../theme/theme";
 
-/** How far a pressed iOS control dims. */
+/**
+ * How far a pressed iOS control dims. A plain text button has no fill, so
+ * dimming it dims its label and nothing else.
+ */
 const PRESSED_OPACITY = 0.6;
-
-/** The ripple Material draws on a pressed control, unless the control names one. */
-const RIPPLE = "rgba(0,0,0,0.12)";
 
 /** The box of a pressable: what the primitives need and no more. */
 export type PressBox = {
@@ -26,19 +26,44 @@ export type PressBox = {
   flexGrow?: number;
 };
 
+export type PressOptions = {
+  /**
+   * A row of a list or menu. iOS shows the `pressed` highlight token behind
+   * it, as a table cell does; it does not dim the row. Anything else (a text
+   * button, an icon button, a capsule) dims on iOS.
+   */
+  row?: boolean;
+  /** The ripple's colour on Android, for a control on a primary fill; default is `pressed`. */
+  ripple?: ColorValue;
+  /** The ripple spreads past the control's box, for a small glyph. */
+  borderless?: boolean;
+};
+
 /**
- * The press feedback of the platform: iOS dims the pressed control, Android
- * draws a ripple. Spread onto a `Pressable` with its box.
+ * The press feedback of the platform. iOS: a row shows the highlight token
+ * behind it, any other control dims. Android: a ripple in the foreground
+ * colour at Material's pressed state layer (the `pressed` token). Spread
+ * onto a `Pressable` with its box.
  */
 export function pressFeedback(
-  theme: r<Theme>,
+  theme: r<Pick<Theme, "platform" | "tokens">>,
   box: r<PressBox>,
-  ripple: string = RIPPLE,
+  options: r<PressOptions> = {},
 ) {
   const ios = theme.platform === "ios";
+  const highlight = { backgroundColor: theme.tokens.pressed };
   return {
-    style: ({ pressed }: r<PressableStateCallbackType>) =>
-      ios && pressed ? [box, { opacity: PRESSED_OPACITY }] : [box],
-    android_ripple: ios ? undefined : { color: ripple },
+    style: ({ pressed }: r<PressableStateCallbackType>) => {
+      if (!ios || !pressed) return [box];
+      return options.row === true
+        ? [box, highlight]
+        : [box, { opacity: PRESSED_OPACITY }];
+    },
+    android_ripple: ios
+      ? undefined
+      : {
+          color: options.ripple ?? theme.tokens.pressed,
+          ...(options.borderless === true ? { borderless: true } : {}),
+        },
   };
 }

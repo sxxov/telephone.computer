@@ -21,10 +21,11 @@ import {
   nodes,
   styleOf,
   text,
+  env,
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement } from "./ui.support";
+import { createElement, type ThemeKind } from "./ui.support";
 import { message } from "./read-model.support";
 
 const MessageMenuView = await loadSource(
@@ -108,7 +109,7 @@ test("the menu lines up with the bubble's side and keeps to the window's edges",
 
 function menu(
   overrides: r<Record<string, unknown>> = {},
-  kind: "ios-glass" | "ios-opaque" | "android" = "ios-glass",
+  kind: ThemeKind = "ios-glass",
 ) {
   const calls: string[] = [];
   const props = {
@@ -144,7 +145,7 @@ test("the menu is a transparent modal over a blurred, dimmed timeline that a tap
   });
   // The blur and dim: glass tinted with the scrim, over the whole screen.
   const backdrop = nodes(tree, "GlassView")[0]!;
-  expect(backdrop.props.tintColor).toBe("rgba(0,0,0,0.32)");
+  expect(backdrop.props.tintColor).toBe(env.theme.colors.scrim);
   expect(styleOf(backdrop)).toMatchObject({ borderTopLeftRadius: 0 });
   const close = labelled(tree, "Close message options")[0]!;
   expect(styleOf(close)).toMatchObject({
@@ -159,13 +160,13 @@ test("the menu is a transparent modal over a blurred, dimmed timeline that a tap
   expect(calls).toEqual(["close", "close"]);
 });
 
-test("without glass, and on Android, the backdrop is the scrim alone", () => {
-  for (const kind of ["ios-opaque", "android"] as const) {
+test("on Android, which has no glass, the backdrop is the scrim alone", () => {
+  for (const kind of ["android", "android-dark"] as const) {
     const { tree } = menu({}, kind);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(
       nodes(tree, "View").some(
-        (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.32)",
+        (node) => styleOf(node).backgroundColor === env.theme.colors.scrim,
       ),
     ).toBe(true);
   }

@@ -1,9 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import type { IconName } from "../icons";
-import { withAlpha } from "../theme/color";
-import { AVATAR_TINTS } from "../theme/palette";
-import type { Colors } from "../theme/palette";
+import type { ColorValue } from "react-native";
 import type { ColorRole, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
@@ -41,23 +39,21 @@ export type IconTileProps = {
 const ROUND_SIZE = 36;
 const GLYPH_SHARE = 0.5;
 
-type Look = { fill: string; glyph: ColorRole };
+type Look = { fill: ColorValue; glyph: ColorRole };
 
-/** A wash of the colour behind a glyph of the same colour (12%). */
-const WASH = 0.12;
-
+/** A wash of the colour behind a glyph of the same colour is a token of its own. */
 function stateLook(theme: r<Theme>, tone: "tint" | "destructive" | "muted") {
-  const colors: r<Colors> = theme.colors;
+  const { colors, tokens } = theme;
   const ios = theme.platform === "ios";
   switch (tone) {
     case "tint":
       return {
-        fill: ios ? withAlpha(colors.tint, WASH) : colors.tintContainer,
+        fill: colors.tintContainer,
         glyph: ios ? "tint" : "onTintContainer",
       } satisfies Look;
     case "destructive":
       return {
-        fill: withAlpha(colors.destructive, WASH),
+        fill: tokens.destructiveWash,
         glyph: "destructive",
       } satisfies Look;
     case "muted":
@@ -68,9 +64,11 @@ function stateLook(theme: r<Theme>, tone: "tint" | "destructive" | "muted") {
 function lookOf(theme: r<Theme>, tone: r<IconTileTone>): Look {
   if (typeof tone === "string") return stateLook(theme, tone);
   if ("network" in tone)
-    return { fill: theme.colors.network[tone.network], glyph: "onTint" };
+    return { fill: theme.colors.network[tone.network], glyph: "onFixed" };
   return {
-    fill: AVATAR_TINTS[tone.kind % AVATAR_TINTS.length]?.background ?? "",
+    fill:
+      theme.avatarTints[tone.kind % theme.avatarTints.length]?.background ??
+      theme.colors.fill,
     glyph: "label",
   };
 }

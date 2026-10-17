@@ -8,6 +8,7 @@ import { labelMain } from "../senders";
 
 /** The sender's name above a bubble, in the colour of their avatar; a note such as "~Ben" is lighter. */
 export function NameLine(props: r<{ name: BubbleName }>) {
+  const theme = useTheme();
   const { name } = props;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -15,7 +16,7 @@ export function NameLine(props: r<{ name: BubbleName }>) {
         <Text
           role="caption"
           strong
-          tint={tintFor(name.seed)?.text}
+          tint={tintFor(theme, name.seed)?.text}
           numberOfLines={1}
         >
           {labelMain({ text: name.text, note: name.note })}

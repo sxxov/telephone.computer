@@ -1,6 +1,5 @@
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { HIT_TARGET } from "../theme/scale";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { PrimaryButton } from "./PrimaryButton";
@@ -33,7 +32,7 @@ function stackedHeight(
   variant: SecondaryVariant | null,
 ): number {
   if (variant === null) return 0;
-  return (variant === "text" ? HIT_TARGET : theme.size.button) + GAP;
+  return (variant === "text" ? theme.size.hit : theme.size.button) + GAP;
 }
 
 /**

@@ -24,7 +24,7 @@ import {
   toggleContact,
 } from "../../../packages/client/messenger/src/features/groups/draft";
 import { spaceResultText } from "../../../packages/client/messenger/src/features/groups/text";
-import { AVATAR_TINTS } from "../../../packages/client/messenger/src/ui/theme/palette";
+import { AVATAR_TINTS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 import "./ui.support";
 

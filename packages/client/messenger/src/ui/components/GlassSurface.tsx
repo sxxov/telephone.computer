@@ -1,17 +1,11 @@
 import { GlassView } from "expo-glass-effect";
 import type { ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
-import { withAlpha } from "../theme/color";
-import type { Colors } from "../theme/palette";
+import { StyleSheet, View, type ColorValue } from "react-native";
+import type { Colors, Tokens } from "../theme/palette";
 import { corners, cornerStyle, type CornerRadii } from "../theme/radius";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import type { Layout } from "./layout";
-
-/** The tint of a prominent glass control (the primary button). */
-const TINT_GLASS_ALPHA = 0.88;
-/** The faint tint of a small control that is not the screen's main action (the Link pill). */
-const SOFT_TINT_GLASS_ALPHA = 0.14;
 
 /**
  * What the surface is: a floating control or bar, a sheet (the more opaque
@@ -31,32 +25,35 @@ export type GlassSurfaceProps = {
   children?: ReactNode;
 };
 
-/** The opaque colour that stands in for glass: Android and Reduce Transparency. */
-function fallbackFill(colors: r<Colors>, tone: GlassTone): string {
+/** The opaque colour that stands in for glass on Android, which has none. */
+function fallbackFill(colors: r<Colors>, tone: GlassTone): ColorValue {
   if (tone === "tint") return colors.tint;
   if (tone === "softTint") return colors.tintContainer;
   if (tone === "backdrop") return colors.scrim;
   return tone === "sheet" ? colors.surfaceSheet : colors.surfaceFloating;
 }
 
-/** The tint a glass tone lays over the glass; none for plain glass. */
-function tintOf(colors: r<Colors>, tone: GlassTone): { tintColor?: string } {
-  if (tone === "backdrop") return { tintColor: colors.scrim };
-  if (tone === "tint" || tone === "softTint")
-    return {
-      tintColor: withAlpha(
-        colors.tint,
-        tone === "tint" ? TINT_GLASS_ALPHA : SOFT_TINT_GLASS_ALPHA,
-      ),
-    };
+/**
+ * The tint a glass tone lays over the glass; none for plain glass. The
+ * prominent tint (88%) and the faint one (14%) are tokens, because a system
+ * colour cannot be mixed here.
+ */
+function tintOf(
+  tokens: r<Tokens>,
+  tone: GlassTone,
+): { tintColor?: ColorValue } {
+  if (tone === "backdrop") return { tintColor: tokens.scrim };
+  if (tone === "tint") return { tintColor: tokens.primaryGlass };
+  if (tone === "softTint") return { tintColor: tokens.primaryGlassSoft };
   return {};
 }
 
 /**
- * A native Liquid Glass surface on iOS 26. With Reduce Transparency, and on
- * Android, it is an opaque tonal surface from the theme. It has no shadow or
- * border on either platform. The glass sits behind the children as its own
- * layer so it never takes touches or screen-reader focus.
+ * A native Liquid Glass surface on iOS 26, which adapts to Reduce Transparency
+ * and Increase Contrast itself. On Android it is an opaque tonal surface from
+ * the theme. It has no shadow or border on either platform. The glass sits
+ * behind the children as its own layer so it never takes touches or
+ * screen-reader focus.
  */
 export function GlassSurface(props: r<GlassSurfaceProps>) {
   const theme = useTheme();
@@ -65,7 +62,7 @@ export function GlassSurface(props: r<GlassSurfaceProps>) {
     ...cornerStyle(corners(props.radius ?? theme.radius.card)),
     overflow: "hidden" as const,
   };
-  if (!theme.glass)
+  if (theme.platform === "android")
     return (
       <View
         style={[
@@ -84,7 +81,7 @@ export function GlassSurface(props: r<GlassSurfaceProps>) {
         pointerEvents="none"
         glassEffectStyle="regular"
         isInteractive={props.interactive === true}
-        {...tintOf(theme.colors, tone)}
+        {...tintOf(theme.tokens, tone)}
         style={[StyleSheet.absoluteFill, shape]}
       />
       {props.children}

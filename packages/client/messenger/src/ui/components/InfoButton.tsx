@@ -4,7 +4,7 @@ import { hitSlopFor } from "./hit";
 import { Icon } from "./Icon";
 import { pressFeedback } from "./press";
 
-/** The glyph's size; the touch area is padded to 44 points around it. */
+/** The glyph's size; the touch area is padded to the platform minimum (44 pt, 48 dp) around it. */
 const GLYPH = 20;
 
 export type InfoButtonProps = {
@@ -23,7 +23,7 @@ export function InfoButton(props: r<InfoButtonProps>) {
       accessibilityRole="button"
       accessibilityLabel={props.label}
       accessibilityState={{ expanded: props.expanded }}
-      hitSlop={hitSlopFor({ width: GLYPH, height: GLYPH })}
+      hitSlop={hitSlopFor(theme, { width: GLYPH, height: GLYPH })}
       onPress={props.onPress}
       {...pressFeedback(theme, {
         width: GLYPH,

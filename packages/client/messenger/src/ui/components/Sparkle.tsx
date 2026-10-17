@@ -1,7 +1,9 @@
 import { Pressable, View } from "react-native";
 import type { ColorRole } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 import { hitSlopFor } from "./hit";
 import { Icon } from "./Icon";
+import { pressFeedback } from "./press";
 
 /** The memory mark's glyph size, and how far a second sparkle overlaps the first. */
 const SIZE = 14;
@@ -18,6 +20,7 @@ export type SparkleProps = {
 
 /** The memory mark inside a bubble: one sparkle for one memory, two overlapping for several. */
 export function Sparkle(props: r<SparkleProps>) {
+  const theme = useTheme();
   if (props.count <= 0) return null;
   const color: ColorRole = props.tone === "onBubble" ? "onBubbleOut" : "tint";
   const label = `${String(props.count)} ${props.count === 1 ? "memory" : "memories"} from this message`;
@@ -41,8 +44,9 @@ export function Sparkle(props: r<SparkleProps>) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={hitSlopFor({ width: SIZE, height: SIZE })}
+      hitSlop={hitSlopFor(theme, { width: SIZE, height: SIZE })}
       onPress={props.onPress}
+      {...pressFeedback(theme, {}, { borderless: true })}
     >
       {glyphs}
     </Pressable>

@@ -13,8 +13,9 @@ import {
 } from "./ui.support";
 
 // The conversation's components draw with more of React Native than the
-// primitives do (a modal, animated views, the keyboard); this support module
-// registers a fuller stand-in for it on top of ui.support's, and FlashList.
+// primitives do (a modal, animated views, the keyboard); ui.support's stand-in
+// for it covers them (one stand-in, because the theme loads React Native
+// before this module runs), and this module adds FlashList.
 
 export { draw, env, nodes, styleOf, text, useThemeKind };
 export type { Component, Node };
@@ -27,29 +28,6 @@ const anchor = messenger("src/ui/components/Icon.tsx");
 const resolved = (specifier: string) =>
   realpathSync(Bun.resolveSync(specifier, anchor));
 
-await mock.module(resolved("react-native"), () => ({
-  View: "View",
-  Image: "Image",
-  Text: "Text",
-  Pressable: "Pressable",
-  ScrollView: "ScrollView",
-  Modal: "Modal",
-  KeyboardAvoidingView: "KeyboardAvoidingView",
-  TextInput: "TextInput",
-  Animated: { View: "Animated.View" },
-  StyleSheet: {
-    create: (styles: unknown) => styles,
-    hairlineWidth: 1,
-    absoluteFill: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
-  },
-  useWindowDimensions: () => env.window,
-}));
 await mock.module(resolved("@shopify/flash-list"), () => ({
   FlashList: "FlashList",
 }));

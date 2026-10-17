@@ -80,7 +80,7 @@ function Handle(props: r<{ label: string; onClose: () => void }>) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Close ${props.label}`}
-      hitSlop={hitSlopFor({ height: HANDLE_AREA })}
+      hitSlop={hitSlopFor(theme, { height: HANDLE_AREA })}
       onPress={props.onClose}
       style={{
         height: HANDLE_AREA,

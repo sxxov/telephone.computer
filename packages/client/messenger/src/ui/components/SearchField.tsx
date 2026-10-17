@@ -1,8 +1,6 @@
 import { Pressable, TextInput, View } from "react-native";
-import { withAlpha } from "../theme/color";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { hitSlopFor } from "./hit";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
@@ -13,8 +11,6 @@ const FIELD_ICON = 20;
 const CLEAR_ICON = 18;
 /** The scope token's height: a chip inside the field. */
 const TOKEN_HEIGHT = 28;
-/** The clear button is a full touch target. */
-const CLEAR_SIZE = 44;
 
 export type SearchFieldProps = {
   /** What a screen reader calls the field. */
@@ -48,9 +44,7 @@ function ScopeToken(props: r<{ theme: Theme; name: string }>) {
         borderRadius: TOKEN_HEIGHT / 2,
         paddingHorizontal: theme.space.md - 2,
         justifyContent: "center",
-        backgroundColor: ios
-          ? withAlpha(theme.colors.tint, 0.12)
-          : theme.colors.tintContainer,
+        backgroundColor: theme.colors.tintContainer,
       }}
     >
       <Text
@@ -129,11 +123,11 @@ export function SearchField(props: r<SearchFieldProps>) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Clear search"
-          hitSlop={hitSlopFor({ width: CLEAR_SIZE, height: CLEAR_SIZE })}
           onPress={props.onClear}
           {...pressFeedback(theme, {
-            width: CLEAR_SIZE,
-            height: CLEAR_SIZE,
+            // The clear button is a full touch target.
+            width: theme.size.hit,
+            height: theme.size.hit,
             alignItems: "center",
             justifyContent: "center",
           })}

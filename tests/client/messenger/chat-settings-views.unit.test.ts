@@ -8,6 +8,7 @@ import {
   pressable,
   styleOf,
   text,
+  env,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -194,7 +195,7 @@ test("the clear confirmation names the memories and the chat, and Clear or Cance
   const clear = nodes(dialog, "Text").find(
     (node: r<Node>) => text(node) === "Clear",
   );
-  expect(styleOf(clear!).color).toBe("#CC0014");
+  expect(styleOf(clear!).color).toBe(env.theme.colors.destructive);
 });
 
 test("with nothing to clear there is no Clear row, and a count that is not read shows no value", () => {

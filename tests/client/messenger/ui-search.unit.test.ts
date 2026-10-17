@@ -3,6 +3,7 @@ import {
   createElement,
   decorations,
   draw,
+  env,
   load,
   nodes,
   pressable,
@@ -74,7 +75,7 @@ test("the search field is a fill capsule that searches when submitted, with the 
   expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
     minHeight: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(120,120,128,0.12)",
+    backgroundColor: env.theme.colors.fill,
   });
   expect(nodes(tree, "Lucide:Search")).toHaveLength(1);
   (input?.props.onChangeText as (value: string) => void)("cli");
@@ -170,9 +171,9 @@ test("scope tabs are plain text: the selected one is tint and semibold with a 3 
   ]);
   const labels = nodes(tree, "Text");
   expect(labels.map((node) => styleOf(node).color)).toEqual([
-    "rgba(60,60,67,0.75)",
-    "#0B6F78",
-    "rgba(60,60,67,0.75)",
+    env.theme.colors.labelSecondary,
+    env.theme.colors.tint,
+    env.theme.colors.labelSecondary,
   ]);
   expect(styleOf(labels[1]!)).toMatchObject({
     fontSize: 17,
@@ -182,7 +183,7 @@ test("scope tabs are plain text: the selected one is tint and semibold with a 3 
   const bars = nodes(tree, "View").filter((node) => styleOf(node).height === 3);
   expect(bars).toHaveLength(1);
   expect(styleOf(bars[0]!)).toMatchObject({
-    backgroundColor: "#0B6F78",
+    backgroundColor: env.theme.colors.tint,
     borderRadius: 2,
   });
   for (const button of buttons)
@@ -284,12 +285,12 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
   expect(styleOf(chip!)).toMatchObject({
     minHeight: 24,
     borderRadius: 12,
-    backgroundColor: "rgba(11,111,120,0.12)",
+    backgroundColor: env.theme.colors.tintContainer,
   });
   expect(chip?.props.accessibilityLabel).toBe("Yours");
   const [label] = nodes(own, "Text");
   expect(styleOf(label!)).toMatchObject({
-    color: "#0B6F78",
+    color: env.theme.colors.tint,
     fontSize: 13,
     fontWeight: "600",
   });
@@ -298,9 +299,9 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
     leading: createElement("View", { testID: "badge" }),
   });
   expect(styleOf(nodes(source, "View")[0]!).backgroundColor).toBe(
-    "rgba(120,120,128,0.12)",
+    env.theme.colors.fill,
   );
-  expect(styleOf(nodes(source, "Text")[0]!).color).toBe("#000000");
+  expect(styleOf(nodes(source, "Text")[0]!).color).toBe(env.theme.colors.label);
   expect(
     nodes(source, "View").some((node) => node.props.testID === "badge"),
   ).toBe(true);
@@ -324,7 +325,7 @@ test("card rows stack into one rounded grouped card with hairlines between them 
   expect(outer("first")).toMatchObject({
     borderTopLeftRadius: 18,
     borderBottomLeftRadius: 0,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: env.theme.colors.surface,
   });
   expect(outer("middle")).toMatchObject({
     borderTopLeftRadius: 0,
@@ -345,7 +346,7 @@ test("card rows stack into one rounded grouped card with hairlines between them 
   expect(hairlines("middle")).toHaveLength(1);
   expect(styleOf(hairlines("last")[0]!)).toMatchObject({
     left: 16,
-    backgroundColor: "rgba(60,60,67,0.18)",
+    backgroundColor: env.theme.colors.separator,
   });
   expect(decorations(card("middle"))).toEqual([]);
 });
@@ -420,7 +421,7 @@ test("a sheet can dim the screen behind it, and the dim closes it without a name
     position: "absolute",
     top: 0,
     bottom: 0,
-    backgroundColor: "rgba(0,0,0,0.32)",
+    backgroundColor: env.theme.colors.scrim,
   });
   expect(dim?.props).toMatchObject({
     accessible: false,
@@ -451,7 +452,9 @@ test("a sheet holds a corner control, such as Close, that stays while the conten
 test("a section header can lead with a tint glyph, and a tinted row is a link", () => {
   useThemeKind("ios-glass");
   const header = draw(SectionHeader, { title: "Memories", icon: "memory" });
-  expect(nodes(header, "Lucide:Sparkle")[0]?.props.color).toBe("#0B6F78");
+  expect(nodes(header, "Lucide:Sparkle")[0]?.props.color).toBe(
+    env.theme.colors.tint,
+  );
   expect(
     nodes(draw(SectionHeader, { title: "Messages" }), "Lucide:Sparkle"),
   ).toHaveLength(0);
@@ -461,7 +464,7 @@ test("a section header can lead with a tint glyph, and a tinted row is a link", 
     chevron: true,
     onPress: noop,
   });
-  expect(styleOf(nodes(link, "Text")[0]!).color).toBe("#0B6F78");
+  expect(styleOf(nodes(link, "Text")[0]!).color).toBe(env.theme.colors.tint);
 });
 
 test("the sort icon is the design's Sort glyph, and the memory-history glyphs are named", () => {

@@ -1,9 +1,8 @@
-import { View } from "react-native";
+import { StyleSheet, View, type ColorValue } from "react-native";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { Icon } from "../../../../ui/components/Icon";
 import { NetworkBadge } from "../../../../ui/components/NetworkBadge";
-import { withAlpha } from "../../../../ui/theme/color";
 import { useTheme } from "../../../../ui/theme/useTheme";
 
 /** The picture's box: a fixed size, as in the design, centred on the screen. */
@@ -11,8 +10,13 @@ const WIDTH = 358;
 const HEIGHT = 240;
 const BUBBLE_RADIUS = 28;
 
-/** A grey stand-in for a line of text inside a bubble. */
-function Line(props: r<{ width: number; color: string }>) {
+/**
+ * A stand-in for a line of text inside a bubble. A system colour cannot be
+ * mixed with alpha, so a fainter line is the same colour at a lower opacity.
+ */
+function Line(
+  props: r<{ width: number; color: ColorValue; opacity?: number }>,
+) {
   return (
     <View
       style={{
@@ -20,6 +24,7 @@ function Line(props: r<{ width: number; color: string }>) {
         height: 10,
         borderRadius: 5,
         backgroundColor: props.color,
+        opacity: props.opacity ?? 1,
       }}
     />
   );
@@ -56,7 +61,7 @@ function IncomingBubble() {
 /** The user's bubble, with a suggestion chip carrying a memory sparkle. */
 function OutgoingBubble() {
   const theme = useTheme();
-  const line = withAlpha(theme.colors.onBubbleOut, 0.92);
+  const line = theme.colors.onBubbleOut;
   return (
     <View
       style={{
@@ -72,22 +77,32 @@ function OutgoingBubble() {
         paddingHorizontal: theme.space.xxl,
       }}
     >
-      <Line width={132} color={line} />
-      <Line width={96} color={line} />
+      <Line width={132} color={line} opacity={0.92} />
+      <Line width={96} color={line} opacity={0.92} />
       <View
         style={{
           height: 20,
           width: 104,
           borderRadius: 10,
-          backgroundColor: withAlpha(theme.colors.onBubbleOut, 0.22),
           flexDirection: "row",
           alignItems: "center",
           gap: theme.space.xs,
           paddingHorizontal: theme.space.sm,
         }}
       >
+        <View
+          {...HIDDEN}
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              borderRadius: 10,
+              backgroundColor: theme.colors.onBubbleOut,
+              opacity: 0.22,
+            },
+          ]}
+        />
         <Icon name="memory" size={12} color="onBubbleOut" />
-        <Line width={48} color={withAlpha(theme.colors.onBubbleOut, 0.85)} />
+        <Line width={48} color={theme.colors.onBubbleOut} opacity={0.85} />
       </View>
     </View>
   );
@@ -120,7 +135,7 @@ export function SpaceIllustration() {
           width: 80,
           height: 80,
           borderRadius: 40,
-          backgroundColor: withAlpha(theme.colors.tint, 0.12),
+          backgroundColor: theme.colors.tintContainer,
           alignItems: "center",
           justifyContent: "center",
         }}
