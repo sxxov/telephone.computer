@@ -1,5 +1,10 @@
 # Planning ledger
 
+## Form blocks moved into the UI kit — 2026-10-18
+
+- **Change:** `9a92f364`: the 18 native form files (FormScreen, FormSection, FormRow, FormToggle, FormField, FormProgress, FormPlain, FormTextField, ConfirmHost and helpers) moved from `features/groups/components/form/` to `src/ui/form/` (the NU-19 review's agreed follow-up), with 66 importers updated; no behaviour change.
+- **Evidence:** all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## BP-05 done — 2026-10-18
 
 - **Change:** `4174c981`, `391f66da`: All Plans and Subscribe are native forms on the catalogue with store prices (Personal, Team, Company; Enterprise as "Contact us" to `EXPO_PUBLIC_ENTERPRISE_CONTACT_EMAIL`, a placeholder until the owner gives an address); a gift screen after a new Space's purchase counts up to its `giftTotal` and, in the first run, shows the owner's usage notice verbatim once; the history auto-pause banner (Continue or Keep paused) on the Space screen and Chats tab; a Sync status group per Space in Settings with the five states, Resume and owner Upgrade; the owner's over-seat banner and Upgrade on seat-limit refusals. Upgrade opens `/plans?groupId=`, whose change-plan row opens StoreKit's in-app subscription sheet on iOS and the slot's Play page on Android; an in-app plan change is BP-07.
