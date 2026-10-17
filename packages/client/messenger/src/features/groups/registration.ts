@@ -36,7 +36,7 @@ export type ChatIdentity = {
 };
 
 /** Why this phone could not register chats; the account must sign in again. */
-type DeviceRefusal = "device_revoked" | "session_bound_to_other_device";
+export type DeviceRefusal = "device_revoked" | "session_bound_to_other_device";
 
 /**
  * This phone's installation id: read when the API first asks for it, and
@@ -74,7 +74,7 @@ async function registerOnce(
  * (P3-14): this phone, signed in again, forgets its id and registers once
  * more as a new device under a fresh one.
  */
-async function registerDevice(
+export async function registerDevice(
   client: ApiClient,
   installation: r<Installation>,
 ): Promise<DeviceRefusal | null> {
