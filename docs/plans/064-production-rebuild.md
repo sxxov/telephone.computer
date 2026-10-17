@@ -2912,7 +2912,7 @@ Commit: `Rebuild chat settings as a native list`
 
 Deps: NU-04, FT-05 (owns `draft.ts`, `requests.ts`, `creation.ts`, `space-creation.ts`, `useSubscribe.ts`), FT-06 (the memory-progress model), P3-22 (owns `SpaceScreen.tsx` and the billing API for Resubscribe).
 
-Files: `app/_layout.tsx` (group routes), `app/groups/**`, `app/join/**`, `src/features/groups/{components,screens}/**`, `src/features/groups/hooks/useFlowNavigation.ts`, `src/features/groups/{steps,routes,chooser,invite-link}.ts`, `src/ui/components/{LetterIndex,RemovableAvatar,IconPicker,PlanCard,GlassCard}.tsx`, the path alias in `tsconfig.json`, `metro.config.js` and the import-ban rule (this card authorizes that lint change), and `tests/client/messenger/{space-flow,space-flow-views,space-screen,space-links,join-link,group-members,group-views}.unit.test.ts`.
+Files: `app/_layout.tsx` (group routes), `app/groups/**`, `app/join/**`, `src/features/groups/{components,screens}/**`, `src/features/groups/hooks/useFlowNavigation.ts`, `src/features/groups/{steps,routes,chooser,invite-link}.ts`, `src/ui/components/{LetterIndex,RemovableAvatar,IconPicker,PlanCard,GlassCard}.tsx`, `src/features/sync/progress.ts` (knip tags only), the path alias in `tsconfig.json`, `metro.config.js` and the import-ban rule (this card authorizes that lint change), and `tests/client/messenger/{space-flow,space-flow-views,space-screen,space-links,join-link,group-members,group-views}.unit.test.ts`.
 
 Steps:
 1. **Flow presentation.** The flow becomes a nested stack (`app/groups/new/_layout.tsx`), presented as a sheet on iOS and a full-screen modal on Android.
@@ -2933,7 +2933,11 @@ Steps:
    - one invite message builder for all three share paths.
 6. **Invite links:** keep `telephone-computer://` until the owner provides a domain for https Universal Links and App Links. Record that as an owner step under Blockers when the card starts.
 7. **First-run states on the Space (C131).** FT-05, FT-06 and P3-22 land the logic only; this card draws it.
-   - Memory reading progress under the Space's status line ("1,240 of 18,000 messages read"), from FT-06's model, in a native progress view.
+   - Memory reading progress under the Space's status line, from FT-06's `useSpaceMemoryProgress(status)` in `src/features/sync/progress.ts`, in a native progress view.
+     - It returns `MemoryProgress | null`: `{ state: waiting | reading | done, read, found, unread, fraction, text, note | null }`, where `text` reads "1,240 of 18,000 messages read".
+     - Null means no Space applies, and nothing is drawn.
+     - Until FT-10 lands, the figure is the phone's total over every active Space. After FT-10 the hook takes the Space id.
+     - Remove the hook's `@public` knip tag when this card imports it.
    - The Subscribing wait from `useSubscribe` (FT-05, `stuck: "creation_timeout" | null`, with its copy in `groups/text.ts`): past its budget, the reason and the fix replace the spinner.
    - Resubscribe on a paused Space, for the owner only: shown when `billing.canResubscribe(group)` is true, calling `billing.resubscribe(group.groupId)`, with the outcome from `billing.resubscribeWords(outcome)`, and disabled while `billing.busy` (P3-22). It is a native button, with the result in a native alert.
 
@@ -2945,7 +2949,7 @@ Commit: `Rebuild the Space flow and screen with native components`
 
 Deps: NU-04, FT-04 (owns `src/features/auth/**` and `app/onboarding/**`, and gives `useSetupStatus` and the persisted first-run step), FT-06 (the phone-import and memory-progress models), FT-07 (owns `WelcomeScreen.tsx`, `src/features/connections/components/**` and the wait states).
 
-Files: `src/ui/shell/FirstRunPage.tsx`, `src/ui/components/{BottomAction,BottomDock,PageDots,BottomSheet}.tsx`, `src/features/auth/{screens,components}/**`, `src/features/auth/notification-permission.ts`, `src/features/connections/{screens,components}/**` except the Meta login internals (NU-13), `src/features/sync/{screens,components}/**`, `app/onboarding/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{first-run-screens,ui-first-run,link-apps,pairing-code,whatsapp-stages,whatsapp-pairing-display,import-progress}.unit.test.ts`.
+Files: `src/ui/shell/FirstRunPage.tsx`, `src/ui/components/{BottomAction,BottomDock,PageDots,BottomSheet}.tsx`, `src/features/auth/{screens,components}/**`, `src/features/auth/notification-permission.ts`, `src/features/connections/{screens,components}/**` except the Meta login internals (NU-13), `src/features/sync/{screens,components}/**`, `src/features/sync/import-progress.ts`, `src/features/sync/progress.ts` (knip tags only), `app/onboarding/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{first-run-screens,ui-first-run,link-apps,pairing-code,whatsapp-stages,whatsapp-pairing-display,import-progress}.unit.test.ts`.
 
 Steps:
 1. **Native header.** The onboarding stack shows the native header: back, Skip as a bar button, and native large titles.
@@ -2958,11 +2962,14 @@ Steps:
    - selectable text with a text accessibility role, sized by text style rather than fixed tiles;
    - the countdown follows the pairing deadline FT-07 settles;
    - waiting shows a native progress indicator.
-6. **Importing Chats (FTUE08, C131):** the import onto the phone, from FT-04's `useSetupStatus`, fact `history_received`, through FT-06's model.
-   - One native progress view per linked app (NU-03), with the counts (conversations received, chats ready, messages loaded) and the phase (`waiting_for_phone`, `receiving`, `creating_chats`), worded as in ui.md §3.11.
+6. **Importing Chats (FTUE08, C131):** the import onto the phone, from FT-06's `usePhoneImports()` in `src/features/sync/progress.ts`, which reads FT-04's `history_received` fact.
+   - The hook returns `{ ready, apps[], done, stuck, title, subtitle, primaryLabel, footnote }`. It lists only linked apps.
+   - Each app is `{ network, name, phase: waiting_for_phone | receiving | creating_chats | done, done, conversations, chats, messages, fraction | null, phaseLabel, counts[], label, stuck: { code, reason, fix } | null }`.
+   - Draw one native progress view per app (NU-03), indeterminate while `fraction` is null, with its counts and phase label. An app with `stuck` shows the reason and the fix.
    - It never waits on a Space or the server.
+   - Delete what the old screen used: `useImportProgress`; `importRow`, `importOverall`, `importedText`, `ImportRow` and `ImportOverall` in `sync/import-progress.ts`; and `ImportRowView`. Remove the `@public` knip tag on each hook this card imports.
 7. **Every first-run wait has an exit (C131).** Past its budget, each wait replaces its spinner with the reason and the fix. That covers the WhatsApp pairing stages and the relinking refusal ("Unlink WhatsApp first"), with the states from FT-07's `whatsapp-login.ts`, `whatsapp-stages.ts` and the API client. The FT cards land the states only; this card draws them. `WelcomeScreen` already renders FT-07's sign-in states, so for sign-in this card restyles them only, and shows a failure in a native alert.
-8. **FTUE11** shows memory reading progress (FT-06's model) when a Space was created.
+8. **FTUE11** shows memory reading progress from FT-06's `useAllSetMemoryProgress()` (the same `MemoryProgress | null`) when a Space was created. A null result draws nothing.
 9. **Resume:** the first run opens on the persisted step from FT-04 after a kill; the screens only render it.
 
 Acceptance: unit tests for each page's header options, the pager, the permission flow on both platforms, the picker, the pairing code, each import phase, each wait's reason and fix past its budget, the FTUE11 progress and the resumed step; the step 7 gate with `typecheck:mobile`.
