@@ -30,18 +30,14 @@ import {
   changePlanNote,
   continueLabel,
   ENTERPRISE_OFFER,
-  enterpriseMailto,
-  manageSubscriptionsUrl,
   offerFor,
   planDetails,
   planOffers,
   priceLine,
   restoreText,
 } from "../../../packages/client/messenger/src/features/groups/plans";
-import { contactEnterprise } from "../../../packages/client/messenger/src/features/groups/contact";
 import { createHandlers } from "../../../packages/client/messenger/src/features/groups/hooks/createHandlers";
 import { CreationTimeout } from "../../../packages/client/messenger/src/features/groups/creation";
-import { ENTERPRISE_CONTACT_EMAIL } from "../../../packages/client/messenger/src/limits";
 import { changePlanHref } from "../../../packages/client/messenger/src/features/billing/plans-route";
 import {
   FLOW_ROUTES,
@@ -219,40 +215,6 @@ test("Enterprise has no store product: its row is Contact us, which asks the way
     // It is no plan to choose: Continue is never "Continue with Enterprise".
     expect(OFFERS.map((offer) => offer.id)).not.toContain("enterprise");
   }
-});
-
-test("Contact us opens a mail link to the one configured address, and when no mail app opens it reports and says the address", async () => {
-  expect(enterpriseMailto()).toBe(
-    `mailto:${ENTERPRISE_CONTACT_EMAIL}?subject=Enterprise%20plan`,
-  );
-  const opened: string[] = [];
-  const told: string[] = [];
-  const reported: unknown[] = [];
-  contactEnterprise(
-    {
-      openURL: (url: string) => {
-        opened.push(url);
-        return Promise.resolve(true);
-      },
-    },
-    (error) => reported.push(error),
-    (message) => told.push(message),
-  );
-  await Promise.resolve();
-  expect(opened).toEqual([enterpriseMailto()]);
-  expect(told).toEqual([]);
-  const refusal = new Error("no mail app");
-  contactEnterprise(
-    { openURL: () => Promise.reject(refusal) },
-    (error) => reported.push(error),
-    (message) => told.push(message),
-  );
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(reported).toEqual([refusal]);
-  // The address is in the words, so the person can write from anywhere.
-  expect(told).toEqual([
-    `Could not open your mail app. You can write to ${ENTERPRISE_CONTACT_EMAIL}.`,
-  ]);
 });
 
 test("Continue waits while creating or without an account, past its budget it says why and offers Try again, and Restore purchase sits above it", () => {
@@ -463,13 +425,7 @@ test("a Space's own Plans screen shows every plan with the one it has marked, no
   expect(said(unknown.tree)).not.toContain("Current plan");
 });
 
-test("the store's own subscription page is where a plan changes, and Upgrade opens a Space's Plans route by its id", () => {
-  expect(manageSubscriptionsUrl("ios")).toBe(
-    "https://apps.apple.com/account/subscriptions",
-  );
-  expect(manageSubscriptionsUrl("android")).toBe(
-    "https://play.google.com/store/account/subscriptions",
-  );
+test("Upgrade opens a Space's Plans route by its id, and the gift follows the purchase in the flow's own stack", () => {
   expect(changePlanHref("group-1")).toEqual({
     pathname: "/plans",
     params: { groupId: "group-1" },

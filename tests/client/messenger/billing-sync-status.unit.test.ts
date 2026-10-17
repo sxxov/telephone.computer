@@ -6,6 +6,7 @@ import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   draw,
+  modifiersOf,
   nodes,
   pressable,
   symbols,
@@ -450,6 +451,38 @@ test("a Chats tab's banner has the figures and the same two buttons, and the per
         (node) => node.props.accessibilityRole === "alert",
       ),
     ).toBe(true);
+  }
+});
+
+test("the Chats banner's actions are the kit's native text buttons and sit in content, so none is glass", () => {
+  const banner = historyBanner(STATES.auto_paused)!;
+  const props = {
+    banner,
+    busy: null,
+    onContinue: noop,
+    onKeepPaused: noop,
+    failure: "",
+  };
+  useThemeKind("ios");
+  const ios = draw(HistoryNotice, props);
+  const buttons = nodes(ios, "SwiftButton");
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons) {
+    const types = modifiersOf(button).map((modifier) => modifier.$type);
+    // A borderless text button: the system's own, with no glass style or effect.
+    expect(
+      modifiersOf(button).find((modifier) => modifier.$type === "buttonStyle")
+        ?.style,
+    ).toBe("borderless");
+    expect(types).not.toContain("glassEffect");
+  }
+  useThemeKind("android");
+  const android = draw(HistoryNotice, props);
+  expect(nodes(android, "TextButton")).toHaveLength(2);
+  expect(nodes(android, "FilledTonalButton")).toHaveLength(0);
+  for (const tree of [ios, android]) {
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
   }
 });
 

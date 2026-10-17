@@ -1,10 +1,13 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import "./ui.support";
 import { call, primary, waitFor } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   decorations,
   draw,
+  env,
+  everyNode,
+  mount,
   nodes,
   symbols,
   text,
@@ -34,6 +37,20 @@ const GiftView = await feature(
   "GiftView",
 );
 const KINDS: ThemeKind[] = ["ios", "android"];
+
+// Hooks are loaded after the mocks are in place, like components.
+const useAnnounceGift = (await feature(
+  "groups/hooks/useAnnounceGift.ts",
+  "useAnnounceGift",
+)) as unknown as (
+  credits: number,
+  shown: number,
+  announcer: r<{ announceForAccessibility: (words: string) => void }>,
+) => void;
+const useCountUp = (await feature(
+  "groups/hooks/useCountUp.ts",
+  "useCountUp",
+)) as unknown as (total: number) => number;
 
 /** The owner's notice, word for word, as it reads for the Personal plan's gift. */
 const OWNER_NOTICE =
@@ -227,4 +244,140 @@ test("only the first Space of the first run, with its gift known, shows the noti
     { kind: "none" },
   ] as const)
     expect(showsNotice(true, unknown)).toBe(false);
+});
+
+test("the count is no live region, so a screen reader is never read the numbers on the way", () => {
+  useThemeKind("ios");
+  const tree = giftView({ shown: 4_200 }).tree;
+  expect(
+    everyNode(tree).every(
+      (node) =>
+        node.props.accessibilityLiveRegion === undefined ||
+        node.props.accessibilityLiveRegion === "none",
+    ),
+  ).toBe(true);
+  const count = nodes(tree, "View").find(
+    (node) => node.props.accessibilityLabel === giftLabel(10_000),
+  );
+  expect(count?.props.accessibilityLiveRegion).toBe("none");
+});
+
+/** A screen with the gift's announcement, and what the screen reader was told. */
+function announcing(credits: number, shown: number) {
+  const spoken: string[] = [];
+  const announcer = {
+    announceForAccessibility: (words: string) => spoken.push(words),
+  };
+  const view = mount(
+    (props) => {
+      useAnnounceGift(
+        props.credits as number,
+        props.shown as number,
+        announcer,
+      );
+      return null;
+    },
+    { credits, shown },
+  );
+  view.flush();
+  return {
+    spoken,
+    show(next: number) {
+      view.update({ credits, shown: next });
+      view.flush();
+    },
+  };
+}
+
+test("the final total is announced once, when the count reaches it, and never on the way or while the gift is read", () => {
+  const rising = announcing(10_000, 0);
+  expect(rising.spoken).toEqual([]);
+  rising.show(4_200);
+  rising.show(9_999);
+  expect(rising.spoken).toEqual([]);
+  rising.show(10_000);
+  expect(rising.spoken).toEqual(["10,000 credits to memorise your history"]);
+  // Drawing again with the same total says nothing more.
+  rising.show(10_000);
+  expect(rising.spoken).toHaveLength(1);
+  // While the gift is being read there is no total to say.
+  expect(announcing(0, 0).spoken).toEqual([]);
+  // A Team Space's total is its own.
+  expect(announcing(100_000, 100_000).spoken).toEqual([
+    "100,000 credits to memorise your history",
+  ]);
+});
+
+afterEach(() => {
+  env.native.reduceMotion = false;
+  Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+  Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
+});
+
+/** A count-up, mounted: what it shows, after the settings were read. */
+async function counting(total: number) {
+  const seen: number[] = [];
+  const view = mount(
+    (props) => {
+      seen.push(useCountUp(props.total as number));
+      return null;
+    },
+    { total },
+  );
+  view.flush();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  view.flush();
+  return { view, shown: () => seen.at(-1) };
+}
+
+test("with Reduce Motion the count is the gift at once, with no frame asked for", async () => {
+  env.native.reduceMotion = true;
+  const frames: unknown[] = [];
+  Object.assign(globalThis, {
+    requestAnimationFrame: (frame: unknown) => frames.push(frame),
+    cancelAnimationFrame: () => undefined,
+  });
+  const run = await counting(10_000);
+  expect(run.shown()).toBe(10_000);
+  expect(frames).toEqual([]);
+});
+
+test("otherwise the count rises one frame at a time to the gift and stops, and leaving the screen cancels the frame it waits for", async () => {
+  const now = spyOn(Date, "now");
+  now.mockReturnValue(1_000);
+  const frames = new Map<number, () => void>();
+  const cancelled: number[] = [];
+  let next = 0;
+  Object.assign(globalThis, {
+    requestAnimationFrame: (frame: () => void) => {
+      frames.set(++next, frame);
+      return next;
+    },
+    cancelAnimationFrame: (id: number) => {
+      cancelled.push(id);
+      frames.delete(id);
+    },
+  });
+  const run = await counting(10_000);
+  expect(run.shown()).toBe(0);
+  expect(frames.size).toBe(1);
+  // Half way through the time it is more than half the gift; the frame asks for another.
+  now.mockReturnValue(1_000 + 600);
+  [...frames.values()][0]!();
+  run.view.flush();
+  expect(run.shown()).toBeGreaterThan(5_000);
+  expect(run.shown()).toBeLessThan(10_000);
+  expect(frames.size).toBe(2);
+  // At the end it is the gift, and nothing more is asked for.
+  now.mockReturnValue(1_000 + 1_300);
+  [...frames.values()].at(-1)!();
+  run.view.flush();
+  expect(run.shown()).toBe(10_000);
+  // Leaving the screen cancels the frame that is waiting, a second count's first.
+  const second = await counting(10_000);
+  const waiting = next;
+  expect(frames.has(waiting)).toBe(true);
+  second.view.unmount();
+  expect(cancelled).toEqual([waiting]);
+  now.mockRestore();
 });

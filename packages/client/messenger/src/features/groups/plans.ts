@@ -7,7 +7,6 @@ import {
   type StorePlanId,
   type SupportLevel,
 } from "@common/contracts/plans";
-import { ENTERPRISE_CONTACT_EMAIL } from "../../limits";
 
 /** The plan the subscription step offers first: Personal (C134). */
 export const DEFAULT_PLAN: StorePlanId = "personal";
@@ -113,21 +112,6 @@ export const ENTERPRISE_OFFER = {
   title: "Contact us",
   details: "More seats, custom limits and an invoice, set up for you.",
 } as const;
-
-/** The mail link of Enterprise's Contact us: the one configured address, and a subject that names the plan. */
-export function enterpriseMailto(): string {
-  return `mailto:${ENTERPRISE_CONTACT_EMAIL}?subject=${encodeURIComponent("Enterprise plan")}`;
-}
-
-/** Where each store lists the person's subscriptions, where a plan is changed. */
-const MANAGE_URLS = {
-  ios: "https://apps.apple.com/account/subscriptions",
-  android: "https://play.google.com/store/account/subscriptions",
-} as const;
-
-export function manageSubscriptionsUrl(platform: "ios" | "android"): string {
-  return MANAGE_URLS[platform];
-}
 
 /** "in the App Store", "in Google Play". */
 function inStore(platform: "ios" | "android"): string {

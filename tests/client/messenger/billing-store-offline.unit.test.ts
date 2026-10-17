@@ -26,6 +26,8 @@ await mock.module(resolve("expo-iap"), () => ({
   purchaseErrorListener: unused,
   purchaseUpdatedListener: unused,
   requestPurchase: unused,
+  showManageSubscriptionsIOS: unused,
+  deepLinkToSubscriptions: unused,
   initConnection: () => {
     connections++;
     return Promise.reject(new Error("no store"));

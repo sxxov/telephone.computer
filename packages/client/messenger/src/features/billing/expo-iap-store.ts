@@ -1,6 +1,7 @@
 import type { StorePurchase } from "@common/contracts/http/billing";
 import * as Sentry from "@sentry/react-native";
 import {
+  deepLinkToSubscriptions,
   ErrorCode,
   fetchProducts,
   finishTransaction,
@@ -9,8 +10,10 @@ import {
   purchaseErrorListener,
   purchaseUpdatedListener,
   requestPurchase,
+  showManageSubscriptionsIOS,
 } from "expo-iap";
 import type { StoreProduct } from "./config";
+import type { ManagePort } from "./manage";
 import { priceKey, type StorePort, type StorePurchaseResult } from "./store";
 
 type Platform = "ios" | "android";
@@ -188,6 +191,25 @@ export function createExpoIapStore(platform: Platform): StorePort {
       if (!(await connect())) return new Map();
       const offers = await offersOf(products);
       return new Map([...offers].map(([key, offer]) => [key, offer.price]));
+    },
+  };
+}
+
+/**
+ * The store's own subscription management through `expo-iap`. `deepLinkToSubscriptions` opens the same web address
+ * on iOS, so iOS uses `showManageSubscriptionsIOS`, which presents StoreKit's Manage Subscriptions sheet over the
+ * app; Android's `deepLinkToSubscriptions` opens the named subscription's page in Play. The sheet's changes reach
+ * the server by the store's notices, so what it resolves with is not read.
+ */
+export function createExpoIapManage(): ManagePort {
+  return {
+    showSheet: async () => {
+      await connect();
+      await showManageSubscriptionsIOS();
+    },
+    openPlay: async (target) => {
+      await connect();
+      await deepLinkToSubscriptions(target);
     },
   };
 }

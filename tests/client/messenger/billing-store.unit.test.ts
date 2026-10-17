@@ -1,6 +1,7 @@
 import { beforeEach, expect, mock, test } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import type { ManagePort } from "../../../packages/client/messenger/src/features/billing/manage";
 import type { StorePort } from "../../../packages/client/messenger/src/features/billing/store";
 
 // The native store through expo-iap (P3-19, C129), with the library replaced by a fake that records its calls and
@@ -25,6 +26,8 @@ const native = {
   errorListeners: new Set<Listener<{ code?: string }>>(),
   /** What requestPurchase does: fires an event, or rejects. */
   onRequest: (() => Promise.resolve()) as () => Promise<void>,
+  /** What the store's own subscription management does: opens, or rejects. */
+  onManage: (() => Promise.resolve()) as () => Promise<void>,
 };
 function reset() {
   native.connected = true;
@@ -34,6 +37,7 @@ function reset() {
   native.purchaseListeners.clear();
   native.errorListeners.clear();
   native.onRequest = () => Promise.resolve();
+  native.onManage = () => Promise.resolve();
 }
 await mock.module(resolve("expo-iap"), () => ({
   ErrorCode: {
@@ -71,11 +75,20 @@ await mock.module(resolve("expo-iap"), () => ({
     native.calls.push(["requestPurchase", request]);
     return native.onRequest();
   },
+  showManageSubscriptionsIOS: () => {
+    native.calls.push(["showManageSubscriptionsIOS", null]);
+    return native.onManage();
+  },
+  deepLinkToSubscriptions: (options: unknown) => {
+    native.calls.push(["deepLinkToSubscriptions", options]);
+    return native.onManage();
+  },
 }));
 await mock.module(resolve("@sentry/react-native"), () => ({
   captureException: () => undefined,
 }));
-const { createExpoIapStore } = (await import(source)) as {
+const { createExpoIapManage, createExpoIapStore } = (await import(source)) as {
+  createExpoIapManage: () => ManagePort;
   createExpoIapStore: (platform: "ios" | "android") => StorePort;
 };
 
@@ -356,4 +369,30 @@ test("the store's own prices are read for the plans it lists: the App Store prod
   expect(native.calls).toEqual([
     ["fetchProducts", { skus: ["space1"], type: "subs" }],
   ]);
+});
+
+test("the store's own subscription management: iOS presents StoreKit's sheet and Android opens the named subscription in Play", async () => {
+  const manage = createExpoIapManage();
+  await manage.showSheet();
+  expect(native.calls).toEqual([["showManageSubscriptionsIOS", null]]);
+  native.calls = [];
+  await manage.openPlay({
+    skuAndroid: "space1",
+    packageNameAndroid: "computer.telephone.messenger",
+  });
+  expect(native.calls).toEqual([
+    [
+      "deepLinkToSubscriptions",
+      {
+        skuAndroid: "space1",
+        packageNameAndroid: "computer.telephone.messenger",
+      },
+    ],
+  ]);
+  // A store that will not open it rejects, which the caller turns into the store's web address.
+  native.onManage = () => Promise.reject(new Error("no store"));
+  await expect(manage.showSheet()).rejects.toThrow("no store");
+  await expect(
+    manage.openPlay({ skuAndroid: "space1", packageNameAndroid: "p" }),
+  ).rejects.toThrow("no store");
 });

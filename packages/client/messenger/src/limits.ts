@@ -126,6 +126,3 @@ export const REMEMBER_NOTICE_MS = 8000;
 // to hold them. A finish that came too early only shows the "not signed in yet" notice, and Done is always there;
 // the value is a first estimate to measure on a device (NU-13).
 export const SIGN_IN_SETTLE_MS = 800;
-// Where Enterprise's "Contact us" sends mail (C134: enterprise is provisioned by an operator, not sold in a store).
-// This is a placeholder until the owner gives the real address; change it here and nowhere else.
-export const ENTERPRISE_CONTACT_EMAIL = "enterprise@telephone.computer";

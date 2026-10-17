@@ -4,6 +4,7 @@ import { useFirstSpaceNotice } from "../../auth/api";
 import { useSpaceGift } from "../../sync/api";
 import { GiftView } from "../components/flow/GiftView";
 import { showsNotice } from "../gift";
+import { useAnnounceGift } from "../hooks/useAnnounceGift";
 import { useCountUp } from "../hooks/useCountUp";
 
 /**
@@ -16,7 +17,9 @@ export function GiftScreen() {
   const params = useLocalSearchParams<{ groupId?: string; share?: string }>();
   const groupId = params.groupId ?? "";
   const gift = useSpaceGift(groupId);
-  const shown = useCountUp(gift.kind === "gift" ? gift.credits : 0);
+  const credits = gift.kind === "gift" ? gift.credits : 0;
+  const shown = useCountUp(credits);
+  useAnnounceGift(credits, shown);
   const notice = useFirstSpaceNotice();
   // What the first run's record said when the page opened: Got it ends it, so it must not change the page.
   const [firstRun] = useState(notice.show);

@@ -27,13 +27,17 @@ export type GiftViewProps = {
   onContinue: () => void;
 };
 
-/** The count of the gift, and what it counts. A screen reader hears the whole gift, never the numbers rising. */
+/**
+ * The count of the gift, and what it counts. A screen reader hears the whole gift, never the numbers rising: the
+ * count is no live region, and the screen announces the total once when it is reached (`useAnnounceGift`).
+ */
 function Count(props: r<{ credits: number; shown: number }>) {
   const theme = useTheme();
   return (
     <View
       accessible
       accessibilityLabel={giftLabel(props.credits)}
+      accessibilityLiveRegion="none"
       style={{ alignItems: "center", marginTop: theme.space.xl }}
     >
       <Text role="largeTitle" center>
