@@ -1,7 +1,7 @@
 import { NetworkTile } from "../../../ui/components/NetworkTile";
-import { FormProgress } from "../../groups/components/form/FormProgress";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormProgress } from "../../../ui/form/FormProgress";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { countsText, shareText } from "../import-progress";
 import type { PhoneImport } from "../phone-import";
 

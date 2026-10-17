@@ -1,7 +1,7 @@
 import { RNHostView as ComposeRNHostView } from "@expo/ui/jetpack-compose";
 import { RNHostView as SwiftRNHostView } from "@expo/ui/swift-ui";
 import type { ReactElement } from "react";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { useTheme } from "../theme/useTheme";
 
 /**
  * A React Native view in a native form: the icon picker, whose colours and

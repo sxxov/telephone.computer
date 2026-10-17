@@ -4,9 +4,9 @@ import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { FormCustom } from "../../groups/components/form/FormCustom";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormCustom } from "../../../ui/form/FormCustom";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { dayTimeLabel, type MemoryChat } from "../results";
 import type { SourceDisplay } from "../sources";
 

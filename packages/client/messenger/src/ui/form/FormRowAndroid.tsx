@@ -12,10 +12,10 @@ import {
   padding,
   semantics,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { androidColor } from "../../../../ui/components/nativeModifiers";
-import { useNativeSymbol } from "../../../../ui/symbols";
-import type { Theme } from "../../../../ui/theme/theme";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { androidColor } from "../components/nativeModifiers";
+import { useNativeSymbol } from "../symbols";
+import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 import { rowLabel, type FormRowProps, type RowButton } from "./rows";
 
 /** The glyph before a text button's label, as Material draws it. */

@@ -1,7 +1,7 @@
 import type { StorePlanId } from "@common/contracts/plans";
-import { FormRow } from "../form/FormRow";
-import { FormScreen } from "../form/FormScreen";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormScreen } from "../../../../ui/form/FormScreen";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { continueLabel, offerFor, type PlanOffer } from "../../plans";
 import type { SubscribeStuck } from "../../hooks/createHandlers";
 import { PlanSections } from "./PlanSections";

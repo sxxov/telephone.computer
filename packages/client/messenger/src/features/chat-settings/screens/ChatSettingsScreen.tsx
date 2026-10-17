@@ -7,8 +7,8 @@ import {
   useConversationTarget,
   type ConversationTarget,
 } from "../../conversation/api";
-import { ConfirmHost } from "../../groups/components/form/ConfirmHost";
-import { FormScreen } from "../../groups/components/form/FormScreen";
+import { ConfirmHost } from "../../../ui/form/ConfirmHost";
+import { FormScreen } from "../../../ui/form/FormScreen";
 import { useSourceFeatures } from "../api";
 import { LeaveSection } from "../components/LeaveSection";
 import { MediaSection } from "../components/MediaSection";

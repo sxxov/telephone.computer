@@ -43,8 +43,8 @@ import {
   resubscribeAndTell,
   resubscribeRow,
 } from "../../../packages/client/messenger/src/features/groups/components/space/resubscribe";
-import type { ActionPresenter } from "../../../packages/client/messenger/src/features/groups/components/form/actions";
-import type { Confirmation } from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
+import type { ActionPresenter } from "../../../packages/client/messenger/src/ui/form/actions";
+import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
 
 // The Space screen as a native form (C132): its status and memory reading
 // (C131), invitations, members, icon, the chats it shares, and the way out.

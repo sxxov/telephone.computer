@@ -13,9 +13,9 @@ import {
   progressViewStyle,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
-import { androidColor } from "../../../../ui/components/nativeModifiers";
-import { percentOf } from "../../../../ui/components/ProgressBar";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { androidColor } from "../components/nativeModifiers";
+import { percentOf } from "../components/ProgressBar";
+import { useTheme } from "../theme/useTheme";
 
 export type FormProgressProps = {
   /** What the bar measures, drawn above it: "1,240 of 18,000 messages read". */

@@ -3,7 +3,7 @@ import { useDeleteGroup, useLeaveGroup, type ReadyAccount } from "../../api";
 import { chooseGroupView, useGroupView } from "../../hooks/useGroupView";
 import type { GroupItem } from "../../requests";
 import { deleteText, errorText } from "../../text";
-import { useConfirm } from "../form/ConfirmHost";
+import { useConfirm } from "../../../../ui/form/ConfirmHost";
 import { deleteSpaceQuestion, leaveQuestion } from "./confirmations";
 import { LeaveDeleteView } from "./LeaveDeleteView";
 

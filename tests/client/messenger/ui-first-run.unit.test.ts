@@ -6,7 +6,6 @@ import {
   env,
   everyNode,
   load,
-  loadSource,
   modifierOf,
   modifiersOf,
   nodes,
@@ -40,14 +39,8 @@ const GoogleSignInButton = await load(
 );
 const BottomDock = await load("components/BottomDock.tsx", "BottomDock");
 const FirstRunPage = await load("shell/FirstRunPage.tsx", "FirstRunPage");
-const FormSection = await loadSource(
-  "features/groups/components/form/FormSection.tsx",
-  "FormSection",
-);
-const FormRow = await loadSource(
-  "features/groups/components/form/FormRow.tsx",
-  "FormRow",
-);
+const FormSection = await load("form/FormSection.tsx", "FormSection");
+const FormRow = await load("form/FormRow.tsx", "FormRow");
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;

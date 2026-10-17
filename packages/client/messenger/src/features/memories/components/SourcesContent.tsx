@@ -4,10 +4,10 @@ import { Icon } from "../../../ui/components/Icon";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { FormCustom } from "../../groups/components/form/FormCustom";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormScreen } from "../../groups/components/form/FormScreen";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormCustom } from "../../../ui/form/FormCustom";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormScreen } from "../../../ui/form/FormScreen";
+import { FormSection } from "../../../ui/form/FormSection";
 import type { DeleteStep } from "../deletion";
 import {
   citedFromLabel,

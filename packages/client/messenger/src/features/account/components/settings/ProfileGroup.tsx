@@ -1,8 +1,8 @@
 import { Avatar } from "../../../../ui/components/Avatar";
 import { Icon } from "../../../../ui/components/Icon";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../groups/components/form/FormRow";
-import { FormSection } from "../../../groups/components/form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 /** What the top of Settings shows, by the state of the account. */
 export type ProfileView =

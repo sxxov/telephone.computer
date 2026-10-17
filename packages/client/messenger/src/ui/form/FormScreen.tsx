@@ -2,8 +2,8 @@ import { LazyColumn } from "@expo/ui/jetpack-compose";
 import { fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Form } from "@expo/ui/swift-ui";
 import type { ReactNode } from "react";
-import { NativeHost } from "../../../../ui/components/NativeHost";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { NativeHost } from "../components/NativeHost";
+import { useTheme } from "../theme/useTheme";
 
 export type FormScreenProps = {
   /** `FormSection`s: the form's own scroll view lays them out. */

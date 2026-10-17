@@ -1,8 +1,8 @@
 import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormProgress } from "../../groups/components/form/FormProgress";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormProgress } from "../../../ui/form/FormProgress";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { importedChatsText } from "../../sync/import-progress";
 import type { MemoryProgress } from "../../sync/memory-progress";
 import { linkedChatAppsText } from "../first-run";

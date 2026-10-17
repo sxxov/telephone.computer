@@ -1,9 +1,9 @@
 import type { JoinGroupResult } from "@common/contracts/http/groups";
 import { useRouter } from "expo-router";
 import { useJoinGroup, useMembers, usePaidGroups } from "../../../groups/api";
-import { tellOutcome } from "../../../groups/components/form/actions";
-import { useConfirm } from "../../../groups/components/form/ConfirmHost";
-import { nativeActions } from "../../../groups/components/form/native-actions";
+import { tellOutcome } from "../../../../ui/form/actions";
+import { useConfirm } from "../../../../ui/form/ConfirmHost";
+import { nativeActions } from "../../../../ui/form/native-actions";
 import type { GroupItem } from "../../../groups/requests";
 import { errorText } from "../../../groups/text";
 import { useSignedInAccount, type SignedInAccount } from "../../api";

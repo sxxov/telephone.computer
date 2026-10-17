@@ -3,7 +3,7 @@ import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { TextInput } from "@expo/ui";
 import { HStack, Text } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { useTheme } from "../theme/useTheme";
 
 export type FormFieldProps = {
   /** The visible label, spoken as the field's name. */

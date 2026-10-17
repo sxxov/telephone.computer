@@ -1,6 +1,6 @@
 import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 type InviteFormProps = {
   /** Asks for an address (a native alert with a field): the section sends it. */

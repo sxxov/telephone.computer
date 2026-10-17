@@ -1,6 +1,6 @@
 import { useTheme } from "../../../ui/theme/useTheme";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { readsMoreOnAppear, type More } from "../paging";
 import type { ListState, TextRow } from "../rows";
 

@@ -1,8 +1,8 @@
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { HistoryBanner } from "../../../sync/usage-text";
 import type { SeatsBanner } from "../../seats";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 export type SpaceBannersViewProps = {
   /** The banner of a Space over its plan's seats; null while it is within them. */

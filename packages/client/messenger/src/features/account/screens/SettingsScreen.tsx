@@ -1,6 +1,6 @@
 import { useLinkedAccounts } from "../../connections/api";
-import { ConfirmHost } from "../../groups/components/form/ConfirmHost";
-import { FormScreen } from "../../groups/components/form/FormScreen";
+import { ConfirmHost } from "../../../ui/form/ConfirmHost";
+import { FormScreen } from "../../../ui/form/FormScreen";
 import {
   DevicesSection,
   PrivacySection,

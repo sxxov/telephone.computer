@@ -1,9 +1,9 @@
 import { IconTile } from "../../../ui/components/IconTile";
 import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormPlain } from "../../groups/components/form/FormPlain";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormPlain } from "../../../ui/form/FormPlain";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { NotificationArt } from "./Illustrations";
 
 type NotificationsPageProps = {

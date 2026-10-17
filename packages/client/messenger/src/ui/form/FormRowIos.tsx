@@ -23,10 +23,10 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
-import { iosHitArea } from "../../../../ui/components/nativeModifiers";
-import { ICONS } from "../../../../ui/icons";
-import type { Theme } from "../../../../ui/theme/theme";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { iosHitArea } from "../components/nativeModifiers";
+import { ICONS } from "../icons";
+import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 import type { RowAction } from "./actions";
 import { rowLabel, type FormRowProps, type RowButton } from "./rows";
 

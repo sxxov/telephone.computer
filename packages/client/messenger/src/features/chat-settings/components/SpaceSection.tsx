@@ -8,7 +8,7 @@ import {
   type PaidAccount,
   type ReadyAccount,
 } from "../../groups/api";
-import { useConfirm } from "../../groups/components/form/ConfirmHost";
+import { useConfirm } from "../../../ui/form/ConfirmHost";
 import { changeText, errorText } from "../../groups/text";
 import { useAnnounce } from "../announce";
 import { removeFromSpaceQuestion } from "../confirmations";

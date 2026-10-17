@@ -1,7 +1,7 @@
 import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { BEFORE_NOTE } from "../pairing-display-copy";
 

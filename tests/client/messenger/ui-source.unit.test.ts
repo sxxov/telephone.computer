@@ -100,7 +100,5 @@ test("the hand-drawn list primitives are gone: a short list is a native form, a 
   ).toEqual([]);
   // What took their place is in the source, and is the only list row of the kit.
   expect(paths).toContain("src/ui/components/PlainRow.tsx");
-  expect(paths).toContain(
-    "src/features/groups/components/form/FormTextField.tsx",
-  );
+  expect(paths).toContain("src/ui/form/FormTextField.tsx");
 });

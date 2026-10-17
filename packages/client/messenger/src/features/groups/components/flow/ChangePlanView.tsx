@@ -2,9 +2,9 @@ import type { StorePlanId } from "@common/contracts/plans";
 import { IconTile } from "../../../../ui/components/IconTile";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { changePlanLabel, changePlanNote, type PlanOffer } from "../../plans";
-import { FormRow } from "../form/FormRow";
-import { FormScreen } from "../form/FormScreen";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormScreen } from "../../../../ui/form/FormScreen";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { PlanSections } from "./PlanSections";
 
 export type ChangePlanViewProps = {

@@ -4,8 +4,8 @@ import { call } from "./space-native.support";
 import { feature } from "./chats.support";
 import { loadConfirmationMessage } from "../../../packages/client/messenger/src/features/billing/deletion-note";
 import { DELETION_MESSAGE } from "../../../packages/client/messenger/src/features/account/deletion";
-import { confirmDialogProps } from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
-import type { Confirmation } from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
+import { confirmDialogProps } from "../../../packages/client/messenger/src/ui/form/confirm";
+import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
 import {
   deletionQuestion,
   joinPrompt,
@@ -30,7 +30,7 @@ import { ApiError } from "../../../packages/client/messenger/src/api/client";
 import {
   tellOutcome,
   type ActionPresenter,
-} from "../../../packages/client/messenger/src/features/groups/components/form/actions";
+} from "../../../packages/client/messenger/src/ui/form/actions";
 import {
   draw,
   nodes,

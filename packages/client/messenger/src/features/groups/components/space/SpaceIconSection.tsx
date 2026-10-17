@@ -5,9 +5,9 @@ import { useSetGroupIcon } from "../../hooks/useSetGroupIcon";
 import { chooseIcon, COLOR_OPTIONS, GLYPH_OPTIONS } from "../../icon";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
-import { FormCustom } from "../form/FormCustom";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormCustom } from "../../../../ui/form/FormCustom";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 /** The picker's circle on the Space screen: smaller than in the new Space flow. */
 const SIZE = 72;

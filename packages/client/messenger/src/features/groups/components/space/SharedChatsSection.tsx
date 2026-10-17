@@ -13,7 +13,7 @@ import {
   type SelectionChange,
 } from "../../selection";
 import { changeText, errorText } from "../../text";
-import { windowOf } from "../form/paging";
+import { windowOf } from "../../../../ui/form/paging";
 import { chatsCaption, emptyText } from "./chats-text";
 import { SharedChatsView } from "./SharedChatsView";
 

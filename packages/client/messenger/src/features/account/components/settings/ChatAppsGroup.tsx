@@ -1,8 +1,8 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { IconTile } from "../../../../ui/components/IconTile";
 import { NETWORKS } from "../../../../ui/networks";
-import { FormRow } from "../../../groups/components/form/FormRow";
-import { FormSection } from "../../../groups/components/form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {

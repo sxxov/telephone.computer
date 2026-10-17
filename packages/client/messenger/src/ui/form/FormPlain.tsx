@@ -8,7 +8,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import { View } from "react-native";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { useTheme } from "../theme/useTheme";
 import { FormCustom } from "./FormCustom";
 
 /** The row takes the whole width: the content pads itself. */

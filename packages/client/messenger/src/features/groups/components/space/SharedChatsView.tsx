@@ -2,9 +2,9 @@ import { Avatar } from "../../../../ui/components/Avatar";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
 import { chatSubtitle, chatTitle } from "../../chooser";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
-import { FormToggle } from "../form/FormToggle";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
+import { FormToggle } from "../../../../ui/form/FormToggle";
 
 export type SharedChatsViewProps = {
   /** What the selection means, or why it is not known: "3 chats shared." */

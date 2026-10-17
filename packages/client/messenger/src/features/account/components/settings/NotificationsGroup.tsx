@@ -1,7 +1,7 @@
 import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../groups/components/form/FormRow";
-import { FormSection } from "../../../groups/components/form/FormSection";
-import { FormToggle } from "../../../groups/components/form/FormToggle";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
+import { FormToggle } from "../../../../ui/form/FormToggle";
 
 /** The preview setting of this phone (Android), and where the read of it stands. */
 type PreviewView = {

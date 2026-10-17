@@ -1,7 +1,7 @@
 import { Avatar } from "../../../ui/components/Avatar";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import type { MemberRow } from "../members";
 import { readsMoreOnAppear, type More } from "../paging";
 

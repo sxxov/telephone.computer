@@ -8,8 +8,8 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Section, Text } from "@expo/ui/swift-ui";
 import { Children, isValidElement, type ReactNode } from "react";
-import { androidColor } from "../../../../ui/components/nativeModifiers";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { androidColor } from "../components/nativeModifiers";
+import { useTheme } from "../theme/useTheme";
 
 export type FormSectionProps = {
   title?: string;

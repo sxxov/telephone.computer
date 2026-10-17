@@ -2,7 +2,7 @@ import type { ResubscribeOutcome } from "../../../billing/resubscribe";
 import type { useStoreBilling } from "../../../billing/useStoreBilling";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
-import { tellOutcome, type ActionPresenter } from "../form/actions";
+import { tellOutcome, type ActionPresenter } from "../../../../ui/form/actions";
 
 type Billing = ReturnType<typeof useStoreBilling>;
 

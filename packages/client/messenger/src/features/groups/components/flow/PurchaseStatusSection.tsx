@@ -1,5 +1,5 @@
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 import type { SubscribeStuck } from "../../hooks/createHandlers";
 
 export type PurchaseStatusProps = {

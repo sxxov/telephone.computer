@@ -10,7 +10,7 @@ import {
   useConversationTarget,
   type ConversationTarget,
 } from "../../conversation/api";
-import { FormScreen } from "../../groups/components/form/FormScreen";
+import { FormScreen } from "../../../ui/form/FormScreen";
 import { useGalleryOpen } from "../../media/gallery-open";
 import { useGallery } from "../api";
 import { GalleryScopes } from "../components/GalleryScopes";

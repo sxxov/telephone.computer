@@ -1,7 +1,7 @@
 import * as Sentry from "@sentry/react-native";
 import { Linking } from "react-native";
-import { tellOutcome } from "../components/form/actions";
-import { nativeActions } from "../components/form/native-actions";
+import { tellOutcome } from "../../../ui/form/actions";
+import { nativeActions } from "../../../ui/form/native-actions";
 import { contactEnterprise, enterpriseEmail } from "../contact";
 
 /**

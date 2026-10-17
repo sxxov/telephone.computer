@@ -1,5 +1,5 @@
-import type { Confirmation } from "../form/confirm";
-import type { RowAction } from "../form/actions";
+import type { Confirmation } from "../../../../ui/form/confirm";
+import type { RowAction } from "../../../../ui/form/actions";
 import type { MemberRow } from "../../members";
 import { changeRoleQuestion, removeMemberQuestion } from "./confirmations";
 

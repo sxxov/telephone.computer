@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { ConfirmDialog } from "../../../../ui/components/ConfirmDialog";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { confirmDialogProps, type Confirmation } from "./confirm";
 
 type Ask = (confirmation: r<Confirmation>) => void;

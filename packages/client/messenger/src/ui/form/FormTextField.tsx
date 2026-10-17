@@ -18,8 +18,8 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import { useEffect, useRef } from "react";
-import { androidColor } from "../../../../ui/components/nativeModifiers";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { androidColor } from "../components/nativeModifiers";
+import { useTheme } from "../theme/useTheme";
 import { fieldColors } from "./fieldColors";
 
 /** What each kind of field asks the keyboard and the autofill for, on each platform. */

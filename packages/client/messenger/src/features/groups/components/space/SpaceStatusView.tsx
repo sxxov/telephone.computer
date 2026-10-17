@@ -1,8 +1,8 @@
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { MemoryProgress } from "../../../sync/memory-progress";
-import { FormProgress } from "../form/FormProgress";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormProgress } from "../../../../ui/form/FormProgress";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 import type { GroupItem } from "../../requests";
 
 const STATUS_TEXT: Record<GroupItem["status"], string> = {

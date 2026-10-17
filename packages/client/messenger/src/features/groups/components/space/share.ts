@@ -1,5 +1,5 @@
 import { inviteMessage } from "../../invite-link";
-import type { ActionPresenter } from "../form/actions";
+import type { ActionPresenter } from "../../../../ui/form/actions";
 
 /**
  * Opens the share sheet with the message that invites to a Space: the one

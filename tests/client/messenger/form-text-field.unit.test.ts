@@ -9,6 +9,7 @@ import {
   draw,
   env,
   everyNode,
+  load,
   modifierOf,
   modifiersOf,
   mount,
@@ -24,19 +25,13 @@ import {
 // Android. Each keeps the field's kind (keyboard, capitals, autofill hint) and
 // reports what is typed.
 
-const FormTextField = await feature(
-  "groups/components/form/FormTextField.tsx",
-  "FormTextField",
-);
+const FormTextField = await load("form/FormTextField.tsx", "FormTextField");
 
 const CountryDropdown = await feature(
   "connections/components/CountryDropdown.tsx",
   "CountryDropdown",
 );
-const FormSection = await feature(
-  "groups/components/form/FormSection.tsx",
-  "FormSection",
-);
+const FormSection = await load("form/FormSection.tsx", "FormSection");
 
 const noop = () => undefined;
 const one = (tree: unknown, type: string): Node => {

@@ -20,7 +20,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import { confirmDialogProps } from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
+import { confirmDialogProps } from "../../../packages/client/messenger/src/ui/form/confirm";
 import {
   clearMemoriesQuestion,
   exitQuestion,

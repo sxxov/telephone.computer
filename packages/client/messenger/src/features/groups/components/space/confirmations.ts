@@ -1,4 +1,4 @@
-import type { Confirmation } from "../form/confirm";
+import type { Confirmation } from "../../../../ui/form/confirm";
 import { deleteQuestion } from "../../text";
 
 /** The question before a member is removed: they lose the Space's shared memories. */

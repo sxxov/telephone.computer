@@ -1,5 +1,5 @@
 import type { TextFieldColors } from "@expo/ui/jetpack-compose";
-import type { Tokens } from "../../../../ui/theme/palette";
+import type { Tokens } from "../theme/palette";
 
 /**
  * The colours of a Material 3 text field inside a form's card: no container

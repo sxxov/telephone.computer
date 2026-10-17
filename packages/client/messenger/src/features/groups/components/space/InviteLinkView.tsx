@@ -1,7 +1,7 @@
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { LinkRow } from "../../invite-links";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 export type InviteLinkViewProps = {
   /** Why the list is not shown yet, and the way to try again. */

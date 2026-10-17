@@ -11,7 +11,7 @@ import {
   type ConversationTarget,
 } from "../../conversation/api";
 import { profilesBySender, senderLabel } from "../../conversation/senders";
-import { FormScreen } from "../../groups/components/form/FormScreen";
+import { FormScreen } from "../../../ui/form/FormScreen";
 import { useStarred } from "../api";
 import { PagedRows } from "../components/PagedRows";
 import { moreOf } from "../paging";

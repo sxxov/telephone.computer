@@ -8,6 +8,7 @@ import {
   createElement,
   draw,
   env,
+  load,
   modifierOf,
   modifiersOf,
   nodes,
@@ -39,11 +40,8 @@ const SpacesGroup = await feature(`${dir}/SpacesGroup.tsx`, "SpacesGroup");
 const SpaceRowView = await feature(`${dir}/SpacesGroup.tsx`, "SpaceRowView");
 const StorageGroup = await feature(`${dir}/StorageGroup.tsx`, "StorageGroup");
 const PrivacyGroup = await feature(`${dir}/PrivacyGroup.tsx`, "PrivacyGroup");
-const FormRow = await feature("groups/components/form/FormRow.tsx", "FormRow");
-const FormScreen = await feature(
-  "groups/components/form/FormScreen.tsx",
-  "FormScreen",
-);
+const FormRow = await load("form/FormRow.tsx", "FormRow");
+const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];

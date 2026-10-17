@@ -11,8 +11,8 @@ import {
 import { linkAnswerText, linkRows } from "../../invite-links";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
-import { useConfirm } from "../form/ConfirmHost";
-import { nativeActions } from "../form/native-actions";
+import { useConfirm } from "../../../../ui/form/ConfirmHost";
+import { nativeActions } from "../../../../ui/form/native-actions";
 import { shareInvite } from "./share";
 import { revokeLinkQuestion } from "./confirmations";
 import { InviteLinkView } from "./InviteLinkView";

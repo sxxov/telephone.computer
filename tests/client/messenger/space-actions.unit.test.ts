@@ -28,8 +28,8 @@ import {
 } from "../../../packages/client/messenger/src/features/billing/resubscribe";
 import { resubscribeText } from "../../../packages/client/messenger/src/features/billing/text";
 import { memberRow } from "../../../packages/client/messenger/src/features/groups/members";
-import type { ActionPresenter } from "../../../packages/client/messenger/src/features/groups/components/form/actions";
-import type { Confirmation } from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
+import type { ActionPresenter } from "../../../packages/client/messenger/src/ui/form/actions";
+import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
 
 // What the Space screen does when a row is chosen (C132, C131): the Resubscribe
 // of a paused Space and how it ends, the confirmation each privileged or

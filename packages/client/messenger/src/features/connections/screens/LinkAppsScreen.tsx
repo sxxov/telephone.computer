@@ -3,8 +3,8 @@ import { NetworkTile } from "../../../ui/components/NetworkTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useFirstRunActive } from "../../auth/api";
 import { pathAfter } from "../../auth/first-run";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useLinkedAccounts } from "../api";
 import {

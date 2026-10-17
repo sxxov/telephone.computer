@@ -1,4 +1,4 @@
-import type { Confirmation } from "../groups/components/form/confirm";
+import type { Confirmation } from "../../ui/form/confirm";
 import { networkLabel } from "../chats/format";
 import type { SourceNetwork } from "@common/contracts/source";
 import { clearMessage, type MemoryCount } from "./memory-count";

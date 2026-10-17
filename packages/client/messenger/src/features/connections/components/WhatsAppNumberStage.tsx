@@ -1,8 +1,8 @@
 import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
-import { FormTextField } from "../../groups/components/form/FormTextField";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
+import { FormTextField } from "../../../ui/form/FormTextField";
 import type { StageAction, StageState } from "../whatsapp-stages";
 import { CountryPicker } from "./CountryPicker";
 

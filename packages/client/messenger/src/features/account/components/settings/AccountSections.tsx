@@ -7,7 +7,7 @@ import {
   appleSignInAvailable,
   googleSignInAvailable,
 } from "../../../../auth/native-providers";
-import { useConfirm } from "../../../groups/components/form/ConfirmHost";
+import { useConfirm } from "../../../../ui/form/ConfirmHost";
 import { useDeviceSecurity } from "../../../security/api";
 import { passcodeNotice } from "../../../security/notice";
 import {

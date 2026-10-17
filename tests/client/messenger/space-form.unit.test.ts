@@ -4,19 +4,19 @@ import "./space-native.support";
 import {
   confirmDialogProps,
   type Confirmation,
-} from "../../../packages/client/messenger/src/features/groups/components/form/confirm";
+} from "../../../packages/client/messenger/src/ui/form/confirm";
 import {
   presentActions,
   tellOutcome,
   type ActionPresenter,
-} from "../../../packages/client/messenger/src/features/groups/components/form/actions";
-import { windowOf } from "../../../packages/client/messenger/src/features/groups/components/form/paging";
-import { feature } from "./chats.support";
+} from "../../../packages/client/messenger/src/ui/form/actions";
+import { windowOf } from "../../../packages/client/messenger/src/ui/form/paging";
 import {
   createElement,
   draw,
   env,
   everyNode,
+  load,
   modifierOf,
   modifiersOf,
   nodes,
@@ -29,14 +29,13 @@ import {
 // draw with: a SwiftUI `Form` of sections and rows on iOS, a Compose list of
 // Material 3 items on Android. The blocks are render-only.
 
-const form = "groups/components/form";
-const FormRow = await feature(`${form}/FormRow.tsx`, "FormRow");
-const FormSection = await feature(`${form}/FormSection.tsx`, "FormSection");
-const FormToggle = await feature(`${form}/FormToggle.tsx`, "FormToggle");
-const FormField = await feature(`${form}/FormField.tsx`, "FormField");
-const FormProgress = await feature(`${form}/FormProgress.tsx`, "FormProgress");
-const FormCustom = await feature(`${form}/FormCustom.tsx`, "FormCustom");
-const FormScreen = await feature(`${form}/FormScreen.tsx`, "FormScreen");
+const FormRow = await load("form/FormRow.tsx", "FormRow");
+const FormSection = await load("form/FormSection.tsx", "FormSection");
+const FormToggle = await load("form/FormToggle.tsx", "FormToggle");
+const FormField = await load("form/FormField.tsx", "FormField");
+const FormProgress = await load("form/FormProgress.tsx", "FormProgress");
+const FormCustom = await load("form/FormCustom.tsx", "FormCustom");
+const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
 
 const noop = () => undefined;
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>

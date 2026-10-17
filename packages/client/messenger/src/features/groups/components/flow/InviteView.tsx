@@ -1,10 +1,10 @@
 import { Avatar } from "../../../../ui/components/Avatar";
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { SuggestedContact } from "../../contacts";
-import { FormField } from "../form/FormField";
-import { FormRow } from "../form/FormRow";
-import { FormScreen } from "../form/FormScreen";
-import { FormSection } from "../form/FormSection";
+import { FormField } from "../../../../ui/form/FormField";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormScreen } from "../../../../ui/form/FormScreen";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
 export type InviteViewProps = {

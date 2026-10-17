@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import { usePaidAccount, type ReadyAccount } from "../../groups/api";
-import { useConfirm } from "../../groups/components/form/ConfirmHost";
+import { useConfirm } from "../../../ui/form/ConfirmHost";
 import { chatMemoriesRoute, type ChatRoute } from "../../conversation/routes";
 import {
   useClearChatMemories,

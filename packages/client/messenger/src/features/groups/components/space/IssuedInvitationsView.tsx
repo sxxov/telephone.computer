@@ -1,7 +1,7 @@
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { IssuedInvitation } from "../../space-creation";
-import { FormRow } from "../form/FormRow";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 type IssuedInvitationsViewProps = {
   invitations: readonly r<IssuedInvitation>[];

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { IconName } from "../../../../ui/icons";
+import type { IconName } from "../icons";
 import type { RowAction } from "./actions";
 
 /** The colour of a row's title: the ordinary label, the tint for an action, or red for a loss. */

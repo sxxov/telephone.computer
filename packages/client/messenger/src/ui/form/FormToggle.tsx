@@ -10,7 +10,7 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { useTheme } from "../theme/useTheme";
 
 export type FormToggleProps = {
   label: string;

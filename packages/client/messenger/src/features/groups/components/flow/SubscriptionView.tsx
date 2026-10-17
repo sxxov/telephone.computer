@@ -8,9 +8,9 @@ import {
   type PlanOffer,
 } from "../../plans";
 import type { SubscribeStuck } from "../../hooks/createHandlers";
-import { FormRow } from "../form/FormRow";
-import { FormScreen } from "../form/FormScreen";
-import { FormSection } from "../form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormScreen } from "../../../../ui/form/FormScreen";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { PurchaseStatusSection } from "./PurchaseStatusSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 

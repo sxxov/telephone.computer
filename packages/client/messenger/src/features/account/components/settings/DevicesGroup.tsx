@@ -1,6 +1,6 @@
 import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../groups/components/form/FormRow";
-import { FormSection } from "../../../groups/components/form/FormSection";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormSection } from "../../../../ui/form/FormSection";
 
 /** One of the account's devices. This phone has no revoke: signing out ends it. */
 export type DeviceView = {

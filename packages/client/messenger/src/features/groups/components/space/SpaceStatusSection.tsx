@@ -3,7 +3,7 @@ import { useStoreBilling } from "../../../billing/useStoreBilling";
 import { useSpaceMemoryProgress } from "../../../sync/api";
 import type { ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
-import { nativeActions } from "../form/native-actions";
+import { nativeActions } from "../../../../ui/form/native-actions";
 import { resubscribeAndTell, resubscribeRow } from "./resubscribe";
 import { SpaceStatusView } from "./SpaceStatusView";
 

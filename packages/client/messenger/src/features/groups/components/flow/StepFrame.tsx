@@ -9,8 +9,8 @@ import {
 import { StepProgress } from "../../../../ui/components/StepProgress";
 import { useBarButton } from "../../../../ui/shell/BarButton";
 import { useTheme } from "../../../../ui/theme/useTheme";
-import { FormProgress } from "../form/FormProgress";
-import { FormSection } from "../form/FormSection";
+import { FormProgress } from "../../../../ui/form/FormProgress";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { STEP_COUNT, stepLabel, stepNumber, type FlowStep } from "../../steps";
 
 type Control = { label: string; onPress: () => void };

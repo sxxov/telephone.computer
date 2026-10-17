@@ -6,11 +6,11 @@ import {
 import { IconTile } from "../../../../ui/components/IconTile";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { COLOR_OPTIONS, GLYPH_OPTIONS } from "../../icon";
-import { FormCustom } from "../form/FormCustom";
-import { FormField } from "../form/FormField";
-import { FormRow } from "../form/FormRow";
-import { FormScreen } from "../form/FormScreen";
-import { FormSection } from "../form/FormSection";
+import { FormCustom } from "../../../../ui/form/FormCustom";
+import { FormField } from "../../../../ui/form/FormField";
+import { FormRow } from "../../../../ui/form/FormRow";
+import { FormScreen } from "../../../../ui/form/FormScreen";
+import { FormSection } from "../../../../ui/form/FormSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
 export type DetailsViewProps = {

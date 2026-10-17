@@ -4,7 +4,7 @@ import {
   useIssuedInvitations,
 } from "../../hooks/useGroupDraft";
 import type { IssuedInvitation } from "../../space-creation";
-import { nativeActions } from "../form/native-actions";
+import { nativeActions } from "../../../../ui/form/native-actions";
 import { shareInvite } from "./share";
 import { IssuedInvitationsView } from "./IssuedInvitationsView";
 

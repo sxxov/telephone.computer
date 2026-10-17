@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
 import { IconTile } from "../../../ui/components/IconTile";
-import { FormCustom } from "../../groups/components/form/FormCustom";
-import { FormRow } from "../../groups/components/form/FormRow";
-import { FormSection } from "../../groups/components/form/FormSection";
+import { FormCustom } from "../../../ui/form/FormCustom";
+import { FormRow } from "../../../ui/form/FormRow";
+import { FormSection } from "../../../ui/form/FormSection";
 
 export type MediaViewProps = {
   /** How many photos, videos, links and files the chat has, as the row's value. */

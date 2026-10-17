@@ -1,5 +1,5 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
-import type { Confirmation } from "../../../groups/components/form/confirm";
+import type { Confirmation } from "../../../../ui/form/confirm";
 import { DELETION_TITLE } from "../../deletion";
 import { REVOKE_MESSAGE } from "../../devices";
 import {

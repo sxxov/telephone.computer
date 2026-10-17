@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { ICON_SIZE } from "../../../ui/components/Icon";
 import { useNativeSymbol } from "../../../ui/symbols";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { fieldColors } from "../../groups/components/form/fieldColors";
+import { fieldColors } from "../../../ui/form/fieldColors";
 import { COUNTRIES, optionText, type Country } from "../countries";
 
 /**

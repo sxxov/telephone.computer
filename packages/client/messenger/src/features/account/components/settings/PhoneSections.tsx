@@ -17,7 +17,7 @@ import {
   type LinkedAccounts,
 } from "../../../connections/api";
 import { unlinkText } from "../../../connections/unlink-text";
-import { useConfirm } from "../../../groups/components/form/ConfirmHost";
+import { useConfirm } from "../../../../ui/form/ConfirmHost";
 import { useNotificationSettings, useSetPreviews } from "../../../push/api";
 import { syncedConnections } from "../../../sync/status";
 import {

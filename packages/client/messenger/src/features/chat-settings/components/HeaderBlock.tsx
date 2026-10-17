@@ -8,7 +8,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { FormCustom } from "../../groups/components/form/FormCustom";
+import { FormCustom } from "../../../ui/form/FormCustom";
 
 /** The block takes the whole width of the row: the content centres itself. */
 const NO_INSETS = { top: 0, leading: 0, bottom: 0, trailing: 0 } as const;
