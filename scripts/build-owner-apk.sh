@@ -74,12 +74,14 @@ self=$$
 tripped="$(mktemp -t owner-apk-watchdog)"
 rm -f "$tripped"
 (
+  # The watchdog's own pid: macOS ships bash 3.2, which has no BASHPID, and $$ is the parent's pid here.
+  watchdog_self="$(sh -c 'echo "$PPID"')"
   while sleep 5; do
     if (( "$(free_kib)" < min_free_kib )); then
       echo "watchdog: free disk is below $min_free_gib GiB; stopping the build" >&2
       : > "$tripped"
       for child in $(pgrep -P "$self" 2>/dev/null || true); do
-        [[ "$child" == "$BASHPID" ]] || kill_tree "$child"
+        [[ "$child" == "$watchdog_self" ]] || kill_tree "$child"
       done
       exit 0
     fi
