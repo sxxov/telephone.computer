@@ -153,7 +153,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 - Titles use Title Case, taken from the screens' own copy: "Choose Chats", "Space Details", "Importing Chats", "Get a Nudge". Body text, buttons, captions, section headers and dialog questions use sentence case.
 - Memory wording: "Memories" is the set. "Remember this" creates one from a message. Owner chips read "Yours" or "Shared by Mei". A superseded memory reads "Replaced by" and the new text. A missing source reads "Deleted from the phone". A memory saved from a chat in a Space confirms "Saved to Family memories". A memory saved from a chat in no Space confirms "Saved to your memories".
 - Sign-in is "Continue with Apple" and "Continue with Google". No email field, password field or "Already have an account?" appears anywhere ([C126](decisions.md)). Account deletion asks the user to "Confirm with Apple".
-- The privacy line is used as written: "Your logins and chat history stay on your phone. Chats you choose to memorise are processed to make memories, then discarded." Privacy copy says only what the system does ([C136](decisions.md)): it never claims that messages never leave the phone.
+- The privacy line is used as written: "Your chat history stays on your phone. Chats you memorise are processed, then discarded." Privacy copy says only what the system does ([C136](decisions.md)): it never claims that messages never leave the phone.
 - Copy is plain and short, with no marketing tone.
 
 ## 3. Screens and flows
