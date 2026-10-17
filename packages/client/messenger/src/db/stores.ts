@@ -5,6 +5,9 @@ import { SQLiteDraftPersistence } from "../data/draft-persistence";
 import { DraftStore } from "../data/drafts";
 import { recentSearches } from "../data/recent-searches";
 import { SQLiteRecentSearchPersistence } from "../data/recent-search-persistence";
+import { appApi } from "../api/app";
+import { SQLiteFirstRunPersistence } from "../features/auth/first-run-persistence";
+import { firstRunRecord } from "../features/auth/first-run-state";
 import { localDatabase } from "./local";
 
 let draftWriteFailed = false;
@@ -22,6 +25,13 @@ async function openLocalStores() {
     new SQLiteRecentSearchPersistence(db),
     (error: unknown) => Sentry.captureException(error),
   );
+  // The first run's record: where a killed app resumes it (C131).
+  if (appApi !== null)
+    await firstRunRecord.attach(
+      new SQLiteFirstRunPersistence(db),
+      appApi.origin,
+      (error: unknown) => Sentry.captureException(error),
+    );
   return {
     drafts: await DraftStore.open(
       new SQLiteDraftPersistence(db),

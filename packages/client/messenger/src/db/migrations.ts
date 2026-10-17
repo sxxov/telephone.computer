@@ -212,6 +212,34 @@ const addSpaceCreation: Migration = (db, _driver, commit) =>
     );`),
   );
 
+/**
+ * Migration 6 (C131): where the first run stands on this phone, so a killed
+ * app resumes on the screen it was on and the About You name stays until it
+ * is saved. One row per API origin: the signed-in account that is going
+ * through the first run, the step it is on, the steps behind it, the name
+ * typed so far, and whether the first run ended. Another account's row is
+ * replaced when it starts.
+ */
+const addFirstRunProgress: Migration = (db, _driver, commit) =>
+  commit(() =>
+    db.execAsync(`CREATE TABLE first_run_progress (
+      control_origin TEXT NOT NULL PRIMARY KEY,
+      owner_id TEXT NOT NULL,
+      current_step TEXT NOT NULL,
+      done_steps TEXT NOT NULL,
+      name_draft TEXT NOT NULL,
+      finished INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      CHECK (length(control_origin) > 0),
+      CHECK (length(owner_id) > 0),
+      CHECK (length(current_step) BETWEEN 1 AND 32),
+      CHECK (length(done_steps) <= 256),
+      CHECK (length(name_draft) <= 120),
+      CHECK (finished IN (0, 1)),
+      CHECK (updated_at >= 0)
+    );`),
+  );
+
 /** Ordered schema steps; step i takes `PRAGMA user_version` from i to i + 1. */
 export const migrations: readonly Migration[] = [
   adoptLegacyTables,
@@ -219,4 +247,5 @@ export const migrations: readonly Migration[] = [
   dropLocalChatFilters,
   addRecentSearches,
   addSpaceCreation,
+  addFirstRunProgress,
 ];

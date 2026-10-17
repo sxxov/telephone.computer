@@ -24,7 +24,12 @@ import { removeRelayRegistration } from "../push/api";
 import { connectionKeys } from "./keys";
 import { refreshAfterUnlink, unlinkAccount } from "./unlink";
 
-type AccountPage = { accounts: LinkedLocalAccount[]; next: string | null };
+type AccountPage = {
+  /** The connector this page was read from, open whether or not an account is linked. */
+  connection: LocalConnection;
+  accounts: LinkedLocalAccount[];
+  next: string | null;
+};
 type AccountsQuery = UseInfiniteQueryResult<
   InfiniteData<AccountPage, string | null>
 >;
@@ -40,6 +45,7 @@ async function readAccountPage(
     MAX_LINKED_ACCOUNT_PAGE,
   );
   return {
+    connection,
     accounts: page.accounts.map((account: r<{ accountId: string }>) => ({
       connection,
       accountId: account.accountId,
@@ -96,6 +102,12 @@ export type InventoryState = "loading" | "failed" | "ready";
 
 export type LinkedAccounts = {
   accounts: LinkedLocalAccount[];
+  /**
+   * Every connector this phone has open, one per network, in opening order:
+   * the sync service and the setup checklist run for each of them, linked or
+   * not (C131). The list keeps its identity until a connector is opened again.
+   */
+  connections: LocalConnection[];
   status: string;
   inventory: InventoryState;
   whatsapp: "loading" | "ready" | "unavailable";
@@ -139,6 +151,17 @@ export function useLinkedAccounts(): LinkedAccounts {
       ),
     [whatsapp.data, messenger.data, instagram.data],
   ) as LinkedLocalAccount[];
+  // A connector opened again (after an unlink, say) has a new generation.
+  const connections = useMemo(
+    () =>
+      [whatsapp.data, messenger.data, instagram.data].flatMap(
+        (data: r<InfiniteData<AccountPage, string | null>> | undefined) => {
+          const first = data?.pages[0]?.connection;
+          return first === undefined ? [] : [first];
+        },
+      ),
+    [whatsapp.data, messenger.data, instagram.data],
+  );
   const networks = [
     networkState("whatsapp", whatsapp, whatsapp.fetchNextPage),
     networkState("facebook_messenger", messenger, messenger.fetchNextPage),
@@ -147,6 +170,7 @@ export function useLinkedAccounts(): LinkedAccounts {
   const [whatsappState] = networks;
   return {
     accounts,
+    connections,
     status: inventoryStatus(networks),
     inventory: inventoryState(networks),
     whatsapp: whatsappState?.failed

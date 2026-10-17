@@ -25,6 +25,8 @@ import { reportStuck } from "../../stuck-report";
 import { systemTimers } from "../../timers";
 import { useWaitBudget } from "../../useWaitBudget";
 import { usePaidAccount } from "../groups/api";
+import { FIRST_SUGGESTION_READY } from "../sync/setup-report";
+import { setupReports } from "../sync/setup-reports";
 import {
   Refinements,
   type RefinementInput,
@@ -159,15 +161,19 @@ export function useSuggestionSlot(
   ] as const;
   const read = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => {
+    queryFn: async ({ signal }) => {
       if (account === null) throw new Error("Suggestions need an account");
-      return readSuggestion(
+      const read = await readSuggestion(
         account.api.client,
         scope.groupId,
         scope.chatKey,
         target,
         signal,
       );
+      // The checklist's last fact: the first ready suggestion (C131). A repeat costs nothing.
+      if (read.kind === "ready")
+        void setupReports.report(FIRST_SUGGESTION_READY);
+      return read;
     },
     enabled: account !== null,
     staleTime: SUGGESTION_STALE_MS,

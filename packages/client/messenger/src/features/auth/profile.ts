@@ -42,6 +42,13 @@ class ProfileDraftStore {
       this.#set({ name: trimmed.slice(0, AUTH_NAME_MAX_LENGTH), source });
   }
 
+  /** The name kept from before the app was killed, for a field still empty; the person typed it, so it names no source. */
+  restore(name: string): void {
+    const kept = name.trim() === "" ? "" : name.slice(0, AUTH_NAME_MAX_LENGTH);
+    if (this.#draft.name === "" && kept !== "")
+      this.#set({ name: kept, source: null });
+  }
+
   /** What the person typed; it is theirs now, so it no longer says where it came from. */
   setName(name: string): void {
     this.#set({ name: name.slice(0, AUTH_NAME_MAX_LENGTH), source: null });

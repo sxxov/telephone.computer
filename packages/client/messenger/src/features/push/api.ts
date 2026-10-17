@@ -2,7 +2,7 @@ import type { LocalConnection } from "@common/contracts/connector";
 import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect } from "react";
 import { Platform } from "react-native";
 import { appApi, secureStore } from "../../api/app";
 import type { ApiClient } from "../../api/client";
@@ -12,10 +12,10 @@ import { appPlatform } from "../../native/app";
 import type { NativeBridge } from "../../native/read-model";
 import { useReadModel } from "../../native/context";
 import { selectionHints } from "../sync/resume";
-import { syncedConnections } from "../sync/status";
+import { setupReports } from "../sync/setup-reports";
+import { ensureAllPush } from "./ensure";
 import { focusChat } from "./focus";
 import {
-  ensurePushRegistration,
   perNetwork,
   registrationStore,
   removePushRegistration,
@@ -80,19 +80,22 @@ export async function removeRelayRegistration(
 
 /**
  * While signed in, registers this phone for background notifications on
- * Android for each linked connection (plan064 M0): FCM token with the relay,
- * the relay's endpoint with the source. It tries again when a selection
- * change settles, because the API issues a push capability only once this
- * phone is registered (`device_required` before). iOS waits for the Apple
- * Developer Program (C112). It does not ask for the notification permission:
- * the first run's "Get a Nudge" step does, once, with the reason.
+ * Android for each open connection (plan064 M0): FCM token with the relay,
+ * the relay's endpoint with the source. The result is reported as the
+ * checklist's push fact (C131). It runs again when a selection change settles,
+ * when an account is linked, and whenever the device registered fact turns
+ * `done`, because the API issues a push capability only once this phone is
+ * registered (`device_required` before). iOS waits for the Apple Developer
+ * Program (C112). It does not ask for the notification permission: the first
+ * run's "Get a Nudge" step does, once, with the reason.
  */
 export function usePushRegistration(
+  connections: readonly r<LocalConnection>[],
   accounts: readonly r<LinkedLocalAccount>[],
   userId: string | null,
+  deviceRegistered: boolean,
 ): void {
   const { bridge } = useReadModel();
-  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
   useEffect(() => {
     if (
       appApi === null ||
@@ -103,18 +106,17 @@ export function usePushRegistration(
     )
       return;
     const deps = pushDeps(appApi.client, relayOrigin, bridge);
-    const ensure = () => {
-      void Promise.all(
-        connections.map((connection: r<LocalConnection>) =>
-          registrations(connection.network, () =>
-            ensurePushRegistration(deps, connection),
-          ),
-        ),
-      ).catch((error: unknown) => Sentry.captureException(error));
-    };
-    ensure();
-    return selectionHints.subscribe(ensure);
-  }, [bridge, connections, userId]);
+    const ensure = () =>
+      ensureAllPush(
+        deps,
+        connections,
+        registrations,
+        (fact) => setupReports.report(fact),
+        (error: unknown) => Sentry.captureException(error),
+      );
+    void ensure();
+    return selectionHints.subscribe(() => void ensure());
+  }, [bridge, connections, accounts, userId, deviceRegistered]);
 }
 
 /** Keeps the notification focus on this screen's chat while the screen is focused (Android, M4b). */

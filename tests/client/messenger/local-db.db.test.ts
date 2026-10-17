@@ -21,10 +21,11 @@ const TABLES = [
   "pending_chat_selection",
   "pending_file_removals",
   "recent_searches",
+  "first_run_progress",
   "space_creation",
 ].sort();
 const FILTER_TABLES = ["local_chat_filter_members", "local_chat_filters"];
-const CURRENT_VERSION = 5;
+const CURRENT_VERSION = 6;
 
 // The definitions the four legacy modules created in telephone-local.db.
 const LEGACY_SCHEMA = `
@@ -213,7 +214,7 @@ test("migration 2 adds the change feed cursors to a database from before it", as
   );
   // The database as migration 1 left it.
   await first.execAsync(
-    "DROP TABLE change_feed_cursors; DROP TABLE recent_searches; DROP TABLE space_creation; PRAGMA user_version = 1;",
+    "DROP TABLE change_feed_cursors; DROP TABLE recent_searches; DROP TABLE space_creation; DROP TABLE first_run_progress; PRAGMA user_version = 1;",
   );
   await close(first);
   const second = await open();
@@ -241,12 +242,15 @@ test("migration 3 drops the local filter tables of free groups with their rows a
     INSERT INTO local_chat_filters VALUES ('owner-a', 'filter-a', 'Family', '2026-10-01');
     INSERT INTO local_chat_filter_members VALUES ('owner-a', 'filter-a', 'chat-1');
     DROP TABLE recent_searches;
-    DROP TABLE space_creation;
+    DROP TABLE space_creation; DROP TABLE first_run_progress;
     PRAGMA user_version = 2;`);
   expect(await tables(first)).toEqual(
     [
       ...TABLES.filter(
-        (name) => name !== "recent_searches" && name !== "space_creation",
+        (name) =>
+          name !== "recent_searches" &&
+          name !== "space_creation" &&
+          name !== "first_run_progress",
       ),
       ...FILTER_TABLES,
     ].sort(),
@@ -272,7 +276,7 @@ test("migration 4 adds the recent searches to a database from before it and keep
   );
   // The database as migration 3 left it.
   await first.execAsync(
-    "DROP TABLE recent_searches; DROP TABLE space_creation; PRAGMA user_version = 3;",
+    "DROP TABLE recent_searches; DROP TABLE space_creation; DROP TABLE first_run_progress; PRAGMA user_version = 3;",
   );
   await close(first);
   const second = await open();
@@ -309,7 +313,7 @@ test("migration 5 replaces the pending group creation with the saved Space creat
   );
   // The database as migration 4 left it: a creation the server never confirmed.
   await first.execAsync(`
-    DROP TABLE space_creation;
+    DROP TABLE space_creation; DROP TABLE first_run_progress;
     CREATE TABLE pending_group_creation (control_origin TEXT NOT NULL,
       owner_id TEXT NOT NULL, operation_id TEXT NOT NULL, name TEXT NOT NULL,
       PRIMARY KEY (control_origin, owner_id));

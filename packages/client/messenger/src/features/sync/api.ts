@@ -29,6 +29,8 @@ import {
   type ImportRow,
 } from "./import-progress";
 import { resumeSync, selectionHints } from "./resume";
+import { runSync } from "./start";
+import { setupReports } from "./setup-reports";
 import { syncedConnections } from "./status";
 
 const syncKeys = {
@@ -49,18 +51,29 @@ const syncKeys = {
 };
 
 /**
- * Keeps the Go sync service running for each connection with a linked
- * account while an account is signed in, and stops it on sign-out. The
- * service does the uploading; the app only starts it (target §10) and tells
- * it when a selection change on this phone settles. A start with an
- * unchanged session is a no-op in Go.
+ * Keeps the Go sync service running for every open connector while an account
+ * is signed in, linked or not (the service keeps the setup checklist, C131),
+ * and stops it on sign-out. The service does the uploading; the app only
+ * starts it (target §10, after the installation id exists, which Go reads from
+ * the keychain) and tells it when a selection change on this phone settles.
+ * The facts the app owns are reported to the same connections.
  */
 export function useDeviceSync(
+  connections: readonly r<LocalConnection>[],
   accounts: readonly r<LinkedLocalAccount>[],
   userId: string | null,
 ): void {
   const { bridge } = useReadModel();
-  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
+  useEffect(
+    () =>
+      setupReports.attach(bridge, connections, (error: unknown) =>
+        Sentry.captureException(error),
+      ),
+    [bridge, connections],
+  );
+  useEffect(() => {
+    if (userId === null) setupReports.clear();
+  }, [userId]);
   useEffect(
     () =>
       selectionHints.subscribe(() => {
@@ -99,17 +112,22 @@ export function useDeviceSync(
   }, [userId]);
   useEffect(() => {
     if (appApi === null) return;
-    const origin = appApi.origin;
-    const version = Constants.expoConfig?.version ?? "0.0.0";
-    for (const connection of connections) {
-      const started =
-        userId === null
-          ? ConnectorRuntime.stopSync(connection.network)
-          : ConnectorRuntime.startSync(connection.network, origin, version);
-      // The service stays stopped and its status says so; the cause is reported.
-      started.catch((error: unknown) => Sentry.captureException(error));
-    }
-  }, [connections, userId]);
+    const abort = new AbortController();
+    void runSync(
+      {
+        runtime: ConnectorRuntime,
+        installationId: getInstallationId,
+        origin: appApi.origin,
+        appVersion: Constants.expoConfig?.version ?? "0.0.0",
+        report: (error: unknown) => Sentry.captureException(error),
+      },
+      connections,
+      userId !== null,
+      abort.signal,
+    );
+    return () => abort.abort();
+    // A newly linked account starts the service again: a no-op while it runs, a nudge to look at the account.
+  }, [connections, accounts, userId]);
 }
 
 /** Native sync status hints refresh the status and the job streams they name. */

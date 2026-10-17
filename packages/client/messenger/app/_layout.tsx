@@ -20,6 +20,12 @@ import { JoinPendingInvite } from "../src/features/groups/components/JoinPending
 import { GROUP_SCREENS } from "../src/features/groups/steps";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
+import {
+  useReportSetupStuck,
+  useReportSpaceFact,
+  useSetupStatus,
+} from "../src/features/sync/setup";
+import { findFact } from "../src/features/sync/setup-status";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
@@ -78,17 +84,27 @@ function OutboxDelivery() {
   return null;
 }
 
-// The Go sync service runs for every linked connection while signed in;
-// its status hints refresh the status the screens show. On Android the phone
-// also registers for background notifications.
+// The Go sync service runs for every open connection, linked or not, while
+// signed in; it keeps the setup checklist, and its status hints refresh the
+// status the screens show. The app reports the facts it owns (push, Space,
+// first suggestion) to it. On Android the phone also registers for background
+// notifications, again whenever the device registered fact turns done.
 function DeviceSync() {
   const linked = useLinkedAccounts();
   const account = useAccount();
   const signedIn =
     account.data?.kind === "signed_in" ? account.data.userId : null;
-  useDeviceSync(linked.accounts, signedIn);
+  useDeviceSync(linked.connections, linked.accounts, signedIn);
   useSyncStatusChanges();
-  usePushRegistration(linked.accounts, signedIn);
+  const setup = useSetupStatus();
+  useReportSetupStuck(setup.facts);
+  useReportSpaceFact();
+  usePushRegistration(
+    linked.connections,
+    linked.accounts,
+    signedIn,
+    findFact(setup.facts, "device_registered")?.state === "done",
+  );
   return null;
 }
 

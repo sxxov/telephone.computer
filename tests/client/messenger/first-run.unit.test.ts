@@ -71,6 +71,7 @@ const settled: EntryInput = {
   session: "present",
   account: "signed_in",
   linked: "some",
+  progress: { kind: "finished" },
   linkedChecked: true,
 };
 
@@ -87,21 +88,71 @@ test("a returning signed-in person goes straight to Chats, whatever the connecto
   ).toEqual({ kind: "stay" });
 });
 
+test("a first run left unfinished resumes on the step it was killed on, skipping none, with no connectors needed", () => {
+  const killed: EntryInput = {
+    ...settled,
+    linked: "loading",
+    linkedChecked: false,
+  };
+  for (const [step, path] of [
+    ["how-it-works", "/onboarding/how-it-works"],
+    ["about-you", "/onboarding/about-you"],
+    ["link-apps", "/onboarding/link-apps"],
+    ["importing", "/onboarding/importing"],
+    ["notifications", "/onboarding/notifications"],
+    ["first-space", "/onboarding/first-space"],
+    ["done", "/onboarding/done"],
+  ] as const)
+    expect(
+      decideEntry({ ...killed, progress: { kind: "in_progress", step } }),
+    ).toEqual({ kind: "go", path });
+  // A linked chat app does not end it: the record does.
+  expect(
+    decideEntry({
+      ...killed,
+      linked: "some",
+      progress: { kind: "in_progress", step: "about-you" },
+    }),
+  ).toEqual({ kind: "go", path: "/onboarding/about-you" });
+  // It resumes once: the person is on its screen, or the app already decided.
+  const resumed = {
+    ...killed,
+    progress: { kind: "in_progress", step: "importing" } as const,
+  };
+  expect(decideEntry({ ...resumed, linkedChecked: true })).toEqual({
+    kind: "stay",
+  });
+  expect(decideEntry({ ...resumed, inFirstRun: true })).toEqual({
+    kind: "stay",
+  });
+  // A finished first run opens Chats whatever the connectors say.
+  expect(
+    decideEntry({ ...killed, linked: "none", progress: { kind: "finished" } }),
+  ).toEqual({ kind: "stay" });
+});
+
 test("nothing is decided, and nothing is shown, until the keychain has answered and a signed-in phone's connectors are read", () => {
   const start: EntryInput = {
     inFirstRun: false,
     session: "unknown",
     account: "unknown",
     linked: "loading",
+    progress: { kind: "loading" },
     linkedChecked: false,
   };
   expect(decideEntry(start)).toEqual({ kind: "wait" });
   expect(decideEntry({ ...start, session: "present" })).toEqual({
     kind: "wait",
   });
-  expect(decideEntry({ ...start, session: "present", linked: "some" })).toEqual(
-    { kind: "stay" },
-  );
+  // The first run's record is read before the connectors matter; with none kept, they decide.
+  const present = { ...start, session: "present" } as const;
+  expect(decideEntry({ ...present, progress: { kind: "none" } })).toEqual({
+    kind: "wait",
+  });
+  expect(
+    decideEntry({ ...present, linked: "some", progress: { kind: "none" } }),
+  ).toEqual({ kind: "stay" });
+  expect(decideEntry({ ...present, linked: "some" })).toEqual({ kind: "wait" });
   // A signed-out phone needs no connectors to know where it goes.
   expect(decideEntry({ ...start, session: "none" })).toEqual({
     kind: "go",
@@ -117,6 +168,7 @@ test("a build with no API, or a keychain that would not answer, opens Chats as i
         session,
         account: "unknown",
         linked: "loading",
+        progress: { kind: "loading" },
         linkedChecked: false,
       }),
     ).toEqual({ kind: "stay" });
@@ -137,15 +189,16 @@ test("signed out, from the keychain or from the API, opens the welcome screen at
   });
 });
 
-test("signed in with no chat app linked opens Link Your Chat Apps once, when the app starts", () => {
+test("signed in with no record of a first run and no chat app linked starts it at How It Works, once, when the app starts", () => {
   const fresh: EntryInput = {
     ...settled,
     linked: "none",
+    progress: { kind: "none" },
     linkedChecked: false,
   };
   expect(decideEntry(fresh)).toEqual({
     kind: "go",
-    path: "/onboarding/link-apps",
+    path: "/onboarding/how-it-works",
   });
   expect(decideEntry({ ...fresh, linkedChecked: true })).toEqual({
     kind: "stay",
@@ -160,7 +213,12 @@ test("a screen already in the first run is never sent anywhere", () => {
   for (const input of [
     { ...settled, session: "none" as const },
     { ...settled, account: "signed_out" as const },
-    { ...settled, linked: "none" as const, linkedChecked: false },
+    {
+      ...settled,
+      linked: "none" as const,
+      progress: { kind: "none" } as const,
+      linkedChecked: false,
+    },
   ])
     expect(decideEntry({ ...input, inFirstRun: true })).toEqual({
       kind: "stay",
@@ -197,6 +255,15 @@ test("the first run is active from the welcome screen until the person opens the
   firstRun.begin();
   firstRun.finish();
   expect(heard).toEqual([true, false]);
+  // Whoever keeps the first run's record hears every end, also one that never began.
+  let ended = 0;
+  const stopEnds = firstRun.onFinish(() => ended++);
+  firstRun.finish();
+  firstRun.begin();
+  firstRun.finish();
+  stopEnds();
+  firstRun.finish();
+  expect(ended).toBe(2);
   expect(firstRun.linkedChecked).toBe(false);
   firstRun.markLinkedChecked();
   expect(firstRun.linkedChecked).toBe(true);
