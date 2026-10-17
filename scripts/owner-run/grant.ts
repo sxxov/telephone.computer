@@ -18,17 +18,21 @@ import { parseArgs } from "node:util";
 // file or a remote database such as staging's (C133), so one grant path serves both. A grant carries a plan (BP-01,
 // C134): the Space made from it has that plan's seats and monthly messages, and uses UTC calendar months because
 // no store bills it. A grant is the operator's funding source, beside a store subscription's; enterprise has no
-// store product, so its seats and monthly messages are given with it.
+// store product, so its seats and monthly messages are given with it. `--group-id` changes an existing Space's plan
+// and terms in place instead (BP-06, space-plan.ts), for example to give an enterprise Space more seats.
 
 /** How many grants one run adds when --count is not given, and the most it may add. */
 const DEFAULT_GRANTS = 1;
 const MAX_GRANTS = 10;
 
-/** The plan of a grant when --plan is not given: the most generous store plan, as pilot grants had no limits. */
+/** The plan of a grant to a person when --plan is not given: the most generous store plan, as pilot grants had no limits. Changing a Space needs the plan said. */
 const DEFAULT_PLAN = "company";
 
+/** The longest id the command accepts for a Space: the control DB's own bound on a subject id. */
+const MAX_ID_LENGTH = 256;
+
 const GRANT_USAGE =
-  "Usage: bun scripts/grant-pilot.ts (--root <stack root> | --remote-env <api.env>) (--email <address> | --user-id <id>) [--count <1-10>] [--plan <personal|team|company>] | [--plan enterprise --seats <n> --messages <n>]";
+  "Usage: bun scripts/grant-pilot.ts (--root <stack root> | --remote-env <api.env>) (--email <address> | --user-id <id>) [--count <1-10>] [--plan <personal|team|company>] | [--plan enterprise --seats <n> --messages <n>]; or, to change a Space in place, (--root <stack root> | --remote-env <api.env>) --group-id <id> --plan <personal|team|company|enterprise> [--seats <n> --messages <n>]";
 
 /** What a grant gives the Space made from it. */
 export type GrantTerms = {
@@ -37,8 +41,12 @@ export type GrantTerms = {
   monthlyMessages: number;
 };
 
-type GrantTarget =
+/** A person who has signed in, who is given unused grants. */
+type PersonTarget =
   { by: "email"; email: string } | { by: "id"; userId: string };
+/** An existing Space, whose plan and terms are changed in place (BP-06, C134). */
+type SpaceTarget = { by: "space"; groupId: string };
+type GrantTarget = PersonTarget | SpaceTarget;
 /** Where the control DB is: the owner-run stack's file, or the remote database an api.env names. */
 export type GrantDatabase =
   | {
@@ -54,6 +62,7 @@ export type GrantDatabase =
 type GrantArgs = {
   database: GrantDatabase;
   target: GrantTarget;
+  /** How many grants a person is given; 1 for a Space, which is changed once. */
   count: number;
   terms: GrantTerms;
 };
@@ -75,71 +84,112 @@ function isParseError(error: unknown): boolean {
   );
 }
 
-/** The command's arguments, or why they are wrong; reads nothing and writes nothing. */
-export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
-  let values: {
-    root?: string;
-    "remote-env"?: string;
-    email?: string;
-    "user-id"?: string;
-    count?: string;
-    plan?: string;
-    seats?: string;
-    messages?: string;
-  };
+type Flags = {
+  root?: string;
+  "remote-env"?: string;
+  email?: string;
+  "user-id"?: string;
+  "group-id"?: string;
+  count?: string;
+  plan?: string;
+  seats?: string;
+  messages?: string;
+};
+
+function readFlags(
+  argv: readonly string[],
+): { kind: "ok"; flags: Flags } | GrantUsage {
   try {
-    values = parseArgs({
+    const { values } = parseArgs({
       args: [...argv],
       options: {
         root: { type: "string" },
         "remote-env": { type: "string" },
         email: { type: "string" },
         "user-id": { type: "string" },
-        count: { type: "string", default: String(DEFAULT_GRANTS) },
-        plan: { type: "string", default: DEFAULT_PLAN },
+        "group-id": { type: "string" },
+        count: { type: "string" },
+        plan: { type: "string" },
         seats: { type: "string" },
         messages: { type: "string" },
       },
-    }).values;
+    });
+    return { kind: "ok", flags: values };
   } catch (error) {
     if (!isParseError(error)) throw error;
     return usage((error as Error).message);
   }
-  const database = parseDatabase(values.root, values["remote-env"]);
+}
+
+/** The command's arguments, or why they are wrong; reads nothing and writes nothing. */
+export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
+  const read = readFlags(argv);
+  if (read.kind === "usage") return read;
+  const { flags } = read;
+  const database = parseDatabase(flags.root, flags["remote-env"]);
   if (database.kind === "usage") return database;
-  const email = values.email;
-  const userId = values["user-id"];
-  if ((email === undefined) === (userId === undefined))
-    return usage("give exactly one of --email and --user-id");
-  const count = Number(values.count);
-  if (!/^\d+$/.test(values.count ?? "") || count < 1 || count > MAX_GRANTS)
-    return usage(`--count is a whole number from 1 to ${MAX_GRANTS}`);
-  const terms = parseTerms(values.plan, values.seats, values.messages);
+  const target = parseTarget(flags);
+  if (target.kind === "usage") return target;
+  const count = parseCount(flags.count, target.target);
+  if (count.kind === "usage") return count;
+  const terms = parseTerms(
+    flags.plan ?? (target.target.by === "space" ? undefined : DEFAULT_PLAN),
+    flags.seats,
+    flags.messages,
+  );
   if (terms.kind === "usage") return terms;
-  if (email !== undefined) {
-    if (!/^[^\s@]+@[^\s@]+$/.test(email))
-      return usage("--email is not an email address");
-    return {
-      kind: "ok",
-      args: {
-        database: database.database,
-        target: { by: "email", email },
-        count,
-        terms: terms.terms,
-      },
-    };
-  }
-  if (userId === undefined || userId === "")
-    return usage("--user-id must not be empty");
   return {
     kind: "ok",
     args: {
       database: database.database,
-      target: { by: "id", userId },
-      count,
+      target: target.target,
+      count: count.count,
       terms: terms.terms,
     },
   };
+}
+
+/** Exactly one of a person (by email or id) and a Space. */
+function parseTarget(
+  flags: r<Flags>,
+): { kind: "ok"; target: GrantTarget } | GrantUsage {
+  const email = flags.email;
+  const userId = flags["user-id"];
+  const groupId = flags["group-id"];
+  const given = [email, userId, groupId].filter((flag) => flag !== undefined);
+  if (given.length !== 1)
+    return usage("give exactly one of --email, --user-id and --group-id");
+  if (email !== undefined) {
+    if (!/^[^\s@]+@[^\s@]+$/.test(email))
+      return usage("--email is not an email address");
+    return { kind: "ok", target: { by: "email", email } };
+  }
+  if (userId !== undefined) {
+    if (userId === "") return usage("--user-id must not be empty");
+    return { kind: "ok", target: { by: "id", userId } };
+  }
+  if (groupId === undefined || groupId === "" || groupId.length > MAX_ID_LENGTH)
+    return usage("--group-id must be a Space's id");
+  return { kind: "ok", target: { by: "space", groupId } };
+}
+
+/** How many grants to add: the flag, or one; a Space is changed once, so the flag is refused for it. */
+function parseCount(
+  text: string | undefined,
+  target: r<GrantTarget>,
+): { kind: "ok"; count: number } | GrantUsage {
+  if (target.by === "space")
+    return text === undefined
+      ? { kind: "ok", count: 1 }
+      : usage("--count is for grants to a person, not for --group-id");
+  const count = Number(text ?? DEFAULT_GRANTS);
+  if (
+    !/^\d+$/.test(text ?? String(DEFAULT_GRANTS)) ||
+    count < 1 ||
+    count > MAX_GRANTS
+  )
+    return usage(`--count is a whole number from 1 to ${MAX_GRANTS}`);
+  return { kind: "ok", count };
 }
 
 const positive = (text: string | undefined): number | null =>
@@ -216,7 +266,7 @@ type GrantResult =
  */
 export async function grantPilot(
   control: ControlDb,
-  target: r<GrantTarget>,
+  target: r<PersonTarget>,
   count: number,
   terms: r<GrantTerms>,
   now: number,

@@ -78,7 +78,7 @@ scripts/build-owner-apk.sh --env-file .env --secrets-dir .secrets --out ~/teleph
 bun --no-env-file scripts/grant-pilot.ts --remote-env .secrets/staging/api.env --email <the signed-in Google address>
 ```
 
-`--control-url` and `--relay-url` default to the loopback origins of the local owner run, so a build without them is unchanged. A value must be `https://<host>[:port]`, or `http` on `localhost` or `127.0.0.1` only, with no path, query or credentials, as the app itself requires; the script refuses anything else before it builds. `--remote-env` reads `CONTROL_DB_URL` and `CONTROL_DB_AUTH_TOKEN` from the file and opens the database with the API's own control-DB client; `--root <stack root>` is still the local owner run's file. Both take `--user-id <id>` instead of `--email`, and `--count <1-10>`.
+`--control-url` and `--relay-url` default to the loopback origins of the local owner run, so a build without them is unchanged. A value must be `https://<host>[:port]`, or `http` on `localhost` or `127.0.0.1` only, with no path, query or credentials, as the app itself requires; the script refuses anything else before it builds. `--remote-env` reads `CONTROL_DB_URL` and `CONTROL_DB_AUTH_TOKEN` from the file and opens the database with the API's own control-DB client; `--root <stack root>` is still the local owner run's file. Both take `--user-id <id>` instead of `--email`, and `--count <1-10>`. A grant carries a plan (`--plan personal|team|company`, or `--plan enterprise --seats <n> --messages <n>`), and `--group-id <id> --plan <plan>` changes an existing Space's plan and terms in place instead of adding a grant ([../stores.md](../stores.md), section 7).
 
 ## Secrets
 

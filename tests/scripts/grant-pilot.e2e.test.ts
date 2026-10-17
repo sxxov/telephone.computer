@@ -185,3 +185,159 @@ test("a missing local database or env file fails before connecting", async () =>
   ]);
   expect(both.exitCode).toBe(2);
 });
+
+/** A Space an operator grant funds, with its owner as the one member. */
+async function seedSpace(
+  control: ControlDb,
+  source: "operator" | "store" = "operator",
+) {
+  await control.batch([
+    control.db.insertInto("groups").values({
+      id: "space-1",
+      status: "active",
+      name: "Space",
+      owner_tenant_id: "person-1",
+      created_at: 1,
+    }),
+    control.db.insertInto("pilot_grants").values({
+      id: "grant-space-1",
+      tenant_id: "person-1",
+      issued_at: 1,
+      consumed_group_id: "space-1",
+      source,
+    }),
+    control.db.insertInto("entitlements").values({
+      group_id: "space-1",
+      grant_id: "grant-space-1",
+      active: 1,
+      activated_at: 1,
+      source,
+    }),
+    control.db
+      .insertInto("group_members")
+      .values({ group_id: "space-1", tenant_id: "person-1", joined_at: 1 }),
+  ]);
+}
+
+const ENTERPRISE = [
+  "--plan",
+  "enterprise",
+  "--seats",
+  "250",
+  "--messages",
+  "7000000",
+];
+
+test("an enterprise Space's seats and quota are changed in place by its id, printing one line that names no person, and a repeat changes nothing", async () => {
+  await withDatabase(async (control, url, envFile) => {
+    await seedSpace(control);
+    const result = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+      ...ENTERPRISE,
+    ]);
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual({
+      event: "grant_pilot.space_plan",
+      kind: "changed",
+      groupId: "space-1",
+      plan: "enterprise",
+      seats: 250,
+      monthlyMessages: 7_000_000,
+      members: 1,
+      overSeats: 0,
+    });
+    for (const secret of [TOKEN, url, EMAIL, "person-1", "Space"])
+      expect(result.output).not.toContain(secret);
+    const entitlement = await control.db
+      .selectFrom("entitlements")
+      .select(["plan", "seats", "monthly_messages"])
+      .where("group_id", "=", "space-1")
+      .executeTakeFirstOrThrow();
+    expect(entitlement).toEqual({
+      plan: "enterprise",
+      seats: 250,
+      monthly_messages: 7_000_000,
+    });
+    const again = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+      ...ENTERPRISE,
+    ]);
+    expect(JSON.parse(again.stdout)).toMatchObject({ kind: "unchanged" });
+    // A move to a store plan takes the catalogue's terms.
+    const team = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+      "--plan",
+      "team",
+    ]);
+    expect(JSON.parse(team.stdout)).toMatchObject({
+      kind: "changed",
+      plan: "team",
+      seats: 10,
+      monthlyMessages: 1_000_000,
+    });
+  });
+});
+
+test("a Space that is missing, or funded by a store subscription, is refused with exit 1 and nothing printed to stdout", async () => {
+  await withDatabase(async (control, url, envFile) => {
+    const missing = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+      ...ENTERPRISE,
+    ]);
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stdout).toBe("");
+    expect(missing.stderr).toContain("no such Space");
+    await seedSpace(control, "store");
+    const store = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+      ...ENTERPRISE,
+    ]);
+    expect(store.exitCode).toBe(1);
+    expect(store.stdout).toBe("");
+    expect(store.stderr).toContain("store subscription funds this Space");
+    for (const secret of [TOKEN, url])
+      expect(missing.output + store.output).not.toContain(secret);
+    expect(
+      (
+        await control.db
+          .selectFrom("entitlements")
+          .select("plan")
+          .where("group_id", "=", "space-1")
+          .executeTakeFirstOrThrow()
+      ).plan,
+    ).toBe("company");
+  });
+});
+
+test("a Space is never moved to a default plan: --group-id without --plan is a usage error", async () => {
+  await withDatabase(async (control, url, envFile) => {
+    await seedSpace(control);
+    const result = await grant([
+      "--remote-env",
+      envFile,
+      "--group-id",
+      "space-1",
+    ]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain(
+      "--plan is personal, team, company or enterprise",
+    );
+  });
+});

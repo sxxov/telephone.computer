@@ -60,6 +60,43 @@ test("a grant by user id takes a count, and a relative root is made absolute", (
   });
 });
 
+test("a Space is named by its id and must say its plan, whose terms are the catalogue's or enterprise's own", () => {
+  const parsed = (...extra: readonly string[]) =>
+    parseGrantArgs([
+      "--remote-env",
+      "api.env",
+      "--group-id",
+      "group-1",
+      ...extra,
+    ]);
+  expect(parsed("--plan", "team")).toEqual({
+    kind: "ok",
+    args: {
+      database: { kind: "remote", envFile: resolve("api.env") },
+      target: { by: "space", groupId: "group-1" },
+      count: 1,
+      terms: { plan: "team", seats: 10, monthlyMessages: 1_000_000 },
+    },
+  });
+  const enterprise = parsed(
+    "--plan",
+    "enterprise",
+    "--seats",
+    "250",
+    "--messages",
+    "7000000",
+  );
+  expect(enterprise).toMatchObject({
+    kind: "ok",
+    args: {
+      target: { by: "space", groupId: "group-1" },
+      terms: { plan: "enterprise", seats: 250, monthlyMessages: 7_000_000 },
+    },
+  });
+  // No plan means no change: a Space is never moved to the default plan of a new grant.
+  expect(parsed().kind).toBe("usage");
+});
+
 test("a grant names a store plan, which gives the catalogue's terms, or enterprise with its own", () => {
   const terms = (...extra: readonly string[]) => {
     const parsed = parseGrantArgs([
@@ -104,10 +141,27 @@ test.each([
     ["--remote-env", "", "--user-id", "user-1"],
     "--remote-env must not be empty",
   ],
-  [["--root", ROOT], "exactly one of --email and --user-id"],
+  [["--root", ROOT], "exactly one of --email, --user-id and --group-id"],
   [
     ["--root", ROOT, "--email", "owner@example.test", "--user-id", "user-1"],
-    "exactly one of --email and --user-id",
+    "exactly one of --email, --user-id and --group-id",
+  ],
+  [
+    ["--root", ROOT, "--group-id", "group-1", "--user-id", "user-1"],
+    "exactly one of --email, --user-id and --group-id",
+  ],
+  [["--root", ROOT, "--group-id", "", "--plan", "team"], "a Space's id"],
+  [
+    ["--root", ROOT, "--group-id", "g".repeat(257), "--plan", "team"],
+    "a Space's id",
+  ],
+  [
+    ["--root", ROOT, "--group-id", "group-1"],
+    "--plan is personal, team, company or enterprise",
+  ],
+  [
+    ["--root", ROOT, "--group-id", "group-1", "--plan", "team", "--count", "2"],
+    "--count is for grants to a person",
   ],
   [["--root", ROOT, "--email", "not an address"], "not an email address"],
   [["--root", ROOT, "--user-id", ""], "--user-id must not be empty"],
