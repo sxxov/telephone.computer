@@ -101,3 +101,28 @@ export function usageStatus(
       );
   }
 }
+
+/**
+ * What is known of a Space's import gift: its usage is being read, could not be read, the Space was given none
+ * (an operator's Space, or one that existed before gifts), or the gift's credits.
+ */
+export type SpaceGift =
+  | { readonly kind: "reading" }
+  | { readonly kind: "failed" }
+  | { readonly kind: "none" }
+  | { readonly kind: "gift"; readonly credits: number };
+
+/**
+ * The import gift a Space was given (C134): `giftTotal` of its usage, which is 10,000 credits for each seat of the
+ * plan the entitlement carries, so the app never works the count out itself. A usage that could not be read says so.
+ */
+export function spaceGift(
+  usage: r<SpaceUsage> | undefined,
+  failed: boolean,
+): SpaceGift {
+  if (usage !== undefined)
+    return usage.giftTotal === 0
+      ? { kind: "none" }
+      : { kind: "gift", credits: usage.giftTotal };
+  return failed ? { kind: "failed" } : { kind: "reading" };
+}

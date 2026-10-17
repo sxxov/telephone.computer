@@ -9,6 +9,7 @@ import {
 } from "../../connections/api";
 import { usePaidAccount, useUsableGroups } from "../../groups/api";
 import { opensSearch } from "../../conversation/routes";
+import { SpaceHistoryNotice } from "../../sync/components/SpaceHistoryNotice";
 import { useChatsSearch } from "../../search/use-chats-search";
 import {
   chooseGroupView,
@@ -35,6 +36,16 @@ function useIdentity(): ChatsAccount | null {
     : null;
 }
 
+/** What the connections say under the Space tabs, when it is worth saying; "" otherwise. */
+function statusLine(connections: string, moreAccounts: boolean): string {
+  return [
+    connections === CONNECTIONS_READY ? "" : connections,
+    moreAccounts ? "More accounts in Connections" : "",
+  ]
+    .filter((line: string) => line !== "")
+    .join(" · ");
+}
+
 /** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
 export function ChatsScreen() {
   const router = useRouter();
@@ -53,12 +64,7 @@ export function ChatsScreen() {
   useExistingView(view, groups);
   const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
   const moreAccounts = linked.more.length > 0;
-  const status = [
-    linked.status === CONNECTIONS_READY ? "" : linked.status,
-    moreAccounts ? "More accounts in Connections" : "",
-  ]
-    .filter((line: string) => line !== "")
-    .join(" · ");
+  const status = statusLine(linked.status, moreAccounts);
   return (
     <>
       {paid.kind === "ready" &&
@@ -84,19 +90,24 @@ export function ChatsScreen() {
         searching={search.searching}
         results={search.results}
         notices={
-          <ChatsNotices
-            accountNotices={accountNoticeList}
-            draftsFailed={draftsFailed}
-            status={status}
-            failed={chats.failed}
-            onRetry={chats.retry}
-            offerLink={
-              moreAccounts ||
-              (linked.accounts.length === 0 &&
-                linked.status !== CONNECTIONS_OPENING)
-            }
-            onLink={() => router.push("/onboarding/link-apps")}
-          />
+          <>
+            {view.kind === "paid" && (
+              <SpaceHistoryNotice key={view.groupId} groupId={view.groupId} />
+            )}
+            <ChatsNotices
+              accountNotices={accountNoticeList}
+              draftsFailed={draftsFailed}
+              status={status}
+              failed={chats.failed}
+              onRetry={chats.retry}
+              offerLink={
+                moreAccounts ||
+                (linked.accounts.length === 0 &&
+                  linked.status !== CONNECTIONS_OPENING)
+              }
+              onLink={() => router.push("/onboarding/link-apps")}
+            />
+          </>
         }
         list={(header) => (
           <ChatsView

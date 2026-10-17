@@ -52,7 +52,13 @@ import {
   usageKey,
   type HistoryAction,
 } from "./usage-requests";
-import { deviceSync, usageStatus, type UsageStatus } from "./usage-status";
+import {
+  deviceSync,
+  spaceGift,
+  usageStatus,
+  type SpaceGift,
+  type UsageStatus,
+} from "./usage-status";
 import { syncedConnections } from "./status";
 
 const syncKeys = {
@@ -289,8 +295,6 @@ function useDeviceStatuses(): readonly r<ReadSyncStatusResponse>[] {
  * The status of one Space's sync (BP-04): up to date, analysing the latest messages, paused to save usage, paused
  * by the member, or stopped for want of monthly messages, with the figures and the action each offers; null until
  * the Space's usage is read.
- *
- * @public knip: BP-05 draws it in Settings and on the Space; remove this tag when it does.
  */
 export function useSpaceSyncStatus(groupId: string): UsageStatus | null {
   const usage = useSpaceUsage(groupId);
@@ -301,12 +305,16 @@ export function useSpaceSyncStatus(groupId: string): UsageStatus | null {
   );
 }
 
+/** The import gift a Space started with (C134), read from its usage: being read, not readable, or its credits. */
+export function useSpaceGift(groupId: string): SpaceGift {
+  const usage = useSpaceUsage(groupId);
+  return spaceGift(usage.data, usage.isError);
+}
+
 /**
  * Continue, pause or resume a Space's history (BP-04). The answer is the Space's usage after the change, which
  * replaces the cached one, and the phone's sync services hear it at once, so a resumed history asks again and a
  * paused one parks without waiting for the change feed.
- *
- * @public knip: BP-05 calls it from Settings and the Space banner; remove this tag when it does.
  */
 export function useHistoryControl(groupId: string) {
   const paid = usePaidAccount();

@@ -25,21 +25,35 @@ export const FLOW_ROUTES = {
   invite: "/groups/new/invite",
   plan: "/groups/new/plan",
   plans: "/groups/new/plans",
+  gift: "/groups/new/gift",
 } as const;
+
+/**
+ * The link to the import gift once the Space was made (C134), in the flow's own stack: the Space it is for, and
+ * `share` when the Space made invitations or an invite link, so it opens after Chats, where the owner sends them.
+ */
+export function giftHref(groupId: string, share: boolean) {
+  return {
+    pathname: FLOW_ROUTES.gift,
+    params: share ? { groupId, share: "1" } : { groupId },
+  };
+}
 
 /**
  * The flow's screens as the nested stack declares them: the route file's name
  * in `app/groups/new`, the native bar's title (the large title), and whether
  * the page is a native form, which scrolls itself below an opaque bar rather
- * than under a transparent one. All Plans is no numbered step.
+ * than under a transparent one. All Plans and the import gift are no numbered
+ * step.
  */
 export const FLOW_SCREENS = [
   { name: "index", title: "Create a Space", form: false },
   { name: "chats", title: "Choose Chats", form: false },
   { name: "details", title: "Space Details", form: true },
   { name: "invite", title: "Invite Members", form: true },
-  { name: "plan", title: "Your Space", form: false },
-  { name: "plans", title: "All Plans", form: false },
+  { name: "plan", title: "Your Space", form: true },
+  { name: "plans", title: "All Plans", form: true },
+  { name: "gift", title: "Welcome Gift", form: false },
 ] as const;
 
 /** The step's number on the progress bar; the welcome is step 0. */

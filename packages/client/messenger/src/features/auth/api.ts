@@ -5,18 +5,41 @@ import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { useApi } from "../../api/context";
 import { appPlatform } from "../../native/app";
-import { accountKeys } from "../account/api";
+import { accountKeys, useAccount } from "../account/api";
 import { firstRun } from "./first-run";
 import {
   requestNotificationPermission,
   type PermissionPlatform,
   type PermissionResult,
 } from "./notification-permission";
+import { endedWithSpace } from "./first-run-record";
+import { firstRunRecord } from "./first-run-state";
 import { profileDraft, type ProfileDraft } from "./profile";
 
 /** Whether the first run is under way on this phone. */
 export function useFirstRunActive(): boolean {
   return useSyncExternalStore(firstRun.subscribe, firstRun.isActive);
+}
+
+/**
+ * Whether the notice of the first run (C134) is still to be shown: the first run ended by going to create a Space,
+ * and the person has not yet seen what comes with it. It reads the first run's record, which outlives a killed app;
+ * `acknowledge` marks the notice seen (the record ends as "done"), so it is shown once.
+ */
+export function useFirstSpaceNotice(): {
+  show: boolean;
+  acknowledge: () => void;
+} {
+  const account = useAccount();
+  const snapshot = useSyncExternalStore(
+    firstRunRecord.subscribe,
+    firstRunRecord.snapshot,
+  );
+  const owner = account.data?.kind === "signed_in" ? account.data.userId : null;
+  return {
+    show: owner !== null && endedWithSpace(snapshot.record, owner),
+    acknowledge: () => firstRunRecord.finish(),
+  };
 }
 
 /** What the person typed on "About You" so far. */

@@ -50,11 +50,6 @@ const ChooserItemView = await feature(
 const ChooserList = await feature(`${flow}/ChooserList.tsx`, "ChooserList");
 const DetailsView = await feature(`${flow}/DetailsView.tsx`, "DetailsView");
 const InviteView = await feature(`${flow}/InviteView.tsx`, "InviteView");
-const SubscriptionView = await feature(
-  `${flow}/SubscriptionView.tsx`,
-  "SubscriptionView",
-);
-const PlansView = await feature(`${flow}/PlansView.tsx`, "PlansView");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];
@@ -69,6 +64,7 @@ test("the flow's stack declares each step's bar once: a large title, transparent
     "invite",
     "plan",
     "plans",
+    "gift",
   ]);
   const options = (name: string) =>
     screens.find((screen) => screen.props.name === name)?.props
@@ -78,12 +74,12 @@ test("the flow's stack declares each step's bar once: a large title, transparent
     headerLargeTitleEnabled: true,
     headerTransparent: true,
   });
-  expect(options("plans")).toMatchObject({
-    title: "All Plans",
+  expect(options("gift")).toMatchObject({
+    title: "Welcome Gift",
     headerTransparent: true,
   });
   // A native form is its own scroll view, so its bar stays opaque above it.
-  for (const name of ["details", "invite"]) {
+  for (const name of ["details", "invite", "plan", "plans"]) {
     expect(options(name)).toMatchObject({ headerLargeTitleEnabled: true });
     expect(options(name).headerTransparent).toBeUndefined();
   }
@@ -103,6 +99,7 @@ test("the flow's stack declares each step's bar once: a large title, transparent
     { title: "Invite Members" },
     { title: "Your Space" },
     { title: "All Plans" },
+    { title: "Welcome Gift" },
   ]);
 });
 

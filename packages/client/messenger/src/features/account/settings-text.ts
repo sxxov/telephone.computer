@@ -1,6 +1,7 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
 import type { JoinGroupResult } from "@common/contracts/http/groups";
 import type { GroupItem } from "../groups/requests";
+import { overPlanText } from "../groups/seats";
 
 // The words of the Settings screen (ui.md section 3.10), in one place.
 
@@ -101,10 +102,11 @@ const STATUS_NAMES: Record<GroupItem["status"], string> = {
 /**
  * "Owner · 4 members": the person's role and how many members the first page
  * of the Space's members holds (`more` when a further page exists). A Space
- * that is not active says so after the count.
+ * that is not active says so after the count, and the owner of one over its
+ * plan's seats is told by how many (C134).
  */
 export function spaceSubtitle(
-  group: r<Pick<GroupItem, "role" | "status">>,
+  group: r<Pick<GroupItem, "role" | "status" | "overSeats">>,
   members: r<{ count: number; more: boolean }> | null,
 ): string {
   const parts: string[] = [ROLE_NAMES[group.role]];
@@ -116,6 +118,8 @@ export function spaceSubtitle(
   }
   const status = STATUS_NAMES[group.status];
   if (status !== "") parts.push(status);
+  const over = group.overSeats ?? 0;
+  if (group.role === "owner" && over > 0) parts.push(overPlanText(over));
   return parts.join(" · ");
 }
 

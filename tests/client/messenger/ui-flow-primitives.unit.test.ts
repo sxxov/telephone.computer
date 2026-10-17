@@ -21,7 +21,7 @@ import {
 } from "./ui.support";
 
 // The primitives the new Space flow adds or extends (UI-07): the selection
-// mark, progress, segmented control, the plan card, the
+// mark, progress, segmented control, the
 // letter index and the bottom action's text secondary.
 
 const SelectMark = await load("components/SelectMark.tsx", "SelectMark");
@@ -30,7 +30,6 @@ const SegmentedControl = await load(
   "components/SegmentedControl.tsx",
   "SegmentedControl",
 );
-const PlanCard = await load("components/PlanCard.tsx", "PlanCard");
 const RemovableAvatar = await load(
   "components/RemovableAvatar.tsx",
   "RemovableAvatar",
@@ -250,82 +249,6 @@ test("on Android a segmented control is Material's single-choice segmented butto
     expect(chosen).toEqual(["monthly"]);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
-  }
-});
-
-const PLAN = {
-  name: "Space",
-  price: "[PRICE]",
-  period: "/ month",
-  features: ["Up to [N] members", "30-day recovery if you cancel"],
-};
-
-test("a plan card holds its content on the surface colour with no glass, and a chosen one has a tint ring that is not a border", () => {
-  useThemeKind("ios-glass");
-  const alone = draw(PlanCard, PLAN);
-  expect(nodes(alone, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(alone, "View")[0]!)).toMatchObject({
-    backgroundColor: env.theme.tokens.card,
-    borderRadius: env.theme.radius.card,
-  });
-  const pressed: string[] = [];
-  const chosen = draw(PlanCard, {
-    ...PLAN,
-    choice: { selected: true, onSelect: () => pressed.push("pick") },
-  });
-  const [ring] = nodes(chosen, "View");
-  expect(styleOf(ring!)).toMatchObject({
-    padding: 3,
-    borderRadius: 21,
-    backgroundColor: env.theme.tokens.primary,
-  });
-  expect(nodes(chosen, "GlassView")).toHaveLength(0);
-  const radio = nodes(chosen, "Pressable")[0]!;
-  expect(radio.props).toMatchObject({
-    accessibilityRole: "radio",
-    accessibilityState: { checked: true },
-  });
-  call(radio);
-  expect(pressed).toEqual(["pick"]);
-  const other = draw(PlanCard, {
-    ...PLAN,
-    choice: { selected: false, onSelect: noop },
-  });
-  expect(styleOf(nodes(other, "View")[0]!).backgroundColor).toBe("transparent");
-  expect(decorations(chosen)).toEqual([]);
-  useThemeKind("android");
-  expect(nodes(draw(PlanCard, PLAN), "GlassView")).toHaveLength(0);
-});
-
-test("a plan card lists its price, period and features with a check each, and takes a choice or none", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const alone = draw(PlanCard, PLAN);
-    expect(text(alone)).toContain("Space");
-    expect(text(alone)).toContain("[PRICE]");
-    expect(text(alone)).toContain("/ month");
-    expect(text(alone)).toContain("Up to [N] members");
-    expect(symbols(alone, "check")).toHaveLength(2);
-    expect(nodes(alone, "Pressable")).toHaveLength(0);
-    expect(nodes(alone, "Checkbox")).toHaveLength(0);
-    const picked: string[] = [];
-    const several = draw(PlanCard, {
-      ...PLAN,
-      size: "compact",
-      billing: "Billed once a year",
-      badge: "Save [X]%",
-      choice: { selected: true, onSelect: () => picked.push("plus") },
-    });
-    expect(text(several)).toContain("Save [X]%");
-    expect(text(several)).toContain("Billed once a year");
-    // One check per feature, and the mark: the system checkmark on iOS, a Material checkbox symbol on Android.
-    const ios = kind.startsWith("ios");
-    expect(symbols(several, "check")).toHaveLength(ios ? 3 : 2);
-    expect(symbols(several, "checkboxOn")).toHaveLength(ios ? 0 : 1);
-    expect(nodes(several, "ComposeHost")).toHaveLength(0);
-    call(nodes(several, "Pressable")[0]!);
-    expect(picked).toEqual(["plus"]);
-    expect(decorations(several)).toEqual([]);
   }
 });
 

@@ -26,7 +26,6 @@ const CollapsedStrip = await loadSource(
 );
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
 const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
-const PlanCard = await load("components/PlanCard.tsx", "PlanCard");
 const Chip = await load("components/Chip.tsx", "Chip");
 const Badge = await load("components/Badge.tsx", "Badge");
 const Avatar = await load("components/Avatar.tsx", "Avatar");
@@ -179,13 +178,6 @@ test("glass is never drawn on content: rows, cards and the marks in them have no
         divider: "icon",
         leading: createElement(IconTile, { icon: "whatsapp", tone: "tint" }),
         onPress: noop,
-      }),
-      draw(PlanCard, {
-        name: "Space",
-        price: "[PRICE]",
-        period: "/ month",
-        features: ["Up to [N] members"],
-        choice: { selected: true, onSelect: noop },
       }),
       draw(Chip, { label: "Yours", tone: "tint" }),
       draw(Badge, { count: 3 }),

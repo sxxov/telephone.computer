@@ -1,68 +1,16 @@
-// What the subscription step and All Plans show. The cards below still show
-// placeholders; `planOffers` is the real plan copy from the catalogue (C134),
-// with the store's own prices, which the Plans screen is rebuilt on (BP-05).
-// The plan chooses the store product Subscribe buys (features/billing).
+// What the subscription step and All Plans show, from the catalogue (C134): the plans' limits are the catalogue's,
+// the prices are the stores' own, and the app decides neither. The plan chosen picks the store product Subscribe
+// buys (features/billing).
 import {
   STORE_PLAN_IDS,
   STORE_PLANS,
   type StorePlanId,
   type SupportLevel,
 } from "@common/contracts/plans";
+import { ENTERPRISE_CONTACT_EMAIL } from "../../limits";
 
-export type PlanKey = "space" | "plus";
-export type Period = "monthly" | "yearly";
-
-export const PRICE = "[PRICE]";
-const MEMBERS = "Up to [N] members";
-
-/** What the card on the subscription step lists. */
-export const SPACE_PLAN_FEATURES: readonly string[] = [
-  "Shared memories across members",
-  "Reply suggestions from shared memories",
-  MEMBERS,
-  "30-day recovery if you cancel",
-];
-
-const SHARED_FEATURES: readonly string[] = [
-  MEMBERS,
-  "Up to [N] memories",
-  "Suggestions from shared memories",
-];
-
-export type Plan = {
-  key: PlanKey;
-  name: string;
-  features: readonly string[];
-};
-
-/** The plans on All Plans; Space Plus adds refining a suggestion with a prompt. */
-export const PLANS: readonly Plan[] = [
-  { key: "space", name: "Space", features: SHARED_FEATURES },
-  {
-    key: "plus",
-    name: "Space Plus",
-    features: [...SHARED_FEATURES, "Refine any suggestion with a prompt"],
-  },
-];
-
-/** The word after a price. */
-export function periodText(period: Period): string {
-  return period === "yearly" ? "/ year" : "/ month";
-}
-
-export function billingText(period: Period): string {
-  return period === "yearly"
-    ? "Billed once a year"
-    : "Billed monthly, cancel anytime";
-}
-
-export const YEARLY_SAVING = "Save [X]%";
-
-/** The segments of the period control. */
-export const PERIODS: readonly { key: Period; label: string }[] = [
-  { key: "monthly", label: "Monthly" },
-  { key: "yearly", label: `Yearly · ${YEARLY_SAVING}` },
-];
+/** The plan the subscription step offers first: Personal (C134). */
+export const DEFAULT_PLAN: StorePlanId = "personal";
 
 /** The store billing is bought from, for the fine print and a restore. */
 function storeName(platform: "ios" | "android"): string {
@@ -79,12 +27,7 @@ export function billingNote(platform: "ios" | "android"): string {
   return `Billed to you as the Space owner through the ${storeName(platform)}. Cancel anytime.`;
 }
 
-/** "Continue with Space Plus". */
-export function continueLabel(plan: r<Plan>): string {
-  return `Continue with ${plan.name}`;
-}
-
-/** What one plan card shows (C134): the catalogue's copy and the store's price. */
+/** What one plan shows (C134): the catalogue's copy and the store's price. */
 export type PlanOffer = {
   id: StorePlanId;
   name: string;
@@ -135,4 +78,68 @@ export function planOffers(
       price: prices[id] ?? null,
     };
   });
+}
+
+/** The plan `id` of the offers; every store plan is always among them. */
+export function offerFor(
+  offers: readonly r<PlanOffer>[],
+  id: StorePlanId,
+): r<PlanOffer> {
+  const found = offers.find((one) => one.id === id);
+  if (found === undefined) throw new Error(`No plan ${id} in the catalogue`);
+  return found;
+}
+
+/** The store's price for a month, as the plan's row says it, or what to say while the store has not given one. */
+export function priceLine(offer: r<Pick<PlanOffer, "price">>): string {
+  return offer.price === null
+    ? "Price shown by the store"
+    : `${offer.price} / month`;
+}
+
+/** What a plan includes, on one line: its seats, its monthly messages and its support. */
+export function planDetails(offer: r<Pick<PlanOffer, "features">>): string {
+  return offer.features.join(" · ");
+}
+
+/** "Continue with Team". */
+export function continueLabel(offer: r<Pick<PlanOffer, "name">>): string {
+  return `Continue with ${offer.name}`;
+}
+
+/** Enterprise has no store product (C134): an operator provisions it, so its row is a way to ask. */
+export const ENTERPRISE_OFFER = {
+  name: "Enterprise",
+  title: "Contact us",
+  details: "More seats, custom limits and an invoice, set up for you.",
+} as const;
+
+/** The mail link of Enterprise's Contact us: the one configured address, and a subject that names the plan. */
+export function enterpriseMailto(): string {
+  return `mailto:${ENTERPRISE_CONTACT_EMAIL}?subject=${encodeURIComponent("Enterprise plan")}`;
+}
+
+/** Where each store lists the person's subscriptions, where a plan is changed. */
+const MANAGE_URLS = {
+  ios: "https://apps.apple.com/account/subscriptions",
+  android: "https://play.google.com/store/account/subscriptions",
+} as const;
+
+export function manageSubscriptionsUrl(platform: "ios" | "android"): string {
+  return MANAGE_URLS[platform];
+}
+
+/** "in the App Store", "in Google Play". */
+function inStore(platform: "ios" | "android"): string {
+  return platform === "ios" ? "in the App Store" : "in Google Play";
+}
+
+/** The button of a Space's Plans screen: the plan changes in the store. */
+export function changePlanLabel(platform: "ios" | "android"): string {
+  return `Change plan ${inStore(platform)}`;
+}
+
+/** What the Plans screen of an existing Space says under its plans. */
+export function changePlanNote(platform: "ios" | "android"): string {
+  return `Your Space keeps its members and memories when its plan changes. Plans are changed ${inStore(platform)}, which also charges for them.`;
 }

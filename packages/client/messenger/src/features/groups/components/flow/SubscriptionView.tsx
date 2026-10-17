@@ -1,19 +1,18 @@
-import { ScrollView, View } from "react-native";
-import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
-import { PlanCard } from "../../../../ui/components/PlanCard";
-import { SecondaryButton } from "../../../../ui/components/SecondaryButton";
 import { SpaceIcon } from "../../../../ui/components/SpaceIcon";
-import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { SpaceIconLook } from "../../icon";
 import {
   billingNote,
-  periodText,
-  PRICE,
-  SPACE_PLAN_FEATURES,
+  planDetails,
+  priceLine,
+  type PlanOffer,
 } from "../../plans";
-import type { SubscribeStuck } from "../../hooks/useSubscribe";
-import { StepFrame, StepHeading, useFrameBottom } from "./StepFrame";
+import type { SubscribeStuck } from "../../hooks/createHandlers";
+import { FormRow } from "../form/FormRow";
+import { FormScreen } from "../form/FormScreen";
+import { FormSection } from "../form/FormSection";
+import { PurchaseStatusSection } from "./PurchaseStatusSection";
+import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
 export type SubscriptionViewProps = {
   name: string;
@@ -21,6 +20,8 @@ export type SubscriptionViewProps = {
   icon: SpaceIconLook | null;
   /** "3 chats", or "All chats" with Select All. */
   chats: string;
+  /** The plan Subscribe buys, with the store's price. */
+  plan: r<PlanOffer>;
   /** Not now: leaves the flow without a Space. */
   onNotNow: () => void;
   /** See all plans. */
@@ -38,61 +39,6 @@ export type SubscriptionViewProps = {
   note: string;
 };
 
-/** The Space's icon, name and what it holds. */
-function SpaceHeader(
-  props: r<Pick<SubscriptionViewProps, "name" | "icon" | "chats">>,
-) {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        alignItems: "center",
-        marginTop: theme.space.lg,
-        paddingHorizontal: theme.space.xl,
-      }}
-    >
-      <SpaceIcon look={props.icon} name={props.name} size={56} />
-      <View style={{ marginTop: theme.space.md }}>
-        <Text role="title" center header>
-          {props.name}
-        </Text>
-      </View>
-      <Text role="callout" color="mutedForeground" center>
-        {`Your new Space · ${props.chats}`}
-      </Text>
-    </View>
-  );
-}
-
-/**
- * What the screen says under the plan: the billing note; while the Space is
- * being made the system spinner, and past the budget the reason and the way
- * on in its place; what a restore found; and the last try's answer.
- */
-function FinePrint(props: r<SubscriptionViewProps>) {
-  const theme = useTheme();
-  return (
-    <View style={{ marginHorizontal: theme.space.xxxl, gap: theme.space.sm }}>
-      <Text role="caption" color="mutedForeground" center>
-        {billingNote(theme.platform)}
-      </Text>
-      {props.subscribing && props.stuck === null && (
-        <ActivityLabel label="Creating your Space…" />
-      )}
-      {props.note !== "" && (
-        <Text role="caption" color="mutedForeground" center>
-          {props.note}
-        </Text>
-      )}
-      {props.status !== "" && (
-        <Text role="callout" color="failure" center>
-          {props.status}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 /** The bottom action's label: the try that is running, the way on after a stuck one, or Subscribe. */
 function subscribeLabel(props: r<SubscriptionViewProps>): string {
   if (props.subscribing) return "Subscribing…";
@@ -100,10 +46,11 @@ function subscribeLabel(props: r<SubscriptionViewProps>): string {
 }
 
 /**
- * Step 4: the Space's header with its chosen icon, its plan (prices and limits
- * are placeholders until the owner sets them, C129; Subscribe buys through the
- * store), and the ways to see other plans, restore a purchase or leave. Not now
- * is the bar's button and dismisses the flow.
+ * Step 4 as a native form: the Space's header with its chosen icon, its plan
+ * with the store's price and what it includes (C134), the way to see all plans,
+ * and what is happening under them. Subscribe buys through the store, Restore
+ * purchase is the button above it, and Not now is the bar's button and
+ * dismisses the flow.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
@@ -122,31 +69,37 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
         onPress: props.onRestore,
       }}
     >
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingBottom: bottom }}
-      >
-        <StepHeading step="plan" />
-        <SpaceHeader name={props.name} icon={props.icon} chats={props.chats} />
-        <PlanCard
-          name="Space"
-          price={PRICE}
-          period={periodText("monthly")}
-          features={SPACE_PLAN_FEATURES}
-          layout={{
-            marginTop: theme.space.lg,
-            marginHorizontal: theme.space.lg,
-          }}
-        />
-        <View style={{ alignItems: "center" }}>
-          <SecondaryButton
-            variant="text"
-            label="See all plans"
+      <FormScreen bottomInset={bottom}>
+        <StepProgressSection step="plan" />
+        <FormSection>
+          <FormRow
+            title={props.name}
+            subtitle={`Your new Space · ${props.chats}`}
+            leading={
+              <SpaceIcon look={props.icon} name={props.name} size={40} />
+            }
+          />
+        </FormSection>
+        <FormSection title="Plan" footer={billingNote(theme.platform)}>
+          <FormRow
+            title={props.plan.name}
+            value={priceLine(props.plan)}
+            subtitle={planDetails(props.plan)}
+          />
+          <FormRow
+            tone="tint"
+            title="See all plans"
+            chevron
             onPress={props.onPlans}
           />
-        </View>
-        <FinePrint {...props} />
-      </ScrollView>
+        </FormSection>
+        <PurchaseStatusSection
+          subscribing={props.subscribing}
+          stuck={props.stuck}
+          note={props.note}
+          status={props.status}
+        />
+      </FormScreen>
     </StepFrame>
   );
 }

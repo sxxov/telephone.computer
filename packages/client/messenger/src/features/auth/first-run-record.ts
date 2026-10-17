@@ -103,17 +103,39 @@ export function visited(
   return previous !== null && same(previous, next) ? previous : next;
 }
 
-/** The record once the first run ended: every step is done. */
+/**
+ * The record once the first run ended: every step is done. `endedAt` is the step the person left it from, kept as
+ * the record's current step: "done" for a first run that ran to its last page, "first-space" for one that ended by
+ * going to create a Space (see `endedWithSpace`).
+ */
 export function finishedRecord(
   previous: r<FirstRunRecord> | null,
   owner: string,
+  endedAt: RecordedStep = "done",
 ): r<FirstRunRecord> {
   const next = {
     owner,
-    currentStep: "done" as const,
+    currentStep: endedAt,
     doneSteps: RECORDED_STEPS.filter((each: RecordedStep) => each !== "done"),
     nameDraft: "",
     finished: true,
   };
   return previous !== null && same(previous, next) ? previous : next;
+}
+
+/**
+ * Whether the first run of `owner` ended by going to create a Space, and nothing has said since that the person
+ * saw what comes with the Space (C134's first-run notice). The record keeps that in its current step, so it
+ * outlives a killed app; marking the notice seen ends the record as "done".
+ */
+export function endedWithSpace(
+  record: r<FirstRunRecord> | null,
+  owner: string,
+): boolean {
+  return (
+    record !== null &&
+    record.owner === owner &&
+    record.finished &&
+    record.currentStep === "first-space"
+  );
 }

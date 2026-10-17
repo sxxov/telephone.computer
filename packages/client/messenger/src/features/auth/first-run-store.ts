@@ -41,6 +41,7 @@ export class FirstRunRecordStore {
   #owner: string | null = null;
   #name = "";
   #finishWhenKnown = false;
+  #finishedAt: RecordedStep | undefined;
   #writes: Promise<void> = Promise.resolve();
 
   /** Reads the record kept for `origin`; the snapshot is loaded once it arrives. A read that fails leaves it unloaded. */
@@ -73,7 +74,7 @@ export class FirstRunRecordStore {
 
   /** Applies a `finish` that came before the record and the account were known. */
   #settle(): void {
-    if (this.#finishWhenKnown) this.finish();
+    if (this.#finishWhenKnown) this.finish(this.#finishedAt);
   }
 
   /** The name typed so far on About You, saved with the record while that is the step or ahead of it. */
@@ -89,16 +90,17 @@ export class FirstRunRecordStore {
     this.#change(visited(this.#snapshot.record, owner, step, this.#name));
   }
 
-  /** The first run ended. */
-  finish(): void {
+  /** The first run ended, from `endedAt` (the last page by default; "first-space" when it went to create a Space). */
+  finish(endedAt?: RecordedStep): void {
     const owner = this.#owner;
     if (owner === null || !this.#snapshot.loaded) {
       this.#finishWhenKnown = true;
+      this.#finishedAt = endedAt;
       return;
     }
     this.#finishWhenKnown = false;
     this.#name = "";
-    this.#change(finishedRecord(this.#snapshot.record, owner));
+    this.#change(finishedRecord(this.#snapshot.record, owner, endedAt));
   }
 
   /** What the person typed on About You. */

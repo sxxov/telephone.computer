@@ -26,7 +26,8 @@ export function FirstSpaceScreen() {
         primary: {
           label: "Create Space",
           onPress: () => {
-            firstRun.finish();
+            // The record keeps that the first run ended here, so the new Space shows the first run's notice.
+            firstRun.finish("first-space");
             router.push(NEW_SPACE_PATH);
           },
         },

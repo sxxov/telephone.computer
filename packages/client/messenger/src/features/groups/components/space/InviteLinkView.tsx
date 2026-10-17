@@ -21,6 +21,8 @@ export type InviteLinkViewProps = {
   onRevoke: (linkId: string) => void;
   /** The answer to the last try, or "". */
   status: string;
+  /** Upgrade, offered to the owner when the answer was that the plan has no seat left; null otherwise. */
+  onUpgrade: (() => void) | null;
 };
 
 const FOOTER =
@@ -89,6 +91,14 @@ export function InviteLinkView(props: r<InviteLinkViewProps>) {
       )}
       {props.status !== "" && (
         <FormRow title={props.status} tone="destructive" />
+      )}
+      {props.onUpgrade !== null && (
+        <FormRow
+          tone="tint"
+          title="Upgrade"
+          chevron
+          onPress={props.onUpgrade}
+        />
       )}
     </FormSection>
   );

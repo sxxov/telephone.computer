@@ -1,3 +1,5 @@
+import { useRouter } from "expo-router";
+import { changePlanHref } from "../../../billing/plans-route";
 import { useInvite, useRevokeInvite, type ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
 import { errorText, inviteAnswerText } from "../../text";
@@ -13,6 +15,7 @@ export function InviteSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { group } = props;
+  const router = useRouter();
   const ask = useConfirm();
   const invite = useInvite(props.account, group.groupId);
   const revoke = useRevokeInvite(props.account, group.groupId);
@@ -49,6 +52,12 @@ export function InviteSection(
         invite.isError
           ? errorText(invite.error)
           : inviteAnswerText(invite.data?.kind)
+      }
+      // A plan with no seat left: its owner can upgrade it (C134).
+      onUpgrade={
+        group.role === "owner" && invite.data?.kind === "seat_limit"
+          ? () => router.push(changePlanHref(group.groupId))
+          : null
       }
     />
   );

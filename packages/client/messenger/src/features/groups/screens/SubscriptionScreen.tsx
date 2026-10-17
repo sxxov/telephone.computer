@@ -5,6 +5,7 @@ import { iconLook } from "../icon";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { useGroupDraft } from "../hooks/useGroupDraft";
 import { useSubscribe } from "../hooks/useSubscribe";
+import { DEFAULT_PLAN, offerFor } from "../plans";
 import { FLOW_ROUTES } from "../steps";
 
 /** Step 4 of the new Space flow: the plan, and Subscribe. */
@@ -18,6 +19,7 @@ export function SubscriptionScreen() {
       name={draft.name.trim() === "" ? "Your Space" : draft.name.trim()}
       icon={iconLook(draft.icon)}
       chats={chatsSummary(draft)}
+      plan={offerFor(subscribe.plans, DEFAULT_PLAN)}
       onNotNow={nav.leave}
       onPlans={() => router.push(FLOW_ROUTES.plans)}
       onSubscribe={subscribe.subscribe}

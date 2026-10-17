@@ -13,6 +13,7 @@ import { IssuedInvitations } from "../components/space/IssuedInvitations";
 import { LeaveDeleteSection } from "../components/space/LeaveDeleteSection";
 import { MembersSection } from "../components/space/MembersSection";
 import { SharedChatsSection } from "../components/space/SharedChatsSection";
+import { SpaceBannersSection } from "../components/space/SpaceBannersSection";
 import { SpaceIconSection } from "../components/space/SpaceIconSection";
 import { SpaceStatusSection } from "../components/space/SpaceStatusSection";
 import type { GroupItem } from "../requests";
@@ -35,7 +36,8 @@ function SpaceNotice(props: r<{ text: string; waiting: boolean }>) {
 }
 
 /**
- * The Space as a native form below the bar (C132): its status, invitations,
+ * The Space as a native form below the bar (C132): its banners (seats over the
+ * plan, history paused to save usage, C134), its status, invitations,
  * members and icon, then the chats it shares in a section of their own, and
  * the way out. Searching (the bar's search field) narrows the form to the
  * shared chats. Confirmations are one native dialog beside the form.
@@ -53,6 +55,7 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
         onChangeText={(event) => setQuery(event.nativeEvent.text)}
       />
       <FormScreen>
+        {!searching && <SpaceBannersSection group={group} />}
         {!searching && <SpaceStatusSection account={account} group={group} />}
         {!searching && <InviteLinkSection account={account} group={group} />}
         {!searching && <InviteSection account={account} group={group} />}

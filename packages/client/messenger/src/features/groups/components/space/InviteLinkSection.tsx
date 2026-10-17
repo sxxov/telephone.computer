@@ -1,4 +1,6 @@
+import { useRouter } from "expo-router";
 import { useEffect } from "react";
+import { changePlanHref } from "../../../billing/plans-route";
 import { type ReadyAccount } from "../../api";
 import { setIssuedLink, useIssuedLink } from "../../hooks/useGroupDraft";
 import {
@@ -33,6 +35,7 @@ export function InviteLinkSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { account, group } = props;
+  const router = useRouter();
   const allowed = canInvite(group);
   const ask = useConfirm();
   const links = useInviteLinks(account, group.groupId, allowed);
@@ -95,6 +98,12 @@ export function InviteLinkSection(
         )
       }
       status={failure !== null ? errorText(failure) : linkAnswerText(answer)}
+      // A plan with no seat left: its owner can upgrade it (C134).
+      onUpgrade={
+        group.role === "owner" && answer === "seat_limit"
+          ? () => router.push(changePlanHref(group.groupId))
+          : null
+      }
     />
   );
 }

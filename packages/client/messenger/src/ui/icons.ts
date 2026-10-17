@@ -72,6 +72,8 @@ export const ICONS = {
   exit: { ios: "rectangle.portrait.and.arrow.right", android: "logout" },
   report: { ios: "flag", android: "flag" },
   timer: { ios: "timer", android: "timer" },
+  gift: { ios: "gift", android: "redeem" },
+  pause: { ios: "pause.circle", android: "pause_circle" },
   description: { ios: "text.alignleft", android: "notes" },
   // The glyphs a Space icon can show (the contract's `GROUP_ICON_GLYPHS`; `space` is above).
   home: { ios: "house", android: "home" },

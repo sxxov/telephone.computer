@@ -23,6 +23,8 @@ export const groupKeys = {
     ["groups", userId, "members", groupId] as const,
   inviteLinks: (userId: string, groupId: string) =>
     ["groups", userId, "invite-links", groupId] as const,
+  subscriptions: (userId: string) =>
+    ["groups", userId, "subscriptions"] as const,
 };
 
 function signedIn(client: ApiClient | null): ApiClient {

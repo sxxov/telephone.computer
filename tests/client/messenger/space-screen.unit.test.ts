@@ -226,6 +226,7 @@ function linkView(extra: r<Record<string, unknown>> = {}) {
     onCreate: () => calls.push("create"),
     onRevoke: (linkId: string) => calls.push(`revoke ${linkId}`),
     status: "",
+    onUpgrade: null,
     ...extra,
   };
   return { calls, tree: draw(InviteLinkView, props) };
@@ -444,6 +445,7 @@ function inviteForm(extra: r<Record<string, unknown>> = {}) {
     onShare: () => calls.push("share"),
     onRevoke: () => calls.push("revoke"),
     status: "",
+    onUpgrade: null,
     ...extra,
   };
   return { calls, tree: draw(InviteForm, props) };

@@ -26,7 +26,10 @@ function useFirstRunRecord(
   useEffect(() => {
     firstRunRecord.bind(owner);
   }, [owner]);
-  useEffect(() => firstRun.onFinish(() => firstRunRecord.finish()), []);
+  useEffect(
+    () => firstRun.onFinish((endedAt) => firstRunRecord.finish(endedAt)),
+    [],
+  );
   useEffect(() => {
     if (owner === null || !loaded || !active || step === null) return;
     firstRunRecord.visit(step);

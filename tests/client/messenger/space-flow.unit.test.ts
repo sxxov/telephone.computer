@@ -31,8 +31,6 @@ import {
 import { memberRow } from "../../../packages/client/messenger/src/features/groups/members";
 import {
   billingNote,
-  continueLabel,
-  PLANS,
   restoreText,
 } from "../../../packages/client/messenger/src/features/groups/plans";
 import {
@@ -85,6 +83,7 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "invite",
     "plan",
     "plans",
+    "gift",
   ]);
   for (const route of Object.values(FLOW_ROUTES)) {
     const name = route.slice("/groups/new".length + 1) || "index";
@@ -97,6 +96,7 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "Invite Members",
     "Your Space",
     "All Plans",
+    "Welcome Gift",
   ]);
 });
 
@@ -337,14 +337,7 @@ test("suggested people are the direct chats, newest first, up to a limit", () =>
   expect(suggestedContacts(rows, 1)).toHaveLength(1);
 });
 
-test("plans are placeholders until the owner sets them, and the store's name follows the platform", () => {
-  expect(PLANS.map((plan) => plan.name)).toEqual(["Space", "Space Plus"]);
-  expect(PLANS[1]!.features).toContain("Refine any suggestion with a prompt");
-  expect(PLANS[0]!.features).not.toContain(
-    "Refine any suggestion with a prompt",
-  );
-  expect(PLANS.flatMap((plan) => plan.features).join(" ")).toContain("[N]");
-  expect(continueLabel(PLANS[1]!)).toBe("Continue with Space Plus");
+test("the store's name follows the platform in the billing note and the restore answer", () => {
   expect(billingNote("ios")).toBe(
     "Billed to you as the Space owner through the App Store. Cancel anytime.",
   );
@@ -474,6 +467,7 @@ test("each route of the flow is a file of the nested stack under app/groups/new,
     "invite.tsx": "InviteMembersScreen",
     "plan.tsx": "SubscriptionScreen",
     "plans.tsx": "PlansScreen",
+    "gift.tsx": "GiftScreen",
   };
   for (const [file, screen] of Object.entries(screens))
     expect(app(`app/groups/new/${file}`).trim()).toBe(

@@ -1,4 +1,5 @@
 import type { InventoryState } from "../connections/api";
+import type { RecordedStep } from "./first-run-record";
 import type { FirstRunSnapshot } from "./first-run-store";
 
 // The first run (FTUE01 to FTUE11): which screen follows which, when the app
@@ -224,7 +225,9 @@ class FirstRunProgress {
   #active = false;
   #linkedChecked = false;
   readonly #listeners = new Set<() => void>();
-  readonly #finishListeners = new Set<() => void>();
+  readonly #finishListeners = new Set<
+    (endedAt: RecordedStep | undefined) => void
+  >();
 
   readonly isActive = (): boolean => this.#active;
 
@@ -246,14 +249,19 @@ class FirstRunProgress {
     this.#set(true);
   }
 
-  /** The first run ended: the person opened the app, or went on to create a Space. */
-  finish(): void {
+  /**
+   * The first run ended: the person opened the app, or went on to create a Space (`endedAt` is then
+   * "first-space", which the record keeps so the new Space can show the first run's notice, C134).
+   */
+  finish(endedAt?: RecordedStep): void {
     this.#set(false);
-    for (const listener of this.#finishListeners) listener();
+    for (const listener of this.#finishListeners) listener(endedAt);
   }
 
   /** Hears every end of the first run, even when none was under way (a sign-in that needs none). */
-  readonly onFinish = (listener: () => void): (() => void) => {
+  readonly onFinish = (
+    listener: (endedAt: RecordedStep | undefined) => void,
+  ): (() => void) => {
     this.#finishListeners.add(listener);
     return () => {
       this.#finishListeners.delete(listener);

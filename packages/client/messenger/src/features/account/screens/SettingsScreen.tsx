@@ -12,10 +12,11 @@ import {
   StorageSection,
 } from "../components/settings/PhoneSections";
 import { SpacesSection } from "../components/settings/SpacesSection";
+import { SyncStatusSection } from "../components/settings/SyncStatusSection";
 
 /**
  * Settings (ui.md 3.10) as a native list (C132): the account, the apps linked
- * on this phone, the devices, notifications, Spaces, storage and privacy, as a
+ * on this phone, each Space's sync status (C134), the devices, notifications, Spaces, storage and privacy, as a
  * SwiftUI `Form` on iOS and Material 3 list items on Android, below the
  * route's own bar, whose large title names it. Confirmations are one native
  * dialog beside the list.
@@ -27,7 +28,7 @@ export function SettingsScreen() {
       <FormScreen>
         <ProfileSection />
         <ChatAppsSection linked={linked} />
-        {/* The Sync status group (BP-05) goes here, between Chat apps and Devices. */}
+        <SyncStatusSection />
         <DevicesSection />
         <NotificationsSection linked={linked} />
         <SpacesSection />
