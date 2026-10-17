@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P4-02 done: the staging relay is live — 2026-10-17
+
+- **Change:** `3d8151d5`, `9487792d`: generated staging Fly configs (`deploy/staging/*.fly.toml`, tested against production's), `scripts/deploy-staging.ts` (idempotent named steps, `--dry-run`, a guard that refuses any name not starting `telephone-computer-staging-`, secrets generated into `.secrets/staging/` at mode 0600 and never printed, builds from a `git archive` of the commit).
+- **Staging (deployed by the orchestrator with the owner's logins, C133):** Fly app `telephone-computer-staging-relay` at commit `9487792d`, 2 machines `shared-cpu-1x` 512 MB in `sin`, shared IPv4 and IPv6; Turso database `telephone-computer-staging-relay` in group `telephone-computer`. `/health` from outside Fly and a registration round trip passed. Expected cost about US$9.38 a month (dashboard to confirm).
+- **Evidence:** 11 deploy and script test files (98 pass) in the worker; after the flag fix the two deploy-staging files pass, with guard, format:check and lint.
+
 ## NU-01 done; FT-03 follow-up — 2026-10-17
 
 - **NU-01** (`178ac9d6`, `bec6e13c`, `e4ef13bb`): shadcn-style tokens in `src/ui/theme/tokens.ts` with light and dark values (iOS `PlatformColor` where a system colour meets 4.5:1, else `DynamicColorIOS` with high-contrast pairs; Android an M3 scheme from #006971); the theme follows the system (`userInterfaceStyle: "automatic"`, `expo-system-ui` 57.0.4); `withAlpha`, `color.ts` and the transparency store are gone; 44/48 hit areas and platform press feedback; a dark logo, dark splash backgrounds, and NU-14's pairing colours tied to the tokens by tests. Accepted deviations (iOS secondary label 0.78, destructive #CC0014) are in ui.md.
