@@ -129,6 +129,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | done | 3d8151d5 |
 | P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
+| P3-23 | Tell devices when a chat's memories finish clearing | P3-17 | orch | todo | |
 | BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | done | ac7d7fc0 |
 | BP-02 | Seat limits (C134) | BP-01 | orch | done | fe86d2ec |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | todo | |
@@ -3163,6 +3164,20 @@ Steps:
 Acceptance: unit tests that no token, asset colour or pairing colour carries the old teal (#0B6F78, #006971, #4FD1DC, #4FD8E3 and their washes), contrast in both appearances on both platforms, iOS bar and switch tints left to the system, neutral avatars, the Space icon palette and the reaction set; the step 7 gate with `typecheck:mobile`.
 
 Commit: `Use neutral colours with no brand tint`
+
+### P3-23 Tell devices when a chat's memories finish clearing
+
+Added by the orchestrator, 2026-10-17, from the NU-05 review: nothing tells a phone that a server-side clear (P3-17's control job) has finished, so the app re-reads only on focus and foreground.
+
+Files: `packages/common/contracts/http/changes.ts`, `packages/server/api/src/jobs/**` (the clear job's completion), `packages/server/common/control-db/queries/{changes,…}.ts`, `src/features/change-feed/apply.ts`, `src/features/memories/**` (invalidation only).
+
+Steps:
+1. A change-feed kind `chat_memories` with the chat as its subject, written in the clear job's completing batch for the chat's owner (and members who read its memories through a Space), so the feed's push doorbell invalidates pending clears on their phones.
+2. The app's change-feed apply invalidates the chat's memory queries and pending clears on it.
+
+Acceptance: db and e2e tests that a finished clear writes one entry per affected account and that the app invalidates on it; the step 7 gate.
+
+Commit: `Tell devices when a chat's memories finish clearing`
 
 ## Billing plans track (C134)
 
