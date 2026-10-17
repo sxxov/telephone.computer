@@ -137,6 +137,22 @@ function useSlotOverdue(waiting: r<SlotView>, asked: number): boolean {
 }
 
 /**
+ * Reads a target's suggestion. The first one read as ready is the checklist's
+ * last fact (C131); a repeat costs nothing.
+ */
+async function readNoting(
+  client: Parameters<typeof readSuggestion>[0],
+  groupId: string,
+  chatKey: string,
+  target: r<SuggestionTarget>,
+  signal: AbortSignal,
+) {
+  const read = await readSuggestion(client, groupId, chatKey, target, signal);
+  if (read.kind === "ready") void setupReports.report(FIRST_SUGGESTION_READY);
+  return read;
+}
+
+/**
  * One target's suggestion slot: the group's common options (P3-06). A
  * pending read asks the sync service to stream the target to the `suggest`
  * job, and reads the options again once that job ends; the app holds no
@@ -161,19 +177,15 @@ export function useSuggestionSlot(
   ] as const;
   const read = useQuery({
     queryKey: key,
-    queryFn: async ({ signal }) => {
+    queryFn: ({ signal }) => {
       if (account === null) throw new Error("Suggestions need an account");
-      const read = await readSuggestion(
+      return readNoting(
         account.api.client,
         scope.groupId,
         scope.chatKey,
         target,
         signal,
       );
-      // The checklist's last fact: the first ready suggestion (C131). A repeat costs nothing.
-      if (read.kind === "ready")
-        void setupReports.report(FIRST_SUGGESTION_READY);
-      return read;
     },
     enabled: account !== null,
     staleTime: SUGGESTION_STALE_MS,

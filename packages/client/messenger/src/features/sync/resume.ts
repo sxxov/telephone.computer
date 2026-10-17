@@ -1,4 +1,8 @@
 import type { LocalConnection } from "@common/contracts/connector";
+import {
+  onStartAndForeground,
+  type AppStateEvents,
+} from "../../api/foreground";
 import type { NativeBridge } from "../../native/read-model";
 
 type Listener = () => void;
@@ -50,4 +54,22 @@ export async function resumeSync(
         ),
     ),
   );
+}
+
+/**
+ * Wakes every connection's sync service now and each time the app returns to
+ * the foreground: the setup checklist's "start" and "foreground" hard triggers
+ * (C131), which run each fact again with the backoff of failing facts lifted.
+ * Nothing else in the app gives them: a plain return to the app changes no
+ * selection and no change feed entry. Returns the function that stops it.
+ */
+export function resumeOnForeground(
+  appState: AppStateEvents,
+  bridge: NativeBridge,
+  connections: readonly r<LocalConnection>[],
+  report: (error: unknown) => void,
+): () => void {
+  return onStartAndForeground(appState, () => {
+    void resumeSync(bridge, connections, report);
+  });
 }

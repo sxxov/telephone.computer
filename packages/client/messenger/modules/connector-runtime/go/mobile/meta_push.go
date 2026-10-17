@@ -131,6 +131,7 @@ func (runtime *Runtime) observeSourceStatus(change localmatrix.BridgeStatus) {
 		runtime.metaOnline.linked(account)
 		runtime.metaOnline.set(account, true)
 		runtime.registerPushOnConnect(account)
+		runtime.sourceReconnected()
 	case status.StateConnecting, status.StateTransientDisconnect:
 		runtime.metaOnline.linked(account)
 		runtime.metaOnline.set(account, false)

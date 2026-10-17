@@ -131,6 +131,21 @@ func (runtime *Runtime) sourceChanged() {
 	}
 }
 
+// sourceReconnected is the source's own reconnect: WhatsApp's socket logged in
+// again, or a Meta account's state turned connected. The app has no network
+// observer, and a chat app reconnecting is the phone's connection coming back,
+// so it is the checklist's "network back" hard trigger (C131): facts that
+// failed and wait out a backoff run again at once, and one that is true costs
+// no request. Ordinary source events stay change triggers (sourceChanged).
+func (runtime *Runtime) sourceReconnected() {
+	runtime.syncMu.Lock()
+	service := runtime.syncService
+	runtime.syncMu.Unlock()
+	if service != nil {
+		service.Reconcile()
+	}
+}
+
 // syncLinked says whether a source account is linked on this connection.
 func (runtime *Runtime) syncLinked(ctx context.Context) (bool, error) {
 	var found bool

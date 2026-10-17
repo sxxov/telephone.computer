@@ -366,7 +366,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	result.startLocalChanges()
 	store.SetChangeNotifier(result.recordLocalChange)
 	if whatsAppSource != nil {
-		whatsAppSource.changed = result.sourceChanged
+		whatsAppSource.changed, whatsAppSource.reconnected = result.sourceChanged, result.sourceReconnected
 		whatsAppSource.policy, whatsAppSource.lastDataAt = result.policy, result.lastDataAt
 		whatsAppSource.historyStore = store
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())

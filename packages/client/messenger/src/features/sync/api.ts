@@ -23,7 +23,7 @@ import {
   type ImportOverall,
   type ImportRow,
 } from "./import-progress";
-import { resumeSync, selectionHints } from "./resume";
+import { resumeOnForeground, resumeSync, selectionHints } from "./resume";
 import { runSync } from "./start";
 import { setupReports } from "./setup-reports";
 import { syncedConnections } from "./status";
@@ -76,6 +76,14 @@ export function useDeviceSync(
           Sentry.captureException(error),
         );
       }),
+    [bridge, connections],
+  );
+  // The checklist runs again at start and on each return to the foreground.
+  useEffect(
+    () =>
+      resumeOnForeground(AppState, bridge, connections, (error: unknown) =>
+        Sentry.captureException(error),
+      ),
     [bridge, connections],
   );
   // Work left when the app goes to the background drains in a background job (Android, M4b).

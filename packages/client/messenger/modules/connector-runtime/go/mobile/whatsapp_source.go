@@ -40,7 +40,10 @@ type nativeWhatsAppConnector struct {
 	historyClosed bool
 	observers     map[string]*whatsAppHistoryObserver
 	changed       func()
-	offline       sourceOffline
+	// reconnected hears each time an account's connection to WhatsApp is up
+	// again (set once with changed, before the bridge starts).
+	reconnected func()
+	offline     sourceOffline
 	// policy hears each account's events, and lastDataAt names the newest
 	// time the store heard from an account (set once, before the bridge starts).
 	policy     *accountPolicy
@@ -143,18 +146,16 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 			case *events.LoggedOut:
 				source.offline.logOut(accountID)
 				return true
+			case *events.Connected:
+				// The connection to WhatsApp is up again, a start or a return of the
+				// network: not a change of what is held, but the hard trigger.
+				source.whenCurrent(accountID, version, source.reconnected)
+				return true
 			case *events.Message, *events.DeleteForMe:
 			default:
 				return true
 			}
-			if !source.mu.TryRLock() {
-				return true
-			}
-			current, ok := source.captures[accountID]
-			if ok && !source.historyClosed && current.version == version {
-				source.changed()
-			}
-			source.mu.RUnlock()
+			source.whenCurrent(accountID, version, source.changed)
 			return true
 		})
 	}
@@ -197,6 +198,20 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		}
 	}
 	return nil
+}
+
+// whenCurrent runs hint if this capture is still the account's current one and
+// the source is open. It does not wait: an event that arrives while the login
+// loads again is dropped, as a message's is.
+func (source *nativeWhatsAppConnector) whenCurrent(accountID string, version uint64, hint func()) {
+	if hint == nil || !source.mu.TryRLock() {
+		return
+	}
+	defer source.mu.RUnlock()
+	current, ok := source.captures[accountID]
+	if ok && !source.historyClosed && current.version == version {
+		hint()
+	}
 }
 
 func (source *nativeWhatsAppConnector) capture(accountID string) (whatsAppCapture, error) {

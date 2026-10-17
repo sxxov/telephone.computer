@@ -53,6 +53,8 @@ type setupAPI struct {
 	server *httptest.Server
 	mu     sync.Mutex
 	device []map[string]any
+	// deviceFailures is how many device registrations still answer 503.
+	deviceFailures int
 }
 
 func startSetupAPI(t *testing.T) *setupAPI {
@@ -66,7 +68,15 @@ func startSetupAPI(t *testing.T) *setupAPI {
 		case r.Method == http.MethodPost && r.URL.Path == "/v2/devices":
 			api.mu.Lock()
 			api.device = append(api.device, body)
+			failing := api.deviceFailures > 0
+			if failing {
+				api.deviceFailures--
+			}
 			api.mu.Unlock()
+			if failing {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 			_, _ = w.Write([]byte(`{"kind":"registered","deviceId":"device-1"}`))
 		case r.Method == http.MethodPut && r.URL.Path == "/v2/chats":
 			items := []map[string]any{}
