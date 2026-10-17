@@ -71,6 +71,7 @@ function view(
     reply: null,
     attach: createElement("View", { testID: "attach-menu" }),
     onRefine: () => calls.push("refine"),
+    strip: null,
     ...props,
   });
   return { tree, calls };

@@ -567,6 +567,11 @@ test("the buttons are a row under the content: the primary with the glass second
   const [maybe, create] = nodes(ios, "SwiftButton");
   expect(modifierOf(maybe!, "buttonStyle").style).toBe("glass");
   expect(modifierOf(create!, "buttonStyle").style).toBe("glassProminent");
+  // Both are glass and neighbours, so they share one glass container in one host.
+  expect(nodes(ios, "GlassEffectContainer")).toHaveLength(1);
+  expect(
+    nodes(nodes(ios, "GlassEffectContainer")[0], "SwiftButton"),
+  ).toHaveLength(2);
   // The content does not clear a floating layer: it ends where the buttons begin.
   expect(
     nodes(ios, "ScrollView")[0]?.props.contentContainerStyle,

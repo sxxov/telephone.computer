@@ -26,6 +26,43 @@ export type PrimaryButtonProps = {
 };
 
 /**
+ * The SwiftUI part of the iOS primary button, for a host of its own
+ * (`PrimaryButton`) or the host of a stack of buttons that share one glass
+ * container (`ActionStack`).
+ */
+export function PrimarySwiftButton(
+  props: r<Pick<PrimaryButtonProps, "label" | "onPress" | "disabled">>,
+) {
+  const { tokens } = useTheme();
+  const disabled = props.disabled === true;
+  return (
+    <SwiftButton
+      onPress={props.onPress}
+      modifiers={[
+        buttonStyle("glassProminent"),
+        controlSize("large"),
+        tint(tokens.primary),
+        disabledModifier(disabled),
+        accessibilityLabel(props.label),
+      ]}
+    >
+      <SwiftText
+        modifiers={[
+          font({ textStyle: "headline" }),
+          // The label colour is the token's own: the system's white would not read on the light accent of dark mode.
+          foregroundStyle(
+            disabled ? tokens.disabledForeground : tokens.primaryForeground,
+          ),
+          frame({ maxWidth: Infinity }),
+        ]}
+      >
+        {props.label}
+      </SwiftText>
+    </SwiftButton>
+  );
+}
+
+/**
  * The screen's main action: the system prominent glass button on iOS 26, in
  * the tint and as wide as its layout; a Material 3 filled button on Android.
  * The system draws the capsule, the touch response and the dimmed disabled
@@ -58,29 +95,7 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
     );
   return (
     <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
-      <SwiftButton
-        onPress={props.onPress}
-        modifiers={[
-          buttonStyle("glassProminent"),
-          controlSize("large"),
-          tint(tokens.primary),
-          disabledModifier(disabled),
-          accessibilityLabel(props.label),
-        ]}
-      >
-        <SwiftText
-          modifiers={[
-            font({ textStyle: "headline" }),
-            // The label colour is the token's own: the system's white would not read on the light accent of dark mode.
-            foregroundStyle(
-              disabled ? tokens.disabledForeground : tokens.primaryForeground,
-            ),
-            frame({ maxWidth: Infinity }),
-          ]}
-        >
-          {props.label}
-        </SwiftText>
-      </SwiftButton>
+      <PrimarySwiftButton {...props} />
     </NativeHost>
   );
 }

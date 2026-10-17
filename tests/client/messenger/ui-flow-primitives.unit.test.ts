@@ -536,12 +536,17 @@ const picker = (extra: r<Record<string, unknown>> = {}) => {
   return { chosen, tree };
 };
 
-test("the icon picker is a glass Camera button until an icon is added, then its colours and glyphs and a way to remove it", () => {
+test("the icon picker is a Camera button on the quiet fill until an icon is added, then its colours and glyphs and a way to remove it", () => {
   useThemeKind("ios-glass");
   const empty = picker();
   const circle = pressable(empty.tree, "Choose Space icon");
   expect(styleOf(circle)).toMatchObject({ width: 112, height: 112 });
   expect(symbols(empty.tree, "camera")).toHaveLength(1);
+  // It sits in a form row, which is content: a quiet fill, never glass.
+  expect(nodes(empty.tree, "GlassView")).toHaveLength(0);
+  expect(styleOf(nodes(circle, "View")[0]!).backgroundColor).toBe(
+    env.theme.tokens.muted,
+  );
   // Nothing to choose from until an icon is added; adding starts from the first glyph and colour.
   expect(
     nodes(empty.tree, "Pressable").map((node) => node.props.accessibilityLabel),

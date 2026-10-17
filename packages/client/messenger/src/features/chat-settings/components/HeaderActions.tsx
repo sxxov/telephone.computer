@@ -11,7 +11,15 @@ import {
   semantics,
   width as composeWidth,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { Button, HStack, Image, Spacer, Text, VStack } from "@expo/ui/swift-ui";
+import {
+  Button,
+  GlassEffectContainer,
+  HStack,
+  Image,
+  Spacer,
+  Text,
+  VStack,
+} from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   buttonStyle,
@@ -222,13 +230,16 @@ export function HeaderActions(props: r<HeaderActionsProps>) {
         }),
       ]}
     >
-      <HStack spacing={space.lg}>
-        <Spacer />
-        {actions.map((action: r<Action>) => (
-          <IosAction key={action.label} {...action} />
-        ))}
-        <Spacer />
-      </HStack>
+      {/* The circles are neighbours, so they share one glass container; they sit too far apart to blend. */}
+      <GlassEffectContainer spacing={space.sm}>
+        <HStack spacing={space.lg}>
+          <Spacer />
+          {actions.map((action: r<Action>) => (
+            <IosAction key={action.label} {...action} />
+          ))}
+          <Spacer />
+        </HStack>
+      </GlassEffectContainer>
       {props.status !== null && (
         <Text
           modifiers={[

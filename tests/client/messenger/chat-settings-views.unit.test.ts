@@ -172,6 +172,9 @@ test("on iOS the actions are two plain SwiftUI buttons in a form row with no car
     glass: { interactive: true },
     shape: "circle",
   });
+  // The two glass circles are neighbours, so they share one glass container.
+  const [container] = nodes(tree, "GlassEffectContainer");
+  expect(nodes(container, "SwiftButton")).toHaveLength(2);
   // Each button is plain, so it takes its own tap and not the whole list row's.
   const buttons = nodes(tree, "SwiftButton");
   expect(buttons).toHaveLength(2);

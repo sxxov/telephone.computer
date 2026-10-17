@@ -1,7 +1,6 @@
 import { Pressable, View } from "react-native";
 import type { IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
@@ -155,7 +154,8 @@ function Glyphs(props: r<Choices>) {
 
 /**
  * The large round icon of a Space, with the word under it that adds or removes
- * it. Until one is chosen the circle is a glass button with the Camera icon;
+ * it. Until one is chosen the circle is a button on the quiet fill with the
+ * Camera icon (it sits in a form row, which is content, so it is not glass);
  * choosing one draws it and shows what to change: a colour and a glyph from a
  * small fixed set, never a photo.
  */
@@ -186,18 +186,18 @@ export function IconPicker(props: r<IconPickerProps>) {
           onPress={() => props.onChange(first)}
           {...pressFeedback(theme, { width: size, height: size })}
         >
-          <GlassSurface radius={size / 2} interactive>
-            <View
-              style={{
-                width: size,
-                height: size,
-                alignItems: "center",
-                justifyContent: "center",
-              }}
-            >
-              <Icon name="camera" size={GLYPH} color="primary" />
-            </View>
-          </GlassSurface>
+          <View
+            style={{
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: theme.tokens.muted,
+            }}
+          >
+            <Icon name="camera" size={GLYPH} color="primary" />
+          </View>
         </Pressable>
       ) : (
         <View

@@ -24,6 +24,7 @@ import {
 
 const Text = await load("components/Text.tsx", "Text");
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
+const GlassGroup = await load("components/GlassSurface.tsx", "GlassGroup");
 const PrimaryButton = await load(
   "components/PrimaryButton.tsx",
   "PrimaryButton",
@@ -129,10 +130,7 @@ test("glass is the native iOS 26 effect with its content inside it", () => {
   const content = createElement("View", { testID: "content" });
   const tree = draw(GlassSurface, { radius: 22, children: content });
   const [glass] = nodes(tree, "GlassView");
-  expect(glass?.props).toMatchObject({
-    glassEffectStyle: "regular",
-    isInteractive: false,
-  });
+  expect(glass?.props).toMatchObject({ glassEffectStyle: "regular" });
   expect(styleOf(glass!)).toMatchObject({
     borderTopLeftRadius: 22,
     overflow: "hidden",
@@ -143,8 +141,26 @@ test("glass is the native iOS 26 effect with its content inside it", () => {
   expect(glass?.props.accessibilityElementsHidden).toBeUndefined();
   expect(glass?.props.tintColor).toBeUndefined();
   expect(styleOf(glass!).backgroundColor).toBeUndefined();
-  const interactive = draw(GlassSurface, { interactive: true });
-  expect(nodes(interactive, "GlassView")[0]?.props.isInteractive).toBe(true);
+});
+
+test("neighbouring glass shares one container on iOS, and Android has a plain column", () => {
+  useThemeKind("ios");
+  const pieces = [
+    createElement("View", { testID: "first" }),
+    createElement("View", { testID: "second" }),
+  ];
+  const ios = draw(GlassGroup, { gap: 8, children: pieces });
+  expect(nodes(ios, "GlassContainer")).toHaveLength(1);
+  expect(nodes(ios, "GlassContainer")[0]?.props.style).toEqual({ gap: 8 });
+  expect(
+    nodes(nodes(ios, "GlassContainer")[0]?.props.children, "View").map(
+      (node) => node.props.testID,
+    ),
+  ).toEqual(["first", "second"]);
+  useThemeKind("android");
+  const android = draw(GlassGroup, { gap: 8, children: pieces });
+  expect(nodes(android, "GlassContainer")).toHaveLength(0);
+  expect(styleOf(nodes(android, "View")[0]!)).toEqual({ gap: 8 });
 });
 
 test("iOS draws glass in light and in dark, and leaves Reduce Transparency to the system", () => {
@@ -498,7 +514,7 @@ test("a disabled icon button takes no tap on its margin and dims its glyph", () 
   expect(pressable(off, "Send").props.disabled).toBe(true);
 });
 
-test("on Android an icon button is a tonal circle, or bare as a top bar's navigation icon, in a 48 dp touch area", () => {
+test("on Android an icon button is a tonal circle in a 48 dp touch area", () => {
   useThemeKind("android");
   const tonal = draw(GlassIconButton, {
     label: "Compose",
@@ -521,14 +537,6 @@ test("on Android an icon button is a tonal circle, or bare as a top bar's naviga
     modifiersOf(nodes(tonal, "Box")[0]!).map((modifier) => modifier.$type),
   ).toEqual(["fillMaxSize"]);
   expect(pressable(tonal, "Compose").props.disabled).toBe(false);
-  const bare = draw(GlassIconButton, {
-    label: "Back",
-    icon: "back",
-    tone: "plain",
-    onPress: noop,
-  });
-  expect(nodes(bare, "IconButton")).toHaveLength(1);
-  expect(nodes(bare, "FilledTonalIconButton")).toHaveLength(0);
   const small = draw(GlassIconButton, {
     label: "Add",
     icon: "add",
@@ -623,43 +631,6 @@ test("a Material Symbol that fails to draw is reported, and the button stays wit
     env.native.draw = draws;
     env.system.os = "ios";
   }
-});
-
-test("an icon button can hold the person's avatar, drawn here because a native label holds no React Native view", () => {
-  useThemeKind("ios");
-  const avatar = draw(GlassIconButton, {
-    label: "Settings",
-    onPress: noop,
-    children: createElement("View", { testID: "avatar" }),
-  });
-  expect(nodes(avatar, "SwiftButton")).toHaveLength(0);
-  expect(symbols(avatar, "more")).toHaveLength(0);
-  expect(
-    nodes(avatar, "View").some((node) => node.props.testID === "avatar"),
-  ).toBe(true);
-  // The glass holds the pressable: its content is inside the glass.
-  const [glass] = nodes(avatar, "GlassView");
-  expect(glass?.props.isInteractive).toBe(true);
-  expect(
-    nodes(glass?.props.children, "Pressable")[0]?.props.accessibilityLabel,
-  ).toBe("Settings");
-  const button = nodes(avatar, "Pressable")[0]!;
-  expect(styleOf(button)).toMatchObject({ width: 44, height: 44 });
-  expect(button.props.hitSlop).toEqual({
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-  });
-  useThemeKind("android");
-  const tonal = draw(GlassIconButton, {
-    label: "Settings",
-    onPress: noop,
-    children: createElement("View", { testID: "avatar" }),
-  });
-  expect(nodes(tonal, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(tonal, "View")[0]!).backgroundColor).toBe("#E8E8E8");
-  expect(touchHeight(pressable(tonal, "Settings"))).toBeGreaterThanOrEqual(48);
 });
 
 test("the touch area reaches 44 pt on iOS and 48 dp on Android, from the theme", () => {

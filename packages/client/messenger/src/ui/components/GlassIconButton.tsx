@@ -1,7 +1,6 @@
 import {
   FilledTonalIconButton,
   Icon as ComposeIcon,
-  IconButton,
 } from "@expo/ui/jetpack-compose";
 import {
   semantics,
@@ -17,19 +16,14 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
 import type { IconName } from "../icons";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
-import { hitSlopFor } from "./hit";
 import { ICON_SIZE } from "./Icon";
 import type { Layout } from "./layout";
 import { iosHitArea } from "./nativeModifiers";
 import { NativeHost } from "./NativeHost";
-import { pressFeedback } from "./press";
 
 /** The glyph in a 32 pt button. */
 const SMALL_ICON = 16;
@@ -39,14 +33,7 @@ export type GlassIconButtonProps = {
   label: string;
   onPress: () => void;
   icon?: IconName;
-  /** Content in place of the glyph, such as the person's avatar. */
-  children?: ReactNode;
   size?: "regular" | "small";
-  /**
-   * `default`: glass on iOS, a tonal circle on Android. `plain`: glass on iOS,
-   * no container on Android (a top bar's navigation icon).
-   */
-  tone?: "default" | "plain";
   disabled?: boolean;
   layout?: Layout | undefined;
 };
@@ -77,7 +64,6 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
     glyph,
     disabled ? "subtle" : "foreground",
   );
-  const Container = props.tone === "plain" ? IconButton : FilledTonalIconButton;
   return (
     <NativeHost
       layout={spaceOf(theme, diameter, props.layout)}
@@ -87,7 +73,7 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
         ? { margin: { label: props.label, onPress: props.onPress } }
         : {})}
     >
-      <Container
+      <FilledTonalIconButton
         onClick={props.onPress}
         enabled={!disabled}
         colors={{
@@ -105,7 +91,7 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
         {symbol.android === null ? null : (
           <ComposeIcon source={symbol.android} size={glyph} />
         )}
-      </Container>
+      </FilledTonalIconButton>
     </NativeHost>
   );
 }
@@ -153,72 +139,15 @@ function IosIconButton(props: r<GlassIconButtonProps>) {
 }
 
 /**
- * A button with content of its own, such as the person's avatar. A native
- * button label cannot hold a React Native view, so this one is drawn here: the
- * glass on iOS holds the pressable, and a tonal circle on Android.
- */
-function ContentButton(props: r<GlassIconButtonProps>) {
-  const theme = useTheme();
-  const small = props.size === "small";
-  const diameter = small ? theme.size.iconButtonSmall : theme.size.iconButton;
-  const disabled = props.disabled === true;
-  const body = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={hitSlopFor(theme, { width: diameter, height: diameter })}
-      onPress={props.onPress}
-      {...pressFeedback(theme, {
-        ...styles.press,
-        width: diameter,
-        height: diameter,
-        borderRadius: diameter / 2,
-      })}
-    >
-      {props.children}
-    </Pressable>
-  );
-  if (theme.platform === "android")
-    return (
-      <View
-        style={[
-          { borderRadius: diameter / 2 },
-          props.tone === "plain"
-            ? null
-            : { backgroundColor: theme.tokens.secondary },
-          styles.clip,
-          props.layout,
-        ]}
-      >
-        {body}
-      </View>
-    );
-  return (
-    <GlassSurface radius={diameter / 2} interactive layout={props.layout}>
-      {body}
-    </GlassSurface>
-  );
-}
-
-/**
- * A round icon button: the system glass button on iOS, a tonal or standard
- * icon button on Android. It is a 44 pt circle (48 dp touch area), or small
+ * A round icon button: the system glass button on iOS, a tonal icon button on
+ * Android. It is a 44 pt circle (48 dp touch area), or small
  * with the same touch area. The glyph is a symbol of the app's table.
  */
 export function GlassIconButton(props: r<GlassIconButtonProps>) {
   const theme = useTheme();
-  if (props.children !== undefined && props.children !== null)
-    return <ContentButton {...props} />;
   return theme.platform === "android" ? (
     <AndroidIconButton {...props} />
   ) : (
     <IosIconButton {...props} />
   );
 }
-
-const styles = StyleSheet.create({
-  press: { alignItems: "center", justifyContent: "center" },
-  clip: { overflow: "hidden" },
-});

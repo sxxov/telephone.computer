@@ -551,7 +551,7 @@ function composerStub() {
   };
 }
 
-test("the composer's dock puts the strip above the composer, in the same area, so the timeline pads for both", () => {
+test("the composer's dock puts the strip above the composer, in the same area and the same glass group, so the timeline pads for both", () => {
   reset();
   const base = {
     composer: composerStub(),
@@ -563,19 +563,18 @@ test("the composer's dock puts the strip above the composer, in the same area, s
   const marker = createElement("View", { testID: "strip" });
   const dock = (slot: unknown) =>
     mount(ComposerDock, { ...base, strip: slot }).tree as Node;
-  const gap = (node: r<Node>) =>
-    (node.props.style as { marginBottom?: number } | undefined)?.marginBottom;
+  const holds = (tree: unknown) =>
+    nodes(tree, "View").some((node) => node.props.testID === "strip");
   const withStrip = dock(marker);
-  expect(
-    nodes(withStrip, "View").some((node) => node.props.testID === "strip"),
-  ).toBe(true);
-  // The strip's slot has a gap before the composer.
-  expect(nodes(withStrip, "View").some((node) => gap(node) === 8)).toBe(true);
+  // On iOS the strip is the first piece of the glass group above the composer's row, 8 pt from the next piece.
+  const [group] = nodes(withStrip, "GlassContainer");
+  expect(group?.props.style).toEqual({ gap: 8 });
+  expect(holds(group)).toBe(true);
+  expect(holds(withStrip)).toBe(true);
   const without = dock(null);
-  expect(
-    nodes(without, "View").some((node) => node.props.testID === "strip"),
-  ).toBe(false);
-  expect(nodes(without, "View").some((node) => gap(node) === 8)).toBe(false);
+  expect(holds(without)).toBe(false);
+  // With nothing above the row, no group is drawn: the container takes touches in its gaps.
+  expect(nodes(without, "GlassContainer")).toHaveLength(0);
 });
 
 // The room the half sheet takes from the timeline.

@@ -1,9 +1,11 @@
+import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { PrimaryButton } from "./PrimaryButton";
-import { SecondaryButton } from "./SecondaryButton";
+import { NativeHost } from "./NativeHost";
+import { PrimaryButton, PrimarySwiftButton } from "./PrimaryButton";
+import { SecondaryButton, SecondarySwiftButton } from "./SecondaryButton";
 
 /** How the secondary action looks above the primary one on iOS. */
 type SecondaryVariant = "glass" | "text";
@@ -24,6 +26,42 @@ export type BottomActionProps = {
 
 /** The gap above the bottom safe area, and between stacked buttons. */
 const GAP = 8;
+
+/**
+ * The primary button with the secondary above it. A glass secondary and the
+ * primary are neighbouring glass, so on iOS both are drawn in one SwiftUI host
+ * inside one glass container; they are 8 pt apart and stay apart (the
+ * container's spacing is smaller). A text secondary has no glass, and Android
+ * has none, so those are the two controls in their parent's column.
+ */
+export function ActionStack(props: r<BottomActionProps>) {
+  const theme = useTheme();
+  const { primary, secondary } = props;
+  const ios = theme.platform === "ios";
+  const variant =
+    secondary === undefined
+      ? null
+      : (secondary.variant ?? (ios ? "glass" : "text"));
+  if (secondary !== undefined && ios && variant === "glass")
+    return (
+      <NativeHost matchContents={{ vertical: true }}>
+        <GlassEffectContainer spacing={GAP / 2}>
+          <VStack spacing={GAP}>
+            <SecondarySwiftButton {...secondary} variant="glass" />
+            <PrimarySwiftButton {...primary} />
+          </VStack>
+        </GlassEffectContainer>
+      </NativeHost>
+    );
+  return (
+    <>
+      {secondary !== undefined && (
+        <SecondaryButton {...secondary} variant={variant ?? "text"} />
+      )}
+      <PrimaryButton {...primary} />
+    </>
+  );
+}
 
 /** What the secondary action adds above the primary one on iOS. */
 function stackedHeight(
@@ -103,10 +141,7 @@ export function BottomAction(props: r<BottomActionProps>) {
         },
       ]}
     >
-      {props.secondary !== undefined && (
-        <SecondaryButton {...props.secondary} variant={variant ?? "glass"} />
-      )}
-      <PrimaryButton {...props.primary} />
+      <ActionStack {...props} />
     </View>
   );
 }

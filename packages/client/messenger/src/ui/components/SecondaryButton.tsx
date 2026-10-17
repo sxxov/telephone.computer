@@ -86,42 +86,61 @@ function AndroidSecondary(props: r<SecondaryButtonProps>) {
   );
 }
 
-function IosSecondary(props: r<SecondaryButtonProps>) {
+/**
+ * The SwiftUI part of the iOS secondary button, for a host of its own
+ * (`SecondaryButton`) or the host of a stack of buttons that share one glass
+ * container (`ActionStack`).
+ */
+export function SecondarySwiftButton(
+  props: r<
+    Pick<
+      SecondaryButtonProps,
+      "label" | "onPress" | "variant" | "destructive" | "disabled"
+    >
+  >,
+) {
   const theme = useTheme();
   const text = props.variant === "text";
   const disabled = props.disabled === true;
   const color = labelColor(theme, props, theme.tokens.primary);
   return (
+    <SwiftButton
+      onPress={props.onPress}
+      {...(props.destructive === true ? { role: "destructive" } : {})}
+      modifiers={[
+        buttonStyle(text ? "borderless" : "glass"),
+        controlSize("large"),
+        disabledModifier(disabled),
+        accessibilityLabel(props.label),
+      ]}
+    >
+      <SwiftText
+        modifiers={[
+          font({ textStyle: "headline" }),
+          foregroundStyle(color),
+          // A borderless button has no capsule, so the label's own frame is its touch area.
+          ...(text
+            ? [
+                padding({ horizontal: theme.space.md }),
+                frame({ minHeight: theme.size.hit }),
+              ]
+            : [frame({ maxWidth: Infinity })]),
+        ]}
+      >
+        {props.label}
+      </SwiftText>
+    </SwiftButton>
+  );
+}
+
+function IosSecondary(props: r<SecondaryButtonProps>) {
+  const text = props.variant === "text";
+  return (
     <NativeHost
       layout={text ? { alignSelf: "center", ...props.layout } : props.layout}
       matchContents={text ? true : { vertical: true }}
     >
-      <SwiftButton
-        onPress={props.onPress}
-        {...(props.destructive === true ? { role: "destructive" } : {})}
-        modifiers={[
-          buttonStyle(text ? "borderless" : "glass"),
-          controlSize("large"),
-          disabledModifier(disabled),
-          accessibilityLabel(props.label),
-        ]}
-      >
-        <SwiftText
-          modifiers={[
-            font({ textStyle: "headline" }),
-            foregroundStyle(color),
-            // A borderless button has no capsule, so the label's own frame is its touch area.
-            ...(text
-              ? [
-                  padding({ horizontal: theme.space.md }),
-                  frame({ minHeight: theme.size.hit }),
-                ]
-              : [frame({ maxWidth: Infinity })]),
-          ]}
-        >
-          {props.label}
-        </SwiftText>
-      </SwiftButton>
+      <SecondarySwiftButton {...props} />
     </NativeHost>
   );
 }

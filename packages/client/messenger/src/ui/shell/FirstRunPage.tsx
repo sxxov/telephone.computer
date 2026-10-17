@@ -1,11 +1,12 @@
 import { Stack } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
 import { ScrollView, View } from "react-native";
-import type { BottomActionProps } from "../components/BottomAction";
+import {
+  ActionStack,
+  type BottomActionProps,
+} from "../components/BottomAction";
 import { BottomDock } from "../components/BottomDock";
 import { HIDDEN } from "../components/a11y";
-import { PrimaryButton } from "../components/PrimaryButton";
-import { SecondaryButton } from "../components/SecondaryButton";
 import { Text } from "../components/Text";
 import { useTheme } from "../theme/useTheme";
 import { useBarButton } from "./BarButton";
@@ -88,15 +89,9 @@ function PageBar(
 
 /** The primary button, with the secondary above it: a glass button on iOS and a text button on Android. */
 function Actions(props: r<BottomActionProps>) {
-  const theme = useTheme();
-  const variant =
-    props.secondary?.variant ?? (theme.platform === "ios" ? "glass" : "text");
   return (
     <BottomDock>
-      {props.secondary !== undefined && (
-        <SecondaryButton {...props.secondary} variant={variant} />
-      )}
-      <PrimaryButton {...props.primary} />
+      <ActionStack {...props} />
     </BottomDock>
   );
 }

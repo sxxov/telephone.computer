@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
+import { GlassGroup, GlassSurface } from "../../../ui/components/GlassSurface";
 import { ICON_SIZE, Icon } from "../../../ui/components/Icon";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
@@ -20,6 +20,8 @@ export type ComposerViewProps = {
   attach: ReactNode;
   /** Opens the refine panel; null when there is nothing to refine for. */
   onRefine: (() => void) | null;
+  /** The reply sheet's strip: it floats above the rest, in the same glass group; null when there is none. */
+  strip: ReactNode;
 };
 
 const ROW_GAP = 8;
@@ -258,23 +260,41 @@ function RowAndroid(props: r<ComposerViewProps>) {
 }
 
 /**
- * The composer, floating over the timeline: waiting and problem notices, what
- * is attached, the reply being written, then the attach button, the field with
- * the refine wand, and Send. On iOS the last row is one glass group; on Android
- * it is Material surfaces. Sending is always a tap on Send, which is disabled
- * until there is something to send. There is no microphone.
+ * The composer, floating over the timeline: the reply sheet's strip, waiting
+ * and problem notices, what is attached, the reply being written, then the
+ * attach button, the field with the refine wand, and Send. On iOS the pieces
+ * above the row share one glass group, and the row is one glass group of its
+ * own in its SwiftUI host (React Native glass and SwiftUI glass cannot share
+ * a container); on Android it is Material surfaces. Sending is always a tap on
+ * Send, which is disabled until there is something to send. There is no
+ * microphone.
  */
 export function ComposerView(props: r<ComposerViewProps>) {
   const { model } = props;
   const ios = useTheme().platform === "ios";
+  const notices = composerNotices(model);
+  const above =
+    (props.strip !== null && props.strip !== undefined) ||
+    notices.length > 0 ||
+    model.attachment !== null ||
+    props.reply !== null;
   return (
     <View style={{ gap: ROW_GAP }}>
-      {composerNotices(model).map((notice: r<Notice>) => (
-        <NoticePill key={notice.key} notice={notice} onTryNow={model.retry} />
-      ))}
-      <AttachmentChip model={model} />
-      {props.reply !== null && (
-        <ReplyBar reply={props.reply} onCancel={model.cancelReply} />
+      {above && (
+        <GlassGroup gap={ROW_GAP}>
+          {props.strip}
+          {notices.map((notice: r<Notice>) => (
+            <NoticePill
+              key={notice.key}
+              notice={notice}
+              onTryNow={model.retry}
+            />
+          ))}
+          <AttachmentChip model={model} />
+          {props.reply !== null && (
+            <ReplyBar reply={props.reply} onCancel={model.cancelReply} />
+          )}
+        </GlassGroup>
       )}
       {ios ? (
         <ComposerRowIos

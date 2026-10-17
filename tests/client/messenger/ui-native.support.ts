@@ -53,6 +53,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Button: host("SwiftButton"),
   Text: host("SwiftText"),
   HStack: host("HStack"),
+  GlassEffectContainer: host("GlassEffectContainer"),
   VStack: host("VStack"),
   Image: host("SwiftImage"),
   Picker: host("Picker"),

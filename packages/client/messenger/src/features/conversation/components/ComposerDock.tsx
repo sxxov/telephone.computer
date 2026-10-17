@@ -8,9 +8,6 @@ import type { ReplyContext } from "../../composer/reply-context";
 /** The composer floats 12 from the sides. */
 const SIDE = 12;
 
-/** The room between the strip and the composer. */
-const STRIP_GAP = 8;
-
 export type ComposerDockProps = {
   composer: ComposerModel;
   /** The reply sheet's strip, above the composer while the sheet is set; null when there is none. */
@@ -48,9 +45,10 @@ export function FloatingLayer(
 
 /**
  * The floating bottom area: the strip when the reply sheet is set, and the
- * composer under it. It sits over the timeline, so the timeline pads its end
- * by the height this reports, the strip's included. The wand opens the reply
- * sheet's refine row.
+ * composer under it (the strip is the composer's top piece, in its glass
+ * group). It sits over the timeline, so the timeline pads its end by the
+ * height this reports, the strip's included. The wand opens the reply sheet's
+ * refine row.
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   return (
@@ -64,13 +62,11 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         bottom: props.bottom,
       }}
     >
-      {props.strip !== null && (
-        <View style={{ marginBottom: STRIP_GAP }}>{props.strip}</View>
-      )}
       <Composer
         model={props.composer}
         reply={props.reply}
         onRefine={props.onRefine}
+        strip={props.strip}
       />
     </View>
   );

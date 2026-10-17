@@ -71,6 +71,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Form: host("Form"),
   Section: host("Section"),
   Toggle: host("Toggle"),
+  GlassEffectContainer: host("GlassEffectContainer"),
   RNHostView: host("SwiftRNHostView"),
   SwipeActions: compound("SwipeActions", ["Actions"]),
 }));

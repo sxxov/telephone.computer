@@ -58,6 +58,17 @@ test("the bottom action floats on iOS: a stacked glass capsule above the primary
       (button) => modifierOf(button, "buttonStyle").style,
     ),
   ).toEqual(["glass", "glassProminent"]);
+  // The two are neighbouring glass, so they are drawn in one host inside one glass container.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(1);
+  const [container] = nodes(tree, "GlassEffectContainer");
+  expect(nodes(container, "SwiftButton")).toHaveLength(2);
+  // With a text secondary only the primary is glass: no container, each button its own host.
+  const quiet = draw(BottomAction, {
+    primary: { label: "Continue", onPress: noop },
+    secondary: { label: "Restore", onPress: noop, variant: "text" },
+  });
+  expect(nodes(quiet, "GlassEffectContainer")).toHaveLength(0);
+  expect(nodes(quiet, "SwiftHost")).toHaveLength(2);
   expect(decorations(tree)).toEqual([]);
 });
 
