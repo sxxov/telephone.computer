@@ -228,60 +228,228 @@ test("the avatar is the signed-in person's initials, or a person button while si
   expect(nameOfEmail("@example.com")).toBe("@example.com");
 });
 
-/** What swiping the page does: the handlers the page's root view was given, as a drag ends. */
-function swipe(
-  selected: string,
-  drag: r<{ dx: number; dy: number; vx: number }>,
+type Handlers = Record<string, (...args: readonly unknown[]) => unknown>;
+const at = (x: number, y: number) => ({ nativeEvent: { pageX: x, pageY: y } });
+
+/**
+ * Drags the page the way the responder system does: the finger comes down at
+ * `from`, moves to `to` (the page takes the drag or not), and lifts at speed
+ * `vx`. What the page did is the log: the motion it made and the Spaces it chose.
+ */
+function dragged(
+  page: unknown,
+  gesture: r<{ from: [number, number]; to: [number, number]; vx?: number }>,
 ) {
-  const { tree, pressed } = frame({ selected });
-  const handlers = (tree as Node).props as Record<string, unknown>;
-  const release = handlers.onPanResponderRelease as (
-    event: unknown,
-    drag: unknown,
-  ) => void;
-  release({}, drag);
-  return pressed;
+  const handlers = (page as Node).props as Handlers;
+  const [fromX, fromY] = gesture.from;
+  const [toX, toY] = gesture.to;
+  const vx = gesture.vx ?? 0;
+  handlers.onTouchStart?.(at(fromX, fromY));
+  const taken =
+    handlers.onMoveShouldSetPanResponder?.(at(toX, toY), { vx }) === true;
+  if (taken) {
+    handlers.onPanResponderMove?.(at(toX, toY), { vx });
+    handlers.onPanResponderRelease?.(at(toX, toY), { vx });
+  }
+  return { taken, log: [...env.native.motion] };
 }
 
-test("swiping the page sideways switches to the next Space on a swipe left and the previous one on a swipe right", () => {
+/** The page on a screen `selected` on a Space, its motion and choices logged together in the order they happen. */
+function swipePage(selected: string) {
+  env.native.motion.length = 0;
+  env.native.finishes = true;
+  return draw(ChatsLayout, frameProps(env.native.motion, { selected }));
+}
+
+const WIDTH = 390;
+
+test("a swipe left follows the finger, slides the list off, and brings the next Space in from the other side", () => {
   useThemeKind("ios-glass");
-  expect(swipe("all", { dx: -90, dy: 8, vx: -0.2 })).toEqual([
+  const result = dragged(swipePage("all"), {
+    from: [300, 400],
+    to: [180, 410],
+    vx: -0.2,
+  });
+  expect(result.taken).toBe(true);
+  // It follows the finger, slides off to the left on the native driver, and the Space changes while the list is off screen.
+  expect(result.log).toEqual([
+    "set -120",
+    `timing -${WIDTH} native`,
+    `set ${WIDTH}`,
     "select group:g-family",
-  ]);
-  expect(swipe("group:g-family", { dx: -90, dy: 8, vx: -0.2 })).toEqual([
-    "select group:g-work",
-  ]);
-  expect(swipe("group:g-work", { dx: 90, dy: -8, vx: 0.2 })).toEqual([
-    "select group:g-family",
-  ]);
-  // A short flick that is fast enough counts too.
-  expect(swipe("all", { dx: -30, dy: 2, vx: -0.9 })).toEqual([
-    "select group:g-family",
+    "timing 0 native",
   ]);
 });
 
-test("a drag that is short and slow, mostly downward, or past the first or last Space does not switch", () => {
+test("a swipe right goes back a Space, and a quick flick is enough", () => {
   useThemeKind("ios-glass");
-  expect(swipe("all", { dx: -30, dy: 2, vx: -0.1 })).toEqual([]);
-  expect(swipe("all", { dx: -90, dy: 80, vx: -0.5 })).toEqual([]);
-  expect(swipe("all", { dx: 120, dy: 0, vx: 0.6 })).toEqual([]);
-  expect(swipe("group:g-work", { dx: -120, dy: 0, vx: -0.6 })).toEqual([]);
-  // A selected tab the carousel does not hold changes nothing.
-  expect(swipe("group:gone", { dx: -120, dy: 0, vx: -0.6 })).toEqual([]);
+  expect(
+    dragged(swipePage("group:g-work"), { from: [100, 400], to: [220, 400] })
+      .log,
+  ).toEqual([
+    "set 120",
+    `timing ${WIDTH} native`,
+    `set -${WIDTH}`,
+    "select group:g-family",
+    "timing 0 native",
+  ]);
+  const flick = dragged(swipePage("all"), {
+    from: [300, 400],
+    to: [270, 402],
+    vx: -0.9,
+  });
+  expect(flick.log).toContain("select group:g-family");
 });
 
-test("the page takes a sideways drag and leaves a scroll to the list", () => {
+test("a short, slow drag springs back and chooses nothing", () => {
   useThemeKind("ios-glass");
-  const handlers = (frame().tree as Node).props as Record<string, unknown>;
-  const takes = handlers.onMoveShouldSetPanResponder as (
-    event: unknown,
-    drag: unknown,
-  ) => boolean;
-  expect(takes({}, { dx: 40, dy: 5, vx: 0.3 })).toBe(true);
-  expect(takes({}, { dx: -40, dy: 5, vx: -0.3 })).toBe(true);
-  expect(takes({}, { dx: 10, dy: 0, vx: 0.1 })).toBe(false);
-  expect(takes({}, { dx: 40, dy: 40, vx: 0.1 })).toBe(false);
-  expect(takes({}, { dx: 3, dy: 90, vx: 0 })).toBe(false);
+  const result = dragged(swipePage("all"), {
+    from: [300, 400],
+    to: [270, 400],
+    vx: -0.1,
+  });
+  expect(result.taken).toBe(true);
+  expect(result.log).toEqual(["set -30", "spring 0 native"]);
+});
+
+test("past the first or last Space the list is held back, and springs back", () => {
+  useThemeKind("ios-glass");
+  // Nothing before All: the list follows a quarter of the drag.
+  expect(
+    dragged(swipePage("all"), { from: [100, 400], to: [220, 400], vx: 0.6 })
+      .log,
+  ).toEqual(["set 30", "spring 0 native"]);
+  expect(
+    dragged(swipePage("group:g-work"), {
+      from: [300, 400],
+      to: [180, 400],
+      vx: -0.6,
+    }).log,
+  ).toEqual(["set -30", "spring 0 native"]);
+  // A tab the carousel does not hold has no neighbours.
+  expect(
+    dragged(swipePage("group:gone"), { from: [300, 400], to: [180, 400] }).log,
+  ).toEqual(["set -30", "spring 0 native"]);
+});
+
+test("a drag that starts within 24 points of either screen edge is left to the system", () => {
+  useThemeKind("ios-glass");
+  // Android's gesture back, iOS's edge swipe: the page never takes them.
+  for (const x of [0, 10, 23.9, WIDTH - 10, WIDTH - 1]) {
+    const result = dragged(swipePage("group:g-family"), {
+      from: [x, 400],
+      to: [x < 100 ? x + 150 : x - 150, 400],
+      vx: x < 100 ? 0.8 : -0.8,
+    });
+    expect(result.taken).toBe(false);
+    expect(result.log).toEqual([]);
+  }
+  // Just inside the zone it is the page's.
+  expect(
+    dragged(swipePage("group:g-family"), { from: [30, 400], to: [200, 400] })
+      .taken,
+  ).toBe(true);
+});
+
+test("a drag that runs down, or barely moves, is the list's to scroll", () => {
+  useThemeKind("ios-glass");
+  for (const to of [
+    [340, 440],
+    [305, 400],
+    [303, 500],
+  ] as const)
+    expect(
+      dragged(swipePage("group:g-family"), { from: [300, 400], to: [...to] })
+        .taken,
+    ).toBe(false);
+  expect(env.native.motion).toEqual([]);
+});
+
+test("the drag is measured from where the finger came down, so the list does not jump when the page takes it", () => {
+  useThemeKind("ios-glass");
+  const handlers = (swipePage("all") as Node).props as Handlers;
+  handlers.onTouchStart?.(at(300, 400));
+  // Just over the 16 point start: taken, and the first move is the whole 20 points, not a restart from zero.
+  expect(handlers.onMoveShouldSetPanResponder?.(at(280, 400), { vx: 0 })).toBe(
+    true,
+  );
+  handlers.onPanResponderMove?.(at(280, 400), { vx: 0 });
+  expect(env.native.motion).toEqual(["set -20"]);
+});
+
+test("a gesture the system takes away springs back and chooses nothing", () => {
+  useThemeKind("ios-glass");
+  const page = swipePage("all");
+  const handlers = (page as Node).props as Handlers;
+  handlers.onTouchStart?.(at(300, 400));
+  handlers.onMoveShouldSetPanResponder?.(at(200, 400), { vx: -0.3 });
+  handlers.onPanResponderMove?.(at(200, 400), { vx: -0.3 });
+  handlers.onPanResponderTerminate?.();
+  expect(env.native.motion).toEqual(["set -100", "spring 0 native"]);
+});
+
+test("a slide that a new touch cut short does not change the Space", () => {
+  useThemeKind("ios-glass");
+  env.native.motion.length = 0;
+  const page = swipePage("all");
+  env.native.finishes = false;
+  try {
+    expect(
+      dragged(page, { from: [300, 400], to: [180, 400], vx: -0.3 }).log,
+    ).toEqual(["set -120", `timing -${WIDTH} native`]);
+  } finally {
+    env.native.finishes = true;
+  }
+});
+
+test("with Reduce Motion on, a swipe changes the Space at once and nothing moves", async () => {
+  useThemeKind("ios-glass");
+  env.native.reduceMotion = true;
+  env.native.motion.length = 0;
+  try {
+    const shown = mount(ChatsLayout, frameProps(env.native.motion));
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    // The setting is read at start.
+    expect(
+      dragged(shown.tree, { from: [300, 400], to: [180, 400], vx: -0.2 }).log,
+    ).toEqual(["select group:g-family"]);
+    // A short drag does nothing at all, and neither does a system takeover.
+    env.native.motion.length = 0;
+    expect(
+      dragged(shown.tree, { from: [300, 400], to: [270, 400], vx: -0.1 }).log,
+    ).toEqual([]);
+    ((shown.tree as Node).props as Handlers).onPanResponderTerminate?.();
+    expect(env.native.motion).toEqual([]);
+    // Turning it off again brings the motion back, without restarting the screen.
+    env.native.accessibility.get("reduceMotionChanged")?.(false);
+    env.native.motion.length = 0;
+    expect(
+      dragged(shown.tree, { from: [300, 400], to: [270, 400], vx: -0.1 }).log,
+    ).toEqual(["set -30", "spring 0 native"]);
+    shown.unmount();
+    expect(env.native.accessibility.has("reduceMotionChanged")).toBe(false);
+  } finally {
+    env.native.reduceMotion = false;
+  }
+});
+
+test("the list moves with the finger: it is the view that slides, and on Android the tab row stays put above it", () => {
+  useThemeKind("ios-glass");
+  const ios = nodes(frame().tree, "Animated.View")[0]!;
+  expect(styleOf(ios).flex).toBe(1);
+  expect(JSON.stringify(styleOf(ios).transform)).toContain("translateX");
+  expect(nodes(ios, "View").some((node) => node.props.testID === "list")).toBe(
+    true,
+  );
+  useThemeKind("android");
+  const { tree } = frame();
+  const android = nodes(tree, "Animated.View")[0]!;
+  expect(
+    nodes(android, "View").some((node) => node.props.testID === "list"),
+  ).toBe(true);
+  expect(() => pressable(android, "Family, 7 unread")).toThrow();
+  expect(pressable(tree, "Family, 7 unread")).toBeDefined();
 });
 
 test("tapping a tab switches the list to that paid group's chats; All Chats is the tab with no group", () => {

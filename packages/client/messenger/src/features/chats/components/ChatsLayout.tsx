@@ -1,14 +1,11 @@
 import { Stack } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { Animated, Pressable, View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { pressFeedback } from "../../../ui/components/press";
 import { SearchCapsule } from "../../../ui/components/SearchCapsule";
-import {
-  TabCarousel,
-  useTabSwipe,
-  type Tab,
-} from "../../../ui/components/TabCarousel";
+import { TabCarousel, type Tab } from "../../../ui/components/TabCarousel";
+import { useTabSwipe } from "../../../ui/components/tabSwipe";
 import { useBarButton } from "../../../ui/shell/BarButton";
 import { useTheme } from "../../../ui/theme/useTheme";
 
@@ -108,7 +105,8 @@ function ChatsBar(
  * they sit under the title and scroll away with it; the list is the screen's
  * first scroll view, which the large title collapses with. On Android the tab
  * row and search bar stay above the list, under the top app bar. Swiping the
- * page sideways switches to the next or previous Space.
+ * page sideways switches to the next or previous Space, the list following the
+ * finger.
  */
 export function ChatsLayout(props: r<ChatsLayoutProps>) {
   const theme = useTheme();
@@ -136,7 +134,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
   );
   return (
     <View
-      {...swipe}
+      {...swipe.handlers}
       style={{ flex: 1, backgroundColor: theme.colors.pageList }}
     >
       <ChatsBar
@@ -146,7 +144,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
       />
       {!ios && tabs}
       {!ios && search}
-      <View style={{ flex: 1 }}>
+      <Animated.View style={[{ flex: 1 }, swipe.style]}>
         {props.list(
           ios ? (
             <View>
@@ -158,7 +156,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
             <View>{props.notices}</View>
           ),
         )}
-      </View>
+      </Animated.View>
     </View>
   );
 }

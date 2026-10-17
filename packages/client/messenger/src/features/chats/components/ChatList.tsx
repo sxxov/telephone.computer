@@ -1,6 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
+import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -49,11 +50,11 @@ function Footer(
   const theme = useTheme();
   if (props.loadingMore)
     return (
-      <View style={{ padding: theme.space.lg }}>
-        <Text role="caption" color="labelSecondary" center>
-          Loading more chats…
-        </Text>
-      </View>
+      <ActivityLabel
+        label="Loading more chats…"
+        role="caption"
+        layout={{ margin: theme.space.lg }}
+      />
     );
   // While the first read is pending its pages come with it: there is nothing to ask for yet.
   if (!props.hasMore || props.reading !== null) return null;
@@ -67,7 +68,7 @@ function Footer(
   );
 }
 
-/** What the list says while it has no rows and a read is still going: the first read, or pages held back. */
+/** What the list says, with the system's activity indicator, while it has no rows and a read is still going: the first read, or pages held back. */
 const READING = "Reading chats…";
 
 /** What it says when the first read is past its budget; the person can ask again. */
@@ -101,10 +102,14 @@ function Empty(props: r<EmptyProps>) {
         />
       </View>
     );
+  if (waiting)
+    return (
+      <ActivityLabel label={READING} layout={{ margin: theme.space.lg }} />
+    );
   return (
     <View style={{ padding: theme.space.lg }}>
       <Text role="body" color="labelSecondary" center>
-        {waiting ? READING : props.empty}
+        {props.empty}
       </Text>
     </View>
   );

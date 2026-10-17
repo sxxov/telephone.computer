@@ -13,10 +13,10 @@ import { useTheme } from "../theme/useTheme";
  *   page, light ones on the dark page), the same on both platforms because
  *   Android's `auto` is always light;
  * - the system's own back button, with the menu a long press on it opens;
- * - the bar's tint: the brand teal on iOS, where bar buttons and the back
- *   chevron take the app tint; the foreground colour on Android, where the
- *   Material top app bar draws its icons that way. A title is always the
- *   label colour, never the tint.
+ * - the bar's items: on iOS no tint is set, so bar buttons and the back chevron
+ *   are the system's own monochrome glass (the brand teal stays on controls in
+ *   the page); on Android the Material top app bar draws its icons in the
+ *   foreground colour. A title is always the label colour, never the tint.
  */
 function shellOptions(theme: r<Theme>): BarOptions {
   const ios = theme.platform === "ios";
@@ -24,11 +24,15 @@ function shellOptions(theme: r<Theme>): BarOptions {
     contentStyle: { backgroundColor: theme.colors.pageList },
     statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
     headerBackButtonMenuEnabled: true,
-    headerTintColor: ios ? theme.tokens.primary : theme.tokens.foreground,
     headerTitleStyle: { color: theme.colors.label },
     headerLargeTitleStyle: { color: theme.colors.label },
-    // The top app bar is the page colour; iOS draws its own bar material.
-    ...(ios ? {} : { headerStyle: { backgroundColor: theme.colors.pageList } }),
+    // iOS draws its own bar material and tint; the top app bar is the page colour.
+    ...(ios
+      ? {}
+      : {
+          headerTintColor: theme.tokens.foreground,
+          headerStyle: { backgroundColor: theme.colors.pageList },
+        }),
   };
 }
 

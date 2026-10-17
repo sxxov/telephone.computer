@@ -237,14 +237,16 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   ).toBe("#F5FAFB");
 });
 
-test("every screen gets the system's back button with its menu, the bar's tint, and a title in the label colour", () => {
+test("every screen gets the system's back button with its menu, the system's bar items on iOS, and a title in the label colour", () => {
   const ios = stackOptions("ios");
   expect(ios).toMatchObject({
     headerBackButtonMenuEnabled: true,
-    headerTintColor: env.theme.tokens.primary,
     headerTitleStyle: { color: env.theme.colors.label },
     headerLargeTitleStyle: { color: env.theme.colors.label },
   });
+  // iOS sets no tint: bar buttons and the back chevron are the system's monochrome glass, and the teal stays on controls in the page.
+  expect(ios).not.toHaveProperty("headerTintColor");
+  expect(stackOptions("ios-dark")).not.toHaveProperty("headerTintColor");
   // iOS draws its own bar material; Android's top app bar is the page colour, in the foreground colour.
   expect(ios.headerStyle).toBeUndefined();
   const android = stackOptions("android");

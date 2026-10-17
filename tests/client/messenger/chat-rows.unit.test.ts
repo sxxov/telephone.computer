@@ -304,9 +304,14 @@ test("a list at its end stops reading and says what is empty; one still loading 
   ).toBe("No chats on this phone yet.");
   const loading = list({ loadingMore: true });
   expect(loading.element.props.onEndReached).toBeUndefined();
-  expect(
-    text(draw((() => loading.element.props.ListFooterComponent) as never, {})),
-  ).toBe("Loading more chats…");
+  const loadingFooter = draw(
+    (() => loading.element.props.ListFooterComponent) as never,
+    {},
+  );
+  expect(text(loadingFooter)).toBe("Loading more chats…");
+  // The same activity indicator, at the footer's quieter type size.
+  expect(nodes(loadingFooter, "ProgressView")).toHaveLength(1);
+  expect(styleOf(nodes(loadingFooter, "Text")[0]!).fontSize).toBe(13);
 });
 
 const empty = (props: r<Record<string, unknown>>) =>
@@ -324,18 +329,25 @@ const footer = (props: r<Record<string, unknown>>) =>
 
 test("with no rows the list says it is reading whenever chats are still being read, so More chats never shows over a blank list", () => {
   useThemeKind("ios-glass");
-  // The first read is pending: it says so, and there is nothing to ask for yet.
-  expect(text(empty({ reading: "reading", hasMore: true }))).toBe(
-    "Reading chats…",
-  );
+  // The first read is pending: it says so, with the system's activity indicator, and there is nothing to ask for yet.
+  const pending = empty({ reading: "reading", hasMore: true });
+  expect(text(pending)).toBe("Reading chats…");
+  expect(nodes(pending, "ProgressView")).toHaveLength(1);
+  expect(
+    nodes(pending, "View").find(
+      (node) => node.props.accessibilityRole === "progressbar",
+    )?.props.accessibilityLabel,
+  ).toBe("Reading chats…");
   expect(footer({ reading: "reading", hasMore: true })).toBeNull();
   // The first pages are in, but the rows wait for more: the same words, and the button for assistive technology stays.
   expect(text(empty({ hasMore: true }))).toBe("Reading chats…");
   expect(
     pressable(footer({ hasMore: true }), "More chats").props.accessibilityRole,
   ).toBe("button");
-  // Only once nothing is being read does it say why the list is empty.
-  expect(text(empty({ hasMore: false }))).toBe("No chats on this phone yet.");
+  // Only once nothing is being read does it say why the list is empty, in plain words.
+  const done = empty({ hasMore: false });
+  expect(text(done)).toBe("No chats on this phone yet.");
+  expect(nodes(done, "ProgressView")).toHaveLength(0);
   expect(
     text(empty({ hasMore: false, empty: "Checking this Space's chats…" })),
   ).toBe("Checking this Space's chats…");

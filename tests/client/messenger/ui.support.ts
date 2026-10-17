@@ -24,6 +24,48 @@ const anchor = messenger("src/ui/components/Icon.tsx");
 const resolved = (specifier: string) =>
   realpathSync(Bun.resolveSync(specifier, anchor));
 
+/** A value an animation moves: setting it is recorded in `env.native.motion` as "set -120". */
+class MotionValue {
+  value: number;
+  constructor(initial: number) {
+    this.value = initial;
+  }
+  setValue(next: number) {
+    this.value = next;
+    env.native.motion.push(`set ${String(Math.round(next * 100) / 100)}`);
+  }
+}
+
+type MotionConfig = r<{ toValue: number; useNativeDriver: boolean }>;
+
+/** An animation of one kind: starting it is recorded, as "timing -390 native" or "spring 0 native", and it ends at once (`env.native.finishes` false ends it unfinished, as a new touch would). */
+const animate =
+  (kind: string) => (value: wr<MotionValue>, config: MotionConfig) => ({
+    start: (done?: (result: r<{ finished: boolean }>) => void) => {
+      env.native.motion.push(
+        `${kind} ${String(config.toValue)} ${config.useNativeDriver ? "native" : "js"}`,
+      );
+      value.value = config.toValue;
+      done?.({ finished: env.native.finishes });
+    },
+  });
+
+const animated = {
+  View: "Animated.View",
+  Value: MotionValue,
+  timing: animate("timing"),
+  spring: animate("spring"),
+};
+
+/** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, and a change is fired through `env.native.accessibility`. */
+const accessibilityInfo = {
+  isReduceMotionEnabled: () => Promise.resolve(env.native.reduceMotion),
+  addEventListener: (event: string, listener: (on: boolean) => void) => {
+    env.native.accessibility.set(event, listener);
+    return { remove: () => env.native.accessibility.delete(event) };
+  },
+};
+
 await mock.module(resolved("react-native"), () => ({
   View: "View",
   Image: "Image",
@@ -33,7 +75,8 @@ await mock.module(resolved("react-native"), () => ({
   Modal: "Modal",
   KeyboardAvoidingView: "KeyboardAvoidingView",
   TextInput: "TextInput",
-  Animated: { View: "Animated.View" },
+  Animated: animated,
+  AccessibilityInfo: accessibilityInfo,
   StyleSheet: {
     create: (styles: unknown) => styles,
     hairlineWidth: 1,
@@ -247,6 +290,12 @@ export const env = {
     prompts: [] as PromptCall[],
     /** The errors the app reported to Sentry, in order. */
     reported: [] as unknown[],
+    /** Every value set and animation started, in order, and whether an animation ends finished. */
+    motion: [] as string[],
+    finishes: true,
+    /** Whether the system asks for less motion, and the settings listeners the app is listening with. */
+    reduceMotion: false,
+    accessibility: new Map<string, (on: boolean) => void>(),
     /** The routes a screen sent the router to, in order, and the params of the screen under test. */
     routes: [] as string[],
     params: {} as Record<string, string | undefined>,
