@@ -17,6 +17,8 @@ import {
   runTenantBatch,
   type TenantStatement,
 } from "@server/common/tenant-db/queries/statements";
+import { LLM_BUDGET_REQUEUE_MS } from "../limits";
+import type { LlmBudget } from "../llm-budget";
 import {
   awaitWriteSchema,
   type SchemaWait,
@@ -30,6 +32,8 @@ import {
 type EmbedBackfillDeps = {
   pool: TenantPool;
   embedder: Embedder;
+  /** The optional monthly LLM budget the API passes; a handler built without one is unlimited. */
+  budget?: LlmBudget;
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   /** Memories embedded per gateway call and written per tenant batch. */
@@ -200,6 +204,10 @@ export function createEmbedBackfillHandler(
     // Enqueued for a model this replica no longer embeds with; that model's vectors are retired.
     if (model !== deps.embedder.embedding.model)
       return { kind: "failed", errorCode: "embedding_model_changed" };
+    // The month's LLM budget is spent: the job is accepted work, so it waits for the month to end or a raised cap
+    // with its attempt returned, and no model call is made.
+    if ((await deps.budget?.admit())?.kind === "reached")
+      return { kind: "requeue", retryAfterMs: LLM_BUDGET_REQUEUE_MS };
     // Before the page is read or embedded: the read names the text index, and no model call is wasted.
     const writable = await awaitWriteSchema(
       deps.pool,

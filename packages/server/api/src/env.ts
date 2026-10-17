@@ -108,6 +108,17 @@ const PubSubAudience = type("''").or(
   }),
 );
 const PubSubAccount = type("''").or(type("string.email"));
+// The monthly OpenAI budget in US dollars with at most six decimals (a micro-dollar, the ledger's unit). Empty, or
+// unset, leaves spend unlimited, as .env.example documents (C133).
+const BudgetUsd = type("''")
+  .or(
+    type(/^\d+(\.\d{1,6})?$/).narrow(
+      (value: string) =>
+        Number(value) > 0 &&
+        Number.isSafeInteger(Math.round(Number(value) * 1e6)),
+    ),
+  )
+  .pipe((value: string) => (value === "" ? undefined : Number(value)));
 const APPLE_KEYS_URL = "https://appleid.apple.com/auth/keys";
 const GOOGLE_KEYS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 // An empty DSN leaves Sentry off, as .env.example documents.
@@ -235,6 +246,9 @@ export const Env = type(
     "STORE_ALLOW_SANDBOX?": "'true' | 'false'",
     // The API embeds memories for embed_backfill through the LLM gateway.
     OPENAI_API_KEY: Credential,
+    // Stops new paid LLM work (worker jobs, the API's embeddings) once the month's recorded cost reaches this many
+    // US dollars (UTC calendar month); running jobs finish. Unset or empty: unlimited, which staging keeps (C133).
+    "LLM_BUDGET_USD?": BudgetUsd,
     TENANT_DB_PROVIDER: "'file' | 'turso'",
     "TENANT_DB_FILE_ROOT?": "string",
     "TURSO_ORGANIZATION?": "string",

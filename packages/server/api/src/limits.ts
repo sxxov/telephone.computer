@@ -411,3 +411,14 @@ export const STORE_WEBHOOK_BODY_LIMIT_BYTES = 64 * 1024;
 export const STORE_UNREACHABLE_GRACE_MS = 24 * 60 * 60 * 1000;
 // After a failed billing sweep this replica waits a minute before it asks the stores again.
 export const BILLING_SWEEP_RETRY_MS = 60_000;
+
+// With LLM_BUDGET_USD set, a replica rereads the month's cost from the usage ledger at most this often while the
+// cap is not reached (once it is, it holds until the month ends). A read sums the month's ledger rows, so two
+// replicas read about twice a minute between them instead of once per request. A paid job takes seconds to
+// minutes and the cap bounds only new work, so a minute of staleness overshoots it by what a few jobs spend.
+export const LLM_BUDGET_CACHE_MS = 60_000;
+// A refusal's Retry-After. The owner can raise or clear the cap by restarting the API, which no answer can
+// announce, so a device asks again every five minutes instead of waiting for the month to end.
+export const LLM_BUDGET_RETRY_AFTER_SECONDS = 300;
+// An embed_backfill job held by the cap is put back for the same five minutes, its attempt returned.
+export const LLM_BUDGET_REQUEUE_MS = LLM_BUDGET_RETRY_AFTER_SECONDS * 1000;

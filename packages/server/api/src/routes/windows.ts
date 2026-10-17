@@ -13,6 +13,7 @@ import { ArkErrors, type } from "arktype";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import { refuseWhenReached, type LlmBudget } from "../llm-budget";
 
 type WindowPolicy = {
   /** Assignment order for live windows; history jobs use a larger number (target §4.1). */
@@ -165,11 +166,15 @@ export function createWindowRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<WindowPolicy>,
+  budget: r<LlmBudget>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:chatKey/windows", async (context) => {
     const input = await windowInput(context);
     if (input === undefined) return context.json(invalidRequest, 400);
+    // A window is extracted by a paid worker job: the month's budget decides before anything is accepted.
+    const refused = await refuseWhenReached(context, budget);
+    if (refused !== undefined) return refused;
     const actor = context.get("actor");
     const result: EnqueueWindowResult =
       actor.deviceId === null

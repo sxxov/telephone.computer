@@ -13,6 +13,7 @@ import {
 import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
+import type { BudgetReached } from "../llm-budget";
 import {
   isReceiptConflict,
   readReceipt,
@@ -54,6 +55,8 @@ type EditAnswer = Extract<
       | "tenant_unavailable";
   }
 >;
+/** What an edit's job enqueue answers: the queue's answer, or the month's budget refusing a paid job. */
+type EditEnqueue = SourceChangeEnqueueResult | BudgetReached;
 
 /** The edit's receipt and the message's revisions decide: a replay, a refusal, or the edit to apply. */
 async function readEdit(
@@ -143,8 +146,9 @@ async function invalidate(
 }
 
 /** The device's answer from its edit job's enqueue: `recorded` when no group funds one. */
-function answer(enqueued: r<SourceChangeEnqueueResult>): EditAnswer {
+function answer(enqueued: r<EditEnqueue>): EditAnswer | BudgetReached {
   if (enqueued.kind === "unfunded") return { kind: "recorded" };
+  if (enqueued.kind === "reached") return enqueued;
   if (enqueued.kind === "enqueued" || enqueued.kind === "existing")
     return { kind: enqueued.kind, jobId: enqueued.jobId };
   return { kind: enqueued.kind };
@@ -155,16 +159,17 @@ function answer(enqueued: r<SourceChangeEnqueueResult>): EditAnswer {
  * `parent_deleted`), then the funded `source_change` job (`enqueue`, which
  * checks the upload lock and cancels the message's older queued edits),
  * then, while the device holds the lock, the edit's invalidations, funded
- * or not and whatever the queue's capacity. The worker job regenerates
- * later, when a group funds it. A replay invalidates nothing again.
+ * or not and whatever the queue's capacity or the month's LLM budget (a
+ * refused job is asked for again, and the replay then invalidates nothing).
+ * The worker job regenerates later, when a group funds it.
  */
 export async function reportEdit(
   deps: r<EditReportDeps>,
   control: ControlDb,
   report: r<{ tenantId: string; edit: SourceEdit }>,
-  enqueue: () => Promise<SourceChangeEnqueueResult>,
+  enqueue: () => Promise<EditEnqueue>,
   signal: AbortSignal,
-): Promise<EditAnswer> {
+): Promise<EditAnswer | BudgetReached> {
   const plan = planSourceEdit(report.edit, deps.clock.now(), uuidv7());
   // The device retries after `Retry-After`, by when the queued migration has usually landed.
   const writable = await awaitWriteSchema(

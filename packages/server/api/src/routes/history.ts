@@ -24,6 +24,7 @@ import { ArkErrors, type, type Type } from "arktype";
 import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
+import { refuseWhenReached, type LlmBudget } from "../llm-budget";
 import { planHistoryJobs } from "./history-plan";
 
 type HistoryJobs = Pick<
@@ -169,11 +170,15 @@ function chatRoutes(
   deps: r<{ queries: HistoryQueries; jobs: HistoryJobs; clock: Clock }>,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<HistoryPolicy>,
+  budget: r<LlmBudget>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:chatKey/history-runs", async (context) => {
     const input = await actionInput(context, StartAction, undefined);
     if (input === undefined) return context.json(invalidRequest, 400);
+    // A run's jobs are paid worker work: once the month's budget is spent no run starts (a started run goes on).
+    const refused = await refuseWhenReached(context, budget);
+    if (refused !== undefined) return refused;
     const actor = context.get("actor");
     const result: StartHistoryRunResult =
       actor.deviceId === null
@@ -255,9 +260,10 @@ export function createHistoryRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<HistoryPolicy>,
+  budget: r<LlmBudget>,
 ) {
   return {
-    chats: chatRoutes({ queries, jobs, clock }, logger, policy),
+    chats: chatRoutes({ queries, jobs, clock }, logger, policy, budget),
     runs: runRoutes(queries, clock, logger),
   };
 }

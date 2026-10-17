@@ -24,7 +24,12 @@ import { createSourceDeleteHandler } from "./source-delete";
 /** What the handlers use of the API's job options. */
 type HandlerOptions = Pick<
   ApiJobOptions,
-  "logger" | "provisioning" | "range" | "embedder" | "tenantMigrationWaitMs"
+  | "logger"
+  | "provisioning"
+  | "range"
+  | "embedder"
+  | "budget"
+  | "tenantMigrationWaitMs"
 >;
 
 /** The control-job handlers the API replicas run, by kind. */
@@ -71,6 +76,7 @@ export function controlHandlers(
     {
       ...shared,
       embedder: options.embedder,
+      budget: options.budget,
       pageSize: EMBED_BACKFILL_PAGE_SIZE,
     },
     db,

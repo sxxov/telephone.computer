@@ -12,3 +12,16 @@ export const Unauthenticated = type({
   kind: "'unauthenticated'",
 });
 export type Unauthenticated = typeof Unauthenticated.infer;
+
+/**
+ * The refusal of new paid LLM work while the API's optional monthly budget
+ * (`LLM_BUDGET_USD`) is spent: answered with 503 and `Retry-After` by the
+ * routes that would start a worker job, and never for work already accepted.
+ * `resetsAt` is when the next UTC month starts and the count begins again.
+ */
+export const LlmBudgetReached = type({
+  "+": "reject",
+  kind: "'llm_budget_reached'",
+  resetsAt: "string.date.iso",
+});
+export type LlmBudgetReached = typeof LlmBudgetReached.infer;

@@ -13,6 +13,11 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import type { ActorContext } from "../auth/actor";
+import {
+  budgetRefusal,
+  type BudgetReached,
+  type LlmBudget,
+} from "../llm-budget";
 
 type RefinePolicy = {
   /** Assignment order among `refine` jobs; the kind already goes before suggestions and history. */
@@ -56,8 +61,9 @@ async function enqueue(
   policy: r<RefinePolicy>,
   actor: r<ActorContext>,
   request: r<RefineSuggestion>,
+  budget: r<LlmBudget>,
   signal: AbortSignal,
-): Promise<RefineSuggestionResult> {
+): Promise<RefineSuggestionResult | BudgetReached> {
   if (actor.deviceId === null) return { kind: "device_registration_required" };
   const target = await refineTarget(control, {
     groupId: request.groupId,
@@ -66,6 +72,9 @@ async function enqueue(
     targetKey: request.targetKey,
   });
   if (target.kind !== "target") return target;
+  // Authorized, and about to start a paid job: the month's budget decides.
+  const check = await budget.admit();
+  if (check.kind === "reached") return check;
   const enqueued = await jobs.enqueue(
     {
       kind: "refine",
@@ -100,6 +109,7 @@ export function createRefineRoutes(
   jobs: r<RefineJobs>,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<RefinePolicy>,
+  budget: r<LlmBudget>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/refine", async (context) => {
@@ -112,6 +122,7 @@ export function createRefineRoutes(
       policy,
       context.get("actor"),
       input,
+      budget,
       context.req.raw.signal,
     );
     if (result.kind === "capacity_exhausted")
@@ -123,6 +134,7 @@ export function createRefineRoutes(
       durationMs: Math.round(performance.now() - started),
       ...(result.kind === "enqueued" ? { jobId: result.jobId } : {}),
     });
+    if (result.kind === "reached") return budgetRefusal(context, result);
     return context.json(result, status[result.kind]);
   });
   return routes;

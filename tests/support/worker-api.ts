@@ -75,6 +75,8 @@ type WorkerApiOptions = {
   tenantMigrationWaitMs?: number;
   /** A replica of the previous release that the worker calls it serves reach (P3-12). */
   previousRelease?: PreviousReleaseOptions;
+  /** The API's `LLM_BUDGET_USD`; unset leaves spend unlimited, as staging does. */
+  llmBudgetUsd?: string;
 };
 /** The Fly worker app the fake pool's router replays to. */
 export const REPLAY_APP = "telephone-computer-workers";
@@ -258,6 +260,9 @@ async function launch(
     CONTROL_DB_URL: fixture.url,
     TENANT_DB_FILE_ROOT: join(root, "tenants"),
     AUTH_BASE_URL: `https://127.0.0.1:${publicServer.port}`,
+    ...(options.llmBudgetUsd === undefined
+      ? {}
+      : { LLM_BUDGET_USD: options.llmBudgetUsd }),
   });
   mkdirSync(join(root, "tenants"), { recursive: true });
   const files = await createFileTenantDbProvider(join(root, "tenants"));

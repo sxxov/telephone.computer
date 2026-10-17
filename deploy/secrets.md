@@ -37,6 +37,7 @@ Fly rejects names that start with `FLY_` in `[env]`, so the Fly keys are `fly-se
 | `APPLE_JWKS_URL` | default | no | derived | Where Apple publishes its signing keys; the default stays. |
 | `GOOGLE_JWKS_URL` | default | no | derived | Where Google publishes its signing keys; the default stays. |
 | `OPENAI_API_KEY` | fly-secret | yes | owner | The API's own OpenAI key, used to embed memories. Paid; the owner lifts C70/C73 before it is set. |
+| `LLM_BUDGET_USD` | default | no | owner | Optional monthly OpenAI budget in US dollars (at most six decimals; UTC calendar month, counted from the usage ledger). At the cap the API answers 503 `llm_budget_reached` to a request that would start a worker job and refuses its own embeddings; jobs already accepted finish. Unset or empty is unlimited, which staging keeps (C133); the owner revisits it with billing. |
 | `TENANT_DB_PROVIDER` | toml | no | derived | `turso`: one hosted database per tenant. |
 | `TENANT_DB_FILE_ROOT` | local-only | no | derived | Directory of local tenant files; the file provider only. |
 | `TURSO_ORGANIZATION` | fly-secret | no | turso | Turso organization slug for the Platform API. |

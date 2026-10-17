@@ -131,6 +131,8 @@ export function startPreviousRelease(
       registry,
       tenantMigrationWaitMs:
         options.tenantMigrationWaitMs ?? TENANT_MIGRATION_WAIT_MS,
+      // Only the worker (private) routes are served here, and nothing in them starts paid work.
+      budget: { admit: () => Promise.resolve({ kind: "open" as const }) },
     },
   );
   app.private.route("/internal/v2/jobs", routes.private);

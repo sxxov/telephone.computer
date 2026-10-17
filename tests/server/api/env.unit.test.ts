@@ -313,6 +313,46 @@ describe("worker model endpoint", () => {
   });
 });
 
+describe("API monthly LLM budget", () => {
+  test("is unlimited when unset or empty, as staging leaves it (C133)", () => {
+    expect(Env(required)).not.toHaveProperty("LLM_BUDGET_USD");
+    expect(Env({ ...required, LLM_BUDGET_USD: "" })).toMatchObject({
+      LLM_BUDGET_USD: undefined,
+    });
+  });
+
+  test.each([
+    ["25", 25],
+    ["12.5", 12.5],
+    ["0.000001", 0.000001],
+    ["30.123456", 30.123456],
+  ])("reads %s as US dollars", (text, dollars) => {
+    expect(Env({ ...required, LLM_BUDGET_USD: text })).toMatchObject({
+      LLM_BUDGET_USD: dollars,
+    });
+  });
+
+  test.each([
+    "0",
+    "0.0",
+    "-1",
+    "+5",
+    "1e3",
+    "abc",
+    "$5",
+    " 5",
+    "1.1234567",
+    "1.",
+  ])(
+    "rejects %p, which is not a positive dollar amount with at most six decimals",
+    (text) => {
+      expect(Env({ ...required, LLM_BUDGET_USD: text })).toBeInstanceOf(
+        type.errors,
+      );
+    },
+  );
+});
+
 describe("API push capability key", () => {
   const relay = {
     NOTIFICATION_RELAY_URL: "http://notification-relay.internal:8080",

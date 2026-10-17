@@ -17,6 +17,11 @@ import { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import type { ActorContext } from "../auth/actor";
+import {
+  budgetRefusal,
+  type BudgetReached,
+  type LlmBudget,
+} from "../llm-budget";
 import { groupInput, groupPage } from "./groups-validation";
 
 type SuggestionPolicy = {
@@ -59,8 +64,9 @@ async function regenerate(
   actor: r<ActorContext>,
   request: r<ReadRequest>,
   miss: r<Miss>,
+  budget: r<LlmBudget>,
   signal: AbortSignal,
-): Promise<ReadSuggestionResult> {
+): Promise<ReadSuggestionResult | BudgetReached> {
   const key = `suggest:${digest("suggest_job.v1", [
     request.groupId,
     request.targetKey,
@@ -75,6 +81,9 @@ async function regenerate(
       ? { kind: "device_registration_required" }
       : { kind: "unknown_chat" };
   }
+  // A job already running is shared above; a new one is paid work, so the month's budget decides.
+  const check = await budget.admit();
+  if (check.kind === "reached") return check;
   const enqueued = await jobs.enqueue(
     {
       kind: "suggest",
@@ -136,6 +145,7 @@ export function createSuggestionRoutes(
   jobs: r<SuggestJobs>,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<SuggestionPolicy>,
+  budget: r<LlmBudget>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.get("/:groupId/suggestions/:targetKey", async (context) => {
@@ -162,7 +172,7 @@ export function createSuggestionRoutes(
         : { sentAt: Date.parse(query.sentAt) }),
       ...(query.sequence === undefined ? {} : { sequence: query.sequence }),
     });
-    const result: ReadSuggestionResult =
+    const result: ReadSuggestionResult | BudgetReached =
       read.kind === "ready"
         ? ready(read)
         : read.kind === "miss"
@@ -173,6 +183,7 @@ export function createSuggestionRoutes(
               actor,
               request,
               read,
+              budget,
               context.req.raw.signal,
             )
           : { kind: read.kind };
@@ -185,6 +196,7 @@ export function createSuggestionRoutes(
       durationMs: Math.round(performance.now() - started),
       ...(result.kind === "pending" ? { jobId: result.jobId } : {}),
     });
+    if (result.kind === "reached") return budgetRefusal(context, result);
     return context.json(result, status[result.kind]);
   });
   return routes;

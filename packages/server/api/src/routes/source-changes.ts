@@ -18,6 +18,11 @@ import {
   reportEdit,
   type EditReportDeps,
 } from "../commit/source-edit-invalidate";
+import {
+  budgetRefusal,
+  type BudgetReached,
+  type LlmBudget,
+} from "../llm-budget";
 
 type SourceChangePolicy = {
   /** An edit's priority among `source_change` jobs; worker kinds order first (target §4.4). */
@@ -161,9 +166,10 @@ async function applyChange(
   policy: r<SourceChangePolicy>,
   edits: r<EditReportDeps>,
   control: ControlDb,
+  budget: r<LlmBudget>,
   input: r<Change>,
   signal: AbortSignal,
-): Promise<RequestSourceChangeResult> {
+): Promise<RequestSourceChangeResult | BudgetReached> {
   const { change } = input;
   const queue = () => enqueue(queries, jobs, policy, input, signal);
   if (change.kind === "edit")
@@ -180,7 +186,12 @@ async function applyChange(
           digest: change.digest,
         },
       },
-      queue,
+      async () => {
+        // The edit's re-extraction is a paid worker job, so the month's budget decides; its invalidations are
+        // free and apply either way.
+        const check = await budget.admit();
+        return check.kind === "reached" ? check : queue();
+      },
       signal,
     );
   const result = await queue();
@@ -204,13 +215,14 @@ export function createSourceChangeRoutes(
   policy: r<SourceChangePolicy>,
   edits: r<EditReportDeps>,
   control: ControlDb,
+  budget: r<LlmBudget>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:chatKey/source-changes", async (context) => {
     const input = await changeInput(context);
     if (input === undefined) return context.json(invalidRequest, 400);
     const actor = context.get("actor");
-    const result: RequestSourceChangeResult =
+    const result: RequestSourceChangeResult | BudgetReached =
       actor.deviceId === null
         ? { kind: "device_registration_required" }
         : await applyChange(
@@ -219,6 +231,7 @@ export function createSourceChangeRoutes(
             policy,
             edits,
             control,
+            budget,
             {
               tenantId: actor.userId,
               deviceId: actor.deviceId,
@@ -235,6 +248,7 @@ export function createSourceChangeRoutes(
       ...("jobId" in result ? { jobId: result.jobId } : {}),
       ...("code" in result ? { code: result.code } : {}),
     });
+    if (result.kind === "reached") return budgetRefusal(context, result);
     if (
       result.kind === "capacity_exhausted" ||
       result.kind === "tenant_unavailable"
