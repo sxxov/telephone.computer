@@ -348,18 +348,13 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
       disabled: false,
       checked: true,
     });
-    // The mark is decoration on top of the row, taking no touch of its own.
+    // The mark is the platform's: a check on iOS, Material's checkbox symbols on Android, so a long
+    // list holds no native host per row. It is decoration, and the row carries the checkbox role.
     expect(symbols(family, "check")).toHaveLength(ios ? 1 : 0);
-    const checkboxes = nodes(family, "Checkbox");
-    expect(checkboxes).toHaveLength(ios ? 0 : 1);
-    if (!ios) {
-      expect(checkboxes[0]?.props.value).toBe(true);
-      expect(checkboxes[0]?.props.onCheckedChange).toBeUndefined();
-    }
-    const mark = nodes(family, "View").find(
-      (node) => node.props.pointerEvents === "none",
-    );
-    expect(mark).toBeDefined();
+    expect(symbols(family, "checkboxOn")).toHaveLength(ios ? 0 : 1);
+    expect(symbols(family, "checkboxOff")).toHaveLength(0);
+    expect(nodes(family, "Checkbox")).toHaveLength(0);
+    expect(nodes(family, "ComposeHost")).toHaveLength(0);
     // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
     expect(symbols(family, "whatsapp")).toHaveLength(1);
     expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
@@ -381,6 +376,8 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
       checked: false,
     });
     expect(symbols(mum, "check")).toHaveLength(0);
+    expect(symbols(mum, "checkboxOff")).toHaveLength(ios ? 0 : 1);
+    expect(nodes(mum, "ComposeHost")).toHaveLength(0);
     const locked = draw(ChooserItemView, {
       ...props,
       disabled: true,

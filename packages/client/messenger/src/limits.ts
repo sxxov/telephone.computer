@@ -113,3 +113,9 @@ export const CHATS_READ_BUDGET_MS = 15_000;
 // The same stuck wait is reported to Sentry at most this often, so a screen of suggestion slots or a sign-in that is
 // tapped again reports a stall once, not once per tap or per slot.
 export const STUCK_REPORT_GAP_MS = 60_000;
+// A native form draws a view for every row it is given, so a list of thousands
+// of chats or members is drawn this many rows at first and this many more with
+// each page: iOS asks for the next page as the last row scrolls into view, and
+// Android, whose list reports no scrolling to the app, from a "Show more" row.
+// It is a drawing window, not a limit: every row can be reached.
+export const ROWS_PER_PAGE = 100;

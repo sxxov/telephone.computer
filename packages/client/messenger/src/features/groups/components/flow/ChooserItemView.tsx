@@ -45,9 +45,10 @@ type ChatRowProps = {
 
 /**
  * A chat as a row of the plain list, as the platform picks from a list: iOS
- * puts a check mark at the end of a picked row, Android Material's own
- * checkbox. The row is the control (a checkbox to a screen reader), and the
- * mark is decoration that takes no touch of its own.
+ * puts a check mark at the end of a picked row, Android draws Material's
+ * checkbox symbols (a long list holds no native host per row). The row is the
+ * control (a checkbox to a screen reader), and the mark is decoration that
+ * takes no touch of its own.
  */
 function ChatRow(props: r<ChatRowProps>) {
   const theme = useTheme();
@@ -92,9 +93,7 @@ function ChatRow(props: r<ChatRowProps>) {
           {subtitle}
         </Text>
       </View>
-      <View {...HIDDEN} pointerEvents="none">
-        <SelectMark checked={props.selected} standalone />
-      </View>
+      <SelectMark checked={props.selected} />
       {theme.platform === "ios" && (
         <View
           {...HIDDEN}
