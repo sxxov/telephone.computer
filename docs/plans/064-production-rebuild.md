@@ -2912,7 +2912,7 @@ Steps:
 6. **Invite links:** keep `telephone-computer://` until the owner provides a domain for https Universal Links and App Links. Record that as an owner step under Blockers when the card starts.
 7. **First-run states on the Space (C131).** FT-05, FT-06 and P3-22 land the logic only; this card draws it.
    - Memory reading progress under the Space's status line ("1,240 of 18,000 messages read"), from FT-06's model, in a native progress view.
-   - The Subscribing wait from `useSubscribe` (FT-05): past its budget, the reason and the fix replace the spinner.
+   - The Subscribing wait from `useSubscribe` (FT-05, `stuck: "creation_timeout" | null`, with its copy in `groups/text.ts`): past its budget, the reason and the fix replace the spinner.
    - Resubscribe on a paused Space, for the owner only: shown when `billing.canResubscribe(group)` is true, calling `billing.resubscribe(group.groupId)`, with the outcome from `billing.resubscribeWords(outcome)`, and disabled while `billing.busy` (P3-22). It is a native button, with the result in a native alert.
 
 Acceptance: unit tests for the flow's presentation and back, selection, the confirmations, the icon fix, the share message, the memory progress, the Subscribing exit and Resubscribe (owner only, busy, each outcome); the step 7 gate with `typecheck:mobile` and `lint`.
