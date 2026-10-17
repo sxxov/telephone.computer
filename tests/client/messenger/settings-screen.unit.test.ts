@@ -1,52 +1,65 @@
 import { expect, test } from "bun:test";
+import "./ui.support";
+import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
+import { feature } from "./chats.support";
 import {
-  accessibilityLabelOf,
-  decorations,
-  dialogOf,
-  dialogsOf,
+  createElement,
   draw,
-  everyNode,
-  load,
-  nodes,
-  symbols,
-  pressable,
-  styleOf,
-  text,
-  touchHeight,
   env,
+  modifierOf,
+  modifiersOf,
+  nodes,
+  pressable,
+  symbols,
+  text,
   useThemeKind,
-  type Node,
+  type ThemeKind,
 } from "./ui.support";
 
-// The Settings screen's groups (UI-09, ui.md 3.10): each row's action, and the
-// confirmation behind each action that cannot be undone. The views are
-// render-only; the screen's hooks feed them.
+// The Settings screen's groups (ui.md 3.10) as a native list (C132): a SwiftUI
+// `Form` on iOS and Material 3 list items on Android. Each group's rows, what
+// each row does, and the button a row that is not itself a button gets. The
+// views are render-only; the sections' hooks feed them, and the confirmations
+// are asked through `ConfirmHost` (settings-native.unit.test.ts).
 
-const dir = "../features/account/components/settings";
-const ProfileGroup = await load(`${dir}/ProfileGroup.tsx`, "ProfileGroup");
-const ChatAppsGroup = await load(`${dir}/ChatAppsGroup.tsx`, "ChatAppsGroup");
-const DevicesGroup = await load(`${dir}/DevicesGroup.tsx`, "DevicesGroup");
-const NotificationsGroup = await load(
+const dir = "account/components/settings";
+const ProfileGroup = await feature(`${dir}/ProfileGroup.tsx`, "ProfileGroup");
+const ChatAppsGroup = await feature(
+  `${dir}/ChatAppsGroup.tsx`,
+  "ChatAppsGroup",
+);
+const DevicesGroup = await feature(`${dir}/DevicesGroup.tsx`, "DevicesGroup");
+const NotificationsGroup = await feature(
   `${dir}/NotificationsGroup.tsx`,
   "NotificationsGroup",
 );
-const SpacesGroup = await load(`${dir}/SpacesGroup.tsx`, "SpacesGroup");
-const SpaceRowView = await load(`${dir}/SpacesGroup.tsx`, "SpaceRowView");
-const JoinSpaceDialog = await load(
-  `${dir}/JoinSpaceDialog.tsx`,
-  "JoinSpaceDialog",
+const SpacesGroup = await feature(`${dir}/SpacesGroup.tsx`, "SpacesGroup");
+const SpaceRowView = await feature(`${dir}/SpacesGroup.tsx`, "SpaceRowView");
+const StorageGroup = await feature(`${dir}/StorageGroup.tsx`, "StorageGroup");
+const PrivacyGroup = await feature(`${dir}/PrivacyGroup.tsx`, "PrivacyGroup");
+const FormRow = await feature("groups/components/form/FormRow.tsx", "FormRow");
+const FormScreen = await feature(
+  "groups/components/form/FormScreen.tsx",
+  "FormScreen",
 );
-const StorageGroup = await load(`${dir}/StorageGroup.tsx`, "StorageGroup");
-const PrivacyGroup = await load(`${dir}/PrivacyGroup.tsx`, "PrivacyGroup");
 
 const noop = () => undefined;
-const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
-  (node.props[prop] as (...args: readonly unknown[]) => void)(...args);
+const KINDS: ThemeKind[] = ["ios", "android"];
+const labels = (tree: unknown) => formRows(tree).map((row) => row.label);
+/** The colour an iOS title is drawn in, or undefined for the system label. */
+const titleColor = (tree: unknown, title: string) =>
+  modifiersOf(
+    nodes(tree, "SwiftText").find((node) => text(node) === title)!,
+  ).find((modifier) => modifier.$type === "foregroundStyle")?.style;
+/** The spinner of a wait, as each platform draws it. */
+const spinners = (tree: unknown, kind: ThemeKind) =>
+  nodes(tree, kind === "ios" ? "ProgressView" : "CircularProgress");
 
 function profile(extra: r<Record<string, unknown>>) {
   const calls: string[] = [];
   const view = {
     kind: "signed_in",
+    name: null,
     signedIn: "Signed in with Apple",
     seed: "user-1",
     signingOut: false,
@@ -57,135 +70,205 @@ function profile(extra: r<Record<string, unknown>>) {
   return { calls, tree: draw(ProfileGroup, { view }) };
 }
 
-test("the profile row says how the person signed in, never an email, and Sign out signs out", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = profile({});
-  expect(text(tree)).toContain("Your account");
-  expect(text(tree)).toContain("Signed in with Apple");
-  expect(text(tree)).not.toContain("@");
-  expect(symbols(tree, "person")).toHaveLength(1);
-  call(pressable(tree, "Sign out"));
-  expect(calls).toEqual(["sign out"]);
-  expect(touchHeight(pressable(tree, "Sign out"))).toBeGreaterThanOrEqual(44);
-  const busy = profile({ signingOut: true }).tree;
-  expect(pressable(busy, "Sign out").props.disabled).toBe(true);
-  const failed = profile({ signOutFailed: true }).tree;
-  expect(text(failed)).toContain("this phone is signed out");
+test("the profile row names the account and how it signed in, never an email, and Sign out is a destructive button", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = profile({ name: "Aisha Rahman" });
+    expect(labels(tree)).toEqual([
+      "Aisha Rahman, Signed in with Apple",
+      "Sign out",
+    ]);
+    expect(said(tree)).not.toContain("@");
+    expect(symbols(tree, "person")).toHaveLength(1);
+    pressRow(tree, "Sign out");
+    expect(calls).toEqual(["sign out"]);
+    expect(labels(profile({}).tree)[0]).toBe(
+      "Your account, Signed in with Apple",
+    );
+    // While it runs the row waits.
+    const busy = profile({ signingOut: true }).tree;
+    expect(rowOf(busy, "Sign out").disabled).toBe(true);
+    expect(said(profile({ signOutFailed: true }).tree)).toContain(
+      "this phone is signed out",
+    );
+  }
+  useThemeKind("ios");
+  expect(titleColor(profile({}).tree, "Sign out")).toBe(
+    env.theme.tokens.destructive,
+  );
+  useThemeKind("android");
+  expect(nodes(profile({}).tree, "ListItem")[1]?.props.colors).toMatchObject({
+    contentColor: env.theme.tokens.destructive,
+  });
 });
 
 test("without a signed-in account the top says why, and offers the way on", () => {
-  useThemeKind("ios-glass");
-  const calls: string[] = [];
-  const draws = (view: r<Record<string, unknown>>) =>
-    draw(ProfileGroup, { view });
-  expect(text(draws({ kind: "checking" }))).toBe("Checking your account…");
-  expect(text(draws({ kind: "unconfigured" }))).toContain("not set up");
-  const failed = draws({ kind: "failed", onRetry: () => calls.push("retry") });
-  call(pressable(failed, "Try again"));
-  const out = draws({ kind: "signed_out", onSignIn: () => calls.push("in") });
-  expect(text(out)).toContain("create Spaces");
-  call(pressable(out, "Sign in"));
-  const old = draws({
-    kind: "upgrade_required",
-    onUpdate: () => calls.push("update"),
-  });
-  call(pressable(old, "Update the app to use your account"));
-  expect(calls).toEqual(["retry", "in", "update"]);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const calls: string[] = [];
+    const draws = (view: r<Record<string, unknown>>) =>
+      draw(ProfileGroup, { view });
+    expect(said(draws({ kind: "checking" }))).toContain(
+      "Checking your account…",
+    );
+    expect(said(draws({ kind: "unconfigured" }))).toContain("not set up");
+    const failed = draws({
+      kind: "failed",
+      onRetry: () => calls.push("retry"),
+    });
+    pressRow(failed, "Try again");
+    const out = draws({ kind: "signed_out", onSignIn: () => calls.push("in") });
+    expect(said(out)).toContain("create Spaces");
+    pressRow(out, "Sign in");
+    const old = draws({
+      kind: "upgrade_required",
+      onUpdate: () => calls.push("update"),
+    });
+    pressRow(old, "Update the app to use your account");
+    expect(calls).toEqual(["retry", "in", "update"]);
+  }
 });
 
 const app = (name: string, network: string, calls: wr<string[]>) => ({
   key: `${network}:1`,
   network,
   name,
-  detail: null,
-  notice: null,
+  detail: null as string | null,
+  notice: null as string | null,
   onAsk: () => calls.push(`ask ${name}`),
 });
 
-function chatApps(extra: Record<string, unknown> = {}) {
-  const calls: string[] = [];
-  const props = {
-    apps: [
-      app("WhatsApp", "whatsapp", calls),
-      app("Instagram", "instagram", calls),
-      app("Messenger", "facebook_messenger", calls),
-    ],
+function chatApps(
+  calls: wr<string[]>,
+  extra: r<Record<string, unknown>> = {},
+  apps = [
+    app("WhatsApp", "whatsapp", calls),
+    app("Instagram", "instagram", calls),
+    app("Messenger", "facebook_messenger", calls),
+  ],
+) {
+  return draw(ChatAppsGroup, {
+    apps,
     caption: "3 apps linked. Your logins stay on this phone.",
     onLink: () => calls.push("link"),
     more: null,
-    asking: null,
     unlinking: false,
-    onConfirmUnlink: () => calls.push("unlink"),
-    onCancel: () => calls.push("cancel"),
     ...extra,
-  };
-  return { calls, tree: draw(ChatAppsGroup, props) };
+  });
 }
 
 test("each linked app is a row marked Linked that asks before unlinking, and Link a chat app goes on to linking", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = chatApps();
-  expect(text(tree)).toContain("Chat apps");
-  expect(text(tree)).toContain(
-    "3 apps linked. Your logins stay on this phone.",
-  );
-  for (const name of ["WhatsApp", "Instagram", "Messenger"]) {
-    const row = pressable(tree, `${name}, Linked`);
-    expect(row.props.accessibilityHint).toBe(`Asks before unlinking ${name}`);
-    call(row);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const calls: string[] = [];
+    const tree = chatApps(calls);
+    expect(said(tree)).toContain("Chat apps");
+    expect(said(tree)).toContain(
+      "3 apps linked. Your logins stay on this phone.",
+    );
+    for (const name of ["WhatsApp", "Instagram", "Messenger"])
+      pressRow(tree, `${name}, Linked. Asks before unlinking ${name}`);
+    pressRow(tree, "Link a chat app");
+    expect(calls).toEqual([
+      "ask WhatsApp",
+      "ask Instagram",
+      "ask Messenger",
+      "link",
+    ]);
+    expect(symbols(tree, "whatsapp")).toHaveLength(1);
   }
-  call(pressable(tree, "Link a chat app"));
-  expect(calls).toEqual([
-    "ask WhatsApp",
-    "ask Instagram",
-    "ask Messenger",
-    "link",
-  ]);
-  // Nothing is asked until a row is pressed.
-  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
-  expect(symbols(tree, "whatsapp")).toHaveLength(1);
 });
 
-test("unlinking is confirmed first: the sheet names the app, and Unlink or Cancel decide", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = chatApps({ asking: "Instagram" });
-  expect(dialogOf(tree, "Unlink Instagram?").props.visible).toBe(true);
-  expect(text(tree)).toContain("this phone erases its chats and sign-in");
-  expect(text(tree)).toContain("Your memories stay");
-  call(pressable(tree, "Unlink"));
-  call(pressable(tree, "Cancel"));
-  expect(calls).toEqual(["unlink", "cancel"]);
-  const busy = chatApps({ asking: "Instagram", unlinking: true }).tree;
-  expect(pressable(busy, "Unlink").props.disabled).toBe(true);
-});
-
-test("more accounts are read on request", () => {
-  useThemeKind("ios-glass");
-  const loaded: string[] = [];
-  const { tree } = chatApps({
-    more: { loading: false, onLoad: () => loaded.push("more") },
-  });
-  call(pressable(tree, "Show more apps"));
-  expect(loaded).toEqual(["more"]);
-  const reading = chatApps({ more: { loading: true, onLoad: noop } }).tree;
-  expect(pressable(reading, "Reading apps…").props.disabled).toBe(true);
-});
-
-function devices(extra: Record<string, unknown> = {}) {
+test("on iOS an app also swipes to Unlink, destructive and asking first; Android has no swipe, and no chevron anywhere", () => {
+  useThemeKind("ios");
   const calls: string[] = [];
-  const props = {
+  const tree = chatApps(calls);
+  const swipes = nodes(tree, "SwipeActions");
+  expect(swipes).toHaveLength(3);
+  const [button] = nodes(
+    nodes(swipes[0], "SwipeActions.Actions")[0],
+    "SwiftButton",
+  );
+  expect(button?.props).toMatchObject({ label: "Unlink", role: "destructive" });
+  call(button!);
+  expect(calls).toEqual(["ask WhatsApp"]);
+  // Only the row that opens a page has the disclosure chevron.
+  expect(
+    nodes(tree, "SwiftImage").map((image) => image.props.systemName),
+  ).toEqual(["chevron.forward"]);
+  useThemeKind("android");
+  const android = chatApps([]);
+  expect(nodes(android, "SwipeActions")).toHaveLength(0);
+  expect(nodes(android, "SwiftImage")).toHaveLength(0);
+});
+
+test("a linked app's row names its account, and says when its source holds it back or asks something", () => {
+  useThemeKind("ios");
+  const calls: string[] = [];
+  const tree = chatApps(
+    calls,
+    { caption: "WhatsApp banned this account.\n\n3 apps linked." },
+    [
+      { ...app("WhatsApp", "whatsapp", calls), detail: "+60 12-345 6789" },
+      {
+        ...app("Instagram", "instagram", calls),
+        detail: "@aisha.rahman",
+        notice: "blocked",
+      },
+      { ...app("Messenger", "facebook_messenger", calls), notice: "warning" },
+    ],
+  );
+  expect(labels(tree).slice(0, 3)).toEqual([
+    "WhatsApp, +60 12-345 6789, Linked. Asks before unlinking WhatsApp",
+    "Instagram, @aisha.rahman, Paused. Asks before unlinking Instagram",
+    "Messenger, Needs attention. Asks before unlinking Messenger",
+  ]);
+  expect(said(tree)).toContain("WhatsApp banned this account.");
+  // The account line sits under the name, in the quiet colour.
+  const detail = nodes(tree, "SwiftText").find(
+    (node) => text(node) === "+60 12-345 6789",
+  );
+  expect(modifierOf(detail!, "foregroundStyle").style).toBe(
+    env.theme.tokens.mutedForeground,
+  );
+});
+
+test("while an unlink runs the apps wait, and more accounts are read on request", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const loaded: string[] = [];
+    const busy = chatApps([], { unlinking: true });
+    expect(
+      rowOf(busy, "WhatsApp, Linked. Asks before unlinking WhatsApp").disabled,
+    ).toBe(true);
+    const more = chatApps([], {
+      more: { loading: false, onLoad: () => loaded.push("more") },
+    });
+    pressRow(more, "Show more apps");
+    expect(loaded).toEqual(["more"]);
+    const reading = chatApps([], { more: { loading: true, onLoad: noop } });
+    expect(rowOf(reading, "Reading apps…").disabled).toBe(true);
+    expect(spinners(reading, kind)).toHaveLength(1);
+  }
+});
+
+function devices(
+  extra: r<Record<string, unknown>> = {},
+  calls: wr<string[]> = [],
+) {
+  return draw(DevicesGroup, {
     devices: [
       {
         key: "a",
-        title: "This phone",
+        title: "This phone (Pixel 8)",
         lastActive: null,
         current: true,
         onRevoke: noop,
       },
       {
         key: "b",
-        title: "Phone added 4 Oct 2026",
-        lastActive: null,
+        title: "iPhone 17",
+        lastActive: "Last active 2h ago",
         current: false,
         onRevoke: () => calls.push("revoke b"),
       },
@@ -195,222 +278,324 @@ function devices(extra: Record<string, unknown> = {}) {
     onRetry: () => calls.push("retry"),
     more: null,
     footer: "",
-    asking: null,
     revoking: false,
-    onConfirmRevoke: () => calls.push("confirm"),
-    onCancel: () => calls.push("cancel"),
     ...extra,
-  };
-  return { calls, tree: draw(DevicesGroup, props) };
+  });
 }
 
-test("this phone shows a chip and no revoke, and every other phone has a Revoke that asks first", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = devices();
-  expect(text(tree)).toContain("This phoneThis device");
-  const labels = nodes(tree, "Pressable").map(
-    (node) => node.props.accessibilityLabel,
-  );
-  expect(labels).toContain("Revoke Phone added 4 Oct 2026");
-  expect(labels).not.toContain("Revoke This phone");
-  call(pressable(tree, "Revoke Phone added 4 Oct 2026"));
-  expect(calls).toEqual(["revoke b"]);
-  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
+test("this phone says it is this device and has no revoke; another phone shows its model, when it was last active, and a Revoke button", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const calls: string[] = [];
+    const tree = devices({}, calls);
+    // The words of each row: its title, then what is under it.
+    const words = nodes(tree, kind === "ios" ? "SwiftText" : "ComposeText").map(
+      (node) => text(node),
+    );
+    expect(words).toEqual(
+      expect.arrayContaining([
+        "This phone (Pixel 8)",
+        "This device",
+        "iPhone 17",
+        "Last active 2h ago",
+      ]),
+    );
+    expect(() => pressable(tree, "Revoke This phone (Pixel 8)")).toThrow();
+    const button = pressable(tree, "Revoke iPhone 17");
+    expect(button.props.disabled).toBe(false);
+    call(button);
+    expect(calls).toEqual(["revoke b"]);
+    // While a revoke runs the button waits.
+    expect(
+      pressable(devices({ revoking: true }), "Revoke iPhone 17").props.disabled,
+    ).toBe(true);
+  }
 });
 
-test("a revoke is confirmed: the sheet asks about that phone, and Revoke or Cancel decide", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = devices({
-    asking: "Revoke the phone added 4 Oct 2026?",
+test("on iOS Revoke is a destructive text button and a swipe, both asking first; on Android an icon button named for a screen reader", () => {
+  useThemeKind("ios");
+  const calls: string[] = [];
+  const ios = devices({}, calls);
+  const button = nodes(ios, "SwiftButton").find((node) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "buttonStyle"),
+  )!;
+  expect(button.props).toMatchObject({ label: "Revoke", role: "destructive" });
+  expect(modifierOf(button, "buttonStyle").style).toBe("borderless");
+  expect(modifierOf(button, "accessibilityLabel").label).toBe(
+    "Revoke iPhone 17",
+  );
+  const swipe = nodes(
+    nodes(ios, "SwipeActions")[0],
+    "SwipeActions.Actions",
+  )[0]!;
+  const swipeButton = nodes(swipe, "SwiftButton")[0]!;
+  expect(swipeButton.props).toMatchObject({
+    label: "Revoke",
+    role: "destructive",
   });
-  expect(
-    dialogOf(tree, "Revoke the phone added 4 Oct 2026?").props.visible,
-  ).toBe(true);
-  expect(text(tree)).toContain("It will be signed out of your account.");
-  call(pressable(tree, "Revoke"));
-  call(pressable(tree, "Cancel"));
-  expect(calls).toEqual(["confirm", "cancel"]);
-  const busy = devices({ asking: "Revoke?", revoking: true }).tree;
-  expect(pressable(busy, "Revoke").props.disabled).toBe(true);
+  call(swipeButton);
+  expect(calls).toEqual(["revoke b"]);
+  // This phone's row has no swipe: signing out ends it.
+  expect(nodes(ios, "SwipeActions")).toHaveLength(1);
+  useThemeKind("android");
+  const android = devices({}, calls);
+  expect(nodes(android, "SwipeActions")).toHaveLength(0);
+  const icons = nodes(android, "IconButton");
+  expect(icons).toHaveLength(1);
+  expect(modifierOf(icons[0]!, "semantics").contentDescription).toBe(
+    "Revoke iPhone 17",
+  );
+  expect(icons[0]?.props.enabled).toBe(true);
 });
 
 test("devices say when they are being read, could not be read, or are all shown", () => {
-  useThemeKind("ios-glass");
-  expect(text(devices({ state: "loading", devices: [] }).tree)).toContain(
-    "Reading devices…",
-  );
-  const failed = devices({
-    state: "failed",
-    failure: "Could not reach the account service. Try again.",
-    devices: [],
-  });
-  expect(text(failed.tree)).toContain("Could not reach the account service");
-  call(pressable(failed.tree, "Try again"));
-  expect(failed.calls).toEqual(["retry"]);
-  expect(text(devices({ footer: "That phone is signed out." }).tree)).toContain(
-    "That phone is signed out.",
-  );
-  const loaded: string[] = [];
-  const more = devices({
-    more: { loading: false, onLoad: () => loaded.push("more") },
-  });
-  call(pressable(more.tree, "Show more devices"));
-  expect(loaded).toEqual(["more"]);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    expect(said(devices({ state: "loading", devices: [] }))).toContain(
+      "Reading devices…",
+    );
+    expect(said(devices({ state: "ready", devices: [] }))).toContain(
+      "No devices yet.",
+    );
+    const calls: string[] = [];
+    const failed = devices(
+      {
+        state: "failed",
+        failure: "Could not reach the account service. Try again.",
+        devices: [],
+      },
+      calls,
+    );
+    expect(said(failed)).toContain("Could not reach the account service");
+    pressRow(failed, "Try again");
+    expect(calls).toEqual(["retry"]);
+    expect(said(devices({ footer: "That phone is signed out." }))).toContain(
+      "That phone is signed out.",
+    );
+    const loaded: string[] = [];
+    pressRow(
+      devices({ more: { loading: false, onLoad: () => loaded.push("more") } }),
+      "Show more devices",
+    );
+    expect(loaded).toEqual(["more"]);
+  }
 });
 
-test("the preview switch is this phone's, on by default, off while it is read or saved", () => {
-  useThemeKind("ios");
+function notifications(extra: r<Record<string, unknown>>) {
   const changes: boolean[] = [];
-  const draws = (extra: r<Record<string, unknown>>) =>
-    draw(NotificationsGroup, {
-      previews: true,
+  const props = {
+    system: null,
+    preview: {
+      value: true,
+      reading: false,
       saving: false,
-      caption:
-        "Applies to this phone only. Your lock-screen settings still apply.",
-      muted: null,
       onChange: (value: boolean) => changes.push(value),
-      ...extra,
+    },
+    caption:
+      "Applies to this phone only. Your lock-screen settings still apply.",
+    muted: null,
+    ...extra,
+  };
+  return { changes, tree: draw(NotificationsGroup, props) };
+}
+
+test("the preview switch is this phone's: it flips the setting, and is off while it is saved", () => {
+  useThemeKind("android");
+  const { changes, tree } = notifications({});
+  expect(said(tree)).toContain("Notifications");
+  expect(said(tree)).toContain("Applies to this phone only.");
+  const item = nodes(tree, "ListItem")[0]!;
+  (modifierOf(item, "clickable").eventListener as () => void)();
+  expect(changes).toEqual([false]);
+  expect(nodes(tree, "ComposeSwitch")[0]?.props).toMatchObject({
+    value: true,
+    enabled: true,
+  });
+  const saving = notifications({
+    preview: { value: false, reading: false, saving: true, onChange: noop },
+  }).tree;
+  expect(nodes(saving, "ComposeSwitch")[0]?.props).toMatchObject({
+    value: false,
+    enabled: false,
+  });
+  // On iOS the same switch is SwiftUI's Toggle.
+  useThemeKind("ios");
+  const ios = notifications({});
+  const toggle = nodes(ios.tree, "Toggle")[0]!;
+  expect(toggle.props.isOn).toBe(true);
+  call(toggle, "onIsOnChange", false);
+  expect(ios.changes).toEqual([false]);
+});
+
+test("until the setting is read the row shows no value: a waiting row, never a switch", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const draws = (reading: boolean) =>
+      notifications({
+        preview: { value: undefined, reading, saving: false, onChange: noop },
+      }).tree;
+    const waiting = draws(true);
+    expect(nodes(waiting, "Toggle")).toHaveLength(0);
+    expect(nodes(waiting, "ComposeSwitch")).toHaveLength(0);
+    expect(labels(waiting)).toEqual(["Show sender and message preview"]);
+    expect(rowOf(waiting, "Show sender and message preview").press).toBe(
+      undefined,
+    );
+    // The wait is the system spinner.
+    expect(spinners(waiting, kind)).toHaveLength(1);
+    // A setting that could not be read stays out of reach, without a spinner.
+    const failed = draws(false);
+    expect(spinners(failed, kind)).toHaveLength(0);
+    expect(nodes(failed, "Toggle")).toHaveLength(0);
+    expect(nodes(failed, "ComposeSwitch")).toHaveLength(0);
+  }
+});
+
+test("on iOS the notifications row shows what the system allows and opens the system's settings; there is no switch", () => {
+  useThemeKind("ios");
+  const opened: string[] = [];
+  const draws = (value: string | null) =>
+    draw(NotificationsGroup, {
+      system: { value, onOpen: () => opened.push("settings") },
+      preview: null,
+      caption: "",
+      muted: null,
     });
-  const tree = draws({});
-  expect(text(tree)).toContain("Notifications");
-  expect(text(tree)).toContain("Applies to this phone only.");
-  const [native] = nodes(tree, "Switch");
-  expect(native?.props).toMatchObject({
-    label: "Show sender and message preview",
-    value: true,
-    disabled: false,
-  });
-  call(native!, "onValueChange");
+  const on = draws("On");
+  const label = "Allow notifications, On. Opens your phone's settings";
+  expect(labels(on)).toEqual([label]);
+  expect(text(nodes(on, "SwiftText").at(-1))).toBe("On");
   expect(
-    nodes(draws({ previews: undefined }), "Switch")[0]?.props,
-  ).toMatchObject({
-    value: true,
-    disabled: true,
-  });
-  expect(nodes(draws({ saving: true }), "Switch")[0]?.props.disabled).toBe(
-    true,
-  );
-  expect(nodes(draws({ previews: false }), "Switch")[0]?.props.value).toBe(
-    false,
-  );
+    nodes(on, "SwiftImage").map((image) => image.props.systemName),
+  ).toEqual(["chevron.forward"]);
+  pressRow(on, label);
+  expect(opened).toEqual(["settings"]);
+  expect(nodes(on, "Toggle")).toHaveLength(0);
+  // No caption: the lock-screen settings are the system's.
+  expect(nodes(on, "Section")[0]?.props.footer).toBeUndefined();
+  // Until the system answers the row has no value.
+  expect(labels(draws(null))).toEqual([
+    "Allow notifications. Opens your phone's settings",
+  ]);
+});
+
+test("notifications list how many chats are muted when that is known, as information and not a button, and no row before", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const draws = (muted: string | null) => notifications({ muted }).tree;
+    const tree = draws("2");
+    expect(labels(tree)).toContain("Muted chats, 2");
+    expect(rowOf(tree, "Muted chats, 2").press).toBeUndefined();
+    expect(symbols(tree, "mute")).toHaveLength(1);
+    expect(said(draws("3+"))).toContain("3+");
+    expect(said(draws(null))).not.toContain("Muted chats");
+  }
 });
 
 test("a Space row says the role and members and opens the Space; the group says what leaving does", () => {
-  useThemeKind("ios-glass");
-  const opened: string[] = [];
-  const row = draw(SpaceRowView, {
-    name: "Family",
-    subtitle: "Owner · 4 members",
-    onOpen: () => opened.push("family"),
-  });
-  const button = pressable(row, "Family, Owner · 4 members");
-  expect(symbols(row, "forward")).toHaveLength(1);
-  call(button);
-  expect(opened).toEqual(["family"]);
-  const added: string[] = [];
-  const group = draw(SpacesGroup, {
-    state: "ready",
-    onRetry: noop,
-    more: null,
-    onNew: () => added.push("new"),
-    onJoin: () => added.push("join"),
-    children: [],
-  });
-  call(pressable(group, "New Space"));
-  call(pressable(group, "Join a Space"));
-  expect(added).toEqual(["new", "join"]);
-  expect(text(group)).toContain("Spaces");
-  expect(text(group)).toContain(
-    "Leaving a Space removes its shared memories from this phone.",
-  );
-  const retried: string[] = [];
-  const failed = draw(SpacesGroup, {
-    state: "failed",
-    onRetry: () => retried.push("retry"),
-    more: { loading: false, onLoad: () => retried.push("more") },
-    onNew: noop,
-    onJoin: noop,
-    children: [],
-  });
-  call(pressable(failed, "Try again"));
-  call(pressable(failed, "Show more Spaces"));
-  expect(retried).toEqual(["retry", "more"]);
-});
-
-function dialog(extra: r<Record<string, unknown>> = {}) {
-  const calls: string[] = [];
-  const props = {
-    open: true,
-    code: "K7Q2",
-    onCode: (code: string) => calls.push(`code ${code}`),
-    status: "",
-    busy: false,
-    onJoin: () => calls.push("join"),
-    onCancel: () => calls.push("cancel"),
-    ...extra,
-  };
-  return { calls, tree: draw(JoinSpaceDialog, props) };
-}
-
-// A new Space is made by the new Space flow (UI-07), not by a dialog here: the
-// row only opens it.
-test("Join a Space takes the invitation code and joins, and says why a code did not work", () => {
-  useThemeKind("android");
-  const { calls, tree } = dialog();
-  const modal = dialogOf(tree, "Join a Space");
-  expect(modal.props.visible).toBe(true);
-  expect(text(modal)).toContain("Enter the invitation code a member sent you.");
-  expect(nodes(modal, "TextField")[0]?.props).toMatchObject({
-    // The field starts from the code the screen holds, and asks for it as typed.
-    value: { state: "K7Q2" },
-    keyboardOptions: { capitalization: "none" },
-  });
-  expect(text(nodes(modal, "TextField.Label"))).toBe("Invitation code");
-  call(nodes(modal, "TextField")[0]!, "onValueChange", "K7Q3");
-  call(pressable(modal, "Join"));
-  call(pressable(modal, "Cancel"));
-  expect(calls).toEqual(["code K7Q3", "join", "cancel"]);
-  const refused = dialog({
-    status: "This code is not for your account, or it has expired.",
-  }).tree;
-  expect(text(dialogOf(refused, "Join a Space"))).toContain("has expired");
-  const empty = dialog({ code: "" }).tree;
-  expect(
-    pressable(dialogOf(empty, "Join a Space"), "Join").props.disabled,
-  ).toBe(true);
-  const busy = dialog({ busy: true }).tree;
-  expect(pressable(dialogOf(busy, "Join a Space"), "Join").props.disabled).toBe(
-    true,
-  );
-  // A dialog that is not open is not composed.
-  expect(dialogsOf(dialog({ open: false }).tree)).toHaveLength(0);
-});
-
-test("Clear empties the cached photos and media, and says what it freed", () => {
-  useThemeKind("ios-glass");
-  const cleared: string[] = [];
-  const draws = (extra: r<Record<string, unknown>>) =>
-    draw(StorageGroup, {
-      size: "",
-      result: "",
-      disabled: false,
-      onClear: () => cleared.push("clear"),
-      ...extra,
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const opened: string[] = [];
+    const row = draw(SpaceRowView, {
+      name: "Family",
+      subtitle: "Owner · 4 members",
+      onOpen: () => opened.push("family"),
     });
-  const tree = draws({});
-  expect(text(tree)).toContain("Cached photos and media");
-  call(pressable(tree, "Clear cached photos and media"));
-  expect(cleared).toEqual(["clear"]);
-  expect(text(draws({ result: "Cleared 4 files, 2.9 MB." }))).toContain(
-    "Cleared 4 files, 2.9 MB.",
-  );
-  expect(
-    pressable(draws({ disabled: true }), "Clear cached photos and media").props
-      .disabled,
-  ).toBe(true);
+    pressRow(row, "Family, Owner · 4 members");
+    expect(opened).toEqual(["family"]);
+    const added: string[] = [];
+    const group = draw(SpacesGroup, {
+      state: "ready",
+      onRetry: noop,
+      more: null,
+      onNew: () => added.push("new"),
+      onJoin: () => added.push("join"),
+      status: "",
+      children: [
+        createElement(SpaceRowView, {
+          name: "Work",
+          subtitle: "Member",
+          onOpen: noop,
+        }),
+      ],
+    });
+    expect(labels(group)).toEqual([
+      "Work, Member",
+      "New Space",
+      "Join a Space",
+    ]);
+    pressRow(group, "New Space");
+    pressRow(group, "Join a Space");
+    expect(added).toEqual(["new", "join"]);
+    expect(said(group)).toContain("Spaces");
+    expect(said(group)).toContain(
+      "Leaving a Space removes its shared memories from this phone.",
+    );
+    const retried: string[] = [];
+    const failed = draw(SpacesGroup, {
+      state: "failed",
+      onRetry: () => retried.push("retry"),
+      more: { loading: false, onLoad: () => retried.push("more") },
+      onNew: noop,
+      onJoin: noop,
+      status: "",
+      children: [],
+    });
+    pressRow(failed, "Try again");
+    pressRow(failed, "Show more Spaces");
+    expect(retried).toEqual(["retry", "more"]);
+  }
 });
 
-function privacy(extra: Record<string, unknown> = {}) {
+test("why a code did not work is a row at the end of the Spaces, information and not a button", () => {
+  const refusal = "This code is not for your account, or it has expired.";
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const refused = draw(SpacesGroup, {
+      state: "ready",
+      onRetry: noop,
+      more: null,
+      onNew: noop,
+      onJoin: noop,
+      status: refusal,
+      children: [],
+    });
+    expect(labels(refused).at(-1)).toBe(refusal);
+    expect(rowOf(refused, refusal).press).toBeUndefined();
+  }
+});
+
+test("storage shows what the cache holds, and Clear is a button at the end of its row that is off while it cannot run", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const cleared: string[] = [];
+    const draws = (extra: r<Record<string, unknown>>) =>
+      draw(StorageGroup, {
+        size: "",
+        result: "",
+        disabled: false,
+        onClear: () => cleared.push("clear"),
+        ...extra,
+      });
+    const tree = draws({});
+    expect(said(tree)).toContain("Cached photos and media");
+    expect(said(tree)).toContain("They load again when you open them.");
+    call(pressable(tree, "Clear cached photos and media"));
+    expect(cleared).toEqual(["clear"]);
+    const sized = draws({ size: "84.0 MB" });
+    expect(said(sized)).toContain("84.0 MB");
+    expect(said(sized)).not.toContain("They load again");
+    expect(said(draws({ result: "Cleared 4 files, 2.9 MB." }))).toContain(
+      "Cleared 4 files, 2.9 MB.",
+    );
+    expect(
+      pressable(draws({ disabled: true }), "Clear cached photos and media")
+        .props.disabled,
+    ).toBe(true);
+  }
+});
+
+function privacy(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
     passcodeNotice: null,
@@ -418,133 +603,166 @@ function privacy(extra: Record<string, unknown> = {}) {
     deleted: false,
     deleting: false,
     canDelete: true,
-    asking: false,
-    providers: ["apple"],
     onAsk: () => calls.push("ask"),
-    onConfirm: (provider: string) => calls.push(`confirm ${provider}`),
-    onCancel: () => calls.push("cancel"),
     ...extra,
   };
   return { calls, tree: draw(PrivacyGroup, props) };
 }
 
-test("Delete account is destructive and asks first; the sheet names what is erased and confirms with the provider", () => {
-  useThemeKind("ios-glass");
-  const { calls, tree } = privacy();
-  const row = pressable(tree, "Delete account");
-  expect(styleOf(nodes(row, "Text")[0]!).color).toBe(
-    env.theme.colors.destructive,
+test("Delete account is a destructive row that asks first, and the group says what is erased", () => {
+  const label = "Delete account. Asks you to confirm";
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = privacy();
+    pressRow(tree, label);
+    expect(calls).toEqual(["ask"]);
+    expect(said(tree)).toContain(
+      "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram and Messenger.",
+    );
+    // There is no password step.
+    expect(said(tree).toLowerCase()).not.toContain("password");
+    // While its confirmation is read or the deletion runs, the row waits.
+    const waiting = privacy({ deleting: true }).tree;
+    expect(rowOf(waiting, label).disabled).toBe(true);
+    expect(spinners(waiting, kind)).toHaveLength(1);
+  }
+  useThemeKind("ios");
+  expect(titleColor(privacy().tree, "Delete account")).toBe(
+    env.theme.tokens.destructive,
   );
-  call(row);
-  expect(calls).toEqual(["ask"]);
-  expect(text(tree)).toContain(
-    "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram and Messenger.",
-  );
-  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
-  const asking = privacy({ asking: true });
-  expect(dialogOf(asking.tree, "Delete account?").props.visible).toBe(true);
-  expect(text(asking.tree)).toContain(
-    "Your account and the memories you own will be erased. This can't be undone.",
-  );
-  call(pressable(asking.tree, "Confirm with Apple"));
-  call(pressable(asking.tree, "Cancel"));
-  expect(asking.calls).toEqual(["confirm apple", "cancel"]);
-  // There is no password step.
-  expect(text(asking.tree).toLowerCase()).not.toContain("password");
-});
-
-test("where the phone can confirm with Google too, both are offered; with neither, the sheet says so", () => {
-  useThemeKind("android");
-  const both = privacy({ asking: true, providers: ["apple", "google"] });
-  call(pressable(both.tree, "Confirm with Google"));
-  expect(both.calls).toEqual(["confirm google"]);
-  expect(pressable(both.tree, "Confirm with Apple")).toBeDefined();
-  const none = privacy({ asking: true, providers: [] });
-  expect(text(none.tree)).toContain("cannot be deleted here");
-  expect(
-    nodes(dialogOf(none.tree, "Delete account?"), "Pressable").map(
-      (node) => node.props.accessibilityLabel,
-    ),
-  ).toEqual(["Cancel"]);
 });
 
 test("privacy says a deleted account is gone, shows the last answer and the passcode warning, and hides when it has nothing to say", () => {
-  useThemeKind("ios-glass");
-  const deleted = privacy({ deleted: true, canDelete: false }).tree;
-  expect(text(deleted)).toContain("Account deleted");
-  expect(() => pressable(deleted, "Delete account")).toThrow();
-  const status = privacy({
-    status: "Not confirmed. Nothing was deleted.",
-  }).tree;
-  expect(text(status)).toContain("Not confirmed. Nothing was deleted.");
-  const warned = privacy({
-    passcodeNotice: "This phone has no passcode.",
-    canDelete: false,
-  }).tree;
-  expect(text(warned)).toContain("No passcode on this phone");
-  expect(
-    draw(PrivacyGroup, { ...privacyProps(), canDelete: false }),
-  ).toBeNull();
-});
-
-function privacyProps() {
-  return {
-    passcodeNotice: null,
-    status: "",
-    deleted: false,
-    deleting: false,
-    canDelete: true,
-    asking: false,
-    providers: [],
-    onAsk: noop,
-    onConfirm: noop,
-    onCancel: noop,
-  };
-}
-
-test("every group is built from the primitives on both platforms, with no shadow or border", () => {
-  for (const kind of ["ios-glass", "ios-opaque", "android"] as const) {
+  for (const kind of KINDS) {
     useThemeKind(kind);
-    const trees = [
-      profile({}).tree,
-      chatApps({ asking: "WhatsApp" }).tree,
-      devices({ asking: "Revoke?" }).tree,
-      draw(StorageGroup, {
-        size: "",
-        result: "",
-        disabled: false,
-        onClear: noop,
-      }),
-      privacy({ asking: true }).tree,
-    ];
-    for (const tree of trees) expect(decorations(tree)).toEqual([]);
+    const deleted = privacy({ deleted: true, canDelete: false }).tree;
+    expect(said(deleted)).toContain("Account deleted");
+    expect(labels(deleted)).toEqual(["Account deleted"]);
+    const status = privacy({
+      status: "Not confirmed. Nothing was deleted.",
+    }).tree;
+    expect(said(status)).toContain("Not confirmed. Nothing was deleted.");
+    const warned = privacy({
+      passcodeNotice: "This phone has no passcode.",
+      canDelete: false,
+    }).tree;
+    expect(labels(warned)).toEqual([
+      "No passcode on this phone, This phone has no passcode.",
+    ]);
+    expect(privacy({ canDelete: false }).tree).toBeNull();
   }
 });
 
-const SettingsFrame = await load(`${dir}/SettingsFrame.tsx`, "SettingsFrame");
-
-/** Where a labelled control and the scrolling list stand in the frame, in drawing order. */
-function order(tree: unknown) {
-  const every = everyNode(tree);
-  const bar = every.findIndex(
-    (node) => accessibilityLabelOf(node) === "Back to chats",
-  );
-  const list = every.findIndex((node) => node.type === "ScrollView");
-  return { bar, list };
-}
-
-test("on Android the app bar is drawn before the list, so it sits at the top; on iOS the header floats over it, drawn after", () => {
-  const frame = () =>
-    draw(SettingsFrame, { onBack: noop, children: "The groups" });
+test("the groups sit in one native list: SwiftUI's Form of sections on iOS, a Compose lazy list of Material 3 items on Android, in the order the screen gives", () => {
+  const groups = () => [
+    createElement(ProfileGroup, {
+      view: { kind: "signed_out", onSignIn: noop },
+    }),
+    createElement(ChatAppsGroup, {
+      apps: [],
+      caption: "No apps linked.",
+      onLink: noop,
+      more: null,
+      unlinking: false,
+    }),
+    createElement(DevicesGroup, {
+      devices: [],
+      state: "ready",
+      failure: "",
+      onRetry: noop,
+      more: null,
+      footer: "",
+      revoking: false,
+    }),
+    createElement(StorageGroup, {
+      size: "",
+      result: "",
+      disabled: false,
+      onClear: noop,
+    }),
+  ];
+  useThemeKind("ios");
+  const ios = draw(FormScreen, { children: groups() });
+  expect(nodes(ios, "Form")).toHaveLength(1);
+  expect(nodes(ios, "LazyColumn")).toHaveLength(0);
+  expect(nodes(ios, "Section").map((section) => section.props.title)).toEqual([
+    undefined,
+    "Chat apps",
+    "Devices",
+    "Storage",
+  ]);
+  // The list scrolls itself, below the route's own bar: no scroll view or drawn header of ours.
+  expect(nodes(ios, "ScrollView")).toHaveLength(0);
   useThemeKind("android");
-  const android = order(frame());
-  expect(android.bar).toBeGreaterThan(-1);
-  expect(android.bar).toBeLessThan(android.list);
-  // The app bar names the screen; the large title is iOS's.
-  expect(text(frame())).toContain("Settings");
-  useThemeKind("ios-glass");
-  const ios = order(frame());
-  expect(ios.list).toBeGreaterThan(-1);
-  expect(ios.bar).toBeGreaterThan(ios.list);
-  expect(text(frame())).toContain("The groups");
+  const android = draw(FormScreen, { children: groups() });
+  expect(nodes(android, "LazyColumn")).toHaveLength(1);
+  expect(nodes(android, "Form")).toHaveLength(0);
+  expect(nodes(android, "Section")).toHaveLength(0);
+  expect(nodes(android, "ScrollView")).toHaveLength(0);
+  expect(nodes(android, "ListItem").length).toBeGreaterThan(0);
+  const all = text(android);
+  expect(all.indexOf("Chat apps")).toBeGreaterThan(-1);
+  expect(all.indexOf("Chat apps")).toBeLessThan(all.indexOf("Devices"));
+  expect(all.indexOf("Devices")).toBeLessThan(all.indexOf("Storage"));
+});
+
+test("a row's own button: iOS draws a borderless text button without combining the row, Android an icon button in the trailing slot", () => {
+  const props = {
+    title: "Cache",
+    subtitle: "84 MB",
+    button: {
+      label: "Clear",
+      accessibilityLabel: "Clear the cache",
+      icon: "trash",
+      destructive: true,
+      onPress: noop,
+    },
+  };
+  useThemeKind("ios");
+  const row = draw(FormRow, props);
+  const [button] = nodes(row, "SwiftButton");
+  expect(button?.props).toMatchObject({ label: "Clear", role: "destructive" });
+  expect(modifierOf(button!, "accessibilityLabel").label).toBe(
+    "Clear the cache",
+  );
+  expect(modifierOf(button!, "disabled").disabled).toBe(false);
+  // The text alone is a small target: the button has the 44 pt touch area, and a tap on it presses once.
+  expect(modifierOf(button!, "frame")).toMatchObject({
+    minWidth: env.theme.size.hit,
+    minHeight: env.theme.size.hit,
+  });
+  expect(env.theme.size.hit).toBe(44);
+  expect(modifiersOf(button!).map((modifier) => modifier.$type)).toContain(
+    "onTapGesture",
+  );
+  // The row is not one element, or its button could not be reached.
+  expect(modifiersOf(nodes(row, "HStack")[0]!)).toEqual([]);
+  const quiet = draw(FormRow, {
+    ...props,
+    button: { ...props.button, destructive: false, disabled: true },
+  });
+  expect(nodes(quiet, "SwiftButton")[0]?.props.role).toBeUndefined();
+  expect(modifierOf(nodes(quiet, "SwiftButton")[0]!, "disabled").disabled).toBe(
+    true,
+  );
+  // A button that is off takes no tap on its margin either.
+  expect(
+    modifiersOf(nodes(quiet, "SwiftButton")[0]!).map(
+      (modifier) => modifier.$type,
+    ),
+  ).not.toContain("onTapGesture");
+  useThemeKind("android");
+  const item = draw(FormRow, props);
+  const [icon] = nodes(item, "IconButton");
+  expect(modifierOf(icon!, "semantics").contentDescription).toBe(
+    "Clear the cache",
+  );
+  expect(
+    nodes(nodes(item, "ListItem.TrailingContent")[0], "IconButton"),
+  ).toHaveLength(1);
+  const off = draw(FormRow, {
+    ...props,
+    button: { ...props.button, disabled: true },
+  });
+  expect(nodes(off, "IconButton")[0]?.props.enabled).toBe(false);
 });

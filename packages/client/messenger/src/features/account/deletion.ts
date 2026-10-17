@@ -148,7 +148,13 @@ export async function confirmAndDeleteAccount(
 /** The confirmation's title before the account is deleted. */
 export const DELETION_TITLE = "Delete account?";
 
-/** What the deletion erases, and that it cannot be undone, in the confirmation. */
+/**
+ * What the deletion erases, and that it cannot be undone, in the confirmation.
+ * The confirmation shows `deletionMessage`, read as it opens (P3-22), which
+ * starts with this.
+ *
+ * @public Read by the deletion tests.
+ */
 export const DELETION_MESSAGE =
   "Your account and the memories you own will be erased. This can't be undone.";
 

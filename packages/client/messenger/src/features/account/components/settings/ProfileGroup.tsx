@@ -1,8 +1,8 @@
 import { Avatar } from "../../../../ui/components/Avatar";
 import { Icon } from "../../../../ui/components/Icon";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { ListGroup } from "../../../../ui/components/ListGroup";
-import { ListRow } from "../../../../ui/components/ListRow";
+import { FormRow } from "../../../groups/components/form/FormRow";
+import { FormSection } from "../../../groups/components/form/FormSection";
 
 /** What the top of Settings shows, by the state of the account. */
 export type ProfileView =
@@ -30,31 +30,28 @@ const SIGN_OUT_FAILED =
 
 function SignedIn(props: r<Extract<ProfileView, { kind: "signed_in" }>>) {
   return (
-    <ListGroup
-      inset="icon"
-      {...(props.signOutFailed ? { footer: SIGN_OUT_FAILED } : {})}
-    >
-      <ListRow
-        prominent
+    <FormSection {...(props.signOutFailed ? { footer: SIGN_OUT_FAILED } : {})}>
+      <FormRow
         title={props.name ?? "Your account"}
         subtitle={props.signedIn}
         leading={
           <Avatar
             name=""
-            size={52}
+            size={48}
             seed={props.seed}
-            photo={<Icon name="person" size={26} color="labelSecondary" />}
+            photo={<Icon name="person" size={24} color="labelSecondary" />}
           />
         }
       />
-      <ListRow
-        tinted
+      <FormRow
+        tone="destructive"
         title="Sign out"
+        busy={props.signingOut}
         disabled={props.signingOut}
-        leading={<IconTile icon="exit" tone="tint" />}
+        leading={<IconTile icon="exit" tone="destructive" />}
         onPress={props.onSignOut}
       />
-    </ListGroup>
+    </FormSection>
   );
 }
 
@@ -66,54 +63,50 @@ export function ProfileGroup(props: r<{ view: ProfileView }>) {
       return <SignedIn {...view} />;
     case "checking":
       return (
-        <ListGroup inset="icon">
-          <ListRow title="Checking your account…" />
-        </ListGroup>
+        <FormSection>
+          <FormRow title="Checking your account…" busy />
+        </FormSection>
       );
     case "failed":
       return (
-        <ListGroup inset="icon">
-          <ListRow title="Could not load your account." />
-          <ListRow
-            tinted
+        <FormSection>
+          <FormRow title="Could not load your account." />
+          <FormRow
+            tone="tint"
             title="Try again"
             leading={<IconTile icon="warning" tone="tint" />}
             onPress={view.onRetry}
           />
-        </ListGroup>
+        </FormSection>
       );
     case "signed_out":
       return (
-        <ListGroup
-          inset="icon"
-          footer="Sign in to create Spaces and use reply suggestions."
-        >
-          <ListRow
-            tinted
+        <FormSection footer="Sign in to create Spaces and use reply suggestions.">
+          <FormRow
+            tone="tint"
             title="Sign in"
-            chevron
             leading={<IconTile icon="person" tone="tint" />}
             onPress={view.onSignIn}
           />
-        </ListGroup>
+        </FormSection>
       );
     case "upgrade_required":
       return (
-        <ListGroup inset="icon">
-          <ListRow
-            tinted
+        <FormSection>
+          <FormRow
+            tone="tint"
             title="Update the app to use your account"
             chevron
             leading={<IconTile icon="warning" tone="tint" />}
             onPress={view.onUpdate}
           />
-        </ListGroup>
+        </FormSection>
       );
     case "unconfigured":
       return (
-        <ListGroup inset="icon">
-          <ListRow title="Account features are not set up in this build." />
-        </ListGroup>
+        <FormSection>
+          <FormRow title="Account features are not set up in this build." />
+        </FormSection>
       );
   }
 }

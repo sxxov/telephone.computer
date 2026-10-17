@@ -23,11 +23,12 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
+import { iosHitArea } from "../../../../ui/components/nativeModifiers";
 import { ICONS } from "../../../../ui/icons";
 import type { Theme } from "../../../../ui/theme/theme";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { RowAction } from "./actions";
-import { rowLabel, type FormRowProps } from "./rows";
+import { rowLabel, type FormRowProps, type RowButton } from "./rows";
 
 /** The title's colour: the system label unless the row is an action, a loss or switched off. */
 function titleColor(
@@ -37,6 +38,28 @@ function titleColor(
   if (props.disabled === true) return theme.tokens.disabledForeground;
   if (props.tone === "destructive") return theme.tokens.destructive;
   return props.tone === "tint" ? theme.tokens.primary : null;
+}
+
+/**
+ * The row's own button: a borderless text button, red when it loses something,
+ * with the 44 pt touch area the text alone would not give.
+ */
+function EndButton(props: r<{ button: RowButton }>) {
+  const { button } = props;
+  const hit = useTheme().size.hit;
+  return (
+    <Button
+      label={button.label}
+      {...(button.destructive === true ? { role: "destructive" as const } : {})}
+      onPress={button.onPress}
+      modifiers={[
+        buttonStyle("borderless"),
+        disabledModifier(button.disabled === true),
+        accessibilityLabel(button.accessibilityLabel ?? button.label),
+        ...iosHitArea(hit, button.onPress, button.disabled !== true),
+      ]}
+    />
+  );
 }
 
 /** The marks at the end of the row, after its value. */
@@ -67,6 +90,7 @@ function Trailing(props: r<FormRowProps>) {
           modifiers={[font({ weight: "semibold" })]}
         />
       )}
+      {props.button !== undefined && <EndButton button={props.button} />}
     </>
   );
 }
@@ -130,11 +154,16 @@ export function IosRow(props: r<FormRowProps>) {
   const row =
     props.onPress === undefined ? (
       <HStack
-        modifiers={[
-          accessibilityElement("combine"),
-          accessibilityLabel(label),
-          ...appear,
-        ]}
+        modifiers={
+          // A button inside the row is its own element, so the row is not combined into one.
+          props.button === undefined
+            ? [
+                accessibilityElement("combine"),
+                accessibilityLabel(label),
+                ...appear,
+              ]
+            : appear
+        }
       >
         <Content {...props} />
       </HStack>

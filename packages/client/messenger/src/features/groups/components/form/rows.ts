@@ -1,8 +1,26 @@
 import type { ReactElement } from "react";
+import type { IconName } from "../../../../ui/icons";
 import type { RowAction } from "./actions";
 
 /** The colour of a row's title: the ordinary label, the tint for an action, or red for a loss. */
 type RowTone = "default" | "tint" | "destructive";
+
+/**
+ * The row's own button at its end, for a row that is not a button itself: a
+ * device's Revoke, the cache's Clear.
+ */
+export type RowButton = {
+  /** What it says: iOS draws it as text; Android draws `icon` and speaks this. */
+  label: string;
+  /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
+  accessibilityLabel?: string;
+  /** The glyph Android draws. */
+  icon: IconName;
+  /** Drawn red: the button loses something. */
+  destructive?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+};
 
 export type FormRowProps = {
   title: string;
@@ -24,8 +42,10 @@ export type FormRowProps = {
   disabled?: boolean;
   /** A spinner at the end: the row's action is running. */
   busy?: boolean;
-  /** Without it the row is plain information. */
+  /** Without it the row is plain information, or has `button`. */
   onPress?: () => void;
+  /** A button at the end of a row that has no `onPress`: the row stays information, and this is its action. */
+  button?: RowButton;
   /** iOS swipe actions from the trailing edge, the destructive one last; Android ignores them. */
   swipe?: readonly r<RowAction>[];
   /** Runs when the row scrolls into view (iOS), so the list can read the next page. */

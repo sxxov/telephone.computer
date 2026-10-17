@@ -1,15 +1,7 @@
-import type { AuthProvider } from "@common/contracts/http/auth";
-import { ConfirmDialog } from "../../../../ui/components/ConfirmDialog";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { ListGroup } from "../../../../ui/components/ListGroup";
-import { ListRow } from "../../../../ui/components/ListRow";
-import { SectionHeader } from "../../../../ui/components/SectionHeader";
-import { DELETION_MESSAGE, DELETION_TITLE } from "../../deletion";
-import {
-  confirmWithText,
-  NO_CONFIRMATION_TEXT,
-  PRIVACY_CAPTION,
-} from "../../settings-text";
+import { FormRow } from "../../../groups/components/form/FormRow";
+import { FormSection } from "../../../groups/components/form/FormSection";
+import { PRIVACY_CAPTION } from "../../settings-text";
 
 export type PrivacyViewProps = {
   /** The warning while the phone has no passcode, or null. */
@@ -18,33 +10,32 @@ export type PrivacyViewProps = {
   status: string;
   /** The account is gone: the row says so in place of the delete action. */
   deleted: boolean;
+  /** The deletion is running, or its confirmation is being read: the action waits. */
   deleting: boolean;
   /** The delete action is offered only to a signed-in account. */
   canDelete: boolean;
-  asking: boolean;
-  /** The providers the person can confirm with. */
-  providers: readonly AuthProvider[];
+  /** Asks the confirmation: the screen asks it in the native dialog, with the message it reads then. */
   onAsk: () => void;
-  onConfirm: (provider: AuthProvider) => void;
-  onCancel: () => void;
 };
 
-function DeleteRow(props: r<PrivacyViewProps>) {
+/** The delete row, or the one that says the account is gone; none when there is nothing to delete. */
+function deleteRow(props: r<PrivacyViewProps>) {
   if (props.deleted)
     return (
-      <ListRow
+      <FormRow
         title="Account deleted"
         leading={<IconTile icon="check" tone="muted" />}
       />
     );
   if (!props.canDelete) return null;
   return (
-    <ListRow
-      destructive
+    <FormRow
+      tone="destructive"
       title="Delete account"
+      busy={props.deleting}
       disabled={props.deleting}
       leading={<IconTile icon="trash" tone="destructive" />}
-      accessibilityHint="Asks you to confirm"
+      accessibilityLabel="Delete account. Asks you to confirm"
       onPress={props.onAsk}
     />
   );
@@ -59,38 +50,21 @@ export function PrivacyGroup(props: r<PrivacyViewProps>) {
     props.status === "";
   if (empty) return null;
   return (
-    <>
-      <SectionHeader title="Privacy" />
-      <ListGroup inset="icon" footer={PRIVACY_CAPTION}>
-        {props.passcodeNotice !== null && (
-          <ListRow
-            title="No passcode on this phone"
-            subtitle={props.passcodeNotice}
-            leading={<IconTile icon="warning" tone="destructive" />}
-          />
-        )}
-        {props.status !== "" && (
-          <ListRow
-            title={props.status}
-            leading={<IconTile icon="info" tone="muted" />}
-          />
-        )}
-        <DeleteRow {...props} />
-      </ListGroup>
-      <ConfirmDialog
-        visible={props.asking}
-        title={DELETION_TITLE}
-        message={
-          props.providers.length === 0 ? NO_CONFIRMATION_TEXT : DELETION_MESSAGE
-        }
-        actions={props.providers.map((provider: AuthProvider) => ({
-          label: confirmWithText(provider),
-          tone: "provider" as const,
-          disabled: props.deleting,
-          onPress: () => props.onConfirm(provider),
-        }))}
-        onCancel={props.onCancel}
-      />
-    </>
+    <FormSection title="Privacy" footer={PRIVACY_CAPTION}>
+      {props.passcodeNotice !== null && (
+        <FormRow
+          title="No passcode on this phone"
+          subtitle={props.passcodeNotice}
+          leading={<IconTile icon="warning" tone="destructive" />}
+        />
+      )}
+      {props.status !== "" && (
+        <FormRow
+          title={props.status}
+          leading={<IconTile icon="info" tone="muted" />}
+        />
+      )}
+      {deleteRow(props)}
+    </FormSection>
   );
 }

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { ListGroup } from "../../../../ui/components/ListGroup";
-import { ListRow } from "../../../../ui/components/ListRow";
-import { SectionHeader } from "../../../../ui/components/SectionHeader";
+import { FormRow } from "../../../groups/components/form/FormRow";
+import { FormSection } from "../../../groups/components/form/FormSection";
 import { SPACES_CAPTION } from "../../settings-text";
 
 export type SpacesViewProps = {
@@ -11,7 +10,10 @@ export type SpacesViewProps = {
   onRetry: () => void;
   more: { loading: boolean; onLoad: () => void } | null;
   onNew: () => void;
+  /** Asks for the invitation code. */
   onJoin: () => void;
+  /** The answer to the last try at joining, or "". */
+  status: string;
   /** The Space rows. */
   children: ReactNode;
 };
@@ -22,43 +24,46 @@ export type SpacesViewProps = {
  */
 export function SpacesGroup(props: r<SpacesViewProps>) {
   return (
-    <>
-      <SectionHeader title="Spaces" />
-      <ListGroup inset="icon" footer={SPACES_CAPTION}>
-        {props.state === "loading" && <ListRow title="Reading Spaces…" />}
-        {props.state === "failed" && <ListRow title="Could not load Spaces." />}
-        {props.state === "failed" && (
-          <ListRow
-            tinted
-            title="Try again"
-            leading={<IconTile icon="warning" tone="tint" />}
-            onPress={props.onRetry}
-          />
-        )}
-        {props.children}
-        {props.more !== null && (
-          <ListRow
-            tinted
-            title={props.more.loading ? "Reading Spaces…" : "Show more Spaces"}
-            disabled={props.more.loading}
-            leading={<IconTile icon="more" tone="tint" />}
-            onPress={props.more.onLoad}
-          />
-        )}
-        <ListRow
-          tinted
-          title="New Space"
-          leading={<IconTile icon="add" tone="tint" />}
-          onPress={props.onNew}
+    <FormSection title="Spaces" footer={SPACES_CAPTION}>
+      {props.state === "loading" && <FormRow title="Reading Spaces…" busy />}
+      {props.state === "failed" && (
+        <FormRow title="Could not load Spaces." tone="destructive" />
+      )}
+      {props.state === "failed" && (
+        <FormRow
+          tone="tint"
+          title="Try again"
+          leading={<IconTile icon="warning" tone="tint" />}
+          onPress={props.onRetry}
         />
-        <ListRow
-          tinted
-          title="Join a Space"
-          leading={<IconTile icon="invite" tone="tint" />}
-          onPress={props.onJoin}
+      )}
+      {props.children}
+      {props.more !== null && (
+        <FormRow
+          tone="tint"
+          title={props.more.loading ? "Reading Spaces…" : "Show more Spaces"}
+          busy={props.more.loading}
+          disabled={props.more.loading}
+          leading={<IconTile icon="more" tone="tint" />}
+          onPress={props.more.onLoad}
         />
-      </ListGroup>
-    </>
+      )}
+      <FormRow
+        tone="tint"
+        title="New Space"
+        leading={<IconTile icon="add" tone="tint" />}
+        onPress={props.onNew}
+      />
+      <FormRow
+        tone="tint"
+        title="Join a Space"
+        leading={<IconTile icon="invite" tone="tint" />}
+        onPress={props.onJoin}
+      />
+      {props.status !== "" && (
+        <FormRow title={props.status} tone="destructive" />
+      )}
+    </FormSection>
   );
 }
 
@@ -73,7 +78,7 @@ export type SpaceRowViewProps = {
 /** A Space the person belongs to; it opens the Space. */
 export function SpaceRowView(props: r<SpaceRowViewProps>) {
   return (
-    <ListRow
+    <FormRow
       title={props.name}
       subtitle={props.subtitle}
       chevron

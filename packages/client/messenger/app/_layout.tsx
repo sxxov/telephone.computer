@@ -10,6 +10,7 @@ import { ApiContext } from "../src/api/context";
 import { queryClient } from "../src/api/query";
 import { useLocalStores } from "../src/db/stores";
 import { accountKeys, useAccount } from "../src/features/account/api";
+import { SIGN_IN_SHEET } from "../src/features/account/components/settings/sign-in-sheet";
 import { FirstRunGate } from "../src/features/auth/FirstRunGate";
 import { firstRun } from "../src/features/auth/first-run";
 import { useChangeFeed } from "../src/features/change-feed/api";
@@ -206,10 +207,12 @@ function Routes() {
       <Stack.Screen name="groups/[id]" options={{ title: "Space" }} />
       {/* A Space invite link opens here, with Close in the bar, and hands on to the Space. */}
       <Stack.Screen name="join/[token]" options={{ title: "Join a Space" }} />
+      {/* Settings is a native list below the bar, whose large title names it; signing in from it is a sheet over it. */}
       <Stack.Screen
         name="settings/index"
-        options={{ headerShown: false, title: "Settings" }}
+        options={{ title: "Settings", ...bar.largeTitle }}
       />
+      <Stack.Screen name="settings/sign-in" options={SIGN_IN_SHEET} />
       {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       {/* The one title is the bar's; the screen draws none. */}

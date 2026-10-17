@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
 import { useJoinGroup, useMembers, usePaidGroups } from "../../../groups/api";
+import { useConfirm } from "../../../groups/components/form/ConfirmHost";
 import type { GroupItem } from "../../../groups/requests";
 import { errorText } from "../../../groups/text";
 import { useSignedInAccount, type SignedInAccount } from "../../api";
 import { joinText, spaceSubtitle } from "../../settings-text";
-import { JoinSpaceDialog } from "./JoinSpaceDialog";
+import { joinPrompt } from "./questions";
 import { SpaceRowView, SpacesGroup } from "./SpacesGroup";
 
 /** One Space: its role, its members read from the first page, and where it opens. */
@@ -30,59 +30,32 @@ function SpaceRow(props: r<{ account: SignedInAccount; group: GroupItem }>) {
   );
 }
 
-/** Joining a Space with an invitation code, in a dialog. */
-function useJoin(account: r<SignedInAccount>) {
-  const join = useJoinGroup(account);
-  const [open, setOpen] = useState(false);
-  const [code, setCode] = useState("");
-  const close = () => {
-    setOpen(false);
-    join.reset();
-  };
-  return {
-    show: () => setOpen(true),
-    dialog: {
-      open,
-      code,
-      onCode: setCode,
-      status: join.isError ? errorText(join.error) : joinText(join.data),
-      busy: join.isPending,
-      onCancel: close,
-      onJoin: () =>
-        join.mutate(code.trim(), {
-          onSuccess: (kind: string) => {
-            if (kind !== "joined" && kind !== "existing") return;
-            setCode("");
-            close();
-          },
-        }),
-    },
-  };
-}
-
 function Spaces(props: r<{ account: SignedInAccount }>) {
   const router = useRouter();
+  const ask = useConfirm();
   const groups = usePaidGroups({ kind: "ready", account: props.account });
-  const joining = useJoin(props.account);
+  const join = useJoinGroup(props.account);
   return (
-    <>
-      <SpacesGroup
-        state={groups.failed ? "failed" : groups.pending ? "loading" : "ready"}
-        onRetry={groups.retry}
-        more={
-          groups.hasMore
-            ? { loading: groups.loadingMore, onLoad: groups.loadMore }
-            : null
-        }
-        onNew={() => router.push("/groups/new")}
-        onJoin={joining.show}
-      >
-        {groups.items.map((group: r<GroupItem>) => (
-          <SpaceRow key={group.groupId} account={props.account} group={group} />
-        ))}
-      </SpacesGroup>
-      <JoinSpaceDialog {...joining.dialog} />
-    </>
+    <SpacesGroup
+      state={groups.failed ? "failed" : groups.pending ? "loading" : "ready"}
+      onRetry={groups.retry}
+      more={
+        groups.hasMore
+          ? { loading: groups.loadingMore, onLoad: groups.loadMore }
+          : null
+      }
+      onNew={() => router.push("/groups/new")}
+      onJoin={() => {
+        // The answer to an earlier code is not this one's.
+        join.reset();
+        ask(joinPrompt((code: string) => join.mutate(code)));
+      }}
+      status={join.isError ? errorText(join.error) : joinText(join.data)}
+    >
+      {groups.items.map((group: r<GroupItem>) => (
+        <SpaceRow key={group.groupId} account={props.account} group={group} />
+      ))}
+    </SpacesGroup>
   );
 }
 

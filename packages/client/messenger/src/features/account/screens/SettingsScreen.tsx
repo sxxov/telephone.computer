@@ -1,5 +1,6 @@
-import { useRouter } from "expo-router";
 import { useLinkedAccounts } from "../../connections/api";
+import { ConfirmHost } from "../../groups/components/form/ConfirmHost";
+import { FormScreen } from "../../groups/components/form/FormScreen";
 import {
   DevicesSection,
   PrivacySection,
@@ -10,30 +11,29 @@ import {
   NotificationsSection,
   StorageSection,
 } from "../components/settings/PhoneSections";
-import { SettingsFrame } from "../components/settings/SettingsFrame";
 import { SpacesSection } from "../components/settings/SpacesSection";
 
 /**
- * Settings (ui.md 3.10): the account, the apps linked on this phone, the
- * devices, notifications, Spaces, storage and privacy, as grouped lists under
- * a large title on iOS and a top app bar on Android.
+ * Settings (ui.md 3.10) as a native list (C132): the account, the apps linked
+ * on this phone, the devices, notifications, Spaces, storage and privacy, as a
+ * SwiftUI `Form` on iOS and Material 3 list items on Android, below the
+ * route's own bar, whose large title names it. Confirmations are one native
+ * dialog beside the list.
  */
 export function SettingsScreen() {
-  const router = useRouter();
   const linked = useLinkedAccounts();
   return (
-    <SettingsFrame
-      onBack={() =>
-        router.canGoBack() ? router.back() : router.replace("/chats")
-      }
-    >
-      <ProfileSection />
-      <ChatAppsSection linked={linked} />
-      <DevicesSection />
-      <NotificationsSection linked={linked} />
-      <SpacesSection />
-      <StorageSection linked={linked} />
-      <PrivacySection />
-    </SettingsFrame>
+    <ConfirmHost>
+      <FormScreen>
+        <ProfileSection />
+        <ChatAppsSection linked={linked} />
+        {/* The Sync status group (BP-05) goes here, between Chat apps and Devices. */}
+        <DevicesSection />
+        <NotificationsSection linked={linked} />
+        <SpacesSection />
+        <StorageSection linked={linked} />
+        <PrivacySection />
+      </FormScreen>
+    </ConfirmHost>
   );
 }

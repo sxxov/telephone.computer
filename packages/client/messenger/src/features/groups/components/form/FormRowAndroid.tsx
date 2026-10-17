@@ -1,15 +1,19 @@
 import {
   Checkbox,
   CircularProgressIndicator,
+  Icon as ComposeIcon,
+  IconButton,
   ListItem,
   RNHostView,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { ICON_SIZE } from "../../../../ui/components/Icon";
 import { androidColor } from "../../../../ui/components/nativeModifiers";
+import { useNativeSymbol } from "../../../../ui/symbols";
 import type { Theme } from "../../../../ui/theme/theme";
 import { useTheme } from "../../../../ui/theme/useTheme";
-import { rowLabel, type FormRowProps } from "./rows";
+import { rowLabel, type FormRowProps, type RowButton } from "./rows";
 
 /** The headline's colour: the row's tone, or the quiet colour of a switched-off row. */
 function headlineColor(theme: r<Theme>, props: r<FormRowProps>): string {
@@ -21,9 +25,40 @@ function headlineColor(theme: r<Theme>, props: r<FormRowProps>): string {
   );
 }
 
-/** What sits at the end of the row: its value, a spinner or the checkbox of a pick. */
+/** The row's own button: Material's icon button, which grows its touch target to 48 dp, named for a screen reader. */
+function EndButton(props: r<{ button: RowButton }>) {
+  const { button } = props;
+  const off = button.disabled === true;
+  const symbol = useNativeSymbol(
+    button.icon,
+    ICON_SIZE,
+    off
+      ? "labelTertiary"
+      : button.destructive === true
+        ? "destructive"
+        : "label",
+  );
+  return (
+    <IconButton
+      onClick={button.onPress}
+      enabled={!off}
+      modifiers={[
+        semantics({
+          contentDescription: button.accessibilityLabel ?? button.label,
+        }),
+      ]}
+    >
+      {symbol.android === null ? null : (
+        <ComposeIcon source={symbol.android} size={ICON_SIZE} />
+      )}
+    </IconButton>
+  );
+}
+
+/** What sits at the end of the row: its button, its value, a spinner or the checkbox of a pick. */
 function Trailing(props: r<FormRowProps>) {
   const { tokens } = useTheme();
+  if (props.button !== undefined) return <EndButton button={props.button} />;
   if (props.busy === true)
     return <CircularProgressIndicator color={androidColor(tokens.primary)} />;
   if (props.selected !== undefined)
@@ -54,6 +89,7 @@ export function AndroidRow(props: r<FormRowProps>) {
   const { tokens } = theme;
   const pressable = props.onPress !== undefined && props.disabled !== true;
   const hasTrailing =
+    props.button !== undefined ||
     props.busy === true ||
     props.selected !== undefined ||
     props.value !== undefined;

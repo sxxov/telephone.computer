@@ -334,12 +334,14 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
     expect(routeOf(name)).not.toContain("headerShown");
   expect(routeOf("join/[token]")).toContain('title: "Join a Space"');
   expect(routeOf("groups/[id]")).toContain('title: "Space"');
+  // Settings (NU-09): a native list below the bar, with the large title that collapses, and a sheet to sign in.
+  expect(routeOf("settings/index")).toMatch(
+    /title: "Settings", \.\.\.bar\.largeTitle/,
+  );
+  expect(routeOf("settings/index")).not.toContain("headerShown");
+  expect(routeOf("settings/sign-in")).toContain("SIGN_IN_SHEET");
   // The rest keep their `ScreenHeader` until their own cards.
-  for (const name of [
-    "chat-settings/[chatKey]",
-    "settings/index",
-    "onboarding",
-  ])
+  for (const name of ["chat-settings/[chatKey]", "onboarding"])
     expect(routeOf(name)).toContain("headerShown: false");
 });
 

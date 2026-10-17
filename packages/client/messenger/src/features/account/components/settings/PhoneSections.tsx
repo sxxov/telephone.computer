@@ -1,5 +1,7 @@
+import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { Linking } from "react-native";
 import type { LinkedLocalAccount } from "../../../../connectors/runtime";
 import { NETWORKS } from "../../../../ui/networks";
 import { useTheme } from "../../../../ui/theme/useTheme";
@@ -15,6 +17,7 @@ import {
   type LinkedAccounts,
 } from "../../../connections/api";
 import { unlinkText } from "../../../connections/unlink-text";
+import { useConfirm } from "../../../groups/components/form/ConfirmHost";
 import { useNotificationSettings, useSetPreviews } from "../../../push/api";
 import { syncedConnections } from "../../../sync/status";
 import {
@@ -27,7 +30,10 @@ import { mutedText } from "../../storage";
 import { linkedCaption, previewCaption } from "../../settings-text";
 import { ChatAppsGroup, type LinkedAppView } from "./ChatAppsGroup";
 import { NotificationsGroup } from "./NotificationsGroup";
+import { unlinkQuestion } from "./questions";
 import { StorageGroup } from "./StorageGroup";
+import { openSystemSettings, permissionText } from "./system-notifications";
+import { useSystemNotifications } from "./useSystemNotifications";
 
 /** The route of the first-run step that links chat apps. */
 const LINK_APPS_ROUTE = "/onboarding/link-apps";
@@ -39,7 +45,7 @@ const nameOf = (account: r<LinkedLocalAccount>): string =>
 export function ChatAppsSection(props: r<{ linked: LinkedAccounts }>) {
   const router = useRouter();
   const unlink = useUnlinkAccount();
-  const [asking, setAsking] = useState<r<LinkedLocalAccount> | null>(null);
+  const ask = useConfirm();
   const { linked } = props;
   const statuses = useAccountStatuses(linked.accounts);
   const profiles = useAccountProfiles(linked.accounts);
@@ -55,7 +61,8 @@ export function ChatAppsSection(props: r<{ linked: LinkedAccounts }>) {
       name: nameOf(account),
       detail: accountDetail(account.connection.network, profiles[index]),
       notice: notices[index]?.tone ?? null,
-      onAsk: () => setAsking(account),
+      onAsk: () =>
+        ask(unlinkQuestion(nameOf(account), () => unlink.mutate(account))),
     }),
   );
   const lastName =
@@ -84,47 +91,64 @@ export function ChatAppsSection(props: r<{ linked: LinkedAccounts }>) {
               },
             }
       }
-      asking={asking === null ? null : nameOf(asking)}
       unlinking={unlink.isPending}
-      onConfirmUnlink={() => {
-        if (asking !== null) unlink.mutate(asking);
-        setAsking(null);
-      }}
-      onCancel={() => setAsking(null)}
     />
   );
 }
 
 /**
- * This phone's preview setting. Only Android keeps it so far: iOS posts no
- * notifications until iOS push exists (C112), so there is nothing to switch.
+ * This phone's notification setting. Android keeps the preview switch; iOS
+ * shows what the system allows and opens the system's settings, where the
+ * person turns it on or off. The chats the sources muted are counted on both.
  */
 export function NotificationsSection(props: r<{ linked: LinkedAccounts }>) {
   const theme = useTheme();
   const settings = useNotificationSettings();
   const change = useSetPreviews();
+  const system = useSystemNotifications();
   const android = theme.platform === "android";
   const connections = useMemo(
-    () => (android ? syncedConnections(props.linked.accounts) : []),
-    [android, props.linked.accounts],
+    () => syncedConnections(props.linked.accounts),
+    [props.linked.accounts],
   );
   const muted = useMutedChats(connections);
-  if (!android) return null;
   const previews = settings.data?.previews;
   return (
     <NotificationsGroup
-      previews={previews}
-      saving={change.isPending}
-      caption={previewCaption({
-        failed: settings.isError || change.isError,
-        previews,
-      })}
+      system={
+        android
+          ? null
+          : {
+              value: permissionText(system.data),
+              onOpen: () =>
+                openSystemSettings(Linking, (error: unknown) =>
+                  Sentry.captureException(error),
+                ),
+            }
+      }
+      preview={
+        android
+          ? {
+              value: previews,
+              reading: settings.isPending,
+              saving: change.isPending,
+              onChange: (value: boolean) => change.mutate(value),
+            }
+          : null
+      }
+      caption={
+        android
+          ? previewCaption({
+              failed: settings.isError || change.isError,
+              previews,
+            })
+          : ""
+      }
       muted={
         muted === undefined || connections.length === 0
           ? null
           : mutedText(muted)
       }
-      onChange={(value: boolean) => change.mutate(value)}
     />
   );
 }

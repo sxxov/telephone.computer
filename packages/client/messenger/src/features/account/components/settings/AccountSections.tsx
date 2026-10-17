@@ -1,4 +1,5 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
+import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useApi } from "../../../../api/context";
@@ -6,6 +7,7 @@ import {
   appleSignInAvailable,
   googleSignInAvailable,
 } from "../../../../auth/native-providers";
+import { useConfirm } from "../../../groups/components/form/ConfirmHost";
 import { useDeviceSecurity } from "../../../security/api";
 import { passcodeNotice } from "../../../security/notice";
 import {
@@ -34,6 +36,8 @@ import { availableProviders, signedInText } from "../../settings-text";
 import { DevicesGroup, type DeviceView } from "./DevicesGroup";
 import { PrivacyGroup } from "./PrivacyGroup";
 import { ProfileGroup, type ProfileView } from "./ProfileGroup";
+import { deletionQuestion, revokeQuestion } from "./questions";
+import { SIGN_IN_ROUTE } from "./sign-in-sheet";
 
 const providers = availableProviders({
   apple: appleSignInAvailable,
@@ -82,7 +86,7 @@ export function ProfileSection() {
       case "signed_out":
         return {
           kind: "signed_out",
-          onSignIn: () => router.push("/onboarding"),
+          onSignIn: () => router.push(SIGN_IN_ROUTE),
         };
     }
   })();
@@ -92,7 +96,7 @@ export function ProfileSection() {
 function Devices(props: r<{ account: SignedInAccount }>) {
   const devices = useDevices(props.account);
   const revoke = useRevokeDevice(props.account);
-  const [asking, setAsking] = useState<r<Device> | null>(null);
+  const ask = useConfirm();
   const views = devices.items.map((device: r<Device>): DeviceView => ({
     key: device.deviceId,
     title: deviceName(device, addedOn),
@@ -100,7 +104,12 @@ function Devices(props: r<{ account: SignedInAccount }>) {
       ? null
       : lastActiveText(device, Date.now(), addedOn),
     current: device.current,
-    onRevoke: () => setAsking(device),
+    onRevoke: () =>
+      ask(
+        revokeQuestion(revokeTitle(device, addedOn), () =>
+          revoke.mutate(device),
+        ),
+      ),
   }));
   return (
     <DevicesGroup
@@ -122,13 +131,7 @@ function Devices(props: r<{ account: SignedInAccount }>) {
       footer={
         revoke.isError ? deviceErrorText(revoke.error) : revokeText(revoke.data)
       }
-      asking={asking === null ? null : revokeTitle(asking, addedOn)}
       revoking={revoke.isPending}
-      onConfirmRevoke={() => {
-        if (asking !== null) revoke.mutate(asking);
-        setAsking(null);
-      }}
-      onCancel={() => setAsking(null)}
     />
   );
 }
@@ -145,11 +148,31 @@ type PrivacyState = {
   onOutcome: (outcome: DeleteOutcome) => void;
 };
 
+/**
+ * Deleting the account asks its confirmation with the message the account's
+ * store subscriptions make (P3-22), which is read as the question opens; the
+ * row waits meanwhile.
+ */
 function SignedInPrivacy(
   props: r<PrivacyState & { account: SignedInAccount }>,
 ) {
   const remove = useDeleteAccount(props.account, props.onOutcome);
-  const [asking, setAsking] = useState(false);
+  const ask = useConfirm();
+  const [reading, setReading] = useState(false);
+  const question = async () => {
+    setReading(true);
+    try {
+      ask(
+        await deletionQuestion({
+          providers,
+          loadMessage: remove.loadConfirmationMessage,
+          confirm: (provider: AuthProvider) => remove.mutate(provider),
+        }),
+      );
+    } finally {
+      setReading(false);
+    }
+  };
   return (
     <PrivacyGroup
       passcodeNotice={props.notice}
@@ -159,16 +182,11 @@ function SignedInPrivacy(
           : deletionText(props.outcome)
       }
       deleted={isDeleted(props.outcome)}
-      deleting={remove.isPending}
+      deleting={remove.isPending || reading}
       canDelete
-      asking={asking}
-      providers={providers}
-      onAsk={() => setAsking(true)}
-      onConfirm={(provider: AuthProvider) => {
-        setAsking(false);
-        remove.mutate(provider);
+      onAsk={() => {
+        question().catch((error: unknown) => Sentry.captureException(error));
       }}
-      onCancel={() => setAsking(false)}
     />
   );
 }
@@ -203,11 +221,7 @@ export function PrivacySection() {
       deleted={isDeleted(outcome)}
       deleting={false}
       canDelete={false}
-      asking={false}
-      providers={providers}
       onAsk={() => undefined}
-      onConfirm={() => undefined}
-      onCancel={() => undefined}
     />
   );
 }
