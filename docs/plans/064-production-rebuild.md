@@ -150,7 +150,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-10 | Per-Space memory progress | FT-06 | orch | done | e82ce03e |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | done | 178ac9d6 |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | done | 1ca84a05 |
-| NU-03 | Native controls behind the kit's props | NU-02 | orch | todo | |
+| NU-03 | Native controls behind the kit's props | NU-02 | orch | done | 0f883879 |
 | NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | todo | |
 | NU-05 | Native search and the Sources sheet | NU-04 | orch | todo | |
 | NU-06 | Message context menu and popovers | NU-04 | orch | todo | |

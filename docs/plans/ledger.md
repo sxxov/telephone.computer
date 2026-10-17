@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-03 done — 2026-10-17
+
+- **Change:** `0f883879`, `7ab0065d`: the kit's buttons, dialogs and controls are `@expo/ui` natives behind unchanged props (SwiftUI glass and bordered buttons, `ConfirmationDialog` or `Alert`, segmented `Picker`, `Gauge`; Compose filled, tonal and text buttons, `AlertDialog`, segmented rows, progress indicators); icon buttons take `useNativeSymbol` images; `GlassSurface` holds its content inside the glass; Android list rows draw `checkboxOn`/`checkboxOff` symbols instead of a ComposeView per row, and Material controls rely on their own 48 dp targets (no unlabelled margin node); the invite prompt uses a URL keyboard.
+- **Evidence:** second pass by the review session; after rebase all 140 messenger test files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Host cost, dialog anchoring on iOS 26, catch-all taps and TalkBack order are NU-16 device checks.
+
 ## M14 done — 2026-10-17
 
 - **Change:** `06bcfbe9`…`2c79ad39`: chat settings show what each source supports. WhatsApp: description, disappearing timer, encryption, the caller's permissions, invite link (admins), leave, reactions, message info, star, plus gallery, members, starred messages and forward (one chat at a time, C130) through the native core (localmatrix upgrade 026: read markers, deliveries, stars). Messenger and Instagram: timer, reactions, message info (Messenger encryption when the room says so). Delete for me and report stay hidden everywhere (no connector supports them). Suggestion options carry `sources: {total, memories}` (ids only, per suggestion, from `suggestion_dependencies`); the reply sheet shows "From N memories". New gallery and starred screens use native headers; NU-10, NU-06 and NU-07 restyle.
