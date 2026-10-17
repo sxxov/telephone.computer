@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-08 done — 2026-10-17
+
+- **Change:** one tested parser makes URLs, emails, phone numbers and dates (English, Chinese, Malay) tappable nested text with screen-reader actions (dates open Calendar); Select opens a pushed screen of selectable text; photos open a full-screen viewer (iOS ScrollView zoom with pull-to-close; Android pinch, pan and double tap on react-native-gesture-handler 3.3.0 with a Reanimated transform); files, video and voice open through new `openFile` platform calls (iOS `QLPreviewController`; Android `ACTION_VIEW` through the app's own `AttachmentFileProvider` at `${applicationId}.attachments`, avoiding react-native-webview's provider authority), with share copies cleared at start and with cached media; `MessageMedia` uses expo-image; chat settings' gallery opens the viewer. New exact deps: expo-image, expo-sharing, expo-haptics, react-native-gesture-handler.
+- **Evidence:** second pass by the review session (the provider clash it found is fixed); after rebase all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Swift typechecked and the new Kotlin compiled outside the gate; module dispatch and manifest merge are NU-16 checks.
+
 ## BP-06 agent part done; owner steps open — 2026-10-17
 
 - **Change:** `3e020fdd`: `deploy/stores.md` is the owner's ordered runbook for App Store Connect (Developer Program gate, Paid Apps agreement, banking, tax, Small Business Program, 5 slot groups and 15 products, IAP key, notifications to staging, sandbox testers) and Play Console (payments profile, 5 subscriptions with 3 base plans, Pub/Sub notifications, service account, licence testers), then wiring staging and a sandbox purchase per store; `grant-pilot.ts --group-id … --plan enterprise --seats N --messages N` changes an operator Space's terms in place with feed entries, refusing store-funded Spaces.
