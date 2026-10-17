@@ -169,7 +169,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | todo | |
 | NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
-| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, UI-10 | orch, user | todo | |
+| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, UI-10 | orch, user | todo | |
+| NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | todo | |
 
 ## Blockers
 
@@ -3101,7 +3102,7 @@ Commit: `Remove the hand-built UI kit`
 
 ### NU-16 Mobile flows for the native UI and the milestone run
 
-Deps: NU-14, NU-15, UI-10.
+Deps: NU-14, NU-15, NU-17, UI-10.
 
 Steps:
 1. Update the Maestro flows (`.maestro/**`) once for the native components (bar buttons, native menus, sheets, the search bar), using stable accessibility ids.
@@ -3115,6 +3116,37 @@ Steps:
 Acceptance: the flows pass on both platforms three times in a row; the device checks recorded in the ledger by evidence type.
 
 Commit: `Rewrite the mobile flows for the native UI`
+
+### NU-17 Neutral colours, no brand tint (C135)
+
+Deps: NU-06 (owns the reaction set and the conversation files), NU-11 (owns `IconPicker`, `SpaceIcon` and `groups/icon.ts`), NU-12 (owns the first-run art). All three are in flight; this card follows them.
+
+Files: `src/ui/theme/**`, `src/ui/shell/ShellStack.tsx`, `src/ui/components/{NativeHost,ToggleRow,Avatar,IconTile,IconPicker,SpaceIcon}.tsx`, `src/features/groups/icon.ts`, `src/features/conversation/reactions.ts`, `app.config.ts` (splash and adaptive-icon backgrounds), `plugins/ios-pairing-live-activity.cjs` (the Live Activity colours), `modules/connector-runtime/android/src/main/res/values*/pairing_colors.xml`, and the `tests/client/messenger/ui-*.unit.test.ts` files with their support files.
+
+Steps:
+1. **Tokens (ui.md §1.2):** the teal goes everywhere.
+   - `primary` and `ring` become the neutral accent: #171717 with white on it in light mode, #EDEDED with #0A0A0A on it in dark mode.
+   - `accent` and `secondary` become neutral fills (iOS `tertiarySystemFill`, Android neutral containers). `bubbleOut` is the accent with the opposite neutral for its text.
+   - Android's scheme becomes monochrome Material 3 greys with no hue, and no wallpaper colour.
+   - Destructive, failure, offline and the network badge colours stay.
+   - Glass washes (`primaryGlass`, `primaryGlassSoft`) follow the accent.
+   - The contrast tests are updated and still require 4.5:1 for every text pair in both appearances.
+2. **System colours stay system** (C135):
+   - On iOS, `ShellStack` sets no `headerTintColor`, so bar items and the back chevron are the system's monochrome.
+   - `ToggleRow` passes no tint, so the iOS switch keeps the system's colour.
+   - `NativeHost`'s `seedColor` is the neutral accent, or none where `@expo/ui` then uses the system's own.
+3. **Avatars:** a neutral monogram (ui.md §1.2): one grey fill and initials pair per appearance, with no per-person colour. Sender names in a group then read in the secondary label (NU-07 owns `BubbleParts`, so this card changes only the colour source).
+4. **Space icons:** the colour a person picks for a Space icon is their content, not the app's brand. Keep those choices, but on a palette of their own (`spaceIconTints` in the theme), no longer the avatar tints.
+5. **Reactions:** WhatsApp's six emoji, 👍 ❤️ 😂 😮 😢 🙏, on every network, so 🙏 replaces ‼️ in `reactions.ts`. The picker shows the emoji, and a reaction someone sends shows the emoji they used.
+6. **Outside the app's views:**
+   - The splash and adaptive-icon backgrounds (#F5FAFB on Android) become the neutral page colours.
+   - The Live Activity's `AppTint` and `AppOnTint` become the accent pair.
+   - The Android pairing window's colours become the neutral scheme.
+   - A test asserts that each of these equals its token in `tokens.ts`, so they can't drift.
+
+Acceptance: unit tests that no token, asset colour or pairing colour carries the old teal (#0B6F78, #006971, #4FD1DC, #4FD8E3 and their washes), contrast in both appearances on both platforms, iOS bar and switch tints left to the system, neutral avatars, the Space icon palette and the reaction set; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Use neutral colours with no brand tint`
 
 ## Billing plans track (C134)
 
