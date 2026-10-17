@@ -10,6 +10,7 @@ How to take the stack from an empty Fly organization to a running API, notificat
 | [secrets.md](secrets.md) | Every environment key of each app, where it is set and who supplies it |
 | [turso.md](turso.md) | The Turso databases, tokens, region and plan |
 | [../.github/workflows/deploy.yml](../.github/workflows/deploy.yml) | Manual build-and-deploy workflow (not pushed) |
+| [staging/README.md](staging/README.md) | The staging environment (C133): generated configs, `scripts/deploy-staging.ts`, cost and rollback |
 
 `tests/deploy/` checks that the Fly files, the manifest and the Env schemas agree, so edit them together.
 

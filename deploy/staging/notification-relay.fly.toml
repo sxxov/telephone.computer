@@ -1,0 +1,49 @@
+# GENERATED from deploy/fly/notification-relay.fly.toml by `bun --no-env-file scripts/deploy-staging.ts --write-configs`. Do not edit it:
+# change the production file and regenerate (tests/deploy checks that they agree).
+# Staging (C133) is the same shape in its own apps and databases. Only the app names, the internal URLs,
+# the public fly.dev origins and the Sentry environment differ. The runbook is deploy/staging/README.md.
+app = "telephone-computer-staging-relay"
+primary_region = "sin"
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+[build]
+  # The notification-relay target of the repository Dockerfile.
+  build-target = "notification-relay"
+
+[env]
+  # Public listener: /v2/registrations, /v2/devices (the API's revocations, over 6PN), /push/* and /health.
+  PORT = "8080"
+  PRIVATE_PORT = "8081"
+  PRIVATE_HOST = "fly-local-6pn"
+  SHUTDOWN_GRACE_MS = "10000"
+  # Push endpoints handed to sources are <origin>/push/<token>; WhatsApp requires HTTPS.
+  PUBLIC_ORIGIN = "https://telephone-computer-staging-relay.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Two machines always run so a deploy or a crash never leaves sources without an endpoint.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 2
+
+  # Source pushes and registrations are at most 4 KiB (MAX_SOURCE_PUSH_BYTES, REGISTRATION_BODY_BYTES),
+  # so more requests fit than on the API. The soft limit spreads load across both machines first.
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 100
+    hard_limit = 200
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/health"
+    grace_period = "10s"
+    interval = "15s"
+    timeout = "5s"
+
+[[vm]]
+  # No measurement exists for the relay yet. 512 MB matches the API; 256 MB is the cheaper option
+  # once a run on Fly shows its peak.
+  size = "shared-cpu-1x"
+  memory = "512mb"

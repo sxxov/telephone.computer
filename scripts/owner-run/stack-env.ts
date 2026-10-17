@@ -27,7 +27,7 @@ const FcmAccount = type({
 });
 
 /** The keys of a `.env` file: `KEY=value` lines, optionally quoted; comments and blank lines are skipped. */
-function parseEnvFile(text: string): Record<string, string> {
+export function parseEnvFile(text: string): Record<string, string> {
   const values: Record<string, string> = {};
   for (const line of text.split(/\r?\n/)) {
     const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(line);
@@ -52,13 +52,17 @@ export function readOwnerInputs(
   if (openAiKey === "") throw new Error(`OPENAI_API_KEY is not in ${envFile}`);
   if (googleClientIds === "")
     throw new Error(`GOOGLE_CLIENT_IDS is not in ${envFile}`);
+  const fcmServiceAccount = readFcmServiceAccount(secretsDir);
+  return { openAiKey, googleClientIds, fcmServiceAccount };
+}
+
+/** The Firebase service account key in `<secretsDir>/google-fcm-service-account-key.json`, as the one line the relay takes. */
+export function readFcmServiceAccount(secretsDir: string): string {
   const keyFile = join(secretsDir, "google-fcm-service-account-key.json");
   const key: unknown = JSON.parse(readFileSync(keyFile, "utf8"));
   if (FcmAccount(key) instanceof type.errors)
     throw new Error(`${keyFile} is not a Firebase service account key`);
-  // The relay takes the key as one line.
-  const fcmServiceAccount = JSON.stringify(key);
-  return { openAiKey, googleClientIds, fcmServiceAccount };
+  return JSON.stringify(key);
 }
 
 const LocalSecrets = type({
