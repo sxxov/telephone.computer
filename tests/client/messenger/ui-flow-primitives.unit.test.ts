@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   decorations,
   draw,
   env,
+  iconNames,
   load,
   modifierOf,
   nodes,
@@ -84,14 +86,48 @@ test("a select mark is the system checkmark in the tint on iOS, nothing when off
   }
 });
 
-test("on Android a select mark is Material's checkbox in the tokens, which takes no touch of its own", () => {
+test("on Android a row's select mark is the Material checkbox symbol in the tokens, with no host", () => {
+  for (const [kind, tint, quiet] of [
+    ["android", "#006971", "#3F484A"],
+    ["android-dark", "#4FD8E3", "#BFC8CA"],
+  ] as const) {
+    useThemeKind(kind);
+    for (const checked of [true, false]) {
+      const tree = draw(SelectMark, { checked });
+      const name = checked ? "checkboxOn" : "checkboxOff";
+      const [symbol] = symbols(tree, name);
+      expect(symbol?.props).toMatchObject({
+        tintColor: checked ? tint : quiet,
+        size: 24,
+      });
+      expect(iconNames(tree)).toEqual([name]);
+      // Symbols, not native views: a long list of rows holds no ComposeView.
+      expect(nodes(tree, "ComposeHost")).toHaveLength(0);
+      expect(nodes(tree, "Checkbox")).toHaveLength(0);
+      // Decoration: the row says whether it is selected.
+      expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
+        true,
+      );
+    }
+  }
+  expect(ICONS.checkboxOn).toEqual({
+    ios: "checkmark.square.fill",
+    android: "check_box",
+  });
+  expect(ICONS.checkboxOff).toEqual({
+    ios: "square",
+    android: "check_box_outline_blank",
+  });
+});
+
+test("a standalone select mark on Android is Material's checkbox in the tokens, which takes no touch of its own", () => {
   for (const [kind, tint, onTint, quiet] of [
     ["android", "#006971", "#FFFFFF", "#3F484A"],
     ["android-dark", "#4FD8E3", "#00363B", "#BFC8CA"],
   ] as const) {
     useThemeKind(kind);
     for (const checked of [true, false]) {
-      const tree = draw(SelectMark, { checked });
+      const tree = draw(SelectMark, { checked, standalone: true });
       const [box] = nodes(tree, "Checkbox");
       expect(box?.props).toMatchObject({
         value: checked,
@@ -107,9 +143,14 @@ test("on Android a select mark is Material's checkbox in the tokens, which takes
       expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
         true,
       );
-      expect(symbols(tree, "check")).toHaveLength(0);
+      expect(iconNames(tree)).toEqual([]);
     }
   }
+  // On iOS the mark is the same system checkmark either way.
+  useThemeKind("ios");
+  expect(
+    symbols(draw(SelectMark, { checked: true, standalone: true }), "check"),
+  ).toHaveLength(1);
 });
 
 test("a selectable list row is a checkbox that says whether it is checked, and its press toggles it", () => {
@@ -127,10 +168,10 @@ test("a selectable list row is a checkbox that says whether it is checked, and i
       accessibilityRole: "checkbox",
       accessibilityState: { disabled: false, checked: true },
     });
-    expect(symbols(tree, "check")).toHaveLength(kind.startsWith("ios") ? 1 : 0);
-    expect(nodes(tree, "Checkbox")).toHaveLength(
-      kind.startsWith("ios") ? 0 : 1,
-    );
+    expect(iconNames(tree).filter((name) => name.startsWith("check"))).toEqual([
+      kind.startsWith("ios") ? "check" : "checkboxOn",
+    ]);
+    expect(nodes(tree, "ComposeHost")).toHaveLength(0);
     call(row);
     expect(pressed).toEqual(["toggle"]);
     const off = draw(ListRow, {
@@ -436,10 +477,11 @@ test("a plan card lists its price, period and features with a check each, and ta
     });
     expect(text(several)).toContain("Save [X]%");
     expect(text(several)).toContain("Billed once a year");
-    // One check per feature, and the mark: the system checkmark on iOS, a Material checkbox on Android.
+    // One check per feature, and the mark: the system checkmark on iOS, a Material checkbox symbol on Android.
     const ios = kind.startsWith("ios");
     expect(symbols(several, "check")).toHaveLength(ios ? 3 : 2);
-    expect(nodes(several, "Checkbox")).toHaveLength(ios ? 0 : 1);
+    expect(symbols(several, "checkboxOn")).toHaveLength(ios ? 0 : 1);
+    expect(nodes(several, "ComposeHost")).toHaveLength(0);
     call(nodes(several, "Pressable")[0]!);
     expect(picked).toEqual(["plus"]);
     expect(decorations(several)).toEqual([]);

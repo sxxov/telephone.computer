@@ -96,7 +96,6 @@ function AndroidPill(props: r<PillButtonProps>) {
       layout={props.layout}
       minHeight={theme.size.hit}
       matchContents={{ horizontal: true }}
-      onMarginPress={disabled ? undefined : props.onPress}
     >
       {variant === "text" ? (
         <TextButton {...common}>{content}</TextButton>

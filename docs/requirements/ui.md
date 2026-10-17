@@ -168,6 +168,8 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | More | ellipsis | more_horiz | Overflow button, "More" actions |
 | Overflow | ellipsis | more_vert | Overflow menu in an Android bar |
 | Done | checkmark.circle.fill | check_circle | Completed steps |
+| Checkbox on | checkmark.square.fill | check_box | The mark of a selected row or card on Android (iOS uses the Sent checkmark) |
+| Checkbox off | square | check_box_outline_blank | The mark of an unselected row or card on Android |
 | Offline | wifi.slash | wifi_off | Offline state |
 | Replaced by | arrow.turn.down.right | subdirectory_arrow_right | A memory replaced by a newer one |
 | Photos | photo.on.rectangle | photo_library | Photo library, several photos |

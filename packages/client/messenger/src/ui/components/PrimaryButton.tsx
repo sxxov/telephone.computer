@@ -38,11 +38,7 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
   const disabled = props.disabled === true;
   if (theme.platform === "android")
     return (
-      <NativeHost
-        layout={props.layout}
-        minHeight={theme.size.hit}
-        onMarginPress={disabled ? undefined : props.onPress}
-      >
+      <NativeHost layout={props.layout} minHeight={theme.size.hit}>
         <ComposeButton
           onClick={props.onPress}
           enabled={!disabled}

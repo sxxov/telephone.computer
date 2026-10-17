@@ -67,7 +67,6 @@ function AndroidSecondary(props: r<SecondaryButtonProps>) {
       layout={text ? { alignSelf: "center", ...props.layout } : props.layout}
       minHeight={theme.size.hit}
       {...(text ? { matchContents: { horizontal: true } } : {})}
-      onMarginPress={disabled ? undefined : props.onPress}
     >
       {text ? (
         <TextButton onClick={props.onPress} enabled={!disabled} colors={colors}>

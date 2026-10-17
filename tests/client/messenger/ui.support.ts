@@ -53,8 +53,16 @@ await mock.module(resolved("react-native"), () => ({
       buttons: readonly PromptButton[],
       type: string,
       defaultValue: string,
+      keyboardType: string,
     ) => {
-      env.native.prompts.push({ title, message, buttons, type, defaultValue });
+      env.native.prompts.push({
+        title,
+        message,
+        buttons,
+        type,
+        defaultValue,
+        keyboardType,
+      });
     },
   },
   useWindowDimensions: () => env.window,
@@ -108,6 +116,13 @@ await mock.module(resolved("expo-splash-screen"), () => ({
   hideAsync: () => {
     env.native.events.push("hide");
     return Promise.resolve();
+  },
+}));
+// Sentry loads React Native's app registry, which is not here; what the app
+// reports is recorded in `env.native.reported`.
+await mock.module(resolved("@sentry/react-native"), () => ({
+  captureException: (error: unknown) => {
+    env.native.reported.push(error);
   },
 }));
 await mock.module(resolved("expo-glass-effect"), () => ({
@@ -183,6 +198,8 @@ export const env = {
     fontLoad: (): Promise<void> => Promise.resolve(),
     /** The system alerts with a text field that were shown, in order. */
     prompts: [] as PromptCall[],
+    /** The errors the app reported to Sentry, in order. */
+    reported: [] as unknown[],
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {

@@ -31,6 +31,8 @@ export const ICONS = {
   sort: { ios: "arrow.up.arrow.down", android: "sort" },
   check: { ios: "checkmark", android: "check" },
   checkCircle: { ios: "checkmark.circle.fill", android: "check_circle" },
+  checkboxOn: { ios: "checkmark.square.fill", android: "check_box" },
+  checkboxOff: { ios: "square", android: "check_box_outline_blank" },
   clock: { ios: "clock", android: "schedule" },
   warning: { ios: "exclamationmark.circle.fill", android: "error" },
   info: { ios: "info.circle", android: "info" },

@@ -237,6 +237,35 @@ test("a confirmation that asks for text is the system alert with a text field, s
   expect(env.native.prompts).toHaveLength(1);
 });
 
+test("a field that asks for no capitalisation gets the URL keyboard, which never capitalises, and any other field the default one", () => {
+  useThemeKind("ios-glass");
+  env.native.prompts.length = 0;
+  const base = {
+    visible: true,
+    title: "Join a Space",
+    actions: [{ label: "Join", onPress: noop }],
+    onCancel: noop,
+  };
+  const field = { label: "Invitation code", value: "", onChangeText: noop };
+  const code = mount(ConfirmDialog, {
+    ...base,
+    field: { ...field, autoCapitalize: "none" },
+  });
+  code.flush();
+  const name = mount(ConfirmDialog, {
+    ...base,
+    field: { ...field, autoCapitalize: "words" },
+  });
+  name.flush();
+  const plain = mount(ConfirmDialog, { ...base, field });
+  plain.flush();
+  expect(env.native.prompts.map((prompt) => prompt.keyboardType)).toEqual([
+    "url",
+    "default",
+    "default",
+  ]);
+});
+
 test("the prompt hands its text to the field, and the action runs once the screen holds that text", () => {
   useThemeKind("ios-glass");
   env.native.prompts.length = 0;

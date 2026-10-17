@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/react-native";
 import { loadAsync } from "expo-font";
 import {
   unstable_getMaterialSymbolSourceAsync,
@@ -70,8 +71,9 @@ async function renderNativeSymbol(
 }
 
 /**
- * Draws a Material Symbol to an image and remembers it. A failure reaches the
- * caller, and is not remembered, so a later request tries again.
+ * Draws a Material Symbol to an image and remembers it. A failure is reported
+ * to Sentry, and is not remembered, so a later request tries again; the
+ * promise never rejects, so no caller leaves an unhandled rejection behind.
  */
 function drawNativeSymbol(
   name: IconName,
@@ -82,9 +84,11 @@ function drawNativeSymbol(
   if (drawn.has(key)) return Promise.resolve();
   const known = drawing.get(key);
   if (known !== undefined) return known;
-  const started = renderNativeSymbol(key, name, size, color).finally(() =>
-    drawing.delete(key),
-  );
+  const started = renderNativeSymbol(key, name, size, color)
+    .catch((error: unknown) => {
+      Sentry.captureException(error);
+    })
+    .finally(() => drawing.delete(key));
   drawing.set(key, started);
   return started;
 }
@@ -94,7 +98,7 @@ function drawNativeSymbol(
  * bar that asks for them finds them drawn. Android only: on iOS the system
  * draws the SF Symbol.
  *
- * @public Called by the root layout; the note goes when NU-03 and NU-04 use `useNativeSymbol`.
+ * @public Called by the root layout.
  */
 export async function warmNativeSymbols(
   names: readonly IconName[],
@@ -131,8 +135,8 @@ export function nativeSymbolOf(
  * A symbol of a semantic name in a colour token, for a native bar or control.
  * On Android the image is drawn the first time it is asked for and the caller
  * renders again when it is ready (a bar draws without the icon for that moment;
- * `warmNativeSymbols` draws the bar symbols at start). A failure to draw is an
- * unhandled rejection, which Sentry reports, and the icon stays absent.
+ * `warmNativeSymbols` draws the bar symbols at start). A failure to draw is
+ * reported to Sentry, and the icon stays absent.
  *
  * `unstable_getMaterialSymbolSourceAsync` is expo-symbols' unstable API, and
  * this module is the one place that calls it.

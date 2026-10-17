@@ -82,7 +82,10 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
     <NativeHost
       layout={spaceOf(theme, diameter, props.layout)}
       size={{ width: theme.size.hit, height: theme.size.hit }}
-      onMarginPress={disabled ? undefined : props.onPress}
+      // Material's icon button grows its touch target to 48 dp; the small one is drawn under it, so its margin takes the tap.
+      {...(small && !disabled
+        ? { margin: { label: props.label, onPress: props.onPress } }
+        : {})}
     >
       <Container
         onClick={props.onPress}
@@ -94,7 +97,8 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
           disabledContentColor: tokens.subtle,
         }}
         modifiers={[
-          composeSize(diameter, diameter),
+          // The regular button is Material's own 40 dp container, and a size here would stop its touch target from growing.
+          ...(small ? [composeSize(diameter, diameter)] : []),
           semantics({ contentDescription: props.label }),
         ]}
       >

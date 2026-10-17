@@ -163,19 +163,16 @@ test("on Android a small action is Material's tonal pill, filled or text button 
       containerColor: env.theme.tokens.accent,
       contentColor: env.theme.colors.onTintContainer,
     });
-    // Material's own height, in a host at least 48 dp tall and as wide as its label, and a tap on the margin presses it too.
+    // Material's own height, which grows its touch target to 48 dp itself, in a host at least 48 dp tall and as wide as its label.
     expect(modifiersOf(tonal!)).toEqual([]);
     expect(nodes(pill, "ComposeHost")[0]?.props).toMatchObject({
       matchContents: { horizontal: true, vertical: true },
       style: [undefined, undefined, { minHeight: 48 }],
     });
-    const [box] = nodes(pill, "Box");
-    (
-      modifiersOf(box!).find((modifier) => modifier.$type === "clickable")
-        ?.eventListener as () => void
-    )();
+    // The host adds no tap node of its own beside the button.
+    expect(modifiersOf(nodes(pill, "Box")[0]!)).toHaveLength(1);
     (tonal?.props.onClick as () => void)();
-    expect(pressed).toEqual(["link", "link"]);
+    expect(pressed).toEqual(["link"]);
     const filled = draw(PillButton, {
       variant: "filled",
       label: "Refine",

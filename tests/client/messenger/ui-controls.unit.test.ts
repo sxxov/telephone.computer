@@ -333,12 +333,9 @@ test("on Android the primary button is the Material 3 filled button: 40 dp in a 
     { $type: "fillMaxWidth", fraction: undefined },
   ]);
   (button?.props.onClick as () => void)();
-  // A tap on the margin above and below the 40 dp button presses it too.
-  const [margin] = modifiersOf(box!).filter(
-    (candidate) => candidate.$type === "clickable",
-  );
-  (margin?.eventListener as () => void)();
-  expect(pressed).toEqual(["go", "go"]);
+  expect(pressed).toEqual(["go"]);
+  // Material's button grows its touch target to 48 dp itself, so the host adds no tap node of its own.
+  expect(modifiersOf(box!)).toHaveLength(1);
   expect(text(tree)).toBe("Continue");
   useThemeKind("android-dark");
   const dark = draw(PrimaryButton, { label: "Continue", onPress: noop });
@@ -348,7 +345,7 @@ test("on Android the primary button is the Material 3 filled button: 40 dp in a 
   });
 });
 
-test("a disabled Android primary button is disabled and takes no press on its margin", () => {
+test("a disabled Android primary button is disabled", () => {
   useThemeKind("android");
   const tree = draw(PrimaryButton, {
     label: "Continue",
@@ -356,11 +353,6 @@ test("a disabled Android primary button is disabled and takes no press on its ma
     disabled: true,
   });
   expect(nodes(tree, "ComposeButton")[0]?.props.enabled).toBe(false);
-  expect(
-    modifiersOf(nodes(tree, "Box")[0]!).some(
-      (candidate) => candidate.$type === "clickable",
-    ),
-  ).toBe(false);
   expect(pressable(tree, "Continue").props.disabled).toBe(true);
 });
 
@@ -539,16 +531,18 @@ test("on Android an icon button is a tonal circle, or bare as a top bar's naviga
   expect(nodes(tonal, "FilledTonalIconButton")).toHaveLength(1);
   const [button] = nodes(tonal, "FilledTonalIconButton");
   expect(button?.props.colors).toMatchObject({ containerColor: "#CDE7EA" });
-  // The 40 dp circle sits in a 48 dp host that hands the 4 dp back to the row.
-  expect(modifiersOf(button!)).toContainEqual({
-    $type: "size",
-    width: 40,
-    height: 40,
-  });
+  // Material's own 40 dp container, which grows its touch target to 48 dp (a size here would stop it), in a 48 dp host that hands the 4 dp back to the row.
+  expect(modifiersOf(button!).map((modifier) => modifier.$type)).toEqual([
+    "semantics",
+  ]);
+  expect(modifierOf(button!, "semantics").contentDescription).toBe("Compose");
   expect(nodes(tonal, "ComposeHost")[0]?.props.style).toEqual([
     { margin: -4 },
     { width: 48, height: 48 },
   ]);
+  expect(
+    modifiersOf(nodes(tonal, "Box")[0]!).map((modifier) => modifier.$type),
+  ).toEqual(["fillMaxSize"]);
   expect(pressable(tonal, "Compose").props.disabled).toBe(false);
   const bare = draw(GlassIconButton, {
     label: "Back",
@@ -567,6 +561,31 @@ test("on Android an icon button is a tonal circle, or bare as a top bar's naviga
   expect(modifiersOf(nodes(small, "FilledTonalIconButton")[0]!)).toContainEqual(
     { $type: "size", width: 28, height: 28 },
   );
+  // The 28 dp circle is under 48 dp and cannot grow, so the margin takes the tap, as one node with the label.
+  const pressed: string[] = [];
+  const tapped = draw(GlassIconButton, {
+    label: "Add",
+    icon: "add",
+    size: "small",
+    onPress: () => pressed.push("add"),
+  });
+  const margin = modifiersOf(nodes(tapped, "Box")[0]!);
+  expect(margin.map((modifier) => modifier.$type)).toEqual([
+    "fillMaxSize",
+    "semantics",
+    "clickable",
+  ]);
+  expect(margin[1]?.contentDescription).toBe("Add");
+  (margin[2]?.eventListener as () => void)();
+  expect(pressed).toEqual(["add"]);
+  const off = draw(GlassIconButton, {
+    label: "Add",
+    icon: "add",
+    size: "small",
+    disabled: true,
+    onPress: noop,
+  });
+  expect(modifiersOf(nodes(off, "Box")[0]!)).toHaveLength(1);
 });
 
 test("an icon button draws its Material Symbol as an image, once it is drawn", async () => {
@@ -598,6 +617,33 @@ test("an icon button draws its Material Symbol as an image, once it is drawn", a
     });
     shown.unmount();
   } finally {
+    env.system.os = "ios";
+  }
+});
+
+test("a Material Symbol that fails to draw is reported, and the button stays without its glyph", async () => {
+  useThemeKind("android");
+  env.system.os = "android";
+  env.native.reported.length = 0;
+  const failure = new Error("render_failed");
+  const draws = env.native.draw;
+  env.native.draw = () => Promise.reject(failure);
+  try {
+    const shown = mount(GlassIconButton, {
+      label: "Reply",
+      icon: "reply",
+      onPress: noop,
+    });
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    shown.flush();
+    // Sentry has it, and nothing is left unhandled.
+    expect(env.native.reported).toEqual([failure]);
+    expect(nodes(shown.tree, "ComposeIcon")).toHaveLength(0);
+    expect(nodes(shown.tree, "FilledTonalIconButton")).toHaveLength(1);
+    shown.unmount();
+  } finally {
+    env.native.draw = draws;
     env.system.os = "ios";
   }
 });

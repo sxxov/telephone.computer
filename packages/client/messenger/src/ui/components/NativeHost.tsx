@@ -3,6 +3,7 @@ import {
   clickable,
   defaultMinSize,
   fillMaxSize,
+  semantics,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Host as SwiftHost } from "@expo/ui/swift-ui";
 import type { ReactElement } from "react";
@@ -26,10 +27,13 @@ export type NativeHostProps = {
   matchContents?: Matched;
   /**
    * Android: a tap on the host's empty margin presses the control too, for a
-   * control drawn smaller than the 48 dp touch area it sits in. iOS controls
-   * take their margin in SwiftUI (`iosHitArea`).
+   * control that is drawn under the 48 dp minimum and cannot grow to it. The
+   * margin is one TalkBack node with the control's `label`. Material's own
+   * buttons, icon buttons and checkboxes grow their touch target to 48 dp
+   * themselves, so they need none; the host's `minHeight` keeps that target
+   * inside the view. iOS controls take their margin in SwiftUI (`iosHitArea`).
    */
-  onMarginPress?: (() => void) | undefined;
+  margin?: { label: string; onPress: () => void } | undefined;
   children: ReactElement;
 };
 
@@ -93,9 +97,12 @@ export function NativeHost(props: r<NativeHostProps>) {
           minHeight === undefined
             ? fillMaxSize()
             : defaultMinSize({ minHeight }),
-          ...(props.onMarginPress === undefined
+          ...(props.margin === undefined
             ? []
-            : [clickable(props.onMarginPress, { indication: false })]),
+            : [
+                semantics({ contentDescription: props.margin.label }),
+                clickable(props.margin.onPress, { indication: false }),
+              ]),
         ]}
       >
         {props.children}

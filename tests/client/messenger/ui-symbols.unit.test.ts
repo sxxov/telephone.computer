@@ -137,16 +137,14 @@ test("on Android a bar symbol is drawn once per name, size and colour, and read 
   });
 });
 
-test("a symbol that fails to draw is not remembered, so the next request tries again", async () => {
+test("a symbol that fails to draw is reported and not remembered, so the next request tries again", async () => {
   await on("android", async () => {
-    env.native.draw = () => Promise.reject(new Error("render_failed"));
-    let failed: unknown;
-    try {
-      await warmNativeSymbols(["mail"], 24, "#303030");
-    } catch (error: unknown) {
-      failed = error;
-    }
-    expect(failed).toBeInstanceOf(Error);
+    const failure = new Error("render_failed");
+    env.native.draw = () => Promise.reject(failure);
+    env.native.reported.length = 0;
+    // The request resolves: the failure goes to Sentry, not to an unhandled rejection.
+    await warmNativeSymbols(["mail"], 24, "#303030");
+    expect(env.native.reported).toEqual([failure]);
     expect(nativeSymbolOf("mail", 24, "#303030").android).toBeNull();
     env.native.draw = (symbol) => Promise.resolve({ uri: symbol });
     await warmNativeSymbols(["mail"], 24, "#303030");

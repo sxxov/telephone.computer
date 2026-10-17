@@ -31,6 +31,7 @@ export type PromptCall = {
   buttons: readonly PromptButton[];
   type: string;
   defaultValue: string;
+  keyboardType: string;
 };
 // The native controls of `@expo/ui`: each is a component that draws one host
 // element, named for the platform it is from ("SwiftButton", "ComposeButton")

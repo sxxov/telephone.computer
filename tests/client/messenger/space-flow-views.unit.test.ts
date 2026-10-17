@@ -264,13 +264,14 @@ test("a letter is a header, and a chat is a round-check row of its letter's card
       disabled: false,
       checked: true,
     });
-    // The mark is the system checkmark on iOS, a Material checkbox on Android.
+    // The mark is the system checkmark on iOS, a Material checkbox symbol on Android: a long list holds no native host.
     expect(symbols(family, "check")).toHaveLength(
       kind.startsWith("ios") ? 1 : 0,
     );
-    expect(nodes(family, "Checkbox")).toHaveLength(
+    expect(symbols(family, "checkboxOn")).toHaveLength(
       kind.startsWith("ios") ? 0 : 1,
     );
+    expect(nodes(family, "ComposeHost")).toHaveLength(0);
     // The source's badge sits on the avatar.
     expect(symbols(family, "whatsapp")).toHaveLength(1);
     call(pressed);

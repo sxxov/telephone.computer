@@ -46,7 +46,9 @@ function buttonOf(
  * - Cancel runs `onCancel`. iOS has no back gesture, and an alert has no tap
  *   outside, so Cancel is the only way out besides an action.
  *
- * `autoCapitalize` is not carried: the system prompt does not take it.
+ * `autoCapitalize` is carried as the keyboard: `none` asks for the URL
+ * keyboard, which never capitalises (the system prompt has no setting for it),
+ * and anything else the default one.
  */
 export function PromptAlert(props: r<PromptProps>): null {
   const latest = useRef(props);
@@ -82,6 +84,8 @@ export function PromptAlert(props: r<PromptProps>): null {
       ],
       "plain-text",
       text,
+      // The system prompt has no auto-capitalisation setting; the URL keyboard never capitalises, as a code that is case-sensitive needs.
+      now.field.autoCapitalize === "none" ? "url" : "default",
     );
   };
 
