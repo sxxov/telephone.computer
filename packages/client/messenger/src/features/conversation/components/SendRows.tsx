@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { hitSlopFor } from "../../../ui/components/hit";
+import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { IconName } from "../../../ui/icons";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
@@ -63,6 +63,7 @@ function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
           accessibilityLabel={`Retry sending: ${row.bubble.text ?? row.attachment ?? "message"}`}
           hitSlop={hitSlopFor(theme, { height: 24, width: 44 })}
           onPress={props.onRetry}
+          {...pressFeedback(theme, { justifyContent: "center" })}
         >
           <Text role="caption" strong color="error">
             Retry
@@ -113,20 +114,21 @@ export function SendRows(props: r<SendRowsProps>) {
   return (
     <View>
       {props.hasOlder && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={props.onLoadOlder}
-          style={{
-            minHeight: HIT_TARGET,
-            alignItems: "center",
-            justifyContent: "center",
-            marginTop: theme.space.sm,
-          }}
-        >
-          <Text role="callout" strong color="tint">
-            Older sent messages
-          </Text>
-        </Pressable>
+        <View style={{ marginTop: theme.space.sm }}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={props.onLoadOlder}
+            {...pressFeedback(theme, {
+              minHeight: theme.size.hit,
+              alignItems: "center",
+              justifyContent: "center",
+            })}
+          >
+            <Text role="callout" strong color="tint">
+              Older sent messages
+            </Text>
+          </Pressable>
+        </View>
       )}
       {props.rows.map((row: r<SendRow>) => (
         <Row key={row.key} row={row} onRetry={props.onRetry} />

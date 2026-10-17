@@ -120,7 +120,7 @@ test("the time sits at the bottom-right, with the clock while sending and the ch
   expect(text(edited)).toContain("edited 08:44");
 });
 
-test("in a group the sender's name is above the first bubble of a run, in their colour", () => {
+test("in a group the sender's name is above the first bubble of a run, in the secondary label", () => {
   useThemeKind("ios-glass");
   const tree = draw(Bubble, {
     view: bubbleFixture(incoming),
@@ -130,8 +130,8 @@ test("in a group the sender's name is above the first bubble of a run, in their 
   const name = nodes(tree, "Text")[0]!;
   expect(text(name)).toBe("Mum");
   expect(styleOf(name)).toMatchObject({ fontSize: 13, fontWeight: "600" });
-  // The colour is the monogram's initials colour: the avatar has one grey for everybody (C135).
-  expect(styleOf(name).color).toEqual(env.theme.avatar.text);
+  // Avatars are neutral (C135), so the name has no colour of its own.
+  expect(styleOf(name).color).toBe(env.theme.colors.labelSecondary);
   const noted = draw(Bubble, {
     view: bubbleFixture({
       name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
@@ -319,9 +319,10 @@ test("a photo fills the bubble at the message width, inset 3 with concentric cor
 
 test("a bare photo carries its sparkle in a dark pill on the photo; a named one keeps it on the name line", () => {
   useThemeKind("ios-glass");
+  // The pill is dark whoever sent the photo and in light and dark appearance alike, so the sparkle on it is the fixed white, never the outgoing bubble's text colour (which is dark on a light bubble in dark mode).
   const sparkle = createElement(Sparkle, {
     count: 1,
-    tone: "onBubble",
+    tone: "onFixed",
     onPress: () => undefined,
   });
   const bare = draw(Bubble, {
@@ -338,11 +339,20 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     right: 9,
   });
   expect(styleOf(symbols(bare, "memory")[0]!)).toBeDefined();
-  // `onBubble` is the outgoing bubble's text colour, which is dark on the light accent of dark
-  // mode; the pill on a photo is dark in both appearances (NU-07 passes the fixed white there).
   expect(symbols(bare, "memory")[0]?.props.tintColor).toBe(
-    env.theme.colors.onBubbleOut,
+    env.theme.colors.onFixed,
   );
+  expect(env.theme.colors.onFixed).toBe("#FFFFFF");
+  for (const kind of ["ios-dark", "android-dark"] as const) {
+    useThemeKind(kind);
+    const dark = draw(Bubble, {
+      view: bubbleFixture({ photo: true, text: null }),
+      media: () => createElement("View", {}),
+      sparkle,
+    });
+    expect(symbols(dark, "memory")[0]?.props.tintColor).toBe("#FFFFFF");
+  }
+  useThemeKind("ios-glass");
   const named = draw(Bubble, {
     view: bubbleFixture({ ...incoming, photo: true, text: null }),
     media: () => createElement("View", {}),

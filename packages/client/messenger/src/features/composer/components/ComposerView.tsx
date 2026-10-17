@@ -1,15 +1,17 @@
 import type { ReactNode } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { ICON_SIZE, Icon } from "../../../ui/components/Icon";
+import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { draftAttachmentLabel } from "../attachment";
 import type { ComposerModel } from "../hooks/useComposer";
 import { composerNotices, type Notice } from "../notices";
 import type { ReplyContext } from "../reply-context";
+import { ComposerRowIos } from "./ComposerRowIos";
+import { MessageInput } from "./MessageInput";
 
 export type ComposerViewProps = {
   model: ComposerModel;
@@ -21,9 +23,6 @@ export type ComposerViewProps = {
 };
 
 const ROW_GAP = 8;
-const FIELD_MAX_HEIGHT = 140;
-// The Send symbol on iOS is the button itself, as in Messages.
-const SEND_SYMBOL = 32;
 
 /** What the person is told above the composer: a waiting send, a refusal, a problem. */
 function NoticePill(props: r<{ notice: Notice; onTryNow: () => void }>) {
@@ -57,6 +56,7 @@ function NoticePill(props: r<{ notice: Notice; onTryNow: () => void }>) {
             accessibilityLabel={notice.text}
             accessibilityHint="Tries to send now"
             onPress={props.onTryNow}
+            {...pressFeedback(theme, {})}
           >
             {body}
           </Pressable>
@@ -76,7 +76,7 @@ function attachmentIcon(model: r<ComposerModel>): IconName {
   return attachment.file.kind === "image" ? "photo" : "document";
 }
 
-/** A small round control inside a bar: a 44 pt target around a 22 pt icon. */
+/** A small round control inside a bar: a full touch target around a 22 pt icon, with the platform's press feedback. */
 function BarButton(
   props: r<{
     label: string;
@@ -85,6 +85,7 @@ function BarButton(
     disabled?: boolean;
   }>,
 ) {
+  const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
@@ -92,16 +93,21 @@ function BarButton(
       accessibilityState={{ disabled: props.disabled === true }}
       disabled={props.disabled === true}
       onPress={props.onPress}
-      style={{
-        width: HIT_TARGET,
-        height: HIT_TARGET,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+      {...pressFeedback(
+        theme,
+        {
+          width: theme.size.hit,
+          height: theme.size.hit,
+          borderRadius: theme.size.hit / 2,
+          alignItems: "center",
+          justifyContent: "center",
+        },
+        { borderless: true },
+      )}
     >
       <Icon
         name={props.icon}
-        size={props.icon === "close" ? 18 : 22}
+        size={props.icon === "close" ? 18 : ICON_SIZE}
         color={props.disabled === true ? "labelTertiary" : "tint"}
       />
     </Pressable>
@@ -174,73 +180,55 @@ function ReplyBar(props: r<{ reply: ReplyContext; onCancel: () => void }>) {
   );
 }
 
-/**
- * Send. On iOS it is the Send symbol alone (a filled circle with the arrow in
- * it), in the tint when there is something to send and tertiary when not. On
- * Android it is a filled disc with the Material Send symbol in it.
- */
+/** Android's Send: a filled disc with the Material Send symbol in it, which ripples on the fill. */
 function SendButton(props: r<{ model: ComposerModel }>) {
   const theme = useTheme();
   const ready = props.model.canSend;
-  const ios = theme.platform === "ios";
-  const disc = ready ? theme.colors.tint : theme.colors.disabledFill;
-  const readyColor = ios ? "tint" : "onTint";
+  const box = {
+    width: theme.size.hit,
+    height: theme.size.hit,
+    alignItems: "center",
+    justifyContent: "center",
+  } as const;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Send"
-      testID="composer-send"
-      accessibilityState={{ disabled: !ready }}
-      disabled={!ready}
-      onPress={props.model.send}
+    <View
       style={{
-        width: HIT_TARGET,
-        height: HIT_TARGET,
-        borderRadius: HIT_TARGET / 2,
-        alignItems: "center",
-        justifyContent: "center",
-        ...(ios ? {} : { backgroundColor: disc }),
+        width: theme.size.hit,
+        height: theme.size.hit,
+        borderRadius: theme.size.hit / 2,
+        overflow: "hidden",
+        backgroundColor: ready ? theme.colors.tint : theme.colors.disabledFill,
       }}
     >
-      <Icon
-        name="send"
-        size={ios ? SEND_SYMBOL : ICON_SIZE}
-        color={ready ? readyColor : "labelTertiary"}
-      />
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Send"
+        testID="composer-send"
+        accessibilityState={{ disabled: !ready }}
+        disabled={!ready}
+        onPress={props.model.send}
+        {...pressFeedback(theme, box, {
+          ripple: theme.tokens.pressedOnPrimary,
+        })}
+      >
+        <Icon
+          name="send"
+          size={ICON_SIZE}
+          color={ready ? "onTint" : "labelTertiary"}
+        />
+      </Pressable>
+    </View>
   );
 }
 
-/** The text field with the refine wand inside it, on its own glass capsule. */
-function Field(props: r<Pick<ComposerViewProps, "model" | "onRefine">>) {
+/** Android's field: the text input and the refine wand inside it, on a tonal surface. */
+function FieldAndroid(props: r<Pick<ComposerViewProps, "model" | "onRefine">>) {
   const theme = useTheme();
   const { model } = props;
-  const type = theme.type.body;
   return (
     <GlassSurface radius={theme.radius.capsule} layout={{ flex: 1 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-        <TextInput
-          accessibilityLabel="Message"
-          testID="composer-input"
-          multiline
-          editable={model.sends}
-          onChangeText={model.setText}
-          placeholder={
-            model.sends ? "Message" : "Sending is not available here"
-          }
-          placeholderTextColor={theme.colors.labelSecondary}
-          value={model.text}
-          style={{
-            flex: 1,
-            minHeight: HIT_TARGET,
-            maxHeight: FIELD_MAX_HEIGHT,
-            paddingLeft: theme.space.lg,
-            paddingVertical: (HIT_TARGET - type.lineHeight) / 2,
-            fontSize: type.fontSize,
-            lineHeight: type.lineHeight,
-            color: theme.colors.label,
-          }}
-        />
+        <MessageInput model={model} />
         <BarButton
           label="Refine with a prompt"
           icon="wand"
@@ -252,14 +240,33 @@ function Field(props: r<Pick<ComposerViewProps, "model" | "onRefine">>) {
   );
 }
 
+/** Android's row: the attach button, the field with the wand, and Send, each its own Material piece. */
+function RowAndroid(props: r<ComposerViewProps>) {
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-end",
+        gap: ROW_GAP,
+      }}
+    >
+      {props.attach}
+      <FieldAndroid model={props.model} onRefine={props.onRefine} />
+      <SendButton model={props.model} />
+    </View>
+  );
+}
+
 /**
  * The composer, floating over the timeline: waiting and problem notices, what
  * is attached, the reply being written, then the attach button, the field with
- * the refine wand, and Send. Sending is always a tap on Send, which is
- * disabled until there is something to send. There is no microphone.
+ * the refine wand, and Send. On iOS the last row is one glass group; on Android
+ * it is Material surfaces. Sending is always a tap on Send, which is disabled
+ * until there is something to send. There is no microphone.
  */
 export function ComposerView(props: r<ComposerViewProps>) {
   const { model } = props;
+  const ios = useTheme().platform === "ios";
   return (
     <View style={{ gap: ROW_GAP }}>
       {composerNotices(model).map((notice: r<Notice>) => (
@@ -269,17 +276,15 @@ export function ComposerView(props: r<ComposerViewProps>) {
       {props.reply !== null && (
         <ReplyBar reply={props.reply} onCancel={model.cancelReply} />
       )}
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "flex-end",
-          gap: ROW_GAP,
-        }}
-      >
-        {props.attach}
-        <Field model={model} onRefine={props.onRefine} />
-        <SendButton model={model} />
-      </View>
+      {ios ? (
+        <ComposerRowIos
+          model={model}
+          attach={props.attach}
+          onRefine={props.onRefine}
+        />
+      ) : (
+        <RowAndroid {...props} />
+      )}
     </View>
   );
 }

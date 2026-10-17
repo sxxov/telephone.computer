@@ -1,7 +1,5 @@
-import { Pressable, View, type ColorValue } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
+import { Pressable, View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
-import type { Layout } from "../../../ui/components/layout";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -9,19 +7,16 @@ import { useTheme } from "../../../ui/theme/useTheme";
 export type CollapsedStripProps = {
   /** Who sent the message the sheet is for, as its bubble names them; "You" for the user's own. */
   name: string;
-  /** The name's colour: the sender's tint from the avatar table. */
-  nameColor: ColorValue;
   /** The message's text, a clone of the bubble's. */
   text: string;
   /** How many suggestions wait; none draws no count. */
   count: number;
   onExpand: () => void;
-  layout?: Layout | undefined;
 };
 
-/** Floating cards are 28 round; the strip is 56 or more high. */
-const RADIUS = 28;
+/** The strip's row is at least this high, and the sheet's drag indicator has this much room above it. */
 const MIN_HEIGHT = 56;
+const INDICATOR_ROOM = 20;
 
 /** The suggestions' count in a capsule: the Memory icon and the number, nothing else. */
 function Count(props: r<{ count: number }>) {
@@ -49,9 +44,11 @@ function Count(props: r<{ count: number }>) {
 }
 
 /**
- * The reply sheet collapsed, above the composer: the Reply icon, a clone of
- * the message (its sender and up to two lines), the number of suggestions
- * waiting, and a chevron up. Tapping it opens the sheet again.
+ * The reply sheet at its strip height: the Reply icon, a clone of the message
+ * (its sender and up to two lines), the number of suggestions waiting, and a
+ * chevron up. It is the content of the platform's sheet, which draws the
+ * glass, the drag indicator and the gestures: tapping the strip opens the
+ * sheet to half height, as dragging it up does, and dragging it down closes it.
  */
 export function CollapsedStrip(props: r<CollapsedStripProps>) {
   const theme = useTheme();
@@ -60,7 +57,7 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
       ? "1 reply suggestion"
       : `${String(props.count)} reply suggestions`;
   return (
-    <GlassSurface radius={RADIUS} interactive layout={props.layout}>
+    <View style={{ paddingTop: INDICATOR_ROOM }}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
@@ -72,7 +69,7 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
         {...pressFeedback(
           theme,
           {
-            minHeight: MIN_HEIGHT,
+            minHeight: Math.max(MIN_HEIGHT, theme.size.hit),
             flexDirection: "row",
             alignItems: "center",
             gap: theme.space.md - 2,
@@ -94,7 +91,7 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
         />
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text role="callout" numberOfLines={2}>
-            <Text role="callout" strong tint={props.nameColor}>
+            <Text role="callout" strong color="labelSecondary">
               {props.name}
             </Text>
             {`\n${props.text}`}
@@ -103,6 +100,6 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
         <Count count={props.count} />
         <Icon name="up" size={20} color="labelSecondary" />
       </Pressable>
-    </GlassSurface>
+    </View>
   );
 }

@@ -13,8 +13,8 @@ import {
   env,
   useThemeKind,
 } from "./conversation.support";
-import { onAndroid, onIos } from "./message-menu.support";
-import { createElement, modifiersOf } from "./ui.support";
+import { onAndroid, onIos } from "./native-conversation.support";
+import { createElement, modifiersOf, pressedStyle } from "./ui.support";
 import { option } from "./suggestion-options.support";
 
 const SuggestionCard = await loadSource(
@@ -72,42 +72,77 @@ test("the first suggestion beams into the composer in full, and nothing is sent"
   expect(glyphs(labelled(picked.tree, OPTIONS[0]!)[0])).toEqual(["check"]);
 });
 
-test("the faded second suggestion opens the reply sheet, and the third is not shown", () => {
+test("the second suggestion is a quiet line that opens the reply sheet, with no fade over it, and the third is not shown", () => {
   const { tree, calls } = card();
   const more = labelled(tree, "Show more reply suggestions")[0]!;
   call(more, "onPress");
   expect(calls).toEqual(["more"]);
   expect(text(more)).toBe(OPTIONS[1]!);
   expect(text(tree)).not.toContain(OPTIONS[2]);
-  // It fades out under a gradient and is clipped to 44 pt.
-  expect(styleOf(more)).toMatchObject({ height: 44, overflow: "hidden" });
+  // One line in the secondary label, a full touch target high, and no gradient, clip or scroll edge.
+  const line = nodes(more, "Text")[0]!;
+  expect(line.props.numberOfLines).toBe(1);
+  expect(styleOf(line).color).toBe(env.theme.colors.labelSecondary);
+  expect(styleOf(more)).toMatchObject({ minHeight: 44 });
+  expect(styleOf(more).overflow).toBeUndefined();
   expect(
-    nodes(more, "View").some((node) =>
-      String(styleOf(node).experimental_backgroundImage).includes(
-        "linear-gradient",
-      ),
+    [...nodes(tree, "View"), ...nodes(tree, "Pressable")].some((node) =>
+      JSON.stringify(styleOf(node)).includes("gradient"),
     ),
-  ).toBe(true);
+  ).toBe(false);
 });
 
-test("the card lines up with the incoming bubbles: 78% wide, after the avatar column, glass with a radius of 20", () => {
+test("the card's rows have press feedback: iOS highlights a pressed row, Android ripples", () => {
   const { tree } = card();
-  const surface = nodes(tree, "GlassView")[0]!;
+  for (const label of [OPTIONS[0]!, "Show more reply suggestions"]) {
+    const row = labelled(tree, label)[0]!;
+    expect(pressedStyle(row), label).toMatchObject({
+      backgroundColor: env.theme.tokens.pressed,
+    });
+  }
+  onAndroid();
+  useThemeKind("android");
+  const android = draw(SuggestionCard, {
+    replied: null,
+    view: { kind: "options", options: SUGGESTED },
+    picked: false,
+    indent: 44,
+    onPick: () => undefined,
+    onMore: () => undefined,
+    onRetry: () => undefined,
+  });
+  for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
+    expect(
+      labelled(android, label)[0]?.props.android_ripple,
+      label,
+    ).toBeDefined();
+  onIos();
+});
+
+test("the card lines up with the incoming bubbles: 78% wide, after the avatar column, an opaque card with a radius of 20 and no glass", () => {
+  const { tree } = card();
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  const surface = nodes(tree, "View")[0]!;
   expect(styleOf(surface)).toMatchObject({
     width: "78%",
     marginLeft: 44,
     alignSelf: "flex-start",
-    borderTopLeftRadius: 20,
+    borderRadius: 20,
+    backgroundColor: env.theme.colors.surface,
   });
   // Rows are inset 6, so their corners are 14.
-  expect(styleOf(labelled(tree, OPTIONS[0]!)[0]!)).toMatchObject({
+  const row = labelled(tree, OPTIONS[0]!)[0]!;
+  expect(styleOf(row)).toMatchObject({ minHeight: 44 });
+  const filled = nodes(tree, "View").find(
+    (node) => styleOf(node).backgroundColor === env.theme.colors.tintContainer,
+  )!;
+  expect(styleOf(filled)).toMatchObject({
     borderRadius: 14,
-    backgroundColor: env.theme.colors.tintContainer,
-    minHeight: 44,
+    overflow: "hidden",
   });
   expect(text(tree)).toContain("Suggested");
   expect(glyphs(tree)[0]).toBe("memory");
-  const direct = nodes(card({ indent: 0 }).tree, "GlassView")[0]!;
+  const direct = nodes(card({ indent: 0 }).tree, "View")[0]!;
   expect(styleOf(direct).marginLeft).toBe(0);
   useThemeKind("android");
   const android = nodes(
@@ -122,7 +157,7 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
     }),
     "View",
   )[0]!;
-  expect(styleOf(android).borderTopLeftRadius).toBe(16);
+  expect(styleOf(android).borderRadius).toBe(16);
 });
 
 test("a real reply comes first as '<Name> already replied' with its quote, as the reply sheet shows it", () => {
@@ -144,8 +179,7 @@ test("the card keeps its size while suggestions load, fail or are fewer, so the 
   const rows = (view: r<Record<string, unknown>>) => {
     const { tree } = card({ view });
     return [...nodes(tree, "View"), ...nodes(tree, "Pressable")].filter(
-      (node) =>
-        styleOf(node).height === 44 && styleOf(node).overflow === "hidden",
+      (node) => styleOf(node).minHeight === 44 && styleOf(node).marginTop === 4,
     ).length;
   };
   // The second row's 44 pt is held in every state.
@@ -427,4 +461,33 @@ test("an attachment is named inside its bubble, and older sends can be read on r
       onRetry: () => undefined,
     }),
   ).toBeNull();
+});
+
+test("Retry and Older sent messages have press feedback and a full touch target", () => {
+  const retrying = sends([record(1, "not_sent", { retry: true })]);
+  const retry = nodes(retrying.tree, "Pressable").find((node) =>
+    text(node).includes("Retry"),
+  )!;
+  expect(pressedStyle(retry)).toMatchObject({ opacity: 0.6 });
+  // The 24 pt line's slop brings its target to 44 pt high.
+  expect(
+    (retry.props.hitSlop as { top: number; bottom: number }).top * 2 + 24,
+  ).toBeGreaterThanOrEqual(44);
+  const older = nodes(sends([], { hasOlder: true }).tree, "Pressable")[0]!;
+  expect(pressedStyle(older)).toMatchObject({ opacity: 0.6 });
+  expect(styleOf(older).minHeight).toBe(44);
+  onAndroid();
+  useThemeKind("android");
+  const android = nodes(
+    draw(SendRows, {
+      rows: [],
+      hasOlder: true,
+      onLoadOlder: () => undefined,
+      onRetry: () => undefined,
+    }),
+    "Pressable",
+  )[0]!;
+  expect(android.props.android_ripple).toBeDefined();
+  expect(styleOf(android).minHeight).toBe(48);
+  onIos();
 });

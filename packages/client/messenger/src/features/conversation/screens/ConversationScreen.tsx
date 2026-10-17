@@ -1,6 +1,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback } from "react";
-import { KeyboardAvoidingView, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { KeyboardProvider } from "react-native-keyboard-controller";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useLocalStores } from "../../../db/stores";
@@ -72,7 +73,9 @@ function Header(props: r<{ target: ConversationTarget | null }>) {
  * One chat's timeline and composer, opened from the chat list or a search.
  * The bar is the system's (iOS 26 draws it over the timeline, Android's top
  * app bar takes its own row); its route declares it, and the header here adds
- * the chat's title view and Search.
+ * the chat's title view and Search. The screen is the keyboard provider of the
+ * timeline's scroll view and the composer's layer, which follow the keyboard
+ * frame by frame (the app's layout has no provider of its own).
  */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
@@ -86,12 +89,9 @@ export function ConversationScreen() {
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
-      <Header target={target} />
-      {/* The composer stays above the keyboard: the view pads its bottom by the
-          keyboard's overlap. Android draws edge to edge, so there too the window
-          keeps its size. */}
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+    <KeyboardProvider>
+      <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+        <Header target={target} />
         {target === null || chat === null || stores.data === undefined ? (
           // A scroll view, so the system starts the text below the bar.
           <ScrollView
@@ -116,7 +116,7 @@ export function ConversationScreen() {
             group={target.group}
           />
         )}
-      </KeyboardAvoidingView>
-    </View>
+      </View>
+    </KeyboardProvider>
   );
 }

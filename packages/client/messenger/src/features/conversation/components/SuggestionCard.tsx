@@ -1,10 +1,8 @@
 import { Pressable, View } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import { PillButton } from "../../../ui/components/PillButton";
-import { ScrollEdge } from "../../../ui/components/ScrollEdge";
+import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { slotStatusText, type SlotView } from "../../suggestions/slot";
 import { BUBBLE_WIDTH } from "../bubbles";
@@ -27,8 +25,6 @@ export type SuggestionCardProps = {
 
 /** The card's rows are inset 6 from its edge. */
 const INSET = 6;
-/** The faded second suggestion shows this much of itself. */
-const FADED_HEIGHT = HIT_TARGET;
 
 /** "Daniel already replied", inset to the card's rows. */
 function Replied(props: r<{ replied: RepliedRow }>) {
@@ -49,29 +45,39 @@ function Replied(props: r<{ replied: RepliedRow }>) {
 function FirstOption(props: r<SuggestionCardProps & { text: string }>) {
   const theme = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.text}
-      accessibilityHint="Puts this reply in the message field"
-      onPress={() => props.onPick(props.text)}
+    <View
       style={{
-        minHeight: HIT_TARGET,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-        paddingHorizontal: theme.space.md,
-        paddingVertical: 10,
         borderRadius: theme.radius.inlineCardInner,
+        overflow: "hidden",
         backgroundColor: theme.colors.tintContainer,
       }}
     >
-      <View style={{ flex: 1 }}>
-        <Text role="body" color="onTintContainer">
-          {props.text}
-        </Text>
-      </View>
-      <Icon name={props.picked ? "check" : "insert"} size={18} color="tint" />
-    </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.text}
+        accessibilityHint="Puts this reply in the message field"
+        onPress={() => props.onPick(props.text)}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: theme.size.hit,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 10,
+            paddingHorizontal: theme.space.md,
+            paddingVertical: 10,
+          },
+          { row: true },
+        )}
+      >
+        <View style={{ flex: 1 }}>
+          <Text role="body" color="onTintContainer">
+            {props.text}
+          </Text>
+        </View>
+        <Icon name={props.picked ? "check" : "insert"} size={18} color="tint" />
+      </Pressable>
+    </View>
   );
 }
 
@@ -83,7 +89,7 @@ function Status(props: r<SuggestionCardProps>) {
     <View
       accessibilityLiveRegion="polite"
       style={{
-        minHeight: HIT_TARGET,
+        minHeight: theme.size.hit,
         flexDirection: "row",
         alignItems: "center",
         gap: theme.space.md,
@@ -103,48 +109,48 @@ function Status(props: r<SuggestionCardProps>) {
 }
 
 /**
- * The second option, partly visible under a fade: tapping it opens the reply
- * sheet. The row keeps its height whether or not there is a second option, so
- * options that arrive late or fewer never move the chat.
+ * The second option, as a quiet one-line row under the first: tapping it opens
+ * the reply sheet. The row keeps its height whether or not there is a second
+ * option, so options that arrive late or fewer never move the chat.
  */
-function Faded(props: r<{ text: string | undefined; onMore: () => void }>) {
+function More(props: r<{ text: string | undefined; onMore: () => void }>) {
   const theme = useTheme();
-  const top = theme.radius.inlineCardInner;
-  const box = {
-    height: FADED_HEIGHT,
-    marginTop: theme.space.xs,
-    overflow: "hidden" as const,
-  };
+  const box = { minHeight: theme.size.hit, marginTop: theme.space.xs };
   if (props.text === undefined) return <View style={box} />;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Show more reply suggestions"
       onPress={props.onMore}
-      style={[
-        box,
+      {...pressFeedback(
+        theme,
         {
+          ...box,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.space.sm,
           paddingHorizontal: theme.space.md,
-          paddingTop: 10,
-          backgroundColor: theme.colors.tintContainer,
-          borderTopLeftRadius: top,
-          borderTopRightRadius: top,
+          borderRadius: theme.radius.inlineCardInner,
         },
-      ]}
+        { row: true },
+      )}
     >
-      <Text role="body" color="onTintContainer" numberOfLines={1}>
-        {props.text}
-      </Text>
-      <ScrollEdge edge="bottom" height={FADED_HEIGHT} color="surfaceSheet" />
+      <View style={{ flex: 1 }}>
+        <Text role="body" color="labelSecondary" numberOfLines={1}>
+          {props.text}
+        </Text>
+      </View>
+      <Icon name="forward" size={16} color="labelTertiary" />
     </Pressable>
   );
 }
 
 /**
  * The inline suggestion card under a message that needs a reply, on the
- * incoming side at the bubbles' width. A real reply comes first; then the
- * "Suggested" caption, the first suggestion in full and the second fading
- * out. Its geometry is the same in every state.
+ * incoming side at the bubbles' width. It is content in the timeline, so it
+ * is an opaque card, with no glass and no fade over its rows. A real reply
+ * comes first; then the "Suggested" caption, the first suggestion in full and
+ * the second as a quiet line. Its geometry is the same in every state.
  */
 export function SuggestionCard(props: r<SuggestionCardProps>) {
   const theme = useTheme();
@@ -156,18 +162,22 @@ export function SuggestionCard(props: r<SuggestionCardProps>) {
       : [];
   const first = options[0];
   return (
-    <GlassSurface
-      tone="sheet"
-      radius={theme.radius.inlineCard}
-      layout={{
+    <View
+      style={{
         alignSelf: "flex-start",
         width: BUBBLE_WIDTH,
         marginLeft: props.indent,
+        borderRadius: theme.radius.inlineCard,
+        backgroundColor: theme.colors.surface,
       }}
     >
       <View
         accessibilityLabel="Reply suggestions"
-        style={{ paddingTop: 10, paddingHorizontal: INSET }}
+        style={{
+          paddingTop: 10,
+          paddingBottom: INSET,
+          paddingHorizontal: INSET,
+        }}
       >
         {props.replied !== null && <Replied replied={props.replied} />}
         <View
@@ -189,8 +199,8 @@ export function SuggestionCard(props: r<SuggestionCardProps>) {
         ) : (
           <FirstOption {...props} text={first} />
         )}
-        <Faded text={options[1]} onMore={props.onMore} />
+        <More text={options[1]} onMore={props.onMore} />
       </View>
-    </GlassSurface>
+    </View>
   );
 }

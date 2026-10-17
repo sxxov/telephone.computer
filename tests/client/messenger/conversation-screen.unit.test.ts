@@ -20,10 +20,28 @@ import {
 } from "./conversation.support";
 import { createElement, mount, pressedStyle } from "./ui.support";
 import { message } from "./read-model.support";
+import {
+  keyboard,
+  onAndroid,
+  onIos,
+  provide,
+} from "./native-conversation.support";
 
 const Timeline = await loadSource(
   "features/conversation/components/Timeline.tsx",
   "Timeline",
+);
+const ChatScrollContext = (await loadSource(
+  "features/conversation/components/ChatScrollView.tsx",
+  "ChatScrollContext",
+)) as unknown as object;
+const ChatScrollView = await loadSource(
+  "features/conversation/components/ChatScrollView.tsx",
+  "ChatScrollView",
+);
+const FloatingLayer = await loadSource(
+  "features/conversation/components/ComposerDock.tsx",
+  "FloatingLayer",
 );
 const useFloatingLayout = (await loadSource(
   "features/conversation/floating.ts",
@@ -41,11 +59,12 @@ const NOW = Date.parse(message(5).sentAt);
 function timeline(
   events: readonly TimelineEvent[],
   overrides: r<Record<string, unknown>> = {},
+  kind: "ios-glass" | "android" = "ios-glass",
 ) {
   let loads = 0;
-  useThemeKind("ios-glass");
+  useThemeKind(kind);
   const rows = timelineRows(events, "account", NOW, null);
-  const element = draw(Timeline, {
+  const props = {
     rows,
     loading: false,
     failed: false,
@@ -62,14 +81,18 @@ function timeline(
     footer: null,
     anchor: bottomAnchor(),
     inset: { top: 134, bottom: 100 },
+    keyboardOffset: 26,
     ...overrides,
-  }) as Node;
-  return { element, rows, loads: () => loads };
+  };
+  const element = draw(Timeline, props) as Node;
+  return { element, rows, props, loads: () => loads };
 }
 
+/** The FlashList the timeline drew, whatever is around it (the keyboard's context, Android's gesture area). */
 const list = (element: r<Node>): Node => {
-  if (element.type !== "FlashList") throw new Error("Expected a FlashList");
-  return element as Node;
+  const found = nodes(element, "FlashList")[0];
+  if (found === undefined) throw new Error("Expected a FlashList");
+  return found;
 };
 
 function press(value: unknown, label: string): void {
@@ -197,7 +220,7 @@ test("the timeline stops reading at the start of the chat and offers a retry on 
   expect(retries).toBe(1);
 });
 
-test("dragging the timeline puts the keyboard away, and it hands its list and scroll events to its anchor", () => {
+test("dragging the timeline follows the finger with the keyboard, and it hands its list and scroll events to its anchor", () => {
   const anchor = bottomAnchor();
   const scroll = {
     onScrollBeginDrag: () => undefined,
@@ -207,8 +230,10 @@ test("dragging the timeline puts the keyboard away, and it hands its list and sc
   };
   const { element } = timeline([message(1)], { anchor, scroll });
   expect(list(element).props).toMatchObject({
-    keyboardDismissMode: "on-drag",
+    keyboardDismissMode: "interactive",
     keyboardShouldPersistTaps: "handled",
+    // The list's scroll view is the one that follows the keyboard.
+    renderScrollComponent: ChatScrollView,
     ref: anchor.attach,
     onScroll: anchor.onScroll,
     onLayout: anchor.onLayout,
@@ -217,6 +242,73 @@ test("dragging the timeline puts the keyboard away, and it hands its list and sc
     onScrollBeginDrag: scroll.onScrollBeginDrag,
     onMomentumScrollEnd: scroll.onMomentumScrollEnd,
   });
+});
+
+test("the timeline's scroll view is keyboard-controller's chat scroll view, lifting with the keyboard by the offset the timeline gave it", () => {
+  useThemeKind("ios-glass");
+  const insets: number[] = [];
+  provide(ChatScrollContext, {
+    offset: 26,
+    onInsetChange: (inset: r<{ bottom: number }>) => insets.push(inset.bottom),
+  });
+  const given = { contentContainerStyle: { paddingBottom: 100 } };
+  const [view] = nodes(draw(ChatScrollView, given), "KeyboardChatScrollView");
+  // FlashList's own props go through; the keyboard's settings are added.
+  expect(view?.props).toMatchObject({
+    ...given,
+    keyboardLiftBehavior: "always",
+    offset: 26,
+  });
+  call(view!, "onContentInsetChange", { bottom: 300 });
+  expect(insets).toEqual([300]);
+});
+
+test("the timeline hands its anchor the padding the keyboard adds and the home indicator's room iOS adds itself", () => {
+  env.insets.bottom = 34;
+  const seen: string[] = [];
+  const real = bottomAnchor();
+  const anchor = {
+    ...real,
+    setAutomatic: (bottom: number) => seen.push(`automatic ${String(bottom)}`),
+    setPadding: (bottom: number) => seen.push(`padding ${String(bottom)}`),
+  };
+  const { props } = timeline([message(1)], { anchor });
+  const shown = mount(Timeline, props);
+  shown.flush();
+  const context = shown.tree as Node;
+  expect(context.props.value).toMatchObject({ offset: 26 });
+  (
+    context.props.value as {
+      onInsetChange: (inset: r<{ bottom: number }>) => void;
+    }
+  ).onInsetChange({ bottom: 291 });
+  expect(seen).toEqual(["automatic 34", "padding 291"]);
+  shown.unmount();
+  // Android has no automatic inset.
+  seen.length = 0;
+  onAndroid();
+  const android = timeline([message(1)], { anchor }, "android");
+  const mounted = mount(Timeline, android.props);
+  mounted.flush();
+  expect(seen).toEqual(["automatic 0"]);
+  mounted.unmount();
+  onIos();
+});
+
+test("on Android the timeline sits in a gesture area that drags the keyboard down with the finger; iOS does it itself", () => {
+  onAndroid();
+  const { element } = timeline([message(1)], {}, "android");
+  expect(String(element.type)).toBe("KeyboardGestureArea");
+  expect(element.props).toMatchObject({
+    interpolator: "ios",
+    style: { flex: 1 },
+  });
+  expect(nodes(element, "FlashList")).toHaveLength(1);
+  onIos();
+  useThemeKind("ios-glass");
+  expect(nodes(timeline([message(1)]).element, "KeyboardGestureArea")).toEqual(
+    [],
+  );
 });
 
 const chat = {
@@ -380,6 +472,9 @@ test("the conversation's header is declared once: the route asks for the bar, an
     "src/features/conversation/screens/ConversationScreen.tsx",
   );
   expect(screen).not.toContain("headerShown");
+  // The keyboard is keyboard-controller's: its provider wraps the screen, and nothing pads for it by hand.
+  expect(screen).toContain("<KeyboardProvider>");
+  expect(screen).not.toContain("KeyboardAvoidingView");
   expect(screen).not.toContain("paddingTop: 128");
   const layout = messenger("app/_layout.tsx");
   const route = layout.slice(layout.indexOf('name="chats/[chatKey]"'));
@@ -414,19 +509,111 @@ test("the timeline starts a little below the native bar and pads its bottom by t
   expect(seen.current.dock).toBe(34);
   expect(seen.current.bottom).toBe(34 + 8);
   expect(seen.current.timelineBottom).toBe(8);
-  // With the keyboard up the list's frame no longer reaches the home indicator, so nothing is taken off.
-  env.native.keyboard.get("keyboardWillShow")?.();
-  shown.flush();
-  expect(seen.current.dock).toBe(8);
-  expect(seen.current.timelineBottom).toBe(seen.current.bottom as number);
+  // The keyboard moves the composer and the list by its own height less this: the room the composer already stands off the bottom, less its gap above the keyboard.
+  expect(seen.current.keyboardOffset).toBe(34 - 8);
   shown.unmount();
   // Android has no automatic inset: the list's padding is the whole of it.
   useThemeKind("android");
+  env.insets.bottom = 24;
   const android = floating();
   expect(android.seen.current.timelineBottom).toBe(
     android.seen.current.bottom as number,
   );
+  expect(android.seen.current.keyboardOffset).toBe(24 - 8);
   android.shown.unmount();
+});
+
+test("nothing in the layout changes as the keyboard comes: it only reports that the keyboard is up", () => {
+  useThemeKind("ios-glass");
+  env.insets.bottom = 34;
+  keyboard.state = { isVisible: false, height: 0 };
+  const { seen, shown } = floating();
+  const numbers = (layout: r<Record<string, unknown>>) => {
+    const { setComposerHeight: _setter, ...rest } = layout;
+    return rest;
+  };
+  const before = numbers(seen.current);
+  expect(before.keyboard).toBe(false);
+  keyboard.state = { isVisible: true, height: 336 };
+  shown.update({});
+  shown.flush();
+  expect(numbers(seen.current)).toEqual({ ...before, keyboard: true });
+  keyboard.state = { isVisible: false, height: 0 };
+  shown.unmount();
+});
+
+test("the composer and the list follow the keyboard frame by frame and settle a fixed gap above it, with or without a home indicator", () => {
+  // The composer's layer is translated by -height + the opened offset (keyboard-controller's sticky view); the list's padding is the keyboard's height less the same offset, over what it has with the keyboard down.
+  const composer = 52;
+  for (const [kind, os, bottomInset] of [
+    ["ios-glass", "ios", 34],
+    ["ios-glass", "ios", 0],
+    ["android", "android", 48],
+    ["android", "android", 0],
+  ] as const) {
+    useThemeKind(kind);
+    env.system.os = os;
+    env.insets.bottom = bottomInset;
+    const { seen, shown } = floating();
+    const layout = seen.current as unknown as {
+      dock: number;
+      bottom: number;
+      timelineBottom: number;
+      keyboardOffset: number;
+      setComposerHeight: (height: number) => void;
+    };
+    layout.setComposerHeight(composer);
+    shown.update({});
+    shown.flush();
+    const grown = seen.current as unknown as typeof layout;
+    const layer = draw(FloatingLayer, {
+      keyboardOffset: grown.keyboardOffset,
+      children: createElement("View", {}),
+    }) as Node;
+    const opened = (layer.props.offset as { closed: number; opened: number })
+      .opened;
+    // The list's padding below its content with the keyboard down, as the screen counts it.
+    const resting = (os === "ios" ? bottomInset : 0) + grown.timelineBottom;
+    for (const height of [291, 336]) {
+      let lastComposer = grown.dock;
+      for (const progress of [0, 0.25, 0.5, 0.75, 1]) {
+        const frame = height * progress;
+        // Where the composer's bottom edge is, from the screen's bottom.
+        const composerBottom = grown.dock + frame - opened * progress;
+        // Where the content ends, from the screen's bottom.
+        const contentBottom =
+          resting + Math.max(0, frame - grown.keyboardOffset);
+        // It rises with the keyboard, never back.
+        expect(composerBottom).toBeGreaterThanOrEqual(lastComposer);
+        lastComposer = composerBottom;
+        if (progress === 0) expect(composerBottom).toBe(grown.dock);
+        if (progress === 1) expect(composerBottom).toBeCloseTo(height + 8);
+        // At rest, up or down, the newest message ends 8 above the composer.
+        if (progress === 0 || progress === 1)
+          expect(contentBottom - composerBottom - composer).toBeCloseTo(8);
+      }
+    }
+    shown.unmount();
+  }
+  env.system.os = "ios";
+});
+
+test("the floating layer is the screen's size and moves with the keyboard without taking touches of its own", () => {
+  useThemeKind("ios-glass");
+  const child = createElement("View", { testID: "composer" });
+  const layer = draw(FloatingLayer, { keyboardOffset: 26, children: child });
+  expect(String((layer as Node).type)).toBe("KeyboardStickyView");
+  expect((layer as Node).props).toMatchObject({
+    pointerEvents: "box-none",
+    offset: { closed: 0, opened: 26 },
+    style: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    },
+  });
 });
 
 test("the timeline lays out under the bar by the list's own content inset", () => {

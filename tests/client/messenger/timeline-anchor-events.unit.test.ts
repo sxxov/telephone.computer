@@ -21,15 +21,18 @@ const HEIGHT_RANGE = 300;
 const CONTENT_RANGE = 200;
 // Content grows more often than it shrinks, as a chat's does.
 const CONTENT_BIAS = 0.4;
-const VIEWPORT_SHARE = 0.4;
+const VIEWPORT_SHARE = 0.3;
+// The keyboard (and the composer's padding) lifts the list now and then.
+const INSET_SHARE = 0.2;
+const MAX_INSET = 400;
 const MOST_DELIVERIES_BETWEEN_CHANGES = 4;
 
 /**
  * One chat that starts at its newest message and then has a run of changes,
- * the keyboard and the composer resizing its list and messages and records
- * changing its content, while its events, the native view's mounts and the
- * anchor's commands reach each other in an order the seed picks. Whatever
- * the order, the list ends showing its end.
+ * the list's height changing, the keyboard lifting its padding and messages
+ * and records changing its content, while its events, the native view's
+ * mounts and the anchor's commands reach each other in an order the seed
+ * picks. Whatever the order, the list ends showing its end.
  */
 function endsAtItsEnd(seed: number, changes: number): boolean {
   const random = generator(seed);
@@ -42,7 +45,10 @@ function endsAtItsEnd(seed: number, changes: number): boolean {
   let content = START_CONTENT;
   const pick = (count: number) => Math.floor(random() * count);
   for (let change = 0; change < changes; change++) {
-    if (random() < VIEWPORT_SHARE) {
+    const kind = random();
+    if (kind < INSET_SHARE) {
+      model.lift(Math.round(random() * MAX_INSET));
+    } else if (kind < INSET_SHARE + VIEWPORT_SHARE) {
       height = Math.max(
         MIN_HEIGHT,
         height + Math.round((random() - 0.5) * HEIGHT_RANGE),

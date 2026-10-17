@@ -37,19 +37,6 @@ export type AvatarProps = {
   ring?: ColorRole;
 };
 
-/**
- * The monogram's colours. Every avatar draws the one neutral pair of the
- * theme, with no per-person colour (C135), so `seed` no longer picks one: the
- * argument stays until the callers that pass it (a sender's name in a group)
- * read the secondary label instead.
- */
-export function tintFor(
-  theme: r<Pick<Theme, "avatar">>,
-  _seed: string,
-): Theme["avatar"] {
-  return theme.avatar;
-}
-
 /** A round avatar: initials on a neutral grey, a photo once there is one. */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();

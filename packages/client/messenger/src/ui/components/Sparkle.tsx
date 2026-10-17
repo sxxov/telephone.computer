@@ -9,11 +9,22 @@ import { pressFeedback } from "./press";
 const SIZE = 14;
 const OVERLAP = 6;
 
+/** The colour role each tone draws in. */
+const TONE_COLOR = {
+  tint: "tint",
+  onBubble: "onBubbleOut",
+  onFixed: "onFixed",
+} as const satisfies Record<string, ColorRole>;
+
 export type SparkleProps = {
   /** Memories drawn from the message: none draws nothing, one a sparkle, several two. */
   count: number;
-  /** `onBubble` is for a sparkle on an outgoing bubble, where the tint would not show. */
-  tone?: "tint" | "onBubble";
+  /**
+   * `onBubble` is for a sparkle on an outgoing bubble, where the tint would not
+   * show; `onFixed` is the white of a fill that is the same in light and dark,
+   * a photo's dark pill.
+   */
+  tone?: "tint" | "onBubble" | "onFixed";
   /** Opens the memories. */
   onPress?: () => void;
 };
@@ -22,7 +33,7 @@ export type SparkleProps = {
 export function Sparkle(props: r<SparkleProps>) {
   const theme = useTheme();
   if (props.count <= 0) return null;
-  const color: ColorRole = props.tone === "onBubble" ? "onBubbleOut" : "tint";
+  const color: ColorRole = TONE_COLOR[props.tone ?? "tint"];
   const label = `${String(props.count)} ${props.count === 1 ? "memory" : "memories"} from this message`;
   const glyphs = (
     <View style={{ flexDirection: "row" }}>

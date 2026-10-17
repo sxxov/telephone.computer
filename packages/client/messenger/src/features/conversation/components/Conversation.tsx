@@ -10,7 +10,7 @@ import {
 } from "../model";
 import { MessageStateProvider } from "../message-state";
 import { RememberProvider } from "../remember";
-import { ComposerDock } from "./ComposerDock";
+import { ComposerDock, FloatingLayer } from "./ComposerDock";
 import { RememberNotice } from "./MessageMenu";
 import { ReplyTray } from "./ReplyTray";
 import { SelectionBar } from "./SelectionBar";
@@ -46,6 +46,7 @@ function TimelineLayer(
             top: layout.top,
             bottom: layout.timelineBottom + model.tray.inset,
           }}
+          keyboardOffset={layout.keyboardOffset}
           footer={
             <SendFooter
               account={props.chat.account}
@@ -60,47 +61,51 @@ function TimelineLayer(
   );
 }
 
-/** What floats over the timeline: the reply sheet or its strip, the composer, what Remember this tells, and Android's selection bar. */
+/**
+ * What floats over the timeline: the reply sheet or its strip (the platform's
+ * own sheet, presented from here), the composer and what Remember this tells
+ * (one layer that follows the keyboard), and Android's selection bar.
+ */
 function Floating(
   props: r<{ chat: ConversationProps; model: ConversationModel }>,
 ) {
   const { model } = props;
-  const { composer, timeline, scope, shown, refineFor } = model;
+  const { composer, timeline, scope, shown, refineFor, layout } = model;
   return (
     <>
-      {scope !== null && shown !== null && (
+      {scope !== null && (
         <ReplyTray
           sheet={model.sheet}
           scope={scope}
           drafts={props.chat.drafts}
-          original={shown.original}
-          replied={shown.replied}
-          bottom={model.layout.bottom}
-          keyboard={model.layout.keyboard}
+          original={shown?.original ?? null}
+          replied={shown?.replied ?? null}
+          keyboard={layout.keyboard}
           onPick={composer.setText}
-          onHeight={model.tray.setHeight}
         />
       )}
-      <ComposerDock
-        composer={composer}
-        reply={replyContext(
-          composer.replyTo,
-          timeline.events,
-          props.chat.account.accountId,
-          timeline.senders,
-        )}
-        onRefine={
-          refineFor === null
-            ? null
-            : () => model.flow.openSheet(refineFor, true)
-        }
-        bottom={model.layout.dock}
-        onHeight={model.layout.setComposerHeight}
-      />
-      <RememberNotice
-        chat={model.env.chat}
-        bottom={model.layout.bottom + model.tray.inset}
-      />
+      <FloatingLayer keyboardOffset={layout.keyboardOffset}>
+        <ComposerDock
+          composer={composer}
+          reply={replyContext(
+            composer.replyTo,
+            timeline.events,
+            props.chat.account.accountId,
+            timeline.senders,
+          )}
+          onRefine={
+            refineFor === null
+              ? null
+              : () => model.flow.openSheet(refineFor, true)
+          }
+          bottom={layout.dock}
+          onHeight={layout.setComposerHeight}
+        />
+        <RememberNotice
+          chat={model.env.chat}
+          bottom={layout.bottom + model.tray.inset}
+        />
+      </FloatingLayer>
       <SelectionBar chat={model.env.chat} />
     </>
   );
@@ -112,8 +117,8 @@ function Floating(
  * for the sparkles, and what each message's menu needs of the chat (reactions,
  * stars, the selection on Android). The inline card's faded suggestion, the
  * menu's Reply and the composer's wand open the reply sheet over the timeline;
- * a long press opens the message's menu. Scrolling the timeline collapses the
- * sheet.
+ * a long press opens the message's menu. Dragging the timeline moves the sheet
+ * to its strip.
  */
 export function Conversation(props: r<ConversationProps>) {
   const model = useConversation(props);

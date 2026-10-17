@@ -13,13 +13,14 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { onAndroid, onIos } from "./message-menu.support";
+import { onAndroid, onIos } from "./native-conversation.support";
 import {
   createElement,
   mount,
   modifierOf,
   modifiersOf,
   pressable,
+  pressedStyle,
   render,
 } from "./ui.support";
 
@@ -122,13 +123,123 @@ test("Send is disabled until there is something to send, and sends only on a tap
   expect(ready.calls.at(-1)).toBe("send");
 });
 
-test("every control is a 44 pt target", () => {
+test("every control is a full touch target: 44 pt on iOS, 48 dp on Android", () => {
+  // iOS: the wand and Send are native buttons whose symbols stand in a frame of at least 44.
   const { tree } = view({ text: "x", canSend: true });
   for (const label of ["Refine with a prompt", "Send"]) {
-    const node = button(tree, label);
-    expect(styleOf(node)).toMatchObject({ width: 44, height: 44 });
+    const native = button(tree, label).props.native as Node;
+    const frames = nodes(native, "SwiftImage").flatMap((image) =>
+      modifiersOf(image).filter((modifier) => modifier.$type === "frame"),
+    );
+    expect(frames, label).toEqual([
+      { $type: "frame", minWidth: 44, minHeight: 44 },
+    ]);
   }
+  // The text field is at least 44 high and grows with what is typed.
   expect(styleOf(nodes(tree, "TextInput")[0]!).minHeight).toBe(44);
+  // Android: 48 dp.
+  const android = view({ text: "x", canSend: true }, {}, "android");
+  for (const label of ["Refine with a prompt", "Send"])
+    expect(styleOf(button(android.tree, label))).toMatchObject({
+      width: 48,
+      height: 48,
+    });
+  expect(styleOf(nodes(android.tree, "TextInput")[0]!).minHeight).toBe(48);
+});
+
+test("on iOS the attach button, the field with the wand and Send are one glass group in one SwiftUI host", () => {
+  const { tree } = view({ text: "Ok", canSend: true });
+  // One host, one glass container, nothing drawn as a React Native glass view.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(1);
+  const [container] = nodes(tree, "GlassEffectContainer");
+  expect(container?.props.spacing).toBe(8);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  // The attach slot, the field's capsule and Send, side by side and bottom aligned.
+  const [row] = nodes(container, "HStack");
+  expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
+  const parts = row?.props.children as Node[];
+  expect(parts).toHaveLength(3);
+  expect(parts[0]?.props.testID).toBe("attach-menu");
+  // The field is a glass capsule around the text input (React Native's, hosted) and the wand.
+  const field = nodes(row, "HStack").find((node) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "glassEffect"),
+  )!;
+  expect(modifierOf(field, "glassEffect")).toMatchObject({
+    glass: { variant: "regular" },
+    shape: "roundedRectangle",
+    cornerRadius: 22,
+  });
+  const [hosted] = nodes(field, "RNHostView");
+  expect(hosted?.props.matchContents).toEqual({ vertical: true });
+  expect(nodes(hosted, "TextInput")).toHaveLength(1);
+  expect(labelled(field, "Refine with a prompt")).toHaveLength(1);
+});
+
+test("Send on iOS is the system's prominent glass button with the arrow, enabled once there is something to send, and the wand is the system's borderless button", () => {
+  const empty = button(view().tree, "Send").props.native as Node;
+  const style = (node: r<Node>, type: string) => modifierOf(node, type);
+  expect(style(empty, "buttonStyle").style).toBe("glassProminent");
+  expect(style(empty, "buttonBorderShape").shape).toBe("circle");
+  expect(style(empty, "disabled").disabled).toBe(true);
+  expect(style(empty, "tint").tint).toBe(env.theme.tokens.primary);
+  expect(style(empty, "accessibilityIdentifier").identifier).toBe(
+    "composer-send",
+  );
+  const [arrow] = nodes(empty, "SwiftImage");
+  expect(arrow?.props.systemName).toBe("arrow.up");
+  const ready = button(view({ text: "Ok", canSend: true }).tree, "Send").props
+    .native as Node;
+  expect(style(ready, "disabled").disabled).toBe(false);
+  const wand = button(view().tree, "Refine with a prompt").props.native as Node;
+  expect(style(wand, "buttonStyle").style).toBe("borderless");
+  expect(nodes(wand, "SwiftImage")[0]?.props.systemName).toBe(
+    "wand.and.sparkles",
+  );
+  expect(style(wand, "disabled").disabled).toBe(false);
+  expect(
+    modifierOf(
+      button(view({}, { onRefine: null }).tree, "Refine with a prompt").props
+        .native as Node,
+      "disabled",
+    ).disabled,
+  ).toBe(true);
+});
+
+test("the controls that are React Native's have press feedback: iOS dims them, Android ripples", () => {
+  const replying = view(
+    {
+      replyTo: { messageId: "message-1" },
+      state: { kind: "queued", reason: "offline" },
+      attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
+    },
+    { reply: { name: "Wei Jie", text: "Can someone pick up Ah Ma?" } },
+  );
+  for (const label of [
+    "Cancel reply",
+    "Remove attachment",
+    "Waiting for network · 1 queued",
+  ])
+    expect(pressedStyle(button(replying.tree, label)), label).toMatchObject({
+      opacity: 0.6,
+    });
+  const android = view(
+    {
+      text: "x",
+      canSend: true,
+      replyTo: { messageId: "message-1" },
+    },
+    { reply: { name: "Wei Jie", text: "Hi" } },
+    "android",
+  );
+  for (const label of ["Refine with a prompt", "Cancel reply", "Send"])
+    expect(
+      button(android.tree, label).props.android_ripple,
+      label,
+    ).toBeDefined();
+  // The ripple on Send is the one for a primary fill.
+  expect(button(android.tree, "Send").props.android_ripple).toMatchObject({
+    color: env.theme.tokens.pressedOnPrimary,
+  });
 });
 
 test("the wand is disabled when there is nothing to refine for", () => {
@@ -228,50 +339,39 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
     expect(glyphs(view({ state }).tree)).toEqual(["wand", "send"]);
 });
 
-test("the Android composer is the same bar on flat tonal surfaces", () => {
+test("the Android composer is the same bar on Material surfaces: the field is a tonal surface, Send a filled disc", () => {
   const { tree } = view({ text: "x", canSend: true }, {}, "android");
   expect(nodes(tree, "GlassView")).toHaveLength(0);
-  expect(styleOf(button(tree, "Send")).backgroundColor).toBe("#171717");
-});
-
-test("Send on iOS is the Send symbol alone at 32 pt, in the tint when ready and tertiary when not, with no disc behind it", () => {
-  const empty = button(view().tree, "Send");
-  expect(styleOf(empty).backgroundColor).toBeUndefined();
-  expect(symbols(empty, "send")[0]?.props).toMatchObject({
-    size: 32,
-    tintColor: env.theme.colors.labelTertiary,
-  });
-  const ready = button(view({ text: "Ok", canSend: true }).tree, "Send");
-  expect(styleOf(ready).backgroundColor).toBeUndefined();
-  expect(symbols(ready, "send")[0]?.props).toMatchObject({
-    size: 32,
-    tintColor: env.theme.colors.tint,
-  });
-  // The touch area stays 44 pt around the symbol.
-  expect(styleOf(ready)).toMatchObject({ width: 44, height: 44 });
-});
-
-test("Send on Android is a filled disc with the Material Send symbol in it", () => {
-  const empty = button(view({}, {}, "android").tree, "Send");
-  expect(styleOf(empty).backgroundColor).toBe(env.theme.colors.disabledFill);
-  expect(symbols(empty, "send")[0]?.props).toMatchObject({
-    size: 22,
-    tintColor: env.theme.colors.labelTertiary,
-  });
-  const ready = button(
-    view({ text: "Ok", canSend: true }, {}, "android").tree,
-    "Send",
+  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+  // Send is a disc in the tint with the Material Send symbol in it, which ripples on the fill.
+  const disc = nodes(tree, "View").find(
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.colors.tint &&
+      styleOf(node).borderRadius === 24,
   );
-  expect(styleOf(ready)).toMatchObject({
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: env.theme.colors.tint,
+  expect(styleOf(disc!)).toMatchObject({
+    width: 48,
+    height: 48,
+    overflow: "hidden",
+    // The neutral near-black of C135, not a brand colour.
+    backgroundColor: "#171717",
   });
-  expect(symbols(ready, "send")[0]?.props).toMatchObject({
+  expect(symbols(button(tree, "Send"), "send")[0]?.props).toMatchObject({
     size: 22,
     tintColor: env.theme.colors.onTint,
   });
+  // Not ready, it is the disabled fill.
+  const idle = view({}, {}, "android").tree;
+  expect(
+    nodes(idle, "View").some(
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.colors.disabledFill &&
+        styleOf(node).borderRadius === 24,
+    ),
+  ).toBe(true);
+  expect(symbols(button(idle, "Send"), "send")[0]?.props.tintColor).toBe(
+    env.theme.colors.labelTertiary,
+  );
 });
 
 const choicesOf = (...choices: readonly string[]) => choices;

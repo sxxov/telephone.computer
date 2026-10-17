@@ -1,6 +1,9 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { SourceMessageRef } from "@common/contracts/source";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useWindowDimensions } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ComposerModel } from "../composer/hooks/useComposer";
 import type { ScrollHandlers } from "../media/api";
 import type { SuggestionScope } from "../suggestions/api";
@@ -17,6 +20,7 @@ import {
   type SheetOpener,
 } from "./reply-sheet";
 import { openSheetFor, replyTo } from "./reply-start";
+import { sheetHeight } from "./sheet-detents";
 
 type FlowInput = {
   sheet: ReplySheet;
@@ -83,25 +87,22 @@ type RevealInput = {
   sheet: ReplySheet;
   anchor: BottomAnchor;
   rows: readonly r<TimelineRow>[];
-  /** The sheet's height, once laid out. */
-  trayHeight: number;
-  /** From the list's bottom edge to the sheet's top edge, less the room above the sheet. */
+  /** From the list's bottom edge to the sheet's top edge, with the room above the sheet. */
   clearance: number;
 };
 
 /**
  * Lifts the message above the open sheet: the timeline scrolls so the message
- * sits just above the sheet's top edge, and again when the sheet grows (the
- * refine row opens) or is expanded. The original bubble is the one in the
- * timeline; nothing is drawn twice.
+ * sits just above the sheet's top edge, and again when the sheet is expanded.
+ * The original bubble is the one in the timeline; nothing is drawn twice.
  */
 function useRevealAboveSheet(input: r<RevealInput>): void {
   const { target, collapsed } = input.sheet.state;
   useEffect(() => {
-    if (target === null || collapsed || input.trayHeight === 0) return;
+    if (target === null || collapsed) return;
     const index = messageRowIndex(input.rows, target.messageId);
     if (index >= 0) input.anchor.reveal(index, input.clearance);
-  }, [target?.targetKey, collapsed, input.trayHeight]);
+  }, [target?.targetKey, collapsed]);
 }
 
 type UiInput = {
@@ -142,25 +143,36 @@ export function useReplyUi(input: r<UiInput>) {
   useEffect(() => {
     if (input.keyboard && !refining) collapse();
   }, [input.keyboard]);
+  // The sheet covers the composer, so a keyboard left up from typing there goes when the sheet opens (the refine prompt asks for its own).
+  const opened = sheet.state.target?.targetKey ?? null;
+  useEffect(() => {
+    if (opened !== null && !refining) void KeyboardController.dismiss();
+  }, [opened]);
   return { sheet, flow, handlers };
 }
 
 /**
- * The room the open sheet or strip takes from the timeline: its height, which
- * the tray reports, plus the room above it. The message is lifted above it.
+ * The room the open sheet or strip takes from the timeline. The sheet is the
+ * platform's own, anchored to the screen's bottom, so its height is known from
+ * its detent and the screen's: the timeline pads its content to end above it
+ * (`inset`: what reaches past the composer's own room), and the message is
+ * lifted above it.
  */
 export function useTray(
-  input: r<Omit<RevealInput, "trayHeight" | "clearance"> & { bottom: number }>,
+  input: r<Omit<RevealInput, "clearance"> & { bottom: number }>,
 ) {
-  const [height, setHeight] = useState(0);
-  const open = input.sheet.state.target !== null;
-  const inset = open ? height + ABOVE_COMPOSER : 0;
+  const screen = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { target, collapsed } = input.sheet.state;
+  const clearance =
+    target === null
+      ? 0
+      : sheetHeight(collapsed, screen, insets.bottom) + ABOVE_COMPOSER;
   useRevealAboveSheet({
     sheet: input.sheet,
     anchor: input.anchor,
     rows: input.rows,
-    trayHeight: height,
-    clearance: input.bottom + inset,
+    clearance,
   });
-  return { setHeight, inset };
+  return { inset: Math.max(0, clearance - input.bottom) };
 }

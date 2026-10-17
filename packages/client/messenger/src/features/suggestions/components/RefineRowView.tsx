@@ -1,12 +1,11 @@
 import { MAX_REFINE_INSTRUCTION_LENGTH } from "@common/contracts/limits";
 import { Pressable, TextInput, View } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import { PillButton } from "../../../ui/components/PillButton";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FilledRow } from "./FilledRow";
 
 export type RefineRowViewProps = {
   /** The row is open as a prompt field; closed it is the "Refine with a prompt…" button. */
@@ -21,42 +20,45 @@ export type RefineRowViewProps = {
   onRefine: () => void;
 };
 
-/** The closed row: the wand and "Refine with a prompt…", one 44 pt glass capsule. */
+/** The closed row: the wand and "Refine with a prompt…", one filled row that is a full touch target high. */
 function Closed(props: r<Pick<RefineRowViewProps, "onOpen">>) {
   const theme = useTheme();
   return (
-    <GlassSurface radius={HIT_TARGET / 2} interactive>
+    <FilledRow>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Refine with a prompt"
         onPress={props.onOpen}
-        {...pressFeedback(theme, {
-          height: HIT_TARGET,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.space.md - 2,
-          paddingHorizontal: theme.space.lg,
-          borderRadius: HIT_TARGET / 2,
-        })}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: theme.size.hit,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.md - 2,
+            paddingHorizontal: theme.space.lg,
+          },
+          { row: true },
+        )}
       >
         <Icon name="wand" color="tint" />
         <Text role="body" strong color="tint">
           Refine with a prompt…
         </Text>
       </Pressable>
-    </GlassSurface>
+    </FilledRow>
   );
 }
 
-/** The open row: the wand, the prompt field and the Refine button, in the same capsule. */
+/** The open row: the wand, the prompt field and the Refine button, in the same filled row. */
 function Prompt(props: r<RefineRowViewProps>) {
   const theme = useTheme();
   const type = theme.type.callout;
   return (
-    <GlassSurface radius={HIT_TARGET / 2}>
+    <FilledRow>
       <View
         style={{
-          height: HIT_TARGET,
+          minHeight: theme.size.hit,
           flexDirection: "row",
           alignItems: "center",
           gap: theme.space.md - 2,
@@ -93,7 +95,7 @@ function Prompt(props: r<RefineRowViewProps>) {
           onPress={props.onRefine}
         />
       </View>
-    </GlassSurface>
+    </FilledRow>
   );
 }
 

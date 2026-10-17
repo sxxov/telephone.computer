@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import { PillButton } from "../../../ui/components/PillButton";
 import { pressFeedback } from "../../../ui/components/press";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FilledRow } from "../../suggestions/components/FilledRow";
 import type {
   SuggestionOption,
   SuggestionSource,
@@ -19,6 +18,7 @@ import {
 } from "../../suggestions/slot";
 import type { RepliedRow } from "../replied";
 import { RepliedQuote } from "./RepliedQuote";
+import { SourcesChip } from "./SourcesChip";
 
 export type ReplySheetContentProps = {
   /** The real reply to the message, shown first; null when there is none. */
@@ -39,8 +39,8 @@ export type ReplySheetContentProps = {
 };
 
 /**
- * The memories a suggestion came from, as a caption with the Memory glyph.
- * When it came from exactly one, the caption opens that memory's sources;
+ * The memories a suggestion came from, as the chip with the Memory symbol.
+ * When it came from exactly one, the chip opens that memory's sources;
  * otherwise it only says how many, since the model does not name the ones an
  * option drew on.
  */
@@ -50,39 +50,19 @@ function Sources(
     onOpenSource: (source: r<SuggestionSource>) => void;
   }>,
 ) {
-  const theme = useTheme();
   const caption = sourcesText(props.sources.total);
   if (caption === null) return null;
   const only =
     props.sources.total === 1 ? props.sources.memories[0] : undefined;
-  const body = (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.space.xs,
-        marginTop: theme.space.xs,
-      }}
-    >
-      <Icon name="memory" size={14} color="tint" />
-      <Text role="caption" color="labelSecondary">
-        {caption}
-      </Text>
-    </View>
-  );
-  if (only === undefined) return body;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${caption}. Opens its sources`}
-      onPress={() => props.onOpenSource(only)}
-    >
-      {body}
-    </Pressable>
+    <SourcesChip
+      caption={caption}
+      onOpen={only === undefined ? null : () => props.onOpenSource(only)}
+    />
   );
 }
 
-/** One suggestion on glass: tapping it fills the composer. */
+/** One suggestion on a filled row: tapping it fills the composer. */
 function OptionRow(
   props: r<{
     option: SuggestionOption;
@@ -93,7 +73,7 @@ function OptionRow(
   const theme = useTheme();
   const { option } = props;
   return (
-    <GlassSurface radius={theme.radius.card}>
+    <FilledRow>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={option.text}
@@ -102,7 +82,7 @@ function OptionRow(
         {...pressFeedback(
           theme,
           {
-            minHeight: HIT_TARGET,
+            minHeight: theme.size.hit,
             flexDirection: "row",
             alignItems: "center",
             gap: theme.space.md,
@@ -118,20 +98,24 @@ function OptionRow(
         </View>
         <Icon name="insert" size={18} color="tint" />
       </Pressable>
-    </GlassSurface>
+    </FilledRow>
   );
 }
 
-/** What stands in for the suggestions while there are none: the state in words, and Try again. */
+/**
+ * What stands in for the suggestions while there are none: the state in
+ * words (reading, preparing, or why there are none and how long it took), and
+ * the platform's text button to ask again when asking again can help.
+ */
 function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
   const theme = useTheme();
   const retry = props.view.kind === "unavailable" && props.view.retry;
   return (
-    <GlassSurface radius={theme.radius.card}>
+    <FilledRow>
       <View
         accessibilityLiveRegion="polite"
         style={{
-          minHeight: HIT_TARGET,
+          minHeight: theme.size.hit,
           flexDirection: "row",
           alignItems: "center",
           gap: theme.space.md,
@@ -152,7 +136,7 @@ function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
           />
         )}
       </View>
-    </GlassSurface>
+    </FilledRow>
   );
 }
 
@@ -201,11 +185,11 @@ export function ReplySheetContent(props: r<ReplySheetContentProps>) {
   return (
     <View accessibilityLabel="Reply suggestions">
       {full && props.replied !== null && (
-        <GlassSurface radius={theme.radius.card}>
+        <FilledRow>
           <View style={{ padding: theme.space.md }}>
             <RepliedQuote replied={props.replied} />
           </View>
-        </GlassSurface>
+        </FilledRow>
       )}
       {full && <Suggestions {...props} />}
       <View style={{ marginTop: full ? theme.space.sm : 0 }}>

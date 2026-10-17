@@ -4,13 +4,14 @@ import { Sparkle } from "../../../ui/components/Sparkle";
 import type { MessageMemories } from "../../memories/actions";
 import { MemoriesContext } from "../memories";
 import { memoryEntries, type MemoryEntry } from "../memory-marks";
+import type { SparkleTone } from "../bubble-view";
 import { chatMemoriesRoute, sourcesRoute, type ChatRoute } from "../routes";
 import { MemoryPopoverView } from "./MemoryPopoverView";
 
 type SparkleProps = {
   chat: ChatRoute;
-  /** The sparkle is drawn light, on the user's tint or a photo's pill. */
-  light: boolean;
+  /** How the sparkle is drawn: on the user's bubble, on a photo's pill, or in the tint. */
+  tone: SparkleTone;
   memories: MessageMemories;
 };
 
@@ -26,7 +27,7 @@ export function MemorySparkle(props: r<SparkleProps>) {
   const { account } = useContext(MemoriesContext);
   const [open, setOpen] = useState(false);
   const entries = memoryEntries(props.memories.memories);
-  const tone = props.light ? "onBubble" : "tint";
+  const { tone } = props;
   if (account === null)
     return <Sparkle count={props.memories.count} tone={tone} />;
   return (

@@ -1,4 +1,6 @@
-import { View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { Composer } from "../../composer/components/Composer";
 import type { ComposerModel } from "../../composer/hooks/useComposer";
 import type { ReplyContext } from "../../composer/reply-context";
@@ -11,15 +13,38 @@ export type ComposerDockProps = {
   reply: ReplyContext | null;
   /** Opens the reply sheet on its refine row; null when there is nothing to refine for, which disables the wand. */
   onRefine: (() => void) | null;
-  /** Distance from the bottom of the screen: above the keyboard or the home indicator. */
+  /** Distance from the bottom of the screen with the keyboard down: the home indicator's height or more. */
   bottom: number;
   onHeight: (height: number) => void;
 };
 
 /**
+ * Everything that floats over the timeline and stays above the keyboard: the
+ * composer and what Remember this tells. The layer is the size of the screen
+ * and moves up with the keyboard, frame by frame, so what is placed in it from
+ * the bottom (`bottom`) is placed from the keyboard's top while it is up, with
+ * `keyboardOffset` less than the keyboard's height between them (the room the
+ * composer already stands off the bottom, less its gap above the keyboard).
+ * It takes no touches itself.
+ */
+export function FloatingLayer(
+  props: r<{ keyboardOffset: number; children: ReactNode }>,
+) {
+  return (
+    <KeyboardStickyView
+      pointerEvents="box-none"
+      offset={{ closed: 0, opened: props.keyboardOffset }}
+      style={StyleSheet.absoluteFill}
+    >
+      {props.children}
+    </KeyboardStickyView>
+  );
+}
+
+/**
  * The floating bottom area: the composer, which sits over the timeline, so the
  * timeline pads its end by the height this reports. The wand opens the reply
- * sheet's refine row (the sheet rises above this area).
+ * sheet's refine row.
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   return (

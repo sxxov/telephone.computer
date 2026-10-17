@@ -40,7 +40,7 @@ export const ICONS = {
   offline: { ios: "wifi.slash", android: "wifi_off" },
   memory: { ios: "sparkles", android: "auto_awesome" },
   wand: { ios: "wand.and.sparkles", android: "auto_fix_high" },
-  send: { ios: "arrow.up.circle.fill", android: "send" },
+  send: { ios: "arrow.up", android: "send" },
   insert: { ios: "text.insert", android: "input" },
   replacedBy: {
     ios: "arrow.turn.down.right",

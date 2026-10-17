@@ -8,7 +8,7 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { useMediaImage } from "../../media/api";
 import { TimelineMedia } from "../../media/components/LoadedMedia";
 import type { SuggestionScope } from "../../suggestions/api";
-import { bubbleView, sparkleOnDark, type BubbleView } from "../bubble-view";
+import { bubbleView, sparkleTone, type BubbleView } from "../bubble-view";
 import { bubbleBudget, type MessageRow as Row } from "../bubbles";
 import { MemoriesContext, type ChatMemories } from "../memories";
 import { repliedRow } from "../replied";
@@ -81,11 +81,7 @@ function sparkleFor(
   const entry = memories.byMessage.get(row.event.messageId);
   if (entry === undefined || entry.count <= 0) return null;
   return (
-    <MemorySparkle
-      chat={env.chat}
-      light={sparkleOnDark(view)}
-      memories={entry}
-    />
+    <MemorySparkle chat={env.chat} tone={sparkleTone(view)} memories={entry} />
   );
 }
 
@@ -97,12 +93,7 @@ function staticSparkle(
 ) {
   const entry = memories.byMessage.get(row.event.messageId);
   if (entry === undefined || entry.count <= 0) return null;
-  return (
-    <Sparkle
-      count={entry.count}
-      tone={sparkleOnDark(view) ? "onBubble" : "tint"}
-    />
-  );
+  return <Sparkle count={entry.count} tone={sparkleTone(view)} />;
 }
 
 /**

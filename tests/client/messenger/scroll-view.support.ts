@@ -8,6 +8,10 @@ export type ScrollViewState = {
   height: number;
   /** The content's height. */
   content: number;
+  /** The keyboard's padding below the content, which the view can scroll past the content by. */
+  padding: number;
+  /** The room the system's automatic content inset adds below the content (iOS's home indicator): the same. */
+  automatic: number;
 };
 
 type Delivery =
@@ -36,20 +40,34 @@ export class ScrollViewModel {
   /** The anchor's commands so far: "end" or "offset <y>". */
   readonly log: string[] = [];
   private readonly anchor: BottomAnchor;
+  private readonly carriesPadding: boolean;
   private readonly events: Queued[] = [];
   private readonly mounts: (() => void)[] = [];
   private readonly commands: (() => void)[] = [];
 
   constructor(
     anchor: BottomAnchor,
-    start: r<{ height: number; content: number; y?: number }>,
+    start: r<{
+      height: number;
+      content: number;
+      y?: number;
+      padding?: number;
+      automatic?: number;
+      /** Android's scroll events do not carry the padding they were sent with; iOS's do (the default). */
+      events?: "ios" | "android";
+    }>,
   ) {
     this.anchor = anchor;
     this.view = {
       height: start.height,
       content: start.content,
       y: start.y ?? 0,
+      padding: start.padding ?? 0,
+      automatic: start.automatic ?? 0,
     };
+    this.carriesPadding = start.events !== "android";
+    anchor.setAutomatic(this.view.automatic);
+    anchor.setPadding(this.view.padding);
     anchor.attach({
       scrollToOffset: (params: r<{ offset: number; animated: boolean }>) => {
         this.command(`offset ${params.offset}`, params.animated, params.offset);
@@ -93,6 +111,19 @@ export class ScrollViewModel {
     });
   }
 
+  /**
+   * The keyboard's padding changes (keyboard-controller sets it, and moves the
+   * offset by as much, whether the list is at its end or scrolled up: its
+   * "always" lift). The anchor is told the new padding, which may reach it
+   * before or after the view's scroll event.
+   */
+  lift(padding: number): void {
+    const moved = this.view.y + padding - this.view.padding;
+    this.view.padding = padding;
+    this.anchor.setPadding(padding);
+    this.moveTo(moved);
+  }
+
   /** The reader moves the list. */
   drag(y: number): void {
     this.moveTo(y);
@@ -130,7 +161,13 @@ export class ScrollViewModel {
   }
 
   private maxY(): number {
-    return Math.max(0, this.view.content - this.view.height);
+    return Math.max(
+      0,
+      this.view.content +
+        this.view.automatic +
+        this.view.padding -
+        this.view.height,
+    );
   }
 
   private moveTo(y: number): void {
@@ -170,6 +207,9 @@ export class ScrollViewModel {
       this.anchor.onScroll({
         nativeEvent: {
           contentOffset: { y: delivery.at.y },
+          ...(this.carriesPadding
+            ? { contentInset: { bottom: delivery.at.padding } }
+            : {}),
           contentSize: { height: delivery.at.content },
           layoutMeasurement: { height: delivery.at.height },
         },

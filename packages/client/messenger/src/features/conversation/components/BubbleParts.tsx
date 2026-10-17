@@ -1,24 +1,18 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
-import { tintFor } from "../../../ui/components/Avatar";
 import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { BubbleName, BubbleView, Quote } from "../bubble-view";
 import { labelMain } from "../senders";
 
-/** The sender's name above a bubble, in the colour of their avatar; a note such as "~Ben" is lighter. */
+/** The sender's name above a bubble, in the secondary label (avatars are neutral, C135); a note such as "~Ben" is lighter. */
 export function NameLine(props: r<{ name: BubbleName }>) {
-  const theme = useTheme();
   const { name } = props;
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <View style={{ flexShrink: 1 }}>
-        <Text
-          role="caption"
-          strong
-          tint={tintFor(theme, name.seed)?.text}
-          numberOfLines={1}
-        >
+        <Text role="caption" strong color="labelSecondary" numberOfLines={1}>
           {labelMain({ text: name.text, note: name.note })}
         </Text>
       </View>
@@ -32,13 +26,13 @@ export function NameLine(props: r<{ name: BubbleName }>) {
 }
 
 /**
- * A reply's quote: a 3 pt accent bar and a tint box with the quoted sender
- * and a line of what they said. The quote is the label colour on the tint,
- * never secondary text (contrast).
+ * A quote's frame: a 3 pt accent bar and a tint box around its lines. A reply's
+ * quote in the timeline and the real reply in the reply sheet are both drawn in
+ * it. The text in it is the label colour on the tint, never secondary text
+ * (contrast).
  */
-export function QuoteBox(props: r<{ quote: Quote }>) {
+export function QuoteFrame(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
-  const { quote } = props;
   return (
     <View
       style={{
@@ -56,22 +50,32 @@ export function QuoteBox(props: r<{ quote: Quote }>) {
           backgroundColor: theme.colors.tintContainer,
         }}
       >
-        {quote.kind === "quote" ? (
-          <>
-            <Text role="caption" strong color="tint" numberOfLines={1}>
-              {quote.sender}
-            </Text>
-            <Text role="caption" color="onTintContainer" numberOfLines={1}>
-              {quote.text}
-            </Text>
-          </>
-        ) : (
-          <Text role="caption" color="onTintContainer" numberOfLines={1}>
-            Reply to an earlier message
-          </Text>
-        )}
+        {props.children}
       </View>
     </View>
+  );
+}
+
+/** A reply's quote: its sender and a line of what they said, in the quote frame. */
+export function QuoteBox(props: r<{ quote: Quote }>) {
+  const { quote } = props;
+  return (
+    <QuoteFrame>
+      {quote.kind === "quote" ? (
+        <>
+          <Text role="caption" strong color="tint" numberOfLines={1}>
+            {quote.sender}
+          </Text>
+          <Text role="caption" color="onTintContainer" numberOfLines={1}>
+            {quote.text}
+          </Text>
+        </>
+      ) : (
+        <Text role="caption" color="onTintContainer" numberOfLines={1}>
+          Reply to an earlier message
+        </Text>
+      )}
+    </QuoteFrame>
   );
 }
 

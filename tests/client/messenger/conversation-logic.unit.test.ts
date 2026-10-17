@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { SendRecord } from "@common/contracts/native/send";
 import {
-  sparkleOnDark,
   sparkleRoom,
+  sparkleTone,
 } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
 import type { BubbleView } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
 import {
@@ -101,11 +101,16 @@ test("the sparkle takes room on the name line, else the quote, else the text; a 
   expect(sparkleRoom(view({}), true)).toBe("text");
   expect(sparkleRoom(view({ photo: true, text: null }), true)).toBe("none");
   expect(sparkleRoom(view({ name }), false)).toBe("none");
-  // It is light on the user's tint and on a bare photo's dark pill; tinted elsewhere.
-  expect(sparkleOnDark(view({ mine: true }))).toBe(true);
-  expect(sparkleOnDark(view({ photo: true, text: null }))).toBe(true);
-  expect(sparkleOnDark(view({ photo: true, name }))).toBe(false);
-  expect(sparkleOnDark(view({}))).toBe(false);
+  // It is the bubble's own text colour on the user's bubble, the fixed white on a bare photo's dark pill (whoever sent it), and tinted elsewhere.
+  expect(sparkleTone(view({ mine: true }))).toBe("onBubble");
+  expect(sparkleTone(view({ photo: true, text: null }))).toBe("onFixed");
+  expect(sparkleTone(view({ mine: true, photo: true, text: null }))).toBe(
+    "onFixed",
+  );
+  expect(sparkleTone(view({ mine: true, photo: true, name }))).toBe("onBubble");
+  expect(sparkleTone(view({ photo: true, name }))).toBe("tint");
+  expect(sparkleTone(view({ photo: true, quote }))).toBe("tint");
+  expect(sparkleTone(view({}))).toBe("tint");
 });
 
 const record = (

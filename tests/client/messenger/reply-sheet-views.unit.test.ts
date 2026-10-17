@@ -9,6 +9,7 @@ import { indexReplies } from "../../../packages/client/messenger/src/features/co
 import {
   call,
   draw,
+  env,
   glyphs,
   labelled,
   loadSource,
@@ -18,7 +19,13 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, decorations, modifierOf } from "./ui.support";
+import {
+  createElement,
+  decorations,
+  modifierOf,
+  pressedStyle,
+} from "./ui.support";
+import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
@@ -61,7 +68,7 @@ function content(overrides: r<Record<string, unknown>> = {}) {
   return { tree, calls };
 }
 
-test("the sheet lists the suggested replies on glass, and tapping one fills the composer and nothing else", () => {
+test("the sheet lists the suggested replies on filled rows, not glass, and tapping one fills the composer and nothing else", () => {
   const { tree, calls } = content();
   expect(text(tree)).toContain("Suggested replies");
   expect(glyphs(tree)).toContain("memory");
@@ -72,12 +79,26 @@ test("the sheet lists the suggested replies on glass, and tapping one fills the 
       accessibilityHint: "Puts this reply in the message field",
     });
     expect(glyphs(rows[index])).toEqual(["insert"]);
+    // A full touch target, highlighted while pressed.
+    expect(styleOf(rows[index]!).minHeight).toBe(44);
+    expect(pressedStyle(rows[index]!)).toMatchObject({
+      backgroundColor: env.theme.tokens.pressed,
+    });
     call(rows[index]!, "onPress");
     expect(calls.at(-1)).toBe(`pick ${option}`);
   }
   expect(calls).toHaveLength(3);
-  // Each row sits on glass, and nothing draws a shadow or a border.
-  expect(nodes(tree, "GlassView").length).toBeGreaterThanOrEqual(3);
+  // The sheet is the system's glass: its rows are fills with the card's radius, and nothing draws a shadow or a border.
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  const fills = nodes(tree, "View").filter(
+    (node) => styleOf(node).backgroundColor === env.theme.colors.fill,
+  );
+  expect(fills).toHaveLength(3);
+  for (const fill of fills)
+    expect(styleOf(fill)).toMatchObject({
+      borderRadius: 18,
+      overflow: "hidden",
+    });
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -103,6 +124,52 @@ test("an option that came from memories says how many, and one that came from a 
   expect(single).toHaveLength(1);
   call(single[0]!, "onPress");
   expect(calls).toEqual(["source user-2 mem-7"]);
+});
+
+test("the sources chip is the tint chip with the Memory symbol; the one that opens sources is a full touch target with press feedback", () => {
+  const view = {
+    kind: "options",
+    options: [
+      option("Several", [{ ownerId: "user-2", memoryId: "mem-1" }], 3),
+      option("One", [{ ownerId: "user-2", memoryId: "mem-7" }]),
+    ],
+  };
+  const { tree } = content({ view });
+  const chips = nodes(tree, "View").filter(
+    (node) =>
+      node.props.accessibilityRole === "text" &&
+      styleOf(node).backgroundColor === env.theme.colors.tintContainer,
+  );
+  expect(chips.map((chip) => chip.props.accessibilityLabel)).toEqual([
+    "From 3 memories",
+    "From 1 memory",
+  ]);
+  for (const chip of chips) {
+    expect(styleOf(chip)).toMatchObject({ minHeight: 24, borderRadius: 12 });
+    expect(glyphs(chip)).toEqual(["memory"]);
+  }
+  // The chip that only counts is no button, and takes no touches of its own.
+  expect(labelled(tree, "From 3 memories. Opens its sources")).toHaveLength(0);
+  const open = labelled(tree, "From 1 memory. Opens its sources")[0]!;
+  expect(open.props.accessibilityRole).toBe("button");
+  expect(styleOf(open)).toMatchObject({ minWidth: 44, minHeight: 44 });
+  expect(pressedStyle(open)).toMatchObject({ opacity: 0.6 });
+  // Android: 48 dp, and a ripple.
+  onAndroid();
+  useThemeKind("android");
+  const android = draw(ReplySheetContent, {
+    replied: null,
+    view,
+    refine: createElement("View", {}),
+    compact: false,
+    onPick: () => undefined,
+    onOpenSource: () => undefined,
+    onRetry: () => undefined,
+  });
+  const ripple = labelled(android, "From 1 memory. Opens its sources")[0]!;
+  expect(styleOf(ripple)).toMatchObject({ minWidth: 48, minHeight: 48 });
+  expect(ripple.props.android_ripple).toBeDefined();
+  onIos();
 });
 
 test('a real reply comes first, as "<Name> already replied" with its quote, before the suggestions', () => {
@@ -145,6 +212,42 @@ test("suggestions that are not there yet say so in place of the rows, with Try a
   );
 });
 
+test("a wait that outlasted its budget says why in a filled row and offers the system's text button to ask again", () => {
+  const slow = content({
+    view: {
+      kind: "unavailable",
+      text: "Suggestions are taking longer than expected. Try again",
+      retry: true,
+      stuck: "prepare",
+    },
+  });
+  expect(text(slow.tree)).toContain(
+    "Suggestions are taking longer than expected. Try again",
+  );
+  expect(nodes(slow.tree, "GlassView")).toHaveLength(0);
+  expect(
+    nodes(slow.tree, "View").some(
+      (node) => styleOf(node).backgroundColor === env.theme.colors.fill,
+    ),
+  ).toBe(true);
+  // Asking again is the platform's text button (SwiftUI's borderless on iOS), with its own press feedback.
+  const retry = nodes(slow.tree, "Pressable").find(
+    (node) => node.props.accessibilityLabel === "Try again",
+  )!;
+  expect(modifierOf(retry.props.native as Node, "buttonStyle").style).toBe(
+    "borderless",
+  );
+  call(retry, "onPress");
+  expect(slow.calls).toEqual(["retry"]);
+  // The words that stand for the waits are the shared ones.
+  expect(text(content({ view: { kind: "generating" } }).tree)).toContain(
+    "Preparing suggestions…",
+  );
+  expect(text(content({ view: { kind: "loading" } }).tree)).toContain(
+    "Reading suggestions…",
+  );
+});
+
 test("while the refine prompt is typed with the keyboard up the sheet is the refine row alone, in the same place", () => {
   const full = content();
   const compact = content({
@@ -170,7 +273,6 @@ const strip = (overrides: r<Record<string, unknown>> = {}) => {
   useThemeKind("ios-glass");
   const tree = draw(CollapsedStrip, {
     name: "Wei Jie",
-    nameColor: "#24456E",
     text: "Can someone pick up Ah Ma from the clinic at 11?",
     count: 3,
     onExpand: () => calls.push("expand"),
@@ -197,14 +299,29 @@ test("the collapsed strip shows the reply arrow, the message, the suggestion cou
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the strip clones the message up to two lines, with the sender's name in their tint", () => {
+test("the strip clones the message up to two lines, with the sender's name in the secondary label", () => {
   const { tree } = strip();
   const clone = nodes(tree, "Text").find(
     (node) => node.props.numberOfLines === 2,
   )!;
   expect(clone).toBeDefined();
   const name = nodes(clone, "Text").find((node) => text(node) === "Wei Jie")!;
-  expect(styleOf(name)).toMatchObject({ color: "#24456E", fontWeight: "600" });
+  expect(styleOf(name)).toMatchObject({
+    color: env.theme.colors.labelSecondary,
+    fontWeight: "600",
+  });
+});
+
+test("the strip is the sheet's content, with no glass of its own, and is a full touch target high with press feedback", () => {
+  const { tree } = strip();
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  const button = nodes(tree, "Pressable")[0]!;
+  expect(styleOf(button).minHeight).toBe(56);
+  expect(pressedStyle(button)).toMatchObject({
+    backgroundColor: env.theme.tokens.pressed,
+  });
+  // The system's drag indicator has its room above the row.
+  expect(nodes(tree, "View")[0]?.props.style).toEqual({ paddingTop: 20 });
 });
 
 test("a strip with no count draws no capsule, and one suggestion reads in the singular", () => {
@@ -243,6 +360,30 @@ test('the refine row is the wand and "Refine with a prompt…"; tapping it opens
   expect(nodes(tree, "TextInput")).toHaveLength(0);
   call(button, "onPress");
   expect(calls).toEqual(["open"]);
+});
+
+test("the refine row is a filled row, a full touch target high, highlighted while pressed, with no glass", () => {
+  const closed = refine();
+  const button = nodes(closed.tree, "Pressable")[0]!;
+  expect(styleOf(button).minHeight).toBe(44);
+  expect(pressedStyle(button)).toMatchObject({
+    backgroundColor: env.theme.tokens.pressed,
+  });
+  const open = refine({ open: true });
+  for (const tree of [closed.tree, open.tree]) {
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(
+      nodes(tree, "View").some(
+        (node) =>
+          styleOf(node).backgroundColor === env.theme.colors.fill &&
+          styleOf(node).borderRadius === 18,
+      ),
+    ).toBe(true);
+  }
+  // The prompt's row keeps the touch height too.
+  expect(
+    nodes(open.tree, "View").some((node) => styleOf(node).minHeight === 44),
+  ).toBe(true);
 });
 
 test("open, the row is a prompt field with a Refine button that asks through the existing refine request", () => {

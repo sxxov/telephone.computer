@@ -3,6 +3,7 @@ import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { RepliedRow } from "../replied";
+import { QuoteFrame } from "./BubbleParts";
 
 /**
  * "Daniel already replied", with the reply as a one-line quote under it: the
@@ -21,27 +22,11 @@ export function RepliedQuote(props: r<{ replied: RepliedRow }>) {
           </Text>
         </View>
       </View>
-      <View
-        style={{
-          flexDirection: "row",
-          overflow: "hidden",
-          borderRadius: theme.radius.bubbleTight + 2,
-        }}
-      >
-        <View style={{ width: 3, backgroundColor: theme.colors.tint }} />
-        <View
-          style={{
-            flex: 1,
-            paddingHorizontal: theme.space.sm,
-            paddingVertical: theme.space.xs,
-            backgroundColor: theme.colors.tintContainer,
-          }}
-        >
-          <Text role="caption" color="onTintContainer" numberOfLines={1}>
-            {props.replied.text}
-          </Text>
-        </View>
-      </View>
+      <QuoteFrame>
+        <Text role="caption" color="onTintContainer" numberOfLines={1}>
+          {props.replied.text}
+        </Text>
+      </QuoteFrame>
     </View>
   );
 }

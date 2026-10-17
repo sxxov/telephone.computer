@@ -125,7 +125,15 @@ export function sparkleRoom(view: r<BubbleView>, hasSparkle: boolean): Room {
   return view.photo ? "none" : "text";
 }
 
-/** The sparkle is drawn light: on the tint of the user's own bubble, and on a photo's dark pill. */
-export function sparkleOnDark(view: r<BubbleView>): boolean {
-  return view.mine || (view.photo && view.name === null && view.quote === null);
+/** How a bubble's memory sparkle is drawn (see `Sparkle`'s tones). */
+export type SparkleTone = "tint" | "onBubble" | "onFixed";
+
+/**
+ * The sparkle's colour: the white of a fixed fill on a bare photo's dark pill
+ * (the pill is dark whoever sent the photo), the bubble's own text colour on
+ * the user's bubble, and the tint elsewhere.
+ */
+export function sparkleTone(view: r<BubbleView>): SparkleTone {
+  if (view.photo && view.name === null && view.quote === null) return "onFixed";
+  return view.mine ? "onBubble" : "tint";
 }

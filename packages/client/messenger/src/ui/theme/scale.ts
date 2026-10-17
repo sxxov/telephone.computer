@@ -109,13 +109,6 @@ export const SPACE = {
   xxxl: 32,
 } as const;
 
-/**
- * The smallest touch target in points on iOS. Android's is 48 dp; kit code
- * reads it from `theme.size.hit`, and this stays for files still sized in
- * iOS points until their own cards move them.
- */
-export const HIT_TARGET = 44;
-
 export type Radii = {
   /** Cards, grouped cells and explanation panels. */
   card: number;

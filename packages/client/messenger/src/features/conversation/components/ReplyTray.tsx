@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
-import { View } from "react-native";
-import { tintFor } from "../../../ui/components/Avatar";
-import { BottomSheet } from "../../../ui/components/BottomSheet";
+import { useRef } from "react";
+import { ScrollView, View } from "react-native";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { DraftStore } from "../../../data/drafts";
 import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
@@ -17,40 +16,59 @@ import type { ReplySheet } from "../reply-sheet";
 import { pickSuggestion } from "../reply-start";
 import { CollapsedStrip } from "./CollapsedStrip";
 import { ReplySheetContent } from "./ReplySheetContent";
+import { ReplySheetFrame } from "./ReplySheetFrame";
 
 export type ReplyTrayProps = {
   sheet: ReplySheet;
   scope: SuggestionScope;
   drafts: DraftStore;
-  /** The message the sheet is for, and its real reply; null for a message older than the loaded pages. */
+  /** The message the sheet is for, and its real reply; null for a message older than the loaded pages, and while the sheet is closed. */
   original: Original | null;
   replied: RepliedRow | null;
-  /** The sheet's bottom edge, from the screen's bottom: above the composer. */
-  bottom: number;
   /** The keyboard is up. */
   keyboard: boolean;
   /** Fills the composer with a suggestion; it never sends (C104). */
   onPick: (text: string) => void;
-  /** The tray's height once it is laid out, so the timeline can make room. */
-  onHeight: (height: number) => void;
 };
 
-type Open = ReplyTrayProps & { target: SuggestionTarget };
+/** What the sheet shows: the message it is open for, its original and its real reply. */
+type Shown = {
+  target: SuggestionTarget;
+  original: Original | null;
+  replied: RepliedRow | null;
+};
 
-/** The expanded sheet: no blur and no dim, the timeline stays visible above it. */
-function Sheet(props: r<Open>) {
-  const { sheet, scope, target } = props;
-  const slot = useSuggestionSlot(scope, target);
+/**
+ * The last thing the sheet showed, kept while the system sheet slides away:
+ * the sheet's state is closed the moment it is dismissed, but its content is
+ * on screen until the animation ends.
+ */
+function useHeld(shown: r<Shown> | null): r<Shown> | null {
+  const last = useRef<r<Shown> | null>(null);
+  if (shown !== null) last.current = shown;
+  return shown ?? last.current;
+}
+
+/** The sheet at half height: the real reply, the suggested replies and the refine row, scrolling inside it. */
+function Sheet(
+  props: r<
+    ReplyTrayProps & Shown & { slot: ReturnType<typeof useSuggestionSlot> }
+  >,
+) {
+  const { sheet, scope, target, slot } = props;
+  const theme = useTheme();
   const router = useRouter();
   const paid = usePaidAccount();
   const ownId = paid.kind === "ready" ? paid.account.userId : null;
   return (
-    <BottomSheet
-      visible
-      label="Reply suggestions"
-      bottomOffset={props.bottom}
-      onClose={sheet.close}
-      onHeight={props.onHeight}
+    <ScrollView
+      // Tapping a row or a button while the refine prompt is typed acts at once.
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={{
+        paddingHorizontal: theme.space.lg,
+        paddingTop: theme.space.xxl,
+        paddingBottom: theme.space.lg,
+      }}
     >
       <ReplySheetContent
         replied={props.replied}
@@ -81,49 +99,67 @@ function Sheet(props: r<Open>) {
           />
         }
       />
-    </BottomSheet>
+    </ScrollView>
   );
 }
 
-/** The collapsed sheet: a strip above the composer; tapping it opens the sheet again. */
-function Strip(props: r<Open>) {
-  const theme = useTheme();
-  const slot = useSuggestionSlot(props.scope, props.target);
-  const { original } = props;
+/** The sheet at its strip: the message and the suggestions' count; tapping it opens the sheet to half height. */
+function Strip(
+  props: r<
+    ReplyTrayProps & Shown & { slot: ReturnType<typeof useSuggestionSlot> }
+  >,
+) {
+  const { original, slot } = props;
   return (
-    <View
-      onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
-      style={{
-        position: "absolute",
-        left: theme.space.md,
-        right: theme.space.md,
-        bottom: props.bottom,
-      }}
-    >
-      <CollapsedStrip
-        name={original?.name ?? "Earlier message"}
-        nameColor={
-          tintFor(theme, original?.seed ?? "")?.text ?? theme.colors.label
-        }
-        text={original?.text ?? ""}
-        count={slot.view.kind === "options" ? slot.view.options.length : 0}
-        onExpand={props.sheet.expand}
-      />
-    </View>
+    <CollapsedStrip
+      name={original?.name ?? "Earlier message"}
+      text={original?.text ?? ""}
+      count={slot.view.kind === "options" ? slot.view.options.length : 0}
+      onExpand={props.sheet.expand}
+    />
   );
 }
 
 /**
- * The reply sheet of the open message (ui.md 3.4): the sheet over the
- * timeline, or, once the person scrolls the timeline, the strip above the
- * composer. Both read the target's options the inline card reads.
+ * What the sheet holds for one message: the strip while the sheet rests at
+ * its strip height, otherwise the sheet's content. Android's sheet has one
+ * height. Both read the target's options the inline card reads.
+ */
+function Held(props: r<ReplyTrayProps & Shown>) {
+  const slot = useSuggestionSlot(props.scope, props.target);
+  const strip = useTheme().platform === "ios" && props.sheet.state.collapsed;
+  return strip ? (
+    <Strip {...props} slot={slot} />
+  ) : (
+    <Sheet {...props} slot={slot} />
+  );
+}
+
+/**
+ * The reply sheet of the open message (ui.md 3.4): the platform's sheet over
+ * the timeline, with a strip height and a half-screen height on iOS. The
+ * timeline stays usable behind it; dragging the timeline moves the sheet to
+ * its strip, and dragging the sheet down from the strip closes it. The
+ * system sheet is always mounted, so it can slide away when it closes.
  */
 export function ReplyTray(props: r<ReplyTrayProps>) {
-  const { target, collapsed } = props.sheet.state;
-  if (target === null) return null;
-  return collapsed ? (
-    <Strip {...props} target={target} />
-  ) : (
-    <Sheet {...props} target={target} />
+  const { sheet } = props;
+  const { target } = sheet.state;
+  const held = useHeld(
+    target === null
+      ? null
+      : { target, original: props.original, replied: props.replied },
+  );
+  return (
+    <ReplySheetFrame
+      open={target !== null}
+      collapsed={sheet.state.collapsed}
+      onCollapsed={(collapsed: boolean) =>
+        collapsed ? sheet.collapse() : sheet.expand()
+      }
+      onClose={sheet.close}
+    >
+      {held === null ? <View /> : <Held {...props} {...held} />}
+    </ReplySheetFrame>
   );
 }

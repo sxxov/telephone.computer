@@ -1,54 +1,78 @@
 /*
  * Why the timeline needs an anchor. FlashList 2 has no `inverted` list: the
  * timeline starts rendering from the bottom and scrolls from the top of its
- * content, newest at the bottom. A native scroll view whose frame shrinks
- * keeps its offset from the top, so when the keyboard opens and the screen
- * pads the composer above it, the newest messages end up under the composer.
- * FlashList scrolls to the end itself only when it judged the list near the
- * bottom at its last check, and the check after the frame shrinks compares
- * the old offset with the new, shorter frame, so it does not. An inverted
- * list keeps its offset from the bottom; the anchor does that as the list
- * shrinks.
+ * content, newest at the bottom. The keyboard no longer shrinks the list: it
+ * is a `KeyboardChatScrollView` (keyboard-controller), which pads the list's
+ * bottom and moves its offset with the keyboard, frame by frame. What is left
+ * for the anchor is content that grows under a list showing its end: FlashList
+ * scrolls to the end itself only when it judged the list near the bottom at
+ * its last check, it skips a change within 100 ms of that check, which the
+ * commit that grew the content has just made, and it does not count the
+ * footer. An inverted list keeps its offset from the bottom; the anchor does
+ * that as the content grows.
  */
 
-/** A list's scroll offset from the top, its visible height and its content's height. */
+/** A list's scroll offset from the top, its visible height, its content's height and the inset below it. */
 type ListGeometry = {
   offset: number;
   height: number;
   contentHeight: number;
-  /** Whether the list showed its end at its last scroll, layout or content change. */
+  /**
+   * The padding keyboard-controller adds below the content, and the room the
+   * system's automatic content inset adds (the home indicator's height on iOS).
+   * A scroll view scrolls this far past its content, so its end is the
+   * adjusted inset, their sum, beyond where `contentHeight` alone puts it.
+   */
+  padding: number;
+  automatic: number;
+  /**
+   * How far short of its end the list may be because the anchor has told it to
+   * follow and the command has not landed yet: the content it grew by and the
+   * height it shrank by since the list last showed its end. A scroll event sent in that
+   * window (the keyboard moving the offset) shows the list this far short, and
+   * is not the reader scrolling away.
+   */
+  behind: number;
+  /** Whether the list showed its end at its last scroll, layout, content or inset change. */
   atEnd: boolean;
 };
 
 // Within a point of the end counts as at the end: offsets are fractional.
 const END_SLACK = 1;
 
-function showsEnd(offset: number, height: number, contentHeight: number) {
-  return offset + height >= contentHeight - END_SLACK;
+/**
+ * Whether a list shows its end: its bottom edge is past the content's, less
+ * the adjusted inset it pads below, or short of it by no more than `behind`.
+ */
+function showsEnd(
+  offset: number,
+  height: number,
+  contentHeight: number,
+  inset: number,
+  behind: number,
+): boolean {
+  return offset + height - inset + behind >= contentHeight - END_SLACK;
 }
 
 /**
- * Where the list scrolls after its height or its content's height changes.
- * When the list shrinks (the keyboard opens, the composer grows), its bottom
- * edge keeps the row it showed, as an inverted list's does. A list that
- * showed its end (`follow`) keeps showing it as content grows below (a new
- * message, a send's record): FlashList's own autoscroll skips a change
- * within 100 ms of its last bounds check, which the commit that grew the
- * content has just made, and it does not count the footer. Otherwise the
- * offset stays unless it would show past the end of the content: a list
- * scrolled up does not move under the user's finger.
+ * Where the list scrolls after its height or its content's height changes. A
+ * list that showed its end (`follow`) keeps showing it as content grows below
+ * (a new message, a send's record). Otherwise the offset stays unless it would
+ * show past the end of the content: a list scrolled up does not move under
+ * the user's finger.
  */
 function anchoredOffset(
   before: r<ListGeometry>,
   after: r<Pick<ListGeometry, "height" | "contentHeight">>,
 ): { offset: number; follow: boolean } {
+  const end = Math.max(
+    0,
+    after.contentHeight + before.padding + before.automatic - after.height,
+  );
   // The first layout is no change of height.
-  const shrunk =
-    before.height > 0 ? Math.max(0, before.height - after.height) : 0;
-  const end = Math.max(0, after.contentHeight - after.height);
   const follow = before.atEnd && before.height > 0 && before.contentHeight > 0;
   return {
-    offset: follow ? end : Math.min(before.offset + shrunk, end),
+    offset: follow ? end : Math.min(before.offset, end),
     follow,
   };
 }
@@ -73,6 +97,8 @@ type ScrollTarget = {
 type ScrollEvent = {
   nativeEvent: {
     contentOffset: { y: number };
+    /** iOS tells the padding the list had when it sent the event; Android does not. */
+    contentInset?: { bottom: number };
     contentSize: { height: number };
     layoutMeasurement: { height: number };
   };
@@ -88,11 +114,107 @@ export type BottomAnchor = {
   onLayout(event: r<LayoutEvent>): void;
   onContentSizeChange(width: number, height: number): void;
   /**
+   * The padding keyboard-controller adds below the content changed. It scrolls
+   * nothing: keyboard-controller moves the list's offset by as much as its
+   * padding, so the anchor does the same in what it knows, and a list at its
+   * end stays at its end whichever of the padding and the scroll events
+   * reaches it first.
+   */
+  setPadding(bottom: number): void;
+  /**
+   * The room the system's automatic content inset adds below the content
+   * (iOS's home indicator). It is the part of the adjusted inset that scroll
+   * events never carry.
+   */
+  setAutomatic(bottom: number): void;
+  /**
    * Scrolls row `index` so its bottom edge sits `clearance` above the list's
    * bottom edge: the reply sheet's top edge, with the message just above it.
    */
   reveal(index: number, clearance: number): void;
 };
+
+/** The adjusted bottom inset for a padding: the padding and the system's automatic room. */
+function insetOf(geometry: r<ListGeometry>, padding: number): number {
+  return padding + geometry.automatic;
+}
+
+/** Judges again whether the list shows its end, from what is known of it now. */
+function recheck(geometry: wr<ListGeometry>): void {
+  geometry.atEnd = showsEnd(
+    geometry.offset,
+    geometry.height,
+    geometry.contentHeight,
+    insetOf(geometry, geometry.padding),
+    geometry.behind,
+  );
+}
+
+/**
+ * Takes in a scroll event: where the list was and whether it showed its end.
+ * The event's own padding is used where it has one: the padding may have
+ * changed since, and the offset it carries moves with the padding as the
+ * keyboard's lift does.
+ */
+function scrolled(geometry: wr<ListGeometry>, event: r<ScrollEvent>): void {
+  const { contentOffset, contentSize, layoutMeasurement, contentInset } =
+    event.nativeEvent;
+  const sent = contentInset?.bottom ?? geometry.padding;
+  geometry.offset = contentOffset.y + geometry.padding - sent;
+  const at = (behind: number) =>
+    showsEnd(
+      contentOffset.y,
+      layoutMeasurement.height,
+      contentSize.height,
+      insetOf(geometry, sent),
+      behind,
+    );
+  geometry.atEnd = at(geometry.behind);
+  // The list arrived at the content and height the follow is for, or is
+  // further off than the follow explains: nothing is owed. An event sent
+  // before the content grew or the list shrank says nothing of the follow.
+  const saw =
+    contentSize.height >= geometry.contentHeight &&
+    layoutMeasurement.height <= geometry.height;
+  if ((at(0) && saw) || !geometry.atEnd) geometry.behind = 0;
+}
+
+/**
+ * Takes in a change of the list's height or content, and says where the list
+ * goes: nowhere, an offset, or (`follow`) its end.
+ */
+function settled(
+  geometry: wr<ListGeometry>,
+  height: number,
+  contentHeight: number,
+): { offset: number; follow: boolean; moves: boolean } {
+  const { offset, follow } = anchoredOffset(geometry, {
+    height,
+    contentHeight,
+  });
+  const changed =
+    height !== geometry.height || contentHeight !== geometry.contentHeight;
+  const moves = (follow && changed) || offset !== geometry.offset;
+  // The list is owed whatever it falls short of its end by as this change.
+  if (follow)
+    geometry.behind +=
+      Math.max(0, contentHeight - geometry.contentHeight) +
+      Math.max(0, geometry.height - height);
+  geometry.height = height;
+  geometry.contentHeight = contentHeight;
+  geometry.atEnd = showsEnd(
+    offset,
+    height,
+    contentHeight,
+    insetOf(geometry, geometry.padding),
+    geometry.behind,
+  );
+  if (moves) {
+    // A second change before the scroll event arrives builds on this one.
+    geometry.offset = offset;
+  }
+  return { offset, follow, moves };
+}
 
 /**
  * One timeline list's anchor. It follows the list's geometry from the
@@ -111,22 +233,14 @@ export function bottomAnchor(): BottomAnchor {
     offset: 0,
     height: 0,
     contentHeight: 0,
+    padding: 0,
+    automatic: 0,
+    behind: 0,
     atEnd: false,
   };
   const settle = (height: number, contentHeight: number) => {
-    const { offset, follow } = anchoredOffset(geometry, {
-      height,
-      contentHeight,
-    });
-    const changed =
-      height !== geometry.height || contentHeight !== geometry.contentHeight;
-    const moves = (follow && changed) || offset !== geometry.offset;
-    geometry.height = height;
-    geometry.contentHeight = contentHeight;
-    geometry.atEnd = showsEnd(offset, height, contentHeight);
+    const { offset, follow, moves } = settled(geometry, height, contentHeight);
     if (!moves || list === null) return;
-    // A second change before the scroll event arrives builds on this one.
-    geometry.offset = offset;
     const native = follow ? list.getNativeScrollRef() : null;
     if (native === null) list.scrollToOffset({ offset, animated: false });
     else native.scrollToEnd({ animated: false });
@@ -135,19 +249,23 @@ export function bottomAnchor(): BottomAnchor {
     attach: (target) => {
       list = target;
     },
-    onScroll: (event) => {
-      const { contentOffset, contentSize, layoutMeasurement } =
-        event.nativeEvent;
-      geometry.offset = contentOffset.y;
-      geometry.atEnd = showsEnd(
-        contentOffset.y,
-        layoutMeasurement.height,
-        contentSize.height,
-      );
-    },
+    onScroll: (event) => scrolled(geometry, event),
     onLayout: (event) =>
       settle(event.nativeEvent.layout.height, geometry.contentHeight),
     onContentSizeChange: (_width, height) => settle(geometry.height, height),
+    setPadding: (bottom) => {
+      if (geometry.height > 0)
+        geometry.offset = Math.max(
+          0,
+          geometry.offset + bottom - geometry.padding,
+        );
+      geometry.padding = bottom;
+      recheck(geometry);
+    },
+    setAutomatic: (bottom) => {
+      geometry.automatic = bottom;
+      recheck(geometry);
+    },
     reveal: (index, clearance) => {
       // viewPosition 1 puts the row's bottom at the list's bottom; the offset lifts it.
       void list?.scrollToIndex({

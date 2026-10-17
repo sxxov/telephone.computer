@@ -1,12 +1,21 @@
 import { FlashList } from "@shopify/flash-list";
-import type { ReactElement, ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { View } from "react-native";
+import { KeyboardGestureArea } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PillButton } from "../../../ui/components/PillButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ScrollHandlers } from "../../media/api";
 import type { BottomAnchor } from "../anchor";
 import type { MessageRow, TimelineRow } from "../bubbles";
+import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 
 export type TimelineProps = {
   /** Oldest first; the list opens at the newest, at the bottom. */
@@ -26,10 +35,12 @@ export type TimelineProps = {
   /** The list's scroll events, which say when it settles (media reads wait for it). */
   scroll?: ScrollHandlers;
   footer: ReactElement | null;
-  /** Keeps the newest rows in view as the list shrinks (the keyboard opens). */
+  /** Keeps the newest rows in view as content grows below a list that shows its end. */
   anchor: BottomAnchor;
   /** Where content starts below the floating header, and ends above the floating composer. */
   inset: { top: number; bottom: number };
+  /** How much less than its own height the keyboard lifts the list (see `ChatScroll.offset`). */
+  keyboardOffset: number;
 };
 
 type StartProps = Pick<
@@ -118,72 +129,99 @@ function itemType(row: r<TimelineRow>): string {
 /**
  * A chat's messages, newest at the bottom. FlashList 2 has no `inverted`;
  * the list starts rendering from the bottom, keeps its position when older
- * pages arrive above, and reads the next older page near the top. Its
- * anchor keeps the bottom edge in place as it shrinks, as an inverted
- * list's is. The composer floats over it, so its content ends above it
- * (`inset`); the native bar floats over it on iOS, which the list's own content
- * inset accounts for.
+ * pages arrive above, and reads the next older page near the top. Its scroll
+ * view follows the keyboard (`ChatScrollView`), so the messages and the
+ * composer rise together and dragging the list down puts the keyboard away as
+ * the finger moves; its anchor keeps the bottom edge in place as content
+ * grows. The composer floats over it, so its content ends above it (`inset`);
+ * the native bar floats over it on iOS, which the list's own content inset
+ * accounts for.
  */
 export function Timeline(props: r<TimelineProps>) {
   const theme = useTheme();
-  return (
-    <FlashList
-      {...props.scroll}
-      // On iOS the system starts the messages below the transparent bar; the
-      // list is the screen's first scroll view, which the bar's scroll edge
-      // effect follows.
-      contentInsetAdjustmentBehavior="automatic"
-      ref={props.anchor.attach}
-      onScroll={props.anchor.onScroll}
-      onLayout={props.anchor.onLayout}
-      onContentSizeChange={props.anchor.onContentSizeChange}
-      data={props.rows}
-      keyExtractor={(row) => row.key}
-      getItemType={itemType}
-      extraData={props.extraData}
-      renderItem={({ item }) =>
-        item.kind === "day" ? (
-          <Day label={item.label} />
-        ) : (
-          <>{props.renderMessage(item)}</>
-        )
-      }
-      contentContainerStyle={{
-        paddingTop: props.inset.top,
-        paddingBottom: props.inset.bottom,
-        paddingHorizontal: theme.space.lg,
-      }}
-      maintainVisibleContentPosition={{
-        startRenderingFromBottom: true,
-        autoscrollToBottomThreshold: 0.2,
-        // A gliding scroll reports positions short of the end on its way,
-        // which the anchor would take for the reader scrolling away.
-        animateAutoScrollToBottom: false,
-      }}
-      onStartReached={
-        props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
-      }
-      onStartReachedThreshold={0.5}
-      // Dragging the messages, or tapping beside a button, puts the keyboard
-      // away; a button tapped while typing still acts at once.
-      keyboardDismissMode="on-drag"
-      keyboardShouldPersistTaps="handled"
-      viewabilityConfig={VIEWABILITY}
-      onViewableItemsChanged={({ viewableItems }) =>
-        visibleRange(viewableItems, props.onVisible)
-      }
-      ListHeaderComponent={
-        <Start
-          empty={props.rows.length === 0}
-          failed={props.failed}
-          loading={props.loading}
-          hasOlder={props.hasOlder}
-          loadingOlder={props.loadingOlder}
-          onLoadOlder={props.onLoadOlder}
-          onRetry={props.onRetry}
-        />
-      }
-      ListFooterComponent={props.footer}
-    />
+  const insets = useSafeAreaInsets();
+  const { anchor } = props;
+  // The home indicator's height, which iOS's automatic content inset adds below the list.
+  const automatic = theme.platform === "ios" ? insets.bottom : 0;
+  useEffect(() => anchor.setAutomatic(automatic), [anchor, automatic]);
+  const onInsetChange = useCallback(
+    (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
+    [anchor],
+  );
+  const scroll = useMemo(
+    () => ({ offset: props.keyboardOffset, onInsetChange }),
+    [props.keyboardOffset, onInsetChange],
+  );
+  const list = (
+    <ChatScrollContext value={scroll}>
+      <FlashList
+        {...props.scroll}
+        renderScrollComponent={ChatScrollView}
+        // On iOS the system starts the messages below the transparent bar; the
+        // list is the screen's first scroll view, which the bar's scroll edge
+        // effect follows.
+        contentInsetAdjustmentBehavior="automatic"
+        ref={anchor.attach}
+        onScroll={anchor.onScroll}
+        onLayout={anchor.onLayout}
+        onContentSizeChange={anchor.onContentSizeChange}
+        data={props.rows}
+        keyExtractor={(row) => row.key}
+        getItemType={itemType}
+        extraData={props.extraData}
+        renderItem={({ item }) =>
+          item.kind === "day" ? (
+            <Day label={item.label} />
+          ) : (
+            <>{props.renderMessage(item)}</>
+          )
+        }
+        contentContainerStyle={{
+          paddingTop: props.inset.top,
+          paddingBottom: props.inset.bottom,
+          paddingHorizontal: theme.space.lg,
+        }}
+        maintainVisibleContentPosition={{
+          startRenderingFromBottom: true,
+          autoscrollToBottomThreshold: 0.2,
+          // A gliding scroll reports positions short of the end on its way,
+          // which the anchor would take for the reader scrolling away.
+          animateAutoScrollToBottom: false,
+        }}
+        onStartReached={
+          props.hasOlder && !props.loadingOlder ? props.onLoadOlder : undefined
+        }
+        onStartReachedThreshold={0.5}
+        // Dragging the messages down follows the finger with the keyboard
+        // (iOS's own; Android's gesture area below); a button tapped while
+        // typing still acts at once.
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        viewabilityConfig={VIEWABILITY}
+        onViewableItemsChanged={({ viewableItems }) =>
+          visibleRange(viewableItems, props.onVisible)
+        }
+        ListHeaderComponent={
+          <Start
+            empty={props.rows.length === 0}
+            failed={props.failed}
+            loading={props.loading}
+            hasOlder={props.hasOlder}
+            loadingOlder={props.loadingOlder}
+            onLoadOlder={props.onLoadOlder}
+            onRetry={props.onRetry}
+          />
+        }
+        ListFooterComponent={props.footer}
+      />
+    </ChatScrollContext>
+  );
+  // Android drags the keyboard down with a gesture area around the list.
+  return theme.platform === "android" ? (
+    <KeyboardGestureArea interpolator="ios" style={{ flex: 1 }}>
+      {list}
+    </KeyboardGestureArea>
+  ) : (
+    list
   );
 }

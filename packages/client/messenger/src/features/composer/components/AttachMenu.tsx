@@ -51,42 +51,40 @@ function offeredOf(choices: readonly AttachChoice[]) {
 
 /**
  * iOS: the system menu on the Attach button, which is the glass circle every
- * round button in the composer is, with the plus in it.
+ * round button in the composer is, with the plus in it. It is a SwiftUI view
+ * with no host of its own: it sits in the composer's one glass group, beside
+ * the field and Send (see `ComposerRowIos`).
  */
 function IosAttach(props: r<AttachMenuProps>) {
   const { tokens } = useTheme();
   return (
-    <NativeHost matchContents>
-      <Menu
-        label={
-          <Image
-            systemName={ICONS.add.ios}
-            modifiers={[
-              font({ size: ICON_SIZE, weight: "semibold" }),
-              foregroundStyle(
-                props.disabled ? tokens.subtle : tokens.foreground,
-              ),
-            ]}
-          />
-        }
-        modifiers={[
-          buttonStyle("glass"),
-          buttonBorderShape("circle"),
-          controlSize("regular"),
-          disabledModifier(props.disabled),
-          accessibilityLabel("Attach"),
-        ]}
-      >
-        {offeredOf(props.choices).map(({ choice, label, icon }) => (
-          <Button
-            key={choice}
-            label={label}
-            systemImage={ICONS[icon].ios}
-            onPress={() => props.onChoose(choice)}
-          />
-        ))}
-      </Menu>
-    </NativeHost>
+    <Menu
+      label={
+        <Image
+          systemName={ICONS.add.ios}
+          modifiers={[
+            font({ size: ICON_SIZE, weight: "semibold" }),
+            foregroundStyle(props.disabled ? tokens.subtle : tokens.foreground),
+          ]}
+        />
+      }
+      modifiers={[
+        buttonStyle("glass"),
+        buttonBorderShape("circle"),
+        controlSize("regular"),
+        disabledModifier(props.disabled),
+        accessibilityLabel("Attach"),
+      ]}
+    >
+      {offeredOf(props.choices).map(({ choice, label, icon }) => (
+        <Button
+          key={choice}
+          label={label}
+          systemImage={ICONS[icon].ios}
+          onPress={() => props.onChoose(choice)}
+        />
+      ))}
+    </Menu>
   );
 }
 
@@ -164,8 +162,9 @@ function AndroidAttach(props: r<AttachMenuProps>) {
 /**
  * The Attach button and what it offers (M8): a photo, a file, or where the
  * person is, each only when the chat takes that kind. It is the platform's own
- * menu on the button: the system menu on iOS, a Material dropdown menu on
- * Android (C132).
+ * menu on the button: the system menu on iOS (a SwiftUI view for the
+ * composer's host), a Material dropdown menu in a host of its own on Android
+ * (C132).
  */
 export function AttachMenu(props: r<AttachMenuProps>) {
   return useTheme().platform === "ios" ? (
