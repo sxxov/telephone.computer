@@ -313,6 +313,7 @@ type Usage = { known: true; inputTokens: number; outputTokens: number; reasoning
 - **Prompts.** Prompts live in `packages/server/common/llm/prompts/<id>.md`. The prompt revision is the first 12 hex characters of the SHA-256 of the file.
 - **Retries and limits.** Jittered retries on 429 and 5xx honour `Retry-After`. There are global and per-tenant token buckets and a circuit breaker.
 - **Cost and usage.** A cost table covers reasoning and cached tokens. When usage is unknown, the gateway keeps the reserved cost in the ledger and still returns a valid output (the provider-failure row in [ai-provider.md](../requirements/ai-provider.md)). It never automatically repeats a funded request.
+- **Monthly budget (C133).** An optional `LLM_BUDGET_USD` caps paid LLM work per UTC month from the usage ledger: when it is reached, the API refuses new paid enqueues (windows, history-run starts, refine, suggestion misses, edit re-extraction) and its own embeddings with `llm_budget_reached` and the next month's start, while queued and running jobs finish. Unset means unlimited, which staging uses until billing exists.
 - **Telemetry.** Content-free fields only: task, model, latency, token counts and failure reason. A rejected payload may go to the job's in-memory evaluation sink only; it is never logged.
 - **Embeddings, transcription and vision.** These moved here from the v1 probes `legacy/tests/integration/openai-*-synthetic.ts`, deleted at P3-08.
 

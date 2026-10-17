@@ -1,5 +1,10 @@
 # Planning ledger
 
+## P4-03 step 4: optional LLM budget — 2026-10-17
+
+- **Change:** `f9b2ff54`: `LLM_BUDGET_USD` (unset on staging, C133) gates new paid work once per request at the paid enqueue sites and the API's embedder, summing the UTC month's usage ledger (60 s per-replica cache); the refusal is 503 `llm_budget_reached` with `resetsAt`; running and queued jobs are not interrupted; `llm.budget_reached` logs once per replica per month. target §6.1 records it.
+- **Evidence:** new `llm-budget.db` (5) and `.e2e` (4), 14 new env cases; after rebase the 3 changed test files and all 90 `tests/server/api` files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## NU-03 done — 2026-10-17
 
 - **Change:** `0f883879`, `7ab0065d`: the kit's buttons, dialogs and controls are `@expo/ui` natives behind unchanged props (SwiftUI glass and bordered buttons, `ConfirmationDialog` or `Alert`, segmented `Picker`, `Gauge`; Compose filled, tonal and text buttons, `AlertDialog`, segmented rows, progress indicators); icon buttons take `useNativeSymbol` images; `GlassSurface` holds its content inside the glass; Android list rows draw `checkboxOn`/`checkboxOff` symbols instead of a ComposeView per row, and Material controls rely on their own 48 dp targets (no unlabelled margin node); the invite prompt uses a URL keyboard.
