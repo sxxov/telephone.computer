@@ -1,5 +1,11 @@
 # Planning ledger
 
+## C134 billing plans and BP cards — 2026-10-17
+
+- **Decision:** C134 from the owner's tiers and answers: native stores only with Apple's Small Business Program; one subscription per Space through store slots; seat caps for paid Spaces (superseding C19's no-cap there; a downgrade keeps members and blocks joins); a per-Space monthly memorised-message quota with a one-time 10,000-per-seat import gift; history newest-first with an auto-pause at the gift plus 50%; memorising stops at exhaustion until renewal or upgrade.
+- **Research:** `docs/research/2026-10-17T20-20-33.native-billing-plans.md` (Stripe-only not allowed on either store; no external-purchase programme for Malaysia; about 15% on both stores with the Small Business Program; Google's new-developer cap near US$999.99).
+- **Plan:** cards BP-01…BP-06 added; P3-22 step 3 (plan design) is answered by C134.
+
 ## NU-04 done — 2026-10-17
 
 - **Change:** `675a6503`, `293815a6`: native headers from `ShellStack` (iOS transparent bar with scroll-edge effects, system monochrome bar items, large title on Chats; Android top app bar), bar items through `Stack.Toolbar` with NU-02 symbols; Chats' Space tabs (capsules on iOS, M3 tabs on Android) and a swipe that follows the finger on the native driver, ignores edge and tab-row drags and honours Reduce Motion (one mounted list, so the list stays the large title's scroll view); the conversation's `headerTitle` opens chat settings, Search is a bar button, the automatic content inset replaces `TITLE_EXTRA`; the Update screen opens store URLs from new env keys; the C131 chat waits are drawn with a native `ActivityLabel`. No swipe actions (no mute or read setters in the read model).

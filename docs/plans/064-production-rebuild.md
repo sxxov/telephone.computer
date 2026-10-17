@@ -129,6 +129,12 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | done | 3d8151d5 |
 | P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
+| BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | todo | |
+| BP-02 | Seat limits (C134) | BP-01 | orch | todo | |
+| BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | todo | |
+| BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | todo | |
+| BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
+| BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | todo | |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
@@ -3108,6 +3114,103 @@ Steps:
 Acceptance: the flows pass on both platforms three times in a row; the device checks recorded in the ledger by evidence type.
 
 Commit: `Rewrite the mobile flows for the native UI`
+
+## Billing plans track (C134)
+
+Added by the orchestrator, 2026-10-17, from the owner's plan tiers and answers (C134) and research 2026-10-17T20-20-33. Server-authoritative throughout: the app shows store-localised prices but never decides a plan's limits. Paths: `API` is `packages/server/api/src`, `CDB` is `packages/server/common/control-db`, `src/` and `app/` are under `packages/client/messenger/`, `CR` is the connector runtime. UI in these cards uses the native components (C132); screens in NU-11 or NU-12's areas wait for those cards.
+
+### BP-01 Plan catalogue and store slots (C134)
+
+Files: `packages/common/contracts/{plans.ts,http/billing.ts,limits.ts}`, `API/billing/**`, `API/env.ts`, `CDB/migrations/0025-*`, `CDB/queries/{store-subscriptions,store-funding,groups}.ts`, `src/features/billing/**`, `src/features/groups/plans.ts`, `.env.example`, `deploy/secrets.md`, `deploy/stores.md` (new).
+
+Steps:
+1. A plan catalogue in contracts: `personal`, `team`, `company` with seats, monthly messages, gift per seat and support level; `enterprise` has no store product.
+2. Store slots: product ids `space<N>.<plan>` (Apple: one subscription group per slot, three products each; Google: one subscription product per slot, one base plan per plan). The server maps (store, product, base plan) to (plan, slot) from one env map, replacing the flat allowlists; an unknown product is refused as today.
+3. Entitlements carry the plan, its seats and monthly messages, and the store billing period (start and end from the verified transaction or notification; pilot grants carry a plan and use calendar months). An upgrade or downgrade notification changes the plan of the Space the slot funds (Apple: immediate upgrade, downgrade at renewal; Google: the replacement's linked purchase token).
+4. The app lists the account's subscriptions, picks the lowest free slot for a new Space, and buys `space<N>.<plan>`; `SubscriptionView` carries the plan; the Plans copy comes from the catalogue (store-localised prices).
+5. Operator grants (`scripts/grant-pilot.ts`) take a plan, for staging and enterprise.
+6. Keep the money source separate from the plan (C134): an entitlement is funded by a store subscription, an operator grant, or later a Stripe subscription for businesses paying with company accounts. Plans, seats, quotas, periods and the gift read the entitlement, never the store, so adding Stripe later is a new funding source and webhook, not a rework. Do not build Stripe now.
+
+Acceptance: db and e2e tests for the product map, slot choice, upgrade and downgrade per store (fixtures), period fields, and an unknown product; unit tests for the app's slot choice; the step 7 gate.
+
+Commit: `Add the plan catalogue and store slots`
+
+### BP-02 Seat limits (C134)
+
+Deps: BP-01.
+
+Files: `CDB/queries/{group-join,group-invites,group-links}.ts`, `API/routes/groups-members.ts`, `packages/common/contracts/http/groups*.ts`, `src/features/groups/{api,members}.ts`, decisions note on C19 only through C134.
+
+Steps:
+1. `commitGroupJoin` (the one join path for invites and links) refuses with `seat_limit` when the Space's members, the owner included, already fill the plan's seats; an invite is refused the same way when sending would exceed it.
+2. A downgrade below the member count keeps everyone; joins stay refused until the count is under the limit.
+3. The app shows the refusal with an Upgrade action (drawn in BP-05).
+
+Acceptance: db tests for join, link and invite at the limit, a downgrade over the limit, and recovery after someone leaves; the step 7 gate.
+
+Commit: `Limit a paid Space's members to its plan's seats`
+
+### BP-03 Monthly message quota and import gift (C134)
+
+Deps: BP-01.
+
+Files: `CDB/migrations/0026-*`, `CDB/queries/{usage,windows,history-runs}.ts` and a new `space-usage.ts`, `API/commit/{control-effects,apply}.ts`, `API/routes/{windows,history,suggestions,refine,source-changes}.ts`, `API/llm-budget.ts` (shared gate shape only), `packages/common/contracts/http/{errors,history,changes}.ts`, `CR/go/sync/{items,parking,api}.go`.
+
+Steps:
+1. A per-Space, per-period counter (`space_usage`: group, period start and end, quota, gift total and used, history and live messages committed, messages reserved), written in the commit batch from the window's committed message count, idempotent per job and attempt.
+2. At the five paid enqueue points, the request reserves its message count against the Space's remaining gift (history only) then quota, and refuses with `quota_exhausted` (period end as the retry time) when nothing remains. Reservations are released on failure and settled on commit. Queued and running work is never dropped.
+3. The gift is credited once when a Space's first paid period starts: 10,000 messages per seat.
+4. A change-feed entry (`group_usage`) tells members' devices when the Space's usage state changes; the Go sync service parks refused work until it (or renewal or an upgrade) arrives, without polling.
+
+Acceptance: db and e2e tests for reserve and settle, gift first for history, exhaustion, a new period, an upgrade mid-period, idempotent replays and two replicas racing; a Go test for parking on `quota_exhausted`; the step 7 gate.
+
+Commit: `Meter memorised messages against each Space's plan`
+
+### BP-04 Quota-aware history import (C134)
+
+Deps: BP-03, FT-03.
+
+Files: `CR/go/sync/{planner,plan_chat,queue,api,setup_facts}.go`, `CR/go/mobile/sync.go`, `packages/common/contracts/{native,http}/**` (history and usage only), `API/routes/history.ts`, `CDB/queries/history-runs.ts`, `src/features/sync/**` (models and hooks only).
+
+Steps:
+1. The planner takes the most recently active chats first (today it takes them in map order), so the newest conversations are memorised first, as Importing Chats already promises.
+2. The server pauses a Space's history automatically once history has used the gift plus 50% of the period's messages (`history_auto_paused`), leaving the rest for live messages; live windows keep flowing until the quota is spent.
+3. Continue (history may use the rest of the period) and Pause and Resume (manual) are API calls on the Space, with device calls to them (none exist today) and the device's history lane following the state.
+4. A usage-status model for the app: up to date, analysing latest messages, automatically paused to save usage, manually paused, stopped for insufficient monthly usage, from the Space's usage state and the device's sync status (`readSyncStatus`, bridged but unused today).
+
+Acceptance: Go tests for recency order; db and e2e tests for the auto-pause threshold, Continue, manual Pause and Resume, and exhaustion; a first-run scenario case (FT-02) where a large history auto-pauses at the threshold and Continue resumes it; the step 7 gate.
+
+Commit: `Import the newest history first and pause it to save usage`
+
+### BP-05 Sync status, plans and gift screens (C134)
+
+Deps: BP-02, BP-04, NU-11, NU-12.
+
+Files: `src/features/account/components/settings/**` (a Sync status group), `src/features/groups/{screens,components}/**` (Plans, Subscribe, the banner), `src/features/auth/**` and `app/onboarding/**` (the first-run notice), `src/ui/components/**` (new kit pieces only).
+
+Steps:
+1. Plans: Personal, Team, Company with store prices, seats, monthly messages and support; Enterprise "Contact us" (mail link).
+2. After a new Space's purchase, the import gift screen ("a cute screen"), with the gift as 10,000 × seats.
+3. In the first run, after the first purchase, the owner's notice: "Memorising your account counts against your monthly usage. As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages. Your messages themselves always stay on your phone. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients." with Got it (the count follows the seats).
+4. The Space banner when history auto-pauses: Continue or Keep paused, with the usage figures.
+5. Settings: a Sync status group per Space with the five states, Resume for paused, Upgrade for exhausted; the seat-limit refusal's Upgrade.
+
+Acceptance: unit tests through the screens for each state and action; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Show plans, the import gift and sync status`
+
+### BP-06 Store console runbook and enterprise grants (C134)
+
+Deps: BP-01.
+
+Steps:
+1. `deploy/stores.md`: the owner's steps in App Store Connect (Developer Program, Paid Applications Agreement, banking, tax, Small Business Program, the slot subscription groups and products, prices, In-App Purchase key, server notifications to staging then production, sandbox testers) and Play Console (payments profile, slot products and base plans, Pub/Sub notifications, service account, license testers).
+2. Wire staging's store settings once the owner has created them, and run a sandbox purchase per store on staging.
+3. Enterprise: an operator command that grants a Space a plan with custom seats and quota, recorded content-free.
+
+Acceptance: the runbook reviewed by the owner; a sandbox purchase per store on staging (owner step); the step 7 gate for the command.
+
+Commit: `Add the store console runbook and enterprise grants`
 
 ## Mobile track
 
