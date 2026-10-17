@@ -72,7 +72,7 @@ export const HOW_IT_WORKS = [
   {
     title: "Private by Design",
     subtitle:
-      "Your messages stay on your phone. Only memories you choose to share leave it.",
+      "Your chat history stays on your phone. Chats you memorise are processed, then discarded.",
   },
 ] as const;
 
