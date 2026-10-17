@@ -3006,8 +3006,8 @@ Steps:
    - text styles or `@ScaledMetric` instead of fixed sizes;
    - the tint as an asset-catalogue colour with a dark variant;
    - the app's icon instead of an iPhone symbol;
-   - `widgetURL` as the tap target.
-2. **Android:** a monochrome `ic_stat_*` small icon, and theme colours with dark and dynamic variants in the picture-in-picture activity.
+   - a tap opens the app where it was. Use no `widgetURL` unless a test shows the link lands on the existing screen without pushing a second one.
+2. **Android:** a monochrome `ic_stat_*` small icon, and light and dark theme colours from the app's teal scheme in the picture-in-picture activity (no wallpaper-based dynamic colour, matching NU-01 and ui.md §1.2).
 3. **Fallback:** when picture-in-picture is unavailable and notifications are refused, the screen says so instead of promising a window, using what the existing platform call returns. Any contract change waits for FT-03, which owns `packages/common/contracts/native/**`.
 
 Acceptance: the plugin output test; unit tests for the fallback result; the step 7 gate.
