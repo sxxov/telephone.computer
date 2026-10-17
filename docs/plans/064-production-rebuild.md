@@ -159,13 +159,13 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | done | 0f883879 |
 | NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | done | 675a6503 |
 | NU-05 | Native search and the Sources sheet | NU-04 | orch | todo | |
-| NU-06 | Message context menu and popovers | NU-04 | orch | todo | |
+| NU-06 | Message context menu and popovers | NU-04 | orch | done | a0ce4c70 |
 | NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | todo | |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
 | NU-09 | Settings as a native list | NU-04, P3-22 | orch | todo | |
 | NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
-| NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | todo | |
-| NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | todo | |
+| NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | done | adc6de2a |
+| NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | done | eee5519c |
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | todo | |
 | NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |

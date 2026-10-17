@@ -1,5 +1,12 @@
 # Planning ledger
 
+## NU-06, NU-11 and NU-12 done — 2026-10-17
+
+- **NU-06** (`a0ce4c70`, `cac9783d`): iOS long-press is the native context menu (bubble as preview, emoji palette per C135, actions, a Memories section), Android long-press is selection mode with bar actions and an M3 reaction surface; native attach menus, Forward with `Stack.SearchBar`, Message Info as a native form; hosted bubbles sized in points; reactions and stars read once per memory window. Popover, ActionMenu and the glass backdrop are gone.
+- **NU-11** (`adc6de2a` and its rebase fix `1ced603f`): the new-Space flow is a nested native stack (formSheet on iOS), Choose Chats with `Stack.SearchBar` and row marks, the Space screen one SwiftUI `Form` or Compose list host, native confirmations, and the C131 states (memory progress, Subscribing exit, Resubscribe).
+- **NU-12** (`eee5519c`, `a9d60410`): the first run and linking on native bars and controls, the C131 import, wait and progress states drawn, and the iOS notification permission through two platform calls instead of `expo-notifications`.
+- **Evidence:** second passes by the review session; each rebased and gated in turn on main (all messenger and contracts test files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint). Device checks are listed for NU-16.
+
 ## C134 billing plans and BP cards — 2026-10-17
 
 - **Decision:** C134 from the owner's tiers and answers: native stores only with Apple's Small Business Program; one subscription per Space through store slots; seat caps for paid Spaces (superseding C19's no-cap there; a downgrade keeps members and blocks joins); a per-Space monthly memorised-message quota with a one-time 10,000-per-seat import gift; history newest-first with an auto-pause at the gift plus 50%; memorising stops at exhaustion until renewal or upgrade.
