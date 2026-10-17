@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-08 follow-ups — 2026-10-17
+
+- **Change:** `be2e83a4` runs the setup summary tests on the injected clock (they flaked under load); `6512d85a` bounds summaries per network instead of per device (control migration 0024 drops `devices.setup_summary_at`), because on the owner's live run only Messenger's summary ever landed: three connections raced for one per-device slot and the losers parked.
+- **Evidence:** a Go test with three connections sharing one API lands all three and fails with a per-device bound; db and e2e tests for per-network bounds and replicas; summary tests 40 runs under a parallel load; after rebase 6 changed test files, `go test -count=3` of the summary and setup tests, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Two FT-03 sync tests still flake under load (fix in flight).
+
 ## NU-14 done — 2026-10-17
 
 - **Change:** `91cae05a`, `aefaef37`: the pairing Live Activity uses text styles and `@ScaledMetric`, asset-catalogue tint colours with dark variants and the app icon (resized to 144 px by a dependency-free resizer), with no `widgetURL`; Android's PiP window takes the app's light and night teal colours and a monochrome `ic_stat_pairing`; the code screen's footer follows what `showPairingCode` returned (cause-neutral copy when nothing can show the code).
