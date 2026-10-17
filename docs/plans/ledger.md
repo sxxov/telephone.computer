@@ -1,5 +1,11 @@
 # Planning ledger
 
+## FT-09 done; NU-16 flows rewritten, milestone run partial — 2026-10-18
+
+- **Change:** `0c48f4c2`…`f7a88553`: the six Maestro flows (first-run, chats, conversation, search, settings, space) rewritten for the native UI with stable ids, the first-run flow added (FT-09), and four Android fixes the run found: hosted form views laid out at the form's width, the tab row only as tall as its tabs (with room for unread badges), the chooser's sticky letters started after the first layout (a crash), and spacing on the welcome bar and progress rows.
+- **Evidence (emulator, fake-source build, e2e stack):** Android light at default text, 6 of 6 flows passed in three runs in a row (first-run 197–252 s). Dark: first-run and chats passed, but the runs were interrupted by another project's app being launched on the emulator over adb, so dark is not evidenced. Largest text, the device checks and iOS were not run. CI: all 202 messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+- **Open:** NU-16 stays `doing` (blocker line). The owner's real-account first run is P4-04 step 2. The emulator has the staging APK again with its data cleared.
+
 ## Form blocks moved into the UI kit — 2026-10-18
 
 - **Change:** `9a92f364`: the 18 native form files (FormScreen, FormSection, FormRow, FormToggle, FormField, FormProgress, FormPlain, FormTextField, ConfirmHost and helpers) moved from `features/groups/components/form/` to `src/ui/form/` (the NU-19 review's agreed follow-up), with 66 importers updated; no behaviour change.

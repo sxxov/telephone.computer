@@ -154,7 +154,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | done | f154bd4c |
 | FT-07 | Every wait has a deadline | — | orch | done | 6bc4d5e4 |
 | FT-08 | Setup summary on the server | FT-03 | orch | done | ccb644af |
-| FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |
+| FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | done | fbc3db03 |
 | FT-10 | Per-Space memory progress | FT-06 | orch | done | e82ce03e |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | done | 178ac9d6 |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | done | 1ca84a05 |
@@ -171,7 +171,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | done | b3b81bdc |
 | NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | done | e4a4eb8c |
-| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, NU-19, UI-10 | orch, user | todo | |
+| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, NU-19, UI-10 | orch, user | doing | f7a88553 |
 | NU-19 | Native forms and fields for the remaining lists | NU-15 | orch | done | a5f5d262 |
 | NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | todo | |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
@@ -179,6 +179,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 ## Blockers
 
 
+- NU-16 (2026-10-18): the flows are rewritten (`f7a88553`) and pass three times in a row on the Android emulator in light at default text. Still open: dark and largest text, and the device checks, wait for a quiet emulator (another project's app, `io.backemote.babe`, was launched on `emulator-5554` over adb during the dark runs and interrupted them); iOS waits for the iOS Simulator (not installed, disk).
 - BP-06 (2026-10-17): the runbook (`deploy/stores.md`) and enterprise grants are done (`3e020fdd`); a sandbox purchase per store waits on owner steps: Google Play developer account, payments profile, a signed `.aab` upload (needs the owner's upload key) and the slot subscriptions; App Store needs the Apple Developer Program first (postponed). A store-billing build variant (pilot grants off, `EXPO_PUBLIC_STORE_SLOTS` set) follows once products exist.
 - Invite links (NU-11, 2026-10-17) keep the `telephone-computer://` scheme until the owner provides a domain for https Universal Links (iOS) and App Links (Android); owner step: choose the domain and host the association files, then a card switches the links.
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
