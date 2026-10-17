@@ -1,0 +1,165 @@
+import { loadAsync } from "expo-font";
+import {
+  unstable_getMaterialSymbolSourceAsync,
+  type SFSymbol,
+} from "expo-symbols";
+import regular from "expo-symbols/androidWeights/regular";
+import { useEffect, useState } from "react";
+import {
+  Platform,
+  type ColorValue,
+  type ImageSourcePropType,
+} from "react-native";
+import { ICONS, type IconName } from "./icons";
+import type { ColorRole } from "./theme/theme";
+import { useTheme } from "./theme/useTheme";
+
+/**
+ * Loads the font Android draws Material Symbols with, once. expo-symbols'
+ * `SymbolView` loads it again in an effect of its own and draws nothing until
+ * that settles, so an icon in a list row pops in after the row mounts; with the
+ * font loaded before the first screen, the load that `SymbolView` asks for
+ * finds it done. It is the weight `SymbolView` uses by default. iOS draws SF
+ * Symbols natively and needs no font.
+ */
+export function loadSymbolFont(): Promise<void> {
+  if (Platform.OS !== "android") return Promise.resolve();
+  return loadAsync({ [regular.name]: regular.font });
+}
+
+/** The symbols bars and toolbars draw, drawn at start; add one when a bar item uses it. */
+export const BAR_SYMBOLS: readonly IconName[] = [
+  "back",
+  "close",
+  "search",
+  "compose",
+  "newGroup",
+  "more",
+  "kebab",
+  "sort",
+  "add",
+  "info",
+];
+
+/** The size Material 3 draws an icon in a bar at, in dp. */
+export const BAR_SYMBOL_SIZE = 24;
+
+/** A symbol as a native component takes it, on each platform. */
+type NativeSymbol = { ios: SFSymbol; android: ImageSourcePropType | null };
+
+// Material Symbols drawn to images, by symbol, size and colour. Drawing one
+// loads the font and renders a bitmap, so each is made once.
+const drawn = new Map<string, ImageSourcePropType>();
+const drawing = new Map<string, Promise<void>>();
+
+const keyOf = (name: IconName, size: number, color: string) =>
+  `${ICONS[name].android}|${String(size)}|${color}`;
+
+async function renderNativeSymbol(
+  key: string,
+  name: IconName,
+  size: number,
+  color: string,
+): Promise<void> {
+  const source = await unstable_getMaterialSymbolSourceAsync(
+    ICONS[name].android,
+    size,
+    color,
+  );
+  if (source !== null) drawn.set(key, source);
+}
+
+/**
+ * Draws a Material Symbol to an image and remembers it. A failure reaches the
+ * caller, and is not remembered, so a later request tries again.
+ */
+function drawNativeSymbol(
+  name: IconName,
+  size: number,
+  color: string,
+): Promise<void> {
+  const key = keyOf(name, size, color);
+  if (drawn.has(key)) return Promise.resolve();
+  const known = drawing.get(key);
+  if (known !== undefined) return known;
+  const started = renderNativeSymbol(key, name, size, color).finally(() =>
+    drawing.delete(key),
+  );
+  drawing.set(key, started);
+  return started;
+}
+
+/**
+ * Draws the symbols a bar will show before it does, in one colour, so the first
+ * bar that asks for them finds them drawn. Android only: on iOS the system
+ * draws the SF Symbol.
+ *
+ * @public Called by the root layout; the note goes when NU-03 and NU-04 use `useNativeSymbol`.
+ */
+export async function warmNativeSymbols(
+  names: readonly IconName[],
+  size: number,
+  color: r<ColorValue>,
+): Promise<void> {
+  if (Platform.OS !== "android" || typeof color !== "string") return;
+  await Promise.all(
+    names.map((name: IconName) => drawNativeSymbol(name, size, color)),
+  );
+}
+
+/**
+ * A symbol as a native component takes it: the SF Symbol for SwiftUI
+ * `systemImage` and `Stack.Toolbar`, and on Android the Material Symbol drawn
+ * to an image, which is what Compose `Icon` and `Stack.Toolbar` take. The image
+ * is null on iOS, with a colour that is not a plain string, and until it is drawn.
+ *
+ * @public Read by `useNativeSymbol`; the note goes when NU-03 and NU-04 use it.
+ */
+export function nativeSymbolOf(
+  name: IconName,
+  size: number,
+  color: r<ColorValue>,
+): NativeSymbol {
+  const android =
+    Platform.OS === "android" && typeof color === "string"
+      ? (drawn.get(keyOf(name, size, color)) ?? null)
+      : null;
+  return { ios: ICONS[name].ios, android };
+}
+
+/**
+ * A symbol of a semantic name in a colour token, for a native bar or control.
+ * On Android the image is drawn the first time it is asked for and the caller
+ * renders again when it is ready (a bar draws without the icon for that moment;
+ * `warmNativeSymbols` draws the bar symbols at start). A failure to draw is an
+ * unhandled rejection, which Sentry reports, and the icon stays absent.
+ *
+ * `unstable_getMaterialSymbolSourceAsync` is expo-symbols' unstable API, and
+ * this module is the one place that calls it.
+ *
+ * @public For the native bars and controls of NU-03 and NU-04; the note goes when they use it.
+ */
+export function useNativeSymbol(
+  name: IconName,
+  size: number,
+  token: ColorRole,
+): NativeSymbol {
+  const color = useTheme().colors[token];
+  const [, redraw] = useState(0);
+  useEffect(() => {
+    if (
+      Platform.OS !== "android" ||
+      typeof color !== "string" ||
+      nativeSymbolOf(name, size, color).android !== null
+    )
+      return undefined;
+    let live = true;
+    void drawNativeSymbol(name, size, color).then(() => {
+      if (live) redraw((count: number) => count + 1);
+    });
+    return () => {
+      live = false;
+    };
+  }, [name, size, color]);
+  return nativeSymbolOf(name, size, color);
+}

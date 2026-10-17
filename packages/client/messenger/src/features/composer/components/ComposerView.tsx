@@ -1,7 +1,7 @@
 import { Pressable, TextInput, View } from "react-native";
 import { GlassIconButton } from "../../../ui/components/GlassIconButton";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
-import { Icon } from "../../../ui/components/Icon";
+import { ICON_SIZE, Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
 import { HIT_TARGET } from "../../../ui/theme/scale";
@@ -22,6 +22,8 @@ export type ComposerViewProps = {
 
 const ROW_GAP = 8;
 const FIELD_MAX_HEIGHT = 140;
+// The Send symbol on iOS is the button itself, as in Messages.
+const SEND_SYMBOL = 32;
 
 /** What the person is told above the composer: a waiting send, a refusal, a problem. */
 function NoticePill(props: r<{ notice: Notice; onTryNow: () => void }>) {
@@ -172,9 +174,17 @@ function ReplyBar(props: r<{ reply: ReplyContext; onCancel: () => void }>) {
   );
 }
 
+/**
+ * Send. On iOS it is the Send symbol alone (a filled circle with the arrow in
+ * it), in the tint when there is something to send and tertiary when not. On
+ * Android it is a filled disc with the Material Send symbol in it.
+ */
 function SendButton(props: r<{ model: ComposerModel }>) {
   const theme = useTheme();
   const ready = props.model.canSend;
+  const ios = theme.platform === "ios";
+  const disc = ready ? theme.colors.tint : theme.colors.disabledFill;
+  const readyColor = ios ? "tint" : "onTint";
   return (
     <Pressable
       accessibilityRole="button"
@@ -189,10 +199,14 @@ function SendButton(props: r<{ model: ComposerModel }>) {
         borderRadius: HIT_TARGET / 2,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: ready ? theme.colors.tint : theme.colors.disabledFill,
+        ...(ios ? {} : { backgroundColor: disc }),
       }}
     >
-      <Icon name="send" color={ready ? "onTint" : "labelTertiary"} />
+      <Icon
+        name="send"
+        size={ios ? SEND_SYMBOL : ICON_SIZE}
+        color={ready ? readyColor : "labelTertiary"}
+      />
     </Pressable>
   );
 }

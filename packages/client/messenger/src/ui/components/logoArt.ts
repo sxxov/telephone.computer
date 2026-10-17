@@ -103,3 +103,8 @@ export const LOCKUP_ART = {
     },
   ],
 } as const;
+export const DARK_PAINT: Readonly<Record<string, string>> = {
+  black: "#E5E5EA",
+  "#444444": "#BBBBBB",
+  "#AAAAAA": "#777777",
+};

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  DARK_PAINT,
   artModule,
   brandFiles,
   brandSources,
@@ -173,14 +174,34 @@ test("the dark icon swaps the mark's black for light grey, the tinted and themed
   expect(themed.match(/fill="#000000"/g)).toHaveLength(4);
 });
 
-test("the dark splash is the splash with the mark's black in the dark icon's light grey, so it shows on a dark page", () => {
+test("the dark splash is the mark in the dark paint, black and the foot's fade alike, so it shows on a dark page", () => {
   const light = iconSvg(mark, iconStyles["splash.png"]);
   expect(light).toContain("black");
+  expect(light).toContain("#444444");
   const dark = iconSvg(mark, iconStyles["splash-dark.png"]);
   expect(dark).not.toContain("black");
-  expect(dark).toContain(iconStyles["icon-dark.png"].black);
+  expect(dark).not.toContain("#444444");
+  expect(dark).not.toContain("#AAAAAA");
+  for (const colour of Object.values(DARK_PAINT))
+    expect(dark).toContain(colour);
   expect(dark).toContain("url(#paint0_linear_1_11)");
+  expect(DARK_PAINT.black).toBe(iconStyles["icon-dark.png"].black);
   expect(iconStyles["splash-dark.png"].markHeight).toBe(
     iconStyles["splash.png"].markHeight,
   );
+});
+
+test("the Logo takes its dark colours from the generated art module, which holds the dark paint of the script", async () => {
+  const art = (await import(join(root, artModule))) as {
+    DARK_PAINT: Record<string, string>;
+  };
+  expect(art.DARK_PAINT).toEqual(DARK_PAINT);
+  const logo = await readFile(
+    join(root, "packages/client/messenger/src/ui/components/Logo.tsx"),
+    "utf8",
+  );
+  expect(logo).toContain(
+    'import { DARK_PAINT, LOCKUP_ART, MARK_ART } from "./logoArt"',
+  );
+  expect(logo).not.toContain("#E5E5EA");
 });

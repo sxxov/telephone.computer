@@ -56,12 +56,42 @@ await mock.module(resolved("react-native"), () => ({
 }));
 // Each symbol the app draws is a host element named "SymbolView", so a test can
 // see which symbol was drawn and how: its `name` is the `ICONS` entry (see
-// `symbols`).
+// `symbols`). A Material Symbol drawn to an image is recorded in `env.native`.
 await mock.module(resolved("expo-symbols"), () => ({
   SymbolView: (props: r<Record<string, unknown>>) => ({
     type: "SymbolView",
     props,
   }),
+  unstable_getMaterialSymbolSourceAsync: (
+    symbol: string,
+    size: number,
+    color: string,
+  ) => {
+    env.native.drawn.push({ symbol, size, color });
+    return env.native.draw(symbol, size, color);
+  },
+}));
+// The font Android draws Material Symbols with, and the splash: what the app
+// asks of them is recorded in `env.native`, in order.
+await mock.module(resolved("expo-symbols/androidWeights/regular"), () => ({
+  default: { name: "MaterialSymbols_400Regular", font: 7 },
+}));
+await mock.module(resolved("expo-font"), () => ({
+  loadAsync: (fonts: unknown) => {
+    env.native.events.push("font");
+    env.native.fonts.push(fonts);
+    return env.native.fontLoad();
+  },
+}));
+await mock.module(resolved("expo-splash-screen"), () => ({
+  preventAutoHideAsync: () => {
+    env.native.events.push("prevent");
+    return Promise.resolve(true);
+  },
+  hideAsync: () => {
+    env.native.events.push("hide");
+    return Promise.resolve();
+  },
 }));
 await mock.module(resolved("expo-glass-effect"), () => ({
   GlassView: "GlassView",
@@ -122,6 +152,19 @@ export const env = {
   theme: THEMES.ios,
   window: { width: 390, height: 800, fontScale: 1 },
   insets: { top: 54, bottom: 34, left: 0, right: 0 },
+  /** The native modules behind symbols and the splash: what they were asked, and what they answer. */
+  native: {
+    /** Material Symbols drawn to images, in the order asked. */
+    drawn: [] as { symbol: string; size: number; color: string }[],
+    /** What drawing a Material Symbol gives; a test replaces it. */
+    draw: (symbol: string, size: number, color: string): Promise<unknown> =>
+      Promise.resolve({ uri: `${symbol}:${String(size)}:${color}` }),
+    /** The fonts loaded and what the splash was asked, in order ("font", "prevent", "hide"). */
+    fonts: [] as unknown[],
+    events: [] as string[],
+    /** What loading the font gives; a test replaces it to hold or fail it. */
+    fontLoad: (): Promise<void> => Promise.resolve(),
+  },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {
     os: "ios" as "ios" | "android",

@@ -7,6 +7,7 @@ import {
   loadSource,
   nodes,
   styleOf,
+  symbols,
   text,
   env,
   useThemeKind,
@@ -94,12 +95,10 @@ test("Send is disabled until there is something to send, and sends only on a tap
   const send = button(empty.tree, "Send");
   expect(send.props.disabled).toBe(true);
   expect(send.props.accessibilityState).toEqual({ disabled: true });
-  expect(styleOf(send).backgroundColor).toBe(env.theme.colors.disabledFill);
   expect(glyphs(send)).toEqual(["send"]);
   const ready = view({ text: "Ok", canSend: true });
   const enabled = button(ready.tree, "Send");
   expect(enabled.props.disabled).toBe(false);
-  expect(styleOf(enabled).backgroundColor).toBe(env.theme.colors.tint);
   // Nothing is sent by typing, by the wand or by the attach button.
   call(nodes(ready.tree, "TextInput")[0]!, "onChangeText", "Ok then");
   call(button(ready.tree, "Refine with a prompt"), "onPress");
@@ -233,6 +232,46 @@ test("the Android composer is the same bar on flat tonal surfaces", () => {
   const { tree } = view({ text: "x", canSend: true }, {}, "android");
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   expect(styleOf(button(tree, "Send")).backgroundColor).toBe("#006971");
+});
+
+test("Send on iOS is the Send symbol alone at 32 pt, in the tint when ready and tertiary when not, with no disc behind it", () => {
+  const empty = button(view().tree, "Send");
+  expect(styleOf(empty).backgroundColor).toBeUndefined();
+  expect(symbols(empty, "send")[0]?.props).toMatchObject({
+    size: 32,
+    tintColor: env.theme.colors.labelTertiary,
+  });
+  const ready = button(view({ text: "Ok", canSend: true }).tree, "Send");
+  expect(styleOf(ready).backgroundColor).toBeUndefined();
+  expect(symbols(ready, "send")[0]?.props).toMatchObject({
+    size: 32,
+    tintColor: env.theme.colors.tint,
+  });
+  // The touch area stays 44 pt around the symbol.
+  expect(styleOf(ready)).toMatchObject({ width: 44, height: 44 });
+});
+
+test("Send on Android is a filled disc with the Material Send symbol in it", () => {
+  const empty = button(view({}, {}, "android").tree, "Send");
+  expect(styleOf(empty).backgroundColor).toBe(env.theme.colors.disabledFill);
+  expect(symbols(empty, "send")[0]?.props).toMatchObject({
+    size: 22,
+    tintColor: env.theme.colors.labelTertiary,
+  });
+  const ready = button(
+    view({ text: "Ok", canSend: true }, {}, "android").tree,
+    "Send",
+  );
+  expect(styleOf(ready)).toMatchObject({
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: env.theme.colors.tint,
+  });
+  expect(symbols(ready, "send")[0]?.props).toMatchObject({
+    size: 22,
+    tintColor: env.theme.colors.onTint,
+  });
 });
 
 test("the attach menu offers a photo, a file and the person's location", () => {

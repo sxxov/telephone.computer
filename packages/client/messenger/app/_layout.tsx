@@ -30,6 +30,13 @@ import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
 import { ShellStack } from "../src/ui/shell/ShellStack";
+import { holdSplashUntil } from "../src/ui/splash";
+import {
+  BAR_SYMBOLS,
+  BAR_SYMBOL_SIZE,
+  loadSymbolFont,
+  warmNativeSymbols,
+} from "../src/ui/symbols";
 import { useTheme } from "../src/ui/theme/useTheme";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
@@ -38,6 +45,14 @@ const sentry = sentryOptions(
   __DEV__ ? "development" : "production",
 );
 if (sentry !== undefined) Sentry.init(sentry);
+
+// The splash stays up until the Material Symbols font is loaded, so Android icons
+// are drawn from the first frame instead of popping in as their rows mount. This
+// runs when the module loads, before expo-router asks the splash to stay up. A
+// failure is reported, and the splash hides anyway.
+void holdSplashUntil(loadSymbolFont(), (error: unknown) =>
+  Sentry.captureException(error),
+);
 
 /** A route drawn as a sheet: it brings its own dim, so the screen below shows through. */
 const SHEET = {
@@ -127,6 +142,16 @@ function AppStatusBar() {
   );
 }
 
+// The symbols bars and toolbars draw are drawn once at start (Android), in the
+// bar's colour, so the first bar finds its icons drawn.
+function WarmBarSymbols() {
+  const color = useTheme().colors.label;
+  useEffect(() => {
+    void warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, color);
+  }, [color]);
+  return null;
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
@@ -134,6 +159,7 @@ function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <SafeAreaProvider>
             <AppStatusBar />
+            <WarmBarSymbols />
             <ApiNavigation />
             <FirstRunGate />
             <ReadModelChanges />
