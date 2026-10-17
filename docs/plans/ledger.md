@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-08 done — 2026-10-17
+
+- **Change:** `4878beed`, `3915707e`, `ccb644af`: strict `PUT /v2/devices/self/setup` (fact ids, states, codes, counts, RFC 3339 `since`) stored per network in `devices.setup_summary` (control migration 0023), at most one write per device per `SETUP_SUMMARY_MIN_INTERVAL_MS` (10 s, a CAS across replicas); `scripts/device-setup-report.ts` lists stuck or failing facts content-free; the sync service sends the summary on each state change or budget crossing, one trailing send after `too_soon`, nothing before the device is verified. Also adds FT-03's missing `snapshots/native/setup.json`.
+- **Evidence:** 25 server tests, 11 Go sender tests (15 runs, `-race`), a TS test pinning the HTTP and native shapes together; after rebase 13 covering files, `go test ./sync ./mobile`, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## FT-04 and FT-06 done — 2026-10-17
 
 - **FT-04** (`70bce0b5`, `c20b2e27`, `577627da`): `useSetupStatus` unions every connection's checklist (done anywhere wins, else needs-you, failing, working); the app opens and starts sync for every runtime right after sign-in, linked or not, and calls `resumeSync` at start and each foreground; the Go runtime turns WhatsApp `Connected` and Meta's connected state into hard triggers; push, Space active and first suggestion are reported into the checklist; first-run progress lives in local DB version 6 and the entry gate resumes on the persisted step; the app's own device registration is gone (Go owns it).
