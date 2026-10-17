@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-19 done — 2026-10-18
+
+- **Change:** `a5f5d262`, `9fba3b36`: the first run, linking, PasscodeNotice, importing and the catalogue are native forms (FirstRunPage's form body on the grouped background); `FormTextField` is a SwiftUI `LabeledContent` TextField or a Compose OutlinedTextField (fields draw no card on Android) with content types for autofill, error hints and a queue that writes programmatic resets; a pasted or autofilled "+60…" number picks the country by the longest calling code; Android row buttons keep their words; search, memory and forward lists use `PlainRow`. ListGroup, ListRow, CardRow, cardRowPosition, FieldRow and the old copy button are deleted, kept out by a source scan.
+- **Evidence:** second pass by the review session; after rebase all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Moving the form blocks to `src/ui` follows BP-05.
+
 ## NU-15 done; NU-19 added — 2026-10-17
 
 - **Change:** `e4a4eb8c`…`4a90dde2`: ScreenHeader, BottomSheet, ScrollEdge, GlassCard, SelectableCard, dead glass variants and the `primaryGlass` tokens are deleted; every file names tokens instead of colour roles (no visual change); glass is grouped (the composer's pieces in one container, stacked first-run actions in one SwiftUI glass container, chat-settings actions together) and BottomAction's fade is gone; source-scan tests keep gradients, `measureInWindow`, hex outside `tokens.ts`, `HIT_TARGET` and the backdrop tone out. The UI catalogue stays as a dev-only route under the native bar, superseding UI-10 step 4's "delete it".
