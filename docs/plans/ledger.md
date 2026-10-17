@@ -1,5 +1,10 @@
 # Planning ledger
 
+## C132 native UI decision and NU track — 2026-10-17
+
+- **Change:** a native UI review found the app hand-draws iOS 26 and Material 3 controls (headers, sheets, menus, popovers, search, lists) and is light-only. The owner's answers are C132 (`fd5b8d64`), and ui.md is rewritten for them (`5bc7b29e`).
+- **Plan:** cards NU-01…NU-16 added. NU-01 and NU-14 can start now beside the FT cards. The others wait on FT-04, FT-05, FT-06, FT-07, P3-22 or M14 for the files they share.
+
 ## UI-10 run hotfix and C131 first-run track — 2026-10-17
 
 - **Change:** `9b1ad216` creates chats from WhatsApp's history sync (`MaxInitialConversations` -1 instead of the zero value, dispatch wait 1m, bridgev2 backfill on for WhatsApp, 1000/500 messages); `462e4505` registers the device at app start (the owner's Space had 0 chats, so no device, halted sync and no push).

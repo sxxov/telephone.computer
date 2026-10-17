@@ -144,6 +144,22 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-07 | Every wait has a deadline | — | orch | todo | |
 | FT-08 | Setup summary on the server | FT-03 | orch | todo | |
 | FT-09 | First-run milestone flow | FT-04…FT-07 | orch | todo | |
+| NU-01 | Design system: tokens, dark mode and text styles | — | orch | todo | |
+| NU-02 | SF Symbols and Material Symbols | NU-01 | orch | todo | |
+| NU-03 | Native controls behind the kit's props | NU-02 | orch | todo | |
+| NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | todo | |
+| NU-05 | Native search and the Sources sheet | NU-04 | orch | todo | |
+| NU-06 | Message context menu and popovers | NU-04 | orch | todo | |
+| NU-07 | Keyboard, composer and the reply sheet | NU-06 | orch | todo | |
+| NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
+| NU-09 | Settings as a native list | NU-04, P3-22 | orch | todo | |
+| NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
+| NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | todo | |
+| NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | todo | |
+| NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | todo | |
+| NU-14 | Native pairing surfaces | — | orch | todo | |
+| NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
+| NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, UI-10 | orch, user | todo | |
 
 ## Blockers
 
@@ -2611,6 +2627,385 @@ Steps:
 Acceptance: the flow passes twice in a row on the emulator; the owner's run.
 
 Commit: `Add the first-run milestone flow`
+
+## Native UI track (C132)
+
+Added by the orchestrator, 2026-10-17, after the owner's answers to the native UI review: the app was built from hand-drawn views that imitate iOS 26 and Material 3, and C132 asks for the platforms' own components. **Read [ui.md](../requirements/ui.md) (rewritten for C132) and C132 before any NU card.** The mock-up screens are a reference for content and flow only.
+
+Rules for every NU card:
+- Use the platform's own component wherever the platform or an installed library has one:
+  - native-stack header options, `Stack.Toolbar` and `Stack.SearchBar` (expo-router);
+  - `presentation: "formSheet"` with `sheetAllowedDetents`;
+  - `@expo/ui`: SwiftUI on iOS, Jetpack Compose on Android;
+  - React Native core `Alert`, `ActionSheetIOS` and `Share`.
+
+  A hand-drawn stand-in for one of these needs the orchestrator's agreement, cited in the card's ledger lines.
+- Colours, type, spacing and radii come only from the NU-01 design-system tokens, and icons only from the NU-02 symbol table.
+- No glass on content or inside other glass. No CSS-gradient fades. No overlay placed with `measureInWindow`. No fixed height around text.
+- Touch targets are 44pt on iOS and 48dp on Android. Every control has press feedback, and every icon-only control has a label.
+- Behaviour comes from the existing feature hooks and APIs. An NU card changes no server behaviour.
+- Files: each card owns the files it lists. FT, P3-22 and M14 work is in flight in most feature folders, so a card's deps name the cards whose files it needs, and it waits for them.
+  - A shared kit file (`src/ui/components/*`) keeps its props unless the card lists every caller.
+  - Cards that change route options in `app/_layout.tsx`, or the mocks in `tests/client/messenger/ui.support.ts`, run one at a time.
+- Tests are unit tests through components and hooks in `tests/client/messenger/`, with native modules mocked in `ui.support.ts`. No emulator, simulator or Maestro until NU-16 (C124).
+- New dependencies take exact versions and are added by the card that needs them (agents.md §10).
+- Paths: `src/` and `app/` are under `packages/client/messenger/`; `CR` is the connector runtime, as elsewhere in this plan.
+
+### NU-01 Design system: tokens, dark mode and text styles
+
+Files: `src/ui/theme/**`, the internals of `src/ui/components/**` except `Icon.tsx` (colour, type, press and hit-area code only, with props unchanged), `app.config.ts` (`userInterfaceStyle` only), and `tests/client/messenger/{ui-theme,ui-transparency,ui-controls,ui-lists,ui-marks}.unit.test.ts` with `ui.support.ts`.
+
+Steps:
+1. **Semantic tokens in the shadcn/Tailwind style (ui.md §1.2).** The tokens are background, foreground, card, muted, muted-foreground, primary, primary-foreground, accent, accent-foreground, destructive, border and ring. The app tokens are bubble-in and bubble-out with their foregrounds, failure, offline, the network colours, the avatar tints, the photo placeholder and the media scrim.
+   - Each token has a light and a dark value.
+   - iOS resolves the tokens to system colours with `PlatformColor`, and the teal and its tint fill with `DynamicColorIOS`.
+   - Android resolves them to a Material 3 light and dark scheme seeded from the teal.
+2. The theme follows `useColorScheme()`. `@expo/ui` hosts such as `ToggleRow` take the current scheme instead of `"light"`. `app.config.ts` sets `userInterfaceStyle: "automatic"`.
+3. Every wash computed today with `withAlpha` (the 12% tint, the scrims) becomes its own token, because `PlatformColor` values can't be mixed in JS. Delete `withAlpha` when nothing uses it.
+4. Keep the current role names (`theme.colors.label` and the rest) as the read API during the migration, each one resolving to a token. New code names tokens. NU-15 removes the old names.
+5. Text: on iOS each role sets `dynamicTypeRamp` (ui.md §1.3). Android keeps the M3 sp sizes. Keep the existing `maxFontSizeMultiplier` caps from `src/limits.ts`; FT-05 and FT-07 own that file.
+6. **Touch and feedback.** The hit area is 44pt on iOS and 48dp on Android, and `hitSlopFor` reads it from the theme.
+   - On iOS, a pressed row shows a highlight token behind it instead of dimming to opacity 0.6, and a plain text button dims its label only.
+   - Android ripples use the foreground token at the M3 pressed state layer.
+   - Add press feedback to `LetterIndex`, `PageDots` and `Sparkle`.
+7. Remove the app's own Reduce Transparency store (`transparency.ts` and the theme's glass flag), because native glass adapts itself. Keep only what a test shows a custom view still needs.
+
+Acceptance: unit tests for token resolution in both appearances, 4.5:1 contrast for every Android text/background pair in both appearances, the hit area and the press feedback per platform; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Add the design-system tokens and dark mode`
+
+### NU-02 SF Symbols and Material Symbols
+
+Deps: NU-01.
+
+Files: `src/ui/icons.ts`, `src/ui/networks.ts`, `src/ui/components/Icon.tsx`, `packages/client/messenger/package.json`, `bun.lock`, `docs/requirements/ui.md` (§1.8 table rows only), and `tests/client/messenger/{ui-marks,ui-icons}.unit.test.ts` with `ui.support.ts`.
+
+Steps:
+1. Add `expo-symbols` as a direct dependency, at the 57.0.3 already in the lockfile through expo-router. Remove `lucide-react-native`.
+2. `ICONS` maps every semantic name to `{ ios, android }`, taken from ui.md §1.8 and typed as expo-symbols' `SFSymbol` and `AndroidSymbol`, so a missing name fails `typecheck`.
+   - Names the ui.md table lacks (location, document, people, the Space glyphs and the rest) take the closest symbol, and the card adds them to the table.
+   - `Icon` renders `SymbolView` in the token colour, at a size that follows the text size.
+3. Export the same table to native components: `icon="sf:…"` for `Stack.Toolbar`, SwiftUI `systemImage`, and the Material name for Compose.
+4. The network badge marks and the illustration glyphs use the table too.
+
+Acceptance: a unit test that every semantic name has both platform names and no source file imports `lucide-react-native`; the step 7 gate with `typecheck:mobile` and `knip`.
+
+Commit: `Draw icons as SF Symbols and Material Symbols`
+
+### NU-03 Native controls behind the kit's props
+
+Deps: NU-02.
+
+Files: `src/ui/components/{PrimaryButton,SecondaryButton,PillButton,GlassIconButton,ActionButton,ConfirmDialog,SegmentedControl,SelectMark,ToggleRow,ProgressBar,ProgressRing,StepProgress,GoogleSignInButton,GlassSurface}.tsx`, `tests/client/messenger/{ui-controls,ui-action-button,ui-settings-primitives,ui-flow-primitives,ui-first-run}.unit.test.ts` and `ui.support.ts`.
+
+Steps:
+1. **Buttons** become `@expo/ui` buttons, each keeping its props so no screen changes:
+
+   | Kit button | iOS (SwiftUI) | Android (Compose) |
+   | --- | --- | --- |
+   | `PrimaryButton` | `Button` with `buttonStyle('glassProminent')` in the tint | filled `Button` |
+   | `SecondaryButton`, glass | `buttonStyle('glass')` | filled tonal button |
+   | `SecondaryButton`, text | borderless button | text button |
+   | `GlassIconButton` | glass button showing a symbol | standard `IconButton` |
+   | `PillButton` | small bordered prominent button | tonal button |
+
+   The glass then reacts to touch, which the hand-built layer could not do.
+2. **`ConfirmDialog`** becomes the native alert, keeping its props. iOS uses `@expo/ui` `ConfirmationDialog` for destructive choices and `Alert` for the rest. Android uses Compose `AlertDialog`. The field variant is a native alert with a text field: `Alert.prompt` on iOS, `AlertDialog` with a `TextField` on Android. The provider action is an alert button that starts the provider's own re-authentication.
+3. **Other controls:**
+   - `SegmentedControl`: a segmented SwiftUI `Picker`, or `SingleChoiceSegmentedButtonRow`.
+   - `SelectMark`: the system checkmark on iOS, Compose `Checkbox` on Android.
+   - `ProgressBar`, `ProgressRing` and `StepProgress`: `ProgressView` or `Gauge`, and Compose progress indicators.
+4. `GoogleSignInButton` keeps Google's artwork, adds its dark variant, and moves onto the tokens.
+5. `GlassSurface` keeps only what custom floating controls need, and draws its content inside the `GlassView`. It drops the `backdrop` and `softTint` tones once nothing uses them.
+
+Acceptance: unit tests per component through the `@expo/ui` mocks (props mapped to native props, labels, disabled and destructive states); the step 7 gate with `typecheck:mobile`.
+
+Commit: `Use native buttons, dialogs and controls in the kit`
+
+### NU-04 Native navigation bar on chats and conversation
+
+Deps: NU-03, FT-04 (owns `app/_layout.tsx`), FT-07 (owns `ChatsView.tsx` and `ChatList.tsx`).
+
+Files: `app/_layout.tsx`, `src/ui/shell/**` except `FirstRunPage.tsx`, `src/ui/components/{ScrollEdge,TabCarousel}.tsx`, `src/features/chats/{screens/ChatsScreen.tsx,components/ChatsLayout.tsx,components/ChatRow.tsx}`, `src/features/conversation/{screens/ConversationScreen.tsx,components/ConversationHeader.tsx,floating.ts}`, `src/features/account/{screens/UpdateScreen.tsx,components/Form.tsx}`, and `tests/client/messenger/{chats-layout,chat-rows,conversation-screen,ui-shell}.unit.test.ts`.
+
+Steps:
+1. **Native header.** Turn the native header back on through `ShellStack` and the route options.
+   - iOS 26 uses `headerTransparent` with `scrollEdgeEffects`.
+   - Use `headerLargeTitle` where ui.md has a large title, `headerBackButtonMenuEnabled`, and ui.md's titles. Android gets the native top app bar.
+   - Routes this card doesn't convert keep `ScreenHeader` until their own card: chat settings, settings, the new-Space flow, the first run and search.
+2. Bar items go through `Stack.Toolbar` (`Button`, `Menu`, `View`, `Badge`) with NU-02 symbols.
+3. **Chats (ui.md §3.1):**
+   - the large title "Chats", the avatar as a leading `Stack.Toolbar.View`, and Compose trailing;
+   - the Space tabs under the title: capsule tabs on iOS, M3 scrollable tabs drawn from the tokens on Android, since `@expo/ui` has no tab row;
+   - swiping the list switches Space. Use a paging list of tab pages, or `@expo/ui` `HorizontalPager` if it can host the RN list. Pick after measuring with 5,000 chats, and record why.
+
+   The search capsule stays in the list header until NU-05. Add swipe actions (mute, read or unread, where the hooks have them) and press highlights to chat rows.
+4. **Conversation (ui.md §3.2):**
+   - the system back button;
+   - a custom title view (`headerTitle`) with the avatar, name, member count and badge, which opens chat settings;
+   - Search as a toolbar button.
+
+   Content insets come from the native header (`contentInsetAdjustmentBehavior`), so `useHeaderInset` and `TITLE_EXTRA` go. The keyboard and composer stay as they are until NU-07.
+5. **Update screen:** one title, and an Update button that opens the store listing. The button is hidden, and says why, until the app has store URLs (owner input at publication).
+6. The status bar follows the appearance instead of `barStyle="dark-content"`.
+
+Acceptance: unit tests that converted routes declare native header options (title, large title, toolbar items with labels and symbols), that Chats switches Space by tap and by swipe, and that the conversation title opens chat settings; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Use the native navigation bar on chats and conversation`
+
+### NU-05 Native search and the Sources sheet
+
+Deps: NU-04.
+
+Files: `app/_layout.tsx` (search and sources routes), `app/search/**`, `app/memories/**`, `src/features/search/**`, `src/features/memories/{screens,components}/**`, `src/features/memories/{queries,results}.ts`, `src/features/chats/components/ChatsLayout.tsx`, `src/features/conversation/routes.ts`, `src/ui/components/{SearchField,SearchCapsule,TabRow,Menu}.tsx`, and `tests/client/messenger/{search,search-navigation,search-sheet,search-views,ui-search,memories,memory-results,memory-search}.unit.test.ts`.
+
+Steps:
+1. **Search on Chats** is the native search bar (`Stack.SearchBar` or `headerSearchBarOptions`, placeholder "Search messages and memories").
+   - On iOS it activates in place, and the screen shows results while it is active.
+   - On Android the `@expo/ui` `SearchBar` expands into a full-screen search view.
+   - The `/search` transparent route and its `BottomSheet` go. A link to `/search` opens Chats with search active.
+2. **Search in one chat** is a pushed screen with its own focused native search bar, scoped to the chat. The placeholder names the chat, or a search token does where the bar supports one.
+3. **Scope and sort.** The scopes are native controls: a segmented `Picker` under the bar on iOS, `SingleChoiceSegmentedButtonRow` on Android. Sort is a native menu (`Stack.Toolbar.Menu` with checked actions, or `DropdownMenu`). Remove `MENU_ANCHOR`, and remove the `Keyboard.dismiss()` workaround in `navigation.ts` if the native bar makes it unnecessary.
+4. **Sources** is `presentation: "formSheet"` with `sheetAllowedDetents` [0.5, 1], `sheetGrabberVisible` and the system close button. Its rows sit in a grouped list with no glass. "Delete this memory" is a destructive button confirmed natively (NU-03).
+5. **Shared memories** (`GroupMemoriesScreen`, `MemoryList`, `MemoryRowView`, `AssignmentList`):
+   - tokens and kit only, no hex colours or raw font sizes;
+   - full touch targets and press feedback, including "Replaced by";
+   - dates in the phone's local day with `Intl.DateTimeFormat` (also in `results.ts`);
+   - native loading and empty states.
+6. **Clear progress:** replace the 2-second `refetchInterval` poll in `memories/queries.ts` with invalidation from the change feed or a sync hint, as `remember.ts` does (agents.md §4.11).
+
+Acceptance: unit tests for search activation, scope and sort, chat-scoped search, the Sources sheet options, dates in two time zones, and the clear-progress invalidation; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Use the native search bar and a native Sources sheet`
+
+### NU-06 Message context menu and popovers
+
+Deps: NU-04.
+
+Files: `src/features/conversation/components/{MessageMenu,MessageMenuView,MessageItem,MemorySparkle,MemoryPopoverView,MemoriesGroup,RememberRowView,Bubble}.tsx`, `src/features/conversation/{message-menu,remember-row}.ts`, `src/features/composer/{components/Composer.tsx,components/AttachMenu.tsx,attach-anchor.ts}`, `src/ui/components/{ActionMenu,ActionRow,Popover,PopoverFrame,popoverPlacement,useAnchor,Sparkle}.ts(x)`, `src/ui/catalogue/**`, and `tests/client/messenger/{message-menu,conversation-bubbles,ui-action-menu,ui-popover}.unit.test.ts`.
+
+Steps:
+1. **iOS context menu** (ui.md §3.3): the bubble triggers an `@expo/ui` `ContextMenu`, with `ContextMenu.Preview` showing the bubble.
+   - The items are Reply, Copy and Remember this, as `menuActions` allows. A "Memories" section lists the message's memories and "View all message memories…".
+   - The system draws the lift, blur and haptic.
+   - Remember this confirms with Undo after the menu closes.
+2. **Android selection mode:** a long-press highlights the message.
+   - The top app bar shows the count, Reply, Copy, Remember this and a Memories action, which opens a `DropdownMenu` of the memories.
+   - Back ends selection.
+3. **Memory sparkle:** it opens the SwiftUI `Popover` (attached to the sparkle, with an arrow) on iOS and a Compose `DropdownMenu` on it on Android.
+4. **Attach button:** it opens a native menu (Photo, File, Location) through `@expo/ui` `Menu` or `DropdownMenu`. `attach-anchor.ts` goes.
+5. **Cleanup:** delete `Popover`, `PopoverFrame`, `popoverPlacement`, `useAnchor`, `ActionMenu`, `ActionRow` and the lifted-bubble copy, and update the catalogue demos.
+
+Acceptance: unit tests for the items per capability, the Memories section, Android selection mode, the popover content and the attach menu; the step 7 gate with `typecheck:mobile` and `knip`.
+
+Commit: `Use the native context menu and popovers in conversations`
+
+### NU-07 Keyboard, composer and the reply sheet
+
+Deps: NU-06.
+
+Files: `src/features/conversation/{anchor,floating,reply-sheet,reply-start,model}.ts(x)`, `src/features/conversation/screens/ConversationScreen.tsx`, `src/features/conversation/components/{Conversation,Timeline,ComposerDock,ReplyTray,ReplySheetContent,CollapsedStrip,SuggestionCard,InlineSuggestions,SendRows,SendFooter,RepliedQuote,BubbleParts}.tsx`, `src/features/composer/{components/ComposerView.tsx,hooks/useKeyboardOpen.ts}`, `src/features/suggestions/components/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{timeline-anchor,timeline-anchor-events,conversation-composer,conversation-cards,reply-sheet,reply-sheet-views,refine}.unit.test.ts`.
+
+Steps:
+1. **Keyboard.** Add `react-native-keyboard-controller` at an exact version for RN 0.86 and Expo 57. Move the timeline and composer onto it (`KeyboardChatScrollView`, or `KeyboardStickyView` with the list's own insets), so both follow the keyboard frame by frame, with interactive dismissal.
+   - Remove `KeyboardAvoidingView`, `useKeyboardOpen`, the dock offsets in `floating.ts` and the scroll anchor in `anchor.ts` where the library makes them unnecessary.
+   - If a spike shows it can't drive FlashList 2's bottom start, ask the orchestrator. The fallback is `automaticallyAdjustKeyboardInsets` on the list.
+2. **Reply sheet (ui.md §3.4):** a native sheet with a strip height and a half-screen height, with the timeline usable behind it at both.
+   - On iOS, `@expo/ui` `BottomSheet` with `presentationDetents` and `presentationBackgroundInteraction`.
+   - On Android, a formSheet route with `sheetLargestUndimmedDetentIndex`, or a Compose sheet. Measure both and record the choice.
+   - Dragging the timeline moves the sheet to its strip, and dragging the sheet down from the strip closes it. `CollapsedStrip` becomes the strip-height content.
+   - Option rows, status and the real-reply quote are filled rows, not glass.
+3. **Inline suggestion card:** opaque, with no glass and no fade band, and press feedback on its rows.
+4. **Composer.**
+   - On iOS it is one glass group (`GlassContainer`): attach, the field with the wand, and send as the prominent glass button. On Android it is an M3 surface.
+   - Add press feedback to the wand, close, send, Retry and "Older sent messages".
+
+Acceptance: unit tests for the sheet heights and transitions, the keyboard insets with mocked keyboard frames, and the composer controls with their feedback; the step 7 gate with `typecheck:mobile` and `knip`.
+
+Commit: `Move the composer and reply sheet onto native keyboard handling and sheets`
+
+### NU-08 Message links, selection and a media viewer
+
+Deps: NU-07.
+
+Files: `src/features/conversation/{components/Bubble.tsx,bubble-view.ts}`, `src/features/media/**`, `app/media/**` (new), `app/_layout.tsx` (one route), `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{conversation-bubbles,media}.unit.test.ts`.
+
+Steps:
+1. **Links:** links, phone numbers and dates in message text are tappable and open the system handler. Use the platform's data detectors, or a tested parser on both platforms.
+2. **Selection:** the context menu adds Select, which opens the message as selectable text.
+3. **Media:**
+   - Tapping a photo opens a full-screen viewer: pinch to zoom, swipe down to close, and the system share sheet.
+   - A file opens in Quick Look on iOS, or the system chooser on Android.
+   - Use `expo-image` (exact version), which replaces the `key={attempt}` remount retry.
+4. Android gets a haptic on long-press; iOS has the system's.
+
+Acceptance: unit tests for detection (URLs and phone numbers in English, Chinese and Malay text), the viewer route and the file-open call; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Add links, selection and a media viewer to messages`
+
+### NU-09 Settings as a native list
+
+Deps: NU-04, P3-22 (owns `AccountSections.tsx`, `PrivacyGroup.tsx` and their tests).
+
+Files: `app/_layout.tsx` (settings route), `src/features/account/components/settings/**`, `src/features/account/screens/SettingsScreen.tsx`, and `tests/client/messenger/{settings-screen,settings-data,ui-settings-primitives}.unit.test.ts`.
+
+Steps:
+1. Settings uses the native header with the large title "Settings". `SettingsFrame`'s drawn title goes.
+2. **iOS:** the body is a SwiftUI `Form` (`@expo/ui` `Form`, `Section`, `LabeledContent`, `Toggle`, `Button`) in ui.md §3.10 order.
+   - Destructive actions are destructive buttons, and Sign out is one of them.
+   - Revoke is a swipe action as well as a button.
+3. **Android:** Compose list items in a `LazyColumn`, with trailing icon buttons or an overflow menu and no chevrons.
+4. **Rows:**
+   - The preview toggle shows no value until the setting is read.
+   - Join a Space is a native alert with a field (NU-03).
+   - Sign in from Settings opens a sign-in sheet with the provider buttons, not the whole first run.
+5. **iOS notifications row:** shows the current permission and opens the system settings (`Linking.openSettings()`), since iOS notifications must work at release (C132).
+
+Acceptance: unit tests for each row's action and confirmation, the unread toggle state and the list structure per platform; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Rebuild settings as a native list`
+
+### NU-10 Chat settings as a native list
+
+Deps: NU-04, M14 (owns `src/features/chat-settings/**`).
+
+Files: `app/_layout.tsx` (the chat settings route), `src/features/chat-settings/**`, and `tests/client/messenger/{chat-settings-logic,chat-settings-views}.unit.test.ts`.
+
+Steps:
+1. **Header:** the native header with the system back button, and the avatar block under it (ui.md §3.5). The action row uses native round buttons (NU-03).
+2. **Lists:** a SwiftUI `Form` on iOS and Compose list items on Android, with native confirmations (NU-03). Clearing memories shows a native progress view.
+3. **Open in app:** `Linking.canOpenURL`, with the schemes declared, replaces matching React Native's error text in `open-app.ts`.
+4. **Announcements:** failures are announced with `AccessibilityInfo.announceForAccessibility`, because `accessibilityLiveRegion` is Android-only.
+
+Acceptance: unit tests for each row, its confirmation and the open-in-app check; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Rebuild chat settings as a native list`
+
+### NU-11 The new-Space flow and the Space screen
+
+Deps: NU-04, FT-05 (owns `draft.ts`, `requests.ts`, `creation.ts`, `space-creation.ts`, `useSubscribe.ts`), FT-06 (owns `SpaceTop.tsx`), P3-22 (owns `SpaceScreen.tsx` and the Resubscribe views).
+
+Files: `app/_layout.tsx` (group routes), `app/groups/**`, `app/join/**`, `src/features/groups/{components,screens}/**`, `src/features/groups/hooks/useFlowNavigation.ts`, `src/features/groups/{steps,routes,chooser,invite-link}.ts`, `src/ui/components/{LetterIndex,RemovableAvatar,IconPicker,PlanCard,GlassCard}.tsx`, the path alias in `tsconfig.json`, `metro.config.js` and the import-ban rule (this card authorizes that lint change), and `tests/client/messenger/{space-flow,space-flow-views,space-screen,space-links,join-link,group-members,group-views}.unit.test.ts`.
+
+Steps:
+1. **Flow presentation.** The flow becomes a nested stack (`app/groups/new/_layout.tsx`), presented as a sheet on iOS and a full-screen modal on Android.
+   - It has native back, the system close button and native large titles, with "Step n of 4" under the title. Skip and Not now are bar buttons.
+   - Route files import screens through a path alias instead of `../../../src`, which is why `steps.ts` kept the routes flat.
+2. **Choose Chats:**
+   - the native search bar for the list;
+   - the platform's multi-select: checkmarks on iOS, Compose `Checkbox` on Android;
+   - Select all as a toggle;
+   - the draggable iOS section index, or sticky letter headers on Android.
+3. **Space screen:** a native form (`Form` on iOS, list items on Android) with the chats in their own section. Members are virtualised and page as you scroll.
+4. **Confirmations:** confirm every destructive or privileged change: removing a member, revoking the invite link or an invitation, and making someone an admin. Remove is also an iOS swipe action.
+5. **Bugs on the way:**
+   - the plan header shows the chosen Space icon (`SubscriptionView.tsx:49`);
+   - "Not now" dismisses instead of pushing All Plans;
+   - Leave and Delete fall back to Chats when there is no history;
+   - the join screen gets a close button and a progress indicator;
+   - one invite message builder for all three share paths.
+6. **Invite links:** keep `telephone-computer://` until the owner provides a domain for https Universal Links and App Links. Record that as an owner step under Blockers when the card starts.
+
+Acceptance: unit tests for the flow's presentation and back, selection, the confirmations, the icon fix and the share message; the step 7 gate with `typecheck:mobile` and `lint`.
+
+Commit: `Rebuild the Space flow and screen with native components`
+
+### NU-12 First run and linking screens
+
+Deps: NU-04, FT-04 (owns `src/features/auth/**` and `app/onboarding/**`), FT-06 (owns the Importing screen), FT-07 (owns `WelcomeScreen.tsx` and `src/features/connections/components/**`).
+
+Files: `src/ui/shell/FirstRunPage.tsx`, `src/ui/components/{BottomAction,BottomDock,PageDots,BottomSheet}.tsx`, `src/features/auth/{screens,components}/**`, `src/features/auth/notification-permission.ts`, `src/features/connections/{screens,components}/**` except the Meta login internals (NU-13), `src/features/sync/{screens,components}/**`, `app/onboarding/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{first-run-screens,ui-first-run,link-apps,pairing-code,whatsapp-stages,whatsapp-pairing-display,import-progress}.unit.test.ts`.
+
+Steps:
+1. **Native header.** The onboarding stack shows the native header: back, Skip as a bar button, and native large titles.
+   - `FirstRunPage` drops its grid offsets and fixed boxes.
+   - Illustrations scale with the width and keep text outside the art, or become image assets.
+2. **How It Works:** a real pager with the platform page indicator: a paging `ScrollView`, SwiftUI `TabView` in page style, or Compose `HorizontalPager`.
+3. **Notifications:** "Turn on notifications" shows the real system prompt on both platforms (C132). On iOS that's `UNUserNotificationCenter` authorization, through `expo-notifications` (exact version) or a platform call. On Android, "never ask again" leads to the system settings. The art that imitates system notification banners goes.
+4. **Country:** a native picker (`Picker` on iOS, `ExposedDropdownMenuBox` on Android) replaces `CountrySheet`. Delete `BottomSheet` if this was its last caller.
+5. **Pairing code:**
+   - selectable text with a text accessibility role, sized by text style rather than fixed tiles;
+   - the countdown follows the pairing deadline FT-07 settles;
+   - waiting shows a native progress indicator.
+6. **Importing Chats:** native progress views (NU-03) over FT-06's data.
+
+Acceptance: unit tests for each page's header options, the pager, the permission flow on both platforms, the picker and the pairing code; the step 7 gate with `typecheck:mobile`.
+
+Commit: `Rebuild the first run and linking on native components`
+
+### NU-13 Instagram and Messenger on the provider's login page
+
+Deps: NU-12, FT-01 and FT-03 (own `CR/go/mobile` runtime files), FT-07 (owns `src/features/connections/components/**`).
+
+Files: `CR/go/mobile/meta*.go`, `packages/common/contracts/native/meta-login.ts`, `src/features/connections/{meta*.ts,components/MetaPages.tsx,components/MetaStepForm.tsx,screens/MetaLinkScreen.tsx}`, a research note under `docs/research/`, `packages/client/messenger/package.json` and `bun.lock`.
+
+Steps:
+1. **Research first:** a note under `docs/research/`, from primary sources. It covers:
+   - how Beeper links Instagram and Messenger today;
+   - which login flows the pinned mautrix-meta offers;
+   - what a login window must capture.
+
+   If the pinned connector has no flow that works from the provider's page, ask the orchestrator before going further.
+2. **Login window:** the provider's own login page opens in a window inside the app (`react-native-webview`, exact version). The session goes to the connector on the device only (C21, C130), and nothing is logged or sent to the server.
+3. **Cleanup:** remove the app's own username and password form. Keep the consent copy from ui.md §3.11.
+
+Acceptance: Go tests for the session login through a fake; TS tests for the window flow and its failure exits; the step 7 gate.
+
+Commit: `Link Instagram and Messenger on the provider's login page`
+
+### NU-14 Native pairing surfaces
+
+Files: `plugins/pairing-widget/**`, `modules/connector-runtime/android/src/main/java/computer/telephone/connectors/pairing/**`, `modules/connector-runtime/android/src/main/res/**` (the status icon), and `tests/client/messenger/{pairing-android,pairing-live-activity-plugin}.unit.test.ts`.
+
+Steps:
+1. **iOS Live Activity:**
+   - text styles or `@ScaledMetric` instead of fixed sizes;
+   - the tint as an asset-catalogue colour with a dark variant;
+   - the app's icon instead of an iPhone symbol;
+   - `widgetURL` as the tap target.
+2. **Android:** a monochrome `ic_stat_*` small icon, and theme colours with dark and dynamic variants in the picture-in-picture activity.
+3. **Fallback:** when picture-in-picture is unavailable and notifications are refused, the screen says so instead of promising a window, using what the existing platform call returns. Any contract change waits for FT-03, which owns `packages/common/contracts/native/**`.
+
+Acceptance: the plugin output test; unit tests for the fallback result; the step 7 gate.
+
+Commit: `Follow platform conventions on the pairing surfaces`
+
+### NU-15 Glass cleanup; remove the hand-built kit
+
+Deps: NU-05, NU-07…NU-13.
+
+Files: `src/ui/**`, `app/ui-catalogue.tsx`, and the `tests/client/messenger/ui-*.unit.test.ts` files with `ui.support.ts`.
+
+Steps:
+1. **Delete the hand-built primitives:** `ScreenHeader`, `ScrollEdge`, `BottomSheet`, `Menu`, `TabRow`, `SearchField`, `SearchCapsule`, `CardRow`, `FieldRow`, `GlassCard`, `SelectableCard`, and every other primitive left with no consumer, until `knip` is clean.
+2. **Remove the old colour role names** (NU-01 step 4), so every file names tokens.
+3. **Glass audit:**
+   - no glass on content;
+   - no glass inside glass;
+   - neighbouring glass shares one `GlassContainer`;
+   - no backdrop tone.
+4. **Catalogue:** update or delete it (UI-10 step 4).
+
+Acceptance: tests that find no `lucide-react-native`, `experimental_backgroundImage`, overlay `measureInWindow` or hex colour outside the token files; the step 7 gate with `typecheck:mobile` and `knip`.
+
+Commit: `Remove the hand-built UI kit`
+
+### NU-16 Mobile flows for the native UI and the milestone run
+
+Deps: NU-14, NU-15, UI-10.
+
+Steps:
+1. Update the Maestro flows (`.maestro/**`) once for the native components (bar buttons, native menus, sheets, the search bar), using stable accessibility ids.
+2. **The milestone run (C124):** on the Android emulator and the iOS Simulator, in light and dark, at the default and the largest text size. Run the flows, plus the review's device checks:
+   - glass buttons react to touch;
+   - no header flashes on push;
+   - the keyboard and composer move together;
+   - the reply sheet's two heights;
+   - VoiceOver and TalkBack reach the bar first on every converted screen.
+
+Acceptance: the flows pass on both platforms three times in a row; the device checks recorded in the ledger by evidence type.
+
+Commit: `Rewrite the mobile flows for the native UI`
 
 ## Mobile track
 
