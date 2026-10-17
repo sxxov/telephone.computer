@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-07 done (logic; NU-04, NU-07 and NU-12 draw it) — 2026-10-17
+
+- **Change:** `6bc4d5e4` and the follow-up helper commit: every API request has a 30 s budget (`ApiError("timeout")`), WhatsApp pairing has Go budgets per step (prepare 15 s, number 60 s, code 45 s, link 195 s, `source_no_answer`) and app budgets, the countdown ends the attempt, the relinking refusal reads "Unlink WhatsApp first", suggestions end at 20 s / 90 s with a retry, `not_processed` refreshes on sync hints, and `useChatList` reports an overdue read; `setup.stuck` goes to Sentry with step, code and duration only. One deadline helper (`src/api/deadline.ts`) serves the client, the change feed and Space creation.
+- **Evidence:** 25 new TS tests in 5 files and 9 Go pairing-budget tests (race-checked); worker sweep 121 files 969 pass; after rebase 15 covering files pass one by one, `go test ./mobile` passed in the worker, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. No screen files changed.
+
 ## P3-22 done (steps 1–2; step 3 stays the owner's at pricing) — 2026-10-17
 
 - **Change:** `fda9a977`, `626f90d6`: the app resubscribes a paused Space through the store with its `groupId` (`billing/resubscribe.ts`, `useStoreBilling.resubscribe`); account deletion marks every Play subscription not refunded or revoked (control migration 0022, `close_requested_at`) and the billing sweep cancels each with `subscriptionsv2.cancel` outside any transaction; `useDeleteAccount.loadConfirmationMessage()` reads on demand and tells App Store subscribers to cancel in Settings. The controls are drawn by NU-09 and NU-11 (C132).

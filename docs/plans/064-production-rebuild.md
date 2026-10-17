@@ -141,7 +141,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-04 | The app on the checklist | FT-03 | orch | todo | |
 | FT-05 | One-request Space creation | — | orch | done | 2812d645 |
 | FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | todo | |
-| FT-07 | Every wait has a deadline | — | orch | todo | |
+| FT-07 | Every wait has a deadline | — | orch | done | 6bc4d5e4 |
 | FT-08 | Setup summary on the server | FT-03 | orch | todo | |
 | FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | todo | |
