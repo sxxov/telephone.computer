@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-04 done — 2026-10-17
+
+- **Change:** `675a6503`, `293815a6`: native headers from `ShellStack` (iOS transparent bar with scroll-edge effects, system monochrome bar items, large title on Chats; Android top app bar), bar items through `Stack.Toolbar` with NU-02 symbols; Chats' Space tabs (capsules on iOS, M3 tabs on Android) and a swipe that follows the finger on the native driver, ignores edge and tab-row drags and honours Reduce Motion (one mounted list, so the list stays the large title's scroll view); the conversation's `headerTitle` opens chat settings, Search is a bar button, the automatic content inset replaces `TITLE_EXTRA`; the Update screen opens store URLs from new env keys; the C131 chat waits are drawn with a native `ActivityLabel`. No swipe actions (no mute or read setters in the read model).
+- **Evidence:** second pass by the review session; after rebase all 142 messenger test files and `env-example` one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Device checks listed for NU-16.
+
 ## P4-03 step 4: optional LLM budget — 2026-10-17
 
 - **Change:** `f9b2ff54`: `LLM_BUDGET_USD` (unset on staging, C133) gates new paid work once per request at the paid enqueue sites and the API's embedder, summing the UTC month's usage ledger (60 s per-replica cache); the refusal is 503 `llm_budget_reached` with `resetsAt`; running and queued jobs are not interrupted; `llm.budget_reached` logs once per replica per month. target §6.1 records it.
