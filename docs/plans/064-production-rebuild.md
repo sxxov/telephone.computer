@@ -126,6 +126,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UI-11 | Brand assets: app icon, splash, logo | UI-01 | orch | done | d8f01e7a |
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | done | 5b3ed678 |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
+| P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | todo | |
+| P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | todo | |
+| P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
@@ -2362,6 +2365,52 @@ Steps:
 Acceptance: `fly config validate`-style checks offline where the CLI allows them, or a schema test; a test that every Env key has a manifest entry; the step 7 gate.
 
 Commit: `Prepare the Fly.io deployment`
+
+### P4-02 Staging notification relay on Fly (C133)
+
+Added by the orchestrator, 2026-10-17, from the owner's request for a stable staging environment (C133). Staging mirrors production's shape in its own apps and databases; production stays deferred.
+
+Files: `deploy/staging/**` (new: Fly configs or overlays named `telephone-computer-staging-*`, a staging runbook), `scripts/deploy-staging.ts` and helpers (new), `tests/deploy/**`, `.env.example` and `deploy/secrets.md` only if a key is added.
+
+Steps:
+1. Staging Fly configs for the three apps (`telephone-computer-staging-api`, `-relay`, `-workers`), region `sin`, derived from `deploy/fly/*.toml` so the two cannot drift (a test compares them apart from names, origins and Sentry environment).
+2. `scripts/deploy-staging.ts`: idempotent steps (create app if missing, create the staging Turso database if missing, set secrets from `.secrets/staging/`, deploy at a given commit, check health), each printing what it will do first. It generates the secrets the manifest marks `generated` into `.secrets/staging/` with owner-only file modes and never prints a value. It refuses to touch any app or database whose name does not start with `telephone-computer-staging`.
+3. The relay: a Turso database `telephone-computer-staging-relay` in group `telephone-computer`, the FCM service account from `.secrets/`, and its signing keys. The orchestrator runs the account-touching steps with the owner's logins, after reviewing the script.
+4. Check: `/health` over HTTPS on both machines, a registration round trip from a script, and the relay's public origin reachable from outside Fly.
+
+Acceptance: the deploy tests; a dry run listing every step; the relay healthy on staging with the round trip passing; the step 7 gate. Ledger lines record the app names, the commit deployed and the monthly cost read from Fly.
+
+Commit: `Deploy the notification relay to staging`
+
+### P4-03 Staging API, workers and databases on Fly (C133)
+
+Deps: P4-02.
+
+Files: as P4-02, plus `packages/server/api/src/**` only for an optional LLM budget setting.
+
+Steps:
+1. The control database `telephone-computer-staging-control` and the tenant group token (a group-scoped Platform API token with the six permissions in `deploy/turso.md`; if the CLI cannot scope it, the owner creates it in the dashboard and puts it in `.secrets/staging/`).
+2. The worker image built on Fly's remote builder and pinned by digest; a deploy token scoped to the staging worker app (`fly tokens create deploy`) as `FLY_API_TOKEN`.
+3. The API with 2 machines: Google client ids, the owner's OpenAI key for the API and the workers (C133), the push capability key shared with the staging relay, the relay's private URL, migrations through the release command.
+4. An optional `LLM_BUDGET_USD` (or the existing spend guard's equivalent) that stops new paid LLM work at the cap when set; staging leaves it unset (C133).
+5. Check: `/health` and `/ready`, a worker machine created and recreated for a job (`fly-replay` reaching it), the private network between API, relay and workers, and the machines' region.
+
+Acceptance: a staging smoke run (health, a fake-signed job round trip through a real worker machine with a fake LLM key path disabled in staging, or the closest real check without spending more than a few cents); `docs/plans/usage.md` rows for any paid call; the step 7 gate.
+
+Commit: `Deploy the API, workers and databases to staging`
+
+### P4-04 Staging app build and the real backfill run (C133)
+
+Deps: P4-03.
+
+Steps:
+1. An owner APK build for staging: the staging API and relay origins instead of `adb reverse`, Google sign-in, pilot grants on (`scripts/grant-pilot.ts` against the staging control database).
+2. The owner's run on the emulator and later a real device: first run to a suggestion, with full history backfill. Record the setup summaries, the import timings, memory counts and the OpenAI cost in the ledger and `usage.md`.
+3. Owner step: attach the real device once the UI and sync work is built (NU track, FT-09).
+
+Acceptance: the owner's run on staging; the numbers recorded.
+
+Commit: `Build the app for staging`
 
 ### M12 Platform policy safeguards (C130)
 
