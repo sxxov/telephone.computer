@@ -57,12 +57,12 @@ export type CreationSteps = {
     groupId: string,
     email: string,
     signal: AbortSignal,
-  ) => Promise<Invitation | { kind: "not_authorized" }>;
+  ) => Promise<Invitation | { kind: "not_authorized" | "seat_limit" }>;
   /** Makes the Space's invite link. */
   link: (
     groupId: string,
     signal: AbortSignal,
-  ) => Promise<InviteLink | { kind: "not_authorized" }>;
+  ) => Promise<InviteLink | { kind: "not_authorized" | "seat_limit" }>;
 };
 
 /** What the app must have to create a Space. */
@@ -177,8 +177,9 @@ export type CreateSpaceResult =
     }
   | { kind: "select_failed"; outcome: SelectFailure }
   | { kind: "icon_failed" }
-  | { kind: "invite_failed"; email: string }
-  | { kind: "link_failed" };
+  // `reason` is set when the Space's plan has no seat for the person (C134): trying again cannot help.
+  | { kind: "invite_failed"; email: string; reason?: "seat_limit" }
+  | { kind: "link_failed"; reason?: "seat_limit" };
 
 type Progress = (progress: r<CreatedProgress>) => Promise<void>;
 
@@ -257,7 +258,14 @@ async function inviteAll(
     if (progress.invited.includes(email)) continue;
     checkBudget(signal);
     const invited = await steps.invite(progress.groupId, email, signal);
-    if (invited.kind !== "invited") return { kind: "invite_failed", email };
+    if (invited.kind !== "invited")
+      return {
+        kind: "invite_failed",
+        email,
+        ...(invited.kind === "seat_limit"
+          ? { reason: "seat_limit" as const }
+          : {}),
+      };
     invitations.push({ email, token: invited.token });
     progress = { ...progress, invited: [...progress.invited, email] };
     await onProgress(progress);
@@ -304,7 +312,11 @@ async function createSpace(
     };
   checkBudget(signal);
   const link = await steps.link(groupId, signal);
-  if (link.kind !== "created") return { kind: "link_failed" };
+  if (link.kind !== "created")
+    return {
+      kind: "link_failed",
+      ...(link.kind === "seat_limit" ? { reason: "seat_limit" as const } : {}),
+    };
   await onProgress({ ...invited.progress, link: true });
   return {
     kind: "created",

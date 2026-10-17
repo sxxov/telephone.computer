@@ -77,6 +77,8 @@ export function joinText(kind: JoinGroupResult["kind"] | undefined): string {
       return "This code is not for your account, or it has expired.";
     case "capacity_exhausted":
       return "The Space service is busy. Try again shortly.";
+    case "seat_limit":
+      return "This Space is full. Ask its owner to make room or upgrade the plan.";
   }
 }
 

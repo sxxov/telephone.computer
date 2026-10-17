@@ -27,6 +27,7 @@ import {
   type GroupProvisioning,
   type ProvisioningEnqueue,
 } from "./group-provisioning";
+import { OVER_SEATS } from "./group-seats";
 import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 
 export type { GroupProvisioning } from "./group-provisioning";
@@ -124,6 +125,7 @@ async function listGroups(
   let query = control.db
     .selectFrom("groups")
     .innerJoin("group_members", "group_members.group_id", "groups.id")
+    .leftJoin("entitlements", "entitlements.group_id", "groups.id")
     .select([
       "groups.id as groupId",
       "groups.name",
@@ -132,6 +134,7 @@ async function listGroups(
       "groups.access_epoch as accessEpoch",
       "groups.icon_glyph",
       "groups.icon_color",
+      OVER_SEATS.as("over_seats"),
     ])
     .where("group_members.tenant_id", "=", actor)
     .where("groups.deleted_at", "is", null)
@@ -150,6 +153,7 @@ async function listGroups(
       row.icon_glyph === null || row.icon_color === null
         ? null
         : { glyph: row.icon_glyph, color: row.icon_color },
+    overSeats: Number(row.over_seats),
   }));
   return {
     kind: "listed",

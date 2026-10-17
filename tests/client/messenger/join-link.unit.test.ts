@@ -132,6 +132,19 @@ test("a link that no longer works, a busy service and a call that did not get th
   pendingInvite.retry();
   expect(pendingInvite.getState()).toEqual({ kind: "held", token: TOKEN });
 
+  // A full Space (C134) is not a bad link: it is said apart, and tried again once the owner has made room.
+  expect(
+    await runHeldJoin(async () => ({ kind: "seat_limit" }), report),
+  ).toBeNull();
+  expect(pendingInvite.getState()).toEqual({
+    kind: "failed",
+    token: TOKEN,
+    reason: "full",
+  });
+  expect(joinViewState(TOKEN, pendingInvite.getState())).toBe("full");
+  pendingInvite.retry();
+  expect(pendingInvite.getState()).toEqual({ kind: "held", token: TOKEN });
+
   const outage = new TypeError("Network request failed");
   expect(
     await runHeldJoin(async () => {
@@ -180,7 +193,7 @@ function view(state: string) {
   return { calls, tree };
 }
 
-test("while it joins the screen offers nothing to press; a refused link goes to Chats; a busy service or a lost call can try again", () => {
+test("while it joins the screen offers nothing to press; a refused link goes to Chats; a busy service, a full Space or a lost call can try again", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const joining = view("joining");
@@ -212,7 +225,7 @@ test("while it joins the screen offers nothing to press; a refused link goes to 
       "This is not a Space invite link.",
     );
 
-    for (const state of ["busy", "error"]) {
+    for (const state of ["busy", "full", "error"]) {
       const again = view(state);
       call(pressable(again.tree, "Try again"));
       call(pressable(again.tree, "Go to Chats"));
@@ -223,6 +236,9 @@ test("while it joins the screen offers nothing to press; a refused link goes to 
     );
     expect(text(view("error").tree)).toContain(
       "Could not join the Space. Check your connection and try again.",
+    );
+    expect(text(view("full").tree)).toContain(
+      "This Space is full. Ask its owner to make room or upgrade the plan, then try again.",
     );
   }
 });

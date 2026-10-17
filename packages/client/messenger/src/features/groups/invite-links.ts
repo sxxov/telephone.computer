@@ -35,8 +35,16 @@ export function linkRows(
 
 /** The answer to making or revoking a link, in words; "" when it worked. */
 export function linkAnswerText(
-  kind: "created" | "revoked" | "existing" | "not_authorized" | undefined,
+  kind:
+    | "created"
+    | "revoked"
+    | "existing"
+    | "not_authorized"
+    | "seat_limit"
+    | undefined,
 ): string {
+  if (kind === "seat_limit")
+    return "This Space has used all the seats on its plan, so a link could admit nobody. Upgrade the plan or remove a member.";
   return kind === "not_authorized"
     ? "You cannot manage invite links in this Space."
     : "";

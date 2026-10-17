@@ -25,10 +25,11 @@ type LinkQueries = Pick<
   ReturnType<typeof createGroupQueries>,
   "createInviteLink" | "listInviteLinks" | "revokeInviteLink"
 >;
-const createStatus = { created: 201, not_authorized: 403 } satisfies Record<
-  CreateInviteLinkResult["kind"],
-  ContentfulStatusCode
->;
+const createStatus = {
+  created: 201,
+  not_authorized: 403,
+  seat_limit: 403,
+} satisfies Record<CreateInviteLinkResult["kind"], ContentfulStatusCode>;
 const listStatus = { listed: 200, not_authorized: 403 } satisfies Record<
   ListInviteLinksResult["kind"],
   ContentfulStatusCode

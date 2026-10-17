@@ -173,6 +173,9 @@ export const ListGroupsResult = type({
     accessEpoch: SafeNonnegativeRevision,
     // The Space's icon, or `null`; absent from a server that predates icons.
     "icon?": GroupIconRead.or("null"),
+    // How many members the Space has beyond its plan's seats (C134), 0 when within them: after a downgrade the
+    // owner sees a banner while this is above 0. Absent from a server that predates seat limits.
+    "overSeats?": SafeNonnegativeRevision,
   })
     .array()
     .atMostLength(GROUP_PAGE_MAX),
@@ -192,13 +195,19 @@ export const CreateGroupResult = type({
 });
 export type CreateGroupResult = typeof CreateGroupResult.infer;
 
+/**
+ * `seat_limit` (C134): the Space's members, its owner included, already fill the seats of its plan, so no more
+ * people can be invited or join until one leaves, is removed, or the plan is upgraded.
+ */
 export const InviteMemberResult = type({
   "+": "reject",
   kind: "'invited'",
   invitationId: OpaqueId,
   token: InvitationToken,
   expiresAt: SafeNonnegativeRevision,
-}).or({ "+": "reject", kind: "'not_authorized'" });
+})
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'seat_limit'" });
 export type InviteMemberResult = typeof InviteMemberResult.infer;
 
 export const JoinGroupResult = type({
@@ -206,7 +215,10 @@ export const JoinGroupResult = type({
   kind: "'joined' | 'existing'",
   groupId: OpaqueId,
   accessEpoch: SafeNonnegativeRevision,
-}).or({ "+": "reject", kind: "'invalid_invitation' | 'capacity_exhausted'" });
+})
+  .or({ "+": "reject", kind: "'invalid_invitation' | 'capacity_exhausted'" })
+  // The Space is full (see `InviteMemberResult`); the credential is not spent.
+  .or({ "+": "reject", kind: "'seat_limit'" });
 export type JoinGroupResult = typeof JoinGroupResult.infer;
 
 export const RevokeInviteResult = type({

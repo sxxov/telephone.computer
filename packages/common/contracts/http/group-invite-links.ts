@@ -9,7 +9,8 @@ export const InviteLinkParams = GroupParams.merge({ linkId: OpaqueId });
  * `POST /v2/groups/{groupId}/invite-links`, the owner or an admin: a Space
  * invite link. Anyone holding `token` can join as a member until the link
  * expires, is revoked, or has admitted `maxUses` people. The server keeps
- * only a hash of the token, so this answer is the one time it is shown.
+ * only a hash of the token, so this answer is the one time it is shown. `seat_limit`
+ * (C134): the Space's members already fill its plan's seats, so a link could admit nobody.
  */
 export const CreateInviteLinkResult = type({
   "+": "reject",
@@ -18,7 +19,9 @@ export const CreateInviteLinkResult = type({
   token: InvitationToken,
   expiresAt: SafeNonnegativeRevision,
   maxUses: SafeNonnegativeRevision,
-}).or({ "+": "reject", kind: "'not_authorized'" });
+})
+  .or({ "+": "reject", kind: "'not_authorized'" })
+  .or({ "+": "reject", kind: "'seat_limit'" });
 export type CreateInviteLinkResult = typeof CreateInviteLinkResult.infer;
 
 /**

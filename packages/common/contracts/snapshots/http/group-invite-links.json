@@ -48,6 +48,18 @@
           "kind"
         ],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "seat_limit"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
       }
     ]
   },

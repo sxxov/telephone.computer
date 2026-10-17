@@ -18,6 +18,7 @@ const SAYS: Record<JoinViewState, string> = {
   not_a_link: "This is not a Space invite link.",
   invalid:
     "This invite link no longer works. Ask the person who sent it for a new one.",
+  full: "This Space is full. Ask its owner to make room or upgrade the plan, then try again.",
   busy: "The Space service is busy. Try again shortly.",
   error: "Could not join the Space. Check your connection and try again.",
 };
@@ -31,7 +32,8 @@ const SAYS: Record<JoinViewState, string> = {
  */
 export function JoinLinkView(props: r<JoinLinkViewProps>) {
   const theme = useTheme();
-  const retry = props.state === "busy" || props.state === "error";
+  const retry =
+    props.state === "busy" || props.state === "error" || props.state === "full";
   const action = retry
     ? { label: "Try again", onPress: props.onRetry }
     : { label: "Go to Chats", onPress: props.onChats };

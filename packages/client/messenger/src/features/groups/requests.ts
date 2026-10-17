@@ -76,6 +76,7 @@ export async function readGroupsPage(
         item.icon === undefined || item.icon === null
           ? null
           : { glyph: item.icon.glyph, color: item.icon.color },
+      overSeats: item.overSeats ?? 0,
     })),
     next: body.next,
   };
@@ -168,13 +169,13 @@ export async function joinGroup(
 
 export type Invitation = Extract<InviteMemberResult, { kind: "invited" }>;
 
-/** Invites one person by email; they join with the returned code. */
+/** Invites one person by email; they join with the returned code. A Space whose plan has no seat left answers `seat_limit`. */
 export async function inviteMember(
   client: ApiClient,
   groupId: string,
   input: r<InviteMember>,
   signal?: AbortSignal,
-): Promise<Invitation | { kind: "not_authorized" }> {
+): Promise<Invitation | { kind: "not_authorized" | "seat_limit" }> {
   const body = await call(client, groupRoutes.invite(groupId), input, signal);
   return body.kind === "invited"
     ? {
@@ -188,12 +189,12 @@ export async function inviteMember(
 
 export type InviteLink = Extract<CreateInviteLinkResult, { kind: "created" }>;
 
-/** Makes a Space invite link; the token it carries is shown once and is never listed again. */
+/** Makes a Space invite link; the token it carries is shown once and is never listed again. A full Space answers `seat_limit`. */
 export async function createInviteLink(
   client: ApiClient,
   groupId: string,
   signal?: AbortSignal,
-): Promise<InviteLink | { kind: "not_authorized" }> {
+): Promise<InviteLink | { kind: "not_authorized" | "seat_limit" }> {
   const body = await call(
     client,
     groupRoutes.createInviteLink(groupId),

@@ -426,6 +426,18 @@
           "kind"
         ],
         "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "seat_limit"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
       }
     ]
   },
@@ -481,6 +493,18 @@
               "capacity_exhausted",
               "invalid_invitation"
             ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "seat_limit"
           }
         },
         "required": [
@@ -552,6 +576,11 @@
                   "type": "null"
                 }
               ]
+            },
+            "overSeats": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
             }
           },
           "required": [

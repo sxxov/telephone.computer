@@ -316,6 +316,7 @@ test("a Space is made once, with its chats, when the create answer is lost and t
       role: "owner",
       accessEpoch: expect.any(Number),
       icon: null,
+      overSeats: 0,
     },
   ]);
 });

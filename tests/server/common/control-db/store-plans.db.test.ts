@@ -129,17 +129,24 @@ test("an upgrade changes the plan of the Space the slot funds at once, tells its
   const fixture = await makeStoreFixture();
   try {
     const { owner, store, control } = fixture;
-    const { groupId } = await fixture.subscribeAndCreate();
+    // A Team Space: its seats hold the owner and a member (a Personal Space has one seat, C134).
+    const { groupId } = await fixture.subscribeAndCreate(
+      snapshotOf(owner, { plan: "team", productId: "space1.team" }),
+    );
     await fixture.join(groupId, 1);
     const member = fixture.users[1]!.userId;
-    expect(await termsOf(control, groupId)).toMatchObject(PERSONAL);
+    expect(await termsOf(control, groupId)).toMatchObject({
+      plan: "team",
+      seats: STORE_PLANS.team.seats,
+      source: "store",
+    });
     const memberFeed = await headOf(control, member);
     fixture.clock.set(10 * DAY_MS);
-    // Apple: the same chain, now on the Team product, with a new period that began at the upgrade.
+    // Apple: the same chain, now on the Company product, with a new period that began at the upgrade.
     const upgraded = await store.apply(
       snapshotOf(owner, {
-        productId: "space1.team",
-        plan: "team",
+        productId: "space1.company",
+        plan: "company",
         accessUntil: 10 * DAY_MS + PERIOD,
         periodStart: 10 * DAY_MS,
         periodEnd: 10 * DAY_MS + PERIOD,
@@ -148,11 +155,11 @@ test("an upgrade changes the plan of the Space the slot funds at once, tells its
       { eventId: "upgrade", groupId: null },
       SIGNAL,
     );
-    expect(upgraded.subscription).toMatchObject({ plan: "team", slot: 1 });
+    expect(upgraded.subscription).toMatchObject({ plan: "company", slot: 1 });
     expect(await termsOf(control, groupId)).toEqual({
-      plan: "team",
-      seats: 10,
-      monthly_messages: 1_000_000,
+      plan: "company",
+      seats: 100,
+      monthly_messages: 5_000_000,
       period_start: 10 * DAY_MS,
       period_end: 10 * DAY_MS + PERIOD,
       source: "store",

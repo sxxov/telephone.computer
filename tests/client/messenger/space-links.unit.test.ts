@@ -161,6 +161,10 @@ test("a new Space starts with no icon, and a result that says what failed after 
   expect(spaceResultText({ kind: "link_failed" })).toBe(
     "Could not make the invite link. Your Space was made: try again to finish.",
   );
+  // A plan with no seat left is not cured by trying again, and the words do not say it is.
+  const full = spaceResultText({ kind: "link_failed", reason: "seat_limit" });
+  expect(full).toContain("no seat");
+  expect(full).not.toContain("try again");
   expect(
     spaceResultText({
       kind: "created",

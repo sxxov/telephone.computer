@@ -74,6 +74,23 @@ export function deleteText(
     : "";
 }
 
+const UPGRADE_FOR_SEATS = "Upgrade the plan or remove a member to add people.";
+
+/** The answer to inviting someone by email, in words; "" when the invitation was made. */
+export function inviteAnswerText(
+  kind: "invited" | "not_authorized" | "seat_limit" | undefined,
+): string {
+  switch (kind) {
+    case undefined:
+    case "invited":
+      return "";
+    case "not_authorized":
+      return "You cannot invite people to this Space.";
+    case "seat_limit":
+      return `This Space has used all the seats on its plan. ${UPGRADE_FOR_SEATS}`;
+  }
+}
+
 /** The answer to a member change, in words; "" when it was applied. */
 export function memberChangeText(
   kind: "changed" | "existing" | "not_authorized",
@@ -111,8 +128,12 @@ export function spaceResultText(result: r<CreateSpaceResult>): string {
     case "icon_failed":
       return "Could not set the Space's icon. Your Space was made: try again to finish.";
     case "invite_failed":
-      return `Could not invite ${result.email}. Your Space was made: try again to finish.`;
+      return result.reason === "seat_limit"
+        ? `Your Space was made, but its plan has no seat for ${result.email}. ${UPGRADE_FOR_SEATS}`
+        : `Could not invite ${result.email}. Your Space was made: try again to finish.`;
     case "link_failed":
-      return "Could not make the invite link. Your Space was made: try again to finish.";
+      return result.reason === "seat_limit"
+        ? `Your Space was made, but its plan has no seat for an invite link. ${UPGRADE_FOR_SEATS}`
+        : "Could not make the invite link. Your Space was made: try again to finish.";
   }
 }

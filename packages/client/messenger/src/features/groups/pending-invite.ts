@@ -14,8 +14,8 @@ export type InviteState =
   | {
       readonly kind: "failed";
       readonly token: string;
-      /** The link no longer works, the service is busy, or the call did not get through. */
-      readonly reason: "invalid" | "busy" | "error";
+      /** The link no longer works, the Space is full (C134), the service is busy, or the call did not get through. */
+      readonly reason: "invalid" | "full" | "busy" | "error";
     };
 
 class PendingInvite {
@@ -63,7 +63,12 @@ class PendingInvite {
     this.#set({
       kind: "failed",
       token: now.token,
-      reason: result.kind === "capacity_exhausted" ? "busy" : "invalid",
+      reason:
+        result.kind === "capacity_exhausted"
+          ? "busy"
+          : result.kind === "seat_limit"
+            ? "full"
+            : "invalid",
     });
     return null;
   }
@@ -75,7 +80,7 @@ class PendingInvite {
       this.#set({ kind: "failed", token: now.token, reason: "error" });
   }
 
-  /** Tries a failed join again, unless the link itself was refused. */
+  /** Tries a failed join again, unless the link itself was refused; a full Space may have room by then. */
   retry(): void {
     const now = this.#state;
     if (now.kind === "failed" && now.reason !== "invalid")
@@ -124,7 +129,7 @@ export function runHeldJoin(
 
 /** What the join screen says. */
 export type JoinViewState =
-  "joining" | "not_a_link" | "invalid" | "busy" | "error";
+  "joining" | "not_a_link" | "invalid" | "full" | "busy" | "error";
 
 /** The join screen's state: the opened link may not hold a token at all. */
 export function joinViewState(

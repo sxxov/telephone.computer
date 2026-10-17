@@ -11,6 +11,7 @@ import {
   type ProvisioningEnqueue,
   tenantReady,
 } from "./group-provisioning";
+import { seatRoom } from "./group-seats";
 import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 
 /**
@@ -27,8 +28,8 @@ export type JoinCredential = {
   /** The credential is still good, read inside the join's batch. */
   admitted: RawBuilder<boolean>;
   /**
-   * Spends the credential for the joiner when `admitted` and the joiner's
-   * tenant can be provisioned (`available`); it changes one row exactly when it did.
+   * Spends the credential for the joiner when `admitted` and the joiner can be let in (`available`: their tenant
+   * can be provisioned, and the Space has a seat for them); it changes one row exactly when it did.
    */
   spend: (available: RawBuilder<boolean>) => RawBuilder<unknown>;
   /** The joiner spent the credential in this batch. */
@@ -41,7 +42,10 @@ type JoinLookup = (now: number) => Promise<JoinCredential | JoinGroupResult>;
 /**
  * One join at the clock's time: the lookup, then one batch that spends the
  * credential and makes the joiner a member. A race for the same credential
- * (revoking, the last use of a link, a second device) is decided in the batch.
+ * (revoking, the last use of a link, a second device) is decided in the batch,
+ * and so is a race for the plan's last seat (`seat_limit`, C134): the seat is
+ * counted in the statement that spends the credential, so the credential of a
+ * person who finds the Space full is not spent.
  */
 export async function commitGroupJoin(
   control: ControlDb,
@@ -69,7 +73,8 @@ export async function commitGroupJoin(
       ...prepareEnqueue(
         control,
         prepared,
-        sql<boolean>`(${found.admitted}) AND NOT ${tenantReady(actor, requiredSchemaVersion)}`,
+        sql<boolean>`(${found.admitted}) AND ${seatRoom(groupId, actor)}
+          AND NOT ${tenantReady(actor, requiredSchemaVersion)}`,
       ),
       ...statements.map((statement) => statement.compile(control.db)),
     ]);
@@ -81,6 +86,9 @@ export async function commitGroupJoin(
       throw new AppError("conflict", {});
     const enqueue = readEnqueueResult(prepared, results);
     if (results[2]!.rowsAffected === 0) {
+      // A full Space is told first: it stays full until the owner acts, where a busy service clears by itself.
+      if (state?.admitted === 1 && state.room !== 1)
+        return { outcome: { kind: "seat_limit" as const } };
       if (state?.admitted === 1 && state.available !== 1)
         return { outcome: { kind: "capacity_exhausted" as const }, enqueue };
       return { outcome: { kind: "invalid_invitation" as const } };
@@ -112,8 +120,9 @@ function groupJoinStatements(
     prepared,
     requiredSchemaVersion,
   );
+  const room = seatRoom(groupId, actor);
   return [
-    credential.spend(available),
+    credential.spend(sql<boolean>`(${available}) AND ${room}`),
     sql`INSERT INTO group_members (group_id, tenant_id, role, joined_at)
       SELECT ${groupId}, ${actor}, ${credential.role}, ${now} WHERE changes() > 0
         AND EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${epoch})
@@ -127,7 +136,8 @@ function groupJoinStatements(
       when: CHANGED,
       now,
     }),
-    sql`SELECT access_epoch, ${available} AS available, ${credential.admitted} AS admitted FROM groups WHERE id = ${groupId}`,
+    sql`SELECT access_epoch, ${available} AS available, ${room} AS room, ${credential.admitted} AS admitted
+      FROM groups WHERE id = ${groupId}`,
     reserveGroupTenant(actor, groupId, prepared, credential.spent),
   ];
 }

@@ -448,6 +448,14 @@ test("the wording says Space where the screens address a Space, never paid group
   ).toBe(
     "Could not invite mei@example.com. Your Space was made: try again to finish.",
   );
+  // A plan with no seat for the person (C134) says so instead of offering a try that cannot work.
+  const full = spaceResultText({
+    kind: "invite_failed",
+    email: "mei@example.com",
+    reason: "seat_limit",
+  });
+  expect(full).toContain("its plan has no seat for mei@example.com");
+  expect(full).not.toContain("try again");
 });
 
 const app = (path: string) =>

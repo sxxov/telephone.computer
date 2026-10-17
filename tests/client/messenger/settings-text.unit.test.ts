@@ -99,4 +99,7 @@ test("joining says nothing when it worked, and why when it did not", () => {
   expect(joinText("capacity_exhausted")).toBe(
     "The Space service is busy. Try again shortly.",
   );
+  expect(joinText("seat_limit")).toBe(
+    "This Space is full. Ask its owner to make room or upgrade the plan.",
+  );
 });

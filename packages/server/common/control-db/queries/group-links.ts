@@ -12,6 +12,7 @@ import { sql } from "kysely";
 import type { Clock } from "@server/common/platform/clock";
 import type { ControlDb } from "../client";
 import { readGroupScope } from "./group-members";
+import { seatsFull, seatsOpen } from "./group-seats";
 import { hashInviteToken, newInviteToken } from "./invite-tokens";
 
 type LinkPolicy = { ttlMs: number; maxUses: number };
@@ -31,6 +32,9 @@ function mayManageLinks(
 /**
  * Makes a Space invite link for the owner or an admin. The token is shown in
  * this answer only: the row keeps its hash. Joining by it always makes a member.
+ * A Space whose members already fill its plan's seats (C134) makes none, as the
+ * link could admit nobody; one with a seat left makes it, and each join checks
+ * the seats again.
  */
 function createInviteLink(
   control: ControlDb,
@@ -51,10 +55,12 @@ function createInviteLink(
     const result = await sql`INSERT INTO group_invite_links
       (id, group_id, created_by, token_hash, created_at, expires_at, max_uses)
       SELECT ${linkId}, ${groupId}, ${actor}, ${tokenHash}, ${now}, ${expiresAt}, ${policy.maxUses}
-      WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})`.execute(
-      control.db,
-    );
-    if (result.numAffectedRows !== 1n) throw new AppError("conflict", {});
+      WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})
+        AND ${seatsOpen(groupId)}`.execute(control.db);
+    if (result.numAffectedRows !== 1n) {
+      if (await seatsFull(control, groupId)) return { kind: "seat_limit" };
+      throw new AppError("conflict", {});
+    }
     return {
       kind: "created",
       linkId,

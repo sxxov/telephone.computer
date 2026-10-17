@@ -1,6 +1,6 @@
 import { useInvite, useRevokeInvite, type ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
-import { errorText } from "../../text";
+import { errorText, inviteAnswerText } from "../../text";
 import { useConfirm } from "../form/ConfirmHost";
 import { nativeActions } from "../form/native-actions";
 import { shareInvite } from "./share";
@@ -48,9 +48,7 @@ export function InviteSection(
       status={
         invite.isError
           ? errorText(invite.error)
-          : invite.data?.kind === "not_authorized"
-            ? "You cannot invite people to this Space."
-            : ""
+          : inviteAnswerText(invite.data?.kind)
       }
     />
   );

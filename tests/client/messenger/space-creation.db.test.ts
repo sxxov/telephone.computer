@@ -527,6 +527,55 @@ test("killed after the create answer: the restart does the icon, invitations and
   expect(await stored(db)).toBeNull();
 });
 
+test("a plan with no seat for an invitation says so, and records nothing as invited", async () => {
+  const db = await open();
+  const api = scriptedApi((sent) =>
+    sent.path.endsWith("/invitations")
+      ? Response.json({ kind: "seat_limit" }, { status: 403 })
+      : undefined,
+  );
+  const { run } = runOver(db, api.client, api.sent);
+  expect(
+    await startSpaceCreation(
+      run,
+      request({ emails: ["mei@example.com"] }),
+      () => undefined,
+      never,
+    ),
+  ).toEqual({
+    kind: "invite_failed",
+    email: "mei@example.com",
+    reason: "seat_limit",
+  });
+  // The Space exists, so a later try carries on from it.
+  expect((await stored(db))?.progress).toMatchObject({
+    groupId: "group-a",
+    invited: [],
+  });
+});
+
+test("a plan with no seat for an invite link says so, once the people invited were sent", async () => {
+  const db = await open();
+  const api = scriptedApi((sent) =>
+    sent.path.endsWith("/invite-links")
+      ? Response.json({ kind: "seat_limit" }, { status: 403 })
+      : undefined,
+  );
+  const { run } = runOver(db, api.client, api.sent);
+  expect(
+    await startSpaceCreation(
+      run,
+      request({ emails: ["mei@example.com"], link: true }),
+      () => undefined,
+      never,
+    ),
+  ).toEqual({ kind: "link_failed", reason: "seat_limit" });
+  expect((await stored(db))?.progress).toMatchObject({
+    invited: ["mei@example.com"],
+    link: false,
+  });
+});
+
 test("a link that fails is the only stage tried again", async () => {
   const db = await open();
   let refuse = true;

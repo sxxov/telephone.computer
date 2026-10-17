@@ -40,15 +40,18 @@ const listStatus = {
   not_authorized: 403,
   access_changed: 409,
 } satisfies Record<ListMembersResult["kind"], ContentfulStatusCode>;
-const inviteStatus = { invited: 201, not_authorized: 403 } satisfies Record<
-  InviteMemberResult["kind"],
-  ContentfulStatusCode
->;
+// A full Space (`seat_limit`, C134) is a refusal until the owner makes room or upgrades, so 403, as an unpaid Space is.
+const inviteStatus = {
+  invited: 201,
+  not_authorized: 403,
+  seat_limit: 403,
+} satisfies Record<InviteMemberResult["kind"], ContentfulStatusCode>;
 const joinStatus = {
   joined: 200,
   existing: 200,
   invalid_invitation: 403,
   capacity_exhausted: 503,
+  seat_limit: 403,
 } satisfies Record<JoinGroupResult["kind"], ContentfulStatusCode>;
 const revokeStatus = {
   revoked: 200,

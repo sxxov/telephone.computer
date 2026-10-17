@@ -14,8 +14,14 @@ import { commitGroupJoin, type JoinCredential } from "./group-join";
 import { readLinkCredential } from "./group-link-join";
 import { readGroupScope } from "./group-members";
 import type { GroupProvisioning } from "./group-provisioning";
+import { seatsFull, seatsOpen } from "./group-seats";
 import { hashInviteToken, newInviteToken } from "./invite-tokens";
 
+/**
+ * Invites one person by email for the owner or an admin. A Space whose members already fill its plan's seats
+ * (C134) invites nobody. The seat count is part of the insert, so a join or a downgrade between the read and the
+ * insert is not missed. Pending invitations hold no seat: joining takes one, and checks the seats again.
+ */
 export function inviteMember(
   control: ControlDb,
   actor: string,
@@ -43,10 +49,12 @@ export function inviteMember(
     const result = await sql`INSERT INTO group_invitations
       (id, group_id, invited_by, email, role, token_hash, created_at, expires_at)
       SELECT ${invitationId}, ${groupId}, ${actor}, ${input.email.toLowerCase()}, ${input.role}, ${tokenHash}, ${now}, ${expiresAt}
-      WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})`.execute(
-      control.db,
-    );
-    if (result.numAffectedRows !== 1n) throw new AppError("conflict", {});
+      WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})
+        AND ${seatsOpen(groupId)}`.execute(control.db);
+    if (result.numAffectedRows !== 1n) {
+      if (await seatsFull(control, groupId)) return { kind: "seat_limit" };
+      throw new AppError("conflict", {});
+    }
     return { kind: "invited", invitationId, token, expiresAt };
   }, signal);
 }
