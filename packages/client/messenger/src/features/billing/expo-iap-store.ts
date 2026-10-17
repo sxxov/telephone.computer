@@ -10,7 +10,8 @@ import {
   purchaseUpdatedListener,
   requestPurchase,
 } from "expo-iap";
-import type { StorePort, StorePurchaseResult } from "./store";
+import type { StoreProduct } from "./config";
+import { priceKey, type StorePort, type StorePurchaseResult } from "./store";
 
 type Platform = "ios" | "android";
 
@@ -61,16 +62,44 @@ function connect(): Promise<boolean> {
   return connection;
 }
 
-/** The first offer's token of a Play subscription: each product is one subscription with one base plan. */
-async function offerTokenOf(productId: string): Promise<string | null> {
-  const products = await fetchProducts({ skus: [productId], type: "subs" });
-  const product = products?.[0];
-  if (product === undefined) return null;
-  const token =
-    "subscriptionOffers" in product
-      ? product.subscriptionOffers?.[0]?.offerTokenAndroid
-      : undefined;
-  return token ?? "";
+/** The store's offer for the product: Play's offer for its base plan, with its token to buy it by, or the App Store product itself. */
+type Offer = { token: string; price: string };
+
+/**
+ * What the store lists for each product (one fetch for all of them). A Play subscription holds a base plan for each
+ * plan, so the offer is the one for the product's base plan (the first, when it has several). A product the store
+ * does not list, or a base plan with no offer, is left out.
+ */
+async function offersOf(
+  products: readonly r<StoreProduct>[],
+): Promise<ReadonlyMap<string, Offer>> {
+  const skus = [...new Set(products.map((one) => one.productId))];
+  const listed =
+    skus.length === 0 ? [] : await fetchProducts({ skus, type: "subs" });
+  const offers = new Map<string, Offer>();
+  for (const wanted of products) {
+    const product = listed?.find((one) => one.id === wanted.productId);
+    if (product === undefined) continue;
+    if (wanted.basePlan === null) {
+      offers.set(priceKey(wanted), { token: "", price: product.displayPrice });
+      continue;
+    }
+    const offer =
+      "subscriptionOffers" in product
+        ? product.subscriptionOffers?.find(
+            (one) =>
+              one.basePlanIdAndroid === wanted.basePlan &&
+              typeof one.offerTokenAndroid === "string" &&
+              one.offerTokenAndroid !== "",
+          )
+        : undefined;
+    if (offer?.offerTokenAndroid != null)
+      offers.set(priceKey(wanted), {
+        token: offer.offerTokenAndroid,
+        price: offer.displayPrice,
+      });
+  }
+  return offers;
 }
 
 /** Runs the store's purchase and resolves with the first purchase event or error that answers it. */
@@ -146,13 +175,19 @@ export function createExpoIapStore(platform: Platform): StorePort {
             ];
       });
     },
-    async purchase({ productId, accountId }) {
+    async purchase({ productId, basePlan, accountId }) {
       if (!(await connect())) return { kind: "unavailable" };
-      const offerToken = await offerTokenOf(productId);
-      // No product, or no Play offer to buy it with.
-      if (offerToken === null || (platform === "android" && offerToken === ""))
-        return { kind: "unavailable" };
-      return runPurchase(platform, productId, accountId, offerToken);
+      const offer = (await offersOf([{ productId, basePlan }])).get(
+        priceKey({ productId, basePlan }),
+      );
+      // No product, or no Play offer for its base plan to buy it with.
+      if (offer === undefined) return { kind: "unavailable" };
+      return runPurchase(platform, productId, accountId, offer.token);
+    },
+    async prices(products) {
+      if (!(await connect())) return new Map();
+      const offers = await offersOf(products);
+      return new Map([...offers].map(([key, offer]) => [key, offer.price]));
     },
   };
 }

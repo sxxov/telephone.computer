@@ -238,13 +238,12 @@ describe("production profile", () => {
       "APP_STORE_API_KEY",
       "APP_STORE_API_KEY_ID",
       "APP_STORE_BUNDLE_ID",
-      "APP_STORE_PRODUCT_IDS",
       "GOOGLE_CLIENT_IDS",
       "PLAY_PACKAGE_NAME",
-      "PLAY_PRODUCT_IDS",
       "PLAY_PUBSUB_AUDIENCE",
       "PLAY_PUBSUB_SERVICE_ACCOUNT",
       "PLAY_SERVICE_ACCOUNT",
+      "STORE_PRODUCTS",
     ]);
   });
 

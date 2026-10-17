@@ -5,6 +5,7 @@ import {
 } from "@server/common/jobs/limits";
 import { OPENAI_API_URL } from "@server/common/llm/openai";
 import { isAbsolute } from "node:path";
+import { parseStoreProducts } from "./billing/products";
 import {
   AUTH_SECRET_MIN_LENGTH,
   BODY_LIMIT_BYTES,
@@ -59,9 +60,11 @@ const KeysUrl = type("string.url")
       url.hash === ""
     );
   });
-// A store's product ids as one comma-separated line, in the same form as the client ids. Empty, or unset,
-// leaves that store's billing off (C129): the owner creates the products (owner inputs).
-const ProductIds = ClientIds;
+// The store products as one line of JSON (BP-01, C134): each store's product ids with the plan and slot they give.
+// Empty, or unset, leaves both stores' billing off (C129): the owner creates the products (owner inputs).
+const StoreProductsJson = type("string").narrow(
+  (value) => parseStoreProducts(value) !== null,
+);
 // An app or package name: dot-separated words. Empty leaves the store off, as .env.example documents.
 const AppId = type("''").or(
   type(/^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)+$/).atMostLength(155),
@@ -228,16 +231,15 @@ export const Env = type(
     GOOGLE_CLIENT_IDS: ClientIds.default(""),
     APPLE_JWKS_URL: KeysUrl.default(APPLE_KEYS_URL),
     GOOGLE_JWKS_URL: KeysUrl.default(GOOGLE_KEYS_URL),
-    // Native store billing (C129; owner inputs). Each store's product ids, and the app it belongs to, turn that
-    // store on; the App Store Connect API key (all three values) and the Play service account let the API ask the
+    // Native store billing (C129; owner inputs). The products of the stores (`STORE_PRODUCTS`), and the app each
+    // belongs to, turn a store on; the App Store Connect API key (all three values) and the Play service account let the API ask the
     // stores for a subscription's current state, and the Pub/Sub values let it accept Play's notifications.
     "APP_STORE_BUNDLE_ID?": AppId,
-    "APP_STORE_PRODUCT_IDS?": ProductIds,
+    "STORE_PRODUCTS?": StoreProductsJson,
     "APP_STORE_API_KEY_ID?": AppStoreKeyId,
     "APP_STORE_API_ISSUER_ID?": AppStoreIssuerId,
     "APP_STORE_API_KEY?": AppStoreKeyBody,
     "PLAY_PACKAGE_NAME?": AppId,
-    "PLAY_PRODUCT_IDS?": ProductIds,
     "PLAY_SERVICE_ACCOUNT?": PlayAccountJson,
     "PLAY_PUBSUB_AUDIENCE?": PubSubAudience,
     "PLAY_PUBSUB_SERVICE_ACCOUNT?": PubSubAccount,

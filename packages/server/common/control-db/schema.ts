@@ -1,6 +1,25 @@
 import type { ChangeKind } from "@common/contracts/http/changes";
+import type {
+  FundingSource,
+  PlanId,
+  StorePlanId,
+} from "@common/contracts/plans";
 import type { SourceNetwork as Network } from "@common/contracts/source";
 import type { Generated } from "kysely";
+
+/**
+ * What a grant or an entitlement gives a Space (BP-01, C134): its plan, seats, monthly messages, and the store
+ * billing period (both null for an operator grant, which uses UTC calendar months), and whose money pays for it.
+ * A column default makes a row written without them a Company grant from the operator.
+ */
+type Terms = {
+  plan: Generated<PlanId>;
+  seats: Generated<number>;
+  monthly_messages: Generated<number>;
+  period_start: Generated<number | null>;
+  period_end: Generated<number | null>;
+  source: Generated<FundingSource>;
+};
 
 export interface ControlSchema {
   user: {
@@ -175,7 +194,7 @@ export interface ControlSchema {
     chat_key: string | null;
     created_at: number;
   };
-  entitlements: {
+  entitlements: Terms & {
     group_id: string;
     grant_id: string;
     active: 0 | 1;
@@ -188,8 +207,16 @@ export interface ControlSchema {
     store_ref: string;
     tenant_id: string;
     product_id: string;
+    /** What the product gives, from the API's product map (C134). */
+    plan: StorePlanId;
+    slot: number;
+    seats: number;
+    monthly_messages: number;
     state: "active" | "grace" | "lapsed" | "refunded" | "revoked";
     access_until: number;
+    /** The billing period of the latest event. */
+    period_start: number;
+    period_end: number;
     event_at: number;
     group_id: string | null;
     grant_id: string | null;
@@ -204,7 +231,7 @@ export interface ControlSchema {
     event_id: string;
     received_at: number;
   };
-  pilot_grants: {
+  pilot_grants: Terms & {
     id: string;
     tenant_id: string;
     issued_at: number;

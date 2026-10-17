@@ -13,7 +13,7 @@ type GroupIds = r<RawBuilder<unknown>>;
  * grant it minted (`grant_id`). A Space with no such subscription is funded some other way (a pilot grant) and
  * these statements never touch it.
  */
-function funds(group: GroupRef) {
+export function funds(group: GroupRef) {
   return sql<boolean>`(sub.group_id = ${group} OR sub.grant_id IN (
     SELECT funding.id FROM pilot_grants AS funding WHERE funding.consumed_group_id = ${group}))`;
 }

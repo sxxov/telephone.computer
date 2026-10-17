@@ -24,6 +24,7 @@ import {
 import { createAppleVerifier, type AppleVerifier } from "./apple";
 import { createAppleJwsVerifier } from "./apple-chain";
 import { createGoogleVerifier, type GoogleVerifier } from "./google";
+import { parseStoreProducts, type StoreProducts } from "./products";
 import { createPubSubVerifier, type PubSubVerifier } from "./pubsub";
 
 /** The store verifiers the API runs with; a store the owner has not configured is undefined. */
@@ -36,12 +37,11 @@ export type StoreVerifiers = {
 type StoreEnv = Pick<
   Env,
   | "APP_STORE_BUNDLE_ID"
-  | "APP_STORE_PRODUCT_IDS"
+  | "STORE_PRODUCTS"
   | "APP_STORE_API_KEY_ID"
   | "APP_STORE_API_ISSUER_ID"
   | "APP_STORE_API_KEY"
   | "PLAY_PACKAGE_NAME"
-  | "PLAY_PRODUCT_IDS"
   | "PLAY_SERVICE_ACCOUNT"
   | "PLAY_PUBSUB_AUDIENCE"
   | "PLAY_PUBSUB_SERVICE_ACCOUNT"
@@ -112,16 +112,16 @@ function appStoreApi(
 function appleVerifier(
   deps: r<StoreDeps>,
   endpoints: r<Endpoints>,
+  products: r<StoreProducts>,
   allowSandbox: boolean,
 ): AppleVerifier | undefined {
   const { env, clock, logger } = deps;
-  const products = env.APP_STORE_PRODUCT_IDS ?? [];
-  if (products.length === 0) return undefined;
+  if (products.appStore.size === 0) return undefined;
   const bundleId = env.APP_STORE_BUNDLE_ID;
   if (!present(bundleId))
     throw new AppError("store_billing_app_store_incomplete", {});
   return createAppleVerifier({
-    config: { bundleId, productIds: new Set(products), allowSandbox },
+    config: { bundleId, products: products.appStore, allowSandbox },
     verifyJws: createAppleJwsVerifier({
       roots: deps.appleRoots,
       now: () => clock.now(),
@@ -136,11 +136,11 @@ function appleVerifier(
 function googleVerifier(
   deps: r<StoreDeps>,
   endpoints: r<Endpoints>,
+  products: r<StoreProducts>,
   allowSandbox: boolean,
 ): GoogleVerifier | undefined {
   const { env, clock, logger } = deps;
-  const products = env.PLAY_PRODUCT_IDS ?? [];
-  if (products.length === 0) return undefined;
+  if (products.googlePlay.size === 0) return undefined;
   const account = present(env.PLAY_SERVICE_ACCOUNT)
     ? parsePlayServiceAccount(env.PLAY_SERVICE_ACCOUNT)
     : null;
@@ -148,7 +148,7 @@ function googleVerifier(
   if (!present(packageName) || account === null)
     throw new AppError("store_billing_play_incomplete", {});
   return createGoogleVerifier({
-    config: { packageName, productIds: new Set(products), allowSandbox },
+    config: { packageName, products: products.googlePlay, allowSandbox },
     api: createPlayDeveloperApi(
       {
         apiUrl: endpoints.playApi,
@@ -186,8 +186,8 @@ function pubsubVerifier(deps: r<StoreDeps>, playOn: boolean) {
 }
 
 /**
- * Builds the verifiers the environment configures (C129). A store with no product ids is off; one with
- * only part of its settings is a startup error, never a store that quietly refuses every purchase.
+ * Builds the verifiers the environment configures (C129). A store with no products in `STORE_PRODUCTS` is off; one
+ * with only part of its settings is a startup error, never a store that quietly refuses every purchase.
  */
 export function createStoreVerifiers(deps: r<StoreDeps>): StoreVerifiers {
   const endpoints = deps.endpoints ?? {
@@ -196,9 +196,12 @@ export function createStoreVerifiers(deps: r<StoreDeps>): StoreVerifiers {
     playApi: PLAY_API_URL,
   };
   const allowSandbox = deps.env.STORE_ALLOW_SANDBOX !== "false";
-  const google = googleVerifier(deps, endpoints, allowSandbox);
+  const products = parseStoreProducts(deps.env.STORE_PRODUCTS ?? "");
+  if (products === null)
+    throw new AppError("store_billing_products_invalid", {});
+  const google = googleVerifier(deps, endpoints, products, allowSandbox);
   return {
-    apple: appleVerifier(deps, endpoints, allowSandbox),
+    apple: appleVerifier(deps, endpoints, products, allowSandbox),
     google,
     pubsub: pubsubVerifier(deps, google !== undefined),
   };

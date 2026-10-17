@@ -3,7 +3,9 @@ import type {
   StorePurchase,
 } from "@common/contracts/http/billing";
 import type { GroupItem } from "../groups/requests";
+import type { StoreChoice, StoreProduct } from "./config";
 import type { PurchaseOutcome, Subscription } from "./requests";
+import { lowestFreeSlot } from "./slots";
 import type { HeldPurchase, StorePort } from "./store";
 
 /** What the server does with a purchase sent for a Space; the app passes the real call, tests a fake. */
@@ -36,18 +38,31 @@ export function canResubscribe(group: r<Pick<GroupItem, "status" | "role">>) {
 }
 
 /**
- * The product to buy for the Space: the one it was last paid with, when this build lists it (a yearly Space is
- * resubscribed yearly), else `fallback`. A subscription bought in the other store names a product this build
- * does not list, so it falls back too.
+ * The product to buy for the Space: the plan it was last paid with (Personal when no subscription names it), in the
+ * lowest slot no active subscription of this store account holds (C134). That is usually the slot it lapsed in; a
+ * Space bought again after another took that slot gets the next free one. Null when every slot is held, or the
+ * build has no product for it.
  */
 export function productForSpace(
-  subscriptions: readonly r<Pick<Subscription, "groupId" | "productId">>[],
+  subscriptions: readonly r<
+    Pick<
+      Subscription,
+      "groupId" | "plan" | "store" | "slot" | "state" | "accessUntil"
+    >
+  >[],
   groupId: string,
-  products: ReadonlySet<string>,
-  fallback: string | null,
-): string | null {
-  const last = subscriptions.find((one) => one.groupId === groupId)?.productId;
-  return last !== undefined && products.has(last) ? last : fallback;
+  choice: r<Pick<StoreChoice, "storeName" | "slots" | "productFor">>,
+  now: number,
+): StoreProduct | null {
+  const plan =
+    subscriptions.find((one) => one.groupId === groupId)?.plan ?? "personal";
+  const slot = lowestFreeSlot(
+    subscriptions,
+    choice.storeName,
+    choice.slots,
+    now,
+  );
+  return slot === null ? null : choice.productFor(slot, plan);
 }
 
 type Deps = {
@@ -56,11 +71,9 @@ type Deps = {
   productIds: ReadonlySet<string>;
 };
 
-type ResubscribeRequest = r<{
-  productId: string;
-  accountId: string;
-  groupId: string;
-}>;
+type ResubscribeRequest = r<
+  StoreProduct & { accountId: string; groupId: string }
+>;
 
 /** What sending the held purchases found when none of them funded the Space. */
 type Found = {

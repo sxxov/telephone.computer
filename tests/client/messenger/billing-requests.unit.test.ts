@@ -12,7 +12,9 @@ import { scriptedClient } from "./api.support";
 const view = {
   subscriptionId: "sub-1",
   store: "app_store",
-  productId: "space.monthly",
+  productId: "space1.personal",
+  plan: "personal",
+  slot: 1,
   state: "active",
   accessUntil: 5000,
   groupId: null,

@@ -22,7 +22,9 @@ test("a purchase makes one Space available, creating it consumes the grant, and 
     expect(first.duplicate).toBe(false);
     expect(first.subscription).toMatchObject({
       store: "app_store",
-      productId: "space.monthly",
+      productId: "space1.personal",
+      plan: "personal",
+      slot: 1,
       state: "active",
       groupId: null,
       spaceAvailable: true,

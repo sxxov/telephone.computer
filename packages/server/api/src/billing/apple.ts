@@ -2,11 +2,13 @@ import type {
   PurchaseRefusal,
   SubscriptionState,
 } from "@common/contracts/http/billing";
+import { monthBefore } from "@common/contracts/plans";
 import type { StoreSnapshot } from "@server/common/control-db/queries/store-subscriptions";
 import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import { type, type Type } from "arktype";
 import type { AppleJwsVerifier } from "./apple-chain";
+import type { PlanSlot } from "./products";
 import type { NotificationCheck, StoreCheck, StoreVerifier } from "./types";
 
 const Millis = type("number.integer >= 0");
@@ -19,6 +21,7 @@ const AppleTransaction = type({
   type: "string",
   environment: "string",
   signedDate: Millis,
+  "purchaseDate?": Millis,
   "expiresDate?": Millis,
   "revocationDate?": Millis,
   "appAccountToken?": "string",
@@ -63,12 +66,14 @@ export interface AppStoreServerApi {
 
 type AppleConfig = {
   bundleId: string;
-  productIds: ReadonlySet<string>;
+  /** The product ids this app sells, each with the plan and slot it gives (C134). */
+  products: ReadonlyMap<string, PlanSlot>;
   allowSandbox: boolean;
 };
 
 type Facts = {
   transaction: r<AppleTransaction>;
+  product: r<PlanSlot>;
   renewal: r<AppleRenewal> | null;
   status: number | null;
   notificationType: string | null;
@@ -138,6 +143,20 @@ function stateOf(facts: r<Facts>, now: number): Paid {
   );
 }
 
+/**
+ * The billing period the transaction pays for: from the day it was bought (a renewal, or an upgrade, which starts
+ * a new period at once) to its expiry, or a month before the expiry when Apple gave no sensible purchase date.
+ */
+function periodOf(transaction: r<AppleTransaction>) {
+  const end = transaction.expiresDate ?? 0;
+  const bought = transaction.purchaseDate;
+  return {
+    periodStart:
+      bought !== undefined && bought < end ? bought : monthBefore(end),
+    periodEnd: end,
+  };
+}
+
 /** A transaction's facts as a snapshot; the payer is the account token the app set at purchase. */
 function snapshotOf(
   facts: r<Facts>,
@@ -150,8 +169,11 @@ function snapshotOf(
     storeRef: facts.transaction.originalTransactionId,
     tenantId,
     productId: facts.transaction.productId,
+    plan: facts.product.plan,
+    slot: facts.product.slot,
     state,
     accessUntil,
+    ...periodOf(facts.transaction),
     eventAt: facts.eventAt,
     replaces: null,
   };
@@ -197,11 +219,12 @@ function readSigned<S extends Type>(
 function refusalOf(
   config: r<AppleConfig>,
   transaction: r<AppleTransaction>,
+  product: r<PlanSlot> | undefined,
 ): PurchaseRefusal | null {
   if (transaction.bundleId !== config.bundleId) return "wrong_app";
   if (
     transaction.type !== SUBSCRIPTION_TYPE ||
-    !config.productIds.has(transaction.productId) ||
+    product === undefined ||
     transaction.expiresDate === undefined
   )
     return "unknown_product";
@@ -210,7 +233,11 @@ function refusalOf(
   return transaction.environment === "Production" ? null : "invalid_proof";
 }
 
-type Records = { transaction: AppleTransaction; renewal: AppleRenewal | null };
+type Records = {
+  transaction: AppleTransaction;
+  product: PlanSlot;
+  renewal: AppleRenewal | null;
+};
 
 /** Reads a transaction JWS and the renewal record that goes with it, checked as this app's. */
 function readRecords(
@@ -220,13 +247,15 @@ function readRecords(
 ): Records | PurchaseRefusal {
   const transaction = readSigned(deps, signedTransaction, AppleTransaction);
   if (transaction === null) return "invalid_proof";
-  const refusal = refusalOf(deps.config, transaction);
-  if (refusal !== null) return refusal;
+  const product = deps.config.products.get(transaction.productId);
+  const refusal = refusalOf(deps.config, transaction, product);
+  if (refusal !== null || product === undefined)
+    return refusal ?? "unknown_product";
   const renewal =
     signedRenewal === null || signedRenewal === undefined
       ? null
       : readSigned(deps, signedRenewal, AppleRenewal);
-  return { transaction, renewal };
+  return { transaction, product, renewal };
 }
 
 /** Apple's own answer for the chain, or null when none is configured or Apple has none. */

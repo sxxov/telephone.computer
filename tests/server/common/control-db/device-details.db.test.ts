@@ -3,6 +3,7 @@ import { migrateControlDb } from "@server/common/control-db/migrate";
 import { expect, test } from "bun:test";
 import { sql } from "kysely";
 import { makeControlDb } from "../../../support/control-db-fixture";
+import { rewindPlanTerms } from "../../../support/control-db-rewind";
 import { makeDevicesFixture } from "../../../support/devices-fixture";
 
 // What Settings shows of each device (M13): the model the app reported and when the device was last active.
@@ -150,8 +151,9 @@ test("migration 0020 starts each existing device's last-active time at its regis
       VALUES ('u1', 'U', 'u1@example.test', 1, '2026-10-01', '2026-10-01')`.execute(
       db,
     );
-    // Put the database back as migration 0018 left it, with a device registered then. The setup summary (0023 and 0024)
-    // goes first, then 0022 and store billing (0021): its tables, and the column and index it added to groups.
+    // Put the database back as migration 0018 left it, with a device registered then. The plan terms (0025) and the
+    // setup summary (0023 and 0024) go first, then 0022 and store billing (0021): its tables, and the column and index it added to groups.
+    await rewindPlanTerms(db);
     await sql`DELETE FROM control_migrations WHERE name = '0024-setup-summary-per-network'`.execute(
       db,
     );
@@ -176,7 +178,7 @@ test("migration 0020 starts each existing device's last-active time at its regis
     );
     await sql`INSERT INTO devices (id, user_id, installation_id, created_at)
       VALUES ('d1', 'u1', 'i1', 4321), ('d2', 'u1', 'i2', 9)`.execute(db);
-    expect(await migrateControlDb(db)).toBe(5);
+    expect(await migrateControlDb(db)).toBe(6);
     expect(
       (
         await sql<{ id: string; model: string | null; last_active_at: number }>`

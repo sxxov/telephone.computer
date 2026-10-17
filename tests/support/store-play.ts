@@ -1,10 +1,11 @@
 // Synthetic Google Play purchases for tests (P3-19): the JSON `purchases.subscriptionsv2.get` answers.
 export const PLAY_PACKAGE = "computer.telephone.messenger";
-export const PLAY_PRODUCTS = ["space", "space.plus"];
 
 type PlayOptions = {
   state?: string;
   productId?: string;
+  /** The base plan bought, one of the product's; "personal" unless given. */
+  basePlan?: string | null;
   expiryTime?: number;
   account?: string | null;
   linked?: string;
@@ -22,10 +23,13 @@ export function playSubscription(
     subscriptionState: options.state ?? "SUBSCRIPTION_STATE_ACTIVE",
     lineItems: [
       {
-        productId: options.productId ?? "space",
+        productId: options.productId ?? "space1",
         expiryTime: new Date(
           options.expiryTime ?? 30 * 24 * 60 * 60 * 1000,
         ).toISOString(),
+        ...(options.basePlan === null
+          ? {}
+          : { offerDetails: { basePlanId: options.basePlan ?? "personal" } }),
       },
     ],
     ...(options.linked === undefined
@@ -67,7 +71,7 @@ export function playNotification(
               version: "1.0",
               notificationType: options.type ?? 2,
               purchaseToken: token,
-              subscriptionId: "space",
+              subscriptionId: "space1",
             },
           }
       : {

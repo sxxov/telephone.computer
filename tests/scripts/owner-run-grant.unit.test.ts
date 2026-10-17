@@ -3,6 +3,12 @@ import { resolve } from "node:path";
 import { parseGrantArgs } from "../../scripts/owner-run/grant";
 
 const ROOT = "/tmp/owner-run-root";
+// The plan of a grant that names none: the most generous store plan.
+const COMPANY = {
+  plan: "company",
+  seats: 100,
+  monthlyMessages: 5_000_000,
+} as const;
 
 test("a grant by email takes one grant by default", () => {
   expect(
@@ -13,6 +19,7 @@ test("a grant by email takes one grant by default", () => {
       database: { kind: "local", root: ROOT },
       target: { by: "email", email: "owner@example.test" },
       count: 1,
+      terms: COMPANY,
     },
   });
 });
@@ -34,6 +41,7 @@ test("a remote grant names the env file of the database, made absolute", () => {
       },
       target: { by: "email", email: "owner@example.test" },
       count: 1,
+      terms: COMPANY,
     },
   });
 });
@@ -47,8 +55,36 @@ test("a grant by user id takes a count, and a relative root is made absolute", (
       database: { kind: "local", root: resolve("run") },
       target: { by: "id", userId: "user-1" },
       count: 3,
+      terms: COMPANY,
     },
   });
+});
+
+test("a grant names a store plan, which gives the catalogue's terms, or enterprise with its own", () => {
+  const terms = (...extra: readonly string[]) => {
+    const parsed = parseGrantArgs([
+      "--root",
+      ROOT,
+      "--user-id",
+      "user-1",
+      ...extra,
+    ]);
+    if (parsed.kind !== "ok") throw new Error(parsed.message);
+    return parsed.args.terms;
+  };
+  expect(terms("--plan", "personal")).toEqual({
+    plan: "personal",
+    seats: 1,
+    monthlyMessages: 50_000,
+  });
+  expect(terms("--plan", "team")).toEqual({
+    plan: "team",
+    seats: 10,
+    monthlyMessages: 1_000_000,
+  });
+  expect(
+    terms("--plan", "enterprise", "--seats", "250", "--messages", "7000000"),
+  ).toEqual({ plan: "enterprise", seats: 250, monthlyMessages: 7_000_000 });
 });
 
 function message(argv: readonly string[]): string {
@@ -86,6 +122,33 @@ test.each([
   [
     ["--root", ROOT, "--user-id", "user-1", "--count", "2.5"],
     "whole number from 1 to 10",
+  ],
+  [
+    ["--root", ROOT, "--user-id", "user-1", "--plan", "gold"],
+    "personal, team, company or enterprise",
+  ],
+  [
+    ["--root", ROOT, "--user-id", "user-1", "--plan", "team", "--seats", "50"],
+    "for --plan enterprise only",
+  ],
+  [
+    ["--root", ROOT, "--user-id", "user-1", "--plan", "enterprise"],
+    "--plan enterprise needs --seats and --messages",
+  ],
+  [
+    [
+      "--root",
+      ROOT,
+      "--user-id",
+      "user-1",
+      "--plan",
+      "enterprise",
+      "--seats",
+      "0",
+      "--messages",
+      "100",
+    ],
+    "--plan enterprise needs --seats and --messages",
   ],
 ])(
   "arguments %p are refused: %p",

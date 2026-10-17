@@ -13,9 +13,10 @@ import { type } from "arktype";
 import { spawnAuthApi } from "./auth-harness-process";
 import { mintPubSubToken, signInAs } from "./fake-provider";
 import { groupUser, seedGroupChats, seedGroupUsers } from "./groups-fixture";
-import { APPLE_PRODUCTS, BUNDLE_ID, signAppleJws } from "./store-apple";
+import { BUNDLE_ID, signAppleJws } from "./store-apple";
 import { startFakeStores } from "./store-fake-server";
-import { PLAY_PACKAGE, PLAY_PRODUCTS } from "./store-play";
+import { PLAY_PACKAGE } from "./store-play";
+import { storeProductsSetting } from "./store-products";
 
 export const PUSH_AUDIENCE = "https://api.example.test/webhooks/google-play";
 export const PUSH_ACCOUNT = "pusher@example-project.iam.gserviceaccount.com";
@@ -31,11 +32,7 @@ async function startStack(configured: boolean) {
     const api = await spawnAuthApi(
       configured
         ? {
-            ...stores.env(
-              { apple: APPLE_PRODUCTS, play: PLAY_PRODUCTS },
-              PLAY_PACKAGE,
-              BUNDLE_ID,
-            ),
+            ...stores.env(storeProductsSetting(), PLAY_PACKAGE, BUNDLE_ID),
             PLAY_PUBSUB_AUDIENCE: PUSH_AUDIENCE,
             PLAY_PUBSUB_SERVICE_ACCOUNT: PUSH_ACCOUNT,
           }

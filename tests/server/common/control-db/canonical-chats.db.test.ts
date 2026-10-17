@@ -5,6 +5,7 @@ import { digest } from "@server/common/platform/digest";
 import { expect, test } from "bun:test";
 import { sql } from "kysely";
 import { makeControlDb } from "../../../support/control-db-fixture";
+import { rewindPlanTerms } from "../../../support/control-db-rewind";
 
 // Control migration 0010 backfills `chats.canonical_chat_id` for chats
 // registered before it (P3-06): every account's registration of one WhatsApp
@@ -97,8 +98,9 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
   try {
     const db = fixture.control.db;
     await migrateControlDb(db);
-    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0024 go too).
+    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0025 go too).
     // 0023 and 0024 (the setup summary) go first, then 0022 and 0021 (store billing): its tables, and the column and index it added to groups.
+    await rewindPlanTerms(db);
     await sql`DELETE FROM control_migrations WHERE name = '0024-setup-summary-per-network'`.execute(
       db,
     );
@@ -189,7 +191,7 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
         ),
       )}`.execute(db);
 
-    expect(await migrateControlDb(db)).toBe(15);
+    expect(await migrateControlDb(db)).toBe(16);
 
     const rows = new Map(
       (

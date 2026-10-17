@@ -85,7 +85,7 @@ done
 # The app's settings. No end-to-end sign-in, no Sentry: the app signs in with Google and reports nothing off the
 # device. Exported before any build step, so --print-config shows exactly what the build will see.
 unset EXPO_PUBLIC_E2E_SIGN_IN EXPO_PUBLIC_E2E_SIGN_IN_URL EXPO_PUBLIC_SENTRY_DSN_MESSENGER
-unset EXPO_PUBLIC_STORE_PRODUCTS_ANDROID EXPO_PUBLIC_STORE_PRODUCTS_IOS
+unset EXPO_PUBLIC_STORE_SLOTS
 export EXPO_PUBLIC_CONTROL_URL="$control_url"
 export EXPO_PUBLIC_RELAY_URL="$relay_url"
 export EXPO_PUBLIC_PILOT_GRANTS=1

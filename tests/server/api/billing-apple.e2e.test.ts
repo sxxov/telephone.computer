@@ -89,7 +89,9 @@ test("a purchase makes a Space available, and renewal, grace, lapse, recovery an
       kind: "verified",
       subscription: {
         store: "app_store",
-        productId: "space.monthly",
+        productId: "space1.personal",
+        plan: "personal",
+        slot: 1,
         state: "active",
         accessUntil: START + PERIOD,
         groupId: null,

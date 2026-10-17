@@ -244,3 +244,22 @@ export const STORE_RESTORE_MAX = 25;
 // One page of a user's store subscriptions; the cursor pages on.
 export const SUBSCRIPTION_PAGE_DEFAULT = 25;
 export const SUBSCRIPTION_PAGE_MAX = 100;
+
+// The plan catalogue (C134, the owner's tiers). Seats cap a paid Space's members, the owner included. A message counts
+// against the monthly figure when it is in a committed ingest window the Space funds (C48), per Space per store billing
+// period. Enterprise has no entry: an operator sets its seats and quota on each grant.
+export const PLAN_PERSONAL_SEATS = 1;
+export const PLAN_PERSONAL_MONTHLY_MESSAGES = 50_000;
+export const PLAN_TEAM_SEATS = 10;
+export const PLAN_TEAM_MONTHLY_MESSAGES = 1_000_000;
+export const PLAN_COMPANY_SEATS = 100;
+export const PLAN_COMPANY_MONTHLY_MESSAGES = 5_000_000;
+// A new paid Space's one-time import gift, per seat, spent first by history so a first import of recent chats does
+// not eat the first month's messages (C134).
+export const IMPORT_GIFT_PER_SEAT = 10_000;
+// A store account holds one active subscription per subscription group (Apple) or product (Google), so each paid
+// Space takes a store slot, `space1` to `space5`, and a Space's plan changes stay inside its slot. Five paid Spaces per
+// store account covers a person or a small business and bounds what the owner creates in each console: five Apple
+// subscription groups of three products, and five Play subscriptions of three base plans. Larger accounts are
+// enterprise, provisioned by an operator grant that uses no store slot.
+export const STORE_SLOTS_MAX = 5;

@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
+import type { StorePlanId } from "@common/contracts/plans";
 import { creditText, restoreNote } from "../../billing/text";
 import { useStoreBilling } from "../../billing/useStoreBilling";
 import { usePaidAccount } from "../api";
@@ -30,8 +31,16 @@ import {
  */
 export type SubscribeStuck = "creation_timeout";
 
-/** The plan the subscription step offers: Space, billed monthly. */
-const DEFAULT_CHOICE = { plan: "space", period: "monthly" } as const;
+/** The plan the subscription step offers: Personal, billed monthly (C134). */
+const DEFAULT_CHOICE = { plan: "personal", period: "monthly" } as const;
+
+/**
+ * The store plan of a choice. Until the Plans screen is rebuilt on the catalogue (BP-05) it still offers its
+ * placeholder Space and Space Plus, which are the Personal and Team plans.
+ */
+function storePlanOf(plan: PlanKey | StorePlanId): StorePlanId {
+  return plan === "space" ? "personal" : plan === "plus" ? "team" : plan;
+}
 
 /** What one try at creating the Space carries: the draft's choices, and where the draft learns how far it got. */
 function createInput(
@@ -94,7 +103,7 @@ function createHandlers(
  * waiting on, or what a restore found.
  */
 export function useSubscribe(
-  choice: r<{ plan: PlanKey; period: Period }> = DEFAULT_CHOICE,
+  choice: r<{ plan: PlanKey | StorePlanId; period: Period }> = DEFAULT_CHOICE,
 ) {
   const router = useRouter();
   const paid = usePaidAccount();
@@ -123,7 +132,7 @@ export function useSubscribe(
     setNote("");
     setStuck(null);
     try {
-      const outcome = await billing.buy(choice);
+      const outcome = await billing.buy({ plan: storePlanOf(choice.plan) });
       if (outcome.kind === "ready") return createSpace();
       if (outcome.kind === "pending")
         setNote(creditText(outcome, billing.platform));
@@ -141,7 +150,9 @@ export function useSubscribe(
       setStatus(errorText(error));
     }
   };
-  const offered = billing.offers(choice.plan, choice.period);
+  // The stores sell monthly plans only (C134), so a yearly choice has nothing to buy.
+  const offered =
+    choice.period === "monthly" && billing.offers(storePlanOf(choice.plan));
   return {
     subscribe: () => void subscribe(),
     restore: () => void restore(),

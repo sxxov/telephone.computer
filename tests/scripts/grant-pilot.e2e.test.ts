@@ -81,6 +81,7 @@ test("a remote grant through an api.env adds unused grants and prints one line w
       event: "grant_pilot.granted",
       kind: "granted",
       userId: "person-1",
+      plan: "company",
       granted: 2,
       available: 2,
     });
@@ -110,6 +111,7 @@ test("a grant through the stack's root prints the same line", async () => {
       event: "grant_pilot.granted",
       kind: "granted",
       userId: "person-1",
+      plan: "company",
       granted: 1,
       available: 1,
     });

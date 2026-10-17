@@ -1,7 +1,13 @@
-// What the subscription step and All Plans show. The owner sets prices and
-// limits later (C129), so each shows as a bracketed placeholder, as the design
-// does. The plan and the period choose the store product Subscribe buys
-// (features/billing).
+// What the subscription step and All Plans show. The cards below still show
+// placeholders; `planOffers` is the real plan copy from the catalogue (C134),
+// with the store's own prices, which the Plans screen is rebuilt on (BP-05).
+// The plan chooses the store product Subscribe buys (features/billing).
+import {
+  STORE_PLAN_IDS,
+  STORE_PLANS,
+  type StorePlanId,
+  type SupportLevel,
+} from "@common/contracts/plans";
 
 export type PlanKey = "space" | "plus";
 export type Period = "monthly" | "yearly";
@@ -76,4 +82,57 @@ export function billingNote(platform: "ios" | "android"): string {
 /** "Continue with Space Plus". */
 export function continueLabel(plan: r<Plan>): string {
   return `Continue with ${plan.name}`;
+}
+
+/** What one plan card shows (C134): the catalogue's copy and the store's price. */
+export type PlanOffer = {
+  id: StorePlanId;
+  name: string;
+  seats: number;
+  monthlyMessages: number;
+  support: SupportLevel;
+  /** The lines under the name: seats, monthly messages, and the support level when it is more than standard. */
+  features: readonly string[];
+  /** The store's localised price for a month, or null while the store has not given it. */
+  price: string | null;
+};
+
+const OFFER_NAMES: Readonly<Record<StorePlanId, string>> = {
+  personal: "Personal",
+  team: "Team",
+  company: "Company",
+};
+
+const SUPPORT_LINES: Readonly<Record<SupportLevel, string | null>> = {
+  standard: null,
+  priority: "Priority support",
+  on_call: "On-call support",
+};
+
+const COUNT = new Intl.NumberFormat("en-US");
+
+/**
+ * The plans to show, smallest first, from the catalogue: the app shows these limits and never decides them. `prices`
+ * holds the store's localised monthly price of each plan it has given one for.
+ */
+export function planOffers(
+  prices: r<Partial<Record<StorePlanId, string>>>,
+): readonly PlanOffer[] {
+  return STORE_PLAN_IDS.map((id) => {
+    const spec = STORE_PLANS[id];
+    const support = SUPPORT_LINES[spec.support];
+    return {
+      id,
+      name: OFFER_NAMES[id],
+      seats: spec.seats,
+      monthlyMessages: spec.monthlyMessages,
+      support: spec.support,
+      features: [
+        spec.seats === 1 ? "1 seat" : `${COUNT.format(spec.seats)} seats`,
+        `${COUNT.format(spec.monthlyMessages)} AI-memorised messages a month`,
+        ...(support === null ? [] : [support]),
+      ],
+      price: prices[id] ?? null,
+    };
+  });
 }

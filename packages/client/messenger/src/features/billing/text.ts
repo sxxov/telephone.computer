@@ -22,6 +22,8 @@ export function creditText(
         : "The purchase could not be verified. You can restore it from this screen.";
     case "already_subscribed":
       return "This account's subscription already runs a Space. Cancel it in the store, or buy another plan there.";
+    case "no_free_slot":
+      return "This store account already pays for as many Spaces as it can hold. Contact us to add more.";
     case "unavailable":
       return "Subscriptions are not available in this build yet.";
     case "failed":

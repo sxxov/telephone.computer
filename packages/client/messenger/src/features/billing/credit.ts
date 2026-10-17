@@ -3,7 +3,10 @@ import type {
   PurchaseRefusal,
   StorePurchase,
 } from "@common/contracts/http/billing";
+import type { StorePlanId } from "@common/contracts/plans";
+import type { StoreChoice } from "./config";
 import type { PurchaseOutcome, Subscription } from "./requests";
+import { lowestFreeSlot } from "./slots";
 import type { HeldPurchase, StorePort } from "./store";
 
 /** What the server does with purchases; the app passes the real calls, tests fakes. */
@@ -30,6 +33,8 @@ export type CreditOutcome =
   | { kind: "refused"; reason: PurchaseRefusal }
   // The account's subscription already funds a Space, so this one cannot make another.
   | { kind: "already_subscribed" }
+  // Every slot this build offers is held by an active subscription of the store account (C134).
+  | { kind: "no_free_slot" }
   // The store or the server has no products for this build yet.
   | { kind: "unavailable" }
   // The store or the network failed; nothing was lost and trying again is safe.
@@ -43,10 +48,10 @@ export type RestoreOutcome =
   | { kind: "other_account" }
   | { kind: "unavailable" };
 
-type Deps = {
+type Deps = StoreChoice & {
   store: StorePort;
   api: BillingApi;
-  productIds: ReadonlySet<string>;
+  now: () => number;
 };
 
 /** What sending the held purchases found: whether one leaves a Space to create, and why any did not count. */
@@ -92,29 +97,51 @@ async function deliverHeld(deps: r<Deps>, signal?: AbortSignal): Promise<Held> {
 }
 
 /** Whether the account has a subscription that can fund a Space not yet created. */
-async function hasCredit(deps: r<Deps>, signal?: AbortSignal) {
-  const subscriptions = await deps.api.subscriptions(signal);
-  return subscriptions.some((one) => one.spaceAvailable);
+const spaceAvailable = (subscriptions: readonly r<Subscription>[]) =>
+  subscriptions.some((one) => one.spaceAvailable);
+
+/** The answer a purchase the store already held gives when it leaves no Space to create, or null when none does. */
+function heldOutcome(held: r<Held>): CreditOutcome | null {
+  // A purchase the store holds that cannot become a Space is not bought again over.
+  if (held.unavailable) return { kind: "unavailable" };
+  if (held.pending) return { kind: "pending" };
+  return held.refusal === null
+    ? null
+    : { kind: "refused", reason: held.refusal };
 }
 
 /**
  * Makes sure the account can create a Space (C129). What the store already holds is sent first, so a purchase
  * made earlier whose delivery failed is not bought twice, and a retry after a failure only finishes it. If
- * there is still no Space to create, the store's purchase for `productId` runs, and its transaction goes to
- * the server, which creates or extends the entitlement; the store is told only after the server accepted it.
+ * there is still no Space to create, the plan is bought in the lowest slot no active subscription of this store
+ * account holds (C134), and its transaction goes to the server, which creates or extends the entitlement; the
+ * store is told only after the server accepted it.
  */
 export async function ensureCredit(
   deps: r<Deps>,
-  request: r<{ productId: string; accountId: string }>,
+  request: r<{ plan: StorePlanId; accountId: string }>,
   signal?: AbortSignal,
 ): Promise<CreditOutcome> {
   const held = await deliverHeld(deps, signal);
-  if (held.credit || (await hasCredit(deps, signal))) return { kind: "ready" };
-  // A purchase the store holds that cannot become a Space is not bought again over.
-  if (held.unavailable) return { kind: "unavailable" };
-  if (held.pending) return { kind: "pending" };
-  if (held.refusal !== null) return { kind: "refused", reason: held.refusal };
-  const bought = await deps.store.purchase(request);
+  const subscriptions = await deps.api.subscriptions(signal);
+  if (held.credit || spaceAvailable(subscriptions)) return { kind: "ready" };
+  const stopped = heldOutcome(held);
+  if (stopped !== null) return stopped;
+  const slot = lowestFreeSlot(
+    subscriptions,
+    deps.storeName,
+    deps.slots,
+    deps.now(),
+  );
+  // A build with no slots has nothing to buy; one whose slots are all held says so.
+  if (slot === null)
+    return { kind: deps.slots === 0 ? "unavailable" : "no_free_slot" };
+  const product = deps.productFor(slot, request.plan);
+  if (product === null) return { kind: "unavailable" };
+  const bought = await deps.store.purchase({
+    ...product,
+    accountId: request.accountId,
+  });
   switch (bought.kind) {
     case "cancelled":
     case "pending":
@@ -123,7 +150,7 @@ export async function ensureCredit(
       return { kind: bought.kind };
     case "already_owned": {
       // The account holds the subscription already: its own purchase was just sent, and funds a Space or not.
-      return (await hasCredit(deps, signal))
+      return spaceAvailable(await deps.api.subscriptions(signal))
         ? { kind: "ready" }
         : { kind: "already_subscribed" };
     }
@@ -163,7 +190,7 @@ export async function restoreCredit(
   signal?: AbortSignal,
 ): Promise<RestoreOutcome> {
   const found = await deliverHeld(deps, signal);
-  if (found.credit || (await hasCredit(deps, signal)))
+  if (found.credit || spaceAvailable(await deps.api.subscriptions(signal)))
     return { kind: "restored" };
   if (found.unavailable) return { kind: "unavailable" };
   if (found.pending) return { kind: "pending" };

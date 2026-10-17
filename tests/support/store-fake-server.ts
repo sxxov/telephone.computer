@@ -50,11 +50,7 @@ export class FakeStores {
   }
 
   /** The settings that turn both stores on in the API under test, and point it at this server. */
-  env(
-    products: r<{ apple: string[]; play: string[] }>,
-    packageName: string,
-    bundleId: string,
-  ) {
+  env(products: string, packageName: string, bundleId: string) {
     const key = this.#applePair.privateKey
       .export({ type: "pkcs8", format: "pem" })
       .toString()
@@ -62,12 +58,11 @@ export class FakeStores {
     return {
       FAKE_STORE_ORIGIN: this.origin,
       APP_STORE_BUNDLE_ID: bundleId,
-      APP_STORE_PRODUCT_IDS: products.apple.join(","),
+      STORE_PRODUCTS: products,
       APP_STORE_API_KEY_ID: APPLE_API_KEY_ID,
       APP_STORE_API_ISSUER_ID: APPLE_API_ISSUER,
       APP_STORE_API_KEY: key,
       PLAY_PACKAGE_NAME: packageName,
-      PLAY_PRODUCT_IDS: products.play.join(","),
       PLAY_SERVICE_ACCOUNT: JSON.stringify({
         client_email: "play@example-project.iam.gserviceaccount.com",
         private_key: this.#playPrivatePem,

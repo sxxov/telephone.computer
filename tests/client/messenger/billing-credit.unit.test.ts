@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { StorePurchase } from "@common/contracts/http/billing";
 import { STORE_RESTORE_MAX } from "@common/contracts/limits";
+import { storeChoice } from "../../../packages/client/messenger/src/features/billing/config";
 import {
   ensureCredit,
   restoreCredit,
@@ -18,18 +19,22 @@ import type {
 
 // Getting a Space to create through the store (P3-19, C129): the purchase states the screens show. The store and
 // the server are fakes that record what they were asked, in order.
-const REQUEST = { productId: "space.monthly", accountId: "user-1" };
-const PRODUCTS = new Set(["space.monthly"]);
+const REQUEST = { plan: "personal", accountId: "user-1" } as const;
+// An Android build with two slots: a product is `space<N>` and its base plan is the plan.
+const CHOICE = storeChoice({ mode: "store", slots: 2 }, "android");
+const NOW = 5_000;
 const proof = (token: string): StorePurchase => ({
   store: "google_play",
   purchaseToken: token,
 });
-const subscription = (spaceAvailable: boolean): Subscription => ({
-  subscriptionId: "sub-1",
+const subscription = (spaceAvailable: boolean, slot = 1): Subscription => ({
+  subscriptionId: `sub-${slot}`,
   store: "google_play",
-  productId: "space.monthly",
+  productId: `space${slot}`,
+  plan: "personal",
+  slot,
   state: "active",
-  accessUntil: 1000,
+  accessUntil: NOW + 1000,
   groupId: spaceAvailable ? null : "group-1",
   spaceAvailable,
 });
@@ -45,6 +50,8 @@ function fixture(
     buy?: StorePurchaseResult | "purchased";
     answers?: Record<string, PurchaseOutcome | Error>;
     listed?: () => boolean;
+    /** Subscriptions the account already has, besides the one a verified purchase adds. */
+    existing?: Subscription[];
   } = {},
 ) {
   const log: string[] = [];
@@ -57,9 +64,12 @@ function fixture(
   }));
   const credited = { value: false };
   const store: StorePort = {
+    prices: () => Promise.resolve(new Map()),
     held: () => Promise.resolve(held),
     purchase: (request) => {
-      log.push(`purchase ${request.productId} for ${request.accountId}`);
+      log.push(
+        `purchase ${request.productId}/${request.basePlan} for ${request.accountId}`,
+      );
       const bought = options.buy ?? { kind: "cancelled" };
       return Promise.resolve(
         bought === "purchased"
@@ -102,21 +112,63 @@ function fixture(
       }
     },
     subscriptions: () =>
-      Promise.resolve(
-        (options.listed?.() ?? credited.value) ? [subscription(true)] : [],
-      ),
+      Promise.resolve([
+        ...(options.existing ?? []),
+        ...((options.listed?.() ?? credited.value) ? [subscription(true)] : []),
+      ]),
   };
-  return { log, deps: { store, api, productIds: PRODUCTS } };
+  return {
+    log,
+    deps: { store, api, ...CHOICE, now: () => NOW },
+  };
 }
 
 test("a purchase goes to the server, and the store is told only after the server accepted it", async () => {
   const { log, deps } = fixture({ buy: "purchased" });
   expect(await ensureCredit(deps, REQUEST)).toEqual({ kind: "ready" });
   expect(log).toEqual([
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
     "submit bought",
     "finish bought",
   ]);
+});
+
+test("the plan is bought in the lowest slot the store account does not hold, and a slot freed by a lapse is used again", async () => {
+  // Slot 1 is held: the next Space buys slot 2, with the base plan the person chose.
+  const second = fixture({
+    buy: "purchased",
+    existing: [subscription(false, 1)],
+  });
+  expect(
+    await ensureCredit(second.deps, { plan: "company", accountId: "user-1" }),
+  ).toEqual({ kind: "ready" });
+  expect(second.log[0]).toBe("purchase space2/company for user-1");
+  // Slot 1's subscription lapsed, so its slot is free again; slot 2 is held.
+  const lapsed = { ...subscription(false, 1), state: "lapsed" } as const;
+  const reused = fixture({
+    buy: "purchased",
+    existing: [lapsed, subscription(false, 2)],
+  });
+  await ensureCredit(reused.deps, { plan: "team", accountId: "user-1" });
+  expect(reused.log[0]).toBe("purchase space1/team for user-1");
+});
+
+test("a store account that holds every slot the build offers buys nothing", async () => {
+  const full = fixture({
+    buy: "purchased",
+    existing: [subscription(false, 1), subscription(false, 2)],
+  });
+  expect(await ensureCredit(full.deps, REQUEST)).toEqual({
+    kind: "no_free_slot",
+  });
+  expect(full.log).toEqual([]);
+  // A build with no slots has no product to buy.
+  const none = fixture({ buy: "purchased" });
+  const noSlots = storeChoice({ mode: "store", slots: 0 }, "android");
+  expect(await ensureCredit({ ...none.deps, ...noSlots }, REQUEST)).toEqual({
+    kind: "unavailable",
+  });
+  expect(none.log).toEqual([]);
 });
 
 test("an account that already has a Space to create is not charged again, and what the store holds is delivered first", async () => {
@@ -131,7 +183,7 @@ test("a retry after a failed delivery finishes the held purchase instead of buyi
   await expect(ensureCredit(first.deps, REQUEST)).rejects.toBe(down);
   // Nothing was finished, so the store keeps the purchase and holds it for the retry.
   expect(first.log).toEqual([
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
     "submit bought",
   ]);
   const retry = fixture({ held: ["bought"], buy: "purchased" });
@@ -144,7 +196,7 @@ test.each(["cancelled", "pending", "unavailable", "failed"] as const)(
   async (kind) => {
     const { log, deps } = fixture({ buy: { kind } });
     expect(await ensureCredit(deps, REQUEST)).toEqual({ kind });
-    expect(log).toEqual(["purchase space.monthly for user-1"]);
+    expect(log).toEqual(["purchase space1/personal for user-1"]);
   },
 );
 
@@ -163,7 +215,10 @@ test("a purchase the server cannot accept stays unfinished, so the store hands i
       answers: { bought: answer },
     });
     expect(await ensureCredit(deps, REQUEST)).toEqual(outcome);
-    expect(log).toEqual(["purchase space.monthly for user-1", "submit bought"]);
+    expect(log).toEqual([
+      "purchase space1/personal for user-1",
+      "submit bought",
+    ]);
   }
 });
 
@@ -190,7 +245,7 @@ test("a subscription the account already holds is its own purchase to send, not 
   expect(same.log).toEqual([
     "restore owned",
     "finish owned",
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
   ]);
   // It funds nothing yet: the owner of the store account may create the Space.
   let calls = 0;

@@ -12,13 +12,19 @@ export function snapshotOf(
   tenantId: string,
   overrides: Partial<StoreSnapshot> = {},
 ): StoreSnapshot {
+  const accessUntil = overrides.accessUntil ?? 1000 + 30 * DAY_MS;
   return {
     store: "app_store",
     storeRef: "original-1",
     tenantId,
-    productId: "space.monthly",
+    productId: "space1.personal",
+    plan: "personal",
+    slot: 1,
     state: "active",
-    accessUntil: 1000 + 30 * DAY_MS,
+    accessUntil,
+    // A monthly period that ends with the access, unless a test sets one.
+    periodStart: accessUntil - 30 * DAY_MS,
+    periodEnd: accessUntil,
     eventAt: 1000,
     replaces: null,
     ...overrides,

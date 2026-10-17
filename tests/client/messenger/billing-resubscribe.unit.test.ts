@@ -4,6 +4,7 @@ import type {
   PurchaseOutcome,
   Subscription,
 } from "../../../packages/client/messenger/src/features/billing/requests";
+import { storeChoice } from "../../../packages/client/messenger/src/features/billing/config";
 import {
   canResubscribe,
   productForSpace,
@@ -24,11 +25,14 @@ import {
 // record what they were asked, in order.
 type ResubscribeApi = Parameters<typeof resubscribeSpace>[0]["api"];
 const REQUEST = {
-  productId: "space.monthly",
+  productId: "space1",
+  basePlan: "personal",
   accountId: "user-1",
   groupId: "space-1",
 };
-const PRODUCTS = new Set(["space.monthly"]);
+// An Android build with two slots (C134).
+const CHOICE = storeChoice({ mode: "store", slots: 2 }, "android");
+const NOW = 5_000;
 const proof = (token: string): StorePurchase => ({
   store: "google_play",
   purchaseToken: token,
@@ -36,7 +40,9 @@ const proof = (token: string): StorePurchase => ({
 const subscription = (groupId: string | null): Subscription => ({
   subscriptionId: "sub-1",
   store: "google_play",
-  productId: "space.monthly",
+  productId: "space1",
+  plan: "personal",
+  slot: 1,
   state: "active",
   accessUntil: 1000,
   groupId,
@@ -64,9 +70,12 @@ function fixture(
     },
   }));
   const store: StorePort = {
+    prices: () => Promise.resolve(new Map()),
     held: () => Promise.resolve(held),
     purchase: (request) => {
-      log.push(`purchase ${request.productId} for ${request.accountId}`);
+      log.push(
+        `purchase ${request.productId}/${request.basePlan} for ${request.accountId}`,
+      );
       const bought = options.buy ?? { kind: "cancelled" };
       return Promise.resolve(
         bought === "purchased"
@@ -93,7 +102,7 @@ function fixture(
         : Promise.resolve(answer);
     },
   };
-  return { log, deps: { store, api, productIds: PRODUCTS } };
+  return { log, deps: { store, api, productIds: CHOICE.productIds } };
 }
 
 test("a purchase is sent for the Space, and the store is told only after the server accepted it", async () => {
@@ -102,7 +111,7 @@ test("a purchase is sent for the Space, and the store is told only after the ser
     kind: "resubscribed",
   });
   expect(log).toEqual([
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
     "fund bought for space-1",
     "finish bought",
   ]);
@@ -128,7 +137,7 @@ test("a held purchase that runs another Space is delivered and the Space's own p
   expect(log).toEqual([
     "fund other for space-1",
     "finish other",
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
     "fund bought for space-1",
     "finish bought",
   ]);
@@ -140,7 +149,7 @@ test("a retry after a failed delivery sends the held purchase instead of buying 
   await expect(resubscribeSpace(first.deps, REQUEST)).rejects.toBe(down);
   // Nothing was finished, so the store keeps the purchase and holds it for the retry.
   expect(first.log).toEqual([
-    "purchase space.monthly for user-1",
+    "purchase space1/personal for user-1",
     "fund bought for space-1",
   ]);
   const retry = fixture({ held: ["bought"], buy: "purchased" });
@@ -166,7 +175,7 @@ test.each(["cancelled", "pending", "unavailable", "failed"] as const)(
   async (kind) => {
     const { log, deps } = fixture({ buy: { kind } });
     expect(await resubscribeSpace(deps, REQUEST)).toEqual({ kind });
-    expect(log).toEqual(["purchase space.monthly for user-1"]);
+    expect(log).toEqual(["purchase space1/personal for user-1"]);
   },
 );
 
@@ -175,7 +184,7 @@ test("a subscription the account holds that funds no paused Space is reported, n
   expect(await resubscribeSpace(deps, REQUEST)).toEqual({
     kind: "already_subscribed",
   });
-  expect(log).toEqual(["purchase space.monthly for user-1"]);
+  expect(log).toEqual(["purchase space1/personal for user-1"]);
 });
 
 test("a purchase the server cannot accept yet stays unfinished, so the store hands it over again", async () => {
@@ -193,7 +202,7 @@ test("a purchase the server cannot accept yet stays unfinished, so the store han
     });
     expect(await resubscribeSpace(deps, REQUEST)).toEqual(outcome);
     expect(log).toEqual([
-      "purchase space.monthly for user-1",
+      "purchase space1/personal for user-1",
       "fund bought for space-1",
     ]);
   }
@@ -285,28 +294,41 @@ test("only the owner of a paused Space is offered Resubscribe", () => {
     expect(canResubscribe({ status, role })).toBe(false);
 });
 
-test("a Space is resubscribed with the product it was last paid with, when this build lists it", () => {
-  const paid = [
-    { groupId: null, productId: "space.monthly" },
-    { groupId: "space-2", productId: "space.yearly" },
-    { groupId: "space-1", productId: "space.yearly" },
+test("a Space is resubscribed on the plan it was last paid with, in the lowest slot the store account does not hold", () => {
+  const paid = (
+    groupId: string | null,
+    plan: "personal" | "team" | "company",
+    slot: number,
+    state: "active" | "lapsed" = "active",
+  ) => ({
+    groupId,
+    plan,
+    slot,
+    state,
+    store: "google_play" as const,
+    accessUntil: NOW + 1000,
+  });
+  const subscriptions = [
+    paid("space-2", "company", 2),
+    // Space 1 lapsed on Team in slot 1, so its slot is free again.
+    paid("space-1", "team", 1, "lapsed"),
   ];
-  const products = new Set(["space.monthly", "space.yearly"]);
-  expect(productForSpace(paid, "space-1", products, "space.monthly")).toBe(
-    "space.yearly",
-  );
-  // No subscription names it, or it was bought in the other store (a product this build does not list).
-  expect(productForSpace(paid, "space-9", products, "space.monthly")).toBe(
-    "space.monthly",
-  );
+  expect(productForSpace(subscriptions, "space-1", CHOICE, NOW)).toEqual({
+    productId: "space1",
+    basePlan: "team",
+  });
+  // Another Space took slot 1 meanwhile: the next free slot is 3, which this build does not offer.
   expect(
     productForSpace(
-      paid,
+      [paid("space-3", "personal", 1), ...subscriptions],
       "space-1",
-      new Set(["space.monthly"]),
-      "space.monthly",
+      CHOICE,
+      NOW,
     ),
-  ).toBe("space.monthly");
-  // A build with no product for the fallback has nothing to buy.
-  expect(productForSpace([], "space-1", products, null)).toBeNull();
+  ).toBeNull();
+  // No subscription names the Space: Personal, in the lowest free slot.
+  expect(productForSpace([], "space-9", CHOICE, NOW)).toEqual({
+    productId: "space1",
+    basePlan: "personal",
+  });
 });

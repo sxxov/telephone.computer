@@ -41,9 +41,16 @@ const { createExpoIapStore } = (await import(source)) as {
 test("a store that cannot connect is unavailable, reported once, and holds nothing", async () => {
   const store = createExpoIapStore("android");
   expect(
-    await store.purchase({ productId: "space.monthly", accountId: "user-1" }),
+    await store.purchase({
+      productId: "space1",
+      basePlan: "personal",
+      accountId: "user-1",
+    }),
   ).toEqual({ kind: "unavailable" });
-  expect(await store.held(new Set(["space.monthly"]))).toEqual([]);
+  expect(await store.held(new Set(["space1"]))).toEqual([]);
+  expect(
+    await store.prices([{ productId: "space1", basePlan: "personal" }]),
+  ).toEqual(new Map());
   expect(connections).toBe(1);
   expect(reported).toHaveLength(1);
 });

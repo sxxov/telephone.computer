@@ -24,6 +24,7 @@ import { storeBillingMigration } from "./migrations/0021-store-billing";
 import { storeCloseMigration } from "./migrations/0022-store-close";
 import { deviceSetupSummaryMigration } from "./migrations/0023-device-setup-summary";
 import { setupSummaryPerNetworkMigration } from "./migrations/0024-setup-summary-per-network";
+import { planTermsMigration } from "./migrations/0025-plan-terms";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -59,6 +60,7 @@ export async function migrateControlDb(
         "0022-store-close": storeCloseMigration,
         "0023-device-setup-summary": deviceSetupSummaryMigration,
         "0024-setup-summary-per-network": setupSummaryPerNetworkMigration,
+        "0025-plan-terms": planTermsMigration,
       }),
     },
   });

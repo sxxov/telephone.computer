@@ -1,3 +1,8 @@
+import {
+  STORE_PLAN_IDS,
+  STORE_PLANS,
+  type PlanId,
+} from "@common/contracts/plans";
 import type { ControlDb } from "@server/common/control-db/client";
 import { AppError } from "@server/common/platform/errors";
 import { sql } from "kysely";
@@ -10,14 +15,27 @@ import { parseArgs } from "node:util";
 // a `pilot_grants` row in the control DB, checked server-side when the Space is created, which the app asks
 // for with EXPO_PUBLIC_PILOT_GRANTS=1 (P3-19). A grant is not a client-side bypass and is consumed by one Space.
 // The command reaches the control DB through the API's own client (`openControlDb`), either the owner-run stack's
-// file or a remote database such as staging's (C133), so one grant path serves both.
+// file or a remote database such as staging's (C133), so one grant path serves both. A grant carries a plan (BP-01,
+// C134): the Space made from it has that plan's seats and monthly messages, and uses UTC calendar months because
+// no store bills it. A grant is the operator's funding source, beside a store subscription's; enterprise has no
+// store product, so its seats and monthly messages are given with it.
 
 /** How many grants one run adds when --count is not given, and the most it may add. */
 const DEFAULT_GRANTS = 1;
 const MAX_GRANTS = 10;
 
+/** The plan of a grant when --plan is not given: the most generous store plan, as pilot grants had no limits. */
+const DEFAULT_PLAN = "company";
+
 const GRANT_USAGE =
-  "Usage: bun scripts/grant-pilot.ts (--root <stack root> | --remote-env <api.env>) (--email <address> | --user-id <id>) [--count <1-10>]";
+  "Usage: bun scripts/grant-pilot.ts (--root <stack root> | --remote-env <api.env>) (--email <address> | --user-id <id>) [--count <1-10>] [--plan <personal|team|company>] | [--plan enterprise --seats <n> --messages <n>]";
+
+/** What a grant gives the Space made from it. */
+export type GrantTerms = {
+  plan: PlanId;
+  seats: number;
+  monthlyMessages: number;
+};
 
 type GrantTarget =
   { by: "email"; email: string } | { by: "id"; userId: string };
@@ -37,6 +55,7 @@ type GrantArgs = {
   database: GrantDatabase;
   target: GrantTarget;
   count: number;
+  terms: GrantTerms;
 };
 type GrantUsage = { kind: "usage"; message: string };
 type ParsedGrantArgs = { kind: "ok"; args: GrantArgs } | GrantUsage;
@@ -64,6 +83,9 @@ export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
     email?: string;
     "user-id"?: string;
     count?: string;
+    plan?: string;
+    seats?: string;
+    messages?: string;
   };
   try {
     values = parseArgs({
@@ -74,6 +96,9 @@ export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
         email: { type: "string" },
         "user-id": { type: "string" },
         count: { type: "string", default: String(DEFAULT_GRANTS) },
+        plan: { type: "string", default: DEFAULT_PLAN },
+        seats: { type: "string" },
+        messages: { type: "string" },
       },
     }).values;
   } catch (error) {
@@ -89,6 +114,8 @@ export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
   const count = Number(values.count);
   if (!/^\d+$/.test(values.count ?? "") || count < 1 || count > MAX_GRANTS)
     return usage(`--count is a whole number from 1 to ${MAX_GRANTS}`);
+  const terms = parseTerms(values.plan, values.seats, values.messages);
+  if (terms.kind === "usage") return terms;
   if (email !== undefined) {
     if (!/^[^\s@]+@[^\s@]+$/.test(email))
       return usage("--email is not an email address");
@@ -98,6 +125,7 @@ export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
         database: database.database,
         target: { by: "email", email },
         count,
+        terms: terms.terms,
       },
     };
   }
@@ -105,7 +133,49 @@ export function parseGrantArgs(argv: readonly string[]): ParsedGrantArgs {
     return usage("--user-id must not be empty");
   return {
     kind: "ok",
-    args: { database: database.database, target: { by: "id", userId }, count },
+    args: {
+      database: database.database,
+      target: { by: "id", userId },
+      count,
+      terms: terms.terms,
+    },
+  };
+}
+
+const positive = (text: string | undefined): number | null =>
+  text !== undefined && /^[1-9]\d{0,14}$/.test(text) ? Number(text) : null;
+
+/** The plan's terms: a store plan's are the catalogue's; enterprise's are the ones given with it. */
+function parseTerms(
+  plan: string | undefined,
+  seats: string | undefined,
+  messages: string | undefined,
+): { kind: "ok"; terms: GrantTerms } | GrantUsage {
+  const named = STORE_PLAN_IDS.find((id) => id === plan);
+  if (named !== undefined) {
+    if (seats !== undefined || messages !== undefined)
+      return usage("--seats and --messages are for --plan enterprise only");
+    const spec = STORE_PLANS[named];
+    return {
+      kind: "ok",
+      terms: {
+        plan: named,
+        seats: spec.seats,
+        monthlyMessages: spec.monthlyMessages,
+      },
+    };
+  }
+  if (plan !== "enterprise")
+    return usage("--plan is personal, team, company or enterprise");
+  const seatCount = positive(seats);
+  const messageCount = positive(messages);
+  if (seatCount === null || messageCount === null)
+    return usage(
+      "--plan enterprise needs --seats and --messages, whole numbers",
+    );
+  return {
+    kind: "ok",
+    terms: { plan, seats: seatCount, monthlyMessages: messageCount },
   };
 }
 
@@ -133,6 +203,7 @@ type GrantResult =
   | {
       kind: "granted";
       userId: string;
+      plan: PlanId;
       granted: number;
       /** The person's grants no Space has used yet, including these. */
       available: number;
@@ -147,6 +218,7 @@ export async function grantPilot(
   control: ControlDb,
   target: r<GrantTarget>,
   count: number,
+  terms: r<GrantTerms>,
   now: number,
 ): Promise<GrantResult> {
   const users = control.db.selectFrom("user").select("id");
@@ -162,6 +234,10 @@ export async function grantPilot(
     tenant_id: userId,
     issued_at: now,
     consumed_group_id: null,
+    plan: terms.plan,
+    seats: terms.seats,
+    monthly_messages: terms.monthlyMessages,
+    source: "operator" as const,
   }));
   // One write transaction: the grants and the count that includes them.
   const [, unused] = await control.batch([
@@ -175,5 +251,11 @@ export async function grantPilot(
   const available = unused?.rows[0]?.n;
   if (typeof available !== "number")
     throw new AppError("grant_pilot_count_unreadable", {});
-  return { kind: "granted", userId, granted: count, available };
+  return {
+    kind: "granted",
+    userId,
+    plan: terms.plan,
+    granted: count,
+    available,
+  };
 }

@@ -36,7 +36,9 @@ test("a Play purchase funds a Space, and a notification lapses it, a new purchas
         kind: "verified",
         subscription: {
           store: "google_play",
-          productId: "space",
+          productId: "space1",
+          plan: "personal",
+          slot: 1,
           state: "active",
           spaceAvailable: true,
         },
@@ -110,7 +112,7 @@ test("a Play purchase funds a Space, and a notification lapses it, a new purchas
     stores.play.set(
       "token-2",
       playSubscription(owner, {
-        productId: "space.plus",
+        basePlan: "team",
         expiryTime: now + PERIOD,
       }),
     );
@@ -130,7 +132,8 @@ test("a Play purchase funds a Space, and a notification lapses it, a new purchas
       result: {
         kind: "verified",
         subscription: {
-          productId: "space.plus",
+          productId: "space1",
+          plan: "team",
           groupId,
           spaceAvailable: false,
         },
@@ -166,9 +169,9 @@ test("a Play purchase funds a Space, and a notification lapses it, a new purchas
       { kind: "processed" },
     ]);
     const items = await fixture.subscriptions(0);
-    expect(items.find((item) => item.productId === "space.plus")).toMatchObject(
-      { state: "refunded" },
-    );
+    expect(items.find((item) => item.plan === "team")).toMatchObject({
+      state: "refunded",
+    });
     expect((await fixture.spaces(0))[0]).toMatchObject({
       groupId,
       status: "paused",

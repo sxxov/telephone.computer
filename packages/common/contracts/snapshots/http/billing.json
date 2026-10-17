@@ -39,10 +39,21 @@
                 }
               ]
             },
+            "plan": {
+              "enum": [
+                "company",
+                "personal",
+                "team"
+              ]
+            },
             "productId": {
               "type": "string",
               "maxLength": 256,
               "minLength": 1
+            },
+            "slot": {
+              "type": "integer",
+              "minimum": 1
             },
             "spaceAvailable": {
               "type": "boolean"
@@ -71,7 +82,9 @@
           "required": [
             "accessUntil",
             "groupId",
+            "plan",
             "productId",
+            "slot",
             "spaceAvailable",
             "state",
             "store",
@@ -178,10 +191,21 @@
                   }
                 ]
               },
+              "plan": {
+                "enum": [
+                  "company",
+                  "personal",
+                  "team"
+                ]
+              },
               "productId": {
                 "type": "string",
                 "maxLength": 256,
                 "minLength": 1
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 1
               },
               "spaceAvailable": {
                 "type": "boolean"
@@ -210,7 +234,9 @@
             "required": [
               "accessUntil",
               "groupId",
+              "plan",
               "productId",
+              "slot",
               "spaceAvailable",
               "state",
               "store",
@@ -377,10 +403,21 @@
                         }
                       ]
                     },
+                    "plan": {
+                      "enum": [
+                        "company",
+                        "personal",
+                        "team"
+                      ]
+                    },
                     "productId": {
                       "type": "string",
                       "maxLength": 256,
                       "minLength": 1
+                    },
+                    "slot": {
+                      "type": "integer",
+                      "minimum": 1
                     },
                     "spaceAvailable": {
                       "type": "boolean"
@@ -409,7 +446,9 @@
                   "required": [
                     "accessUntil",
                     "groupId",
+                    "plan",
                     "productId",
+                    "slot",
                     "spaceAvailable",
                     "state",
                     "store",
@@ -626,10 +665,21 @@
                   }
                 ]
               },
+              "plan": {
+                "enum": [
+                  "company",
+                  "personal",
+                  "team"
+                ]
+              },
               "productId": {
                 "type": "string",
                 "maxLength": 256,
                 "minLength": 1
+              },
+              "slot": {
+                "type": "integer",
+                "minimum": 1
               },
               "spaceAvailable": {
                 "type": "boolean"
@@ -658,7 +708,9 @@
             "required": [
               "accessUntil",
               "groupId",
+              "plan",
               "productId",
+              "slot",
               "spaceAvailable",
               "state",
               "store",
@@ -706,10 +758,21 @@
           }
         ]
       },
+      "plan": {
+        "enum": [
+          "company",
+          "personal",
+          "team"
+        ]
+      },
       "productId": {
         "type": "string",
         "maxLength": 256,
         "minLength": 1
+      },
+      "slot": {
+        "type": "integer",
+        "minimum": 1
       },
       "spaceAvailable": {
         "type": "boolean"
@@ -738,7 +801,9 @@
     "required": [
       "accessUntil",
       "groupId",
+      "plan",
       "productId",
+      "slot",
       "spaceAvailable",
       "state",
       "store",

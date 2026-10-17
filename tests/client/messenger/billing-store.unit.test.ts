@@ -79,7 +79,17 @@ const { createExpoIapStore } = (await import(source)) as {
   createExpoIapStore: (platform: "ios" | "android") => StorePort;
 };
 
-const REQUEST = { productId: "space.monthly", accountId: "user-1" };
+// An App Store product is a plan in a slot's group; a Play subscription is a slot with a base plan per plan (C134).
+const IOS = {
+  productId: "space1.personal",
+  basePlan: null,
+  accountId: "user-1",
+} as const;
+const ANDROID = {
+  productId: "space1",
+  basePlan: "team",
+  accountId: "user-1",
+} as const;
 const fire = (event: r<PurchaseEvent>) => {
   for (const listener of [...native.purchaseListeners]) listener(event);
 };
@@ -89,10 +99,10 @@ const fail = (code: string) => {
 beforeEach(reset);
 
 test("on iOS the purchase is tagged with the account id, and the signed transaction is the proof, finished on request", async () => {
-  native.products = [{ id: "space.monthly" }];
+  native.products = [{ id: "space1.personal", displayPrice: "$20.00" }];
   native.onRequest = () => {
     const purchase = {
-      productId: "space.monthly",
+      productId: "space1.personal",
       purchaseState: "purchased",
       purchaseToken: "signed.jws.token",
     };
@@ -105,7 +115,7 @@ test("on iOS the purchase is tagged with the account id, and the signed transact
     return Promise.resolve();
   };
   const store = createExpoIapStore("ios");
-  const result = await store.purchase(REQUEST);
+  const result = await store.purchase(IOS);
   expect(result).toMatchObject({
     kind: "purchased",
     proof: { store: "app_store", signedTransaction: "signed.jws.token" },
@@ -114,7 +124,9 @@ test("on iOS the purchase is tagged with the account id, and the signed transact
     "requestPurchase",
     {
       type: "subs",
-      request: { apple: { sku: "space.monthly", appAccountToken: "user-1" } },
+      request: {
+        apple: { sku: "space1.personal", appAccountToken: "user-1" },
+      },
     },
   ]);
   // Both listeners are gone once the purchase is answered.
@@ -128,7 +140,7 @@ test("on iOS the purchase is tagged with the account id, and the signed transact
     "finishTransaction",
     {
       purchase: {
-        productId: "space.monthly",
+        productId: "space1.personal",
         purchaseState: "purchased",
         purchaseToken: "signed.jws.token",
       },
@@ -137,22 +149,26 @@ test("on iOS the purchase is tagged with the account id, and the signed transact
   ]);
 });
 
-test("on Android the purchase carries the account id and the offer's token, and the purchase token is the proof", async () => {
+test("on Android the purchase carries the account id and the token of the offer for the plan's base plan, and the purchase token is the proof", async () => {
   native.products = [
     {
-      id: "space.monthly",
-      subscriptionOffers: [{ offerTokenAndroid: "offer-1" }],
+      id: "space1",
+      subscriptionOffers: [
+        { basePlanIdAndroid: "personal", offerTokenAndroid: "offer-personal" },
+        { basePlanIdAndroid: "team", offerTokenAndroid: "offer-team" },
+        { basePlanIdAndroid: "company", offerTokenAndroid: "offer-company" },
+      ],
     },
   ];
   native.onRequest = () => {
     fire({
-      productId: "space.monthly",
+      productId: "space1",
       purchaseState: "purchased",
       purchaseToken: "play-token",
     });
     return Promise.resolve();
   };
-  const result = await createExpoIapStore("android").purchase(REQUEST);
+  const result = await createExpoIapStore("android").purchase(ANDROID);
   expect(result).toMatchObject({
     kind: "purchased",
     proof: { store: "google_play", purchaseToken: "play-token" },
@@ -163,25 +179,37 @@ test("on Android the purchase carries the account id and the offer's token, and 
       type: "subs",
       request: {
         google: {
-          skus: ["space.monthly"],
+          skus: ["space1"],
           obfuscatedAccountId: "user-1",
-          subscriptionOffers: [{ sku: "space.monthly", offerToken: "offer-1" }],
+          subscriptionOffers: [{ sku: "space1", offerToken: "offer-team" }],
         },
       },
     },
   ]);
 });
 
-test("a product the store does not list, or an Android product with no offer, is unavailable and starts no purchase", async () => {
-  expect(await createExpoIapStore("android").purchase(REQUEST)).toEqual({
+test("a product the store does not list, or an Android product with no offer for the base plan, is unavailable and starts no purchase", async () => {
+  expect(await createExpoIapStore("android").purchase(ANDROID)).toEqual({
     kind: "unavailable",
   });
-  native.products = [{ id: "space.monthly", subscriptionOffers: [] }];
-  expect(await createExpoIapStore("android").purchase(REQUEST)).toEqual({
+  native.products = [{ id: "space1", subscriptionOffers: [] }];
+  expect(await createExpoIapStore("android").purchase(ANDROID)).toEqual({
+    kind: "unavailable",
+  });
+  // The subscription has offers, but none for this plan's base plan.
+  native.products = [
+    {
+      id: "space1",
+      subscriptionOffers: [
+        { basePlanIdAndroid: "personal", offerTokenAndroid: "offer-personal" },
+      ],
+    },
+  ];
+  expect(await createExpoIapStore("android").purchase(ANDROID)).toEqual({
     kind: "unavailable",
   });
   native.products = [];
-  expect(await createExpoIapStore("ios").purchase(REQUEST)).toEqual({
+  expect(await createExpoIapStore("ios").purchase(IOS)).toEqual({
     kind: "unavailable",
   });
   expect(native.calls.some(([name]) => name === "requestPurchase")).toBe(false);
@@ -198,69 +226,69 @@ test.each([
   ["network-error", "failed"],
   ["unknown", "failed"],
 ] as const)("the store's %s error reads as %s", async (code, kind) => {
-  native.products = [{ id: "space.monthly" }];
+  native.products = [{ id: "space1.personal" }];
   const store = createExpoIapStore("ios");
   native.onRequest = () => {
     fail(code);
     return Promise.resolve();
   };
-  expect(await store.purchase(REQUEST)).toEqual({ kind });
+  expect(await store.purchase(IOS)).toEqual({ kind });
   // The same code when the call itself rejects.
   native.onRequest = () => Promise.reject({ code });
-  expect(await store.purchase(REQUEST)).toEqual({ kind });
+  expect(await store.purchase(IOS)).toEqual({ kind });
 });
 
 test("a purchase still pending, or one with no proof, is not delivered", async () => {
-  native.products = [{ id: "space.monthly" }];
+  native.products = [{ id: "space1.personal" }];
   const store = createExpoIapStore("ios");
   native.onRequest = () => {
     fire({
-      productId: "space.monthly",
+      productId: "space1.personal",
       purchaseState: "pending",
       purchaseToken: "t",
     });
     return Promise.resolve();
   };
-  expect(await store.purchase(REQUEST)).toEqual({ kind: "pending" });
+  expect(await store.purchase(IOS)).toEqual({ kind: "pending" });
   native.onRequest = () => {
     fire({
-      productId: "space.monthly",
+      productId: "space1.personal",
       purchaseState: "purchased",
       purchaseToken: "",
     });
     return Promise.resolve();
   };
-  expect(await store.purchase(REQUEST)).toEqual({ kind: "failed" });
+  expect(await store.purchase(IOS)).toEqual({ kind: "failed" });
   native.onRequest = () => Promise.reject(new Error("no code"));
-  expect(await store.purchase(REQUEST)).toEqual({ kind: "failed" });
+  expect(await store.purchase(IOS)).toEqual({ kind: "failed" });
 });
 
 test("the purchases the store holds are those of this build's products that completed and carry a proof", async () => {
   native.available = [
     {
-      productId: "space.monthly",
+      productId: "space1",
       purchaseState: "purchased",
       purchaseToken: "one",
     },
     {
-      productId: "space.monthly",
+      productId: "space1",
       purchaseState: "pending",
       purchaseToken: "two",
     },
     { productId: "other", purchaseState: "purchased", purchaseToken: "three" },
     {
-      productId: "space.yearly",
+      productId: "space2",
       purchaseState: "purchased",
       purchaseToken: null,
     },
     {
-      productId: "space.yearly",
+      productId: "space2",
       purchaseState: "purchased",
       purchaseToken: "five",
     },
   ];
   const held = await createExpoIapStore("android").held(
-    new Set(["space.monthly", "space.yearly"]),
+    new Set(["space1", "space2"]),
   );
   expect(held.map((one) => one.proof)).toEqual([
     { store: "google_play", purchaseToken: "one" },
@@ -270,5 +298,62 @@ test("the purchases the store holds are those of this build's products that comp
   expect(native.calls.at(-1)).toEqual([
     "finishTransaction",
     { purchase: native.available[4], isConsumable: false },
+  ]);
+});
+
+test("the store's own prices are read for the plans it lists: the App Store product's, and Play's offer for the base plan", async () => {
+  native.products = [
+    { id: "space1.personal", displayPrice: "RM 89.90" },
+    { id: "space1.team", displayPrice: "RM 899.00" },
+  ];
+  const ios = await createExpoIapStore("ios").prices([
+    { productId: "space1.personal", basePlan: null },
+    { productId: "space1.team", basePlan: null },
+    // Not listed by the store: no price.
+    { productId: "space1.company", basePlan: null },
+  ]);
+  expect([...ios]).toEqual([
+    ["space1.personal", "RM 89.90"],
+    ["space1.team", "RM 899.00"],
+  ]);
+  // One fetch for all the products, asked once for each subscription.
+  expect(native.calls).toEqual([
+    [
+      "fetchProducts",
+      {
+        skus: ["space1.personal", "space1.team", "space1.company"],
+        type: "subs",
+      },
+    ],
+  ]);
+  native.calls = [];
+  native.products = [
+    {
+      id: "space1",
+      subscriptionOffers: [
+        {
+          basePlanIdAndroid: "personal",
+          offerTokenAndroid: "t1",
+          displayPrice: "RM 89.90",
+        },
+        {
+          basePlanIdAndroid: "team",
+          offerTokenAndroid: "t2",
+          displayPrice: "RM 899.00",
+        },
+      ],
+    },
+  ];
+  const android = await createExpoIapStore("android").prices([
+    { productId: "space1", basePlan: "personal" },
+    { productId: "space1", basePlan: "team" },
+    { productId: "space1", basePlan: "company" },
+  ]);
+  expect([...android]).toEqual([
+    ["space1/personal", "RM 89.90"],
+    ["space1/team", "RM 899.00"],
+  ]);
+  expect(native.calls).toEqual([
+    ["fetchProducts", { skus: ["space1"], type: "subs" }],
   ]);
 });

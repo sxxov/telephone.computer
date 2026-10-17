@@ -106,6 +106,13 @@ async function seedPeople(control: Control) {
     );
 }
 
+/** What a grant gives when no plan is named: the most generous store plan. */
+const COMPANY = {
+  plan: "company",
+  seats: 100,
+  monthlyMessages: 5_000_000,
+} as const;
+
 function grants(scripts: Database, tenant: string) {
   return scripts
     .query(
@@ -121,11 +128,13 @@ test("a grant by email, in any case, adds unused grants for that person only", a
       control,
       { by: "email", email: "PERSON.one@example.TEST" },
       2,
+      COMPANY,
       1_000,
     );
     expect(result).toEqual({
       kind: "granted",
       userId: "person-1",
+      plan: "company",
       granted: 2,
       available: 2,
     });
@@ -146,7 +155,7 @@ test("a grant by user id counts the person's unused grants, and each run adds ne
     // The fixture's owner-1 already holds one unused grant.
     await seedControlDb(control);
     const grant = (now: number) =>
-      grantPilot(control, { by: "id", userId: "owner-1" }, 1, now);
+      grantPilot(control, { by: "id", userId: "owner-1" }, 1, COMPANY, now);
     expect(await grant(2_000)).toMatchObject({ kind: "granted", available: 2 });
     expect(await grant(3_000)).toMatchObject({ kind: "granted", available: 3 });
     expect(
@@ -167,11 +176,12 @@ test("a person who has not signed in gets nothing", async () => {
         control,
         { by: "email", email: "nobody@example.test" },
         1,
+        COMPANY,
         1,
       ),
     ).toEqual({ kind: "no_user" });
     expect(
-      await grantPilot(control, { by: "id", userId: "nobody" }, 1, 1),
+      await grantPilot(control, { by: "id", userId: "nobody" }, 1, COMPANY, 1),
     ).toEqual({
       kind: "no_user",
     });
@@ -180,5 +190,52 @@ test("a person who has not signed in gets nothing", async () => {
     ).toEqual({
       n: 0,
     });
+  });
+});
+
+test("a grant carries its plan's terms as the operator's funding, with no store period", async () => {
+  await withControlDb(async (scripts, control) => {
+    await seedPeople(control);
+    const terms = (tenant: string) =>
+      scripts
+        .query(
+          `SELECT plan, seats, monthly_messages AS messages, period_start AS start, period_end AS end, source
+          FROM pilot_grants WHERE tenant_id = ?`,
+        )
+        .all(tenant);
+    await grantPilot(
+      control,
+      { by: "id", userId: "person-1" },
+      1,
+      { plan: "team", seats: 10, monthlyMessages: 1_000_000 },
+      1_000,
+    );
+    await grantPilot(
+      control,
+      { by: "id", userId: "person-2" },
+      1,
+      { plan: "enterprise", seats: 250, monthlyMessages: 7_000_000 },
+      1_000,
+    );
+    expect(terms("person-1")).toEqual([
+      {
+        plan: "team",
+        seats: 10,
+        messages: 1_000_000,
+        start: null,
+        end: null,
+        source: "operator",
+      },
+    ]);
+    expect(terms("person-2")).toEqual([
+      {
+        plan: "enterprise",
+        seats: 250,
+        messages: 7_000_000,
+        start: null,
+        end: null,
+        source: "operator",
+      },
+    ]);
   });
 });

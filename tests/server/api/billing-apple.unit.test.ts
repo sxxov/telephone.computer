@@ -10,12 +10,12 @@ import { createLogger } from "@server/common/platform/logger";
 import { describe, expect, test } from "bun:test";
 import {
   APPLE_FIXTURE_ROOT,
-  APPLE_PRODUCTS,
   appleNotification,
   appleTransaction,
   BUNDLE_ID,
   signAppleJws,
 } from "../../support/store-apple";
+import { testStoreProducts } from "../../support/store-products";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
@@ -41,7 +41,7 @@ function makeVerifier(
   return createAppleVerifier({
     config: {
       bundleId: BUNDLE_ID,
-      productIds: new Set(APPLE_PRODUCTS),
+      products: testStoreProducts().appStore,
       allowSandbox: options.sandbox ?? true,
     },
     verifyJws: createAppleJwsVerifier({
@@ -80,9 +80,14 @@ describe("a purchase the app sends", () => {
       store: "app_store",
       storeRef: "original-1",
       tenantId: USER.toUpperCase(),
-      productId: "space.monthly",
+      productId: "space1.personal",
+      plan: "personal",
+      slot: 1,
       state: "active",
       accessUntil: NOW + 20 * DAY,
+      // The period is the transaction's: from its purchase date to its expiry.
+      periodStart: NOW - 2000,
+      periodEnd: NOW + 20 * DAY,
       eventAt: NOW - 1000,
       replaces: null,
     });

@@ -1,9 +1,10 @@
-import { useMutation } from "@tanstack/react-query";
+import type { StorePlanId } from "@common/contracts/plans";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTheme } from "../../ui/theme/useTheme";
 import type { PaidAccount } from "../groups/api";
-import type { Period, PlanKey } from "../groups/plans";
-import { liveBillingConfig, productFor } from "./config";
+import { planOffers } from "../groups/plans";
+import { liveBillingConfig, storeChoice } from "./config";
 import {
   ensureCredit,
   restoreCredit,
@@ -12,6 +13,7 @@ import {
   type RestoreOutcome,
 } from "./credit";
 import { createExpoIapStore } from "./expo-iap-store";
+import { planPrices } from "./prices";
 import {
   readSubscriptions,
   restorePurchases,
@@ -24,17 +26,22 @@ import { useResubscribeMutation } from "./useResubscribeMutation";
 /**
  * Buying a Space's subscription from the screens (C129). `mode` says how this build pays: through the native
  * store, or with the operator's pilot grant (an end-to-end build). In store mode `buy` runs the store's purchase
- * for the plan and period, sends the transaction to the server, and resolves `ready` when a Space can be
- * created; `restore` sends what the store still holds; `resubscribe` pays a paused Space again (P3-22). Each
- * resolves with an outcome for each expected result and throws only for a failed request (the screen shows it).
+ * for the plan in the lowest free slot of the store account (C134), sends the transaction to the server, and
+ * resolves `ready` when a Space can be created; `restore` sends what the store still holds; `resubscribe` pays a
+ * paused Space again (P3-22). Each resolves with an outcome for each expected result and throws only for a failed
+ * request (the screen shows it). `plans` is the catalogue's copy with the store's localised prices, as they arrive.
  */
 export function useStoreBilling(paid: PaidAccount) {
   const { platform } = useTheme();
-  const config = useMemo(() => liveBillingConfig(platform), [platform]);
+  const config = useMemo(() => liveBillingConfig(), []);
+  const choice = useMemo(
+    () => (config.mode === "store" ? storeChoice(config, platform) : null),
+    [config, platform],
+  );
   const store = useMemo(() => createExpoIapStore(platform), [platform]);
   const account = paid.kind === "ready" ? paid.account : null;
   const deps = () => {
-    if (account === null || config.mode !== "store")
+    if (account === null || choice === null)
       throw new Error("Store billing needs a signed-in account");
     const api: BillingApi = {
       restore: (purchases, signal) =>
@@ -43,31 +50,40 @@ export function useStoreBilling(paid: PaidAccount) {
         submitPurchase(account.api.client, proof, signal),
       subscriptions: (signal) => readSubscriptions(account.api.client, signal),
     };
-    return { store, api, productIds: new Set(config.products.values()) };
+    return { store, api, ...choice, now: Date.now };
   };
   const buy = useMutation({
     mutationFn: async (
-      choice: r<{ plan: PlanKey; period: Period }>,
+      request: r<{ plan: StorePlanId }>,
     ): Promise<CreditOutcome> => {
-      if (config.mode !== "store" || account === null) return { kind: "ready" };
-      const productId = productFor(config, choice.plan, choice.period);
-      if (productId === null) return { kind: "unavailable" };
-      return ensureCredit(deps(), { productId, accountId: account.userId });
+      if (choice === null || account === null) return { kind: "ready" };
+      return ensureCredit(deps(), {
+        plan: request.plan,
+        accountId: account.userId,
+      });
     },
   });
-  const resubscribe = useResubscribeMutation(account, config, store);
+  const resubscribe = useResubscribeMutation(account, choice, store);
   const restore = useMutation({
     mutationFn: async (): Promise<RestoreOutcome> =>
-      config.mode === "store" && account !== null
+      choice !== null && account !== null
         ? restoreCredit(deps())
         : { kind: "none" },
+  });
+  const prices = useQuery({
+    queryKey: ["store-prices", platform, choice?.slots ?? 0],
+    queryFn: () => (choice === null ? {} : planPrices(store, choice)),
+    enabled: choice !== null && choice.slots > 0,
+    staleTime: Infinity,
   });
   return {
     platform,
     mode: config.mode,
-    /** Whether the build has a store product for the plan and period; always true for a pilot build. */
-    offers: (plan: PlanKey, period: Period) =>
-      config.mode === "pilot" || productFor(config, plan, period) !== null,
+    /** The plans to show, from the catalogue, with each one's store price once the store has given it. */
+    plans: planOffers(prices.data ?? {}),
+    /** Whether the build has a store product for the plan; always true for a pilot build. */
+    offers: (plan: StorePlanId) =>
+      choice === null || choice.productFor(1, plan) !== null,
     busy: buy.isPending || restore.isPending || resubscribe.isPending,
     buy: buy.mutateAsync,
     restore: restore.mutateAsync,

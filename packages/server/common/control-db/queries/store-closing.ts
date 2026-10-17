@@ -1,7 +1,7 @@
 import type { RawBuilder } from "kysely";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
-import type { DueSubscription } from "./store-subscriptions";
+import { DUE_COLUMNS, dueOf, type DueSubscription } from "./store-due";
 
 /**
  * The statement that asks for a deleted payer's Google Play subscriptions to be closed at the store (P3-22),
@@ -45,20 +45,11 @@ export async function claimClosing(
           SELECT id FROM store_subscriptions
           WHERE close_requested_at IS NOT NULL AND checked_at <= ${askedBefore}
           ORDER BY close_requested_at, id LIMIT ${limit})
-        RETURNING id, store, store_ref, tenant_id, product_id, state, access_until, event_at`,
+        RETURNING ${DUE_COLUMNS}`,
       ),
     signal,
   );
-  return result.rows.map((row) => ({
-    id: row.id as string,
-    store: row.store as DueSubscription["store"],
-    storeRef: row.store_ref as string,
-    tenantId: row.tenant_id as string,
-    productId: row.product_id as string,
-    state: row.state as DueSubscription["state"],
-    accessUntil: row.access_until as number,
-    eventAt: row.event_at as number,
-  }));
+  return result.rows.map(dueOf);
 }
 
 /**

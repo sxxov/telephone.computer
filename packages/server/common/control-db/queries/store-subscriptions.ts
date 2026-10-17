@@ -3,11 +3,13 @@ import type {
   SubscriptionState,
   SubscriptionsPage,
 } from "@common/contracts/http/billing";
+import { STORE_PLANS, type StorePlanId } from "@common/contracts/plans";
 import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
 import { claimClosing, markClosed } from "./store-closing";
+import { DUE_COLUMNS, dueOf, type DueSubscription } from "./store-due";
 import {
   expireStatements,
   fundedByUsable,
@@ -16,12 +18,14 @@ import {
   recoverStatements,
   usable,
 } from "./store-funding";
+import { termsStatements } from "./store-terms";
 
 /**
  * What a store's verified proof or notification says about one subscription (P3-19). `eventAt` is the time
  * the store signed it, which orders events: an older one never undoes a newer one. `accessUntil` is the end
  * of the paid period, or of the grace period when `state` is `grace`; for an ended subscription it is when
- * access ended.
+ * access ended. `plan` and `slot` are what the product gives (the API's product map, C134), and the period is
+ * the store billing period the event is in; the catalogue gives the seats and messages that go with the plan.
  */
 export type StoreSnapshot = {
   store: StoreName;
@@ -30,8 +34,12 @@ export type StoreSnapshot = {
   /** The payer: the store's account id inside the proof, which names the user. */
   tenantId: string;
   productId: string;
+  plan: StorePlanId;
+  slot: number;
   state: SubscriptionState;
   accessUntil: number;
+  periodStart: number;
+  periodEnd: number;
   eventAt: number;
   /** The purchase this one replaces (a Play linked purchase token): its Space carries over. */
   replaces: string | null;
@@ -51,6 +59,8 @@ export type SubscriptionRecord = {
   storeRef: string;
   tenantId: string;
   productId: string;
+  plan: StorePlanId;
+  slot: number;
   state: SubscriptionState;
   accessUntil: number;
   /** The live Space it funds, or null. */
@@ -66,18 +76,6 @@ export type ApplyResult = {
   subscription: SubscriptionRecord | null;
 };
 
-/** A subscription whose paid period ended and that the sweep has claimed to ask the store about. */
-export type DueSubscription = {
-  id: string;
-  store: StoreName;
-  storeRef: string;
-  tenantId: string;
-  productId: string;
-  state: SubscriptionState;
-  accessUntil: number;
-  eventAt: number;
-};
-
 export type StoreBillingPolicy = {
   /** How long a paused Space can be restored (C38, C49), counted from the end of its paid access. */
   recoveryMs: number;
@@ -90,6 +88,8 @@ type ViewRow = {
   store_ref: string;
   tenant_id: string;
   product_id: string;
+  plan: StorePlanId;
+  slot: number;
   state: SubscriptionState;
   access_until: number;
   group_id: string | null;
@@ -103,6 +103,8 @@ function recordOf(row: r<ViewRow>): SubscriptionRecord {
     storeRef: row.store_ref,
     tenantId: row.tenant_id,
     productId: row.product_id,
+    plan: row.plan,
+    slot: row.slot,
     state: row.state,
     accessUntil: row.access_until,
     groupId: row.group_id,
@@ -112,7 +114,7 @@ function recordOf(row: r<ViewRow>): SubscriptionRecord {
 
 /** The columns of a subscription as the owner sees it, for rows aliased `sub`. */
 function viewColumns(now: number) {
-  return sql`sub.id, sub.store, sub.store_ref, sub.tenant_id, sub.product_id, sub.state, sub.access_until,
+  return sql`sub.id, sub.store, sub.store_ref, sub.tenant_id, sub.product_id, sub.plan, sub.slot, sub.state, sub.access_until,
     (${liveGroupOf("sub")}) AS group_id,
     (${usable(now)} AND EXISTS (SELECT 1 FROM pilot_grants AS spare
       WHERE spare.id = sub.grant_id AND spare.consumed_group_id IS NULL)) AS space_available`;
@@ -149,6 +151,7 @@ function applyStatements(
 ) {
   const { store, storeRef: ref, tenantId: tenant } = snapshot;
   const state = effectiveState(snapshot, now);
+  const spec = STORE_PLANS[snapshot.plan];
   const grantId = uuidv7();
   const mine = sql`sub.store = ${store} AND sub.store_ref = ${ref}`;
   const inherited =
@@ -171,12 +174,16 @@ function applyStatements(
           sql`INSERT INTO store_events (store, event_id, received_at)
             VALUES (${store}, ${eventId}, ${now}) ON CONFLICT (store, event_id) DO NOTHING`,
         ]),
-    sql`INSERT INTO store_subscriptions (id, store, store_ref, tenant_id, product_id, state, access_until,
-        event_at, group_id, grant_id, checked_at, created_at, updated_at)
-      SELECT ${uuidv7()}, ${store}, ${ref}, ${tenant}, ${snapshot.productId}, ${state}, ${snapshot.accessUntil},
-        ${snapshot.eventAt}, ${inherited}, NULL, ${now}, ${now}, ${now}
+    sql`INSERT INTO store_subscriptions (id, store, store_ref, tenant_id, product_id, plan, slot, seats,
+        monthly_messages, period_start, period_end, state, access_until, event_at, group_id, grant_id,
+        checked_at, created_at, updated_at)
+      SELECT ${uuidv7()}, ${store}, ${ref}, ${tenant}, ${snapshot.productId}, ${snapshot.plan}, ${snapshot.slot},
+        ${spec.seats}, ${spec.monthlyMessages}, ${snapshot.periodStart}, ${snapshot.periodEnd}, ${state},
+        ${snapshot.accessUntil}, ${snapshot.eventAt}, ${inherited}, NULL, ${now}, ${now}, ${now}
       WHERE EXISTS (SELECT 1 FROM "user" WHERE id = ${tenant} AND deleted_at IS NULL)
-      ON CONFLICT (store, store_ref) DO UPDATE SET product_id = excluded.product_id,
+      ON CONFLICT (store, store_ref) DO UPDATE SET product_id = excluded.product_id, plan = excluded.plan,
+        slot = excluded.slot, seats = excluded.seats, monthly_messages = excluded.monthly_messages,
+        period_start = excluded.period_start, period_end = excluded.period_end,
         state = excluded.state, access_until = excluded.access_until,
         event_at = excluded.event_at, updated_at = excluded.updated_at
       WHERE excluded.event_at >= store_subscriptions.event_at`,
@@ -202,8 +209,10 @@ function applyStatements(
       WHERE ${mine} AND sub.grant_id IS NOT NULL
         AND (NOT ${usable(now)} OR EXISTS (${liveGroupOf("sub")})))`,
     // A paying subscription with no live Space and no grant waiting mints one: creating a Space consumes it.
-    sql`INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id)
-      SELECT ${grantId}, sub.tenant_id, ${now}, NULL FROM store_subscriptions AS sub
+    sql`INSERT INTO pilot_grants (id, tenant_id, issued_at, consumed_group_id, plan, seats, monthly_messages,
+        period_start, period_end, source)
+      SELECT ${grantId}, sub.tenant_id, ${now}, NULL, sub.plan, sub.seats, sub.monthly_messages,
+        sub.period_start, sub.period_end, 'store' FROM store_subscriptions AS sub
       WHERE ${mine} AND ${usable(now)}
         AND NOT EXISTS (${liveGroupOf("sub")})
         AND NOT EXISTS (SELECT 1 FROM pilot_grants AS waiting
@@ -211,6 +220,7 @@ function applyStatements(
     sql`UPDATE store_subscriptions SET grant_id = ${grantId}
       WHERE store = ${store} AND store_ref = ${ref}
         AND EXISTS (SELECT 1 FROM pilot_grants WHERE id = ${grantId})`,
+    ...termsStatements(affected, mine, now),
     ...pauseStatements(affected, now, policy.recoveryMs),
     ...recoverStatements(affected, now, policy.requiredSchemaVersion),
     sql`SELECT ${viewColumns(now)} FROM store_subscriptions AS sub WHERE ${mine}`,
@@ -285,20 +295,11 @@ async function claimDue(
           SELECT id FROM store_subscriptions
           WHERE ${due(now, askedBefore)}
           ORDER BY access_until, id LIMIT ${limit})
-        RETURNING id, store, store_ref, tenant_id, product_id, state, access_until, event_at`,
+        RETURNING ${DUE_COLUMNS}`,
       ),
     signal,
   );
-  return result.rows.map((row) => ({
-    id: row.id as string,
-    store: row.store as StoreName,
-    storeRef: row.store_ref as string,
-    tenantId: row.tenant_id as string,
-    productId: row.product_id as string,
-    state: row.state as SubscriptionState,
-    accessUntil: row.access_until as number,
-    eventAt: row.event_at as number,
-  }));
+  return result.rows.map(dueOf);
 }
 
 async function expireDue(

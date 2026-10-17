@@ -57,6 +57,8 @@ function subscriptionOf(item: r<Subscription>): Subscription {
     subscriptionId: item.subscriptionId,
     store: item.store,
     productId: item.productId,
+    plan: item.plan,
+    slot: item.slot,
     state: item.state,
     accessUntil: item.accessUntil,
     groupId: item.groupId,

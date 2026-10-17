@@ -6,6 +6,7 @@ import { createDeviceQueries } from "@server/common/control-db/queries/devices";
 import { expect, test } from "bun:test";
 import { sql, type RawBuilder } from "kysely";
 import { makeControlDb } from "../../../support/control-db-fixture";
+import { rewindPlanTerms } from "../../../support/control-db-rewind";
 import { makeDevicesFixture } from "../../../support/devices-fixture";
 
 // The setup summary kept with the device row (FT-08, C131): what is stored, the write-rate bound (one clock per
@@ -308,13 +309,14 @@ test("migrations 0023 and 0024 leave existing devices without a summary, and the
       db,
     );
     // The database as the migration before them left it, with a device registered then.
+    await rewindPlanTerms(db);
     await sql`ALTER TABLE devices DROP COLUMN setup_summary`.execute(db);
     await sql`DELETE FROM control_migrations WHERE name IN ('0023-device-setup-summary', '0024-setup-summary-per-network')`.execute(
       db,
     );
     await sql`INSERT INTO devices (id, user_id, installation_id, created_at)
       VALUES ('d1', 'u1', 'i1', 4321)`.execute(db);
-    expect(await migrateControlDb(db)).toBe(2);
+    expect(await migrateControlDb(db)).toBe(3);
     expect(
       (await sql`SELECT setup_summary FROM devices`.execute(db)).rows,
     ).toEqual([{ setup_summary: null }]);
@@ -349,10 +351,11 @@ test("migration 0024 keeps the summaries a device already sent, and their own ti
     await sql`UPDATE devices SET setup_summary_at = 1000 WHERE id = ${device}`.execute(
       db,
     );
+    await rewindPlanTerms(db);
     await sql`DELETE FROM control_migrations WHERE name = '0024-setup-summary-per-network'`.execute(
       db,
     );
-    expect(await migrateControlDb(db)).toBe(1);
+    expect(await migrateControlDb(db)).toBe(2);
     await expect(
       sql`SELECT setup_summary_at FROM devices`.execute(db),
     ).rejects.toThrow();

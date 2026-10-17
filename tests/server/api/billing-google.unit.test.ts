@@ -3,6 +3,7 @@ import {
   type DeveloperNotification,
   type PlayDeveloperApi,
 } from "@server/api/billing/google";
+import { monthBefore } from "@common/contracts/plans";
 import { createPubSubVerifier } from "@server/api/billing/pubsub";
 import { createLogger } from "@server/common/platform/logger";
 import { describe, expect, test } from "bun:test";
@@ -15,10 +16,10 @@ import {
 } from "jose";
 import {
   PLAY_PACKAGE,
-  PLAY_PRODUCTS,
   playNotification,
   playSubscription,
 } from "../../support/store-play";
+import { testStoreProducts } from "../../support/store-products";
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY;
@@ -38,7 +39,7 @@ function makeVerifier(
   return createGoogleVerifier({
     config: {
       packageName: PLAY_PACKAGE,
-      productIds: new Set(PLAY_PRODUCTS),
+      products: testStoreProducts().googlePlay,
       allowSandbox: options.sandbox ?? true,
     },
     api,
@@ -66,9 +67,14 @@ describe("a purchase the app sends", () => {
           store: "google_play",
           storeRef: "token",
           tenantId: USER,
-          productId: "space",
+          productId: "space1",
+          plan: "personal",
+          slot: 1,
           state: expected,
           accessUntil: until,
+          // The plans bill monthly, so the period began a month before Play's expiry.
+          periodStart: monthBefore(NOW + 20 * DAY),
+          periodEnd: NOW + 20 * DAY,
           eventAt: NOW,
           replaces: null,
         },
@@ -122,6 +128,21 @@ describe("a purchase the app sends", () => {
     [
       "another product",
       { token: sub({ productId: "other" }) },
+      "unknown_product",
+    ],
+    [
+      "a base plan the product does not have",
+      { token: sub({ basePlan: "enterprise" }) },
+      "unknown_product",
+    ],
+    [
+      "a purchase that names no base plan",
+      { token: sub({ basePlan: null }) },
+      "unknown_product",
+    ],
+    [
+      "a slot the owner has not created",
+      { token: sub({ productId: "space3" }) },
       "unknown_product",
     ],
     [
@@ -366,7 +387,7 @@ describe("closing a deleted account's subscription", () => {
     const verifier = createGoogleVerifier({
       config: {
         packageName: PLAY_PACKAGE,
-        productIds: new Set(PLAY_PRODUCTS),
+        products: testStoreProducts().googlePlay,
         allowSandbox: true,
       },
       api,

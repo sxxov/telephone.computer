@@ -272,8 +272,11 @@ function createGroupStatements(
           AND NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
           AND ${available} AND ${selection.known}
         ON CONFLICT (id) DO NOTHING`,
-      sql`INSERT INTO entitlements (group_id, grant_id, active, activated_at)
-        SELECT ${groupId}, id, 1, ${now} FROM pilot_grants
+      // The Space starts with the terms of the grant that funds it (BP-01, C134).
+      sql`INSERT INTO entitlements (group_id, grant_id, active, activated_at, plan, seats, monthly_messages,
+          period_start, period_end, source)
+        SELECT ${groupId}, id, 1, ${now}, plan, seats, monthly_messages, period_start, period_end, source
+        FROM pilot_grants
         WHERE tenant_id = ${actor} AND consumed_group_id IS NULL
           AND EXISTS (SELECT 1 FROM groups WHERE id = ${groupId})
         ORDER BY issued_at, id LIMIT 1 ON CONFLICT (group_id) DO NOTHING`,

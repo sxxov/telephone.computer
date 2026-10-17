@@ -8,6 +8,7 @@ import { createLocalJWKSet } from "jose";
 import { AUTH_TEST_ENV } from "../../support/auth-harness-env";
 import { FAKE_JWKS } from "../../support/fake-provider";
 import { APPLE_FIXTURE_ROOT } from "../../support/store-apple";
+import { storeProductsSetting } from "../../support/store-products";
 
 const base = {
   ...AUTH_TEST_ENV,
@@ -42,18 +43,20 @@ function verifiers(extra: r<Record<string, string>>) {
     request: () => Promise.reject(new Error("no network in this test")),
   });
 }
+const APPLE_PRODUCTS = storeProductsSetting(2, "app_store");
+const PLAY_PRODUCTS = storeProductsSetting(2, "google_play");
 const APPLE = {
   APP_STORE_BUNDLE_ID: "computer.telephone.messenger",
-  APP_STORE_PRODUCT_IDS: "space.monthly,space.yearly",
+  STORE_PRODUCTS: APPLE_PRODUCTS,
 };
 const PLAY = {
   PLAY_PACKAGE_NAME: "computer.telephone.messenger",
-  PLAY_PRODUCT_IDS: "space",
+  STORE_PRODUCTS: PLAY_PRODUCTS,
   PLAY_SERVICE_ACCOUNT: ACCOUNT,
 };
 
 describe("store billing settings", () => {
-  test("a store with no product ids is off, and the empty values .env.example lists parse", () => {
+  test("a store with no products is off, and the empty values .env.example lists parse", () => {
     expect(verifiers({})).toEqual({
       apple: undefined,
       google: undefined,
@@ -61,12 +64,11 @@ describe("store billing settings", () => {
     });
     const empty = {
       APP_STORE_BUNDLE_ID: "",
-      APP_STORE_PRODUCT_IDS: "",
+      STORE_PRODUCTS: "",
       APP_STORE_API_KEY_ID: "",
       APP_STORE_API_ISSUER_ID: "",
       APP_STORE_API_KEY: "",
       PLAY_PACKAGE_NAME: "",
-      PLAY_PRODUCT_IDS: "",
       PLAY_SERVICE_ACCOUNT: "",
       PLAY_PUBSUB_AUDIENCE: "",
       PLAY_PUBSUB_SERVICE_ACCOUNT: "",
@@ -79,7 +81,7 @@ describe("store billing settings", () => {
     });
   });
 
-  test("each store turns on with its product ids and its app, the Pub/Sub check with its two values", () => {
+  test("each store turns on with its products and its app, the Pub/Sub check with its two values", () => {
     const apple = verifiers(APPLE);
     expect(apple.apple).toBeDefined();
     expect(apple.google).toBeUndefined();
@@ -104,8 +106,8 @@ describe("store billing settings", () => {
 
   test.each([
     [
-      "product ids without the app",
-      { APP_STORE_PRODUCT_IDS: "space.monthly" },
+      "products without the app",
+      { STORE_PRODUCTS: APPLE_PRODUCTS },
       "store_billing_app_store_incomplete",
     ],
     [
@@ -114,16 +116,16 @@ describe("store billing settings", () => {
       "store_billing_app_store_api_incomplete",
     ],
     [
-      "Play product ids without a service account",
+      "Play products without a service account",
       {
         PLAY_PACKAGE_NAME: "computer.telephone.messenger",
-        PLAY_PRODUCT_IDS: "space",
+        STORE_PRODUCTS: PLAY_PRODUCTS,
       },
       "store_billing_play_incomplete",
     ],
     [
-      "Play product ids without the package",
-      { PLAY_PRODUCT_IDS: "space", PLAY_SERVICE_ACCOUNT: ACCOUNT },
+      "Play products without the package",
+      { STORE_PRODUCTS: PLAY_PRODUCTS, PLAY_SERVICE_ACCOUNT: ACCOUNT },
       "store_billing_play_incomplete",
     ],
     [
@@ -136,7 +138,38 @@ describe("store billing settings", () => {
   });
 
   test.each([
-    ["a product id with a space", { APP_STORE_PRODUCT_IDS: "space monthly" }],
+    ["products that are not JSON", { STORE_PRODUCTS: "space1.personal" }],
+    [
+      "a product id with a space",
+      { STORE_PRODUCTS: '{"app_store":{"space 1":["personal",1]}}' },
+    ],
+    [
+      "a plan the stores do not sell",
+      { STORE_PRODUCTS: '{"app_store":{"space1.big":["enterprise",1]}}' },
+    ],
+    [
+      "a slot past the most a store account holds",
+      { STORE_PRODUCTS: '{"app_store":{"space9.personal":["personal",9]}}' },
+    ],
+    [
+      "a slot of zero",
+      { STORE_PRODUCTS: '{"app_store":{"space0.personal":["personal",0]}}' },
+    ],
+    [
+      "one plan and slot given two products",
+      {
+        STORE_PRODUCTS:
+          '{"app_store":{"a.one":["personal",1],"b.one":["personal",1]}}',
+      },
+    ],
+    [
+      "a Play product with its base plans as a list",
+      { STORE_PRODUCTS: '{"google_play":{"space1":["personal",1]}}' },
+    ],
+    [
+      "a store the app does not sell through",
+      { STORE_PRODUCTS: '{"stripe":{}}' },
+    ],
     ["a bundle id that is one word", { APP_STORE_BUNDLE_ID: "messenger" }],
     ["a key id of the wrong length", { APP_STORE_API_KEY_ID: "ABC" }],
     ["an issuer id that is not a UUID", { APP_STORE_API_ISSUER_ID: "issuer" }],

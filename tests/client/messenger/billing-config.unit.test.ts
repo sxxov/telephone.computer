@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   liveBillingConfig,
-  productFor,
+  storeChoice,
 } from "../../../packages/client/messenger/src/features/billing/config";
 import {
   creditText,
@@ -10,24 +10,18 @@ import {
 
 /** The build's mode with these settings in the environment (they are embedded at build time). */
 function configFor(
-  platform: "ios" | "android",
-  settings: r<{
-    pilot?: string | undefined;
-    ios?: string | undefined;
-    android?: string | undefined;
-  }>,
+  settings: r<{ pilot?: string | undefined; slots?: string | undefined }>,
 ) {
   const keys = {
     EXPO_PUBLIC_PILOT_GRANTS: settings.pilot,
-    EXPO_PUBLIC_STORE_PRODUCTS_IOS: settings.ios,
-    EXPO_PUBLIC_STORE_PRODUCTS_ANDROID: settings.android,
+    EXPO_PUBLIC_STORE_SLOTS: settings.slots,
   };
   const previous = { ...process.env };
   for (const [key, value] of Object.entries(keys))
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
   try {
-    return liveBillingConfig(platform);
+    return liveBillingConfig();
   } finally {
     for (const key of Object.keys(keys))
       if (previous[key] === undefined) delete process.env[key];
@@ -35,53 +29,55 @@ function configFor(
   }
 }
 
-function products(text: string | undefined) {
-  const config = configFor("ios", { ios: text });
-  if (config.mode !== "store") throw new Error("Expected the store");
-  return config.products;
-}
-
-test("product ids come from plan.period pairs, and anything else in the setting is left out", () => {
-  const found = products(
-    " space.monthly = computer.space.m ,space.yearly=computer.space.y,plus.monthly=plus_m,plus.yearly=plus-y",
-  );
-  expect([...found]).toEqual([
-    ["space.monthly", "computer.space.m"],
-    ["space.yearly", "computer.space.y"],
-    ["plus.monthly", "plus_m"],
-    ["plus.yearly", "plus-y"],
-  ]);
-  expect(products(undefined).size).toBe(0);
-  expect(products("").size).toBe(0);
-  expect(
-    products(
-      "gold.monthly=x,space.weekly=y,space.monthly=,space.yearly=a b,plus.monthly=a=b",
-    ).size,
-  ).toBe(0);
+test("a build buys through the store unless it is a pilot build, with as many slots as the owner created", () => {
+  expect(configFor({ pilot: "1", slots: "2" })).toEqual({ mode: "pilot" });
+  for (const pilot of [undefined, "", "0", "true"])
+    expect(configFor({ pilot, slots: "2" })).toEqual({
+      mode: "store",
+      slots: 2,
+    });
+  expect(configFor({ slots: "5" })).toEqual({ mode: "store", slots: 5 });
+  // No setting, or one that is not a number of slots a store account holds, offers none.
+  for (const slots of [undefined, "", "0", "6", "-1", "two", "1.5", "100"])
+    expect(configFor({ slots })).toEqual({ mode: "store", slots: 0 });
 });
 
-test("a build buys through the store unless it is a pilot build, with each store's own product ids", () => {
-  expect(configFor("ios", { pilot: "1" })).toEqual({ mode: "pilot" });
-  for (const pilot of [undefined, "", "0", "true"])
-    expect(configFor("ios", { pilot, ios: "space.monthly=a" })).toMatchObject({
-      mode: "store",
-    });
-  const settings = {
-    ios: "space.monthly=a,plus.yearly=b",
-    android: "space.monthly=c",
-  };
-  const ios = configFor("ios", settings);
-  const android = configFor("android", settings);
-  if (ios.mode !== "store" || android.mode !== "store")
-    throw new Error("Expected the store");
-  expect(productFor(ios, "space", "monthly")).toBe("a");
-  expect(productFor(ios, "plus", "yearly")).toBe("b");
-  expect(productFor(ios, "space", "yearly")).toBeNull();
-  expect(productFor(android, "space", "monthly")).toBe("c");
-  expect(productFor(android, "plus", "yearly")).toBeNull();
-  const empty = configFor("android", {});
-  if (empty.mode !== "store") throw new Error("Expected the store");
-  expect(productFor(empty, "space", "monthly")).toBeNull();
+test("a store build's products are space<N>.<plan> on iOS, and a space<N> subscription with a base plan per plan on Android", () => {
+  const config = { mode: "store", slots: 2 } as const;
+  const ios = storeChoice(config, "ios");
+  const android = storeChoice(config, "android");
+  expect(ios.storeName).toBe("app_store");
+  expect(android.storeName).toBe("google_play");
+  expect(ios.productFor(1, "personal")).toEqual({
+    productId: "space1.personal",
+    basePlan: null,
+  });
+  expect(ios.productFor(2, "company")).toEqual({
+    productId: "space2.company",
+    basePlan: null,
+  });
+  expect(android.productFor(2, "team")).toEqual({
+    productId: "space2",
+    basePlan: "team",
+  });
+  // A slot the owner has not created, or that is not a slot, has no product.
+  for (const slot of [0, 3, 1.5, -1]) {
+    expect(ios.productFor(slot, "personal")).toBeNull();
+    expect(android.productFor(slot, "personal")).toBeNull();
+  }
+  // The ids a build picks its own purchases out by.
+  expect([...ios.productIds].sort()).toEqual([
+    "space1.company",
+    "space1.personal",
+    "space1.team",
+    "space2.company",
+    "space2.personal",
+    "space2.team",
+  ]);
+  expect([...android.productIds].sort()).toEqual(["space1", "space2"]);
+  expect(storeChoice({ mode: "store", slots: 0 }, "ios").productIds.size).toBe(
+    0,
+  );
 });
 
 test("each purchase state says what happened in words, and a cancel says nothing", () => {
@@ -91,6 +87,7 @@ test("each purchase state says what happened in words, and a cancel says nothing
     for (const kind of [
       "pending",
       "already_subscribed",
+      "no_free_slot",
       "unavailable",
       "failed",
     ] as const)

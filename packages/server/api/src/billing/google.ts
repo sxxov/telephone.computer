@@ -2,15 +2,21 @@ import type {
   PurchaseRefusal,
   SubscriptionState,
 } from "@common/contracts/http/billing";
+import { monthBefore } from "@common/contracts/plans";
 import type { StoreSnapshot } from "@server/common/control-db/queries/store-subscriptions";
 import type { createLogger } from "@server/common/platform/logger";
 import { type } from "arktype";
+import type { PlanSlot } from "./products";
 import type { NotificationCheck, StoreCheck, StoreVerifier } from "./types";
 
-/** The fields this server reads of Play's `SubscriptionPurchaseV2`. */
+/** The fields this server reads of Play's `SubscriptionPurchaseV2`; the base plan names which plan of the slot was bought. */
 const PlaySubscription = type({
   subscriptionState: "string",
-  lineItems: type({ productId: "string > 0", expiryTime: "string" })
+  lineItems: type({
+    productId: "string > 0",
+    expiryTime: "string",
+    "offerDetails?": { "basePlanId?": "string" },
+  })
     .array()
     .atLeastLength(1),
   "linkedPurchaseToken?": "string > 0",
@@ -51,7 +57,8 @@ export type DeveloperNotification = typeof DeveloperNotification.infer;
 
 type GoogleConfig = {
   packageName: string;
-  productIds: ReadonlySet<string>;
+  /** The subscription products this app sells, each with its base plans' plan and slot (C134). */
+  products: ReadonlyMap<string, ReadonlyMap<string, PlanSlot>>;
   allowSandbox: boolean;
 };
 
@@ -93,7 +100,12 @@ type GoogleDeps = {
 };
 
 type Read =
-  | { kind: "found"; purchase: PlaySubscription; expiresAt: number }
+  | {
+      kind: "found";
+      purchase: PlaySubscription;
+      expiresAt: number;
+      product: PlanSlot;
+    }
   | { kind: "missing" }
   | { kind: "refused"; reason: PurchaseRefusal };
 
@@ -117,11 +129,16 @@ async function read(
   const expiresAt = Date.parse(first.expiryTime);
   if (!Number.isSafeInteger(expiresAt))
     return { kind: "refused", reason: "invalid_proof" };
-  if (!deps.config.productIds.has(first.productId))
+  const basePlan = first.offerDetails?.basePlanId;
+  const product =
+    basePlan === undefined
+      ? undefined
+      : deps.config.products.get(first.productId)?.get(basePlan);
+  if (product === undefined)
     return { kind: "refused", reason: "unknown_product" };
   if (purchase.testPurchase !== undefined && !deps.config.allowSandbox)
     return { kind: "refused", reason: "sandbox_refused" };
-  return { kind: "found", purchase, expiresAt };
+  return { kind: "found", purchase, expiresAt, product };
 }
 
 /** The payer: the account id the app gave Play when it started the purchase. */
@@ -145,7 +162,7 @@ async function check(
 ): Promise<StoreCheck | { kind: "missing" }> {
   const found = await read(deps, token, signal);
   if (found.kind !== "found") return found;
-  const { purchase, expiresAt } = found;
+  const { purchase, expiresAt, product } = found;
   const now = deps.clock.now();
   const owner = tenantOf(purchase);
   if (owner === null) return { kind: "refused", reason: "wrong_account" };
@@ -164,8 +181,13 @@ async function check(
       storeRef: token,
       tenantId: owner,
       productId: purchase.lineItems[0]!.productId,
+      plan: product.plan,
+      slot: product.slot,
       state: paid.state,
       accessUntil: paid.accessUntil,
+      // Play gives the end of the period; the plans bill monthly, so it began a month before.
+      periodStart: monthBefore(expiresAt),
+      periodEnd: expiresAt,
       eventAt: now,
       replaces: purchase.linkedPurchaseToken ?? null,
     },

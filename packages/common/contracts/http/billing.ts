@@ -6,6 +6,7 @@ import {
   SUBSCRIPTION_PAGE_DEFAULT,
   SUBSCRIPTION_PAGE_MAX,
 } from "../limits";
+import { StorePlanId } from "../plans";
 import { OpaqueId, SafeNonnegativeRevision } from "../source";
 
 /** The stores a Space is billed through (C129). */
@@ -76,14 +77,17 @@ export const SubscriptionState = type(
 export type SubscriptionState = typeof SubscriptionState.infer;
 
 /**
- * One store subscription of the caller. `groupId` is the Space it funds, null while none does;
- * `spaceAvailable` means the subscription can fund a Space the person has not created yet.
+ * One store subscription of the caller. `plan` and `slot` are what its product gives (C134): the app picks the
+ * lowest slot no active subscription of the store holds for a new Space. `groupId` is the Space it funds, null
+ * while none does; `spaceAvailable` means the subscription can fund a Space the person has not created yet.
  */
 export const SubscriptionView = type({
   "+": "reject",
   subscriptionId: OpaqueId,
   store: StoreName,
   productId: OpaqueId,
+  plan: StorePlanId,
+  slot: "number.integer >= 1",
   state: SubscriptionState,
   accessUntil: SafeNonnegativeRevision,
   groupId: OpaqueId.or("null"),

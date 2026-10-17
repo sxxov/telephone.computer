@@ -21,7 +21,6 @@ function derOf(pem: string): Buffer {
 export const APPLE_FIXTURE_ROOT: Uint8Array = derOf(read("apple-root.pem"));
 
 export const BUNDLE_ID = "computer.telephone.messenger";
-export const APPLE_PRODUCTS = ["space.monthly", "space.yearly"];
 
 export type FixtureChain = "apple" | "rogue" | "unmarked";
 const CHAINS: Record<FixtureChain, { certificates: string[]; key: string }> = {
@@ -95,7 +94,7 @@ export function appleTransaction(
     transactionId: "tx-1",
     originalTransactionId: "original-1",
     bundleId: BUNDLE_ID,
-    productId: "space.monthly",
+    productId: "space1.personal",
     type: "Auto-Renewable Subscription",
     environment: "Production",
     purchaseDate: 1000,
