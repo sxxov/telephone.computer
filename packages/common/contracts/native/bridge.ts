@@ -138,6 +138,8 @@ import {
   SendReply,
 } from "./send";
 import {
+  ReadChatCoverageRequest,
+  ReadChatCoverageResponse,
   ReadImportCoverageRequest,
   ReadImportCoverageResponse,
   ReadSyncStatusRequest,
@@ -231,6 +233,10 @@ export const nativeBridge = {
     readImportCoverage: {
       request: ReadImportCoverageRequest,
       response: ReadImportCoverageResponse,
+    },
+    readChatCoverage: {
+      request: ReadChatCoverageRequest,
+      response: ReadChatCoverageResponse,
     },
     unlinkAccount: { request: UnlinkAccountRequest, response: UnlinkResponse },
     eraseLocalData: {

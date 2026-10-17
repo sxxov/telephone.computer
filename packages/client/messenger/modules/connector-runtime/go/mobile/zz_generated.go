@@ -1032,6 +1032,139 @@ func decodeReadAccountStatusRequest(raw json.RawMessage) (readAccountStatusReque
 	return value, validateReadAccountStatusRequest(value)
 }
 
+type readChatCoverageRequest struct {
+	ConnectionID string  `json:"connectionId"`
+	Generation   string  `json:"generation"`
+	Limit        int64   `json:"limit"`
+	Network      string  `json:"network"`
+	Cursor       *string `json:"cursor,omitempty"`
+}
+
+func validateReadChatCoverageRequest(value readChatCoverageRequest) bool {
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.Limit < 1 {
+		return false
+	}
+	if value.Limit > 100 {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.Cursor != nil {
+		if !nativeLength(*value.Cursor, 1, 512) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReadChatCoverageRequest(raw json.RawMessage) (readChatCoverageRequest, bool) {
+	var value readChatCoverageRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("connectionId", "generation", "limit", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "limit":
+			value.Limit, ok = nativeInteger(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "cursor":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.Cursor = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadChatCoverageRequest(value)
+}
+
+type readChatCoverageResponse struct {
+	Chats      []readChatCoverageResponseChats `json:"chats"`
+	NextCursor *string                         `json:"nextCursor"`
+}
+
+func validateReadChatCoverageResponse(value readChatCoverageResponse) bool {
+	if value.Chats == nil || len(value.Chats) > 100 {
+		return false
+	}
+	for _, item1 := range value.Chats {
+		if !validateReadChatCoverageResponseChats(item1) {
+			return false
+		}
+	}
+	if value.NextCursor != nil {
+		if !nativeLength(*value.NextCursor, 1, 512) {
+			return false
+		}
+	}
+	return true
+}
+
+type readChatCoverageResponseChats struct {
+	ChatKey     string `json:"chatKey"`
+	Discovered  int64  `json:"discovered"`
+	Failed      int64  `json:"failed"`
+	Fetched     int64  `json:"fetched"`
+	Processed   int64  `json:"processed"`
+	Unavailable int64  `json:"unavailable"`
+}
+
+func validateReadChatCoverageResponseChats(value readChatCoverageResponseChats) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if value.Discovered < 0 {
+		return false
+	}
+	if value.Discovered > 9007199254740991 {
+		return false
+	}
+	if value.Failed < 0 {
+		return false
+	}
+	if value.Failed > 9007199254740991 {
+		return false
+	}
+	if value.Fetched < 0 {
+		return false
+	}
+	if value.Fetched > 9007199254740991 {
+		return false
+	}
+	if value.Processed < 0 {
+		return false
+	}
+	if value.Processed > 9007199254740991 {
+		return false
+	}
+	if value.Unavailable < 0 {
+		return false
+	}
+	if value.Unavailable > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
 type readImportCoverageRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -3273,6 +3406,7 @@ type nativeHandlers interface {
 	nativeReadAccountStatus(readAccountStatusRequest) (accountStatus, error)
 	nativeReadAccountProfile(readAccountProfileRequest) (readAccountProfileResponse, error)
 	nativeReadImportCoverage(readImportCoverageRequest) (readImportCoverageResponse, error)
+	nativeReadChatCoverage(readChatCoverageRequest) (readChatCoverageResponse, error)
 	nativeUnlinkAccount(unlinkAccountRequest) (unlinkAccountResponse, error)
 	nativeEraseLocalData(eraseLocalDataRequest) (eraseLocalDataResponse, error)
 	nativeStreamJob(streamJobRequest) (jobStreamState, error)
@@ -3516,6 +3650,16 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadImportCoverageResponse)
+	case "readChatCoverage":
+		decoded, ok := decodeReadChatCoverageRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadChatCoverage(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadChatCoverageResponse)
 	case "unlinkAccount":
 		decoded, ok := decodeUnlinkAccountRequest(json.RawMessage(request))
 		if !ok {

@@ -10,6 +10,10 @@ import {
   subscribeSyncStatusChange,
   type NativeBridgeModule,
 } from "../../../packages/client/messenger/src/native/bridge";
+import {
+  coverageMethodSamples,
+  invalidCoverageRequests,
+} from "./coverage-samples";
 import { invalidSetupRequests, setupMethodSamples } from "./setup-samples";
 
 type Method = keyof typeof nativeBridge.methods;
@@ -239,6 +243,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
     },
   },
   ...setupMethodSamples(connection),
+  ...coverageMethodSamples(connection),
   resumeSync: {
     request: { ...connection },
     response: {
@@ -324,16 +329,6 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
       state: "waiting",
       reason: "rate_limited",
       retryAt: "2026-10-17T09:10:00.000Z",
-    },
-  },
-  readImportCoverage: {
-    request: { ...connection },
-    response: {
-      discovered: 1000,
-      fetched: 990,
-      processed: 900,
-      failed: 40,
-      unavailable: 50,
     },
   },
   unlinkAccount: {
@@ -548,6 +543,7 @@ test("invalid requests never reach the native module", async () => {
     readSyncStatus: [{ ...connection, chatKey }, { network: "whatsapp" }],
     resumeSync: [{ ...connection, chatKey }, { network: "whatsapp" }],
     ...invalidSetupRequests(connection, chatKey),
+    ...invalidCoverageRequests(connection, chatKey),
     streamJob: [
       {
         ...sendChat,
@@ -599,7 +595,6 @@ test("invalid requests never reach the native module", async () => {
       { ...connection, accountId: "a".repeat(257) },
       { ...connection, accountId: "15550100001", all: true },
     ],
-    readImportCoverage: [{ ...connection, chatKey }],
     unlinkAccount: [
       { ...connection },
       { ...connection, accountId: "" },

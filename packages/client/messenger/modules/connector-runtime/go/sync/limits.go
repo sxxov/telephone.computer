@@ -107,6 +107,15 @@ const rememberListMax = 32
 // (WINDOW_BUFFER_BYTES, 16 MiB) could never be kept, so it is not fetched.
 const mediaMaxBytes = 16 << 20
 
+// Import coverage (M10, FT-10).
+
+// coverageChatsMax: one read of per-chat coverage sums the history runs of
+// at most a hundred chats (NATIVE_PAGE_MAX), each a payload of up to 4,096
+// window descriptors (MAX_HISTORY_RUN_WINDOWS) that SQLite parses; a Space
+// with a thousand chats reads ten pages, each far inside the read's timeout,
+// and the app reads on with the cursor.
+const coverageChatsMax = 100
+
 // The setup checklist (C131, target §10). A fact may stay working or failing
 // for its budget before it counts as stuck: the screen then shows the reason
 // and the fix. Each budget is measured from the fact's last progress (its

@@ -1,5 +1,7 @@
 import { type } from "arktype";
-import { NativeConnection } from "./read-model";
+import { NATIVE_PAGE_MAX } from "../limits";
+import { ChatKey } from "../primitives";
+import { NativeConnection, NativeCursor } from "./read-model";
 
 const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 
@@ -75,23 +77,52 @@ export const ReadImportCoverageRequest = type({
 export type ReadImportCoverageRequest = typeof ReadImportCoverageRequest.infer;
 
 /**
- * Message counts of one connection's history imports (M10), from the sync
- * service's history runs, kept apart because an exhausted source is not proof
- * that the account's whole history was there. `discovered` and `fetched` are
- * what this phone found and fetched from the source; `processed` is what the
- * runs finished (windows committed, and messages another device had already
- * uploaded); `failed` is what gave up for good (a failed job, or a run that
- * ran out of attempts); `unavailable` is what the phone could no longer
- * supply (a message removed after planning). The rest is still to be
- * processed. The API's per-chat history status stays the authority for a
- * single run.
+ * Message counts of the imports (M10), from the sync service's history runs
+ * and live windows, kept apart because an exhausted source is not proof that
+ * the account's whole history was there. A chat with few pending messages is
+ * planned as one live window, not a history run, so both count: every message
+ * the service plans counts once. `discovered` and `fetched` are what this
+ * phone found and fetched from the source; `processed` is what the runs and
+ * windows finished (windows committed, and messages another device had
+ * already uploaded); `failed` is what gave up for good (a failed job, a run
+ * that ran out of attempts, or a window that did); `unavailable` is what the
+ * phone could no longer supply (a message removed after planning). The rest
+ * is still to be processed. The API's per-chat history status stays the
+ * authority for a single run.
  */
-export const ReadImportCoverageResponse = type({
+const CoverageCounts = {
   discovered: Count,
   fetched: Count,
   processed: Count,
   failed: Count,
   unavailable: Count,
-});
+} as const;
+
+/** The counts over every chat of one connection. */
+export const ReadImportCoverageResponse = type({ ...CoverageCounts });
 export type ReadImportCoverageResponse =
   typeof ReadImportCoverageResponse.infer;
+
+export const ReadChatCoverageRequest = type({
+  "+": "reject",
+  ...NativeConnection,
+  "cursor?": NativeCursor,
+  limit: type("number.integer").atLeast(1).atMost(NATIVE_PAGE_MAX),
+});
+export type ReadChatCoverageRequest = typeof ReadChatCoverageRequest.infer;
+
+/** One chat's counts, kept under the chat key the device and the API share (target §3). */
+export const ChatCoverage = type({ chatKey: ChatKey, ...CoverageCounts });
+export type ChatCoverage = typeof ChatCoverage.infer;
+
+/**
+ * The counts of the chats that have a history import, in chat key order, one
+ * page at a time (a Space reads only its own chats' share, FT-10). Over every
+ * page they add up to what `readImportCoverage` returns. `nextCursor` is null
+ * after the last page.
+ */
+export const ReadChatCoverageResponse = type({
+  chats: ChatCoverage.array().atMostLength(NATIVE_PAGE_MAX),
+  nextCursor: NativeCursor.or("null"),
+});
+export type ReadChatCoverageResponse = typeof ReadChatCoverageResponse.infer;

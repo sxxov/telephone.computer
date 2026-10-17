@@ -1,5 +1,6 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type {
+  ChatCoverage,
   ReadImportCoverageResponse,
   SyncStatusChange,
 } from "@common/contracts/native/sync";
@@ -15,13 +16,18 @@ import { getInstallationId } from "../../data/installation";
 import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { useLinkedAccounts } from "../connections/api";
-import type { GroupItem } from "../groups/requests";
+import { usePaidAccount, usePaidGroupOf, useSelection } from "../groups/api";
 import { invalidateRememberRequests } from "../memories/remember";
 import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import { scheduleBackgroundSync } from "./background";
-import { importCoverageKey, readImportCoverage } from "./coverage";
+import {
+  chatCoverageKey,
+  importCoverageKey,
+  readChatCoverage,
+  readImportCoverage,
+} from "./coverage";
 import {
   importOverall,
   importRow,
@@ -31,6 +37,7 @@ import {
 import {
   allSetMemoryProgress,
   spaceMemoryProgress,
+  spaceReading,
   type MemoryProgress,
 } from "./memory-progress";
 import { phoneImports, type PhoneImports } from "./phone-import";
@@ -135,6 +142,9 @@ export function useSyncStatusChanges(): void {
         void queryClient.invalidateQueries({
           queryKey: importCoverageKey(change),
         });
+        void queryClient.invalidateQueries({
+          queryKey: chatCoverageKey(change),
+        });
         void invalidateJobStreams(queryClient, change);
         void invalidateRememberRequests(queryClient);
       },
@@ -184,29 +194,65 @@ export function usePhoneImports(): PhoneImports {
   return useMemo(() => phoneImports(status), [status]);
 }
 
+/** The linked chat apps' connections the sync service runs for. */
+function useSyncedConnections(): readonly LocalConnection[] {
+  const { accounts } = useLinkedAccounts();
+  return useMemo(() => syncedConnections(accounts), [accounts]);
+}
+
 /** Each synced connection's import coverage, none until it answers; read again on a sync status hint. */
 function useCoverages(): readonly (
   r<ReadImportCoverageResponse> | undefined
 )[] {
-  const { accounts } = useLinkedAccounts();
-  const connections = useMemo(() => syncedConnections(accounts), [accounts]);
-  return useImportCoverage(connections).map((read) => read.data);
+  return useImportCoverage(useSyncedConnections()).map((read) => read.data);
 }
 
 /**
- * Messages read of messages found for a Space, for its screen's line under
- * the status line. Null while the Space is not active (nothing is read).
+ * Each synced connection's coverage by chat, none until it answers, read
+ * again on a sync status hint. Reads only while `enabled`: the chats of a
+ * Select All Space need only the totals.
+ */
+function useChatCoverages(
+  enabled: boolean,
+): readonly (ReadonlyMap<string, ChatCoverage> | undefined)[] {
+  const { bridge } = useReadModel();
+  const connections = useSyncedConnections();
+  return useQueries({
+    queries: connections.map((connection: r<LocalConnection>) => ({
+      queryKey: chatCoverageKey(connection),
+      queryFn: ({ signal }: { readonly signal: AbortSignal }) =>
+        readChatCoverage(bridge, connection, signal),
+      enabled,
+    })),
+  }).map((read) => read.data);
+}
+
+/**
+ * Messages read of messages found for one Space, for its screen's line under
+ * the status line: the share of the chats the Space's selection names (every
+ * chat for Select All), counted once the selection is read. Null while the
+ * Space is unknown or not active (nothing is read).
  *
  * @public No screen uses it yet: remove this tag when NU-11 imports it.
  */
-export function useSpaceMemoryProgress(
-  status: GroupItem["status"],
-): MemoryProgress | null {
-  return spaceMemoryProgress(status, useCoverages());
+export function useSpaceMemoryProgress(groupId: string): MemoryProgress | null {
+  const paid = usePaidAccount();
+  const { group } = usePaidGroupOf(paid, groupId);
+  const { read } = useSelection(
+    paid.kind === "ready" ? paid.account : null,
+    groupId,
+  );
+  const selection = read.kind === "ready" ? read.selection : null;
+  const totals = useCoverages();
+  const chats = useChatCoverages(selection?.mode === "explicit");
+  return group === null
+    ? null
+    : spaceMemoryProgress(group.status, spaceReading(selection, totals, chats));
 }
 
 /**
- * FTUE11's reading progress; null unless a Space was created.
+ * FTUE11's reading progress, the phone's total; null unless a Space was
+ * created.
  *
  * @public No screen uses it yet: remove this tag when NU-12 imports it.
  */

@@ -177,6 +177,11 @@ function nativeCalls3(native: NativeBridgeModule) {
       media.ClearMediaCacheRequest,
       sync.ReadImportCoverageResponse,
     ),
+    readChatCoverage: call(
+      "readChatCoverage",
+      readModel.ListChatsRequest,
+      sync.ReadChatCoverageResponse,
+    ),
     unlinkAccount: call(
       "unlinkAccount",
       account.ReadAccountProfileRequest,
@@ -208,11 +213,6 @@ function nativeCalls3(native: NativeBridgeModule) {
       metaLogin.SubmitMetaLoginStepRequest,
       metaLogin.MetaLoginStep,
     ),
-    cancelMetaLogin: call(
-      "cancelMetaLogin",
-      metaLogin.MetaLoginAttemptRequest,
-      metaLogin.MetaLoginStep,
-    ),
   };
 }
 function nativeCalls4(native: NativeBridgeModule) {
@@ -222,6 +222,11 @@ function nativeCalls4(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    cancelMetaLogin: call(
+      "cancelMetaLogin",
+      metaLogin.MetaLoginAttemptRequest,
+      metaLogin.MetaLoginStep,
+    ),
     registerSourcePush: call(
       "registerSourcePush",
       push.RegisterSourcePushRequest,

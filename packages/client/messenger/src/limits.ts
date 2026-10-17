@@ -1,4 +1,4 @@
-import { SPACE_READY_WAIT_MS } from "@common/contracts/limits";
+import { NATIVE_PAGE_MAX, SPACE_READY_WAIT_MS } from "@common/contracts/limits";
 
 // A chat list page is about two screens of rows. A change re-reads the top at
 // NATIVE_PAGE_MAX, which leaves room above the next page for chats that moved up.
@@ -45,6 +45,10 @@ export const SEARCH_SORTED_ROWS_MAX = 1_000;
 // needs one page). A Space shares a person's chats by hand, so a couple of pages cover a real one; past this
 // many pages the chats not reached show no Space name rather than a wrong one.
 export const SPACE_SELECTION_PAGES_MAX = 20;
+// A Space with chosen chats adds up its own chats' share of the reading from the import coverage the phone keeps per
+// chat, read a page at a time. A page is the most a native read returns (NATIVE_PAGE_MAX chats, about 15 KB), so a
+// thousand chats cost ten short reads and the cursor carries on to the end: no chat is left out of the share.
+export const CHAT_COVERAGE_PAGE = NATIVE_PAGE_MAX;
 // Creating a Space gives up waiting after this long, with the reason on screen and a retry that carries on from where
 // it stopped (C131). The create request may itself wait SPACE_READY_WAIT_MS for the Space's database; the 30 s on top
 // cover registering the chosen chats and the icon, invitation and link calls, each a round trip well under a second.

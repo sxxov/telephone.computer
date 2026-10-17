@@ -269,3 +269,34 @@ func (runtime *Runtime) nativeReadImportCoverage(request readImportCoverageReque
 		Failed: coverage.Failed, Unavailable: coverage.Unavailable,
 	}, nil
 }
+
+// nativeReadChatCoverage reads one page of the chats' history coverage after
+// the cursor (FT-10): a Space adds up its own chats' share. Like the sum, it
+// reads the durable queue, so it answers with the service running or stopped.
+func (runtime *Runtime) nativeReadChatCoverage(request readChatCoverageRequest) (readChatCoverageResponse, error) {
+	readers, err := runtime.readerFor(request.Network, request.ConnectionID, request.Generation)
+	if err != nil {
+		return readChatCoverageResponse{}, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), readmodel.ReadTimeout)
+	defer cancel()
+	after := ""
+	if request.Cursor != nil {
+		after = *request.Cursor
+	}
+	page, err := devicesync.ReadChatCoverage(ctx, readers, after, int(request.Limit))
+	if err != nil {
+		return readChatCoverageResponse{}, err
+	}
+	response := readChatCoverageResponse{Chats: make([]readChatCoverageResponseChats, 0, len(page.Chats))}
+	for _, chat := range page.Chats {
+		response.Chats = append(response.Chats, readChatCoverageResponseChats{
+			ChatKey: chat.ChatKey, Discovered: chat.Discovered, Fetched: chat.Fetched, Processed: chat.Processed,
+			Failed: chat.Failed, Unavailable: chat.Unavailable,
+		})
+	}
+	if page.Next != "" {
+		response.NextCursor = &page.Next
+	}
+	return response, nil
+}

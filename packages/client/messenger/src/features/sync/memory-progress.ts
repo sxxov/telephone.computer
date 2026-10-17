@@ -1,18 +1,52 @@
 import type { ReadImportCoverageResponse } from "@common/contracts/native/sync";
 import type { GroupItem } from "../groups/requests";
+import type { Selection } from "../groups/selection";
 import { countWord, groupedCount } from "./count-text";
 import { findFact, type SetupFact } from "./setup-status";
 
 // How far the reading of a Space's messages for memories has come (C131): the
 // Space screen shows it under the status line and FTUE11 when a Space was
 // created. It comes from the import coverage the phone keeps for the history
-// runs it sent to the API (coverage.ts). The coverage is kept per connection,
-// not per Space (the API's chat keys do not say which connection a chat is
-// on), and a history run exists only for a chat a Space registered, so these
-// counts are the phone's reading for its Spaces. This is not the import onto
-// the phone: that never waits on a Space or the server (phone-import.ts).
+// runs and live windows it sent to the API (coverage.ts; a small chat is one
+// live window, not a run), which exist only for a chat a Space registered.
+// The phone keeps it per connection and per chat key, so a Space's share is
+// the coverage of the chats it shares (spaceReading); FTUE11 shows the
+// phone's total for the Space just created.
+// This is not the import onto the phone: that never waits on a Space or the
+// server (phone-import.ts).
 
 type Coverage = r<ReadImportCoverageResponse>;
+
+/**
+ * The coverage that counts for one Space: Select All is every chat, so the
+ * connections' totals; otherwise the chats of its selection, by chat key, in
+ * whichever connection holds them (a key names one account's chat). Until the
+ * selection is known whole, nothing counts, so the share never grows in steps
+ * as the selection's pages arrive; a connection that has not answered counts
+ * for nothing.
+ */
+export function spaceReading(
+  selection: r<Selection> | null,
+  totals: readonly (Coverage | undefined)[],
+  chats: readonly (ReadonlyMap<string, Coverage> | undefined)[],
+): readonly Coverage[] {
+  if (selection === null) return [];
+  if (selection.mode === "all") return totals.filter(isCoverage);
+  if (!selection.complete) return [];
+  const own: Coverage[] = [];
+  for (const connection of chats) {
+    if (connection === undefined) continue;
+    for (const chatKey of selection.keys) {
+      const coverage = connection.get(chatKey);
+      if (coverage !== undefined) own.push(coverage);
+    }
+  }
+  return own;
+}
+
+function isCoverage(coverage: Coverage | undefined): coverage is Coverage {
+  return coverage !== undefined;
+}
 
 /** Messages the history runs are finished with, one way or another, never more than were found. */
 export function handledMessages(coverage: Coverage): number {

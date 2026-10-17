@@ -121,7 +121,16 @@ export function useUsableGroups(paid: PaidAccount) {
 
 /** One paid group, reading further pages of the list until it is found. */
 export function usePaidGroup(account: ReadyAccount, groupId: string) {
-  const groups = usePaidGroups({ kind: "ready", account });
+  return usePaidGroupOf({ kind: "ready", account }, groupId);
+}
+
+/**
+ * `usePaidGroup` for a caller that has the account only as `usePaidAccount`
+ * answers: without a signed-in account the group is never found, and the read
+ * is settled.
+ */
+export function usePaidGroupOf(paid: PaidAccount, groupId: string) {
+  const groups = usePaidGroups(paid);
   const group = groups.items.find(
     (item: r<GroupItem>) => item.groupId === groupId,
   );
