@@ -60,6 +60,9 @@ check_origin --relay-url "$relay_url"
 control_url="${control_url%/}"
 relay_url="${relay_url%/}"
 [[ -f "$env_file" ]] || { echo "no such env file: $env_file" >&2; exit 2; }
+# The build runs from the app folder, so relative paths are made absolute here.
+env_file="$(cd "$(dirname "$env_file")" && pwd)/$(basename "$env_file")"
+[[ -d "$secrets_dir" ]] && secrets_dir="$(cd "$secrets_dir" && pwd)"
 [[ -f "$secrets_dir/google-services.json" ]] || { echo "no google-services.json in $secrets_dir" >&2; exit 2; }
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
