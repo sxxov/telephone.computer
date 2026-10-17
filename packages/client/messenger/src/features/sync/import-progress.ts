@@ -1,11 +1,18 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReadImportCoverageResponse } from "@common/contracts/native/sync";
 import { NETWORKS } from "../../ui/networks";
+import { handledMessages } from "./memory-progress";
 
 // What the first run's "Importing Chats" screen (FTUE08) shows, read from each
 // connection's import coverage (M10). Coverage counts messages, not chats, so
 // the screen says messages; and an exhausted source is not proof that the
 // whole history was there, so "done" means everything found is processed.
+//
+// This is the server's side of the import, which FTUE08 no longer waits on
+// (C131): the screen reads the import onto the phone (phone-import.ts) and the
+// Space screen and FTUE11 the memory progress (memory-progress.ts). ImportingScreen and
+// DoneScreen still use `importRow`, `importOverall`, `importedText` and
+// `useImportProgress` until NU-12 replaces them; then they go.
 
 type ImportState = "waiting" | "looking" | "importing" | "done";
 
@@ -76,10 +83,7 @@ export function importRow(
       right: "Starting",
       status: "Looking for messages",
     };
-  const handled = Math.min(
-    coverage.discovered,
-    coverage.processed + coverage.failed + coverage.unavailable,
-  );
+  const handled = handledMessages(coverage);
   const fraction = handled / coverage.discovered;
   return {
     network,

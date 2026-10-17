@@ -14,6 +14,10 @@
     "scripts/brand-art.ts",
     // frozen; its remaining reads and the WhatsApp login move to the generated bridge later.
     "packages/client/messenger/src/connectors/runtime.ts",
+    // FT-06 hooks with no screen yet; NU-12 (Importing Chats, FTUE11) and NU-11 (Space screen) import them and remove these three entries.
+    "packages/client/messenger/src/features/sync/progress.ts",
+    "packages/client/messenger/src/features/sync/phone-import.ts",
+    "packages/client/messenger/src/features/sync/memory-progress.ts",
   ],
   "ignoreDependencies": [
     // Knip's Expo plugin infers expo-updates when `updates.enabled` is not false; the app does not use updates; revisit in M5.

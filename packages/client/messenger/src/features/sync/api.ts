@@ -16,7 +16,7 @@ import { invalidateJobStreams } from "../suggestions/api";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection } from "../../native/read-model";
 import { scheduleBackgroundSync } from "./background";
-import { readImportCoverage } from "./coverage";
+import { importCoverageKey, readImportCoverage } from "./coverage";
 import {
   importOverall,
   importRow,
@@ -32,13 +32,6 @@ const syncKeys = {
   status: (connection: r<ReadConnection>) =>
     [
       "sync",
-      connection.network,
-      connection.connectionId,
-      connection.generation,
-    ] as const,
-  coverage: (connection: r<ReadConnection>) =>
-    [
-      "importCoverage",
       connection.network,
       connection.connectionId,
       connection.generation,
@@ -128,7 +121,7 @@ export function useSyncStatusChanges(): void {
           queryKey: syncKeys.status(change),
         });
         void queryClient.invalidateQueries({
-          queryKey: syncKeys.coverage(change),
+          queryKey: importCoverageKey(change),
         });
         void invalidateJobStreams(queryClient, change);
         void invalidateRememberRequests(queryClient);
@@ -143,7 +136,7 @@ function useImportCoverage(connections: readonly r<LocalConnection>[]) {
   const { bridge } = useReadModel();
   return useQueries({
     queries: connections.map((connection: r<LocalConnection>) => ({
-      queryKey: syncKeys.coverage(connection),
+      queryKey: importCoverageKey(connection),
       queryFn: () => readImportCoverage(bridge, connection),
     })),
   });
