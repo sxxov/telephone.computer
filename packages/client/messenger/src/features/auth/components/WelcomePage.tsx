@@ -19,6 +19,8 @@ function Brand() {
         flexDirection: "row",
         alignItems: "center",
         gap: theme.space.sm,
+        // The title follows the bar item on Android: keep them apart.
+        paddingRight: theme.space.lg,
       }}
     >
       <Logo variant="mark" size={32} />

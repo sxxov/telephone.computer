@@ -4,7 +4,11 @@ import {
   ListItem,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  fillMaxWidth,
+  padding,
+  semantics,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { ProgressView, Text, VStack } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -16,6 +20,9 @@ import {
 import { androidColor } from "../components/nativeModifiers";
 import { percentOf } from "../components/ProgressBar";
 import { useTheme } from "../theme/useTheme";
+
+/** Android: the room, in dp, between the words and the bar under them. */
+const BAR_GAP = 8;
 
 export type FormProgressProps = {
   /** What the bar measures, drawn above it: "1,240 of 18,000 messages read". */
@@ -75,7 +82,7 @@ export function FormProgress(props: r<FormProgressProps>) {
         <ComposeText>{props.title}</ComposeText>
       </ListItem.HeadlineContent>
       <ListItem.SupportingContent>
-        <Column>
+        <Column modifiers={[padding(0, BAR_GAP, 0, 0)]}>
           <LinearProgressIndicator
             {...(props.fraction === null ? {} : { progress: props.fraction })}
             color={androidColor(tokens.primary)}
