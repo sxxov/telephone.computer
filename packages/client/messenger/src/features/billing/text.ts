@@ -1,4 +1,5 @@
-import { restoreText } from "../groups/plans";
+import { planName, renewalDay, restoreText } from "../groups/plans";
+import type { ChangeOutcome } from "./change";
 import type { CreditOutcome, RestoreOutcome } from "./credit";
 import type { Subscription } from "./requests";
 import type { ResubscribeOutcome } from "./resubscribe";
@@ -71,6 +72,45 @@ export function resubscribeText(
     case "unavailable":
     case "failed":
       return creditText(outcome, platform);
+  }
+}
+
+/** What changing a Space's plan came to, in words: `note` is what happened or what is awaited, `status` what went wrong. */
+export function changeText(
+  outcome: r<ChangeOutcome>,
+  platform: "ios" | "android",
+): { note: string; status: string } {
+  const note = (text: string) => ({ note: text, status: "" });
+  const status = (text: string) => ({ note: "", status: text });
+  switch (outcome.kind) {
+    case "changed":
+      return note(`Your plan is now ${planName(outcome.plan)}.`);
+    case "scheduled":
+      return note(
+        `Your plan changes to ${planName(outcome.plan)} on ${renewalDay(outcome.at)}. Until then you keep the plan you have.`,
+      );
+    case "cancelled":
+      return note("");
+    case "pending":
+      return note(
+        platform === "ios"
+          ? "Your change is waiting for approval. Your plan changes once the App Store confirms it."
+          : "Your change is waiting for Google Play. Your plan changes once it is confirmed.",
+      );
+    case "refused":
+      return status("The change could not be verified. Try again in a moment.");
+    case "same_plan":
+      return status("This is already your plan.");
+    case "no_subscription":
+      return status("This Space's plan can't be changed in the app.");
+    case "not_held":
+      return status(
+        "This subscription was bought with another store account, so it can't be changed from this one.",
+      );
+    case "unavailable":
+      return status("Plan changes are not available in this build yet.");
+    case "failed":
+      return status("The change did not go through. Try again.");
   }
 }
 

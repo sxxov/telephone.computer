@@ -70,6 +70,7 @@ function viewOf(record: r<SubscriptionRecord>): SubscriptionView {
     slot: record.slot,
     state: record.state,
     accessUntil: record.accessUntil,
+    pendingPlan: record.pendingPlan,
     groupId: record.groupId,
     spaceAvailable: record.spaceAvailable,
   };
@@ -277,6 +278,8 @@ async function reconcileOne(
         periodEnd: due.periodEnd,
         eventAt: due.eventAt,
         replaces: null,
+        // A lapsed subscription renews nothing.
+        pendingPlan: null,
       },
     },
     none,

@@ -43,6 +43,11 @@ export type StoreSnapshot = {
   eventAt: number;
   /** The purchase this one replaces (a Play linked purchase token): its Space carries over. */
   replaces: string | null;
+  /**
+   * The plan the store says renews next, when it is not `plan`: a downgrade it scheduled for the renewal (BP-07).
+   * Null when the plan renews as it is, or the store does not say.
+   */
+  pendingPlan: StorePlanId | null;
 };
 
 type ApplyOptions = {
@@ -63,6 +68,8 @@ export type SubscriptionRecord = {
   slot: number;
   state: SubscriptionState;
   accessUntil: number;
+  /** The plan that takes over at the renewal, or null when this one renews. */
+  pendingPlan: StorePlanId | null;
   /** The live Space it funds, or null. */
   groupId: string | null;
   /** It can fund a Space the owner has not created yet. */
@@ -92,6 +99,7 @@ type ViewRow = {
   slot: number;
   state: SubscriptionState;
   access_until: number;
+  pending_plan: StorePlanId | null;
   group_id: string | null;
   space_available: number;
 };
@@ -107,6 +115,7 @@ function recordOf(row: r<ViewRow>): SubscriptionRecord {
     slot: row.slot,
     state: row.state,
     accessUntil: row.access_until,
+    pendingPlan: row.pending_plan,
     groupId: row.group_id,
     spaceAvailable: row.space_available === 1,
   };
@@ -114,7 +123,7 @@ function recordOf(row: r<ViewRow>): SubscriptionRecord {
 
 /** The columns of a subscription as the owner sees it, for rows aliased `sub`. */
 function viewColumns(now: number) {
-  return sql`sub.id, sub.store, sub.store_ref, sub.tenant_id, sub.product_id, sub.plan, sub.slot, sub.state, sub.access_until,
+  return sql`sub.id, sub.store, sub.store_ref, sub.tenant_id, sub.product_id, sub.plan, sub.slot, sub.state, sub.access_until, sub.pending_plan,
     (${liveGroupOf("sub")}) AS group_id,
     (${usable(now)} AND EXISTS (SELECT 1 FROM pilot_grants AS spare
       WHERE spare.id = sub.grant_id AND spare.consumed_group_id IS NULL)) AS space_available`;
@@ -175,16 +184,16 @@ function applyStatements(
             VALUES (${store}, ${eventId}, ${now}) ON CONFLICT (store, event_id) DO NOTHING`,
         ]),
     sql`INSERT INTO store_subscriptions (id, store, store_ref, tenant_id, product_id, plan, slot, seats,
-        monthly_messages, period_start, period_end, state, access_until, event_at, group_id, grant_id,
-        checked_at, created_at, updated_at)
+        monthly_messages, period_start, period_end, pending_plan, state, access_until, event_at, group_id,
+        grant_id, checked_at, created_at, updated_at)
       SELECT ${uuidv7()}, ${store}, ${ref}, ${tenant}, ${snapshot.productId}, ${snapshot.plan}, ${snapshot.slot},
-        ${spec.seats}, ${spec.monthlyMessages}, ${snapshot.periodStart}, ${snapshot.periodEnd}, ${state},
-        ${snapshot.accessUntil}, ${snapshot.eventAt}, ${inherited}, NULL, ${now}, ${now}, ${now}
+        ${spec.seats}, ${spec.monthlyMessages}, ${snapshot.periodStart}, ${snapshot.periodEnd},
+        ${snapshot.pendingPlan}, ${state}, ${snapshot.accessUntil}, ${snapshot.eventAt}, ${inherited}, NULL, ${now}, ${now}, ${now}
       WHERE EXISTS (SELECT 1 FROM "user" WHERE id = ${tenant} AND deleted_at IS NULL)
       ON CONFLICT (store, store_ref) DO UPDATE SET product_id = excluded.product_id, plan = excluded.plan,
         slot = excluded.slot, seats = excluded.seats, monthly_messages = excluded.monthly_messages,
         period_start = excluded.period_start, period_end = excluded.period_end,
-        state = excluded.state, access_until = excluded.access_until,
+        pending_plan = excluded.pending_plan, state = excluded.state, access_until = excluded.access_until,
         event_at = excluded.event_at, updated_at = excluded.updated_at
       WHERE excluded.event_at >= store_subscriptions.event_at`,
     // The owner buys this for a Space they own that no other subscription funds, such as a paused one.

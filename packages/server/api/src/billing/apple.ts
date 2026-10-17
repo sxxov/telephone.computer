@@ -2,7 +2,7 @@ import type {
   PurchaseRefusal,
   SubscriptionState,
 } from "@common/contracts/http/billing";
-import { monthBefore } from "@common/contracts/plans";
+import { monthBefore, type StorePlanId } from "@common/contracts/plans";
 import type { StoreSnapshot } from "@server/common/control-db/queries/store-subscriptions";
 import { AppError } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
@@ -27,8 +27,16 @@ const AppleTransaction = type({
   "appAccountToken?": "string",
 });
 type AppleTransaction = typeof AppleTransaction.infer;
-/** The renewal record (JWSRenewalInfoDecodedPayload): the end of a grace period, when Apple granted one. */
-const AppleRenewal = type({ "gracePeriodExpiresDate?": Millis });
+/**
+ * The renewal record (JWSRenewalInfoDecodedPayload): the end of a grace period, when Apple granted one, and the
+ * product that renews next (it differs from the transaction's after a downgrade, until the renewal) unless
+ * auto-renew is off (`autoRenewStatus` 0).
+ */
+const AppleRenewal = type({
+  "gracePeriodExpiresDate?": Millis,
+  "autoRenewProductId?": "string > 0",
+  "autoRenewStatus?": "number.integer",
+});
 type AppleRenewal = typeof AppleRenewal.infer;
 /** Apple's subscription status: 1 active, 2 expired, 3 in billing retry, 4 in grace period, 5 revoked. */
 const AppleStatus = type("number.integer").atLeast(1).atMost(5);
@@ -75,6 +83,8 @@ type Facts = {
   transaction: r<AppleTransaction>;
   product: r<PlanSlot>;
   renewal: r<AppleRenewal> | null;
+  /** The plan Apple says renews next when it is not the transaction's (a scheduled downgrade), else null. */
+  pending: StorePlanId | null;
   status: number | null;
   notificationType: string | null;
   subtype: string | null;
@@ -176,6 +186,7 @@ function snapshotOf(
     ...periodOf(facts.transaction),
     eventAt: facts.eventAt,
     replaces: null,
+    pendingPlan: facts.pending,
   };
 }
 
@@ -237,7 +248,32 @@ type Records = {
   transaction: AppleTransaction;
   product: PlanSlot;
   renewal: AppleRenewal | null;
+  pending: StorePlanId | null;
 };
+
+/**
+ * The plan that renews next, when it is not the bought one: the renewal record's product, if it is another plan of
+ * the same slot (a Space's plan only ever changes inside its slot). Null when Apple names none, auto-renew is off,
+ * or the product is not one this app sells.
+ */
+function pendingOf(
+  products: ReadonlyMap<string, r<PlanSlot>>,
+  bought: r<PlanSlot>,
+  renewal: r<AppleRenewal> | null,
+): StorePlanId | null {
+  if (
+    renewal === null ||
+    renewal.autoRenewStatus === 0 ||
+    renewal.autoRenewProductId === undefined
+  )
+    return null;
+  const next = products.get(renewal.autoRenewProductId);
+  return next !== undefined &&
+    next.slot === bought.slot &&
+    next.plan !== bought.plan
+    ? next.plan
+    : null;
+}
 
 /** Reads a transaction JWS and the renewal record that goes with it, checked as this app's. */
 function readRecords(
@@ -255,7 +291,12 @@ function readRecords(
     signedRenewal === null || signedRenewal === undefined
       ? null
       : readSigned(deps, signedRenewal, AppleRenewal);
-  return { transaction, product, renewal };
+  return {
+    transaction,
+    product,
+    renewal,
+    pending: pendingOf(deps.config.products, product, renewal),
+  };
 }
 
 /** Apple's own answer for the chain, or null when none is configured or Apple has none. */

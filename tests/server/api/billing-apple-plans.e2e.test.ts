@@ -60,6 +60,7 @@ test("each product buys its plan in its slot, a second Space takes the next slot
       chain: string,
       product: string,
       subtype?: string,
+      renewing?: r<{ product: string; autoRenewStatus: number }>,
     ) =>
       fixture.appStoreWebhook(
         appleNotification({
@@ -68,9 +69,20 @@ test("each product buys its plan in its slot, a second Space takes the next slot
           signedDate: now,
           status: 1,
           ...(subtype === undefined ? {} : { subtype }),
+          ...(renewing === undefined
+            ? {}
+            : {
+                renewal: {
+                  autoRenewProductId: renewing.product,
+                  autoRenewStatus: renewing.autoRenewStatus,
+                },
+              }),
           transaction: transaction(owner, chain, product, now),
         }),
       );
+    const pending = async (slot: number) =>
+      (await fixture.subscriptions(0)).find((one) => one.slot === slot)
+        ?.pendingPlan;
 
     // Personal in slot 1 makes a Space of one seat.
     expect((await buy("chain-1", "space1.personal")).result).toMatchObject({
@@ -140,13 +152,57 @@ test("each product buys its plan in its slot, a second Space takes the next slot
       "chain-2",
       "space2.company",
       "DOWNGRADE",
+      { product: "space2.team", autoRenewStatus: 1 },
     );
     expect(await terms(secondId)).toMatchObject({
       plan: "company",
       seats: 100,
     });
+    // Until the renewal the subscription says which plan takes over, and the other slot says none.
+    expect(await pending(2)).toBe("team");
+    expect(await pending(1)).toBeNull();
+    // Turning auto-renew off, or choosing the plan it already is, leaves nothing pending; another slot's product never counts.
+    await notify(
+      "DID_CHANGE_RENEWAL_STATUS",
+      "uuid-off",
+      "chain-2",
+      "space2.company",
+      "AUTO_RENEW_DISABLED",
+      { product: "space2.team", autoRenewStatus: 0 },
+    );
+    expect(await pending(2)).toBeNull();
+    await notify(
+      "DID_CHANGE_RENEWAL_PREF",
+      "uuid-other-slot",
+      "chain-2",
+      "space2.company",
+      "DOWNGRADE",
+      { product: "space1.personal", autoRenewStatus: 1 },
+    );
+    expect(await pending(2)).toBeNull();
+    await advance(1);
+    await notify(
+      "DID_CHANGE_RENEWAL_PREF",
+      "uuid-down-again",
+      "chain-2",
+      "space2.company",
+      "DOWNGRADE",
+      { product: "space2.team", autoRenewStatus: 1 },
+    );
+    expect(await pending(2)).toBe("team");
     await advance(START + PERIOD - now);
-    await notify("DID_RENEW", "uuid-renew", "chain-2", "space2.team");
+    await notify(
+      "DID_RENEW",
+      "uuid-renew",
+      "chain-2",
+      "space2.team",
+      undefined,
+      {
+        product: "space2.team",
+        autoRenewStatus: 1,
+      },
+    );
+    expect(await pending(2)).toBeNull();
     expect(await terms(secondId)).toEqual({
       plan: "team",
       seats: 10,

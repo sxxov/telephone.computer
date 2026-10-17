@@ -45,6 +45,7 @@ const subscription = (groupId: string | null): Subscription => ({
   slot: 1,
   state: "active",
   accessUntil: 1000,
+  pendingPlan: null,
   groupId,
   spaceAvailable: groupId === null,
 });
@@ -72,6 +73,7 @@ function fixture(
   const store: StorePort = {
     prices: () => Promise.resolve(new Map()),
     held: () => Promise.resolve(held),
+    change: () => Promise.reject(new Error("No plan change in this test")),
     purchase: (request) => {
       log.push(
         `purchase ${request.productId}/${request.basePlan} for ${request.accountId}`,

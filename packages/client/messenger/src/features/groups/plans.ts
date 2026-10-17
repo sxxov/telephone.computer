@@ -7,6 +7,8 @@ import {
   type StorePlanId,
   type SupportLevel,
 } from "@common/contracts/plans";
+import type { FixedReason } from "../billing/change-state";
+import type { PlanChangeDirection } from "../billing/direction";
 
 /** The plan the subscription step offers first: Personal (C134). */
 export const DEFAULT_PLAN: StorePlanId = "personal";
@@ -118,12 +120,67 @@ function inStore(platform: "ios" | "android"): string {
   return platform === "ios" ? "in the App Store" : "in Google Play";
 }
 
-/** The button of a Space's Plans screen: the plan changes in the store. */
-export function changePlanLabel(platform: "ios" | "android"): string {
-  return `Change plan ${inStore(platform)}`;
+/** The row that opens the store's own page for the subscription, where it is cancelled or its payment is updated. */
+export function manageLabel(platform: "ios" | "android"): string {
+  return `Manage ${inStore(platform)}`;
 }
 
 /** What the Plans screen of an existing Space says under its plans. */
 export function changePlanNote(platform: "ios" | "android"): string {
-  return `Your Space keeps its members and memories when its plan changes. Plans are changed ${inStore(platform)}, which also charges for them.`;
+  return `Your Space keeps its members and memories when its plan changes. The store charges for the change, and cancelling is ${inStore(platform)}.`;
+}
+
+/** The name of a store plan. */
+export function planName(id: StorePlanId): string {
+  return OFFER_NAMES[id];
+}
+
+/** The day a plan renews, in the phone's time zone unless one is given ("Nov 3"). */
+export function renewalDay(at: number, timeZone?: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(timeZone === undefined ? {} : { timeZone }),
+  }).format(new Date(at));
+}
+
+/** A plan's row to change to it: "Upgrade to Team", "Downgrade to Personal". */
+export function changeActionLabel(
+  direction: PlanChangeDirection,
+  id: StorePlanId,
+): string {
+  return `${direction === "upgrade" ? "Upgrade" : "Downgrade"} to ${OFFER_NAMES[id]}`;
+}
+
+/** Under that row: an upgrade starts now, a downgrade when the plan renews (`renews` is that day). */
+export function changeActionDetail(
+  direction: PlanChangeDirection,
+  renews: string,
+): string {
+  return direction === "upgrade" ? "Starts now" : `Starts ${renews}`;
+}
+
+/** The title of the plan that takes over at the renewal: "Personal · Starts Nov 3". */
+export function pendingTitle(id: StorePlanId, renews: string): string {
+  return `${OFFER_NAMES[id]} · Starts ${renews}`;
+}
+
+/** Under the plan the Space has while a downgrade waits: what it changes to and when. */
+export function pendingNote(id: StorePlanId, renews: string): string {
+  return `Changes to ${OFFER_NAMES[id]} on ${renews}.`;
+}
+
+/** Why a Space's plan cannot be changed in the app, in one line. */
+export function fixedPlanNote(
+  reason: FixedReason,
+  platform: "ios" | "android",
+): string {
+  switch (reason) {
+    case "granted":
+      return "This plan was set up for you, so it can't be changed in the app.";
+    case "other_store":
+      return `This plan is billed through ${platform === "ios" ? "Google Play" : "the App Store"}, so it can only be changed there.`;
+    case "inactive":
+      return "This Space's subscription has ended, so its plan can't be changed.";
+  }
 }

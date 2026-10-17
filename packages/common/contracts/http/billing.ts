@@ -78,7 +78,8 @@ export type SubscriptionState = typeof SubscriptionState.infer;
 
 /**
  * One store subscription of the caller. `plan` and `slot` are what its product gives (C134): the app picks the
- * lowest slot no active subscription of the store holds for a new Space. `groupId` is the Space it funds, null
+ * lowest slot no active subscription of the store holds for a new Space. `pendingPlan` is the plan that takes over
+ * at the renewal when the store has scheduled a downgrade (BP-07), else null. `groupId` is the Space it funds, null
  * while none does; `spaceAvailable` means the subscription can fund a Space the person has not created yet.
  */
 export const SubscriptionView = type({
@@ -90,6 +91,7 @@ export const SubscriptionView = type({
   slot: "number.integer >= 1",
   state: SubscriptionState,
   accessUntil: SafeNonnegativeRevision,
+  pendingPlan: StorePlanId.or("null"),
   groupId: OpaqueId.or("null"),
   spaceAvailable: "boolean",
 });

@@ -24,8 +24,8 @@ const native = {
   available: [] as PurchaseEvent[],
   purchaseListeners: new Set<Listener<PurchaseEvent>>(),
   errorListeners: new Set<Listener<{ code?: string }>>(),
-  /** What requestPurchase does: fires an event, or rejects. */
-  onRequest: (() => Promise.resolve()) as () => Promise<void>,
+  /** What requestPurchase does: fires an event, or rejects, or resolves with what the store returned. */
+  onRequest: (() => Promise.resolve()) as () => Promise<unknown>,
   /** What the store's own subscription management does: opens, or rejects. */
   onManage: (() => Promise.resolve()) as () => Promise<void>,
 };
@@ -395,4 +395,210 @@ test("the store's own subscription management: iOS presents StoreKit's sheet and
   await expect(
     manage.openPlay({ skuAndroid: "space1", packageNameAndroid: "p" }),
   ).rejects.toThrow("no store");
+});
+
+// Changing a Space's plan inside its slot (BP-07, C134): what each store is asked, by direction.
+const OFFERS = [
+  { basePlanIdAndroid: "personal", offerTokenAndroid: "offer-personal" },
+  { basePlanIdAndroid: "team", offerTokenAndroid: "offer-team" },
+  { basePlanIdAndroid: "company", offerTokenAndroid: "offer-company" },
+];
+const IOS_UP = {
+  from: { productId: "space2.personal", basePlan: null },
+  to: { productId: "space2.team", basePlan: null },
+  direction: "upgrade",
+  accountId: "user-1",
+} as const;
+const IOS_DOWN = {
+  from: { productId: "space2.company", basePlan: null },
+  to: { productId: "space2.team", basePlan: null },
+  direction: "downgrade",
+  accountId: "user-1",
+} as const;
+const PLAY_UP = {
+  from: { productId: "space2", basePlan: "personal" },
+  to: { productId: "space2", basePlan: "company" },
+  direction: "upgrade",
+  accountId: "user-1",
+} as const;
+const PLAY_DOWN = {
+  from: { productId: "space2", basePlan: "company" },
+  to: { productId: "space2", basePlan: "team" },
+  direction: "downgrade",
+  accountId: "user-1",
+} as const;
+const requested = () =>
+  native.calls.filter(([name]) => name === "requestPurchase");
+
+test("on iOS a change buys the sibling product of the Space's own slot, tagged with the account id, for an upgrade and a downgrade alike", async () => {
+  native.products = [{ id: "space2.team", displayPrice: "$200.00" }];
+  native.onRequest = () => {
+    fire({
+      productId: "space2.team",
+      purchaseState: "purchased",
+      purchaseToken: "signed.team",
+    });
+    return Promise.resolve();
+  };
+  const upgraded = await createExpoIapStore("ios").change(IOS_UP);
+  expect(upgraded).toMatchObject({
+    kind: "purchased",
+    proof: { store: "app_store", signedTransaction: "signed.team" },
+  });
+  // The request is for the product being moved to, never a new slot, and carries no replacement.
+  expect(requested()).toEqual([
+    [
+      "requestPurchase",
+      {
+        type: "subs",
+        request: { apple: { sku: "space2.team", appAccountToken: "user-1" } },
+      },
+    ],
+  ]);
+  // A downgrade asks the same way: the App Store holds it for the renewal and sends no transaction yet.
+  native.calls = [];
+  native.onRequest = () => Promise.resolve();
+  expect(await createExpoIapStore("ios").change(IOS_DOWN)).toEqual({
+    kind: "scheduled",
+  });
+  expect(requested()).toEqual([
+    [
+      "requestPurchase",
+      {
+        type: "subs",
+        request: { apple: { sku: "space2.team", appAccountToken: "user-1" } },
+      },
+    ],
+  ]);
+  expect(native.purchaseListeners.size + native.errorListeners.size).toBe(0);
+});
+
+test("on Android an upgrade requests the new base plan against the current purchase token, replaced at once with time proration", async () => {
+  native.products = [{ id: "space2", subscriptionOffers: OFFERS }];
+  native.available = [
+    {
+      productId: "space2",
+      purchaseState: "purchased",
+      purchaseToken: "old-token",
+    },
+  ];
+  native.onRequest = () => {
+    fire({
+      productId: "space2",
+      purchaseState: "purchased",
+      purchaseToken: "new-token",
+    });
+    return Promise.resolve();
+  };
+  const result = await createExpoIapStore("android").change(PLAY_UP);
+  expect(result).toMatchObject({
+    kind: "purchased",
+    proof: { store: "google_play", purchaseToken: "new-token" },
+  });
+  expect(requested()).toEqual([
+    [
+      "requestPurchase",
+      {
+        type: "subs",
+        request: {
+          google: {
+            skus: ["space2"],
+            obfuscatedAccountId: "user-1",
+            subscriptionOffers: [
+              { sku: "space2", offerToken: "offer-company" },
+            ],
+            purchaseToken: "old-token",
+            subscriptionProductReplacementParams: {
+              oldProductId: "space2",
+              replacementMode: "with-time-proration",
+            },
+          },
+        },
+      },
+    ],
+  ]);
+});
+
+test("on Android a downgrade is deferred to the renewal: the store gives no new transaction, and what it hands back for the old one is the old token", async () => {
+  native.products = [{ id: "space2", subscriptionOffers: OFFERS }];
+  native.available = [
+    {
+      productId: "space2",
+      purchaseState: "purchased",
+      purchaseToken: "old-token",
+    },
+  ];
+  const store = createExpoIapStore("android");
+  expect(await store.change(PLAY_DOWN)).toEqual({ kind: "scheduled" });
+  expect(requested()).toEqual([
+    [
+      "requestPurchase",
+      {
+        type: "subs",
+        request: {
+          google: {
+            skus: ["space2"],
+            obfuscatedAccountId: "user-1",
+            subscriptionOffers: [{ sku: "space2", offerToken: "offer-team" }],
+            purchaseToken: "old-token",
+            subscriptionProductReplacementParams: {
+              oldProductId: "space2",
+              replacementMode: "deferred",
+            },
+          },
+        },
+      },
+    ],
+  ]);
+  // Play may answer with the purchase it already has: the caller then reads it as the old plan's.
+  native.onRequest = () =>
+    Promise.resolve([
+      {
+        productId: "space2",
+        purchaseState: "purchased",
+        purchaseToken: "old-token",
+      },
+    ]);
+  expect(await store.change(PLAY_DOWN)).toMatchObject({
+    kind: "purchased",
+    proof: { store: "google_play", purchaseToken: "old-token" },
+  });
+  expect(native.purchaseListeners.size + native.errorListeners.size).toBe(0);
+});
+
+test("a change with no purchase of the slot held by this Google account, or no offer for the base plan, starts nothing", async () => {
+  native.products = [{ id: "space2", subscriptionOffers: OFFERS }];
+  const store = createExpoIapStore("android");
+  // The account holds no purchase for the slot's subscription, or only an unfinished one.
+  expect(await store.change(PLAY_UP)).toEqual({ kind: "not_held" });
+  native.available = [
+    { productId: "space2", purchaseState: "pending", purchaseToken: "p" },
+    { productId: "space1", purchaseState: "purchased", purchaseToken: "q" },
+  ];
+  expect(await store.change(PLAY_UP)).toEqual({ kind: "not_held" });
+  // The subscription lists no offer for the base plan moved to.
+  native.available = [
+    { productId: "space2", purchaseState: "purchased", purchaseToken: "t" },
+  ];
+  native.products = [{ id: "space2", subscriptionOffers: OFFERS.slice(0, 1) }];
+  expect(await store.change(PLAY_UP)).toEqual({ kind: "unavailable" });
+  native.products = [];
+  expect(await createExpoIapStore("ios").change(IOS_UP)).toEqual({
+    kind: "unavailable",
+  });
+  expect(requested()).toEqual([]);
+});
+
+test("a change the person cancels or the store refuses reads as the purchase's own errors do", async () => {
+  native.products = [{ id: "space2.team" }];
+  const store = createExpoIapStore("ios");
+  native.onRequest = () => {
+    fail("user-cancelled");
+    return Promise.resolve();
+  };
+  expect(await store.change(IOS_UP)).toEqual({ kind: "cancelled" });
+  native.onRequest = () => Promise.reject({ code: "network-error" });
+  expect(await store.change(IOS_UP)).toEqual({ kind: "failed" });
+  native.onRequest = () => Promise.reject({ code: "pending" });
+  expect(await store.change(IOS_DOWN)).toEqual({ kind: "pending" });
 });

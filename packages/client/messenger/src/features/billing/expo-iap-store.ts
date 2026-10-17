@@ -11,10 +11,18 @@ import {
   purchaseUpdatedListener,
   requestPurchase,
   showManageSubscriptionsIOS,
+  type Purchase,
+  type SubscriptionReplacementModeAndroid,
 } from "expo-iap";
 import type { StoreProduct } from "./config";
+import type { PlanChangeDirection } from "./direction";
 import type { ManagePort } from "./manage";
-import { priceKey, type StorePort, type StorePurchaseResult } from "./store";
+import {
+  priceKey,
+  type StoreChange,
+  type StorePort,
+  type StorePurchaseResult,
+} from "./store";
 
 type Platform = "ios" | "android";
 
@@ -105,50 +113,111 @@ async function offersOf(
   return offers;
 }
 
-/** Runs the store's purchase and resolves with the first purchase event or error that answers it. */
-function runPurchase(
+type PurchaseRequest = Parameters<typeof requestPurchase>[0];
+
+/** Buying a product: the App Store's by its id, or Play's by the offer of its base plan. */
+function buyRequest(
   platform: Platform,
   productId: string,
   accountId: string,
   offerToken: string,
-): Promise<StorePurchaseResult> {
-  return new Promise<StorePurchaseResult>((resolve) => {
+): PurchaseRequest {
+  return {
+    type: "subs",
+    request:
+      platform === "ios"
+        ? { apple: { sku: productId, appAccountToken: accountId } }
+        : {
+            google: {
+              skus: [productId],
+              obfuscatedAccountId: accountId,
+              subscriptionOffers: [{ sku: productId, offerToken }],
+            },
+          },
+  };
+}
+
+/**
+ * How Play replaces a subscription's base plan (C134): an upgrade starts at once and credits the unused time of the
+ * old plan against the new price; a downgrade waits for the old plan's period to end.
+ */
+const REPLACEMENT_MODES: Readonly<
+  Record<PlanChangeDirection, SubscriptionReplacementModeAndroid>
+> = { upgrade: "with-time-proration", downgrade: "deferred" };
+
+/** Moving a Play subscription to another base plan: the new offer, bought against the old purchase's token. */
+function replaceRequest(
+  change: r<StoreChange>,
+  offerToken: string,
+  oldToken: string,
+): PurchaseRequest {
+  return {
+    type: "subs",
+    request: {
+      google: {
+        skus: [change.to.productId],
+        obfuscatedAccountId: change.accountId,
+        subscriptionOffers: [{ sku: change.to.productId, offerToken }],
+        purchaseToken: oldToken,
+        subscriptionProductReplacementParams: {
+          oldProductId: change.from.productId,
+          replacementMode: REPLACEMENT_MODES[change.direction],
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Runs the store's purchase and resolves with the first purchase event or error that answers it. A change to a
+ * smaller plan (`quietIsScheduled`) has no transaction until the renewal, so a store that accepts it without one
+ * for this product answers with `scheduled` instead of leaving the person waiting.
+ */
+function runPurchase(
+  platform: Platform,
+  productId: string,
+  request: r<PurchaseRequest>,
+  quietIsScheduled: boolean,
+): Promise<StorePurchaseResult | { kind: "scheduled" }> {
+  return new Promise<StorePurchaseResult | { kind: "scheduled" }>((resolve) => {
+    const answer: Parameters<typeof purchaseUpdatedListener>[0] = (
+      purchase,
+    ) => {
+      if (purchase.productId !== productId) return;
+      const proof = proofOf(platform, purchase.purchaseToken);
+      finish(
+        purchase.purchaseState === "pending"
+          ? { kind: "pending" }
+          : proof === null
+            ? { kind: "failed" }
+            : {
+                kind: "purchased",
+                proof,
+                finish: () =>
+                  finishTransaction({ purchase, isConsumable: false }),
+              },
+      );
+    };
     const listeners = [
-      purchaseUpdatedListener((purchase) => {
-        if (purchase.productId !== productId) return;
-        const proof = proofOf(platform, purchase.purchaseToken);
-        finish(
-          purchase.purchaseState === "pending"
-            ? { kind: "pending" }
-            : proof === null
-              ? { kind: "failed" }
-              : {
-                  kind: "purchased",
-                  proof,
-                  finish: () =>
-                    finishTransaction({ purchase, isConsumable: false }),
-                },
-        );
-      }),
+      purchaseUpdatedListener(answer),
       purchaseErrorListener((error) => finish(failureOf(error.code))),
     ];
-    function finish(result: r<StorePurchaseResult>) {
+    function finish(result: r<StorePurchaseResult | { kind: "scheduled" }>) {
       for (const listener of listeners) listener.remove();
       resolve(result);
     }
-    requestPurchase({
-      type: "subs",
-      request:
-        platform === "ios"
-          ? { apple: { sku: productId, appAccountToken: accountId } }
-          : {
-              google: {
-                skus: [productId],
-                obfuscatedAccountId: accountId,
-                subscriptionOffers: [{ sku: productId, offerToken }],
-              },
-            },
-    }).catch((error: unknown) => finish(failureOf(codeOf(error))));
+    // The store call takes its own mutable request type and does not write it.
+    requestPurchase(request as PurchaseRequest)
+      .then((result) => {
+        // The call resolves with the purchase or purchases it made, or none.
+        const mine = [result ?? []]
+          .flat()
+          .filter((purchase) => purchase.productId === productId);
+        for (const purchase of mine) answer(purchase);
+        if (quietIsScheduled && mine.length === 0)
+          finish({ kind: "scheduled" });
+      })
+      .catch((error: unknown) => finish(failureOf(codeOf(error))));
   });
 }
 
@@ -185,7 +254,44 @@ export function createExpoIapStore(platform: Platform): StorePort {
       );
       // No product, or no Play offer for its base plan to buy it with.
       if (offer === undefined) return { kind: "unavailable" };
-      return runPurchase(platform, productId, accountId, offer.token);
+      const result = await runPurchase(
+        platform,
+        productId,
+        buyRequest(platform, productId, accountId, offer.token),
+        false,
+      );
+      // Only a change to a smaller plan ends as `scheduled`.
+      return result.kind === "scheduled" ? { kind: "failed" } : result;
+    },
+    async change(change) {
+      if (!(await connect())) return { kind: "unavailable" };
+      const offer = (await offersOf([change.to])).get(priceKey(change.to));
+      // No product, or no Play offer for its base plan to move to.
+      if (offer === undefined) return { kind: "unavailable" };
+      const quiet = change.direction === "downgrade";
+      const { productId } = change.to;
+      if (platform === "ios")
+        return runPurchase(
+          platform,
+          productId,
+          buyRequest(platform, productId, change.accountId, offer.token),
+          quiet,
+        );
+      // Play replaces a base plan against the purchase it holds for the slot's subscription.
+      const held = (await getAvailablePurchases()).find(
+        (purchase) =>
+          purchase.productId === change.from.productId &&
+          purchase.purchaseState === "purchased" &&
+          typeof purchase.purchaseToken === "string" &&
+          purchase.purchaseToken !== "",
+      );
+      if (held?.purchaseToken == null) return { kind: "not_held" };
+      return runPurchase(
+        platform,
+        productId,
+        replaceRequest(change, offer.token, held.purchaseToken),
+        quiet,
+      );
     },
     async prices(products) {
       if (!(await connect())) return new Map();

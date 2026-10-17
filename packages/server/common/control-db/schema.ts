@@ -220,6 +220,8 @@ export interface ControlSchema extends SpaceUsageTables {
     /** The billing period of the latest event. */
     period_start: number;
     period_end: number;
+    /** The plan that renews next when it is not this one (a downgrade the store scheduled), else null. */
+    pending_plan: StorePlanId | null;
     event_at: number;
     group_id: string | null;
     grant_id: string | null;

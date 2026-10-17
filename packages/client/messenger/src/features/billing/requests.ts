@@ -61,6 +61,7 @@ function subscriptionOf(item: r<Subscription>): Subscription {
     slot: item.slot,
     state: item.state,
     accessUntil: item.accessUntil,
+    pendingPlan: item.pendingPlan,
     groupId: item.groupId,
     spaceAvailable: item.spaceAvailable,
   };

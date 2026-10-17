@@ -190,6 +190,8 @@ async function check(
       periodEnd: expiresAt,
       eventAt: now,
       replaces: purchase.linkedPurchaseToken ?? null,
+      // Play names no plan for a deferred base plan change (its replacement carries a product, not a base plan).
+      pendingPlan: null,
     },
   };
 }

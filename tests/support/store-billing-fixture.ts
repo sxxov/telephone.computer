@@ -27,6 +27,7 @@ export function snapshotOf(
     periodEnd: accessUntil,
     eventAt: 1000,
     replaces: null,
+    pendingPlan: null,
     ...overrides,
   };
 }

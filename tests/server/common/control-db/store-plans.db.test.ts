@@ -190,10 +190,11 @@ test("a downgrade scheduled for renewal changes nothing until the renewal's tran
     const feed = await headOf(control, owner);
     // The notice that the renewal will be on Team: the transaction is still the Company one.
     fixture.clock.set(5 * DAY_MS);
-    await store.apply(
+    const scheduled = await store.apply(
       snapshotOf(owner, {
         plan: "company",
         productId: "space1.company",
+        pendingPlan: "team",
         eventAt: 5 * DAY_MS,
       }),
       { eventId: "scheduled", groupId: null },
@@ -201,6 +202,16 @@ test("a downgrade scheduled for renewal changes nothing until the renewal's tran
     );
     expect(await termsOf(control, groupId)).toMatchObject({ plan: "company" });
     expect(await headOf(control, owner)).toBe(feed);
+    // The subscription says what takes over, and the list says it too, until the renewal.
+    expect(scheduled.subscription).toMatchObject({
+      plan: "company",
+      pendingPlan: "team",
+    });
+    expect(
+      (await store.list(owner, { limit: 10 })).items.map(
+        (one) => one.pendingPlan,
+      ),
+    ).toEqual(["team"]);
     // The renewal.
     fixture.clock.set(PERIOD + 1000);
     await store.apply(
@@ -223,6 +234,11 @@ test("a downgrade scheduled for renewal changes nothing until the renewal's tran
       period_end: 2 * PERIOD + 1000,
       source: "store",
     });
+    expect(
+      (await store.list(owner, { limit: 10 })).items.map(
+        (one) => one.pendingPlan,
+      ),
+    ).toEqual([null]);
   } finally {
     await fixture.cleanup();
   }

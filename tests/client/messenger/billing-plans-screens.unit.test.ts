@@ -26,10 +26,11 @@ import { STORE_PLANS } from "@common/contracts/plans";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   billingNote,
-  changePlanLabel,
   changePlanNote,
   continueLabel,
   ENTERPRISE_OFFER,
+  fixedPlanNote,
+  manageLabel,
   offerFor,
   planDetails,
   planOffers,
@@ -382,11 +383,27 @@ test("Subscribe waits behind the system spinner while it runs, and past its budg
   ).toContain("Google Account");
 });
 
-function changePlanView(extra: r<Record<string, unknown>> = {}) {
+/** The Space's own Plans screen on a team Space paying through the store, with the plans' changes live. */
+function changePlanView(
+  extra: r<Record<string, unknown>> = {},
+  changes: r<Record<string, unknown>> = {},
+) {
   const calls: string[] = [];
   const props = {
     plans: OFFERS,
     current: "team",
+    mode: {
+      kind: "store",
+      changes: {
+        renews: "Nov 3",
+        pending: null,
+        busy: false,
+        onChange: (plan: string) => calls.push(`change:${plan}`),
+        ...changes,
+      },
+    },
+    note: "",
+    status: "",
     onManage: () => calls.push("manage"),
     onContact: () => calls.push("contact"),
     ...extra,
@@ -394,7 +411,7 @@ function changePlanView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(ChangePlanView, props) };
 }
 
-test("a Space's own Plans screen shows every plan with the one it has marked, none to choose, and the way to change it in the store", () => {
+test("a Space's own Plans screen shows every plan with the one it has marked, none to choose, and the store's page to manage the subscription", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const platform = kind === "android" ? "android" : "ios";
@@ -406,23 +423,116 @@ test("a Space's own Plans screen shows every plan with the one it has marked, no
     expect(ticked(tree, kind)).toHaveLength(1);
     // Nothing is a choice: no Checkbox on Android's other plans, and no plan row presses.
     expect(nodes(tree, "Checkbox")).toHaveLength(kind === "android" ? 1 : 0);
-    for (const row of formRows(tree).slice(0, 3))
-      expect(row.press).toBeUndefined();
-    pressRow(tree, changePlanLabel(platform));
+    const planRows = formRows(tree).filter((row) =>
+      row.label.includes("AI-memorised"),
+    );
+    expect(planRows).toHaveLength(3);
+    for (const row of planRows) expect(row.press).toBeUndefined();
+    pressRow(tree, manageLabel(platform));
     pressRow(tree, `Contact us, ${ENTERPRISE_OFFER.details}`);
     expect(calls).toEqual(["manage", "contact"]);
     expect(said_).toContain(changePlanNote(platform));
-    expect(changePlanLabel(platform)).toBe(
-      platform === "ios"
-        ? "Change plan in the App Store"
-        : "Change plan in Google Play",
+    expect(manageLabel(platform)).toBe(
+      platform === "ios" ? "Manage in the App Store" : "Manage in Google Play",
     );
   }
   // Until the Space's plan is known nothing is marked, and no plan is called current.
   useThemeKind("ios");
-  const unknown = changePlanView({ current: null });
+  const unknown = changePlanView({ current: null, mode: { kind: "loading" } });
   expect(ticked(unknown.tree, "ios")).toHaveLength(0);
   expect(said(unknown.tree)).not.toContain("Current plan");
+  // And nothing is offered or said about changing it.
+  expect(said(unknown.tree)).not.toContain("Upgrade");
+  expect(said(unknown.tree)).not.toContain("Manage in");
+});
+
+test("every other plan offers Upgrade or Downgrade by its size, an upgrade starting now and a downgrade at the renewal, and each press names the plan", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = changePlanView();
+    const labels = formRows(tree).map((row) => row.label);
+    // Team is the current plan: Personal is below it, Company above.
+    expect(labels).toContain("Downgrade to Personal, Starts Nov 3");
+    expect(labels).toContain("Upgrade to Company, Starts now");
+    expect(
+      labels.filter((label) => /^(Up|Down)grade/.test(label)),
+    ).toHaveLength(2);
+    pressRow(tree, "Upgrade to Company, Starts now");
+    pressRow(tree, "Downgrade to Personal, Starts Nov 3");
+    expect(calls).toEqual(["change:company", "change:personal"]);
+  }
+  // The smallest plan can only go up, the largest only down.
+  useThemeKind("ios");
+  const smallest = formRows(changePlanView({ current: "personal" }).tree).map(
+    (row) => row.label,
+  );
+  expect(smallest).toContain("Upgrade to Team, Starts now");
+  expect(smallest).toContain("Upgrade to Company, Starts now");
+  expect(smallest.some((label) => label.startsWith("Downgrade"))).toBe(false);
+  const largest = formRows(changePlanView({ current: "company" }).tree).map(
+    (row) => row.label,
+  );
+  expect(largest.some((label) => label.startsWith("Upgrade"))).toBe(false);
+  expect(largest).toContain("Downgrade to Team, Starts Nov 3");
+  expect(largest).toContain("Downgrade to Personal, Starts Nov 3");
+});
+
+test("a downgrade waiting for the renewal shows on the plan it goes to and on the plan the Space has, and that plan offers no second downgrade", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { tree } = changePlanView({}, { pending: "personal" });
+    const said_ = said(tree);
+    expect(said_).toContain("Personal · Starts Nov 3");
+    expect(said_).toContain("Changes to Personal on Nov 3.");
+    expect(said_).toContain("Team · Current plan");
+    const labels = formRows(tree).map((row) => row.label);
+    expect(labels.some((label) => label.startsWith("Downgrade"))).toBe(false);
+    // Upgrading from here is still possible.
+    expect(labels).toContain("Upgrade to Company, Starts now");
+  }
+  // Without a pending plan the title is the plan's name alone.
+  useThemeKind("ios");
+  expect(said(changePlanView().tree)).not.toContain("Starts Nov 3\n");
+});
+
+test("while a change runs its rows are disabled with a spinner, and what the last change came to shows under the plans", () => {
+  useThemeKind("ios");
+  const busy = changePlanView({}, { busy: true });
+  const rows = formRows(busy.tree).filter((row) =>
+    /^(Up|Down)grade/.test(row.label),
+  );
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.disabled).toBe(true);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const done = changePlanView({
+      note: "Your plan is now Company.",
+      status: "The change did not go through. Try again.",
+    });
+    const said_ = said(done.tree);
+    expect(said_).toContain("Your plan is now Company.");
+    expect(said_).toContain("The change did not go through. Try again.");
+  }
+});
+
+test("a Space whose plan is not a store subscription of this phone says why it cannot be changed here, and offers no change or store page", () => {
+  for (const reason of ["granted", "other_store", "inactive"] as const) {
+    for (const kind of KINDS) {
+      useThemeKind(kind);
+      const platform = kind === "android" ? "android" : "ios";
+      const { tree } = changePlanView({ mode: { kind: "fixed", reason } });
+      expect(said(tree)).toContain(fixedPlanNote(reason, platform));
+      const labels = formRows(tree).map((row) => row.label);
+      expect(labels.some((label) => /^(Up|Down)grade/.test(label))).toBe(false);
+      expect(labels.some((label) => label.startsWith("Manage in"))).toBe(false);
+    }
+  }
+  expect(fixedPlanNote("granted", "ios")).toBe(
+    "This plan was set up for you, so it can't be changed in the app.",
+  );
+  // Another store's subscription names the store it is in.
+  expect(fixedPlanNote("other_store", "android")).toContain("the App Store");
+  expect(fixedPlanNote("other_store", "ios")).toContain("Google Play");
 });
 
 test("Upgrade opens a Space's Plans route by its id, and the gift follows the purchase in the flow's own stack", () => {

@@ -39,6 +39,22 @@
                 }
               ]
             },
+            "pendingPlan": {
+              "anyOf": [
+                {
+                  "const": "company"
+                },
+                {
+                  "const": "personal"
+                },
+                {
+                  "const": "team"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "plan": {
               "enum": [
                 "company",
@@ -82,6 +98,7 @@
           "required": [
             "accessUntil",
             "groupId",
+            "pendingPlan",
             "plan",
             "productId",
             "slot",
@@ -191,6 +208,22 @@
                   }
                 ]
               },
+              "pendingPlan": {
+                "anyOf": [
+                  {
+                    "const": "company"
+                  },
+                  {
+                    "const": "personal"
+                  },
+                  {
+                    "const": "team"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "plan": {
                 "enum": [
                   "company",
@@ -234,6 +267,7 @@
             "required": [
               "accessUntil",
               "groupId",
+              "pendingPlan",
               "plan",
               "productId",
               "slot",
@@ -403,6 +437,22 @@
                         }
                       ]
                     },
+                    "pendingPlan": {
+                      "anyOf": [
+                        {
+                          "const": "company"
+                        },
+                        {
+                          "const": "personal"
+                        },
+                        {
+                          "const": "team"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "plan": {
                       "enum": [
                         "company",
@@ -446,6 +496,7 @@
                   "required": [
                     "accessUntil",
                     "groupId",
+                    "pendingPlan",
                     "plan",
                     "productId",
                     "slot",
@@ -665,6 +716,22 @@
                   }
                 ]
               },
+              "pendingPlan": {
+                "anyOf": [
+                  {
+                    "const": "company"
+                  },
+                  {
+                    "const": "personal"
+                  },
+                  {
+                    "const": "team"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "plan": {
                 "enum": [
                   "company",
@@ -708,6 +775,7 @@
             "required": [
               "accessUntil",
               "groupId",
+              "pendingPlan",
               "plan",
               "productId",
               "slot",
@@ -758,6 +826,22 @@
           }
         ]
       },
+      "pendingPlan": {
+        "anyOf": [
+          {
+            "const": "company"
+          },
+          {
+            "const": "personal"
+          },
+          {
+            "const": "team"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "plan": {
         "enum": [
           "company",
@@ -801,6 +885,7 @@
     "required": [
       "accessUntil",
       "groupId",
+      "pendingPlan",
       "plan",
       "productId",
       "slot",

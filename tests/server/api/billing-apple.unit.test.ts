@@ -90,6 +90,7 @@ describe("a purchase the app sends", () => {
       periodEnd: NOW + 20 * DAY,
       eventAt: NOW - 1000,
       replaces: null,
+      pendingPlan: null,
     });
   });
 

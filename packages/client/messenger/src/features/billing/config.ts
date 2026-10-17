@@ -47,7 +47,7 @@ export function liveBillingConfig(): BillingConfig {
 }
 
 /** The store a phone buys from. */
-function storeOf(platform: "ios" | "android"): StoreName {
+export function storeOf(platform: "ios" | "android"): StoreName {
   return platform === "ios" ? "app_store" : "google_play";
 }
 

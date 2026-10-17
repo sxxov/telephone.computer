@@ -77,6 +77,8 @@ describe("a purchase the app sends", () => {
           periodEnd: NOW + 20 * DAY,
           eventAt: NOW,
           replaces: null,
+          // Play names no plan for a scheduled base plan change.
+          pendingPlan: null,
         },
       });
     },

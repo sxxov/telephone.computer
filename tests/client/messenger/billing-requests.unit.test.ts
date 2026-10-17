@@ -17,6 +17,7 @@ const view = {
   slot: 1,
   state: "active",
   accessUntil: 5000,
+  pendingPlan: null,
   groupId: null,
   spaceAvailable: true,
 } as const;

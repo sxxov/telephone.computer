@@ -10,12 +10,23 @@ const TERMS = [
   "source",
 ] as const;
 
+/** Puts a migrated control database back as migration 0028 left it: the subscriptions lose their pending plan. */
+async function rewindPendingPlan(db: Kysely<ControlSchema>): Promise<void> {
+  await sql`ALTER TABLE store_subscriptions DROP COLUMN pending_plan`.execute(
+    db,
+  );
+  await sql`DELETE FROM control_migrations WHERE name = '0029-pending-plan'`.execute(
+    db,
+  );
+}
+
 /**
- * Puts a migrated control database back as migration 0027 left it: the members' pause column goes, and the
+ * Puts a migrated control database back as migration 0027 left it (after 0029, see above): the members' pause column goes, and the
  * usage table keeps the wider state check and the continue column 0028 gave it, which the next run of 0028 (or
  * the drop of the table, one step further back) leaves no trace of.
  */
 async function rewindHistoryPause(db: Kysely<ControlSchema>): Promise<void> {
+  await rewindPendingPlan(db);
   await sql`ALTER TABLE group_members DROP COLUMN history_paused_at`.execute(
     db,
   );
