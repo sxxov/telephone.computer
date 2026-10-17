@@ -33,7 +33,10 @@ const registry = startFlyRegistry({
   digest: DIGEST,
   token: OWNER_TOKEN,
   mode: "bearer-realm",
+  // The tag is not in the registry until the build pushes it, and then the registry serves it two requests late.
+  published: false,
 });
+const sleeps: number[] = [];
 afterAll(() => registry.stop());
 
 type Account = { apps: string[]; recorded: string[]; deployTokens: number };
@@ -54,6 +57,7 @@ function fakeAccount() {
       account.apps.push(command.argv[3] ?? "");
     else if (line.startsWith("git rev-parse")) stdout = `${COMMIT}\n`;
     else if (line.startsWith("fly auth token")) stdout = `${OWNER_TOKEN}\n`;
+    else if (line.includes("--build-only")) registry.publish(2);
     else if (line.startsWith("fly tokens create deploy"))
       stdout = `FlyV1 fm2_deploy-synthetic-${++account.deployTokens}\n`;
     return Promise.resolve({ exitCode: 0, stdout, stderr: "" });
@@ -77,6 +81,10 @@ async function deployWorkers(
         init as Parameters<typeof fetch>[1],
       );
     },
+    sleep: (ms) => {
+      sleeps.push(ms);
+      return Promise.resolve();
+    },
     print: (line) => lines.push(line),
   });
   return { code, output: lines.join("\n") };
@@ -92,7 +100,7 @@ function filesUnder(directory: string): string[] {
 }
 
 describe("deploying the worker image to staging", () => {
-  test("builds without a machine, pins the image by the registry's digest, and never stores the owner's token", async () => {
+  test("builds without a machine, waits for the pushed manifest, pins its digest, and never stores the owner's token", async () => {
     const root = await makeTempDir("deploy-staging-workers-");
     mkdirSync(join(root, ".secrets"), { recursive: true });
     writeFileSync(join(root, ".env"), "OPENAI_API_KEY=unused\n");
@@ -110,17 +118,20 @@ describe("deploying the worker image to staging", () => {
     const first = await deployWorkers(settings, spawn);
     expect(first.output).not.toContain("stopped:");
     expect(first.code).toBe(0);
-    // Only fly and git ran: no Docker, and no machine was created or scaled.
+    // Only fly and git ran: no Docker, and no machine was created or scaled. The build waited for the lookup of its tag
+    // (a 404), and pinning waited for the registry to serve the pushed manifest.
     expect(account.recorded).toEqual([
       "fly apps list --json",
       `fly apps create ${WORKERS} --org test-org --yes`,
       "git rev-parse --verify HEAD^{commit}",
       expect.stringMatching(/^git archive --format=tar --output /),
       expect.stringMatching(/^tar -xf /),
+      "fly auth token",
       `fly deploy --config deploy/staging/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label ${TAG}`,
       "fly auth token",
       `fly tokens create deploy --app ${WORKERS} --name api-machine-manager --expiry 8760h`,
     ]);
+    expect(sleeps.map((ms) => Math.round(ms / 1000))).toEqual([2, 4]);
 
     const api = join(settings.secretsDir, "api.env");
     expect(parseEnvFile(readFileSync(api, "utf8"))).toEqual({
@@ -131,11 +142,12 @@ describe("deploying the worker image to staging", () => {
     expect(statSync(api).mode & 0o777).toBe(0o600);
     expect(statSync(settings.secretsDir).mode & 0o777).toBe(0o700);
 
-    // The registry saw the tag's manifest asked for with the index types, and the owner's token only as credentials.
+    // The registry saw the tag's manifest asked for with the index types, and the owner's token only as credentials:
+    // the existence lookup (404), then the pin's lookup (404, 404, 200), authorizing once each.
     const manifests = registry.seen.filter((seen) =>
       seen.path.startsWith(`/v2/${WORKERS}/manifests/${TAG}`),
     );
-    expect(manifests.map((seen) => seen.method)).toEqual(["HEAD", "HEAD"]);
+    expect(manifests.map((seen) => seen.method)).toEqual(Array(6).fill("HEAD"));
     expect(manifests[1]?.accept).toContain(
       "application/vnd.oci.image.index.v1+json",
     );
@@ -145,14 +157,21 @@ describe("deploying the worker image to staging", () => {
     for (const file of filesUnder(root))
       expect(readFileSync(file, "utf8")).not.toContain("owner-synthetic");
 
-    // A second run builds again and pins again, but makes no second app and no second deploy token, and the file is as it was.
+    // A second run finds the tag in the registry, so it skips the remote build and only pins: no second app, no second
+    // deploy token, no wait, and the file is as it was.
     const before = readFileSync(api, "utf8");
     account.recorded.length = 0;
+    sleeps.length = 0;
     const second = await deployWorkers(settings, spawn);
     expect(second.code).toBe(0);
+    expect(second.output).toContain(
+      `${WORKERS}:${TAG} is already in the registry (${DIGEST}); the build is skipped`,
+    );
     expect(account.recorded.join("\n")).not.toContain("apps create");
+    expect(account.recorded.join("\n")).not.toContain("--build-only");
     expect(account.recorded.join("\n")).not.toContain("tokens create");
     expect(account.deployTokens).toBe(1);
+    expect(sleeps).toEqual([]);
     expect(readFileSync(api, "utf8")).toBe(before);
   });
 });

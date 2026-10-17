@@ -4,7 +4,7 @@ import { type } from "arktype";
 import { checkHealth, checkMachines, registrationRoundTrip } from "./checks";
 import { flyBuildWorkerImage, flyDeployToken, flyScale } from "./commands";
 import { STAGING_FILES } from "./configs";
-import { pinWorkerImage } from "./registry";
+import { buildWorkerImage, pinWorkerImage } from "./registry";
 import {
   STAGING_APPS,
   STAGING_DATABASES,
@@ -203,11 +203,9 @@ function workersSteps(): Step[] {
     {
       name: "workers/build-image",
       summary:
-        "build and push the worker image on Fly's remote builder, with no machine",
-      run: async (d) =>
-        void (await d.x.run(
-          flyBuildWorkerImage(app, STAGING_FILES.workers, workerLabel(d)),
-        )),
+        "build and push the worker image on Fly's remote builder, with no machine, unless the registry already has the tag",
+      run: (d) =>
+        buildWorkerImage(d, app, STAGING_FILES.workers, workerLabel(d)),
     },
     {
       name: "workers/pin-image",

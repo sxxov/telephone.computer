@@ -3,7 +3,10 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createRunner } from "../../scripts/deploy-staging/exec";
 import { STAGING_APPS } from "../../scripts/deploy-staging/names";
-import { pinWorkerImage } from "../../scripts/deploy-staging/registry";
+import {
+  buildWorkerImage,
+  pinWorkerImage,
+} from "../../scripts/deploy-staging/registry";
 import { secretPath } from "../../scripts/deploy-staging/secrets";
 import type { Deps } from "../../scripts/deploy-staging/steps";
 import {
@@ -32,6 +35,8 @@ type Options = {
   realm?: string;
   authorizedStatus?: number;
   tokenOutput?: string;
+  published?: boolean;
+  lag?: number;
 };
 
 /** A registry, and the dependencies of a real run whose `fly auth token` prints `tokenOutput` and whose HTTP goes only to it. */
@@ -46,11 +51,17 @@ async function setup(options: r<Options>) {
     ...(options.authorizedStatus === undefined
       ? {}
       : { authorizedStatus: options.authorizedStatus }),
+    ...(options.published === undefined
+      ? {}
+      : { published: options.published }),
+    ...(options.lag === undefined ? {} : { lag: options.lag }),
   });
   registries.push(registry);
   const root = await makeTempDir("worker-image-digest-");
   const urls: string[] = [];
   const spawned: string[] = [];
+  const sleeps: number[] = [];
+  const lines: string[] = [];
   const settings = {
     repo: root,
     secretsDir: join(root, ".secrets/staging"),
@@ -72,10 +83,14 @@ async function setup(options: r<Options>) {
           stderr: "",
         });
       },
-      print: () => undefined,
+      print: (line) => lines.push(line),
       secrets: () => [],
     }),
     settings,
+    sleep: (ms) => {
+      sleeps.push(ms);
+      return Promise.resolve();
+    },
     http: (url, init) => {
       urls.push(url);
       // Nothing but the registry is reachable: a request to another host is a bug in the script, and fails here.
@@ -94,6 +109,8 @@ async function setup(options: r<Options>) {
     deps,
     urls,
     spawned,
+    sleeps,
+    lines,
     api: secretPath(settings.secretsDir, "api"),
   };
 }
@@ -185,16 +202,65 @@ describe("the worker image digest", () => {
     expect(existsSync(run.api)).toBe(false);
   });
 
-  test("an unknown tag, a missing digest and a malformed digest each stop the step", async () => {
+  test("a tag that never appears is retried 5 times over about 30 s, then stops the step", async () => {
     const run = await setup({ mode: "basic" });
     await expect(pinWorkerImage(run.deps, APP, "w-unknown")).rejects.toThrow(
-      "the registry answered 404 for",
+      `the registry still has no manifest for ${APP}:w-unknown after 5 tries over about 30 s (404)`,
     );
+    // Four waits between five tries: 2, 4, 8 and 16 s, with no jitter.
+    expect(run.sleeps).toHaveLength(4);
+    expect(run.sleeps.map((ms) => Math.round(ms / 1000))).toEqual([
+      2, 4, 8, 16,
+    ]);
+    expect(run.sleeps.reduce((sum, ms) => sum + ms, 0)).toBeLessThanOrEqual(
+      30_000,
+    );
+    expect(existsSync(run.api)).toBe(false);
+  });
+
+  test.each(["basic", "bearer-realm"] as const)(
+    "%s: a manifest the registry serves late (404 twice, then 200) is pinned after two waits, authorizing once",
+    async (mode) => {
+      const run = await setup({ mode, lag: 2 });
+      await pinWorkerImage(run.deps, APP, TAG);
+      expect(readFileSync(run.api, "utf8")).toBe(
+        `WORKER_IMAGE=registry.fly.io/${APP}@${DIGEST}\nFLY_WORKER_APP=${APP}\n`,
+      );
+      expect(run.sleeps.map((ms) => Math.round(ms / 1000))).toEqual([2, 4]);
+      const manifests = run.registry.seen.filter((seen) =>
+        seen.path.startsWith("/v2/"),
+      );
+      // One unauthenticated request to learn the challenge, then three authorized ones.
+      expect(manifests.map((seen) => seen.authorization === null)).toEqual([
+        true,
+        false,
+        false,
+        false,
+      ]);
+      expect(
+        run.registry.seen.filter((seen) => seen.path.startsWith("/token")),
+      ).toHaveLength(mode === "bearer-realm" ? 1 : 0);
+    },
+  );
+
+  test("any other status fails at once, without a wait or a second authorized request", async () => {
+    for (const authorizedStatus of [403, 500]) {
+      const run = await setup({ mode: "basic", authorizedStatus });
+      await expect(pinWorkerImage(run.deps, APP, TAG)).rejects.toThrow(
+        `the registry answered ${authorizedStatus} to the manifest request`,
+      );
+      expect(run.sleeps).toEqual([]);
+      expect(run.registry.seen).toHaveLength(2);
+    }
+  });
+
+  test("a missing or malformed digest stops the step without a retry", async () => {
     const malformed = await setup({ mode: "basic", digest: "sha256:abc" });
     await expect(pinWorkerImage(malformed.deps, APP, TAG)).rejects.toThrow(
       "sent no sha256 Docker-Content-Digest",
     );
-    expect(existsSync(run.api) || existsSync(malformed.api)).toBe(false);
+    expect(malformed.sleeps).toEqual([]);
+    expect(existsSync(malformed.api)).toBe(false);
   });
 
   test.each(["", "\n", `${TOKEN}\n${TOKEN}\n`])(
@@ -207,4 +273,45 @@ describe("the worker image digest", () => {
       expect(run.registry.seen).toEqual([]);
     },
   );
+});
+
+const CONFIG = "deploy/staging/ingest-worker.fly.toml";
+const BUILD = `fly deploy --config ${CONFIG} --app ${APP} --remote-only --build-only --push --image-label ${TAG}`;
+
+describe("the worker image build", () => {
+  test("builds when the registry has no such tag, and a 404 is how it knows", async () => {
+    const run = await setup({ mode: "basic", published: false });
+    run.deps.x.setCheckout(run.deps.settings.repo, "0123456789abcdef");
+    await buildWorkerImage(run.deps, APP, CONFIG, TAG);
+    expect(run.spawned).toEqual(["fly auth token", BUILD]);
+    // One lookup (the challenge, then the authorized request), and no wait.
+    expect(run.registry.seen).toHaveLength(2);
+    expect(run.sleeps).toEqual([]);
+  });
+
+  test("skips the build, and says why, when the tag is already in the registry", async () => {
+    const run = await setup({ mode: "bearer-realm" });
+    await buildWorkerImage(run.deps, APP, CONFIG, TAG);
+    expect(run.spawned).toEqual(["fly auth token"]);
+    expect(run.lines.join("\n")).toContain(
+      `${APP}:${TAG} is already in the registry (${DIGEST}); the build is skipped`,
+    );
+  });
+
+  test("a registry error on the lookup stops before any build", async () => {
+    const run = await setup({ mode: "basic", authorizedStatus: 500 });
+    await expect(buildWorkerImage(run.deps, APP, CONFIG, TAG)).rejects.toThrow(
+      "the registry answered 500",
+    );
+    expect(run.spawned).toEqual(["fly auth token"]);
+  });
+
+  test("stops before any request when `fly auth token` does not print one token", async () => {
+    const run = await setup({ mode: "basic", tokenOutput: "" });
+    await expect(buildWorkerImage(run.deps, APP, CONFIG, TAG)).rejects.toThrow(
+      "did not print one token",
+    );
+    expect(run.registry.seen).toEqual([]);
+    expect(run.spawned).toEqual(["fly auth token"]);
+  });
 });

@@ -29,6 +29,10 @@ type RegistryOptions = {
   realm?: string;
   /** The status a correctly authorized manifest request gets instead of 200. */
   authorizedStatus?: number;
+  /** False until `publish()`: the tag is not in the registry yet (default true). */
+  published?: boolean;
+  /** How many authorized manifest requests answer 404 after the tag is published, as a registry that serves a push late. */
+  lag?: number;
 };
 
 export const basicFor = (token: string) =>
@@ -36,6 +40,8 @@ export const basicFor = (token: string) =>
 
 export function startFlyRegistry(options: r<RegistryOptions>) {
   const seen: RegistrySeen[] = [];
+  let published = options.published ?? true;
+  let lag = options.lag ?? 0;
   const realm = options.realm ?? `${REGISTRY_ORIGIN}/token`;
   const accepted = () => {
     if (options.mode === "basic") return basicFor(options.token);
@@ -74,6 +80,11 @@ export function startFlyRegistry(options: r<RegistryOptions>) {
         );
       if (authorization !== accepted())
         return new Response(null, { status: 401, headers: challenge() });
+      if (!published || lag-- > 0)
+        return Response.json(
+          { errors: [{ code: "MANIFEST_UNKNOWN" }] },
+          { status: 404 },
+        );
       const accept = request.headers.get("accept") ?? "";
       if (!accept.includes(OCI_INDEX) || !accept.includes(DOCKER_LIST))
         return new Response(null, { status: 406 });
@@ -89,6 +100,11 @@ export function startFlyRegistry(options: r<RegistryOptions>) {
   return {
     origin: `http://127.0.0.1:${server.port}`,
     seen,
+    /** The tag appears in the registry; its first `behind` authorized manifest requests still answer 404. */
+    publish: (behind = 0) => {
+      published = true;
+      lag = behind;
+    },
     stop: () => server.stop(true),
   };
 }
