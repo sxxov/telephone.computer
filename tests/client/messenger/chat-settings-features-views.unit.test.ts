@@ -10,6 +10,7 @@ import {
   nodes,
   pressable,
   styleOf,
+  symbols,
   text,
   useThemeKind,
   type Node,
@@ -53,7 +54,7 @@ test("the gallery's row shows the chat's total under a strip of its newest photo
   expect(
     nodes(tree, "View").some((node: r<Node>) => node.props.testID === "tile-a"),
   ).toBe(true);
-  expect(nodes(tree, "Lucide:Images")).toHaveLength(1);
+  expect(symbols(tree, "photos")).toHaveLength(1);
   // A chat with links and files and no photos has the row and no strip.
   const bare = draw(MediaGroup, { value: "3", strip: null, onOpen: noop });
   expect(

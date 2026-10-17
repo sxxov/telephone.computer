@@ -30,6 +30,7 @@ import {
   text,
   useThemeKind,
 } from "./conversation.support";
+import { symbols } from "./ui.support";
 import { createElement } from "./ui.support";
 import { queryHarness, readAll } from "./query.support";
 import {
@@ -274,5 +275,5 @@ test("the settings row shows how many messages are starred and opens them", () =
   });
   call(labelled(tree, "Starred messages, 3")[0]!, "onPress");
   expect(opened).toEqual(["open"]);
-  expect(nodes(tree, "Lucide:Star")).toHaveLength(1);
+  expect(symbols(tree, "star")).toHaveLength(1);
 });
