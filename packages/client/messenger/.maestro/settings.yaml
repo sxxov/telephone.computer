@@ -3,53 +3,77 @@ name: settings
 tags:
   - e2e
 ---
-# Settings: the account, the linked app, this phone, notifications, the Space, storage and privacy; then
-# Sign out, and signing in again, which a phone with a linked chat app takes straight to Chats.
+# Settings, a native form: the account, the linked chat app, the sync status of the Space, this phone,
+# notifications, the Spaces, storage and privacy; then Sign out, and signing in again, which a phone with a
+# linked chat app takes straight to Chats.
 - runFlow: common/open-chats.yaml
 - tapOn: "Settings"
-- assertVisible: "Settings"
+- extendedWaitUntil:
+    visible: "Sign out"
+    timeout: 15000
+- assertVisible: "Navigate up"
+- takeScreenshot: settings-01-top
 # The name typed in About You, and the number linked, show on their rows (M13).
 - assertVisible: "Test Person, Signed in with Google"
-- assertVisible: "WhatsApp, \\+60 12-345 6789, Linked"
-- assertVisible: "This device"
-- assertVisible: "Falcon team, Owner · 1 member"
+- assertVisible: "WhatsApp, \\+60 12-345 6789, Linked.*"
+# The sync status of the Space: how many of its messages the month has used.
+- assertVisible: "Sync status · Falcon team"
+- assertVisible: "Up to date, .* of .* messages used this month.*"
+- assertVisible: "This phone .*, This device"
 # The preview switch is this phone's, and on by default.
-- assertVisible: "Show sender and message preview"
+- scrollUntilVisible:
+    element: "Show sender and message preview"
+    direction: DOWN
 - assertVisible: "Muted chats, 0"
-# Link a chat app opens the same screen as the first run; from here its button closes it.
+- takeScreenshot: settings-02-notifications
+# Link a chat app opens the same screen as the first run; the bar's Back returns.
+- scrollUntilVisible:
+    element: "Link a chat app"
+    direction: UP
 - tapOn: "Link a chat app"
 - assertVisible: "Link Your Chat Apps"
-- assertVisible: "Linked"
-- tapOn: "Done"
-- assertVisible: "Settings"
-# A Space opens its screen: members, the invitation code and the shared chats.
+- assertVisible: "WhatsApp, Phone number and a pairing code, Linked"
+- takeScreenshot: settings-03-link-apps
+- tapOn: "Navigate up"
+- assertVisible: "Sign out"
+# A Space opens its screen: its status, members, the invitation link and the shared chats.
+- scrollUntilVisible:
+    element: "Falcon team, Owner · 1 member"
+    direction: DOWN
 - tapOn: "Falcon team, Owner · 1 member"
 - extendedWaitUntil:
     visible: "Active\\."
     timeout: 30000
-- tapOn: "Back"
+- assertVisible: "Create invite link"
+- assertVisible: "You, Owner"
 - scrollUntilVisible:
-    element: "Delete account"
+    element: "Delete this Space"
     direction: DOWN
-- assertVisible: "Clear cached photos and media"
+- takeScreenshot: settings-04-space
+- tapOn: "Navigate up"
+- scrollUntilVisible:
+    element: "Delete account. Asks you to confirm"
+    direction: DOWN
+- assertVisible: "Cached photos and media, .*"
 - tapOn: "Clear cached photos and media"
-- assertVisible: "Nothing to clear.*|Cleared .*"
+- takeScreenshot: settings-05-storage
 # Delete account asks first, and cancelling leaves the account as it was.
-- scrollUntilVisible:
-    element: "Delete account"
-    direction: DOWN
-- tapOn: "Delete account"
+- tapOn: "Delete account. Asks you to confirm"
 - assertVisible: "Cancel"
+- takeScreenshot: settings-06-delete-dialog
 - tapOn: "Cancel"
+- assertVisible: "Delete account. Asks you to confirm"
 - scrollUntilVisible:
     element: "Sign out"
     direction: UP
+- tapOn: "Sign out"
+- assertVisible: "Sign out\\?"
+- takeScreenshot: settings-07-sign-out-dialog
 - tapOn: "Sign out"
 - extendedWaitUntil:
     visible: "All Your Chats"
     timeout: 30000
 - tapOn: "Continue with Google"
 - extendedWaitUntil:
-    visible: "Search messages and memories"
+    visible: "Project Falcon, WhatsApp.*"
     timeout: 60000
-- assertVisible: "Project Falcon, WhatsApp.*"

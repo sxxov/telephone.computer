@@ -1,26 +1,35 @@
-# The app's end-to-end flows (plan064 M5, rewritten against the final UI in UI-10). They run in this order
-# against one install of an end-to-end build: the connector runtime built with `build-mobile.sh --fake-connector`
-# (WhatsApp is the scripted fake source, go/fakeconnector) and these build-time values:
+# The app's end-to-end flows (plan064 M5, rewritten against the final UI in UI-10 and for the native UI in NU-16).
+# They run in this order against one install of an end-to-end build: the connector runtime built with
+# `build-mobile.sh --fake-connector` (WhatsApp is the scripted fake source, go/fakeconnector) and these build-time
+# values:
 #   EXPO_PUBLIC_CONTROL_URL=http://127.0.0.1:<port>
 #   EXPO_PUBLIC_E2E_SIGN_IN=1 EXPO_PUBLIC_E2E_SIGN_IN_URL=http://127.0.0.1:<port + 2>
+#   EXPO_PUBLIC_PILOT_GRANTS=1
 # (the first signs in with the stack's fake Google instead of the native prompt; a build without it does not
 # contain that code). A fresh local backend from `bun --no-env-file scripts/mobile-e2e-stack.ts --port <port>`
 # must be running, and on an Android emulator `adb reverse tcp:<port> tcp:<port>` and the same for <port> + 2.
-# Restart the stack before each full run: the flows sign in, create a Space and use up one of the user's two
-# pilot grants, and the first flow starts from a new install.
+# Restart the stack before each full run: the first flow signs in, makes the first Space with Select All (FT-09)
+# and uses up one of the user's two pilot grants; the last makes a second Space with the other. The first flow
+# starts from a new install.
 #
-#   maestro test -e APP_ID=<bundle id or package of the e2e build> packages/client/messenger/.maestro
+#   maestro test -e APP_ID=<bundle id or package of the e2e build> --debug-output <dir> packages/client/messenger/.maestro
 #
 # APP_ID has no default on purpose: the first flow clears the app's data, so it must name the e2e build,
-# never an install holding real chats.
+# never an install holding real chats. The screenshots the flows take (`takeScreenshot`) are written under
+# `--debug-output`, in <flow>/takeScreenshot.
+#
+# Flows find controls by their accessibility names, which the native bars, menus, sheets and form rows expose
+# (a bar's Back is "Navigate up" on Android, Compose rows are named by their text), and by the two ids the
+# composer carries (composer-input, composer-send) and the system search bar's own
+# (computer.telephone.messenger:id/search_button).
 flows:
   - "*"
 executionOrder:
   continueOnFailure: false
   flowsOrder:
     - first-run
-    - space
     - chats
     - conversation
     - search
     - settings
+    - space

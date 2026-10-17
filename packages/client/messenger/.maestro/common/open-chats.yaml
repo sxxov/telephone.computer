@@ -4,5 +4,5 @@ appId: ${APP_ID}
 - stopApp
 - launchApp
 - extendedWaitUntil:
-    visible: "Search messages and memories"
+    visible: "Project Falcon, WhatsApp.*"
     timeout: 30000

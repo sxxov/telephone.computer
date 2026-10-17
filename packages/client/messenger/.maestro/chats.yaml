@@ -3,11 +3,18 @@ name: chats
 tags:
   - e2e
 ---
-# The chat list: every chat under All, newest first, and the Space's tab with only its chats.
+# The chat list under the native bar: the avatar that opens Settings, Compose and the search bar as bar items,
+# every chat under All, newest first, and the Space's tab with only its chats.
 - runFlow: common/open-chats.yaml
+- assertVisible: "Chats"
+- assertVisible: "Settings"
+- assertVisible: "Compose"
+- assertVisible:
+    id: "computer.telephone.messenger:id/search_button"
 - assertVisible: "All, .*"
 - assertVisible: "Falcon team, .*"
 - assertVisible: "New Space"
+- takeScreenshot: chats-01-all
 # Group chats show who spoke last by the name WhatsApp gives them (C122); a direct chat is titled by the
 # other person: a saved name, else the number with "~" and their own name.
 - assertVisible: "\\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
@@ -24,17 +31,16 @@ tags:
     below:
       text: "Badminton Club, WhatsApp.*"
 - assertNotVisible: "lid-.*"
-# The Space's tab lists the chats it shares and no others.
+# The Space was made with Select All, so its tab lists every chat, in the same order.
 - tapOn: "Falcon team, .*"
 - assertVisible: "Project Falcon, WhatsApp.*"
 - assertVisible: "Aisha Rahman, WhatsApp.*"
 - assertVisible: "Mum, WhatsApp.*"
-- assertNotVisible: "Badminton Club, WhatsApp.*"
-- assertNotVisible: "\\+1 555-010-0006 ~Ben, WhatsApp.*"
+- assertVisible: "Badminton Club, WhatsApp.*"
+- takeScreenshot: chats-02-space
 - tapOn: "All, .*"
 - assertVisible: "Badminton Club, WhatsApp.*"
-# Compose has no target of its own: it opens search, where a chat to write in is found.
+# Compose has no target of its own: it opens the search bar, where a chat to write in is found.
 - tapOn: "Compose"
-- assertVisible: "Close search"
-- tapOn: "Close search"
-- assertVisible: "Search messages and memories"
+- assertVisible: "Search"
+- takeScreenshot: chats-03-compose-search

@@ -3,11 +3,14 @@ name: search
 tags:
   - e2e
 ---
-# Search over the chats and the memories: messages on this phone, memories with their Space and source
-# count, and Sources, which lists the messages a memory cites and opens the chat at one.
+# Search over the chats and the memories, in the native search bar of the Chats bar: messages on this phone,
+# memories with their Space and source count, the scopes, and Sources, the sheet that lists the messages a
+# memory cites and opens the chat at one.
 - runFlow: common/open-chats.yaml
-- tapOn: "Search messages and memories"
+- tapOn:
+    id: "computer.telephone.messenger:id/search_button"
 - assertVisible: "Newest memories"
+- takeScreenshot: search-01-open
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:
@@ -19,6 +22,7 @@ tags:
 - assertVisible: "Memories"
 - assertVisible: ".* said: .*"
 - assertVisible: "Falcon team Space"
+- takeScreenshot: search-02-results
 - tapOn:
     text: "1 source"
     index: 0
@@ -27,21 +31,25 @@ tags:
     timeout: 30000
 - assertVisible: "Open in chat"
 - assertVisible: "Delete this memory"
+- takeScreenshot: search-03-sources
 - tapOn: "Open in chat"
 - extendedWaitUntil:
-    visible: "Project Falcon.*|Aisha Rahman.*|Mum.*"
+    visible: "Project Falcon, 4 members. Open chat settings|Aisha Rahman.*|Mum.*"
     timeout: 30000
-- assertVisible: "Back to chats"
-- tapOn: "Back to chats"
+- assertVisible: "Navigate up"
+- assertVisible: "Message"
+- takeScreenshot: search-04-chat
+# Scopes: Memories alone.
 - runFlow: common/open-chats.yaml
-- tapOn: "Search messages and memories"
+- tapOn:
+    id: "computer.telephone.messenger:id/search_button"
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:
     visible: "Messages on this phone"
     timeout: 30000
-# Scopes: Memories alone.
 - tapOn:
     text: "Memories"
     index: 0
 - assertNotVisible: "Messages on this phone"
+- takeScreenshot: search-05-memories-scope

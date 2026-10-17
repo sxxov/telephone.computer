@@ -3,9 +3,10 @@ name: conversation
 tags:
   - e2e
 ---
-# A Space's chat: the timeline with its names and a quoted reply, then what the Space knows. The actual reply
-# comes before the suggested ones, the first suggestion fills the composer without sending, the reply sheet
-# fills it from another option or a refinement, and each send reaches the source (the fake confirms every text).
+# A Space's chat under the native bar: the timeline with its names and a quoted reply, then what the Space knows.
+# The actual reply comes before the suggested ones, the first suggestion fills the composer without sending, the
+# reply sheet fills it from another option or a refinement, and each send reaches the source (the fake confirms
+# every text).
 - runFlow: common/open-falcon.yaml
 # The worker reads the Space's chats a while after the Space is made: reopen the chat until its targets show
 # their suggestions.
@@ -15,6 +16,11 @@ tags:
     times: 30
     commands:
       - runFlow: common/open-falcon.yaml
+- takeScreenshot: conversation-01-timeline
+# The bar names the chat, its network and its members; Back and Search are bar items.
+- assertVisible: "Project Falcon, 4 members. Open chat settings"
+- assertVisible: "Navigate up"
+- assertVisible: "Search this chat"
 # Senders are named the way WhatsApp names them (C122); never by their source id.
 - assertVisible: "明天的会议几点开始？"
 - assertVisible: "Jom makan tengah hari lepas mesyuarat esok\\?"
@@ -45,8 +51,10 @@ tags:
 - assertNotVisible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?, .*, Sent"
 - tapOn:
     id: "composer-send"
-- extendedWaitUntil:
-    visible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?, .*, Sent"
+# A list scrolled up does not move under the reader, so the sent message is scrolled to.
+- scrollUntilVisible:
+    element: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?, .*, Sent"
+    direction: DOWN
     timeout: 60000
 - assertVisible:
     id: "composer-input"
@@ -55,20 +63,24 @@ tags:
 # to that message above it, and sends nothing.
 - tapOn:
     text: "Show more reply suggestions"
-    index: 2
+    below:
+      text: "Jom makan tengah hari lepas mesyuarat esok\\?"
 - assertVisible: "Suggested replies"
 - assertVisible: "Let me check and get back to you"
+- takeScreenshot: conversation-02-reply-sheet
 - tapOn: "Which one do you mean\\?"
 - assertVisible:
     id: "composer-input"
     text: "Which one do you mean\\?"
 - assertVisible: "Reply to \\+1 555-010-0006"
-# Refining the draft with a prompt puts the refined text in the composer, still unsent. (Enter sends the prompt:
-# the Refine button moves when the keyboard folds.)
+- takeScreenshot: conversation-03-filled
+# Refining the draft with a prompt: the sheet opens full height with the prompt field, and the refined text is
+# put in the composer, still unsent.
 - tapOn: "Refine with a prompt"
 - tapOn: "Refine prompt"
 - inputText: "shorter"
-- pressKey: Enter
+- takeScreenshot: conversation-04-refine
+- tapOn: "Refine"
 - extendedWaitUntil:
     visible:
       id: "composer-input"
@@ -83,36 +95,45 @@ tags:
     element: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
     direction: DOWN
     timeout: 60000
-# A message with a memory carries a mark; it opens the memories made from it, and a memory opens its sources.
+- takeScreenshot: conversation-05-sent
+# A message with a memory carries a mark; it opens the memories made from it in a menu, and a memory opens its
+# sources, the sheet over the chat. The sheet has no bar of its own on Android, so Back closes it.
 - scrollUntilVisible:
     element: "1 memory from this message"
     direction: UP
 - tapOn: "1 memory from this message"
-- assertVisible: "Message memories"
-- assertVisible: "Ben said: Morning all, the client moved the review to Friday. Yours"
-- tapOn: "Ben said: Morning all, the client moved the review to Friday. Yours"
+- assertVisible: "Ben said: Morning all, the client moved the review to Friday"
+- takeScreenshot: conversation-06-memory-menu
+- tapOn: "Ben said: Morning all, the client moved the review to Friday"
 - extendedWaitUntil:
     visible: "Cited from 1 message"
     timeout: 30000
 - assertVisible: "Morning all, the client moved the review to Friday"
 - assertVisible: "Open in chat"
-- tapOn: "Close sources"
-# A long press lifts the message with its actions. Remember this makes a memory of that message and says where
-# it went; the memory is then listed under the actions, and opens its sources.
+- takeScreenshot: conversation-07-sources
+- back
+# A long press selects the message, and the bar above offers its actions. Remember this makes a memory of that
+# message and says where it went; the memory is then marked on the message, and opens its sources.
 - scrollUntilVisible:
     element: "~Mei, OK, I will update the project timeline today, .*"
     direction: UP
 - longPressOn: "~Mei, OK, I will update the project timeline today, .*"
+- assertVisible: "1 selected"
 - assertVisible: "Reply"
 - assertVisible: "Copy"
+- assertVisible: "Forward"
+- takeScreenshot: conversation-08-selected
+- tapOn: "More actions"
 - tapOn: "Remember this"
 - extendedWaitUntil:
     visible: "Saved to Falcon team memories"
     timeout: 120000
-- assertVisible: "Undo remember this"
-- tapOn: "Mei said: OK, I will update the project timeline today. Yours"
+- tapOn:
+    text: "1 memory from this message"
+    index: 1
+- tapOn: "Mei said: OK, I will update the project timeline today"
 - extendedWaitUntil:
     visible: "Cited from 1 message"
     timeout: 30000
 - assertVisible: "OK, I will update the project timeline today"
-- tapOn: "Close sources"
+- back
