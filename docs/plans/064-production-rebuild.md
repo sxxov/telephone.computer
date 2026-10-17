@@ -2629,10 +2629,11 @@ Files: `CR/go/sync/coverage.go`, `CR/go/mobile/sync.go`, `packages/common/contra
 
 Steps:
 1. The sync service reports import coverage per chat key (messages found, read, failed), paginated, beside today's per-connection total.
+   It counts every planned message once, whichever path carries it: live windows (chats with at most `LiveWindowMaxMessages` pending) as well as history runs. Today coverage sums only history runs, so a person with only small chats never sees progress (FT-02 finding).
 2. The memory-progress model filters it by the Space's selection: every chat for Select All, otherwise the Space's chat keys from its selection read. Device and server derive the same chat key (target §3).
 3. `useSpaceMemoryProgress` takes the Space's id and shows that Space's share; FTUE11 keeps the phone total for the Space just created.
 
-Acceptance: Go tests for per-chat coverage and its pagination; unit tests for the filter with Select All, an explicit selection and two Spaces; the step 7 gate.
+Acceptance: Go tests for per-chat coverage, its pagination and a chat under the live-window threshold; unit tests for the filter with Select All, an explicit selection and two Spaces; a small-history first-run scenario case (20 chats of about 50 messages) where memory progress moves; the step 7 gate.
 
 Commit: `Show each Space's own memory progress`
 
