@@ -437,6 +437,17 @@ test("the Instagram page says what signing in does, and Messenger's button waits
   expect(text(messenger)).toContain(
     "Messenger linking is temporarily unavailable.",
   );
+  // Behind the gate the page is ready: with it open, Messenger's button starts the sign-in on Facebook's own page.
+  const open = draw(MetaIntroPage, {
+    copy: copy.metaCopy("facebook_messenger"),
+    available: true,
+    busy: false,
+    onStart: () => started.push("messenger"),
+  });
+  expect(text(open)).toContain("You sign in on Facebook's own page");
+  expect(text(open)).not.toContain("temporarily unavailable");
+  (pressable(open, "Continue with Facebook").props.onPress as () => void)();
+  expect(started.at(-1)).toBe("messenger");
   expect(
     nodes(
       draw(MetaIntroPage, {

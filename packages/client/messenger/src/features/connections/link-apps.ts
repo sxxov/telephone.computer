@@ -33,12 +33,19 @@ export const LINK_ROUTES: Record<SourceNetwork, string> = {
   facebook_messenger: "/onboarding/messenger",
 };
 
-/** The three apps' rows, given which networks have an account linked on this phone. */
-export function appRows(linked: ReadonlySet<SourceNetwork>): AppRow[] {
+/**
+ * The three apps' rows, given which networks have an account linked on this
+ * phone. `messengerLinking` overrides the Messenger gate, for the tests of the
+ * path behind it.
+ */
+export function appRows(
+  linked: ReadonlySet<SourceNetwork>,
+  messengerLinking?: boolean,
+): AppRow[] {
   return ORDER.map((network: SourceNetwork): AppRow => {
     const state = linked.has(network)
       ? "linked"
-      : linkingAvailable(network)
+      : linkingAvailable(network, messengerLinking)
         ? "available"
         : "unavailable";
     return {

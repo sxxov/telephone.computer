@@ -25,7 +25,7 @@ test("the list has the three apps in the design's order, each with how it is lin
   expect(rows.map((row) => row.detail)).toEqual([
     "Phone number and a pairing code",
     "Sign in with Instagram",
-    "Sign in with Facebook",
+    "Temporarily unavailable",
   ]);
   expect(LINK_ROUTES).toEqual({
     whatsapp: "/onboarding/whatsapp",
@@ -34,7 +34,7 @@ test("the list has the three apps in the design's order, each with how it is lin
   });
 });
 
-test("an app with a linked account reads Linked, and every app can be linked from its own sign-in", () => {
+test("an app with a linked account reads Linked; Messenger stays gated until the owner's check, and its row is ready behind the gate", () => {
   const rows = appRows(
     new Set<SourceNetwork>(["whatsapp", "facebook_messenger"]),
   );
@@ -46,12 +46,27 @@ test("an app with a linked account reads Linked, and every app can be linked fro
   expect(appRows(none).map((row) => row.state)).toEqual([
     "available",
     "available",
-    "available",
+    "unavailable",
   ]);
-  // Messenger signs in on messenger.com's own page, which does not use the flow that aborted the app (NU-13).
   expect(linkingAvailable("whatsapp")).toBe(true);
   expect(linkingAvailable("instagram")).toBe(true);
-  expect(linkingAvailable("facebook_messenger")).toBe(true);
+  expect(linkingAvailable("facebook_messenger")).toBe(false);
+  // With the gate off, as the owner will turn it, Messenger links like Instagram, from its own page (NU-13).
+  expect(linkingAvailable("facebook_messenger", true)).toBe(true);
+  const open = appRows(none, true);
+  expect(open.map((row) => row.state)).toEqual([
+    "available",
+    "available",
+    "available",
+  ]);
+  expect(open.map((row) => row.detail)).toEqual([
+    "Phone number and a pairing code",
+    "Sign in with Instagram",
+    "Sign in with Facebook",
+  ]);
+  expect(
+    appRows(new Set<SourceNetwork>(["facebook_messenger"]), true)[2]?.state,
+  ).toBe("linked");
 });
 
 test("in the first run Continue waits for one linked app; from Settings the button only closes the screen", () => {

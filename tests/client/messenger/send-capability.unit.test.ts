@@ -81,8 +81,9 @@ test("the composer, Reply and the attach menu each follow the capability", () =>
   expect(composerCapability(NO_CAPABILITY).sends).toBe(false);
 });
 
-test("Messenger signs in on its own page, and a linked Messenger chat's composer follows its capability", () => {
-  expect(linkingAvailable("facebook_messenger")).toBe(true);
+test("Messenger sign-in stays gated while a linked Messenger chat's composer follows its capability", () => {
+  expect(linkingAvailable("facebook_messenger")).toBe(false);
+  expect(linkingAvailable("facebook_messenger", true)).toBe(true);
   expect(linkingAvailable("instagram")).toBe(true);
   expect(composerCapability(messenger).sends).toBe(true);
 });
