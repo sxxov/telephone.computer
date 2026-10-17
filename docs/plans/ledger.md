@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-14 done — 2026-10-17
+
+- **Change:** `91cae05a`, `aefaef37`: the pairing Live Activity uses text styles and `@ScaledMetric`, asset-catalogue tint colours with dark variants and the app icon (resized to 144 px by a dependency-free resizer), with no `widgetURL`; Android's PiP window takes the app's light and night teal colours and a monochrome `ic_stat_pairing`; the code screen's footer follows what `showPairingCode` returned (cause-neutral copy when nothing can show the code).
+- **Evidence:** second pass by the native UI review session (six fixes applied); 19 covering files (163 tests) and the plugin output test; after rebase 7 changed test files, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. Outside the gate: `swiftc -typecheck`, `actool`, `aapt2`, `kotlinc`. Not built: Xcode and Gradle (device checks at NU-16).
+
 ## FT-10 done — 2026-10-17
 
 - **Change:** `e82ce03e`: coverage counts live windows as well as history runs (a chat with at most 100 pending messages was invisible to progress); a paginated native `readChatCoverage` (100 chats a page); `useSpaceMemoryProgress(groupId)` filters by the Space's selection (Select All reads the totals). A replanned window can count its kept messages twice (rare).

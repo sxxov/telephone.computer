@@ -158,7 +158,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | todo | |
 | NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | todo | |
 | NU-13 | Instagram and Messenger on the provider's login page | NU-12, FT-01, FT-03, FT-07 | orch | todo | |
-| NU-14 | Native pairing surfaces | — | orch | todo | |
+| NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
 | NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, UI-10 | orch, user | todo | |
 
