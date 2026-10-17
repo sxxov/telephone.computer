@@ -1,5 +1,11 @@
 # Planning ledger
 
+## NU-07 and P3-23 done — 2026-10-17
+
+- **NU-07** (`eba2cd59`, `a6aa3720`): react-native-keyboard-controller 1.21.9 (with reanimated 4.5.1 and worklets 0.10.1, Expo 57's versions; `KeyboardProvider` at the root) drives the timeline and composer; `anchor.ts` counts the adjusted inset (1200-run property test); the iOS composer is one `GlassEffectContainer`, Android M3 surfaces; the reply strip is an inline row above the composer and expands into a `formSheet` route (detents 0.5 and 1, undimmed at 0) on both platforms, holding the chat's notification focus; the "From N memories" chip opens a native menu; FT-07's waits are drawn; bare-photo sparkles use `onFixed`.
+- **P3-23** (`a931fd2c`): control migration 0027 (after BP-03's 0026) adds `chat_memories` for the owner and `group_memories` for Space members (no member is told another's chat key), written in a finished clear's batch; the app invalidates the cleared chat's reads, or every memory read for a Space entry. target.md's glossary lists both.
+- **Evidence:** NU-07 second pass by the review session; after rebase (NU-07's lockfile regenerated from main with NU-13's web view) all messenger and contracts files one by one, plus 54 server files for P3-23, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## BP-03 done — 2026-10-17
 
 - **Change:** `f11cf75c`: control migration 0026 adds `space_usage` (per Space and period: quota, live and history messages committed, gift used), `space_gifts` (seats × 10,000 credited once with the first entitlement), `usage_reservations` and `usage_commits`, and a `group_usage` change kind. Enqueue (windows, history runs, edits) reserves inside its own batch against the gift (history only) then the quota and refuses with 429 `quota_exhausted` (`resetsAt`) when none is left; the commit batch settles once per job and window; the reaper's sweep releases reservations of ended work. Go parks refused chats until Retry-After or a `group_usage` wake, with no polling. Suggestions and refinements are not metered (C134 meters memorising only).

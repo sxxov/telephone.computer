@@ -129,7 +129,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | done | 3d8151d5 |
 | P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
-| P3-23 | Tell devices when a chat's memories finish clearing | P3-17 | orch | todo | |
+| P3-23 | Tell devices when a chat's memories finish clearing | P3-17 | orch | done | a931fd2c |
 | BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | done | ac7d7fc0 |
 | BP-02 | Seat limits (C134) | BP-01 | orch | done | fe86d2ec |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | done | f11cf75c |
@@ -161,7 +161,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | done | 675a6503 |
 | NU-05 | Native search and the Sources sheet | NU-04 | orch | done | ee2dfaaf |
 | NU-06 | Message context menu and popovers | NU-04 | orch | done | a0ce4c70 |
-| NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | todo | |
+| NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | done | eba2cd59 |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
 | NU-09 | Settings as a native list | NU-04, P3-22 | orch | todo | |
 | NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
