@@ -40,8 +40,8 @@ export function metaCopy(network: MetaNetwork): MetaCopy {
       },
       {
         icon: "memory",
-        title: "Only memories you choose to share leave it",
-        detail: "Your chats are read on this phone.",
+        title: "Memories come only from chats you choose",
+        detail: "Those chats are processed to make memories, then discarded.",
       },
     ],
     consent: {

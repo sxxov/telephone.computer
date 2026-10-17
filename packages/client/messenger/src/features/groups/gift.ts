@@ -32,7 +32,7 @@ export const GIFT_CAPTION = "credits to memorise your history";
 
 /** What a Space is given, said to someone who has already read the notice: the amount per seat, and what spends it. */
 export function giftBody(): string {
-  return `Every new Space starts with ${creditsText(IMPORT_GIFT_PER_SEAT)} credits for each seat. Each credit memorises one message, and your history spends them before this month's usage. Your messages themselves always stay on your phone.`;
+  return `Every new Space starts with ${creditsText(IMPORT_GIFT_PER_SEAT)} credits for each seat. Each credit memorises one message, and your history spends them before this month's usage. Your messages are processed only to make memories, then discarded.`;
 }
 
 /**
@@ -40,7 +40,7 @@ export function giftBody(): string {
  * plan, so a Team Space says 100,000.
  */
 export function firstRunNotice(credits: number): string {
-  return `Memorising your account counts against your monthly usage. As a welcome gift, here's ${creditsText(credits)} extra credits to get you up and going with all of your historical messages. Your messages themselves always stay on your phone. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.`;
+  return `Memorising your account counts against your monthly usage. As a welcome gift, here's ${creditsText(credits)} extra credits to get you up and going with all of your historical messages. Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.`;
 }
 
 /** What a screen reader says of the gift: the whole count at once, never the numbers as they rise. */

@@ -54,7 +54,7 @@ const useCountUp = (await feature(
 
 /** The owner's notice, word for word, as it reads for the Personal plan's gift. */
 const OWNER_NOTICE =
-  "Memorising your account counts against your monthly usage. As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages. Your messages themselves always stay on your phone. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.";
+  "Memorising your account counts against your monthly usage. As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages. Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.";
 
 function usage(gift: number): SpaceUsage {
   return {
@@ -175,7 +175,9 @@ test("any other new Space shows the gift in short, with Continue and no notice",
     const { calls, tree } = giftView();
     expect(paragraphs(tree)).toContain(giftBody());
     expect(giftBody()).toContain("10,000 credits for each seat");
-    expect(giftBody()).toContain("always stay on your phone");
+    expect(giftBody()).toContain(
+      "Your messages are processed only to make memories, then discarded.",
+    );
     expect(paragraphs(tree).join(" ")).not.toContain("monthly usage. As a");
     expect(paragraphs(tree)).toContain("Your Space comes with a gift");
     expect(primary(tree).props.accessibilityLabel).toBe("Continue");

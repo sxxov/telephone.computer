@@ -13,7 +13,7 @@ export const BENEFITS: readonly { icon: IconName; text: string }[] = [
     icon: "memory",
     text: "Better reply suggestions from what your Space knows",
   },
-  { icon: "lock", text: "Your messages stay on your phone" },
+  { icon: "lock", text: "Only memories are kept, never your messages" },
 ];
 
 function Benefit(props: r<{ icon: IconName; text: string }>) {

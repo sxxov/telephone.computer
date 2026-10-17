@@ -219,7 +219,7 @@ test("each network's words: Instagram signs in with Instagram, Messenger with Fa
     expect(copy.facts.map((fact) => fact.title)).toEqual([
       "Opens in a secure window on this phone",
       "Only a sign-in token stays on this phone",
-      "Only memories you choose to share leave it",
+      "Memories come only from chats you choose",
     ]);
     expect(copy.consent).toEqual({
       title: "telephone.computer is asking to link this account.",

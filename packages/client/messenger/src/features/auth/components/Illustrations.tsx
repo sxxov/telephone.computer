@@ -203,7 +203,7 @@ function PhoneCard() {
   );
 }
 
-/** "Private by Design": messages stay inside the phone; only a memory reaches a Space. */
+/** "Private by Design": chat history stays on the phone; what reaches a Space is a memory made from chats the person chose. */
 export function PrivacyArt() {
   return (
     <ArtFrame>

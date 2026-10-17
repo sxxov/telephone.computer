@@ -155,7 +155,7 @@ test("the welcome shows the Space's three benefits under the native title, Close
     for (const line of [
       "Share memories with family or teammates",
       "Better reply suggestions from what your Space knows",
-      "Your messages stay on your phone",
+      "Only memories are kept, never your messages",
     ])
       expect(text(tree)).toContain(line);
     expect(text(tree)).not.toMatch(/workspace/iu);
