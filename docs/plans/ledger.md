@@ -1,5 +1,11 @@
 # Planning ledger
 
+## FT-05 done; FT-06 and FT-09 changed — 2026-10-17
+
+- **Change:** `2812d645`: `POST /v2/groups` takes the first selection (`all`, or up to 500 chat keys; an unregistered key refuses with nothing written) and commits Space, entitlement, membership, assignments, epoch and feed entry in one batch keyed on the operation id; a replay answers `existing`. The route waits up to `SPACE_READY_WAIT_MS` (8 s) on an in-process job-settlement hint, then re-reads the row (no polling). The app keeps the creation in local DB version 5 (`space_creation`, replacing `pending_group_creation`) and resumes each confirmed stage after a kill; `SPACE_CREATION_BUDGET_MS` 38 s bounds a try.
+- **Evidence:** 42 new tests in 7 files (control-db, API e2e with kill -9 mid-provisioning, job settlements, client space-creation and local-db); covering runs 68+25+24 files pass; guard, format:check, lint, typecheck, typecheck:mobile, knip pass; after rebase guard and format:check pass.
+- **Plan:** with the native UI session (b1004c5e), NU-09, NU-11, NU-12, NU-04 and NU-07 draw the first-run states; FT-06 shrinks to the phone-import and memory-progress models, and FT-09 waits for NU-11 and NU-12.
+
 ## FT-01 done — 2026-10-17
 
 - **Change:** `bb0407e9`, `25b38c75`: WhatsApp, Messenger and Instagram connector configs decode upstream's embedded example config before the C130 policy; bridgev2's bridge and backfill sections come from an MPL-2.0 copy of upstream's file (licence header and a row in connector-licensing.md's new copied-files list). Newly adopted upstream defaults: Meta `displayname_template` (a zero config panicked on the first ghost name), WhatsApp `max_member_sync` -1, `max_async_handle`, Meta's 20h full reconnect. `portal_event_buffer` stays 0 (one writer on a phone).

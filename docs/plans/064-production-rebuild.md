@@ -139,11 +139,11 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-02 | First-run scenario harness | — | orch | todo | |
 | FT-03 | Setup checklist in the sync service | — | orch | todo | |
 | FT-04 | The app on the checklist | FT-03 | orch | todo | |
-| FT-05 | One-request Space creation | — | orch | todo | |
-| FT-06 | Importing Chats shows the phone import | FT-03, FT-04 | orch | todo | |
+| FT-05 | One-request Space creation | — | orch | done | 2812d645 |
+| FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | todo | |
 | FT-07 | Every wait has a deadline | — | orch | todo | |
 | FT-08 | Setup summary on the server | FT-03 | orch | todo | |
-| FT-09 | First-run milestone flow | FT-04…FT-07 | orch | todo | |
+| FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | todo | |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | todo | |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | todo | |
@@ -2573,20 +2573,22 @@ Acceptance: db and e2e tests for create-with-selection, idempotent retry and the
 
 Commit: `Create a Space with its chats in one request`
 
-### FT-06 Importing Chats shows the phone import
+### FT-06 Phone-import and memory-progress models
 
 Deps: FT-03, FT-04.
 
-Files: `src/features/sync/{screens/ImportingScreen.tsx,import-progress.ts}`, `src/features/auth/screens/DoneScreen.tsx`, `src/features/groups/components/space/SpaceTop.tsx` and a new memory-progress component.
+Changed by the orchestrator, 2026-10-17, with the native UI session: the screens are drawn by NU-12 (Importing Chats, FTUE11) and NU-11 (the Space screen) with native components (C132); this card gives them the data only.
+
+Files: `src/features/sync/{import-progress.ts,api.ts}` and new model files beside them; no screen or component files.
 
 Steps:
-1. FTUE08 reads the history received fact: one ring per linked app with conversations received, chats ready and messages loaded, and the phase (ui.md §3.11). It never waits on a Space or the server.
-2. Memory reading progress (from the existing import coverage) moves to the Space screen under its status line and to FTUE11 when a Space was created.
-3. Past the history budget, FTUE08 says why ("Keep WhatsApp open on your phone and connected") instead of an endless "Starting".
+1. A phone-import model from FT-04's `useSetupStatus`, fact `history_received`: per linked app, conversations received, chats ready, messages loaded, the phase (waiting for the phone, receiving, creating chats, done), and a stuck state with its reason and fix ("Keep WhatsApp open on your phone and connected") past the history budget. It never waits on a Space or the server.
+2. A memory-progress model from the existing import coverage, per Space: messages read of messages found, for the Space screen and FTUE11 (only when a Space was created).
+3. Hooks for both, with the copy as data (ui.md §3.11 C131 lines), for NU-11 and NU-12 to render.
 
-Acceptance: unit tests through the screens for each phase, the stuck state and the moved progress; the step 7 gate with `typecheck:mobile`.
+Acceptance: unit tests through the models and hooks for each phase, the stuck state, and the memory progress with and without a Space; the step 7 gate with `typecheck:mobile`.
 
-Commit: `Show the phone import on Importing Chats`
+Commit: `Add the phone-import and memory-progress models`
 
 ### FT-07 Every wait has a deadline
 
@@ -2618,7 +2620,7 @@ Commit: `Keep each device's setup summary on the server`
 
 ### FT-09 First-run milestone flow
 
-Deps: FT-04, FT-05, FT-06, FT-07.
+Deps: FT-04, FT-05, FT-06, FT-07, NU-11 and NU-12 (they draw the first-run states this flow checks).
 
 Steps:
 1. A Maestro first-run flow on the emulator against the e2e stack and the fake source build (UI-10): sign in, link, Importing Chats with phone progress, Notifications, First Space with Select All, Space active, chats listed, a suggestion. Run it at each milestone (C124).
