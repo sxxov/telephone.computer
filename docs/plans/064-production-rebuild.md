@@ -174,6 +174,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 ## Blockers
 
 
+- Invite links (NU-11, 2026-10-17) keep the `telephone-computer://` scheme until the owner provides a domain for https Universal Links (iOS) and App Links (Android); owner step: choose the domain and host the association files, then a card switches the links.
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73). (The Dockerfile's targets were build-checked on 2026-10-14; see the ledger.)
 - M0: no longer punted (C119, 2026-10-14): Android emulators with FCM are the test devices; physical Android evidence still needs a phone.
