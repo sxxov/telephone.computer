@@ -306,7 +306,7 @@ describe("deploying the relay to staging", () => {
       `turso db create ${STAGING_DATABASES.relay} --group ${TURSO_GROUP} --wait`,
       `turso db tokens create ${STAGING_DATABASES.relay}`,
       `fly ips allocate-v4 --shared --app ${RELAY} --yes`,
-      `fly ips allocate-v6 --app ${RELAY} --yes`,
+      `fly ips allocate-v6 --app ${RELAY}`,
     ]);
 
     // Secured: owner-only files that hold what the manifest needs, handed to Fly through standard input.

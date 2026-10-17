@@ -102,7 +102,7 @@ describe("dry run", () => {
       `change: fly secrets import --stage --app ${RELAY} < .secrets/staging/relay.env`,
       `read: fly ips list --app ${RELAY} --json`,
       `change: fly ips allocate-v4 --shared --app ${RELAY} --yes`,
-      `change: fly ips allocate-v6 --app ${RELAY} --yes`,
+      `change: fly ips allocate-v6 --app ${RELAY}`,
       "local: git rev-parse --verify 'HEAD^{commit}'",
       "local: make a temporary directory",
       "local: git archive --format=tar --output <checkout>.tar <commit>",

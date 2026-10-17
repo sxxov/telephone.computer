@@ -34,7 +34,7 @@ export const flyAllocateV4 = (name: string): Command => ({
 
 export const flyAllocateV6 = (name: string): Command => ({
   effect: "change",
-  argv: ["fly", "ips", "allocate-v6", "--app", name, "--yes"],
+  argv: ["fly", "ips", "allocate-v6", "--app", name],
   target: app(name),
 });
 
