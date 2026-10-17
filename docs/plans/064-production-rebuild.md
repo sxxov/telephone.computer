@@ -163,7 +163,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-06 | Message context menu and popovers | NU-04 | orch | done | a0ce4c70 |
 | NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | done | eba2cd59 |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
-| NU-09 | Settings as a native list | NU-04, P3-22 | orch | todo | |
+| NU-09 | Settings as a native list | NU-04, P3-22 | orch | done | 88b9d346 |
 | NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
 | NU-11 | The new-Space flow and the Space screen | NU-04, FT-05, FT-06, P3-22 | orch | done | adc6de2a |
 | NU-12 | First run and linking screens | NU-04, FT-04, FT-06, FT-07 | orch | done | eee5519c |

@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-09 done — 2026-10-17
+
+- **Change:** `88b9d346`, `a89cab5c`: Settings is a large-title route on NU-11's form (SwiftUI `Form`, Compose list), with native destructive actions (Revoke also a swipe), Join a Space as a native alert with a field and a plain alert on failure, Sign out confirmed, Sign in as a formSheet, and the delete confirmation loading P3-22's subscription message on open. The native `NotificationAuthorization` call now returns iOS's status, so a never-asked app shows "Turn on notifications" and raises the real prompt (in Settings and the first run), and a denied one opens system Settings. A place for BP-05's sync status group is marked.
+- **Evidence:** second pass by the review session; after rebase all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## NU-07 and P3-23 done — 2026-10-17
 
 - **NU-07** (`eba2cd59`, `a6aa3720`): react-native-keyboard-controller 1.21.9 (with reanimated 4.5.1 and worklets 0.10.1, Expo 57's versions; `KeyboardProvider` at the root) drives the timeline and composer; `anchor.ts` counts the adjusted inset (1200-run property test); the iOS composer is one `GlassEffectContainer`, Android M3 surfaces; the reply strip is an inline row above the composer and expands into a `formSheet` route (detents 0.5 and 1, undimmed at 0) on both platforms, holding the chat's notification focus; the "From N memories" chip opens a native menu; FT-07's waits are drawn; bare-photo sparkles use `onFixed`.
