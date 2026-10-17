@@ -6,7 +6,7 @@ import {
 } from "@common/contracts/http/group-icons";
 import type { IconName } from "../../ui/icons";
 
-/** A Space icon as the screens draw it: a glyph from the icon table on one of the avatar tints. */
+/** A Space icon as the screens draw it: a glyph from the icon table on one of the theme's Space icon tints. */
 export type SpaceIconLook = { readonly icon: IconName; readonly tone: number };
 
 const GLYPH_LABELS: Record<(typeof GROUP_ICON_GLYPHS)[number], string> = {
@@ -40,7 +40,7 @@ export const GLYPH_OPTIONS = GROUP_ICON_GLYPHS.map((key) => ({
   label: GLYPH_LABELS[key],
 }));
 
-/** The colours to choose from; a colour's tone is its place in the avatar tints (`AVATAR_TINTS`). */
+/** The colours to choose from; a colour's tone is its place in the theme's Space icon tints (`SPACE_ICON_TINTS`). */
 export const COLOR_OPTIONS = GROUP_ICON_COLORS.map((key, tone) => ({
   key,
   tone,

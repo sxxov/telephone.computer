@@ -95,7 +95,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(IconTile, { icon: "lock", round: true }), "View")[0]!),
-  ).toMatchObject({ width: 36, backgroundColor: "#9EF0F8" });
+  ).toMatchObject({ width: 36, backgroundColor: "#E5E5E5" });
 });
 
 test("an app tile is a 44 pt rounded square in the network's colour with its generic glyph", () => {
@@ -290,8 +290,8 @@ test("a progress bar is the native determinate bar with its percentage spoken, c
   const [linear] = nodes(android, "LinearProgress");
   expect(linear?.props).toMatchObject({
     progress: 0.25,
-    color: "#4FD8E3",
-    trackColor: "#252B2C",
+    color: "#EDEDED",
+    trackColor: "#1F1F1F",
   });
   expect(nodes(android, "ProgressView")).toHaveLength(0);
 });

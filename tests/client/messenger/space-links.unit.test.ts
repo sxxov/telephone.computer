@@ -24,7 +24,7 @@ import {
   toggleContact,
 } from "../../../packages/client/messenger/src/features/groups/draft";
 import { spaceResultText } from "../../../packages/client/messenger/src/features/groups/text";
-import { AVATAR_TINTS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { SPACE_ICON_TINTS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 import "./ui.support";
 
@@ -117,7 +117,7 @@ test("every glyph the contract offers is in the icon table and every colour has 
   }
   COLOR_OPTIONS.forEach((option, place) => {
     expect(option.tone).toBe(place);
-    expect(AVATAR_TINTS[option.tone]).toBeDefined();
+    expect(SPACE_ICON_TINTS[option.tone]).toBeDefined();
   });
   // A choice offered is a choice drawn as itself.
   for (const glyph of GLYPH_OPTIONS)

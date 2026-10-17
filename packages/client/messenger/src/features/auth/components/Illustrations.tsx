@@ -121,11 +121,12 @@ export function MemoryArt() {
   );
 }
 
-/** Discs side by side, each tucked under the one before, in the avatar tints. */
+/** Discs side by side, each tucked under the one before and told apart by a ring of the card colour under it (never a border); they are neutral, as avatars are. */
 function AvatarStack(props: r<{ count: number; size: number }>) {
   const theme = useTheme();
   const scale = useArtScale();
   const size = props.size * scale;
+  const inner = size - 4 * scale;
   return (
     <View style={{ flexDirection: "row" }}>
       {Array.from({ length: props.count }, (_, index: number) => (
@@ -136,10 +137,20 @@ function AvatarStack(props: r<{ count: number; size: number }>) {
             height: size,
             borderRadius: size / 2,
             marginLeft: index === 0 ? 0 : -8 * scale,
-            backgroundColor:
-              theme.avatarTints[index % theme.avatarTints.length]?.background,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: theme.colors.surface,
           }}
-        />
+        >
+          <View
+            style={{
+              width: inner,
+              height: inner,
+              borderRadius: inner / 2,
+              backgroundColor: theme.avatar.background,
+            }}
+          />
+        </View>
       ))}
     </View>
   );

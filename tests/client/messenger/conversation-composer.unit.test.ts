@@ -231,7 +231,7 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
 test("the Android composer is the same bar on flat tonal surfaces", () => {
   const { tree } = view({ text: "x", canSend: true }, {}, "android");
   expect(nodes(tree, "GlassView")).toHaveLength(0);
-  expect(styleOf(button(tree, "Send")).backgroundColor).toBe("#006971");
+  expect(styleOf(button(tree, "Send")).backgroundColor).toBe("#171717");
 });
 
 test("Send on iOS is the Send symbol alone at 32 pt, in the tint when ready and tertiary when not, with no disc behind it", () => {

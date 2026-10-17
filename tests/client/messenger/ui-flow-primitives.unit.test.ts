@@ -88,8 +88,8 @@ test("a select mark is the system checkmark in the tint on iOS, nothing when off
 
 test("on Android a row's select mark is the Material checkbox symbol in the tokens, with no host", () => {
   for (const [kind, tint, quiet] of [
-    ["android", "#006971", "#3F484A"],
-    ["android-dark", "#4FD8E3", "#BFC8CA"],
+    ["android", "#171717", "#4A4A4A"],
+    ["android-dark", "#EDEDED", "#A3A3A3"],
   ] as const) {
     useThemeKind(kind);
     for (const checked of [true, false]) {
@@ -122,8 +122,8 @@ test("on Android a row's select mark is the Material checkbox symbol in the toke
 
 test("a standalone select mark on Android is Material's checkbox in the tokens, which takes no touch of its own", () => {
   for (const [kind, tint, onTint, quiet] of [
-    ["android", "#006971", "#FFFFFF", "#3F484A"],
-    ["android-dark", "#4FD8E3", "#00363B", "#BFC8CA"],
+    ["android", "#171717", "#FFFFFF", "#4A4A4A"],
+    ["android-dark", "#EDEDED", "#0A0A0A", "#A3A3A3"],
   ] as const) {
     useThemeKind(kind);
     for (const checked of [true, false]) {
@@ -642,6 +642,30 @@ test("the icon picker is a glass Camera button until an icon is added, then its 
   expect(decorations(tree)).toEqual([]);
 });
 
+test("the picker's colour swatches are the Space icon palette, and its chosen marks are the neutral accent", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { tree } = picker({ value: { glyph: "heart", color: "teal" } });
+    const fills = (label: string) =>
+      nodes(pressable(tree, label), "View").map(
+        (node) => styleOf(node).backgroundColor,
+      );
+    // The swatch is the colour's own tint, which is a person's choice, not the avatar's grey.
+    expect(fills("Teal colour")).toContainEqual(
+      env.theme.spaceIconTints[5]?.background,
+    );
+    expect(fills("Blue colour")).toContainEqual(
+      env.theme.spaceIconTints[0]?.background,
+    );
+    expect(fills("Blue colour")).not.toContainEqual(
+      env.theme.avatar.background,
+    );
+    // The chosen colour's ring and the chosen glyph's tile are the accent (C135).
+    expect(fills("Teal colour")).toContainEqual(env.theme.colors.tint);
+    expect(fills("Heart icon")).toContainEqual(env.theme.colors.tint);
+  }
+});
+
 test("an icon the picker does not offer reads as none, the circle takes a size, and every platform draws it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
@@ -665,7 +689,7 @@ test("an icon the picker does not offer reads as none, the circle takes a size, 
   }
 });
 
-test("a Space icon is a round glyph on an avatar tint, or the name's first letter until it has one", () => {
+test("a Space icon is a round glyph on its own colour, or the name's neutral monogram until it has one", () => {
   useThemeKind("ios-glass");
   const chosen = draw(SpaceIcon, {
     look: { icon: "trophy", tone: 2 },
@@ -677,12 +701,18 @@ test("a Space icon is a round glyph on an avatar tint, or the name's first lette
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: env.theme.avatarTints[2]?.background,
+    backgroundColor: env.theme.spaceIconTints[2]?.background,
   });
   expect(decorations(chosen)).toEqual([]);
   const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });
   expect(text(bare)).toBe("F");
   expect(symbols(bare, "trophy")).toHaveLength(0);
+  // With no icon chosen the circle is the avatar's neutral grey, not one of the Space colours.
+  expect(
+    styleOf(
+      nodes(bare, "View").find((node) => styleOf(node).overflow === "hidden")!,
+    ).backgroundColor,
+  ).toBe(env.theme.avatar.background);
   // With no name yet the circle still has a letter.
   expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
 });

@@ -7,12 +7,12 @@
  * - iOS: a token with a `system` name resolves to that system colour
  *   (`PlatformColor`), which adapts to light and dark by itself. A token
  *   without one resolves to `DynamicColorIOS`, because no system colour fits:
- *   the teal, its fill, and every colour whose system value misses the 4.5:1
+ *   the neutral accent, and every colour whose system value misses the 4.5:1
  *   of ui.md section 1.9. Either way `light` and `dark` are the values the
  *   system draws, which fades and the contrast tests read; they never reach a
  *   view for a system colour.
- * - Android: a Material 3 light and dark scheme seeded from the same teal,
- *   picked with the scheme.
+ * - Android: a monochrome Material 3 light and dark scheme, picked with the
+ *   scheme: neutral greys with no hue and no wallpaper colour (C135).
  *
  * A `PlatformColor` cannot be mixed in JavaScript, so a wash (a tint at some
  * alpha) is a token of its own with both alphas written out.
@@ -50,11 +50,27 @@ function dynamic(light: string, dark: string, highContrast?: Pair): IosSource {
     : { light, dark, highContrast };
 }
 
-/** The teal the Android scheme is seeded from, and the iOS tint's light value. */
-export const BRAND_SEED = "#006971";
-const IOS_TEAL = "#0B6F78";
-/** The tint under Increase Contrast: 7:1 or better on every surface text sits on. */
-const IOS_TEAL_CONTRAST: Pair = { light: "#00535B", dark: "#8BE8F0" };
+/**
+ * The accent: the colour the app picks itself where it needs one (C135).
+ * Near-black on white, near-white on black, with the opposite neutral for what
+ * is drawn on it. It is a grey with no hue, so it is also the tint a
+ * `@expo/ui` host seeds from.
+ */
+const ACCENT: Pair = { light: "#171717", dark: "#EDEDED" };
+const ON_ACCENT: Pair = { light: "#FFFFFF", dark: "#0A0A0A" };
+
+/** The accent at some alpha, light and dark: tinted glass and the Android press state. */
+function accentWash(alpha: string): Pair {
+  return {
+    light: `rgba(23,23,23,${alpha})`,
+    dark: `rgba(237,237,237,${alpha})`,
+  };
+}
+
+/** A colour of the app's own that is the same pair on both platforms: iOS draws it dynamically. */
+function chosen(pair: Pair): TokenSpec {
+  return { ios: dynamic(pair.light, pair.dark), android: pair };
+}
 
 /**
  * Every token. Group one is the shadcn set (background to ring); group two is
@@ -66,16 +82,16 @@ export const TOKENS = {
   /** Behind inset grouped lists, sheets and every screen but the chat list. */
   background: {
     ios: system("systemGroupedBackground", "#F2F2F7", "#000000"),
-    android: { light: "#F5FAFB", dark: "#0E1415" },
+    android: { light: "#FAFAFA", dark: "#0A0A0A" },
   },
   foreground: {
     ios: system("label", "#000000", "#FFFFFF"),
-    android: { light: "#171D1E", dark: "#DEE3E5" },
+    android: { light: "#171717", dark: "#EDEDED" },
   },
   /** Grouped cells and cards. */
   card: {
     ios: system("secondarySystemGroupedBackground", "#FFFFFF", "#1C1C1E"),
-    android: { light: "#EFF5F6", dark: "#171D1E" },
+    android: { light: "#F4F4F4", dark: "#141414" },
   },
   /** Search capsules and other quiet fills. */
   muted: {
@@ -84,7 +100,7 @@ export const TOKENS = {
       "rgba(118,118,128,0.12)",
       "rgba(118,118,128,0.24)",
     ),
-    android: { light: "#E3E9EA", dark: "#252B2C" },
+    android: { light: "#E8E8E8", dark: "#1F1F1F" },
   },
   /**
    * Secondary text. The system's secondary label is 0.60 over white, 3.4:1,
@@ -95,34 +111,36 @@ export const TOKENS = {
       light: "rgba(60,60,67,0.92)",
       dark: "rgba(235,235,245,0.85)",
     }),
-    android: { light: "#3F484A", dark: "#BFC8CA" },
+    android: { light: "#4A4A4A", dark: "#A3A3A3" },
   },
-  /** Links, toggles, selected tabs, unread badges, primary buttons. */
-  primary: {
-    ios: dynamic(IOS_TEAL, "#4FD1DC", IOS_TEAL_CONTRAST),
-    android: { light: BRAND_SEED, dark: "#4FD8E3" },
-  },
-  primaryForeground: {
-    ios: dynamic("#FFFFFF", "#00363B"),
-    android: { light: "#FFFFFF", dark: "#00363B" },
-  },
-  /** The Android tonal button; the iOS tint fill. */
+  /** Links, selected tabs, unread badges, primary buttons: the neutral accent. */
+  primary: chosen(ACCENT),
+  primaryForeground: chosen(ON_ACCENT),
+  /** The Android tonal button; the iOS quiet fill. */
   secondary: {
-    ios: dynamic("#DDF0F1", "#12353A"),
-    android: { light: "#CDE7EA", dark: "#324B4E" },
+    ios: system(
+      "tertiarySystemFill",
+      "rgba(118,118,128,0.12)",
+      "rgba(118,118,128,0.24)",
+    ),
+    android: { light: "#E8E8E8", dark: "#262626" },
   },
   secondaryForeground: {
     ios: system("label", "#000000", "#FFFFFF"),
-    android: { light: "#171D1E", dark: "#CDE7EA" },
+    android: { light: "#171717", dark: "#EDEDED" },
   },
-  /** Quote boxes, chips, badges and icon tiles in the tint. */
+  /** Quote boxes, chips, badges and icon tiles: a neutral fill. */
   accent: {
-    ios: dynamic("#DDF0F1", "#12353A"),
-    android: { light: "#9EF0F8", dark: "#004F56" },
+    ios: system(
+      "tertiarySystemFill",
+      "rgba(118,118,128,0.12)",
+      "rgba(118,118,128,0.24)",
+    ),
+    android: { light: "#E5E5E5", dark: "#2E2E2E" },
   },
   accentForeground: {
     ios: system("label", "#000000", "#FFFFFF"),
-    android: { light: "#002023", dark: "#9EF0F8" },
+    android: { light: "#171717", dark: "#EDEDED" },
   },
   /** Destructive text and glyphs. The system red is 3.4:1 on white, so light is darker. */
   destructive: {
@@ -131,28 +149,25 @@ export const TOKENS = {
   },
   border: {
     ios: system("separator", "rgba(60,60,67,0.29)", "rgba(84,84,88,0.65)"),
-    android: { light: "#BEC8CA", dark: "#3F484A" },
+    android: { light: "#CACACA", dark: "#333333" },
   },
-  ring: {
-    ios: dynamic(IOS_TEAL, "#4FD1DC", IOS_TEAL_CONTRAST),
-    android: { light: BRAND_SEED, dark: "#4FD8E3" },
-  },
+  ring: chosen(ACCENT),
 
   // The app's own tokens.
   /** Behind a full-bleed list (the chat list). */
   backgroundList: {
     ios: system("systemBackground", "#FFFFFF", "#000000"),
-    android: { light: "#F5FAFB", dark: "#0E1415" },
+    android: { light: "#FAFAFA", dark: "#0A0A0A" },
   },
   /** The opaque stand-in for a glass sheet or popover. */
   popover: {
-    ios: dynamic("#FAFBFC", "#1C1C1E"),
-    android: { light: "#EFF5F6", dark: "#171D1E" },
+    ios: dynamic("#FAFAFA", "#1C1C1E"),
+    android: { light: "#F4F4F4", dark: "#141414" },
   },
   /** The opaque stand-in for a floating control, and the ring behind a badge. */
   floating: {
     ios: system("systemGray5", "#E5E5EA", "#2C2C2E"),
-    android: { light: "#E3E9EA", dark: "#252B2C" },
+    android: { light: "#E8E8E8", dark: "#1F1F1F" },
   },
   /** Chevrons and disabled glyphs: decoration, never meaning. */
   subtle: {
@@ -161,15 +176,21 @@ export const TOKENS = {
       "rgba(60,60,67,0.30)",
       "rgba(235,235,245,0.30)",
     ),
-    android: { light: "#6F797A", dark: "#899294" },
+    android: { light: "#737373", dark: "#8A8A8A" },
   },
   disabled: {
     ios: dynamic("rgba(120,120,128,0.16)", "rgba(120,120,128,0.32)"),
-    android: { light: "rgba(23,29,30,0.12)", dark: "rgba(222,227,229,0.12)" },
+    android: {
+      light: "rgba(23,23,23,0.12)",
+      dark: "rgba(237,237,237,0.12)",
+    },
   },
   disabledForeground: {
     ios: dynamic("rgba(60,60,67,0.60)", "rgba(235,235,245,0.30)"),
-    android: { light: "rgba(23,29,30,0.38)", dark: "rgba(222,227,229,0.38)" },
+    android: {
+      light: "rgba(23,23,23,0.38)",
+      dark: "rgba(237,237,237,0.38)",
+    },
   },
   /** The wash behind a destructive glyph (12% of the destructive colour). */
   destructiveWash: {
@@ -177,14 +198,8 @@ export const TOKENS = {
     android: { light: "rgba(186,26,26,0.12)", dark: "rgba(255,180,171,0.16)" },
   },
   /** Tinted glass: the primary button (88%) and a small control (14%). */
-  primaryGlass: {
-    ios: dynamic("rgba(11,111,120,0.88)", "rgba(79,209,220,0.88)"),
-    android: { light: "rgba(0,105,113,0.88)", dark: "rgba(79,216,227,0.88)" },
-  },
-  primaryGlassSoft: {
-    ios: dynamic("rgba(11,111,120,0.14)", "rgba(79,209,220,0.14)"),
-    android: { light: "rgba(0,105,113,0.14)", dark: "rgba(79,216,227,0.14)" },
-  },
+  primaryGlass: chosen(accentWash("0.88")),
+  primaryGlassSoft: chosen(accentWash("0.14")),
   /** "Not sent", "Couldn't send", Retry. */
   failure: {
     ios: dynamic("#B42318", "#FF8A80", { light: "#8F1A10", dark: "#FFA399" }),
@@ -207,19 +222,20 @@ export const TOKENS = {
   },
   /** Behind a photo that has not drawn, and where it could not. */
   photoPlaceholder: {
-    ios: dynamic("#D9E0E6", "#2C3236"),
-    android: { light: "#D9E0E6", dark: "#2C3236" },
+    ios: dynamic("#E5E5EA", "#2C2C2E"),
+    android: { light: "#E5E5E5", dark: "#2C2C2C" },
   },
   bubbleIn: {
-    ios: dynamic("#FFFFFF", "#26262A"),
-    android: { light: "#E9EFF0", dark: "#1B2122" },
+    ios: dynamic("#FFFFFF", "#262626"),
+    android: { light: "#EEEEEE", dark: "#1F1F1F" },
   },
   bubbleInForeground: {
     ios: system("label", "#000000", "#FFFFFF"),
-    android: { light: "#171D1E", dark: "#DEE3E5" },
+    android: { light: "#171717", dark: "#EDEDED" },
   },
-  bubbleOut: { ios: same(IOS_TEAL), android: same(BRAND_SEED) },
-  bubbleOutForeground: { ios: same("#FFFFFF"), android: same("#FFFFFF") },
+  /** An outgoing bubble is the accent, with the opposite neutral for its text. */
+  bubbleOut: chosen(ACCENT),
+  bubbleOutForeground: chosen(ON_ACCENT),
   /** Text and glyphs on a fill that is the same in light and dark: a network badge, the time on a photo. */
   fixedForeground: { ios: same("#FFFFFF"), android: same("#FFFFFF") },
   /** Network badge fills; the badge glyphs are generic, never the real logos. */
@@ -232,12 +248,12 @@ export const TOKENS = {
    */
   pressed: {
     ios: system("systemGray5", "#E5E5EA", "#2C2C2E"),
-    android: { light: "rgba(23,29,30,0.10)", dark: "rgba(222,227,229,0.10)" },
+    android: accentWash("0.10"),
   },
   /** The same on a primary-filled control: the on-primary colour at 10%. */
   pressedOnPrimary: {
-    ios: dynamic("rgba(255,255,255,0.16)", "rgba(0,54,59,0.16)"),
-    android: { light: "rgba(255,255,255,0.10)", dark: "rgba(0,54,59,0.10)" },
+    ios: dynamic("rgba(255,255,255,0.16)", "rgba(10,10,10,0.16)"),
+    android: { light: "rgba(255,255,255,0.10)", dark: "rgba(10,10,10,0.10)" },
   },
 } as const satisfies Record<string, TokenSpec>;
 
@@ -301,11 +317,24 @@ function tint(background: Pair, text: Pair): AvatarTintSpec {
 }
 
 /**
- * Initials on a tint; a person or chat keeps one pair (see Avatar). Light is a
- * pale fill with dark text, dark a deep fill with pale text, so the text also
- * reads as a sender's name on the incoming bubble.
+ * The avatar's monogram: initials on one grey, as the system's own monograms
+ * are, the same pair for everyone and on both platforms (C135, ui.md section
+ * 1.2). There is no per-person colour. The text also reads as a sender's name
+ * on the incoming bubble.
  */
-export const AVATAR_TINTS: readonly AvatarTintSpec[] = [
+export const AVATAR: AvatarTintSpec = tint(
+  { light: "#E5E5EA", dark: "#3A3A3C" },
+  { light: "#3C3C43", dark: "#EBEBF5" },
+);
+
+/**
+ * The colours a person can give a Space icon, in the order of the contract's
+ * `GROUP_ICON_COLORS`. They are the person's content, not the app's brand
+ * (C135), so they keep their hues and are a palette of their own, apart from
+ * the avatar and the accent. Light is a pale fill with dark text, dark a deep
+ * fill with pale text.
+ */
+export const SPACE_ICON_TINTS: readonly AvatarTintSpec[] = [
   tint(
     { light: "#E4ECF7", dark: "#1F3047" },
     { light: "#24456E", dark: "#B9D1F2" },

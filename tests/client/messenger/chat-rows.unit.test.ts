@@ -155,11 +155,11 @@ test("an Android row has no divider, a 16 pt gap after the avatar, and an unread
   expect(styleOf(time!)).toMatchObject({
     fontSize: 12,
     fontWeight: "600",
-    color: "#006971",
+    color: "#171717",
   });
-  expect(styleOf(preview!)).toMatchObject({ fontSize: 14, color: "#171D1E" });
+  expect(styleOf(preview!)).toMatchObject({ fontSize: 14, color: "#171717" });
   const [read] = rowsOf([chatWith(1, 90, { unreadCount: 0 })]);
-  expect(styleOf(lines(row(read))[2]!).color).toBe("#3F484A");
+  expect(styleOf(lines(row(read))[2]!).color).toBe("#4A4A4A");
   expect(decorations(tree)).toEqual([]);
 });
 

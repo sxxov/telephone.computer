@@ -150,6 +150,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   defaultMinSize: modifier("defaultMinSize"),
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
+  IntrinsicSize: { Min: "min", Max: "max" },
   padding: (start: number, top: number, end: number, bottom: number) => ({
     $type: "padding",
     start,
@@ -167,6 +168,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     width,
     height,
   }),
+  weight: modifier("weight", "weight"),
   width: modifier("width", "width"),
 }));
 

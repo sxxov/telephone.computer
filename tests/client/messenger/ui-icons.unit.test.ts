@@ -40,13 +40,13 @@ test("an icon is the symbol of its semantic name, in the theme's colour", () => 
     draw(Icon, { name: "search", color: "tint" }),
     "search",
   );
-  expect(android?.props.tintColor).toBe("#006971");
+  expect(android?.props.tintColor).toBe("#171717");
   useThemeKind("android-dark");
   const [dark] = symbols(
     draw(Icon, { name: "search", color: "tint" }),
     "search",
   );
-  expect(dark?.props.tintColor).toBe("#4FD8E3");
+  expect(dark?.props.tintColor).toBe("#EDEDED");
 });
 
 test("an icon is hidden from screen readers unless it is given a label", () => {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeTempDir } from "../../support/tmp";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { OLD_TEAL } from "./ui-colour.support";
 
 const messenger = fileURLToPath(
   new URL("../../../packages/client/messenger/", import.meta.url),
@@ -277,7 +278,7 @@ test("the notification's small icon is a monochrome ic_stat drawable, not the la
   expect(icon).toContain('android:width="24dp"');
 });
 
-test("the window takes its colours from theme resources: the app's fixed teal scheme, light and dark", async () => {
+test("the window takes its colours from theme resources: the app's fixed monochrome scheme, light and dark", async () => {
   const activity = await readFile(
     join(pairing, "PairingCodeActivity.kt"),
     "utf8",
@@ -295,7 +296,7 @@ test("the window takes its colours from theme resources: the app's fixed teal sc
     "pairing_surface",
   ]);
   // Light and night define every name the activity reads. There is no dynamic (Material You)
-  // variant: the app keeps its own teal Material 3 scheme (ui.md sections 1.1 and 1.2).
+  // variant: the app keeps its own monochrome Material 3 scheme (ui.md sections 1.1 and 1.2, C135).
   const light = await colors("values");
   const dark = await colors("values-night");
   for (const set of [light, dark])
@@ -307,8 +308,15 @@ test("the window takes its colours from theme resources: the app's fixed teal sc
         : [],
     );
   for (const set of [light, dark])
-    for (const value of Object.values(set))
+    for (const value of Object.values(set)) {
       expect(value).toMatch(/^#[0-9A-F]{6}$/);
+      // None is the old teal, and each is a grey with no hue.
+      expect(OLD_TEAL).not.toContain(value);
+      const channels = [1, 3, 5].map((at) =>
+        Number.parseInt(value.slice(at, at + 2), 16),
+      );
+      expect(Math.max(...channels) - Math.min(...channels)).toBe(0);
+    }
   for (const name of used) expect(dark[name]).not.toBe(light[name]);
   // Each is the design system's Android value of a token (src/ui/theme/tokens.ts), light
   // and dark, so the window cannot drift from the app.

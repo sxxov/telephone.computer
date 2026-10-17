@@ -393,9 +393,9 @@ test("on Android a confirmation is a Material 3 alert dialog with Cancel on the 
   const tree = draw(ConfirmDialog, props(calls));
   const [dialog] = nodes(tree, "AlertDialog");
   expect(dialog?.props.colors).toEqual({
-    containerColor: "#EFF5F6",
-    titleContentColor: "#171D1E",
-    textContentColor: "#3F484A",
+    containerColor: "#F4F4F4",
+    titleContentColor: "#171717",
+    textContentColor: "#4A4A4A",
   });
   expect(text(nodes(tree, "AlertDialog.Title"))).toBe("Revoke iPhone 17?");
   expect(text(nodes(tree, "AlertDialog.Text"))).toBe(
@@ -406,7 +406,7 @@ test("on Android a confirmation is a Material 3 alert dialog with Cancel on the 
   expect(confirm.map((button) => text(button))).toEqual(["Revoke"]);
   expect(confirm[0]?.props.colors).toMatchObject({ contentColor: "#BA1A1A" });
   expect(text(dismiss[0])).toBe("Cancel");
-  expect(dismiss[0]?.props.colors).toMatchObject({ contentColor: "#006971" });
+  expect(dismiss[0]?.props.colors).toMatchObject({ contentColor: "#171717" });
   call(confirm[0]!, "onClick");
   call(dismiss[0]!, "onClick");
   // A tap outside the dialog and the back gesture both ask it to dismiss.
@@ -458,7 +458,7 @@ test("an Android dialog lists several actions, disables one that is disabled, an
   expect(typed).toEqual(["ABC"]);
   // The dialog's colours follow the appearance.
   expect(nodes(tree, "AlertDialog")[0]?.props.colors).toMatchObject({
-    containerColor: "#171D1E",
+    containerColor: "#141414",
   });
   expect(nodes(tree, "ComposeHost")[0]?.props.colorScheme).toBe("dark");
 });

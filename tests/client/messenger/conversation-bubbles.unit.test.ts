@@ -66,8 +66,10 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
   expect(styleOf(surface(mine)).backgroundColor).toBe(
     env.theme.colors.bubbleOut,
   );
-  // The text is white on the tint, black on white.
-  expect(styleOf(nodes(mine, "Text")[0]!).color).toBe("#FFFFFF");
+  // The text is the on-accent neutral on the accent, black on white.
+  expect(styleOf(nodes(mine, "Text")[0]!).color).toBe(
+    env.theme.colors.onBubbleOut,
+  );
   expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe(
     env.theme.colors.onBubbleIn,
   );
@@ -77,7 +79,7 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(android)).backgroundColor).toBe("#E9EFF0");
+  expect(styleOf(surface(android)).backgroundColor).toBe("#EEEEEE");
 });
 
 test("a bubble's corners come from its place in the run", () => {
@@ -128,10 +130,8 @@ test("in a group the sender's name is above the first bubble of a run, in their 
   const name = nodes(tree, "Text")[0]!;
   expect(text(name)).toBe("Mum");
   expect(styleOf(name)).toMatchObject({ fontSize: 13, fontWeight: "600" });
-  // The colour is one of the avatar tints, dark on its light fill.
-  expect<unknown[]>(
-    env.theme.avatarTints.map((tint) => tint.text),
-  ).toContainEqual(styleOf(name).color);
+  // The colour is the monogram's initials colour: the avatar has one grey for everybody (C135).
+  expect(styleOf(name).color).toEqual(env.theme.avatar.text);
   const noted = draw(Bubble, {
     view: bubbleFixture({
       name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
@@ -338,7 +338,11 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     right: 9,
   });
   expect(styleOf(symbols(bare, "memory")[0]!)).toBeDefined();
-  expect(symbols(bare, "memory")[0]?.props.tintColor).toBe("#FFFFFF");
+  // `onBubble` is the outgoing bubble's text colour, which is dark on the light accent of dark
+  // mode; the pill on a photo is dark in both appearances (NU-07 passes the fixed white there).
+  expect(symbols(bare, "memory")[0]?.props.tintColor).toBe(
+    env.theme.colors.onBubbleOut,
+  );
   const named = draw(Bubble, {
     view: bubbleFixture({ ...incoming, photo: true, text: null }),
     media: () => createElement("View", {}),

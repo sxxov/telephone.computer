@@ -10,9 +10,9 @@ import { Text } from "./Text";
 
 /**
  * What the tile says by its colour: a source network (its own fill), a
- * kind of thing (one of the avatar tints, so a kind keeps one tint), or a
- * state: `tint` for an action, `destructive` for a loss, `muted` for something
- * that is done or off.
+ * Space icon's colour (its place in the theme's `spaceIconTints`, which is a
+ * person's own choice), or a state: `tint` for an action, `destructive` for a
+ * loss, `muted` for something that is done or off.
  */
 type IconTileTone =
   | "tint"
@@ -67,8 +67,8 @@ function lookOf(theme: r<Theme>, tone: r<IconTileTone>): Look {
     return { fill: theme.colors.network[tone.network], glyph: "onFixed" };
   return {
     fill:
-      theme.avatarTints[tone.kind % theme.avatarTints.length]?.background ??
-      theme.colors.fill,
+      theme.spaceIconTints[tone.kind % theme.spaceIconTints.length]
+        ?.background ?? theme.colors.fill,
     glyph: "label",
   };
 }

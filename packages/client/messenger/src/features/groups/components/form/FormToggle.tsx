@@ -10,6 +10,7 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { switchColors } from "../../../../ui/components/nativeModifiers";
 import { useTheme } from "../../../../ui/theme/useTheme";
 
 export type FormToggleProps = {
@@ -72,7 +73,11 @@ export function FormToggle(props: r<FormToggleProps>) {
       )}
       <ListItem.TrailingContent>
         {/* The row is the control: a tap on it flips the switch, so the switch itself takes no taps. */}
-        <Switch value={props.value} enabled={!off} />
+        <Switch
+          value={props.value}
+          enabled={!off}
+          colors={switchColors(tokens)}
+        />
       </ListItem.TrailingContent>
     </ListItem>
   );

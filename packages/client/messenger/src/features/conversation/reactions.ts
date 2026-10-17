@@ -8,14 +8,19 @@ export type ReactionChoice = {
   readonly label: string;
 };
 
-/** The six reactions of the menu, in its order. */
+/**
+ * The six reactions of the menu, in WhatsApp's order and as WhatsApp offers
+ * them, on every network (C135). The emoji are the reactions themselves: the
+ * picker draws them, and a reaction someone sends is drawn as the emoji they
+ * used.
+ */
 const CHOICES: readonly ReactionChoice[] = [
-  { emoji: "❤️", label: "Love" },
   { emoji: "👍", label: "Thumbs up" },
+  { emoji: "❤️", label: "Love" },
   { emoji: "😂", label: "Laugh" },
   { emoji: "😮", label: "Surprised" },
   { emoji: "😢", label: "Sad" },
-  { emoji: "‼️", label: "Emphasise" },
+  { emoji: "🙏", label: "Folded hands" },
 ];
 
 /**

@@ -137,12 +137,12 @@ test("the reaction palette is the chat's choices with the account's own marked, 
     false,
   );
   expect(open?.choices.map((choice) => choice.emoji)).toEqual([
-    "❤️",
     "👍",
+    "❤️",
     "😂",
     "😮",
     "😢",
-    "‼️",
+    "🙏",
   ]);
   expect(open).toMatchObject({ selected: null, own: null });
   // Sources keep the heart without its selector; it is the palette's heart all the same.

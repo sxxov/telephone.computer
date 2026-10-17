@@ -24,7 +24,7 @@ export type AvatarProps = {
   /** Who or what it shows: a person or chat name, for the initials. */
   name: string;
   size: number;
-  /** Keeps one tint for one chat or person across sorts; the name when absent. */
+  /** Identifies one chat or person; the monogram is one neutral grey for all of them, so it changes no colour. */
   seed?: string;
   network?: SourceNetwork;
   /** A drawn photo, over the initials. */
@@ -38,22 +38,22 @@ export type AvatarProps = {
 };
 
 /**
- * A stable pick from the theme's tint table (FNV-1a over the seed), in the
- * current appearance: a pale fill with dark text in light, a deep fill with
- * pale text in dark.
+ * The monogram's colours. Every avatar draws the one neutral pair of the
+ * theme, with no per-person colour (C135), so `seed` no longer picks one: the
+ * argument stays until the callers that pass it (a sender's name in a group)
+ * read the secondary label instead.
  */
-export function tintFor(theme: r<Pick<Theme, "avatarTints">>, seed: string) {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < seed.length; i += 1) {
-    hash = Math.imul(hash ^ seed.charCodeAt(i), 0x01000193) >>> 0;
-  }
-  return theme.avatarTints[hash % theme.avatarTints.length];
+export function tintFor(
+  theme: r<Pick<Theme, "avatar">>,
+  _seed: string,
+): Theme["avatar"] {
+  return theme.avatar;
 }
 
-/** A round avatar: initials on a light tint, a photo once there is one. */
+/** A round avatar: initials on a neutral grey, a photo once there is one. */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
-  const tint = tintFor(theme, props.seed ?? props.name);
+  const tint = theme.avatar;
   const decorative = props.label === undefined;
   return (
     <View
@@ -71,7 +71,7 @@ export function Avatar(props: r<AvatarProps>) {
           styles.circle,
           {
             borderRadius: props.size / 2,
-            backgroundColor: tint?.background,
+            backgroundColor: tint.background,
           },
         ]}
       >
@@ -80,7 +80,7 @@ export function Avatar(props: r<AvatarProps>) {
           style={[
             styles.initials,
             {
-              color: tint?.text,
+              color: tint.text,
               fontSize: Math.round(props.size * INITIALS_SCALE),
             },
           ]}

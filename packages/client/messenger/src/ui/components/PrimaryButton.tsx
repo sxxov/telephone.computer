@@ -71,7 +71,7 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
         <SwiftText
           modifiers={[
             font({ textStyle: "headline" }),
-            // The label colour is the token's own: the system's white would not read on the light teal of dark mode.
+            // The label colour is the token's own: the system's white would not read on the light accent of dark mode.
             foregroundStyle(
               disabled ? tokens.disabledForeground : tokens.primaryForeground,
             ),

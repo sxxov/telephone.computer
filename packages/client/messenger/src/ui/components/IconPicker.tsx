@@ -47,7 +47,8 @@ function Colors(props: r<Choices>) {
     <View style={{ flexDirection: "row", justifyContent: "center" }}>
       {props.colors.map((color: r<ColorOption>) => {
         const chosen = props.value.color === color.key;
-        const tint = theme.avatarTints[color.tone % theme.avatarTints.length];
+        const tint =
+          theme.spaceIconTints[color.tone % theme.spaceIconTints.length];
         return (
           <Pressable
             key={color.key}

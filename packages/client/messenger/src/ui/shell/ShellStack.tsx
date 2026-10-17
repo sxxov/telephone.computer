@@ -14,9 +14,9 @@ import { useTheme } from "../theme/useTheme";
  *   Android's `auto` is always light;
  * - the system's own back button, with the menu a long press on it opens;
  * - the bar's items: on iOS no tint is set, so bar buttons and the back chevron
- *   are the system's own monochrome glass (the brand teal stays on controls in
- *   the page); on Android the Material top app bar draws its icons in the
- *   foreground colour. A title is always the label colour, never the tint.
+ *   are the system's own monochrome glass (C135); on Android the Material top
+ *   app bar draws its icons in the foreground colour. A title is always the
+ *   label colour, never the accent.
  */
 function shellOptions(theme: r<Theme>): BarOptions {
   const ios = theme.platform === "ios";

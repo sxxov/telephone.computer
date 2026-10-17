@@ -259,7 +259,7 @@ test("devices say when they are being read, could not be read, or are all shown"
 });
 
 test("the preview switch is this phone's, on by default, off while it is read or saved", () => {
-  useThemeKind("android");
+  useThemeKind("ios");
   const changes: boolean[] = [];
   const draws = (extra: r<Record<string, unknown>>) =>
     draw(NotificationsGroup, {

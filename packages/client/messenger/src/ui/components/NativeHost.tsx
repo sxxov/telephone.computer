@@ -50,10 +50,14 @@ function growing(matched: r<Matched> | undefined): Matched {
 
 /**
  * The view a native control draws in: a SwiftUI host on iOS, a Jetpack Compose
- * host on Android, in the system appearance and seeded from the app's colour.
- * Every `@expo/ui` control needs one, and each host is a native view of its
- * own, so a screen holds a few of them (a button, a switch), never one per
- * list row where a row can be drawn without one (a selection mark on iOS).
+ * host on Android, in the system appearance. iOS sets no tint, so a control
+ * with no colour of its own keeps the system's (a switch stays green, C135);
+ * the controls that carry the app's accent name it themselves. Android seeds
+ * its Material 3 palette from the neutral accent, so it does not follow the
+ * wallpaper. Every `@expo/ui` control needs one, and each host is a native
+ * view of its own, so a screen holds a few of them (a button, a switch), never
+ * one per list row where a row can be drawn without one (a selection mark on
+ * iOS).
  *
  * Compose places its content at the top start of the host; on Android the
  * content is centred in the host so a control shorter than its touch area sits
@@ -71,7 +75,6 @@ export function NativeHost(props: r<NativeHostProps>) {
     return (
       <SwiftHost
         colorScheme={theme.scheme}
-        seedColor={theme.seed}
         {...(props.matchContents === undefined
           ? {}
           : { matchContents: props.matchContents })}

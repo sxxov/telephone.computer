@@ -1,10 +1,12 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { DynamicColorIOS, PlatformColor, type ColorValue } from "react-native";
 import {
-  AVATAR_TINTS,
+  AVATAR,
   NETWORK_TOKEN,
   ROLE_TOKEN,
+  SPACE_ICON_TINTS,
   TOKENS,
+  type AvatarTintSpec,
   type ColorRole,
   type IosSource,
   type Scheme,
@@ -89,13 +91,28 @@ export function colorsOf(tokens: r<Tokens>): Colors {
   };
 }
 
-/** The avatar tints of a platform and appearance. */
-export function avatarTintsOf(
+function tintOf(
+  platform: PlatformName,
+  scheme: Scheme,
+  tint: r<AvatarTintSpec>,
+): AvatarTint {
+  return {
+    background: valueOf(platform, scheme, tint.background),
+    text: valueOf(platform, scheme, tint.text),
+  };
+}
+
+/** The avatar monogram of a platform and appearance: one neutral pair (C135). */
+export function avatarOf(platform: PlatformName, scheme: Scheme): AvatarTint {
+  return tintOf(platform, scheme, AVATAR);
+}
+
+/** The colours a Space icon can take, of a platform and appearance. */
+export function spaceIconTintsOf(
   platform: PlatformName,
   scheme: Scheme,
 ): AvatarTint[] {
-  return AVATAR_TINTS.map((tint: (typeof AVATAR_TINTS)[number]) => ({
-    background: valueOf(platform, scheme, tint.background),
-    text: valueOf(platform, scheme, tint.text),
-  }));
+  return SPACE_ICON_TINTS.map((tint: AvatarTintSpec) =>
+    tintOf(platform, scheme, tint),
+  );
 }

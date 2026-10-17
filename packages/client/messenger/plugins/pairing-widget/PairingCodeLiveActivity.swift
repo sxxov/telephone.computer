@@ -26,8 +26,8 @@ struct PairingCodeWidgetBundle: WidgetBundle {
   }
 }
 
-// The app's teal tint (ui.md) and the colour of text on it, from the asset
-// catalogue: each has a light and a dark value.
+// The app's accent, a neutral (ui.md section 1.2), and the colour of text on
+// it, from the asset catalogue: each has a light and a dark value.
 private let appTint = Color("AppTint")
 private let onAppTint = Color("AppOnTint")
 // The one step line, as the mock-up words it.

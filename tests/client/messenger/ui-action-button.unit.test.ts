@@ -116,10 +116,10 @@ test("on Android the circle is a tonal surface in a clickable column, and the wh
   expect(modifiersOf(circle!)).toEqual([
     { $type: "size", width: 56, height: 56 },
     { $type: "clip", shape: { type: "circle" } },
-    { $type: "background", color: "#CDE7EA" },
+    { $type: "background", color: "#E8E8E8" },
   ]);
   expect(text(tonal)).toBe("Search");
-  expect(nodes(tonal, "ComposeText")[0]?.props.color).toBe("#171D1E");
+  expect(nodes(tonal, "ComposeText")[0]?.props.color).toBe("#171717");
 });
 
 test("a disabled action is announced as disabled and fades its glyph and label", () => {

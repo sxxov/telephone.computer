@@ -4,8 +4,8 @@ import { IconTile } from "./IconTile";
 
 export type SpaceIconProps = {
   /**
-   * The icon the Space chose: a glyph from the icon table on the avatar tint
-   * at `tone`. Null draws the name's first letter, as an avatar does.
+   * The icon the Space chose: a glyph from the icon table on the Space icon
+   * tint at `tone`. Null draws the name's first letter, as an avatar does.
    */
   look: r<{ icon: IconName; tone: number }> | null;
   /** The Space's name, for the first letter. */

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { OLD_TEAL } from "./ui-colour.support";
 
 // The brand icon, adaptive icon and splash the config points Expo at (UI-11).
 
@@ -69,7 +70,7 @@ test("the config carries an Android adaptive icon with a foreground, a themed la
   expect(config.android?.adaptiveIcon).toEqual({
     foregroundImage: "./assets/brand/adaptive-foreground.png",
     monochromeImage: "./assets/brand/adaptive-monochrome.png",
-    backgroundColor: "#F5FAFB",
+    backgroundColor: TOKENS.background.android.light,
   });
 });
 
@@ -98,6 +99,34 @@ test("the splash is the page colour in dark too, so a dark cold start does not f
   expect(android.dark.backgroundColor).toBe(TOKENS.backgroundList.android.dark);
   expect(dark.backgroundColor).not.toBe(splash().backgroundColor);
   expect(android.dark.backgroundColor).not.toBe(android.backgroundColor);
+});
+
+test("the splash and adaptive-icon backgrounds are the neutral page colours of the tokens, none of the old teal (C135)", () => {
+  const { backgroundColor, dark, android } = splash();
+  const colours = {
+    iosLight: backgroundColor,
+    iosDark: dark.backgroundColor,
+    androidLight: android.backgroundColor,
+    androidDark: android.dark.backgroundColor,
+    adaptiveIcon: config.android?.adaptiveIcon?.backgroundColor,
+  };
+  expect(colours).toEqual({
+    iosLight: TOKENS.background.ios.light,
+    iosDark: TOKENS.background.ios.dark,
+    androidLight: TOKENS.background.android.light,
+    androidDark: TOKENS.background.android.dark,
+    adaptiveIcon: TOKENS.background.android.light,
+  });
+  for (const colour of Object.values(colours)) {
+    expect(OLD_TEAL).not.toContain(String(colour).toUpperCase());
+    const channels = [1, 3, 5].map((at) =>
+      Number.parseInt(String(colour).slice(at, at + 2), 16),
+    );
+    // A page colour is a grey (the iOS light page's blue is the system's).
+    expect(Math.max(...channels) - Math.min(...channels)).toBeLessThanOrEqual(
+      8,
+    );
+  }
 });
 
 test("the dark splash has its own image, since the mark is black and a dark page would hide it", () => {

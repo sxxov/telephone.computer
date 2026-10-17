@@ -47,21 +47,24 @@ test("an icon tile is a 30 pt rounded square on iOS, a 40 pt circle on Android, 
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#9EF0F8",
+    backgroundColor: "#E5E5E5",
   });
 });
 
-test("a tile takes its network's fill with a white glyph, a kind's avatar tint, or a state's wash", () => {
+test("a tile takes its network's fill with a white glyph, a Space icon colour, or a state's wash", () => {
   useThemeKind("ios-glass");
   const fill = (tone: unknown) =>
     styleOf(nodes(draw(IconTile, { icon: "bell", tone }), "View")[0]!)
       .backgroundColor;
   expect(fill({ network: "whatsapp" })).toBe("#168A4A");
   expect(fill({ network: "instagram" })).toBe("#C1356F");
-  expect(fill({ kind: 0 })).toBe(env.theme.avatarTints[0]?.background);
-  expect(fill({ kind: 1 })).toBe(env.theme.avatarTints[1]?.background);
+  expect(fill({ kind: 0 })).toBe(env.theme.spaceIconTints[0]?.background);
+  expect(fill({ kind: 1 })).toBe(env.theme.spaceIconTints[1]?.background);
   // A kind past the table wraps round to the first tint.
-  expect(fill({ kind: 6 })).toBe(env.theme.avatarTints[0]?.background);
+  expect(fill({ kind: 6 })).toBe(env.theme.spaceIconTints[0]?.background);
+  // The Space icon colours are not the avatar's grey.
+  for (const kind of [0, 1, 2, 3, 4, 5])
+    expect(fill({ kind })).not.toEqual(env.theme.avatar.background);
   // A wash is a token of its own.
   expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
   expect(fill("muted")).toBe(env.theme.colors.fill);

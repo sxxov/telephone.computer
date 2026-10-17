@@ -126,12 +126,12 @@ test("on Android the search field is Material's 56 pt fully rounded bar", () => 
   expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
     minHeight: 56,
     borderRadius: 28,
-    backgroundColor: "#E3E9EA",
+    backgroundColor: "#E8E8E8",
   });
   const token = nodes(tree, "View").find(
     (node) => node.props.accessibilityLabel === "Searching in Tan family",
   );
-  expect(styleOf(token!).backgroundColor).toBe("#9EF0F8");
+  expect(styleOf(token!).backgroundColor).toBe("#E5E5E5");
 });
 
 const TABS = [
@@ -201,7 +201,7 @@ test("on Android the tabs are Material text tabs with the same 3 pt indicator", 
   expect(styleOf(labels[0]!)).toMatchObject({
     fontSize: 16,
     fontWeight: "500",
-    color: "#006971",
+    color: "#171717",
   });
   expect(
     nodes(tree, "View").filter((node) => styleOf(node).height === 3),
@@ -310,8 +310,8 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
   ).toBe(true);
   useThemeKind("android");
   const android = draw(Chip, { label: "Yours", tone: "tint" });
-  expect(styleOf(nodes(android, "View")[0]!).backgroundColor).toBe("#9EF0F8");
-  expect(styleOf(nodes(android, "Text")[0]!).color).toBe("#002023");
+  expect(styleOf(nodes(android, "View")[0]!).backgroundColor).toBe("#E5E5E5");
+  expect(styleOf(nodes(android, "Text")[0]!).color).toBe("#171717");
 });
 
 function card(position: string) {

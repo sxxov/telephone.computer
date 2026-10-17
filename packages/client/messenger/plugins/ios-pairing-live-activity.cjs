@@ -90,15 +90,15 @@ const ENTITLEMENTS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 // The Live Activity's colours, by the names the Swift sources read (NU-14).
 // Each has a light and a dark value, so the activity follows the system's
-// appearance: the app's tint and the colour of the text on it. They are the
+// appearance: the app's accent and the colour of the text on it. They are the
 // iOS `primary` and `primaryForeground` design tokens
 // (src/ui/theme/tokens.ts, NU-01); a test holds them equal, so change them
 // there first. The dark tint is lighter, so it stays visible on the dark Lock
 // Screen and the black island; 4.5:1 holds for text on the tint in both
 // appearances.
 const COLORS = {
-  AppTint: { light: [0x0b, 0x6f, 0x78], dark: [0x4f, 0xd1, 0xdc] },
-  AppOnTint: { light: [0xff, 0xff, 0xff], dark: [0x00, 0x36, 0x3b] },
+  AppTint: { light: [0x17, 0x17, 0x17], dark: [0xed, 0xed, 0xed] },
+  AppOnTint: { light: [0xff, 0xff, 0xff], dark: [0x0a, 0x0a, 0x0a] },
 };
 
 const hex = (value) => `0x${value.toString(16).toUpperCase().padStart(2, "0")}`;

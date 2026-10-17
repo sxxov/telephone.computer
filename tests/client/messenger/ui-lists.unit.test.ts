@@ -209,10 +209,10 @@ test("a section header keeps the caller's casing and is announced as a heading",
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(SectionHeader, { title: "Chat apps" }), "Text")[0]!),
-  ).toMatchObject({ fontSize: 14, color: "#3F484A" });
+  ).toMatchObject({ fontSize: 14, color: "#4A4A4A" });
 });
 
-test("a toggle row hands the native switch its label, value and tint", () => {
+test("a toggle row hands the native switch its label and value, and no tint on iOS so the switch keeps the system's colour (C135)", () => {
   useThemeKind("ios");
   const changes: boolean[] = [];
   const tree = draw(ToggleRow, {
@@ -221,10 +221,8 @@ test("a toggle row hands the native switch its label, value and tint", () => {
     onValueChange: (value: boolean) => changes.push(value),
   });
   const [host] = nodes(tree, "Host");
-  expect(host?.props).toMatchObject({
-    seedColor: env.theme.tokens.primary,
-    colorScheme: "light",
-  });
+  expect(host?.props).toMatchObject({ colorScheme: "light" });
+  expect(host?.props).not.toHaveProperty("seedColor");
   const [native] = nodes(tree, "Switch");
   expect(native?.props).toMatchObject({
     label: "Show sender and message preview",
@@ -244,27 +242,84 @@ test("a toggle row hands the native switch its label, value and tint", () => {
       "Switch",
     )[0]?.props.disabled,
   ).toBe(true);
-  useThemeKind("android");
-  expect(
-    nodes(
-      draw(ToggleRow, { label: "a", value: false, onValueChange: noop }),
-      "Host",
-    )[0]?.props.seedColor,
-  ).toBe("#006971");
 });
 
-test("a toggle row's native host follows the system appearance, and Android seeds its palette from the teal in both", () => {
-  const host = () =>
+test("on Android the switch is Compose's, drawn in the monochrome scheme with its own colours", () => {
+  useThemeKind("android");
+  const changes: boolean[] = [];
+  const tree = draw(ToggleRow, {
+    label: "Show sender and message preview",
+    value: true,
+    onValueChange: (value: boolean) => changes.push(value),
+  });
+  expect(nodes(tree, "Host")).toHaveLength(0);
+  expect(nodes(tree, "Switch")).toHaveLength(0);
+  const [native] = nodes(tree, "ComposeSwitch");
+  expect(native?.props).toMatchObject({
+    value: true,
+    enabled: true,
+    // Greys only: the host's seeded palette would give a Compose control a hue.
+    colors: {
+      checkedTrackColor: "#171717",
+      checkedThumbColor: "#FFFFFF",
+      uncheckedTrackColor: "#E8E8E8",
+      uncheckedThumbColor: "#4A4A4A",
+      uncheckedBorderColor: "#4A4A4A",
+    },
+  });
+  expect(text(nodes(tree, "ComposeText")[0])).toBe(
+    "Show sender and message preview",
+  );
+  expect(nodes(tree, "ComposeText")[0]?.props.color).toBe("#171717");
+  (native?.props.onCheckedChange as (value: boolean) => void)(false);
+  expect(changes).toEqual([false]);
+  const off = nodes(
+    draw(ToggleRow, {
+      label: "a",
+      value: false,
+      disabled: true,
+      onValueChange: noop,
+    }),
+    "ComposeSwitch",
+  )[0];
+  expect(off?.props).toMatchObject({ value: false, enabled: false });
+  expect(off?.props.onCheckedChange).toBeUndefined();
+  useThemeKind("android-dark");
+  expect(
+    nodes(
+      draw(ToggleRow, { label: "a", value: true, onValueChange: noop }),
+      "ComposeSwitch",
+    )[0]?.props.colors,
+  ).toMatchObject({
+    checkedTrackColor: "#EDEDED",
+    checkedThumbColor: "#0A0A0A",
+    uncheckedTrackColor: "#1F1F1F",
+  });
+});
+
+test("a toggle row's native host follows the system appearance, and Android seeds its palette from the neutral accent in both", () => {
+  const iosHost = () =>
     nodes(
       draw(ToggleRow, { label: "a", value: false, onValueChange: noop }),
       "Host",
     )[0]?.props;
+  const androidHost = () =>
+    nodes(
+      draw(ToggleRow, { label: "a", value: false, onValueChange: noop }),
+      "ComposeHost",
+    )[0]?.props;
   useThemeKind("ios-dark");
-  expect(host()).toMatchObject({ colorScheme: "dark" });
+  expect(iosHost()).toMatchObject({ colorScheme: "dark" });
   useThemeKind("android-dark");
-  expect(host()).toMatchObject({ colorScheme: "dark", seedColor: "#006971" });
+  expect(androidHost()).toMatchObject({
+    colorScheme: "dark",
+    seedColor: "#EDEDED",
+  });
   useThemeKind("android");
-  expect(host()).toMatchObject({ colorScheme: "light", seedColor: "#006971" });
+  expect(androidHost()).toMatchObject({
+    colorScheme: "light",
+    seedColor: "#171717",
+  });
 });
 
 const TABS = [
@@ -430,7 +485,7 @@ test("Android tabs are small Material tabs with a 3 pt indicator under the selec
   );
   expect(indicators).toHaveLength(1);
   expect(styleOf(indicators[0]!)).toMatchObject({
-    backgroundColor: "#006971",
+    backgroundColor: "#171717",
     bottom: 0,
   });
   const [first] = nodes(tree, "Text");
@@ -534,7 +589,7 @@ test("on Android the sheet is a full-width Material surface rounded at the top o
     bottom: 0,
   });
   const surface = nodes(tree, "View").find(
-    (node) => styleOf(node).backgroundColor === "#EFF5F6",
+    (node) => styleOf(node).backgroundColor === "#F4F4F4",
   );
   expect(styleOf(surface!)).toMatchObject({
     borderTopLeftRadius: 28,

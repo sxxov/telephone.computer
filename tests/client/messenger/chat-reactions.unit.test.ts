@@ -39,20 +39,52 @@ const labels = (choices: readonly { label: string }[]) =>
 
 test("a chat that takes any emoji offers the six, one that takes none offers none, and an allowed list narrows them", () => {
   expect(labels(reactionChoices({ allowed: [] }))).toEqual([
-    "Love",
     "Thumbs up",
+    "Love",
     "Laugh",
     "Surprised",
     "Sad",
-    "Emphasise",
+    "Folded hands",
   ]);
   expect(reactionChoices(null)).toEqual([]);
   // The selector does not matter: a source may list the heart with or without it.
   expect(labels(reactionChoices({ allowed: ["❤", "👍", "🔥"] }))).toEqual([
-    "Love",
     "Thumbs up",
+    "Love",
   ]);
   expect(reactionChoices({ allowed: ["🔥"] })).toEqual([]);
+});
+
+test("the reactions are WhatsApp's six emoji in WhatsApp's order, with the folded hands in place of the old double exclamation mark (C135)", () => {
+  const emoji = (choices: readonly { emoji: string }[]) =>
+    choices.map((choice) => choice.emoji);
+  expect(emoji(reactionChoices({ allowed: [] }))).toEqual([
+    "👍",
+    "❤️",
+    "😂",
+    "😮",
+    "😢",
+    "🙏",
+  ]);
+  // A chat on any network that takes any emoji is offered the same six; the set holds no symbol.
+  for (const choice of reactionChoices({ allowed: [] })) {
+    expect(/\p{Extended_Pictographic}/u.test(choice.emoji)).toBe(true);
+    expect(choice.emoji).not.toBe("‼️");
+  }
+  // A source that lists the folded hands keeps it; one that does not offers the rest.
+  expect(emoji(reactionChoices({ allowed: ["🙏"] }))).toEqual(["🙏"]);
+  expect(emoji(reactionChoices({ allowed: ["👍", "❤", "😂"] }))).toEqual([
+    "👍",
+    "❤️",
+    "😂",
+  ]);
+  // A reaction someone sends is the emoji they used, even one outside the six.
+  expect(
+    ownReaction([
+      { emoji: "🔥", count: 1, mine: true },
+      { emoji: "🙏", count: 3, mine: false },
+    ]),
+  ).toBe("🔥");
 });
 
 test("the account's own reaction is the one marked mine, and tapping it takes it back", () => {

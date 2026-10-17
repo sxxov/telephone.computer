@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { makeTempDir } from "../../support/tmp";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { OLD_TEAL } from "./ui-colour.support";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const messenger = join(root, "packages/client/messenger/");
@@ -399,9 +400,17 @@ test("the extension's asset catalogue has the tint with a dark variant and the a
 
   const tint = await colorSet(widget, "AppTint");
   const onTint = await colorSet(widget, "AppOnTint");
-  // The light tint is the app's teal (ui.md section 1.2).
-  expect(tint.light).toEqual([0x0b, 0x6f, 0x78]);
-  expect(tint.dark).not.toEqual(tint.light);
+  // The tint is the neutral accent, near-black in light and near-white in dark (ui.md section 1.2,
+  // C135), and neither it nor the text on it is the old teal.
+  expect(tint).toEqual({ light: [0x17, 0x17, 0x17], dark: [0xed, 0xed, 0xed] });
+  expect(onTint).toEqual({
+    light: [0xff, 0xff, 0xff],
+    dark: [0x0a, 0x0a, 0x0a],
+  });
+  const hexOf = (rgb: Rgb) =>
+    `#${rgb.map((value) => value.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+  for (const value of [tint.light, tint.dark, onTint.light, onTint.dark])
+    expect(OLD_TEAL).not.toContain(hexOf(value));
   // The tint and the text on it are the design system's iOS `primary` and
   // `primaryForeground` in both appearances, so the activity cannot drift from the app.
   const channels = (hex: string): Rgb => [

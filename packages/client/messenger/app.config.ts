@@ -35,8 +35,8 @@ const ICON = "./assets/brand/icon.png";
 const SPLASH_DARK = "./assets/brand/splash-dark.png";
 const IOS_PAGE = "#F2F2F7";
 const IOS_PAGE_DARK = "#000000";
-const ANDROID_PAGE = "#F5FAFB";
-const ANDROID_PAGE_DARK = "#0E1415";
+const ANDROID_PAGE = "#FAFAFA";
+const ANDROID_PAGE_DARK = "#0A0A0A";
 
 const config = {
   name: "telephone.computer",

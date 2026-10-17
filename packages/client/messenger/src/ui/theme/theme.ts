@@ -1,8 +1,9 @@
 import type { ColorValue } from "react-native";
 import {
-  avatarTintsOf,
+  avatarOf,
   colorsOf,
   resolveTokens,
+  spaceIconTintsOf,
   type AvatarTint,
   type Colors,
   type Tokens,
@@ -22,12 +23,7 @@ import {
   type TextRole,
   type TypeStyle,
 } from "./scale";
-import {
-  BRAND_SEED,
-  type ColorRole,
-  type Scheme,
-  type TokenName,
-} from "./tokens";
+import type { ColorRole, Scheme, TokenName } from "./tokens";
 
 export type { ColorRole, Scheme, TokenName };
 
@@ -42,9 +38,18 @@ export type Theme = {
   tokens: Tokens;
   /** The old colour roles, each one a token under another name. */
   colors: Colors;
-  /** What a `@expo/ui` host seeds its native palette from: the tint on iOS, the teal on Android. */
+  /**
+   * What a `@expo/ui` host seeds its native palette from: the neutral accent
+   * (C135). On iOS it is the SwiftUI tint, so a host that must keep the system's
+   * own colours (a switch) takes no seed. On Android it makes a Material 3
+   * palette in place of the wallpaper's, but that palette is not monochrome:
+   * a Compose control left without explicit colours draws a hue.
+   */
   seed: ColorValue;
-  avatarTints: readonly AvatarTint[];
+  /** The avatar monogram: one grey fill and initials pair, for everyone. */
+  avatar: AvatarTint;
+  /** The colours a Space icon can take, in the contract's order: a person's own choice, not the brand. */
+  spaceIconTints: readonly AvatarTint[];
   type: Record<TextRole, TypeStyle>;
   /** The iOS text style of each role; Android has none. */
   ramp: Partial<Record<TextRole, DynamicTypeRamp>>;
@@ -66,8 +71,10 @@ function build(
     scheme,
     tokens,
     colors: sibling?.colors ?? colorsOf(tokens),
-    seed: ios ? tokens.primary : BRAND_SEED,
-    avatarTints: sibling?.avatarTints ?? avatarTintsOf(platform, scheme),
+    seed: tokens.primary,
+    avatar: sibling?.avatar ?? avatarOf(platform, scheme),
+    spaceIconTints:
+      sibling?.spaceIconTints ?? spaceIconTintsOf(platform, scheme),
     type: ios ? IOS_TYPE : ANDROID_TYPE,
     ramp: ios ? IOS_RAMP : {},
     space: SPACE,

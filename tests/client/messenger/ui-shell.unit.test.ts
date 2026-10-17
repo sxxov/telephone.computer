@@ -113,7 +113,7 @@ test("on Android the header is a flat Material top app bar in the page's row, wi
   expect(styleOf(bar!)).toMatchObject({
     height: 54 + 64,
     paddingTop: 54,
-    backgroundColor: "#F5FAFB",
+    backgroundColor: "#FAFAFA",
   });
   expect(styleOf(bar!).position).toBeUndefined();
   // Each control is an icon button in a 48 dp touch area; the navigation icon is bare, an action is a tonal circle.
@@ -193,7 +193,7 @@ test("the bottom action is a flat 80 pt Material bar on Android, with a text but
   const [bar] = nodes(tree, "View");
   expect(styleOf(bar!)).toMatchObject({
     height: 80 + 34,
-    backgroundColor: "#E3E9EA",
+    backgroundColor: "#E8E8E8",
     bottom: 0,
   });
   expect(nodes(tree, "GlassView")).toHaveLength(0);
@@ -234,7 +234,7 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   expect(
     (draw(ShellStack, { children: null }) as typeof stack).props.screenOptions
       .contentStyle.backgroundColor,
-  ).toBe("#F5FAFB");
+  ).toBe("#FAFAFA");
 });
 
 test("every screen gets the system's back button with its menu, the system's bar items on iOS, and a title in the label colour", () => {
@@ -244,7 +244,7 @@ test("every screen gets the system's back button with its menu, the system's bar
     headerTitleStyle: { color: env.theme.colors.label },
     headerLargeTitleStyle: { color: env.theme.colors.label },
   });
-  // iOS sets no tint: bar buttons and the back chevron are the system's monochrome glass, and the teal stays on controls in the page.
+  // iOS sets no tint: bar buttons and the back chevron are the system's monochrome glass, and the accent stays on controls in the page (C135).
   expect(ios).not.toHaveProperty("headerTintColor");
   expect(stackOptions("ios-dark")).not.toHaveProperty("headerTintColor");
   // iOS draws its own bar material; Android's top app bar is the page colour, in the foreground colour.
@@ -421,7 +421,10 @@ test("the catalogue draws every primitive on each platform, and every control in
     expect(labels).toContain("Close Reply suggestions");
     expect(labels).toContain("Continue");
     expect(nodes(tree, "ScrollView").length).toBeGreaterThanOrEqual(3);
-    expect(nodes(tree, "Switch")).toHaveLength(1);
+    // The switch is SwiftUI's on iOS and Compose's on Android.
+    expect(
+      nodes(tree, kind.startsWith("ios") ? "Switch" : "ComposeSwitch"),
+    ).toHaveLength(1);
     // The hand-drawn popover is gone: the system's own is drawn where a screen needs one.
     expect(text(tree)).not.toContain("Popover");
     expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));

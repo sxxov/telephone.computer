@@ -27,7 +27,7 @@ import computer.telephone.connectors.R
  * older versions enter from onUserLeaveHint). Expanding the window returns to the app; closing it
  * ends it. The code is read from [PairingCodeDisplay] and drawn here, never kept in an intent.
  *
- * Colours are theme resources (res/values pairing_colors.xml): the app's fixed teal scheme, light, and
+ * Colours are theme resources (res/values pairing_colors.xml): the app's fixed monochrome scheme, light, and
  * dark by `values-night`. A change of appearance re-colours the views in place (`uiMode` is handled
  * here), because recreating the activity would open WhatsApp again.
  */

@@ -41,7 +41,7 @@ function tintOf(props: r<Record<string, unknown>>) {
   };
 }
 
-test("an avatar shows the name's initials on a tint, round at its size, fixed against large text", () => {
+test("an avatar shows the name's initials on its grey, round at its size, fixed against large text", () => {
   useThemeKind("ios");
   const mum = tintOf({ name: "Mum" });
   expect(mum.text).toBe("M");
@@ -55,51 +55,41 @@ test("an avatar shows the name's initials on a tint, round at its size, fixed ag
   expect(tintOf({ name: "WJ", size: 36 }).circle.borderRadius).toBe(18);
 });
 
-test("one chat keeps one tint, and different chats do not all share one", () => {
-  useThemeKind("ios");
-  const once = tintOf({ name: "Tan family", seed: "chat-1" });
-  expect(tintOf({ name: "Renamed", seed: "chat-1" }).background).toBe(
-    once.background,
-  );
-  expect(tintOf({ name: "Tan family" }).background).toBe(
-    tintOf({ name: "Tan family" }).background,
-  );
-  const picked = Array.from({ length: 30 }, (_, index) =>
-    tintOf({ name: "x", seed: `chat-${String(index)}` }),
-  );
-  expect(
-    new Set(picked.map((pick) => JSON.stringify(pick.background))).size,
-  ).toBeGreaterThan(3);
-  // Every pick is a pair from the theme's table, so initials read on their tint.
-  for (const pick of picked)
-    expect(
-      env.theme.avatarTints.some(
-        (tint) =>
-          JSON.stringify(tint.background) === JSON.stringify(pick.background) &&
-          JSON.stringify(tint.text) === JSON.stringify(pick.color),
-      ),
-    ).toBe(true);
+test("every avatar is the one neutral monogram: the same grey and initials colour for any name or seed (C135)", () => {
+  for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
+    useThemeKind(kind);
+    const pairs = [
+      { name: "Tan family", seed: "chat-1" },
+      { name: "Renamed", seed: "chat-1" },
+      { name: "x", seed: "chat-2" },
+      { name: "Mum" },
+      ...Array.from({ length: 30 }, (_, index) => ({
+        name: "x",
+        seed: `chat-${String(index)}`,
+      })),
+    ].map((props) => tintOf(props));
+    for (const pair of pairs) {
+      expect(pair.background).toEqual(env.theme.avatar.background);
+      expect(pair.color).toEqual(env.theme.avatar.text);
+    }
+  }
 });
 
-test("the tints follow the appearance: pale with dark text in light, deep with pale text in dark", () => {
+test("the monogram follows the appearance: dark grey initials on light grey in light, light on dark grey in dark", () => {
   useThemeKind("android");
   expect(tintOf({ name: "Mum", seed: "chat-1" })).toMatchObject({
-    background: expect.stringMatching(/^#[0-9A-F]{6}$/u),
+    background: "#E5E5EA",
+    color: "#3C3C43",
   });
-  const light = tintOf({ name: "Mum", seed: "chat-1" });
   useThemeKind("android-dark");
-  const dark = tintOf({ name: "Mum", seed: "chat-1" });
-  expect(dark.background).not.toBe(light.background);
-  expect(dark.color).not.toBe(light.color);
-  // The same pick, by seed, in the other appearance.
-  expect(tintOf({ name: "x", seed: "chat-1" }).color).toBe(dark.color);
+  expect(tintOf({ name: "Mum", seed: "chat-1" })).toMatchObject({
+    background: "#3A3A3C",
+    color: "#EBEBF5",
+  });
+  // iOS draws the pair dynamically, so one value serves both appearances.
   useThemeKind("ios-dark");
-  const ios = tintOf({ name: "Mum", seed: "chat-1" });
-  expect(ios.background).toEqual({
-    dynamic: expect.objectContaining({
-      light: expect.any(String),
-      dark: expect.any(String),
-    }),
+  expect(tintOf({ name: "Mum", seed: "chat-1" }).background).toEqual({
+    dynamic: { light: "#E5E5EA", dark: "#3A3A3C" },
   });
 });
 
@@ -277,7 +267,7 @@ test("a label badge is a tinted chip, and a badge is silent to screen readers un
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(Badge, { label: "Yours" }), "View")[0]!).backgroundColor,
-  ).toBe("#9EF0F8");
+  ).toBe("#E5E5E5");
 });
 
 test("memory sparkles: none, one for one memory, two overlapping for several", () => {
@@ -302,7 +292,8 @@ test("a sparkle on the user's own bubble is drawn light, where the tint would no
     )[0]?.props.tintColor;
   expect(glyph()).toBe(env.theme.colors.tint);
   expect(glyph("tint")).toBe(env.theme.colors.tint);
-  expect(glyph("onBubble")).toBe("#FFFFFF");
+  // The outgoing bubble is the accent, so the sparkle on it is the accent's opposite neutral.
+  expect(glyph("onBubble")).toBe(env.theme.colors.onBubbleOut);
 });
 
 test("a tappable sparkle is a button with a full touch area that names the memories; a plain one is an image", () => {
@@ -392,10 +383,10 @@ test("a scroll edge fades the page colour over the edge of the content and takes
         nodes(draw(ScrollEdge, { edge: "bottom", height: 52 }), "View")[0]!,
       ).experimental_backgroundImage,
     );
-  expect(fade()).toContain("rgba(245,250,251,0)");
+  expect(fade()).toContain("rgba(250,250,250,0)");
   // In dark the fade is into the dark page, not the light one.
   useThemeKind("android-dark");
-  expect(fade()).toContain("rgba(14,20,21,0)");
+  expect(fade()).toContain("rgba(10,10,10,0)");
   useThemeKind("ios-dark");
   expect(fade()).toContain("rgba(0,0,0,0)");
 });
