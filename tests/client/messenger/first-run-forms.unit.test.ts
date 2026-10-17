@@ -8,6 +8,7 @@ import { formRows, rowOf, said } from "./form-rows.support";
 import {
   draw,
   env,
+  everyNode,
   loadSource,
   modifierOf,
   modifiersOf,
@@ -110,8 +111,8 @@ test("About You is a native form: the photo's circle, a row that adds the photo,
     expect(said(tree)).toContain(
       "Your name is shown to people you invite to a Space.",
     );
-    // The photo is chosen from a row of the form, which says it is optional.
-    const add = rowOf(tree, "Add a profile photo (optional)");
+    // The photo is chosen from a row of the form, which says it is optional; a screen reader reads those two words.
+    const add = rowOf(tree, "Add a profile photo, Optional");
     expect(text(add.node)).toContain("Add a profile photo");
     expect(text(add.node)).toContain("Optional");
     add.press?.();
@@ -119,8 +120,18 @@ test("About You is a native form: the photo's circle, a row that adds the photo,
     // The field carries the name's keyboard, capitals and autofill.
     const field = nodes(
       tree,
-      kind === "ios" ? "SwiftTextField" : "TextField",
+      kind === "ios" ? "SwiftTextField" : "OutlinedTextField",
     )[0]!;
+    // Android draws no card around the field: it is outlined on the page, while the photo row has its card.
+    if (kind === "android") {
+      const cards = everyNode(tree).filter(
+        (node) =>
+          node.type === "Column" &&
+          modifiersOf(node).some((modifier) => modifier.$type === "clip"),
+      );
+      expect(cards).toHaveLength(1);
+      expect(nodes(cards[0], "OutlinedTextField")).toHaveLength(0);
+    }
     expect(
       kind === "ios"
         ? modifierOf(field, "textContentType").textContentType
@@ -163,7 +174,7 @@ test("typing in the name field keeps the draft, Continue waits for a name, and t
   expect(env.native.routes).toEqual(["push /onboarding/link-apps"]);
 });
 
-test("a name that could not be saved says why under the field, in the error state, and a save that runs says so in a row", () => {
+test("a name that could not be saved says why under the field, in the error state, and a save that runs says so on the button, not in a row that moves the form", () => {
   reset();
   profileDraft.setName("Aisha");
   save.error = new ApiError("invalid_request", 400);
@@ -172,7 +183,7 @@ test("a name that could not be saved says why under the field, in the error stat
     const failed = draw(AboutYouScreen, {});
     expect(said(failed)).toContain("That name cannot be used. Try another.");
     if (kind === "android")
-      expect(one(failed, "TextField").props.isError).toBe(true);
+      expect(one(failed, "OutlinedTextField").props.isError).toBe(true);
   }
   save.error = new Error("offline");
   useThemeKind("ios");
@@ -180,13 +191,16 @@ test("a name that could not be saved says why under the field, in the error stat
     "Could not save your name. Check your connection and try again.",
   );
   save.error = null;
+  const idle = draw(AboutYouScreen, {});
   save.pending = true;
   const saving = draw(AboutYouScreen, {});
-  expect(rowOf(saving, "Saving your name…").node).toBeDefined();
-  expect(nodes(saving, "ProgressView")).toHaveLength(1);
-  expect(pressable(saving, "Continue").props.accessibilityState).toEqual({
+  expect(pressable(saving, "Saving…").props.accessibilityState).toEqual({
     disabled: true,
   });
+  expect(() => pressable(saving, "Continue")).toThrow();
+  // The form keeps its shape while the save runs: no section comes or goes.
+  expect(nodes(saving, "Section")).toHaveLength(nodes(idle, "Section").length);
+  expect(nodes(saving, "ProgressView")).toHaveLength(0);
 });
 
 test("the photo row says Change once there is a photo, and waits while the picker runs", () => {
@@ -194,13 +208,13 @@ test("the photo row says Change once there is a photo, and waits while the picke
   useThemeKind("ios");
   profileDraft.setPhoto("file:///photo.jpg");
   const changed = draw(AboutYouScreen, {});
-  expect(text(rowOf(changed, "Add a profile photo (optional)").node)).toContain(
+  expect(text(rowOf(changed, "Change profile photo, Optional").node)).toContain(
     "Change profile photo",
   );
   photo.pending = true;
   const picking = rowOf(
     draw(AboutYouScreen, {}),
-    "Add a profile photo (optional)",
+    "Change profile photo, Optional",
   );
   expect(picking.disabled).toBe(true);
 });
@@ -209,7 +223,7 @@ test("the photo row says Change once there is a photo, and waits while the picke
 const appRow = (tree: unknown, name: string) =>
   formRows(tree).find((row) => row.label.startsWith(`${name},`));
 
-test("Link Your Chat Apps is a native form with a row for each app: a Link button at the end of one that can be linked, Linked on one that is, and nothing on one that is unavailable", () => {
+test("Link Your Chat Apps is a native form with a row for each app: a row that can be linked is itself the button, Linked says it is, and an unavailable one only says so", () => {
   for (const kind of ["ios", "android"] as const) {
     reset();
     useThemeKind(kind);
@@ -219,20 +233,25 @@ test("Link Your Chat Apps is a native form with a row for each app: a Link butto
     expect(said(tree)).toContain(
       "Your logins stay on this phone, and your messages never leave it.",
     );
-    // Instagram is linked: its row says so and has no button.
-    expect(appRow(tree, "Instagram")?.label).toBe(
-      "Instagram, Sign in with Instagram, Linked",
+    // Instagram is linked: its row says so and takes no press.
+    const instagram = appRow(tree, "Instagram");
+    expect(instagram?.label).toBe("Instagram, Sign in with Instagram, Linked");
+    expect(instagram?.press).toBeUndefined();
+    // WhatsApp can be linked: the row opens the link, with the words of the action, and no button sits in it.
+    const whatsapp = rowOf(
+      tree,
+      "Link WhatsApp, Phone number and a pairing code",
     );
-    expect(() => pressable(tree, "Link Instagram")).toThrow();
-    // WhatsApp can be linked: the button at the end of its row opens the link.
-    expect(text(tree)).toContain("Phone number and a pairing code");
-    press(pressable(tree, "Link WhatsApp"));
+    whatsapp.press?.();
     expect(env.native.routes.at(-1)).toBe("push /onboarding/whatsapp");
-    // Messenger's sign-in is not available: its row only says so.
-    expect(appRow(tree, "Messenger")?.label).toBe(
-      "Messenger, Temporarily unavailable",
+    expect(nodes(whatsapp.node, "SwiftImage")).toHaveLength(
+      kind === "ios" ? 1 : 0,
     );
-    expect(() => pressable(tree, "Link Messenger")).toThrow();
+    expect(nodes(tree, "TextButton")).toHaveLength(0);
+    // Messenger's sign-in is not available: its row only says so.
+    const messenger = appRow(tree, "Messenger");
+    expect(messenger?.label).toBe("Messenger, Temporarily unavailable");
+    expect(messenger?.press).toBeUndefined();
   }
 });
 

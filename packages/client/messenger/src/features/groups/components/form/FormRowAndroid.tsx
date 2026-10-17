@@ -2,18 +2,24 @@ import {
   Checkbox,
   CircularProgressIndicator,
   Icon as ComposeIcon,
-  IconButton,
   ListItem,
   RNHostView,
   Text as ComposeText,
+  TextButton,
 } from "@expo/ui/jetpack-compose";
-import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { ICON_SIZE } from "../../../../ui/components/Icon";
+import {
+  clickable,
+  padding,
+  semantics,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { androidColor } from "../../../../ui/components/nativeModifiers";
 import { useNativeSymbol } from "../../../../ui/symbols";
 import type { Theme } from "../../../../ui/theme/theme";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { rowLabel, type FormRowProps, type RowButton } from "./rows";
+
+/** The glyph before a text button's label, as Material draws it. */
+const GLYPH = 18;
 
 /** The headline's colour: the row's tone, or the quiet colour of a switched-off row. */
 function headlineColor(theme: r<Theme>, props: r<FormRowProps>): string {
@@ -25,29 +31,48 @@ function headlineColor(theme: r<Theme>, props: r<FormRowProps>): string {
   );
 }
 
-/** The row's own button: Material's icon button, which grows its touch target to 48 dp, named for a screen reader. */
+/**
+ * The row's own button: Material's text button with its words (and its glyph
+ * before them when it has one), in the primary colour or red when it loses
+ * something. Material grows its touch target to 48 dp, and a screen reader
+ * says `accessibilityLabel` when the words are not enough.
+ */
 function EndButton(props: r<{ button: RowButton }>) {
   const { button } = props;
+  const { tokens, space } = useTheme();
   const off = button.disabled === true;
-  const symbol = useNativeSymbol(
-    button.icon,
-    ICON_SIZE,
-    off ? "subtle" : button.destructive === true ? "destructive" : "foreground",
-  );
+  const ink = off
+    ? "disabledForeground"
+    : button.destructive === true
+      ? "destructive"
+      : "primary";
+  const symbol = useNativeSymbol(button.icon ?? "add", GLYPH, ink);
   return (
-    <IconButton
+    <TextButton
       onClick={button.onPress}
       enabled={!off}
+      colors={{
+        contentColor:
+          button.destructive === true ? tokens.destructive : tokens.primary,
+        disabledContentColor: tokens.disabledForeground,
+      }}
       modifiers={[
         semantics({
           contentDescription: button.accessibilityLabel ?? button.label,
         }),
       ]}
     >
-      {symbol.android === null ? null : (
-        <ComposeIcon source={symbol.android} size={ICON_SIZE} />
+      {button.icon !== undefined && symbol.android !== null && (
+        <ComposeIcon
+          source={symbol.android}
+          size={GLYPH}
+          modifiers={[padding(0, 0, space.xs, 0)]}
+        />
       )}
-    </IconButton>
+      <ComposeText maxLines={1} overflow="ellipsis">
+        {button.label}
+      </ComposeText>
+    </TextButton>
   );
 }
 

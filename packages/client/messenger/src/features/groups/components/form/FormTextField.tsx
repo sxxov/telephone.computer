@@ -1,18 +1,16 @@
 import {
+  OutlinedTextField,
   Text as ComposeText,
-  TextField as ComposeTextField,
   useNativeState,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { HStack, Text, TextField, VStack } from "@expo/ui/swift-ui";
+import { LabeledContent, Text, TextField, VStack } from "@expo/ui/swift-ui";
 import {
-  accessibilityHidden,
-  accessibilityLabel,
+  accessibilityHint,
   disabled as disabledModifier,
   font,
   foregroundStyle,
   keyboardType,
-  multilineTextAlignment,
   onSubmit,
   submitLabel,
   textContentType,
@@ -69,22 +67,33 @@ export type FormTextFieldProps = {
 
 /**
  * The text a native field keeps for itself, kept in step with the app's value.
- * The field reports each change; the app's own echo of it must not be written
- * back (a stale echo would undo what was typed since), so the texts the field
- * reported are remembered and only another value is written.
+ * The field reports each change, and the app echoes each one back as its value:
+ * an echo must not be written to the field (a stale one would undo what was
+ * typed since), so the texts the field reported wait in a queue, and a value
+ * that matches one is its echo, which takes it and every report before it off
+ * the queue. Any other value, a reset to "" or to an earlier text included, is
+ * the app's own and is written to the field.
  */
 function useFieldText(props: r<FormTextFieldProps>) {
   const text = useNativeState(props.value);
-  const reported = useRef<Set<string>>(new Set([props.value]));
+  const waiting = useRef<string[]>([]);
+  const shown = useRef(props.value);
   useEffect(() => {
-    if (reported.current.has(props.value)) return;
-    reported.current = new Set([props.value]);
+    const echo = waiting.current.indexOf(props.value);
+    if (echo >= 0) {
+      waiting.current = waiting.current.slice(echo + 1);
+      shown.current = props.value;
+      return;
+    }
+    if (props.value === shown.current) return;
+    shown.current = props.value;
+    waiting.current = [];
     text.set(props.value);
   }, [text, props.value]);
   return {
     text,
     report: (next: string) => {
-      reported.current.add(next);
+      waiting.current.push(next);
       props.onChange(next);
     },
   };
@@ -95,30 +104,33 @@ function IosField(props: r<FormTextFieldProps>) {
   const { text, report } = useFieldText(props);
   const kind = KINDS[props.kind].ios;
   const modifiers: ModifierConfig[] = [
-    accessibilityLabel(props.label),
-    multilineTextAlignment("trailing"),
     keyboardType(kind.keyboard),
     textContentType(kind.content),
     textInputAutocapitalization(kind.capitalization),
     submitLabel("done"),
     disabledModifier(props.disabled === true),
+    // VoiceOver reads what is wrong with the field after its name and value.
+    ...(props.error === true && props.supporting !== undefined
+      ? [accessibilityHint(props.supporting)]
+      : []),
     ...(props.onSubmit === undefined ? [] : [onSubmit(props.onSubmit)]),
   ];
   return (
     <VStack alignment="leading" spacing={4}>
-      <HStack spacing={12}>
-        {/* The field carries the label for a screen reader, so the visible one is not read twice. */}
-        <Text modifiers={[accessibilityHidden(true)]}>{props.label}</Text>
+      {/* The system's labelled row: the label, then the field, read as one. */}
+      <LabeledContent label={props.label}>
         <TextField
           text={text}
           onTextChange={report}
-          placeholder={props.placeholder ?? props.label}
+          {...(props.placeholder === undefined
+            ? {}
+            : { placeholder: props.placeholder })}
           {...(props.maxLength === undefined
             ? {}
             : { maxLength: props.maxLength })}
           modifiers={modifiers}
         />
-      </HStack>
+      </LabeledContent>
       {props.supporting !== undefined && (
         <Text
           modifiers={[
@@ -142,7 +154,7 @@ function AndroidField(props: r<FormTextFieldProps>) {
   const { text, report } = useFieldText(props);
   const kind = KINDS[props.kind].android;
   return (
-    <ComposeTextField
+    <OutlinedTextField
       value={text}
       onValueChange={report}
       singleLine
@@ -158,20 +170,20 @@ function AndroidField(props: r<FormTextFieldProps>) {
       {...(props.onSubmit === undefined
         ? {}
         : { keyboardActions: { onDone: props.onSubmit } })}
-      // The row is the card's own colour: the field draws no container of its own.
+      // The field is outlined on the page, so it fills nothing of its own.
       colors={fieldColors(tokens)}
       modifiers={[fillMaxWidth(), semantics({ contentType: kind.content })]}
     >
-      <ComposeTextField.Label>
+      <OutlinedTextField.Label>
         <ComposeText>{props.label}</ComposeText>
-      </ComposeTextField.Label>
+      </OutlinedTextField.Label>
       {props.placeholder !== undefined && (
-        <ComposeTextField.Placeholder>
+        <OutlinedTextField.Placeholder>
           <ComposeText>{props.placeholder}</ComposeText>
-        </ComposeTextField.Placeholder>
+        </OutlinedTextField.Placeholder>
       )}
       {props.supporting !== undefined && (
-        <ComposeTextField.SupportingText>
+        <OutlinedTextField.SupportingText>
           <ComposeText
             color={androidColor(
               props.error === true
@@ -181,17 +193,18 @@ function AndroidField(props: r<FormTextFieldProps>) {
           >
             {props.supporting}
           </ComposeText>
-        </ComposeTextField.SupportingText>
+        </OutlinedTextField.SupportingText>
       )}
-    </ComposeTextField>
+    </OutlinedTextField>
   );
 }
 
 /**
  * A text field row of a native form (C132) for the name and the phone number:
- * SwiftUI's `TextField` after its label in a `Form` row on iOS, Material 3's
- * `TextField` with its label, supporting text and error state in the list on
- * Android. Its kind sets the keyboard, the capitals and the autofill hint
+ * SwiftUI's `TextField` after its label in a `LabeledContent` row of a `Form`
+ * on iOS, Material 3's outlined `TextField` with its label, supporting text and
+ * error state in the list on Android (a `FormSection` of `fields`, which draws
+ * no card around them). Its kind sets the keyboard, the capitals and the autofill hint
  * (`textContentType` on iOS, a content type on Android), as the field it
  * replaces did.
  */

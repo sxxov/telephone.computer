@@ -55,3 +55,38 @@ export const DEFAULT_COUNTRY: Country = COUNTRIES[0] ?? {
 export function optionText(country: r<Country>): string {
   return `${country.name} +${country.dial}`;
 }
+
+/**
+ * A number typed or filled in whole, with its calling code: "+60 12-345 6789"
+ * (what the phone's autofill offers) or "0060123456789". The longest calling
+ * code in the list that the number starts with picks the country, and the rest
+ * is the national part. A code two countries share (Canada and the United
+ * States) keeps the selected country when it is one of them. Null for a number
+ * with no `+` or `00` in front, or whose code is not in the list: that is a
+ * national number, typed as it is.
+ */
+export function wholeNumber(
+  text: string,
+  selected: r<Country>,
+): { country: Country; national: string } | null {
+  const typed = text.trim();
+  const digits = typed.replace(/\D/g, "");
+  const rest = typed.startsWith("+")
+    ? digits
+    : typed.startsWith("00")
+      ? digits.slice(2)
+      : null;
+  if (rest === null) return null;
+  let found: Country | undefined;
+  for (const country of COUNTRIES)
+    if (
+      rest.startsWith(country.dial) &&
+      country.dial.length > (found?.dial.length ?? 0)
+    )
+      found = country;
+  if (found === undefined) return null;
+  return {
+    country: selected.dial === found.dial ? selected : found,
+    national: rest.slice(found.dial.length),
+  };
+}

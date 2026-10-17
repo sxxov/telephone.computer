@@ -18,6 +18,11 @@ import {
 } from "./ui.support";
 import "./first-run-ui.support";
 import { formRows, said } from "./form-rows.support";
+import {
+  e164,
+  initialStage,
+  reduceStage,
+} from "../../../packages/client/messenger/src/features/connections/whatsapp-stages";
 import { BEFORE_NOTE } from "../../../packages/client/messenger/src/features/connections/pairing-display-copy";
 
 // The first run's screens that only draw (UI-08): their pages, the states they
@@ -431,6 +436,37 @@ test("the number page lists the three stages, offers the country as a picker and
   expect(dispatched.at(-1)).toEqual({ type: "continue" });
   // The field starts with the digits already typed.
   expect((typed?.props.text as { state: string }).state).toBe("123456789");
+});
+
+test("a whole number filled in or pasted sets the country and leaves the national number in the field, on both platforms", () => {
+  const typed = reduceStage(initialStage, {
+    type: "typed",
+    text: "+65 8123 4567",
+  });
+  const page = (kind: ThemeKind) => {
+    useThemeKind(kind);
+    return draw(WhatsAppNumberStage, {
+      state: typed,
+      dispatch: noop,
+      valid: e164(typed.country, typed.national) !== null,
+    });
+  };
+  const ios = page("ios");
+  expect(nodes(ios, "Picker")[0]?.props.selection).toBe("SG");
+  expect(
+    (nodes(ios, "SwiftTextField")[0]?.props.text as { state: string }).state,
+  ).toBe("81234567");
+  expect(pressable(ios, "Continue").props.accessibilityState).toEqual({
+    disabled: false,
+  });
+  const android = page("android");
+  expect(nodes(android, "CountryDropdown")[0]?.props.selected).toMatchObject({
+    region: "SG",
+  });
+  expect(
+    (nodes(android, "OutlinedTextField")[0]?.props.value as { state: string })
+      .state,
+  ).toBe("81234567");
 });
 
 test("the Instagram page says what signing in does, and Messenger's button waits while its sign-in is unavailable", () => {

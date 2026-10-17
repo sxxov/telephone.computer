@@ -7,15 +7,16 @@ type RowTone = "default" | "tint" | "destructive";
 
 /**
  * The row's own button at its end, for a row that is not a button itself: a
- * device's Revoke, the cache's Clear.
+ * device's Revoke, the cache's Clear. Both platforms draw its words, as a text
+ * button.
  */
 export type RowButton = {
-  /** What it says: iOS draws it as text; Android draws `icon` and speaks this. */
+  /** What it says. */
   label: string;
   /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
   accessibilityLabel?: string;
-  /** The glyph Android draws. */
-  icon: IconName;
+  /** A glyph Android draws before the label; iOS draws the label alone. */
+  icon?: IconName;
   /** Drawn red: the button loses something. */
   destructive?: boolean;
   disabled?: boolean;

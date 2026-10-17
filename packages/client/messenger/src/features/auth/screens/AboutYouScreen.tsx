@@ -67,7 +67,8 @@ export function AboutYouScreen() {
       }
       actions={{
         primary: {
-          label: "Continue",
+          // The save is the button's own wait: the form keeps its shape.
+          label: save.isPending ? "Saving…" : "Continue",
           disabled: !named || save.isPending,
           onPress: proceed,
         },
@@ -86,13 +87,15 @@ export function AboutYouScreen() {
                   : "Change profile photo"
               }
               subtitle="Optional"
-              accessibilityLabel="Add a profile photo (optional)"
               busy={pick.isPending}
               disabled={pick.isPending}
               onPress={() => pick.mutate()}
             />
           </FormSection>
-          <FormSection footer="Your name is shown to people you invite to a Space.">
+          <FormSection
+            fields
+            footer="Your name is shown to people you invite to a Space."
+          >
             <FormTextField
               label="Name"
               kind="name"
@@ -107,11 +110,6 @@ export function AboutYouScreen() {
               {...(named && !save.isPending ? { onSubmit: proceed } : {})}
             />
           </FormSection>
-          {save.isPending && (
-            <FormSection>
-              <FormRow title="Saving your name…" busy />
-            </FormSection>
-          )}
         </>
       }
     />

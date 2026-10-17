@@ -15,6 +15,12 @@ export type FormSectionProps = {
   title?: string;
   /** A caption under the rows, in the quiet colour. */
   footer?: string;
+  /**
+   * The rows are text fields (`FormTextField`, a picker that looks like one).
+   * Android draws Material's outlined fields on the page itself, so the section
+   * has no card around them; iOS rows are a form's own and need no telling.
+   */
+  fields?: boolean;
   /** Rows: `FormRow`, `FormToggle`, `FormField` and `FormCustom` elements, or arrays of them. */
   children: ReactNode;
 };
@@ -66,15 +72,19 @@ function AndroidSection(props: r<FormSectionProps>) {
       {rows.map((row: r<ReactNode>, index: number) => (
         <Column
           key={isValidElement(row) && row.key !== null ? row.key : index}
-          modifiers={[
-            fillMaxWidth(),
-            clip(
-              Shapes.RoundedCorner(
-                segmentCorners(index, rows.length, theme.radius.card),
-              ),
-            ),
-            background(tokens.card),
-          ]}
+          modifiers={
+            props.fields === true
+              ? [fillMaxWidth(), padding(0, theme.space.xs, 0, theme.space.xs)]
+              : [
+                  fillMaxWidth(),
+                  clip(
+                    Shapes.RoundedCorner(
+                      segmentCorners(index, rows.length, theme.radius.card),
+                    ),
+                  ),
+                  background(tokens.card),
+                ]
+          }
         >
           {row}
         </Column>

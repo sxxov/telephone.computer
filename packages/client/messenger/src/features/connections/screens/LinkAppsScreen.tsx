@@ -16,8 +16,9 @@ import {
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
 
 /**
- * FTUE04, "Link Your Chat Apps": a native form with a row for each app, with
- * a "Link" button at its end, or "Linked". In the first run Continue waits for one linked app and goes on to
+ * FTUE04, "Link Your Chat Apps": a native form with a row for each app: one
+ * that can be linked is itself the button (with the chevron of a row that opens
+ * a page on iOS), and one that is linked says "Linked". In the first run Continue waits for one linked app and goes on to
  * the import. Opened from Settings, by someone already signed in, the same
  * screen only links more apps and its button closes it.
  */
@@ -57,12 +58,9 @@ export function LinkAppsScreen() {
                 {...(row.state === "linked" ? { value: "Linked" } : {})}
                 {...(row.state === "available"
                   ? {
-                      button: {
-                        label: "Link",
-                        icon: "add" as const,
-                        accessibilityLabel: `Link ${row.name}`,
-                        onPress: () => router.push(LINK_ROUTES[row.network]),
-                      },
+                      chevron: true,
+                      accessibilityLabel: `Link ${row.name}, ${row.detail}`,
+                      onPress: () => router.push(LINK_ROUTES[row.network]),
                     }
                   : {})}
               />

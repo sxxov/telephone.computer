@@ -5,6 +5,7 @@ import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Icon } from "../../../ui/components/Icon";
 import {
   PlainRow,
+  ROW_GAP,
   RowDivider,
   type DividerInset,
 } from "../../../ui/components/PlainRow";
@@ -99,7 +100,7 @@ function Listed(
   const theme = useTheme();
   const ios = theme.platform === "ios";
   return (
-    <View style={ios || props.last ? undefined : { marginBottom: 4 }}>
+    <View style={ios || props.last ? undefined : { marginBottom: ROW_GAP }}>
       {props.children}
       {ios && !props.last && <RowDivider inset={props.inset} />}
     </View>

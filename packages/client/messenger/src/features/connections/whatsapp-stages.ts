@@ -1,5 +1,5 @@
 import { WhatsAppPhoneNumber } from "@common/contracts/connector";
-import { DEFAULT_COUNTRY, type Country } from "./countries";
+import { DEFAULT_COUNTRY, wholeNumber, type Country } from "./countries";
 import { OPEN_MESSAGES, type WhatsAppLoginState } from "./whatsapp-login";
 import { RELINK_CODE, failureCode } from "./whatsapp-pairing-steps";
 
@@ -45,6 +45,22 @@ export function e164(country: r<Country>, national: string): string | null {
   return WhatsAppPhoneNumber.allows(number) ? number : null;
 }
 
+/**
+ * What is typed in the number field: its digits, up to the longest number. A
+ * whole number with its calling code sets the country too, so the code is not
+ * typed twice (autofill gives "+60 12-345 6789").
+ */
+function typedNumber(state: r<StageState>, text: string): StageState {
+  const whole = wholeNumber(text, state.country);
+  return {
+    ...state,
+    country: whole?.country ?? state.country,
+    national: (whole?.national ?? text)
+      .replace(/\D/g, "")
+      .slice(0, NATIONAL_MAX),
+  };
+}
+
 /** The stages' next state for one action. */
 export function reduceStage(
   state: r<StageState>,
@@ -54,10 +70,7 @@ export function reduceStage(
     case "country":
       return { ...state, country: action.country };
     case "typed":
-      return {
-        ...state,
-        national: action.text.replace(/\D/g, "").slice(0, NATIONAL_MAX),
-      };
+      return typedNumber(state, action.text);
     case "continue":
       return state.stage === "number" &&
         e164(state.country, state.national) !== null

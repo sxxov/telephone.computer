@@ -43,6 +43,7 @@ export function WhatsAppNumberStage(
             ))}
           </FormSection>
           <FormSection
+            fields
             title="Your WhatsApp number"
             footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
           >

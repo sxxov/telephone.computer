@@ -176,21 +176,19 @@ function FormBody(props: r<FirstRunPageProps>) {
  */
 export function FirstRunPage(props: r<FirstRunPageProps>) {
   const theme = useTheme();
-  const form = props.form !== undefined;
   return (
-    <View
-      style={{
-        flex: 1,
-        backgroundColor: theme.tokens[form ? "backgroundList" : "background"],
-      }}
-    >
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <PageBar
         title={props.title}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
         {...(props.skip === undefined ? {} : { skip: props.skip })}
         {...(props.topLeft === undefined ? {} : { topLeft: props.topLeft })}
       />
-      {form ? <FormBody {...props} /> : <PlainBody {...props} />}
+      {props.form === undefined ? (
+        <PlainBody {...props} />
+      ) : (
+        <FormBody {...props} />
+      )}
       {props.pager !== undefined && (
         <View style={{ alignItems: "center" }}>{props.pager}</View>
       )}

@@ -507,11 +507,11 @@ test("a page of rows is a native form: the subtitle and the picture are its firs
   ).toEqual(["listRowBackground", "listRowSeparator", "listRowInsets"]);
   expect(rows?.props.footer).toBeDefined();
   expect(text(rows)).toContain("One");
-  // The buttons stay a row under the form, and the page sits on the list colour a form does.
+  // The buttons stay a row under the form, and the page is on the grouped background a form draws on: no seam shows around it.
   const order = everyNode(ios).map((node) => String(node.type));
   expect(order.indexOf("Form")).toBeLessThan(order.indexOf("SwiftButton"));
   expect(styleOf(nodes(ios, "View")[0]!).backgroundColor).toBe(
-    env.theme.tokens.backgroundList,
+    env.theme.tokens.background,
   );
   useThemeKind("android");
   const android = draw(FirstRunPage, page);

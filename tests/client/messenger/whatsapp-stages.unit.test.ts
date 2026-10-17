@@ -68,6 +68,80 @@ test("Continue waits for a plausible number, and what is typed keeps digits only
   ).toBe("number");
 });
 
+const country = (region: string) =>
+  COUNTRIES.find((candidate) => candidate.region === region)!;
+
+test("a whole number with its calling code, as autofill gives it, sets the country and keeps the rest as the national number", () => {
+  const filled = run(initialStage, {
+    type: "typed",
+    text: "+60 12-345 6789",
+  });
+  expect(filled).toMatchObject({
+    country: MALAYSIA,
+    national: "123456789",
+  });
+  expect(e164(filled.country, filled.national)).toBe(NUMBER);
+  // The country follows the code, not the one selected before.
+  const singapore = run(initialStage, { type: "typed", text: "+65 8123 4567" });
+  expect(singapore).toMatchObject({
+    country: SINGAPORE,
+    national: "81234567",
+  });
+  expect(e164(singapore.country, singapore.national)).toBe("+6581234567");
+  // The international prefix 00 says the same as the plus, with or without spaces.
+  expect(
+    run(initialStage, { type: "typed", text: "0060123456789" }),
+  ).toMatchObject({
+    country: MALAYSIA,
+    national: "123456789",
+  });
+  expect(
+    run(initialStage, { type: "typed", text: "00 65 8123 4567" }),
+  ).toMatchObject({ country: SINGAPORE, national: "81234567" });
+  // The longest calling code the number starts with wins: Ireland's 353, not a shorter code.
+  expect(
+    run(initialStage, { type: "typed", text: "+353 87 123 4567" }),
+  ).toMatchObject({ country: country("IE"), national: "871234567" });
+  expect(
+    run(initialStage, { type: "typed", text: "+852 5123 4567" }).country,
+  ).toEqual(country("HK"));
+});
+
+test("a calling code that two countries share keeps the selected one, and picks the first of them otherwise", () => {
+  const typed = { type: "typed", text: "+1 202 555 0100" } as const;
+  for (const region of ["US", "CA"])
+    expect(
+      run({ ...initialStage, country: country(region) }, typed),
+    ).toMatchObject({ country: country(region), national: "2025550100" });
+  // From a country that does not share it, the first in the list is chosen: the person can change it.
+  expect(run(initialStage, typed).country).toEqual(country("CA"));
+});
+
+test("a number without a plus or 00, or with a calling code the list lacks, is a national number as typed", () => {
+  const selected = { ...initialStage, country: SINGAPORE };
+  expect(run(selected, { type: "typed", text: "0123456789" })).toMatchObject({
+    country: SINGAPORE,
+    national: "0123456789",
+  });
+  // A code the list does not have: the digits stay, under the country already chosen.
+  expect(run(selected, { type: "typed", text: "+999 123" })).toMatchObject({
+    country: SINGAPORE,
+    national: "999123",
+  });
+  // A plus alone is not a code yet.
+  expect(run(selected, { type: "typed", text: "+" })).toMatchObject({
+    country: SINGAPORE,
+    national: "",
+  });
+  // Typed by hand, a number reaches its code on the character that completes it, and the country follows.
+  let state = run(selected, { type: "typed", text: "00" });
+  expect(state).toMatchObject({ country: SINGAPORE, national: "00" });
+  state = run(state, { type: "typed", text: "0060" });
+  expect(state).toMatchObject({ country: MALAYSIA, national: "" });
+  state = run(state, { type: "typed", text: "0060 12" });
+  expect(state).toMatchObject({ country: MALAYSIA, national: "12" });
+});
+
 test("the stages go number, before you switch, code; back steps one stage and ends a request", () => {
   let state = run(
     initialStage,

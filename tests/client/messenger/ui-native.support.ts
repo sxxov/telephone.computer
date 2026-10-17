@@ -98,6 +98,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   RNHostView: host("SwiftRNHostView"),
   SwipeActions: compound("SwipeActions", ["Actions"]),
   TextField: host("SwiftTextField"),
+  LabeledContent: host("LabeledContent"),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -111,6 +112,7 @@ const modifier =
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityElement: modifier("accessibilityElement", "children"),
   accessibilityHidden: modifier("accessibilityHidden", "hidden"),
+  accessibilityHint: modifier("accessibilityHint", "hint"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),
   autocorrectionDisabled: modifier("autocorrectionDisabled", "disabled"),
   buttonBorderShape: modifier("buttonBorderShape", "shape"),
@@ -174,6 +176,12 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "DismissButton",
   ]),
   TextField: compound("TextField", ["Label", "Placeholder", "SupportingText"]),
+  OutlinedTextField: compound("OutlinedTextField", [
+    "Label",
+    "Placeholder",
+    "SupportingText",
+    "TrailingIcon",
+  ]),
   // What a text field keeps for itself: its first text, and the stand-in is that text.
   useNativeState: nativeState,
   SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),
@@ -192,6 +200,10 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "TrailingContent",
   ]),
   RNHostView: host("ComposeRNHostView"),
+  // The exposed dropdown menu of the country code.
+  ExposedDropdownMenuBox: host("ExposedDropdownMenuBox"),
+  ExposedDropdownMenu: host("ExposedDropdownMenu"),
+  DropdownMenuItem: compound("DropdownMenuItem", ["Text"]),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),
@@ -204,6 +216,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   defaultMinSize: modifier("defaultMinSize"),
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
+  menuAnchor: modifier("menuAnchor"),
   IntrinsicSize: { Min: "min", Max: "max" },
   padding: (start: number, top: number, end: number, bottom: number) => ({
     $type: "padding",

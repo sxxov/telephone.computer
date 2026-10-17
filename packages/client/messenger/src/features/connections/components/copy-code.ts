@@ -18,7 +18,6 @@ export function useCopyCode(code: string): RowButton {
   });
   return {
     label: copied ? "Copied" : "Copy code",
-    icon: copied ? "check" : "copy",
     disabled: copy.isPending,
     onPress: () => copy.mutate(),
   };

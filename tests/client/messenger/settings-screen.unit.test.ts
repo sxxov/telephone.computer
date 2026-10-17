@@ -314,7 +314,7 @@ test("this phone says it is this device and has no revoke; another phone shows i
   }
 });
 
-test("on iOS Revoke is a destructive text button and a swipe, both asking first; on Android an icon button named for a screen reader", () => {
+test("on iOS Revoke is a destructive text button and a swipe, both asking first; on Android a text button with its words, named for a screen reader", () => {
   useThemeKind("ios");
   const calls: string[] = [];
   const ios = devices({}, calls);
@@ -342,12 +342,14 @@ test("on iOS Revoke is a destructive text button and a swipe, both asking first;
   useThemeKind("android");
   const android = devices({}, calls);
   expect(nodes(android, "SwipeActions")).toHaveLength(0);
-  const icons = nodes(android, "IconButton");
-  expect(icons).toHaveLength(1);
-  expect(modifierOf(icons[0]!, "semantics").contentDescription).toBe(
+  const buttons = nodes(android, "TextButton");
+  expect(buttons).toHaveLength(1);
+  // The button says Revoke in words, and names the phone for a screen reader.
+  expect(text(buttons[0])).toContain("Revoke");
+  expect(modifierOf(buttons[0]!, "semantics").contentDescription).toBe(
     "Revoke iPhone 17",
   );
-  expect(icons[0]?.props.enabled).toBe(true);
+  expect(buttons[0]?.props.enabled).toBe(true);
 });
 
 test("devices say when they are being read, could not be read, or are all shown", () => {
@@ -735,7 +737,7 @@ test("the groups sit in one native list: SwiftUI's Form of sections on iOS, a Co
   expect(all.indexOf("Devices")).toBeLessThan(all.indexOf("Storage"));
 });
 
-test("a row's own button: iOS draws a borderless text button without combining the row, Android an icon button in the trailing slot", () => {
+test("a row's own button: iOS draws a borderless text button without combining the row, Android a text button in the trailing slot", () => {
   const props = {
     title: "Cache",
     subtitle: "84 MB",
@@ -782,16 +784,18 @@ test("a row's own button: iOS draws a borderless text button without combining t
   ).not.toContain("onTapGesture");
   useThemeKind("android");
   const item = draw(FormRow, props);
-  const [icon] = nodes(item, "IconButton");
-  expect(modifierOf(icon!, "semantics").contentDescription).toBe(
+  const [clear] = nodes(item, "TextButton");
+  expect(modifierOf(clear!, "semantics").contentDescription).toBe(
     "Clear the cache",
   );
+  expect(text(clear)).toContain("Clear");
   expect(
-    nodes(nodes(item, "ListItem.TrailingContent")[0], "IconButton"),
+    nodes(nodes(item, "ListItem.TrailingContent")[0], "TextButton"),
   ).toHaveLength(1);
+  expect(nodes(item, "IconButton")).toHaveLength(0);
   const off = draw(FormRow, {
     ...props,
     button: { ...props.button, disabled: true },
   });
-  expect(nodes(off, "IconButton")[0]?.props.enabled).toBe(false);
+  expect(nodes(off, "TextButton")[0]?.props.enabled).toBe(false);
 });
