@@ -15,6 +15,7 @@ import {
   NETWORK_TOKEN,
   ROLE_TOKEN,
   TOKENS,
+  type IosSource,
   type Scheme,
   type TokenName,
 } from "../../../packages/client/messenger/src/ui/theme/tokens";
@@ -226,7 +227,12 @@ test("iOS resolves a token to its system colour, and the teal and its fill to a 
   expect(tokens.muted).toEqual({ semantic: ["tertiarySystemFill"] });
   expect(tokens.border).toEqual({ semantic: ["separator"] });
   expect(tokens.primary).toEqual({
-    dynamic: { light: "#0B6F78", dark: "#4FD1DC" },
+    dynamic: {
+      light: "#0B6F78",
+      dark: "#4FD1DC",
+      highContrastLight: "#00535B",
+      highContrastDark: "#8BE8F0",
+    },
   });
   expect(tokens.accent).toEqual({
     dynamic: { light: "#DDF0F1", dark: "#12353A" },
@@ -235,15 +241,74 @@ test("iOS resolves a token to its system colour, and the teal and its fill to a 
   expect(tokens.networkWhatsapp).toBe("#168A4A");
   expect(tokens.bubbleOut).toBe("#0B6F78");
   for (const name of NAMES) {
-    const spec = TOKENS[name].ios;
+    const spec: IosSource = TOKENS[name].ios;
     const value = tokens[name];
-    if ("system" in spec) expect(value).toEqual({ semantic: [spec.system] });
+    if (spec.system !== undefined)
+      expect(value).toEqual({ semantic: [spec.system] });
     else if (spec.light === spec.dark) expect(value).toBe(spec.light);
     else
       expect(value).toEqual({
-        dynamic: { light: spec.light, dark: spec.dark },
+        dynamic: {
+          light: spec.light,
+          dark: spec.dark,
+          ...(spec.highContrast === undefined
+            ? {}
+            : {
+                highContrastLight: spec.highContrast.light,
+                highContrastDark: spec.highContrast.dark,
+              }),
+        },
       });
   }
+});
+
+/** The text colours that have an Increase Contrast value; a system colour adapts by itself. */
+const INCREASED = [
+  "primary",
+  "mutedForeground",
+  "destructive",
+  "failure",
+  "offline",
+] as const;
+
+test("Increase Contrast darkens (in light) or lightens (in dark) the text colours that are not system colours, to 7:1 on the main surfaces and 4.5:1 on all", () => {
+  const MAIN: TokenName[] = [
+    "background",
+    "backgroundList",
+    "card",
+    "popover",
+    "bubbleIn",
+  ];
+  expect(TOKENS.ring.ios.highContrast).toEqual(TOKENS.primary.ios.highContrast);
+  for (const name of INCREASED) {
+    const spec: IosSource = TOKENS[name].ios;
+    expect(spec.highContrast).toBeDefined();
+    for (const scheme of SCHEMES) {
+      const increased = parse(spec.highContrast![scheme]);
+      const normal = drawn("ios", scheme, name);
+      for (const background of [...SURFACES, "bubbleIn" as const]) {
+        const surfaceColour = surface("ios", scheme, background);
+        expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(
+          TEXT_MIN,
+        );
+        // It never reads worse than the colour it replaces.
+        expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(
+          contrast(normal, surfaceColour),
+        );
+        if (MAIN.includes(background))
+          expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(7);
+      }
+    }
+  }
+  // The tint also reads on its own fill.
+  const tint: IosSource = TOKENS.primary.ios;
+  for (const scheme of SCHEMES)
+    expect(
+      contrast(
+        parse(tint.highContrast![scheme]),
+        surface("ios", scheme, "accent"),
+      ),
+    ).toBeGreaterThanOrEqual(TEXT_MIN);
 });
 
 test("Android resolves a token to its Material 3 light or dark value, seeded from the teal", () => {

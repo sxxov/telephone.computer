@@ -21,8 +21,15 @@ export type Scheme = "light" | "dark";
 
 type Pair = { readonly light: string; readonly dark: string };
 
-/** An iOS value: a system colour by name, or the two values it is drawn from. */
-export type IosSource = Pair & { readonly system?: string };
+/**
+ * An iOS value: a system colour by name, or the two values it is drawn from.
+ * `highContrast` is what Increase Contrast draws instead, for a colour that is
+ * not a system colour (a system colour adapts to it by itself).
+ */
+export type IosSource = Pair & {
+  readonly system?: string;
+  readonly highContrast?: Pair;
+};
 
 export type TokenSpec = { readonly ios: IosSource; readonly android: Pair };
 
@@ -37,13 +44,17 @@ function system(name: string, light: string, dark: string): IosSource {
 }
 
 /** A colour with no system equivalent, drawn from its own two values. */
-function dynamic(light: string, dark: string): IosSource {
-  return { light, dark };
+function dynamic(light: string, dark: string, highContrast?: Pair): IosSource {
+  return highContrast === undefined
+    ? { light, dark }
+    : { light, dark, highContrast };
 }
 
 /** The teal the Android scheme is seeded from, and the iOS tint's light value. */
 export const BRAND_SEED = "#006971";
 const IOS_TEAL = "#0B6F78";
+/** The tint under Increase Contrast: 7:1 or better on every surface text sits on. */
+const IOS_TEAL_CONTRAST: Pair = { light: "#00535B", dark: "#8BE8F0" };
 
 /**
  * Every token. Group one is the shadcn set (background to ring); group two is
@@ -80,12 +91,15 @@ export const TOKENS = {
    * short of 4.5:1 (and on the search fill), so light is 0.78; dark is the system's.
    */
   mutedForeground: {
-    ios: dynamic("rgba(60,60,67,0.78)", "rgba(235,235,245,0.60)"),
+    ios: dynamic("rgba(60,60,67,0.78)", "rgba(235,235,245,0.60)", {
+      light: "rgba(60,60,67,0.92)",
+      dark: "rgba(235,235,245,0.85)",
+    }),
     android: { light: "#3F484A", dark: "#BFC8CA" },
   },
   /** Links, toggles, selected tabs, unread badges, primary buttons. */
   primary: {
-    ios: dynamic(IOS_TEAL, "#4FD1DC"),
+    ios: dynamic(IOS_TEAL, "#4FD1DC", IOS_TEAL_CONTRAST),
     android: { light: BRAND_SEED, dark: "#4FD8E3" },
   },
   primaryForeground: {
@@ -112,7 +126,7 @@ export const TOKENS = {
   },
   /** Destructive text and glyphs. The system red is 3.4:1 on white, so light is darker. */
   destructive: {
-    ios: dynamic("#CC0014", "#FF6961"),
+    ios: dynamic("#CC0014", "#FF6961", { light: "#A3000F", dark: "#FF9C95" }),
     android: { light: "#BA1A1A", dark: "#FFB4AB" },
   },
   border: {
@@ -120,7 +134,7 @@ export const TOKENS = {
     android: { light: "#BEC8CA", dark: "#3F484A" },
   },
   ring: {
-    ios: dynamic(IOS_TEAL, "#4FD1DC"),
+    ios: dynamic(IOS_TEAL, "#4FD1DC", IOS_TEAL_CONTRAST),
     android: { light: BRAND_SEED, dark: "#4FD8E3" },
   },
 
@@ -173,12 +187,12 @@ export const TOKENS = {
   },
   /** "Not sent", "Couldn't send", Retry. */
   failure: {
-    ios: dynamic("#B42318", "#FF8A80"),
+    ios: dynamic("#B42318", "#FF8A80", { light: "#8F1A10", dark: "#FFA399" }),
     android: { light: "#BA1A1A", dark: "#FFB4AB" },
   },
   /** "Waiting for network". */
   offline: {
-    ios: dynamic("#8F5400", "#FFB454"),
+    ios: dynamic("#8F5400", "#FFB454", { light: "#6E4000", dark: "#FFCB85" }),
     android: { light: "#8F5400", dark: "#FFB454" },
   },
   /** The dim behind a confirmation or a modal sheet. */

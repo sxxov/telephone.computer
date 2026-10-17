@@ -15,7 +15,8 @@ type Splash = {
   imageWidth: number;
   resizeMode: string;
   backgroundColor: string;
-  android: { backgroundColor: string };
+  dark: { backgroundColor: string };
+  android: { backgroundColor: string; dark: { backgroundColor: string } };
 };
 
 type BrandConfig = {
@@ -83,6 +84,17 @@ test("the splash shows the mark on each platform's page colour", () => {
   expect(config.android?.adaptiveIcon?.backgroundColor).toBe(
     TOKENS.background.android.light,
   );
+});
+
+test("the splash is the page colour in dark too, so a dark cold start does not flash light", () => {
+  const { dark, android } = splash();
+  // The dark `background` token on each platform (iOS black, Android's dark surface).
+  expect(dark.backgroundColor).toBe(TOKENS.background.ios.dark);
+  expect(dark.backgroundColor).toBe(TOKENS.backgroundList.ios.dark);
+  expect(android.dark.backgroundColor).toBe(TOKENS.background.android.dark);
+  expect(android.dark.backgroundColor).toBe(TOKENS.backgroundList.android.dark);
+  expect(dark.backgroundColor).not.toBe(splash().backgroundColor);
+  expect(android.dark.backgroundColor).not.toBe(android.backgroundColor);
 });
 
 test("every image the config names exists, 1024 x 1024 and square", async () => {

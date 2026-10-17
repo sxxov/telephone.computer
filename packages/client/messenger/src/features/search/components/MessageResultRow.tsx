@@ -33,13 +33,17 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
       accessibilityLabel={`${chat}, ${networkLabel(network)}${sent === "" ? "" : `, ${sent}`}. ${text}`}
       accessibilityHint="Opens the chat"
       onPress={() => props.onOpen(props.row)}
-      {...pressFeedback(theme, {
-        flexDirection: "row",
-        alignItems: "flex-start",
-        gap: theme.space.md,
-        paddingHorizontal: theme.space.lg,
-        paddingVertical: theme.space.md,
-      })}
+      {...pressFeedback(
+        theme,
+        {
+          flexDirection: "row",
+          alignItems: "flex-start",
+          gap: theme.space.md,
+          paddingHorizontal: theme.space.lg,
+          paddingVertical: theme.space.md,
+        },
+        { row: true },
+      )}
     >
       <Avatar
         name={chat}

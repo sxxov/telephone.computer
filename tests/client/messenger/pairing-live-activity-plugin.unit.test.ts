@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { makeTempDir } from "../../support/tmp";
+import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const messenger = join(root, "packages/client/messenger/");
@@ -401,6 +402,21 @@ test("the extension's asset catalogue has the tint with a dark variant and the a
   // The light tint is the app's teal (ui.md section 1.2).
   expect(tint.light).toEqual([0x0b, 0x6f, 0x78]);
   expect(tint.dark).not.toEqual(tint.light);
+  // The tint and the text on it are the design system's iOS `primary` and
+  // `primaryForeground` in both appearances, so the activity cannot drift from the app.
+  const channels = (hex: string): Rgb => [
+    Number.parseInt(hex.slice(1, 3), 16),
+    Number.parseInt(hex.slice(3, 5), 16),
+    Number.parseInt(hex.slice(5, 7), 16),
+  ];
+  expect(tint).toEqual({
+    light: channels(TOKENS.primary.ios.light),
+    dark: channels(TOKENS.primary.ios.dark),
+  });
+  expect(onTint).toEqual({
+    light: channels(TOKENS.primaryForeground.ios.light),
+    dark: channels(TOKENS.primaryForeground.ios.dark),
+  });
   // Text on the tint reads in both appearances; the tint itself shows on the
   // black Dynamic Island and the dark Lock Screen as a glyph (3:1).
   expect(contrast(tint.light, onTint.light)).toBeGreaterThanOrEqual(4.5);

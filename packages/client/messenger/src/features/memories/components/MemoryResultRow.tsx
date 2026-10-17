@@ -153,12 +153,16 @@ export function MemoryResultRow(props: r<MemoryResultRowProps>) {
       accessibilityLabel={rowLabel(memory, props.now)}
       accessibilityHint="Shows the messages it comes from"
       onPress={() => props.onOpenSources(memory)}
-      {...pressFeedback(theme, {
-        paddingHorizontal: theme.space.lg,
-        paddingTop: theme.space.md,
-        paddingBottom: theme.space.xs,
-        gap: theme.space.sm + 2,
-      })}
+      {...pressFeedback(
+        theme,
+        {
+          paddingHorizontal: theme.space.lg,
+          paddingTop: theme.space.md,
+          paddingBottom: theme.space.xs,
+          gap: theme.space.sm + 2,
+        },
+        { row: true },
+      )}
     >
       <Text
         role="body"

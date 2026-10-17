@@ -28,11 +28,24 @@ export type Colors = Record<ColorRole, ColorValue> & {
 
 export type AvatarTint = { background: ColorValue; text: ColorValue };
 
-/** A system colour, a dynamic light and dark pair, or a plain colour that is the same in both. */
+/**
+ * A system colour, a dynamic light and dark pair (with the pair Increase
+ * Contrast draws, where there is one), or a plain colour that is the same in
+ * both.
+ */
 function iosValue(source: r<IosSource>): ColorValue {
   if (source.system !== undefined) return PlatformColor(source.system);
   if (source.light === source.dark) return source.light;
-  return DynamicColorIOS({ light: source.light, dark: source.dark });
+  return DynamicColorIOS({
+    light: source.light,
+    dark: source.dark,
+    ...(source.highContrast === undefined
+      ? {}
+      : {
+          highContrastLight: source.highContrast.light,
+          highContrastDark: source.highContrast.dark,
+        }),
+  });
 }
 
 function valueOf(

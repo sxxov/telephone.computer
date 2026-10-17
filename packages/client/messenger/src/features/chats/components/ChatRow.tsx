@@ -127,14 +127,18 @@ export function ChatRow(props: r<ChatRowProps>) {
         accessibilityLabel={rowLabel(props.row)}
         disabled={props.disabled}
         onPress={() => props.onOpen(props.row)}
-        {...pressFeedback(theme, {
-          minHeight: 76,
-          flexDirection: "row",
-          alignItems: ios ? "flex-start" : "center",
-          gap: ios ? theme.space.md : theme.space.lg,
-          paddingHorizontal: theme.space.lg,
-          paddingVertical: theme.space.md,
-        })}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: 76,
+            flexDirection: "row",
+            alignItems: ios ? "flex-start" : "center",
+            gap: ios ? theme.space.md : theme.space.lg,
+            paddingHorizontal: theme.space.lg,
+            paddingVertical: theme.space.md,
+          },
+          { row: true },
+        )}
       >
         {props.avatar ?? <Avatar {...avatarProps(props.row)} />}
         <View

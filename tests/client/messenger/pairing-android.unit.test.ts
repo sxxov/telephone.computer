@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeTempDir } from "../../support/tmp";
+import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 const messenger = fileURLToPath(
   new URL("../../../packages/client/messenger/", import.meta.url),
@@ -309,6 +310,20 @@ test("the window takes its colours from theme resources: the app's fixed teal sc
     for (const value of Object.values(set))
       expect(value).toMatch(/^#[0-9A-F]{6}$/);
   for (const name of used) expect(dark[name]).not.toBe(light[name]);
+  // Each is the design system's Android value of a token (src/ui/theme/tokens.ts), light
+  // and dark, so the window cannot drift from the app.
+  const tokenOf = {
+    pairing_surface: "floating",
+    pairing_code_container: "accent",
+    pairing_on_code_container: "accentForeground",
+    pairing_on_surface: "foreground",
+    pairing_on_surface_variant: "mutedForeground",
+  } as const;
+  expect(Object.keys(tokenOf).sort()).toEqual([...used].sort());
+  for (const [name, token] of Object.entries(tokenOf)) {
+    expect(light[name]).toBe(TOKENS[token].android.light);
+    expect(dark[name]).toBe(TOKENS[token].android.dark);
+  }
   // Text reads on its background in both static appearances (4.5:1).
   for (const set of [light, dark]) {
     expect(

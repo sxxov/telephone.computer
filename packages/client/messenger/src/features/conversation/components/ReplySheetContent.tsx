@@ -38,14 +38,18 @@ function OptionRow(props: r<{ text: string; onPick: (text: string) => void }>) {
         accessibilityLabel={props.text}
         accessibilityHint="Puts this reply in the message field"
         onPress={() => props.onPick(props.text)}
-        {...pressFeedback(theme, {
-          minHeight: HIT_TARGET,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.space.md,
-          paddingHorizontal: theme.space.lg,
-          paddingVertical: theme.space.md,
-        })}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: HIT_TARGET,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.md,
+            paddingHorizontal: theme.space.lg,
+            paddingVertical: theme.space.md,
+          },
+          { row: true },
+        )}
       >
         <View style={{ flex: 1 }}>
           <Text role="body">{props.text}</Text>

@@ -152,7 +152,12 @@ test("text names a design-system token as well as a colour role, and follows the
   useThemeKind("ios-dark");
   expect(colour("mutedForeground")).toBe(env.theme.tokens.mutedForeground);
   expect(colour("mutedForeground")).toEqual({
-    dynamic: { light: "rgba(60,60,67,0.78)", dark: "rgba(235,235,245,0.60)" },
+    dynamic: {
+      light: "rgba(60,60,67,0.78)",
+      dark: "rgba(235,235,245,0.60)",
+      highContrastLight: "rgba(60,60,67,0.92)",
+      highContrastDark: "rgba(235,235,245,0.85)",
+    },
   });
 });
 

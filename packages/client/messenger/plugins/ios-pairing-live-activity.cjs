@@ -90,12 +90,14 @@ const ENTITLEMENTS_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 // The Live Activity's colours, by the names the Swift sources read (NU-14).
 // Each has a light and a dark value, so the activity follows the system's
-// appearance: the teal tint of ui.md section 1.2 and the colour of the text
-// on it. The dark tint is the same hue, lighter, so it stays visible on the
-// dark Lock Screen and the black island; 4.5:1 holds for text on the tint in
-// both appearances.
+// appearance: the app's tint and the colour of the text on it. They are the
+// iOS `primary` and `primaryForeground` design tokens
+// (src/ui/theme/tokens.ts, NU-01); a test holds them equal, so change them
+// there first. The dark tint is lighter, so it stays visible on the dark Lock
+// Screen and the black island; 4.5:1 holds for text on the tint in both
+// appearances.
 const COLORS = {
-  AppTint: { light: [0x0b, 0x6f, 0x78], dark: [0x62, 0xc7, 0xd1] },
+  AppTint: { light: [0x0b, 0x6f, 0x78], dark: [0x4f, 0xd1, 0xdc] },
   AppOnTint: { light: [0xff, 0xff, 0xff], dark: [0x00, 0x36, 0x3b] },
 };
 

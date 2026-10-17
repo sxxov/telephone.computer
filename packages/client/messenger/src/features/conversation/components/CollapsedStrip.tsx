@@ -69,15 +69,19 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
             : `Show reply suggestions for ${props.name}'s message`
         }
         onPress={props.onExpand}
-        {...pressFeedback(theme, {
-          minHeight: MIN_HEIGHT,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.space.md - 2,
-          paddingVertical: theme.space.sm,
-          paddingLeft: theme.space.lg,
-          paddingRight: theme.space.md + 2,
-        })}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: MIN_HEIGHT,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.md - 2,
+            paddingVertical: theme.space.sm,
+            paddingLeft: theme.space.lg,
+            paddingRight: theme.space.md + 2,
+          },
+          { row: true },
+        )}
       >
         <Icon name="reply" size={20} color="tint" />
         <View

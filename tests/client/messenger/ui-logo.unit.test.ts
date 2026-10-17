@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { draw, nodes, styleOf, load, type Node } from "./ui.support";
+import {
+  draw,
+  nodes,
+  styleOf,
+  load,
+  useThemeKind,
+  type Node,
+} from "./ui.support";
+import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 const Logo = await load("components/Logo.tsx", "Logo");
 
@@ -16,6 +24,7 @@ function parts(tree: unknown) {
 }
 
 test("the logo is one image named telephone.computer, in either variant", () => {
+  useThemeKind("ios");
   for (const variant of ["mark", "lockup"]) {
     const { wrapper, svg } = parts(draw(Logo, { variant }));
     expect(wrapper.props).toMatchObject({
@@ -112,4 +121,74 @@ test("a screen places the logo with layout, and the layout does not change its s
     marginBottom: 24,
     height: 100,
   });
+});
+
+/** WCAG contrast of two `#RRGGBB` colours. */
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string) => {
+    const channels = [1, 3, 5].map((at) => {
+      const unit = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
+      return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+    });
+    return (
+      0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!
+    );
+  };
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high! + 0.05) / (low! + 0.05);
+}
+
+test("on a dark page the logo takes light colours: the blacks light grey, the fade light to mid grey, the gradients and outlines kept", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(`${kind}-dark`);
+    for (const variant of ["mark", "lockup"] as const) {
+      const { paths, gradients } = parts(draw(Logo, { variant }));
+      // No black is left: a solid path is the dark app icon's light grey, a gradient stays a gradient.
+      for (const path of paths)
+        expect(path.props.fill).toMatch(
+          /^(#E5E5EA|url\(#paint\d_linear_\d+_\d+\))$/u,
+        );
+      expect(
+        paths.filter((path) => path.props.fill === "#E5E5EA"),
+      ).not.toHaveLength(0);
+      expect(
+        paths
+          .map((path) => path.props.stroke)
+          .filter((stroke) => stroke !== undefined),
+      ).toEqual(paths.slice(0, 4).map(() => "#E5E5EA"));
+      expect(gradients.map((gradient) => gradient.props.gradientUnits)).toEqual(
+        ["userSpaceOnUse", "userSpaceOnUse"],
+      );
+      expect(
+        nodes(gradients, "Stop").map((stop) => [
+          stop.props.offset,
+          stop.props.stopColor,
+        ]),
+      ).toEqual([
+        ["0.701923", "#BBBBBB"],
+        ["1", "#777777"],
+        ["0.701923", "#BBBBBB"],
+        ["1", "#777777"],
+      ]);
+    }
+  }
+  // The same shapes in light are untouched.
+  useThemeKind("ios");
+  expect(parts(draw(Logo, { variant: "mark" })).paths[1]?.props.fill).toBe(
+    "black",
+  );
+});
+
+test("every colour the dark logo draws keeps 3:1 on the dark pages, and the light logo's does not", () => {
+  const colours = ["#E5E5EA", "#BBBBBB", "#777777"];
+  const pages = [
+    TOKENS.background.ios.dark,
+    TOKENS.backgroundList.ios.dark,
+    TOKENS.background.android.dark,
+  ];
+  for (const colour of colours)
+    for (const page of pages)
+      expect(contrast(colour, page)).toBeGreaterThanOrEqual(3);
+  // The light logo's black on a dark page is the problem the variant solves.
+  for (const page of pages) expect(contrast("#000000", page)).toBeLessThan(3);
 });

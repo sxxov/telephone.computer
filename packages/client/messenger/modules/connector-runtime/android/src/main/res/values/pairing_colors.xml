@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The pairing window's colours (plan064 NU-14): Material 3 roles of the app's teal, light,
      the same fixed scheme as the app (ui.md sections 1.1 and 1.2), not the wallpaper's colours.
-     values-night has the dark scheme; both files define the same names. -->
+     values-night has the dark scheme; both files define the same names. Each is the light Android
+     value of a design token (src/ui/theme/tokens.ts, NU-01), and a test holds them equal, so
+     change a colour there first. -->
 <resources>
     <!-- Surface container: the window's background. -->
     <color name="pairing_surface">#E3E9EA</color>
