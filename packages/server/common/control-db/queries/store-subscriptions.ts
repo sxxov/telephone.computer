@@ -7,6 +7,7 @@ import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import { sql } from "kysely";
 import type { ControlDb } from "../client";
+import { claimClosing, markClosed } from "./store-closing";
 import {
   expireStatements,
   fundedByUsable,
@@ -363,6 +364,15 @@ export function createStoreSubscriptionQueries(
      */
     claimDue: (limit: number, askedBefore: number, signal: AbortSignal) =>
       claimDue(control, clock.now(), limit, askedBefore, signal),
+    /**
+     * Claims up to `limit` Google Play subscriptions of deleted accounts that are waiting to be closed at the
+     * store (P3-22) and that no sweep claimed since `askedBefore`.
+     */
+    claimClosing: (limit: number, askedBefore: number, signal: AbortSignal) =>
+      claimClosing(control, clock.now(), limit, askedBefore, signal),
+    /** Records that the store was told to stop charging for the subscription `id`. */
+    markClosed: (id: string, signal: AbortSignal) =>
+      markClosed(control, clock.now(), id, signal),
     /** Expires up to `limit` Spaces whose recovery ended; returns how many. */
     expire: (limit: number, signal: AbortSignal) =>
       expireDue(control, clock.now(), limit, signal),

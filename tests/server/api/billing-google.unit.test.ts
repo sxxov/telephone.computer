@@ -32,6 +32,8 @@ function makeVerifier(
 ) {
   const api: PlayDeveloperApi = {
     subscription: (token) => Promise.resolve(purchases[token] ?? null),
+    cancel: (token) =>
+      Promise.resolve(token in purchases ? "cancelled" : "gone"),
   };
   return createGoogleVerifier({
     config: {
@@ -346,5 +348,33 @@ describe("Pub/Sub's push", () => {
     expect(await verifier.check(header, envelope({ packageName: 7 }))).toEqual({
       kind: "invalid",
     });
+  });
+});
+
+describe("closing a deleted account's subscription", () => {
+  test("asks Play to cancel the token and answers what Play said", async () => {
+    const verifier = makeVerifier({ token: sub() });
+    expect(await verifier.close("token", SIGNAL)).toBe("cancelled");
+    expect(await verifier.close("unknown", SIGNAL)).toBe("gone");
+  });
+
+  test("lets a failure to reach Play through, for the sweep to try again", async () => {
+    const api: PlayDeveloperApi = {
+      subscription: () => Promise.resolve(null),
+      cancel: () => Promise.reject(new Error("play_unreachable")),
+    };
+    const verifier = createGoogleVerifier({
+      config: {
+        packageName: PLAY_PACKAGE,
+        productIds: new Set(PLAY_PRODUCTS),
+        allowSandbox: true,
+      },
+      api,
+      clock: { now: () => NOW },
+      logger,
+    });
+    await expect(verifier.close("token", SIGNAL)).rejects.toThrow(
+      "play_unreachable",
+    );
   });
 });

@@ -1,5 +1,7 @@
 import { restoreText } from "../groups/plans";
 import type { CreditOutcome, RestoreOutcome } from "./credit";
+import type { Subscription } from "./requests";
+import type { ResubscribeOutcome } from "./resubscribe";
 
 /** Why getting a Space did not finish, in words; "" when nothing needs saying (the person cancelled). */
 export function creditText(
@@ -44,4 +46,55 @@ export function restoreNote(
     case "unavailable":
       return "Subscriptions are not available in this build yet.";
   }
+}
+
+/** How resubscribing a paused Space ended, in words; "" when nothing needs saying (the person cancelled). */
+export function resubscribeText(
+  outcome: r<ResubscribeOutcome>,
+  platform: "ios" | "android",
+): string {
+  switch (outcome.kind) {
+    case "resubscribed":
+      return "Your Space is paid again. AI and sharing come back on in a moment.";
+    case "cancelled":
+      return "";
+    case "pending":
+      return platform === "ios"
+        ? "Your purchase is waiting for approval. Your Space resumes once the App Store confirms it."
+        : "Your purchase is waiting for Google Play. Your Space resumes once it is confirmed.";
+    case "not_billable":
+      return "This Space can't be paid again: it may have expired, or it is already paid. Your purchase is kept and can start a new Space.";
+    case "refused":
+    case "already_subscribed":
+    case "unavailable":
+    case "failed":
+      return creditText(outcome, platform);
+  }
+}
+
+const APP_STORE_NOTE =
+  "Deleting your account does not cancel your App Store subscription. To stop being charged, cancel it in Settings: tap your name, then Subscriptions.";
+const GOOGLE_PLAY_NOTE =
+  "Your Google Play subscription is cancelled for you when your account is deleted.";
+
+/**
+ * What the deletion confirmation says about the person's store subscriptions (P3-22). Apple's subscriptions are
+ * the person's to end, so one that still pays gets the way to cancel it; Google Play's are cancelled by the
+ * server. `subscriptions` is null while they are not known: an iPhone can only hold an App Store one, so it
+ * says the Apple words rather than nothing. "" when there is nothing to say.
+ */
+export function deletionSubscriptionNote(
+  subscriptions: readonly r<Pick<Subscription, "store" | "state">>[] | null,
+  platform: "ios" | "android",
+): string {
+  if (subscriptions === null) return platform === "ios" ? APP_STORE_NOTE : "";
+  const paying = subscriptions.filter(
+    (one) => one.state === "active" || one.state === "grace",
+  );
+  return [
+    paying.some((one) => one.store === "app_store") ? APP_STORE_NOTE : "",
+    paying.some((one) => one.store === "google_play") ? GOOGLE_PLAY_NOTE : "",
+  ]
+    .filter((note) => note !== "")
+    .join(" ");
 }

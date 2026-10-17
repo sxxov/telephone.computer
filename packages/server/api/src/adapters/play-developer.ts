@@ -27,28 +27,18 @@ const TokenResponse = type({
   expires_in: "number.integer > 0",
 });
 
+type Send = ReturnType<typeof withFetchDeadline>;
+
 /**
- * The Play Developer API (C129): `purchases.subscriptionsv2.get`, called as the owner's service account (an
- * owner input, granted access to the app in the Play Console). The access token comes from Google's OAuth
- * token endpoint for a short-lived RS256 assertion signed with the account's key, and is kept in memory until
- * shortly before it ends; another replica, or a restart, simply asks again.
+ * The service account's access tokens: Google's OAuth token endpoint answers a short-lived RS256 assertion signed
+ * with the account's key, and the token is kept in memory until shortly before it ends; another replica, or a
+ * restart, simply asks again. `forget` drops a token Play refused.
  */
-export function createPlayDeveloperApi(
-  options: r<Options>,
-  request: r<FetchRequest>,
-  clock: Clock,
-  logger: r<ReturnType<typeof createLogger>>,
-): PlayDeveloperApi {
-  const send = withFetchDeadline(request, {
-    timeoutMs: options.requestTimeoutMs,
-    code: "play_unreachable",
-    event: "billing.store_timeout",
-    logger,
-  });
+function createAccessTokens(options: r<Options>, send: Send, clock: Clock) {
   const { account } = options;
   let key: ReturnType<typeof importPKCS8> | undefined;
   let cached: { token: string; until: number } | undefined;
-  async function accessToken(signal: AbortSignal): Promise<string> {
+  async function token(signal: AbortSignal): Promise<string> {
     const now = clock.now();
     if (cached !== undefined && cached.until - options.renewBeforeMs > now)
       return cached.token;
@@ -82,29 +72,87 @@ export function createPlayDeveloperApi(
     return body.access_token;
   }
   return {
+    token,
+    forget: () => {
+      cached = undefined;
+    },
+  };
+}
+
+/**
+ * The Play Developer API (C129): `purchases.subscriptionsv2.get`, and `.cancel` for a deleted account's
+ * subscription (P3-22), called as the owner's service account (an owner input, granted access to the app in the
+ * Play Console).
+ */
+export function createPlayDeveloperApi(
+  options: r<Options>,
+  request: r<FetchRequest>,
+  clock: Clock,
+  logger: r<ReturnType<typeof createLogger>>,
+): PlayDeveloperApi {
+  const send = withFetchDeadline(request, {
+    timeoutMs: options.requestTimeoutMs,
+    code: "play_unreachable",
+    event: "billing.store_timeout",
+    logger,
+  });
+  const tokens = createAccessTokens(options, send, clock);
+  /** One authorized call to a purchase token's resource; a failure to reach Play or to be let in is thrown, any other status is the caller's. */
+  async function call(
+    path: string,
+    init: r<{ method: string; body?: string }>,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    const response = await send(
+      new Request(new URL(path, options.apiUrl), {
+        method: init.method,
+        headers: {
+          authorization: `Bearer ${await tokens.token(signal)}`,
+          ...(init.body === undefined
+            ? {}
+            : { "content-type": "application/json" }),
+        },
+        body: init.body ?? null,
+        signal,
+      }),
+    );
+    if (response.status === 429 || response.status >= 500)
+      throw new AppError("play_unreachable", {});
+    if (response.status === 401 || response.status === 403) {
+      // The cached token or the account's access is wrong: forget the token so the next call asks again.
+      tokens.forget();
+      throw new AppError("play_unauthorized", {});
+    }
+    return response;
+  }
+  const tokenPath = (token: string) =>
+    `androidpublisher/v3/applications/${encodeURIComponent(options.packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`;
+  return {
     async subscription(token, signal) {
-      const url = new URL(
-        `androidpublisher/v3/applications/${encodeURIComponent(options.packageName)}/purchases/subscriptionsv2/tokens/${encodeURIComponent(token)}`,
-        options.apiUrl,
-      );
-      const response = await send(
-        new Request(url, {
-          headers: { authorization: `Bearer ${await accessToken(signal)}` },
-          signal,
-        }),
-      );
+      const response = await call(tokenPath(token), { method: "GET" }, signal);
       // No such token, a malformed one, or one expired for good (Play forgets them after 60 days).
       if ([400, 404, 410].includes(response.status)) return null;
-      if (response.status === 429 || response.status >= 500)
-        throw new AppError("play_unreachable", {});
-      if (response.status === 401 || response.status === 403) {
-        // The cached token or the account's access is wrong: forget the token so the next call asks again.
-        cached = undefined;
-        throw new AppError("play_unauthorized", {});
-      }
       if (response.status !== 200)
         throw new AppError("play_unexpected_status", {});
       return response.json();
+    },
+    async cancel(token, signal) {
+      const response = await call(
+        `${tokenPath(token)}:cancel`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            cancellationContext: {
+              cancellationType: "DEVELOPER_REQUESTED_STOP_PAYMENTS",
+            },
+          }),
+        },
+        signal,
+      );
+      if (response.ok) return "cancelled";
+      // Play has nothing it can cancel under the token: it is unknown, malformed, or already over.
+      if ([400, 404, 410].includes(response.status)) return "gone";
+      throw new AppError("play_unexpected_status", {});
     },
   };
 }

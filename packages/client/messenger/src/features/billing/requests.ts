@@ -85,6 +85,22 @@ export async function submitPurchase(
   );
 }
 
+/**
+ * Sends a purchase the store gave the app to fund the paused Space `groupId` (Resubscribe, P3-22): a Google Play
+ * replacement is a new subscription, which only this names for the Space. The server funds the Space or answers
+ * `group_not_billable`; either way the purchase is recorded.
+ */
+export async function submitPurchaseForSpace(
+  client: ApiClient,
+  purchase: r<StorePurchase>,
+  groupId: string,
+  signal?: AbortSignal,
+): Promise<PurchaseOutcome> {
+  return answerOf(
+    await call(client, billingRoutes.submit, { purchase, groupId }, signal),
+  );
+}
+
 /** Sends the purchases the store still holds, one answer each in the order sent. */
 export async function restorePurchases(
   client: ApiClient,

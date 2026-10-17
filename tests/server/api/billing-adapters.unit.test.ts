@@ -259,4 +259,37 @@ describe("the Play Developer API adapter", () => {
       "play_unauthorized",
     );
   });
+  test("cancels a purchase as the developer, with the same access token, and says gone for a token Play has nothing to cancel", async () => {
+    const { api, network } = await setup(() => Response.json({}));
+    expect(await api.cancel("the-token", SIGNAL)).toBe("cancelled");
+    await api.subscription("the-token", SIGNAL);
+    const [exchange, cancel] = network.seen;
+    expect(exchange!.url).toBe(TOKEN_URI);
+    expect(cancel!.url).toBe(`${PURCHASE}:cancel`);
+    expect(cancel!.headers.get("authorization")).toBe("Bearer access-1");
+    expect(JSON.parse(cancel!.body)).toEqual({
+      cancellationContext: {
+        cancellationType: "DEVELOPER_REQUESTED_STOP_PAYMENTS",
+      },
+    });
+    // One token exchange served both calls.
+    expect(network.seen.filter((one) => one.url === TOKEN_URI)).toHaveLength(1);
+    for (const status of [400, 404, 410]) {
+      const gone = await setup(() => new Response(null, { status }));
+      expect(await gone.api.cancel("the-token", SIGNAL)).toBe("gone");
+    }
+  });
+
+  test("throws, for the caller to try again, when Play cannot be reached or refuses the account", async () => {
+    for (const [status, code] of [
+      [429, "play_unreachable"],
+      [503, "play_unreachable"],
+      [401, "play_unauthorized"],
+      [403, "play_unauthorized"],
+      [418, "play_unexpected_status"],
+    ] as const) {
+      const { api } = await setup(() => new Response(null, { status }));
+      await expect(api.cancel("the-token", SIGNAL)).rejects.toThrow(code);
+    }
+  });
 });

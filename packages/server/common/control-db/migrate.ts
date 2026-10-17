@@ -21,6 +21,7 @@ import { rememberRequestsMigration } from "./migrations/0018-remember-requests";
 import { inviteLinksAndIconsMigration } from "./migrations/0019-invite-links-and-icons";
 import { deviceDetailsMigration } from "./migrations/0020-device-details";
 import { storeBillingMigration } from "./migrations/0021-store-billing";
+import { storeCloseMigration } from "./migrations/0022-store-close";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -53,6 +54,7 @@ export async function migrateControlDb(
         "0019-invite-links-and-icons": inviteLinksAndIconsMigration,
         "0020-device-details": deviceDetailsMigration,
         "0021-store-billing": storeBillingMigration,
+        "0022-store-close": storeCloseMigration,
       }),
     },
   });

@@ -152,6 +152,9 @@ test("migration 0020 starts each existing device's last-active time at its regis
     );
     // Put the database back as migration 0018 left it, with a device registered then. Store billing (0021) goes
     // first: its tables, and the column and index it added to groups.
+    await sql`DELETE FROM control_migrations WHERE name = '0022-store-close'`.execute(
+      db,
+    );
     await sql`DROP INDEX groups_recovery`.execute(db);
     await sql`ALTER TABLE groups DROP COLUMN recovery_until`.execute(db);
     await sql`DROP TABLE store_events`.execute(db);
@@ -166,7 +169,7 @@ test("migration 0020 starts each existing device's last-active time at its regis
     );
     await sql`INSERT INTO devices (id, user_id, installation_id, created_at)
       VALUES ('d1', 'u1', 'i1', 4321), ('d2', 'u1', 'i2', 9)`.execute(db);
-    expect(await migrateControlDb(db)).toBe(2);
+    expect(await migrateControlDb(db)).toBe(3);
     expect(
       (
         await sql<{ id: string; model: string | null; last_active_at: number }>`

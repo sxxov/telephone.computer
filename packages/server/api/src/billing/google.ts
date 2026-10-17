@@ -23,6 +23,11 @@ type PlaySubscription = typeof PlaySubscription.infer;
 export interface PlayDeveloperApi {
   /** `purchases.subscriptionsv2.get`: the purchase's JSON, or null when Play knows no such token. */
   subscription(token: string, signal: AbortSignal): Promise<unknown>;
+  /**
+   * `purchases.subscriptionsv2.cancel` as the developer: Play stops charging the person (the subscription cannot
+   * be restored). `gone` when Play has nothing to cancel under the token.
+   */
+  cancel(token: string, signal: AbortSignal): Promise<"cancelled" | "gone">;
 }
 
 /** The notification types (SubscriptionNotification) whose meaning the purchase state alone does not give. */
@@ -232,12 +237,22 @@ export function createGoogleVerifier(deps: r<GoogleDeps>) {
       body: r<DeveloperNotification>,
       signal: AbortSignal,
     ) => readNotification(deps, eventId, body, signal),
+    /**
+     * Stops Play charging for a subscription whose payer deleted their account (P3-22). A failure to reach Play,
+     * or to be let in, is thrown so the caller tries again.
+     */
+    close: (token: string, signal: AbortSignal) =>
+      deps.api.cancel(token, signal),
   } satisfies StoreVerifier & {
     notification: (
       eventId: string,
       body: r<DeveloperNotification>,
       signal: AbortSignal,
     ) => Promise<NotificationCheck>;
+    close: (
+      token: string,
+      signal: AbortSignal,
+    ) => Promise<"cancelled" | "gone">;
   };
 }
 export type GoogleVerifier = ReturnType<typeof createGoogleVerifier>;

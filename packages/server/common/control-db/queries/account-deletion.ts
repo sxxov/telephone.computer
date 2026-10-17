@@ -5,6 +5,7 @@ import type { ControlDb } from "../client";
 import { revokeAllDevices } from "./devices";
 import { groupDeletionStatements } from "./group-deletion";
 import { changeStatements } from "./changes";
+import { closeRequestStatement } from "./store-closing";
 
 /** The tombstone's email: not an address, so no sign-in or invitation can name it. */
 const TOMBSTONE_EMAIL_PREFIX = "deleted:";
@@ -80,7 +81,8 @@ export async function takeDeletionAttempt(
  * every other group, each of which advances its access epoch so its cached
  * suggestions stop being served, and their assignments go; each remaining
  * member's feed gets `group_members` and `group_chats` entries; queued jobs
- * are cancelled; invitations to their address and their linked sign-in
+ * are cancelled; their Google Play subscriptions are marked to be closed at
+ * the store (P3-22); invitations to their address and their linked sign-in
  * accounts go; and the user row becomes a tombstone with no name or
  * email. Everything else the user's id names (their database, chats, history,
  * cache rows, usage) is erased by the erasure sweep from `deleted_at` on
@@ -130,6 +132,8 @@ export async function deleteAccount(
       sql`DELETE FROM group_link_joins WHERE ${live} AND (tenant_id = ${userId}
         OR link_id IN (SELECT id FROM group_invite_links WHERE created_by = ${userId}))`,
       sql`DELETE FROM group_invite_links WHERE ${live} AND created_by = ${userId}`,
+      // A Google Play subscription of the user's stops charging them: the sweep closes it at the store.
+      closeRequestStatement(userId, now, live),
       sql`DELETE FROM verification WHERE ${live}
         AND (identifier = ${email} OR value = ${userId})`,
       sql`DELETE FROM account WHERE "userId" = ${userId} AND ${live}`,

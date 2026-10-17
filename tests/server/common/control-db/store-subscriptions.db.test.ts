@@ -329,6 +329,69 @@ test("a new subscription bought for a paused Space restores it, and a Space fund
   }
 });
 
+test("a subscription delivered without a Space, then sent again for a paused one (Resubscribe), funds that Space and gives up the spare one", async () => {
+  const fixture = await makeStoreFixture();
+  try {
+    const { store, owner, clock } = fixture;
+    const { groupId } = await fixture.subscribeAndCreate();
+    const end = 1000 + 30 * DAY_MS;
+    clock.set(end + DAY_MS);
+    await store.apply(
+      snapshotOf(owner, { state: "lapsed", accessUntil: end, eventAt: end }),
+      { eventId: null, groupId: null },
+      SIGNAL,
+    );
+    expect((await fixture.spaceOf(groupId)).status).toBe("paused");
+    // The app delivered the new purchase held by the store as a restore does, with no Space named: it is a spare one.
+    const fresh = snapshotOf(owner, {
+      store: "google_play",
+      storeRef: "token-resubscribed",
+      productId: "space",
+      accessUntil: end + 60 * DAY_MS,
+      eventAt: end + DAY_MS,
+    });
+    const delivered = await store.apply(
+      fresh,
+      { eventId: null, groupId: null },
+      SIGNAL,
+    );
+    expect(delivered.subscription).toMatchObject({
+      groupId: null,
+      spaceAvailable: true,
+    });
+    expect((await fixture.spaceOf(groupId)).status).toBe("paused");
+    // Resubscribe sends the same purchase for the paused Space: it funds it, and no spare Space is left over.
+    const resubscribed = await store.apply(
+      fresh,
+      { eventId: null, groupId },
+      SIGNAL,
+    );
+    expect(resubscribed.subscription).toMatchObject({
+      groupId,
+      spaceAvailable: false,
+    });
+    expect(await fixture.spaceOf(groupId)).toMatchObject({
+      status: "active",
+      active: 1,
+    });
+    const spare = await fixture.control.db
+      .selectFrom("pilot_grants")
+      .select("id")
+      .where("tenant_id", "=", owner)
+      .where("consumed_group_id", "is", null)
+      .execute();
+    expect(spare).toEqual([]);
+    const second = await fixture.groups.create(
+      owner,
+      { operationId: "second-space", name: "Second" },
+      SIGNAL,
+    );
+    expect(second.kind).not.toBe("created");
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("a replacement purchase token carries over the Space, so the old token ending does not pause it", async () => {
   const fixture = await makeStoreFixture();
   try {

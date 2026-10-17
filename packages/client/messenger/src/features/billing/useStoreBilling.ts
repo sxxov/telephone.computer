@@ -17,13 +17,16 @@ import {
   restorePurchases,
   submitPurchase,
 } from "./requests";
+import { canResubscribe, type ResubscribeOutcome } from "./resubscribe";
+import { resubscribeText } from "./text";
+import { useResubscribeMutation } from "./useResubscribeMutation";
 
 /**
  * Buying a Space's subscription from the screens (C129). `mode` says how this build pays: through the native
  * store, or with the operator's pilot grant (an end-to-end build). In store mode `buy` runs the store's purchase
  * for the plan and period, sends the transaction to the server, and resolves `ready` when a Space can be
- * created; `restore` sends what the store still holds. Both resolve with an outcome for each expected result
- * and throw only for a failed request (the screen shows it).
+ * created; `restore` sends what the store still holds; `resubscribe` pays a paused Space again (P3-22). Each
+ * resolves with an outcome for each expected result and throws only for a failed request (the screen shows it).
  */
 export function useStoreBilling(paid: PaidAccount) {
   const { platform } = useTheme();
@@ -52,6 +55,7 @@ export function useStoreBilling(paid: PaidAccount) {
       return ensureCredit(deps(), { productId, accountId: account.userId });
     },
   });
+  const resubscribe = useResubscribeMutation(account, config, store);
   const restore = useMutation({
     mutationFn: async (): Promise<RestoreOutcome> =>
       config.mode === "store" && account !== null
@@ -64,8 +68,15 @@ export function useStoreBilling(paid: PaidAccount) {
     /** Whether the build has a store product for the plan and period; always true for a pilot build. */
     offers: (plan: PlanKey, period: Period) =>
       config.mode === "pilot" || productFor(config, plan, period) !== null,
-    busy: buy.isPending || restore.isPending,
+    busy: buy.isPending || restore.isPending || resubscribe.isPending,
     buy: buy.mutateAsync,
     restore: restore.mutateAsync,
+    /** Whether the Space can be paid again from here: paused, and the person owns it. */
+    canResubscribe,
+    /** Pays the paused Space `groupId` again through the store (P3-22); resolves with how it ended. */
+    resubscribe: resubscribe.mutateAsync,
+    /** How a resubscribe ended, in words; "" when nothing needs saying (the person cancelled). */
+    resubscribeWords: (outcome: r<ResubscribeOutcome>) =>
+      resubscribeText(outcome, platform),
   };
 }

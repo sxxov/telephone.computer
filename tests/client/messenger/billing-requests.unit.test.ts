@@ -3,6 +3,7 @@ import {
   readSubscriptions,
   restorePurchases,
   submitPurchase,
+  submitPurchaseForSpace,
 } from "../../../packages/client/messenger/src/features/billing/requests";
 import { scriptedClient } from "./api.support";
 
@@ -38,6 +39,31 @@ test("a purchase is sent as the store gave it and its answer is read by its decl
       body: JSON.stringify({ purchase: proof }),
     },
   ]);
+});
+
+test("a purchase for a paused Space names the Space, and reads the server's answer the same way", async () => {
+  const funded = scriptedClient(() =>
+    Response.json({ kind: "verified", subscription: view }),
+  );
+  expect(await submitPurchaseForSpace(funded.client, proof, "space-1")).toEqual(
+    {
+      kind: "verified",
+      subscription: view,
+    },
+  );
+  expect(funded.sent).toEqual([
+    {
+      url: "https://api.example.test/v2/billing/purchases",
+      method: "POST",
+      body: JSON.stringify({ purchase: proof, groupId: "space-1" }),
+    },
+  ]);
+  const refused = scriptedClient(() =>
+    Response.json({ kind: "group_not_billable" }, { status: 409 }),
+  );
+  expect(
+    await submitPurchaseForSpace(refused.client, proof, "space-1"),
+  ).toEqual({ kind: "group_not_billable" });
 });
 
 test.each([

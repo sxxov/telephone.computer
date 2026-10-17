@@ -19,6 +19,7 @@ import { errorFields } from "@server/common/platform/errors";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import type { AppleVerifier } from "./apple";
+import { closeDeletedAccounts } from "./close";
 import type { GoogleVerifier } from "./google";
 import type { PubSubVerifier } from "./pubsub";
 import type { NotificationCheck, StoreCheck, StoreVerifier } from "./types";
@@ -280,13 +281,13 @@ async function reconcileOne(
 
 /**
  * One sweep (C38): subscriptions whose paid period ended are asked about at the store, so a renewal whose
- * notification never came is not paused; the rest lapse, which pauses their Spaces. Then Spaces whose
- * recovery ended are expired. Each store call is its own step, with no transaction open.
+ * notification never came is not paused; the rest lapse, which pauses their Spaces. Play is told to stop
+ * charging the subscriptions of deleted accounts (P3-22). Then Spaces whose recovery ended are expired. Each store call is its own step, with no transaction open.
  */
 async function sweep(
   parts: r<Parts>,
   signal: AbortSignal,
-): Promise<{ due: number; expired: number }> {
+): Promise<{ due: number; expired: number; closed: number }> {
   const { clock, policy, logger } = parts.deps;
   const due = await parts.subscriptions.claimDue(
     policy.sweepBatchSize,
@@ -302,6 +303,17 @@ async function sweep(
       tenantId: one.tenantId,
     });
   }
+  const closed = await closeDeletedAccounts(
+    {
+      subscriptions: parts.subscriptions,
+      google: parts.deps.google,
+      clock,
+      logger,
+      sweeps: parts.counters.sweeps,
+      policy,
+    },
+    signal,
+  );
   const expired = await parts.subscriptions.expire(
     policy.expiryBatchSize,
     signal,
@@ -315,7 +327,7 @@ async function sweep(
     policy.eventPruneBatchSize,
     signal,
   );
-  return { due: due.length, expired };
+  return { due: due.length, expired, closed };
 }
 
 /**

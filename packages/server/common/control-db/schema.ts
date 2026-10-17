@@ -192,6 +192,8 @@ export interface ControlSchema {
     group_id: string | null;
     grant_id: string | null;
     checked_at: number;
+    /** When the payer's deletion asked for a Google Play subscription to be closed at the store, until it is. */
+    close_requested_at: number | null;
     created_at: number;
     updated_at: number;
   };

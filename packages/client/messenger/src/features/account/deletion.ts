@@ -152,6 +152,13 @@ export const DELETION_TITLE = "Delete account?";
 export const DELETION_MESSAGE =
   "Your account and the memories you own will be erased. This can't be undone.";
 
+/** The confirmation's message: what is erased, then what the person's store subscriptions need (P3-22), when anything. */
+export function deletionMessage(subscriptionNote: string): string {
+  return subscriptionNote === ""
+    ? DELETION_MESSAGE
+    : `${DELETION_MESSAGE}\n\n${subscriptionNote}`;
+}
+
 /** The answer to a deletion, in words; "" when it went through. */
 export function deletionText(outcome: DeleteOutcome | undefined): string {
   switch (outcome) {

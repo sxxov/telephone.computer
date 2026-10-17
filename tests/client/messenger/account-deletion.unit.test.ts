@@ -8,6 +8,7 @@ import {
   confirmAndDeleteAccount,
   deletionErrorText,
   DELETION_MESSAGE,
+  deletionMessage,
   DELETION_TITLE,
   deletionText,
   type DeleteOutcome,
@@ -262,4 +263,11 @@ test("the confirmation names what is erased and that it cannot be undone", () =>
   );
   expect(deletionText(undefined)).toBe("");
   expect(deletionText("deleted")).toBe("");
+});
+
+test("a note about store subscriptions follows what is erased, and no note leaves the message as it was", () => {
+  expect(deletionMessage("")).toBe(DELETION_MESSAGE);
+  expect(deletionMessage("Cancel it in Settings.")).toBe(
+    `${DELETION_MESSAGE}\n\nCancel it in Settings.`,
+  );
 });

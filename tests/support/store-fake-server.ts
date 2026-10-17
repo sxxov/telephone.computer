@@ -25,6 +25,8 @@ export class FakeStores {
   readonly outage = { apple: 0, play: 0 };
   /** What each store has been asked. */
   readonly requests: string[] = [];
+  /** The Play tokens the API asked to cancel as the developer, in order (`purchases.subscriptionsv2.cancel`). */
+  readonly playCancelled: string[] = [];
   readonly #applePair = generateKeyPairSync("ec", { namedCurve: "P-256" });
   readonly #playPrivatePem: string;
   readonly #server: ReturnType<typeof Bun.serve>;
@@ -93,9 +95,31 @@ export class FakeStores {
     if (pathname === "/oauth/token")
       return Response.json({ access_token: "play-access", expires_in: 3600 });
     const play = /\/purchases\/subscriptionsv2\/tokens\/(.+)$/.exec(pathname);
-    return play === null
-      ? new Response(null, { status: 404 })
-      : this.#playAnswer(request, decodeURIComponent(play[1]!));
+    if (play === null) return new Response(null, { status: 404 });
+    const token = decodeURIComponent(play[1]!);
+    return request.method === "POST" && token.endsWith(":cancel")
+      ? this.#playCancel(request, token.slice(0, -":cancel".length))
+      : this.#playAnswer(request, token);
+  }
+
+  /** The fake Play cancel: only a developer cancellation of a known token is accepted. */
+  async #playCancel(request: Request, token: string) {
+    this.requests.push(`play-cancel:${token}`);
+    if (this.outage.play !== 0)
+      return new Response(null, { status: this.outage.play });
+    if (request.headers.get("authorization") !== "Bearer play-access")
+      return new Response(null, { status: 401 });
+    const body = (await request.json()) as {
+      cancellationContext?: { cancellationType?: string };
+    };
+    if (
+      body.cancellationContext?.cancellationType !==
+      "DEVELOPER_REQUESTED_STOP_PAYMENTS"
+    )
+      return new Response(null, { status: 400 });
+    if (!this.play.has(token)) return new Response(null, { status: 404 });
+    this.playCancelled.push(token);
+    return Response.json({});
   }
 
   /** The fake App Store Server API: the scripted status of one subscription chain, signed. */
