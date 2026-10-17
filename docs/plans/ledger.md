@@ -1,5 +1,10 @@
 # Planning ledger
 
+## M14 done — 2026-10-17
+
+- **Change:** `06bcfbe9`…`2c79ad39`: chat settings show what each source supports. WhatsApp: description, disappearing timer, encryption, the caller's permissions, invite link (admins), leave, reactions, message info, star, plus gallery, members, starred messages and forward (one chat at a time, C130) through the native core (localmatrix upgrade 026: read markers, deliveries, stars). Messenger and Instagram: timer, reactions, message info (Messenger encryption when the room says so). Delete for me and report stay hidden everywhere (no connector supports them). Suggestion options carry `sources: {total, memories}` (ids only, per suggestion, from `suggestion_dependencies`); the reply sheet shows "From N memories". New gallery and starred screens use native headers; NU-10, NU-06 and NU-07 restyle.
+- **Evidence:** worker: TS 168 files 1265 pass one by one, Go readmodel, localmatrix and mobile with fake-server tests per feature; after rebase the changed test files, guard, format:check, typecheck, typecheck:mobile, knip, lint and Go readmodel, localmatrix and mobile pass. Star and app-state addressing are checked on the fake server only.
+
 ## P4-03 deployed; worker round trip pending — 2026-10-17
 
 - **Change:** `e7496103`, `e2cf50e6`: the worker image digest is read from Fly's registry over HTTPS (no Docker daemon), a 404 right after a push is retried, and a tag already built is not rebuilt. The orchestrator deployed with the owner's logins (C133): Fly app `telephone-computer-staging-workers` (no standing machines; image `w-e2cf50e6f1f4` pinned by digest; a deploy token scoped to it held by the API), Fly app `telephone-computer-staging-api` at `e2cf50e6`, 2 machines 512 MB in `sin` with passing checks, Turso `telephone-computer-staging-control` migrated (42 tables), using the C70 group token and the owner's OpenAI key.

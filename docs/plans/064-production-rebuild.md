@@ -133,7 +133,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
 | P3-21 | Space invite links and icons | P1-18 | orch | done | be6c2e08 |
-| M14 | Source chat features for chat settings | M13 | orch | todo | |
+| M14 | Source chat features for chat settings | M13 | orch | done | 06bcfbe9 |
 | M15 | Send on Instagram and Messenger | M12 | orch | done | 5bca949d |
 | P3-22 | Billing follow-ups | P3-19 | orch | done | fda9a977 |
 | UI-10 | Final UI flows and milestone device run | UI-02…UI-09, M12, M13, P3-20, P3-21, M14, M15 | orch, user | doing | |
