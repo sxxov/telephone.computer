@@ -7,7 +7,7 @@ type Glyph = { readonly ios: SFSymbol; readonly android: AndroidSymbol };
  * Every icon the app draws, by what it means: the SF Symbol and the Material
  * Symbol that stand for it (ui.md section 1.8, C132). A screen asks for a name
  * (`icon="memory"`), never for a symbol, so a glyph can change in one place.
- * Add a row here, and to the ui.md table, before using a new glyph.
+ * This table is the only list of them: add a row here before using a new glyph.
  *
  * Both names are typed with the symbol sets themselves, so a name that is not
  * in the pinned SF Symbols or Material Symbols is a type error. Native

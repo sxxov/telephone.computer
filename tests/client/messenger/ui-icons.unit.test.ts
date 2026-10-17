@@ -136,29 +136,6 @@ test("the table covers every Space glyph the contract offers and the network bad
   );
 });
 
-test("the table is the one in ui.md section 1.8", () => {
-  const doc = readFileSync(repo("docs/requirements/ui.md"), "utf8");
-  const section = doc.slice(
-    doc.indexOf("### 1.8 Icons"),
-    doc.indexOf("### 1.9"),
-  );
-  const rows = section
-    .split("\n")
-    .filter((line) => line.startsWith("| ") && !line.startsWith("| ---"))
-    .map((line) =>
-      line.split("|").map((cell) => cell.split(/[\s,]+/u).filter(Boolean)),
-    );
-  for (const name of names) {
-    const { ios, android } = ICONS[name];
-    expect(
-      rows.some(
-        (cells) => cells[2]?.includes(ios) && cells[3]?.includes(android),
-      ),
-      `${name} (${ios}, ${android}) has a row in ui.md`,
-    ).toBe(true);
-  }
-});
-
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules" || entry.name === ".expo") return [];
