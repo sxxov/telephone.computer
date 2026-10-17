@@ -58,7 +58,7 @@ function Waiting(
 ) {
   const theme = useTheme();
   // Where the platform put the code, as it answered (NU-14): nothing is promised that it did not draw.
-  const where = displayNote(props.presentation, theme.platform);
+  const where = displayNote(props.presentation);
   return (
     <>
       <GlassSurface radius={22}>

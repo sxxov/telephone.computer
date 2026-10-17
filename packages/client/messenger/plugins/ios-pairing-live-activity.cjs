@@ -15,13 +15,14 @@
 //   - EAS is told the extension's bundle id and entitlements, so it creates a
 //     provisioning profile for it.
 // `deploymentTarget` is the app's iOS deployment target; the extension uses it.
-const { copyFile, mkdir, writeFile } = require("node:fs/promises");
+const { copyFile, mkdir, readFile, writeFile } = require("node:fs/promises");
 const { join, resolve } = require("node:path");
 const {
   withDangerousMod,
   withInfoPlist,
   withXcodeProject,
 } = require("expo/config-plugins");
+const { resizePng } = require("./pairing-widget/resize-png.cjs");
 
 const TARGET = "PairingCodeWidget";
 const WIDGET_SOURCES = join(__dirname, "pairing-widget");
@@ -37,6 +38,10 @@ const SHARED_FILE = "PairingCodeAttributes.swift";
 const INFO_PLIST = `${TARGET}-Info.plist`;
 const ENTITLEMENTS = `${TARGET}.entitlements`;
 const ASSETS = "Assets.xcassets";
+// The app's icon is drawn at 24 pt, up to about 43 pt at the largest Dynamic
+// Type size: 144 px covers 48 pt at 3x, so the catalogue holds the icon at that
+// size instead of the 1024 px file the app's own build uses.
+const MARK_PIXELS = 144;
 // Frameworks the extension uses. ActivityKit comes with SwiftUI's imports.
 const FRAMEWORKS = ["WidgetKit.framework", "SwiftUI.framework"];
 
@@ -134,13 +139,14 @@ function appIcons(config) {
 function imageSet(hasDark) {
   return {
     images: [
-      { filename: "AppMark.png", idiom: "universal" },
+      { filename: "AppMark.png", idiom: "universal", scale: "3x" },
       ...(hasDark
         ? [
             {
               appearances: [{ appearance: "luminosity", value: "dark" }],
               filename: "AppMark-dark.png",
               idiom: "universal",
+              scale: "3x",
             },
           ]
         : []),
@@ -168,12 +174,12 @@ async function writeAssets(directory, projectRoot, icons) {
     join(marks, "Contents.json"),
     imageSet(icons.dark !== undefined),
   );
-  await copyFile(resolve(projectRoot, icons.light), join(marks, "AppMark.png"));
-  if (icons.dark !== undefined)
-    await copyFile(
-      resolve(projectRoot, icons.dark),
-      join(marks, "AppMark-dark.png"),
-    );
+  const written = { light: "AppMark.png", dark: "AppMark-dark.png" };
+  for (const [appearance, file] of Object.entries(written)) {
+    if (icons[appearance] === undefined) continue;
+    const icon = await readFile(resolve(projectRoot, icons[appearance]));
+    await writeFile(join(marks, file), resizePng(icon, MARK_PIXELS));
+  }
 }
 
 function bundleIdentifier(config) {

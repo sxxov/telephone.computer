@@ -14,8 +14,8 @@
         </service>
         <!-- The WhatsApp pairing code in picture-in-picture (plan064 M11): text only, because the
              window takes no touch input. It sits in its own task so the system moves just this
-             window into picture-in-picture. Its theme and colours follow the system's light, dark and
-             dynamic scheme (res/values*/pairing_*.xml, NU-14). -->
+             window into picture-in-picture. Its theme and colours follow the system's light and dark
+             appearance (res/values*/pairing_*.xml, NU-14). -->
         <activity
             android:name="computer.telephone.connectors.pairing.PairingCodeActivity"
             android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode"

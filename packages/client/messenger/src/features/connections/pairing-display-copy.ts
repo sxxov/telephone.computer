@@ -6,28 +6,24 @@ type Presentation = ShowPairingCodeResponse["presentation"];
 /**
  * What the code screen says about the code while the person is in WhatsApp
  * (NU-14). It follows what the platform call answered, so the screen never
- * promises a Dynamic Island, a floating window or a notification the phone
- * did not draw. When the code cannot be shown at all (Live Activities off on
- * iOS; picture-in-picture unavailable and notifications refused on Android),
- * it says so and tells the person to copy the code first. Null until the
+ * promises a Live Activity, a floating window or a notification the phone did
+ * not draw. `none` has several causes (Live Activities off or refused, no
+ * picture-in-picture and no notifications, a call that failed), so its words
+ * name none of them: nothing can show the code, copy it first. Null until the
  * platform answers: nothing is promised before then.
  */
-export function displayNote(
-  presentation: Presentation | null,
-  platform: "ios" | "android",
-): string | null {
+export function displayNote(presentation: Presentation | null): string | null {
   switch (presentation) {
     case null:
       return null;
     case "live_activity":
-      return "While you're in WhatsApp, your Dynamic Island shows this code.";
+      return "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.";
     case "picture_in_picture":
-      return "While you're in WhatsApp, a small floating window shows this code.";
+      // The window opens through the in-app "Open WhatsApp" button only.
+      return "Open WhatsApp from here and a small floating window keeps this code in view.";
     case "notification":
       return "While you're in WhatsApp, a notification shows this code.";
     case "none":
-      return platform === "ios"
-        ? "Live Activities are off for this app, so nothing will show this code while you're in WhatsApp. Copy it before you open WhatsApp."
-        : "Floating windows and notifications are off for this app, so nothing will show this code while you're in WhatsApp. Copy it before you open WhatsApp.";
+      return "Nothing can show this code while you're in WhatsApp. Copy it before you open WhatsApp.";
   }
 }

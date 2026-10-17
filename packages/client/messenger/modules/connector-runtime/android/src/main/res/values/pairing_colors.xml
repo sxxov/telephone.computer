@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The pairing window's colours (plan064 NU-14): Material 3 roles of the app's teal, light.
-     values-night has the dark scheme; values-v31 and values-night-v31 follow the system's
-     dynamic (Material You) palette. Every file defines the same names. -->
+<!-- The pairing window's colours (plan064 NU-14): Material 3 roles of the app's teal, light,
+     the same fixed scheme as the app (ui.md sections 1.1 and 1.2), not the wallpaper's colours.
+     values-night has the dark scheme; both files define the same names. -->
 <resources>
     <!-- Surface container: the window's background. -->
     <color name="pairing_surface">#E3E9EA</color>

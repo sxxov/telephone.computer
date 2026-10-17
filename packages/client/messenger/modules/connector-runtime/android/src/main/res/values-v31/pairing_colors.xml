@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12 and later: the same roles from the system's dynamic palette, light. -->
-<resources>
-    <color name="pairing_surface">@android:color/system_neutral1_100</color>
-    <color name="pairing_code_container">@android:color/system_accent1_100</color>
-    <color name="pairing_on_code_container">@android:color/system_accent1_900</color>
-    <color name="pairing_on_surface">@android:color/system_neutral1_900</color>
-    <color name="pairing_on_surface_variant">@android:color/system_neutral2_700</color>
-</resources>

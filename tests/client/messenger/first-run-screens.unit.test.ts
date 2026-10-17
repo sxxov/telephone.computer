@@ -161,7 +161,9 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   expect(page).toContain("Waiting for WhatsApp…");
   expect(page).toContain("We move on as soon as the link goes through.");
   expect(page).toContain("Tap Link with phone number instead");
-  expect(page).toContain("your Dynamic Island shows this code");
+  expect(page).toContain(
+    "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.",
+  );
   expect(nodes(tree, "CopyCodeButton")[0]?.props.code).toBe("K7Q2-9XMB");
   expect(nodes(tree, "Lucide:Timer")).toHaveLength(1);
   expect(
@@ -178,7 +180,7 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   ).toBeDefined();
 });
 
-test("on Android the wait says a small floating window shows the code", () => {
+test("on Android the wait says Open WhatsApp from here and a floating window keeps the code in view", () => {
   useThemeKind("android");
   const tree = draw(WhatsAppCodeStage, {
     ...CODE_STAGE,
@@ -191,7 +193,10 @@ test("on Android the wait says a small floating window shows the code", () => {
     },
   });
   expect(text(tree)).toContain("WhatsApp is not installed on this phone");
-  expect(text(tree)).toContain("a small floating window shows this code");
+  // The window opens only through the in-app Open WhatsApp button, and the copy says so.
+  expect(text(tree)).toContain(
+    "Open WhatsApp from here and a small floating window keeps this code in view.",
+  );
   expect(text(tree)).toContain("Expires in 0:05");
   expect(text(tree)).not.toContain("Dynamic Island");
 });
@@ -215,27 +220,26 @@ test("the wait says what the platform did with the code, and never promises a wi
   const notified = page("android", "notification");
   expect(notified).toContain("a notification shows this code");
   expect(notified).not.toContain("floating window");
-  // Nothing was shown: iOS with Live Activities off, Android with picture-in-picture
-  // unavailable and notifications refused. The screen says so and says to copy the code.
-  const iosNone = page("ios-glass", "none");
-  expect(iosNone).toContain("Live Activities are off for this app");
-  expect(iosNone).toContain("nothing will show this code");
-  expect(iosNone).toContain("Copy it before you open WhatsApp");
-  expect(iosNone).not.toContain("Dynamic Island");
-  const androidNone = page("android", "none");
-  expect(androidNone).toContain(
-    "Floating windows and notifications are off for this app",
-  );
-  expect(androidNone).toContain("Copy it before you open WhatsApp");
-  expect(androidNone).not.toContain("a small floating window shows");
+  // Nothing was shown. The cause differs (Live Activities off or refused, no picture-in-picture
+  // and no notifications, a call that failed), so the words name none: copy the code first.
+  for (const kind of ["ios-glass", "android"] as const) {
+    const none = page(kind, "none");
+    expect(none).toContain(
+      "Nothing can show this code while you're in WhatsApp. Copy it before you open WhatsApp.",
+    );
+    for (const cause of ["are off", "turned off", "Dynamic Island", "floating"])
+      expect(none).not.toContain(cause);
+  }
   // Before the platform answers, nothing is promised; the code and its checklist still show.
   for (const kind of ["ios-glass", "android"] as const) {
     const waitingText = page(kind, null);
     expect(waitingText).toContain("Waiting for WhatsApp…");
     for (const promise of [
       "Dynamic Island",
+      "Live Activity",
       "floating window",
       "notification shows",
+      "Nothing can show",
       "While you're in WhatsApp",
     ])
       expect(waitingText).not.toContain(promise);

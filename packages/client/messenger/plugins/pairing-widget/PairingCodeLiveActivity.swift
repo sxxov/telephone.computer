@@ -7,8 +7,10 @@ import WidgetKit
 // minimal and expanded) and on the Lock Screen, which phones without a
 // Dynamic Island show as a banner. It starts from the app's foreground when
 // the code is issued and ends on linked, expiry or cancel. The activity cannot
-// reach the network and takes no taps of its own: any tap opens the screen
-// that waits for the code (widgetURL).
+// reach the network and takes no taps of its own. It sets no widgetURL: a tap
+// brings the app back where it was, and a link would push a second WhatsApp
+// screen when the app has moved on (linked, importing, or a link started from
+// Settings).
 //
 // Type follows the system's text styles, and the few sizes that sit around
 // text scale with it (@ScaledMetric), so the activity honours Dynamic Type.
@@ -28,9 +30,6 @@ struct PairingCodeWidgetBundle: WidgetBundle {
 // catalogue: each has a light and a dark value.
 private let appTint = Color("AppTint")
 private let onAppTint = Color("AppOnTint")
-// Where a tap goes: the screen that waits for the code (the app's link route
-// for WhatsApp, with its scheme). It names no code.
-private let openApp = URL(string: "telephone-computer://onboarding/whatsapp")
 // The one step line, as the mock-up words it.
 private let stepLine = "WhatsApp › Linked devices ›\nLink with phone number instead"
 
@@ -56,7 +55,6 @@ struct PairingCodeLiveActivity: Widget {
     ActivityConfiguration(for: PairingCodeAttributes.self) { context in
       LockScreenView(state: context.state, isStale: context.isStale)
         .activitySystemActionForegroundColor(appTint)
-        .widgetURL(openApp)
     } dynamicIsland: { context in
       let face = Face(context.state, isStale: context.isStale)
       return DynamicIsland {
@@ -81,7 +79,6 @@ struct PairingCodeLiveActivity: Widget {
       } minimal: {
         Image(systemName: icon(face)).foregroundStyle(appTint)
       }
-      .widgetURL(openApp)
     }
   }
 }

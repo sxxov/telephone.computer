@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { LINK_ROUTES } from "../../../packages/client/messenger/src/features/connections/link-apps";
+import { inflateSync } from "node:zlib";
 import { makeTempDir } from "../../support/tmp";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -327,6 +327,29 @@ type ColorEntry = {
   color: { components: Record<"red" | "green" | "blue", string> };
 };
 
+/** Width and height from a PNG's header. */
+function pngSize(png: r<Buffer>) {
+  expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+/**
+ * One pixel of a PNG the plugin wrote: 8-bit RGBA, every row unfiltered (the plugin
+ * writes filter 0), so the rows are plain.
+ */
+function pixelAt(png: r<Buffer>, column: number, row: number) {
+  const { width } = pngSize(png);
+  const data: string[] = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT")
+      data.push(png.toString("latin1", at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const raw = inflateSync(Buffer.from(data.join(""), "latin1"));
+  const start = row * (width * 4 + 1);
+  expect(raw[start]).toBe(0);
+  return [...raw.subarray(start + 1 + column * 4, start + 5 + column * 4)];
+}
+
 /** Reads one colour set of the written catalogue: its light and its dark value. */
 async function colorSet(widget: string, name: string) {
   const parsed = JSON.parse(
@@ -384,31 +407,44 @@ test("the extension's asset catalogue has the tint with a dark variant and the a
   expect(contrast(tint.dark, onTint.dark)).toBeGreaterThanOrEqual(4.5);
   expect(contrast(tint.dark, [0, 0, 0])).toBeGreaterThanOrEqual(3);
 
-  // The app's icon: its light file as the universal image and its dark file for dark.
+  // The app's icon: its light file as the universal image and its dark file for dark, each
+  // at the size it is drawn (144 px, 48 pt at 3x), not the 1024 px file the app's build uses.
   const images = JSON.parse(
     await readFile(
       join(widget, "Assets.xcassets/AppMark.imageset/Contents.json"),
       "utf8",
     ),
-  ) as { images: { filename: string; appearances?: { value: string }[] }[] };
+  ) as {
+    images: {
+      filename: string;
+      scale: string;
+      appearances?: { value: string }[];
+    }[];
+  };
   expect(images.images.map((image) => image.filename)).toEqual([
     "AppMark.png",
     "AppMark-dark.png",
   ]);
+  expect(images.images.map((image) => image.scale)).toEqual(["3x", "3x"]);
   expect(images.images[0]?.appearances).toBeUndefined();
   expect(images.images[1]?.appearances?.[0]?.value).toBe("dark");
-  for (const [written, source] of [
-    ["AppMark.png", lightIcon],
-    ["AppMark-dark.png", darkIcon],
-  ] as const)
-    expect(
-      Buffer.compare(
-        await readFile(
-          join(widget, "Assets.xcassets/AppMark.imageset", written),
-        ),
-        await readFile(source),
-      ),
-    ).toBe(0);
+  // The icons' own colours (the iOS icons fill the canvas): the light icon's page grey with a
+  // black mark, the dark icon's near black with a light grey mark (scripts/brand-art.ts), so each
+  // file is its own appearance's icon, shrunk.
+  for (const [written, corner, ink] of [
+    ["AppMark.png", [242, 242, 247, 255], [0, 0, 0, 255]],
+    ["AppMark-dark.png", [28, 28, 30, 255], [229, 229, 234, 255]],
+  ] as const) {
+    const png = await readFile(
+      join(widget, "Assets.xcassets/AppMark.imageset", written),
+    );
+    expect(pngSize(png)).toEqual({ width: 144, height: 144 });
+    expect(png.length).toBeLessThan(10_000);
+    expect(pixelAt(png, 0, 0)).toEqual([...corner]);
+    expect(pixelAt(png, 143, 143)).toEqual([...corner]);
+    // A point on the mark.
+    expect(pixelAt(png, 50, 50)).toEqual([...ink]);
+  }
 
   // The Xcode project compiles the catalogue into the extension, and into nothing else.
   const objects = parse(project);
@@ -479,12 +515,7 @@ test("the Live Activity follows the platform: text styles, catalogue colours, th
   }
   expect(source).toContain('Color("AppTint")');
   expect(source).toContain('Image("AppMark")');
-  // widgetURL is the tap target of both presentations, and it is the app's WhatsApp link route.
-  expect(source.match(/\.widgetURL\(openApp\)/g)).toHaveLength(2);
-  const url = source.match(/openApp = URL\(string: "([^"]+)"\)/)?.[1];
-  expect(url).toBe(
-    `${String(appConfig.default.scheme)}://${LINK_ROUTES.whatsapp.slice(1)}`,
-  );
-  // The URL names no code, and a route is all it carries.
-  expect(url).not.toMatch(/[?#=]/);
+  // No widgetURL: a link would push a second WhatsApp screen once the app has moved on (linked,
+  // importing, or a link started from Settings). A tap brings the app back where it was.
+  expect(source).not.toContain(".widgetURL(");
 });

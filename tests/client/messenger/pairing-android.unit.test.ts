@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeTempDir } from "../../support/tmp";
@@ -231,6 +231,13 @@ async function colors(directory: string) {
   );
 }
 
+/** The colour resource files a resource directory holds. */
+async function colorFiles(directory: string) {
+  return (await readdir(join(res, directory))).filter((name) =>
+    name.endsWith("colors.xml"),
+  );
+}
+
 /** WCAG contrast ratio of two `#RRGGBB` colours. */
 function contrast(a: string, b: string) {
   const luminance = (hex: string) => {
@@ -269,7 +276,7 @@ test("the notification's small icon is a monochrome ic_stat drawable, not the la
   expect(icon).toContain('android:width="24dp"');
 });
 
-test("the window takes its colours from theme resources: light, dark, and the system's dynamic palette", async () => {
+test("the window takes its colours from theme resources: the app's fixed teal scheme, light and dark", async () => {
   const activity = await readFile(
     join(pairing, "PairingCodeActivity.kt"),
     "utf8",
@@ -286,19 +293,21 @@ test("the window takes its colours from theme resources: light, dark, and the sy
     "pairing_on_surface_variant",
     "pairing_surface",
   ]);
-  // Every qualifier defines every name the activity reads.
+  // Light and night define every name the activity reads. There is no dynamic (Material You)
+  // variant: the app keeps its own teal Material 3 scheme (ui.md sections 1.1 and 1.2).
   const light = await colors("values");
   const dark = await colors("values-night");
-  const dynamicLight = await colors("values-v31");
-  const dynamicDark = await colors("values-night-v31");
-  for (const set of [light, dark, dynamicLight, dynamicDark])
+  for (const set of [light, dark])
     expect(Object.keys(set).sort()).toEqual([...used].sort());
-  // The dynamic schemes read the system palette; the static ones differ by appearance.
-  for (const set of [dynamicLight, dynamicDark])
+  for (const directory of await readdir(res))
+    expect(await colorFiles(directory)).toEqual(
+      directory === "values" || directory === "values-night"
+        ? ["pairing_colors.xml"]
+        : [],
+    );
+  for (const set of [light, dark])
     for (const value of Object.values(set))
-      expect(value).toMatch(
-        /^@android:color\/system_(accent1|neutral1|neutral2)_\d+$/,
-      );
+      expect(value).toMatch(/^#[0-9A-F]{6}$/);
   for (const name of used) expect(dark[name]).not.toBe(light[name]);
   // Text reads on its background in both static appearances (4.5:1).
   for (const set of [light, dark]) {
