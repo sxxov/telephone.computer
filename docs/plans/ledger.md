@@ -1,5 +1,11 @@
 # Planning ledger
 
+## BP-01 done — 2026-10-17
+
+- **Change:** `ac7d7fc0`: the plan catalogue (`contracts/plans.ts`: personal 1 seat 50k, team 10 seats 1M, company 100 seats 5M, 10k gift per seat; enterprise by operator); store slots `space1`…`space5` (Apple: a group per slot with `space<N>.<plan>`; Google: subscription `space<N>` with a base plan per plan) mapped by one `STORE_PRODUCTS` env JSON; control migration 0025 gives entitlements, grants and store subscriptions a plan, seats, monthly messages, a period and a funding source (store or operator; Stripe later is a third writer); upgrades and downgrades follow each store's chain; the app buys the lowest free slot and lists plans with store prices; operator grants take a plan.
+- **Evidence:** 85 covering files (695 pass) in the worker, mutation-checked terms statements; after rebase all messenger and contracts files plus 72 server billing, control-db, groups, deploy and grant files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+- **Open:** the change-plan flow in the app and the Space's plan on its read (BP-02/BP-05); three deploy tests still read Markdown (owner rule: rework queued).
+
 ## NU-06, NU-11 and NU-12 done — 2026-10-17
 
 - **NU-06** (`a0ce4c70`, `cac9783d`): iOS long-press is the native context menu (bubble as preview, emoji palette per C135, actions, a Memories section), Android long-press is selection mode with bar actions and an M3 reaction surface; native attach menus, Forward with `Stack.SearchBar`, Message Info as a native form; hosted bubbles sized in points; reactions and stars read once per memory window. Popover, ActionMenu and the glass backdrop are gone.

@@ -129,7 +129,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | done | 3d8151d5 |
 | P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
-| BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | todo | |
+| BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | done | ac7d7fc0 |
 | BP-02 | Seat limits (C134) | BP-01 | orch | todo | |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | todo | |
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | todo | |
