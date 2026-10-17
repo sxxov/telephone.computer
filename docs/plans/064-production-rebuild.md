@@ -135,7 +135,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | done | f11cf75c |
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | todo | |
 | BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
-| BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | todo | |
+| BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | blocked | 3e020fdd |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
@@ -177,6 +177,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 ## Blockers
 
 
+- BP-06 (2026-10-17): the runbook (`deploy/stores.md`) and enterprise grants are done (`3e020fdd`); a sandbox purchase per store waits on owner steps: Google Play developer account, payments profile, a signed `.aab` upload (needs the owner's upload key) and the slot subscriptions; App Store needs the Apple Developer Program first (postponed). A store-billing build variant (pilot grants off, `EXPO_PUBLIC_STORE_SLOTS` set) follows once products exist.
 - Invite links (NU-11, 2026-10-17) keep the `telephone-computer://` scheme until the owner provides a domain for https Universal Links (iOS) and App Links (Android); owner step: choose the domain and host the association files, then a card switches the links.
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).
 - M4b and the relay's production (2026-10-14): a public HTTPS endpoint for the relay and a remote registration DB for its replicas are owner inputs (Fly/Turso spend, C70/C73). (The Dockerfile's targets were build-checked on 2026-10-14; see the ledger.)

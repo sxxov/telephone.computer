@@ -1,5 +1,11 @@
 # Planning ledger
 
+## BP-06 agent part done; owner steps open — 2026-10-17
+
+- **Change:** `3e020fdd`: `deploy/stores.md` is the owner's ordered runbook for App Store Connect (Developer Program gate, Paid Apps agreement, banking, tax, Small Business Program, 5 slot groups and 15 products, IAP key, notifications to staging, sandbox testers) and Play Console (payments profile, 5 subscriptions with 3 base plans, Pub/Sub notifications, service account, licence testers), then wiring staging and a sandbox purchase per store; `grant-pilot.ts --group-id … --plan enterprise --seats N --messages N` changes an operator Space's terms in place with feed entries, refusing store-funded Spaces.
+- **Evidence:** 31 scripts and deploy files (278 pass) and the store and seat db tests (21) one by one, guard, format:check, typecheck, knip and lint pass. No account touched.
+- **Blocked:** owner steps (Blockers).
+
 ## NU-10 done — 2026-10-17
 
 - **Change:** `a9dc4ab1`, `28de08b3`: chat settings is one native form (SwiftUI `Form`, Compose list) with the avatar block, header actions drawn natively in the form row (SwiftUI buttons on iOS, tonal icon buttons on Android; no nested host), M14's members, starred messages, gallery and group options in form sections, native confirmations, Clear progress, segmented gallery scopes and paged rows; Open in app checks `canOpenURL` against declared schemes (one `android-app-queries` plugin, WhatsApp folded in); failures are announced. The media grid's `onOpen` waits for NU-08's viewer.
