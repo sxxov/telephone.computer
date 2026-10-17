@@ -1,5 +1,11 @@
 # Planning ledger
 
+## NU-01 done; FT-03 follow-up — 2026-10-17
+
+- **NU-01** (`178ac9d6`, `bec6e13c`, `e4ef13bb`): shadcn-style tokens in `src/ui/theme/tokens.ts` with light and dark values (iOS `PlatformColor` where a system colour meets 4.5:1, else `DynamicColorIOS` with high-contrast pairs; Android an M3 scheme from #006971); the theme follows the system (`userInterfaceStyle: "automatic"`, `expo-system-ui` 57.0.4); `withAlpha`, `color.ts` and the transparency store are gone; 44/48 hit areas and platform press feedback; a dark logo, dark splash backgrounds, and NU-14's pairing colours tied to the tokens by tests. Accepted deviations (iOS secondary label 0.78, destructive #CC0014) are in ui.md.
+- **FT-03 follow-up** (`1fb70d11`): one mutex makes each chat register once (the fact and a lane both sent the same page), and repeated `device_registration_required` answers wait on the backoff instead of a tight re-register loop.
+- **Evidence:** NU-01 second pass by the review session; 131 messenger files (1088 pass) in the worker; after rebase the changed test files, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. FT-03b `go test -count=20 ./sync` under load, and `./sync` twice and `./mobile` after rebase.
+
 ## FT-08 follow-ups — 2026-10-17
 
 - **Change:** `be2e83a4` runs the setup summary tests on the injected clock (they flaked under load); `6512d85a` bounds summaries per network instead of per device (control migration 0024 drops `devices.setup_summary_at`), because on the owner's live run only Messenger's summary ever landed: three connections raced for one per-device slot and the losers parked.
