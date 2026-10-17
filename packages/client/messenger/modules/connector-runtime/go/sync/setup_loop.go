@@ -276,8 +276,16 @@ func (s *Service) reconcile(ctx context.Context, hard bool) (*setupPass, error) 
 	p := &setupPass{now: s.clock.Now(), rows: rows, hard: hard}
 	var failure error
 	for _, id := range factOrder {
-		if failure = s.runFact(ctx, p, id); failure != nil {
-			break
+		// One fact that cannot be read does not stop the others; the pass
+		// reports the first failure and is tried again after a backoff.
+		if err := s.runFact(ctx, p, id); err != nil {
+			if ctx.Err() != nil {
+				return p, err
+			}
+			s.log("sync.setup_failed", Fields{"code": codeLocalDatabase, "state": string(id)})
+			if failure == nil {
+				failure = err
+			}
 		}
 	}
 	if len(p.changed) > 0 {
@@ -325,7 +333,10 @@ func (s *Service) recordStopped() {
 }
 
 // ReportFact stores the app's report of a fact it owns, and runs the
-// checklist again: a report is also the trigger for what waits on it.
+// checklist again: a report is also the trigger for what waits on it. A
+// change of the Space (space active) ends the parking of the chats no paid
+// group funded at once, as the app's hint does (parking.go): the Space may
+// now fund them, and the API still decides.
 func (s *Service) ReportFact(ctx context.Context, report Report) error {
 	changed, err := ReportFact(ctx, s.cfg.Writer, s.clock.Now(), report)
 	if err != nil {
@@ -335,5 +346,17 @@ func (s *Service) ReportFact(ctx context.Context, report Report) error {
 		s.cfg.OnSetup([]FactID{report.Fact})
 	}
 	s.triggerSetup(triggerHard)
+	if changed && report.Fact == FactSpaceActive {
+		unparked, err := s.unpark(ctx)
+		if err != nil {
+			s.recordError("queue_write")
+			return err
+		}
+		if unparked > 0 {
+			signal(s.wakePlanner)
+			s.wakeAllLanes()
+			s.changed()
+		}
+	}
 	return nil
 }

@@ -27,7 +27,15 @@ type syncConfig struct {
 	// Session is the keychain record of the API session cookies, as the app
 	// stores it: {name: {value, expiresAt}}.
 	Session string `json:"session"`
+	// Installation is this phone's installation id, which native code reads
+	// from the keychain like the session; empty when the app made none yet.
+	// Model is the phone's model on Android, empty on iOS.
+	Installation string `json:"installation"`
+	Model        string `json:"model"`
 }
+
+// installationMax is MAX_OPAQUE_ID_LENGTH: a longer id is not one the API takes.
+const installationMax = 256
 
 type storedCookie struct {
 	Value     string `json:"value"`
@@ -81,10 +89,17 @@ func (runtime *Runtime) StartSync(config string) error {
 		return errors.New("stale local connector handle")
 	}
 	runtime.syncMu.Lock()
-	unchanged := runtime.syncService != nil && runtime.syncConfig == config
+	running := runtime.syncService
+	unchanged := running != nil && runtime.syncConfig == config
 	runtime.syncMu.Unlock()
 	if unchanged {
+		// The app starts the service again at a sign-in and at a link: run the
+		// setup checklist again, with nothing else asked of the service.
+		running.Reconcile()
 		return nil
+	}
+	if len(parsed.Installation) > installationMax {
+		parsed.Installation = ""
 	}
 	runtime.stopSync()
 	service, err := devicesync.Start(devicesync.Config{
@@ -102,6 +117,10 @@ func (runtime *Runtime) StartSync(config string) error {
 		Profiles: runtime.syncProfiles,
 		Log:      devicesync.JSONLog(os.Stderr),
 		OnStatus: func() { runtime.emitEvent("onSyncStatusChange", "") },
+		// The setup checklist (setup.go).
+		Installation: parsed.Installation, DeviceModel: parsed.Model,
+		Linked: runtime.syncLinked, SourceHistory: runtime.sourceHistory(),
+		OnSetup: runtime.emitSetupChange,
 	})
 	if err != nil {
 		return err
@@ -127,6 +146,15 @@ func (runtime *Runtime) stopSync() {
 	if service != nil {
 		service.Stop()
 	}
+}
+
+// sourceHistory is the reader of the source's history tables, or nil for a
+// connection whose source keeps none (Messenger, Instagram, the scripted source).
+func (runtime *Runtime) sourceHistory() func(context.Context) (devicesync.SourceHistory, error) {
+	if runtime.whatsAppSource == nil {
+		return nil
+	}
+	return runtime.syncSourceHistory
 }
 
 func (runtime *Runtime) notifySync(chatKey string) {

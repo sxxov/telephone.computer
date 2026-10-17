@@ -5,11 +5,13 @@ const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 
 /**
  * The sync service's state (target §10): `running` while it uploads,
- * `stopped` when the app has not started it, and the states it halts in:
- * `signed_out` (the API session ended) and `upgrade_required` (the app is
- * older than the API accepts) until it is started again, and
- * `device_unregistered` (the session has no registered device) until
- * `resumeSync` says the phone registered.
+ * `stopped` when the app has not started it, and the states an API answer put
+ * its lanes in: `signed_out` (the session ended), `upgrade_required` (the app
+ * is older than the API accepts) and `device_unregistered` (the API does not
+ * know this phone as a device yet). No answer stops the service: the lanes
+ * wait while the setup checklist (native/setup.ts) runs the fact the answer
+ * names, and take work again once it is done, `device_unregistered` ending
+ * on its own when the service has registered the phone.
  */
 const SyncState = type(
   "'running' | 'stopped' | 'signed_out' | 'device_unregistered' | 'upgrade_required'",
@@ -22,13 +24,14 @@ export const ReadSyncStatusRequest = type({
 export type ReadSyncStatusRequest = typeof ReadSyncStatusRequest.infer;
 
 /**
- * The app's hint, without polling, that paid groups may fund different
- * chats: a selection change on this phone settled, or the change feed
- * reported a group's chats or entitlement changed elsewhere (C120). A sync
- * service halted on `device_unregistered` runs again, and the chats it
- * parked as `notEntitled` are asked about again at once; the API still
- * decides, so a chat still unfunded parks again. It answers the status
- * after the hint; any other halt is left as it is.
+ * The app's hint, without polling, that something the service may act on
+ * changed: a selection change on this phone settled, the change feed reported
+ * that a group's chats or entitlement changed elsewhere (C120), or the app
+ * came to the foreground, signed in, linked a chat app or found the network
+ * back. The setup checklist runs again with the backoff of failing facts
+ * lifted, the chats it parked as `notEntitled` are asked about again at once
+ * (the API still decides, so a chat still unfunded parks again), and the open
+ * Remember this requests are read. It answers the status after the hint.
  */
 export const ResumeSyncRequest = type({
   "+": "reject",

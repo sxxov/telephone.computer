@@ -243,7 +243,7 @@ func (s *Service) streamOutcome(result streamResult, err error) outcome {
 		return retry("stream_exhausted", 0)
 	}
 	switch result.Code {
-	case "lease_lost", "worker_error", "not_requesting_device":
+	case "lease_lost", "worker_error", "not_requesting_device", "worker_silent":
 		// The API requeues a retryable job; the next attempt streams it again.
 		return retry(result.Code, 0)
 	}

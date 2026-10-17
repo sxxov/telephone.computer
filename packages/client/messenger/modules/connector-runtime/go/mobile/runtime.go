@@ -56,6 +56,9 @@ type Runtime struct {
 	syncMu         sync.Mutex
 	syncService    *devicesync.Service
 	syncConfig     string
+	// setupSince is when the setup checklist was first asked about, in
+	// milliseconds; a connection without a sync service is counted from it (setup.go).
+	setupSince atomic.Int64
 
 	// metaSendOps are the Messenger and Instagram sends in flight, by account.
 	metaSendOps map[string]context.CancelFunc
@@ -363,7 +366,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	result.startLocalChanges()
 	store.SetChangeNotifier(result.recordLocalChange)
 	if whatsAppSource != nil {
-		whatsAppSource.changed = result.signalLocalChange
+		whatsAppSource.changed = result.sourceChanged
 		whatsAppSource.policy, whatsAppSource.lastDataAt = result.policy, result.lastDataAt
 		whatsAppSource.historyStore = store
 		whatsAppSource.historyCtx, result.observerCancel = context.WithCancel(context.Background())

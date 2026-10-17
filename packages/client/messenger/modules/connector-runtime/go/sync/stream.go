@@ -73,6 +73,7 @@ func socketURL(origin, jobID string) (string, error) {
 // streamJob streams one job to its end, or until the attempts run out.
 func (s *Service) streamJob(ctx context.Context, jobID string, session *streamSession) (streamResult, error) {
 	ticket := ""
+	silent := 0
 	for attempt := 0; attempt < streamAttempts; attempt++ {
 		if ticket == "" {
 			issued, err := s.api.streamTicket(ctx, jobID)
@@ -104,6 +105,11 @@ func (s *Service) streamJob(ctx context.Context, jobID string, session *streamSe
 		if err != nil || !retry.again {
 			return result, err
 		}
+		if !retry.silent {
+			silent = 0
+		} else if silent++; silent >= streamSilentMax {
+			return streamResult{End: streamFailed, Code: "worker_silent"}, nil
+		}
 		if retry.newTicket {
 			ticket = ""
 		}
@@ -118,6 +124,8 @@ type connectRetry struct {
 	again     bool
 	newTicket bool
 	after     time.Duration
+	// silent: the stream ended because the worker sent nothing, and had sent nothing before.
+	silent bool
 }
 
 // connect opens the job socket with the ticket and runs the session.
@@ -149,7 +157,8 @@ func (s *Service) connect(ctx context.Context, jobID, ticket string, session *st
 	default:
 		// A history job requeued from its checkpoint (1013), or a dropped
 		// socket: ask for a new ticket for the same job.
-		return streamResult{}, connectRetry{again: true, newTicket: true}, nil
+		return streamResult{}, connectRetry{again: true, newTicket: true,
+			silent: end.code == sessionReadTimeout && end.frames == 0}, nil
 	}
 }
 
@@ -193,6 +202,8 @@ const (
 type sessionEnd struct {
 	kind sessionEndKind
 	code string
+	// frames counts the frames the worker sent before a read timeout.
+	frames int
 }
 
 // workerFrame is one frame a worker sends; the fields read depend on its kind.

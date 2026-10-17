@@ -50,6 +50,14 @@ func (f *fakeAPI) stream(w http.ResponseWriter, r *http.Request, id string) {
 }
 
 func (f *fakeAPI) work(ctx context.Context, conn *websocket.Conn, job *fakeJob, query json.RawMessage) error {
+	f.mu.Lock()
+	silent := f.silentWorker
+	f.mu.Unlock()
+	if silent {
+		// A worker that sends nothing, as a socket the phone's network dropped does.
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	if job.target != nil {
 		return f.workTarget(ctx, conn, job)
 	}

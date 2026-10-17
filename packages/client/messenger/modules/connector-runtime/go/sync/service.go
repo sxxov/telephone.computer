@@ -83,6 +83,9 @@ type Config struct {
 	SourceHistory func(ctx context.Context) (SourceHistory, error)
 	// OnSetup is a content-free hint that these facts changed.
 	OnSetup func(facts []FactID)
+	// StreamReadTimeout bounds one read of a job socket; zero is
+	// streamReadTimeout. Tests shorten it.
+	StreamReadTimeout time.Duration
 }
 
 // Service is a running sync service.
@@ -253,6 +256,16 @@ func (s *Service) wakeAllLanes() {
 func (s *Service) changed() {
 	s.cfg.OnStatus()
 }
+
+// SourceChanged is a connector change event that names no chat: the source
+// delivered something (a history sync notification, say) that may have moved
+// the checklist. The pass it asks for is throttled like a local write's.
+func (s *Service) SourceChanged() { s.triggerSetup(triggerChange) }
+
+// Reconcile runs the setup checklist again with the backoff of failing facts
+// lifted: the hard trigger alone, for a start asked again with nothing changed
+// (a sign-in or a link the app reports that way). Resume does this and more.
+func (s *Service) Reconcile() { s.triggerSetup(triggerHard) }
 
 // Resume is the app's hint, and the service's hard trigger. The app gives it
 // on the foreground, after a sign-in or a link, when the network came back,

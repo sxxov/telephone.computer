@@ -72,8 +72,21 @@ func (c *connection) fail(err error) {
 	}
 }
 
+// sessionReadTimeout is the code of a stream that ended because the worker sent
+// nothing for streamReadTimeout.
+const sessionReadTimeout = "read_timeout"
+
+// streamReadTimeout is how long one read of the job socket may wait.
+func (s *Service) streamReadTimeout() time.Duration {
+	if s.cfg.StreamReadTimeout > 0 {
+		return s.cfg.StreamReadTimeout
+	}
+	return streamReadTimeout
+}
+
 // run reads the worker's frames until the job ends or the socket closes.
 func (session *streamSession) run(parent context.Context, conn *websocket.Conn) (sessionEnd, error) {
+	frames := 0
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	defer conn.CloseNow()
@@ -91,7 +104,10 @@ func (session *streamSession) run(parent context.Context, conn *websocket.Conn) 
 		}()
 	}
 	for {
-		kind, data, err := conn.Read(ctx)
+		readCtx, stopRead := context.WithTimeout(ctx, session.service.streamReadTimeout())
+		kind, data, err := conn.Read(readCtx)
+		silent := errors.Is(readCtx.Err(), context.DeadlineExceeded)
+		stopRead()
 		if err != nil {
 			select {
 			case failure := <-socket.failed:
@@ -101,8 +117,12 @@ func (session *streamSession) run(parent context.Context, conn *websocket.Conn) 
 			if parent.Err() != nil {
 				return sessionEnd{}, parent.Err()
 			}
+			if silent && ctx.Err() == nil {
+				return sessionEnd{kind: sessionClosed, code: sessionReadTimeout, frames: frames}, nil
+			}
 			return sessionEnd{kind: sessionClosed, code: fmt.Sprint(websocket.CloseStatus(err))}, nil
 		}
+		frames++
 		var frame workerFrame
 		if kind != websocket.MessageText || json.Unmarshal(data, &frame) != nil {
 			return sessionEnd{kind: sessionClosed, code: "unreadable_frame"}, nil

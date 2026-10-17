@@ -237,8 +237,12 @@ public class ConnectorRuntimeModule: Module {
       guard let session = ConnectorRuntimeModule.storedSession(origin) else {
         throw NSError(domain: "ConnectorRuntime", code: 7, userInfo: [NSLocalizedDescriptionKey: "No API session is stored"])
       }
+      // The installation id the app keeps beside the session (src/data/installation.ts), which the
+      // sync service registers the phone with; empty when the app has not made one yet. iOS gives
+      // the app no model name, so it sends none, as before.
       let config: [String: String] = [
         "origin": origin, "appVersion": appVersion, "timezone": TimeZone.current.identifier, "session": session,
+        "installation": ConnectorRuntimeModule.storedItem("telephone-computer_installation-id_v1") ?? "",
       ]
       let encoded = try JSONSerialization.data(withJSONObject: config)
       try runtime.startSync(String(decoding: encoded, as: UTF8.self))
@@ -321,7 +325,11 @@ public class ConnectorRuntimeModule: Module {
     guard let url = URL(string: origin), let host = url.host else { return nil }
     let named = url.port.map { "\(host):\($0)" } ?? host
     let allowed = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-")
-    let key = "telephone-computer_session_" + String(named.map { allowed.contains($0) ? $0 : "_" })
+    return storedItem("telephone-computer_session_" + String(named.map { allowed.contains($0) ? $0 : "_" }))
+  }
+
+  // One item the app keeps with expo-secure-store under `key`, or nil.
+  private static func storedItem(_ key: String) -> String? {
     let account = Data(key.utf8)
     for service in ["app:no-auth", "app"] {
       let query: [String: Any] = [

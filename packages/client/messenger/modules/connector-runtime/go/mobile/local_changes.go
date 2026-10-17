@@ -98,7 +98,7 @@ func (runtime *Runtime) recordLocalChange(change localmatrix.LocalChange) {
 
 // emitEvent queues one generated bridge event for the sink, coalesced per
 // name and key: an attempt id for onMetaLoginStep, a media handle for
-// onMediaChange, none for onSyncStatusChange.
+// onMediaChange, a fact id for onSetupStatusChange, none for onSyncStatusChange.
 func (runtime *Runtime) emitEvent(name, key string) {
 	if runtime.changes == nil {
 		return
@@ -109,6 +109,9 @@ func (runtime *Runtime) emitEvent(name, key string) {
 	case "onSyncStatusChange":
 		payload, err = encodeSyncStatusChange(syncStatusChange{Network: runtime.network,
 			ConnectionID: runtime.connectionID, Generation: runtime.generation})
+	case "onSetupStatusChange":
+		payload, err = encodeSetupStatusChange(setupStatusChange{Network: runtime.network,
+			ConnectionID: runtime.connectionID, Generation: runtime.generation, Facts: []string{key}})
 	case "onMetaLoginStep":
 		payload, err = encodeMetaLoginStepChange(metaLoginStepChange{Network: runtime.network,
 			ConnectionID: runtime.connectionID, Generation: runtime.generation, AttemptID: key})

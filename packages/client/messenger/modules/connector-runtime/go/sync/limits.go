@@ -77,6 +77,20 @@ const requestTimeout = 15 * time.Second
 // for: past it the lock is left to expire on the server, a lease at most.
 const releaseTimeout = 2 * time.Second
 
+// streamReadTimeout bounds one read of the job socket: the longest a healthy
+// worker is quiet is a commit waiting for its tenant's migration, which the
+// worker bounds at ten minutes (COMMIT_MIGRATION_WAIT_MS); five more cover its
+// model calls. The phone's network can drop a socket without telling it, and
+// nothing else ends such a read. The read ends the stream as closed with the
+// code read_timeout, and the stream asks for a new ticket.
+const streamReadTimeout = 15 * time.Minute
+
+// streamSilentMax: this many streams of one job in a row that end on
+// read_timeout with no frame between fail it as worker_silent, which the
+// item retries with its own backoff, so a hung worker costs half an hour at
+// most before the item backs off.
+const streamSilentMax = 2
+
 // readPage bounds one read of a chat's observations while planning.
 const readPage = 1000
 

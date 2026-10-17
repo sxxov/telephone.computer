@@ -1,6 +1,7 @@
 package computer.telephone.connectors
 
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.Data
@@ -27,6 +28,7 @@ import java.util.TimeZone
 internal object BackgroundSync {
     private const val PREFERENCES = "telephone-computer-sync"
     const val TAG = "TelephoneSync"
+    private const val INSTALLATION_KEY = "telephone-computer_installation-id_v1"
 
     private fun preferences(context: Context) =
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
@@ -37,11 +39,18 @@ internal object BackgroundSync {
      */
     fun config(context: Context, origin: String, appVersion: String): String? {
         val session = StoredSession.read(context, origin) ?: return null
+        // The installation id the app keeps beside the session (src/data/installation.ts), which the sync
+        // service registers the phone with: empty when the app has not made one yet or the item cannot be
+        // read, which the service reports as a failing fact instead of not starting. The model is the
+        // phone's own name, which Settings lists with the device (M13).
+        val installation = runCatching { StoredSession.readItem(context, INSTALLATION_KEY) }.getOrNull() ?: ""
         return JSONObject()
             .put("origin", origin)
             .put("appVersion", appVersion)
             .put("timezone", TimeZone.getDefault().id)
             .put("session", session)
+            .put("installation", installation)
+            .put("model", Build.MODEL.orEmpty())
             .toString()
     }
 

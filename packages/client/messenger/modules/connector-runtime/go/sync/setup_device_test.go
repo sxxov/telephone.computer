@@ -130,3 +130,65 @@ func TestTheChecklistLogsCarryNoIdentity(t *testing.T) {
 		t.Fatalf("the device registration is not logged:\n%s", out.String())
 	}
 }
+
+// A session bound to a device this phone is not asks the person to sign in
+// again: no installation id of this phone's reaches that device, however many
+// successors the service derives, and nothing retries on a timer.
+func TestASessionBoundToAnotherDeviceNeedsTheUserToSignInAgain(t *testing.T) {
+	db, store := openTestStore(t)
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	api.mu.Lock()
+	api.device.bound = "installation-of-another-phone"
+	api.mu.Unlock()
+	_, hints := startTestService(t, testConfig(db, api, clock), store)
+	fact := awaitFact(t, hints, db, clock, FactDeviceRegistered, StateNeedsUser, codeSessionBoundElsewhere)
+	if fact.Budget != 0 || fact.Stuck || len(api.deviceRequests()) != deviceSuccessorMax+1 {
+		t.Fatalf("device fact = %+v after %d requests", fact, len(api.deviceRequests()))
+	}
+	assertNoPolling(t, clock, api)
+}
+
+// The phone's model goes to the API trimmed and within its bound, so Settings
+// lists the device by it; a model of only spaces is not sent.
+func TestTheDeviceModelIsTrimmedAndBounded(t *testing.T) {
+	long := strings.Repeat("Pixel ", 20)
+	if got := deviceModel("  Pixel 8  "); got != "Pixel 8" {
+		t.Fatalf("model = %q", got)
+	}
+	if got := deviceModel(long); len(got) > deviceModelMax || !strings.HasPrefix(long, got) || strings.TrimSpace(got) != got {
+		t.Fatalf("a long model = %q", got)
+	}
+	// A cut through a multi-byte character drops the whole character.
+	if got := deviceModel(strings.Repeat("x", deviceModelMax-1) + "é"); got != strings.Repeat("x", deviceModelMax-1) {
+		t.Fatalf("a model cut through a character = %q", got)
+	}
+	if deviceModel("   ") != "" {
+		t.Fatal("a blank model was kept")
+	}
+}
+
+// The account revokes this installation while the service runs, and the next
+// upload is answered device_registration_required: the device fact derives the
+// successor, registers under it and the upload goes on, with no app involved.
+func TestADeviceRevokedMidRunIsRegisteredAgainUnderASuccessor(t *testing.T) {
+	db, store := openTestStore(t)
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	_, hints := startTestService(t, testConfig(db, api, clock), store)
+	awaitFact(t, hints, db, clock, FactDeviceRegistered, StateDone, "")
+	api.revokeInstallation(testInstallation)
+	api.mu.Lock()
+	api.device.bound, api.unregisteredDevice = "", true
+	api.mu.Unlock()
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	release := "DELETE " + chatPath(testChat.Key(), "/upload-lock")
+	advanceUntil(t, clock, 10*time.Second, func() bool { return itemsIn(t, db, "done") == 1 && api.count(release) == 1 })
+	successor := successorID(testInstallation, 1)
+	if got := api.deviceRequests(); len(got) != 3 || got[1] != testInstallation || got[2] != successor {
+		t.Fatalf("device requests = %v, want the registration, the revoked id again, then its successor", got)
+	}
+	if step := deviceStep(t, db); step != 1 {
+		t.Fatalf("recorded step = %d", step)
+	}
+}

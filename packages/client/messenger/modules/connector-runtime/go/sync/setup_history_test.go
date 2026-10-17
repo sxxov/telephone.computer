@@ -329,3 +329,39 @@ func TestAStopAtEachFactIsFinishedByTheNextStart(t *testing.T) {
 		})
 	}
 }
+
+// A chat no paid group funds is parked for an hour. A change of the Space,
+// reported into the checklist, asks about it again at once: no recheck wait
+// and no separate hint.
+func TestASpaceChangeReportedIntoTheChecklistEndsTheParkingAtOnce(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	api.notEntitled[testChat.Key()] = true
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	awaitStatus(t, hints, func() bool {
+		status, _ := service.Status(context.Background())
+		return status.NotEntitled == 1
+	})
+	api.mu.Lock()
+	api.notEntitled[testChat.Key()] = false
+	api.mu.Unlock()
+	if err := service.ReportFact(context.Background(), Report{Fact: FactSpaceActive, State: StateDone}); err != nil {
+		t.Fatal(err)
+	}
+	release := "DELETE " + chatPath(testChat.Key(), "/upload-lock")
+	advanceUntil(t, clock, 2*time.Second, func() bool { return itemsIn(t, db, "done") == 1 && api.count(release) == 1 })
+	if status, _ := service.Status(context.Background()); status.NotEntitled != 0 {
+		t.Fatalf("status = %+v", status)
+	}
+	// The same report again is no change, and asks nothing more.
+	asked := api.count("POST " + chatPath(testChat.Key(), "/upload-lock"))
+	if err := service.ReportFact(context.Background(), Report{Fact: FactSpaceActive, State: StateDone}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if got := api.count("POST " + chatPath(testChat.Key(), "/upload-lock")); got != asked {
+		t.Fatalf("a repeated report made %d more lock requests", got-asked)
+	}
+}

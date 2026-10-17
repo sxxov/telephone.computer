@@ -160,6 +160,8 @@ type fakeAPI struct {
 	remember rememberFake
 	// device is the device side of the fake (fake_device_test.go).
 	device deviceFake
+	// silentWorker makes every job's worker send nothing on its socket.
+	silentWorker bool
 	// upgradeRequired answers every request 426 upgrade_required.
 	upgradeRequired bool
 	// chatFault, when set, says whether the nth chat registration (from 1)
