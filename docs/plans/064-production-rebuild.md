@@ -144,6 +144,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-07 | Every wait has a deadline | — | orch | done | 6bc4d5e4 |
 | FT-08 | Setup summary on the server | FT-03 | orch | todo | |
 | FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |
+| FT-10 | Per-Space memory progress | FT-06 | orch | todo | |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | todo | |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | todo | |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | todo | |
@@ -2617,6 +2618,23 @@ Steps:
 Acceptance: db tests for validation, the rate bound and the device scoping; a Go test that a state change sends one summary; the step 7 gate.
 
 Commit: `Keep each device's setup summary on the server`
+
+### FT-10 Per-Space memory progress
+
+Added by the orchestrator, 2026-10-17, from FT-06: the memory-progress model shows the phone's total reading for every active Space, because import coverage is read per connection only. That is narrower than ui.md's "how many of the Space's messages have been read" (AP-23), so it is recorded here.
+
+Deps: FT-06.
+
+Files: `CR/go/sync/coverage.go`, `CR/go/mobile/sync.go`, `packages/common/contracts/native/**` (coverage only), `src/features/sync/{coverage.ts,memory-progress.ts,progress.ts}`.
+
+Steps:
+1. The sync service reports import coverage per chat key (messages found, read, failed), paginated, beside today's per-connection total.
+2. The memory-progress model filters it by the Space's selection: every chat for Select All, otherwise the Space's chat keys from its selection read. Device and server derive the same chat key (target §3).
+3. `useSpaceMemoryProgress` takes the Space's id and shows that Space's share; FTUE11 keeps the phone total for the Space just created.
+
+Acceptance: Go tests for per-chat coverage and its pagination; unit tests for the filter with Select All, an explicit selection and two Spaces; the step 7 gate.
+
+Commit: `Show each Space's own memory progress`
 
 ### FT-09 First-run milestone flow
 
