@@ -30,58 +30,6 @@ export function serverApps(): AppKeys[] {
     });
 }
 
-export const WHERE_SET = [
-  "toml",
-  "fly-secret",
-  "fly-secret-optional",
-  "machine-manager",
-  "image",
-  "default",
-  "local-only",
-] as const;
-export const SOURCES = [
-  "owner",
-  "generated",
-  "derived",
-  "turso",
-  "fly",
-] as const;
-export type WhereSet = (typeof WHERE_SET)[number];
-
-export type ManifestRow = {
-  key: string;
-  where: string;
-  secret: string;
-  source: string;
-  purpose: string;
-};
-
-/** The manifest's tables, one list of rows per `## @server/<app>` section. */
-export function parseManifest(text: string): Map<string, ManifestRow[]> {
-  const sections = new Map<string, ManifestRow[]>();
-  let current = "";
-  for (const line of text.split(/\r?\n/)) {
-    const heading = /^## (@server\/[a-z-]+)\s*$/.exec(line);
-    if (heading?.[1] !== undefined) {
-      current = heading[1];
-      sections.set(current, []);
-      continue;
-    }
-    const cells = /^\| `([A-Za-z_][A-Za-z0-9_]*)` \|(.*)\|$/.exec(line);
-    if (current === "" || cells?.[1] === undefined) continue;
-    const rest = (cells[2] ?? "").split("|").map((cell) => cell.trim());
-    const [where = "", secret = "", source = "", ...purpose] = rest;
-    sections.get(current)?.push({
-      key: cells[1],
-      where,
-      secret,
-      source,
-      purpose: purpose.join("|"),
-    });
-  }
-  return sections;
-}
-
 const Duration = type(/^\d+(?:ms|s|m|h)$/);
 const Check = type({
   "+": "reject",

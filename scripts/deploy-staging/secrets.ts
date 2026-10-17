@@ -31,7 +31,7 @@ const MIN_REDACTED_LENGTH = 8;
 export const secretPath = (secretsDir: string, file: SecretFile) =>
   join(secretsDir, SECRET_FILES[file]);
 
-/** The keys deploy/secrets.md marks `generated`, and the file each belongs in; tests/deploy checks the table against the manifest. */
+/** The keys scripts/secrets-manifest marks `generated`, and the file each belongs in; tests/deploy checks the table against the manifest. */
 export const GENERATED_SECRETS = [
   { file: "api", key: "AUTH_SECRET" },
   { file: "api", key: "JOB_CAPABILITY_SECRET" },

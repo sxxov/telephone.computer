@@ -4,7 +4,7 @@
 # Deploy from the repository root so the Dockerfile and .dockerignore are the build context:
 #   fly deploy --config deploy/fly/notification-relay.fly.toml
 #
-# Every key the relay reads is listed in deploy/secrets.md; tests/deploy checks that this file and
+# Every key the relay reads is listed in scripts/secrets-manifest/relay.ts; tests/deploy checks that this file and
 # the manifest agree. The relay holds push-only credentials and its registration database, nothing
 # else (C21). Replicas share one remote Turso database and agree through it, so two machines are
 # safe. The relay migrates that database itself at start-up under Kysely's migration lock, so it

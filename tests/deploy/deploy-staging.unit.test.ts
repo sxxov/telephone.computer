@@ -33,7 +33,9 @@ import { planSteps } from "../../scripts/deploy-staging/targets";
 import { createPrivateKey, createPublicKey } from "node:crypto";
 import { STAGING_FILES } from "../../scripts/deploy-staging/configs";
 import type { Deps } from "../../scripts/deploy-staging/steps";
-import { flyConfig, parseManifest, read } from "../support/deploy-files";
+import { SECRETS_MANIFEST } from "../../scripts/secrets-manifest";
+import type { ManifestRow } from "../../scripts/secrets-manifest/types";
+import { flyConfig } from "../support/deploy-files";
 import { makeTempDir } from "../support/tmp";
 
 const SETTINGS: Settings = {
@@ -453,25 +455,31 @@ describe("secrets", () => {
 });
 
 describe("the manifest", () => {
-  const manifest = parseManifest(read("deploy/secrets.md"));
-  const rows = (section: string) => manifest.get(section) ?? [];
+  const manifest: Readonly<Record<string, readonly ManifestRow[]>> =
+    SECRETS_MANIFEST;
+  const rows = (section: string) => manifest[section] ?? [];
 
-  test("the generated secrets are exactly the keys the manifest marks `generated`", () => {
+  test("the generated secrets are exactly the keys the manifest marks `generated`", async () => {
     const fileOf = {
       "@server/api": "api",
       "@server/notification-relay": "relay",
     } as const;
-    for (const [section, file] of Object.entries(fileOf))
+    const created = generateSecrets(
+      join(await makeTempDir("deploy-staging-generated-"), "staging"),
+    );
+    for (const [section, file] of Object.entries(fileOf)) {
+      const marked = rows(section)
+        .filter((row) => row.source === "generated")
+        .map((row) => row.key)
+        .sort();
       expect(
         GENERATED_SECRETS.filter((secret) => secret.file === file)
           .map((secret): string => secret.key)
           .sort(),
-      ).toEqual(
-        rows(section)
-          .filter((row) => row.source === "generated")
-          .map((row) => row.key)
-          .sort(),
-      );
+      ).toEqual(marked);
+      // Generation itself makes exactly those keys, not only the table that summarizes them.
+      expect([...created[file]].sort()).toEqual(marked);
+    }
     expect(Object.keys(SECRET_FILES).sort()).toEqual(["api", "relay"]);
   });
 

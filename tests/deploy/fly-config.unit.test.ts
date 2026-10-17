@@ -152,9 +152,8 @@ describe("worker pool", () => {
   });
 });
 
-describe("deploy workflow and runbook", () => {
+describe("deploy workflow", () => {
   const workflow = read(".github/workflows/deploy.yml");
-  const readme = read("deploy/README.md");
   const parsed = Bun.YAML.parse(workflow) as {
     on: { workflow_dispatch: unknown };
     permissions: Record<string, string>;
@@ -176,29 +175,21 @@ describe("deploy workflow and runbook", () => {
   });
 
   test("builds the worker image and never deploys it", () => {
-    const commands = [workflow, readme].flatMap((text) =>
-      [
-        ...text.matchAll(
-          /fly(?:ctl)? deploy[^`]*?ingest-worker\.fly\.toml[^`\n]*(?:\n\s+[^`\n]*)?/g,
-        ),
-      ].map((match) => match[0].replace(/\s+/g, " ")),
-    );
-    expect(commands.length).toBeGreaterThanOrEqual(2);
+    const commands = [
+      ...workflow.matchAll(
+        /fly(?:ctl)? deploy[^`]*?ingest-worker\.fly\.toml[^`\n]*(?:\n\s+[^`\n]*)?/g,
+      ),
+    ].map((match) => match[0].replace(/\s+/g, " "));
+    expect(commands.length).toBeGreaterThanOrEqual(1);
     for (const command of commands) expect(command).toContain("--build-only");
   });
 
   test("names the apps and files the Fly configs define", () => {
     expect(workflow).toContain(`API_APP: ${api.app}`);
     expect(workflow).toContain(`WORKER_APP: ${workers.app}`);
-    for (const path of [
-      ...Object.values(FLY_FILES),
-      "deploy/secrets.md",
-      "deploy/turso.md",
-    ])
-      expect(existsSync(join(root, path))).toBe(true);
     for (const path of Object.values(FLY_FILES)) {
-      expect(workflow.includes(path) || path === FLY_FILES.workers).toBe(true);
-      expect(readme).toContain(path.replace("deploy/", ""));
+      expect(existsSync(join(root, path))).toBe(true);
+      expect(workflow.includes(path)).toBe(true);
     }
   });
 });

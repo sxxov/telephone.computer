@@ -4,7 +4,7 @@
 # Deploy from the repository root so the Dockerfile and .dockerignore are the build context:
 #   fly deploy --config deploy/fly/api.fly.toml
 #
-# Every key the API reads is listed in deploy/secrets.md. This file holds only the non-secret
+# Every key the API reads is listed in scripts/secrets-manifest/api.ts. This file holds only the non-secret
 # values that are the same on every machine; tests/deploy checks that the two agree. Secrets and
 # per-environment values are set with `fly secrets` (FLY_* names cannot go in [env]).
 

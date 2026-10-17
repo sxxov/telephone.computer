@@ -5,7 +5,7 @@
 # the machines that the API's machine manager (packages/server/api/src/schedulers/machine-actions.ts)
 # creates, recreates and destroys through the Machines API, one job per machine (C96, C103):
 #   - FLY_WORKER_APP is this app's name, and WORKER_IMAGE is the pinned digest of the image below,
-#     both set as secrets of the API app (deploy/secrets.md).
+#     both set as secrets of the API app (scripts/secrets-manifest/api.ts).
 #   - The machine's whole config comes from workerMachineConfig() in the API's fly-machines adapter:
 #     the pinned image, restart policy "no", persist_rootfs "never", no volumes, the guest
 #     (MACHINE_POOL_POLICY.guest: shared-cpu-1x, 1024 MB), the job port 8080 behind an http service

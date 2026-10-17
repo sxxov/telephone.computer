@@ -7,7 +7,7 @@ How to take the stack from an empty Fly organization to a running API, notificat
 | [fly/api.fly.toml](fly/api.fly.toml) | API: 2 machines, region `sin`, health check, migration release command |
 | [fly/notification-relay.fly.toml](fly/notification-relay.fly.toml) | Notification relay: 2 machines, region `sin`, health check |
 | [fly/ingest-worker.fly.toml](fly/ingest-worker.fly.toml) | Worker image build config; the machines are made by the API, never deployed |
-| [secrets.md](secrets.md) | Every environment key of each app, where it is set and who supplies it |
+| [secrets.md](secrets.md) | Points to the secrets manifest: every environment key of each app, where it is set and who supplies it |
 | [turso.md](turso.md) | The Turso databases, tokens, region and plan |
 | [../.github/workflows/deploy.yml](../.github/workflows/deploy.yml) | Manual build-and-deploy workflow (not pushed) |
 | [staging/README.md](staging/README.md) | The staging environment (C133): generated configs, `scripts/deploy-staging.ts`, cost and rollback |
@@ -79,7 +79,7 @@ In the Turso dashboard, create the group-scoped Platform API token with the six 
 
 ## 4. Write the secret files
 
-Use `umask 077` and never paste a secret on a command line. Start each file with the generated values, then add the owner-supplied ones in an editor. [secrets.md](secrets.md) lists the keys: every `fly-secret` row of a section belongs in that app's file, and the `fly-secret-optional` rows when the feature is wanted.
+Use `umask 077` and never paste a secret on a command line. Start each file with the generated values, then add the owner-supplied ones in an editor. [The secrets manifest](../scripts/secrets-manifest/index.ts) (one file per app) lists the keys, and [secrets.md](secrets.md) explains its columns: every `fly-secret` row of a section belongs in that app's file, and the `fly-secret-optional` rows when the feature is wanted.
 
 ```sh
 umask 077

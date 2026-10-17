@@ -1,6 +1,6 @@
 # Turso plan
 
-Which databases the production stack uses on Turso, how each is created and reached, and what it costs. Prepared for C129; nothing here has been run, and no Turso resource is created or changed until the owner lifts C70/C71/C73/C80. The runbook that uses this plan is [README.md](README.md); the keys are in [secrets.md](secrets.md).
+Which databases the production stack uses on Turso, how each is created and reached, and what it costs. Prepared for C129; nothing here has been run, and no Turso resource is created or changed until the owner lifts C70/C71/C73/C80. The runbook that uses this plan is [README.md](README.md); the keys are in the [secrets manifest](../scripts/secrets-manifest/index.ts) ([secrets.md](secrets.md) explains it).
 
 ## Databases
 

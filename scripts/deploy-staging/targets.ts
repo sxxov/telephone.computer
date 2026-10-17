@@ -13,6 +13,7 @@ import {
   type StagingTarget,
 } from "./names";
 import { parseEnvFile, readFcmServiceAccount } from "../owner-run/stack-env";
+import { SECRETS_MANIFEST, type AppSection } from "../secrets-manifest";
 import {
   GENERATED_SECRETS,
   SECRET_FILES,
@@ -40,33 +41,23 @@ import {
 /** Machines each standing app keeps: the `min_machines_running` of its config (tests/deploy checks they agree). */
 const STANDING_MACHINES = 2;
 
+/** The `fly-secret` keys of an app in the manifest: the ones its production config cannot start without. */
+const flySecretKeys = (section: AppSection) =>
+  SECRETS_MANIFEST[section]
+    .filter((row) => row.where === "fly-secret")
+    .map((row) => row.key);
+
 /**
- * The keys a staging app's secret file must hold before its secrets are set: the `fly-secret` rows of
- * deploy/secrets.md for the app, plus the optional ones staging uses. tests/deploy checks the lists against it.
+ * The keys a staging app's secret file must hold before its secrets are set: the `fly-secret` rows of the
+ * manifest (scripts/secrets-manifest) for the app, plus the optional ones staging uses.
  */
 const REQUIRED_KEYS = {
   relay: [
-    "REGISTRATION_DB_URL",
-    "REGISTRATION_DB_AUTH_TOKEN",
-    "PUSH_CAPABILITY_PUBLIC_KEY",
+    ...flySecretKeys("@server/notification-relay"),
     "FCM_SERVICE_ACCOUNT",
   ],
-  api: [
-    "CONTROL_DB_URL",
-    "CONTROL_DB_AUTH_TOKEN",
-    "AUTH_SECRET",
-    "OPENAI_API_KEY",
-    "TURSO_ORGANIZATION",
-    "TURSO_GROUP",
-    "TURSO_GROUP_API_TOKEN",
-    "FLY_API_TOKEN",
-    "FLY_WORKER_APP",
-    "WORKER_IMAGE",
-    "JOB_CAPABILITY_SECRET",
-    "WORKER_LLM_API_KEY",
-    "PUSH_CAPABILITY_SIGNING_KEY",
-  ],
-} as const;
+  api: flySecretKeys("@server/api"),
+};
 
 /** The generated secrets as printed: `api.env: A, B; relay.env: C`. */
 function generatedSummary(): string {

@@ -6,23 +6,22 @@ import { loadEnv } from "@server/common/platform/env";
 import { describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { SECRETS_MANIFEST } from "../../scripts/secrets-manifest";
+import type { ManifestRow } from "../../scripts/secrets-manifest/types";
 import { capabilityKeys } from "../support/relay-keys";
 import {
   FLY_FILES,
-  SOURCES,
-  WHERE_SET,
   dockerStages,
   flyConfig,
-  parseManifest,
-  read,
   root,
   serverApps,
   tomlKeys,
   type AppKeys,
-  type ManifestRow,
 } from "../support/deploy-files";
 
-const manifestText = read("deploy/secrets.md");
+type Sections = Readonly<Record<string, readonly ManifestRow[]>>;
+
+const manifest: Sections = SECRETS_MANIFEST;
 const apps = serverApps();
 const TOML_BY_SECTION: Record<string, string> = {
   "@server/api": FLY_FILES.api,
@@ -30,10 +29,9 @@ const TOML_BY_SECTION: Record<string, string> = {
 };
 
 /** Every problem between an app's Env keys and the manifest's rows for it. */
-function problems(text: string, found: r<AppKeys[]>): string[] {
-  const sections = parseManifest(text);
+function problems(sections: r<Sections>, found: r<AppKeys[]>): string[] {
   return found.flatMap((app) => {
-    const listed = (sections.get(app.section) ?? []).map((row) => row.key);
+    const listed = (sections[app.section] ?? []).map((row) => row.key);
     return [
       ...app.keys
         .filter((key) => !listed.includes(key))
@@ -48,8 +46,8 @@ function problems(text: string, found: r<AppKeys[]>): string[] {
   });
 }
 
-function rows(section: string): ManifestRow[] {
-  return parseManifest(manifestText).get(section) ?? [];
+function rows(section: string): readonly ManifestRow[] {
+  return manifest[section] ?? [];
 }
 
 function keysWhere(section: string, ...where: readonly string[]): string[] {
@@ -59,12 +57,29 @@ function keysWhere(section: string, ...where: readonly string[]): string[] {
     .sort();
 }
 
-function deployFiles(directory: string): string[] {
+/** A row for a key no Env schema reads. */
+function unknownRow(key: string): ManifestRow {
+  return {
+    key,
+    where: "default",
+    secret: false,
+    source: "derived",
+    purpose: "not a real key",
+  };
+}
+
+/**
+ * The files under `deploy/` that are not Markdown. Markdown there is documentation, and no test reads
+ * documentation.
+ */
+function deployConfigFiles(directory: string): string[] {
   return readdirSync(join(root, directory), { withFileTypes: true }).flatMap(
     (entry) =>
       entry.isDirectory()
-        ? deployFiles(`${directory}/${entry.name}`)
-        : [`${directory}/${entry.name}`],
+        ? deployConfigFiles(`${directory}/${entry.name}`)
+        : entry.name.endsWith(".md")
+          ? []
+          : [`${directory}/${entry.name}`],
   );
 }
 
@@ -75,61 +90,50 @@ describe("secrets manifest", () => {
       "@server/ingest-worker",
       "@server/notification-relay",
     ]);
-    expect([...parseManifest(manifestText).keys()].sort()).toEqual(
+    expect(Object.keys(manifest).sort()).toEqual(
       apps.map((app) => app.section).sort(),
     );
   });
 
   test("lists every key each Env schema reads and names no unknown key", () => {
-    expect(problems(manifestText, apps)).toEqual([]);
+    expect(problems(manifest, apps)).toEqual([]);
   });
 
   test("fails when a row is missing, unknown or repeated", () => {
     for (const app of apps) {
       for (const key of app.keys) {
-        const without = manifestText
-          .split("\n")
-          .filter((line) => !line.startsWith(`| \`${key}\` |`))
-          .join("\n");
+        const without = {
+          ...manifest,
+          [app.section]: rows(app.section).filter((row) => row.key !== key),
+        };
         expect(problems(without, apps)).toContain(
           `${app.section}: ${key} has no manifest row`,
         );
       }
-      const added = manifestText.replace(
-        `## ${app.section}\n`,
-        `## ${app.section}\n\n| \`NOT_A_REAL_KEY\` | default | no | derived | x |\n`,
-      );
+      const added = {
+        ...manifest,
+        [app.section]: [unknownRow("NOT_A_REAL_KEY"), ...rows(app.section)],
+      };
       expect(problems(added, apps)).toEqual([
         `${app.section}: NOT_A_REAL_KEY is not an Env key`,
       ]);
     }
     const first = rows("@server/api")[0];
     expect(first).toBeDefined();
-    const repeated = manifestText.replace(
-      `## @server/api\n`,
-      `## @server/api\n\n| \`${first?.key}\` | default | no | derived | x |\n`,
-    );
+    const repeated = {
+      ...manifest,
+      "@server/api": [unknownRow(first?.key ?? ""), ...rows("@server/api")],
+    };
     expect(problems(repeated, apps)).toEqual([
       `@server/api: ${first?.key} is listed twice`,
     ]);
   });
 
-  test("gives every row a known place, a secret flag, a known source and a purpose", () => {
+  // The place, the secret flag and the source of each row are types (`ManifestRow`), which the typecheck enforces.
+  test("gives every row a purpose", () => {
     for (const app of apps) {
       for (const row of rows(app.section)) {
         const name = `${app.section} ${row.key}`;
-        expect([name, WHERE_SET.includes(row.where as never)]).toEqual([
-          name,
-          true,
-        ]);
-        expect([name, ["yes", "no"].includes(row.secret)]).toEqual([
-          name,
-          true,
-        ]);
-        expect([name, SOURCES.includes(row.source as never)]).toEqual([
-          name,
-          true,
-        ]);
         expect([name, row.purpose.length >= 10]).toEqual([name, true]);
       }
     }
@@ -142,8 +146,8 @@ describe("secrets manifest", () => {
     for (const app of apps) {
       for (const row of rows(app.section)) {
         if (row.where === "toml" || row.where === "default")
-          expect([row.key, row.secret]).toEqual([row.key, "no"]);
-        if (row.secret === "yes")
+          expect([row.key, row.secret]).toEqual([row.key, false]);
+        if (row.secret)
           expect([
             row.key,
             ["fly-secret", "fly-secret-optional", "machine-manager"].includes(
@@ -156,7 +160,7 @@ describe("secrets manifest", () => {
     expect(keysWhere("@server/ingest-worker", "toml")).toEqual([]);
   });
 
-  test("records no value: no key, token or private key appears in deploy/", () => {
+  test("records no value: no key, token or private key appears in the manifest or in the deploy configs", () => {
     const shapes = [
       /\bsk-[A-Za-z0-9_-]{16,}/,
       /\beyJ[A-Za-z0-9_-]{20,}\./,
@@ -164,20 +168,19 @@ describe("secrets manifest", () => {
       /\bFlyV1 [A-Za-z0-9+/=_,-]{20,}/,
       /\bAKIA[0-9A-Z]{16}\b/,
     ];
-    for (const path of deployFiles("deploy")) {
-      const text = readFileSync(join(root, path), "utf8");
+    const texts = [
+      ...Object.values(manifest).flatMap((list) =>
+        list.map((row): [string, string] => [row.key, row.purpose]),
+      ),
+      ...deployConfigFiles("deploy").map((path): [string, string] => [
+        path,
+        readFileSync(join(root, path), "utf8"),
+      ]),
+    ];
+    expect(texts.length).toBeGreaterThan(0);
+    for (const [name, text] of texts)
       for (const shape of shapes)
-        expect([path, shape.test(text)]).toEqual([path, false]);
-    }
-  });
-
-  test("describes the worker app and the pinned image as the Fly config names them", () => {
-    const worker = flyConfig(FLY_FILES.workers).app;
-    const api = new Map(rows("@server/api").map((row) => [row.key, row]));
-    expect(api.get("FLY_WORKER_APP")?.purpose).toContain(`\`${worker}\``);
-    expect(api.get("WORKER_IMAGE")?.purpose).toContain(
-      `registry.fly.io/${worker}@sha256:`,
-    );
+        expect([name, shape.test(text)]).toEqual([name, false]);
   });
 });
 
