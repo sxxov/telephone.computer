@@ -47,7 +47,7 @@ func (s *Service) process(current *item) {
 		err = errors.New("queued item without its chat")
 	}
 	if err == nil && !state.Registered {
-		err = s.register(ctx)
+		_, err = s.register(ctx)
 		if err == nil {
 			state, _, err = s.chats.read(ctx, current.ChatKey)
 		}
@@ -104,12 +104,13 @@ func (s *Service) run(ctx context.Context, current *item, state chatState) outco
 	return outcome{kind: outcomeFailed, code: "unknown_kind"}
 }
 
-// failure maps an error to an outcome: a halting answer halts the service,
-// anything else is retried.
+// failure maps an error to an outcome: an answer the checklist acts on is
+// recorded there and the item waits, without counting an attempt; anything
+// else is retried.
 func (s *Service) failure(err error, code string) outcome {
-	var halt errHalted
-	if errors.As(err, &halt) {
-		s.halt(halt.kind)
+	var stop errBlocked
+	if errors.As(err, &stop) {
+		s.answerSeen(stop.kind)
 		return outcome{kind: outcomeLockLost}
 	}
 	if errors.Is(err, errUnsupported) {
@@ -173,11 +174,12 @@ func (s *Service) releaseIdle(current *item) {
 	}
 }
 
-// register sends up to one page of the chats the API does not know (P1-18).
-func (s *Service) register(ctx context.Context) error {
+// register sends up to one page of the chats the API does not know (P1-18)
+// and returns how many it confirmed.
+func (s *Service) register(ctx context.Context) (int, error) {
 	pending, err := s.chats.unregistered(ctx, s.cfg.Limits.ChatRegistration)
 	if err != nil || len(pending) == 0 {
-		return err
+		return 0, err
 	}
 	refs := make([]chatRef, len(pending))
 	for index, chat := range pending {
@@ -185,13 +187,13 @@ func (s *Service) register(ctx context.Context) error {
 	}
 	result, keys, err := s.api.registerChats(ctx, refs)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if result.Kind != "registered" {
-		if halt := halting(result.Kind); halt != nil {
-			return halt
+		if stop := blocking(result.Kind); stop != nil {
+			return 0, stop
 		}
-		return errors.Join(errUnsupported, errors.New("chat registration answer "+result.Kind))
+		return 0, errors.Join(errUnsupported, errors.New("chat registration answer "+result.Kind))
 	}
 	confirmed := make([]string, 0, len(keys))
 	for index, key := range keys {
@@ -201,7 +203,10 @@ func (s *Service) register(ctx context.Context) error {
 		}
 	}
 	s.log("sync.chats_registered", Fields{"count": len(confirmed)})
-	return s.chats.setRegistered(ctx, confirmed, true)
+	if len(confirmed) == 0 {
+		return 0, errNoChatConfirmed
+	}
+	return len(confirmed), s.chats.setRegistered(ctx, confirmed, true)
 }
 
 // enqueueAnswer maps an enqueue answer that names no job to an outcome.
@@ -216,8 +221,8 @@ func (s *Service) enqueueAnswer(result answer) outcome {
 	case "invalid_request":
 		return outcome{kind: outcomeFailed, code: result.Kind}
 	}
-	if halt := halting(result.Kind); halt != nil {
-		return s.failure(halt, result.Kind)
+	if stop := blocking(result.Kind); stop != nil {
+		return s.failure(stop, result.Kind)
 	}
 	return retry("unsupported_answer", 0)
 }

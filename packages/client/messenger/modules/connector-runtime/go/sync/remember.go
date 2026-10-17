@@ -66,7 +66,7 @@ func (s *Service) rememberLoop() {
 		if !first {
 			s.working()
 		}
-		if !s.halted() {
+		if !s.blocked() {
 			if s.learnRemembered(s.ctx) {
 				failures = 0
 			} else {
@@ -82,11 +82,11 @@ func (s *Service) rememberLoop() {
 
 // learnRemembered reads the open requests and queues those of this
 // service's chats. It reports false when the read failed and should be tried
-// again; a halting answer halts the service instead.
+// again; an answer the checklist acts on is recorded there instead.
 func (s *Service) learnRemembered(ctx context.Context) bool {
 	listed, err := s.api.openRemembers(ctx)
 	if err == nil && listed.Kind != "requests" {
-		if err = halting(listed.Kind); err == nil {
+		if err = blocking(listed.Kind); err == nil {
 			err = errUnsupported
 		}
 	}
@@ -96,9 +96,9 @@ func (s *Service) learnRemembered(ctx context.Context) bool {
 	if err == nil {
 		return true
 	}
-	var halt errHalted
-	if errors.As(err, &halt) {
-		s.halt(halt.kind)
+	var stop errBlocked
+	if errors.As(err, &stop) {
+		s.answerSeen(stop.kind)
 		return true
 	}
 	if ctx.Err() == nil {

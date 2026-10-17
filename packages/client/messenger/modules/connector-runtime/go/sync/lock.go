@@ -33,16 +33,18 @@ type lockResult struct {
 	Due time.Time
 }
 
-// errHalted is an answer that stops the whole service until it is started
-// again: signed out, an unregistered device or an app too old for the API.
-type errHalted struct{ kind string }
+// errBlocked is an answer the checklist acts on (setup_loop.go): the session
+// ended, the phone is not registered as a device, or the app is too old for
+// the API. It stops the lanes from asking in vain, and nothing more: the
+// reconciler runs the fact it names, and the lanes ask again once it is done.
+type errBlocked struct{ kind string }
 
-func (e errHalted) Error() string { return "sync halted: " + e.kind }
+func (e errBlocked) Error() string { return "sync blocked: " + e.kind }
 
-func halting(kind string) error {
+func blocking(kind string) error {
 	switch kind {
 	case "unauthenticated", "device_registration_required", "upgrade_required":
-		return errHalted{kind}
+		return errBlocked{kind}
 	}
 	return nil
 }
@@ -137,7 +139,7 @@ func (l *locks) ensure(ctx context.Context, state chatState) (lockResult, error)
 	case "unknown_chat":
 		return lockResult{Outcome: lockUnknownChat}, nil
 	}
-	if err := halting(acquired.Kind); err != nil {
+	if err := blocking(acquired.Kind); err != nil {
 		return lockResult{}, err
 	}
 	return lockResult{}, errors.Join(errUnsupported, errors.New("upload lock answer "+acquired.Kind))

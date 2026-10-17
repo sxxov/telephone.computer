@@ -13,7 +13,7 @@ import (
 // own activity and on the due times it already knows.
 
 // activity wakes drains whenever the service's work may have changed: a
-// chat was marked, a plan or an item finished, or the service halted.
+// chat was marked, a plan or an item finished, or the lanes were blocked.
 type activity struct {
 	mu      stdsync.Mutex
 	changed chan struct{}
@@ -55,7 +55,8 @@ func (s *Service) done() {
 // pendingBefore reports whether work is left that is due before deadline:
 // a chat to plan, a plan or item in progress, or a queued item. It also
 // returns the earliest such due time still ahead (zero when none is). A
-// halted service has none: it takes no work until it is started again.
+// service whose lanes wait on an answer (setup_loop.go) has none: it takes no
+// work until the checklist clears it.
 func (s *Service) pendingBefore(ctx context.Context, deadline time.Time) (bool, time.Time, error) {
 	var ahead time.Time
 	later := func(at time.Time) {
@@ -64,7 +65,7 @@ func (s *Service) pendingBefore(ctx context.Context, deadline time.Time) (bool, 
 		}
 	}
 	s.mu.Lock()
-	halted, pending := s.status.state != "running", s.busy > 0
+	halted, pending := s.status.state != "running" || s.blocked(), s.busy > 0
 	for _, at := range s.dirty {
 		if at.Before(deadline) {
 			pending = true

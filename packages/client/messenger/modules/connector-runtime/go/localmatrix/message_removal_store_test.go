@@ -497,10 +497,10 @@ func TestVersionSixMigrationSeedsRemovalCursorFromAutoincrementHighWater(t *test
 		t.Fatalf("v6 migration cursor=%d, want sqlite_sequence high-water 3", got)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 24 {
-		t.Fatalf("migrated schema version=%d, %v; want 24", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 25 {
+		t.Fatalf("migrated schema version=%d, %v; want 25", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 24)
+	assertLocalSchemaCompatibility(t, ctx, db, 25)
 	newMessage := removalTestMessage("high-water-4", "owner-a", "chat-a", "", "four")
 	newID, err := store.SaveInbound(ctx, newMessage)
 	if err != nil {

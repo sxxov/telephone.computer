@@ -193,10 +193,10 @@ func TestOriginalMessageAtMigrationPreservesLegacyNullAndPayloadAcrossRestart(t 
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 24 {
-		t.Fatalf("migrated local schema version = %d, %v; want 24", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 25 {
+		t.Fatalf("migrated local schema version = %d, %v; want 25", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 24)
+	assertLocalSchemaCompatibility(t, ctx, db, 25)
 	var originalMessageAt sql.NullString
 	var migratedSequence int64
 	var migratedSourceTime, migratedObservedAt, migratedText string

@@ -106,10 +106,10 @@ func TestHistoryUpgradePreservesLegacyDataAndIsRepeatable(t *testing.T) {
 		t.Fatalf("legacy outbox was not retained: %+v, %v", replay, err)
 	}
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 24 {
-		t.Fatalf("local schema version = %d, %v; want 24", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 25 {
+		t.Fatalf("local schema version = %d, %v; want 25", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 24)
+	assertLocalSchemaCompatibility(t, ctx, db, 25)
 	if _, err := db.ExecContext(ctx, `SELECT * FROM local_history_checkpoint`); err != nil {
 		t.Fatalf("history checkpoint table missing after repeat open: %v", err)
 	}
@@ -203,10 +203,10 @@ func TestV4ToV8MigrationKeepsLegacyObservationAndOriginalTimeUnknown(t *testing.
 	db, store = open()
 	defer db.Close()
 	var version int
-	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 24 {
-		t.Fatalf("migrated local schema version = %d, %v; want 24", version, err)
+	if err := db.QueryRowContext(ctx, `SELECT version FROM local_schema_version`).Scan(&version); err != nil || version != 25 {
+		t.Fatalf("migrated local schema version = %d, %v; want 25", version, err)
 	}
-	assertLocalSchemaCompatibility(t, ctx, db, 24)
+	assertLocalSchemaCompatibility(t, ctx, db, 25)
 	legacyPage, err := store.ReadEvents(ctx, "instagram", "owner-a", 0, 10)
 	if err != nil || len(legacyPage) != 1 || legacyPage[0].EventID != eventID || legacyPage[0].ObservedAt != nil || legacyPage[0].OriginalMessageAt != nil {
 		t.Fatalf("legacy event times should remain unknown: %+v, %v", legacyPage, err)

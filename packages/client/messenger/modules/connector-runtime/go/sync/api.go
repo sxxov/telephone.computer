@@ -340,3 +340,13 @@ func (a *apiClient) streamTicket(ctx context.Context, jobID string) (ticketAnswe
 	}
 	return answer, nil
 }
+
+// registerDevice is `POST /v2/devices`: it registers this phone as a device of
+// the account, or confirms it (and keeps the model the phone reports now).
+func (a *apiClient) registerDevice(ctx context.Context, installationID, model string) (answer, error) {
+	body := map[string]any{"installationId": installationID}
+	if model != "" {
+		body["model"] = model
+	}
+	return a.call(ctx, http.MethodPost, "/v2/devices", body)
+}

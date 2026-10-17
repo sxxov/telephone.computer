@@ -67,6 +67,22 @@ type Config struct {
 	Log        Logger
 	// OnStatus is a content-free hint that Status changed.
 	OnStatus func()
+
+	// The setup checklist (setup.go).
+	//
+	// Installation is this phone's installation id, read from the platform
+	// keychain by native code like the session; empty when the app has not
+	// made one yet. DeviceModel is the model the phone reports, or empty.
+	Installation string
+	DeviceModel  string
+	// Linked says whether a chat app account is linked on this connection;
+	// nil reads it from the local chats.
+	Linked func(ctx context.Context) (bool, error)
+	// SourceHistory reads the source's own history tables; nil for a source
+	// that keeps none.
+	SourceHistory func(ctx context.Context) (SourceHistory, error)
+	// OnSetup is a content-free hint that these facts changed.
+	OnSetup func(facts []FactID)
 }
 
 // Service is a running sync service.
@@ -101,6 +117,8 @@ type Service struct {
 	// wakes drains (drain.go).
 	busy     int
 	activity activity
+	// setup is the setup checklist's reconciler (setup_loop.go).
+	setup setupRun
 }
 
 // The positions of the lanes' wake channels in Service.wakeLanes.
@@ -140,6 +158,9 @@ func Start(cfg Config) (*Service, error) {
 	if cfg.OnStatus == nil {
 		cfg.OnStatus = func() {}
 	}
+	if cfg.OnSetup == nil {
+		cfg.OnSetup = func([]FactID) {}
+	}
 	client := cfg.HTTPClient
 	if client == nil {
 		client = &http.Client{}
@@ -158,6 +179,7 @@ func Start(cfg Config) (*Service, error) {
 		wakeLanes:    []chan struct{}{make(chan struct{}, 1), make(chan struct{}, 1), make(chan struct{}, 1)},
 		wakeRemember: make(chan struct{}, 1),
 		dirty:        map[string]time.Time{},
+		setup:        setupRun{trigger: setupTrigger{wake: make(chan struct{}, 1)}},
 	}
 	service.locks = &locks{held: map[string]*heldLock{}, api: service.api, chats: service.chats, clock: cfg.Clock,
 		log: cfg.Log, changed: service.changed, base: ctx}
@@ -166,7 +188,11 @@ func Start(cfg Config) (*Service, error) {
 	// Remember this requests count as work, so a drain started with the
 	// service waits for them.
 	service.busy = 2
-	service.workers.Add(5)
+	service.workers.Add(6)
+	// The checklist's first pass runs every fact's ensure, with the backoff of
+	// failing facts lifted: a start is a hard trigger.
+	service.triggerSetup(triggerHard)
+	go service.setupLoop()
 	go service.planLoop()
 	go service.laneLoop(liveLane, service.wakeLanes[liveWake])
 	go service.laneLoop(historyLane, service.wakeLanes[historyWake])
@@ -192,6 +218,7 @@ func (s *Service) Stop() {
 	s.mu.Lock()
 	s.status.state = "stopped"
 	s.mu.Unlock()
+	s.recordStopped()
 	s.log("sync.stopped", Fields{})
 	s.changed()
 }
@@ -205,6 +232,9 @@ func (s *Service) Notify(chatKey string) {
 	s.mu.Unlock()
 	s.activity.notify()
 	signal(s.wakePlanner)
+	// A local write is a connector change event: the chats, the history and
+	// the chat app's link may have moved.
+	s.triggerSetup(triggerChange)
 }
 
 func signal(channel chan struct{}) {
@@ -224,60 +254,30 @@ func (s *Service) changed() {
 	s.cfg.OnStatus()
 }
 
-// halt stops taking work until the service is started again, as when the
-// session ended, or until Resume when the device is not registered.
-func (s *Service) halt(kind string) {
-	s.mu.Lock()
-	state := map[string]string{
-		"unauthenticated": "signed_out", "device_registration_required": "device_unregistered",
-		"upgrade_required": "upgrade_required",
-	}[kind]
-	changed := s.status.state != state
-	s.status.state = state
-	s.mu.Unlock()
-	if changed {
-		s.log("sync.halted", Fields{"kind": kind})
-		s.activity.notify()
-		s.changed()
-	}
-}
-
-// Resume is the app's hint that chats may be newly funded: a selection
-// change on this phone settled (M2f, M3c), so the phone is registered, or
-// the change feed reported a group's chats or entitlement changed elsewhere
-// (C120, M7). A service halted on an unregistered device takes work again,
-// and the chats parked because no paid group funded them are asked about
-// again at once. The other halts end only with a new start (a new session
-// or a newer app). The hint also asks for the open Remember this requests
-// (P3-18), since the user may just have asked for one: the read runs on its
-// own goroutine, and Resume does not wait for the network.
+// Resume is the app's hint, and the service's hard trigger. The app gives it
+// on the foreground, after a sign-in or a link, when the network came back,
+// when a selection change on this phone settled (M2f, M3c) and when the
+// change feed reported that a group's chats or entitlement changed elsewhere
+// (C120, M7). It runs every fact of the setup checklist again with the
+// backoff of failing facts lifted, so a phone the API does not know yet is
+// registered and the lanes ask again by themselves; it asks again at once for
+// the chats parked because no paid group funded them; and it asks for the
+// open Remember this requests (P3-18), since the user may just have asked
+// for one. The work runs on its own goroutines, and Resume does not wait for
+// the network.
 func (s *Service) Resume() error {
-	s.mu.Lock()
-	resumed := s.status.state == "device_unregistered"
-	if resumed {
-		s.status.state = "running"
-	}
-	s.mu.Unlock()
-	if resumed {
-		s.log("sync.resumed", Fields{"kind": "device_registered"})
-	}
+	s.triggerSetup(triggerHard)
 	unparked, err := s.unpark(s.ctx)
 	if err != nil {
 		s.recordError("queue_write")
 	}
 	signal(s.wakeRemember)
-	if resumed || unparked > 0 || err != nil {
+	if unparked > 0 || err != nil {
 		signal(s.wakePlanner)
 		s.wakeAllLanes()
 		s.changed()
 	}
 	return err
-}
-
-func (s *Service) halted() bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.status.state != "running"
 }
 
 // sleepUntil waits for a wake signal, the due time (zero: none) or the end.
@@ -297,7 +297,7 @@ func (s *Service) sleepUntil(wake chan struct{}, due time.Time) {
 func (s *Service) laneLoop(kinds lane, wake chan struct{}) {
 	defer s.workers.Done()
 	for s.ctx.Err() == nil {
-		if s.halted() {
+		if s.blocked() {
 			s.sleepUntil(wake, time.Time{})
 			continue
 		}

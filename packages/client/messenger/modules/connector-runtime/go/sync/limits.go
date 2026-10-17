@@ -92,3 +92,53 @@ const rememberListMax = 32
 // mediaMaxBytes: an attachment larger than the worker's window buffer
 // (WINDOW_BUFFER_BYTES, 16 MiB) could never be kept, so it is not fetched.
 const mediaMaxBytes = 16 << 20
+
+// The setup checklist (C131, target §10). A fact may stay working or failing
+// for its budget before it counts as stuck: the screen then shows the reason
+// and the fix. Each budget is measured from the fact's last progress (its
+// state, code or counts moving), so a slow but moving import is not stuck.
+
+// setupBudgetDevice: registering the device is one request; its failures back
+// off 1, 2, 4, 8, 16 and 32 seconds, so two minutes cover six attempts.
+const setupBudgetDevice = 2 * time.Minute
+
+// setupBudgetChats: a page of 100 chats is one request, so a thousand chats
+// are ten requests; five minutes covers them with a few retried pages.
+const setupBudgetChats = 5 * time.Minute
+
+// setupBudgetHistoryStart: WhatsApp starts sending the history within a
+// minute or so of pairing when the phone is online; three minutes without a
+// first chunk means the phone is offline or WhatsApp is closed on it.
+const setupBudgetHistoryStart = 3 * time.Minute
+
+// setupBudgetHistory: a chunk of the history reaches the phone every few
+// seconds, and the chats appear a minute after the last one; ten minutes with
+// no count moving means the transfer stopped.
+const setupBudgetHistory = 10 * time.Minute
+
+// setupBudgetService: the app starts the sync service right after sign-in;
+// thirty seconds without a start means the app did not.
+const setupBudgetService = 30 * time.Second
+
+// setupBudgetPush, setupBudgetSpace and setupBudgetSuggestion bound the facts
+// the app reports: the push token's registration with the relay is a few
+// requests, the Space's provisioning job runs in tens of seconds, and the
+// first suggestion is one generation job behind that provisioning.
+const (
+	setupBudgetPush       = 2 * time.Minute
+	setupBudgetSpace      = 5 * time.Minute
+	setupBudgetSuggestion = 5 * time.Minute
+)
+
+// setupNotifyGap: local writes arrive by the thousand during an import, so
+// the passes they trigger run at most once a second, the last one trailing.
+const setupNotifyGap = time.Second
+
+// deviceSuccessorMax: the device fact derives at most this many successor
+// installation ids in one ensure when the account revoked the one it
+// registered with; past it the person signs in again.
+const deviceSuccessorMax = 3
+
+// setupPassesMax bounds the passes one trigger may chain (each ensure's end
+// triggers one more) before the loop waits for the next trigger or backoff.
+const setupPassesMax = 8

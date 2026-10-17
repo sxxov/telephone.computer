@@ -114,12 +114,14 @@ func TestADrainEndsAtItsDeadlineOrWhenCancelled(t *testing.T) {
 	}
 }
 
-func TestADrainOfAHaltedServiceReturnsAtOnce(t *testing.T) {
+func TestADrainOfAServiceBlockedOnTheDeviceReturnsAtOnce(t *testing.T) {
 	db, store := openTestStore(t)
 	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "not registered")
 	clock := newFakeClock(time.Now().Add(time.Hour))
 	api := newFakeAPI(t, clock)
+	// The API does not know the phone, and cannot register it now.
 	api.unregisteredDevice = true
+	api.device.failures = 1000
 	service, hints := startTestService(t, testConfig(db, api, clock), store)
 	awaitStatus(t, hints, func() bool {
 		status, err := service.Status(context.Background())

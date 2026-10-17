@@ -96,10 +96,7 @@ func (s *Service) StreamJob(job TargetJob) (JobStream, error) {
 	if s.ctx.Err() != nil {
 		return failedStream("stopped"), nil
 	}
-	if s.halted() {
-		s.mu.Lock()
-		state := s.status.state
-		s.mu.Unlock()
+	if state := s.blockedState(); state != "" {
 		return failedStream(state), nil
 	}
 	if !jobs.remember(job.JobID) {
@@ -197,11 +194,11 @@ func (s *Service) streamTargetJob(ctx context.Context, job TargetJob) JobStream 
 }
 
 func (s *Service) targetStreamFailure(ctx context.Context, err error) JobStream {
-	var halt errHalted
+	var stop errBlocked
 	switch {
-	case errors.As(err, &halt):
-		s.halt(halt.kind)
-		return failedStream(halt.kind)
+	case errors.As(err, &stop):
+		s.answerSeen(stop.kind)
+		return failedStream(stop.kind)
 	case ctx.Err() != nil:
 		return failedStream("stopped")
 	case errors.Is(err, errUnsupported):

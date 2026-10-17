@@ -123,7 +123,8 @@ type fakeAPI struct {
 	otherDevice map[string]bool
 	notEntitled map[string]bool
 	registered  map[string]bool
-	// unregisteredDevice answers chat registration device_registration_required.
+	// unregisteredDevice answers chat registration device_registration_required
+	// until a phone registers (POST /v2/devices).
 	unregisteredDevice bool
 	jobs               map[string]*fakeJob
 	byDigest           map[string]string
@@ -157,6 +158,14 @@ type fakeAPI struct {
 	lockStarted      chan struct{}
 	// remember is the Remember this side of the fake (fake_remember_test.go).
 	remember rememberFake
+	// device is the device side of the fake (fake_device_test.go).
+	device deviceFake
+	// upgradeRequired answers every request 426 upgrade_required.
+	upgradeRequired bool
+	// chatFault, when set, says whether the nth chat registration (from 1)
+	// loses its connection.
+	chatFault func(n int) bool
+	chatPuts  int
 }
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
@@ -177,7 +186,7 @@ func (f *fakeAPI) answer(w http.ResponseWriter, status int, body map[string]any)
 }
 
 func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
-	if r.Header.Get(appVersionHeader) == "" {
+	if r.Header.Get(appVersionHeader) == "" || f.upgradeRequired {
 		f.answer(w, 426, map[string]any{"kind": "upgrade_required"})
 		return
 	}
@@ -210,6 +219,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path)
 	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/v2/devices":
+		f.registerDevice(w, body)
+	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats" && f.chatFaulted():
+		dropConnection(w)
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats" && f.unregisteredDevice:
 		f.answer(w, 409, map[string]any{"kind": "device_registration_required"})
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats":
@@ -231,6 +244,12 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.answer(w, 404, map[string]any{"kind": "not_found"})
 	}
+}
+
+// chatFaulted counts a chat registration and says whether it is lost.
+func (f *fakeAPI) chatFaulted() bool {
+	f.chatPuts++
+	return f.chatFault != nil && f.chatFault(f.chatPuts)
 }
 
 // answeredStale answers a lock request held by staleNotEntitled.
@@ -404,16 +423,20 @@ func openTestStore(t *testing.T) (*sql.DB, *localmatrix.Store) {
 
 func saveMessage(t *testing.T, store *localmatrix.Store, id string, sent time.Time, text string) string {
 	t.Helper()
-	eventID, err := store.SaveInbound(context.Background(), localmatrix.InboundMessage{
+	message := localmatrix.InboundMessage{
 		Network: testChat.Network, AccountID: testChat.AccountID, PortalID: testChat.PortalID,
 		ReceiverID: testChat.AccountID, MessageID: id, PartID: "", RevisionID: "0", SenderID: "peer",
 		SourceTime: sent, Text: text,
-	})
+	}
+	eventID, err := saveRetrying(store, message)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return eventID
 }
+
+// testInstallation is the installation id the test services register with.
+const testInstallation = "installation-1"
 
 var testLimits = Limits{FrameBytes: 1 << 20, FrameEvents: 100, ContextCallBytes: 16 << 10, ContextResultBytes: 80 << 10,
 	ContextCallMS: 5000, HistoryRunWindows: 4096, ChatRegistration: 100, SourceStatusMessages: 1000}
@@ -422,6 +445,20 @@ func testConfig(db *sql.DB, api *fakeAPI, clock Clock) Config {
 	return Config{
 		Network: testChat.Network, ConnectionID: strings.Repeat("a", 48), Generation: strings.Repeat("b", 48),
 		Origin: api.server.URL, AppVersion: "1.2.3", Session: "session=token", Location: time.UTC,
+		Installation: testInstallation, DeviceModel: "Test Phone",
 		Writer: db, Readers: db, Limits: testLimits, Clock: clock,
 	}
+}
+
+// saveRetrying saves a message, again when it meets the service's write: the
+// test pool has several connections where the runtime has one writer.
+func saveRetrying(store *localmatrix.Store, message localmatrix.InboundMessage) (string, error) {
+	for range 50 {
+		eventID, err := store.SaveInbound(context.Background(), message)
+		if err == nil || !strings.Contains(err.Error(), "locked") {
+			return eventID, err
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	return store.SaveInbound(context.Background(), message)
 }

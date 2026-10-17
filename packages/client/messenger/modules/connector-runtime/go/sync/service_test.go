@@ -209,25 +209,16 @@ func stateOf(service *Service) string {
 	return status.State
 }
 
-func TestAServiceHaltedForAnUnregisteredPhoneSyncsOnceTheAppSaysItRegistered(t *testing.T) {
+// The phone is not a device the API knows: the service registers it itself,
+// from the installation id it was started with, and syncs. The app is not
+// asked, and no hint is needed.
+func TestAPhoneTheAPIDoesNotKnowIsRegisteredByTheServiceItself(t *testing.T) {
 	db, store := openTestStore(t)
 	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
 	clock := newFakeClock(time.Now().Add(time.Hour))
 	api := newFakeAPI(t, clock)
 	api.unregisteredDevice = true
-	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	awaitStatus(t, hints, func() bool { return stateOf(service) == "device_unregistered" })
-	// Halted, it arms no timer: it asks the API nothing more until the hint.
-	if clock.waiting() || api.count("PUT /v2/chats") != 1 {
-		t.Fatalf("a halted service polls: timer %v, registrations %d", clock.waiting(), api.count("PUT /v2/chats"))
-	}
-	api.mu.Lock()
-	api.unregisteredDevice = false
-	api.mu.Unlock()
-	service.Resume()
-	if state := stateOf(service); state != "running" {
-		t.Fatalf("state after the hint = %s", state)
-	}
+	_, _ = startTestService(t, testConfig(db, api, clock), store)
 	release := "DELETE " + chatPath(testChat.Key(), "/upload-lock")
 	advanceUntil(t, clock, time.Second, func() bool { return itemsIn(t, db, "done") == 1 && api.count(release) == 1 })
 	if windows := api.received(); len(windows) != 1 || windows[0][0]["text"] != "hello" {

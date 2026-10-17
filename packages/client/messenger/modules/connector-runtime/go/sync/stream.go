@@ -94,7 +94,7 @@ func (s *Service) streamJob(ctx context.Context, jobID string, session *streamSe
 			case "unknown_job":
 				return streamResult{End: streamUnknownJob}, nil
 			default:
-				if err := halting(issued.Kind); err != nil {
+				if err := blocking(issued.Kind); err != nil {
 					return streamResult{}, err
 				}
 				return streamResult{End: streamFailed, Code: issued.Kind}, nil
@@ -176,7 +176,7 @@ func (s *Service) refused(response *http.Response, cause error) (streamResult, c
 	case "upload_lock_required":
 		return streamResult{End: streamLockLost}, connectRetry{}, nil
 	}
-	if err := halting(result.Kind); err != nil {
+	if err := blocking(result.Kind); err != nil {
 		return streamResult{}, connectRetry{}, err
 	}
 	return streamResult{End: streamFailed, Code: result.Kind}, connectRetry{}, errors.Join(cause, errUnsupported)

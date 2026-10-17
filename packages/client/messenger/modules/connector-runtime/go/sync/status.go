@@ -17,7 +17,9 @@ type statusState struct {
 
 // Status is the service's state for the UI.
 type Status struct {
-	// State is running, stopped, signed_out, device_unregistered or upgrade_required.
+	// State is running, stopped, or the state an answer put the lanes in
+	// (signed_out, device_unregistered or upgrade_required): the lanes wait, and
+	// the setup checklist (setup.go) runs the fact the answer names.
 	State string
 	// Queued items still to sync, of which HistoryRuns are history imports.
 	Queued      int64
@@ -80,8 +82,12 @@ func (s *Service) Status(ctx context.Context) (Status, error) {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	state := s.status.state
+	if blocked := s.blockedState(); state == "running" && blocked != "" {
+		state = blocked
+	}
 	return Status{
-		State: s.status.state, Queued: counts.Queued, HistoryRuns: counts.History, Failed: counts.Failed,
+		State: state, Queued: counts.Queued, HistoryRuns: counts.History, Failed: counts.Failed,
 		Synced: counts.Done, LocksHeld: s.locks.count(), WaitingForLock: len(s.status.waitingFor),
 		NotEntitled: notEntitled, LastSyncedAt: s.status.lastSynced, LastError: s.status.lastError,
 	}, nil
