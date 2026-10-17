@@ -1,6 +1,7 @@
 import { ChangesPage, ChangesResult } from "@common/contracts/http/changes";
 import { ArkErrors } from "arktype";
 import { ApiError, type ApiClient, type ApiRoute } from "../../api/client";
+import { deadline } from "../../api/deadline";
 import type { FeedChange } from "./apply";
 import type { CursorStore, FeedScope } from "./cursors";
 
@@ -24,16 +25,6 @@ function sendableCursor(stored: string | null): string | null {
   return stored === null || ChangesPage({ after: stored }) instanceof ArkErrors
     ? null
     : stored;
-}
-
-/**
- * A signal that aborts after `ms`. React Native's AbortSignal has no
- * `timeout`, so a timer aborts a controller; `clear` stops it.
- */
-function deadline(ms: number): { signal: AbortSignal; clear: () => void } {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
 type FeedReaderOptions = {

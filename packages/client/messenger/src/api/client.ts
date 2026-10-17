@@ -8,6 +8,7 @@ import { ArkErrors, type Type } from "arktype";
 import type { SessionCookies } from "../auth/session";
 import { API_REQUEST_TIMEOUT_MS } from "../limits";
 import { systemTimers, type Timers } from "../timers";
+import { deadline } from "./deadline";
 
 /** Better Auth trusts this origin for the app (expo plugin, P1-03). */
 const APP_ORIGIN = "telephone-computer://";
@@ -202,38 +203,6 @@ function routeOutcome<Res extends Type>(
   return { kind: "response", status, body: parsed as Res["infer"] };
 }
 
-/**
- * A signal that ends the request after `ms` or when the caller's `outer`
- * signal aborts, whichever is first. React Native's AbortSignal has neither
- * `timeout` nor `any`, so a timer aborts a controller (AP-13 names the
- * platform pieces; this is the same pair, where the runtime lacks them).
- */
-function deadline(
-  timers: r<Timers>,
-  ms: number,
-  outer: AbortSignal | undefined,
-) {
-  const controller = new AbortController();
-  const started = timers.now();
-  let waitedMs: number | null = null;
-  const cancelTimer = timers.after(ms, () => {
-    waitedMs = timers.now() - started;
-    controller.abort();
-  });
-  const abortWithOuter = () => controller.abort();
-  if (outer?.aborted === true) controller.abort();
-  else outer?.addEventListener("abort", abortWithOuter);
-  return {
-    signal: controller.signal,
-    /** How long the request waited if the budget ended it; null otherwise. */
-    expired: () => waitedMs,
-    clear: () => {
-      cancelTimer();
-      outer?.removeEventListener("abort", abortWithOuter);
-    },
-  };
-}
-
 /** The app's one client for the API (target §7, §8). */
 export function createApiClient(options: r<ApiClientOptions>) {
   const timers = options.timers ?? systemTimers;
@@ -245,7 +214,7 @@ export function createApiClient(options: r<ApiClientOptions>) {
       signal?: AbortSignal,
     ): Promise<ApiResult<Res["infer"]>> {
       const encoded = encodeBody(route, body);
-      const limit = deadline(timers, timeoutMs, signal);
+      const limit = deadline(timeoutMs, { timers, outer: signal });
       try {
         const { response, sentSession } = await send(
           options,
