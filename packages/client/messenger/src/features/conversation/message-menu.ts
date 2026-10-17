@@ -1,26 +1,33 @@
+import type { ReadChatFeaturesResponse } from "@common/contracts/native/chat-features";
+import type { ReactionCount } from "@common/contracts/native/message-actions";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
-import type { ReactNode } from "react";
-import type { Rect } from "../../ui/components/popoverPlacement";
+import { MENU_MEMORIES_SHOWN } from "../../limits";
+import type { IconName } from "../../ui/icons";
+import type { MessageMemories } from "../memories/actions";
+import { forwardable } from "./forward";
+import { memoryEntries, type MemoryEntry } from "./memory-marks";
+import {
+  ownReaction,
+  plainEmoji,
+  reactionChoices,
+  type ReactionChoice,
+} from "./reactions";
 
 /**
- * One long press on a bubble: the message, where its bubble is on screen, and
- * a way to draw a copy of the bubble, which the menu lifts.
+ * One long press on a bubble on Android: the message, which selection mode
+ * selects. On iOS the system's context menu belongs to the bubble itself, so
+ * nothing is pressed into the conversation.
  */
 export type MenuPress = {
   readonly event: r<TimelineEvent>;
   readonly mine: boolean;
-  /** The bubble's box in window coordinates when it was pressed. */
-  readonly rect: Rect;
-  /** Where incoming bubbles start in their row: after the avatar column in a group. */
-  readonly indent: number;
-  readonly lift: () => ReactNode;
 };
 
 /**
  * What the long-press menu offers for a message, in its order: Reply,
  * Forward, Copy, Message info, Remember this, Star or Unstar. Only what the
- * connectors can carry out is offered (AP-23): reactions are their own row
- * above the message, and there is no Delete for me, which no connector
+ * connectors can carry out is offered (AP-23): reactions are their own palette
+ * above the actions, and there is no Delete for me, which no connector
  * reports.
  */
 export type MenuAction =
@@ -57,47 +64,110 @@ export function menuActions(
   return actions;
 }
 
-export type MenuPlacementInput = {
-  rect: Rect;
-  mine: boolean;
-  /** The lifted bubble, the menu and the Memories group together; 0 until measured. */
-  stackHeight: number;
-  window: { width: number; height: number };
-  insets: { top: number; bottom: number };
-  /** The room kept to the window's edges. */
-  margin: number;
-  /** The width the menu would like. */
-  width: number;
+/** The words and symbol of each action, on the iOS menu and the Android bar alike. */
+export const ACTION_ITEMS: Readonly<
+  Record<MenuAction, { readonly label: string; readonly icon: IconName }>
+> = {
+  reply: { label: "Reply", icon: "reply" },
+  forward: { label: "Forward", icon: "forwardMessage" },
+  copy: { label: "Copy", icon: "copy" },
+  info: { label: "Message info", icon: "info" },
+  remember: { label: "Remember this", icon: "memory" },
+  star: { label: "Star", icon: "star" },
+  unstar: { label: "Unstar", icon: "star" },
 };
 
-export type MenuPlacement = {
-  /** Where the stack starts: the bubble's own top, lifted only as far as the stack needs to fit. */
-  top: number;
-  /** The menu lines up with the bubble's side: left edge for incoming, right edge for the user's own. */
-  menuLeft: number;
-  menuWidth: number;
-};
-
-function clamp(value: number, low: number, high: number): number {
-  return Math.min(Math.max(value, low), Math.max(low, high));
-}
+/** The actions Android shows on the selection bar itself, in its order; the rest are in the overflow menu. */
+export type BarAction = Extract<MenuAction, "reply" | "copy" | "forward">;
+const BAR_ACTIONS: readonly BarAction[] = ["reply", "copy", "forward"];
 
 /**
- * Where the stack of the lifted bubble and its menus goes: the bubble stays
- * where it is, unless the stack would run off the bottom, when all of it moves
- * up; and the menu keeps to the window's sides.
+ * Android's selection bar: the most used actions as bar buttons, the rest, in
+ * the menu's own order, behind the overflow.
  */
-export function placeMenu(input: r<MenuPlacementInput>): MenuPlacement {
-  const { rect, window, insets, margin } = input;
-  const menuWidth = Math.min(input.width, window.width - 2 * margin);
-  const wanted = input.mine ? rect.x + rect.width - menuWidth : rect.x;
+export function splitActions(actions: readonly MenuAction[]): {
+  readonly bar: readonly BarAction[];
+  readonly overflow: readonly MenuAction[];
+} {
+  const onBar: readonly MenuAction[] = BAR_ACTIONS;
   return {
-    top: clamp(
-      rect.y,
-      insets.top + margin,
-      window.height - insets.bottom - margin - input.stackHeight,
-    ),
-    menuLeft: clamp(wanted, margin, window.width - margin - menuWidth),
-    menuWidth,
+    bar: BAR_ACTIONS.filter((action: BarAction) => actions.includes(action)),
+    overflow: actions.filter((action: MenuAction) => !onBar.includes(action)),
+  };
+}
+
+/** What the selection bar's title says: how many messages are selected. */
+export function selectionTitle(count: number): string {
+  return `${String(count)} selected`;
+}
+
+type CapabilityInput = {
+  event: TimelineEvent;
+  /** The message is the account's own. */
+  mine: boolean;
+  canReply: boolean;
+  /** A signed-in account can ask for a memory. */
+  canRemember: boolean;
+  features: ReadChatFeaturesResponse | null;
+  starred: boolean;
+};
+
+/**
+ * What the chat's source (M14) and the account allow for one message:
+ * Message info for the account's own message, Star or Unstar where the source
+ * takes stars, Forward for a message with words or a file.
+ */
+export function capabilitiesOf(input: r<CapabilityInput>): MenuCapabilities {
+  return {
+    canReply: input.canReply,
+    canRemember: input.canRemember,
+    canForward: forwardable(input.event),
+    canInfo: input.features?.messageInfo === true && input.mine,
+    ...(input.features?.star === true
+      ? { stars: { starred: input.starred } }
+      : {}),
+  };
+}
+
+/** The reactions a message's menu offers, and what the account has reacted with. */
+export type ReactionPalette = {
+  readonly choices: readonly ReactionChoice[];
+  /** The palette's own emoji for the account's reaction, which shows picked; null when it has none, or reacted with another emoji. */
+  readonly selected: string | null;
+  /** The account's reaction as the source keeps it, which "Remove reaction" takes back; null when it has none. */
+  readonly own: string | null;
+};
+
+/** The palette for a message: null when the chat's source takes no reactions, or the message is gone. */
+export function reactionPalette(
+  features: r<ReadChatFeaturesResponse> | null,
+  counts: readonly r<ReactionCount>[],
+  removed: boolean,
+): ReactionPalette | null {
+  const choices = reactionChoices(features?.reactions ?? null);
+  if (removed || choices.length === 0) return null;
+  const own = ownReaction(counts);
+  const picked = choices.find(
+    (choice: r<ReactionChoice>) =>
+      own !== null && plainEmoji(choice.emoji) === plainEmoji(own),
+  );
+  return { choices, selected: picked?.emoji ?? null, own };
+}
+
+/** The message's memories as its menu lists them: the first few, and how many there are in all. */
+export type MenuMemories = {
+  readonly entries: readonly MemoryEntry[];
+  readonly count: number;
+};
+
+/** The memories for a menu; null when there is no signed-in account, or the message has none. */
+export function menuMemories(
+  found: r<MessageMemories> | undefined,
+  signedIn: boolean,
+): MenuMemories | null {
+  if (!signedIn || found === undefined || found.count <= 0) return null;
+  return {
+    entries: memoryEntries(found.memories, MENU_MEMORIES_SHOWN),
+    count: found.count,
   };
 }

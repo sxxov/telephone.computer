@@ -5,7 +5,6 @@ import type { ComposerModel } from "../composer/hooks/useComposer";
 import type { SuggestionScope } from "../suggestions/api";
 import type { Timeline as Read } from "./api";
 import type { ItemEnv } from "./components/MessageItem";
-import type { MenuPress } from "./message-menu";
 import type { SheetOpener } from "./reply-sheet";
 import { useLatest } from "./latest";
 
@@ -40,7 +39,6 @@ type EnvInput = {
   composer: ComposerModel;
   replyable: ItemEnv["replyable"];
   sheet: SheetOpener;
-  onMessageMenu: (press: r<MenuPress>) => void;
 };
 
 /**
@@ -58,7 +56,6 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
   const { connection, accountId } = props.account;
   const { chatKey } = props;
   const { network } = props.chat;
-  const { onMessageMenu } = input;
   return useMemo(
     () => ({
       connection,
@@ -70,7 +67,6 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       scope,
       onPick,
       replySheet: sheet,
-      onMessageMenu,
     }),
     [
       connection,
@@ -83,7 +79,6 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       scope,
       onPick,
       sheet,
-      onMessageMenu,
     ],
   );
 }

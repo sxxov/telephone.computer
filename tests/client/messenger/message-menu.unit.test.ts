@@ -1,9 +1,15 @@
 import { expect, test } from "bun:test";
+import { pagesOf } from "../../../packages/client/messenger/src/features/conversation/memory-marks";
 import {
+  capabilitiesOf,
   menuActions,
-  placeMenu,
+  menuMemories,
+  reactionPalette,
+  selectionTitle,
+  splitActions,
 } from "../../../packages/client/messenger/src/features/conversation/message-menu";
 import {
+  latestAsked,
   ledgerState,
   rememberRow,
   rememberText,
@@ -12,37 +18,34 @@ import {
   type RememberEntry,
   type RememberLedger,
 } from "../../../packages/client/messenger/src/features/conversation/remember-row";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   call,
   draw,
   glyphs,
-  labelled,
   loadSource,
   nodes,
-  styleOf,
   text,
-  env,
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, type ThemeKind } from "./ui.support";
+import { onAndroid, onIos } from "./message-menu.support";
+import {
+  createElement,
+  modifierOf,
+  modifiersOf,
+  pressable,
+} from "./ui.support";
 import { message } from "./read-model.support";
 
 const MessageMenuView = await loadSource(
   "features/conversation/components/MessageMenuView.tsx",
   "MessageMenuView",
 );
-const MemoriesGroup = await loadSource(
-  "features/conversation/components/MemoriesGroup.tsx",
-  "MemoriesGroup",
-);
-const RememberRowView = await loadSource(
-  "features/conversation/components/RememberRowView.tsx",
-  "RememberRowView",
-);
 
-// The long-press menu (ui.md 3.3): what it offers, where it sits, what it draws,
-// and Remember this with its pending, saved and Undo states (P3-18).
+// The long-press menu (ui.md 3.3, C132): what it offers for a message, how the
+// iOS context menu draws it (the reaction palette, the actions, the Memories
+// section), and Remember this with its pending, saved and Undo states (P3-18).
 
 const can = { canReply: true, canRemember: true };
 
@@ -66,208 +69,280 @@ test("the menu offers Reply, Copy and Remember this, and nothing the connectors 
   expect(menuActions(message(1, { removed: true }), can)).toEqual([]);
 });
 
-const window = { width: 390, height: 844 };
-const insets = { top: 54, bottom: 34 };
-const rect = (y: number, x = 60, width = 240, height = 52) => ({
-  x,
-  y,
-  width,
-  height,
+const features = (over: r<Record<string, unknown>> = {}) =>
+  ({
+    description: null,
+    disappearing: null,
+    encryption: null,
+    permissions: null,
+    invite: false,
+    leave: false,
+    report: false,
+    reactions: null,
+    deleteForMe: false,
+    star: false,
+    messageInfo: false,
+    ...over,
+  }) as never;
+
+const input = (over: r<Record<string, unknown>> = {}) => ({
+  event: message(1),
+  mine: false,
+  canReply: true,
+  canRemember: true,
+  features: null,
+  starred: false,
+  ...over,
 });
-const place = (overrides: r<Record<string, unknown>>) =>
-  placeMenu({
-    rect: rect(300),
-    mine: false,
-    stackHeight: 300,
-    window,
-    insets,
-    margin: 16,
-    width: 300,
-    ...overrides,
+
+test("what the chat's source reports decides Forward, Message info and Star for the message", () => {
+  // Forward is for a message with words or a file; the source reports nothing else for it.
+  expect(capabilitiesOf(input()).canForward).toBe(true);
+  expect(
+    capabilitiesOf(input({ event: message(1, { removed: true }) })).canForward,
+  ).toBe(false);
+  // Message info is for the account's own message, where the chat reports receipts.
+  const receipts = features({ messageInfo: true });
+  expect(capabilitiesOf(input({ features: receipts })).canInfo).toBe(false);
+  expect(
+    capabilitiesOf(input({ features: receipts, mine: true })).canInfo,
+  ).toBe(true);
+  expect(capabilitiesOf(input({ mine: true })).canInfo).toBe(false);
+  // Stars only where the source takes them, with whether this message has one.
+  expect(capabilitiesOf(input()).stars).toBeUndefined();
+  expect(
+    capabilitiesOf(input({ features: features({ star: true }), starred: true }))
+      .stars,
+  ).toEqual({ starred: true });
+  expect(
+    menuActions(
+      message(1),
+      capabilitiesOf(
+        input({
+          features: features({ star: true, messageInfo: true }),
+          mine: true,
+        }),
+      ),
+    ),
+  ).toEqual(["reply", "forward", "copy", "info", "remember", "star"]);
+});
+
+test("the reaction palette is the chat's choices with the account's own marked, and none where the chat takes none", () => {
+  expect(reactionPalette(features(), [], false)).toBeNull();
+  expect(reactionPalette(null, [], false)).toBeNull();
+  // A chat that takes any emoji offers the six; none picked until the account reacts.
+  const open = reactionPalette(
+    features({ reactions: { allowed: [] } }),
+    [],
+    false,
+  );
+  expect(open?.choices.map((choice) => choice.emoji)).toEqual([
+    "❤️",
+    "👍",
+    "😂",
+    "😮",
+    "😢",
+    "‼️",
+  ]);
+  expect(open).toMatchObject({ selected: null, own: null });
+  // Sources keep the heart without its selector; it is the palette's heart all the same.
+  const picked = reactionPalette(
+    features({ reactions: { allowed: [] } }),
+    [
+      { emoji: "👍", count: 2, mine: false },
+      { emoji: "❤", count: 1, mine: true },
+    ],
+    false,
+  );
+  expect(picked).toMatchObject({ selected: "❤️", own: "❤" });
+  // A reaction made with an emoji outside the six can still be taken back, though no choice shows picked.
+  const other = reactionPalette(
+    features({ reactions: { allowed: [] } }),
+    [{ emoji: "🔥", count: 1, mine: true }],
+    false,
+  );
+  expect(other).toMatchObject({ selected: null, own: "🔥" });
+  // A removed message takes none.
+  expect(
+    reactionPalette(features({ reactions: { allowed: [] } }), [], true),
+  ).toBeNull();
+});
+
+const brief = (id: string, own: boolean) => ({
+  id,
+  text: `memory ${id}`,
+  owner: own ? { kind: "own" } : { kind: "shared", tenantId: "tenant-mei" },
+  spaceName: null,
+});
+
+test("the menu lists the message's first three memories and how many there are, and none without an account", () => {
+  const found = {
+    count: 5,
+    memoryIds: ["a", "b", "c", "d", "e"],
+    memories: ["a", "b", "c", "d", "e"].map((id) => brief(id, id !== "b")),
+  } as never;
+  const listed = menuMemories(found, true);
+  expect(listed?.count).toBe(5);
+  expect(listed?.entries.map((entry) => entry.id)).toEqual(["a", "b", "c"]);
+  expect(listed?.entries[1]).toMatchObject({
+    owner: "shared",
+    ownerId: "tenant-mei",
   });
-
-test("the bubble stays where it was pressed and the stack lifts only as far as it must", () => {
-  expect(place({}).top).toBe(300);
-  // Pressed low, the whole stack moves up to fit above the home indicator.
-  expect(place({ rect: rect(700) }).top).toBe(844 - 34 - 16 - 300);
-  // A stack taller than the window starts below the status bar.
-  expect(place({ rect: rect(700), stackHeight: 900 }).top).toBe(54 + 16);
-  // Pressed high, it never goes under the status bar.
-  expect(place({ rect: rect(10) }).top).toBe(70);
+  expect(menuMemories(found, false)).toBeNull();
+  expect(menuMemories(undefined, true)).toBeNull();
+  expect(
+    menuMemories({ count: 0, memoryIds: [], memories: [] } as never, true),
+  ).toBeNull();
 });
 
-test("the menu lines up with the bubble's side and keeps to the window's edges", () => {
-  expect(place({})).toMatchObject({ menuLeft: 60, menuWidth: 300 });
-  // The user's own bubble is on the right: the menu's right edge is the bubble's.
-  expect(place({ mine: true, rect: rect(300, 120, 254) }).menuLeft).toBe(74);
-  // Never off the screen on either side.
-  expect(place({ rect: rect(300, 200) }).menuLeft).toBe(390 - 16 - 300);
-  expect(place({ mine: true, rect: rect(300, 20, 100) }).menuLeft).toBe(16);
-  // A narrow window narrows the menu.
-  expect(place({ window: { width: 300, height: 600 } }).menuWidth).toBe(268);
+test("Android shows Reply, Copy and Forward on the selection bar and the rest in the overflow, in the menu's order", () => {
+  expect(
+    splitActions(["reply", "forward", "copy", "info", "remember", "unstar"]),
+  ).toEqual({
+    bar: ["reply", "copy", "forward"],
+    overflow: ["info", "remember", "unstar"],
+  });
+  expect(splitActions(["copy", "remember"])).toEqual({
+    bar: ["copy"],
+    overflow: ["remember"],
+  });
+  expect(splitActions(["star"])).toEqual({ bar: [], overflow: ["star"] });
+  expect(splitActions([])).toEqual({ bar: [], overflow: [] });
+  expect(selectionTitle(1)).toBe("1 selected");
 });
 
-function menu(
-  overrides: r<Record<string, unknown>> = {},
-  kind: ThemeKind = "ios-glass",
-) {
+test("reads of a window's reactions and stars go a page at a time, and no message is dropped", () => {
+  const ids = Array.from({ length: 250 }, (_, at) => `m${String(at)}`);
+  const pages = pagesOf(ids);
+  expect(pages.map((page) => page.length)).toEqual([100, 100, 50]);
+  expect(pages.flat()).toEqual(ids);
+  expect(pagesOf([])).toEqual([]);
+});
+
+// The iOS context menu.
+
+const choices = reactionPalette(
+  features({ reactions: { allowed: [] } }),
+  [],
+  false,
+)!.choices;
+
+/** A message's menu as the container hands it to the view, with the calls the choices make. */
+function menuOf(over: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
-  const props = {
-    press: {
-      event: message(1),
-      mine: false,
-      rect: rect(300),
-      indent: 44,
-      lift: () => createElement("View", { testID: "lifted-bubble" }),
+  return {
+    calls,
+    menu: {
+      actions: ["reply", "forward", "copy", "info", "remember", "unstar"],
+      palette: { choices, selected: "👍", own: "👍" },
+      memories: null,
+      onAction: (action: string) => calls.push(`action ${action}`),
+      onReact: (emoji: string) => calls.push(`react ${emoji}`),
+      onRemoveReaction: () => calls.push("remove reaction"),
+      onOpenMemory: (id: string) => calls.push(`open ${id}`),
+      onViewAllMemories: () => calls.push("all"),
+      ...over,
     },
-    placement: { top: 300, menuLeft: 60, menuWidth: 300 },
-    windowWidth: 390,
-    bottomRoom: 50,
-    actions: ["reply", "copy", "remember"],
-    remember: createElement("View", { testID: "remember-row" }),
-    memories: createElement("View", { testID: "memories-group" }),
-    onReply: () => calls.push("reply"),
-    onCopy: () => calls.push("copy"),
-    onClose: () => calls.push("close"),
-    onStackHeight: (height: number) => calls.push(`height ${String(height)}`),
-    ...overrides,
   };
-  useThemeKind(kind);
-  return { tree: draw(MessageMenuView, props), calls };
 }
 
-test("the menu is a transparent modal over a blurred, dimmed timeline that a tap closes", () => {
-  const { tree, calls } = menu();
-  expect(nodes(tree, "Modal")[0]?.props).toMatchObject({
-    transparent: true,
-    visible: true,
-    animationType: "fade",
+function iosMenu(over: r<Record<string, unknown>> = {}) {
+  useThemeKind("ios");
+  onIos();
+  const made = menuOf(over);
+  const tree = draw(MessageMenuView, {
+    menu: made.menu,
+    preview: createElement("View", { testID: "preview" }),
+    children: createElement("View", { testID: "bubble" }),
   });
-  // The blur and dim: glass tinted with the scrim, over the whole screen.
-  const backdrop = nodes(tree, "GlassView")[0]!;
-  expect(backdrop.props.tintColor).toBe(env.theme.colors.scrim);
-  expect(styleOf(backdrop)).toMatchObject({ borderTopLeftRadius: 0 });
-  const close = labelled(tree, "Close message options")[0]!;
-  expect(styleOf(close)).toMatchObject({
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-  });
-  call(close, "onPress");
-  call(nodes(tree, "Modal")[0]!, "onRequestClose");
-  expect(calls).toEqual(["close", "close"]);
+  return { ...made, tree };
+}
+
+const items = (tree: unknown): Node => nodes(tree, "ContextMenu.Items")[0]!;
+
+test("on iOS the bubble is the trigger of the system's context menu, and the bubble is its preview", () => {
+  const { tree } = iosMenu();
+  expect(nodes(tree, "SwiftHost")).toHaveLength(1);
+  expect(nodes(tree, "ContextMenu")).toHaveLength(1);
+  const [trigger] = nodes(tree, "ContextMenu.Trigger");
+  const [preview] = nodes(tree, "ContextMenu.Preview");
+  const hosted = (slot: r<Node>) =>
+    nodes(slot, "View").map((node) => node.props.testID);
+  expect(nodes(trigger, "RNHostView")).toHaveLength(1);
+  expect(hosted(trigger!)).toEqual(["bubble"]);
+  expect(hosted(preview!)).toEqual(["preview"]);
+  // The system draws the lift, the blur and the haptic: no modal, backdrop or placed overlay of ours.
+  expect(nodes(tree, "Modal")).toHaveLength(0);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
 });
 
-test("on Android, which has no glass, the backdrop is the scrim alone", () => {
-  for (const kind of ["android", "android-dark"] as const) {
-    const { tree } = menu({}, kind);
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(
-      nodes(tree, "View").some(
-        (node) => styleOf(node).backgroundColor === env.theme.colors.scrim,
-      ),
-    ).toBe(true);
-  }
-});
-
-test("the bubble is lifted and a little larger, in a row as wide as the timeline's", () => {
-  const { tree } = menu();
-  const row = nodes(tree, "View").find(
-    (node) =>
-      (node.props.children as Node | undefined)?.props?.testID ===
-      "lifted-bubble",
-  )!;
-  expect(styleOf(row)).toMatchObject({
-    marginLeft: 16,
-    width: 358,
-    paddingLeft: 44,
-    transform: [{ scale: 1.04 }],
-  });
-  // The user's own bubble lifts from its right edge.
-  const mine = menu({
-    press: {
-      event: message(1),
-      mine: true,
-      rect: rect(300, 100, 254),
-      indent: 0,
-      lift: () => createElement("View", { testID: "lifted-bubble" }),
-    },
-  });
-  const own = nodes(mine.tree, "View").find(
-    (node) =>
-      (node.props.children as Node | undefined)?.props?.testID ===
-      "lifted-bubble",
-  )!;
-  expect(styleOf(own)).toMatchObject({
-    justifyContent: "flex-end",
-    paddingLeft: 0,
-  });
-});
-
-test("the action menu lists Reply, Copy and Remember this in order, with its glyphs, and the memories group after it", () => {
-  const { tree, calls } = menu();
-  const group = labelled(tree, "Message actions")[0]!;
-  const items = nodes(group, "Pressable");
-  expect(items.map((item) => item.props.accessibilityLabel)).toEqual([
-    "Reply",
-    "Copy",
+test("the items are the reactions, then each action with its symbol, in the order the chat allows them", () => {
+  const { tree, calls } = iosMenu();
+  const labels = nodes(items(tree), "SwiftButton").map((button) => ({
+    label: button.props.label,
+    symbol: button.props.systemImage,
+  }));
+  expect(labels).toEqual([
+    { label: "Remove Reaction", symbol: ICONS.close.ios },
+    { label: "Reply", symbol: ICONS.reply.ios },
+    { label: "Forward", symbol: ICONS.forwardMessage.ios },
+    { label: "Copy", symbol: ICONS.copy.ios },
+    { label: "Message info", symbol: ICONS.info.ios },
+    { label: "Remember this", symbol: ICONS.memory.ios },
+    { label: "Unstar", symbol: ICONS.star.ios },
   ]);
-  expect(glyphs(items[0])).toEqual(["reply"]);
-  expect(glyphs(items[1])).toEqual(["copy"]);
-  call(items[0]!, "onPress");
-  call(items[1]!, "onPress");
-  expect(calls).toEqual(["reply", "copy"]);
-  expect(
-    nodes(group, "View").some((node) => node.props.testID === "remember-row"),
-  ).toBe(true);
-  expect(nodes(tree, "View").map((node) => node.props.testID)).toContain(
-    "memories-group",
-  );
-});
-
-test("nothing the connectors cannot do is listed: no reactions, Forward, Message info or Delete for me", () => {
-  const { tree } = menu();
-  const words = text(tree);
-  for (const hidden of [
+  // The palette is first, before any action.
+  const order = nodes(items(tree), "Picker").length;
+  expect(order).toBe(1);
+  for (const label of [
+    "Reply",
     "Forward",
+    "Copy",
     "Message info",
-    "Delete for me",
-    "Love",
-    "Thumbs up",
-    "Laugh",
-    "Surprised",
-    "Sad",
-    "Emphasise",
+    "Remember this",
+    "Unstar",
   ])
-    expect(words).not.toContain(hidden);
-  expect(labelled(tree, "Reactions")).toHaveLength(0);
-  expect(glyphs(tree)).not.toContain("forwardMessage");
-  expect(glyphs(tree)).not.toContain("trash");
-  expect(glyphs(tree)).not.toContain("heart");
+    call(pressable(tree, label), "onPress");
+  expect(calls).toEqual([
+    "action reply",
+    "action forward",
+    "action copy",
+    "action info",
+    "action remember",
+    "action unstar",
+  ]);
 });
 
-test("a chat that cannot send has no Reply row, and a message with no actions draws no menu group", () => {
-  const { tree } = menu({ actions: ["copy"] });
-  expect(
-    nodes(labelled(tree, "Message actions")[0], "Pressable").map(
-      (item) => item.props.accessibilityLabel,
-    ),
-  ).toEqual(["Copy"]);
-  expect(labelled(menu({ actions: [] }).tree, "Message actions")).toHaveLength(
-    0,
+test("the reactions are the system's palette with the account's own picked, and a tap reacts", () => {
+  const { tree, calls } = iosMenu();
+  const [picker] = nodes(items(tree), "Picker");
+  expect(modifierOf(picker!, "pickerStyle").style).toBe("palette");
+  expect(picker!.props.selection).toBe("👍");
+  const options = nodes(picker!, "SwiftText");
+  expect(options.map((option) => text(option))).toEqual(
+    choices.map((choice) => choice.emoji),
   );
+  expect(
+    options.map(
+      (option) => modifiersOf(option).find((m) => m.$type === "tag")?.tag,
+    ),
+  ).toEqual(choices.map((choice) => choice.emoji));
+  // The palette reports a changed choice with its tag; none is no choice.
+  call(picker!, "onSelectionChange", "😂");
+  call(picker!, "onSelectionChange", null);
+  expect(calls).toEqual(["react 😂"]);
 });
 
-test("the menu reports its height so it can be lifted to fit, and closes on the escape gesture", () => {
-  const { tree, calls } = menu();
-  const stack = nodes(tree, "View").find(
-    (node) => node.props.accessibilityViewIsModal === true,
-  )!;
-  call(stack, "onLayout", { nativeEvent: { layout: { height: 312 } } });
-  call(stack, "onAccessibilityEscape");
-  expect(calls).toEqual(["height 312", "close"]);
+test("Remove Reaction takes the account's reaction back, and is not offered when it has none", () => {
+  const { tree, calls } = iosMenu();
+  call(pressable(tree, "Remove Reaction"), "onPress");
+  expect(calls).toEqual(["remove reaction"]);
+  const none = iosMenu({ palette: { choices, selected: null, own: null } });
+  expect(text(items(none.tree))).not.toContain("Remove Reaction");
+  expect(nodes(items(none.tree), "Picker")).toHaveLength(1);
+  // A chat whose source takes no reactions has no palette.
+  const without = iosMenu({ palette: null });
+  expect(nodes(items(without.tree), "Picker")).toHaveLength(0);
 });
 
 const entries = [
@@ -285,46 +360,50 @@ const entries = [
   },
 ];
 
-test("the Memories group titles itself and lists each memory with its owner chip and a chevron that opens its sources", () => {
-  useThemeKind("ios-glass");
-  const calls: string[] = [];
-  const tree = draw(MemoriesGroup, {
-    entries,
-    count: 2,
-    onOpenMemory: (id: string) => calls.push(`open ${id}`),
-    onViewAll: () => calls.push("all"),
-    layout: { marginTop: 8, marginLeft: 60, width: 300 },
+test("the message's memories are a section inside the menu, each with its owner, and a row that opens them all", () => {
+  const { tree, calls } = iosMenu({ memories: { entries, count: 5 } });
+  const [section] = nodes(items(tree), "Section");
+  expect(section!.props.title).toBe("Memories");
+  const rows = nodes(section!, "SwiftButton");
+  expect(rows).toHaveLength(3);
+  // One item per memory: its words, then whose it is.
+  expect(nodes(rows[0]!, "SwiftText").map((word) => text(word))).toEqual([
+    "Ah Ma's clinic check-up is every second Saturday",
+    "Yours",
+  ]);
+  expect(nodes(rows[1]!, "SwiftText").map((word) => text(word))).toEqual([
+    "Mei likes tea",
+    "Shared",
+  ]);
+  expect(rows[2]!.props).toMatchObject({
+    label: "View all message memories…",
+    systemImage: ICONS.forward.ios,
   });
-  const group = labelled(tree, "Memories");
-  expect(group.length).toBeGreaterThan(0);
-  expect(text(tree)).toContain("Memories");
-  const rows = nodes(tree, "Pressable");
-  expect(rows).toHaveLength(2);
-  expect(rows[0]?.props.accessibilityLabel).toBe(
-    "Ah Ma's clinic check-up is every second Saturday. Yours",
-  );
-  // Another member's memory is read as the server listed it, with its owner chip.
-  expect(rows[1]?.props.accessibilityLabel).toBe("Mei likes tea. Shared");
-  expect(glyphs(rows[0])).toEqual(["forward"]);
   call(rows[0]!, "onPress");
   call(rows[1]!, "onPress");
-  expect(calls).toEqual(["open m1", "open m2"]);
+  call(rows[2]!, "onPress");
+  expect(calls).toEqual(["open m1", "open m2", "all"]);
+  // Every memory listed: no View all row. None: no section.
+  const few = iosMenu({ memories: { entries, count: 2 } });
+  expect(nodes(nodes(few.tree, "Section")[0], "SwiftButton")).toHaveLength(2);
+  expect(nodes(iosMenu().tree, "Section")).toHaveLength(0);
 });
 
-test("more memories than rows add a View all row", () => {
-  useThemeKind("ios-glass");
-  const calls: string[] = [];
-  const tree = draw(MemoriesGroup, {
-    entries,
-    count: 5,
-    onOpenMemory: () => undefined,
-    onViewAll: () => calls.push("all"),
-  });
-  const rows = nodes(tree, "Pressable");
-  expect(rows).toHaveLength(3);
-  expect(rows[2]?.props.accessibilityLabel).toBe("View all message memories…");
-  call(rows[2]!, "onPress");
-  expect(calls).toEqual(["all"]);
+test("nothing the connectors cannot do is listed, and a message with nothing to offer is the bubble alone", () => {
+  const { tree } = iosMenu();
+  const words = text(tree);
+  for (const hidden of ["Delete for me", "Report"])
+    expect(words).not.toContain(hidden);
+  expect(glyphs(tree)).not.toContain("trash");
+  const bare = iosMenu({ actions: [], palette: null, memories: null });
+  expect(nodes(bare.tree, "ContextMenu")).toHaveLength(0);
+  expect(nodes(bare.tree, "View").map((node) => node.props.testID)).toEqual([
+    "bubble",
+  ]);
+  // Android has no context menu on the bubble; its menu is the selection bar.
+  onAndroid();
+  useThemeKind("android");
+  onIos();
 });
 
 // Remember this.
@@ -474,93 +553,34 @@ test("the ledger keeps one entry per message and clearing returns the row to Rem
   expect(ledger.has("message-1")).toBe(true);
 });
 
-function row(
-  rowView: r<Record<string, unknown>>,
-  space: string | null = "Family",
-) {
-  const calls: string[] = [];
-  useThemeKind("ios-glass");
-  const tree = draw(RememberRowView, {
-    row: rowView,
-    space,
-    onRemember: () => calls.push("remember"),
-    onUndo: (memoryId: string) => calls.push(`undo ${memoryId}`),
+test("the ledger keeps the last message changed last, which is the one the notice tells about", () => {
+  let ledger: RememberLedger = new Map();
+  expect(latestAsked(ledger)).toBeNull();
+  const tracking = (requestId: string): RememberEntry => ({
+    step: "tracking",
+    requestId,
   });
-  return { tree, calls };
-}
-
-test("Remember this is the tint row with the Memory icon, and tapping it asks", () => {
-  const { tree, calls } = row({ kind: "idle" });
-  const item = nodes(tree, "Pressable")[0]!;
-  expect(item.props).toMatchObject({
-    accessibilityRole: "menuitem",
-    accessibilityLabel: "Remember this",
+  ledger = ledgerState(ledger, {
+    kind: "set",
+    messageId: "message-1",
+    entry: { step: "starting" },
   });
-  expect(glyphs(item)).toEqual(["memory"]);
-  call(item, "onPress");
-  expect(calls).toEqual(["remember"]);
-});
-
-test("a saved row confirms in words with a Check and offers Undo, which takes that memory back", () => {
-  const { tree, calls } = row({
-    kind: "saved",
-    memoryId: "memory-1",
-    undoFailed: false,
+  ledger = ledgerState(ledger, {
+    kind: "set",
+    messageId: "message-2",
+    entry: { step: "starting" },
   });
-  expect(text(tree)).toContain("Saved to Family memories");
-  expect(glyphs(tree)).toContain("check");
-  const undo = nodes(tree, "Pressable").find(
-    (item) => item.props.accessibilityLabel === "Undo remember this",
-  )!;
-  expect(text(undo)).toBe("Undo");
-  call(undo, "onPress");
-  expect(calls).toEqual(["undo memory-1"]);
-  // A chat in no Space saves to the user's own memories.
-  expect(
-    text(row({ kind: "saved", memoryId: "m", undoFailed: false }, null).tree),
-  ).toContain("Saved to your memories");
-});
-
-test("while saving there is a pending line and no Undo, since nothing exists to take back", () => {
-  for (const kind of ["saving", "undoing", "nothing"]) {
-    const { tree } = row({ kind });
-    expect(nodes(tree, "Pressable")).toHaveLength(0);
-    expect(
-      nodes(tree, "View").some(
-        (node) => node.props.accessibilityLiveRegion === "polite",
-      ),
-    ).toBe(true);
-  }
-  expect(text(row({ kind: "saving" }).tree)).toContain(
-    "Saving to Family memories…",
-  );
-});
-
-test("a failed row says why and asks again when tapped", () => {
-  const { tree, calls } = row({
-    kind: "failed",
-    text: "Too many saves are waiting. Try again soon",
+  expect(latestAsked(ledger)).toBe("message-2");
+  // The first message's request finishes: it is the latest change now.
+  ledger = ledgerState(ledger, {
+    kind: "set",
+    messageId: "message-1",
+    entry: tracking("r1"),
   });
-  const item = nodes(tree, "Pressable")[0]!;
-  expect(item.props.accessibilityLabel).toBe(
-    "Too many saves are waiting. Try again soon",
-  );
-  call(item, "onPress");
-  expect(calls).toEqual(["remember"]);
-});
-
-test("the reactions the chat takes sit above the lifted bubble, and a chat that takes none shows none", () => {
-  const { tree } = menu({
-    reactions: createElement("View", { testID: "reactions-row" }),
-  });
-  const order = nodes(tree, "View").map((node) => node.props.testID);
-  expect(order.indexOf("reactions-row")).toBeGreaterThanOrEqual(0);
-  expect(order.indexOf("reactions-row")).toBeLessThan(
-    order.indexOf("lifted-bubble"),
-  );
-  expect(
-    nodes(menu().tree, "View").some(
-      (node) => node.props.testID === "reactions-row",
-    ),
-  ).toBe(false);
+  expect(latestAsked(ledger)).toBe("message-1");
+  // Undo clears it, and the notice goes back to the one before.
+  ledger = ledgerState(ledger, { kind: "clear", messageId: "message-1" });
+  expect(latestAsked(ledger)).toBe("message-2");
+  ledger = ledgerState(ledger, { kind: "clear", messageId: "message-2" });
+  expect(latestAsked(ledger)).toBeNull();
 });

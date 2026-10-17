@@ -30,8 +30,9 @@ import {
   text,
   useThemeKind,
 } from "./conversation.support";
-import { symbols } from "./ui.support";
-import { createElement } from "./ui.support";
+import "./message-menu.support";
+import { onAndroid, onIos } from "./message-menu.support";
+import { createElement, pressable, render, symbols } from "./ui.support";
 import { queryHarness, readAll } from "./query.support";
 import {
   FakeDevice,
@@ -47,6 +48,10 @@ import {
 const MessageMenuView = await loadSource(
   "features/conversation/components/MessageMenuView.tsx",
   "MessageMenuView",
+);
+const MessageInfoForm = await loadSource(
+  "features/conversation/components/MessageInfoForm.tsx",
+  "MessageInfoForm",
 );
 const StarredGroup = await loadSource(
   "features/chat-settings/components/StarredGroup.tsx",
@@ -89,43 +94,44 @@ test("Message info is offered for the account's own message where the chat repor
 
 function menu(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const tree = draw(MessageMenuView, {
-    press: {
-      event: message(1),
-      mine: true,
-      rect: { x: 60, y: 300, width: 240, height: 52 },
-      indent: 44,
-      lift: () => createElement("View", { testID: "lifted-bubble" }),
+    menu: {
+      actions: ["reply", "copy", "info", "remember", "unstar"],
+      palette: null,
+      memories: null,
+      onAction: (action: string) => calls.push(action),
+      onReact: () => undefined,
+      onRemoveReaction: () => undefined,
+      onOpenMemory: () => undefined,
+      onViewAllMemories: () => undefined,
+      ...extra,
     },
-    placement: { top: 300, menuLeft: 60, menuWidth: 300 },
-    windowWidth: 390,
-    bottomRoom: 50,
-    actions: ["reply", "copy", "info", "remember", "unstar"],
-    reactions: null,
-    remember: createElement("View", { testID: "remember-row" }),
-    memories: null,
-    onReply: () => calls.push("reply"),
-    onCopy: () => calls.push("copy"),
-    onInfo: () => calls.push("info"),
-    onStar: () => calls.push("star"),
-    onClose: () => calls.push("close"),
-    onStackHeight: () => undefined,
-    ...extra,
+    preview: createElement("View", { testID: "preview" }),
+    children: createElement("View", { testID: "bubble" }),
   });
   return { tree, calls };
 }
 
-test("the menu draws Message info and Unstar with their rows, and each runs its own action", () => {
+test("the menu draws Message info and Unstar with their items, and each runs its own action", () => {
   const { tree, calls } = menu();
-  call(labelled(tree, "Message info")[0]!, "onPress");
-  call(labelled(tree, "Unstar")[0]!, "onPress");
-  expect(calls).toEqual(["info", "star"]);
+  call(pressable(tree, "Message info"), "onPress");
+  call(pressable(tree, "Unstar"), "onPress");
+  expect(calls).toEqual(["info", "unstar"]);
   const starred = menu({ actions: ["star"] });
-  expect(labelled(starred.tree, "Star")).toHaveLength(1);
-  call(labelled(starred.tree, "Star")[0]!, "onPress");
+  expect(
+    nodes(starred.tree, "Pressable").map(
+      (item) => item.props.accessibilityLabel,
+    ),
+  ).toEqual(["Star"]);
+  call(pressable(starred.tree, "Star"), "onPress");
   expect(starred.calls).toEqual(["star"]);
-  expect(text(menu({ actions: [] }).tree)).toBe("");
+  // Message info has the Info symbol on both platforms' tables.
+  expect(
+    nodes(menu().tree, "SwiftButton").find(
+      (item) => item.props.label === "Message info",
+    )?.props.systemImage,
+  ).toBe("info.circle");
 });
 
 const whatsapp = connection("whatsapp");
@@ -276,4 +282,57 @@ test("the settings row shows how many messages are starred and opens them", () =
   call(labelled(tree, "Starred messages, 3")[0]!, "onPress");
   expect(opened).toEqual(["open"]);
   expect(symbols(tree, "star")).toHaveLength(1);
+});
+
+const people = [
+  { userId: "u1", name: "Mei", time: "08:30" },
+  { userId: "u2", name: "Daniel", time: "08:41" },
+];
+const receipts = [
+  { title: "Read by", rows: people, more: 2 },
+  { title: "Delivered to", rows: [], more: 0 },
+];
+
+test("on iOS the receipts are the system's grouped form: a titled section for each list that has people, each a labelled row", () => {
+  useThemeKind("ios");
+  onIos();
+  const tree = draw(MessageInfoForm, { sections: receipts });
+  const [host] = nodes(tree, "SwiftHost");
+  expect(host?.props.useViewportSizeMeasurement).toBe(true);
+  expect(nodes(tree, "Form")).toHaveLength(1);
+  // The list nobody is in, and nobody is left out of, is not drawn.
+  const drawn = nodes(tree, "Section");
+  expect(drawn.map((section) => section.props.title)).toEqual(["Read by"]);
+  const rows = nodes(drawn[0], "LabeledContent");
+  expect(rows.map((row) => row.props.label)).toEqual(["Mei", "Daniel"]);
+  expect(rows.map((row) => text(row))).toEqual(["08:30", "08:41"]);
+  // The people it leaves out are told under the list.
+  expect(text(render(drawn[0]?.props.footer))).toBe("and 2 more");
+  const without = draw(MessageInfoForm, {
+    sections: [{ title: "Read by", rows: people, more: 0 }],
+  });
+  expect(nodes(without, "Section")[0]?.props.footer).toBeUndefined();
+});
+
+test("on Android the receipts are Material list items under a title for each list, the name and the time at its end", () => {
+  useThemeKind("android");
+  onAndroid();
+  const tree = draw(MessageInfoForm, { sections: receipts });
+  expect(nodes(tree, "ComposeHost")).toHaveLength(1);
+  const [list] = nodes(tree, "LazyColumn");
+  const titles = nodes(list, "ComposeText").filter(
+    (word) =>
+      (word.props.style as { typography?: string } | undefined)?.typography ===
+      "titleSmall",
+  );
+  expect(titles.map((title) => text(title))).toEqual(["Read by"]);
+  const items = nodes(list, "ListItem");
+  expect(items).toHaveLength(3);
+  expect(text(nodes(items[0], "ListItem.HeadlineContent")[0])).toBe("Mei");
+  expect(text(nodes(items[0], "ListItem.TrailingContent")[0])).toBe("08:30");
+  expect(text(nodes(items[1], "ListItem.HeadlineContent")[0])).toBe("Daniel");
+  expect(text(nodes(items[2], "ListItem.SupportingContent")[0])).toBe(
+    "and 2 more",
+  );
+  onIos();
 });

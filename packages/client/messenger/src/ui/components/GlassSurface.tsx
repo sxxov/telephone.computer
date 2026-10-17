@@ -8,11 +8,9 @@ import type { Layout } from "./layout";
 
 /**
  * What the surface is: a floating control or bar, a sheet (the more opaque
- * glass), a prominent control tinted with the app's colour, or a backdrop that
- * blurs and dims the screen behind it (the long-press menu; the scrim alone
- * where there is no glass). The backdrop goes when the context menu is native.
+ * glass), or a prominent control tinted with the app's colour.
  */
-type GlassTone = "control" | "sheet" | "tint" | "backdrop";
+type GlassTone = "control" | "sheet" | "tint";
 
 export type GlassSurfaceProps = {
   tone?: GlassTone;
@@ -27,7 +25,6 @@ export type GlassSurfaceProps = {
 /** The opaque colour that stands in for glass on Android, which has none. */
 function fallbackFill(colors: r<Colors>, tone: GlassTone): ColorValue {
   if (tone === "tint") return colors.tint;
-  if (tone === "backdrop") return colors.scrim;
   return tone === "sheet" ? colors.surfaceSheet : colors.surfaceFloating;
 }
 
@@ -40,7 +37,6 @@ function tintOf(
   tokens: r<Tokens>,
   tone: GlassTone,
 ): { tintColor?: ColorValue } {
-  if (tone === "backdrop") return { tintColor: tokens.scrim };
   if (tone === "tint") return { tintColor: tokens.primaryGlass };
   return {};
 }

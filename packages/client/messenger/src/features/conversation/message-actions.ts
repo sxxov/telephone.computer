@@ -1,36 +1,13 @@
-import type { ReactionCount } from "@common/contracts/native/message-actions";
 import type { CanonicalChatRef } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Alert } from "react-native";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
-import { reactionsQuery, starsQuery } from "../../native/queries";
 import { readModelKeys } from "../../native/read-model";
 
-const NO_REACTIONS: readonly ReactionCount[] = [];
-
-/**
- * The reactions one message has, read while its long-press menu is open; a
- * change naming the chat reads them again.
- */
-export function useMessageReactions(
-  account: r<LinkedLocalAccount>,
-  chatKey: string,
-  messageId: string,
-): readonly r<ReactionCount>[] {
-  const readModel = useReadModel();
-  const query = useQuery(
-    reactionsQuery(readModel, account.connection, chatKey, [messageId]),
-  );
-  return (
-    query.data?.messages.find((found) => found.messageId === messageId)
-      ?.reactions ?? NO_REACTIONS
-  );
-}
-
 /** One reaction tap: the message and its part, and the emoji, or null to take the account's reaction back. */
-type Reaction = {
+export type Reaction = {
   readonly messageId: string;
   readonly partId: string;
   readonly emoji: string | null;
@@ -80,21 +57,8 @@ export function useReactToMessage(
   });
 }
 
-/** Whether a message is starred, read while its long-press menu is open. */
-export function useMessageStarred(
-  account: r<LinkedLocalAccount>,
-  chatKey: string,
-  messageId: string,
-): boolean {
-  const readModel = useReadModel();
-  const query = useQuery(
-    starsQuery(readModel, account.connection, chatKey, [messageId]),
-  );
-  return query.data?.starred.includes(messageId) === true;
-}
-
 /** One star tap: the message and its part, and whether it ends up starred. */
-type Star = {
+export type Star = {
   readonly messageId: string;
   readonly partId: string;
   readonly starred: boolean;

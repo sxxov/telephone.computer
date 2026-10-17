@@ -1,19 +1,21 @@
-import type { ChatSummary } from "@common/contracts/native/read-model";
 import { useQuery } from "@tanstack/react-query";
 import { FlashList } from "@shopify/flash-list";
 import * as Crypto from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Alert, Pressable, View } from "react-native";
+import { useState } from "react";
+import { Alert, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
-import { Avatar } from "../../../ui/components/Avatar";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useChatList } from "../../chats/api";
 import type { ChatListRow } from "../../chats/merge";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
+import { ChatChoice } from "../components/ChatChoice";
+import { ForwardSearchBar } from "../components/ForwardSearchBar";
+import { chatsMatching, chatTitle } from "../forward-search";
 import {
   planForward,
   sendForward,
@@ -46,44 +48,8 @@ function planNote(plan: r<ForwardPlan>): string | null {
   }
 }
 
-function ChatChoice(
-  props: r<{ row: ChatListRow; disabled: boolean; onPick: () => void }>,
-) {
-  const theme = useTheme();
-  const { summary } = props.row;
-  const title = summary.title ?? summary.conversationId;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Forward to ${title}`}
-      disabled={props.disabled}
-      onPress={props.onPick}
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.space.md,
-        paddingVertical: theme.space.sm,
-        paddingHorizontal: theme.space.lg,
-        opacity: props.disabled ? 0.4 : 1,
-      }}
-    >
-      <Avatar
-        name={title}
-        seed={summary.chatKey}
-        size={40}
-        network={summary.network}
-      />
-      <View style={{ flex: 1 }}>
-        <Text role="body" numberOfLines={1}>
-          {title}
-        </Text>
-      </View>
-    </Pressable>
-  );
-}
-
 function Forwarding(
-  props: r<{ source: ConversationTarget; messageId: string }>,
+  props: r<{ source: ConversationTarget; messageId: string; query: string }>,
 ) {
   const readModel = useReadModel();
   const router = useRouter();
@@ -102,6 +68,7 @@ function Forwarding(
     ? { kind: "preparing" }
     : planForward(message.data ?? null, media.data);
   const note = planNote(plan);
+  const rows = chatsMatching(chats.rows, props.query);
 
   const forward = async (row: r<ChatListRow>, send: r<ForwardSend>) => {
     const { connection } = row.account;
@@ -132,8 +99,7 @@ function Forwarding(
   };
   const pick = (row: r<ChatListRow>) => {
     if (plan.kind !== "ready") return;
-    const title =
-      (row.summary as r<ChatSummary>).title ?? row.chat.conversationId;
+    const title = chatTitle(row);
     Alert.alert(`Forward to ${title}?`, undefined, [
       { text: "Cancel", style: "cancel" },
       { text: "Forward", onPress: () => void forward(row, plan.send) },
@@ -142,8 +108,12 @@ function Forwarding(
   return (
     <>
       {note !== null && <Status text={note} />}
+      {props.query.trim() !== "" && rows.length === 0 && !chats.hasMore && (
+        <Status text="No chats match." />
+      )}
       <FlashList
-        data={chats.rows}
+        data={rows}
+        keyboardShouldPersistTaps="handled"
         keyExtractor={(row) => row.chatKey}
         renderItem={({ item }) => (
           <ChatChoice
@@ -162,9 +132,11 @@ function Forwarding(
 /**
  * Forward (`/forward`, M14): the message's words or file to one chat the
  * person picks and confirms, as an ordinary send. The message stays in its own
- * chat; the one it came from is not offered.
+ * chat; the one it came from is not offered. The native search bar narrows the
+ * chats; one chat at a time (C130), so there is no multi-select.
  */
 export function ForwardScreen() {
+  const [query, setQuery] = useState("");
   const params = useLocalSearchParams<{
     chatKey: string;
     network: string;
@@ -175,10 +147,15 @@ export function ForwardScreen() {
   return (
     <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
       <Stack.Screen options={{ title: "Forward To" }} />
+      <ForwardSearchBar onChange={setQuery} />
       {source === null || typeof params.messageId !== "string" ? (
         <Status text="This message isn't on this phone." />
       ) : (
-        <Forwarding source={source} messageId={params.messageId} />
+        <Forwarding
+          source={source}
+          messageId={params.messageId}
+          query={query}
+        />
       )}
     </SafeAreaView>
   );

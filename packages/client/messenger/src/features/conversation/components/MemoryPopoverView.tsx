@@ -1,98 +1,188 @@
-import { Pressable, View } from "react-native";
-import { Chip } from "../../../ui/components/Chip";
-import { Icon } from "../../../ui/components/Icon";
-import { ScrollEdge } from "../../../ui/components/ScrollEdge";
-import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
+import {
+  Column,
+  DropdownMenu,
+  DropdownMenuItem,
+  Host as ComposeHost,
+  RNHostView as ComposeRNHostView,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import { Button, Popover, RNHostView, Text, VStack } from "@expo/ui/swift-ui";
+import {
+  font,
+  foregroundStyle,
+  frame,
+  lineLimit,
+  padding,
+} from "@expo/ui/swift-ui/modifiers";
+import type { ReactElement } from "react";
+import { NativeHost } from "../../../ui/components/NativeHost";
+import { androidColor } from "../../../ui/components/nativeModifiers";
+import { ICONS } from "../../../ui/icons";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
 
 export type MemoryPopoverViewProps = {
+  /** The sparkle the popover points at: it opens the popover when pressed. */
+  sparkle: ReactElement;
   /** The first memories of the message, in the order the API lists them. */
   entries: readonly MemoryEntry[];
-  /** How many memories cite the message: one shows a single row; several add "View all". */
+  /** How many memories cite the message: more than the entries add "View all". */
   count: number;
+  open: boolean;
+  /** The system closed the popover (a tap outside it, the back gesture), or the sparkle asked to open it. */
+  onOpenChange: (open: boolean) => void;
   /** Opens one memory's sources. */
   onOpenMemory: (id: string) => void;
   /** Opens this chat's memories in Search. */
   onViewAll: () => void;
 };
 
-/** The second memory shows this much of itself, under a fade. */
-const FADED_HEIGHT = HIT_TARGET;
+/** The row that opens every memory of the message. */
+const VIEW_ALL = "View all message memories…";
+/** The popover's width on iOS, in points, and how many lines of a memory it shows. */
+const IOS_WIDTH = 280;
+const LINES = 4;
 
-/** One memory: its text and whose it is. Tapping it opens its sources. */
-function MemoryRow(
-  props: r<{
-    entry: MemoryEntry;
-    faded: boolean;
-    onOpen: (id: string) => void;
-  }>,
+/** One memory in the iOS popover: its words, and under them whose it is. Tapping it opens its sources. */
+function IosMemory(
+  props: r<{ entry: MemoryEntry; onOpen: (id: string) => void }>,
 ) {
-  const theme = useTheme();
-  const { text } = props.entry;
-  const chip = ownerChip(props.entry);
+  const { tokens } = useTheme();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${text}. ${chip.label}`}
-      accessibilityHint="Opens where it came from"
-      onPress={() => props.onOpen(props.entry.id)}
-      style={{
-        minHeight: HIT_TARGET,
-        gap: theme.space.xs,
-        paddingHorizontal: theme.space.md,
-        paddingVertical: theme.space.sm,
-        ...(props.faded ? { height: FADED_HEIGHT, overflow: "hidden" } : {}),
-      }}
-    >
-      <Text role="body" numberOfLines={props.faded ? 1 : 4}>
-        {text}
-      </Text>
-      <Chip label={chip.label} tone={chip.tone} strong={chip.tone === "tint"} />
-      {props.faded && (
-        <ScrollEdge edge="bottom" height={FADED_HEIGHT} color="surfaceSheet" />
-      )}
-    </Pressable>
+    <Button onPress={() => props.onOpen(props.entry.id)}>
+      <VStack alignment="leading" spacing={2}>
+        <Text
+          modifiers={[
+            font({ textStyle: "body" }),
+            foregroundStyle(tokens.foreground),
+            lineLimit(LINES),
+          ]}
+        >
+          {props.entry.text}
+        </Text>
+        <Text
+          modifiers={[
+            font({ textStyle: "caption" }),
+            foregroundStyle(tokens.mutedForeground),
+          ]}
+        >
+          {ownerChip(props.entry).label}
+        </Text>
+      </VStack>
+    </Button>
   );
 }
 
 /**
- * What the memory sparkle opens: one memory in full with its owner chip; or
- * the first in full, the second fading out under a gradient, and a "View all
- * message memories…" row. Tapping a memory opens its sources.
+ * What the sparkle opens on iOS: the system's popover, with its arrow, on the
+ * sparkle. It lists the message's first memories, each with its owner, and
+ * "View all message memories…" when there are more; a tap opens the memory's
+ * sources.
+ */
+function IosPopover(props: r<MemoryPopoverViewProps>) {
+  return (
+    <NativeHost matchContents>
+      <Popover
+        isPresented={props.open}
+        onIsPresentedChange={props.onOpenChange}
+      >
+        <Popover.Trigger>
+          <RNHostView matchContents>{props.sparkle}</RNHostView>
+        </Popover.Trigger>
+        <Popover.Content>
+          <VStack
+            alignment="leading"
+            spacing={12}
+            modifiers={[padding({ all: 16 }), frame({ width: IOS_WIDTH })]}
+          >
+            {props.entries.map((entry: r<MemoryEntry>) => (
+              <IosMemory
+                key={entry.id}
+                entry={entry}
+                onOpen={props.onOpenMemory}
+              />
+            ))}
+            {props.count > props.entries.length && (
+              <Button
+                label={VIEW_ALL}
+                systemImage={ICONS.forward.ios}
+                onPress={props.onViewAll}
+              />
+            )}
+          </VStack>
+        </Popover.Content>
+      </Popover>
+    </NativeHost>
+  );
+}
+
+/** What the sparkle opens on Android: a Material menu dropped from it, with a two-line item for each memory. */
+function AndroidMenu(props: r<MemoryPopoverViewProps>) {
+  const theme = useTheme();
+  const { tokens } = theme;
+  return (
+    <ComposeHost
+      colorScheme={theme.scheme}
+      seedColor={theme.seed}
+      matchContents
+    >
+      <DropdownMenu
+        expanded={props.open}
+        onDismissRequest={() => props.onOpenChange(false)}
+        color={androidColor(tokens.popover)}
+      >
+        <DropdownMenu.Trigger>
+          <ComposeRNHostView matchContents>{props.sparkle}</ComposeRNHostView>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Items>
+          {props.entries.map((entry: r<MemoryEntry>) => (
+            <DropdownMenuItem
+              key={entry.id}
+              onClick={() => props.onOpenMemory(entry.id)}
+            >
+              <DropdownMenuItem.Text>
+                <Column>
+                  <ComposeText
+                    maxLines={LINES}
+                    overflow="ellipsis"
+                    color={androidColor(tokens.foreground)}
+                  >
+                    {entry.text}
+                  </ComposeText>
+                  <ComposeText
+                    color={androidColor(tokens.mutedForeground)}
+                    style={{ typography: "labelMedium" }}
+                  >
+                    {ownerChip(entry).label}
+                  </ComposeText>
+                </Column>
+              </DropdownMenuItem.Text>
+            </DropdownMenuItem>
+          ))}
+          {props.count > props.entries.length && (
+            <DropdownMenuItem onClick={props.onViewAll}>
+              <DropdownMenuItem.Text>
+                <ComposeText color={androidColor(tokens.primary)}>
+                  {VIEW_ALL}
+                </ComposeText>
+              </DropdownMenuItem.Text>
+            </DropdownMenuItem>
+          )}
+        </DropdownMenu.Items>
+      </DropdownMenu>
+    </ComposeHost>
+  );
+}
+
+/**
+ * The memory popover (C128, C132): the system popover on iOS and a Material
+ * dropdown menu on Android, both attached to the sparkle they open from.
  */
 export function MemoryPopoverView(props: r<MemoryPopoverViewProps>) {
   const theme = useTheme();
-  const [first, second] = props.entries;
-  return (
-    <View accessibilityLabel="Message memories">
-      {first !== undefined && (
-        <MemoryRow entry={first} faded={false} onOpen={props.onOpenMemory} />
-      )}
-      {props.count > 1 && second !== undefined && (
-        <MemoryRow entry={second} faded onOpen={props.onOpenMemory} />
-      )}
-      {props.count > 1 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="View all message memories"
-          onPress={props.onViewAll}
-          style={{
-            minHeight: HIT_TARGET,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: theme.space.sm,
-            paddingHorizontal: theme.space.md,
-          }}
-        >
-          <Text role="callout" strong color="tint">
-            View all message memories…
-          </Text>
-          <Icon name="forward" size={16} color="labelTertiary" />
-        </Pressable>
-      )}
-    </View>
+  return theme.platform === "ios" ? (
+    <IosPopover {...props} />
+  ) : (
+    <AndroidMenu {...props} />
   );
 }

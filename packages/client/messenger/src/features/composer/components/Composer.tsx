@@ -1,8 +1,3 @@
-import { View } from "react-native";
-import { Popover } from "../../../ui/components/Popover";
-import { useAnchor } from "../../../ui/components/useAnchor";
-import { attachButtonRect } from "../attach-anchor";
-import type { AttachChoice } from "../attachment";
 import type { ComposerModel } from "../hooks/useComposer";
 import type { ReplyContext } from "../reply-context";
 import { AttachMenu } from "./AttachMenu";
@@ -16,32 +11,21 @@ type ComposerProps = {
   onRefine: (() => void) | null;
 };
 
-/** The composer and its attach menu, which opens as a popover pointing at the attach button. */
+/** The composer, whose Attach button is the platform's own menu (see `AttachMenu`). */
 export function Composer(props: r<ComposerProps>) {
-  const anchor = useAnchor();
-  const choose = (choice: AttachChoice) => {
-    anchor.close();
-    props.model.attach(choice);
-  };
+  const { model } = props;
   return (
-    <>
-      <View ref={anchor.ref} collapsable={false}>
-        <ComposerView
-          model={props.model}
-          reply={props.reply}
-          onAttach={anchor.open}
-          onRefine={props.onRefine}
+    <ComposerView
+      model={model}
+      reply={props.reply}
+      attach={
+        <AttachMenu
+          choices={model.attachChoices}
+          disabled={!model.sends}
+          onChoose={model.attach}
         />
-      </View>
-      <Popover
-        visible={anchor.rect !== null}
-        anchor={attachButtonRect(anchor.rect)}
-        onClose={anchor.close}
-        label="Attach"
-        width={220}
-      >
-        <AttachMenu choices={props.model.attachChoices} onChoose={choose} />
-      </Popover>
-    </>
+      }
+      onRefine={props.onRefine}
+    />
   );
 }

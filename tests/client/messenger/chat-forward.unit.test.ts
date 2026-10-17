@@ -9,14 +9,11 @@ import {
 import { menuActions } from "../../../packages/client/messenger/src/features/conversation/message-menu";
 import { messageQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
-import {
-  call,
-  draw,
-  labelled,
-  loadSource,
-  useThemeKind,
-} from "./conversation.support";
-import { createElement } from "./ui.support";
+import { chatsMatching } from "../../../packages/client/messenger/src/features/conversation/forward-search";
+import { call, draw, loadSource, useThemeKind } from "./conversation.support";
+import "./message-menu.support";
+import { createElement, pressable } from "./ui.support";
+import { nodes } from "./conversation.support";
 import {
   FakeDevice,
   chatKeyOf,
@@ -31,6 +28,14 @@ import { queryHarness } from "./query.support";
 const MessageMenuView = await loadSource(
   "features/conversation/components/MessageMenuView.tsx",
   "MessageMenuView",
+);
+const ChatChoice = await loadSource(
+  "features/conversation/components/ChatChoice.tsx",
+  "ChatChoice",
+);
+const ForwardSearchBar = await loadSource(
+  "features/conversation/components/ForwardSearchBar.tsx",
+  "ForwardSearchBar",
 );
 const harness = queryHarness();
 afterEach(() => harness.reset());
@@ -216,7 +221,7 @@ test("a forward is one send under a new command id to the chat the person picked
 
 const can = { canReply: true, canRemember: true };
 
-test("Forward is listed after Reply, and the menu's row opens the picker", () => {
+test("Forward is listed after Reply, and the menu's item opens the picker", () => {
   expect(menuActions(message(1), { ...can, canForward: true })).toEqual([
     "reply",
     "forward",
@@ -230,29 +235,90 @@ test("Forward is listed after Reply, and the menu's row opens the picker", () =>
       canForward: true,
     }),
   ).toEqual(["reply", "forward"]);
-  useThemeKind("ios-glass");
+  useThemeKind("ios");
   const calls: string[] = [];
   const tree = draw(MessageMenuView, {
-    press: {
-      event: message(1),
-      mine: false,
-      rect: { x: 60, y: 300, width: 240, height: 52 },
-      indent: 44,
-      lift: () => createElement("View", { testID: "lifted-bubble" }),
+    menu: {
+      actions: ["forward"],
+      palette: null,
+      memories: null,
+      onAction: (action: string) => calls.push(action),
+      onReact: () => undefined,
+      onRemoveReaction: () => undefined,
+      onOpenMemory: () => undefined,
+      onViewAllMemories: () => undefined,
     },
-    placement: { top: 300, menuLeft: 60, menuWidth: 300 },
-    windowWidth: 390,
-    bottomRoom: 50,
-    actions: ["forward"],
-    reactions: null,
-    remember: null,
-    memories: null,
-    onForward: () => calls.push("forward"),
-    onClose: () => undefined,
-    onStackHeight: () => undefined,
+    preview: createElement("View", { testID: "preview" }),
+    children: createElement("View", { testID: "bubble" }),
   });
-  call(labelled(tree, "Forward")[0]!, "onPress");
+  call(pressable(tree, "Forward"), "onPress");
   expect(calls).toEqual(["forward"]);
+});
+
+type Row = Parameters<typeof chatsMatching>[0][number];
+const chatRow = (title: string | null, id: string): Row =>
+  ({
+    chatKey: `key-${id}`,
+    summary: { title, conversationId: id },
+  }) as unknown as Row;
+
+test("the search bar narrows the chats by title, ignoring case, and an empty search keeps them all", () => {
+  const rows = [
+    chatRow("Family", "a"),
+    chatRow("Work friends", "b"),
+    chatRow(null, "club@g.us"),
+  ];
+  expect(chatsMatching(rows, "")).toBe(rows);
+  expect(chatsMatching(rows, "   ")).toBe(rows);
+  expect(chatsMatching(rows, "FAM")).toEqual([rows[0]!]);
+  expect(chatsMatching(rows, " friends ")).toEqual([rows[1]!]);
+  // A chat with no title is found by its id, which is what the list names it.
+  expect(chatsMatching(rows, "club")).toEqual([rows[2]!]);
+  expect(chatsMatching(rows, "nobody")).toEqual([]);
+});
+
+test("the header carries the native search bar, and typing reports what was typed", () => {
+  const typed: string[] = [];
+  const tree = draw(ForwardSearchBar, {
+    onChange: (text: string) => typed.push(text),
+  });
+  const [bar] = nodes(tree, "Stack.SearchBar");
+  expect(bar?.props).toMatchObject({
+    placeholder: "Search chats",
+    autoCapitalize: "none",
+    hideWhenScrolling: false,
+  });
+  call(bar!, "onChangeText", { nativeEvent: { text: "fam" } });
+  expect(typed).toEqual(["fam"]);
+});
+
+test("a chat to forward to is a row named for it, which is not pressable for the chat the message came from", () => {
+  useThemeKind("ios");
+  const picked: string[] = [];
+  const row = {
+    chatKey: "key-1",
+    summary: {
+      title: "Family",
+      conversationId: "a",
+      chatKey: "key-1",
+      network: "whatsapp",
+    },
+  };
+  const tree = draw(ChatChoice, {
+    row,
+    disabled: false,
+    onPick: () => picked.push("family"),
+  });
+  const choice = pressable(tree, "Forward to Family");
+  expect(choice.props.disabled).toBe(false);
+  call(choice, "onPress");
+  expect(picked).toEqual(["family"]);
+  const source = draw(ChatChoice, {
+    row,
+    disabled: true,
+    onPick: () => picked.push("never"),
+  });
+  expect(pressable(source, "Forward to Family").props.disabled).toBe(true);
 });
 
 test("a message is read once by its source id, and null when the phone lacks it", async () => {

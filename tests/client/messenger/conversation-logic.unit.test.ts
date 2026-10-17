@@ -16,15 +16,13 @@ import {
   sourcesRoute,
 } from "../../../packages/client/messenger/src/features/conversation/routes";
 import { sendRows } from "../../../packages/client/messenger/src/features/conversation/sends";
-import { attachButtonRect } from "../../../packages/client/messenger/src/features/composer/attach-anchor";
 import type { MemoryBrief } from "../../../packages/client/messenger/src/features/memories/actions";
 import { composerNotices } from "../../../packages/client/messenger/src/features/composer/notices";
-import { placePopover } from "../../../packages/client/messenger/src/ui/components/popoverPlacement";
 import { IOS_RADII } from "../../../packages/client/messenger/src/ui/theme/scale";
 import { message } from "./read-model.support";
 
 // What the conversation decides before it draws: which memories to read, what
-// each send's mark is, what the composer says, and where a popover goes.
+// each send's mark is, and what the composer says.
 
 test("memories are read for whole blocks around what is on screen, so scrolling inside a block repeats the request", () => {
   const events = Array.from({ length: 100 }, (_, index) => message(index + 1));
@@ -229,55 +227,6 @@ test("the composer tells only what the bubbles do not: a send waiting for the ne
   ]);
 });
 
-const place = (
-  anchor: r<{ x: number; y: number }>,
-  window: r<{ width: number; height: number }> = { width: 390, height: 800 },
-) =>
-  placePopover({
-    anchor: { ...anchor, width: 14, height: 14 },
-    window,
-    insets: { top: 54, bottom: 34 },
-    width: 300,
-    margin: 12,
-    gap: 4,
-    arrowHeight: 9,
-    arrowWidth: 20,
-    radius: 18,
-    minHeight: 120,
-  });
-
-test("a popover opens below its anchor with its arrow on the anchor's centre, shifted to stay inside the window", () => {
-  const middle = place({ x: 188, y: 300 });
-  expect(middle).toMatchObject({ side: "below", width: 300, left: 45 });
-  expect(middle.edge).toBe(318);
-  // The anchor's centre is 195: 150 from the popover's left edge.
-  expect(middle.anchorX).toBe(150);
-  expect(middle.arrowX).toBe(150);
-  // Near the right edge the popover shifts left; the arrow still points at the anchor.
-  const right = place({ x: 360, y: 300 });
-  expect(right.left).toBe(78);
-  expect(right.anchorX).toBe(289);
-  expect(right.arrowX).toBeLessThanOrEqual(300 - 18 - 10);
-  // Near the left edge the arrow stays off the popover's rounded corner.
-  const left = place({ x: 4, y: 300 });
-  expect(left.left).toBe(12);
-  expect(left.anchorX).toBe(-1);
-  expect(left.arrowX).toBe(28);
-});
-
-test("a popover with little room below opens above its anchor, placed from the window's bottom", () => {
-  const above = place({ x: 188, y: 700 });
-  expect(above.side).toBe("above");
-  expect(above.edge).toBe(800 - 700 + 4);
-  expect(above.maxHeight).toBeGreaterThan(300);
-  const roomy = place({ x: 188, y: 100 });
-  expect(roomy.side).toBe("below");
-  // A narrow window narrows the popover to its margins.
-  expect(place({ x: 100, y: 300 }, { width: 280, height: 800 }).width).toBe(
-    256,
-  );
-});
-
 test("the conversation links chat settings, chat search, the chat's memories and one memory's sources by name", () => {
   const chat = { chatKey: "k".repeat(64), network: "whatsapp" } as const;
   expect(chatSettingsRoute(chat)).toEqual({
@@ -301,23 +250,5 @@ test("the conversation links chat settings, chat search, the chat's memories and
   expect(sourcesRoute("mem-2", "user-mei")).toEqual({
     pathname: "/memories/sources",
     params: { memoryId: "mem-2", owner: "user-mei" },
-  });
-});
-
-test("the attach menu points at the 44 pt circle at the composer's bottom-left, whatever stacks above it", () => {
-  expect(attachButtonRect(null)).toBeNull();
-  // Just the row: the composer is 44 high.
-  expect(attachButtonRect({ x: 12, y: 700, width: 366, height: 44 })).toEqual({
-    x: 12,
-    y: 700,
-    width: 44,
-    height: 44,
-  });
-  // A reply bar and a notice above it push the row down, not the button's corner.
-  expect(attachButtonRect({ x: 12, y: 600, width: 366, height: 144 })).toEqual({
-    x: 12,
-    y: 700,
-    width: 44,
-    height: 44,
   });
 });

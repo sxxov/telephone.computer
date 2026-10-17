@@ -13,6 +13,8 @@ import {
   env,
   useThemeKind,
 } from "./conversation.support";
+import { onAndroid, onIos } from "./message-menu.support";
+import { createElement, modifiersOf } from "./ui.support";
 import { option } from "./suggestion-options.support";
 
 const SuggestionCard = await loadSource(
@@ -213,51 +215,97 @@ const entries = [
 
 function popover(count: number, list: readonly unknown[] = entries) {
   const calls: string[] = [];
-  useThemeKind("ios-glass");
   const tree = draw(MemoryPopoverView, {
+    sparkle: createElement("View", { testID: "sparkle" }),
     entries: list,
     count,
-    onOpenMemory: (id: string) => calls.push(`open:${id}`),
+    open: true,
+    onOpenChange: (open: boolean) => calls.push(`open=${String(open)}`),
+    onOpenMemory: (id: string) => calls.push(`memory:${id}`),
     onViewAll: () => calls.push("all"),
   });
   return { tree, calls };
 }
 
-test("one memory shows its text and owner chip, and opens its sources", () => {
-  const { tree, calls } = popover(1, entries.slice(0, 1));
-  expect(text(tree)).toBe("Clinic visit for Ah Ma at 11Yours");
-  expect(text(tree)).not.toContain("View all");
-  const [memory] = nodes(tree, "Pressable");
-  call(memory!, "onPress");
-  expect(calls).toEqual(["open:a"]);
+function onIosPopover(count: number, list: readonly unknown[] = entries) {
+  useThemeKind("ios");
+  onIos();
+  return popover(count, list);
+}
+
+test("on iOS the sparkle opens the system popover, attached to it, and the system closing it is reported", () => {
+  const { tree, calls } = onIosPopover(1, entries.slice(0, 1));
+  const [popup] = nodes(tree, "Popover");
+  expect(popup?.props.isPresented).toBe(true);
+  // The sparkle is the trigger, hosted in the popover; the memories are its content.
+  const [trigger] = nodes(tree, "Popover.Trigger");
+  expect(nodes(trigger, "View").map((node) => node.props.testID)).toEqual([
+    "sparkle",
+  ]);
+  expect(nodes(trigger, "RNHostView")).toHaveLength(1);
+  expect(nodes(tree, "Popover.Content")).toHaveLength(1);
+  call(popup!, "onIsPresentedChange", false);
+  expect(calls).toEqual(["open=false"]);
 });
 
-test("several memories show the first in full, the second fading out, and a View all row", () => {
-  const { tree, calls } = popover(5);
-  const rows = nodes(tree, "Pressable");
+test("one memory shows its text and owner, and opens its sources", () => {
+  const { tree, calls } = onIosPopover(1, entries.slice(0, 1));
+  const [content] = nodes(tree, "Popover.Content");
+  expect(text(content)).toBe("Clinic visit for Ah Ma at 11Yours");
+  expect(text(content)).not.toContain("View all");
+  const [memory] = nodes(content, "SwiftButton");
+  call(memory!, "onPress");
+  expect(calls).toEqual(["memory:a"]);
+});
+
+test("several memories show each with its owner, in full to four lines, and a View all row", () => {
+  const { tree, calls } = onIosPopover(5);
+  const [content] = nodes(tree, "Popover.Content");
+  const rows = nodes(content, "SwiftButton");
   expect(rows).toHaveLength(3);
   expect(text(rows[0])).toBe("Clinic visit for Ah Ma at 11Yours");
-  // The second is another member's, whose text the Space shares; it fades under a gradient.
-  expect(text(rows[1])).toContain("Mei likes tea");
-  expect(text(rows[1])).toContain("Shared");
-  expect(styleOf(rows[1]!)).toMatchObject({ height: 44, overflow: "hidden" });
-  expect(
-    nodes(rows[1], "View").some((node) =>
-      String(styleOf(node).experimental_backgroundImage).includes(
-        "linear-gradient",
-      ),
-    ),
-  ).toBe(true);
-  expect(text(rows[2])).toBe("View all message memories…");
-  expect(glyphs(rows[2])).toEqual(["forward"]);
+  // The second is another member's, whose text the Space shares.
+  expect(text(rows[1])).toBe("Mei likes tea" + "Shared");
+  // The words wrap to four lines under the system's own type, with no fade of ours.
+  const words = nodes(rows[0], "SwiftText")[0]!;
+  expect(modifiersOf(words).find((m) => m.$type === "lineLimit")?.limit).toBe(
+    4,
+  );
+  expect(nodes(content, "View")).toHaveLength(0);
+  expect(rows[2]?.props).toMatchObject({
+    label: "View all message memories…",
+    systemImage: "chevron.forward",
+  });
   call(rows[1]!, "onPress");
   call(rows[2]!, "onPress");
-  expect(calls).toEqual(["open:b", "all"]);
-  // Every row is a button with a touch target of at least 44.
-  for (const row of rows)
-    expect(
-      Number(styleOf(row).minHeight ?? styleOf(row).height),
-    ).toBeGreaterThanOrEqual(44);
+  expect(calls).toEqual(["memory:b", "all"]);
+});
+
+test("on Android the sparkle drops a Material menu with an item for each memory and its owner, and a View all item", () => {
+  useThemeKind("android");
+  onAndroid();
+  const { tree, calls } = popover(5);
+  const [menu] = nodes(tree, "ComposeDropdownMenu");
+  expect(menu?.props.expanded).toBe(true);
+  expect(menu?.props.color).toBe(env.theme.tokens.popover);
+  // Tapping outside, or Back, asks the menu to close.
+  call(menu!, "onDismissRequest");
+  expect(calls).toEqual(["open=false"]);
+  const [trigger] = nodes(tree, "ComposeDropdownMenu.Trigger");
+  expect(nodes(trigger, "ComposeRNHostView")).toHaveLength(1);
+  expect(nodes(trigger, "View").map((node) => node.props.testID)).toEqual([
+    "sparkle",
+  ]);
+  const items = nodes(tree, "ComposeMenuItem");
+  expect(items).toHaveLength(3);
+  expect(text(items[0])).toBe("Clinic visit for Ah Ma at 11Yours");
+  expect(text(items[1])).toBe("Mei likes tea" + "Shared");
+  expect(text(items[2])).toBe("View all message memories…");
+  for (const item of items) call(item, "onClick");
+  expect(calls).toEqual(["open=false", "memory:a", "memory:b", "all"]);
+  // Every memory listed: no View all item.
+  expect(nodes(popover(2).tree, "ComposeMenuItem")).toHaveLength(2);
+  onIos();
 });
 
 const record = (

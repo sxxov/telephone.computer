@@ -1,5 +1,5 @@
+import type { ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
-import { GlassIconButton } from "../../../ui/components/GlassIconButton";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { ICON_SIZE, Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
@@ -14,8 +14,8 @@ import type { ReplyContext } from "../reply-context";
 export type ComposerViewProps = {
   model: ComposerModel;
   reply: ReplyContext | null;
-  /** Opens the attach menu. */
-  onAttach: () => void;
+  /** The Attach button with its menu (`AttachMenu`), which the platform draws and opens itself. */
+  attach: ReactNode;
   /** Opens the refine panel; null when there is nothing to refine for. */
   onRefine: (() => void) | null;
 };
@@ -276,12 +276,7 @@ export function ComposerView(props: r<ComposerViewProps>) {
           gap: ROW_GAP,
         }}
       >
-        <GlassIconButton
-          label="Attach"
-          icon="add"
-          disabled={!model.sends}
-          onPress={props.onAttach}
-        />
+        {props.attach}
         <Field model={model} onRefine={props.onRefine} />
         <SendButton model={model} />
       </View>

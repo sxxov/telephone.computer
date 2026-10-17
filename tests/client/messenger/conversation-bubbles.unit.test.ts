@@ -213,7 +213,7 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
   ).toBe(false);
 });
 
-test("a long press asks for the message's options, which a screen reader gets as an action; a send not yet in the chat has none", () => {
+test("a long press asks for the message's options, which a screen reader gets as an action; where nothing handles it (a send not yet in the chat, or iOS, whose context menu owns it) there is none", () => {
   useThemeKind("ios-glass");
   let pressed = 0;
   const tree = draw(Bubble, {
@@ -240,6 +240,10 @@ test("a long press asks for the message's options, which a screen reader gets as
   );
   expect(sent.props.onLongPress).toBeUndefined();
   expect(sent.props.accessibilityActions).toBeUndefined();
+  // The bubble is not measured to be copied somewhere: nothing holds its view.
+  const [outer] = nodes(tree, "View");
+  expect(outer?.props.ref).toBeUndefined();
+  expect(outer?.props.collapsable).toBeUndefined();
 });
 
 test("a photo fills the bubble at the message width, inset 3 with concentric corners, and carries the time when it has no caption", () => {

@@ -8,11 +8,12 @@ import {
   type ConversationModel,
   type ConversationProps,
 } from "../model";
-import type { MenuPress } from "../message-menu";
+import { MessageStateProvider } from "../message-state";
 import { RememberProvider } from "../remember";
 import { ComposerDock } from "./ComposerDock";
-import { MessageMenu } from "./MessageMenu";
+import { RememberNotice } from "./MessageMenu";
 import { ReplyTray } from "./ReplyTray";
+import { SelectionBar } from "./SelectionBar";
 import { SendFooter } from "./SendFooter";
 import { Timeline } from "./Timeline";
 
@@ -59,7 +60,7 @@ function TimelineLayer(
   );
 }
 
-/** What floats over the timeline: the reply sheet or its strip, the composer, and the long-press menu. */
+/** What floats over the timeline: the reply sheet or its strip, the composer, what Remember this tells, and Android's selection bar. */
 function Floating(
   props: r<{ chat: ConversationProps; model: ConversationModel }>,
 ) {
@@ -96,20 +97,11 @@ function Floating(
         bottom={model.layout.dock}
         onHeight={model.layout.setComposerHeight}
       />
-      {model.menu !== null && (
-        <MessageMenu
-          press={model.menu}
-          account={props.chat.account}
-          chatRef={props.chat.chat}
-          chat={model.env.chat}
-          canReply={composer.canReply}
-          onReply={(press: r<MenuPress>) => {
-            model.closeMenu();
-            model.flow.reply(press.event);
-          }}
-          onClose={model.closeMenu}
-        />
-      )}
+      <RememberNotice
+        chat={model.env.chat}
+        bottom={model.layout.bottom + model.tray.inset}
+      />
+      <SelectionBar chat={model.env.chat} />
     </>
   );
 }
@@ -117,9 +109,11 @@ function Floating(
 /**
  * One chat: its timeline, the user's sends the chat does not show yet, and the
  * composer floating over it. The memories of the messages on screen are read
- * for the sparkles. The inline card's faded suggestion, the long-press menu's
- * Reply and the composer's wand open the reply sheet over the timeline; a
- * long press opens the menu. Scrolling the timeline collapses the sheet.
+ * for the sparkles, and what each message's menu needs of the chat (reactions,
+ * stars, the selection on Android). The inline card's faded suggestion, the
+ * menu's Reply and the composer's wand open the reply sheet over the timeline;
+ * a long press opens the message's menu. Scrolling the timeline collapses the
+ * sheet.
  */
 export function Conversation(props: r<ConversationProps>) {
   const model = useConversation(props);
@@ -130,8 +124,17 @@ export function Conversation(props: r<ConversationProps>) {
         messageIds={model.memories.messageIds}
       >
         <RememberProvider chatKey={props.chatKey}>
-          <TimelineLayer chat={props} model={model} />
-          <Floating chat={props} model={model} />
+          <MessageStateProvider
+            account={props.account}
+            chat={props.chat}
+            chatKey={props.chatKey}
+            messageIds={model.memories.messageIds}
+            canReply={model.composer.canReply}
+            onReply={model.flow.reply}
+          >
+            <TimelineLayer chat={props} model={model} />
+            <Floating chat={props} model={model} />
+          </MessageStateProvider>
         </RememberProvider>
       </MemoriesProvider>
     </View>

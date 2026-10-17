@@ -13,12 +13,22 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { modifierOf } from "./ui.support";
+import { onAndroid, onIos } from "./message-menu.support";
+import {
+  createElement,
+  mount,
+  modifierOf,
+  modifiersOf,
+  pressable,
+  render,
+} from "./ui.support";
 
 const ComposerView = await loadSource(
   "features/composer/components/ComposerView.tsx",
   "ComposerView",
 );
+const { warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
 const AttachMenu = await loadSource(
   "features/composer/components/AttachMenu.tsx",
   "AttachMenu",
@@ -58,7 +68,7 @@ function view(
   const tree = draw(ComposerView, {
     model: built,
     reply: null,
-    onAttach: () => calls.push("attach-menu"),
+    attach: createElement("View", { testID: "attach-menu" }),
     onRefine: () => calls.push("refine"),
     ...props,
   });
@@ -71,15 +81,19 @@ const button = (tree: unknown, label: string): Node => {
   return found;
 };
 
-test("the composer is an attach button, the field with the wand inside it, and Send; there is no microphone", () => {
+test("the composer is the attach menu, the field with the wand inside it, and Send; there is no microphone", () => {
   const { tree } = view();
   const labels = nodes(tree, "Pressable")
     .map((node) => node.props.accessibilityLabel)
     .concat(
       nodes(tree, "TextInput").map((node) => node.props.accessibilityLabel),
     );
-  expect(labels).toEqual(["Attach", "Refine with a prompt", "Send", "Message"]);
-  expect(glyphs(tree)).toEqual(["add", "wand", "send"]);
+  expect(labels).toEqual(["Refine with a prompt", "Send", "Message"]);
+  // The attach menu is the platform's own control, given to the row in the first place.
+  expect(nodes(tree, "View").map((node) => node.props.testID)).toContain(
+    "attach-menu",
+  );
+  expect(glyphs(tree)).toEqual(["wand", "send"]);
   expect(JSON.stringify(labels)).not.toMatch(/mic|voice|record/iu);
   const field = nodes(tree, "TextInput")[0]!;
   expect(field.props).toMatchObject({
@@ -108,23 +122,12 @@ test("Send is disabled until there is something to send, and sends only on a tap
   expect(ready.calls.at(-1)).toBe("send");
 });
 
-test("the attach button opens the attach menu", () => {
-  const { tree, calls } = view();
-  const attach = button(tree, "Attach");
-  call(attach, "onPress");
-  expect(calls).toEqual(["attach-menu"]);
-  expect(attach.props.accessibilityRole).toBe("button");
-});
-
 test("every control is a 44 pt target", () => {
   const { tree } = view({ text: "x", canSend: true });
   for (const label of ["Refine with a prompt", "Send"]) {
     const node = button(tree, label);
     expect(styleOf(node)).toMatchObject({ width: 44, height: 44 });
   }
-  // Attach is the system glass circle, which is a 44 pt control by itself.
-  const attach = button(tree, "Attach").props.native as Node;
-  expect(modifierOf(attach, "controlSize").size).toBe("regular");
   expect(styleOf(nodes(tree, "TextInput")[0]!).minHeight).toBe(44);
 });
 
@@ -140,7 +143,6 @@ test("a chat that cannot be sent to from here has a disabled composer", () => {
     editable: false,
     placeholder: "Sending is not available here",
   });
-  expect(button(tree, "Attach").props.disabled).toBe(true);
   expect(button(tree, "Refine with a prompt").props.disabled).toBe(true);
   expect(button(tree, "Send").props.disabled).toBe(true);
 });
@@ -152,13 +154,7 @@ test("while the person replies, a bar above the field names whom and drops the r
   );
   expect(text(replying.tree)).toContain("Reply to Wei Jie");
   expect(text(replying.tree)).toContain("Can someone pick up Ah Ma?");
-  expect(glyphs(replying.tree)).toEqual([
-    "reply",
-    "close",
-    "add",
-    "wand",
-    "send",
-  ]);
+  expect(glyphs(replying.tree)).toEqual(["reply", "close", "wand", "send"]);
   call(button(replying.tree, "Cancel reply"), "onPress");
   expect(replying.calls).toEqual(["cancel-reply"]);
   const older = view({}, { reply: { name: null, text: null } });
@@ -229,7 +225,7 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
     { kind: "sent" },
     { kind: "failed" },
   ])
-    expect(glyphs(view({ state }).tree)).toEqual(["add", "wand", "send"]);
+    expect(glyphs(view({ state }).tree)).toEqual(["wand", "send"]);
 });
 
 test("the Android composer is the same bar on flat tonal surfaces", () => {
@@ -278,41 +274,128 @@ test("Send on Android is a filled disc with the Material Send symbol in it", () 
   });
 });
 
-test("the attach menu offers a photo, a file and the person's location", () => {
+const choicesOf = (...choices: readonly string[]) => choices;
+
+function attach(
+  choices: readonly string[],
+  over: r<Record<string, unknown>> = {},
+) {
   const picked: string[] = [];
-  useThemeKind("ios-glass");
   const tree = draw(AttachMenu, {
-    choices: ["photo", "file", "location"],
+    choices,
+    disabled: false,
     onChoose: (choice: string) => picked.push(choice),
+    ...over,
   });
-  for (const label of ["Attach photo", "Attach file", "Attach location"])
-    call(button(tree, label), "onPress");
+  return { picked, tree };
+}
+
+test("on iOS the Attach button is the system menu on a glass circle with the plus, offering a photo, a file and the location", () => {
+  useThemeKind("ios");
+  onIos();
+  const { picked, tree } = attach(choicesOf("photo", "file", "location"));
+  const [menu] = nodes(tree, "SwiftMenu");
+  expect(menu?.props.label).toBeDefined();
+  expect(
+    nodes(render(menu?.props.label), "SwiftImage")[0]?.props.systemName,
+  ).toBe("plus");
+  const style = (type: string) =>
+    modifiersOf(menu!).find((modifier) => modifier.$type === type);
+  expect(style("buttonStyle")?.style).toBe("glass");
+  expect(style("buttonBorderShape")?.shape).toBe("circle");
+  expect(style("controlSize")?.size).toBe("regular");
+  expect(style("accessibilityLabel")?.label).toBe("Attach");
+  expect(style("disabled")?.disabled).toBe(false);
+  const items = nodes(menu, "SwiftButton");
+  expect(items.map((item) => item.props.label)).toEqual([
+    "Photo",
+    "File",
+    "Location",
+  ]);
+  expect(items.map((item) => item.props.systemImage)).toEqual([
+    "photo",
+    "doc.text",
+    "mappin",
+  ]);
+  for (const item of items) call(item, "onPress");
   expect(picked).toEqual(["photo", "file", "location"]);
-  expect(glyphs(tree)).toEqual(["photo", "document", "location"]);
-  expect(text(tree)).toBe("PhotoFileLocation");
-  for (const row of nodes(tree, "Pressable"))
-    expect(Number(styleOf(row).minHeight)).toBeGreaterThanOrEqual(44);
 });
 
-test("the attach menu offers only what the chat takes", () => {
-  useThemeKind("ios-glass");
+test("the Attach menu offers only what the chat takes, and is disabled where the chat cannot send", () => {
+  useThemeKind("ios");
+  onIos();
   // Messenger and Instagram take no place; Instagram takes no document.
-  const messenger = draw(AttachMenu, {
-    choices: ["photo", "file"],
-    onChoose: () => undefined,
-  });
-  expect(text(messenger)).toBe("PhotoFile");
-  expect(labelled(messenger, "Attach location")).toHaveLength(0);
-  const instagram = draw(AttachMenu, {
-    choices: ["photo"],
-    onChoose: () => undefined,
-  });
-  expect(text(instagram)).toBe("Photo");
-  expect(glyphs(instagram)).toEqual(["photo"]);
   expect(
-    nodes(
-      draw(AttachMenu, { choices: [], onChoose: () => undefined }),
-      "Pressable",
+    nodes(attach(choicesOf("photo", "file")).tree, "SwiftButton").map(
+      (item) => item.props.label,
     ),
-  ).toHaveLength(0);
+  ).toEqual(["Photo", "File"]);
+  expect(
+    nodes(attach(choicesOf("photo")).tree, "SwiftButton").map(
+      (item) => item.props.label,
+    ),
+  ).toEqual(["Photo"]);
+  expect(nodes(attach([]).tree, "SwiftButton")).toHaveLength(0);
+  const closed = attach(choicesOf("photo"), { disabled: true });
+  expect(
+    modifiersOf(nodes(closed.tree, "SwiftMenu")[0]!).find(
+      (modifier) => modifier.$type === "disabled",
+    )?.disabled,
+  ).toBe(true);
 });
+
+test("on Android Attach is a tonal icon button that drops Material's menu, which closes when a choice is made", async () => {
+  useThemeKind("android");
+  onAndroid();
+  await warmNativeSymbols(
+    ["add", "photo", "document", "location"],
+    22,
+    env.theme.colors.label,
+  );
+  const first = mountedAttach();
+  const [menu] = nodes(first.tree(), "ComposeDropdownMenu");
+  expect(menu?.props.expanded).toBe(false);
+  const button = pressable(first.tree(), "Attach");
+  // The plus is Material's own symbol, drawn to an image.
+  expect(nodes(button.props.native as never, "ComposeIcon")).toHaveLength(1);
+  expect(nodes(first.tree(), "FilledTonalIconButton")).toHaveLength(1);
+  // Pressing the button opens the menu, whose items offer what the chat takes, each with its symbol.
+  call(button, "onPress");
+  first.shown.update(first.props);
+  const open = nodes(first.shown.tree, "ComposeDropdownMenu")[0]!;
+  expect(open.props.expanded).toBe(true);
+  const items = nodes(open, "ComposeMenuItem");
+  expect(items.map((item) => text(item))).toEqual([
+    "Photo",
+    "File",
+    "Location",
+  ]);
+  expect(nodes(open, "ComposeMenuItem.LeadingIcon")).toHaveLength(3);
+  call(items[1]!, "onClick");
+  expect(first.picked).toEqual(["file"]);
+  first.shown.update(first.props);
+  expect(
+    nodes(first.shown.tree, "ComposeDropdownMenu")[0]?.props.expanded,
+  ).toBe(false);
+  // Tapping outside, or Back, closes it without choosing.
+  call(button, "onPress");
+  first.shown.update(first.props);
+  call(nodes(first.shown.tree, "ComposeDropdownMenu")[0]!, "onDismissRequest");
+  first.shown.update(first.props);
+  expect(
+    nodes(first.shown.tree, "ComposeDropdownMenu")[0]?.props.expanded,
+  ).toBe(false);
+  expect(first.picked).toEqual(["file"]);
+  onIos();
+});
+
+function mountedAttach() {
+  const picked: string[] = [];
+  const props = {
+    choices: ["photo", "file", "location"],
+    disabled: false,
+    onChoose: (choice: string) => picked.push(choice),
+  };
+  const shown = mount(AttachMenu, props);
+  return { picked, props, shown, tree: () => shown.tree };
+}

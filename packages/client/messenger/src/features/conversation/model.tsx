@@ -12,7 +12,6 @@ import { MessageItem } from "./components/MessageItem";
 import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
 import { useMemoryWindow } from "./memory-window";
-import type { MenuPress } from "./message-menu";
 import { sheetMessage } from "./replied";
 import { useReplyUi, useTray } from "./reply-flow";
 import { refineTarget } from "./targets";
@@ -44,8 +43,8 @@ function useTimelineRows(
 
 /**
  * Everything one open chat is made of, for the layers the conversation draws:
- * its timeline and composer, the reply sheet and how it is driven, the long-press
- * menu's state, and the room the floating parts take from the timeline.
+ * its timeline and composer, the reply sheet and how it is driven, and the room
+ * the floating parts take from the timeline.
  */
 export function useConversation(props: r<ConversationProps>) {
   const { account, chat, chatKey, groupId } = props;
@@ -69,7 +68,6 @@ export function useConversation(props: r<ConversationProps>) {
     scroll: scroll.handlers,
     keyboard: layout.keyboard,
   });
-  const [menu, setMenu] = useState<r<MenuPress> | null>(null);
   const env = useItemEnv({
     props,
     scope,
@@ -77,14 +75,12 @@ export function useConversation(props: r<ConversationProps>) {
     composer,
     replyable,
     sheet: flow.opener,
-    onMessageMenu: setMenu,
   });
   const [anchor] = useState(bottomAnchor);
   const rows = useTimelineRows(timeline.events, account.accountId, props.group);
   const tray = useTray({ sheet, anchor, rows, bottom: layout.bottom });
   const { target } = sheet.state;
   const memories = useMemoryWindow(timeline.events);
-  const closeMenu = useCallback(() => setMenu(null), []);
   const renderMessage = useCallback(
     (row: r<MessageRow>) => <MessageItem row={row} env={env} />,
     [env],
@@ -98,8 +94,6 @@ export function useConversation(props: r<ConversationProps>) {
     sheet,
     flow,
     handlers,
-    menu,
-    closeMenu,
     env,
     anchor,
     memories,

@@ -5,6 +5,7 @@ import {
   reactionChoices,
   reactionRequest,
 } from "../../../packages/client/messenger/src/features/conversation/reactions";
+import { env } from "./conversation.support";
 import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import { reactionsQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
@@ -14,15 +15,13 @@ import { FakeDevice, chatKeyOf, connection } from "./read-model.support";
 import {
   call,
   draw,
-  glyphs,
-  labelled,
   loadSource,
   nodes,
-  styleOf,
   text,
   useThemeKind,
-  type Node,
 } from "./conversation.support";
+import { onAndroid, onIos } from "./message-menu.support";
+import { modifierOf, pressable } from "./ui.support";
 
 // Reactions in the long-press menu (M14): which the chat offers, what a tap
 // asks of the source, the reactions a message has, and the row that shows them.
@@ -111,6 +110,8 @@ const choices = reactionChoices({ allowed: [] });
 
 function row(extra: r<Record<string, unknown>> = {}) {
   const picked: string[] = [];
+  useThemeKind("android");
+  onAndroid();
   const tree = draw(ReactionsRow, {
     choices,
     own: null,
@@ -120,33 +121,39 @@ function row(extra: r<Record<string, unknown>> = {}) {
   return { picked, tree };
 }
 
-test("the row has one 44 pt button per reaction, each named, and a tap reacts with it", () => {
-  useThemeKind("ios-glass");
+test("on Android the row is a Material surface with one button per reaction, each named, and a tap reacts with it", () => {
   const { picked, tree } = row();
+  const [surface] = nodes(tree, "Surface");
+  expect(surface?.props.shape).toEqual({ shape: "pill" });
+  expect(surface?.props.color).toBe(env.theme.tokens.popover);
   const buttons = nodes(tree, "Pressable");
   expect(buttons).toHaveLength(6);
-  expect(
-    buttons.map((button: r<Node>) => button.props.accessibilityLabel),
-  ).toEqual(choices.map((choice) => `React with ${choice.label}`));
-  for (const button of buttons)
-    expect(styleOf(button)).toMatchObject({ width: 44, height: 44 });
-  call(labelled(tree, "React with Laugh")[0]!, "onPress");
+  expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual(
+    choices.map((choice) => `React with ${choice.label}`),
+  );
+  call(pressable(tree, "React with Laugh"), "onPress");
   expect(picked).toEqual(["😂"]);
   expect(text(tree)).toContain("❤️");
+  // Material's own buttons grow their touch target to 48 dp; none is drawn smaller.
+  expect(nodes(tree, "TextButton")).toHaveLength(6);
+  onIos();
 });
 
-test("the account's own reaction shows picked, and the row is absent when the chat takes none", () => {
-  useThemeKind("ios-glass");
-  const { tree } = row({ own: "❤" });
-  const states = nodes(tree, "Pressable").map(
-    (button: r<Node>) =>
-      (button.props.accessibilityState as { selected: boolean }).selected,
-  );
-  expect(states).toEqual([true, false, false, false, false, false]);
+test("the account's own reaction is a tonal button that takes it back, and the row is absent when the chat takes none", () => {
+  const { tree, picked } = row({ own: "❤" });
+  expect(nodes(tree, "FilledTonalButton")).toHaveLength(1);
+  expect(nodes(tree, "TextButton")).toHaveLength(5);
+  const own = pressable(tree, "Remove Love reaction");
+  expect(
+    modifierOf(own.props.native as never, "semantics").contentDescription,
+  ).toBe("Remove Love reaction");
+  call(own, "onPress");
+  // The row only reports the tap; the menu turns the account's own into taking it back.
+  expect(picked).toEqual(["❤️"]);
   expect(
     text(
       draw(ReactionsRow, { choices: [], own: null, onReact: () => undefined }),
     ),
   ).toBe("");
-  expect(glyphs(tree)).toEqual([]);
+  onIos();
 });

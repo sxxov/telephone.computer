@@ -1,9 +1,14 @@
+import {
+  Host,
+  SnackbarHost,
+  type SnackbarHostRef,
+} from "@expo/ui/jetpack-compose";
+import { useEffect, useRef } from "react";
 import { View } from "react-native";
-import { ActionRow } from "../../../ui/components/ActionRow";
+import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
 import { RowAction } from "../../../ui/components/RowAction";
 import { Text } from "../../../ui/components/Text";
-import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { rememberText, type RememberRow } from "../remember-row";
 
@@ -11,83 +16,143 @@ export type RememberRowViewProps = {
   row: RememberRow;
   /** The Space the chat is in; null for a chat in none, which saves to the user's own memories. */
   space: string | null;
-  /** Asks for the memory: from Remember this, and from a failed row's "Try again". */
+  /** Asks for the memory again, from a failed notice's "Try again". */
   onRemember: () => void;
   onUndo: (memoryId: string) => void;
+  /** The room between the notice and the bottom of the window, which keeps it above the composer. */
+  bottom: number;
 };
 
-/** A line that tells how the request stands: a mark, the words, and Undo once a memory exists. */
-function Status(props: r<RememberRowViewProps>) {
+/** The button a notice offers, and what it does; none while the request is in flight. */
+function actionOf(
+  props: r<RememberRowViewProps>,
+): { label: string; run: () => void } | null {
+  const { row } = props;
+  if (row.kind === "saved" && !row.undoFailed)
+    return { label: "Undo", run: () => props.onUndo(row.memoryId) };
+  if (row.kind === "saved")
+    return { label: "Try again", run: () => props.onUndo(row.memoryId) };
+  if (row.kind === "failed")
+    return { label: "Try again", run: props.onRemember };
+  return null;
+}
+
+/** Whether Android's snackbar tells this state: it shows an outcome, never the wait. */
+function outcome(row: r<RememberRow>): boolean {
+  return (
+    row.kind === "saved" || row.kind === "failed" || row.kind === "nothing"
+  );
+}
+
+/** iOS: a short notice above the composer, a glass capsule with a mark, the words, and Undo once a memory exists. */
+function IosNotice(props: r<RememberRowViewProps>) {
   const theme = useTheme();
   const { row } = props;
-  const saved = row.kind === "saved";
+  const action = actionOf(props);
+  const bad = row.kind === "failed" || (row.kind === "saved" && row.undoFailed);
   return (
     <View
-      accessibilityRole="text"
-      accessibilityLiveRegion="polite"
+      pointerEvents="box-none"
       style={{
-        minHeight: HIT_TARGET,
-        flexDirection: "row",
+        position: "absolute",
+        left: theme.space.lg,
+        right: theme.space.lg,
+        bottom: props.bottom,
         alignItems: "center",
-        gap: theme.space.sm - 2,
-        paddingLeft: theme.space.lg,
-        paddingRight: saved ? theme.space.xs : theme.space.lg,
       }}
     >
-      <Icon
-        name={saved ? "check" : "clock"}
-        size={18}
-        color={saved && row.undoFailed ? "error" : "tint"}
-      />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text
-          role="callout"
-          color={saved && row.undoFailed ? "error" : "label"}
-          numberOfLines={1}
+      <GlassSurface radius={theme.radius.capsule}>
+        <View
+          accessibilityRole="text"
+          accessibilityLiveRegion="polite"
+          style={{
+            minHeight: theme.size.hit,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.space.sm,
+            paddingLeft: theme.space.lg,
+            paddingRight: action === null ? theme.space.lg : theme.space.xs,
+          }}
         >
-          {rememberText(row, props.space)}
-        </Text>
-      </View>
-      {saved && (
-        <RowAction
-          label="Undo"
-          accessibilityLabel="Undo remember this"
-          onPress={() => props.onUndo(row.memoryId)}
-        />
-      )}
+          <Icon
+            name={row.kind === "saved" ? "check" : "clock"}
+            size={18}
+            color={bad ? "error" : "tint"}
+          />
+          <View style={{ flexShrink: 1 }}>
+            <Text
+              role="callout"
+              color={bad ? "error" : "label"}
+              numberOfLines={2}
+            >
+              {rememberText(row, props.space)}
+            </Text>
+          </View>
+          {action !== null && (
+            <RowAction
+              label={action.label}
+              accessibilityLabel={
+                action.label === "Undo" ? "Undo remember this" : action.label
+              }
+              onPress={action.run}
+            />
+          )}
+        </View>
+      </GlassSurface>
     </View>
   );
 }
 
+/** Android: a Material 3 snackbar, shown once there is an outcome, with Undo or Try again as its action. */
+function AndroidNotice(props: r<RememberRowViewProps>) {
+  const theme = useTheme();
+  const host = useRef<SnackbarHostRef>(null);
+  const { row } = props;
+  const message = rememberText(row, props.space);
+  const action = actionOf(props);
+  useEffect(() => {
+    if (!outcome(row)) return;
+    void host.current
+      ?.showSnackbar({
+        message,
+        ...(action === null ? {} : { actionLabel: action.label }),
+        duration: "long",
+      })
+      .then((result) => {
+        if (result === "actionPerformed") action?.run();
+      });
+  }, [row.kind, message]);
+  return (
+    <Host
+      colorScheme={theme.scheme}
+      seedColor={theme.seed}
+      matchContents={{ vertical: true }}
+      pointerEvents="box-none"
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: props.bottom,
+      }}
+    >
+      <SnackbarHost ref={host} />
+    </Host>
+  );
+}
+
 /**
- * The long-press menu's Remember this row, which turns into its own
- * confirmation. Asking shows a pending line until the request finishes; once
- * there is a memory it reads "Saved to Family memories" (or "Saved to your
- * memories") with Undo, which takes the memory back and returns the row to
- * Remember this. A request that did not give a memory says so, and a failure
- * can be asked again.
+ * What Remember this tells after the menu has closed (ui.md 3.3): "Saved to
+ * Family memories" (or "Saved to your memories") with Undo, which takes the
+ * memory back. On iOS it is a short notice above the composer, which shows
+ * the wait too; on Android a snackbar, shown once there is an outcome. A
+ * request that gave no memory says so, and a failure can be asked again.
  */
 export function RememberRowView(props: r<RememberRowViewProps>) {
-  const { row } = props;
-  if (row.kind === "idle")
-    return (
-      <ActionRow
-        label="Remember this"
-        icon="memory"
-        tone="tint"
-        onPress={props.onRemember}
-        accessibilityHint="Makes a memory from this message"
-      />
-    );
-  if (row.kind === "failed")
-    return (
-      <ActionRow
-        label={rememberText(row, props.space)}
-        icon="memory"
-        tone="tint"
-        onPress={props.onRemember}
-        accessibilityHint="Asks for the memory again"
-      />
-    );
-  return <Status {...props} />;
+  const theme = useTheme();
+  if (props.row.kind === "idle") return null;
+  return theme.platform === "ios" ? (
+    <IosNotice {...props} />
+  ) : (
+    <AndroidNotice {...props} />
+  );
 }

@@ -1,76 +1,142 @@
-import type { CanonicalChatRef } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import { setStringAsync } from "expo-clipboard";
 import { useRouter } from "expo-router";
-import type { LinkedLocalAccount } from "../../connectors/runtime";
-import { useChatFeatureRead } from "../chats/chat-features";
-import { useMessageStarred, useStarMessage } from "./message-actions";
-import { forwardable } from "./forward";
-import type { MenuCapabilities, MenuPress } from "./message-menu";
-import { forwardRoute, messageInfoRoute, type ChatRoute } from "./routes";
+import { useContext } from "react";
+import { MemoriesContext } from "./memories";
+import type { MemoryEntry } from "./memory-marks";
+import {
+  capabilitiesOf,
+  menuActions,
+  menuMemories,
+  reactionPalette,
+  type MenuAction,
+  type MenuMemories,
+  type MenuPress,
+  type ReactionPalette,
+} from "./message-menu";
+import { MessageStateContext } from "./message-state";
+import { reactionRequest } from "./reactions";
+import { RememberContext } from "./remember";
+import {
+  chatMemoriesRoute,
+  forwardRoute,
+  messageInfoRoute,
+  sourcesRoute,
+  type ChatRoute,
+} from "./routes";
 
-type MenuActionsInput = {
-  account: LinkedLocalAccount;
-  chat: ChatRoute;
-  chatRef: CanonicalChatRef;
-  press: MenuPress;
-  /** The chat takes replies, so Reply is offered. */
-  canReply: boolean;
-  /** A signed-in account can ask for a memory. */
-  canRemember: boolean;
-  onClose: () => void;
+/** What one message's menu offers and does; the same on both platforms (the iOS context menu, the Android selection bar). */
+export type MessageMenu = {
+  readonly actions: readonly MenuAction[];
+  readonly palette: ReactionPalette | null;
+  readonly memories: MenuMemories | null;
+  readonly onAction: (action: MenuAction) => void;
+  /** Reacts with an emoji of the palette. */
+  readonly onReact: (emoji: string) => void;
+  /** Takes the account's reaction back. */
+  readonly onRemoveReaction: () => void;
+  readonly onOpenMemory: (id: string) => void;
+  readonly onViewAllMemories: () => void;
 };
 
-/**
- * What the long-press menu of one message can do, and what its rows do. The
- * chat's source features (M14) decide whether Message info (for the account's
- * own message) and Star or Unstar are offered; Copy, Message info and Star
- * close the menu first.
- */
-export function useMenuActions(input: r<MenuActionsInput>) {
-  const router = useRouter();
-  const { account, chat, chatRef, press, onClose } = input;
-  const features = useChatFeatureRead(
-    account.connection,
-    chat.chatKey,
-    chatRef,
-  );
-  const starred = useMessageStarred(
-    account,
-    chat.chatKey,
-    press.event.messageId,
-  );
-  const star = useStarMessage(account, chatRef, chat.chatKey);
-  const can: MenuCapabilities = {
-    canReply: input.canReply,
-    canRemember: input.canRemember,
-    canForward: forwardable(press.event),
-    canInfo: features?.messageInfo === true && press.mine,
-    ...(features?.star === true ? { stars: { starred } } : {}),
-  };
+type MenuInput = { chat: ChatRoute; press: MenuPress; onDone: () => void };
+
+/** What one message's menu lists: the actions, the palette, the memories, and whether the message is starred. */
+function useMenuContents(press: r<MenuPress>) {
+  const state = useContext(MessageStateContext);
+  const remember = useContext(RememberContext);
+  const { account, byMessage } = useContext(MemoriesContext);
+  const { event } = press;
+  const starred = state.isStarred(event.messageId);
   return {
-    can,
-    onCopy: () => {
-      onClose();
-      void setStringAsync(press.event.text).then(undefined, (error: unknown) =>
-        Sentry.captureException(error),
+    starred,
+    palette: reactionPalette(
+      state.features,
+      state.reactionsOf(event.messageId),
+      event.removed,
+    ),
+    actions: menuActions(
+      event,
+      capabilitiesOf({
+        event,
+        mine: press.mine,
+        canReply: state.canReply,
+        canRemember: remember !== null,
+        features: state.features,
+        starred,
+      }),
+    ),
+    memories: menuMemories(byMessage.get(event.messageId), account !== null),
+  };
+}
+
+/**
+ * One message's menu: the actions the chat and the account allow, the
+ * reactions, the message's memories, and what choosing each does. `onDone` runs
+ * after a choice: Android ends its selection; the iOS menu closes itself.
+ */
+export function useMessageMenu(input: r<MenuInput>): MessageMenu {
+  const router = useRouter();
+  const state = useContext(MessageStateContext);
+  const remember = useContext(RememberContext);
+  const { chat, press, onDone } = input;
+  const { event } = press;
+  const contents = useMenuContents(press);
+  const { palette, memories, starred } = contents;
+  const react = (emoji: string | null) =>
+    state.react({ messageId: event.messageId, partId: event.partId, emoji });
+  return {
+    actions: contents.actions,
+    palette,
+    memories,
+    onAction: (action: MenuAction) => {
+      onDone();
+      switch (action) {
+        case "reply":
+          state.reply(event);
+          break;
+        case "forward":
+          router.push(forwardRoute(chat, event.messageId));
+          break;
+        case "copy":
+          void setStringAsync(event.text).then(undefined, (error: unknown) =>
+            Sentry.captureException(error),
+          );
+          break;
+        case "info":
+          router.push(messageInfoRoute(chat, event.messageId));
+          break;
+        case "remember":
+          remember?.start(event.messageId);
+          break;
+        case "star":
+        case "unstar":
+          state.star({
+            messageId: event.messageId,
+            partId: event.partId,
+            starred: !starred,
+          });
+          break;
+      }
+    },
+    onReact: (emoji: string) => {
+      onDone();
+      react(reactionRequest(emoji, palette?.own ?? null));
+    },
+    onRemoveReaction: () => {
+      onDone();
+      react(null);
+    },
+    onOpenMemory: (id: string) => {
+      onDone();
+      const entry = memories?.entries.find(
+        (candidate: r<MemoryEntry>) => candidate.id === id,
       );
+      router.push(sourcesRoute(id, entry?.ownerId ?? null));
     },
-    onForward: () => {
-      onClose();
-      router.push(forwardRoute(chat, press.event.messageId));
-    },
-    onInfo: () => {
-      onClose();
-      router.push(messageInfoRoute(chat, press.event.messageId));
-    },
-    onStar: () => {
-      onClose();
-      star.mutate({
-        messageId: press.event.messageId,
-        partId: press.event.partId,
-        starred: !starred,
-      });
+    onViewAllMemories: () => {
+      onDone();
+      router.push(chatMemoriesRoute(chat));
     },
   };
 }

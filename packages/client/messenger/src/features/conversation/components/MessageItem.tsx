@@ -1,7 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { Profile } from "@common/contracts/native/read-model";
-import { useContext, useRef } from "react";
-import type { View } from "react-native";
+import { useContext } from "react";
+import { View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { Sparkle } from "../../../ui/components/Sparkle";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -15,6 +15,7 @@ import { repliedRow } from "../replied";
 import type { Replies } from "../replies";
 import type { ReplyableTarget } from "../replyable";
 import type { MenuPress } from "../message-menu";
+import { MessageStateContext } from "../message-state";
 import type { SheetOpener } from "../reply-sheet";
 import type { ChatRoute } from "../routes";
 import { labelMain, senderLabel } from "../senders";
@@ -22,6 +23,7 @@ import { suggestionTarget } from "../targets";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
 import { MemorySparkle } from "./MemorySparkle";
+import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 import { AVATAR_SIZE, MessageRow, bubbleIndent } from "./MessageRow";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
 
@@ -37,8 +39,6 @@ export type ItemEnv = {
   scope: SuggestionScope | null;
   onPick: (text: string) => void;
   replySheet: SheetOpener;
-  /** A long press on a bubble: the long-press menu opens over it. */
-  onMessageMenu: (press: r<MenuPress>) => void;
 };
 
 /** The sender's avatar, its photo read from the source once it is on screen. */
@@ -89,7 +89,7 @@ function sparkleFor(
   );
 }
 
-/** A sparkle that only shows the count, for the bubble the long-press menu lifts. */
+/** A sparkle that only shows the count, for the bubble the context menu previews. */
 function staticSparkle(
   row: r<Row>,
   view: r<BubbleView>,
@@ -109,14 +109,16 @@ function staticSparkle(
  * One message of the timeline: its bubble (with the memory sparkle drawn from
  * the memories read for the messages on screen), the sender's avatar beside
  * the last bubble of a run in a group, and, under a message that needs a
- * reply, the inline suggestion card. A long press measures the bubble and
- * opens the long-press menu, which lifts a copy of it where it is.
+ * reply, the inline suggestion card. A long press opens the message's menu
+ * (ui.md 3.3): on iOS the system's context menu on the bubble, with the bubble
+ * as its preview; on Android it selects the message, which is highlighted with
+ * the reactions above it, while the top app bar takes the actions.
  */
 export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const { row, env } = props;
   const theme = useTheme();
   const memories = useContext(MemoriesContext);
-  const bubbleRef = useRef<View>(null);
+  const state = useContext(MessageStateContext);
   const view = bubbleView(row, {
     replies: env.replies,
     senders: env.senders,
@@ -133,39 +135,57 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
         />
       )
     : null;
-  const openMenu = () =>
-    bubbleRef.current?.measureInWindow(
-      (x: number, y: number, width: number, height: number) =>
-        env.onMessageMenu({
-          event: row.event,
-          mine: row.mine,
-          rect: { x, y, width, height },
-          indent: bubbleIndent(row),
-          lift: () => (
-            <Bubble
-              view={view}
-              media={media}
-              sparkle={staticSparkle(row, view, memories)}
-            />
-          ),
-        }),
-    );
-  return (
-    <MessageRow
-      row={row}
-      avatar={
-        row.avatar === "shown" ? <SenderAvatar row={row} env={env} /> : null
-      }
-      bubble={
-        <Bubble
-          view={view}
-          media={media}
-          sparkle={sparkleFor(row, view, env, memories)}
-          onLongPress={openMenu}
-          viewRef={bubbleRef}
-        />
-      }
-      below={cardFor(row, env)}
+  const press: MenuPress = { event: row.event, mine: row.mine };
+  const ios = theme.platform === "ios";
+  const selected =
+    !ios && state.selection?.event.messageId === row.event.messageId;
+  const bubble = (
+    <Bubble
+      view={view}
+      media={media}
+      sparkle={sparkleFor(row, view, env, memories)}
+      {...(ios ? {} : { onLongPress: () => state.select(press) })}
     />
+  );
+  return (
+    <View
+      style={selected ? { backgroundColor: theme.colors.tintContainer } : null}
+    >
+      <MessageRow
+        row={row}
+        avatar={
+          row.avatar === "shown" ? <SenderAvatar row={row} env={env} /> : null
+        }
+        bubble={
+          ios ? (
+            <MessageContextMenu
+              chat={env.chat}
+              press={press}
+              preview={
+                <Bubble
+                  view={view}
+                  media={media}
+                  sparkle={staticSparkle(row, view, memories)}
+                />
+              }
+            >
+              {bubble}
+            </MessageContextMenu>
+          ) : selected ? (
+            <View>
+              <SelectedReactions
+                chat={env.chat}
+                press={press}
+                mine={row.mine}
+              />
+              {bubble}
+            </View>
+          ) : (
+            bubble
+          )
+        }
+        below={cardFor(row, env)}
+      />
+    </View>
   );
 }

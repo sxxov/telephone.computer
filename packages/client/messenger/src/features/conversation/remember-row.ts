@@ -22,15 +22,25 @@ export type LedgerAction =
 
 export const EMPTY_LEDGER: RememberLedger = new Map();
 
-/** The ledger after a change; a message not asked about has no entry. */
+/**
+ * The ledger after a change; a message not asked about has no entry. The
+ * message changed last is the last entry, which is the one the notice tells.
+ */
 export function ledgerState(
   ledger: RememberLedger,
   action: r<LedgerAction>,
 ): RememberLedger {
   const next = new Map(ledger);
+  next.delete(action.messageId);
   if (action.kind === "set") next.set(action.messageId, { ...action.entry });
-  else next.delete(action.messageId);
   return next;
+}
+
+/** The message whose request changed last, which the notice after the menu tells about; null when none was asked. */
+export function latestAsked(ledger: RememberLedger): string | null {
+  let latest: string | null = null;
+  for (const messageId of ledger.keys()) latest = messageId;
+  return latest;
 }
 
 /** The request an entry follows; null while there is none (asking, or the ask failed). */

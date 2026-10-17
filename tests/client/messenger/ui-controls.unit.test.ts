@@ -160,8 +160,6 @@ test("glass is the native iOS 26 effect with its content inside it", () => {
   expect<unknown>(env.theme.tokens.primaryGlass).toEqual({
     dynamic: { light: "rgba(11,111,120,0.88)", dark: "rgba(79,209,220,0.88)" },
   });
-  const dim = nodes(draw(GlassSurface, { tone: "backdrop" }), "GlassView")[0];
-  expect(dim?.props.tintColor).toBe(env.theme.tokens.scrim);
 });
 
 test("iOS draws glass in light and in dark, and leaves Reduce Transparency to the system", () => {

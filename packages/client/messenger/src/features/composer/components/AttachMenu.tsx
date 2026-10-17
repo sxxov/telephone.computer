@@ -1,11 +1,31 @@
-import { Pressable, View } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import { Text } from "../../../ui/components/Text";
-import type { IconName } from "../../../ui/icons";
-import { HIT_TARGET } from "../../../ui/theme/scale";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  FilledTonalIconButton,
+  Icon as ComposeIcon,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import { semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { Button, Image, Menu } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+} from "@expo/ui/swift-ui/modifiers";
+import { useState } from "react";
+import { ICON_SIZE } from "../../../ui/components/Icon";
+import { androidColor } from "../../../ui/components/nativeModifiers";
+import { NativeHost } from "../../../ui/components/NativeHost";
+import { ICONS, type IconName } from "../../../ui/icons";
+import { useNativeSymbol } from "../../../ui/symbols";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { AttachChoice } from "../attachment";
 
+/** The words and symbol of each thing the person can attach. */
 const CHOICES: readonly {
   choice: AttachChoice;
   label: string;
@@ -16,41 +36,141 @@ const CHOICES: readonly {
   { choice: "location", label: "Location", icon: "location" },
 ];
 
+export type AttachMenuProps = {
+  /** What the chat takes (the runtime's read of its room features, M15). */
+  choices: readonly AttachChoice[];
+  /** The chat cannot send, so there is nothing to attach to. */
+  disabled: boolean;
+  onChoose: (choice: AttachChoice) => void;
+};
+
+/** The choices the chat takes, in the menu's order. */
+function offeredOf(choices: readonly AttachChoice[]) {
+  return CHOICES.filter(({ choice }) => choices.includes(choice));
+}
+
 /**
- * What the attach button offers: a photo, a file, or where the person is,
- * each only when the chat takes that kind (the runtime's read of its room
- * features, M15).
+ * iOS: the system menu on the Attach button, which is the glass circle every
+ * round button in the composer is, with the plus in it.
  */
-export function AttachMenu(
-  props: r<{
-    choices: readonly AttachChoice[];
-    onChoose: (choice: AttachChoice) => void;
-  }>,
-) {
-  const theme = useTheme();
-  const offered = CHOICES.filter(({ choice }) =>
-    props.choices.includes(choice),
-  );
+function IosAttach(props: r<AttachMenuProps>) {
+  const { tokens } = useTheme();
   return (
-    <View>
-      {offered.map(({ choice, label, icon }) => (
-        <Pressable
-          key={choice}
-          accessibilityRole="button"
-          accessibilityLabel={`Attach ${label.toLowerCase()}`}
-          onPress={() => props.onChoose(choice)}
-          style={{
-            minHeight: HIT_TARGET,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.space.md,
-            paddingHorizontal: theme.space.md,
-          }}
-        >
-          <Icon name={icon} size={20} color="tint" />
-          <Text role="body">{label}</Text>
-        </Pressable>
-      ))}
-    </View>
+    <NativeHost matchContents>
+      <Menu
+        label={
+          <Image
+            systemName={ICONS.add.ios}
+            modifiers={[
+              font({ size: ICON_SIZE, weight: "semibold" }),
+              foregroundStyle(
+                props.disabled ? tokens.subtle : tokens.foreground,
+              ),
+            ]}
+          />
+        }
+        modifiers={[
+          buttonStyle("glass"),
+          buttonBorderShape("circle"),
+          controlSize("regular"),
+          disabledModifier(props.disabled),
+          accessibilityLabel("Attach"),
+        ]}
+      >
+        {offeredOf(props.choices).map(({ choice, label, icon }) => (
+          <Button
+            key={choice}
+            label={label}
+            systemImage={ICONS[icon].ios}
+            onPress={() => props.onChoose(choice)}
+          />
+        ))}
+      </Menu>
+    </NativeHost>
+  );
+}
+
+/** Android: a tonal icon button with the plus, which drops Material's menu of what can be attached. */
+function AndroidAttach(props: r<AttachMenuProps>) {
+  const theme = useTheme();
+  const { tokens, size } = theme;
+  const [open, setOpen] = useState(false);
+  const add = useNativeSymbol("add", ICON_SIZE, "label");
+  const photo = useNativeSymbol("photo", ICON_SIZE, "label");
+  const document = useNativeSymbol("document", ICON_SIZE, "label");
+  const location = useNativeSymbol("location", ICON_SIZE, "label");
+  const leadingOf = (icon: IconName) =>
+    ({ photo, document, location })[icon as "photo" | "document" | "location"]
+      .android;
+  // The button is Material's own 40 dp container in a 48 dp touch area; a negative margin gives the room back to the row.
+  const spare = Math.max(0, size.hit - size.iconButton) / 2;
+  return (
+    <NativeHost
+      layout={spare === 0 ? undefined : { margin: -spare }}
+      size={{ width: size.hit, height: size.hit }}
+    >
+      <DropdownMenu
+        expanded={open}
+        onDismissRequest={() => setOpen(false)}
+        color={androidColor(tokens.popover)}
+      >
+        <DropdownMenu.Trigger>
+          <FilledTonalIconButton
+            onClick={() => setOpen(true)}
+            enabled={!props.disabled}
+            colors={{
+              containerColor: androidColor(tokens.secondary),
+              contentColor: androidColor(tokens.foreground),
+              disabledContainerColor: androidColor(tokens.disabled),
+              disabledContentColor: androidColor(tokens.subtle),
+            }}
+            modifiers={[semantics({ contentDescription: "Attach" })]}
+          >
+            {add.android === null ? null : (
+              <ComposeIcon source={add.android} size={ICON_SIZE} />
+            )}
+          </FilledTonalIconButton>
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Items>
+          {offeredOf(props.choices).map(({ choice, label, icon }) => {
+            const leading = leadingOf(icon);
+            return (
+              <DropdownMenuItem
+                key={choice}
+                onClick={() => {
+                  setOpen(false);
+                  props.onChoose(choice);
+                }}
+              >
+                <DropdownMenuItem.Text>
+                  <ComposeText color={androidColor(tokens.foreground)}>
+                    {label}
+                  </ComposeText>
+                </DropdownMenuItem.Text>
+                {leading === null ? null : (
+                  <DropdownMenuItem.LeadingIcon>
+                    <ComposeIcon source={leading} size={ICON_SIZE} />
+                  </DropdownMenuItem.LeadingIcon>
+                )}
+              </DropdownMenuItem>
+            );
+          })}
+        </DropdownMenu.Items>
+      </DropdownMenu>
+    </NativeHost>
+  );
+}
+
+/**
+ * The Attach button and what it offers (M8): a photo, a file, or where the
+ * person is, each only when the chat takes that kind. It is the platform's own
+ * menu on the button: the system menu on iOS, a Material dropdown menu on
+ * Android (C132).
+ */
+export function AttachMenu(props: r<AttachMenuProps>) {
+  return useTheme().platform === "ios" ? (
+    <IosAttach {...props} />
+  ) : (
+    <AndroidAttach {...props} />
   );
 }

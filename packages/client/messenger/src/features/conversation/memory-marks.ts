@@ -1,3 +1,4 @@
+import { NATIVE_PAGE_MAX } from "@common/contracts/limits";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { MemoryBrief } from "../memories/actions";
 
@@ -25,6 +26,16 @@ export function memoryWindowIds(
     if (sequence >= low && sequence < high) ids.add(event.messageId);
   }
   return [...ids];
+}
+
+/** The ids in reads of at most one page each, in order and none dropped (the contract takes one page per read). */
+export function pagesOf(
+  ids: readonly string[],
+): readonly (readonly string[])[] {
+  const pages: (readonly string[])[] = [];
+  for (let at = 0; at < ids.length; at += NATIVE_PAGE_MAX)
+    pages.push(ids.slice(at, at + NATIVE_PAGE_MAX));
+  return pages;
 }
 
 /** One memory a popover shows: its text and whose it is (`ownerId` names another member, for the Sources read). */

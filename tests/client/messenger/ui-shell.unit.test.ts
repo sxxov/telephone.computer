@@ -395,7 +395,6 @@ const CATALOGUE = {
   onSheet: noop,
   toggled: true,
   onToggle: noop,
-  popover: createElement("View", { testID: "popover-demo" }),
   onBack: noop,
 };
 
@@ -423,11 +422,8 @@ test("the catalogue draws every primitive on each platform, and every control in
     expect(labels).toContain("Continue");
     expect(nodes(tree, "ScrollView").length).toBeGreaterThanOrEqual(3);
     expect(nodes(tree, "Switch")).toHaveLength(1);
-    // The Popover primitive has its place on the page.
-    expect(text(tree)).toContain("Popover");
-    expect(
-      nodes(tree, "View").some((node) => node.props.testID === "popover-demo"),
-    ).toBe(true);
+    // The hand-drawn popover is gone: the system's own is drawn where a screen needs one.
+    expect(text(tree)).not.toContain("Popover");
     expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));
     expect(decorations(tree)).toEqual([]);
   }

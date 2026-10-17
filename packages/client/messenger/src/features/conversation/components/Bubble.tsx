@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { ColorRole } from "../../../ui/theme/theme";
 import { Text } from "../../../ui/components/Text";
@@ -26,10 +26,12 @@ export type BubbleProps = {
   media: ((frame: r<PhotoFrame>) => ReactNode) | null;
   /** The memory sparkle, drawn at the bubble's top-right; null when the message has none. */
   sparkle: ReactNode;
-  /** A long press asks for the message's options; a send not yet in the chat has none. */
+  /**
+   * A long press asks for the message's options (Android's selection mode; on
+   * iOS the system's context menu owns the long press); a send not yet in the
+   * chat has none.
+   */
   onLongPress?: () => void;
-  /** The bubble's view, which the long-press menu measures to lift it where it is. */
-  viewRef?: RefObject<View | null>;
 };
 
 function inkOf(view: r<BubbleView>): ColorRole {
@@ -176,9 +178,9 @@ function SparkleSlot(
  * the user's own in the tint. Corners are 18 outside and 6 where it touches
  * its neighbour; a photo is inset 3 with concentric corners and carries the
  * time in a pill; the memory sparkle sits inside at the top-right. A long press
- * asks for the message's options. The whole bubble reads as one element to a
- * screen reader, with the options as an action; the sparkle stays its own
- * button over it.
+ * asks for the message's options where the bubble is given a handler. The whole
+ * bubble reads as one element to a screen reader, with the options as an
+ * action; the sparkle stays its own button over it.
  */
 export function Bubble(props: r<BubbleProps>) {
   const theme = useTheme();
@@ -187,12 +189,7 @@ export function Bubble(props: r<BubbleProps>) {
   const room = sparkleRoom(view, props.sparkle !== null);
   const Body = photo ? PhotoBody : TextBody;
   return (
-    <View
-      // `r<…>` makes the prop's type deeply readonly; React writes the ref's `current`, as the ref is declared.
-      ref={props.viewRef as RefObject<View | null> | undefined}
-      collapsable={false}
-      style={photo ? { width: BUBBLE_WIDTH } : { maxWidth: BUBBLE_WIDTH }}
-    >
+    <View style={photo ? { width: BUBBLE_WIDTH } : { maxWidth: BUBBLE_WIDTH }}>
       <Pressable
         accessible
         accessibilityLabel={view.label}
