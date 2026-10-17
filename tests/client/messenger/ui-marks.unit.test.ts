@@ -17,7 +17,6 @@ const Avatar = await load("components/Avatar.tsx", "Avatar");
 const Badge = await load("components/Badge.tsx", "Badge");
 const NetworkBadge = await load("components/NetworkBadge.tsx", "NetworkBadge");
 const Sparkle = await load("components/Sparkle.tsx", "Sparkle");
-const ScrollEdge = await load("components/ScrollEdge.tsx", "ScrollEdge");
 
 const HIDDEN = {
   accessible: false,
@@ -347,46 +346,4 @@ test("a sparkle gives press feedback: it dims on iOS and ripples past its glyph 
   const slop = android.props.hitSlop as { top: number; left: number };
   expect(14 + slop.top * 2).toBeGreaterThanOrEqual(48);
   expect(14 + slop.left * 2).toBeGreaterThanOrEqual(48);
-});
-
-test("a scroll edge fades the page colour over the edge of the content and takes no touches", () => {
-  useThemeKind("ios");
-  const bottom = nodes(
-    draw(ScrollEdge, { edge: "bottom", height: 90 }),
-    "View",
-  )[0];
-  expect(bottom?.props).toMatchObject({ pointerEvents: "none", ...HIDDEN });
-  expect(styleOf(bottom!)).toMatchObject({
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 90,
-  });
-  // A gradient is a CSS string, so the fade reads the colour the system draws
-  // for the page: #F2F2F7 in light.
-  expect(styleOf(bottom!).experimental_backgroundImage).toBe(
-    "linear-gradient(to bottom, rgba(242,242,247,0) 0%, rgba(242,242,247,0.7) 50%, rgba(242,242,247,1) 100%)",
-  );
-  const top = nodes(
-    draw(ScrollEdge, { edge: "top", height: 112, color: "pageList" }),
-    "View",
-  )[0];
-  expect(styleOf(top!)).toMatchObject({ top: 0, height: 112 });
-  expect(styleOf(top!).experimental_backgroundImage).toBe(
-    "linear-gradient(to bottom, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.78) 55%, rgba(255,255,255,0) 100%)",
-  );
-  useThemeKind("android");
-  const fade = () =>
-    String(
-      styleOf(
-        nodes(draw(ScrollEdge, { edge: "bottom", height: 52 }), "View")[0]!,
-      ).experimental_backgroundImage,
-    );
-  expect(fade()).toContain("rgba(250,250,250,0)");
-  // In dark the fade is into the dark page, not the light one.
-  useThemeKind("android-dark");
-  expect(fade()).toContain("rgba(10,10,10,0)");
-  useThemeKind("ios-dark");
-  expect(fade()).toContain("rgba(0,0,0,0)");
 });

@@ -39,8 +39,7 @@ function shellOptions(theme: r<Theme>): BarOptions {
 /**
  * The app's navigation: one expo-router stack, no tabs. Every screen shares
  * `shellOptions`; a screen converted to the native bar declares its own
- * header through `useBar` and `Stack.Toolbar`, and a screen not yet converted
- * keeps drawing its own `ScreenHeader` with `headerShown: false` on its route.
+ * header through `useBar` and `Stack.Toolbar`.
  */
 export function ShellStack(props: r<{ children: ReactNode }>) {
   const theme = useTheme();

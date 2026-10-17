@@ -161,10 +161,8 @@ function WarmBarSymbols() {
 // every time (its title, a large title, a transparent bar over the list) and
 // the screen sets what depends on its data (the conversation's title view, bar
 // items), so the header is declared in one place and never hidden by the
-// screen. A route that has not moved yet draws its own header (`ScreenHeader`)
-// and says so with `headerShown: false`; a route that is a stack of its own
-// (the first run, the new Space flow) declares its bars in that stack, so this
-// stack's is off.
+// screen. A route that is a stack of its own (the first run, the new Space
+// flow) declares its bars in that stack, so this stack's is off.
 function Routes() {
   const bar = useBar();
   const platform = useTheme().platform;
@@ -223,10 +221,10 @@ function Routes() {
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       {/* The one title is the bar's; the screen draws none. */}
       <Stack.Screen name="update" options={{ title: "Update" }} />
-      {/* The UI primitives, for developers; it brings its own header. */}
+      {/* The UI primitives, for developers; the page scrolls under the platform's bar. */}
       <Stack.Screen
         name="ui-catalogue"
-        options={{ headerShown: false, title: "UI Catalogue" }}
+        options={{ title: "UI Catalogue", ...bar.standard }}
       />
     </ShellStack>
   );

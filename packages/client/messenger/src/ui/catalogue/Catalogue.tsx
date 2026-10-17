@@ -3,7 +3,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar } from "../components/Avatar";
 import { Badge } from "../components/Badge";
 import { BottomAction } from "../components/BottomAction";
-import { BottomSheet } from "../components/BottomSheet";
 import { GlassIconButton } from "../components/GlassIconButton";
 import { GlassSurface } from "../components/GlassSurface";
 import { Icon } from "../components/Icon";
@@ -23,7 +22,6 @@ import { ToggleRow } from "../components/ToggleRow";
 import { ICONS, type IconName } from "../icons";
 import { cornerStyle, corners, innerCorners } from "../theme/radius";
 import { useTheme } from "../theme/useTheme";
-import { ScreenHeader, useHeaderInset } from "../shell/ScreenHeader";
 
 const NOTHING = () => undefined;
 const TABS = [
@@ -35,11 +33,8 @@ const TABS = [
 export type CatalogueProps = {
   tab: string;
   onTab: (key: string) => void;
-  sheetOpen: boolean;
-  onSheet: (open: boolean) => void;
   toggled: boolean;
   onToggle: (value: boolean) => void;
-  onBack: () => void;
 };
 
 /** A photo bubble: concentric corners, 3 pt inset, with the time pill on the photo. */
@@ -214,20 +209,20 @@ function IconGrid() {
 
 /**
  * Every primitive on one scrolling page, in the order the design uses them:
- * the live reference for device checks (UI-10) and for screen cards. State
- * comes from the screen around it.
+ * the live reference for device checks (UI-10) and for screen cards. The bar
+ * above it is the stack's, and the page scrolls under it. State comes from
+ * the screen around it.
  */
 export function Catalogue(props: r<CatalogueProps>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const top = useHeaderInset();
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
       <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: top,
           paddingHorizontal: theme.space.lg,
-          paddingBottom: theme.size.actionFade + insets.bottom + 140,
+          paddingBottom: theme.size.actionInset + insets.bottom + 140,
         }}
       >
         <TabCarousel
@@ -247,17 +242,7 @@ export function Catalogue(props: r<CatalogueProps>) {
             backgroundColor: theme.colors.tintContainer,
           }}
         >
-          <GlassSurface layout={{ height: 44 }} />
-          <GlassSurface
-            tone="sheet"
-            radius={theme.radius.sheet}
-            layout={{ height: 60 }}
-          />
-          <GlassSurface
-            tone="tint"
-            radius={theme.radius.capsule}
-            layout={{ height: 44 }}
-          />
+          <GlassSurface radius={theme.radius.capsule} layout={{ height: 44 }} />
         </View>
         <SectionHeader title="Marks" />
         <Marks />
@@ -269,25 +254,7 @@ export function Catalogue(props: r<CatalogueProps>) {
         <PhotoBubble />
         <SectionHeader title="Icons" />
         <IconGrid />
-        <SecondaryButton
-          label="Open a sheet"
-          onPress={() => props.onSheet(true)}
-          layout={{ marginTop: 24 }}
-        />
       </ScrollView>
-      <ScreenHeader
-        title="UI Catalogue"
-        leading={{ label: "Back", icon: "back", onPress: props.onBack }}
-        trailing={[{ label: "More", icon: "more", onPress: NOTHING }]}
-      />
-      <BottomSheet
-        visible={props.sheetOpen}
-        onClose={() => props.onSheet(false)}
-        label="Reply suggestions"
-        bottomOffset={theme.size.actionFade}
-      >
-        <Text role="body">I can pick her up, I will leave at 10:30</Text>
-      </BottomSheet>
       <BottomAction
         primary={{ label: "Continue", onPress: NOTHING }}
         secondary={{ label: "Skip", onPress: NOTHING }}

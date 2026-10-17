@@ -38,7 +38,6 @@ const GoogleSignInButton = await load(
   "GoogleSignInButton",
 );
 const BottomDock = await load("components/BottomDock.tsx", "BottomDock");
-const ScreenHeader = await load("shell/ScreenHeader.tsx", "ScreenHeader");
 const FirstRunPage = await load("shell/FirstRunPage.tsx", "FirstRunPage");
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
@@ -437,29 +436,6 @@ test("the bottom dock is a row of the page under the content, in flow, with no f
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
   }
-});
-
-test("a top bar can hold a plain text action, which is spoken and 44 pt high", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(ScreenHeader, {
-    leading: { label: "Back", icon: "back", onPress: noop },
-    trailing: [{ label: "Skip", text: "Skip", onPress: noop }],
-  });
-  const skip = pressable(tree, "Skip");
-  expect(text(skip.props.native)).toBe("Skip");
-  const word = nodes(
-    (skip.props.native as { props: { children: unknown } }).props.children,
-    "SwiftText",
-  )[0]!;
-  expect(modifierOf(word, "frame")).toMatchObject({ minHeight: 44 });
-  expect(modifierOf(word, "foregroundStyle").style).toBe(
-    env.theme.tokens.primary,
-  );
-  // The back control is still a round glass button, and Skip is not one.
-  const [back, word2] = nodes(tree, "SwiftButton");
-  expect(modifierOf(back!, "buttonStyle").style).toBe("glass");
-  expect(modifierOf(back!, "buttonBorderShape").shape).toBe("circle");
-  expect(modifierOf(word2!, "buttonStyle").style).toBe("borderless");
 });
 
 const PAGE = {

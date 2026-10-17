@@ -29,7 +29,6 @@ const SectionHeader = await load(
 );
 const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 const TabCarousel = await load("components/TabCarousel.tsx", "TabCarousel");
-const BottomSheet = await load("components/BottomSheet.tsx", "BottomSheet");
 
 const noop = () => undefined;
 const row = (title: string) =>
@@ -491,108 +490,4 @@ test("Android tabs are small Material tabs with a 3 pt indicator under the selec
   const [first] = nodes(tree, "Text");
   expect(styleOf(first!)).toMatchObject({ fontSize: 16, lineHeight: 24 });
   expect(touchHeight(nodes(tree, "Pressable")[0]!)).toBe(48);
-});
-
-test("a hidden sheet draws nothing", () => {
-  useThemeKind("ios");
-  expect(
-    draw(BottomSheet, {
-      visible: false,
-      onClose: noop,
-      label: "Reply suggestions",
-      children: "x",
-    }),
-  ).toBeNull();
-});
-
-test("a sheet is at most 55% of the window high, scrolls its content inside, and fades it at the bottom", () => {
-  useThemeKind("ios");
-  env.window.height = 844;
-  const tree = draw(BottomSheet, {
-    visible: true,
-    onClose: noop,
-    label: "Reply suggestions",
-    bottomOffset: 86,
-    children: "Suggestions",
-  });
-  const [placement] = nodes(tree, "View");
-  expect(styleOf(placement!)).toMatchObject({
-    position: "absolute",
-    left: 8,
-    right: 8,
-    bottom: 86,
-    maxHeight: 464,
-  });
-  const [scroll] = nodes(tree, "ScrollView");
-  expect(scroll?.props.showsVerticalScrollIndicator).toBe(true);
-  expect(text(scroll)).toBe("Suggestions");
-  const fade = nodes(tree, "View").find((node) =>
-    String(styleOf(node).experimental_backgroundImage).includes(
-      "linear-gradient",
-    ),
-  );
-  expect(styleOf(fade!)).toMatchObject({
-    position: "absolute",
-    bottom: 0,
-    height: 52,
-  });
-  expect(String(styleOf(fade!).experimental_backgroundImage)).toContain("rgb");
-  expect(nodes(tree, "GlassView")).toHaveLength(1);
-  expect(styleOf(nodes(tree, "GlassView")[0]!).borderTopLeftRadius).toBe(30);
-  env.window.height = 800;
-});
-
-test("a sheet takes another share of the window when asked", () => {
-  useThemeKind("ios");
-  env.window.height = 1000;
-  const [placement] = nodes(
-    draw(BottomSheet, {
-      visible: true,
-      onClose: noop,
-      label: "x",
-      maxHeightRatio: 0.3,
-      children: "x",
-    }),
-    "View",
-  );
-  expect(styleOf(placement!).maxHeight).toBe(300);
-  env.window.height = 800;
-});
-
-test("the sheet's handle and VoiceOver's escape gesture close it", () => {
-  useThemeKind("ios");
-  const closed: string[] = [];
-  const tree = draw(BottomSheet, {
-    visible: true,
-    onClose: () => closed.push("closed"),
-    label: "Reply suggestions",
-    children: "x",
-  });
-  const handle = pressable(tree, "Close Reply suggestions");
-  expect(handle.props.accessibilityRole).toBe("button");
-  (handle.props.onPress as () => void)();
-  (nodes(tree, "View")[0]?.props.onAccessibilityEscape as () => void)();
-  expect(closed).toEqual(["closed", "closed"]);
-});
-
-test("on Android the sheet is a full-width Material surface rounded at the top only", () => {
-  useThemeKind("android");
-  const tree = draw(BottomSheet, {
-    visible: true,
-    onClose: noop,
-    label: "x",
-    children: "x",
-  });
-  expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
-    left: 0,
-    right: 0,
-    bottom: 0,
-  });
-  const surface = nodes(tree, "View").find(
-    (node) => styleOf(node).backgroundColor === "#F4F4F4",
-  );
-  expect(styleOf(surface!)).toMatchObject({
-    borderTopLeftRadius: 28,
-    borderBottomLeftRadius: 0,
-  });
 });

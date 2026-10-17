@@ -169,13 +169,8 @@ export type Sizes = {
   /** Network badge and its offset past the avatar's corner. */
   networkBadge: number;
   networkBadgeOffset: number;
-  /** The fade over scrolled content: behind a bottom action and in a sheet. */
-  actionFade: number;
-  sheetFade: number;
-  /** The header's height below the status bar; the fade under it covers this. */
-  headerHeight: number;
-  /** Where content starts below the status bar when the header floats (iOS). */
-  headerContent: number;
+  /** The room scrolled content leaves above the bottom action's button on iOS, which floats over it. */
+  actionInset: number;
   /** The bottom bar on Android, flat. */
   actionBar: number;
 };
@@ -194,10 +189,7 @@ export const IOS_SIZES: Sizes = {
   inset: { none: 16, icon: 60, app: 74, avatar: 80 },
   networkBadge: 16,
   networkBadgeOffset: -4,
-  actionFade: 90,
-  sheetFade: 52,
-  headerHeight: 58,
-  headerContent: 56,
+  actionInset: 90,
   actionBar: 0,
 };
 
@@ -215,9 +207,6 @@ export const ANDROID_SIZES: Sizes = {
   inset: { none: 16, icon: 16, app: 16, avatar: 16 },
   networkBadge: 16,
   networkBadgeOffset: -2,
-  actionFade: 0,
-  sheetFade: 52,
-  headerHeight: 64,
-  headerContent: 0,
+  actionInset: 0,
   actionBar: 80,
 };

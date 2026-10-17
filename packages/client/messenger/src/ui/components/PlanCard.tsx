@@ -1,10 +1,11 @@
-import { View } from "react-native";
+import type { ReactNode } from "react";
+import { Pressable, View } from "react-native";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Badge } from "./Badge";
-import { GlassCard, SelectableCard } from "./GlassCard";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
+import { pressFeedback } from "./press";
 import { SelectMark } from "./SelectMark";
 import { Text } from "./Text";
 
@@ -128,25 +129,102 @@ function Body(props: r<PlanCardProps>) {
   );
 }
 
+/** How far a chosen plan's ring sits outside the card. */
+const RING = 3;
+
+/** A card's radius: Material's larger one on Android. */
+function useCardRadius(): number {
+  const theme = useTheme();
+  return theme.platform === "ios" ? theme.radius.card : theme.radius.sheet;
+}
+
+/** A flat card on the surface colour, with room for its content. It holds content, so it is never glass. */
+function Card(props: r<{ children: ReactNode; layout?: Layout | undefined }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={[
+        {
+          backgroundColor: theme.colors.surface,
+          borderRadius: useCardRadius(),
+          padding: theme.space.lg,
+        },
+        props.layout,
+      ]}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
+ * One of several cards of which one is chosen. The chosen card has a ring
+ * around it: a fill laid under the card and showing at its edge, so the ring
+ * takes no border and the card keeps its size.
+ */
+function ChoiceCard(
+  props: r<{
+    children: ReactNode;
+    selected: boolean;
+    onPress: () => void;
+    layout?: Layout | undefined;
+  }>,
+) {
+  const theme = useTheme();
+  const radius = useCardRadius();
+  return (
+    <View
+      style={[
+        {
+          padding: RING,
+          borderRadius: radius + RING,
+          backgroundColor: props.selected ? theme.colors.tint : "transparent",
+        },
+        props.layout,
+      ]}
+    >
+      <View
+        style={{
+          borderRadius: radius,
+          overflow: "hidden",
+          backgroundColor: theme.colors.surface,
+        }}
+      >
+        <Pressable
+          accessibilityRole="radio"
+          accessibilityState={{ checked: props.selected }}
+          onPress={props.onPress}
+          {...pressFeedback(theme, {
+            paddingHorizontal: theme.space.lg,
+            paddingVertical: theme.space.lg,
+          })}
+        >
+          {props.children}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 /**
  * A plan: its name, price and period, what it includes, each with a check. It
  * is either a card on its own, or one of several where the chosen one has a
- * tint ring.
+ * ring.
  */
 export function PlanCard(props: r<PlanCardProps>) {
   if (props.choice === undefined)
     return (
-      <GlassCard layout={props.layout}>
+      <Card layout={props.layout}>
         <Body {...props} />
-      </GlassCard>
+      </Card>
     );
   return (
-    <SelectableCard
+    <ChoiceCard
       selected={props.choice.selected}
       onPress={props.choice.onSelect}
       layout={props.layout}
     >
       <Body {...props} />
-    </SelectableCard>
+    </ChoiceCard>
   );
 }

@@ -3,7 +3,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { PrimaryButton } from "./PrimaryButton";
-import { ScrollEdge } from "./ScrollEdge";
 import { SecondaryButton } from "./SecondaryButton";
 
 /** How the secondary action looks above the primary one on iOS. */
@@ -36,8 +35,8 @@ function stackedHeight(
 }
 
 /**
- * The height the bottom action takes: the fade behind the floating buttons on
- * iOS, the flat bar on Android, each with the home indicator's inset.
+ * The height the bottom action takes: the room above the home indicator that
+ * the floating buttons use on iOS, the flat bar on Android.
  */
 function actionHeight(
   theme: r<Theme>,
@@ -46,7 +45,7 @@ function actionHeight(
 ): number {
   return theme.platform === "android"
     ? theme.size.actionBar + bottomInset
-    : theme.size.actionFade + bottomInset + stackedHeight(theme, variant);
+    : theme.size.actionInset + bottomInset + stackedHeight(theme, variant);
 }
 
 /**
@@ -63,9 +62,9 @@ export function useActionInset(
 
 /**
  * The screen's bottom action. On iOS the primary button is the glass itself,
- * floating 16 pt in from the sides, with the content fading under it. On
- * Android it sits in a flat 80 pt tonal bar. Scrolled content needs the bottom
- * padding `useActionInset` gives.
+ * floating 16 pt in from the sides with nothing around it (ui.md 1.7), and the
+ * content runs under it. On Android it sits in a flat 80 pt tonal bar.
+ * Scrolled content needs the bottom padding `useActionInset` gives.
  */
 export function BottomAction(props: r<BottomActionProps>) {
   const theme = useTheme();
@@ -93,28 +92,22 @@ export function BottomAction(props: r<BottomActionProps>) {
       </View>
     );
   return (
-    <>
-      <ScrollEdge
-        edge="bottom"
-        height={actionHeight(theme, insets.bottom, variant)}
-      />
-      <View
-        style={[
-          styles.floating,
-          {
-            bottom: insets.bottom + GAP,
-            left: theme.space.lg,
-            right: theme.space.lg,
-            gap: GAP,
-          },
-        ]}
-      >
-        {props.secondary !== undefined && (
-          <SecondaryButton {...props.secondary} variant={variant ?? "glass"} />
-        )}
-        <PrimaryButton {...props.primary} />
-      </View>
-    </>
+    <View
+      style={[
+        styles.floating,
+        {
+          bottom: insets.bottom + GAP,
+          left: theme.space.lg,
+          right: theme.space.lg,
+          gap: GAP,
+        },
+      ]}
+    >
+      {props.secondary !== undefined && (
+        <SecondaryButton {...props.secondary} variant={variant ?? "glass"} />
+      )}
+      <PrimaryButton {...props.primary} />
+    </View>
   );
 }
 

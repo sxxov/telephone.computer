@@ -26,9 +26,6 @@ export const FONT_SCALE_MAX = 2;
 // Text in a fixed-size box (tabs, badges, buttons) stops growing sooner so the
 // box still holds it.
 export const FONT_SCALE_MAX_COMPACT = 1.35;
-// A bottom sheet covers at most this share of the window; the rest of its
-// content scrolls inside it (C127).
-export const SHEET_MAX_HEIGHT_RATIO = 0.55;
 // The memories of the messages on screen are read when rows scroll into view and kept this long: scrolling back
 // and forth reads them once, and a memory a new extraction adds appears when the chat is next read.
 export const MEMORY_SOURCES_STALE_MS = 30_000;

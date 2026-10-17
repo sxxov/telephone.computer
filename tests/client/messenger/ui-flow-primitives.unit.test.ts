@@ -21,9 +21,8 @@ import {
 } from "./ui.support";
 
 // The primitives the new Space flow adds or extends (UI-07): the selection
-// mark, progress, the labelled field row, the header's glass text action,
-// segmented control, cards, the letter index and the bottom action's text
-// secondary.
+// mark, progress, the labelled field row, segmented control, the plan card, the
+// letter index and the bottom action's text secondary.
 
 const SelectMark = await load("components/SelectMark.tsx", "SelectMark");
 const StepProgress = await load("components/StepProgress.tsx", "StepProgress");
@@ -32,8 +31,6 @@ const SegmentedControl = await load(
   "components/SegmentedControl.tsx",
   "SegmentedControl",
 );
-const GlassCard = await load("components/GlassCard.tsx", "GlassCard");
-const SelectableCard = await load("components/GlassCard.tsx", "SelectableCard");
 const PlanCard = await load("components/PlanCard.tsx", "PlanCard");
 const RemovableAvatar = await load(
   "components/RemovableAvatar.tsx",
@@ -48,7 +45,6 @@ const useActionInset = (await load(
   "components/BottomAction.tsx",
   "useActionInset",
 )) as unknown as (secondary?: "glass" | "text" | null) => number;
-const ScreenHeader = await load("shell/ScreenHeader.tsx", "ScreenHeader");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
@@ -283,52 +279,6 @@ test("a title field capitalises words and offers no autofill of the person's own
   expect(symbols(title, "mail")).toHaveLength(0);
 });
 
-test("the header takes a word as an action: plain text, or in a glass capsule on iOS", () => {
-  useThemeKind("ios-glass");
-  const pressed: string[] = [];
-  const plain = draw(ScreenHeader, {
-    leading: { label: "Back", icon: "back", onPress: noop },
-    trailing: [
-      { label: "Skip", text: "Skip", onPress: () => pressed.push("plain") },
-    ],
-  });
-  // The back button is the system glass circle, and the word a borderless text button.
-  expect(
-    nodes(plain, "SwiftButton").map(
-      (button) => modifierOf(button, "buttonStyle").style,
-    ),
-  ).toEqual(["glass", "borderless"]);
-  expect(text(plain)).toContain("Skip");
-  const glassViews = (tree: unknown) => nodes(tree, "GlassView").length;
-  const capsule = draw(ScreenHeader, {
-    leading: { label: "Back", icon: "back", onPress: noop },
-    trailing: [
-      {
-        label: "Skip",
-        text: "Skip",
-        glass: true,
-        onPress: () => pressed.push("glass"),
-      },
-    ],
-  });
-  // The back button's glass is the system's own, and the capsule round the word is the one glass view.
-  expect(glassViews(plain)).toBe(0);
-  expect(glassViews(capsule)).toBe(1);
-  // The word's frame is its 44 pt touch area.
-  const word = pressable(capsule, "Skip").props.native as Node;
-  expect(
-    modifierOf(nodes(word.props.children, "SwiftText")[0]!, "frame"),
-  ).toMatchObject({ minHeight: 44 });
-  call(pressable(plain, "Skip"));
-  call(pressable(capsule, "Skip"));
-  expect(pressed).toEqual(["plain", "glass"]);
-  useThemeKind("android");
-  const flat = draw(ScreenHeader, {
-    trailing: [{ label: "Skip", text: "Skip", glass: true, onPress: noop }],
-  });
-  expect(nodes(flat, "GlassView")).toHaveLength(0);
-});
-
 const OPTIONS = [
   { key: "monthly", label: "Monthly" },
   { key: "yearly", label: "Yearly · Save [X]%" },
@@ -412,26 +362,31 @@ test("on Android a segmented control is Material's single-choice segmented butto
   }
 });
 
-test("a card holds its content on the surface colour with no glass, and a chosen selectable card has a tint ring that is not a border", () => {
+const PLAN = {
+  name: "Space",
+  price: "[PRICE]",
+  period: "/ month",
+  features: ["Up to [N] members", "30-day recovery if you cancel"],
+};
+
+test("a plan card holds its content on the surface colour with no glass, and a chosen one has a tint ring that is not a border", () => {
   useThemeKind("ios-glass");
-  const card = draw(GlassCard, { children: "Note" });
-  expect(nodes(card, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(card, "View")[0]!)).toMatchObject({
-    backgroundColor: env.theme.colors.surface,
+  const alone = draw(PlanCard, PLAN);
+  expect(nodes(alone, "GlassView")).toHaveLength(0);
+  expect(styleOf(nodes(alone, "View")[0]!)).toMatchObject({
+    backgroundColor: env.theme.tokens.card,
     borderRadius: env.theme.radius.card,
   });
-  expect(text(card)).toBe("Note");
   const pressed: string[] = [];
-  const chosen = draw(SelectableCard, {
-    selected: true,
-    onPress: () => pressed.push("pick"),
-    children: "Space",
+  const chosen = draw(PlanCard, {
+    ...PLAN,
+    choice: { selected: true, onSelect: () => pressed.push("pick") },
   });
   const [ring] = nodes(chosen, "View");
   expect(styleOf(ring!)).toMatchObject({
     padding: 3,
     borderRadius: 21,
-    backgroundColor: env.theme.colors.tint,
+    backgroundColor: env.theme.tokens.primary,
   });
   expect(nodes(chosen, "GlassView")).toHaveLength(0);
   const radio = nodes(chosen, "Pressable")[0]!;
@@ -441,25 +396,15 @@ test("a card holds its content on the surface colour with no glass, and a chosen
   });
   call(radio);
   expect(pressed).toEqual(["pick"]);
-  const other = draw(SelectableCard, {
-    selected: false,
-    onPress: noop,
-    children: "Space Plus",
+  const other = draw(PlanCard, {
+    ...PLAN,
+    choice: { selected: false, onSelect: noop },
   });
   expect(styleOf(nodes(other, "View")[0]!).backgroundColor).toBe("transparent");
   expect(decorations(chosen)).toEqual([]);
   useThemeKind("android");
-  expect(
-    nodes(draw(GlassCard, { children: "Note" }), "GlassView"),
-  ).toHaveLength(0);
+  expect(nodes(draw(PlanCard, PLAN), "GlassView")).toHaveLength(0);
 });
-
-const PLAN = {
-  name: "Space",
-  price: "[PRICE]",
-  period: "/ month",
-  features: ["Up to [N] members", "30-day recovery if you cancel"],
-};
 
 test("a plan card lists its price, period and features with a check each, and takes a choice or none", () => {
   for (const kind of KINDS) {
@@ -729,28 +674,20 @@ test("a Space icon is a round glyph on its own colour, or the name's neutral mon
   expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
 });
 
-test("a plain text secondary sits in the stack above the primary, and the fade grows to cover it", () => {
+test("a plain text secondary sits in the stack above the primary, and the room the content leaves grows to cover it", () => {
   useThemeKind("ios-glass");
   env.insets.bottom = 34;
-  const fade = (secondary: unknown) => {
+  // Nothing is drawn behind the buttons (no fade, no bar): only the stack, in its own View.
+  const stack = (secondary: unknown) => {
     const tree = draw(BottomAction, {
       primary: { label: "Subscribe", onPress: noop },
       ...(secondary === undefined ? {} : { secondary }),
     });
-    return styleOf(
-      nodes(tree, "View").find((node) =>
-        String(styleOf(node).experimental_backgroundImage).startsWith(
-          "linear-gradient",
-        ),
-      )!,
-    ).height;
+    expect(nodes(tree, "View")).toHaveLength(1);
+    return styleOf(nodes(tree, "View")[0]!);
   };
-  expect(fade(undefined)).toBe(90 + 34);
-  // A glass capsule adds its 52 pt and the 8 pt gap; a text button 44 and 8.
-  expect(fade({ label: "Skip", onPress: noop })).toBe(90 + 34 + 52 + 8);
-  expect(
-    fade({ label: "Restore purchase", onPress: noop, variant: "text" }),
-  ).toBe(90 + 34 + 44 + 8);
+  expect(stack(undefined)).toMatchObject({ bottom: 34 + 8, left: 16 });
+  expect(stack({ label: "Skip", onPress: noop })).toMatchObject({ gap: 8 });
   expect(useActionInset()).toBe(90 + 34);
   expect(useActionInset("glass")).toBe(90 + 34 + 60);
   expect(useActionInset("text")).toBe(90 + 34 + 52);

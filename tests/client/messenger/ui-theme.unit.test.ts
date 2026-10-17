@@ -55,7 +55,7 @@ const PAIRS: [TokenName, TokenName[], number][] = [
   ["destructive", [...SURFACES, "bubbleIn"], TEXT_MIN],
   ["failure", [...SURFACES, "bubbleIn"], TEXT_MIN],
   ["offline", [...SURFACES, "bubbleIn"], TEXT_MIN],
-  ["primaryForeground", ["primary", "primaryGlass"], TEXT_MIN],
+  ["primaryForeground", ["primary"], TEXT_MIN],
   ["accentForeground", ["accent"], TEXT_MIN],
   ["secondaryForeground", ["secondary"], TEXT_MIN],
   ["bubbleInForeground", ["bubbleIn"], TEXT_MIN],
@@ -296,7 +296,6 @@ test("each old colour role resolves to a token, in every platform and appearance
   // A wash is a token of its own, not a colour mixed with alpha.
   expect(ROLE_TOKEN.tintContainer).toBe("accent");
   expect(NAMES).toContain("destructiveWash");
-  expect(NAMES).toContain("primaryGlass");
 });
 
 /** The pairs that miss their minimum on a platform and appearance, as text. */

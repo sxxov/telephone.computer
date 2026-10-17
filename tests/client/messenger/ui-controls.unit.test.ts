@@ -147,44 +147,29 @@ test("glass is the native iOS 26 effect with its content inside it", () => {
   expect(styleOf(glass!).backgroundColor).toBeUndefined();
   const interactive = draw(GlassSurface, { interactive: true });
   expect(nodes(interactive, "GlassView")[0]?.props.isInteractive).toBe(true);
-  // The primary tint is the accent at 88%, a token because a system
-  // colour cannot be mixed with alpha.
-  const tint = nodes(draw(GlassSurface, { tone: "tint" }), "GlassView")[0];
-  expect(tint?.props.tintColor).toBe(env.theme.tokens.primaryGlass);
-  expect<unknown>(env.theme.tokens.primaryGlass).toEqual({
-    dynamic: { light: "rgba(23,23,23,0.88)", dark: "rgba(237,237,237,0.88)" },
-  });
 });
 
 test("iOS draws glass in light and in dark, and leaves Reduce Transparency to the system", () => {
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
-    for (const tone of ["control", "sheet", "tint"] as const) {
-      const tree = draw(GlassSurface, { tone, children: "x" });
-      expect(nodes(tree, "GlassView")).toHaveLength(1);
-      // No opaque stand-in is drawn behind it.
-      expect(styleOf(nodes(tree, "GlassView")[0]!).backgroundColor).toBe(
-        undefined,
-      );
-    }
+    const tree = draw(GlassSurface, { children: "x" });
+    expect(nodes(tree, "GlassView")).toHaveLength(1);
+    // No opaque stand-in is drawn behind it.
+    expect(styleOf(nodes(tree, "GlassView")[0]!).backgroundColor).toBe(
+      undefined,
+    );
   }
 });
 
 test("on Android a glass surface is a Material tonal surface, in light and in dark", () => {
-  for (const [kind, fills] of [
-    ["android", ["#E8E8E8", "#F4F4F4", "#171717"]],
-    ["android-dark", ["#1F1F1F", "#141414", "#EDEDED"]],
+  for (const [kind, fill] of [
+    ["android", "#E8E8E8"],
+    ["android-dark", "#1F1F1F"],
   ] as const) {
     useThemeKind(kind);
-    for (const [index, tone] of (
-      ["control", "sheet", "tint"] as const
-    ).entries()) {
-      const tree = draw(GlassSurface, { tone });
-      expect(nodes(tree, "GlassView")).toHaveLength(0);
-      expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(
-        fills[index],
-      );
-    }
+    const tree = draw(GlassSurface, {});
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(fill);
   }
 });
 
@@ -192,7 +177,7 @@ test("no surface or button draws a shadow, border or elevation, on any platform"
   for (const kind of KINDS) {
     useThemeKind(kind);
     for (const tree of [
-      draw(GlassSurface, { tone: "sheet", children: "x" }),
+      draw(GlassSurface, { children: "x" }),
       draw(PrimaryButton, { label: "Continue", onPress: noop }),
       draw(SecondaryButton, { label: "Skip", onPress: noop }),
       draw(GlassIconButton, { label: "Search", icon: "search", onPress: noop }),

@@ -124,18 +124,6 @@ test("the accent is near-black on white and near-white on black, and primary, ri
       ["bubbleOutForeground", "primaryForeground"],
     ] as const)
       expect(TOKENS[token][platform]).toEqual(TOKENS[base][platform]);
-    // The glass washes are the accent at 88% and 14%.
-    for (const scheme of SCHEMES) {
-      const accent = drawn(platform, scheme, "primary");
-      for (const [wash, alpha] of [
-        ["primaryGlass", 0.88],
-        ["primaryGlassSoft", 0.14],
-      ] as const) {
-        const colour = drawn(platform, scheme, wash);
-        expect(colour.slice(0, 3)).toEqual(accent.slice(0, 3));
-        expect(colour[3]).toBe(alpha);
-      }
-    }
   }
   // The accent and secondary fills are neutral fills: the system's quiet fill on iOS, neutral
   // containers on Android, never the accent itself.

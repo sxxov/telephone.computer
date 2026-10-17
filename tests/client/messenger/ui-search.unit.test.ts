@@ -17,7 +17,6 @@ import {
 
 const Chip = await load("components/Chip.tsx", "Chip");
 const CardRow = await load("components/CardRow.tsx", "CardRow");
-const BottomSheet = await load("components/BottomSheet.tsx", "BottomSheet");
 const SectionHeader = await load(
   "components/SectionHeader.tsx",
   "SectionHeader",
@@ -123,90 +122,6 @@ test("on Android card rows are separate tonal segments with a small gap and no d
   expect(
     nodes(card("middle"), "View").filter((node) => styleOf(node).height === 1),
   ).toHaveLength(0);
-});
-
-function sheet(extra: r<Record<string, unknown>>) {
-  return draw(BottomSheet, {
-    visible: true,
-    onClose: noop,
-    label: "Search",
-    children: createElement("View", { testID: "content" }),
-    ...extra,
-  });
-}
-
-test("a docked sheet with a top offset fills from there to the bottom, flush with the sides and rounded at the top", () => {
-  useThemeKind("ios-glass");
-  const tree = sheet({ docked: true, topOffset: 60, scroll: false });
-  const [placement] = nodes(tree, "View");
-  expect(styleOf(placement!)).toMatchObject({
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: 60,
-    bottom: 0,
-  });
-  expect(styleOf(placement!).maxHeight).toBeUndefined();
-  expect(styleOf(nodes(tree, "GlassView")[0]!)).toMatchObject({
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderBottomLeftRadius: 0,
-  });
-});
-
-test("a sheet whose content scrolls itself has no scroll view and no fade, and gives the content the room", () => {
-  useThemeKind("ios-glass");
-  const own = sheet({ docked: true, topOffset: 60, scroll: false });
-  expect(nodes(own, "ScrollView")).toHaveLength(0);
-  expect(
-    nodes(own, "View").filter((node) =>
-      String(styleOf(node).experimental_backgroundImage).includes(
-        "linear-gradient",
-      ),
-    ),
-  ).toHaveLength(0);
-  expect(styleOf(holderOf(own, "content")).flex).toBe(1);
-  expect(nodes(sheet({}), "ScrollView")).toHaveLength(1);
-});
-
-test("a sheet can dim the screen behind it, and the dim closes it without a name for screen readers", () => {
-  useThemeKind("ios-glass");
-  const closed: string[] = [];
-  const tree = sheet({
-    dim: true,
-    onClose: () => closed.push("closed"),
-  }) as Node[];
-  const [dim] = nodes(tree, "Pressable");
-  expect(styleOf(dim!)).toMatchObject({
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    backgroundColor: env.theme.colors.scrim,
-  });
-  expect(dim?.props).toMatchObject({
-    accessible: false,
-    accessibilityElementsHidden: true,
-  });
-  (dim?.props.onPress as () => void)();
-  expect(closed).toEqual(["closed"]);
-  expect(nodes(sheet({}), "Pressable").length).toBe(1);
-});
-
-test("a sheet holds a corner control, such as Close, that stays while the content scrolls", () => {
-  useThemeKind("ios-glass");
-  const tree = sheet({
-    docked: true,
-    corner: createElement("View", { testID: "close" }),
-  });
-  expect(styleOf(holderOf(tree, "close"))).toMatchObject({
-    position: "absolute",
-    top: 8,
-    right: 16,
-  });
-  const scroll = nodes(tree, "ScrollView")[0];
-  expect(
-    nodes(scroll, "View").some((node) => node.props.testID === "close"),
-  ).toBe(false);
 });
 
 test("a section header can lead with a tint glyph, and a tinted row is a link", () => {

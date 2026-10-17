@@ -59,7 +59,7 @@ function dynamic(light: string, dark: string, highContrast?: Pair): IosSource {
 const ACCENT: Pair = { light: "#171717", dark: "#EDEDED" };
 const ON_ACCENT: Pair = { light: "#FFFFFF", dark: "#0A0A0A" };
 
-/** The accent at some alpha, light and dark: tinted glass and the Android press state. */
+/** The accent at some alpha, light and dark: the Android press state. */
 function accentWash(alpha: string): Pair {
   return {
     light: `rgba(23,23,23,${alpha})`,
@@ -197,9 +197,6 @@ export const TOKENS = {
     ios: dynamic("rgba(204,0,20,0.12)", "rgba(255,105,97,0.18)"),
     android: { light: "rgba(186,26,26,0.12)", dark: "rgba(255,180,171,0.16)" },
   },
-  /** Tinted glass: the primary button (88%) and a small control (14%). */
-  primaryGlass: chosen(accentWash("0.88")),
-  primaryGlassSoft: chosen(accentWash("0.14")),
   /** "Not sent", "Couldn't send", Retry. */
   failure: {
     ios: dynamic("#B42318", "#FF8A80", { light: "#8F1A10", dark: "#FFA399" }),
