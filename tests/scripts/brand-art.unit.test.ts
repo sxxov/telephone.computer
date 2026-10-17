@@ -147,6 +147,7 @@ test("the Android icons and the splash are transparent around the mark, the iOS 
     "adaptive-foreground.png",
     "adaptive-monochrome.png",
     "splash.png",
+    "splash-dark.png",
   ] as const)
     expect(pixels(iconStyles[name]).at(2, 2), name).toEqual([0, 0, 0, 0]);
   expect(pixels(iconStyles["icon.png"]).at(2, 2)).toEqual([242, 242, 247, 255]);
@@ -170,4 +171,16 @@ test("the dark icon swaps the mark's black for light grey, the tinted and themed
   expect(tinted.match(/fill="#000000"/g)).toHaveLength(1);
   const themed = iconSvg(mark, iconStyles["adaptive-monochrome.png"]);
   expect(themed.match(/fill="#000000"/g)).toHaveLength(4);
+});
+
+test("the dark splash is the splash with the mark's black in the dark icon's light grey, so it shows on a dark page", () => {
+  const light = iconSvg(mark, iconStyles["splash.png"]);
+  expect(light).toContain("black");
+  const dark = iconSvg(mark, iconStyles["splash-dark.png"]);
+  expect(dark).not.toContain("black");
+  expect(dark).toContain(iconStyles["icon-dark.png"].black);
+  expect(dark).toContain("url(#paint0_linear_1_11)");
+  expect(iconStyles["splash-dark.png"].markHeight).toBe(
+    iconStyles["splash.png"].markHeight,
+  );
 });

@@ -15,8 +15,11 @@ type Splash = {
   imageWidth: number;
   resizeMode: string;
   backgroundColor: string;
-  dark: { backgroundColor: string };
-  android: { backgroundColor: string; dark: { backgroundColor: string } };
+  dark: { image: string; backgroundColor: string };
+  android: {
+    backgroundColor: string;
+    dark: { image: string; backgroundColor: string };
+  };
 };
 
 type BrandConfig = {
@@ -97,6 +100,13 @@ test("the splash is the page colour in dark too, so a dark cold start does not f
   expect(android.dark.backgroundColor).not.toBe(android.backgroundColor);
 });
 
+test("the dark splash has its own image, since the mark is black and a dark page would hide it", () => {
+  const { image, dark, android } = splash();
+  expect(dark.image).toBe("./assets/brand/splash-dark.png");
+  expect(android.dark.image).toBe(dark.image);
+  expect(dark.image).not.toBe(image);
+});
+
 test("every image the config names exists, 1024 x 1024 and square", async () => {
   const paths = [
     config.icon,
@@ -104,8 +114,10 @@ test("every image the config names exists, 1024 x 1024 and square", async () => 
     config.android?.adaptiveIcon?.foregroundImage,
     config.android?.adaptiveIcon?.monochromeImage,
     splash().image,
+    splash().dark.image,
+    splash().android.dark.image,
   ];
-  expect(paths).toHaveLength(7);
+  expect(paths).toHaveLength(9);
   for (const path of paths)
     expect(await pngSize(String(path)), String(path)).toEqual([1024, 1024]);
 });

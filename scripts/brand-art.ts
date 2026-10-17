@@ -211,7 +211,8 @@ const SPLASH_MARK = 0.6;
 /**
  * The PNGs. iOS 26 takes light, dark and tinted icons: the dark one swaps the
  * mark's black for light grey, the tinted one is a white mark on black for the
- * system to tint. Android's themed icon wants one colour on transparency.
+ * system to tint. Android's themed icon wants one colour on transparency. The
+ * dark splash is the splash with the same light grey, on transparency.
  */
 export const iconStyles = {
   "icon.png": { background: "#F2F2F7", markHeight: IOS_MARK },
@@ -228,6 +229,8 @@ export const iconStyles = {
   "adaptive-foreground.png": { markHeight: ANDROID_MARK },
   "adaptive-monochrome.png": { solid: "#000000", markHeight: ANDROID_MARK },
   "splash.png": { markHeight: SPLASH_MARK },
+  // The splash on the dark page: the mark's black would vanish on it.
+  "splash-dark.png": { black: "#E5E5EA", markHeight: SPLASH_MARK },
 } as const satisfies Record<string, IconStyle>;
 
 export type BrandFile = { path: string; content: string | Uint8Array };

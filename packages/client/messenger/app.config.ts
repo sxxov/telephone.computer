@@ -30,6 +30,9 @@ const IOS_DEPLOYMENT_TARGET = "26.0";
 // to the first screen without a flash, in light and in dark (C132): the values
 // are the `background` token's, and a test holds them equal.
 const ICON = "./assets/brand/icon.png";
+// The mark is black on transparency, which a dark page would hide, so the dark
+// splash has its own image in the light grey of the dark app icon.
+const SPLASH_DARK = "./assets/brand/splash-dark.png";
 const IOS_PAGE = "#F2F2F7";
 const IOS_PAGE_DARK = "#000000";
 const ANDROID_PAGE = "#F5FAFB";
@@ -77,10 +80,10 @@ const config = {
         imageWidth: 200,
         resizeMode: "contain",
         backgroundColor: IOS_PAGE,
-        dark: { backgroundColor: IOS_PAGE_DARK },
+        dark: { image: SPLASH_DARK, backgroundColor: IOS_PAGE_DARK },
         android: {
           backgroundColor: ANDROID_PAGE,
-          dark: { backgroundColor: ANDROID_PAGE_DARK },
+          dark: { image: SPLASH_DARK, backgroundColor: ANDROID_PAGE_DARK },
         },
       },
     ],
