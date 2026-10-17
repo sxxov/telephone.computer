@@ -6,6 +6,7 @@ import type {
 } from "@common/contracts/plans";
 import type { SourceNetwork as Network } from "@common/contracts/source";
 import type { Generated } from "kysely";
+import type { SpaceUsageTables } from "./space-usage-schema";
 
 /**
  * What a grant or an entitlement gives a Space (BP-01, C134): its plan, seats, monthly messages, and the store
@@ -21,7 +22,7 @@ type Terms = {
   source: Generated<FundingSource>;
 };
 
-export interface ControlSchema {
+export interface ControlSchema extends SpaceUsageTables {
   user: {
     id: string;
     name: string;

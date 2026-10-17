@@ -22,6 +22,14 @@ type ReaperOptions = {
   ) => Promise<{ requeued: number; swept: number }>;
   /** Change feed retention each sweep (C120): deletes a batch of expired entries, returns how many. */
   readonly sweepChanges?: (now: number, signal: AbortSignal) => Promise<number>;
+  /**
+   * Message usage upkeep each sweep (BP-03, C134): gives back the messages that failed or cancelled jobs reserved
+   * and prunes old window records; returns how many it released and pruned.
+   */
+  readonly sweepUsage?: (
+    now: number,
+    signal: AbortSignal,
+  ) => Promise<{ released: number; pruned: number }>;
   /** Deleted-group disposal each sweep (P3-14): removes one bounded batch of the oldest deleted group's rows. */
   readonly disposeGroups?: (
     now: number,
@@ -100,6 +108,7 @@ class JobReaper {
       this.#expired.inc(entry.count, { kind: entry.kind });
     await this.#repair(now);
     await this.#sweepChanges(now);
+    await this.#sweepUsage(now);
     await this.#disposeGroups(now);
     const rows = await this.#options.statistics(now);
     for (const kind of Object.keys(JOB_CLASSES)) {
@@ -126,6 +135,15 @@ class JobReaper {
     if (swept === 0) return;
     this.#changesSwept.inc(swept);
     this.#options.logger.info("changes.swept", { count: swept });
+  }
+
+  async #sweepUsage(now: number): Promise<void> {
+    const swept = await this.#options.sweepUsage?.(now, this.#options.signal);
+    if (swept === undefined) return;
+    if (swept.released > 0)
+      this.#options.logger.info("usage.released", { count: swept.released });
+    if (swept.pruned > 0)
+      this.#options.logger.info("usage.pruned", { count: swept.pruned });
   }
 
   async #disposeGroups(now: number): Promise<void> {

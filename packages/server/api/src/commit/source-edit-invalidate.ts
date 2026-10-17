@@ -14,6 +14,7 @@ import type { Clock } from "@server/common/platform/clock";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { BudgetReached } from "../llm-budget";
+import type { QuotaRefused } from "../quota";
 import {
   isReceiptConflict,
   readReceipt,
@@ -55,7 +56,7 @@ type EditAnswer = Extract<
       | "tenant_unavailable";
   }
 >;
-/** What an edit's job enqueue answers: the queue's answer, or the month's budget refusing a paid job. */
+/** What an edit's job enqueue answers: the queue's answer (which includes the Space's quota), or the month's budget refusing a paid job. */
 type EditEnqueue = SourceChangeEnqueueResult | BudgetReached;
 
 /** The edit's receipt and the message's revisions decide: a replay, a refusal, or the edit to apply. */
@@ -146,9 +147,12 @@ async function invalidate(
 }
 
 /** The device's answer from its edit job's enqueue: `recorded` when no group funds one. */
-function answer(enqueued: r<EditEnqueue>): EditAnswer | BudgetReached {
+function answer(
+  enqueued: r<EditEnqueue>,
+): EditAnswer | BudgetReached | QuotaRefused {
   if (enqueued.kind === "unfunded") return { kind: "recorded" };
-  if (enqueued.kind === "reached") return enqueued;
+  if (enqueued.kind === "reached" || enqueued.kind === "quota_exhausted")
+    return enqueued;
   if (enqueued.kind === "enqueued" || enqueued.kind === "existing")
     return { kind: enqueued.kind, jobId: enqueued.jobId };
   return { kind: enqueued.kind };
@@ -169,7 +173,7 @@ export async function reportEdit(
   report: r<{ tenantId: string; edit: SourceEdit }>,
   enqueue: () => Promise<EditEnqueue>,
   signal: AbortSignal,
-): Promise<EditAnswer | BudgetReached> {
+): Promise<EditAnswer | BudgetReached | QuotaRefused> {
   const plan = planSourceEdit(report.edit, deps.clock.now(), uuidv7());
   // The device retries after `Retry-After`, by when the queued migration has usually landed.
   const writable = await awaitWriteSchema(

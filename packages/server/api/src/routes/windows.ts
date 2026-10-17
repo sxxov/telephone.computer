@@ -14,6 +14,7 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import { refuseWhenReached, type LlmBudget } from "../llm-budget";
+import { quotaRefusal, type WithQuotaRefused } from "../quota";
 
 type WindowPolicy = {
   /** Assignment order for live windows; history jobs use a larger number (target §4.1). */
@@ -41,6 +42,7 @@ const status = {
   existing: 200,
   upload_lock_required: 409,
   not_entitled: 403,
+  quota_exhausted: 429,
   capacity_exhausted: 503,
   remember_unavailable: 409,
   device_registration_required: 409,
@@ -139,6 +141,7 @@ async function enqueue(
     {
       prepared,
       deviceId: input.deviceId,
+      messages: input.window.messageCount,
       now: input.now,
       ...(requestId === undefined
         ? {}
@@ -176,7 +179,7 @@ export function createWindowRoutes(
     const refused = await refuseWhenReached(context, budget);
     if (refused !== undefined) return refused;
     const actor = context.get("actor");
-    const result: EnqueueWindowResult =
+    const result: WithQuotaRefused<EnqueueWindowResult> =
       actor.deviceId === null
         ? { kind: "device_registration_required" }
         : await enqueue(
@@ -199,6 +202,8 @@ export function createWindowRoutes(
       state: result.kind,
       ...("jobId" in result ? { jobId: result.jobId } : {}),
     });
+    if (result.kind === "quota_exhausted")
+      return quotaRefusal(context, result, clock.now());
     if (result.kind === "capacity_exhausted")
       context.header("retry-after", String(policy.capacityRetryAfterSeconds));
     return context.json(result, status[result.kind]);

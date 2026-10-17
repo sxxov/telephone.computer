@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
 import { HexSha256 } from "../upload";
-import { Unauthenticated } from "./errors";
+import { QuotaExhausted, Unauthenticated } from "./errors";
 import { JobId } from "./stream";
 
 const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
@@ -35,8 +35,9 @@ export type EnqueueWindow = typeof EnqueueWindow.infer;
 /**
  * `enqueued` is a new job and `existing` the job already enqueued for the same
  * window; either way the device streams it through `jobId`. `not_entitled`:
- * no paid group the chat is assigned to can fund it (C46). `capacity_exhausted`
- * comes with `Retry-After`. `remember_unavailable`: the window names a remember
+ * no paid group the chat is assigned to can fund it (C46). `quota_exhausted`: the
+ * funding Space has no messages left this period (C134), with `Retry-After` until
+ * it ends. `capacity_exhausted` comes with `Retry-After`. `remember_unavailable`: the window names a remember
  * request that is not the caller's, is for another chat, or has finished or
  * expired; the device drops it.
  */
@@ -48,6 +49,7 @@ export const EnqueueWindowResult = type({
   .or({ "+": "reject", kind: "'existing'", jobId: JobId })
   .or({ "+": "reject", kind: "'upload_lock_required'" })
   .or({ "+": "reject", kind: "'not_entitled'" })
+  .or(QuotaExhausted)
   .or({ "+": "reject", kind: "'capacity_exhausted'" })
   .or({ "+": "reject", kind: "'remember_unavailable'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })

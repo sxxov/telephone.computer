@@ -422,3 +422,7 @@ export const LLM_BUDGET_CACHE_MS = 60_000;
 export const LLM_BUDGET_RETRY_AFTER_SECONDS = 300;
 // An embed_backfill job held by the cap is put back for the same five minutes, its attempt returned.
 export const LLM_BUDGET_REQUEUE_MS = LLM_BUDGET_RETRY_AFTER_SECONDS * 1000;
+// A quota refusal's Retry-After is the end of the Space's period, up to a month away, and never less than this: a store
+// period that has ended while its renewal is still on its way would say a second, and a device obeying it would ask
+// every second. The renewal reaches devices through the change feed, so nothing waits on this number.
+export const QUOTA_RETRY_AFTER_MIN_SECONDS = 300;

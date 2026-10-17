@@ -23,6 +23,7 @@ import {
   type BudgetReached,
   type LlmBudget,
 } from "../llm-budget";
+import { quotaRefusal, type WithQuotaRefused } from "../quota";
 
 type SourceChangePolicy = {
   /** An edit's priority among `source_change` jobs; worker kinds order first (target §4.4). */
@@ -57,6 +58,7 @@ const status = {
   recorded: 202,
   rejected: 409,
   upload_lock_required: 409,
+  quota_exhausted: 429,
   capacity_exhausted: 503,
   tenant_unavailable: 503,
   device_registration_required: 409,
@@ -142,7 +144,13 @@ async function enqueue(
 ) {
   const prepared = prepare(jobs, policy, input);
   const result = await queries.enqueue(
-    { prepared, deviceId: input.deviceId, now: input.now },
+    {
+      prepared,
+      deviceId: input.deviceId,
+      // An edit's window is what its worker re-extracts; a delete has none and costs nothing.
+      messages: input.change.window?.messageCount ?? 0,
+      now: input.now,
+    },
     signal,
   );
   if (result.kind === "enqueued" || result.kind === "existing")
@@ -169,7 +177,7 @@ async function applyChange(
   budget: r<LlmBudget>,
   input: r<Change>,
   signal: AbortSignal,
-): Promise<RequestSourceChangeResult | BudgetReached> {
+): Promise<WithQuotaRefused<RequestSourceChangeResult> | BudgetReached> {
   const { change } = input;
   const queue = () => enqueue(queries, jobs, policy, input, signal);
   if (change.kind === "edit")
@@ -222,7 +230,7 @@ export function createSourceChangeRoutes(
     const input = await changeInput(context);
     if (input === undefined) return context.json(invalidRequest, 400);
     const actor = context.get("actor");
-    const result: RequestSourceChangeResult | BudgetReached =
+    const result: WithQuotaRefused<RequestSourceChangeResult> | BudgetReached =
       actor.deviceId === null
         ? { kind: "device_registration_required" }
         : await applyChange(
@@ -249,6 +257,8 @@ export function createSourceChangeRoutes(
       ...("code" in result ? { code: result.code } : {}),
     });
     if (result.kind === "reached") return budgetRefusal(context, result);
+    if (result.kind === "quota_exhausted")
+      return quotaRefusal(context, result, clock.now());
     if (
       result.kind === "capacity_exhausted" ||
       result.kind === "tenant_unavailable"

@@ -47,6 +47,8 @@ type Effects = {
 const groupKinds: Record<Exclude<ChangeKind, "device_revoked">, boolean> = {
   group_chats: true,
   group_entitlement: true,
+  // A Space's monthly usage ran out or work became possible again (BP-03): chats parked for it ask again.
+  group_usage: true,
   group_members: false,
 };
 
@@ -111,7 +113,7 @@ async function sessionStands(client: ApiClient): Promise<boolean> {
 
 /**
  * Acts on one read of the change feed (C120):
- * - a group's chats or entitlement changed: the sync services' parked chats
+ * - a group's chats, entitlement or usage changed: the sync services' parked chats
  *   are asked about again (M3c's hint), and the group's reads are refreshed;
  * - a group's members changed: the group's reads are refreshed;
  * - a device was revoked: the API is asked whether this session still

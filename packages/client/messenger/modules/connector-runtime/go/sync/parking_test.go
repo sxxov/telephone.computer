@@ -166,3 +166,81 @@ func TestAChatFundedElsewhereSyncsWhatArrivedWhileParkedAtItsRecheck(t *testing.
 		t.Fatalf("streamed %v", texts)
 	}
 }
+
+func TestAQuotaExhaustedChatWaitsForTheFeedHintAndKeepsItsWindow(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	start := clock.Now()
+	api := newFakeAPI(t, clock)
+	// The Space's period ends in six hours (C134).
+	wait := 6 * time.Hour
+	api.quotaExhausted[testChat.Key()] = wait
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	awaitStatus(t, hints, func() bool { return notEntitledOf(service) == 1 && parkedItems(t, db) == 1 })
+	// Nothing was enqueued, and the window waits in the queue, parked until the period's end.
+	if len(api.jobs) != 0 || !queuedFor(t, service, testChat) {
+		t.Fatalf("jobs %d, queued %v", len(api.jobs), queuedFor(t, service, testChat))
+	}
+	var eligibleAfter int64
+	if err := db.QueryRow(`SELECT eligible_after FROM sync_chat`).Scan(&eligibleAfter); err != nil || eligibleAfter != millis(start.Add(wait)) {
+		t.Fatalf("parked until %d, want %d: %v", eligibleAfter, millis(start.Add(wait)), err)
+	}
+	// A message that arrives while the chat is parked waits with it, and no request is made.
+	saveMessage(t, store, "m1", time.Now().Add(-time.Minute), "more")
+	asked := api.count("POST " + chatPath(testChat.Key(), "/windows"))
+
+	// The change feed reports the Space's usage changed (a renewal or an upgrade): the hint ends the parking.
+	api.mu.Lock()
+	delete(api.quotaExhausted, testChat.Key())
+	api.mu.Unlock()
+	if err := service.Resume(); err != nil {
+		t.Fatal(err)
+	}
+	awaitStatus(t, hints, func() bool {
+		return !queuedFor(t, service, testChat) && itemsIn(t, db, "done") == 2 && service.locks.count() == 0
+	})
+	// No time passed: the chat synced on the hint, not at the period's end.
+	if !clock.Now().Equal(start) {
+		t.Fatalf("the clock moved %v", clock.Now().Sub(start))
+	}
+	if now := api.count("POST " + chatPath(testChat.Key(), "/windows")); now <= asked {
+		t.Fatalf("the window was not enqueued after the hint: %d requests", now)
+	}
+	if texts := streamedTexts(api); !slices.Equal(texts, []string{"hello", "more"}) {
+		t.Fatalf("streamed %v", texts)
+	}
+}
+
+func TestAQuotaExhaustedChatSyncsAtThePeriodEndWithoutAHint(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	start := clock.Now()
+	api := newFakeAPI(t, clock)
+	wait := 90 * time.Minute
+	api.quotaExhausted[testChat.Key()] = wait
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	awaitStatus(t, hints, func() bool { return notEntitledOf(service) == 1 && parkedItems(t, db) == 1 })
+	// The period renews: nothing reaches the phone, and its time comes.
+	api.mu.Lock()
+	delete(api.quotaExhausted, testChat.Key())
+	api.mu.Unlock()
+	advanceUntil(t, clock, wait/90, func() bool { return itemsIn(t, db, "done") == 1 && service.locks.count() == 0 })
+	if waited := clock.Now().Sub(start); waited < wait {
+		t.Fatalf("synced after %v, before the period ended", waited)
+	}
+}
+
+func TestAQuotaRefusalWaitsForTheAPIsTimeWithinTheBounds(t *testing.T) {
+	for _, test := range []struct{ after, want time.Duration }{
+		{0, quotaRecheckMin},
+		{time.Second, quotaRecheckMin},
+		{6 * time.Hour, 6 * time.Hour},
+		{30 * 24 * time.Hour, quotaRecheckMax},
+	} {
+		if got := quotaRecheck(test.after); got != test.want {
+			t.Errorf("quotaRecheck(%v) = %v, want %v", test.after, got, test.want)
+		}
+	}
+}

@@ -25,3 +25,17 @@ export const LlmBudgetReached = type({
   resetsAt: "string.date.iso",
 });
 export type LlmBudgetReached = typeof LlmBudgetReached.infer;
+
+/**
+ * The refusal of new memorising work while a Space has no messages left (C134): the Space's monthly quota (and, for
+ * history, its import gift) is spent. Answered with 429 and `Retry-After` by the routes that would start an ingest
+ * job, and never for work already accepted. `resetsAt` is when the Space's billing period ends and its count begins
+ * again; a renewal or an upgrade before then ends the refusal sooner, and the group's change feed says so
+ * (`group_usage`, `group_entitlement`).
+ */
+export const QuotaExhausted = type({
+  "+": "reject",
+  kind: "'quota_exhausted'",
+  resetsAt: "string.date.iso",
+});
+export type QuotaExhausted = typeof QuotaExhausted.infer;

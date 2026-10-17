@@ -21,6 +21,10 @@ const (
 	outcomeLockLost
 	// outcomeNotEntitled: no paid group funds the chat now.
 	outcomeNotEntitled
+	// outcomeQuotaExhausted: the funding Space has no messages left this
+	// period (C134); the chat waits for the change feed, a renewal or an
+	// upgrade, or the period's end.
+	outcomeQuotaExhausted
 	// outcomeFailed gives the item up: the API refused it for good.
 	outcomeFailed
 )
@@ -143,7 +147,9 @@ func (s *Service) settle(current *item, result outcome) {
 		s.log("sync.item_failed", Fields{"kind": string(current.Kind), "code": result.code})
 		s.recordError(result.code)
 	case outcomeNotEntitled:
-		err = s.park(ctx, current.ChatKey, now, result.hints)
+		err = s.park(ctx, current.ChatKey, now, result.hints, notEntitledRecheck, "sync.not_entitled")
+	case outcomeQuotaExhausted:
+		err = s.park(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after), "sync.quota_exhausted")
 	case outcomeLockLost:
 		err = s.queue.postpone(ctx, current.ID, now.Add(retryBase))
 	default:
@@ -221,6 +227,9 @@ func (s *Service) enqueueAnswer(result answer) outcome {
 		return outcome{kind: outcomeLockLost}
 	case "not_entitled":
 		return outcome{kind: outcomeNotEntitled}
+	case "quota_exhausted":
+		// Retry-After is the end of the Space's period; a feed entry ends it sooner (parking.go).
+		return outcome{kind: outcomeQuotaExhausted, after: result.RetryAfter, code: result.Kind}
 	case "capacity_exhausted", "tenant_unavailable":
 		return retry(result.Kind, result.RetryAfter)
 	case "invalid_request":

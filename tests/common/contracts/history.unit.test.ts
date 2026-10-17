@@ -73,6 +73,14 @@ test("history answers parse with parseResponse and tolerate later kinds and fiel
   ).toEqual({
     kind: "unsupported",
   });
+  // A Space with no gift or monthly messages left refuses the start until its period ends (C134).
+  const refused = {
+    kind: "quota_exhausted",
+    resetsAt: "2026-11-01T00:00:00.000Z",
+  };
+  expect(parseResponse(StartHistoryRunResult, refused)).toEqual(
+    refused as StartHistoryRunResult,
+  );
   const status = {
     kind: "history" as const,
     runs: [

@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
 import { HexSha256 } from "../upload";
-import { Unauthenticated } from "./errors";
+import { QuotaExhausted, Unauthenticated } from "./errors";
 import { ORIGINAL_REVISION } from "./internal/commit";
 import { JobId } from "./stream";
 
@@ -61,6 +61,9 @@ export type RequestSourceChange = typeof RequestSourceChange.infer;
  * to funds its re-extraction (C46), so nothing is streamed. `rejected`: the
  * edit is older than the message's current revision (`stale_revision`) or
  * the message was deleted (`parent_deleted`); nothing changed.
+ * `quota_exhausted` (C134): the funding Space has no messages left this
+ * period, so the re-extraction is not enqueued (the invalidations still
+ * applied); it comes with `Retry-After` until the period ends.
  * `capacity_exhausted` (the edit's invalidations still applied) and
  * `tenant_unavailable` come with `Retry-After`.
  */
@@ -77,6 +80,7 @@ export const RequestSourceChangeResult = type({
     code: "'stale_revision' | 'parent_deleted'",
   })
   .or({ "+": "reject", kind: "'upload_lock_required'" })
+  .or(QuotaExhausted)
   .or({ "+": "reject", kind: "'capacity_exhausted'" })
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })

@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { HISTORY_STATUS_PAGE_MAX, MAX_HISTORY_RUN_WINDOWS } from "../limits";
 import { ChatKey } from "../primitives";
 import { HexSha256 } from "../upload";
-import { Unauthenticated } from "./errors";
+import { QuotaExhausted, Unauthenticated } from "./errors";
 import { JobId } from "./stream";
 
 const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
@@ -67,7 +67,10 @@ const HistoryJob = type({
  * `created` is a new run and `existing` the run already planned with the same
  * windows; either way the device streams its jobs in order through their ids.
  * `not_entitled`: no paid group the chat is assigned to can fund it (C46).
- * `capacity_exhausted` (with `Retry-After`): the run's jobs do not fit the
+ * `quota_exhausted` (with `Retry-After` until the period ends, C134): the
+ * funding Space has no import gift or monthly messages left; nothing was
+ * created. A run that starts takes what is left for its messages, and the
+ * rest of the run goes on as it commits. `capacity_exhausted` (with `Retry-After`): the run's jobs do not fit the
  * queue now; nothing was created.
  */
 const StartedRun = {
@@ -81,6 +84,7 @@ export const StartHistoryRunResult = type({ ...StartedRun, kind: "'created'" })
   .or({ ...StartedRun, kind: "'existing'" })
   .or({ "+": "reject", kind: "'upload_lock_required'" })
   .or({ "+": "reject", kind: "'not_entitled'" })
+  .or(QuotaExhausted)
   .or({ "+": "reject", kind: "'capacity_exhausted'" })
   .or({ "+": "reject", kind: "'device_registration_required'" })
   .or(Unauthenticated);

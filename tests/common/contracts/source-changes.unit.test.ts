@@ -58,6 +58,7 @@ test("source change answers parse with parseResponse and tolerate later kinds", 
     { kind: "rejected", code: "stale_revision" },
     { kind: "rejected", code: "parent_deleted" },
     { kind: "tenant_unavailable" },
+    { kind: "quota_exhausted", resetsAt: "2026-11-01T00:00:00.000Z" },
     { kind: "capacity_exhausted" },
     { kind: "device_registration_required" },
   ])

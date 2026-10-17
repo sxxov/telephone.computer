@@ -76,6 +76,7 @@ test("a change feed page reads entries of kinds a newer server adds, and an unkn
   for (const kind of [
     "group_chats",
     "group_entitlement",
+    "group_usage",
     "group_members",
     "device_revoked",
   ])

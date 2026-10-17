@@ -291,6 +291,28 @@ test("a group's chats or entitlement changed: parked chats wake once and the gro
   expect(server.sent).toEqual([]);
 });
 
+test("a group's usage changed: parked chats wake once, as a renewal or an upgrade wakes them, without a full refresh", async () => {
+  const server = scriptedClient(me);
+  const cache = seededCache();
+  const { targets, woken } = targetsOver(server.client);
+  const outcome = await applyChange(cache, targets, {
+    kind: "changes",
+    items: [{ kind: "group_usage", groupId: "group-1" }],
+  });
+  expect(outcome).toBe("applied");
+  expect(woken()).toBe(1);
+  // Only group-1's reads refresh: the entry named it, and it is a kind this app knows.
+  expect(invalidated(cache)).toEqual([
+    "list",
+    "members1",
+    "memories1",
+    "replyable1",
+    "selection1",
+    "suggestions1",
+  ]);
+  expect(server.sent).toEqual([]);
+});
+
 test("a group's members changed: the group's reads refresh and nothing wakes", async () => {
   const server = scriptedClient(me);
   const cache = seededCache();

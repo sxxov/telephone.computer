@@ -8,6 +8,10 @@ import {
 } from "@server/common/control-db/queries/replyable-targets";
 import { historyWindowDone } from "@server/common/control-db/queries/history-status";
 import { finishRememberRequest } from "@server/common/control-db/queries/remember-requests";
+import {
+  calendarMonth,
+  settle,
+} from "@server/common/control-db/queries/space-usage";
 import { cacheSuggestion } from "@server/common/control-db/queries/suggestion-cache";
 import {
   enqueueApplyOutbox,
@@ -79,6 +83,35 @@ function suggestions(
 }
 
 /**
+ * The window's messages against the funding Space's usage (BP-03, C134): none for a job no Space funds. A history
+ * window is a part of its run's reservation and keyed by its index; any other job's one window is its own. The
+ * count is the window's descriptor count, which is what the enqueue reserved and `consistent` checked.
+ */
+function usage(
+  control: ControlDb,
+  scope: r<CommitScope>,
+  body: r<CommitJob>,
+  now: number,
+): CompiledQuery[] {
+  const groupId = scope.job.group_id;
+  if (groupId === null) return [];
+  const statements = settle({
+    owner: scope.history?.runId ?? scope.job.id,
+    jobId: scope.job.id,
+    windowKey:
+      scope.history === undefined
+        ? body.windowRef.digest
+        : `${scope.history.windowIndex}:${body.windowRef.digest}`,
+    group: groupId,
+    history: scope.history !== undefined,
+    messages: body.windowRef.messageCount,
+    month: calendarMonth(now),
+    now,
+  });
+  return statements.map((statement) => statement.compile(control.db));
+}
+
+/**
  * The commit's control batch effects (target §5.4 step 3), run under the
  * job's lease guard with its `complete` or `checkpoint`. A replay
  * (`already_committed`) keeps the idempotent ones (insert-only replyability,
@@ -142,6 +175,7 @@ export function controlEffects(
       },
       body.usage,
     ),
+    ...usage(control, scope, body, now),
     ...(settled.remarkOutbox
       ? [markOutboxPending(control, scope.tenantId, now)]
       : []),

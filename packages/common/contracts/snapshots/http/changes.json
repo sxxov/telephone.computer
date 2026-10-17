@@ -5,7 +5,8 @@
       "device_revoked",
       "group_chats",
       "group_entitlement",
-      "group_members"
+      "group_members",
+      "group_usage"
     ]
   },
   "ChangesPage": {

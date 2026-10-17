@@ -26,7 +26,7 @@ test("migration 0025 makes existing store rows Personal with a monthly period, a
     const pilot = await fixture.createGroup(2);
     // The database as 0024 left it: no terms anywhere.
     await rewindPlanTerms(control.db);
-    expect(await migrateControlDb(control.db)).toBe(1);
+    expect(await migrateControlDb(control.db)).toBe(2);
     const end = 1000 + 30 * DAY_MS;
     const terms = (group: string) =>
       sql`SELECT plan, seats, monthly_messages AS messages, period_start AS start, period_end AS end, source

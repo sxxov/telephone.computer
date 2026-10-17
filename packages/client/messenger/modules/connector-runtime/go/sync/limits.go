@@ -64,6 +64,18 @@ const maxAttempts = 12
 // back, at one lock request an hour per unfunded chat.
 const notEntitledRecheck = time.Hour
 
+// quotaRecheckMin and quotaRecheckMax bound how long a chat waits after the API
+// refused it as quota_exhausted (C134). The API's Retry-After is the end of the
+// Space's period, up to a month away, and a renewal or an upgrade reaches this
+// phone through the change feed, so the wait is that time. The floor keeps a
+// refusal whose period just ended (a renewal still on its way) from becoming a
+// request a second; the ceiling bounds how long a missed read or a dropped push
+// can hold a Space's chats back, at one request a day per parked chat.
+const (
+	quotaRecheckMin = time.Minute
+	quotaRecheckMax = 24 * time.Hour
+)
+
 // streamAttempts bounds the ticket and connect retries of one job stream,
 // each after the server's Retry-After (at most 60 s): two hours behind a
 // full queue, then the item backs off.

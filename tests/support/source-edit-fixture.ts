@@ -94,7 +94,12 @@ export function reportEditOf(
     { tenantId: TENANT, edit: { chatKey: CHAT, ...edit } },
     () =>
       queries.enqueue(
-        { prepared, deviceId: DEVICE, now: fixture.clock.now() },
+        {
+          prepared,
+          deviceId: DEVICE,
+          messages: window.messageCount,
+          now: fixture.clock.now(),
+        },
         signal,
       ),
     signal,

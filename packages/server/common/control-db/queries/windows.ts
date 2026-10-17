@@ -10,6 +10,14 @@ import {
   markRememberProcessing,
   rememberRequestOpen,
 } from "./remember-requests";
+import {
+  calendarMonth,
+  ensureUsage,
+  exhaustedUntil,
+  hasRoom,
+  readRoom,
+  reserve,
+} from "./space-usage";
 
 type EnqueueInput = {
   /**
@@ -18,6 +26,8 @@ type EnqueueInput = {
    */
   prepared: r<PreparedEnqueue>;
   deviceId: string;
+  /** The window's message count: what the Space's quota reserves for it (C134). */
+  messages: number;
   now: number;
   /**
    * The remember request the window carries (P3-18): the job is enqueued only while the owner's
@@ -33,7 +43,9 @@ export type WindowEnqueueResult =
         | "not_entitled"
         | "capacity_exhausted"
         | "remember_unavailable";
-    };
+    }
+  /** The funding Space has no messages left; `resetsAt` is the end of its period (C134). */
+  | { kind: "quota_exhausted"; resetsAt: number };
 
 /** The generation of the chat's upload lock while this device holds it. */
 export function heldGeneration(
@@ -85,10 +97,12 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
           userId: job.tenant_id,
           chatKey: job.chat_key,
         });
+  const month = calendarMonth(input.now);
   const [insert, existing] = prepareEnqueue(
     control,
     input.prepared,
-    sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL AND ${remember ?? sql<boolean>`1`}`,
+    sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL AND ${remember ?? sql<boolean>`1`}
+      AND ${hasRoom(group, month, false)}`,
   );
   // Same transaction as the insert, so no reader sees the new job unfunded or at
   // generation 0. A job already enqueued for this window by an older lock
@@ -111,7 +125,30 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
           requestId: input.remember.requestId,
           idempotencyKey: job.idempotency_key,
         });
-  return [insert!, bind, existing!, scope, processing] as const;
+  // The Space's period row first, so the insert's room check sees its quota; the reservation after the insert.
+  return [
+    ensureUsage(
+      group,
+      month,
+      input.now,
+      sql<boolean>`${generation} IS NOT NULL`,
+    ),
+    readRoom(group, month, false),
+    insert!,
+    bind,
+    existing!,
+    scope,
+    processing,
+    ...reserve({
+      owner: job.id,
+      kind: "job",
+      group,
+      month,
+      history: false,
+      messages: input.messages,
+      now: input.now,
+    }),
+  ] as const;
 }
 
 export function createWindowQueries(control: ControlDb) {
@@ -158,7 +195,7 @@ export function createWindowQueries(control: ControlDb) {
       signal: AbortSignal,
     ): Promise<WindowEnqueueResult> {
       return control.withWriteRetry(async () => {
-        const [inserted, , existing, scope] = await control.batch(
+        const [, room, inserted, , existing, scope] = await control.batch(
           enqueueStatements(control, input),
         );
         const state = scope?.rows[0];
@@ -172,7 +209,13 @@ export function createWindowQueries(control: ControlDb) {
           inserted!,
           existing!,
         ]);
-        if (result.kind === "capacity_exhausted") return result;
+        if (result.kind === "capacity_exhausted") {
+          // Nothing was enqueued and no job was waiting: the Space had no messages, or the queue was full.
+          const resetsAt = exhaustedUntil(room?.rows[0]);
+          return resetsAt === null
+            ? result
+            : { kind: "quota_exhausted", resetsAt };
+        }
         return {
           kind: result.kind === "enqueued" ? "enqueued" : "existing",
           jobId: result.jobId,

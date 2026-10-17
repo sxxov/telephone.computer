@@ -39,11 +39,19 @@ test("enqueue answers parse with parseResponse and tolerate later kinds", () => 
     { kind: "existing", jobId: "job-1" },
     { kind: "upload_lock_required" },
     { kind: "not_entitled" },
+    { kind: "quota_exhausted", resetsAt: "2026-11-01T00:00:00.000Z" },
     { kind: "capacity_exhausted" },
   ])
     expect(parseResponse(EnqueueWindowResult, value)).toEqual(
       value as EnqueueWindowResult,
     );
+  // The refusal says when the period ends, as a date, and nothing else.
+  for (const bad of [
+    { kind: "quota_exhausted" },
+    { kind: "quota_exhausted", resetsAt: "next month" },
+    { kind: "quota_exhausted", resetsAt: "2026-11-01T00:00:00.000Z", left: 0 },
+  ])
+    expect(EnqueueWindowResult.allows(bad)).toBe(false);
   expect(parseResponse(EnqueueWindowResult, { kind: "later_kind" })).toEqual({
     kind: "unsupported",
   });

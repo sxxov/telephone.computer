@@ -3,6 +3,15 @@ import type { ControlDb } from "../client";
 import { CONTROL_INSERT_MAX_ROWS } from "../limits";
 import { historyRunOf } from "./assignment-sql";
 import type { EnqueueInput } from "./jobs-types";
+import {
+  calendarMonth,
+  ensureUsage,
+  exhaustedUntil,
+  hasRoom,
+  readRoom,
+  reserve,
+  type UsagePeriod,
+} from "./space-usage";
 import { fundingGroup, heldGeneration } from "./windows";
 
 type PlannedWindow = {
@@ -41,7 +50,9 @@ type StartInput = {
 type RunJob = { jobId: string; fromWindow: number; throughWindow: number };
 export type StartRunResult =
   | { kind: "created" | "existing"; runId: string; jobs: RunJob[] }
-  | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" };
+  | { kind: "upload_lock_required" | "not_entitled" | "capacity_exhausted" }
+  /** The funding Space has no import gift or monthly messages left; `resetsAt` is the end of its period (C134). */
+  | { kind: "quota_exhausted"; resetsAt: number };
 type Action = "pause" | "resume" | "cancel";
 type RunState = "active" | "paused" | "cancelled" | "done";
 export type ControlRunResult =
@@ -70,6 +81,7 @@ function insertRun(
   input: r<StartInput>,
   generation: r<RawBuilder<number | null>>,
   group: r<RawBuilder<string | null>>,
+  month: r<UsagePeriod>,
 ) {
   // All of the run's jobs fit history's share of the queue, or nothing is created (target §4.5).
   // A leased history job counts too: a yield or a crash puts it back in the queue.
@@ -80,7 +92,7 @@ function insertRun(
       ${input.windows.length}, 0, ${input.now}, ${input.now}, ${input.planDigest},
       ${input.discovered}, ${input.fetched}, ${input.committed ?? 0}
     WHERE ${generation} IS NOT NULL AND ${group} IS NOT NULL
-      AND ${planRun(input)} IS NULL
+      AND ${planRun(input)} IS NULL AND ${hasRoom(group, month, true)}
       AND (SELECT COUNT(*) FROM jobs WHERE state = 'queued'
           OR (state = 'leased' AND kind = 'history')) + ${input.jobs.length}
         <= ${input.maxQueuedJobs - input.liveQueueReserve}
@@ -155,6 +167,7 @@ function startStatements(input: r<StartInput>) {
     input.now,
   );
   const group = fundingGroup(input.tenantId, input.chatKey);
+  const month = calendarMonth(input.now);
   const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id,
     ${planRun(input)} AS existing`;
   const jobs = sql`SELECT id, json_extract(payload, '$.fromWindow') AS from_window,
@@ -162,12 +175,33 @@ function startStatements(input: r<StartInput>) {
     FROM jobs WHERE kind = 'history'
       AND ${historyRunOf("jobs")} = coalesce(${planRun(input)}, ${input.runId})
     ORDER BY from_window`;
+  // The Space's period row first, so the insert's room check sees its quota. The whole run reserves what is left of
+  // the gift and the quota, up to its messages, once its rows exist; each committed window settles its own.
   return [
+    ensureUsage(
+      group,
+      month,
+      input.now,
+      sql<boolean>`${generation} IS NOT NULL`,
+    ),
     scope,
-    insertRun(input, generation, group),
+    readRoom(group, month, true),
+    insertRun(input, generation, group, month),
     ...insertWindows(input),
     ...insertJobs(input, generation, group),
     rebind(input, generation, group),
+    ...reserve({
+      owner: input.runId,
+      kind: "run",
+      group,
+      month,
+      history: true,
+      messages: input.windows.reduce(
+        (sum, window) => sum + window.messageCount,
+        0,
+      ),
+      now: input.now,
+    }),
     jobs,
   ];
 }
@@ -191,15 +225,20 @@ async function startRun(
     throw new RangeError("A history run needs windows and jobs");
   return control.withWriteRetry(async () => {
     const results = await control.batch(startStatements(input));
-    const scope = results[0]?.rows[0];
+    const scope = results[1]?.rows[0];
     const jobs = runJobs(results.at(-1)?.rows ?? []);
     if (typeof scope?.group_id !== "string") return { kind: "not_entitled" };
     if (typeof scope.generation !== "number")
       return { kind: "upload_lock_required" };
     if (typeof scope.existing === "string")
       return { kind: "existing", runId: scope.existing, jobs };
-    if ((results[1]?.rows.length ?? 0) === 0)
-      return { kind: "capacity_exhausted" };
+    if ((results[3]?.rows.length ?? 0) === 0) {
+      // Nothing was created: the Space had no messages left, or the queue had no room.
+      const resetsAt = exhaustedUntil(results[2]?.rows[0]);
+      return resetsAt === null
+        ? { kind: "capacity_exhausted" }
+        : { kind: "quota_exhausted", resetsAt };
+    }
     return { kind: "created", runId: input.runId, jobs };
   }, signal);
 }

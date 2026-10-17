@@ -5,6 +5,14 @@ import {
   readEnqueueResult,
   type EnqueueInput as PreparedEnqueue,
 } from "./jobs";
+import {
+  calendarMonth,
+  ensureUsage,
+  exhaustedUntil,
+  hasRoom,
+  readRoom,
+  reserve,
+} from "./space-usage";
 import { fundingGroup, heldGeneration } from "./windows";
 
 type EnqueueInput = {
@@ -15,12 +23,16 @@ type EnqueueInput = {
    */
   prepared: r<PreparedEnqueue>;
   deviceId: string;
+  /** An edit's window message count: what its re-extraction reserves from the Space's quota (C134). */
+  messages: number;
   now: number;
 };
 export type SourceChangeEnqueueResult =
   | { kind: "enqueued" | "existing"; jobId: string }
   | { kind: "upload_lock_required" }
   | { kind: "unfunded" }
+  /** The funding Space has no messages left; `resetsAt` is the end of its period (C134). */
+  | { kind: "quota_exhausted"; resetsAt: number }
   | { kind: "capacity_exhausted" };
 
 function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
@@ -44,11 +56,13 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
   const group = edit
     ? fundingGroup(job.tenant_id, job.chat_key)
     : sql<string | null>`NULL`;
+  const month = calendarMonth(input.now);
   const [insert, existing] = prepareEnqueue(
     control,
     input.prepared,
     edit
-      ? sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL`
+      ? sql<boolean>`${generation} IS NOT NULL AND ${group} IS NOT NULL
+        AND ${hasRoom(group, month, false)}`
       : sql<boolean>`${generation} IS NOT NULL`,
   );
   // As for windows: the same batch funds the new edit job and records the holder's lock generation.
@@ -70,10 +84,34 @@ function enqueueStatements(control: ControlDb, input: r<EnqueueInput>) {
       AND json_extract(jobs.payload, '$.revisionOrder')
         < json_extract(${job.payload}, '$.revisionOrder')`;
   const scope = sql`SELECT ${generation} AS generation, ${group} AS group_id`;
-  return {
-    statements: [cancel, insert!, bind, existing!, scope] as const,
-    edit,
-  };
+  // An edit's re-extraction is paid work: the Space's period row first, so the insert's room check sees its quota,
+  // and the reservation after the insert. A delete is free.
+  const statements = edit
+    ? [
+        cancel,
+        ensureUsage(
+          group,
+          month,
+          input.now,
+          sql<boolean>`${generation} IS NOT NULL`,
+        ),
+        readRoom(group, month, false),
+        insert!,
+        bind,
+        existing!,
+        scope,
+        ...reserve({
+          owner: job.id,
+          kind: "job",
+          group,
+          month,
+          history: false,
+          messages: input.messages,
+          now: input.now,
+        }),
+      ]
+    : [cancel, insert!, bind, existing!, scope];
+  return { statements, edit };
 }
 
 export function createSourceChangeQueries(control: ControlDb) {
@@ -91,7 +129,11 @@ export function createSourceChangeQueries(control: ControlDb) {
     ): Promise<SourceChangeEnqueueResult> {
       return control.withWriteRetry(async () => {
         const { statements, edit } = enqueueStatements(control, input);
-        const [, inserted, , existing, scope] = await control.batch(statements);
+        const results = await control.batch(statements);
+        // Statement positions: an edit has the usage statements in front of the insert.
+        const [room, inserted, existing, scope] = edit
+          ? [results[2], results[3], results[5], results[6]]
+          : [undefined, results[1], results[3], results[4]];
         const state = scope?.rows[0];
         if (typeof state?.generation !== "number")
           return { kind: "upload_lock_required" };
@@ -101,7 +143,13 @@ export function createSourceChangeQueries(control: ControlDb) {
           inserted!,
           existing!,
         ]);
-        if (result.kind === "capacity_exhausted") return result;
+        if (result.kind === "capacity_exhausted") {
+          // Nothing was enqueued and no job was waiting: the Space had no messages, or the queue was full.
+          const resetsAt = exhaustedUntil(room?.rows[0]);
+          return resetsAt === null
+            ? result
+            : { kind: "quota_exhausted", resetsAt };
+        }
         return {
           kind: result.kind === "enqueued" ? "enqueued" : "existing",
           jobId: result.jobId,

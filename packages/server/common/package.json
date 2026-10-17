@@ -40,6 +40,8 @@
     "./control-db/queries/history-status": "./control-db/queries/history-status.ts",
     "./control-db/queries/replyable-targets": "./control-db/queries/replyable-targets.ts",
     "./control-db/queries/usage": "./control-db/queries/usage.ts",
+    "./control-db/queries/space-usage": "./control-db/queries/space-usage.ts",
+    "./control-db/queries/space-usage-sweep": "./control-db/queries/space-usage-sweep.ts",
     "./control-db/queries/suggestion-cache": "./control-db/queries/suggestion-cache.ts",
     "./control-db/queries/tenant-outbox": "./control-db/queries/tenant-outbox.ts",
     "./control-db/queries/eligibility": "./control-db/queries/eligibility.ts",

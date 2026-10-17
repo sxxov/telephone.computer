@@ -22,13 +22,15 @@ const PageLimit = type("string.numeric.parse").narrow(
  * - `group_chats`: a chat entered or left the group (an assignment, Select
  *   All, or a chat registered under Select All);
  * - `group_entitlement`: the group's entitlement or status changed;
+ * - `group_usage`: the group's monthly message usage changed state: its quota or import gift ran out, or work
+ *   became possible again (a reservation released, a new period, an upgrade);
  * - `group_members`: a member joined, left, was removed or changed role,
  *   including the reader, or the group's icon changed (the entry says the
  *   group's own reads are stale, not which one);
  * - `device_revoked`: one of the reader's devices was revoked.
  */
 export const ChangeKind = type(
-  "'group_chats' | 'group_entitlement' | 'group_members' | 'device_revoked'",
+  "'group_chats' | 'group_entitlement' | 'group_usage' | 'group_members' | 'device_revoked'",
 );
 export type ChangeKind = typeof ChangeKind.infer;
 

@@ -122,7 +122,10 @@ type fakeAPI struct {
 	// otherDevice holds the chat's lock until the test frees it.
 	otherDevice map[string]bool
 	notEntitled map[string]bool
-	registered  map[string]bool
+	// quotaExhausted answers the chat's window and history enqueues
+	// quota_exhausted (C134) with this Retry-After, until the test lifts it.
+	quotaExhausted map[string]time.Duration
+	registered     map[string]bool
 	// unregisteredDevice answers chat registration device_registration_required
 	// until a phone registers (POST /v2/devices).
 	unregisteredDevice bool
@@ -176,7 +179,7 @@ type fakeAPI struct {
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 	api := &fakeAPI{t: t, clock: clock, lockGeneration: map[string]int64{}, lockExpires: map[string]time.Time{},
-		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{},
+		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{},
 		registered: map[string]bool{}, jobs: map[string]*fakeJob{}, byDigest: map[string]string{},
 		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
 	api.server = httptest.NewServer(http.HandlerFunc(api.serve))
@@ -341,9 +344,21 @@ func (f *fakeAPI) holds(key string) bool {
 	return f.lockGeneration[key] > 0 && f.lockExpires[key].After(f.clock.Now())
 }
 
+// refuseQuota answers a funding Space with no messages left: 429, the end of
+// its period in the body and as Retry-After.
+func (f *fakeAPI) refuseQuota(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())))
+	f.answer(w, 429, map[string]any{"kind": "quota_exhausted",
+		"resetsAt": f.clock.Now().Add(wait).UTC().Format(time.RFC3339)})
+}
+
 func (f *fakeAPI) enqueue(w http.ResponseWriter, key, kind string, windows []descriptor, digest string) {
 	if !f.holds(key) {
 		f.answer(w, 409, map[string]any{"kind": "upload_lock_required"})
+		return
+	}
+	if wait, refused := f.quotaExhausted[key]; refused {
+		f.refuseQuota(w, wait)
 		return
 	}
 	if id, ok := f.byDigest[kind+digest]; ok {
@@ -363,6 +378,10 @@ func (f *fakeAPI) historyRun(w http.ResponseWriter, key string, body map[string]
 	_ = json.Unmarshal(raw, &windows)
 	if !f.holds(key) {
 		f.answer(w, 409, map[string]any{"kind": "upload_lock_required"})
+		return
+	}
+	if wait, refused := f.quotaExhausted[key]; refused {
+		f.refuseQuota(w, wait)
 		return
 	}
 	digest := sha256.Sum256(raw)

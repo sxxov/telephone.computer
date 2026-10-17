@@ -8,11 +8,15 @@ import (
 )
 
 // Parking: a chat no paid group funds is set aside until notEntitledRecheck
-// (C46), so the service does not ask the API about it per message. The
-// app's hint (Resume) ends every parking at once: it comes when a selection
-// change on this phone settles (M3c) and when the change feed reports a
-// group's chats or entitlement changed elsewhere (C120, M7). The API still
-// decides: a chat still unfunded parks again on its next answer.
+// (C46), so the service does not ask the API about it per message. A chat whose
+// funding Space has no messages left this period is set aside the same way
+// until the period ends (C134: the API's Retry-After), so the service does not
+// ask per message about that either. The app's hint (Resume) ends every
+// parking at once: it comes when a selection change on this phone settles
+// (M3c) and when the change feed reports a group's chats, entitlement or usage
+// changed elsewhere (C120, M7): a renewal, an upgrade, or work released or
+// finished. The API still decides: a chat still unfunded, or still without
+// messages, parks again on its next answer.
 
 // hintCount is how many hints the service has had; process reads it before
 // asking the API, so park can tell whether a hint crossed the request.
@@ -22,20 +26,27 @@ func (s *Service) hintCount() uint64 {
 	return s.hints
 }
 
-// park sets a chat aside until the recheck. When a hint came after the API
-// was asked (since is the count then), the answer may predate the change
-// the hint announced, so the chat stays due and is asked again at once.
-func (s *Service) park(ctx context.Context, chatKey string, now time.Time, since uint64) error {
+// park sets a chat aside for wait. When a hint came after the API was asked
+// (since is the count then), the answer may predate the change the hint
+// announced, so the chat stays due and is asked again at once.
+func (s *Service) park(ctx context.Context, chatKey string, now time.Time, since uint64, wait time.Duration, event string) error {
 	s.parking.Lock()
 	defer s.parking.Unlock()
 	if s.hints != since {
-		s.log("sync.not_entitled", Fields{"chatKey": chatKey, "state": "asked_again"})
+		s.log(event, Fields{"chatKey": chatKey, "state": "asked_again"})
 		return nil
 	}
-	recheck := now.Add(notEntitledRecheck)
+	recheck := now.Add(wait)
 	err := errors.Join(s.chats.setEligibleAfter(ctx, chatKey, recheck), s.queue.postponeChat(ctx, chatKey, recheck))
-	s.log("sync.not_entitled", Fields{"chatKey": chatKey, "state": "parked"})
+	s.log(event, Fields{"chatKey": chatKey, "state": "parked"})
 	return err
+}
+
+// quotaRecheck is how long a chat waits after the API refused it for want of
+// messages: the API's Retry-After (the period's end), kept within quotaRecheckMin
+// and quotaRecheckMax.
+func quotaRecheck(retryAfter time.Duration) time.Duration {
+	return min(max(retryAfter, quotaRecheckMin), quotaRecheckMax)
 }
 
 // unpark counts a hint and ends every parking; the chats are planned again,

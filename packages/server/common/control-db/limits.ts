@@ -16,3 +16,12 @@ export const CONTROL_INSERT_MAX_ROWS = 500;
 // older, so an app that calls every second writes about once in five minutes, and "Last active" is right to within
 // that window, which is finer than the "2h ago" Settings shows.
 export const DEVICE_ACTIVE_TOUCH_MS = 5 * 60_000;
+
+// Message usage (C134). One sweep returns the reservations of at most this many finished jobs and runs. Each is one
+// row and one edge check, and a failed or cancelled job is rare, so a backlog clears in a few ticks.
+export const USAGE_RELEASE_BATCH_SIZE = 100;
+// A committed window's usage record is what makes a replayed commit count once. A job replays within its leases,
+// which are minutes to hours, so ninety days (three store periods) is far past any replay and keeps the table to
+// about a quarter of the history the Space's counters already summarise.
+export const USAGE_COMMIT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+export const USAGE_COMMIT_PRUNE_BATCH_SIZE = 500;

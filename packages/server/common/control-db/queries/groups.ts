@@ -29,6 +29,7 @@ import {
 } from "./group-provisioning";
 import { OVER_SEATS } from "./group-seats";
 import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
+import { creditGift } from "./space-usage";
 
 export type { GroupProvisioning } from "./group-provisioning";
 type GroupPolicy = {
@@ -240,6 +241,12 @@ async function createGroup(
   return result.outcome;
 }
 
+/** The actor's creation operation with this name exists: this request, or an earlier one it repeats. */
+function operationAccepted(actor: string, input: r<CreateGroup>) {
+  return sql<boolean>`EXISTS (SELECT 1 FROM group_creation_operations
+    WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId} AND name = ${input.name})`;
+}
+
 function createGroupStatements(
   actor: string,
   input: r<CreateGroup>,
@@ -255,8 +262,7 @@ function createGroupStatements(
     prepared,
     requiredSchemaVersion,
   );
-  const accepted = sql<boolean>`EXISTS (SELECT 1 FROM group_creation_operations
-    WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId} AND name = ${input.name})`;
+  const accepted = operationAccepted(actor, input);
   const selection = initialSelection(actor, groupId, input.selection, now);
   const eligible = sql<boolean>`NOT ${tenantReady(actor, requiredSchemaVersion)} AND (
     (NOT EXISTS (SELECT 1 FROM group_creation_operations WHERE actor_tenant_id = ${actor} AND operation_id = ${input.operationId})
@@ -303,6 +309,7 @@ function createGroupStatements(
       sql`INSERT INTO group_creation_operations (actor_tenant_id, operation_id, name, group_id)
         SELECT ${actor}, ${input.operationId}, ${input.name}, ${groupId} WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId})
         ON CONFLICT (actor_tenant_id, operation_id) DO NOTHING`,
+      creditGift(groupId, now),
       reserveGroupTenant(actor, operationGroup, prepared, accepted),
       activateReadyGroup(operationGroup, requiredSchemaVersion, accepted),
       // A group whose owner's tenant was already ready becomes active now (C120).

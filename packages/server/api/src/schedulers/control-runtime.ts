@@ -1,5 +1,6 @@
 import type { ControlDb } from "@server/common/control-db/client";
 import { sweepChanges } from "@server/common/control-db/queries/changes";
+import { sweepUsage } from "@server/common/control-db/queries/space-usage-sweep";
 import { disposeDeletedGroups } from "@server/common/control-db/queries/group-deletion";
 import { createJobQueries } from "@server/common/control-db/queries/jobs";
 import {
@@ -182,6 +183,7 @@ class ControlRuntime {
           },
           signal,
         ),
+      sweepUsage: (now, signal) => sweepUsage(this.#db, { now }, signal),
       disposeGroups: (now, signal) =>
         disposeDeletedGroups(
           this.#db,
