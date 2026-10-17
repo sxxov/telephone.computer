@@ -134,7 +134,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | BP-02 | Seat limits (C134) | BP-01 | orch | done | fe86d2ec |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | done | f11cf75c |
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | done | 7f84af93 |
-| BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
+| BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | done | 4174c981 |
 | BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | blocked | 3e020fdd |
 | BP-07 | Change a Space's plan in the app (C134) | BP-05 | orch, user | todo | |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |

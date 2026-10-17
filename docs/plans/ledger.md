@@ -1,5 +1,10 @@
 # Planning ledger
 
+## BP-05 done — 2026-10-18
+
+- **Change:** `4174c981`, `391f66da`: All Plans and Subscribe are native forms on the catalogue with store prices (Personal, Team, Company; Enterprise as "Contact us" to `EXPO_PUBLIC_ENTERPRISE_CONTACT_EMAIL`, a placeholder until the owner gives an address); a gift screen after a new Space's purchase counts up to its `giftTotal` and, in the first run, shows the owner's usage notice verbatim once; the history auto-pause banner (Continue or Keep paused) on the Space screen and Chats tab; a Sync status group per Space in Settings with the five states, Resume and owner Upgrade; the owner's over-seat banner and Upgrade on seat-limit refusals. Upgrade opens `/plans?groupId=`, whose change-plan row opens StoreKit's in-app subscription sheet on iOS and the slot's Play page on Android; an in-app plan change is BP-07.
+- **Evidence:** second pass by the review session; after rebase onto NU-19 all messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## NU-19 done — 2026-10-18
 
 - **Change:** `a5f5d262`, `9fba3b36`: the first run, linking, PasscodeNotice, importing and the catalogue are native forms (FirstRunPage's form body on the grouped background); `FormTextField` is a SwiftUI `LabeledContent` TextField or a Compose OutlinedTextField (fields draw no card on Android) with content types for autofill, error hints and a queue that writes programmatic resets; a pasted or autofilled "+60…" number picks the country by the longest calling code; Android row buttons keep their words; search, memory and forward lists use `PlainRow`. ListGroup, ListRow, CardRow, cardRowPosition, FieldRow and the old copy button are deleted, kept out by a source scan.
