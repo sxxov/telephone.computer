@@ -25,13 +25,20 @@ export type MenuPress = {
 
 /**
  * What the long-press menu offers for a message, in its order: Reply,
- * Forward, Copy, Message info, Remember this, Star or Unstar. Only what the
+ * Forward, Copy, Select, Message info, Remember this, Star or Unstar. Only what the
  * connectors can carry out is offered (AP-23): reactions are their own palette
  * above the actions, and there is no Delete for me, which no connector
  * reports.
  */
 export type MenuAction =
-  "reply" | "forward" | "copy" | "info" | "remember" | "star" | "unstar";
+  | "reply"
+  | "forward"
+  | "copy"
+  | "select"
+  | "info"
+  | "remember"
+  | "star"
+  | "unstar";
 
 export type MenuCapabilities = {
   /** The chat takes replies (the runtime's read of its room features, M15), so a reply can be written. */
@@ -56,7 +63,7 @@ export function menuActions(
   const hasText = event.text.trim() !== "";
   if (can.canReply) actions.push("reply");
   if (can.canForward === true) actions.push("forward");
-  if (hasText) actions.push("copy");
+  if (hasText) actions.push("copy", "select");
   if (can.canInfo === true) actions.push("info");
   if (can.canRemember && hasText) actions.push("remember");
   if (can.stars !== undefined)
@@ -71,6 +78,7 @@ export const ACTION_ITEMS: Readonly<
   reply: { label: "Reply", icon: "reply" },
   forward: { label: "Forward", icon: "forwardMessage" },
   copy: { label: "Copy", icon: "copy" },
+  select: { label: "Select", icon: "selectText" },
   info: { label: "Message info", icon: "info" },
   remember: { label: "Remember this", icon: "memory" },
   star: { label: "Star", icon: "star" },

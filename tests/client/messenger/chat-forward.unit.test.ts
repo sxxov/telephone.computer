@@ -226,6 +226,7 @@ test("Forward is listed after Reply, and the menu's item opens the picker", () =
     "reply",
     "forward",
     "copy",
+    "select",
     "remember",
   ]);
   expect(menuActions(message(1), can)).not.toContain("forward");

@@ -44,12 +44,14 @@ export function useScrollIdle(): {
 
 /**
  * One avatar or attachment, read by its media handle once it is on screen
- * and its list is still. A cached read shows at once, even while scrolling.
+ * and its list is still, or at once when the person has asked for it
+ * (`wanted`). A cached read shows at once, even while scrolling.
  */
-function useMedia(
+export function useMedia(
   connection: r<ReadConnection> | null,
   handle: string | null,
-): { state: MediaState; retry: () => void } {
+  wanted = false,
+): { state: MediaState; retry: () => void; updatedAt: number } {
   const readModel = useReadModel();
   const open = useContext(MediaReadsOpen);
   const valid = handle !== null && MediaHandle.allows(handle);
@@ -59,11 +61,12 @@ function useMedia(
       connection ?? unopenedConnection("whatsapp"),
       valid ? handle : "",
     ),
-    enabled: connection !== null && valid && open,
+    enabled: connection !== null && valid && (open || wanted),
   });
   return {
     state: mediaState(query.data),
     retry: () => void query.refetch(),
+    updatedAt: query.dataUpdatedAt,
   };
 }
 

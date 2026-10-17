@@ -1,13 +1,22 @@
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { useMemo, type ReactNode } from "react";
+import { Pressable, View, type AccessibilityActionEvent } from "react-native";
 import type { ColorRole } from "../../../ui/theme/theme";
-import { Text } from "../../../ui/components/Text";
 import { cornerStyle } from "../../../ui/theme/radius";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
 import { sparkleRoom, type BubbleView, type Room } from "../bubble-view";
 import { BUBBLE_WIDTH, PHOTO_INSET, photoCorners } from "../bubbles";
+import { longPressHaptic } from "../haptics";
+import {
+  linkLabel,
+  linksOf,
+  messageParts,
+  type LinkTarget,
+  type TextPart,
+} from "../message-links";
+import { openLink } from "../open-link";
 import { Meta, NameLine, QuoteBox } from "./BubbleParts";
+import { MessageText } from "./MessageText";
 
 /** The bubble's padding, 9 by 13; a photo bubble's header and caption keep the same distance from the edge. */
 const PAD_V = 9;
@@ -46,9 +55,18 @@ function inkOf(view: r<BubbleView>): ColorRole {
   return view.mine ? "onBubbleOut" : "onBubbleIn";
 }
 
+/** A message's words as pieces (links among them), and what a tap or long press on a link does. */
+type Words = {
+  parts: readonly TextPart[];
+  onOpen: (target: r<LinkTarget>) => void;
+  onLongPress: (() => void) | undefined;
+};
+
 /** The text and the time, the time at the bottom-right whatever the text's length. */
-function TextRow(props: r<{ view: BubbleView; room: Room }>) {
-  const { view } = props;
+function TextRow(
+  props: r<{ view: BubbleView; room: Room; words: Words | null }>,
+) {
+  const { view, words } = props;
   return (
     <View
       style={{
@@ -59,11 +77,16 @@ function TextRow(props: r<{ view: BubbleView; room: Room }>) {
         paddingRight: props.room === "text" ? SPARKLE_ROOM : 0,
       }}
     >
-      {view.text !== null && (
+      {words !== null && (
         <View style={{ flexShrink: 1, flexGrow: 1 }}>
-          <Text role="body" color={inkOf(view)}>
-            {view.text}
-          </Text>
+          <MessageText
+            parts={words.parts}
+            color={inkOf(view)}
+            onOpen={words.onOpen}
+            {...(words.onLongPress === undefined
+              ? {}
+              : { onLongPress: words.onLongPress })}
+          />
         </View>
       )}
       <Meta view={view} />
@@ -102,6 +125,7 @@ type BodyProps = {
   view: BubbleView;
   media: BubbleProps["media"];
   room: Room;
+  words: Words | null;
 };
 
 /** A photo bubble: the header and caption inside, the photo between at the bubble's width. */
@@ -135,7 +159,7 @@ function PhotoBody(props: r<BodyProps>) {
             paddingBottom: PHOTO_PAD_V,
           }}
         >
-          <TextRow view={view} room="none" />
+          <TextRow view={view} room="none" words={props.words} />
         </View>
       )}
     </>
@@ -149,7 +173,7 @@ function TextBody(props: r<BodyProps>) {
     <>
       <Header view={view} room={props.room} />
       {props.media?.({ corners: view.corners, pill: null })}
-      <TextRow view={view} room={props.room} />
+      <TextRow view={view} room={props.room} words={props.words} />
     </>
   );
 }
@@ -180,14 +204,82 @@ function SparkleSlot(
   );
 }
 
+/** The name of the screen-reader action that asks for the message's options. */
+const OPTIONS_ACTION = "longpress";
+/** The names of the screen-reader actions that open the message's links: "link-0", "link-1". */
+const LINK_ACTION = /^link-(\d+)$/u;
+
+type Link = Extract<TextPart, { kind: "link" }>;
+
+/** What a long press does: the haptic on Android (iOS's context menu gives its own), then the options. */
+function longPressOf(
+  onLongPress: (() => void) | undefined,
+  platform: "ios" | "android",
+): (() => void) | undefined {
+  if (onLongPress === undefined) return undefined;
+  return () => {
+    if (platform === "android") void longPressHaptic();
+    onLongPress();
+  };
+}
+
+/**
+ * A message's words as pieces, links among them. A removed message's text is
+ * the notice, not the message, so it has no links.
+ */
+function partsOf(
+  view: r<Pick<BubbleView, "text" | "removed" | "sentAt">>,
+): readonly TextPart[] | null {
+  if (view.text === null) return null;
+  return view.removed
+    ? [{ kind: "text", text: view.text }]
+    : messageParts(view.text, view.sentAt);
+}
+
+/**
+ * The bubble reads as one element to a screen reader, so its links and its
+ * options are actions of that element, which the reader lists and runs.
+ */
+function accessibilityOf(
+  links: readonly r<Link>[],
+  words: r<Words> | null,
+  onLongPress: (() => void) | undefined,
+) {
+  const actions = [
+    ...(onLongPress === undefined
+      ? []
+      : [{ name: OPTIONS_ACTION, label: "Message options" }]),
+    ...links.map((link: r<Link>, index: number) => ({
+      name: `link-${String(index)}`,
+      label: linkLabel(link),
+    })),
+  ];
+  if (actions.length === 0) return {};
+  return {
+    accessibilityActions: actions,
+    onAccessibilityAction: (event: r<AccessibilityActionEvent>) => {
+      const name = event.nativeEvent.actionName;
+      if (name === OPTIONS_ACTION) {
+        onLongPress?.();
+        return;
+      }
+      const index = LINK_ACTION.exec(name)?.[1];
+      const link = index === undefined ? undefined : links[Number(index)];
+      if (link !== undefined) words?.onOpen(link.target);
+    },
+  };
+}
+
 /**
  * One message's bubble: incoming white (the Material container on Android),
  * the user's own in the tint. Corners are 18 outside and 6 where it touches
  * its neighbour; a photo is inset 3 with concentric corners and carries the
  * time in a pill; the memory sparkle sits inside at the top-right. A long press
- * asks for the message's options where the bubble is given a handler. The whole
- * bubble reads as one element to a screen reader, with the options as an
- * action; the sparkle stays its own button over it.
+ * asks for the message's options where the bubble is given a handler, with a
+ * haptic on Android. Links, phone numbers, email addresses and dates in the
+ * text are tappable. The whole bubble reads as one element to a screen reader,
+ * with the options and the links as actions; the sparkle stays its own button
+ * over it.
  */
 export function Bubble(props: r<BubbleProps>) {
   const theme = useTheme();
@@ -195,6 +287,21 @@ export function Bubble(props: r<BubbleProps>) {
   const photo = view.photo && props.media !== null;
   const room = sparkleRoom(view, props.sparkle !== null);
   const Body = photo ? PhotoBody : TextBody;
+  const longPress = longPressOf(props.onLongPress, theme.platform);
+  // The text is read for links when it changes, not each time the row draws.
+  const parts = useMemo(
+    () => partsOf(view),
+    [view.text, view.removed, view.sentAt],
+  );
+  const words: Words | null =
+    parts === null
+      ? null
+      : {
+          parts,
+          onOpen: (target: r<LinkTarget>) =>
+            void openLink(target, theme.platform),
+          onLongPress: longPress,
+        };
   return (
     <View
       style={
@@ -206,15 +313,12 @@ export function Bubble(props: r<BubbleProps>) {
       <Pressable
         accessible
         accessibilityLabel={view.label}
-        {...(props.onLongPress === undefined
-          ? {}
-          : {
-              accessibilityActions: [
-                { name: "longpress", label: "Message options" },
-              ],
-              onAccessibilityAction: props.onLongPress,
-              onLongPress: props.onLongPress,
-            })}
+        {...accessibilityOf(
+          linksOf(words?.parts ?? []),
+          words,
+          props.onLongPress,
+        )}
+        {...(longPress === undefined ? {} : { onLongPress: longPress })}
         style={[
           {
             backgroundColor: view.mine
@@ -227,7 +331,7 @@ export function Bubble(props: r<BubbleProps>) {
           cornerStyle(view.corners),
         ]}
       >
-        <Body view={view} media={props.media} room={room} />
+        <Body view={view} media={props.media} room={room} words={words} />
       </Pressable>
       {props.sparkle !== null && (
         <SparkleSlot view={view} room={room}>

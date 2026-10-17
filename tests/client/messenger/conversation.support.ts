@@ -13,6 +13,9 @@ import {
   type Component,
   type Node,
 } from "./ui.support";
+// Loaded for what it puts in place: the native modules behind links, the
+// photo viewer and the file opener (NU-08).
+import "./media-native.support";
 
 // The conversation's components draw with more of React Native than the
 // primitives do (a modal, animated views, the keyboard); ui.support's stand-in

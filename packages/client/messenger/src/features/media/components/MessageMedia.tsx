@@ -1,5 +1,8 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image } from "expo-image";
+import { Pressable, StyleSheet, View } from "react-native";
+import { hitSlopFor } from "../../../ui/components/hit";
 import { Icon } from "../../../ui/components/Icon";
+import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import {
   concentric,
@@ -24,6 +27,10 @@ export type MessageMediaProps = {
   /** A photo's read; null for the other kinds, which are named, not read. */
   image: MediaImage | null;
   frame: PhotoFrame;
+  /** Opens the attachment: a photo's viewer, or a file in the system's viewer. Without it the attachment is only shown. */
+  onOpen?: () => void;
+  /** The attachment was asked for and is on its way (a file's download); it cannot be asked for again. */
+  busy?: boolean;
 };
 
 /** The time on a photo, in a small translucent dark pill. */
@@ -64,22 +71,52 @@ function Placeholder(props: r<{ note: string | null }>) {
 }
 
 /**
+ * What the other kinds of attachment are: the name of what it is (a voice
+ * message, a video, a file), which opens in the system's viewer when tapped,
+ * and says so while it is on its way.
+ */
+function NamedFile(props: r<MessageMediaProps>) {
+  const theme = useTheme();
+  const label = mediaLabel(props.kind);
+  const content = (
+    <>
+      <Icon name="document" size={18} color="labelSecondary" />
+      <Text role="callout" color="labelSecondary">
+        {props.busy === true ? "Opening…" : label}
+      </Text>
+    </>
+  );
+  const row = {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  } as const;
+  if (props.onOpen === undefined) return <View style={row}>{content}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${label}`}
+      accessibilityState={{ busy: props.busy === true }}
+      disabled={props.busy === true}
+      hitSlop={hitSlopFor(theme, { height: theme.type.callout.lineHeight })}
+      onPress={props.onOpen}
+      {...pressFeedback(theme, row)}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+/**
  * A message's attachment: a photo read from the source, filling the bubble at
- * 4:3, or the name of what it is (a voice message, a video, a file). Only a
- * drawn photo is labelled "Photo", so the label on screen means the photo shows.
+ * 4:3 (a tap opens the photo viewer), or the name of what it is (a voice
+ * message, a video, a file). Only a drawn photo is labelled "Photo", so the
+ * label on screen means the photo shows.
  */
 export function MessageMedia(props: r<MessageMediaProps>) {
   const theme = useTheme();
   const { image } = props;
-  if (props.kind !== "image" || image === null)
-    return (
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Icon name="document" size={18} color="labelSecondary" />
-        <Text role="callout" color="labelSecondary">
-          {mediaLabel(props.kind)}
-        </Text>
-      </View>
-    );
+  if (props.kind !== "image" || image === null) return <NamedFile {...props} />;
   const failed =
     image.state.kind === "unavailable" ||
     (image.uri === null && image.attempt > 1);
@@ -88,7 +125,7 @@ export function MessageMedia(props: r<MessageMediaProps>) {
         image.state.kind === "unavailable" ? image.state.code : "failed",
       )
     : null;
-  return (
+  const box = (
     <View
       style={[
         {
@@ -107,18 +144,36 @@ export function MessageMedia(props: r<MessageMediaProps>) {
         <Placeholder note={note} />
       ) : (
         <Image
-          key={image.attempt}
-          source={{ uri: image.uri }}
+          // A new attempt is a new source, so a failed file is loaded again; a recycled row never shows the last photo.
+          source={{ uri: image.uri, cacheKey: String(image.attempt) }}
+          recyclingKey={image.uri}
           style={StyleSheet.absoluteFill}
-          resizeMode="cover"
+          contentFit="cover"
           accessible={image.drawn}
           accessibilityRole="image"
-          accessibilityLabel={image.drawn ? "Photo" : undefined}
+          {...(image.drawn ? { accessibilityLabel: "Photo" } : {})}
           onLoad={image.onLoad}
           onError={image.onError}
         />
       )}
       <TimePill frame={props.frame} />
     </View>
+  );
+  if (props.onOpen === undefined || image.uri === null || failed) return box;
+  const feedback = pressFeedback(theme, {});
+  return (
+    <Pressable
+      accessibilityRole="imagebutton"
+      accessibilityLabel="Open photo"
+      onPress={props.onOpen}
+      android_ripple={feedback.android_ripple}
+      style={(state) => [
+        cornerStyle(props.frame.corners),
+        { overflow: "hidden" },
+        feedback.style(state),
+      ]}
+    >
+      {box}
+    </Pressable>
   );
 }

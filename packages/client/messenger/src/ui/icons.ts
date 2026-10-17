@@ -49,6 +49,8 @@ export const ICONS = {
   reply: { ios: "arrowshape.turn.up.left", android: "reply" },
   forwardMessage: { ios: "arrowshape.turn.up.right", android: "forward" },
   copy: { ios: "doc.on.doc", android: "content_copy" },
+  selectText: { ios: "text.cursor", android: "text_select_start" },
+  share: { ios: "square.and.arrow.up", android: "share" },
   trash: { ios: "trash", android: "delete" },
   photo: { ios: "photo", android: "image" },
   photos: { ios: "photo.on.rectangle", android: "photo_library" },

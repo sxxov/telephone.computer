@@ -465,7 +465,8 @@ test("a drawn photo is labelled Photo and a photo that failed says why; other at
   expect(photo?.props).toMatchObject({
     accessibilityLabel: "Photo",
     accessible: true,
-    resizeMode: "cover",
+    contentFit: "cover",
+    recyclingKey: "file:///cache/a.jpg",
   });
   const loading = draw(MessageMedia, {
     kind: "image",
@@ -513,7 +514,19 @@ test("a photo's frame keeps one size while it is read and once it draws, and a p
   expect(size(drawn)).toEqual(size(waiting));
   expect(nodes(drawing, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/a.jpg",
+    cacheKey: "0",
   });
+  // A photo read again is a new source, so it loads again: no remount is needed.
+  const retried = draw(MessageMedia, {
+    kind: "image",
+    image: image({ ...ready, attempt: 1 }),
+    frame,
+  });
+  expect(nodes(retried, "Image")[0]?.props.source).toEqual({
+    uri: "file:///cache/a.jpg",
+    cacheKey: "1",
+  });
+  expect(nodes(retried, "Image")[0]?.props.key).toBeUndefined();
   const failedTwice = draw(MessageMedia, {
     kind: "image",
     image: image({ state: ready.state, attempt: 2 }),

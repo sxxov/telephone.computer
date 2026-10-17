@@ -232,6 +232,8 @@ test("a bubble reads as one element: sender, text, time and, for the user's own,
   expect(viewOf(events, 2).label).toMatch(/^On my way, \d\d:\d\d, Sent$/u);
   expect(viewOf(events, 2)).toMatchObject({ mine: true, status: "sent" });
   expect(viewOf(events, 1)).toMatchObject({ mine: false, status: null });
+  // The send time is kept in milliseconds: it fixes the year of a date in the text that has none.
+  expect(viewOf(events, 2).sentAt).toBe(Date.parse(events[2]?.sentAt ?? ""));
 });
 
 test("a photo bubble is a photo, with its caption only when it has one; a removed message is its notice", () => {

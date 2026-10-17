@@ -93,6 +93,7 @@ export function sendRows(
       text,
       removed: false,
       time,
+      sentAt: Date.parse(record.submittedAt),
       edited: false,
       status: statusOf(mark),
       photo: false,

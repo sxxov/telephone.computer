@@ -49,19 +49,26 @@ const MessageMenuView = await loadSource(
 
 const can = { canReply: true, canRemember: true };
 
-test("the menu offers Reply, Copy and Remember this, and nothing the connectors cannot do", () => {
-  expect(menuActions(message(1), can)).toEqual(["reply", "copy", "remember"]);
+test("the menu offers Reply, Copy, Select and Remember this, and nothing the connectors cannot do", () => {
+  expect(menuActions(message(1), can)).toEqual([
+    "reply",
+    "copy",
+    "select",
+    "remember",
+  ]);
   // No sending in the chat (Instagram, Messenger today): no Reply.
   expect(menuActions(message(1), { ...can, canReply: false })).toEqual([
     "copy",
+    "select",
     "remember",
   ]);
   // Without a signed-in account nothing can be remembered.
   expect(menuActions(message(1), { ...can, canRemember: false })).toEqual([
     "reply",
     "copy",
+    "select",
   ]);
-  // A photo with no caption has no text to copy or remember.
+  // A photo with no caption has no text to copy, select or remember.
   expect(menuActions(message(1, { text: "", media: "m" }), can)).toEqual([
     "reply",
   ]);
@@ -124,7 +131,7 @@ test("what the chat's source reports decides Forward, Message info and Star for 
         }),
       ),
     ),
-  ).toEqual(["reply", "forward", "copy", "info", "remember", "star"]);
+  ).toEqual(["reply", "forward", "copy", "select", "info", "remember", "star"]);
 });
 
 test("the reaction palette is the chat's choices with the account's own marked, and none where the chat takes none", () => {
@@ -197,10 +204,18 @@ test("the menu lists the message's first three memories and how many there are, 
 
 test("Android shows Reply, Copy and Forward on the selection bar and the rest in the overflow, in the menu's order", () => {
   expect(
-    splitActions(["reply", "forward", "copy", "info", "remember", "unstar"]),
+    splitActions([
+      "reply",
+      "forward",
+      "copy",
+      "select",
+      "info",
+      "remember",
+      "unstar",
+    ]),
   ).toEqual({
     bar: ["reply", "copy", "forward"],
-    overflow: ["info", "remember", "unstar"],
+    overflow: ["select", "info", "remember", "unstar"],
   });
   expect(splitActions(["copy", "remember"])).toEqual({
     bar: ["copy"],
@@ -233,7 +248,15 @@ function menuOf(over: r<Record<string, unknown>> = {}) {
   return {
     calls,
     menu: {
-      actions: ["reply", "forward", "copy", "info", "remember", "unstar"],
+      actions: [
+        "reply",
+        "forward",
+        "copy",
+        "select",
+        "info",
+        "remember",
+        "unstar",
+      ],
       palette: { choices, selected: "👍", own: "👍" },
       memories: null,
       onAction: (action: string) => calls.push(`action ${action}`),
@@ -287,6 +310,7 @@ test("the items are the reactions, then each action with its symbol, in the orde
     { label: "Reply", symbol: ICONS.reply.ios },
     { label: "Forward", symbol: ICONS.forwardMessage.ios },
     { label: "Copy", symbol: ICONS.copy.ios },
+    { label: "Select", symbol: ICONS.selectText.ios },
     { label: "Message info", symbol: ICONS.info.ios },
     { label: "Remember this", symbol: ICONS.memory.ios },
     { label: "Unstar", symbol: ICONS.star.ios },
@@ -298,6 +322,7 @@ test("the items are the reactions, then each action with its symbol, in the orde
     "Reply",
     "Forward",
     "Copy",
+    "Select",
     "Message info",
     "Remember this",
     "Unstar",
@@ -307,6 +332,7 @@ test("the items are the reactions, then each action with its symbol, in the orde
     "action reply",
     "action forward",
     "action copy",
+    "action select",
     "action info",
     "action remember",
     "action unstar",

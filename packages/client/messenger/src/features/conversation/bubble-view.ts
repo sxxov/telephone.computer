@@ -30,6 +30,8 @@ export type BubbleView = {
   /** Removed: the text is the notice, not the message. */
   removed: boolean;
   time: string;
+  /** When it was sent, in epoch milliseconds: the year of a date in its text that has none. */
+  sentAt: number;
   edited: boolean;
   status: BubbleStatus | null;
   /** A photo fills the bubble at the message width, with the time on it when there is no caption. */
@@ -100,6 +102,7 @@ export function bubbleView(
     text: caption(event),
     removed: event.removed,
     time: clockLabel(event.sentAt),
+    sentAt: Date.parse(event.sentAt),
     edited: event.edited,
     status: row.mine ? ("sent" as const) : null,
     photo,

@@ -63,10 +63,16 @@ test("Message info is offered for the account's own message where the chat repor
   expect(menuActions(message(1), { ...can, canInfo: true })).toEqual([
     "reply",
     "copy",
+    "select",
     "info",
     "remember",
   ]);
-  expect(menuActions(message(1), can)).toEqual(["reply", "copy", "remember"]);
+  expect(menuActions(message(1), can)).toEqual([
+    "reply",
+    "copy",
+    "select",
+    "remember",
+  ]);
   expect(
     menuActions(message(1), { ...can, stars: { starred: false } }).at(-1),
   ).toBe("star");

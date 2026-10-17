@@ -6,7 +6,12 @@ import type { ReadMediaResponse } from "@common/contracts/native/media";
 /** How one media read stands for the screens. */
 export type MediaState =
   | { readonly kind: "waiting" }
-  | { readonly kind: "ready"; readonly uri: string }
+  | {
+      readonly kind: "ready";
+      readonly uri: string;
+      /** The file's media type, which names its extension to the system; null when the connector did not say. */
+      readonly mime: string | null;
+    }
   | { readonly kind: "unavailable"; readonly code: string };
 
 /** A read not started, still loading, or ready; or why not available. */
@@ -14,7 +19,7 @@ export function mediaState(
   response: r<ReadMediaResponse> | undefined,
 ): MediaState {
   if (response?.state === "ready" && response.uri !== null)
-    return { kind: "ready", uri: response.uri };
+    return { kind: "ready", uri: response.uri, mime: response.mime };
   if (response?.state === "unavailable")
     return { kind: "unavailable", code: response.code ?? "failed" };
   return { kind: "waiting" };

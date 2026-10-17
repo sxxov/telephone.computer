@@ -84,6 +84,7 @@ function view(overrides: r<Partial<BubbleView>>): BubbleView {
     text: "hi",
     removed: false,
     time: "08:41",
+    sentAt: 0,
     edited: false,
     status: null,
     photo: false,

@@ -18,9 +18,8 @@ import { MessageStateContext } from "./message-state";
 import { reactionRequest } from "./reactions";
 import { RememberContext } from "./remember";
 import {
+  actionRoute,
   chatMemoriesRoute,
-  forwardRoute,
-  messageInfoRoute,
   sourcesRoute,
   type ChatRoute,
 } from "./routes";
@@ -91,20 +90,23 @@ export function useMessageMenu(input: r<MenuInput>): MessageMenu {
     memories,
     onAction: (action: MenuAction) => {
       onDone();
+      const opens = actionRoute(action, chat, event.messageId);
+      if (opens !== null) {
+        router.push(opens);
+        return;
+      }
       switch (action) {
+        case "forward":
+        case "info":
+        case "select":
+          break;
         case "reply":
           state.reply(event);
-          break;
-        case "forward":
-          router.push(forwardRoute(chat, event.messageId));
           break;
         case "copy":
           void setStringAsync(event.text).then(undefined, (error: unknown) =>
             Sentry.captureException(error),
           );
-          break;
-        case "info":
-          router.push(messageInfoRoute(chat, event.messageId));
           break;
         case "remember":
           remember?.start(event.messageId);

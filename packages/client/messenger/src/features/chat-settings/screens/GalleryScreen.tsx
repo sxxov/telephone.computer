@@ -11,6 +11,7 @@ import {
   type ConversationTarget,
 } from "../../conversation/api";
 import { FormScreen } from "../../groups/components/form/FormScreen";
+import { useGalleryOpen } from "../../media/gallery-open";
 import { useGallery } from "../api";
 import { GalleryScopes } from "../components/GalleryScopes";
 import { MediaGrid } from "../components/MediaGrid";
@@ -49,6 +50,7 @@ function openLink(url: string): void {
 function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
   const { target, tab } = props;
   const gallery = useGallery(target, tab);
+  const open = useGalleryOpen(target.connection);
   const { items, state } = shelfOf(gallery);
   const more = gallery.isPlaceholderData ? null : moreOf(gallery);
   if (tab === "media" && state === "ready")
@@ -57,6 +59,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
         target={target}
         items={items}
         onEnd={more === null || more.loading ? null : more.onLoad}
+        onOpen={open}
       />
     );
   const now = Date.now();
@@ -90,7 +93,8 @@ function Gallery(props: r<{ target: ConversationTarget }>) {
  * A chat's gallery (`/chat-gallery/[chatKey]`, M14): the photos and videos,
  * the messages with links and the files, one shelf at a time under the
  * platform's own bar, whose segmented control picks the shelf. Photos are read
- * from the source as they come on screen; links open in the system's handler.
+ * from the source as they come on screen and open in the photo viewer when
+ * tapped (a video opens in the system's viewer); links open in the system's handler.
  */
 export function GalleryScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();

@@ -20,6 +20,7 @@ import { useLinkedAccounts } from "../src/features/connections/api";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
 import { REPLY_SHEET } from "../src/features/conversation/reply-sheet-route";
 import { flowPresentation } from "../src/features/groups/steps";
+import { MEDIA_VIEWER } from "../src/features/media/routes";
 import { SOURCES_SHEET } from "../src/features/memories/sources-sheet";
 import { usePushRegistration } from "../src/features/push/api";
 import { useDeviceSync, useSyncStatusChanges } from "../src/features/sync/api";
@@ -190,6 +191,11 @@ function Routes() {
         options={{ title: "Chat Settings" }}
       />
       {headerScreens()}
+      {/* The photo viewer is the whole screen over the conversation, with the platform's bar over the photo. */}
+      <Stack.Screen
+        name="media/photo"
+        options={{ ...MEDIA_VIEWER, ...bar.standard }}
+      />
       {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own. */}
       <Stack.Screen
         name="search/index"

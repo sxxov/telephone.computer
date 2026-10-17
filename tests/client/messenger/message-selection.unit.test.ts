@@ -62,7 +62,15 @@ function bar(over: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const tree = draw(SelectionBarView, {
     menu: {
-      actions: ["reply", "forward", "copy", "info", "remember", "unstar"],
+      actions: [
+        "reply",
+        "forward",
+        "copy",
+        "select",
+        "info",
+        "remember",
+        "unstar",
+      ],
       palette: null,
       memories: null,
       onAction: (action: string) => calls.push(`action ${action}`),
@@ -119,12 +127,18 @@ test("the rest are in the overflow menu, as text items in the menu's order, and 
   ]);
   const items = nodes(menus[0], "Stack.Toolbar.MenuAction");
   expect(items.map((item) => text(item))).toEqual([
+    "Select",
     "Message info",
     "Remember this",
     "Unstar",
   ]);
   for (const item of items) call(item, "onPress");
-  expect(calls).toEqual(["action info", "action remember", "action unstar"]);
+  expect(calls).toEqual([
+    "action select",
+    "action info",
+    "action remember",
+    "action unstar",
+  ]);
   // Everything fits on the bar: no overflow menu.
   const fits = bar({ actions: ["reply", "copy"] });
   expect(nodes(toolbar(fits.tree, "right"), "Stack.Toolbar.Menu")).toHaveLength(
