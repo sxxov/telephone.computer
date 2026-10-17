@@ -246,7 +246,7 @@ Screens: `Main.dc.html`. Android is in 3.12.
 
 Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc.html`, `LongPress.dc.html`, `Suggestions.dc.html`, `SuggestionsCollapsed.dc.html`, `Sources.dc.html`.
 
-- Header: the system bar. Its back button goes to Chats. Its title is a custom title view: the 36 group avatar above the chat name, "6 members" and the network badge. Tapping the title opens Chat settings. A Search bar button at the trailing side opens Search in chat. There is no kebab menu.
+- Header: the system bar. Its back button goes to Chats. Its title is a custom title view: the 36 group avatar beside the chat name, with "6 members" and the network badge under the name, so it fits the native bar's height. Tapping the title opens Chat settings. A Search bar button at the trailing side opens Search in chat. There is no kebab menu.
 - Timeline: a date separator ("Today"). Incoming bubbles are white with no border. Outgoing bubbles are #0B6F78 with white text, on the right. Bubbles are at most 78% of the screen wide, with padding 9px 13px. Time and status sit inside the bubble, bottom-right, at 11px.
 - In a group, the sender's name sits above the first incoming bubble of a run, at 13px semibold in the sender's tint, with the 36px avatar beside the run.
 - A reply quote has a 3px accent bar and a tint-fill box with the quoted sender and a line of text.
