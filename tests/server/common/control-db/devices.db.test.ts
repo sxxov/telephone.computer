@@ -30,6 +30,8 @@ test("an unbound live session creates and durably binds a new installation", asy
         push_revoked_at: null,
         model: null,
         last_active_at: 1000,
+        setup_summary: null,
+        setup_summary_at: null,
       },
     ]);
     expect(

@@ -1,4 +1,8 @@
 import {
+  PutSetupSummary,
+  type PutSetupSummaryResult,
+} from "@common/contracts/http/device-setup";
+import {
   DeviceParams,
   DevicesPage,
   RegisterDevice,
@@ -35,6 +39,12 @@ const DeviceRevocation = type({
   query: EMPTY,
   body: EMPTY,
 });
+const SetupSummaryAction = type({
+  "+": "reject",
+  params: EMPTY,
+  query: EMPTY,
+  body: PutSetupSummary,
+});
 const invalidRequest: r<InvalidDeviceRequest> = { kind: "invalid_request" };
 const status = {
   registered: 201,
@@ -43,6 +53,12 @@ const status = {
   device_revoked: 403,
   unauthenticated: 401,
 } satisfies Record<RegisterDeviceResult["kind"], ContentfulStatusCode>;
+const setupStatus = {
+  stored: 200,
+  too_soon: 429,
+  device_registration_required: 409,
+  unauthenticated: 401,
+} satisfies Record<PutSetupSummaryResult["kind"], ContentfulStatusCode>;
 const revokeStatus = {
   revoked: 200,
   existing: 200,
@@ -52,6 +68,7 @@ const revokeStatus = {
 
 type DeviceAnswer =
   | RegisterDeviceResult
+  | PutSetupSummaryResult
   | ListDevicesResult
   | RevokeDeviceResult
   | InvalidDeviceRequest;
@@ -101,6 +118,56 @@ async function deviceInput<S extends Type>(
     : input;
 }
 
+/**
+ * `PUT /v2/devices/self/setup`: the calling device's setup summary (FT-08,
+ * C131). A fact that is `failing` or past its budget is logged with its id,
+ * state and reason code, the only parts of the summary a log may carry.
+ */
+async function putSetupSummary(
+  context: Context<ApiEnvironment>,
+  devices: r<ReturnType<typeof createDeviceQueries>>,
+  logger: r<ReturnType<typeof createLogger>>,
+): Promise<Response> {
+  const input = await deviceInput(context, logger, SetupSummaryAction);
+  if (input instanceof Response) return input;
+  const actor = context.get("actor");
+  if (actor.deviceId === null)
+    return deviceResult(
+      context,
+      logger,
+      { kind: "device_registration_required" },
+      setupStatus.device_registration_required,
+    );
+  const result = await devices.putSetupSummary(
+    actor.userId,
+    actor.deviceId,
+    input.body,
+    context.req.raw.signal,
+  );
+  if (result.kind === "stored")
+    for (const fact of input.body.facts)
+      if (fact.stuck || fact.state === "failing")
+        logger.warn("device.setup_stuck", {
+          requestId: context.get("requestId"),
+          deviceId: actor.deviceId,
+          kind: fact.fact,
+          state: fact.state,
+          ...(fact.code === null ? {} : { code: fact.code }),
+        });
+  if (result.kind === "too_soon")
+    context.header(
+      "Retry-After",
+      String(Math.ceil(result.retryAfterMs / 1000)),
+    );
+  return deviceResult(
+    context,
+    logger,
+    result,
+    setupStatus[result.kind],
+    actor.deviceId,
+  );
+}
+
 export function createDevicesRoutes(
   control: ControlDb,
   clock: Clock,
@@ -131,6 +198,10 @@ export function createDevicesRoutes(
     );
     return deviceResult(context, logger, result, 200);
   });
+  // The caller's own device, named by its session: a request never names a device id.
+  routes.put("/self/setup", (context) =>
+    putSetupSummary(context, devices, logger),
+  );
   routes.delete("/:deviceId", async (context) => {
     const input = await deviceInput(context, logger, DeviceRevocation);
     if (input instanceof Response) return input;

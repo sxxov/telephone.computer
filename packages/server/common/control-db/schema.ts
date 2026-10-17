@@ -89,6 +89,10 @@ export interface ControlSchema {
     model: Generated<string | null>;
     /** When the device last registered or made an authenticated request, to within the touch window (M13). */
     last_active_at: Generated<number>;
+    /** The setup summary the device's sync service last sent, a JSON object keyed by network (FT-08, C131); null before the first. */
+    setup_summary: Generated<string | null>;
+    /** When the device last wrote its setup summary; null exactly when `setup_summary` is. */
+    setup_summary_at: Generated<number | null>;
   };
   source_accounts: {
     id: string;

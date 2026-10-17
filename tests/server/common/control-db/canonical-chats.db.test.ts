@@ -97,8 +97,13 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
   try {
     const db = fixture.control.db;
     await migrateControlDb(db);
-    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0022 go too).
-    // 0022 and 0021 (store billing) go first: its tables, and the column and index it added to groups.
+    // Back to the schema before 0010, as a database migrated by an older release (0011 to 0023 go too).
+    // 0023 (the setup summary) goes first, then 0022 and 0021 (store billing): its tables, and the column and index it added to groups.
+    await sql`ALTER TABLE devices DROP COLUMN setup_summary_at`.execute(db);
+    await sql`ALTER TABLE devices DROP COLUMN setup_summary`.execute(db);
+    await sql`DELETE FROM control_migrations WHERE name = '0023-device-setup-summary'`.execute(
+      db,
+    );
     await sql`DELETE FROM control_migrations WHERE name = '0022-store-close'`.execute(
       db,
     );
@@ -182,7 +187,7 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
         ),
       )}`.execute(db);
 
-    expect(await migrateControlDb(db)).toBe(13);
+    expect(await migrateControlDb(db)).toBe(14);
 
     const rows = new Map(
       (

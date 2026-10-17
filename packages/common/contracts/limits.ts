@@ -20,6 +20,11 @@ export const DEVICE_PAGE_DEFAULT = 50;
 export const DEVICE_PAGE_MAX = 100;
 // A phone's model as its maker names it ("Pixel 8 Pro", "iPhone 17 Pro Max") is far shorter; this keeps one device row small.
 export const DEVICE_MODEL_MAX_LENGTH = 64;
+// A device's setup summary (C131) is stored with its row and written at most this often: a first run changes a
+// fact every few seconds at most, so ten seconds keeps the operator view within one history progress tick and
+// bounds a device to six one-row writes a minute. The sync service coalesces its sends to this interval and an
+// earlier write answers `too_soon`, so the newest summary is never dropped, only sent later.
+export const SETUP_SUMMARY_MIN_INTERVAL_MS = 10_000;
 // Preserve the existing paid-group name bound while accepting nonblank names.
 export const GROUP_NAME_MAX_LENGTH = 120;
 // A new Space's first request names at most this many chats, which the app registered first; a longer pick sends the

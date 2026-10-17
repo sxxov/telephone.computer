@@ -35,6 +35,7 @@
         "scripts/owner-run-stack.ts!",
         "scripts/spend-guard.ts!",
         "scripts/grant-pilot.ts!",
+        "scripts/device-setup-report.ts!",
       ],
       "project": ["scripts/**/*.ts!", "evals/**/*.ts!", "types/**/*.d.ts!"],
     },
