@@ -57,7 +57,7 @@ export type Deps = {
   sleep?: (ms: number, signal: r<AbortSignal>) => Promise<void>;
 };
 type HttpInit = {
-  method: "GET" | "POST" | "DELETE";
+  method: "GET" | "HEAD" | "POST" | "DELETE";
   headers?: Record<string, string>;
   body?: string;
   signal: AbortSignal;

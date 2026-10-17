@@ -145,7 +145,7 @@ describe("dry run", () => {
       for (const command of commands.filter((line) =>
         /^(read|change|local): (fly|turso) /.test(line),
       )) {
-        const listing = /: (fly apps list|turso db list|fly auth docker)/.test(
+        const listing = /: (fly apps list|turso db list|fly auth token)/.test(
           command,
         );
         expect(listing || /telephone-computer-staging-/.test(command)).toBe(
@@ -172,13 +172,33 @@ describe("dry run", () => {
     ]);
   });
 
-  test("--only workers builds the image without a machine, and never deploys the worker app", async () => {
+  test("--only workers lists exactly the expected commands, with no Docker", async () => {
+    const WORKERS = STAGING_APPS.workers;
     const commands = await dryRun("workers");
+    expect(commands).toEqual([
+      "read: fly apps list --json",
+      `change: fly apps create ${WORKERS} --org test-org --yes`,
+      "local: git rev-parse --verify 'HEAD^{commit}'",
+      "local: make a temporary directory",
+      "local: git archive --format=tar --output <checkout>.tar <commit>",
+      "local: tar -xf <checkout>.tar -C <checkout>",
+      `change: fly deploy --config deploy/staging/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label w-<commit> [in <checkout>]`,
+      "read: fly auth token",
+      `read: HEAD https://registry.fly.io/v2/${WORKERS}/manifests/w-<commit> (the digest is Docker-Content-Digest; authorized with \`fly auth token\`, which is never printed or stored)`,
+      "local: write WORKER_IMAGE, FLY_WORKER_APP to .secrets/staging/api.env (mode 0600)",
+      `change: fly tokens create deploy --app ${WORKERS} --name api-machine-manager --expiry 8760h`,
+      "local: write FLY_API_TOKEN to .secrets/staging/api.env (mode 0600)",
+    ]);
+    // The image is built and pushed, never deployed, and no machine is scaled.
     const builds = commands.filter((line) => /: fly deploy /.test(line));
     expect(builds).toHaveLength(1);
     expect(builds[0]).toContain("--build-only");
     expect(builds[0]).toContain("--push");
-    expect(commands.some((line) => /fly scale/.test(line))).toBe(false);
+    expect(
+      commands.some((line) =>
+        /docker|fly scale/i.test(line.replace(/Docker-Content-Digest/g, "")),
+      ),
+    ).toBe(false);
   });
 });
 
@@ -235,6 +255,13 @@ describe("name guard", () => {
       // An unguarded change is refused outright.
       { effect: "change", argv: ["fly", "apps", "destroy", "x", "--yes"] },
       { effect: "local", argv: ["fly", "apps", "destroy", "x", "--yes"] },
+      // Docker is no longer part of the deploy: its login to Fly's registry is refused like any other untargeted command.
+      { effect: "local", argv: ["fly", "auth", "docker"] },
+      {
+        effect: "read",
+        argv: ["docker", "buildx", "imagetools", "inspect", "x"],
+      },
+      { effect: "read", argv: ["fly", "auth", "login"] },
       { effect: "local", argv: ["turso", "db", "destroy", "x", "--yes"] },
       { effect: "read", argv: ["fly", "status", "--app", STAGING_APPS.api] },
     ];
@@ -265,6 +292,7 @@ describe("name guard", () => {
     const { deps, ran } = realDeps();
     for (const command of [
       { effect: "read", argv: ["fly", "apps", "list", "--json"] },
+      { effect: "read", argv: ["fly", "auth", "token"] },
       {
         effect: "read",
         argv: ["turso", "db", "list", "--group", TURSO_GROUP],
@@ -273,7 +301,7 @@ describe("name guard", () => {
       { effect: "local", argv: ["git", "rev-parse", "HEAD"] },
     ] satisfies Command[])
       await deps.x.run(command);
-    expect(ran).toHaveLength(4);
+    expect(ran).toHaveLength(5);
   });
 });
 
@@ -373,7 +401,8 @@ describe("secrets", () => {
     ]);
     expect(readSecretFile(path)).toEqual({ A: "one", B: "two", C: "three" });
     expect(writeSecretEntries(path, { A: "changed" }, true)).toEqual(["A"]);
-    expect(readFileSync(path, "utf8")).toBe("B=two\nC=three\nA=changed\n");
+    // A replaced key keeps its place in the file.
+    expect(readFileSync(path, "utf8")).toBe("A=changed\nB=two\nC=three\n");
     expect(statSync(path).mode & 0o777).toBe(0o600);
     for (const value of ["", "a#b", '"quoted"', "two\nlines", " padded"])
       expect(() => writeSecretEntries(path, { BAD: value })).toThrow(

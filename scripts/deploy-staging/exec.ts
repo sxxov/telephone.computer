@@ -39,11 +39,11 @@ export const DEPLOY_TIMEOUT_MS = 900_000;
 const STDERR_LINES = 20;
 const NAME_IN_ARGV = /telephone-computer[a-z0-9-]*/g;
 const FLAG_APP = new Set(["--app", "-a"]);
-/** Commands that name no app or database: the account's two listings, and Docker's login to Fly's registry (this Mac only). */
+/** Commands that name no app or database: the account's two listings, and the owner's own access token (held in memory, never printed). */
 const UNTARGETED = [
   ["fly", "apps", "list"],
   ["turso", "db", "list"],
-  ["fly", "auth", "docker"],
+  ["fly", "auth", "token"],
 ];
 const ACCOUNT_TOOLS = new Set(["fly", "turso"]);
 

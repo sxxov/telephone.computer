@@ -2,14 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type } from "arktype";
 import { checkHealth, checkMachines, registrationRoundTrip } from "./checks";
-import {
-  flyAuthDocker,
-  flyBuildWorkerImage,
-  flyDeployToken,
-  flyScale,
-  imageDigest,
-} from "./commands";
+import { flyBuildWorkerImage, flyDeployToken, flyScale } from "./commands";
 import { STAGING_FILES } from "./configs";
+import { pinWorkerImage } from "./registry";
 import {
   STAGING_APPS,
   STAGING_DATABASES,
@@ -194,16 +189,7 @@ async function firebaseKey(d: r<Deps>) {
   );
 }
 
-const Manifest = type({ digest: /^sha256:[0-9a-f]{64}$/ });
 const workerLabel = (d: r<Deps>) => `w-${d.x.commit().slice(0, 12)}`;
-
-/** The worker image's digest, as `docker buildx imagetools inspect` prints the manifest. */
-function digestOf(output: string): string {
-  const manifest = Manifest(JSON.parse(output) as unknown);
-  if (manifest instanceof type.errors)
-    throw new Error("the image manifest has no sha256 digest");
-  return manifest.digest;
-}
 
 function workersSteps(): Step[] {
   const app = STAGING_APPS.workers;
@@ -225,21 +211,9 @@ function workersSteps(): Step[] {
     },
     {
       name: "workers/pin-image",
-      summary: "pin the pushed image by digest as WORKER_IMAGE in api.env",
-      run: async (d) => {
-        await d.x.run(flyAuthDocker());
-        const output = await d.x.run(imageDigest(app, workerLabel(d)));
-        const digest =
-          output === undefined ? "sha256:<digest>" : digestOf(output);
-        const image = `registry.fly.io/${app}@${digest}`;
-        await writeEntries(
-          d,
-          "api",
-          { WORKER_IMAGE: image, FLY_WORKER_APP: app },
-          ["WORKER_IMAGE", "FLY_WORKER_APP"],
-          true,
-        );
-      },
+      summary:
+        "pin the pushed image by its digest from Fly's registry as WORKER_IMAGE in api.env",
+      run: (d) => pinWorkerImage(d, app, workerLabel(d)),
     },
     {
       name: "workers/deploy-token",

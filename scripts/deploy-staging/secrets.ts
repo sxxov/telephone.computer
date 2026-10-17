@@ -89,16 +89,22 @@ export function writeSecretEntries(
   );
   if (written.length === 0) return [];
   for (const key of written) assertImportable(key, entries[key] ?? "");
-  const existing = existsSync(path) ? readFileSync(path, "utf8") : "";
-  const kept = existing
+  const lines = (existsSync(path) ? readFileSync(path, "utf8") : "")
     .split("\n")
-    .filter(
-      (line) =>
-        line !== "" && !written.some((key) => line.startsWith(`${key}=`)),
-    );
-  const added = written.map((key) => `${key}=${entries[key] ?? ""}`);
+    .filter((line) => line !== "");
+  const isKey = (line: string, key: string) => line.startsWith(`${key}=`);
+  // A replaced key keeps its line's place, so a rerun that changes nothing leaves the file byte for byte as it was.
+  const updated = lines.map((line) => {
+    const key = written.find((candidate) => isKey(line, candidate));
+    return key === undefined ? line : `${key}=${entries[key] ?? ""}`;
+  });
+  const added = written
+    .filter((key) => !lines.some((line) => isKey(line, key)))
+    .map((key) => `${key}=${entries[key] ?? ""}`);
   ownerOnly(path);
-  writeFileSync(path, `${[...kept, ...added].join("\n")}\n`, { mode: 0o600 });
+  writeFileSync(path, `${[...updated, ...added].join("\n")}\n`, {
+    mode: 0o600,
+  });
   // `mode` applies only when the file is created.
   chmodSync(path, 0o600);
   return written;

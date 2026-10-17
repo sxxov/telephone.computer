@@ -128,23 +128,13 @@ export const flyDeployToken = (name: string): Command => ({
   target: app(name),
 });
 
-export const flyAuthDocker = (): Command => ({
-  effect: "local",
-  argv: ["fly", "auth", "docker"],
-});
-
-export const imageDigest = (name: string, label: string): Command => ({
+/**
+ * The owner's Fly access token, from flyctl's own config. Its output is the secret: the caller holds it in memory
+ * and sends it only in a request header to Fly's registry, never printing, logging or writing it.
+ */
+export const flyAuthToken = (): Command => ({
   effect: "read",
-  argv: [
-    "docker",
-    "buildx",
-    "imagetools",
-    "inspect",
-    `registry.fly.io/${name}:${label}`,
-    "--format",
-    "{{json .Manifest}}",
-  ],
-  target: app(name),
+  argv: ["fly", "auth", "token"],
 });
 
 /** Lists the databases of the project's one group, so the names are searched and nothing else is read. */
