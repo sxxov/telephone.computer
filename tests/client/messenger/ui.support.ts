@@ -1,11 +1,16 @@
 import { mock } from "bun:test";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import {
-  ICONS,
-  type IconName,
-} from "../../../packages/client/messenger/src/ui/icons";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
+import { inRig, newRig } from "./ui-react.support";
+import type { PromptButton, PromptCall } from "./ui-native.support";
+import { render } from "./ui-nodes.support";
+// Loaded for what they put in place: the hooks, and the native controls.
+import "./ui-native.support";
+
+// What a test reads of a rendered tree is in `ui-nodes.support`, here too.
+export * from "./ui-nodes.support";
+export type { Modifier, PromptButton, PromptCall } from "./ui-native.support";
 
 // React Native, the native UI modules and the theme hook do not load outside
 // the app. The primitives are render-only (AP-21): they are rendered to host
@@ -38,6 +43,18 @@ await mock.module(resolved("react-native"), () => ({
       right: 0,
       bottom: 0,
       left: 0,
+    },
+  },
+  // The system alert with a text field: each call is recorded in `env.native.prompts`.
+  Alert: {
+    prompt: (
+      title: string,
+      message: string | undefined,
+      buttons: readonly PromptButton[],
+      type: string,
+      defaultValue: string,
+    ) => {
+      env.native.prompts.push({ title, message, buttons, type, defaultValue });
     },
   },
   useWindowDimensions: () => env.window,
@@ -164,6 +181,8 @@ export const env = {
     events: [] as string[],
     /** What loading the font gives; a test replaces it to hold or fail it. */
     fontLoad: (): Promise<void> => Promise.resolve(),
+    /** The system alerts with a text field that were shown, in order. */
+    prompts: [] as PromptCall[],
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {
@@ -229,140 +248,71 @@ export async function loadSource<Name extends string>(
   return component;
 }
 
-export type Node = { type: unknown; props: Record<string, unknown> };
-
-function isNode(value: unknown): value is Node {
-  return typeof value === "object" && value !== null && "props" in value;
-}
-
-/** Calls function components down to host elements. */
-export function render(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(render);
-  if (!isNode(value)) return value;
-  if (typeof value.type === "function")
-    return render((value.type as (props: unknown) => unknown)(value.props));
-  return {
-    type: value.type,
-    props: { ...value.props, children: render(value.props.children) },
-  };
-}
-
-/** Renders a component to host elements. */
+/**
+ * Renders a component to host elements, in a rig of its own: its refs and
+ * state start empty and its effects are not run (`mount` runs them).
+ */
 export function draw(component: Component, props: r<Record<string, unknown>>) {
-  return render(component(props));
+  return mount(component, props).tree;
 }
 
-/** Every host element of a type, in document order. */
-export function nodes(value: unknown, type: string): Node[] {
-  if (Array.isArray(value))
-    return value.flatMap((item: unknown) => nodes(item, type));
-  if (!isNode(value)) return [];
-  return [
-    ...(value.type === type ? [value] : []),
-    ...nodes(value.props.children, type),
-  ];
-}
+/** A mounted component: render it again with new props, run its effects, take it away. */
+export type Mounted = {
+  /** The host elements of the latest render. */
+  readonly tree: unknown;
+  /** Renders again with these props (the rig's refs and state are kept). */
+  update(props: r<Record<string, unknown>>): void;
+  /**
+   * Runs the effects the renders asked for, as React does after committing,
+   * and renders again for as long as they changed state.
+   */
+  flush(): void;
+  /** Runs the effects' clean-ups. */
+  unmount(): void;
+};
 
-/** Every symbol drawn for an icon name, in document order. */
-export function symbols(value: unknown, name: IconName): Node[] {
-  return nodes(value, "SymbolView").filter(
-    (node: r<Node>) => node.props.name === ICONS[name],
-  );
-}
-
-/** The icon names drawn, in document order (a symbol outside the table is "?"). */
-export function iconNames(value: unknown): string[] {
-  const names = Object.keys(ICONS);
-  return nodes(value, "SymbolView").map(
-    (node: r<Node>) =>
-      names.find(
-        (name: string) => ICONS[name as IconName] === node.props.name,
-      ) ?? "?",
-  );
-}
-
-/** Every host element, in document order. */
-export function everyNode(value: unknown): Node[] {
-  if (Array.isArray(value))
-    return value.flatMap((item: unknown) => everyNode(item));
-  if (!isNode(value)) return [];
-  return [value, ...everyNode(value.props.children)];
-}
-
-export function text(value: unknown): string {
-  if (typeof value === "string" || typeof value === "number")
-    return String(value);
-  if (Array.isArray(value)) return value.map(text).join("");
-  return isNode(value) ? text(value.props.children) : "";
-}
-
-function flatten(style: unknown): Record<string, unknown> {
-  if (Array.isArray(style))
-    return Object.assign({}, ...style.map(flatten)) as Record<string, unknown>;
-  return typeof style === "object" && style !== null
-    ? (style as Record<string, unknown>)
-    : {};
-}
-
-/** A host element's style, flattened; a function style is read unpressed. */
-export function styleOf(node: r<Node>): Record<string, unknown> {
-  const style = node.props.style;
-  return flatten(
-    typeof style === "function"
-      ? (style as (state: unknown) => unknown)({ pressed: false })
-      : style,
-  );
-}
-
-/** The element's style while pressed. */
-export function pressedStyle(node: r<Node>): Record<string, unknown> {
-  const style = node.props.style;
-  return typeof style === "function"
-    ? flatten((style as (state: unknown) => unknown)({ pressed: true }))
-    : {};
-}
-
-/** The first host element of a type whose text contains the string. */
-export function withText(value: unknown, type: string, label: string): Node {
-  const found = nodes(value, type).find((node: r<Node>) =>
-    text(node).includes(label),
-  );
-  if (found === undefined) throw new Error(`No ${type} with text ${label}`);
-  return found;
-}
-
-/** The first Pressable with this accessibility label. */
-export function pressable(value: unknown, label: string): Node {
-  const found = nodes(value, "Pressable").find(
-    (node: r<Node>) => node.props.accessibilityLabel === label,
-  );
-  if (found === undefined) throw new Error(`No Pressable labelled ${label}`);
-  return found;
-}
-
-/** The shadow, border and elevation props the design never uses. */
-const FORBIDDEN_STYLE = [
-  "shadowColor",
-  "shadowOpacity",
-  "shadowRadius",
-  "shadowOffset",
-  "boxShadow",
-  "elevation",
-  "borderWidth",
-  "borderColor",
-];
-
-/** Style props of any host element that give a shadow or a border. */
-export function decorations(value: unknown): string[] {
-  return everyNode(value).flatMap((node: r<Node>) =>
-    FORBIDDEN_STYLE.filter((key: string) => key in styleOf(node)),
-  );
-}
-
-/** A pressable's touch height: its drawn height plus the slop above and below. */
-export function touchHeight(node: r<Node>): number {
-  const style = styleOf(node);
-  const drawn = Number(style.height ?? style.minHeight ?? 0);
-  const slop = (node.props.hitSlop ?? {}) as { top?: number; bottom?: number };
-  return drawn + (slop.top ?? 0) + (slop.bottom ?? 0);
+export function mount(
+  component: Component,
+  first: r<Record<string, unknown>>,
+): Mounted {
+  const own = newRig();
+  let props = first;
+  const run = (): unknown =>
+    inRig(own, () => {
+      own.cursor = 0;
+      own.effectCursor = 0;
+      own.pending = [];
+      own.dirty = false;
+      return render(component(props));
+    });
+  const mounted: { tree: unknown } & Omit<Mounted, "tree"> = {
+    tree: run(),
+    update(next) {
+      props = next;
+      mounted.tree = run();
+    },
+    flush() {
+      for (let round = 0; round < 10; round++) {
+        const effects = own.pending;
+        own.pending = [];
+        inRig(own, () => {
+          for (const effect of effects) effect();
+        });
+        if (!own.dirty) return;
+        mounted.tree = run();
+      }
+      throw new Error("A rig kept rendering");
+    },
+    unmount() {
+      for (const slot of own.slots) slot.cleanup?.();
+    },
+  };
+  return {
+    get tree() {
+      return mounted.tree;
+    },
+    update: mounted.update,
+    flush: mounted.flush,
+    unmount: mounted.unmount,
+  };
 }

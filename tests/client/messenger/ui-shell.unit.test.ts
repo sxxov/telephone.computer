@@ -6,12 +6,14 @@ import {
   env,
   everyNode,
   load,
+  modifierOf,
   nodes,
   pressable,
   styleOf,
   text,
   touchHeight,
   useThemeKind,
+  type Node,
   type ThemeKind,
 } from "./ui.support";
 
@@ -37,12 +39,15 @@ const header = {
 test("on iOS the header floats: glass controls 4 pt below the status bar over a fade, a centred glass title", () => {
   useThemeKind("ios-glass");
   const tree = draw(ScreenHeader, header);
-  expect(nodes(tree, "GlassView").length).toBeGreaterThanOrEqual(4);
-  const [back, compose, search] = ["Back", "Compose", "Search"].map((label) =>
-    pressable(tree, label),
+  // The three controls are the system glass circles; the centred title's capsule is the one glass view.
+  expect(nodes(tree, "GlassView")).toHaveLength(1);
+  const [back, compose, search] = ["Back", "Compose", "Search"].map(
+    (label) => pressable(tree, label).props.native as Node,
   );
-  for (const control of [back, compose, search])
-    expect(styleOf(control!)).toMatchObject({ width: 44, height: 44 });
+  for (const control of [back, compose, search]) {
+    expect(modifierOf(control!, "buttonStyle").style).toBe("glass");
+    expect(modifierOf(control!, "buttonBorderShape").shape).toBe("circle");
+  }
   const bar = nodes(tree, "View").find(
     (node) =>
       styleOf(node).flexDirection === "row" &&
@@ -99,15 +104,14 @@ test("on Android the header is a flat Material top app bar in the page's row, wi
     backgroundColor: "#F5FAFB",
   });
   expect(styleOf(bar!).position).toBeUndefined();
-  const back = pressable(tree, "Back");
-  const compose = pressable(tree, "Compose");
-  expect(touchHeight(back)).toBeGreaterThanOrEqual(44);
-  expect(touchHeight(compose)).toBeGreaterThanOrEqual(44);
-  // The navigation icon is bare; an action is a tonal circle.
-  const circles = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === "#CDE7EA",
-  );
-  expect(circles).toHaveLength(2);
+  // Each control is an icon button in a 48 dp touch area; the navigation icon is bare, an action is a tonal circle.
+  for (const host of nodes(tree, "ComposeHost"))
+    expect(host.props.size ?? host.props.style).toContainEqual({
+      width: 48,
+      height: 48,
+    });
+  expect(nodes(tree, "IconButton")).toHaveLength(1);
+  expect(nodes(tree, "FilledTonalIconButton")).toHaveLength(2);
   expect(styleOf(nodes(tree, "Text")[0]!).fontSize).toBe(22);
 });
 
@@ -159,9 +163,12 @@ test("the bottom action floats on iOS: a stacked glass capsule above the primary
     bottom: 0,
     height: 90 + 34 + 52 + 8,
   });
+  // The stacked capsule is the system glass button and the primary the prominent one.
   expect(
-    nodes(tree, "GlassView").some((node) => node.props.tintColor !== undefined),
-  ).toBe(true);
+    nodes(tree, "SwiftButton").map(
+      (button) => modifierOf(button, "buttonStyle").style,
+    ),
+  ).toEqual(["glass", "glassProminent"]);
   expect(decorations(tree)).toEqual([]);
 });
 

@@ -18,7 +18,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, decorations } from "./ui.support";
+import { createElement, decorations, modifierOf } from "./ui.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
@@ -265,10 +265,10 @@ test("open, the row is a prompt field with a Refine button that asks through the
   )!;
   call(button, "onPress");
   expect(calls).toEqual(["type say I'll be 15 min late", "refine", "refine"]);
-  // Refine is the filled tint button.
-  expect(
-    nodes(tree, "GlassView").some((node) => node.props.tintColor !== undefined),
-  ).toBe(true);
+  // Refine is the filled (prominent) button in the tint.
+  expect(modifierOf(button.props.native as Node, "buttonStyle").style).toBe(
+    "borderedProminent",
+  );
 });
 
 test("while a refinement is answered the Refine button is disabled, and how it went is told under the row", () => {

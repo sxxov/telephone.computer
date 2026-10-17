@@ -13,6 +13,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
+import { modifierOf } from "./ui.support";
 
 const ComposerView = await loadSource(
   "features/composer/components/ComposerView.tsx",
@@ -117,10 +118,13 @@ test("the attach button opens the attach menu", () => {
 
 test("every control is a 44 pt target", () => {
   const { tree } = view({ text: "x", canSend: true });
-  for (const label of ["Attach", "Refine with a prompt", "Send"]) {
+  for (const label of ["Refine with a prompt", "Send"]) {
     const node = button(tree, label);
     expect(styleOf(node)).toMatchObject({ width: 44, height: 44 });
   }
+  // Attach is the system glass circle, which is a 44 pt control by itself.
+  const attach = button(tree, "Attach").props.native as Node;
+  expect(modifierOf(attach, "controlSize").size).toBe("regular");
   expect(styleOf(nodes(tree, "TextInput")[0]!).minHeight).toBe(44);
 });
 

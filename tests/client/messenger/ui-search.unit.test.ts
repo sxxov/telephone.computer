@@ -260,7 +260,9 @@ test("a pull-down menu marks the chosen item with a check, and choosing reports 
     expect(touchHeight(item)).toBeGreaterThanOrEqual(44);
   (items[2]?.props.onPress as () => void)();
   expect(calls.chosen).toEqual(["oldest"]);
-  const glass = nodes(tree, "View").find((node) => styleOf(node).width === 224);
+  const glass = nodes(tree, "GlassView").find(
+    (node) => styleOf(node).width === 224,
+  );
   expect(styleOf(glass!)).toMatchObject({
     position: "absolute",
     top: 92,

@@ -1,10 +1,14 @@
-import { Pressable, View } from "react-native";
+import {
+  SegmentedButton,
+  SingleChoiceSegmentedButtonRow,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { Picker, Text as SwiftText } from "@expo/ui/swift-ui";
+import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
-import { hitSlopFor } from "./hit";
 import type { Layout } from "./layout";
-import { pressFeedback } from "./press";
-import { Text } from "./Text";
+import { NativeHost } from "./NativeHost";
 
 export type SegmentOption = { key: string; label: string };
 
@@ -17,107 +21,60 @@ export type SegmentedControlProps = {
   layout?: Layout | undefined;
 };
 
-/** A segment's height, and the capsule's padding around the segments. */
-const SEGMENT = 36;
-const PAD = 4;
-
-function Segment(
-  props: r<{
-    option: SegmentOption;
-    selected: boolean;
-    onSelect: (key: string) => void;
-  }>,
-) {
-  const theme = useTheme();
-  const ios = theme.platform === "ios";
-  return (
-    <View
-      style={{
-        flex: 1,
-        borderRadius: SEGMENT / 2,
-        backgroundColor: props.selected
-          ? ios
-            ? theme.colors.tint
-            : theme.colors.tonal
-          : "transparent",
-        overflow: "hidden",
-      }}
-    >
-      <Pressable
-        accessibilityRole="radio"
-        accessibilityLabel={props.option.label}
-        accessibilityState={{ checked: props.selected }}
-        hitSlop={hitSlopFor(theme, { height: SEGMENT })}
-        onPress={() => props.onSelect(props.option.key)}
-        {...pressFeedback(theme, {
-          height: SEGMENT,
-          alignItems: "center",
-          justifyContent: "center",
-          paddingHorizontal: theme.space.sm,
-        })}
-      >
-        <Text
-          role="callout"
-          strong
-          color={
-            props.selected
-              ? ios
-                ? "onTint"
-                : "onTonal"
-              : ios
-                ? "label"
-                : "labelSecondary"
-          }
-          numberOfLines={1}
-        >
-          {props.option.label}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 /**
- * Two or three choices side by side, one selected: a glass capsule with the
- * chosen segment filled with the tint on iOS, a flat tonal row on Android.
+ * Two or three choices side by side, one selected: the system segmented
+ * picker on iOS (its sliding thumb and its glass), Material 3's single-choice
+ * segmented button row on Android. Each option's key is its tag.
  */
 export function SegmentedControl(props: r<SegmentedControlProps>) {
   const theme = useTheme();
-  const row = (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={props.label}
-      style={{ flexDirection: "row", gap: PAD, padding: PAD }}
-    >
-      {props.options.map((option: r<SegmentOption>) => (
-        <Segment
-          key={option.key}
-          option={option}
-          selected={option.key === props.selected}
-          onSelect={props.onSelect}
-        />
-      ))}
-    </View>
-  );
-  const radius = (SEGMENT + 2 * PAD) / 2;
+  const { tokens } = theme;
   if (theme.platform === "android")
     return (
-      <View
-        style={[
-          {
-            borderRadius: radius,
-            backgroundColor: theme.colors.surface,
-            overflow: "hidden",
-          },
-          props.layout,
-        ]}
-      >
-        {row}
-      </View>
+      <NativeHost layout={props.layout} minHeight={theme.size.hit}>
+        <SingleChoiceSegmentedButtonRow
+          modifiers={[
+            fillMaxWidth(),
+            semantics({ contentDescription: props.label }),
+          ]}
+        >
+          {props.options.map((option: r<SegmentOption>) => (
+            <SegmentedButton
+              key={option.key}
+              selected={option.key === props.selected}
+              onClick={() => props.onSelect(option.key)}
+              colors={{
+                activeContainerColor: tokens.secondary,
+                activeContentColor: tokens.secondaryForeground,
+                inactiveContentColor: tokens.foreground,
+                activeBorderColor: tokens.border,
+                inactiveBorderColor: tokens.border,
+              }}
+            >
+              <SegmentedButton.Label>
+                <ComposeText maxLines={1} overflow="ellipsis">
+                  {option.label}
+                </ComposeText>
+              </SegmentedButton.Label>
+            </SegmentedButton>
+          ))}
+        </SingleChoiceSegmentedButtonRow>
+      </NativeHost>
     );
   return (
-    <GlassSurface radius={radius} layout={props.layout}>
-      {row}
-    </GlassSurface>
+    <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
+      <Picker
+        label={props.label}
+        selection={props.selected}
+        onSelectionChange={(key: string) => props.onSelect(key)}
+        modifiers={[pickerStyle("segmented")]}
+      >
+        {props.options.map((option: r<SegmentOption>) => (
+          <SwiftText key={option.key} modifiers={[tag(option.key)]}>
+            {option.label}
+          </SwiftText>
+        ))}
+      </Picker>
+    </NativeHost>
   );
 }

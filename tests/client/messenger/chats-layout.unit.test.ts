@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { nameOfEmail } from "../../../packages/client/messenger/src/features/chats/identity";
 import {
   chatTabs,
@@ -7,11 +8,13 @@ import {
 } from "../../../packages/client/messenger/src/features/chats/tabs";
 import { feature } from "./chats.support";
 import {
+  accessibilityLabelOf,
   createElement,
   decorations,
   draw,
   env,
   everyNode,
+  modifierOf,
   nodes,
   symbols,
   pressable,
@@ -72,7 +75,7 @@ function frame(overrides: r<Record<string, unknown>> = {}) {
 function position(tree: unknown, id: string): number {
   return everyNode(tree).findIndex(
     (node: r<Node>) =>
-      node.props.testID === id || node.props.accessibilityLabel === id,
+      node.props.testID === id || accessibilityLabelOf(node) === id,
   );
 }
 
@@ -103,10 +106,14 @@ test("on iOS the avatar and Compose float over the list, which carries the carou
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
   ).toBe(true);
-  for (const label of ["Settings", "Compose"]) {
-    const control = pressable(tree, label);
-    expect(styleOf(control)).toMatchObject({ width: 44, height: 44 });
-  }
+  // The avatar holds a view, so it is drawn here as a 44 pt button; Compose is the system glass circle.
+  expect(styleOf(pressable(tree, "Settings"))).toMatchObject({
+    width: 44,
+    height: 44,
+  });
+  const compose = pressable(tree, "Compose").props.native as Node;
+  expect(modifierOf(compose, "buttonStyle").style).toBe("glass");
+  expect(modifierOf(compose, "buttonBorderShape").shape).toBe("circle");
   (pressable(tree, "Settings").props.onPress as () => void)();
   (pressable(tree, "Compose").props.onPress as () => void)();
   expect(pressed).toEqual(["settings", "compose"]);
@@ -141,7 +148,11 @@ test("the avatar is the signed-in person's initials, or a person icon while sign
   expect(initials.map(text)).toEqual(["AR"]);
   const signedOut = frame({ account: null }).tree;
   expect(nodes(pressable(signedOut, "Settings"), "Text")).toHaveLength(0);
-  expect(symbols(pressable(signedOut, "Settings"), "person")).toHaveLength(1);
+  // Signed out the button is the system glass circle with the person glyph.
+  expect(
+    nodes(pressable(signedOut, "Settings").props.native, "SwiftImage")[0]?.props
+      .systemName,
+  ).toBe(ICONS.person.ios);
   expect(nameOfEmail("aisha.rahman@example.com")).toBe("aisha rahman");
   expect(nameOfEmail("sam_lee+work@example.com")).toBe("sam lee work");
   expect(nameOfEmail("@example.com")).toBe("@example.com");
@@ -237,7 +248,11 @@ test("the carousel ends with the New Space button, and the capsule opens search"
   const add = nodes(header, "Pressable").find(
     (node) => node.props.accessibilityLabel === "New Space",
   )!;
-  expect(touchHeight(add)).toBeGreaterThanOrEqual(44);
+  // The small circle sits in a 44 pt frame that takes the tap.
+  expect(modifierOf(add.props.native as Node, "frame")).toMatchObject({
+    minWidth: 44,
+    minHeight: 44,
+  });
   (add.props.onPress as () => void)();
   const capsule = nodes(header, "Pressable").find(
     (node) => node.props.accessibilityLabel === "Search messages and memories",
@@ -319,6 +334,9 @@ test("the notices say what failed and offer the way forward, as plain text and t
   (pressable(tree, "Try again").props.onPress as () => void)();
   (pressable(tree, "Link a chat app").props.onPress as () => void)();
   expect(calls).toEqual(["retry", "link"]);
-  expect(touchHeight(pressable(tree, "Try again"))).toBeGreaterThanOrEqual(44);
+  const retry = pressable(tree, "Try again").props.native as Node;
+  expect(
+    modifierOf(nodes(retry.props.children, "SwiftText")[0]!, "frame"),
+  ).toMatchObject({ minHeight: 44 });
   expect(decorations(tree)).toEqual([]);
 });

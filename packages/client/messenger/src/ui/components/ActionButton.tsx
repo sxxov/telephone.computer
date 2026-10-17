@@ -1,10 +1,43 @@
+import {
+  Box,
+  Column,
+  Icon as ComposeIcon,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import {
+  background,
+  clickable,
+  clip,
+  semantics,
+  Shapes,
+  size as composeSize,
+  width as composeWidth,
+} from "@expo/ui/jetpack-compose/modifiers";
+import {
+  Button as SwiftButton,
+  Image,
+  Text as SwiftText,
+  VStack,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  glassEffect,
+  multilineTextAlignment,
+} from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import type { IconName } from "../icons";
+import { useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
 import { GlassSurface } from "./GlassSurface";
-import { Icon } from "./Icon";
 import type { Layout } from "./layout";
+import { androidColor } from "./nativeModifiers";
+import { NativeHost } from "./NativeHost";
 import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
@@ -25,12 +58,130 @@ export type ActionButtonProps = {
   layout?: Layout | undefined;
 };
 
+function IosAction(props: r<ActionButtonProps>) {
+  const theme = useTheme();
+  const disabled = props.disabled === true;
+  const symbol = useNativeSymbol(
+    props.icon ?? "more",
+    GLYPH,
+    disabled ? "labelTertiary" : "label",
+  );
+  const ink = disabled ? theme.tokens.subtle : theme.tokens.foreground;
+  return (
+    <NativeHost
+      layout={props.layout}
+      size={{ width: WIDTH }}
+      matchContents={{ vertical: true }}
+    >
+      <SwiftButton
+        onPress={props.onPress}
+        modifiers={[
+          // The tile is one plain button; only its circle is glass, and the glass answers touch.
+          buttonStyle("plain"),
+          disabledModifier(disabled),
+          accessibilityLabel(props.accessibilityLabel ?? props.label),
+        ]}
+      >
+        <VStack
+          spacing={theme.space.sm - 2}
+          modifiers={[frame({ width: WIDTH })]}
+        >
+          <Image
+            systemName={symbol.ios}
+            modifiers={[
+              font({ size: GLYPH, weight: "semibold" }),
+              foregroundStyle(ink),
+              frame({ width: DIAMETER, height: DIAMETER }),
+              glassEffect({
+                glass: { variant: "regular", interactive: !disabled },
+                shape: "circle",
+              }),
+            ]}
+          />
+          <SwiftText
+            modifiers={[
+              font({ textStyle: "footnote", weight: "semibold" }),
+              foregroundStyle(
+                disabled
+                  ? theme.tokens.disabledForeground
+                  : theme.tokens.foreground,
+              ),
+              multilineTextAlignment("center"),
+            ]}
+          >
+            {props.label}
+          </SwiftText>
+        </VStack>
+      </SwiftButton>
+    </NativeHost>
+  );
+}
+
+function AndroidAction(props: r<ActionButtonProps>) {
+  const theme = useTheme();
+  const { tokens } = theme;
+  const disabled = props.disabled === true;
+  const symbol = useNativeSymbol(
+    props.icon ?? "more",
+    GLYPH,
+    disabled ? "labelTertiary" : "label",
+  );
+  return (
+    <NativeHost
+      layout={props.layout}
+      size={{ width: WIDTH }}
+      matchContents={{ vertical: true }}
+    >
+      <Column
+        horizontalAlignment="center"
+        verticalArrangement={{ spacedBy: theme.space.sm - 2 }}
+        modifiers={[
+          composeWidth(WIDTH),
+          semantics({
+            contentDescription: props.accessibilityLabel ?? props.label,
+          }),
+          ...(disabled ? [] : [clickable(props.onPress)]),
+        ]}
+      >
+        <Box
+          contentAlignment="center"
+          modifiers={[
+            composeSize(DIAMETER, DIAMETER),
+            clip(Shapes.Circle),
+            background(tokens.secondary),
+          ]}
+        >
+          {symbol.android === null ? null : (
+            <ComposeIcon
+              source={symbol.android}
+              size={GLYPH}
+              tint={disabled ? tokens.subtle : tokens.foreground}
+            />
+          )}
+        </Box>
+        <ComposeText
+          color={androidColor(
+            disabled ? tokens.disabledForeground : tokens.foreground,
+          )}
+          style={{
+            typography: "labelMedium",
+            fontWeight: "600",
+            textAlign: "center",
+          }}
+        >
+          {props.label}
+        </ComposeText>
+      </Column>
+    </NativeHost>
+  );
+}
+
 /**
- * A round action with its name under it, for a row of a few actions such as
- * the chat settings' Search and Open in app: a 56 pt glass circle on iOS, a
- * tonal circle on Android. The whole tile takes the touch.
+ * An action with content of its own in the circle. A native button cannot hold
+ * a React Native view, so this tile is drawn here: a glass circle on iOS, a
+ * tonal one on Android, and the whole tile takes the touch.
  */
-export function ActionButton(props: r<ActionButtonProps>) {
+function ContentAction(props: r<ActionButtonProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
   const face = (
@@ -42,13 +193,7 @@ export function ActionButton(props: r<ActionButtonProps>) {
         justifyContent: "center",
       }}
     >
-      {props.children ?? (
-        <Icon
-          name={props.icon ?? "more"}
-          size={GLYPH}
-          color={disabled ? "labelTertiary" : "label"}
-        />
-      )}
+      {props.children}
     </View>
   );
   return (
@@ -73,7 +218,7 @@ export function ActionButton(props: r<ActionButtonProps>) {
           <View
             style={{
               borderRadius: DIAMETER / 2,
-              backgroundColor: theme.colors.tonal,
+              backgroundColor: theme.tokens.secondary,
             }}
           >
             {face}
@@ -89,5 +234,22 @@ export function ActionButton(props: r<ActionButtonProps>) {
         </Text>
       </Pressable>
     </View>
+  );
+}
+
+/**
+ * A round action with its name under it, for a row of a few actions such as
+ * the chat settings' Search and Open in app. On iOS the tile is one plain
+ * system button whose circle is glass; on Android it is a tonal circle in a
+ * clickable column. The whole tile takes the touch on both.
+ */
+export function ActionButton(props: r<ActionButtonProps>) {
+  const theme = useTheme();
+  if (props.children !== undefined && props.children !== null)
+    return <ContentAction {...props} />;
+  return theme.platform === "ios" ? (
+    <IosAction {...props} />
+  ) : (
+    <AndroidAction {...props} />
   );
 }

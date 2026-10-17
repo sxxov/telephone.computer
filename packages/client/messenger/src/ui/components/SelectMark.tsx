@@ -1,51 +1,60 @@
+import { Checkbox } from "@expo/ui/jetpack-compose";
+import { SymbolView } from "expo-symbols";
 import { View } from "react-native";
+import { ICONS } from "../icons";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
-import { Icon } from "./Icon";
+import { NativeHost } from "./NativeHost";
 
-/** The rings and glyphs by platform: a round check on iOS, Material's rounded square on Android. */
-const IOS = { size: 24, radius: 12, glyph: 16 } as const;
-const ANDROID = { size: 20, radius: 4, glyph: 14 } as const;
-/** How thick the unchecked outline is. */
-const RING = 2;
+/** The box the iOS checkmark sits in, and the glyph in it. */
+const BOX = 24;
+const GLYPH = 20;
 
 export type SelectMarkProps = { checked: boolean };
 
 /**
- * The check at the end of a selectable row: filled tint with a Check icon when
- * on, an empty outline when off. It is decoration: the row says whether it is
- * selected. The outline is a smaller fill laid on a larger one, so it takes no
- * border.
+ * The mark at the end of a selectable row. iOS: the system checkmark (the SF
+ * Symbol of the table) in the tint when selected, and nothing when not, as a
+ * selectable list does. It is a symbol, not a native view, so a long list of
+ * rows holds no host. Android: Material's `Checkbox`, in a host of its own.
+ * It is decoration: the row says whether it is selected.
  */
 export function SelectMark(props: r<SelectMarkProps>) {
   const theme = useTheme();
-  const shape = theme.platform === "ios" ? IOS : ANDROID;
-  const box = {
-    width: shape.size,
-    height: shape.size,
-    borderRadius: shape.radius,
-    alignItems: "center",
-    justifyContent: "center",
-  } as const;
-  if (props.checked)
+  if (theme.platform === "android")
     return (
-      <View {...HIDDEN} style={[box, { backgroundColor: theme.colors.tint }]}>
-        <Icon name="check" size={shape.glyph} color="onTint" />
+      <View {...HIDDEN}>
+        <NativeHost matchContents>
+          <Checkbox
+            value={props.checked}
+            colors={{
+              checkedColor: theme.tokens.primary,
+              checkmarkColor: theme.tokens.primaryForeground,
+              uncheckedColor: theme.tokens.mutedForeground,
+            }}
+          />
+        </NativeHost>
       </View>
     );
   return (
     <View
       {...HIDDEN}
-      style={[box, { backgroundColor: theme.colors.labelSecondary }]}
+      style={{
+        width: BOX,
+        height: BOX,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
     >
-      <View
-        style={{
-          width: shape.size - 2 * RING,
-          height: shape.size - 2 * RING,
-          borderRadius: shape.radius - RING,
-          backgroundColor: theme.colors.surface,
-        }}
-      />
+      {props.checked && (
+        <SymbolView
+          name={ICONS.check}
+          size={GLYPH}
+          weight="semibold"
+          tintColor={theme.tokens.primary}
+          style={{ width: GLYPH, height: GLYPH }}
+        />
+      )}
     </View>
   );
 }

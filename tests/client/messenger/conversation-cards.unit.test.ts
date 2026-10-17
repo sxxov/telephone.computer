@@ -90,7 +90,7 @@ test("the faded second suggestion opens the reply sheet, and the third is not sh
 
 test("the card lines up with the incoming bubbles: 78% wide, after the avatar column, glass with a radius of 20", () => {
   const { tree } = card();
-  const surface = nodes(tree, "View")[0]!;
+  const surface = nodes(tree, "GlassView")[0]!;
   expect(styleOf(surface)).toMatchObject({
     width: "78%",
     marginLeft: 44,
@@ -105,7 +105,7 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
   });
   expect(text(tree)).toContain("Suggested");
   expect(glyphs(tree)[0]).toBe("memory");
-  const direct = nodes(card({ indent: 0 }).tree, "View")[0]!;
+  const direct = nodes(card({ indent: 0 }).tree, "GlassView")[0]!;
   expect(styleOf(direct).marginLeft).toBe(0);
   useThemeKind("android");
   const android = nodes(

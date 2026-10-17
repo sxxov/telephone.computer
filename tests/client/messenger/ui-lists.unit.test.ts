@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   createElement,
   decorations,
   draw,
   env,
+  iconNames,
   load,
+  mount,
   nodes,
   symbols,
   pressable,
@@ -304,20 +307,31 @@ test("tabs are a tab list: each tab says whether it is selected, with its unread
   expect(pressable(tree, "New Space").props.accessibilityRole).toBe("button");
 });
 
-test("the add button after the tabs is Plus on iOS and the New Space icon on Android", () => {
-  const glyph = (kind: ThemeKind) => {
-    useThemeKind(kind);
-    const tree = draw(TabCarousel, {
-      tabs: TABS,
-      selected: "all",
-      label: "Chat views",
-      onSelect: noop,
-      trailing: { label: "New Space", onPress: noop },
-    });
-    return [symbols(tree, "add").length, symbols(tree, "newGroup").length];
+test("the add button after the tabs is Plus on iOS and the New Space icon on Android", async () => {
+  const tabs = {
+    tabs: TABS,
+    selected: "all",
+    label: "Chat views",
+    onSelect: noop,
+    trailing: { label: "New Space", onPress: noop },
   };
-  expect(glyph("ios")).toEqual([1, 0]);
-  expect(glyph("android")).toEqual([0, 1]);
+  useThemeKind("ios");
+  expect(iconNames(draw(TabCarousel, tabs))).toEqual(["add"]);
+  // Android draws the Material Symbol to an image for the native button, once.
+  useThemeKind("android");
+  env.system.os = "android";
+  env.native.drawn.length = 0;
+  try {
+    const shown = mount(TabCarousel, tabs);
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    expect(env.native.drawn.map((drawn) => drawn.symbol)).toEqual([
+      ICONS.newGroup.android,
+    ]);
+    shown.unmount();
+  } finally {
+    env.system.os = "ios";
+  }
 });
 
 test("iOS tabs are 28 pt bold with the selected one in the label colour and counts at the corner", () => {

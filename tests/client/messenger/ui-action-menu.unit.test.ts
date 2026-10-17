@@ -17,7 +17,6 @@ import {
 const ActionMenu = await load("components/ActionMenu.tsx", "ActionMenu");
 const ActionRow = await load("components/ActionRow.tsx", "ActionRow");
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
-const PillButton = await load("components/PillButton.tsx", "PillButton");
 const BottomSheet = await load("components/BottomSheet.tsx", "BottomSheet");
 
 // The long-press menu's primitives: a glass group of action rows, the backdrop
@@ -191,9 +190,8 @@ test("a backdrop blurs and dims: glass tinted with the scrim, or the scrim alone
   expect(nodes(glass, "GlassView")[0]?.props).toMatchObject({
     tintColor: env.theme.tokens.scrim,
     glassEffectStyle: "regular",
-    pointerEvents: "none",
   });
-  expect(styleOf(nodes(glass, "View")[0]!)).toMatchObject(fill);
+  expect(styleOf(nodes(glass, "GlassView")[0]!)).toMatchObject(fill);
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const flat = draw(GlassSurface, {
@@ -207,50 +205,6 @@ test("a backdrop blurs and dims: glass tinted with the scrim, or the scrim alone
       backgroundColor: env.theme.tokens.scrim,
     });
   }
-});
-
-test("the filled pill is a 36 pt tint glass capsule with a white label, and Material's 40 pt filled button on Android", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(PillButton, {
-    variant: "filled",
-    label: "Refine",
-    onPress: noop,
-  });
-  expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    env.theme.tokens.primaryGlass,
-  );
-  const press = nodes(tree, "Pressable")[0]!;
-  expect(styleOf(press)).toMatchObject({ height: 36, borderRadius: 18 });
-  expect(touchHeight(press)).toBe(44);
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(env.theme.colors.onTint);
-  useThemeKind("android");
-  const android = draw(PillButton, {
-    variant: "filled",
-    label: "Refine",
-    onPress: noop,
-  });
-  expect(styleOf(nodes(android, "Pressable")[0]!)).toMatchObject({
-    height: 40,
-  });
-  expect(
-    nodes(android, "View").some(
-      (node) => styleOf(node).backgroundColor === "#006971",
-    ),
-  ).toBe(true);
-});
-
-test("a disabled filled pill is the faint pill, not a tint capsule that cannot be pressed", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(PillButton, {
-    variant: "filled",
-    label: "Refine",
-    disabled: true,
-    onPress: noop,
-  });
-  expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    env.theme.tokens.primaryGlassSoft,
-  );
-  expect(nodes(tree, "Pressable")[0]?.props.disabled).toBe(true);
 });
 
 test("a sheet reports its height once it is laid out, so the screen behind can make room", () => {

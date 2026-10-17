@@ -5,6 +5,7 @@ import {
   decorations,
   draw,
   everyNode,
+  modifierOf,
   nodes,
   symbols,
   pressable,
@@ -89,7 +90,11 @@ test("the welcome shows the Space's three benefits under one title, Close in the
     expect(symbols(tree, "people")).toHaveLength(1);
     expect(symbols(tree, "lock")).toHaveLength(1);
     call(pressable(tree, "Close"));
-    expect(touchHeight(pressable(tree, "Close"))).toBeGreaterThanOrEqual(44);
+    // Close is the system glass circle on iOS, an icon button on Android: each a full touch target by itself.
+    const close = pressable(tree, "Close").props.native as Node;
+    if (kind.startsWith("ios"))
+      expect(modifierOf(close, "buttonStyle").style).toBe("glass");
+    else expect(close.type).toMatch(/IconButton$/u);
     expect(primary(tree).props.accessibilityLabel).toBe("Continue");
     call(primary(tree));
     expect(pressed).toEqual(["close", "continue"]);
@@ -259,7 +264,13 @@ test("a letter is a header, and a chat is a round-check row of its letter's card
       disabled: false,
       checked: true,
     });
-    expect(symbols(family, "check")).toHaveLength(1);
+    // The mark is the system checkmark on iOS, a Material checkbox on Android.
+    expect(symbols(family, "check")).toHaveLength(
+      kind.startsWith("ios") ? 1 : 0,
+    );
+    expect(nodes(family, "Checkbox")).toHaveLength(
+      kind.startsWith("ios") ? 0 : 1,
+    );
     // The source's badge sits on the avatar.
     expect(symbols(family, "whatsapp")).toHaveLength(1);
     call(pressed);
@@ -433,7 +444,13 @@ test("Invite Members: Skip in the top bar, the link, an address and suggested pe
     expect(progress(tree)?.props.accessibilityLabel).toBe("Step 3 of 4");
     expect(text(tree)).toContain("Invite Members");
     call(pressable(tree, "Skip"));
-    expect(touchHeight(pressable(tree, "Skip"))).toBeGreaterThanOrEqual(44);
+    // Skip is a text button: its label's frame is the 44 pt touch area on iOS, Material's text button the 48 dp one.
+    const skip = pressable(tree, "Skip").props.native as Node;
+    if (kind.startsWith("ios"))
+      expect(
+        modifierOf(nodes(skip.props.children, "SwiftText")[0]!, "frame"),
+      ).toMatchObject({ minHeight: 44 });
+    else expect(skip.type).toBe("TextButton");
     // The link row, its caption and the address field.
     expect(text(tree)).toContain("Share invite link");
     expect(text(tree)).toContain("Anyone with the link can ask to join");

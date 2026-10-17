@@ -1,14 +1,15 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   createElement,
   decorations,
   draw,
   env,
   load,
+  modifierOf,
+  modifiersOf,
   nodes,
-  symbols,
   pressable,
-  pressedStyle,
   styleOf,
   text,
   useThemeKind,
@@ -22,7 +23,7 @@ const noop = () => undefined;
 
 // The round action with its name under it (the chat settings' Search and Open in app).
 
-test("an action is a 56 pt glass circle on iOS with its name under it, and the whole tile takes the touch", () => {
+test("on iOS an action is one plain system button whose 56 pt circle is glass, with its name under it", () => {
   useThemeKind("ios-glass");
   const pressed: string[] = [];
   const tree = draw(ActionButton, {
@@ -30,38 +31,46 @@ test("an action is a 56 pt glass circle on iOS with its name under it, and the w
     icon: "search",
     onPress: () => pressed.push("search"),
   });
-  const button = pressable(tree, "Search");
-  expect(button.props).toMatchObject({
-    accessibilityRole: "button",
-    accessibilityState: { disabled: false },
-    disabled: false,
+  // The tile is 80 pt wide, which the host takes, and as tall as the circle and its label.
+  expect(nodes(tree, "SwiftHost")[0]?.props).toMatchObject({
+    matchContents: { vertical: true },
+    style: [undefined, { width: 80 }],
   });
-  expect(styleOf(button)).toMatchObject({
-    width: 80,
-    alignItems: "center",
-    gap: 6,
+  const [button] = nodes(tree, "SwiftButton");
+  expect(modifiersOf(button!)).toEqual([
+    { $type: "buttonStyle", style: "plain" },
+    { $type: "disabled", disabled: false },
+    { $type: "accessibilityLabel", label: "Search" },
+  ]);
+  const [stack] = nodes(tree, "VStack");
+  expect(stack?.props.spacing).toBe(6);
+  expect(modifierOf(stack!, "frame")).toMatchObject({ width: 80 });
+  // Only the circle is glass, and the glass answers touch.
+  const [glyph] = nodes(tree, "SwiftImage");
+  expect(glyph?.props.systemName).toBe("magnifyingglass");
+  expect(modifierOf(glyph!, "frame")).toMatchObject({ width: 56, height: 56 });
+  expect(modifierOf(glyph!, "font")).toMatchObject({
+    size: 24,
+    weight: "semibold",
   });
-  expect(nodes(tree, "GlassView")).toHaveLength(1);
-  expect(nodes(tree, "GlassView")[0]?.props.isInteractive).toBe(true);
-  const [face] = nodes(tree, "View").filter(
-    (node) => styleOf(node).width === 56,
+  expect(modifierOf(glyph!, "glassEffect")).toEqual({
+    $type: "glassEffect",
+    glass: { variant: "regular", interactive: true },
+    shape: "circle",
+  });
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  // The label is a 13 pt semibold caption in the label colour, centred.
+  const [label] = nodes(tree, "SwiftText");
+  expect(modifierOf(label!, "font")).toMatchObject({
+    textStyle: "footnote",
+    weight: "semibold",
+  });
+  expect(modifierOf(label!, "foregroundStyle").style).toBe(
+    env.theme.tokens.foreground,
   );
-  expect(styleOf(face!)).toMatchObject({ width: 56, height: 56 });
-  expect(symbols(tree, "search")[0]?.props.size).toBe(24);
+  expect(modifierOf(label!, "multilineTextAlignment").alignment).toBe("center");
   expect(text(tree)).toBe("Search");
-  // The label is a 13 pt semibold caption in the label colour.
-  const [label] = nodes(tree, "Text");
-  expect(styleOf(label!)).toMatchObject({
-    fontSize: 13,
-    fontWeight: "600",
-    color: env.theme.colors.label,
-    textAlign: "center",
-  });
-  // The tile is 80 pt wide and holds a 56 pt circle above its label, so it is well past a 44 pt target.
-  expect(Number(styleOf(button).width)).toBeGreaterThanOrEqual(44);
-  expect(Number(styleOf(face!).height)).toBeGreaterThanOrEqual(44);
-  expect(pressedStyle(button).opacity).toBe(0.6);
-  (button.props.onPress as () => void)();
+  (button?.props.onPress as () => void)();
   expect(pressed).toEqual(["search"]);
 });
 
@@ -77,22 +86,40 @@ test("a spoken label can say more than the visible one", () => {
     "button",
   );
   expect(text(tree)).toBe("Open in app");
-  expect(symbols(tree, "openInApp")).toHaveLength(1);
+  expect(nodes(tree, "SwiftImage")[0]?.props.systemName).toBe(
+    ICONS.openInApp.ios,
+  );
 });
 
-test("on Android the circle is an opaque tonal surface", () => {
+test("on Android the circle is a tonal surface in a clickable column, and the whole tile takes the touch", () => {
   useThemeKind("android");
+  const pressed: string[] = [];
   const tonal = draw(ActionButton, {
     label: "Search",
     icon: "search",
-    onPress: noop,
+    onPress: () => pressed.push("search"),
   });
   expect(nodes(tonal, "GlassView")).toHaveLength(0);
-  const circle = nodes(tonal, "View").find(
-    (node) => styleOf(node).borderRadius === 28,
-  );
-  expect(styleOf(circle!).backgroundColor).toBe("#CDE7EA");
-  expect(Number(styleOf(circle!).borderRadius) * 2).toBeGreaterThanOrEqual(44);
+  const [column] = nodes(tonal, "Column");
+  expect(column?.props).toMatchObject({
+    horizontalAlignment: "center",
+    verticalArrangement: { spacedBy: 6 },
+  });
+  const types = modifiersOf(column!).map((modifier) => modifier.$type);
+  expect(types).toEqual(["width", "semantics", "clickable"]);
+  expect(modifierOf(column!, "width").width).toBe(80);
+  expect(modifierOf(column!, "semantics").contentDescription).toBe("Search");
+  (modifierOf(column!, "clickable").eventListener as () => void)();
+  expect(pressed).toEqual(["search"]);
+  // The circle is 56 dp, clipped to a circle and filled with the tonal colour.
+  const circle = nodes(tonal, "Box")[1];
+  expect(modifiersOf(circle!)).toEqual([
+    { $type: "size", width: 56, height: 56 },
+    { $type: "clip", shape: { type: "circle" } },
+    { $type: "background", color: "#CDE7EA" },
+  ]);
+  expect(text(tonal)).toBe("Search");
+  expect(nodes(tonal, "ComposeText")[0]?.props.color).toBe("#171D1E");
 });
 
 test("a disabled action is announced as disabled and fades its glyph and label", () => {
@@ -107,12 +134,27 @@ test("a disabled action is announced as disabled and fades its glyph and label",
     disabled: true,
     accessibilityState: { disabled: true },
   });
-  expect(symbols(tree, "openInApp")[0]?.props.tintColor).toBe(
-    env.theme.colors.labelTertiary,
+  const [glyph] = nodes(tree, "SwiftImage");
+  expect(modifierOf(glyph!, "foregroundStyle").style).toBe(
+    env.theme.tokens.subtle,
   );
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
-    env.theme.colors.disabledLabel,
+  expect(modifierOf(glyph!, "glassEffect").glass).toMatchObject({
+    interactive: false,
+  });
+  expect(
+    modifierOf(nodes(tree, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.tokens.disabledForeground);
+  useThemeKind("android");
+  const android = draw(ActionButton, {
+    label: "Open in app",
+    icon: "openInApp",
+    disabled: true,
+    onPress: noop,
+  });
+  const types = modifiersOf(nodes(android, "Column")[0]!).map(
+    (modifier) => modifier.$type,
   );
+  expect(types).toEqual(["width", "semantics"]);
 });
 
 test("an action can hold its own content, and a placement, and never draws a shadow or border", () => {
@@ -125,10 +167,19 @@ test("an action can hold its own content, and a placement, and never draws a sha
       children: createElement("View", { testID: "mark" }),
     });
     expect(decorations(tree)).toEqual([]);
-    expect(symbols(tree, "more")).toHaveLength(0);
+    expect(nodes(tree, "SwiftButton")).toHaveLength(0);
     expect(
       nodes(tree, "View").some((node) => node.props.testID === "mark"),
     ).toBe(true);
     expect(styleOf(nodes(tree, "View")[0]!).marginTop).toBe(8);
+    expect(pressable(tree, "Mark").props.accessibilityRole).toBe("button");
   }
+  // On iOS the circle of such a tile is glass with the pressable under it.
+  useThemeKind("ios");
+  const glass = draw(ActionButton, {
+    label: "Mark",
+    onPress: noop,
+    children: createElement("View", { testID: "mark" }),
+  });
+  expect(nodes(glass, "GlassView")[0]?.props.isInteractive).toBe(true);
 });

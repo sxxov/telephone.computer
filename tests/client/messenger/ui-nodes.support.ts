@@ -1,0 +1,310 @@
+import {
+  ICONS,
+  type IconName,
+} from "../../../packages/client/messenger/src/ui/icons";
+import type { Modifier } from "./ui-native.support";
+
+// What a test reads of a rendered tree: its host elements, their text and
+// style, and the native controls as the buttons a person presses.
+
+export type Node = { type: unknown; props: Record<string, unknown> };
+
+function isNode(value: unknown): value is Node {
+  return typeof value === "object" && value !== null && "props" in value;
+}
+
+/** Calls function components down to host elements. */
+export function render(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(render);
+  if (!isNode(value)) return value;
+  if (typeof value.type === "function")
+    return render((value.type as (props: unknown) => unknown)(value.props));
+  return {
+    type: value.type,
+    props: { ...value.props, children: render(value.props.children) },
+  };
+}
+
+/** The native controls a person presses: a test that presses by label finds them as it finds a `Pressable`. */
+const NATIVE_BUTTONS = [
+  "SwiftButton",
+  "ComposeButton",
+  "FilledTonalButton",
+  "TextButton",
+  "IconButton",
+  "FilledTonalIconButton",
+  "SegmentedButton",
+];
+
+/** What a screen reader calls a native control: its label, or its text. */
+function nativeLabel(node: r<Node>): string {
+  const named = modifiersOf(node).find(
+    (candidate: r<Modifier>) =>
+      candidate.$type === "accessibilityLabel" ||
+      candidate.$type === "semantics",
+  );
+  const given = named?.label ?? named?.contentDescription;
+  if (typeof given === "string") return given;
+  return typeof node.props.label === "string"
+    ? node.props.label
+    : text(node.props.children);
+}
+
+/** What a screen reader calls an element: its label, or a native control's. */
+export function accessibilityLabelOf(node: r<Node>): string | undefined {
+  if (typeof node.props.accessibilityLabel === "string")
+    return node.props.accessibilityLabel;
+  const native =
+    NATIVE_BUTTONS.includes(String(node.type)) &&
+    modifiersOf(node).some(
+      (candidate: r<Modifier>) =>
+        candidate.$type === "accessibilityLabel" ||
+        candidate.$type === "semantics",
+    );
+  return native ? nativeLabel(node) : undefined;
+}
+
+/** The press a native control takes, as the `Pressable` a screen reader would find in its place. */
+function pressableOf(node: r<Node>): Node {
+  const click = modifiersOf(node).find(
+    (candidate: r<Modifier>) => candidate.$type === "clickable",
+  );
+  const disabled =
+    node.props.enabled === false ||
+    // A Compose tile is pressed by its `clickable` modifier, which a disabled one leaves out.
+    (node.type === "Column" && click === undefined) ||
+    modifiersOf(node).some(
+      (candidate: r<Modifier>) =>
+        candidate.$type === "disabled" && candidate.disabled === true,
+    );
+  // A segment of a segmented control is a radio, as the control draws it for a screen reader.
+  const segment = node.type === "SegmentedButton";
+  return {
+    type: "Pressable",
+    props: {
+      accessibilityRole: segment ? "radio" : "button",
+      accessibilityLabel: nativeLabel(node),
+      accessibilityState: segment
+        ? { checked: node.props.selected === true }
+        : { disabled },
+      disabled,
+      onPress: node.props.onPress ?? node.props.onClick ?? click?.eventListener,
+      children: node.props.children ?? node.props.label,
+      native: node,
+    },
+  };
+}
+
+/** The options of a native segmented picker, each as the press that chooses it. */
+function optionsOf(picker: r<Node>): Node[] {
+  return nodes(picker.props.children, "SwiftText").map((option: r<Node>) => ({
+    type: "Pressable",
+    props: {
+      accessibilityRole: "radio",
+      accessibilityLabel: text(option),
+      accessibilityState: {
+        checked:
+          picker.props.selection ===
+          modifiersOf(option).find(
+            (candidate: r<Modifier>) => candidate.$type === "tag",
+          )?.tag,
+      },
+      disabled: false,
+      onPress: () =>
+        (picker.props.onSelectionChange as (tag: unknown) => void)(
+          modifiersOf(option).find(
+            (candidate: r<Modifier>) => candidate.$type === "tag",
+          )?.tag,
+        ),
+      native: option,
+    },
+  }));
+}
+
+/** Every host element of a type, in document order. */
+export function nodes(value: unknown, type: string): Node[] {
+  if (Array.isArray(value))
+    return value.flatMap((item: unknown) => nodes(item, type));
+  if (!isNode(value)) return [];
+  const pressing = type === "Pressable";
+  const native =
+    pressing &&
+    (NATIVE_BUTTONS.includes(String(value.type)) ||
+      (value.type === "Column" &&
+        modifiersOf(value).some(
+          (candidate: r<Modifier>) => candidate.$type === "semantics",
+        )));
+  return [
+    ...(value.type === type ? [value] : []),
+    ...(native ? [pressableOf(value)] : []),
+    ...(pressing && value.type === "Picker" ? optionsOf(value) : []),
+    ...nodes(value.props.children, type),
+  ];
+}
+
+/** Every symbol drawn for an icon name, in document order. */
+export function symbols(value: unknown, name: IconName): Node[] {
+  return nodes(value, "SymbolView").filter(
+    (node: r<Node>) => node.props.name === ICONS[name],
+  );
+}
+
+/** The icon names drawn, in document order (a symbol outside the table is "?"). */
+export function iconNames(value: unknown): string[] {
+  const names = Object.keys(ICONS);
+  // A symbol drawn in a native button (SwiftUI `Image`) counts as the one it is the SF name of.
+  return everyNode(value)
+    .filter(
+      (node: r<Node>) =>
+        node.type === "SymbolView" || node.type === "SwiftImage",
+    )
+    .map(
+      (node: r<Node>) =>
+        names.find((name: string) =>
+          node.type === "SwiftImage"
+            ? ICONS[name as IconName].ios === node.props.systemName
+            : ICONS[name as IconName] === node.props.name,
+        ) ?? "?",
+    );
+}
+
+/** Every host element, in document order. */
+export function everyNode(value: unknown): Node[] {
+  if (Array.isArray(value))
+    return value.flatMap((item: unknown) => everyNode(item));
+  if (!isNode(value)) return [];
+  return [value, ...everyNode(value.props.children)];
+}
+
+export function text(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number")
+    return String(value);
+  if (Array.isArray(value)) return value.map(text).join("");
+  return isNode(value) ? text(value.props.children) : "";
+}
+
+function flatten(style: unknown): Record<string, unknown> {
+  if (Array.isArray(style))
+    return Object.assign({}, ...style.map(flatten)) as Record<string, unknown>;
+  return typeof style === "object" && style !== null
+    ? (style as Record<string, unknown>)
+    : {};
+}
+
+/** A host element's style, flattened; a function style is read unpressed. */
+export function styleOf(node: r<Node>): Record<string, unknown> {
+  const style = node.props.style;
+  return flatten(
+    typeof style === "function"
+      ? (style as (state: unknown) => unknown)({ pressed: false })
+      : style,
+  );
+}
+
+/** The element's style while pressed. */
+export function pressedStyle(node: r<Node>): Record<string, unknown> {
+  const style = node.props.style;
+  return typeof style === "function"
+    ? flatten((style as (state: unknown) => unknown)({ pressed: true }))
+    : {};
+}
+
+/** The first host element of a type whose text contains the string. */
+export function withText(value: unknown, type: string, label: string): Node {
+  const found = nodes(value, type).find((node: r<Node>) =>
+    text(node).includes(label),
+  );
+  if (found === undefined) throw new Error(`No ${type} with text ${label}`);
+  return found;
+}
+
+/** The modifiers a native element was given, in order. */
+export function modifiersOf(node: r<Node>): Modifier[] {
+  return (node.props.modifiers ?? []) as Modifier[];
+}
+
+/** The first modifier of a type that a native element was given. */
+export function modifierOf(node: r<Node>, type: string): Modifier {
+  const found = modifiersOf(node).find(
+    (candidate: r<Modifier>) => candidate.$type === type,
+  );
+  if (found === undefined) throw new Error(`No ${type} modifier`);
+  return found;
+}
+
+/**
+ * The native confirmations in a tree, as a screen's tests read them: each a
+ * node with its `title` and whether it `visible`ly is shown (the iOS dialogs
+ * are always mounted and closed; an Android one is composed only while it is
+ * open), and the dialog's own parts as its children, so the text in it and
+ * the buttons in it are found as in any other node.
+ */
+export function dialogsOf(value: unknown): Node[] {
+  const swift = [
+    ...nodes(value, "SwiftAlert"),
+    ...nodes(value, "ConfirmationDialog"),
+  ].map((node: r<Node>) => ({
+    type: "Modal",
+    props: {
+      visible: node.props.isPresented === true,
+      title: node.props.title,
+      children: node.props.children,
+      native: node,
+    },
+  }));
+  const material = nodes(value, "AlertDialog").map((node: r<Node>) => ({
+    type: "Modal",
+    props: {
+      visible: true,
+      title: text(nodes(node.props.children, "ComposeText")[0]),
+      children: node.props.children,
+      native: node,
+    },
+  }));
+  return [...swift, ...material];
+}
+
+/** The native confirmation with this title. */
+export function dialogOf(value: unknown, title: string): Node {
+  const found = dialogsOf(value).find(
+    (node: r<Node>) => node.props.title === title,
+  );
+  if (found === undefined) throw new Error(`No dialog ${title}`);
+  return found;
+}
+
+/** The first Pressable with this accessibility label. */
+export function pressable(value: unknown, label: string): Node {
+  const found = nodes(value, "Pressable").find(
+    (node: r<Node>) => node.props.accessibilityLabel === label,
+  );
+  if (found === undefined) throw new Error(`No Pressable labelled ${label}`);
+  return found;
+}
+
+/** The shadow, border and elevation props the design never uses. */
+const FORBIDDEN_STYLE = [
+  "shadowColor",
+  "shadowOpacity",
+  "shadowRadius",
+  "shadowOffset",
+  "boxShadow",
+  "elevation",
+  "borderWidth",
+  "borderColor",
+];
+
+/** Style props of any host element that give a shadow or a border. */
+export function decorations(value: unknown): string[] {
+  return everyNode(value).flatMap((node: r<Node>) =>
+    FORBIDDEN_STYLE.filter((key: string) => key in styleOf(node)),
+  );
+}
+
+/** A pressable's touch height: its drawn height plus the slop above and below. */
+export function touchHeight(node: r<Node>): number {
+  const style = styleOf(node);
+  const drawn = Number(style.height ?? style.minHeight ?? 0);
+  const slop = (node.props.hitSlop ?? {}) as { top?: number; bottom?: number };
+  return drawn + (slop.top ?? 0) + (slop.bottom ?? 0);
+}

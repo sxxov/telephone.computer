@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test";
 import {
+  accessibilityLabelOf,
   decorations,
+  dialogOf,
+  dialogsOf,
   draw,
   everyNode,
   load,
@@ -139,15 +142,14 @@ test("each linked app is a row marked Linked that asks before unlinking, and Lin
     "link",
   ]);
   // Nothing is asked until a row is pressed.
-  expect(nodes(tree, "Modal")[0]?.props.visible).toBe(false);
+  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
   expect(symbols(tree, "whatsapp")).toHaveLength(1);
 });
 
 test("unlinking is confirmed first: the sheet names the app, and Unlink or Cancel decide", () => {
   useThemeKind("ios-glass");
   const { calls, tree } = chatApps({ asking: "Instagram" });
-  expect(nodes(tree, "Modal")[0]?.props.visible).toBe(true);
-  expect(text(tree)).toContain("Unlink Instagram?");
+  expect(dialogOf(tree, "Unlink Instagram?").props.visible).toBe(true);
   expect(text(tree)).toContain("this phone erases its chats and sign-in");
   expect(text(tree)).toContain("Your memories stay");
   call(pressable(tree, "Unlink"));
@@ -213,7 +215,7 @@ test("this phone shows a chip and no revoke, and every other phone has a Revoke 
   expect(labels).not.toContain("Revoke This phone");
   call(pressable(tree, "Revoke Phone added 4 Oct 2026"));
   expect(calls).toEqual(["revoke b"]);
-  expect(nodes(tree, "Modal")[0]?.props.visible).toBe(false);
+  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
 });
 
 test("a revoke is confirmed: the sheet asks about that phone, and Revoke or Cancel decide", () => {
@@ -221,7 +223,9 @@ test("a revoke is confirmed: the sheet asks about that phone, and Revoke or Canc
   const { calls, tree } = devices({
     asking: "Revoke the phone added 4 Oct 2026?",
   });
-  expect(text(tree)).toContain("Revoke the phone added 4 Oct 2026?");
+  expect(
+    dialogOf(tree, "Revoke the phone added 4 Oct 2026?").props.visible,
+  ).toBe(true);
   expect(text(tree)).toContain("It will be signed out of your account.");
   call(pressable(tree, "Revoke"));
   call(pressable(tree, "Cancel"));
@@ -353,30 +357,33 @@ function dialog(extra: r<Record<string, unknown>> = {}) {
 test("Join a Space takes the invitation code and joins, and says why a code did not work", () => {
   useThemeKind("android");
   const { calls, tree } = dialog();
-  const modal = nodes(tree, "Modal")[0];
-  expect(modal?.props.visible).toBe(true);
-  expect(text(modal)).toContain("Join a Space");
+  const modal = dialogOf(tree, "Join a Space");
+  expect(modal.props.visible).toBe(true);
   expect(text(modal)).toContain("Enter the invitation code a member sent you.");
-  expect(nodes(modal, "TextInput")[0]?.props).toMatchObject({
-    accessibilityLabel: "Invitation code",
-    value: "K7Q2",
-    autoCapitalize: "none",
+  expect(nodes(modal, "TextField")[0]?.props).toMatchObject({
+    // The field starts from the code the screen holds, and asks for it as typed.
+    value: { state: "K7Q2" },
+    keyboardOptions: { capitalization: "none" },
   });
-  call(nodes(modal, "TextInput")[0]!, "onChangeText", "K7Q3");
+  expect(text(nodes(modal, "TextField.Label"))).toBe("Invitation code");
+  call(nodes(modal, "TextField")[0]!, "onValueChange", "K7Q3");
   call(pressable(modal, "Join"));
   call(pressable(modal, "Cancel"));
   expect(calls).toEqual(["code K7Q3", "join", "cancel"]);
   const refused = dialog({
     status: "This code is not for your account, or it has expired.",
   }).tree;
-  expect(text(nodes(refused, "Modal")[0])).toContain("has expired");
+  expect(text(dialogOf(refused, "Join a Space"))).toContain("has expired");
   const empty = dialog({ code: "" }).tree;
-  expect(pressable(nodes(empty, "Modal")[0], "Join").props.disabled).toBe(true);
+  expect(
+    pressable(dialogOf(empty, "Join a Space"), "Join").props.disabled,
+  ).toBe(true);
   const busy = dialog({ busy: true }).tree;
-  expect(pressable(nodes(busy, "Modal")[0], "Join").props.disabled).toBe(true);
-  expect(nodes(dialog({ open: false }).tree, "Modal")[0]?.props.visible).toBe(
-    false,
+  expect(pressable(dialogOf(busy, "Join a Space"), "Join").props.disabled).toBe(
+    true,
   );
+  // A dialog that is not open is not composed.
+  expect(dialogsOf(dialog({ open: false }).tree)).toHaveLength(0);
 });
 
 test("Clear empties the cached photos and media, and says what it freed", () => {
@@ -433,10 +440,9 @@ test("Delete account is destructive and asks first; the sheet names what is eras
   expect(text(tree)).toContain(
     "Deleting your account erases your memories and Space data. Your chats stay in WhatsApp, Instagram and Messenger.",
   );
-  expect(nodes(tree, "Modal")[0]?.props.visible).toBe(false);
+  expect(dialogsOf(tree)[0]?.props.visible).toBe(false);
   const asking = privacy({ asking: true });
-  expect(nodes(asking.tree, "Modal")[0]?.props.visible).toBe(true);
-  expect(text(asking.tree)).toContain("Delete account?");
+  expect(dialogOf(asking.tree, "Delete account?").props.visible).toBe(true);
   expect(text(asking.tree)).toContain(
     "Your account and the memories you own will be erased. This can't be undone.",
   );
@@ -456,10 +462,10 @@ test("where the phone can confirm with Google too, both are offered; with neithe
   const none = privacy({ asking: true, providers: [] });
   expect(text(none.tree)).toContain("cannot be deleted here");
   expect(
-    nodes(nodes(none.tree, "Modal")[0], "Pressable").map(
+    nodes(dialogOf(none.tree, "Delete account?"), "Pressable").map(
       (node) => node.props.accessibilityLabel,
     ),
-  ).toEqual(["Dismiss Delete account?", "Cancel"]);
+  ).toEqual(["Cancel"]);
 });
 
 test("privacy says a deleted account is gone, shows the last answer and the passcode warning, and hides when it has nothing to say", () => {
@@ -521,7 +527,7 @@ const SettingsFrame = await load(`${dir}/SettingsFrame.tsx`, "SettingsFrame");
 function order(tree: unknown) {
   const every = everyNode(tree);
   const bar = every.findIndex(
-    (node) => node.props.accessibilityLabel === "Back to chats",
+    (node) => accessibilityLabelOf(node) === "Back to chats",
   );
   const list = every.findIndex((node) => node.type === "ScrollView");
   return { bar, list };

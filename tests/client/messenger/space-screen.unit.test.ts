@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { feature } from "./chats.support";
 import {
   decorations,
+  dialogOf,
+  dialogsOf,
   draw,
   nodes,
   symbols,
@@ -409,13 +411,13 @@ test("a member leaves the Space after a confirmation, and the dialog is closed u
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = leaveDelete();
-    expect(nodes(tree, "Modal")[0]?.props.visible).toBe(false);
+    // Closed: an iOS dialog is mounted and not shown, an Android one is not composed.
+    expect(dialogsOf(tree).every((dialog) => !dialog.props.visible)).toBe(true);
     call(pressable(tree, "Leave this Space"));
     expect(calls).toEqual(["ask"]);
     const asking = leaveDelete({ asking: true });
-    const modal = nodes(asking.tree, "Modal")[0];
-    expect(modal?.props.visible).toBe(true);
-    expect(text(modal)).toContain("Leave Family?");
+    const modal = dialogOf(asking.tree, "Leave Family?");
+    expect(modal.props.visible).toBe(true);
     expect(text(modal)).toContain(
       "Its shared memories are removed from this phone.",
     );
@@ -428,8 +430,8 @@ test("a member leaves the Space after a confirmation, and the dialog is closed u
 test("the owner deletes the Space for every member after being told what they lose", () => {
   useThemeKind("ios-glass");
   const asking = leaveDelete({ owner: true, asking: true });
-  const modal = nodes(asking.tree, "Modal")[0];
-  expect(text(modal)).toContain("Delete Family?");
+  const modal = dialogOf(asking.tree, "Delete Family?");
+  expect(modal.props.visible).toBe(true);
   expect(text(modal)).toContain("Delete “Family” for every member?");
   expect(text(modal)).toContain("Everyone's own memories stay.");
   call(pressable(modal, "Delete for everyone"));

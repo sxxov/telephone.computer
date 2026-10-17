@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   createElement,
   decorations,
+  dialogOf,
   draw,
   loadSource,
   nodes,
@@ -41,13 +43,7 @@ const SourceCaption = await loadSource(
 const noop = () => undefined;
 const call = (node: r<Node>, prop = "onPress") =>
   (node.props[prop] as () => void)();
-const modal = (tree: unknown, title: string): Node => {
-  const found = nodes(tree, "Modal").find((node: r<Node>) =>
-    text(node).includes(title),
-  );
-  if (found === undefined) throw new Error(`No dialog ${title}`);
-  return found;
-};
+const modal = (tree: unknown, title: string): Node => dialogOf(tree, title);
 /** The text of the screen without the confirmations, which are always mounted and closed. */
 function listText(value: unknown): string {
   if (Array.isArray(value)) return value.map(listText).join("");
@@ -56,7 +52,9 @@ function listText(value: unknown): string {
   if (typeof value !== "object" || value === null || !("props" in value))
     return "";
   const node = value as Node;
-  return node.type === "Modal" ? "" : listText(node.props.children);
+  return node.type === "SwiftAlert" || node.type === "ConfirmationDialog"
+    ? ""
+    : listText(node.props.children);
 }
 const photo = { uri: null, attempt: 0, onLoad: noop, onError: noop };
 
@@ -124,8 +122,11 @@ test("the actions are Search and Open in app, each a button with its name, and t
   call(pressable(tree, "Search"));
   call(pressable(tree, "Open WhatsApp"));
   expect(calls).toEqual(["search", "open"]);
-  expect(symbols(tree, "search")).toHaveLength(1);
-  expect(symbols(tree, "openInApp")).toHaveLength(1);
+  // Each action is a native button whose glyph is the table's SF Symbol.
+  expect(nodes(tree, "SwiftImage")[0]?.props.systemName).toBe(ICONS.search.ios);
+  expect(nodes(tree, "SwiftImage")[1]?.props.systemName).toBe(
+    ICONS.openInApp.ios,
+  );
   expect(symbols(tree, "mute")).toHaveLength(0);
   expect(symbols(tree, "bell")).toHaveLength(0);
 });
@@ -193,10 +194,9 @@ test("the clear confirmation names the memories and the chat, and Clear or Cance
   call(pressable(dialog, "Cancel"));
   expect(calls).toEqual(["clear", "cancel"]);
   // Clear is the destructive choice.
-  const clear = nodes(dialog, "Text").find(
-    (node: r<Node>) => text(node) === "Clear",
+  expect((pressable(dialog, "Clear").props.native as Node).props.role).toBe(
+    "destructive",
   );
-  expect(styleOf(clear!).color).toBe(env.theme.colors.destructive);
 });
 
 test("with nothing to clear there is no Clear row, and a count that is not read shows no value", () => {
@@ -383,7 +383,7 @@ test("Exit group and Report group exist only where the source supports them, and
   const exitOnly = source({ exit: async () => undefined });
   expect(text(exitOnly.tree)).toContain("Exit group");
   expect(text(exitOnly.tree)).not.toContain("Report group");
-  expect(nodes(exitOnly.tree, "Modal")).toHaveLength(1);
+  expect(nodes(exitOnly.tree, "ConfirmationDialog")).toHaveLength(1);
   const both = source({
     exit: async () => undefined,
     report: async () => undefined,

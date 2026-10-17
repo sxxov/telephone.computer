@@ -7,6 +7,9 @@ import {
   draw,
   env,
   load,
+  modifierOf,
+  modifiersOf,
+  mount,
   nodes,
   symbols,
   pressable,
@@ -129,35 +132,34 @@ test("a person's name takes a colour from the avatar tints in place of a role's 
   );
 });
 
-test("glass is the native iOS 26 effect behind the content, which takes no touches or focus", () => {
+test("glass is the native iOS 26 effect with its content inside it", () => {
   useThemeKind("ios");
-  const tree = draw(GlassSurface, { radius: 22, children: "x" });
+  const content = createElement("View", { testID: "content" });
+  const tree = draw(GlassSurface, { radius: 22, children: content });
   const [glass] = nodes(tree, "GlassView");
   expect(glass?.props).toMatchObject({
     glassEffectStyle: "regular",
     isInteractive: false,
-    pointerEvents: "none",
-    accessible: false,
-    accessibilityElementsHidden: true,
   });
   expect(styleOf(glass!)).toMatchObject({
     borderTopLeftRadius: 22,
-    position: "absolute",
+    overflow: "hidden",
   });
+  // The content is the glass's own child, not a sibling over a layer that cannot take a touch.
+  expect(nodes(glass?.props.children, "View")[0]?.props.testID).toBe("content");
+  expect(glass?.props.pointerEvents).toBeUndefined();
+  expect(glass?.props.accessibilityElementsHidden).toBeUndefined();
   expect(glass?.props.tintColor).toBeUndefined();
-  const [outer] = nodes(tree, "View");
-  expect(styleOf(outer!).backgroundColor).toBeUndefined();
+  expect(styleOf(glass!).backgroundColor).toBeUndefined();
   const interactive = draw(GlassSurface, { interactive: true });
   expect(nodes(interactive, "GlassView")[0]?.props.isInteractive).toBe(true);
-  // The primary button's tint is the app colour at 88%, a token because a
-  // system colour cannot be mixed with alpha; the faint one is 14%.
+  // The primary tint is the app colour at 88%, a token because a system
+  // colour cannot be mixed with alpha.
   const tint = nodes(draw(GlassSurface, { tone: "tint" }), "GlassView")[0];
   expect(tint?.props.tintColor).toBe(env.theme.tokens.primaryGlass);
   expect<unknown>(env.theme.tokens.primaryGlass).toEqual({
     dynamic: { light: "rgba(11,111,120,0.88)", dark: "rgba(79,209,220,0.88)" },
   });
-  const soft = nodes(draw(GlassSurface, { tone: "softTint" }), "GlassView")[0];
-  expect(soft?.props.tintColor).toBe(env.theme.tokens.primaryGlassSoft);
   const dim = nodes(draw(GlassSurface, { tone: "backdrop" }), "GlassView")[0];
   expect(dim?.props.tintColor).toBe(env.theme.tokens.scrim);
 });
@@ -169,7 +171,9 @@ test("iOS draws glass in light and in dark, and leaves Reduce Transparency to th
       const tree = draw(GlassSurface, { tone, children: "x" });
       expect(nodes(tree, "GlassView")).toHaveLength(1);
       // No opaque stand-in is drawn behind it.
-      expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBeUndefined();
+      expect(styleOf(nodes(tree, "GlassView")[0]!).backgroundColor).toBe(
+        undefined,
+      );
     }
   }
 });
@@ -217,203 +221,422 @@ test("a surface takes one radius for all corners, or each corner's own, and a pl
     position: "absolute",
     bottom: 0,
   });
+  useThemeKind("ios");
+  const glass = draw(GlassSurface, {
+    radius: 20,
+    layout: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  });
+  expect(styleOf(nodes(glass, "GlassView")[0]!)).toMatchObject({
+    borderTopLeftRadius: 20,
+    position: "absolute",
+    bottom: 0,
+  });
 });
 
-test("the primary button is a prominent tinted glass capsule on iOS, with its label announced", () => {
+test("the primary button is the system prominent glass button on iOS, in the tint, with its label announced", () => {
   useThemeKind("ios");
   const pressed: string[] = [];
   const tree = draw(PrimaryButton, {
     label: "Continue",
     onPress: () => pressed.push("go"),
   });
-  const [glass] = nodes(tree, "GlassView");
-  expect(glass?.props.tintColor).toBe(env.theme.tokens.primaryGlass);
-  expect(glass?.props.isInteractive).toBe(true);
-  const button = pressable(tree, "Continue");
-  expect(button.props).toMatchObject({
+  // The host seeds its tint from the app's colour and sizes itself to the button, whose height is the system's.
+  expect(nodes(tree, "SwiftHost")[0]?.props).toMatchObject({
+    colorScheme: "light",
+    seedColor: env.theme.seed,
+    matchContents: { vertical: true },
+  });
+  const [button] = nodes(tree, "SwiftButton");
+  expect(modifiersOf(button!)).toEqual([
+    { $type: "buttonStyle", style: "glassProminent" },
+    { $type: "controlSize", size: "large" },
+    { $type: "tint", tint: env.theme.tokens.primary },
+    { $type: "disabled", disabled: false },
+    { $type: "accessibilityLabel", label: "Continue" },
+  ]);
+  const [label] = nodes(tree, "SwiftText");
+  expect(modifierOf(label!, "font")).toMatchObject({ textStyle: "headline" });
+  expect(modifierOf(label!, "foregroundStyle").style).toBe(
+    env.theme.tokens.primaryForeground,
+  );
+  // The label fills the button's width, so the capsule spans its layout.
+  expect(modifierOf(label!, "frame")).toMatchObject({ maxWidth: Infinity });
+  expect(text(tree)).toBe("Continue");
+  // The glass is the system button's own, which answers touch; no layer is drawn here.
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  (button?.props.onPress as () => void)();
+  expect(pressed).toEqual(["go"]);
+  // A screen reader finds it as a button with its label.
+  expect(pressable(tree, "Continue").props).toMatchObject({
     accessibilityRole: "button",
-    accessibilityState: { disabled: false },
     disabled: false,
   });
-  expect(styleOf(button).height).toBe(52);
-  expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
-    borderTopLeftRadius: 26,
-  });
-  expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(env.theme.colors.onTint);
-  expect(text(tree)).toBe("Continue");
-  expect(pressedStyle(button).opacity).toBe(0.6);
-  (button.props.onPress as () => void)();
-  expect(pressed).toEqual(["go"]);
 });
 
-test("a disabled primary button is announced as disabled and loses its tint", () => {
-  useThemeKind("ios");
+test("the primary button's label reads on the tint in dark mode, and a disabled one is dimmed by the system", () => {
+  useThemeKind("ios-dark");
+  const dark = draw(PrimaryButton, { label: "Continue", onPress: noop });
+  expect(
+    modifierOf(nodes(dark, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toEqual({ dynamic: { light: "#FFFFFF", dark: "#00363B" } });
+  const off = draw(PrimaryButton, {
+    label: "Continue",
+    onPress: noop,
+    disabled: true,
+  });
+  expect(modifierOf(nodes(off, "SwiftButton")[0]!, "disabled")).toMatchObject({
+    disabled: true,
+  });
+  expect(modifierOf(nodes(off, "SwiftText")[0]!, "foregroundStyle").style).toBe(
+    env.theme.tokens.disabledForeground,
+  );
+  expect(pressable(off, "Continue").props).toMatchObject({
+    disabled: true,
+    accessibilityState: { disabled: true },
+  });
+});
+
+test("on Android the primary button is the Material 3 filled button: 40 dp in a 48 dp touch area, in the tokens", () => {
+  useThemeKind("android");
+  const pressed: string[] = [];
+  const tree = draw(PrimaryButton, {
+    label: "Continue",
+    onPress: () => pressed.push("go"),
+    layout: { flex: 1 },
+  });
+  expect(nodes(tree, "SwiftButton")).toHaveLength(0);
+  const [host] = nodes(tree, "ComposeHost");
+  expect(host?.props).toMatchObject({ colorScheme: "light" });
+  // The host is at least the 48 dp touch area and grows with the text, placed by the screen; the 40 dp button is in its middle.
+  expect(host?.props.style).toEqual([
+    { flex: 1 },
+    undefined,
+    { minHeight: 48 },
+  ]);
+  expect(host?.props.matchContents).toEqual({ vertical: true });
+  const [box] = nodes(tree, "Box");
+  expect(box?.props.contentAlignment).toBe("center");
+  expect(modifiersOf(box!)[0]).toEqual({
+    $type: "defaultMinSize",
+    minHeight: 48,
+  });
+  const [button] = nodes(tree, "ComposeButton");
+  expect(button?.props.enabled).toBe(true);
+  expect(button?.props.colors).toEqual({
+    containerColor: "#006971",
+    contentColor: "#FFFFFF",
+    disabledContainerColor: "rgba(23,29,30,0.12)",
+    disabledContentColor: "rgba(23,29,30,0.38)",
+  });
+  // No height is fixed around the text: the button is Material's 40 dp and grows with it.
+  expect(modifiersOf(button!)).toEqual([
+    { $type: "fillMaxWidth", fraction: undefined },
+  ]);
+  (button?.props.onClick as () => void)();
+  // A tap on the margin above and below the 40 dp button presses it too.
+  const [margin] = modifiersOf(box!).filter(
+    (candidate) => candidate.$type === "clickable",
+  );
+  (margin?.eventListener as () => void)();
+  expect(pressed).toEqual(["go", "go"]);
+  expect(text(tree)).toBe("Continue");
+  useThemeKind("android-dark");
+  const dark = draw(PrimaryButton, { label: "Continue", onPress: noop });
+  expect(nodes(dark, "ComposeButton")[0]?.props.colors).toMatchObject({
+    containerColor: "#4FD8E3",
+    contentColor: "#00363B",
+  });
+});
+
+test("a disabled Android primary button is disabled and takes no press on its margin", () => {
+  useThemeKind("android");
   const tree = draw(PrimaryButton, {
     label: "Continue",
     onPress: noop,
     disabled: true,
   });
-  expect(nodes(tree, "GlassView")[0]?.props).toMatchObject({
-    isInteractive: false,
-  });
-  expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBeUndefined();
-  expect(pressable(tree, "Continue").props).toMatchObject({
-    disabled: true,
-    accessibilityState: { disabled: true },
-  });
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
-    env.theme.colors.disabledLabel,
-  );
-  useThemeKind("android");
-  const android = draw(PrimaryButton, {
-    label: "Continue",
-    onPress: noop,
-    disabled: true,
-  });
-  expect(styleOf(nodes(android, "View")[0]!).backgroundColor).toBe(
-    "rgba(23,29,30,0.12)",
-  );
+  expect(nodes(tree, "ComposeButton")[0]?.props.enabled).toBe(false);
+  expect(
+    modifiersOf(nodes(tree, "Box")[0]!).some(
+      (candidate) => candidate.$type === "clickable",
+    ),
+  ).toBe(false);
+  expect(pressable(tree, "Continue").props.disabled).toBe(true);
 });
 
-test("on Android the primary button is the Material 3 filled button: 40 dp, fully rounded, with a 48 dp touch area", () => {
-  useThemeKind("android");
-  const tree = draw(PrimaryButton, { label: "Continue", onPress: noop });
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
-    backgroundColor: "#006971",
-    borderTopLeftRadius: 20,
-  });
-  const button = pressable(tree, "Continue");
-  expect(styleOf(button).height).toBe(40);
-  expect(touchHeight(button)).toBeGreaterThanOrEqual(48);
-  // The ripple is the on-primary colour at Material's pressed state layer.
-  expect(button.props.android_ripple).toEqual({
-    color: env.theme.tokens.pressedOnPrimary,
-  });
-  expect(pressedStyle(button).opacity).toBeUndefined();
-  useThemeKind("android-dark");
-  const dark = draw(PrimaryButton, { label: "Continue", onPress: noop });
-  expect(styleOf(nodes(dark, "View")[0]!).backgroundColor).toBe("#4FD8E3");
-  expect(styleOf(nodes(dark, "Text")[0]!).color).toBe("#00363B");
-});
-
-test("the secondary button is a quiet glass capsule (tonal on Android) or plain text, and destructive ones say so", () => {
+test("the secondary button is the system glass button on iOS, or a borderless text button, and destructive ones say so", () => {
   useThemeKind("ios");
   const glass = draw(SecondaryButton, {
     label: "See all plans",
     onPress: noop,
   });
-  expect(nodes(glass, "GlassView")).toHaveLength(1);
-  expect(nodes(glass, "GlassView")[0]?.props.tintColor).toBeUndefined();
-  expect(styleOf(nodes(glass, "Text")[0]!).color).toBe(env.theme.colors.tint);
+  const [button] = nodes(glass, "SwiftButton");
+  expect(modifierOf(button!, "buttonStyle").style).toBe("glass");
+  expect(button?.props.role).toBeUndefined();
+  // The glass button spans its layout, its label in the tint.
+  expect(nodes(glass, "SwiftHost")[0]?.props).toMatchObject({
+    matchContents: { vertical: true },
+    style: [undefined, undefined],
+  });
+  expect(
+    modifierOf(nodes(glass, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.tokens.primary);
   const plain = draw(SecondaryButton, {
     label: "Restore purchase",
     onPress: noop,
     variant: "text",
   });
-  expect(nodes(plain, "GlassView")).toHaveLength(0);
-  expect(touchHeight(pressable(plain, "Restore purchase"))).toBe(44);
+  const [bare] = nodes(plain, "SwiftButton");
+  expect(modifierOf(bare!, "buttonStyle").style).toBe("borderless");
+  // A text button takes its label's width, is centred in its parent, and its label frame is its 44 pt touch area.
+  expect(nodes(plain, "SwiftHost")[0]?.props).toMatchObject({
+    matchContents: true,
+    style: [{ alignSelf: "center" }, undefined],
+  });
+  expect(modifierOf(nodes(plain, "SwiftText")[0]!, "frame")).toMatchObject({
+    minHeight: 44,
+  });
   const destructive = draw(SecondaryButton, {
     label: "Delete",
     onPress: noop,
     variant: "text",
     destructive: true,
   });
-  expect(styleOf(nodes(destructive, "Text")[0]!).color).toBe(
-    env.theme.colors.destructive,
-  );
-  // A plain text button has no fill, so dimming it dims only its label.
+  expect(nodes(destructive, "SwiftButton")[0]?.props.role).toBe("destructive");
   expect(
-    styleOf(pressable(destructive, "Delete")).backgroundColor,
-  ).toBeUndefined();
-  expect(pressedStyle(pressable(destructive, "Delete"))).toMatchObject({
-    opacity: 0.6,
+    modifierOf(nodes(destructive, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.tokens.destructive);
+  const placed = draw(SecondaryButton, {
+    label: "Try again",
+    onPress: noop,
+    variant: "text",
+    layout: { alignSelf: "flex-start" },
   });
+  expect(nodes(placed, "SwiftHost")[0]?.props.style).toEqual([
+    { alignSelf: "flex-start" },
+    undefined,
+  ]);
+});
+
+test("on Android the secondary button is a tonal button or a text button, in a host at least 48 dp tall", () => {
   useThemeKind("android");
   const tonal = draw(SecondaryButton, { label: "Skip", onPress: noop });
-  expect(styleOf(nodes(tonal, "View")[0]!).backgroundColor).toBe("#CDE7EA");
-  expect(styleOf(nodes(tonal, "Text")[0]!).color).toBe("#171D1E");
-  expect(touchHeight(pressable(tonal, "Skip"))).toBeGreaterThanOrEqual(48);
-  const plainAndroid = draw(SecondaryButton, {
+  const [button] = nodes(tonal, "FilledTonalButton");
+  expect(button?.props.colors).toMatchObject({
+    containerColor: "#CDE7EA",
+    contentColor: "#171D1E",
+  });
+  // The tonal button spans its layout; only a text button is centred by default.
+  expect(nodes(tonal, "ComposeHost")[0]?.props.style).toEqual([
+    undefined,
+    undefined,
+    { minHeight: 48 },
+  ]);
+  const text = draw(SecondaryButton, {
     label: "Later",
     onPress: noop,
     variant: "text",
+    destructive: true,
   });
-  expect(touchHeight(pressable(plainAndroid, "Later"))).toBe(48);
+  const [quiet] = nodes(text, "TextButton");
+  expect(quiet?.props.colors).toMatchObject({ contentColor: "#BA1A1A" });
+  expect(nodes(text, "ComposeHost")[0]?.props.matchContents).toEqual({
+    horizontal: true,
+    vertical: true,
+  });
+  expect(pressable(text, "Later").props.disabled).toBe(false);
 });
 
-test("an icon button is a labelled 44 pt glass circle, or 32 pt with a 44 pt touch area", () => {
+test("an icon button is the system glass circle on iOS: regular, or small in a 44 pt touch area that keeps the row's room", () => {
   useThemeKind("ios");
+  const pressed: string[] = [];
   const regular = draw(GlassIconButton, {
     label: "Compose",
     icon: "compose",
-    onPress: noop,
+    onPress: () => pressed.push("compose"),
   });
-  const button = pressable(regular, "Compose");
-  expect(button.props.accessibilityRole).toBe("button");
-  expect(styleOf(button)).toMatchObject({
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  const [button] = nodes(regular, "SwiftButton");
+  expect(modifiersOf(button!)).toEqual([
+    { $type: "buttonStyle", style: "glass" },
+    { $type: "buttonBorderShape", shape: "circle" },
+    { $type: "controlSize", size: "regular" },
+    { $type: "disabled", disabled: false },
+    { $type: "accessibilityLabel", label: "Compose" },
+  ]);
+  // The glyph is the table's SF Symbol, semibold like the labels beside it.
+  const [glyph] = nodes(regular, "SwiftImage");
+  expect(glyph?.props.systemName).toBe("square.and.pencil");
+  expect(modifierOf(glyph!, "font")).toEqual({
+    $type: "font",
+    size: 22,
+    weight: "semibold",
   });
-  expect(nodes(regular, "GlassView")).toHaveLength(1);
-  expect(symbols(regular, "compose")).toHaveLength(1);
+  expect(modifierOf(glyph!, "foregroundStyle").style).toBe(
+    env.theme.tokens.foreground,
+  );
+  (button?.props.onPress as () => void)();
+  expect(pressed).toEqual(["compose"]);
+  // The regular circle is the touch minimum already, so it takes the room of its host.
+  expect(nodes(regular, "SwiftHost")[0]?.props.style).toEqual([{}, undefined]);
+
   const small = draw(GlassIconButton, {
     label: "New Space",
     icon: "add",
     size: "small",
-    onPress: noop,
+    onPress: () => pressed.push("new"),
   });
-  const plus = pressable(small, "New Space");
-  expect(styleOf(plus)).toMatchObject({ width: 32, height: 32 });
-  expect(plus.props.hitSlop).toEqual({ top: 6, bottom: 6, left: 6, right: 6 });
-  expect(symbols(small, "add")[0]?.props.size).toBe(16);
+  const [plus] = nodes(small, "SwiftButton");
+  expect(modifierOf(plus!, "controlSize").size).toBe("small");
+  expect(modifierOf(nodes(small, "SwiftImage")[0]!, "font")).toMatchObject({
+    size: 16,
+  });
+  // The 32 pt circle sits in a 44 pt frame that is tappable all over, and the host gives the 6 pt back.
+  expect(modifierOf(plus!, "frame")).toEqual({
+    $type: "frame",
+    minWidth: 44,
+    minHeight: 44,
+  });
+  expect(modifierOf(plus!, "contentShape")).toMatchObject({
+    shape: "rectangle",
+  });
+  (modifierOf(plus!, "onTapGesture").eventListener as () => void)();
+  expect(pressed).toEqual(["compose", "new"]);
+  expect(nodes(small, "SwiftHost")[0]?.props.style).toEqual([
+    { margin: -6 },
+    undefined,
+  ]);
 });
 
-test("on Android an icon button is a tonal circle, or bare as a top bar's navigation icon, with a 48 dp touch area", () => {
+test("a disabled icon button takes no tap on its margin and dims its glyph", () => {
+  useThemeKind("ios");
+  const off = draw(GlassIconButton, {
+    label: "Send",
+    icon: "send",
+    size: "small",
+    disabled: true,
+    onPress: noop,
+  });
+  const [button] = nodes(off, "SwiftButton");
+  expect(modifierOf(button!, "disabled")).toMatchObject({ disabled: true });
+  expect(
+    modifiersOf(button!).some(
+      (candidate) => candidate.$type === "onTapGesture",
+    ),
+  ).toBe(false);
+  expect(
+    modifierOf(nodes(off, "SwiftImage")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.tokens.subtle);
+  expect(pressable(off, "Send").props.disabled).toBe(true);
+});
+
+test("on Android an icon button is a tonal circle, or bare as a top bar's navigation icon, in a 48 dp touch area", () => {
   useThemeKind("android");
   const tonal = draw(GlassIconButton, {
     label: "Compose",
     icon: "compose",
     onPress: noop,
   });
-  expect(nodes(tonal, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(tonal, "View")[0]!).backgroundColor).toBe("#CDE7EA");
-  expect(touchHeight(pressable(tonal, "Compose"))).toBeGreaterThanOrEqual(48);
+  expect(nodes(tonal, "FilledTonalIconButton")).toHaveLength(1);
+  const [button] = nodes(tonal, "FilledTonalIconButton");
+  expect(button?.props.colors).toMatchObject({ containerColor: "#CDE7EA" });
+  // The 40 dp circle sits in a 48 dp host that hands the 4 dp back to the row.
+  expect(modifiersOf(button!)).toContainEqual({
+    $type: "size",
+    width: 40,
+    height: 40,
+  });
+  expect(nodes(tonal, "ComposeHost")[0]?.props.style).toEqual([
+    { margin: -4 },
+    { width: 48, height: 48 },
+  ]);
+  expect(pressable(tonal, "Compose").props.disabled).toBe(false);
   const bare = draw(GlassIconButton, {
     label: "Back",
     icon: "back",
     tone: "plain",
     onPress: noop,
   });
-  expect(styleOf(nodes(bare, "View")[0]!).backgroundColor).toBeUndefined();
+  expect(nodes(bare, "IconButton")).toHaveLength(1);
+  expect(nodes(bare, "FilledTonalIconButton")).toHaveLength(0);
+  const small = draw(GlassIconButton, {
+    label: "Add",
+    icon: "add",
+    size: "small",
+    onPress: noop,
+  });
+  expect(modifiersOf(nodes(small, "FilledTonalIconButton")[0]!)).toContainEqual(
+    { $type: "size", width: 28, height: 28 },
+  );
 });
 
-test("an icon button can hold the person's avatar, and a disabled one says so", () => {
+test("an icon button draws its Material Symbol as an image, once it is drawn", async () => {
+  useThemeKind("android");
+  env.system.os = "android";
+  env.native.drawn.length = 0;
+  try {
+    const shown = mount(GlassIconButton, {
+      label: "Compose",
+      icon: "compose",
+      onPress: noop,
+    });
+    // The first render has no image yet: the button draws without its glyph for that moment.
+    expect(nodes(shown.tree, "ComposeIcon")).toHaveLength(0);
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    shown.flush();
+    expect(env.native.drawn).toEqual([
+      {
+        symbol: "edit_square",
+        size: 22,
+        color: String(env.theme.colors.label),
+      },
+    ]);
+    const [icon] = nodes(shown.tree, "ComposeIcon");
+    expect(icon?.props).toMatchObject({
+      size: 22,
+      source: { uri: `edit_square:22:${String(env.theme.colors.label)}` },
+    });
+    shown.unmount();
+  } finally {
+    env.system.os = "ios";
+  }
+});
+
+test("an icon button can hold the person's avatar, drawn here because a native label holds no React Native view", () => {
   useThemeKind("ios");
   const avatar = draw(GlassIconButton, {
     label: "Settings",
     onPress: noop,
     children: createElement("View", { testID: "avatar" }),
   });
+  expect(nodes(avatar, "SwiftButton")).toHaveLength(0);
   expect(symbols(avatar, "more")).toHaveLength(0);
   expect(
     nodes(avatar, "View").some((node) => node.props.testID === "avatar"),
   ).toBe(true);
-  const off = draw(GlassIconButton, {
-    label: "Send",
-    icon: "send",
-    disabled: true,
+  // The glass holds the pressable: its content is inside the glass.
+  const [glass] = nodes(avatar, "GlassView");
+  expect(glass?.props.isInteractive).toBe(true);
+  expect(
+    nodes(glass?.props.children, "Pressable")[0]?.props.accessibilityLabel,
+  ).toBe("Settings");
+  const button = nodes(avatar, "Pressable")[0]!;
+  expect(styleOf(button)).toMatchObject({ width: 44, height: 44 });
+  expect(button.props.hitSlop).toEqual({
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+  });
+  useThemeKind("android");
+  const tonal = draw(GlassIconButton, {
+    label: "Settings",
     onPress: noop,
+    children: createElement("View", { testID: "avatar" }),
   });
-  expect(pressable(off, "Send").props).toMatchObject({
-    disabled: true,
-    accessibilityState: { disabled: true },
-  });
-  expect(symbols(off, "send")[0]?.props.tintColor).toBe(
-    env.theme.colors.labelTertiary,
-  );
+  expect(nodes(tonal, "GlassView")).toHaveLength(0);
+  expect(styleOf(nodes(tonal, "View")[0]!).backgroundColor).toBe("#CDE7EA");
+  expect(touchHeight(pressable(tonal, "Settings"))).toBeGreaterThanOrEqual(48);
 });
 
 test("the touch area reaches 44 pt on iOS and 48 dp on Android, from the theme", () => {

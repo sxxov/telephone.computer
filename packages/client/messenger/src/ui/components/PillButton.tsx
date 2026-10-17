@@ -1,20 +1,39 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import {
+  Button as ComposeButton,
+  FilledTonalButton,
+  Icon as ComposeIcon,
+  Text as ComposeText,
+  TextButton,
+} from "@expo/ui/jetpack-compose";
+import { padding as composePadding } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  Button as SwiftButton,
+  HStack,
+  Image,
+  Text as SwiftText,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonBorderShape,
+  buttonStyle,
+  controlSize,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  padding,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import type { IconName } from "../icons";
-import type { Theme } from "../theme/theme";
+import type { ColorRole } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
-import { hitSlopFor } from "./hit";
-import { Icon } from "./Icon";
 import type { Layout } from "./layout";
-import { pressFeedback } from "./press";
-import { Text } from "./Text";
+import { iosHitArea } from "./nativeModifiers";
+import { NativeHost } from "./NativeHost";
+import { useNativeSymbol } from "../symbols";
 
 /** The glyph beside a small button's label. */
 const GLYPH = 14;
-/** The visual height of the small pill; its touch area stays the platform minimum (44 pt, 48 dp). */
-const PILL_HEIGHT = 32;
-/** The filled button inside a field or row (Refine): 36 pt on iOS, Material's own height on Android. */
-const FILLED_HEIGHT = 36;
 
 export type PillButtonProps = {
   label: string;
@@ -33,64 +52,141 @@ export type PillButtonProps = {
   layout?: Layout | undefined;
 };
 
-function heightOf(
-  theme: r<Theme>,
-  variant: PillButtonProps["variant"],
-): number {
-  if (variant === "text") return theme.size.hit;
-  if (variant !== "filled") return PILL_HEIGHT;
-  return theme.platform === "ios" ? FILLED_HEIGHT : theme.size.button;
+/** The colour role of the label and glyph on the button's own fill. */
+function roleOf(props: r<PillButtonProps>): ColorRole {
+  if (props.disabled === true) return "disabledLabel";
+  if (props.variant === "text") return "tint";
+  return props.variant === "filled" ? "onTint" : "onTintContainer";
 }
 
-/** A small action: 15 pt semibold in the tint colour, with the platform minimum touch area (44 pt, 48 dp). */
+function AndroidPill(props: r<PillButtonProps>) {
+  const theme = useTheme();
+  const { tokens } = theme;
+  const variant = props.variant ?? "pill";
+  const disabled = props.disabled === true;
+  const role = roleOf(props);
+  const symbol = useNativeSymbol(props.icon ?? "add", GLYPH, role);
+  const colors = {
+    containerColor: variant === "filled" ? tokens.primary : tokens.accent,
+    contentColor: theme.colors[role],
+    disabledContainerColor: tokens.disabled,
+    disabledContentColor: tokens.disabledForeground,
+  };
+  const content = (
+    <>
+      {props.icon !== undefined && symbol.android !== null && (
+        <ComposeIcon
+          source={symbol.android}
+          size={GLYPH}
+          modifiers={[composePadding(0, 0, theme.space.xs, 0)]}
+        />
+      )}
+      <ComposeText maxLines={1} overflow="ellipsis">
+        {props.label}
+      </ComposeText>
+    </>
+  );
+  const common = {
+    onClick: props.onPress,
+    enabled: !disabled,
+    colors,
+  };
+  return (
+    <NativeHost
+      layout={props.layout}
+      minHeight={theme.size.hit}
+      matchContents={{ horizontal: true }}
+      onMarginPress={disabled ? undefined : props.onPress}
+    >
+      {variant === "text" ? (
+        <TextButton {...common}>{content}</TextButton>
+      ) : variant === "filled" ? (
+        <ComposeButton {...common}>{content}</ComposeButton>
+      ) : (
+        <FilledTonalButton {...common}>{content}</FilledTonalButton>
+      )}
+    </NativeHost>
+  );
+}
+
+function IosPill(props: r<PillButtonProps>) {
+  const theme = useTheme();
+  const { tokens } = theme;
+  const variant = props.variant ?? "pill";
+  const text = variant === "text";
+  const disabled = props.disabled === true;
+  const symbol = useNativeSymbol(props.icon ?? "add", GLYPH, roleOf(props));
+  const ink = disabled
+    ? tokens.disabledForeground
+    : variant === "filled"
+      ? tokens.primaryForeground
+      : tokens.primary;
+  return (
+    <NativeHost layout={props.layout} matchContents>
+      <SwiftButton
+        onPress={props.onPress}
+        modifiers={[
+          buttonStyle(
+            text
+              ? "borderless"
+              : variant === "filled"
+                ? "borderedProminent"
+                : "bordered",
+          ),
+          ...(text ? [] : [buttonBorderShape("capsule")]),
+          controlSize(text ? "regular" : "small"),
+          tint(tokens.primary),
+          disabledModifier(disabled),
+          accessibilityLabel(props.accessibilityLabel ?? props.label),
+          // A small capsule is less than 44 pt; a text button has no capsule, so its label's frame is the touch area.
+          ...(text ? [] : iosHitArea(theme.size.hit, props.onPress, !disabled)),
+        ]}
+      >
+        <HStack
+          spacing={theme.space.xs}
+          modifiers={
+            text
+              ? [
+                  padding({ horizontal: theme.space.sm }),
+                  frame({ minHeight: theme.size.hit }),
+                ]
+              : []
+          }
+        >
+          {props.icon !== undefined && (
+            <Image
+              systemName={symbol.ios}
+              modifiers={[
+                font({ size: GLYPH, weight: "semibold" }),
+                foregroundStyle(ink),
+              ]}
+            />
+          )}
+          <SwiftText
+            modifiers={[
+              font({ textStyle: "subheadline", weight: "semibold" }),
+              foregroundStyle(ink),
+            ]}
+          >
+            {props.label}
+          </SwiftText>
+        </HStack>
+      </SwiftButton>
+    </NativeHost>
+  );
+}
+
+/**
+ * A small action: a system bordered capsule on iOS (prominent for `filled`,
+ * borderless for `text`), Material 3's tonal, filled and text buttons on
+ * Android. Both keep the platform minimum touch area (44 pt, 48 dp). It takes
+ * the width of its label.
+ */
 export function PillButton(props: r<PillButtonProps>) {
   const theme = useTheme();
-  const pill = props.variant !== "text";
-  const filled = props.variant === "filled" && props.disabled !== true;
-  const disabled = props.disabled === true;
-  const height = heightOf(theme, props.variant);
-  const color = disabled ? "disabledLabel" : filled ? "onTint" : "tint";
-  const body = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.accessibilityLabel ?? props.label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={hitSlopFor(theme, { height })}
-      onPress={props.onPress}
-      {...pressFeedback(theme, {
-        ...styles.press,
-        height,
-        paddingHorizontal: pill ? theme.space.md : theme.space.xs,
-        borderRadius: height / 2,
-      })}
-    >
-      {props.icon !== undefined && (
-        <Icon name={props.icon} size={GLYPH} color={color} />
-      )}
-      <Text role="callout" strong color={color} numberOfLines={1}>
-        {props.label}
-      </Text>
-    </Pressable>
-  );
-  if (!pill) return <View style={props.layout}>{body}</View>;
-  return (
-    <GlassSurface
-      tone={filled ? "tint" : "softTint"}
-      radius={height / 2}
-      interactive
-      layout={props.layout}
-    >
-      {body}
-    </GlassSurface>
+  return theme.platform === "android" ? (
+    <AndroidPill {...props} />
+  ) : (
+    <IosPill {...props} />
   );
 }
-
-const styles = StyleSheet.create({
-  press: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
-  },
-});

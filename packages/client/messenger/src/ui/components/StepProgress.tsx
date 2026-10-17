@@ -13,9 +13,9 @@ export type StepProgressProps = {
 };
 
 /**
- * Where the person is in a flow: one bar per step, full up to the current
- * one, and "Step 2 of 4" beside them. A screen reader hears one element,
- * "Step 2 of 4", never the bars.
+ * Where the person is in a flow: one native progress bar, filled to the
+ * current step's share of the steps, and "Step 2 of 4" beside it. A screen
+ * reader hears one element, "Step 2 of 4", never the bar.
  */
 export function StepProgress(props: r<StepProgressProps>) {
   const theme = useTheme();
@@ -31,15 +31,11 @@ export function StepProgress(props: r<StepProgressProps>) {
         props.layout,
       ]}
     >
-      <View {...HIDDEN} style={{ flex: 1, flexDirection: "row", gap: 6 }}>
-        {Array.from({ length: props.total }, (_, index: number) => (
-          <ProgressBar
-            key={index}
-            label={`Step ${String(index + 1)}`}
-            value={index < props.step ? 1 : 0}
-            layout={{ flex: 1 }}
-          />
-        ))}
+      <View {...HIDDEN} style={{ flex: 1 }}>
+        <ProgressBar
+          label={label}
+          value={props.total > 0 ? props.step / props.total : 0}
+        />
       </View>
       <Text role="caption" color="labelSecondary">
         {label}

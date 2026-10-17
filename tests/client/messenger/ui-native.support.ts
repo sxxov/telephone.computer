@@ -1,0 +1,156 @@
+import { mock } from "bun:test";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const anchor = fileURLToPath(
+  new URL(
+    "../../../packages/client/messenger/src/ui/components/Icon.tsx",
+    import.meta.url,
+  ),
+);
+const resolved = (specifier: string) =>
+  realpathSync(Bun.resolveSync(specifier, anchor));
+
+// The native controls of `@expo/ui` do not load outside the app; this module
+// puts stand-ins for them in their place, and the primitives render to them.
+
+/** A native modifier, as `@expo/ui` makes one: its type and its parameters. */
+export type Modifier = { $type: string; [key: string]: unknown };
+
+/** A button of the system alert with a text field. */
+export type PromptButton = {
+  text?: string;
+  style?: string;
+  onPress?: (value?: string) => void;
+};
+
+/** One call of the system alert with a text field. */
+export type PromptCall = {
+  title: string;
+  message: string | undefined;
+  buttons: readonly PromptButton[];
+  type: string;
+  defaultValue: string;
+};
+// The native controls of `@expo/ui`: each is a component that draws one host
+// element, named for the platform it is from ("SwiftButton", "ComposeButton")
+// so a test sees which platform's control a component chose, and with what
+// props. A compound component (an alert and its slots) draws its parts the same way.
+const host = (type: string) => (props: r<Record<string, unknown>>) => ({
+  type,
+  props,
+});
+const compound = (type: string, parts: readonly string[]) =>
+  Object.assign(
+    host(type),
+    Object.fromEntries(
+      parts.map((part: string) => [part, host(`${type}.${part}`)]),
+    ),
+  );
+await mock.module(resolved("@expo/ui/swift-ui"), () => ({
+  Host: host("SwiftHost"),
+  Button: host("SwiftButton"),
+  Text: host("SwiftText"),
+  HStack: host("HStack"),
+  VStack: host("VStack"),
+  Image: host("SwiftImage"),
+  Picker: host("Picker"),
+  ProgressView: host("ProgressView"),
+  Gauge: host("Gauge"),
+  Spacer: host("Spacer"),
+  Alert: compound("SwiftAlert", ["Trigger", "Actions", "Message"]),
+  ConfirmationDialog: compound("ConfirmationDialog", [
+    "Trigger",
+    "Actions",
+    "Message",
+  ]),
+}));
+// A modifier is what `createModifier` makes: its type and its parameters.
+const modifier =
+  (type: string, key?: string) =>
+  (value?: unknown, extra?: unknown): r<Modifier> => ({
+    $type: type,
+    ...(key === undefined
+      ? (value as object | undefined)
+      : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
+  });
+await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  accessibilityLabel: modifier("accessibilityLabel", "label"),
+  buttonBorderShape: modifier("buttonBorderShape", "shape"),
+  buttonStyle: modifier("buttonStyle", "style"),
+  contentShape: modifier("contentShape"),
+  controlSize: modifier("controlSize", "size"),
+  disabled: modifier("disabled", "disabled"),
+  font: modifier("font"),
+  foregroundStyle: modifier("foregroundStyle", "style"),
+  frame: modifier("frame"),
+  gaugeStyle: modifier("gaugeStyle", "style"),
+  glassEffect: modifier("glassEffect"),
+  multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
+  onTapGesture: (handler: () => void) => ({
+    $type: "onTapGesture",
+    eventListener: handler,
+  }),
+  padding: modifier("padding"),
+  pickerStyle: modifier("pickerStyle", "style"),
+  progressViewStyle: modifier("progressViewStyle", "style"),
+  shapes: {
+    rectangle: () => ({ shape: "rectangle" }),
+  },
+  tag: modifier("tag", "tag"),
+  tint: modifier("tint", "tint"),
+}));
+await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
+  Host: host("ComposeHost"),
+  Box: host("Box"),
+  Column: host("Column"),
+  Row: host("Row"),
+  Button: host("ComposeButton"),
+  FilledTonalButton: host("FilledTonalButton"),
+  TextButton: host("TextButton"),
+  IconButton: host("IconButton"),
+  FilledTonalIconButton: host("FilledTonalIconButton"),
+  Icon: host("ComposeIcon"),
+  Text: host("ComposeText"),
+  AlertDialog: compound("AlertDialog", [
+    "Title",
+    "Text",
+    "ConfirmButton",
+    "DismissButton",
+  ]),
+  TextField: compound("TextField", ["Label"]),
+  // What a text field keeps for itself: its first text, and the stand-in is that text.
+  useNativeState: (initial: string) => ({ state: initial }),
+  SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),
+  SegmentedButton: compound("SegmentedButton", ["Label"]),
+  Checkbox: host("Checkbox"),
+  LinearProgressIndicator: host("LinearProgress"),
+  CircularProgressIndicator: host("CircularProgress"),
+}));
+await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
+  background: modifier("background", "color"),
+  clickable: (handler: () => void, options?: unknown) => ({
+    $type: "clickable",
+    eventListener: handler,
+    ...(options as object | undefined),
+  }),
+  clip: modifier("clip", "shape"),
+  defaultMinSize: modifier("defaultMinSize"),
+  fillMaxSize: modifier("fillMaxSize", "fraction"),
+  fillMaxWidth: modifier("fillMaxWidth", "fraction"),
+  padding: (start: number, top: number, end: number, bottom: number) => ({
+    $type: "padding",
+    start,
+    top,
+    end,
+    bottom,
+  }),
+  semantics: modifier("semantics"),
+  Shapes: { Circle: { type: "circle" } },
+  size: (width: number, height: number) => ({
+    $type: "size",
+    width,
+    height,
+  }),
+  width: modifier("width", "width"),
+}));

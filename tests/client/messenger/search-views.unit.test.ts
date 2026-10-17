@@ -7,7 +7,9 @@ import type { SearchRow } from "../../../packages/client/messenger/src/features/
 import {
   decorations,
   draw,
+  iconNames,
   load,
+  modifierOf,
   nodes,
   symbols,
   pressable,
@@ -193,14 +195,15 @@ test("an own source shows the chat, sender and time, a one-line quote and a link
     "Tan family",
     "Auntie Grace · 12 Oct, 9:03",
     "“Ah Ma's check-up every 2nd Saturday”",
-    "Open in chat",
   ]);
   expect(nodes(tree, "GlassView")).toHaveLength(1);
   (pressable(tree, "Open in chat").props.onPress as () => void)();
   expect(opened).toEqual(["opened"]);
-  expect(touchHeight(pressable(tree, "Open in chat"))).toBeGreaterThanOrEqual(
-    44,
-  );
+  // The link is a text button whose label frame is its 44 pt touch area.
+  const link = pressable(tree, "Open in chat").props.native as Node;
+  expect(
+    modifierOf(nodes(link.props.children, "SwiftText")[0]!, "frame"),
+  ).toMatchObject({ minHeight: 44 });
 });
 
 test("a source that is gone, unchecked, still being looked for or another member's shows no quote and says why", () => {
@@ -344,7 +347,6 @@ test("after a delete the sheet says the memory is gone and offers Back to search
   expect(nodes(tree, "Text").map(text)).toEqual([
     "Memory deleted",
     "It will no longer be used for suggestions.",
-    "Back to search",
   ]);
   expect(symbols(tree, "check")).toHaveLength(1);
   (pressable(tree, "Back to search").props.onPress as () => void)();
@@ -455,12 +457,16 @@ test("the sheet's top is the field with a Close circle, then the scope tabs and 
   expect(calls.tabs).toEqual(["memories"]);
   const sort = pressable(tree, "Sort results");
   expect(nodes(sort, "Text")).toHaveLength(0);
-  expect(symbols(tree, "sort")).toHaveLength(1);
-  expect(touchHeight(sort)).toBeGreaterThanOrEqual(44);
+  expect(iconNames(sort.props.native)).toEqual(["sort"]);
+  expect(modifierOf(sort.props.native as Node, "buttonStyle").style).toBe(
+    "glass",
+  );
   (sort.props.onPress as () => void)();
   (pressable(tree, "Close search").props.onPress as () => void)();
   expect([calls.sort, calls.close]).toEqual([1, 1]);
-  expect(symbols(tree, "close")).toHaveLength(1);
+  expect(iconNames(pressable(tree, "Close search").props.native)).toEqual([
+    "close",
+  ]);
 });
 
 test("a chat search holds the chat's name as a token in the field and searches that chat", () => {

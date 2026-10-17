@@ -6,6 +6,7 @@ import {
   env,
   everyNode,
   load,
+  modifierOf,
   nodes,
   symbols,
   pressable,
@@ -20,7 +21,6 @@ import {
 // The primitives the first run added or extended (UI-08).
 
 const Text = await load("components/Text.tsx", "Text");
-const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
 const PillButton = await load("components/PillButton.tsx", "PillButton");
 const IconTile = await load("components/IconTile.tsx", "IconTile");
 const NetworkTile = await load("components/NetworkTile.tsx", "NetworkTile");
@@ -58,79 +58,6 @@ test("text can ask for a fixed-width face, which is Menlo on iOS and monospace o
     "Text",
   );
   expect(styleOf(android!).fontFamily).toBe("monospace");
-});
-
-test("a softly tinted surface is glass tinted at 14% on iOS and the tint container on Android", () => {
-  useThemeKind("ios");
-  const [glass] = nodes(draw(GlassSurface, { tone: "softTint" }), "GlassView");
-  expect(glass?.props.tintColor).toBe(env.theme.tokens.primaryGlassSoft);
-  expect<unknown>(env.theme.tokens.primaryGlassSoft).toEqual({
-    dynamic: { light: "rgba(11,111,120,0.14)", dark: "rgba(79,209,220,0.14)" },
-  });
-  useThemeKind("android");
-  expect(
-    styleOf(nodes(draw(GlassSurface, { tone: "softTint" }), "View")[0]!)
-      .backgroundColor,
-  ).toBe("#9EF0F8");
-  useThemeKind("android-dark");
-  expect(
-    styleOf(nodes(draw(GlassSurface, { tone: "softTint" }), "View")[0]!)
-      .backgroundColor,
-  ).toBe("#004F56");
-});
-
-test("the Link pill is a 32 pt tinted capsule with a 44 pt touch area, an icon and a 15 pt label, named for what it links", () => {
-  useThemeKind("ios-glass");
-  const pressed: string[] = [];
-  const tree = draw(PillButton, {
-    label: "Link",
-    icon: "add",
-    accessibilityLabel: "Link WhatsApp",
-    onPress: () => pressed.push("link"),
-  });
-  const button = pressable(tree, "Link WhatsApp");
-  expect(button.props.accessibilityRole).toBe("button");
-  expect(styleOf(button)).toMatchObject({ height: 32, borderRadius: 16 });
-  expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
-  expect(symbols(tree, "add")[0]?.props.size).toBe(14);
-  const [label] = nodes(tree, "Text");
-  expect(styleOf(label!)).toMatchObject({
-    fontSize: 15,
-    fontWeight: "600",
-    color: env.theme.colors.tint,
-  });
-  expect(nodes(tree, "GlassView")[0]?.props.tintColor).toBe(
-    env.theme.tokens.primaryGlassSoft,
-  );
-  (button.props.onPress as () => void)();
-  expect(pressed).toEqual(["link"]);
-});
-
-test("the text variant of a small button is a plain 44 pt tint label with no glass, and it can be disabled", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const tree = draw(PillButton, {
-      label: "Copy code",
-      icon: "copy",
-      variant: "text",
-      onPress: noop,
-    });
-    const button = pressable(tree, "Copy code");
-    expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(symbols(tree, "copy")).toHaveLength(1);
-    expect(decorations(tree)).toEqual([]);
-  }
-  useThemeKind("ios-glass");
-  const off = draw(PillButton, {
-    label: "Link",
-    disabled: true,
-    onPress: noop,
-  });
-  expect(pressable(off, "Link").props.accessibilityState).toEqual({
-    disabled: true,
-  });
-  expect(pressable(off, "Link").props.disabled).toBe(true);
 });
 
 test("a round tile holds a glyph or a step's number in the tint wash, and is decoration for screen readers", () => {
@@ -321,30 +248,49 @@ test("every page dot gives press feedback and keeps a full touch target: it dims
   expect(touchHeight(android)).toBeGreaterThanOrEqual(48);
 });
 
-test("a progress bar is a determinate bar with its percentage spoken, clamped to 0 to 100", () => {
+test("a progress bar is the native determinate bar with its percentage spoken, clamped to 0 to 100", () => {
   useThemeKind("ios-glass");
   const half = draw(ProgressBar, {
     value: 0.73,
     label: "WhatsApp import progress",
+    layout: { flex: 1 },
   });
-  const [bar, fill] = nodes(half, "View");
+  const [bar] = nodes(half, "View");
   expect(bar?.props).toMatchObject({
+    accessible: true,
     accessibilityRole: "progressbar",
     accessibilityLabel: "WhatsApp import progress",
     accessibilityValue: { min: 0, max: 100, now: 73 },
+    style: { flex: 1 },
   });
-  expect(styleOf(fill!).width).toBe("73%");
+  // The system progress view in the tint, as tall as it is by itself; the screen's layout places the wrapper.
+  const [view] = nodes(half, "ProgressView");
+  expect(view?.props.value).toBe(0.73);
+  expect(modifierOf(view!, "progressViewStyle").style).toBe("linear");
+  expect(modifierOf(view!, "tint").tint).toBe(env.theme.tokens.primary);
+  expect(nodes(half, "SwiftHost")[0]?.props.matchContents).toEqual({
+    vertical: true,
+  });
+  const value = (props: r<Record<string, unknown>>) =>
+    nodes(draw(ProgressBar, props), "View")[0]?.props.accessibilityValue;
+  expect(value({ value: 4, label: "x" })).toMatchObject({ now: 100 });
+  expect(value({ value: -1, label: "x" })).toMatchObject({ now: 0 });
   expect(
-    nodes(draw(ProgressBar, { value: 4, label: "x" }), "View")[0]?.props
-      .accessibilityValue,
-  ).toMatchObject({ now: 100 });
-  expect(
-    nodes(draw(ProgressBar, { value: -1, label: "x" }), "View")[0]?.props
-      .accessibilityValue,
-  ).toMatchObject({ now: 0 });
+    nodes(draw(ProgressBar, { value: 4, label: "x" }), "ProgressView")[0]?.props
+      .value,
+  ).toBe(1);
+  useThemeKind("android-dark");
+  const android = draw(ProgressBar, { value: 0.25, label: "x" });
+  const [linear] = nodes(android, "LinearProgress");
+  expect(linear?.props).toMatchObject({
+    progress: 0.25,
+    color: "#4FD8E3",
+    trackColor: "#252B2C",
+  });
+  expect(nodes(android, "ProgressView")).toHaveLength(0);
 });
 
-test("the progress ring draws the arc for its share, shows the figure and caption inside, and speaks them together", () => {
+test("the progress ring is the native gauge for its share, with the figure and caption over it, spoken together", () => {
   useThemeKind("ios-glass");
   const ring = draw(ProgressRing, {
     value: 0.5,
@@ -359,25 +305,49 @@ test("the progress ring draws the arc for its share, shows the figure and captio
     accessibilityValue: { min: 0, max: 100, now: 50 },
   });
   expect(styleOf(outer!)).toMatchObject({ width: 120, height: 120 });
-  const circles = nodes(ring, "Circle");
-  expect(circles).toHaveLength(2);
-  const radius = 55;
-  const circumference = 2 * Math.PI * radius;
-  expect(circles[1]?.props.strokeDasharray).toBe(
-    `${String(circumference / 2)} ${String(circumference)}`,
-  );
-  expect(circles[1]?.props.stroke).toBe(env.theme.colors.tint);
+  const [gauge] = nodes(ring, "Gauge");
+  expect(gauge?.props.value).toBe(0.5);
+  expect(modifierOf(gauge!, "gaugeStyle").style).toBe("circularCapacity");
+  expect(modifierOf(gauge!, "tint").tint).toBe(env.theme.tokens.primary);
+  expect(modifierOf(gauge!, "frame")).toMatchObject({
+    width: 120,
+    height: 120,
+  });
+  // The ring fills the 120 pt circle behind the text.
+  expect(nodes(ring, "SwiftHost")[0]?.props.style).toEqual([
+    { position: "absolute" },
+    { width: 120, height: 120 },
+  ]);
   expect(text(ring)).toContain("138");
   expect(text(ring)).toContain("of 185 messages");
   const [figure] = nodes(ring, "Text");
   expect(styleOf(figure!).fontSize).toBe(34);
-  // Nothing imported yet draws the track only, not a dot.
+  // Nothing imported yet is an empty ring.
   expect(
     nodes(
       draw(ProgressRing, { value: 0, figure: "0", caption: "x", label: "x" }),
-      "Circle",
-    ),
-  ).toHaveLength(1);
+      "Gauge",
+    )[0]?.props.value,
+  ).toBe(0);
+  useThemeKind("android");
+  const android = draw(ProgressRing, {
+    value: 0.5,
+    figure: "138",
+    caption: "x",
+    label: "x",
+  });
+  const [circular] = nodes(android, "CircularProgress");
+  expect(circular?.props).toMatchObject({
+    progress: 0.5,
+    color: "#006971",
+    trackColor: "#E3E9EA",
+    strokeWidth: 10,
+  });
+  expect(modifierOf(circular!, "size")).toMatchObject({
+    width: 120,
+    height: 120,
+  });
+  expect(nodes(android, "Gauge")).toHaveLength(0);
 });
 
 test("Continue with Apple is the system's own button: the Continue wording, black, as round as the primary button", () => {
@@ -410,7 +380,7 @@ test("Continue with Apple is the system's own button: the Continue wording, blac
   expect(pressed).toEqual(["apple"]);
 });
 
-test("Continue with Google keeps Google's artwork: a white button with one thin edge, the four-colour G and a black label", () => {
+test("Continue with Google keeps Google's artwork: its white button with one thin edge, the four-colour G and a dark label", () => {
   useThemeKind("ios-glass");
   const pressed: string[] = [];
   const tree = draw(GoogleSignInButton, {
@@ -420,6 +390,7 @@ test("Continue with Google keeps Google's artwork: a white button with one thin 
   expect(styleOf(outer!)).toMatchObject({
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
+    borderColor: "#747775",
     borderRadius: 26,
   });
   // It is the one bordered control: nothing else in it has a border or a shadow.
@@ -428,7 +399,7 @@ test("Continue with Google keeps Google's artwork: a white button with one thin 
   // 52 pt with its 1 pt edge on each side.
   expect(touchHeight(button)).toBe(50);
   expect(text(tree)).toBe("Continue with Google");
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#000000");
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#1F1F1F");
   expect(nodes(tree, "Path").map((path) => path.props.fill)).toEqual([
     "#4285F4",
     "#34A853",
@@ -451,6 +422,31 @@ test("Continue with Google keeps Google's artwork: a white button with one thin 
     styleOf(nodes(draw(GoogleSignInButton, { onPress: noop }), "View")[0]!)
       .borderRadius,
   ).toBe(20);
+});
+
+test("Continue with Google has its dark variant in dark mode: Google's dark fill, edge and pale label, the same G", () => {
+  for (const kind of ["ios-dark", "android-dark"] as const) {
+    useThemeKind(kind);
+    const tree = draw(GoogleSignInButton, { onPress: noop });
+    expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
+      backgroundColor: "#131314",
+      borderColor: "#8E918F",
+      borderWidth: 1,
+    });
+    expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#E3E3E3");
+    expect(nodes(tree, "Path").map((path) => path.props.fill)).toEqual([
+      "#4285F4",
+      "#34A853",
+      "#FBBC05",
+      "#EA4335",
+    ]);
+  }
+  // Light mode on either platform is the white one.
+  useThemeKind("android");
+  expect(
+    styleOf(nodes(draw(GoogleSignInButton, { onPress: noop }), "View")[0]!)
+      .backgroundColor,
+  ).toBe("#FFFFFF");
 });
 
 test("the bottom dock floats its stack over a fade on iOS and sits in a flat tonal bar on Android", () => {
@@ -491,17 +487,20 @@ test("a top bar can hold a plain text action, which is spoken and 44 pt high", (
     trailing: [{ label: "Skip", text: "Skip", onPress: noop }],
   });
   const skip = pressable(tree, "Skip");
-  expect(touchHeight(skip)).toBeGreaterThanOrEqual(44);
-  expect(text(skip)).toBe("Skip");
-  expect(styleOf(nodes(skip.props.children, "Text")[0]!).color).toBe(
-    env.theme.colors.tint,
+  expect(text(skip.props.native)).toBe("Skip");
+  const word = nodes(
+    (skip.props.native as { props: { children: unknown } }).props.children,
+    "SwiftText",
+  )[0]!;
+  expect(modifierOf(word, "frame")).toMatchObject({ minHeight: 44 });
+  expect(modifierOf(word, "foregroundStyle").style).toBe(
+    env.theme.tokens.primary,
   );
   // The back control is still a round glass button, and Skip is not one.
-  expect(styleOf(pressable(tree, "Back"))).toMatchObject({
-    width: 44,
-    borderRadius: 22,
-  });
-  expect(styleOf(skip).width).toBeUndefined();
+  const [back, word2] = nodes(tree, "SwiftButton");
+  expect(modifierOf(back!, "buttonStyle").style).toBe("glass");
+  expect(modifierOf(back!, "buttonBorderShape").shape).toBe("circle");
+  expect(modifierOf(word2!, "buttonStyle").style).toBe("borderless");
 });
 
 const PAGE = {

@@ -1,0 +1,114 @@
+import {
+  AlertDialog,
+  Column,
+  Host,
+  Row,
+  Text as ComposeText,
+  TextButton,
+  TextField,
+  useNativeState,
+} from "@expo/ui/jetpack-compose";
+import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { useTheme } from "../theme/useTheme";
+import { androidColor } from "./nativeModifiers";
+import type {
+  ConfirmDialogAction,
+  ConfirmDialogField,
+  ConfirmDialogProps,
+} from "./ConfirmDialog";
+
+/** The host of a dialog: a point of no size, since the dialog is a window of its own. */
+const DIALOG_HOST = { position: "absolute", width: 1, height: 1 } as const;
+
+/** The text field of a dialog that asks for text: Material's `TextField`, which keeps its own text and reports each change. */
+function Field(props: r<{ field: ConfirmDialogField }>) {
+  const value = useNativeState(props.field.value);
+  return (
+    <TextField
+      value={value}
+      onValueChange={props.field.onChangeText}
+      singleLine
+      keyboardOptions={{
+        capitalization: props.field.autoCapitalize ?? "sentences",
+        autoCorrectEnabled: false,
+      }}
+      modifiers={[fillMaxWidth()]}
+    >
+      <TextField.Label>
+        <ComposeText>{props.field.label}</ComposeText>
+      </TextField.Label>
+    </TextField>
+  );
+}
+
+/**
+ * The Material 3 `AlertDialog` of a confirmation: the title, the message (and
+ * a field, when it asks for text), Cancel on the dismiss side and the actions
+ * on the confirm side, as text buttons. A tap outside it and the back gesture
+ * ask to dismiss, which is Cancel. It is composed only while `visible`.
+ */
+export function AndroidConfirm(props: r<ConfirmDialogProps>) {
+  const theme = useTheme();
+  const { tokens } = theme;
+  if (!props.visible) return null;
+  const color = (action: r<ConfirmDialogAction>) =>
+    action.tone === "destructive" ? tokens.destructive : tokens.primary;
+  return (
+    <Host
+      colorScheme={theme.scheme}
+      seedColor={theme.seed}
+      pointerEvents="none"
+      style={DIALOG_HOST}
+    >
+      <AlertDialog
+        onDismissRequest={props.onCancel}
+        colors={{
+          containerColor: tokens.popover,
+          titleContentColor: tokens.foreground,
+          textContentColor: tokens.mutedForeground,
+        }}
+      >
+        <AlertDialog.Title>
+          <ComposeText>{props.title}</ComposeText>
+        </AlertDialog.Title>
+        {(props.message !== undefined || props.field !== undefined) && (
+          <AlertDialog.Text>
+            <Column verticalArrangement={{ spacedBy: theme.space.md }}>
+              {props.message !== undefined && (
+                <ComposeText color={androidColor(tokens.mutedForeground)}>
+                  {props.message}
+                </ComposeText>
+              )}
+              {props.field !== undefined && <Field field={props.field} />}
+            </Column>
+          </AlertDialog.Text>
+        )}
+        <AlertDialog.ConfirmButton>
+          <Row horizontalArrangement={{ spacedBy: theme.space.xs }}>
+            {props.actions.map((action: r<ConfirmDialogAction>) => (
+              <TextButton
+                key={action.label}
+                onClick={action.onPress}
+                enabled={action.disabled !== true}
+                colors={{
+                  contentColor: color(action),
+                  disabledContentColor: tokens.disabledForeground,
+                }}
+              >
+                <ComposeText>{action.label}</ComposeText>
+              </TextButton>
+            ))}
+          </Row>
+        </AlertDialog.ConfirmButton>
+        <AlertDialog.DismissButton>
+          <TextButton
+            onClick={props.onCancel}
+            colors={{ contentColor: tokens.primary }}
+          >
+            <ComposeText>{props.cancelLabel ?? "Cancel"}</ComposeText>
+          </TextButton>
+        </AlertDialog.DismissButton>
+      </AlertDialog>
+    </Host>
+  );
+}

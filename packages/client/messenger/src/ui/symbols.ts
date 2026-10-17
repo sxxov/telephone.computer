@@ -113,7 +113,7 @@ export async function warmNativeSymbols(
  * to an image, which is what Compose `Icon` and `Stack.Toolbar` take. The image
  * is null on iOS, with a colour that is not a plain string, and until it is drawn.
  *
- * @public Read by `useNativeSymbol`; the note goes when NU-03 and NU-04 use it.
+ * @public Read by `useNativeSymbol` here, and by the symbol tests directly.
  */
 export function nativeSymbolOf(
   name: IconName,
@@ -136,8 +136,6 @@ export function nativeSymbolOf(
  *
  * `unstable_getMaterialSymbolSourceAsync` is expo-symbols' unstable API, and
  * this module is the one place that calls it.
- *
- * @public For the native bars and controls of NU-03 and NU-04; the note goes when they use it.
  */
 export function useNativeSymbol(
   name: IconName,

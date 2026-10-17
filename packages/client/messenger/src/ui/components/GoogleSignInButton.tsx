@@ -7,15 +7,17 @@ import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
-// Google's sign-in button artwork: a white button with a thin edge, its
-// four-colour "G" and a black label. These are Google's brand colours, not the
-// app's, so they are not theme roles and stay the same in light and dark (the
-// label is a fixed black, never the `label` colour, which is white in dark on
-// this white fill; a dark variant is NU-03). This is the one bordered control in the
+// Google's sign-in button artwork: its four-colour "G", a thin edge and a
+// label, in Google's two published themes: a white button with a dark label,
+// and a dark one with a pale label. These are Google's brand colours, not the
+// app's, so they are not tokens, and the button takes the theme that matches
+// the system appearance; everything else about it (height, shape, touch area,
+// press feedback) is the app's own. This is the one bordered control in the
 // app, and a button, not a card or a list (ui.md 1.6).
-const GOOGLE_FILL = "#FFFFFF";
-const GOOGLE_INK = "#000000";
-const GOOGLE_EDGE = "rgba(60,60,67,0.18)";
+const GOOGLE = {
+  light: { fill: "#FFFFFF", ink: "#1F1F1F", edge: "#747775" },
+  dark: { fill: "#131314", ink: "#E3E3E3", edge: "#8E918F" },
+} as const;
 const LOGO = 20;
 
 export type GoogleSignInButtonProps = {
@@ -54,14 +56,15 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
   const height = theme.size.button;
+  const brand = GOOGLE[theme.scheme];
   return (
     <View
       style={[
         {
           borderRadius: height / 2,
-          backgroundColor: GOOGLE_FILL,
+          backgroundColor: brand.fill,
           borderWidth: 1,
-          borderColor: GOOGLE_EDGE,
+          borderColor: brand.edge,
           overflow: "hidden",
           opacity: disabled ? 0.5 : 1,
         },
@@ -85,7 +88,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
       >
         <GoogleLogo />
         <View style={{ flexShrink: 1 }}>
-          <Text role="headline" tint={GOOGLE_INK} numberOfLines={1}>
+          <Text role="headline" tint={brand.ink} numberOfLines={1}>
             Continue with Google
           </Text>
         </View>

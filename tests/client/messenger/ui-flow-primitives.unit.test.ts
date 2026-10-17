@@ -4,6 +4,7 @@ import {
   draw,
   env,
   load,
+  modifierOf,
   nodes,
   symbols,
   pressable,
@@ -52,24 +53,28 @@ const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
   (node.props[prop] as (...args: readonly unknown[]) => void)(...args);
 
-test("a select mark is a filled tint circle with a check when on and an outline when off, with no border", () => {
+test("a select mark is the system checkmark in the tint on iOS, nothing when off, and no host", () => {
   useThemeKind("ios-glass");
   const on = draw(SelectMark, { checked: true });
   expect(styleOf(nodes(on, "View")[0]!)).toMatchObject({
     width: 24,
     height: 24,
-    borderRadius: 12,
-    backgroundColor: env.theme.colors.tint,
   });
-  expect(symbols(on, "check")).toHaveLength(1);
+  // The SF Symbol of the table, semibold, drawn by the system: no native host per row.
+  const [check] = symbols(on, "check");
+  expect(check?.props).toMatchObject({
+    size: 20,
+    weight: "semibold",
+    tintColor: env.theme.tokens.primary,
+  });
+  expect(nodes(on, "SwiftHost")).toHaveLength(0);
   const off = draw(SelectMark, { checked: false });
-  const [outer, inner] = nodes(off, "View");
-  expect(styleOf(outer!).backgroundColor).toBe(env.theme.colors.labelSecondary);
-  expect(styleOf(inner!)).toMatchObject({
-    width: 20,
-    backgroundColor: env.theme.colors.surface,
-  });
   expect(symbols(off, "check")).toHaveLength(0);
+  // The box keeps its room when off, so a row does not move as it is selected.
+  expect(styleOf(nodes(off, "View")[0]!)).toMatchObject({
+    width: 24,
+    height: 24,
+  });
   for (const tree of [on, off]) {
     expect(decorations(tree)).toEqual([]);
     // Decoration: the row says whether it is selected.
@@ -77,10 +82,34 @@ test("a select mark is a filled tint circle with a check when on and an outline 
       true,
     );
   }
-  useThemeKind("android");
-  expect(
-    styleOf(nodes(draw(SelectMark, { checked: true }), "View")[0]!),
-  ).toMatchObject({ width: 20, borderRadius: 4, backgroundColor: "#006971" });
+});
+
+test("on Android a select mark is Material's checkbox in the tokens, which takes no touch of its own", () => {
+  for (const [kind, tint, onTint, quiet] of [
+    ["android", "#006971", "#FFFFFF", "#3F484A"],
+    ["android-dark", "#4FD8E3", "#00363B", "#BFC8CA"],
+  ] as const) {
+    useThemeKind(kind);
+    for (const checked of [true, false]) {
+      const tree = draw(SelectMark, { checked });
+      const [box] = nodes(tree, "Checkbox");
+      expect(box?.props).toMatchObject({
+        value: checked,
+        colors: {
+          checkedColor: tint,
+          checkmarkColor: onTint,
+          uncheckedColor: quiet,
+        },
+      });
+      // No handler: the row is what is pressed.
+      expect(box?.props.onCheckedChange).toBeUndefined();
+      expect(nodes(tree, "ComposeHost")[0]?.props.matchContents).toBe(true);
+      expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
+        true,
+      );
+      expect(symbols(tree, "check")).toHaveLength(0);
+    }
+  }
 });
 
 test("a selectable list row is a checkbox that says whether it is checked, and its press toggles it", () => {
@@ -98,7 +127,10 @@ test("a selectable list row is a checkbox that says whether it is checked, and i
       accessibilityRole: "checkbox",
       accessibilityState: { disabled: false, checked: true },
     });
-    expect(symbols(tree, "check")).toHaveLength(1);
+    expect(symbols(tree, "check")).toHaveLength(kind.startsWith("ios") ? 1 : 0);
+    expect(nodes(tree, "Checkbox")).toHaveLength(
+      kind.startsWith("ios") ? 0 : 1,
+    );
     call(row);
     expect(pressed).toEqual(["toggle"]);
     const off = draw(ListRow, {
@@ -117,7 +149,7 @@ test("a selectable list row is a checkbox that says whether it is checked, and i
   }
 });
 
-test("step progress fills one bar per step reached and speaks as one element", () => {
+test("step progress is one native bar filled to the step's share, and speaks as one element", () => {
   useThemeKind("ios-glass");
   const tree = draw(StepProgress, { step: 2, total: 4 });
   const [root] = nodes(tree, "View");
@@ -127,17 +159,17 @@ test("step progress fills one bar per step reached and speaks as one element", (
     accessibilityLabel: "Step 2 of 4",
     accessibilityValue: { min: 1, max: 4, now: 2 },
   });
-  // The bars are the shared progress bar, hidden from a screen reader.
-  const bars = nodes(tree, "View").filter(
-    (node) => node.props.accessibilityRole === "progressbar" && node !== root,
-  );
-  expect(bars).toHaveLength(4);
-  expect(
-    bars.map((node) => (node.props.accessibilityValue as { now: number }).now),
-  ).toEqual([100, 100, 0, 0]);
+  // One bar, the shared native progress view, hidden from a screen reader.
+  expect(nodes(tree, "ProgressView")).toHaveLength(1);
+  expect(nodes(tree, "ProgressView")[0]?.props.value).toBe(0.5);
   expect(nodes(tree, "View")[1]?.props.accessibilityElementsHidden).toBe(true);
   expect(text(tree)).toBe("Step 2 of 4");
   expect(decorations(tree)).toEqual([]);
+  const last = draw(StepProgress, { step: 4, total: 4 });
+  expect(nodes(last, "ProgressView")[0]?.props.value).toBe(1);
+  useThemeKind("android");
+  const android = draw(StepProgress, { step: 1, total: 4 });
+  expect(nodes(android, "LinearProgress")[0]?.props.progress).toBe(0.25);
 });
 
 test("a stacked field row keeps its label visible above it, with an address keyboard, a send key and a glyph", () => {
@@ -219,9 +251,13 @@ test("the header takes a word as an action: plain text, or in a glass capsule on
       { label: "Skip", text: "Skip", onPress: () => pressed.push("plain") },
     ],
   });
-  expect(styleOf(pressable(plain, "Back"))).toMatchObject({ width: 44 });
+  // The back button is the system glass circle, and the word a borderless text button.
+  expect(
+    nodes(plain, "SwiftButton").map(
+      (button) => modifierOf(button, "buttonStyle").style,
+    ),
+  ).toEqual(["glass", "borderless"]);
   expect(text(plain)).toContain("Skip");
-  expect(styleOf(pressable(plain, "Skip")).width).toBeUndefined();
   const glassViews = (tree: unknown) => nodes(tree, "GlassView").length;
   const capsule = draw(ScreenHeader, {
     leading: { label: "Back", icon: "back", onPress: noop },
@@ -234,9 +270,14 @@ test("the header takes a word as an action: plain text, or in a glass capsule on
       },
     ],
   });
-  // The back button's glass, the fade's none, and one capsule more for the word.
-  expect(glassViews(capsule)).toBe(glassViews(plain) + 1);
-  expect(touchHeight(pressable(capsule, "Skip"))).toBeGreaterThanOrEqual(44);
+  // The back button's glass is the system's own, and the capsule round the word is the one glass view.
+  expect(glassViews(plain)).toBe(0);
+  expect(glassViews(capsule)).toBe(1);
+  // The word's frame is its 44 pt touch area.
+  const word = pressable(capsule, "Skip").props.native as Node;
+  expect(
+    modifierOf(nodes(word.props.children, "SwiftText")[0]!, "frame"),
+  ).toMatchObject({ minHeight: 44 });
   call(pressable(plain, "Skip"));
   call(pressable(capsule, "Skip"));
   expect(pressed).toEqual(["plain", "glass"]);
@@ -247,35 +288,85 @@ test("the header takes a word as an action: plain text, or in a glass capsule on
   expect(nodes(flat, "GlassView")).toHaveLength(0);
 });
 
-test("a segmented control is a radio group of segments, one checked, each tall enough to touch", () => {
-  for (const kind of KINDS) {
+const OPTIONS = [
+  { key: "monthly", label: "Monthly" },
+  { key: "yearly", label: "Yearly · Save [X]%" },
+];
+
+test("a segmented control is the system segmented picker on iOS, each option tagged with its key", () => {
+  for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
     const tree = draw(SegmentedControl, {
       label: "Billing period",
-      options: [
-        { key: "monthly", label: "Monthly" },
-        { key: "yearly", label: "Yearly · Save [X]%" },
-      ],
+      options: OPTIONS,
       selected: "monthly",
       onSelect: (key: string) => chosen.push(key),
+      layout: { marginTop: 8 },
     });
-    const group = nodes(tree, "View").find(
-      (node) => node.props.accessibilityRole === "radiogroup",
-    );
-    expect(group?.props.accessibilityLabel).toBe("Billing period");
-    const monthly = pressable(tree, "Monthly");
-    const yearly = pressable(tree, "Yearly · Save [X]%");
-    expect(monthly.props).toMatchObject({
-      accessibilityRole: "radio",
-      accessibilityState: { checked: true },
+    expect(nodes(tree, "SwiftHost")[0]?.props).toMatchObject({
+      matchContents: { vertical: true },
+      style: [{ marginTop: 8 }, undefined],
     });
-    expect(yearly.props.accessibilityState).toEqual({ checked: false });
-    // A 36 pt segment keeps a 44 pt touch area.
-    expect(touchHeight(yearly)).toBeGreaterThanOrEqual(44);
-    call(yearly);
+    const [picker] = nodes(tree, "Picker");
+    // The label names the group for a screen reader; the segmented style does not draw it.
+    expect(picker?.props).toMatchObject({
+      label: "Billing period",
+      selection: "monthly",
+    });
+    expect(modifierOf(picker!, "pickerStyle").style).toBe("segmented");
+    const options = nodes(picker?.props.children, "SwiftText");
+    expect(options.map((option) => text(option))).toEqual([
+      "Monthly",
+      "Yearly · Save [X]%",
+    ]);
+    expect(options.map((option) => modifierOf(option, "tag").tag)).toEqual([
+      "monthly",
+      "yearly",
+    ]);
+    (picker?.props.onSelectionChange as (key: string) => void)("yearly");
     expect(chosen).toEqual(["yearly"]);
-    expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    expect(decorations(tree)).toEqual([]);
+  }
+});
+
+test("on Android a segmented control is Material's single-choice segmented button row, one selected", () => {
+  for (const kind of ["android", "android-dark"] as const) {
+    useThemeKind(kind);
+    const chosen: string[] = [];
+    const tree = draw(SegmentedControl, {
+      label: "Billing period",
+      options: OPTIONS,
+      selected: "yearly",
+      onSelect: (key: string) => chosen.push(key),
+    });
+    // The host is at least the 48 dp touch area and grows with the text, and the row is named for the group.
+    expect(nodes(tree, "ComposeHost")[0]?.props.style).toEqual([
+      undefined,
+      undefined,
+      { minHeight: 48 },
+    ]);
+    const [row] = nodes(tree, "SegmentedButtonRow");
+    expect(modifierOf(row!, "semantics").contentDescription).toBe(
+      "Billing period",
+    );
+    const buttons = nodes(tree, "SegmentedButton");
+    expect(buttons.map((button) => button.props.selected)).toEqual([
+      false,
+      true,
+    ]);
+    expect(buttons.map((button) => text(button))).toEqual([
+      "Monthly",
+      "Yearly · Save [X]%",
+    ]);
+    expect(buttons[0]?.props.colors).toMatchObject({
+      activeContainerColor: env.theme.tokens.secondary,
+      inactiveContentColor: env.theme.tokens.foreground,
+    });
+    (buttons[0]?.props.onClick as () => void)();
+    expect(chosen).toEqual(["monthly"]);
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
   }
 });
@@ -334,6 +425,7 @@ test("a plan card lists its price, period and features with a check each, and ta
     expect(text(alone)).toContain("Up to [N] members");
     expect(symbols(alone, "check")).toHaveLength(2);
     expect(nodes(alone, "Pressable")).toHaveLength(0);
+    expect(nodes(alone, "Checkbox")).toHaveLength(0);
     const picked: string[] = [];
     const several = draw(PlanCard, {
       ...PLAN,
@@ -344,8 +436,10 @@ test("a plan card lists its price, period and features with a check each, and ta
     });
     expect(text(several)).toContain("Save [X]%");
     expect(text(several)).toContain("Billed once a year");
-    // The mark, and one check per feature.
-    expect(symbols(several, "check")).toHaveLength(3);
+    // One check per feature, and the mark: the system checkmark on iOS, a Material checkbox on Android.
+    const ios = kind.startsWith("ios");
+    expect(symbols(several, "check")).toHaveLength(ios ? 3 : 2);
+    expect(nodes(several, "Checkbox")).toHaveLength(ios ? 0 : 1);
     call(nodes(several, "Pressable")[0]!);
     expect(picked).toEqual(["plus"]);
     expect(decorations(several)).toEqual([]);
@@ -472,8 +566,13 @@ test("the icon picker is a glass Camera button until an icon is added, then its 
     { glyph: "home", color: "teal" },
     null,
   ]);
-  for (const label of ["Blue colour", "Home icon", "Remove icon"])
+  for (const label of ["Blue colour", "Home icon"])
     expect(touchHeight(pressable(tree, label))).toBeGreaterThanOrEqual(44);
+  // Remove icon is a text button whose label frame is its 44 pt touch area.
+  const remove = pressable(tree, "Remove icon").props.native as Node;
+  expect(
+    modifierOf(nodes(remove.props.children, "SwiftText")[0]!, "frame"),
+  ).toMatchObject({ minHeight: 44 });
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -574,8 +673,13 @@ test("a plain text secondary sits in the stack above the primary, and the fade g
     primary: { label: "Subscribe", onPress: noop },
     secondary: { label: "Restore purchase", onPress: noop, variant: "text" },
   });
-  // The text secondary has no glass behind it; only the primary does.
-  expect(nodes(tree, "GlassView")).toHaveLength(1);
+  // The text secondary has no glass behind it, and the primary's is the system button's own.
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  expect(
+    nodes(tree, "SwiftButton").map(
+      (button) => modifierOf(button, "buttonStyle").style,
+    ),
+  ).toEqual(["borderless", "glassProminent"]);
   expect(
     nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
   ).toEqual(["Restore purchase", "Subscribe"]);

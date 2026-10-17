@@ -1,18 +1,32 @@
-import { Pressable, StyleSheet, View } from "react-native";
-import type { ColorRole } from "../theme/theme";
+import {
+  FilledTonalButton,
+  Text as ComposeText,
+  TextButton,
+} from "@expo/ui/jetpack-compose";
+import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { Button as SwiftButton, Text as SwiftText } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  controlSize,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  padding,
+} from "@expo/ui/swift-ui/modifiers";
+import type { ColorValue } from "react-native";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
-import { hitSlopFor } from "./hit";
 import type { Layout } from "./layout";
-import { pressFeedback } from "./press";
-import { Text } from "./Text";
+import { NativeHost } from "./NativeHost";
 
 export type SecondaryButtonProps = {
   label: string;
   onPress: () => void;
   /**
-   * `glass`: a capsule beside or above the primary action (a glass capsule on
-   * iOS, a tonal button on Android). `text`: a plain text button.
+   * `glass`: a capsule beside or above the primary action (the system glass
+   * button on iOS, a tonal button on Android). `text`: a plain text button.
    */
   variant?: "glass" | "text";
   destructive?: boolean;
@@ -20,62 +34,111 @@ export type SecondaryButtonProps = {
   layout?: Layout | undefined;
 };
 
-/** A quieter action than the primary one. */
-export function SecondaryButton(props: r<SecondaryButtonProps>) {
+/** The label's colour: the destructive token, or the tint (iOS) or the tonal foreground (Android). */
+function labelColor(
+  theme: r<Theme>,
+  props: r<SecondaryButtonProps>,
+  onFill: r<ColorValue>,
+): ColorValue {
+  if (props.disabled === true) return theme.tokens.disabledForeground;
+  if (props.destructive === true) return theme.tokens.destructive;
+  return props.variant === "text" ? theme.tokens.primary : onFill;
+}
+
+function AndroidSecondary(props: r<SecondaryButtonProps>) {
   const theme = useTheme();
+  const { tokens } = theme;
   const text = props.variant === "text";
   const disabled = props.disabled === true;
-  const height = text ? theme.size.hit : theme.size.button;
-  const color: ColorRole = disabled
-    ? "disabledLabel"
-    : props.destructive === true
-      ? "destructive"
-      : text || theme.platform === "ios"
-        ? "tint"
-        : "onTonal";
-  const body = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={hitSlopFor(theme, { height })}
-      onPress={props.onPress}
-      {...pressFeedback(theme, { ...styles.press, height })}
-    >
-      <Text role="headline" color={color} numberOfLines={1}>
-        {props.label}
-      </Text>
-    </Pressable>
+  const color = labelColor(theme, props, tokens.secondaryForeground);
+  const colors = {
+    containerColor: tokens.secondary,
+    contentColor: color,
+    disabledContainerColor: tokens.disabled,
+    disabledContentColor: tokens.disabledForeground,
+  };
+  const label = (
+    <ComposeText maxLines={1} overflow="ellipsis">
+      {props.label}
+    </ComposeText>
   );
-  if (text) return <View style={props.layout}>{body}</View>;
-  if (theme.platform === "android")
-    return (
-      <View
-        style={[
-          {
-            backgroundColor: theme.colors.tonal,
-            borderRadius: height / 2,
-          },
-          styles.clip,
-          props.layout,
-        ]}
-      >
-        {body}
-      </View>
-    );
   return (
-    <GlassSurface radius={height / 2} interactive layout={props.layout}>
-      {body}
-    </GlassSurface>
+    <NativeHost
+      layout={text ? { alignSelf: "center", ...props.layout } : props.layout}
+      minHeight={theme.size.hit}
+      {...(text ? { matchContents: { horizontal: true } } : {})}
+      onMarginPress={disabled ? undefined : props.onPress}
+    >
+      {text ? (
+        <TextButton onClick={props.onPress} enabled={!disabled} colors={colors}>
+          {label}
+        </TextButton>
+      ) : (
+        <FilledTonalButton
+          onClick={props.onPress}
+          enabled={!disabled}
+          colors={colors}
+          modifiers={[fillMaxWidth()]}
+        >
+          {label}
+        </FilledTonalButton>
+      )}
+    </NativeHost>
   );
 }
 
-const styles = StyleSheet.create({
-  press: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 24,
-  },
-  clip: { overflow: "hidden" },
-});
+function IosSecondary(props: r<SecondaryButtonProps>) {
+  const theme = useTheme();
+  const text = props.variant === "text";
+  const disabled = props.disabled === true;
+  const color = labelColor(theme, props, theme.tokens.primary);
+  return (
+    <NativeHost
+      layout={text ? { alignSelf: "center", ...props.layout } : props.layout}
+      matchContents={text ? true : { vertical: true }}
+    >
+      <SwiftButton
+        onPress={props.onPress}
+        {...(props.destructive === true ? { role: "destructive" } : {})}
+        modifiers={[
+          buttonStyle(text ? "borderless" : "glass"),
+          controlSize("large"),
+          disabledModifier(disabled),
+          accessibilityLabel(props.label),
+        ]}
+      >
+        <SwiftText
+          modifiers={[
+            font({ textStyle: "headline" }),
+            foregroundStyle(color),
+            // A borderless button has no capsule, so the label's own frame is its touch area.
+            ...(text
+              ? [
+                  padding({ horizontal: theme.space.md }),
+                  frame({ minHeight: theme.size.hit }),
+                ]
+              : [frame({ maxWidth: Infinity })]),
+          ]}
+        >
+          {props.label}
+        </SwiftText>
+      </SwiftButton>
+    </NativeHost>
+  );
+}
+
+/**
+ * A quieter action than the primary one: the system glass button on iOS, or a
+ * borderless text button; Material 3's tonal and text buttons on Android. A
+ * glass or tonal button spans its layout; a text button takes the width of
+ * its label and sits in the middle of its parent unless the layout says
+ * otherwise.
+ */
+export function SecondaryButton(props: r<SecondaryButtonProps>) {
+  const theme = useTheme();
+  return theme.platform === "android" ? (
+    <AndroidSecondary {...props} />
+  ) : (
+    <IosSecondary {...props} />
+  );
+}

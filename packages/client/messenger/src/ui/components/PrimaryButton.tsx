@@ -1,11 +1,22 @@
-import { Pressable, StyleSheet, View } from "react-native";
-import type { ColorRole } from "../theme/theme";
+import {
+  Button as ComposeButton,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { Button as SwiftButton, Text as SwiftText } from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  controlSize,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
 import { useTheme } from "../theme/useTheme";
-import { GlassSurface } from "./GlassSurface";
-import { hitSlopFor } from "./hit";
 import type { Layout } from "./layout";
-import { pressFeedback } from "./press";
-import { Text } from "./Text";
+import { NativeHost } from "./NativeHost";
 
 export type PrimaryButtonProps = {
   label: string;
@@ -14,69 +25,66 @@ export type PrimaryButtonProps = {
   layout?: Layout | undefined;
 };
 
-/** The label's side padding inside the capsule. */
-const SIDE = 24;
-
 /**
- * The screen's main action: a prominent tinted glass capsule on iOS 26, a
- * Material 3 filled button on Android. Both are fully rounded and carry the
- * label in white.
+ * The screen's main action: the system prominent glass button on iOS 26, in
+ * the tint and as wide as its layout; a Material 3 filled button on Android.
+ * The system draws the capsule, the touch response and the dimmed disabled
+ * state, and sizes the button (a large control on iOS, 40 dp on Android, both
+ * growing with the text), so no height is fixed here.
  */
 export function PrimaryButton(props: r<PrimaryButtonProps>) {
   const theme = useTheme();
+  const { tokens } = theme;
   const disabled = props.disabled === true;
-  const height = theme.size.button;
-  const labelColor: ColorRole = disabled ? "disabledLabel" : "onTint";
-  const body = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={hitSlopFor(theme, { height })}
-      onPress={props.onPress}
-      {...pressFeedback(
-        theme,
-        { ...styles.press, height },
-        { ripple: theme.tokens.pressedOnPrimary },
-      )}
-    >
-      <Text role="headline" color={labelColor} numberOfLines={1}>
-        {props.label}
-      </Text>
-    </Pressable>
-  );
-  const radius = height / 2;
-  // Android draws no glass; iOS 26 always does, and adapts to Reduce Transparency itself.
-  if (disabled && theme.platform === "android")
+  if (theme.platform === "android")
     return (
-      <View
-        style={[
-          { backgroundColor: theme.colors.disabledFill, borderRadius: radius },
-          styles.clip,
-          props.layout,
-        ]}
+      <NativeHost
+        layout={props.layout}
+        minHeight={theme.size.hit}
+        onMarginPress={disabled ? undefined : props.onPress}
       >
-        {body}
-      </View>
+        <ComposeButton
+          onClick={props.onPress}
+          enabled={!disabled}
+          colors={{
+            containerColor: tokens.primary,
+            contentColor: tokens.primaryForeground,
+            disabledContainerColor: tokens.disabled,
+            disabledContentColor: tokens.disabledForeground,
+          }}
+          modifiers={[fillMaxWidth()]}
+        >
+          <ComposeText maxLines={1} overflow="ellipsis">
+            {props.label}
+          </ComposeText>
+        </ComposeButton>
+      </NativeHost>
     );
   return (
-    <GlassSurface
-      tone={disabled ? "control" : "tint"}
-      radius={radius}
-      interactive={!disabled}
-      layout={props.layout}
-    >
-      {body}
-    </GlassSurface>
+    <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
+      <SwiftButton
+        onPress={props.onPress}
+        modifiers={[
+          buttonStyle("glassProminent"),
+          controlSize("large"),
+          tint(tokens.primary),
+          disabledModifier(disabled),
+          accessibilityLabel(props.label),
+        ]}
+      >
+        <SwiftText
+          modifiers={[
+            font({ textStyle: "headline" }),
+            // The label colour is the token's own: the system's white would not read on the light teal of dark mode.
+            foregroundStyle(
+              disabled ? tokens.disabledForeground : tokens.primaryForeground,
+            ),
+            frame({ maxWidth: Infinity }),
+          ]}
+        >
+          {props.label}
+        </SwiftText>
+      </SwiftButton>
+    </NativeHost>
   );
 }
-
-const styles = StyleSheet.create({
-  press: {
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: SIDE,
-  },
-  clip: { overflow: "hidden" },
-});
