@@ -20,13 +20,10 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/rs/zerolog"
-	"go.mau.fi/mautrix-meta/pkg/connector"
-	"go.mau.fi/mautrix-meta/pkg/igconnector"
 	wa "go.mau.fi/mautrix-whatsapp/pkg/connector"
 	"go.mau.fi/util/dbutil"
 	"go.mau.fi/whatsmeow"
 	"maunium.net/go/mautrix/bridgev2"
-	"maunium.net/go/mautrix/bridgev2/bridgeconfig"
 	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/networkid"
 
@@ -246,23 +243,29 @@ func Open(network, protectedPath string) (*Runtime, error) {
 			break
 		}
 		whatsAppSource = newNativeWhatsAppConnector()
-		whatsAppSource.Config.DisplaynameTemplate = whatsAppDisplaynameTemplate
-		whatsAppSource.Config.OSName = "Telephone Computer"
-		whatsAppSource.Config.BrowserName = "unknown"
-		whatsAppSource.Config.InitialAutoReconnect = true
-		applyWhatsAppPolicy(&whatsAppSource.Config)
-		if err := whatsAppSource.Config.PostProcess(); err != nil {
-			return nil, errors.New("WhatsApp connector configuration unavailable")
+		if err := loadWhatsAppConfig(&whatsAppSource.Config); err != nil {
+			return nil, fmt.Errorf("WhatsApp connector configuration unavailable: %w", err)
 		}
 		source = whatsAppSource
 	case "facebook_messenger":
-		source = &connector.MetaConnector{}
+		messenger, err := newMessengerConnector()
+		if err != nil {
+			return nil, fmt.Errorf("Messenger connector configuration unavailable: %w", err)
+		}
+		source = messenger
 	case "instagram":
-		source = &igconnector.IGConnector{}
+		instagram, err := newInstagramConnector()
+		if err != nil {
+			return nil, fmt.Errorf("Instagram connector configuration unavailable: %w", err)
+		}
+		source = instagram
 	default:
 		return nil, errors.New("unsupported source network")
 	}
-	applyMetaPolicy(source)
+	bridgeConfig, err := newBridgeConfig(network)
+	if err != nil {
+		return nil, fmt.Errorf("bridge configuration unavailable: %w", err)
+	}
 	attachments, err := attachmentCache(protectedPath, network)
 	if err != nil {
 		return nil, err
@@ -332,18 +335,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	}
 	bridge := bridgev2.NewBridge(
 		localmatrix.BridgeID(network), dbutilDB, zerolog.New(io.Discard),
-		// Direct chats are titled at read time (readmodel.chatName), so
-		// PrivateChatPortalMeta stays off; ghost rows keep tel: identifiers.
-		&bridgeconfig.BridgeConfig{
-			CommandPrefix: "!bridge", SplitPortals: true, PhoneNumbersInProfile: true,
-			Backfill: backfillPolicy(network),
-			Permissions: bridgeconfig.PermissionConfig{
-				string(localmatrix.OwnerID): &bridgeconfig.Permissions{
-					SendEvents: true, Login: true, DoublePuppet: true,
-				},
-			},
-		},
-		matrix, source, commands.NewProcessor,
+		bridgeConfig, matrix, source, commands.NewProcessor,
 	)
 	// Direct media (M3d): the sources mint a local handle for each avatar
 	// and attachment instead of reuploading its bytes, which the local

@@ -64,8 +64,10 @@ func TestWhatsAppBackfillIsOnAndBounded(t *testing.T) {
 	if backfill.UnreadHoursThreshold != 720 {
 		t.Errorf("unread_hours_threshold = %d, want 720", backfill.UnreadHoursThreshold)
 	}
-	if backfill.Queue.AnyEnabled() || backfill.Threads.MaxInitialMessages != 0 {
-		t.Errorf("the backward queue or thread backfill is on: %+v", backfill)
+	// Thread backfill is upstream's default (50): WhatsApp has no threads, so
+	// no message asks for it.
+	if backfill.Queue.AnyEnabled() {
+		t.Errorf("the backward queue is on: %+v", backfill)
 	}
 }
 
