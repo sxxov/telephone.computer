@@ -1,5 +1,11 @@
 # Planning ledger
 
+## BP-03 done — 2026-10-17
+
+- **Change:** `f11cf75c`: control migration 0026 adds `space_usage` (per Space and period: quota, live and history messages committed, gift used), `space_gifts` (seats × 10,000 credited once with the first entitlement), `usage_reservations` and `usage_commits`, and a `group_usage` change kind. Enqueue (windows, history runs, edits) reserves inside its own batch against the gift (history only) then the quota and refuses with 429 `quota_exhausted` (`resetsAt`) when none is left; the commit batch settles once per job and window; the reaper's sweep releases reservations of ended work. Go parks refused chats until Retry-After or a `group_usage` wake, with no polling. Suggestions and refinements are not metered (C134 meters memorising only).
+- **Evidence:** worker: 295 files one by one, mutation-checked; after rebase all messenger and contracts files, 140 control-db and API files one by one, Go `./sync`, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+- **Open for BP-04/BP-05:** a usage read route, the auto-pause at the gift plus 50%, quota-parked chats split from `notEntitled` in the sync status.
+
 ## NU-13 done — 2026-10-17
 
 - **Change:** `b3b81bdc`, `ef9e9e43`, `8c9c40c7`: Instagram and Messenger sign in on the provider's own page in a locked-down `react-native-webview` 13.16.1 window (https on the step's domains, no injected script, no message bridge); Swift and Kotlin read the window's cookie store and hand the cookies to Go through `CookieSource`, so JS never sees one; Go keeps only reviewed cookie names and wipes them; the window's cookies, storage, cache and form data are cleared before and after on both platforms; a `checkpoint` failure never retries (C130); the password form is gone. Messenger linking stays off until the owner's check (`MESSENGER_LINKING_ENABLED`). Research: `docs/research/2026-10-17T21-31-22.meta-login-on-the-providers-page.md`.
