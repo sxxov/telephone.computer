@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-02 done — 2026-10-17
+
+- **Change:** `e9d74e05`: a first-run scenario without an emulator. The Go `mobile` test binary (`FIRST_RUN_DEVICE=1`) runs the real runtime, sync service and mautrix-whatsapp against the fake WhatsApp server with a fake phone that pairs by code and a seeded history generator; the real API with local workers and the fake LLM sits behind a byte-level fault proxy; the app side runs its own modules (`runSync`, `resumeOnForeground`, `startSpaceCreation`, change feed, suggestion reads). Fault hooks: kill runtime, app or API, fail or hang a route, refuse push, network away, revoke from a second phone, stale session.
+- **Evidence (scenario):** golden path 300 conversations and 50,000 messages in 10 payloads: sign in, device registered (from the Go checklist), link, 300 chats in 31–36 s, Space active 0.1 s, history progress, first suggestion 1.6 s later; 3 of 3 from clean in the worker, and once more on main (41.8 s). `harness` 7, `faults` 5 and `device-registration` 1 (a refused `POST /v2/devices` recovers through the backoff) pass; `go test ./mobile`, guard, format:check, lint, typecheck, knip pass.
+
 ## FT-08 done — 2026-10-17
 
 - **Change:** `4878beed`, `3915707e`, `ccb644af`: strict `PUT /v2/devices/self/setup` (fact ids, states, codes, counts, RFC 3339 `since`) stored per network in `devices.setup_summary` (control migration 0023), at most one write per device per `SETUP_SUMMARY_MIN_INTERVAL_MS` (10 s, a CAS across replicas); `scripts/device-setup-report.ts` lists stuck or failing facts content-free; the sync service sends the summary on each state change or budget crossing, one trailing send after `too_soon`, nothing before the device is verified. Also adds FT-03's missing `snapshots/native/setup.json`.
