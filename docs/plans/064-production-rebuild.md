@@ -137,7 +137,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | M3e | Data race in the sync stream session | M3 | orch | done | b2b0d43 |
 | FT-01 | Connector settings from upstream defaults | — | orch | done | bb0407e9 |
 | FT-02 | First-run scenario harness | — | orch | todo | |
-| FT-03 | Setup checklist in the sync service | — | orch | todo | |
+| FT-03 | Setup checklist in the sync service | — | orch | done | 99941df8 |
 | FT-04 | The app on the checklist | FT-03 | orch | todo | |
 | FT-05 | One-request Space creation | — | orch | done | 2812d645 |
 | FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | todo | |

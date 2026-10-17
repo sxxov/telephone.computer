@@ -1,5 +1,11 @@
 # Planning ledger
 
+## FT-03 done — 2026-10-17
+
+- **Change:** `7a78f246`, `99941df8`, `f4a90d90`: the native setup contract (`readSetupStatus`, `reportSetupFact`, `onSetupStatusChange`), a per-connection checklist table (localmatrix upgrade 25) and one reconciler in the sync service. It registers the device right after startSync with no linked account (Android sends `Build.MODEL`), re-runs it on `device_registration_required` instead of halting, turns `unauthenticated` and `upgrade_required` into needs-you facts, follows history (waiting for the phone, receiving, creating chats, counts) and registers chats 100 per request. Failing facts back off 1 s to 10 min, persisted; no periodic work. A revoked installation moves to deterministic successor ids so every network ends on one new device. The job socket read has a 15 min deadline.
+- **Evidence:** Go sync 84 pass plus 17 new (stress-run, `-race` clean), localmatrix 136, mobile 211 including a real runtime with no linked account; on the merged tree `go test ./sync ./localmatrix ./mobile` pass; TS 17 tests; guard, format:check, lint, typecheck, typecheck:mobile, knip pass.
+- **Known:** an account with zero conversations stays at waiting for the phone (upstream ignores empty syncs) and shows the stuck fix.
+
 ## FT-07 done (logic; NU-04, NU-07 and NU-12 draw it) — 2026-10-17
 
 - **Change:** `6bc4d5e4` and the follow-up helper commit: every API request has a 30 s budget (`ApiError("timeout")`), WhatsApp pairing has Go budgets per step (prepare 15 s, number 60 s, code 45 s, link 195 s, `source_no_answer`) and app budgets, the countdown ends the attempt, the relinking refusal reads "Unlink WhatsApp first", suggestions end at 20 s / 90 s with a retry, `not_processed` refreshes on sync hints, and `useChatList` reports an overdue read; `setup.stuck` goes to Sentry with step, code and duration only. One deadline helper (`src/api/deadline.ts`) serves the client, the change feed and Space creation.
