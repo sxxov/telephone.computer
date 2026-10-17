@@ -7,6 +7,7 @@ import {
   everyNode,
   load,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -40,7 +41,7 @@ test("an icon tile is a 30 pt rounded square on iOS, a 40 pt circle on Android, 
     borderRadius: 8,
     backgroundColor: env.theme.colors.tintContainer,
   });
-  expect(nodes(ios, "Lucide:Smartphone")).toHaveLength(1);
+  expect(symbols(ios, "phone")).toHaveLength(1);
   useThemeKind("android");
   const [round] = nodes(
     draw(IconTile, { icon: "phone", tone: "tint" }),
@@ -68,11 +69,11 @@ test("a tile takes its network's fill with a white glyph, a kind's avatar tint, 
   // A wash is a token of its own.
   expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
   expect(fill("muted")).toBe(env.theme.colors.fill);
-  const glyph = nodes(
+  const glyph = symbols(
     draw(IconTile, { icon: "whatsapp", tone: { network: "whatsapp" } }),
-    "Lucide:MessageCircle",
+    "whatsapp",
   );
-  expect(glyph[0]?.props).toMatchObject({ color: "#FFFFFF", size: 18 });
+  expect(glyph[0]?.props).toMatchObject({ tintColor: "#FFFFFF", size: 18 });
 });
 
 test("a row action is a 44 pt text button with its own screen-reader name, in tint or destructive", () => {
@@ -320,8 +321,9 @@ test("a switch row can lead with an icon tile, which sits before the native swit
   });
   const order = everyNode(tree)
     .map((node) => String(node.type))
-    .filter((type) => type === "Lucide:Bell" || type === "Switch");
-  expect(order).toEqual(["Lucide:Bell", "Switch"]);
+    .filter((type) => type === "SymbolView" || type === "Switch");
+  expect(order).toEqual(["SymbolView", "Switch"]);
+  expect(symbols(tree, "bell")).toHaveLength(1);
   expect(nodes(tree, "Switch")[0]?.props.label).toBe(
     "Show sender and message preview",
   );

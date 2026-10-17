@@ -6,6 +6,7 @@ import {
   labelled,
   loadSource,
   nodes,
+  symbols,
   styleOf,
   text,
   env,
@@ -105,8 +106,8 @@ test("the time sits at the bottom-right, with the clock while sending and the ch
       sparkle: null,
     });
   expect(text(row("sent"))).toContain("08:44");
-  expect(glyphs(row("sent"))).toEqual(["Check"]);
-  expect(glyphs(row("sending"))).toEqual(["Clock"]);
+  expect(glyphs(row("sent"))).toEqual(["check"]);
+  expect(glyphs(row("sending"))).toEqual(["clock"]);
   expect(glyphs(row(null))).toEqual([]);
   const edited = draw(Bubble, {
     view: bubbleFixture({ edited: true }),
@@ -179,8 +180,8 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
     });
   const one = withSparkle(1);
   const two = withSparkle(2);
-  expect(nodes(one, "Lucide:Sparkle")).toHaveLength(1);
-  expect(nodes(two, "Lucide:Sparkle")).toHaveLength(2);
+  expect(symbols(one, "memory")).toHaveLength(1);
+  expect(symbols(two, "memory")).toHaveLength(2);
   // Nothing sits outside the bubble: the slot is inside its box, 11 from the top and 13 from the right.
   const slot = nodes(two, "View").find(
     (node) => styleOf(node).position === "absolute",
@@ -293,8 +294,8 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     top: 9,
     right: 9,
   });
-  expect(styleOf(nodes(bare, "Lucide:Sparkle")[0]!)).toBeDefined();
-  expect(nodes(bare, "Lucide:Sparkle")[0]?.props.color).toBe("#FFFFFF");
+  expect(styleOf(symbols(bare, "memory")[0]!)).toBeDefined();
+  expect(symbols(bare, "memory")[0]?.props.tintColor).toBe("#FFFFFF");
   const named = draw(Bubble, {
     view: bubbleFixture({ ...incoming, photo: true, text: null }),
     media: () => createElement("View", {}),
@@ -369,7 +370,7 @@ test("a photo that has not drawn shows the Image icon on its placeholder at 4:3 
     borderTopLeftRadius: 15,
     borderBottomLeftRadius: 3,
   });
-  expect(glyphs(waiting)).toEqual(["Image"]);
+  expect(glyphs(waiting)).toEqual(["photo"]);
   expect(nodes(waiting, "Image")).toHaveLength(0);
   const pill = nodes(waiting, "View").find(
     (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.55)",
@@ -426,7 +427,7 @@ test("a drawn photo is labelled Photo and a photo that failed says why; other at
   expect(text(failed)).toContain("Photo too large to show here");
   const voice = draw(MessageMedia, { kind: "voice", image: null, frame });
   expect(text(voice)).toBe("Voice message");
-  expect(glyphs(voice)).toEqual(["FileText"]);
+  expect(glyphs(voice)).toEqual(["document"]);
   expect(labelled(drawn, "Photo")).toHaveLength(1);
 });
 

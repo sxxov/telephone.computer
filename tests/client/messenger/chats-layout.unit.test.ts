@@ -13,6 +13,7 @@ import {
   env,
   everyNode,
   nodes,
+  symbols,
   pressable,
   render,
   styleOf,
@@ -140,9 +141,7 @@ test("the avatar is the signed-in person's initials, or a person icon while sign
   expect(initials.map(text)).toEqual(["AR"]);
   const signedOut = frame({ account: null }).tree;
   expect(nodes(pressable(signedOut, "Settings"), "Text")).toHaveLength(0);
-  expect(nodes(pressable(signedOut, "Settings"), "Lucide:User")).toHaveLength(
-    1,
-  );
+  expect(symbols(pressable(signedOut, "Settings"), "person")).toHaveLength(1);
   expect(nameOfEmail("aisha.rahman@example.com")).toBe("aisha rahman");
   expect(nameOfEmail("sam_lee+work@example.com")).toBe("sam lee work");
   expect(nameOfEmail("@example.com")).toBe("@example.com");

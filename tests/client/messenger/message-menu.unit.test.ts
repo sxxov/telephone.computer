@@ -214,8 +214,8 @@ test("the action menu lists Reply, Copy and Remember this in order, with its gly
     "Reply",
     "Copy",
   ]);
-  expect(glyphs(items[0])).toEqual(["Reply"]);
-  expect(glyphs(items[1])).toEqual(["Copy"]);
+  expect(glyphs(items[0])).toEqual(["reply"]);
+  expect(glyphs(items[1])).toEqual(["copy"]);
   call(items[0]!, "onPress");
   call(items[1]!, "onPress");
   expect(calls).toEqual(["reply", "copy"]);
@@ -243,9 +243,9 @@ test("nothing the connectors cannot do is listed: no reactions, Forward, Message
   ])
     expect(words).not.toContain(hidden);
   expect(labelled(tree, "Reactions")).toHaveLength(0);
-  expect(glyphs(tree)).not.toContain("Forward");
-  expect(glyphs(tree)).not.toContain("Trash2");
-  expect(glyphs(tree)).not.toContain("Heart");
+  expect(glyphs(tree)).not.toContain("forwardMessage");
+  expect(glyphs(tree)).not.toContain("trash");
+  expect(glyphs(tree)).not.toContain("heart");
 });
 
 test("a chat that cannot send has no Reply row, and a message with no actions draws no menu group", () => {
@@ -305,7 +305,7 @@ test("the Memories group titles itself and lists each memory with its owner chip
   );
   // Another member's memory is read as the server listed it, with its owner chip.
   expect(rows[1]?.props.accessibilityLabel).toBe("Mei likes tea. Shared");
-  expect(glyphs(rows[0])).toEqual(["ChevronRight"]);
+  expect(glyphs(rows[0])).toEqual(["forward"]);
   call(rows[0]!, "onPress");
   call(rows[1]!, "onPress");
   expect(calls).toEqual(["open m1", "open m2"]);
@@ -496,7 +496,7 @@ test("Remember this is the tint row with the Memory icon, and tapping it asks", 
     accessibilityRole: "menuitem",
     accessibilityLabel: "Remember this",
   });
-  expect(glyphs(item)).toEqual(["Sparkle"]);
+  expect(glyphs(item)).toEqual(["memory"]);
   call(item, "onPress");
   expect(calls).toEqual(["remember"]);
 });
@@ -508,7 +508,7 @@ test("a saved row confirms in words with a Check and offers Undo, which takes th
     undoFailed: false,
   });
   expect(text(tree)).toContain("Saved to Family memories");
-  expect(glyphs(tree)).toContain("Check");
+  expect(glyphs(tree)).toContain("check");
   const undo = nodes(tree, "Pressable").find(
     (item) => item.props.accessibilityLabel === "Undo remember this",
   )!;

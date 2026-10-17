@@ -7,6 +7,7 @@ import {
   everyNode,
   load,
   nodes,
+  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -91,10 +92,7 @@ test("the Link pill is a 32 pt tinted capsule with a 44 pt touch area, an icon a
   expect(button.props.accessibilityRole).toBe("button");
   expect(styleOf(button)).toMatchObject({ height: 32, borderRadius: 16 });
   expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
-  expect(nodes(tree, "Lucide:Plus")[0]?.props).toMatchObject({
-    size: 14,
-    strokeWidth: 1.75,
-  });
+  expect(symbols(tree, "add")[0]?.props.size).toBe(14);
   const [label] = nodes(tree, "Text");
   expect(styleOf(label!)).toMatchObject({
     fontSize: 15,
@@ -120,7 +118,7 @@ test("the text variant of a small button is a plain 44 pt tint label with no gla
     const button = pressable(tree, "Copy code");
     expect(touchHeight(button)).toBeGreaterThanOrEqual(44);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(nodes(tree, "Lucide:Copy")).toHaveLength(1);
+    expect(symbols(tree, "copy")).toHaveLength(1);
     expect(decorations(tree)).toEqual([]);
   }
   useThemeKind("ios-glass");
@@ -149,7 +147,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
     borderRadius: 18,
     backgroundColor: env.theme.colors.tintContainer,
   });
-  expect(nodes(glyph, "Lucide:Lock")[0]?.props.size).toBe(18);
+  expect(symbols(glyph, "lock")[0]?.props.size).toBe(18);
   const numbered = draw(IconTile, { label: "2", round: true, size: 28 });
   expect(text(numbered)).toBe("2");
   expect(styleOf(nodes(numbered, "View")[0]!)).toMatchObject({
@@ -175,9 +173,9 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
 test("an app tile is a 44 pt rounded square in the network's colour with its generic glyph", () => {
   useThemeKind("ios-glass");
   for (const [network, colour, glyph] of [
-    ["whatsapp", "#168A4A", "MessageCircle"],
-    ["instagram", "#C1356F", "Camera"],
-    ["facebook_messenger", "#0A6CF0", "Zap"],
+    ["whatsapp", "#168A4A", "whatsapp"],
+    ["instagram", "#C1356F", "instagram"],
+    ["facebook_messenger", "#0A6CF0", "messenger"],
   ] as const) {
     const tree = draw(NetworkTile, { network });
     expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
@@ -186,7 +184,7 @@ test("an app tile is a 44 pt rounded square in the network's colour with its gen
       borderRadius: 11,
       backgroundColor: colour,
     });
-    expect(nodes(tree, `Lucide:${glyph}`)[0]?.props.size).toBe(22);
+    expect(symbols(tree, glyph)[0]?.props.size).toBe(22);
     expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
       true,
     );

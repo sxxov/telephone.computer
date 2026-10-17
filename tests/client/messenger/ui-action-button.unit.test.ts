@@ -6,6 +6,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -46,7 +47,7 @@ test("an action is a 56 pt glass circle on iOS with its name under it, and the w
     (node) => styleOf(node).width === 56,
   );
   expect(styleOf(face!)).toMatchObject({ width: 56, height: 56 });
-  expect(nodes(tree, "Lucide:Search")[0]?.props.size).toBe(24);
+  expect(symbols(tree, "search")[0]?.props.size).toBe(24);
   expect(text(tree)).toBe("Search");
   // The label is a 13 pt semibold caption in the label colour.
   const [label] = nodes(tree, "Text");
@@ -76,7 +77,7 @@ test("a spoken label can say more than the visible one", () => {
     "button",
   );
   expect(text(tree)).toBe("Open in app");
-  expect(nodes(tree, "Lucide:ArrowUpRight")).toHaveLength(1);
+  expect(symbols(tree, "openInApp")).toHaveLength(1);
 });
 
 test("on Android the circle is an opaque tonal surface", () => {
@@ -106,7 +107,7 @@ test("a disabled action is announced as disabled and fades its glyph and label",
     disabled: true,
     accessibilityState: { disabled: true },
   });
-  expect(nodes(tree, "Lucide:ArrowUpRight")[0]?.props.color).toBe(
+  expect(symbols(tree, "openInApp")[0]?.props.tintColor).toBe(
     env.theme.colors.labelTertiary,
   );
   expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
@@ -124,7 +125,7 @@ test("an action can hold its own content, and a placement, and never draws a sha
       children: createElement("View", { testID: "mark" }),
     });
     expect(decorations(tree)).toEqual([]);
-    expect(nodes(tree, "Lucide:Ellipsis")).toHaveLength(0);
+    expect(symbols(tree, "more")).toHaveLength(0);
     expect(
       nodes(tree, "View").some((node) => node.props.testID === "mark"),
     ).toBe(true);

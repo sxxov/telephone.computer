@@ -6,6 +6,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -119,7 +120,7 @@ test("a pressable row is a button named by its title, subtitle and value, with a
     accessibilityState: { disabled: false },
   });
   expect(touchHeight(button!)).toBeGreaterThanOrEqual(44);
-  expect(nodes(tree, "Lucide:ChevronRight")).toHaveLength(1);
+  expect(symbols(tree, "forward")).toHaveLength(1);
   (button?.props.onPress as () => void)();
   expect(pressed).toEqual(["open"]);
 });
@@ -313,10 +314,7 @@ test("the add button after the tabs is Plus on iOS and the New Space icon on And
       onSelect: noop,
       trailing: { label: "New Space", onPress: noop },
     });
-    return [
-      nodes(tree, "Lucide:Plus").length,
-      nodes(tree, "Lucide:LayersPlus").length,
-    ];
+    return [symbols(tree, "add").length, symbols(tree, "newGroup").length];
   };
   expect(glyph("ios")).toEqual([1, 0]);
   expect(glyph("android")).toEqual([0, 1]);

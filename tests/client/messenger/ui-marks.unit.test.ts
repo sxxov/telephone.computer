@@ -5,6 +5,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressedStyle,
   styleOf,
   text,
@@ -191,9 +192,9 @@ test("an avatar's network badge sits past its bottom-right corner and names the 
 test("each network's badge is its colour with a generic glyph, a 2 pt ring (drawn, not a border) and the network's name", () => {
   useThemeKind("ios");
   for (const [network, fill, glyph, label] of [
-    ["whatsapp", "#168A4A", "MessageCircle", "WhatsApp"],
-    ["instagram", "#C1356F", "Camera", "Instagram"],
-    ["facebook_messenger", "#0A6CF0", "Zap", "Messenger"],
+    ["whatsapp", "#168A4A", "whatsapp", "WhatsApp"],
+    ["instagram", "#C1356F", "instagram", "Instagram"],
+    ["facebook_messenger", "#0A6CF0", "messenger", "Messenger"],
   ] as const) {
     const tree = draw(NetworkBadge, { network });
     const [badge] = nodes(tree, "View");
@@ -214,9 +215,9 @@ test("each network's badge is its colour with a generic glyph, a 2 pt ring (draw
       backgroundColor: fill,
     });
     // The glyph is white on the badge in light and in dark.
-    expect(nodes(tree, `Lucide:${glyph}`)[0]?.props).toMatchObject({
+    expect(symbols(tree, glyph)[0]?.props).toMatchObject({
       size: 9,
-      color: "#FFFFFF",
+      tintColor: "#FFFFFF",
     });
   }
   const decorative = nodes(
@@ -282,23 +283,23 @@ test("a label badge is a tinted chip, and a badge is silent to screen readers un
 test("memory sparkles: none, one for one memory, two overlapping for several", () => {
   useThemeKind("ios");
   expect(draw(Sparkle, { count: 0 })).toBeNull();
-  expect(nodes(draw(Sparkle, { count: 1 }), "Lucide:Sparkle")).toHaveLength(1);
-  expect(nodes(draw(Sparkle, { count: 2 }), "Lucide:Sparkle")).toHaveLength(2);
-  expect(nodes(draw(Sparkle, { count: 7 }), "Lucide:Sparkle")).toHaveLength(2);
-  const [glyph] = nodes(draw(Sparkle, { count: 1 }), "Lucide:Sparkle");
+  expect(symbols(draw(Sparkle, { count: 1 }), "memory")).toHaveLength(1);
+  expect(symbols(draw(Sparkle, { count: 2 }), "memory")).toHaveLength(2);
+  expect(symbols(draw(Sparkle, { count: 7 }), "memory")).toHaveLength(2);
+  const [glyph] = symbols(draw(Sparkle, { count: 1 }), "memory");
   expect(glyph?.props).toMatchObject({
     size: 14,
-    color: env.theme.colors.tint,
+    tintColor: env.theme.colors.tint,
   });
 });
 
 test("a sparkle on the user's own bubble is drawn light, where the tint would not show", () => {
   useThemeKind("ios");
   const glyph = (tone?: string) =>
-    nodes(
+    symbols(
       draw(Sparkle, { count: 1, ...(tone === undefined ? {} : { tone }) }),
-      "Lucide:Sparkle",
-    )[0]?.props.color;
+      "memory",
+    )[0]?.props.tintColor;
   expect(glyph()).toBe(env.theme.colors.tint);
   expect(glyph("tint")).toBe(env.theme.colors.tint);
   expect(glyph("onBubble")).toBe("#FFFFFF");

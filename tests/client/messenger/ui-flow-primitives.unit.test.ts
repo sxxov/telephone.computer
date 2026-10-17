@@ -5,6 +5,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -60,7 +61,7 @@ test("a select mark is a filled tint circle with a check when on and an outline 
     borderRadius: 12,
     backgroundColor: env.theme.colors.tint,
   });
-  expect(nodes(on, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(on, "check")).toHaveLength(1);
   const off = draw(SelectMark, { checked: false });
   const [outer, inner] = nodes(off, "View");
   expect(styleOf(outer!).backgroundColor).toBe(env.theme.colors.labelSecondary);
@@ -68,7 +69,7 @@ test("a select mark is a filled tint circle with a check when on and an outline 
     width: 20,
     backgroundColor: env.theme.colors.surface,
   });
-  expect(nodes(off, "Lucide:Check")).toHaveLength(0);
+  expect(symbols(off, "check")).toHaveLength(0);
   for (const tree of [on, off]) {
     expect(decorations(tree)).toEqual([]);
     // Decoration: the row says whether it is selected.
@@ -97,7 +98,7 @@ test("a selectable list row is a checkbox that says whether it is checked, and i
       accessibilityRole: "checkbox",
       accessibilityState: { disabled: false, checked: true },
     });
-    expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+    expect(symbols(tree, "check")).toHaveLength(1);
     call(row);
     expect(pressed).toEqual(["toggle"]);
     const off = draw(ListRow, {
@@ -112,7 +113,7 @@ test("a selectable list row is a checkbox that says whether it is checked, and i
     // A row without `selected` stays a plain button.
     const plain = draw(ListRow, { title: "Settings", onPress: noop });
     expect(pressable(plain, "Settings").props.accessibilityRole).toBe("button");
-    expect(nodes(plain, "Lucide:Check")).toHaveLength(0);
+    expect(symbols(plain, "check")).toHaveLength(0);
   }
 });
 
@@ -169,7 +170,7 @@ test("a stacked field row keeps its label visible above it, with an address keyb
   call(input!, "onSubmitEditing");
   expect(typed).toEqual(["mei@example.com"]);
   expect(submitted).toEqual(["send"]);
-  expect(nodes(tree, "Lucide:Mail")).toHaveLength(1);
+  expect(symbols(tree, "mail")).toHaveLength(1);
   // Without a send key the return key says done; without a submit it is the default.
   const done = draw(FieldRow, {
     label: "Name",
@@ -206,7 +207,7 @@ test("a title field capitalises words and offers no autofill of the person's own
     onChangeText: noop,
   });
   expect(nodes(fixed, "TextInput")[0]?.props.editable).toBe(false);
-  expect(nodes(title, "Lucide:Mail")).toHaveLength(0);
+  expect(symbols(title, "mail")).toHaveLength(0);
 });
 
 test("the header takes a word as an action: plain text, or in a glass capsule on iOS", () => {
@@ -331,7 +332,7 @@ test("a plan card lists its price, period and features with a check each, and ta
     expect(text(alone)).toContain("[PRICE]");
     expect(text(alone)).toContain("/ month");
     expect(text(alone)).toContain("Up to [N] members");
-    expect(nodes(alone, "Lucide:Check")).toHaveLength(2);
+    expect(symbols(alone, "check")).toHaveLength(2);
     expect(nodes(alone, "Pressable")).toHaveLength(0);
     const picked: string[] = [];
     const several = draw(PlanCard, {
@@ -344,7 +345,7 @@ test("a plan card lists its price, period and features with a check each, and ta
     expect(text(several)).toContain("Save [X]%");
     expect(text(several)).toContain("Billed once a year");
     // The mark, and one check per feature.
-    expect(nodes(several, "Lucide:Check")).toHaveLength(3);
+    expect(symbols(several, "check")).toHaveLength(3);
     call(nodes(several, "Pressable")[0]!);
     expect(picked).toEqual(["plus"]);
     expect(decorations(several)).toEqual([]);
@@ -363,7 +364,7 @@ test("a removable avatar names the chat to remove, shows a close badge and a sho
   });
   const button = pressable(tree, "Remove Tan family");
   expect(button.props.accessibilityRole).toBe("button");
-  expect(nodes(tree, "Lucide:X")).toHaveLength(1);
+  expect(symbols(tree, "close")).toHaveLength(1);
   expect(text(tree)).toContain("Tan");
   call(button);
   expect(removed).toEqual(["tan"]);
@@ -435,7 +436,7 @@ test("the icon picker is a glass Camera button until an icon is added, then its 
   const empty = picker();
   const circle = pressable(empty.tree, "Choose Space icon");
   expect(styleOf(circle)).toMatchObject({ width: 112, height: 112 });
-  expect(nodes(empty.tree, "Lucide:Camera")).toHaveLength(1);
+  expect(symbols(empty.tree, "camera")).toHaveLength(1);
   // Nothing to choose from until an icon is added; adding starts from the first glyph and colour.
   expect(
     nodes(empty.tree, "Pressable").map((node) => node.props.accessibilityLabel),
@@ -448,15 +449,15 @@ test("the icon picker is a glass Camera button until an icon is added, then its 
   ]);
 
   const { chosen, tree } = picker({ value: { glyph: "heart", color: "teal" } });
-  expect(nodes(tree, "Lucide:Camera")).toHaveLength(0);
+  expect(symbols(tree, "camera")).toHaveLength(0);
   expect(
     nodes(tree, "View").some(
       (node) => node.props.accessibilityLabel === "Family icon",
     ),
   ).toBe(true);
   // The chosen glyph is drawn large and again in its tile.
-  expect(nodes(tree, "Lucide:Heart")).toHaveLength(2);
-  expect(nodes(tree, "Lucide:House")).toHaveLength(1);
+  expect(symbols(tree, "heart")).toHaveLength(2);
+  expect(symbols(tree, "home")).toHaveLength(1);
   const state = (label: string) =>
     pressable(tree, label).props.accessibilityState;
   expect(state("Teal colour")).toEqual({ checked: true });
@@ -506,7 +507,7 @@ test("a Space icon is a round glyph on an avatar tint, or the name's first lette
     name: "Family",
     size: 64,
   });
-  expect(nodes(chosen, "Lucide:Trophy")).toHaveLength(1);
+  expect(symbols(chosen, "trophy")).toHaveLength(1);
   expect(styleOf(nodes(chosen, "View")[0]!)).toMatchObject({
     width: 64,
     height: 64,
@@ -516,7 +517,7 @@ test("a Space icon is a round glyph on an avatar tint, or the name's first lette
   expect(decorations(chosen)).toEqual([]);
   const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });
   expect(text(bare)).toBe("F");
-  expect(nodes(bare, "Lucide:Trophy")).toHaveLength(0);
+  expect(symbols(bare, "trophy")).toHaveLength(0);
   // With no name yet the circle still has a letter.
   expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
 });
@@ -537,9 +538,9 @@ test("the info button shows whether its note is open and keeps a 44 pt touch are
   }
   expect(toggled).toEqual(["false", "true"]);
   expect(
-    nodes(
+    symbols(
       draw(InfoButton, { label: "x", expanded: false, onPress: noop }),
-      "Lucide:Info",
+      "info",
     ),
   ).toHaveLength(1);
 });

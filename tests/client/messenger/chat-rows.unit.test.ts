@@ -5,6 +5,7 @@ import {
   decorations,
   draw,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -89,7 +90,7 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
     (node) => styleOf(node).width === 52 && styleOf(node).height === 52,
   );
   expect(avatar?.props.accessible).toBe(false);
-  expect(nodes(tree, "Lucide:MessageCircle")).toHaveLength(1);
+  expect(symbols(tree, "whatsapp")).toHaveLength(1);
   // The separator starts under the text, at 80 pt.
   const separator = nodes(tree, "View").find(
     (node) =>

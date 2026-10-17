@@ -267,7 +267,7 @@ test("the iOS header has a glass back button, the avatar above a title capsule t
     uri: "file:///cache/tan-family.jpg",
   });
   // There is no menu button.
-  expect(glyphs(tree)).toEqual(["ChevronLeft", "Search", "MessageCircle"]);
+  expect(glyphs(tree)).toEqual(["back", "search", "whatsapp"]);
 });
 
 test("the header's fade reaches below the title capsule, and a chat that is not known yet shows only Back", () => {
@@ -278,7 +278,7 @@ test("the header's fade reaches below the title capsule, and a chat that is not 
   );
   expect(styleOf(fade!).height).toBe(env.insets.top + 82);
   const unknown = header({ chat: null }).tree;
-  expect(glyphs(unknown)).toEqual(["ChevronLeft"]);
+  expect(glyphs(unknown)).toEqual(["back"]);
   expect(labelled(unknown, "Search this chat")).toHaveLength(0);
 });
 

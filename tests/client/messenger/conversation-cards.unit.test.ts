@@ -7,6 +7,7 @@ import {
   labelled,
   loadSource,
   nodes,
+  symbols,
   styleOf,
   text,
   env,
@@ -61,10 +62,10 @@ test("the first suggestion beams into the composer in full, and nothing is sent"
   call(first, "onPress");
   // The composer is filled with the whole text; sending stays an explicit tap on Send.
   expect(calls).toEqual([`pick:${OPTIONS[0]}`]);
-  expect(glyphs(first)).toEqual(["CornerUpLeft"]);
+  expect(glyphs(first)).toEqual(["insert"]);
   // Once the text is in the composer the row shows the check.
   const picked = card({ picked: true });
-  expect(glyphs(labelled(picked.tree, OPTIONS[0]!)[0])).toEqual(["Check"]);
+  expect(glyphs(labelled(picked.tree, OPTIONS[0]!)[0])).toEqual(["check"]);
 });
 
 test("the faded second suggestion opens the reply sheet, and the third is not shown", () => {
@@ -101,7 +102,7 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
     minHeight: 44,
   });
   expect(text(tree)).toContain("Suggested");
-  expect(glyphs(tree)[0]).toBe("Sparkle");
+  expect(glyphs(tree)[0]).toBe("memory");
   const direct = nodes(card({ indent: 0 }).tree, "View")[0]!;
   expect(styleOf(direct).marginLeft).toBe(0);
   useThemeKind("android");
@@ -130,7 +131,7 @@ test("a real reply comes first as '<Name> already replied' with its quote, as th
     body.indexOf("Suggested"),
   );
   expect(body).toContain("I'm near there, I can go");
-  expect(glyphs(tree)[0]).toBe("Reply");
+  expect(glyphs(tree)[0]).toBe("reply");
   // Without a real reply there is no such row: nothing is inferred.
   expect(text(card().tree)).not.toContain("already replied");
 });
@@ -246,7 +247,7 @@ test("several memories show the first in full, the second fading out, and a View
     ),
   ).toBe(true);
   expect(text(rows[2])).toBe("View all message memories…");
-  expect(glyphs(rows[2])).toEqual(["ChevronRight"]);
+  expect(glyphs(rows[2])).toEqual(["forward"]);
   call(rows[1]!, "onPress");
   call(rows[2]!, "onPress");
   expect(calls).toEqual(["open:b", "all"]);
@@ -294,7 +295,7 @@ function sends(
 
 test("a send on its way shows the clock and a sent one the check, with nothing under the bubble", () => {
   const { tree } = sends([record(1, "sending"), record(2, "sent")]);
-  expect(glyphs(tree)).toEqual(["Clock", "Check"]);
+  expect(glyphs(tree)).toEqual(["clock", "check"]);
   expect(text(tree)).not.toContain("Not sent");
   expect(text(tree)).not.toContain("Couldn't send");
 });
@@ -302,8 +303,8 @@ test("a send on its way shows the clock and a sent one the check, with nothing u
 test("a send that did not go but can be tried again says 'Not sent ·' in red with a Retry button", () => {
   const { tree, calls } = sends([record(1, "not_sent", { retry: true })]);
   // The alert beside the bubble, no clock or check inside it.
-  expect(glyphs(tree)).toEqual(["CircleAlert"]);
-  expect(nodes(tree, "Lucide:CircleAlert")[0]?.props.color).toBe(
+  expect(glyphs(tree)).toEqual(["warning"]);
+  expect(symbols(tree, "warning")[0]?.props.tintColor).toBe(
     env.theme.colors.error,
   );
   const texts = nodes(tree, "Text").map((node) => text(node));
@@ -334,7 +335,7 @@ test("a send that cannot be tried again says 'Not sent' without a button", () =>
 
 test("a send that is permanently not sent shows the Failed icon and 'Couldn't send' in red, with no Retry", () => {
   const { tree } = sends([record(1, "failed")]);
-  expect(glyphs(tree)).toEqual(["CircleAlert"]);
+  expect(glyphs(tree)).toEqual(["warning"]);
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Couldn't send",
   )!;
@@ -362,7 +363,7 @@ test("an attachment is named inside its bubble, and older sends can be read on r
     record(1, "sending", { attachment: "Photo: lunch.jpg" }),
   ]);
   expect(text(withPhoto.tree)).toContain("Photo: lunch.jpg");
-  expect(glyphs(withPhoto.tree)).toContain("Image");
+  expect(glyphs(withPhoto.tree)).toContain("photo");
   const older = sends([], { hasOlder: true });
   const button = nodes(older.tree, "Pressable")[0]!;
   expect(text(button)).toBe("Older sent messages");

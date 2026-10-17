@@ -4,6 +4,7 @@ import {
   decorations,
   draw,
   nodes,
+  symbols,
   pressable,
   text,
   touchHeight,
@@ -89,20 +90,18 @@ test("the top draws the Space's chosen icon, or its first letter until it has on
       onMemories: noop,
     });
   const chosen = top({ icon: "trophy", tone: 2 });
-  expect(nodes(chosen, "Lucide:Trophy")).toHaveLength(1);
+  expect(symbols(chosen, "trophy")).toHaveLength(1);
   const circle = nodes(chosen, "View").find(
     (node) => (node.props.style as { width?: number })?.width === 64,
   );
   expect(circle).toBeDefined();
   // No icon: the first letter, as an avatar draws it, and no glyph.
   const bare = top(null);
-  expect(nodes(bare, "Lucide:Trophy")).toHaveLength(0);
+  expect(symbols(bare, "trophy")).toHaveLength(0);
   expect(nodes(bare, "Text").some((node) => text(node) === "F")).toBe(true);
   // Android draws it too.
   useThemeKind("android");
-  expect(nodes(top({ icon: "heart", tone: 0 }), "Lucide:Heart")).toHaveLength(
-    1,
-  );
+  expect(symbols(top({ icon: "heart", tone: 0 }), "heart")).toHaveLength(1);
 });
 
 const LINKS = [

@@ -6,6 +6,7 @@ import {
   env,
   loadSource,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -165,7 +166,7 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
     "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.",
   );
   expect(nodes(tree, "CopyCodeButton")[0]?.props.code).toBe("K7Q2-9XMB");
-  expect(nodes(tree, "Lucide:Timer")).toHaveLength(1);
+  expect(symbols(tree, "timer")).toHaveLength(1);
   expect(
     nodes(tree, "View").filter((node) =>
       String(node.props.accessibilityLabel).startsWith("Step "),
@@ -300,7 +301,7 @@ test("linked: the page says WhatsApp is linked, draws its picture, and Continue 
   expect(text(tree)).toContain(
     "Your WhatsApp chats will start showing up in a moment.",
   );
-  expect(nodes(tree, "Lucide:Check").length).toBeGreaterThan(0);
+  expect(symbols(tree, "check").length).toBeGreaterThan(0);
   (pressable(tree, "Continue").props.onPress as () => void)();
   expect(calls).toEqual(["continue"]);
   // The page has no back button once linked: there is nothing to undo.
@@ -395,7 +396,7 @@ test("the country sheet lists the codes with the chosen one checked, and choosin
   });
   expect(text(tree)).toContain("Singapore");
   expect(text(tree)).toContain("+65");
-  expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(tree, "check")).toHaveLength(1);
   const singapore = nodes(tree, "Pressable").find((node) =>
     String(node.props.accessibilityLabel).startsWith("Singapore"),
   );
@@ -549,7 +550,7 @@ test("a sign-in step draws the fields the source asks for, with the right keyboa
     ["pass", "hunter2"],
     ["choice", "email"],
   ]);
-  expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(tree, "check")).toHaveLength(1);
   expect(text(tree)).toContain("Where should we send the code?");
   expect(text(tree)).toContain("Complete every field before continuing");
   expect(styleOf(nodes(tree, "Text").at(-1)!).color).toBe(
@@ -580,7 +581,7 @@ test("an import row shows its network, how far it is and the counts, and a finis
   );
   expect(bar?.props.accessibilityLabel).toBe("WhatsApp import progress");
   expect(bar?.props.accessibilityValue).toMatchObject({ now: 73 });
-  expect(nodes(working, "Lucide:Check")).toHaveLength(0);
+  expect(symbols(working, "check")).toHaveLength(0);
   const done = draw(ImportRowView, {
     row: {
       network: "instagram",
@@ -594,7 +595,7 @@ test("an import row shows its network, how far it is and the counts, and a finis
       status: "Found 36 · imported 36",
     },
   });
-  expect(nodes(done, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(done, "check")).toHaveLength(1);
   expect(text(done)).not.toContain("100%");
 });
 
@@ -607,8 +608,8 @@ test("the example notifications are decoration with made-up senders, and the las
   });
   expect(text(tree)).toContain("Needs a reply");
   expect(text(tree)).toContain("3 suggested replies are ready.");
-  expect(nodes(tree, "Lucide:Sparkle")).toHaveLength(1);
-  expect(nodes(tree, "Lucide:Bell")).toHaveLength(2);
+  expect(symbols(tree, "memory")).toHaveLength(1);
+  expect(symbols(tree, "bell")).toHaveLength(2);
 });
 
 test("every illustration draws on every platform in its 350 by 280 box, with no emoji, shadow or border", () => {

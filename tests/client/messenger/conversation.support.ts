@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import {
   draw,
   env,
+  iconNames,
   nodes,
   styleOf,
+  symbols,
   text,
   useThemeKind,
   type Component,
@@ -17,7 +19,17 @@ import {
 // for it covers them (one stand-in, because the theme loads React Native
 // before this module runs), and this module adds FlashList.
 
-export { draw, env, nodes, styleOf, text, useThemeKind };
+// `glyphs` lists the icons drawn, in document order, by their semantic name.
+export {
+  draw,
+  env,
+  iconNames as glyphs,
+  nodes,
+  styleOf,
+  symbols,
+  text,
+  useThemeKind,
+};
 export type { Component, Node };
 
 const messenger = (path: string) =>
@@ -71,25 +83,6 @@ export function call(
   const handler = node.props[name];
   if (typeof handler !== "function") throw new Error(`No ${name} handler`);
   (handler as (...values: readonly unknown[]) => void)(...args);
-}
-
-/** The Lucide icons drawn, in document order, by their glyph name. */
-export function glyphs(tree: unknown): string[] {
-  const found: string[] = [];
-  const visit = (value: unknown): void => {
-    if (Array.isArray(value)) {
-      for (const item of value) visit(item);
-      return;
-    }
-    if (typeof value !== "object" || value === null || !("props" in value))
-      return;
-    const node = value as Node;
-    if (typeof node.type === "string" && node.type.startsWith("Lucide:"))
-      found.push(node.type.slice("Lucide:".length));
-    visit(node.props.children);
-  };
-  visit(tree);
-  return found;
 }
 
 /** A bubble as the conversation builds it, with the fields a test names changed. */

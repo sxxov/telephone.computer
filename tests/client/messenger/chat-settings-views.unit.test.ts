@@ -5,6 +5,7 @@ import {
   draw,
   loadSource,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -123,10 +124,10 @@ test("the actions are Search and Open in app, each a button with its name, and t
   call(pressable(tree, "Search"));
   call(pressable(tree, "Open WhatsApp"));
   expect(calls).toEqual(["search", "open"]);
-  expect(nodes(tree, "Lucide:Search")).toHaveLength(1);
-  expect(nodes(tree, "Lucide:ArrowUpRight")).toHaveLength(1);
-  expect(nodes(tree, "Lucide:BellOff")).toHaveLength(0);
-  expect(nodes(tree, "Lucide:Bell")).toHaveLength(0);
+  expect(symbols(tree, "search")).toHaveLength(1);
+  expect(symbols(tree, "openInApp")).toHaveLength(1);
+  expect(symbols(tree, "mute")).toHaveLength(0);
+  expect(symbols(tree, "bell")).toHaveLength(0);
 });
 
 test("while the source app opens its button is disabled, and what went wrong shows under the actions", () => {
@@ -174,8 +175,8 @@ test("Memories shows how many there are and opens them in Search, and Clear all 
   call(pressable(tree, "Memories, 12"));
   call(pressable(tree, "Clear all memories"));
   expect(calls).toEqual(["open", "ask"]);
-  expect(nodes(tree, "Lucide:Sparkle")).toHaveLength(1);
-  expect(nodes(tree, "Lucide:Trash2")).toHaveLength(1);
+  expect(symbols(tree, "memory")).toHaveLength(1);
+  expect(symbols(tree, "trash")).toHaveLength(1);
   // Nothing is asked until the row is pressed.
   expect(modal(tree, "Clear all memories?").props.visible).toBe(false);
 });
@@ -350,7 +351,7 @@ test("each setting the source reports gets its row, in the source's words, and n
   expect(invited).toEqual(["link"]);
   // Reported information is not an action: only the invite link takes a press.
   expect(nodes(all.tree, "Pressable")).toHaveLength(1);
-  expect(nodes(all.tree, "Lucide:Lock")).toHaveLength(1);
+  expect(symbols(all.tree, "lock")).toHaveLength(1);
   const partial = source({ disappearing: "24 hours" });
   expect(text(partial.tree)).toContain("24 hours");
   for (const missing of [
@@ -390,8 +391,8 @@ test("Exit group and Report group exist only where the source supports them, and
   call(pressable(both.tree, "Exit group"));
   call(pressable(both.tree, "Report group"));
   expect(both.calls).toEqual(["ask exit", "ask report"]);
-  expect(nodes(both.tree, "Lucide:LogOut")).toHaveLength(1);
-  expect(nodes(both.tree, "Lucide:Flag")).toHaveLength(1);
+  expect(symbols(both.tree, "exit")).toHaveLength(1);
+  expect(symbols(both.tree, "report")).toHaveLength(1);
   expect(modal(both.tree, "Exit Tan family?").props.visible).toBe(false);
   expect(modal(both.tree, "Report this group?").props.visible).toBe(false);
 });
@@ -445,7 +446,7 @@ test("after Exit or Report the row says what happened, and a failure says to try
   expect(text(done.tree)).toContain("Report sent to WhatsApp");
   expect(text(done.tree)).not.toContain("Exit group");
   expect(text(done.tree)).not.toContain("Report group");
-  expect(nodes(done.tree, "Lucide:Check")).toHaveLength(2);
+  expect(symbols(done.tree, "check")).toHaveLength(2);
   const pending = source(features, { exit: "pending" });
   expect(pressable(pending.tree, "Exit group").props.disabled).toBe(true);
   expect(pressable(pending.tree, "Report group").props.disabled).toBe(false);

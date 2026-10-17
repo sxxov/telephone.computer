@@ -5,6 +5,7 @@ import {
   everyNode,
   load,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -59,7 +60,7 @@ test("the profile row says how the person signed in, never an email, and Sign ou
   expect(text(tree)).toContain("Your account");
   expect(text(tree)).toContain("Signed in with Apple");
   expect(text(tree)).not.toContain("@");
-  expect(nodes(tree, "Lucide:User")).toHaveLength(1);
+  expect(symbols(tree, "person")).toHaveLength(1);
   call(pressable(tree, "Sign out"));
   expect(calls).toEqual(["sign out"]);
   expect(touchHeight(pressable(tree, "Sign out"))).toBeGreaterThanOrEqual(44);
@@ -139,7 +140,7 @@ test("each linked app is a row marked Linked that asks before unlinking, and Lin
   ]);
   // Nothing is asked until a row is pressed.
   expect(nodes(tree, "Modal")[0]?.props.visible).toBe(false);
-  expect(nodes(tree, "Lucide:MessageCircle")).toHaveLength(1);
+  expect(symbols(tree, "whatsapp")).toHaveLength(1);
 });
 
 test("unlinking is confirmed first: the sheet names the app, and Unlink or Cancel decide", () => {
@@ -299,7 +300,7 @@ test("a Space row says the role and members and opens the Space; the group says 
     onOpen: () => opened.push("family"),
   });
   const button = pressable(row, "Family, Owner · 4 members");
-  expect(nodes(row, "Lucide:ChevronRight")).toHaveLength(1);
+  expect(symbols(row, "forward")).toHaveLength(1);
   call(button);
   expect(opened).toEqual(["family"]);
   const added: string[] = [];

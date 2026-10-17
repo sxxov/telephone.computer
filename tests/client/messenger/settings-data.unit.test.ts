@@ -21,6 +21,7 @@ import {
   draw,
   load,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -327,7 +328,7 @@ test("notifications list how many chats are muted when that is known, and no row
   expect(
     nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
   ).not.toContain("Muted chats, 2");
-  expect(nodes(tree, "Lucide:BellOff")).toHaveLength(1);
+  expect(symbols(tree, "mute")).toHaveLength(1);
   expect(text(draws("3+"))).toContain("3+");
   expect(text(draws(null))).not.toContain("Muted chats");
 });

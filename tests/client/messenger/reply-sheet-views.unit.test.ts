@@ -60,14 +60,14 @@ function content(overrides: r<Record<string, unknown>> = {}) {
 test("the sheet lists the suggested replies on glass, and tapping one fills the composer and nothing else", () => {
   const { tree, calls } = content();
   expect(text(tree)).toContain("Suggested replies");
-  expect(glyphs(tree)).toContain("Sparkle");
+  expect(glyphs(tree)).toContain("memory");
   const rows = OPTIONS.map((option) => labelled(tree, option)[0]!);
   for (const [index, option] of OPTIONS.entries()) {
     expect(rows[index]?.props).toMatchObject({
       accessibilityRole: "button",
       accessibilityHint: "Puts this reply in the message field",
     });
-    expect(glyphs(rows[index])).toEqual(["CornerUpLeft"]);
+    expect(glyphs(rows[index])).toEqual(["insert"]);
     call(rows[index]!, "onPress");
     expect(calls.at(-1)).toBe(`pick ${option}`);
   }
@@ -87,7 +87,7 @@ test('a real reply comes first, as "<Name> already replied" with its quote, befo
     words.indexOf("Suggested replies"),
   );
   expect(words).toContain("I'm near there, I can go");
-  expect(glyphs(tree)[0]).toBe("Reply");
+  expect(glyphs(tree)[0]).toBe("reply");
   // Without a real reply there is no such row.
   expect(text(content().tree)).not.toContain("already replied");
 });
@@ -158,7 +158,7 @@ test("the collapsed strip shows the reply arrow, the message, the suggestion cou
     accessibilityRole: "button",
     accessibilityLabel: "Show 3 reply suggestions for Wei Jie's message",
   });
-  expect(glyphs(tree)).toEqual(["Reply", "Sparkle", "ChevronUp"]);
+  expect(glyphs(tree)).toEqual(["reply", "memory", "up"]);
   const words = text(tree);
   expect(words).toContain("Wei Jie");
   expect(words).toContain("Can someone pick up Ah Ma from the clinic at 11?");
@@ -181,7 +181,7 @@ test("the strip clones the message up to two lines, with the sender's name in th
 
 test("a strip with no count draws no capsule, and one suggestion reads in the singular", () => {
   const none = strip({ count: 0 });
-  expect(glyphs(none.tree)).toEqual(["Reply", "ChevronUp"]);
+  expect(glyphs(none.tree)).toEqual(["reply", "up"]);
   expect(nodes(none.tree, "Pressable")[0]?.props.accessibilityLabel).toBe(
     "Show reply suggestions for Wei Jie's message",
   );
@@ -211,7 +211,7 @@ test('the refine row is the wand and "Refine with a prompt…"; tapping it opens
   const button = nodes(tree, "Pressable")[0]!;
   expect(button.props.accessibilityLabel).toBe("Refine with a prompt");
   expect(text(button)).toBe("Refine with a prompt…");
-  expect(glyphs(button)).toEqual(["WandSparkles"]);
+  expect(glyphs(button)).toEqual(["wand"]);
   expect(nodes(tree, "TextInput")).toHaveLength(0);
   call(button, "onPress");
   expect(calls).toEqual(["open"]);

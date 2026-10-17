@@ -9,6 +9,7 @@ import {
   draw,
   load,
   nodes,
+  symbols,
   pressable,
   render,
   styleOf,
@@ -107,9 +108,9 @@ test("a memory row shows its text, owner, the chat and date it came from, its Sp
     env.theme.colors.tintContainer,
     env.theme.colors.fill,
   ]);
-  expect(nodes(tree, "Lucide:Layers")).toHaveLength(1);
-  expect(nodes(tree, "Lucide:Zap")).toHaveLength(0);
-  expect(nodes(tree, "Lucide:MessageCircle")).toHaveLength(1);
+  expect(symbols(tree, "space")).toHaveLength(1);
+  expect(symbols(tree, "messenger")).toHaveLength(0);
+  expect(symbols(tree, "whatsapp")).toHaveLength(1);
   const press = pressable(
     tree,
     "Ah Ma's clinic check-up is every second Saturday. Yours. Tan family, 12 Oct. Family Space. 2 sources",
@@ -134,12 +135,12 @@ test("a replaced memory is struck through in the secondary colour, with what rep
     color: env.theme.colors.labelSecondary,
   });
   expect(text(replaced)).toBe("Replaced by “Lunch moved to Auntie Grace's”");
-  expect(nodes(tree, "Lucide:CornerDownRight")).toHaveLength(1);
+  expect(symbols(tree, "replacedBy")).toHaveLength(1);
   const later = row({ replacedBy: { text: null } });
   expect(nodes(later.tree, "Text").map(text)).toContain(
     "Replaced by a newer memory",
   );
-  expect(nodes(row().tree, "Lucide:CornerDownRight")).toHaveLength(0);
+  expect(symbols(row().tree, "replacedBy")).toHaveLength(0);
 });
 
 test("another member's memory carries a quiet owner chip, and a chat in no Space shows no Space", () => {
@@ -155,7 +156,7 @@ test("another member's memory carries a quiet owner chip, and a chat in no Space
     (node) => node.props.accessibilityRole === "text",
   );
   expect(styleOf(owner!).backgroundColor).toBe(env.theme.colors.fill);
-  expect(nodes(tree, "Lucide:Layers")).toHaveLength(0);
+  expect(symbols(tree, "space")).toHaveLength(0);
   const unnamed = row({
     chat: { chatKey: chatKeyOf(1), network: null, title: "Tan family" },
   });
@@ -211,7 +212,7 @@ test("a source that is gone, unchecked, still being looked for or another member
     "12 Oct, 9:03",
     "Deleted from the phone",
   ]);
-  expect(nodes(gone.tree, "Lucide:Info")).toHaveLength(1);
+  expect(symbols(gone.tree, "info")).toHaveLength(1);
   expect(nodes(gone.tree, "Pressable")).toHaveLength(0);
   const unchecked = source({ kind: "unchecked" });
   expect(nodes(unchecked.tree, "Text").map(text)).toContain(
@@ -228,7 +229,7 @@ test("a source that is gone, unchecked, still being looked for or another member
     "Mei · 12 Oct, 9:03",
     "Mei's message — only Mei can open it",
   ]);
-  expect(nodes(other.tree, "Lucide:Lock")).toHaveLength(1);
+  expect(symbols(other.tree, "lock")).toHaveLength(1);
   expect(nodes(other.tree, "Pressable")).toHaveLength(0);
 });
 
@@ -285,7 +286,7 @@ test("the Sources sheet shows the memory, who owns it, where and when, and the m
   expect(strings).toContain(
     "Message text stays on the phone it was sent from. Only the memory is shared.",
   );
-  expect(nodes(tree, "Lucide:Sparkle")).toHaveLength(1);
+  expect(symbols(tree, "memory")).toHaveLength(1);
   expect(nodes(tree, "GlassView")).toHaveLength(3);
 });
 
@@ -297,7 +298,7 @@ test("only the person's own memory can be deleted, and a shared one has no Delet
     env.theme.colors.destructive,
   );
   expect(touchHeight(del)).toBeGreaterThanOrEqual(44);
-  expect(nodes(tree, "Lucide:Trash2")[0]?.props.color).toBe(
+  expect(symbols(tree, "trash")[0]?.props.tintColor).toBe(
     env.theme.colors.destructive,
   );
   (del.props.onPress as () => void)();
@@ -345,7 +346,7 @@ test("after a delete the sheet says the memory is gone and offers Back to search
     "It will no longer be used for suggestions.",
     "Back to search",
   ]);
-  expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(tree, "check")).toHaveLength(1);
   (pressable(tree, "Back to search").props.onPress as () => void)();
   expect(calls.back).toBe(1);
   expect(nodes(tree, "Pressable")).toHaveLength(1);
@@ -393,7 +394,7 @@ test("a message result shows the chat, when it was sent, the snippet with the se
   expect(press.props.accessibilityHint).toBe("Opens the chat");
   (press.props.onPress as () => void)();
   expect(opened).toHaveLength(1);
-  expect(nodes(tree, "Lucide:MessageCircle")).toHaveLength(1);
+  expect(symbols(tree, "whatsapp")).toHaveLength(1);
   // A removed message shows what the phone shows for it, never a blank.
   const removed = draw(MessageResultRow, {
     row: searchRow({ removed: true, text: "" }),
@@ -454,12 +455,12 @@ test("the sheet's top is the field with a Close circle, then the scope tabs and 
   expect(calls.tabs).toEqual(["memories"]);
   const sort = pressable(tree, "Sort results");
   expect(nodes(sort, "Text")).toHaveLength(0);
-  expect(nodes(tree, "Lucide:ArrowDownWideNarrow")).toHaveLength(1);
+  expect(symbols(tree, "sort")).toHaveLength(1);
   expect(touchHeight(sort)).toBeGreaterThanOrEqual(44);
   (sort.props.onPress as () => void)();
   (pressable(tree, "Close search").props.onPress as () => void)();
   expect([calls.sort, calls.close]).toEqual([1, 1]);
-  expect(nodes(tree, "Lucide:X")).toHaveLength(1);
+  expect(symbols(tree, "close")).toHaveLength(1);
 });
 
 test("a chat search holds the chat's name as a token in the field and searches that chat", () => {
@@ -560,7 +561,7 @@ test("each kind of row draws as its card row and does what it says when pressed"
   useThemeKind("ios-glass");
   const { draws, calls } = list(ROW_ITEMS);
   const recent = draws(ROW_ITEMS[1]!);
-  expect(nodes(recent, "Lucide:Clock")).toHaveLength(1);
+  expect(symbols(recent, "clock")).toHaveLength(1);
   (pressable(recent, "clinic").props.onPress as () => void)();
   const all = draws(ROW_ITEMS[2]!);
   (pressable(all, "View all recent searches…").props.onPress as () => void)();

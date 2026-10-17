@@ -1,6 +1,10 @@
 import { mock } from "bun:test";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import {
+  ICONS,
+  type IconName,
+} from "../../../packages/client/messenger/src/ui/icons";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
 
 // React Native, the native UI modules and the theme hook do not load outside
@@ -50,26 +54,15 @@ await mock.module(resolved("react-native"), () => ({
     dynamic: colors,
   }),
 }));
-// Each Lucide icon the app imports renders as a host element named after it,
-// so a test can see which glyph was drawn and how.
-const lucideNames = [
-  ...(
-    readFileSync(messenger("src/ui/icons.ts"), "utf8").match(
-      /import \{([^}]+)\} from "lucide-react-native"/u,
-    )?.[1] ?? ""
-  ).matchAll(/\b([A-Z]\w*)\b/gu),
-].map((match: r<RegExpMatchArray>) => match[1] ?? "");
-await mock.module(resolved("lucide-react-native"), () =>
-  Object.fromEntries(
-    lucideNames.map((name: string) => [
-      name,
-      (props: r<Record<string, unknown>>) => ({
-        type: `Lucide:${name}`,
-        props,
-      }),
-    ]),
-  ),
-);
+// Each symbol the app draws is a host element named "SymbolView", so a test can
+// see which symbol was drawn and how: its `name` is the `ICONS` entry (see
+// `symbols`).
+await mock.module(resolved("expo-symbols"), () => ({
+  SymbolView: (props: r<Record<string, unknown>>) => ({
+    type: "SymbolView",
+    props,
+  }),
+}));
 await mock.module(resolved("expo-glass-effect"), () => ({
   GlassView: "GlassView",
 }));
@@ -225,6 +218,24 @@ export function nodes(value: unknown, type: string): Node[] {
     ...(value.type === type ? [value] : []),
     ...nodes(value.props.children, type),
   ];
+}
+
+/** Every symbol drawn for an icon name, in document order. */
+export function symbols(value: unknown, name: IconName): Node[] {
+  return nodes(value, "SymbolView").filter(
+    (node: r<Node>) => node.props.name === ICONS[name],
+  );
+}
+
+/** The icon names drawn, in document order (a symbol outside the table is "?"). */
+export function iconNames(value: unknown): string[] {
+  const names = Object.keys(ICONS);
+  return nodes(value, "SymbolView").map(
+    (node: r<Node>) =>
+      names.find(
+        (name: string) => ICONS[name as IconName] === node.props.name,
+      ) ?? "?",
+  );
 }
 
 /** Every host element, in document order. */

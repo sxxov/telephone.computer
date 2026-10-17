@@ -6,6 +6,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   styleOf,
   text,
   touchHeight,
@@ -58,14 +59,14 @@ test("an action row is 44 pt, a 17 pt label and its glyph at the trailing side o
   });
   const [label, glyph] = slots(tree);
   expect(styleOf(nodes(label, "Text")[0]!)).toMatchObject({ fontSize: 17 });
-  expect(nodes(glyph!, "Lucide:Reply")).toHaveLength(1);
+  expect(symbols(glyph!, "reply")).toHaveLength(1);
   expect(slots(tree)).toHaveLength(2);
 });
 
 test("on Android the glyph leads the label, as a Material menu item's does", () => {
   useThemeKind("android");
   const [glyph, label] = slots(row({ icon: "reply" }));
-  expect(nodes(glyph!, "Lucide:Reply")).toHaveLength(1);
+  expect(symbols(glyph!, "reply")).toHaveLength(1);
   expect(text(label)).toBe("Reply");
 });
 
@@ -97,7 +98,7 @@ test("a row with a chip keeps its text to one line, shows the chip and a chevron
   expect(touchHeight(press!)).toBe(48);
   expect(nodes(tree, "Text")[0]?.props.numberOfLines).toBe(1);
   expect(text(tree)).toContain("Yours");
-  expect(nodes(tree, "Lucide:ChevronRight")).toHaveLength(1);
+  expect(symbols(tree, "forward")).toHaveLength(1);
 });
 
 test("a row takes a screen reader's own words and hint, and a press", () => {

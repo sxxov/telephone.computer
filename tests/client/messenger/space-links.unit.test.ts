@@ -28,7 +28,7 @@ import { AVATAR_TINTS } from "../../../packages/client/messenger/src/ui/theme/to
 
 import "./ui.support";
 
-// The icon table draws with Lucide, which loads under the mocks `ui.support` sets up.
+// The icon table holds only types from expo-symbols, so it loads under the mocks `ui.support` sets up.
 const { ICONS } =
   await import("../../../packages/client/messenger/src/ui/icons");
 

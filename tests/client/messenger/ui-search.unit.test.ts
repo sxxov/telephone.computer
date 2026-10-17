@@ -6,6 +6,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressable,
   styleOf,
   text,
@@ -77,7 +78,7 @@ test("the search field is a fill capsule that searches when submitted, with the 
     borderRadius: 22,
     backgroundColor: env.theme.colors.fill,
   });
-  expect(nodes(tree, "Lucide:Search")).toHaveLength(1);
+  expect(symbols(tree, "search")).toHaveLength(1);
   (input?.props.onChangeText as (value: string) => void)("cli");
   expect(calls.typed).toEqual(["cli"]);
   expect(calls.submitted).toEqual([]);
@@ -94,7 +95,7 @@ test("the clear button shows only while the field has text, and is a 44 pt targe
   expect(nodes(field().tree, "Pressable")).toHaveLength(0);
   const { tree, calls } = field({ value: "clinic" });
   const clear = pressable(tree, "Clear search");
-  expect(nodes(tree, "Lucide:CircleX")).toHaveLength(1);
+  expect(symbols(tree, "clear")).toHaveLength(1);
   expect(touchHeight(clear)).toBeGreaterThanOrEqual(44);
   (clear.props.onPress as () => void)();
   expect(calls.cleared).toBe(1);
@@ -254,7 +255,7 @@ test("a pull-down menu marks the chosen item with a check, and choosing reports 
     ["Newest first", true],
     ["Oldest first", false],
   ]);
-  expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(tree, "check")).toHaveLength(1);
   for (const item of items)
     expect(touchHeight(item)).toBeGreaterThanOrEqual(44);
   (items[2]?.props.onPress as () => void)();
@@ -452,11 +453,11 @@ test("a sheet holds a corner control, such as Close, that stays while the conten
 test("a section header can lead with a tint glyph, and a tinted row is a link", () => {
   useThemeKind("ios-glass");
   const header = draw(SectionHeader, { title: "Memories", icon: "memory" });
-  expect(nodes(header, "Lucide:Sparkle")[0]?.props.color).toBe(
+  expect(symbols(header, "memory")[0]?.props.tintColor).toBe(
     env.theme.colors.tint,
   );
   expect(
-    nodes(draw(SectionHeader, { title: "Messages" }), "Lucide:Sparkle"),
+    symbols(draw(SectionHeader, { title: "Messages" }), "memory"),
   ).toHaveLength(0);
   const link = draw(ListRow, {
     title: "View all messages…",
@@ -469,11 +470,9 @@ test("a section header can lead with a tint glyph, and a tinted row is a link", 
 
 test("the sort icon is the design's Sort glyph, and the memory-history glyphs are named", () => {
   useThemeKind("ios-glass");
+  expect(symbols(draw(Icon, { name: "sort" }), "sort")).toHaveLength(1);
   expect(
-    nodes(draw(Icon, { name: "sort" }), "Lucide:ArrowDownWideNarrow"),
+    symbols(draw(Icon, { name: "replacedBy" }), "replacedBy"),
   ).toHaveLength(1);
-  expect(
-    nodes(draw(Icon, { name: "replacedBy" }), "Lucide:CornerDownRight"),
-  ).toHaveLength(1);
-  expect(nodes(draw(Icon, { name: "space" }), "Lucide:Layers")).toHaveLength(1);
+  expect(symbols(draw(Icon, { name: "space" }), "space")).toHaveLength(1);
 });

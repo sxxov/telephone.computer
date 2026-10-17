@@ -77,7 +77,7 @@ test("the composer is an attach button, the field with the wand inside it, and S
       nodes(tree, "TextInput").map((node) => node.props.accessibilityLabel),
     );
   expect(labels).toEqual(["Attach", "Refine with a prompt", "Send", "Message"]);
-  expect(glyphs(tree)).toEqual(["Plus", "WandSparkles", "ArrowUp"]);
+  expect(glyphs(tree)).toEqual(["add", "wand", "send"]);
   expect(JSON.stringify(labels)).not.toMatch(/mic|voice|record/iu);
   const field = nodes(tree, "TextInput")[0]!;
   expect(field.props).toMatchObject({
@@ -95,7 +95,7 @@ test("Send is disabled until there is something to send, and sends only on a tap
   expect(send.props.disabled).toBe(true);
   expect(send.props.accessibilityState).toEqual({ disabled: true });
   expect(styleOf(send).backgroundColor).toBe(env.theme.colors.disabledFill);
-  expect(glyphs(send)).toEqual(["ArrowUp"]);
+  expect(glyphs(send)).toEqual(["send"]);
   const ready = view({ text: "Ok", canSend: true });
   const enabled = button(ready.tree, "Send");
   expect(enabled.props.disabled).toBe(false);
@@ -150,11 +150,11 @@ test("while the person replies, a bar above the field names whom and drops the r
   expect(text(replying.tree)).toContain("Reply to Wei Jie");
   expect(text(replying.tree)).toContain("Can someone pick up Ah Ma?");
   expect(glyphs(replying.tree)).toEqual([
-    "Reply",
-    "X",
-    "Plus",
-    "WandSparkles",
-    "ArrowUp",
+    "reply",
+    "close",
+    "add",
+    "wand",
+    "send",
   ]);
   call(button(replying.tree, "Cancel reply"), "onPress");
   expect(replying.calls).toEqual(["cancel-reply"]);
@@ -175,20 +175,20 @@ test("what is attached shows above the field with a button that takes it off", (
     },
   });
   expect(text(photo.tree)).toContain("Photo: lunch.jpg");
-  expect(glyphs(photo.tree)[0]).toBe("Image");
+  expect(glyphs(photo.tree)[0]).toBe("photo");
   call(button(photo.tree, "Remove attachment"), "onPress");
   expect(photo.calls).toEqual(["remove-attachment"]);
   const place = view({
     attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
   });
   expect(text(place.tree)).toContain("Location");
-  expect(glyphs(place.tree)[0]).toBe("MapPin");
+  expect(glyphs(place.tree)[0]).toBe("location");
   const file = view({
     attachment: {
       file: { kind: "file", uri: "file:///cache/a.pdf", name: "a.pdf" },
     },
   });
-  expect(glyphs(file.tree)[0]).toBe("FileText");
+  expect(glyphs(file.tree)[0]).toBe("document");
   expect(labelled(view().tree, "Remove attachment")).toHaveLength(0);
 });
 
@@ -203,7 +203,7 @@ test("a send waiting for the network is told above the composer and tried now on
     text(node).includes("Waiting for network"),
   )!;
   expect(styleOf(label).color).toBe(env.theme.colors.warning);
-  expect(glyphs(waiting.tree)[0]).toBe("Clock");
+  expect(glyphs(waiting.tree)[0]).toBe("clock");
 });
 
 test("a refused send, a reply problem and an attach problem are told in red; a send that went is not told here", () => {
@@ -226,11 +226,7 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
     { kind: "sent" },
     { kind: "failed" },
   ])
-    expect(glyphs(view({ state }).tree)).toEqual([
-      "Plus",
-      "WandSparkles",
-      "ArrowUp",
-    ]);
+    expect(glyphs(view({ state }).tree)).toEqual(["add", "wand", "send"]);
 });
 
 test("the Android composer is the same bar on flat tonal surfaces", () => {
@@ -249,7 +245,7 @@ test("the attach menu offers a photo, a file and the person's location", () => {
   for (const label of ["Attach photo", "Attach file", "Attach location"])
     call(button(tree, label), "onPress");
   expect(picked).toEqual(["photo", "file", "location"]);
-  expect(glyphs(tree)).toEqual(["Image", "FileText", "MapPin"]);
+  expect(glyphs(tree)).toEqual(["photo", "document", "location"]);
   expect(text(tree)).toBe("PhotoFileLocation");
   for (const row of nodes(tree, "Pressable"))
     expect(Number(styleOf(row).minHeight)).toBeGreaterThanOrEqual(44);
@@ -269,7 +265,7 @@ test("the attach menu offers only what the chat takes", () => {
     onChoose: () => undefined,
   });
   expect(text(instagram)).toBe("Photo");
-  expect(glyphs(instagram)).toEqual(["Image"]);
+  expect(glyphs(instagram)).toEqual(["photo"]);
   expect(
     nodes(
       draw(AttachMenu, { choices: [], onChoose: () => undefined }),

@@ -8,6 +8,7 @@ import {
   env,
   load,
   nodes,
+  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -18,7 +19,6 @@ import {
   type ThemeKind,
 } from "./ui.support";
 
-const Icon = await load("components/Icon.tsx", "Icon");
 const Text = await load("components/Text.tsx", "Text");
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
 const PrimaryButton = await load(
@@ -40,58 +40,6 @@ const SearchCapsule = await load(
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
-
-test("an icon is a Lucide glyph picked by meaning, in the theme's colour at the design's stroke", () => {
-  useThemeKind("ios");
-  for (const [name, lucide] of [
-    ["search", "Search"],
-    ["clear", "CircleX"],
-    ["kebab", "EllipsisVertical"],
-    ["insert", "CornerUpLeft"],
-    ["memory", "Sparkle"],
-    ["wand", "WandSparkles"],
-    ["newGroup", "LayersPlus"],
-    ["trash", "Trash2"],
-    ["back", "ChevronLeft"],
-    ["send", "ArrowUp"],
-  ] as const)
-    expect(nodes(draw(Icon, { name }), `Lucide:${lucide}`)).toHaveLength(1);
-  const [glyph] = nodes(draw(Icon, { name: "search" }), "Lucide:Search");
-  expect(glyph?.props).toMatchObject({
-    size: 22,
-    strokeWidth: 1.75,
-    color: env.theme.colors.label,
-  });
-  expect<unknown>(env.theme.colors.label).toEqual({ semantic: ["label"] });
-  useThemeKind("android");
-  const [android] = nodes(
-    draw(Icon, { name: "search", color: "tint" }),
-    "Lucide:Search",
-  );
-  expect(android?.props.color).toBe("#006971");
-  useThemeKind("android-dark");
-  const [dark] = nodes(
-    draw(Icon, { name: "search", color: "tint" }),
-    "Lucide:Search",
-  );
-  expect(dark?.props.color).toBe("#4FD8E3");
-});
-
-test("an icon is hidden from screen readers unless it is given a label", () => {
-  useThemeKind("ios");
-  const [decor] = nodes(draw(Icon, { name: "info" }), "View");
-  expect(decor?.props).toMatchObject({
-    accessible: false,
-    accessibilityElementsHidden: true,
-    importantForAccessibility: "no-hide-descendants",
-  });
-  const [named] = nodes(draw(Icon, { name: "info", label: "Info" }), "View");
-  expect(named?.props).toMatchObject({
-    accessible: true,
-    accessibilityRole: "image",
-    accessibilityLabel: "Info",
-  });
-});
 
 test("text takes its role's size, weight and growth limit, and its colour from the theme", () => {
   useThemeKind("ios");
@@ -410,7 +358,7 @@ test("an icon button is a labelled 44 pt glass circle, or 32 pt with a 44 pt tou
     borderRadius: 22,
   });
   expect(nodes(regular, "GlassView")).toHaveLength(1);
-  expect(nodes(regular, "Lucide:SquarePen")).toHaveLength(1);
+  expect(symbols(regular, "compose")).toHaveLength(1);
   const small = draw(GlassIconButton, {
     label: "New Space",
     icon: "add",
@@ -420,7 +368,7 @@ test("an icon button is a labelled 44 pt glass circle, or 32 pt with a 44 pt tou
   const plus = pressable(small, "New Space");
   expect(styleOf(plus)).toMatchObject({ width: 32, height: 32 });
   expect(plus.props.hitSlop).toEqual({ top: 6, bottom: 6, left: 6, right: 6 });
-  expect(nodes(small, "Lucide:Plus")[0]?.props.size).toBe(16);
+  expect(symbols(small, "add")[0]?.props.size).toBe(16);
 });
 
 test("on Android an icon button is a tonal circle, or bare as a top bar's navigation icon, with a 48 dp touch area", () => {
@@ -449,7 +397,7 @@ test("an icon button can hold the person's avatar, and a disabled one says so", 
     onPress: noop,
     children: createElement("View", { testID: "avatar" }),
   });
-  expect(nodes(avatar, "Lucide:Ellipsis")).toHaveLength(0);
+  expect(symbols(avatar, "more")).toHaveLength(0);
   expect(
     nodes(avatar, "View").some((node) => node.props.testID === "avatar"),
   ).toBe(true);
@@ -463,7 +411,7 @@ test("an icon button can hold the person's avatar, and a disabled one says so", 
     disabled: true,
     accessibilityState: { disabled: true },
   });
-  expect(nodes(off, "Lucide:ArrowUp")[0]?.props.color).toBe(
+  expect(symbols(off, "send")[0]?.props.tintColor).toBe(
     env.theme.colors.labelTertiary,
   );
 });
@@ -561,7 +509,7 @@ test("the search capsule is one button that opens search: a quiet 44 pt capsule 
   (button.props.onPress as () => void)();
   expect(pressed).toEqual(["search"]);
   expect(text(ios)).toBe("Search messages and memories");
-  expect(nodes(ios, "Lucide:Search")[0]?.props.size).toBe(20);
+  expect(symbols(ios, "search")[0]?.props.size).toBe(20);
   expect(decorations(ios)).toEqual([]);
 
   useThemeKind("android");
@@ -572,7 +520,7 @@ test("the search capsule is one button that opens search: a quiet 44 pt capsule 
     backgroundColor: "#E3E9EA",
   });
   expect(touchHeight(pressable(android, props.label))).toBe(56);
-  expect(nodes(android, "Lucide:Search")[0]?.props.size).toBe(24);
+  expect(symbols(android, "search")[0]?.props.size).toBe(24);
 });
 
 test("the search capsule takes its place from the screen, never its look", () => {

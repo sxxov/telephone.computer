@@ -6,6 +6,7 @@ import {
   draw,
   everyNode,
   nodes,
+  symbols,
   pressable,
   render,
   styleOf,
@@ -85,8 +86,8 @@ test("the welcome shows the Space's three benefits under one title, Close in the
       (node) => text(node) === "Create a Space",
     );
     expect(title?.props.accessibilityRole).toBe("header");
-    expect(nodes(tree, "Lucide:Users")).toHaveLength(1);
-    expect(nodes(tree, "Lucide:Lock")).toHaveLength(1);
+    expect(symbols(tree, "people")).toHaveLength(1);
+    expect(symbols(tree, "lock")).toHaveLength(1);
     call(pressable(tree, "Close"));
     expect(touchHeight(pressable(tree, "Close"))).toBeGreaterThanOrEqual(44);
     expect(primary(tree).props.accessibilityLabel).toBe("Continue");
@@ -258,9 +259,9 @@ test("a letter is a header, and a chat is a round-check row of its letter's card
       disabled: false,
       checked: true,
     });
-    expect(nodes(family, "Lucide:Check")).toHaveLength(1);
+    expect(symbols(family, "check")).toHaveLength(1);
     // The source's badge sits on the avatar.
-    expect(nodes(family, "Lucide:MessageCircle")).toHaveLength(1);
+    expect(symbols(family, "whatsapp")).toHaveLength(1);
     call(pressed);
     expect(toggled).toEqual([ROWS[1]!.chatKey]);
     const mum = draw(ChooserItemView, {
@@ -352,7 +353,7 @@ test("Space Details: the icon picker, a visibly labelled name field, and the not
     call(pressable(tree, "Add icon"));
     // Choosing starts from the first glyph on the first colour.
     expect(calls).toEqual(["name Fam", "icon space blue", "icon space blue"]);
-    expect(nodes(tree, "Lucide:Camera")).toHaveLength(1);
+    expect(symbols(tree, "camera")).toHaveLength(1);
     call(primary(tree));
     expect(calls.at(-1)).toBe("continue");
   }
@@ -369,7 +370,7 @@ test("Continue waits for a name, and an unconfirmed creation fixes the name it w
   expect(text(waiting.tree)).not.toContain("You can change it any time");
   const withIcon = detailsView({ icon: { glyph: "heart", color: "teal" } });
   expect(text(withIcon.tree)).toContain("Remove icon");
-  expect(nodes(withIcon.tree, "Lucide:Camera")).toHaveLength(0);
+  expect(symbols(withIcon.tree, "camera")).toHaveLength(0);
 });
 
 test("a chosen Space icon is changed by colour and glyph, or taken away", () => {
@@ -488,7 +489,7 @@ test("the invite link says it will be ready once the Space is made, invited peop
   expect(text(tree)).toContain("Ready to share once your Space is made");
   expect(text(tree)).not.toContain("Link copied");
   expect(text(tree)).not.toContain("Anyone with the link can ask to join");
-  expect(nodes(tree, "Lucide:Check")).toHaveLength(1);
+  expect(symbols(tree, "check")).toHaveLength(1);
   // Someone marked to invite gets the link, and the list says so.
   expect(text(tree)).toContain(
     "People you invite get the invite link, ready to share once your Space is made.",
@@ -565,7 +566,7 @@ test("Your Space: the Space's header, a plan card of placeholders, See all plans
       "30-day recovery if you cancel",
     ])
       expect(text(tree)).toContain(feature);
-    expect(nodes(tree, "Lucide:Check")).toHaveLength(4);
+    expect(symbols(tree, "check")).toHaveLength(4);
     expect(text(tree)).toContain(
       "through the " +
         (kind === "android" ? "Google Play" : "App Store") +

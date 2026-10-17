@@ -164,6 +164,40 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | Open in app | arrow.up.right.square | open_in_new | Open in app |
 | Image | photo | image | Photo placeholders |
 | Reactions | heart, hand.thumbsup, face.smiling, exclamationmark.2 and the closest others | favorite, thumb_up, sentiment_very_satisfied, priority_high and the closest others | Reactions, when the connectors support them |
+| Collapse | chevron.down | expand_more | Expanded strip, disclosure that opens |
+| More | ellipsis | more_horiz | Overflow button, "More" actions |
+| Overflow | ellipsis | more_vert | Overflow menu in an Android bar |
+| Done | checkmark.circle.fill | check_circle | Completed steps |
+| Offline | wifi.slash | wifi_off | Offline state |
+| Replaced by | arrow.turn.down.right | subdirectory_arrow_right | A memory replaced by a newer one |
+| Photos | photo.on.rectangle | photo_library | Photo library, several photos |
+| Document | doc.text | description | Files and attachments that are not photos |
+| Location | mappin | location_on | Shared locations |
+| Favourite | star | star | Starred and favourite marks |
+| Link | link | link | Invite links |
+| Email | envelope | mail | Email invites and addresses |
+| People | person.2 | group | Members, several people |
+| Space | rectangle.stack | layers | A Space, in rows and strips |
+| Person | person | person | One person, the profile |
+| Invite | person.badge.plus | person_add | Invite someone |
+| Phone | iphone | smartphone | This phone, linked devices |
+| Settings | gearshape | settings | Settings |
+| Leave | rectangle.portrait.and.arrow.right | logout | Leave a Space, sign out |
+| Report | flag | flag | Report a chat or message |
+| Timer | timer | timer | Time left, expiry |
+| Description | text.alignleft | notes | A Space's description |
+| Home | house | home | Space icon: home |
+| Work | briefcase | work | Space icon: work |
+| School | graduationcap | school | Space icon: school |
+| Travel | airplane | flight | Space icon: travel |
+| Trophy | trophy | emoji_events | Space icon: trophy |
+| Music | headphones | headphones | Space icon: music |
+| Games | gamecontroller | sports_esports | Space icon: games |
+| Food | fork.knife | restaurant | Space icon: food |
+| Pets | pawprint | pets | Space icon: pets |
+| WhatsApp mark | bubble.left.fill | chat_bubble | Network badge and tile |
+| Instagram mark | camera.fill | photo_camera | Network badge and tile |
+| Messenger mark | bolt.fill | bolt | Network badge and tile |
 
 - Network brand badges stay small coloured badges: a 16px circle with a white mark. The mark is the closest generic symbol: a chat bubble for WhatsApp (bubble.left.fill, chat_bubble), a camera for Instagram (camera.fill, photo_camera) and a bolt for Messenger (bolt.fill, bolt). Real logos are never drawn.
 - Illustrations are built from simple shapes and symbols.
