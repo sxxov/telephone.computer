@@ -162,6 +162,12 @@ export const WhatsAppPairingCode = type("string").matching(
   /^[1-9A-HJ-NP-TV-Z]{4}-[1-9A-HJ-NP-TV-Z]{4}$/,
 );
 
+/**
+ * One step of the phone-code login. A `failed` login says why: `source_timeout`
+ * is the code's time running out (WhatsApp or the connector's own bound), and
+ * `source_no_answer` is a step before the code that got no answer within its
+ * budget (C131), such as WhatsApp not responding to the request for a code.
+ */
 export const WhatsAppLoginStatus = type({
   "+": "reject",
   version: "1",
@@ -193,7 +199,7 @@ export const WhatsAppLoginStatus = type({
     version: "1",
     attemptId: OpaqueId,
     status: "'failed'",
-    code: "'source_login_failed' | 'unsupported_auth_step' | 'invalid_phone_number' | 'rate_limited' | 'source_timeout' | 'source_disconnected'",
+    code: "'source_login_failed' | 'unsupported_auth_step' | 'invalid_phone_number' | 'rate_limited' | 'source_timeout' | 'source_no_answer' | 'source_disconnected'",
   });
 
 export type WhatsAppLoginStatus = typeof WhatsAppLoginStatus.infer;

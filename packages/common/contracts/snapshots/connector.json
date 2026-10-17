@@ -1719,6 +1719,7 @@
               "rate_limited",
               "source_disconnected",
               "source_login_failed",
+              "source_no_answer",
               "source_timeout",
               "unsupported_auth_step"
             ]

@@ -83,6 +83,9 @@ type Runtime struct {
 	// pushQuiet is how long a push pass waits for the store to stay quiet
 	// after the source caught up (pushQuietFor).
 	pushQuiet time.Duration
+	// pairing are the WhatsApp login's step budgets; zero means the defaults
+	// (pairing_limits.go), and a test sets shorter ones.
+	pairing pairingBudgets
 	// metaOnline and sourcePush serve Instagram and Messenger push (meta_push.go).
 	metaOnline sourceOffline
 	sourcePush sourcePush
@@ -624,6 +627,11 @@ func (runtime *Runtime) ListLinkedAccounts(connectionID, generation, afterAccoun
 	return string(encoded), nil
 }
 
+// errWhatsAppRelinkRequiresReview refuses a second pairing over an account, or
+// over what a removed one left. The app finds it by this text and tells the
+// person to unlink first (whatsapp-pairing-steps.ts, isRelinkRefusal).
+var errWhatsAppRelinkRequiresReview = errors.New("WhatsApp account relinking requires review")
+
 func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string) (string, error) {
 	runtime.mu.Lock()
 	defer runtime.mu.Unlock()
@@ -634,7 +642,7 @@ func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string)
 		return "", errors.New("WhatsApp login attempt is already active")
 	}
 	if len(runtime.bridge.GetAllCachedUserLogins()) != 0 {
-		return "", errors.New("WhatsApp account relinking requires review")
+		return "", errWhatsAppRelinkRequiresReview
 	}
 	var priorSource bool
 	err := runtime.db.QueryRowContext(context.Background(), `SELECT
@@ -651,7 +659,7 @@ func (runtime *Runtime) StartWhatsAppPhoneLogin(connectionID, generation string)
 	if err != nil {
 		return "", fmt.Errorf("verify fresh WhatsApp pairing: %w", err)
 	} else if priorSource {
-		return "", errors.New("WhatsApp account relinking requires review")
+		return "", errWhatsAppRelinkRequiresReview
 	}
 	id := make([]byte, 24)
 	if _, err := rand.Read(id); err != nil {
@@ -689,17 +697,28 @@ func (runtime *Runtime) publishWhatsAppStatus(attempt *whatsAppLoginAttempt, sta
 
 func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppLoginAttempt) {
 	defer close(attempt.done)
+	budgets := runtime.pairingBudgets()
 	fail := func(code string) {
 		runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "failed", Code: code})
 	}
-	owner, err := runtime.bridge.GetUserByMXID(ctx, localmatrix.OwnerID)
+	// A step that did not get through fails the attempt: with the connector's
+	// own reason, or, when it ran out of time, with source_no_answer.
+	stepFailed := func(step context.Context, err error, code string) {
+		if ranOut(step, err) {
+			code = "source_no_answer"
+		}
+		fail(code)
+	}
+	prepare, endPrepare := loginStep(ctx, budgets.prepare)
+	defer endPrepare()
+	owner, err := runtime.bridge.GetUserByMXID(prepare, localmatrix.OwnerID)
 	if err != nil || owner == nil || !owner.Permissions.Login {
-		fail("source_login_failed")
+		stepFailed(prepare, err, "source_login_failed")
 		return
 	}
-	process, err := runtime.bridge.Network.CreateLogin(ctx, owner, wa.LoginFlowIDPhone)
+	process, err := runtime.bridge.Network.CreateLogin(prepare, owner, wa.LoginFlowIDPhone)
 	if err != nil || process == nil {
-		fail("source_login_failed")
+		stepFailed(prepare, err, "source_login_failed")
 		return
 	}
 	defer process.Cancel()
@@ -716,12 +735,13 @@ func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppL
 	if ctx.Err() != nil {
 		return
 	}
-	step, err := process.Start(ctx)
+	step, err := process.Start(prepare)
+	endPrepare()
 	if ctx.Err() != nil {
 		return
 	}
 	if err != nil || step == nil {
-		fail("source_login_failed")
+		stepFailed(prepare, err, "source_login_failed")
 		return
 	}
 	if step.Type != bridgev2.LoginStepTypeUserInput || step.StepID != wa.LoginStepIDPhoneNumber || step.UserInputParams == nil || len(step.UserInputParams.Fields) != 1 || step.UserInputParams.Fields[0].ID != "phone_number" || step.UserInputParams.Fields[0].Type != bridgev2.LoginInputFieldTypePhoneNumber {
@@ -729,36 +749,26 @@ func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppL
 		return
 	}
 	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "phone_number_required"})
-	var phoneNumber string
-	select {
-	case <-ctx.Done():
+	phoneNumber, ok := awaitWhatsAppNumber(ctx, attempt, budgets.number)
+	if !ok {
+		// A cancelled attempt publishes nothing; one the app never sent a number to did not get an answer.
+		fail("source_no_answer")
 		return
-	case phoneNumber = <-attempt.phoneNumber:
 	}
-	step, err = inputter.SubmitUserInput(ctx, map[string]string{"phone_number": phoneNumber})
+	request, endRequest := loginStep(ctx, budgets.codeRequest)
+	defer endRequest()
+	step, err = inputter.SubmitUserInput(request, map[string]string{"phone_number": phoneNumber})
 	phoneNumber = ""
+	endRequest()
 	if ctx.Err() != nil {
 		return
 	}
 	if err != nil || step == nil {
-		var sourceError bridgev2.RespError
-		if errors.As(err, &sourceError) {
-			switch sourceError.ErrCode {
-			case wa.ErrPhoneNumberTooShort.ErrCode, wa.ErrPhoneNumberIsNotInternational.ErrCode:
-				fail("invalid_phone_number")
-				return
-			case wa.ErrRateLimitedByWhatsApp.ErrCode:
-				fail("rate_limited")
-				return
-			case wa.ErrLoginTimeout.ErrCode:
-				fail("source_timeout")
-				return
-			case wa.ErrUnexpectedDisconnect.ErrCode:
-				fail("source_disconnected")
-				return
-			}
+		if code, known := whatsAppFailureCode(err, true); known && !ranOut(request, err) {
+			fail(code)
+		} else {
+			stepFailed(request, err, "source_login_failed")
 		}
-		fail("source_login_failed")
 		return
 	}
 	if step.Type != bridgev2.LoginStepTypeDisplayAndWait || step.StepID != wa.LoginStepIDCode || step.DisplayAndWaitParams == nil || step.DisplayAndWaitParams.Type != bridgev2.LoginDisplayTypeCode || !whatsappPairingCode.MatchString(step.DisplayAndWaitParams.Data) {
@@ -766,23 +776,22 @@ func (runtime *Runtime) runWhatsAppLogin(ctx context.Context, attempt *whatsAppL
 		return
 	}
 	runtime.publishWhatsAppStatus(attempt, loginStatus{Version: 1, AttemptID: attempt.id, Status: "pairing_code_ready", PairingCode: step.DisplayAndWaitParams.Data})
-	step, err = waiter.Wait(ctx)
+	link, endLink := loginStep(ctx, budgets.link)
+	defer endLink()
+	step, err = waiter.Wait(link)
 	if ctx.Err() != nil {
 		return
 	}
 	if err != nil || step == nil {
-		var sourceError bridgev2.RespError
-		if errors.As(err, &sourceError) {
-			switch sourceError.ErrCode {
-			case wa.ErrLoginTimeout.ErrCode:
-				fail("source_timeout")
-				return
-			case wa.ErrUnexpectedDisconnect.ErrCode:
-				fail("source_disconnected")
-				return
-			}
+		// The code ran out of time (the app's countdown, ours, or the source
+		// closing the login): the code expired.
+		if code, known := whatsAppFailureCode(err, false); known {
+			fail(code)
+		} else if ranOut(link, err) {
+			fail("source_timeout")
+		} else {
+			fail("source_login_failed")
 		}
-		fail("source_login_failed")
 		return
 	}
 	if step.Type != bridgev2.LoginStepTypeComplete {

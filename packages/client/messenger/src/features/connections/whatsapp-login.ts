@@ -10,6 +10,16 @@ import type {
   PairingEndReason,
   ShowPairingCodeRequest,
 } from "@common/contracts/native/pairing";
+import type { StuckReport } from "../../stuck";
+import { Watchdog, type Timers } from "../../timers";
+import {
+  RELINK_CODE,
+  STEP_BUDGET_MS,
+  STUCK_STEP,
+  failureMessage,
+  isRelinkRefusal,
+  type PairingStep,
+} from "./whatsapp-pairing-steps";
 
 /** The connector calls the WhatsApp phone-code login needs (U17). */
 export interface WhatsAppLoginRuntime {
@@ -93,8 +103,13 @@ function phoneProblem(number: string): string | null {
 }
 
 /**
- * One login attempt at a time, outside any screen's lifetime, so leaving the
- * Connections screen does not lose a pairing code that is on display.
+ * One login attempt at a time. The object outlives any render of the link
+ * screen, so what the screen shows is read from it; the screen's hook ends an
+ * attempt still waiting for its code when the screen is left (the code must
+ * not stay in the Live Activity or the window), and going to WhatsApp does
+ * not leave the screen. Every wait has a deadline (C131): a step the native
+ * side does not answer in time, or a code whose countdown ran out, ends the
+ * attempt with a reason, and a stale answer is ignored.
  */
 export class WhatsAppLogin {
   readonly #runtime: r<WhatsAppLoginRuntime>;
@@ -102,8 +117,14 @@ export class WhatsAppLogin {
   // Reports an error the attempt did not expect; Sentry keeps no content (C111).
   readonly #report: (error: unknown) => void;
   readonly #display: r<PairingCodeDisplay>;
-  readonly #now: () => number;
+  readonly #timers: r<Timers>;
+  // Tells `setup.stuck` that a wait went past its deadline: content-free.
+  readonly #stuck: (report: r<StuckReport>) => void;
+  readonly #watchdog: Watchdog;
   readonly #listeners = new Set<() => void>();
+  // Counts starts and give-ups: an answer that belongs to an earlier count is ignored.
+  #run = 0;
+  #stepStartedAt = 0;
   #state: WhatsAppLoginState = idle;
   #attempt: Attempt | null = null;
   // The code on the platform display, kept here only to tell a re-issued code
@@ -118,13 +139,16 @@ export class WhatsAppLogin {
     onLinked: () => void,
     report: (error: unknown) => void,
     display: r<PairingCodeDisplay>,
-    now: () => number,
+    timers: r<Timers>,
+    stuck: (report: r<StuckReport>) => void,
   ) {
     this.#runtime = runtime;
     this.#onLinked = onLinked;
     this.#report = report;
     this.#display = display;
-    this.#now = now;
+    this.#timers = timers;
+    this.#stuck = stuck;
+    this.#watchdog = new Watchdog(timers);
   }
 
   readonly getState = (): WhatsAppLoginState => this.#state;
@@ -143,9 +167,57 @@ export class WhatsAppLogin {
 
   // Ends the attempt, and the code on the platform display with it.
   #end(message: string, reason: PairingEndReason): void {
+    this.#watchdog.disarm();
     this.#attempt = null;
     this.#hideCode(reason);
     this.#set({ ...idle, outcome: reason, message });
+  }
+
+  // Starts a wait's clock: past `ms` the attempt gives up on `step`.
+  #watch(step: PairingStep, ms: number): void {
+    const run = this.#run;
+    this.#stepStartedAt = this.#timers.now();
+    this.#watchdog.arm(ms, () => {
+      if (this.#run === run) this.#giveUp(step);
+    });
+  }
+
+  // A wait went past its deadline. The attempt ends with the reason the screen
+  // says, the native side is told to stop, and any answer still on its way is
+  // ignored. A code that ran out is the countdown at zero, and ends as expired.
+  #giveUp(step: PairingStep): void {
+    const current = this.#attempt;
+    const expired = step === "link";
+    this.#run += 1;
+    this.#stuck({
+      step: STUCK_STEP[step],
+      code: expired ? "code_expired" : "no_answer",
+      durationMs: this.#timers.now() - this.#stepStartedAt,
+    });
+    this.#end(
+      failureMessage(expired ? "source_timeout" : "source_no_answer"),
+      expired ? "expired" : "failed",
+    );
+    if (current !== null) void this.#cancelNative(current);
+  }
+
+  // The connector said a wait ran out its own budget: the same stuck state, reported from its side.
+  #reportLateStep(step: PairingStep, code: string): void {
+    if (code !== "source_no_answer" && code !== "source_timeout") return;
+    this.#stuck({
+      step: STUCK_STEP[step],
+      code: step === "link" ? "code_expired" : "no_answer",
+      durationMs: this.#timers.now() - this.#stepStartedAt,
+    });
+  }
+
+  async #cancelNative(current: r<Attempt>): Promise<void> {
+    try {
+      await this.#runtime.cancel(current.connection, current.attemptId);
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      this.#report(error);
+    }
   }
 
   #enqueueDisplay(call: () => Promise<unknown>): void {
@@ -163,8 +235,10 @@ export class WhatsAppLogin {
   #showCode(code: string): void {
     if (this.#shownCode === code) return;
     this.#shownCode = code;
-    const expiresAt = this.#now() + WHATSAPP_PAIRING_CODE_DISPLAY_MS;
+    const expiresAt = this.#timers.now() + WHATSAPP_PAIRING_CODE_DISPLAY_MS;
     this.#set({ codeExpiresAt: expiresAt });
+    // The countdown reaching zero ends the attempt: that code is no longer good to type.
+    this.#watch("link", WHATSAPP_PAIRING_CODE_DISPLAY_MS);
     this.#enqueueDisplay(() => this.#display.show({ code, expiresAt }));
   }
 
@@ -174,8 +248,9 @@ export class WhatsAppLogin {
     this.#enqueueDisplay(() => this.#display.end({ reason }));
   }
 
-  // Each native step call waits for this attempt's next login step.
-  async #observe(current: r<Attempt>): Promise<void> {
+  // Each native step call waits for this attempt's next login step, in the
+  // wait `step` names (the caller has started its clock).
+  async #observe(current: r<Attempt>, waiting: PairingStep): Promise<void> {
     let step: WhatsAppLoginStatus;
     try {
       step = await this.#runtime.next(current.connection, current.attemptId);
@@ -192,6 +267,8 @@ export class WhatsAppLogin {
       case "starting":
         return;
       case "phone_number_required":
+        // The attempt waits for the app, not for the connector.
+        this.#watchdog.disarm();
         this.#set({
           phoneRequired: true,
           message: "Enter your WhatsApp phone number in international format",
@@ -204,15 +281,16 @@ export class WhatsAppLogin {
           pairingCode: step.pairingCode,
           message: "Enter this code in WhatsApp linked devices",
         });
-        return this.#observe(current);
+        return this.#observe(current, "link");
       case "linked":
         this.#end("WhatsApp account linked", "linked");
         this.#onLinked();
         return;
       case "failed":
+        this.#reportLateStep(waiting, step.code);
         // The source closing the login after its time is the code expiring.
         this.#end(
-          `WhatsApp pairing failed: ${step.code}`,
+          failureMessage(step.code),
           step.code === "source_timeout" ? "expired" : "failed",
         );
         return;
@@ -220,20 +298,41 @@ export class WhatsAppLogin {
   }
 
   async start(): Promise<void> {
+    this.#run += 1;
+    const run = this.#run;
     this.#set({ busy: true, outcome: null });
+    this.#watch("start", STEP_BUDGET_MS.start);
     try {
       const connection = await this.#runtime.open();
       const started = await this.#runtime.start(connection);
+      if (this.#run !== run) {
+        // The wait for these two calls ended first, so nobody wants this attempt.
+        void this.#cancelNative({ connection, attemptId: started.attemptId });
+        return;
+      }
       const current = { connection, attemptId: started.attemptId };
       this.#attempt = current;
       this.#set({ active: true, message: "Preparing WhatsApp phone pairing" });
-      await this.#observe(current);
+      this.#watch("prepare", STEP_BUDGET_MS.prepare);
+      await this.#observe(current, "prepare");
     } catch (error) {
       if (!(error instanceof Error)) throw error;
+      if (this.#run !== run) {
+        this.#report(error);
+        return;
+      }
+      if (isRelinkRefusal(error)) {
+        // Expected, and fixed by unlinking: not an error to report.
+        this.#end(failureMessage(RELINK_CODE), "failed");
+        return;
+      }
       this.#report(error);
       this.#set({ message: "WhatsApp pairing could not start" });
     } finally {
-      this.#set({ busy: false });
+      if (this.#run === run) {
+        this.#watchdog.disarm();
+        this.#set({ busy: false });
+      }
     }
   }
 
@@ -275,13 +374,18 @@ export class WhatsAppLogin {
       return;
     }
     this.#set({ busy: true });
+    this.#watch("code_request", STEP_BUDGET_MS.code_request);
     try {
-      if (!(await this.#send(current, number))) return;
+      if (!(await this.#send(current, number))) {
+        // Refused, or the attempt ended: nothing is being asked of the connector.
+        if (this.#attempt === current) this.#watchdog.disarm();
+        return;
+      }
       this.#set({
         phoneRequired: false,
         message: "Requesting WhatsApp pairing code",
       });
-      await this.#observe(current);
+      await this.#observe(current, "code_request");
     } finally {
       this.#set({ busy: false });
     }

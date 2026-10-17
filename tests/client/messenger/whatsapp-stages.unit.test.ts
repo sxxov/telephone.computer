@@ -168,6 +168,7 @@ test("how the attempt ended wins over everything: linked, expired, and failures 
   expect(failed("rate_limited")).toEqual({
     kind: "failed",
     message: "WhatsApp says there were too many attempts. Try again later.",
+    code: "rate_limited",
   });
   expect(failed("invalid_phone_number")).toMatchObject({ kind: "failed" });
   expect(
@@ -179,16 +180,19 @@ test("how the attempt ended wins over everything: linked, expired, and failures 
   ).toEqual({
     kind: "failed",
     message: "WhatsApp pairing failed",
+    code: null,
   });
   expect(
     codeView(ended("cancelled", "WhatsApp pairing cancelled"), false, NOW),
   ).toEqual({
     kind: "failed",
     message: "WhatsApp pairing cancelled",
+    code: null,
   });
   expect(codeView(idle, false, NOW)).toEqual({
     kind: "failed",
     message: "WhatsApp pairing could not start",
+    code: null,
   });
 });
 
@@ -261,7 +265,7 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
     gate.runtime,
     () => linked++,
     display,
-    clock.now,
+    clock,
   );
   const request = requestWhatsAppCode(login, NUMBER);
   expect(login.getState().busy).toBe(true);
@@ -319,7 +323,7 @@ test("a source timeout ends the attempt as expired and ends the display; a new c
   const gate = gatedRuntime();
   const clock = fakeClock();
   const { display, calls: displayCalls } = fakeDisplay();
-  const { login } = loginWith(gate.runtime, () => {}, display, clock.now);
+  const { login } = loginWith(gate.runtime, () => {}, display, clock);
   const first = requestWhatsAppCode(login, NUMBER);
   await gate.answer(status({ status: "phone_number_required" }));
   await gate.answer(
@@ -401,6 +405,7 @@ test("a number the connector will not take shows why, and the attempt is still t
     kind: "failed",
     message:
       "WhatsApp pairing is no longer waiting for a number. Cancel and start again",
+    code: null,
   });
   expect(reported).toHaveLength(1);
   expect(login.getState().active).toBe(true);
@@ -416,6 +421,7 @@ test("a connector that cannot open ends the request with a reason on screen", as
   expect(codeView(login.getState(), false, 0)).toEqual({
     kind: "failed",
     message: "WhatsApp pairing could not start",
+    code: null,
   });
   expect(reported).toHaveLength(1);
 });

@@ -8,6 +8,9 @@ import {
   type PairingCodeDisplay,
   type WhatsAppLoginRuntime,
 } from "../../../packages/client/messenger/src/features/connections/whatsapp-login";
+import type { StuckReport } from "../../../packages/client/messenger/src/stuck";
+import type { Timers } from "../../../packages/client/messenger/src/timers";
+import { fakeTimers } from "./timers.support";
 
 export const connection: LocalConnection = {
   version: 1,
@@ -101,31 +104,25 @@ export function fakeDisplay(
   return { display, calls };
 }
 
-/** The clock the login reads: it starts at an hour and the test moves it. */
-export function fakeClock(start = 3_600_000) {
-  let now = start;
-  return {
-    now: () => now,
-    advance: (ms: number) => {
-      now += ms;
-    },
-  };
-}
+/** The clock and timers the login runs on: it starts at an hour and the test moves it. */
+export const fakeClock = fakeTimers;
 
-/** A login whose unexpected errors the test collects. */
+/** A login whose unexpected errors and stuck waits the test collects. */
 export function loginWith(
   runtime: r<WhatsAppLoginRuntime>,
   onLinked = () => {},
   display: r<PairingCodeDisplay> = fakeDisplay().display,
-  now: () => number = fakeClock().now,
+  timers: r<Timers> = fakeTimers(),
 ) {
   const reported: unknown[] = [];
+  const stuck: StuckReport[] = [];
   const login = new WhatsAppLogin(
     runtime,
     onLinked,
     (error: unknown) => reported.push(error),
     display,
-    now,
+    timers,
+    (report: r<StuckReport>) => stuck.push({ ...report }),
   );
-  return { login, reported };
+  return { login, reported, stuck };
 }

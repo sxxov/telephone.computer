@@ -51,10 +51,35 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+// What a stuck first-run wait reports (stuck.ts): a step and a reason code in
+// plain lowercase words, and a duration. Anything else in the context, and any
+// value that is not that shape, is dropped.
+const STUCK_WORD = /^[a-z][a-z_]{0,47}$/u;
+
+function scrubSetup(
+  setup: r<Record<string, unknown>> | undefined,
+): { setup: Record<string, string | number> } | Record<string, never> {
+  const step = text(setup?.step);
+  const code = text(setup?.code);
+  const duration = setup?.duration_ms;
+  if (
+    step === undefined ||
+    code === undefined ||
+    !STUCK_WORD.test(step) ||
+    !STUCK_WORD.test(code) ||
+    typeof duration !== "number" ||
+    !Number.isFinite(duration) ||
+    duration < 0
+  )
+    return {};
+  return { setup: { step, code, duration_ms: duration } };
+}
+
 function scrubContexts(event: r<ErrorEvent>): Pick<ErrorEvent, "contexts"> {
   const os = event.contexts?.os;
   const app = event.contexts?.app;
   const contexts = {
+    ...scrubSetup(event.contexts?.setup),
     os: {
       ...field("name", text(os?.name)),
       ...field("version", text(os?.version)),
@@ -69,7 +94,8 @@ function scrubContexts(event: r<ErrorEvent>): Pick<ErrorEvent, "contexts"> {
 
 /**
  * Allowlist (C111): exception type and stack, release, environment, OS and
- * app version. Everything else (messages, exception values, breadcrumbs, user,
+ * app version, and the step, reason code and duration of a `setup.stuck` error.
+ * Everything else (messages, exception values, breadcrumbs, user,
  * request, tags, extra, other contexts, frame source and variables) is dropped,
  * and so are attachments.
  */

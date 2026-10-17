@@ -7,15 +7,23 @@ import {
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
 import type { DraftStore } from "../../data/drafts";
-import { SUGGESTION_STALE_MS } from "../../limits";
+import {
+  SUGGESTION_PREPARE_BUDGET_MS,
+  SUGGESTION_READ_BUDGET_MS,
+  SUGGESTION_REFRESH_MIN_MS,
+  SUGGESTION_STALE_MS,
+} from "../../limits";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { useReadModel } from "../../native/context";
 import type { ReadConnection, ReadModel } from "../../native/read-model";
+import { reportStuck } from "../../stuck-report";
+import { systemTimers } from "../../timers";
+import { useWaitBudget } from "../../useWaitBudget";
 import { usePaidAccount } from "../groups/api";
 import {
   Refinements,
@@ -27,7 +35,14 @@ import {
   requestRefinement,
   type SuggestionTarget,
 } from "./requests";
-import { slotView, type SlotView } from "./slot";
+import { RefreshThrottle, isAbout } from "./refresh";
+import { slotView, slotWait, type SlotView } from "./slot";
+
+/** How long each wait of a slot may last before it says so and offers a retry. */
+const SLOT_BUDGETS = {
+  read: SUGGESTION_READ_BUDGET_MS,
+  prepare: SUGGESTION_PREPARE_BUDGET_MS,
+} as const;
 
 const jobKeys = {
   connection: (connection: r<ReadConnection>) =>
@@ -68,6 +83,58 @@ export type SuggestionScope = {
 };
 
 /**
+ * A message the sync service has not reached is read again when it reports
+ * progress for this phone's connection, at most once per interval. `identity`
+ * names the slot's read, so a slot that moves to another target starts afresh.
+ */
+function useReadAgainOnProgress(
+  active: boolean,
+  connection: r<ReadConnection>,
+  identity: string,
+  readAgain: () => void,
+): void {
+  useEffect(() => {
+    if (!active) return;
+    const throttle = new RefreshThrottle(
+      systemTimers,
+      SUGGESTION_REFRESH_MIN_MS,
+      readAgain,
+    );
+    const hints = subscribeSyncStatusChange(
+      ConnectorRuntime,
+      (change: r<SyncStatusChange>) => {
+        if (isAbout(change, connection)) throttle.hint();
+      },
+    );
+    return () => {
+      hints.remove();
+      throttle.stop();
+    };
+  }, [
+    active,
+    identity,
+    connection.network,
+    connection.connectionId,
+    connection.generation,
+  ]);
+}
+
+/** Whether the wait the slot is in has outlasted its budget; asking again (`asked`) starts the wait over. */
+function useSlotOverdue(waiting: r<SlotView>, asked: number): boolean {
+  return useWaitBudget(
+    SLOT_BUDGETS,
+    slotWait(waiting),
+    asked,
+    (phase: "read" | "prepare", waitedMs: number) =>
+      reportStuck({
+        step: phase === "read" ? "suggestions_read" : "suggestions_prepare",
+        code: "no_answer",
+        durationMs: waitedMs,
+      }),
+  );
+}
+
+/**
  * One target's suggestion slot: the group's common options (P3-06). A
  * pending read asks the sync service to stream the target to the `suggest`
  * job, and reads the options again once that job ends; the app holds no
@@ -81,6 +148,8 @@ export function useSuggestionSlot(
   const account = paid.kind === "ready" ? paid.account : null;
   const { bridge } = useReadModel();
   const cache = useQueryClient();
+  // Asking again starts the wait over, so its budget does too.
+  const [asked, setAsked] = useState(0);
   const key = [
     "suggestions",
     account?.userId ?? "",
@@ -127,14 +196,32 @@ export function useSuggestionSlot(
     // The job cached the options: read them once more.
     if (ended) void cache.invalidateQueries({ queryKey: key });
   }, [ended, jobId]);
+  useReadAgainOnProgress(
+    read.data?.kind === "not_processed",
+    scope.connection,
+    key.join("/"),
+    () => void cache.invalidateQueries({ queryKey: key }),
+  );
+  const input = {
+    read: read.data,
+    readFailed: read.isError,
+    job: job.data,
+    rereading: ended && job.dataUpdatedAt > read.dataUpdatedAt,
+    overdue: false,
+  };
+  const waiting = slotView(input);
+  const overdue = useSlotOverdue(waiting, asked);
   return {
-    view: slotView({
-      read: read.data,
-      readFailed: read.isError,
-      job: job.data,
-      rereading: ended && job.dataUpdatedAt > read.dataUpdatedAt,
-    }),
-    retry: () => void cache.resetQueries({ queryKey: key }),
+    view: overdue ? slotView({ ...input, overdue: true }) : waiting,
+    retry: () => {
+      setAsked((count: number) => count + 1);
+      void cache.resetQueries({ queryKey: key });
+      // A job that never ended is asked about again with the read.
+      if (jobId !== null)
+        void cache.resetQueries({
+          queryKey: jobKeys.stream(scope.connection, jobId),
+        });
+    },
   };
 }
 

@@ -4,6 +4,7 @@ import {
   type ApiFetch,
 } from "../../../packages/client/messenger/src/api/client";
 import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
+import type { Timers } from "../../../packages/client/messenger/src/timers";
 
 export const ORIGIN = "https://api.example.test";
 
@@ -19,6 +20,8 @@ export function scriptedClient(
     sent: readonly Sent[],
     signal: AbortSignal | undefined,
   ) => Response | Promise<Response>,
+  /** The clock and budget of a request, when a test moves time by hand. */
+  timing: r<{ timers: Timers; timeoutMs: number }> | undefined = undefined,
 ) {
   const sent: Sent[] = [];
   const events: ApiEvent[] = [];
@@ -47,6 +50,9 @@ export function scriptedClient(
     onEvent: (event: r<ApiEvent>) => {
       events.push({ ...event });
     },
+    ...(timing === undefined
+      ? {}
+      : { timers: timing.timers, timeoutMs: timing.timeoutMs }),
   });
   return { client, sent, events, cookies };
 }

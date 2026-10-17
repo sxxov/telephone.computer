@@ -9,6 +9,8 @@ import {
   submitWhatsAppPhoneNumber,
 } from "../../connectors/runtime";
 import { appPlatform } from "../../native/app";
+import { reportStuck } from "../../stuck-report";
+import { systemTimers } from "../../timers";
 import { connectionKeys } from "./keys";
 import { WhatsAppLogin } from "./whatsapp-login";
 
@@ -29,7 +31,8 @@ export const whatsAppLogin = new WhatsAppLogin(
     end: appPlatform.endPairingCode,
     openWhatsApp: () => appPlatform.openWhatsApp({}),
   },
-  Date.now,
+  systemTimers,
+  reportStuck,
 );
 
 export function useWhatsAppLogin() {

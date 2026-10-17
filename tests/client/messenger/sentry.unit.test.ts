@@ -3,6 +3,10 @@ import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sentryOptions } from "../../../packages/client/messenger/src/sentry";
+import {
+  SetupStuckError,
+  stuckContext,
+} from "../../../packages/client/messenger/src/stuck";
 
 // The @sentry/core the app's SDK runs on, without loading React Native.
 const sdkPackage = realpathSync(
@@ -37,7 +41,7 @@ type CoreScope = {
   setUser(user: r<Record<string, string>>): void;
   setTag(key: string, value: string): void;
   setExtra(key: string, value: unknown): void;
-  setContext(key: string, context: r<Record<string, string>>): void;
+  setContext(key: string, context: r<Record<string, string | number>>): void;
   addBreadcrumb(breadcrumb: r<Record<string, string>>): void;
   setTransactionName(name: string): void;
   setFingerprint(fingerprint: readonly string[]): void;
@@ -295,5 +299,73 @@ test("log scrub: no message text reaches Sentry, however it is captured", async 
     expect(envelope).toContain('{"type":"event"}');
     for (const fragment of [MESSAGE_TEXT, "see you at 8", "明天见"])
       expect(envelope).not.toContain(fragment);
+  }
+});
+
+function eventOf(envelope: string | undefined): Record<string, unknown> {
+  return JSON.parse((envelope ?? "").split("\n")[2] ?? "{}") as Record<
+    string,
+    unknown
+  >;
+}
+
+test("a setup.stuck error keeps its step, reason code and duration, and nothing else of its context", async () => {
+  const stuck = new SetupStuckError();
+  const sent = await envelopesSent((sentry: CoreClient, scope: CoreScope) => {
+    scope.setContext(
+      "setup",
+      stuckContext({
+        step: "whatsapp_link",
+        code: "code_expired",
+        durationMs: 180_000,
+      }),
+    );
+    sentry.captureException(stuck, { originalException: stuck }, scope);
+  });
+  expect(sent).toHaveLength(1);
+  const event = eventOf(sent[0]);
+  expect(event.contexts).toMatchObject({
+    setup: {
+      step: "whatsapp_link",
+      code: "code_expired",
+      duration_ms: 180_000,
+    },
+  });
+  const exception = event.exception as { values: Record<string, unknown>[] };
+  expect(exception.values[0]?.type).toBe("setup.stuck");
+  expect(exception.values[0]?.value).toBeUndefined();
+});
+
+test("a setup context that is not a step, a code and a duration is dropped, with any field beside them", async () => {
+  const bad: readonly Record<string, unknown>[] = [
+    {
+      step: "chats_read",
+      code: "no_answer",
+      duration_ms: 1,
+      text: MESSAGE_TEXT,
+    },
+    { step: MESSAGE_TEXT, code: "no_answer", duration_ms: 1 },
+    { step: "chats_read", code: "Sign in as aisha", duration_ms: 1 },
+    { step: "chats_read", code: "no_answer", duration_ms: "20000" },
+    { step: "chats_read", code: "no_answer", duration_ms: -1 },
+    { step: "chats_read", code: "no_answer" },
+  ];
+  const sent = await envelopesSent((sentry: CoreClient, scope: CoreScope) => {
+    for (const setup of bad) {
+      scope.setContext("setup", setup as Record<string, string>);
+      sentry.captureException(new SetupStuckError(), {}, scope);
+    }
+  });
+  expect(sent).toHaveLength(bad.length);
+  for (const [index, envelope] of sent.entries()) {
+    const contexts = eventOf(envelope).contexts as Record<string, unknown>;
+    // Only the first has a valid step, code and duration; the extra text field is gone from it too.
+    expect(contexts.setup).toEqual(
+      index === 0
+        ? { step: "chats_read", code: "no_answer", duration_ms: 1 }
+        : undefined,
+    );
+    expect(envelope).not.toContain(MESSAGE_TEXT);
+    expect(envelope).not.toContain("aisha");
   }
 });

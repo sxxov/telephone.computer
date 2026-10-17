@@ -69,3 +69,33 @@ export const SUGGESTED_CHATS_SCANNED = 30;
 // The long-press menu lists at most this many of a message's memories in its "Memories" group, each a row of its
 // own text; the rest are behind "View all message memories…", so the menu stays shorter than the screen.
 export const MENU_MEMORIES_SHOWN = 3;
+// Every API request ends after this long: React Native's fetch waits forever on a stalled connection, which left
+// sign-in and Space creation spinning with their buttons off. It is longer than the slowest honest answer (a sign-in
+// verifies the provider's token; Space creation waits a few seconds for the Space to be provisioned), and short enough
+// that a stalled request shows its error and offers a retry within half a minute.
+export const API_REQUEST_TIMEOUT_MS = 30_000;
+// WhatsApp pairing (C131). The Go side (go/mobile/pairing_limits.go) gives each step its own budget and reports
+// "WhatsApp did not answer" itself; these bound the native call that should have reported it, so a native layer that
+// went quiet still ends the wait. Each is Go's budget for the step plus ten seconds for it to answer first.
+// Opening the connector and starting the attempt are local calls: a few seconds, twenty at the outside.
+export const PAIRING_START_BUDGET_MS = 20_000;
+// Go's 15 s to create the login and reach "needs a number", plus 10 s.
+export const PAIRING_PREPARE_BUDGET_MS = 25_000;
+// Go's 45 s to connect to WhatsApp and get the code (the library itself allows up to 60 s), plus 10 s.
+export const PAIRING_CODE_REQUEST_BUDGET_MS = 55_000;
+// A suggestion read is one API request, so it ends by itself after API_REQUEST_TIMEOUT_MS; the slot stops saying
+// "Reading suggestions…" a little sooner, because a person waits on one line of text, not a spinner, and the read that
+// is still on its way replaces the message whenever it does answer.
+export const SUGGESTION_READ_BUDGET_MS = 20_000;
+// "Preparing suggestions…" waits for a job on a worker that may have to start cold, and for the model's reply: tens of
+// seconds on a normal day. Past a minute and a half the person is told and can ask again.
+export const SUGGESTION_PREPARE_BUDGET_MS = 90_000;
+// A message that "has not been read yet" is read again when the sync service reports progress, but at most this often:
+// a history import reports many times a minute, and one read per report would only repeat itself.
+export const SUGGESTION_REFRESH_MIN_MS = 5_000;
+// The first page of the chat list is one native read from the phone's own database: milliseconds when it works. Past
+// this the list says it is slow and offers a retry instead of showing nothing.
+export const CHATS_READ_BUDGET_MS = 15_000;
+// The same stuck wait is reported to Sentry at most this often, so a screen of suggestion slots or a sign-in that is
+// tapped again reports a stall once, not once per tap or per slot.
+export const STUCK_REPORT_GAP_MS = 60_000;

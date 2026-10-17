@@ -21,6 +21,7 @@ import { forgetInstallationId } from "../../data/installation";
 import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
 import { readModelKeys } from "../../native/read-model";
+import { reportStuck } from "../../stuck-report";
 import { eraseConnectors } from "../connections/unlink";
 import { clearMediaCaches, refreshMediaReads } from "./cache";
 import { useDeletionMessageLoader } from "../billing/useDeletionMessageLoader";
@@ -153,7 +154,16 @@ export function useSignInWithProvider() {
     onSuccess: async (outcome) => {
       if (outcome.kind === "done") await refreshAccount(queryClient);
     },
-    onError: (error: unknown) => Sentry.captureException(error),
+    onError: (error: unknown) => {
+      // A sign-in that got no answer is a stuck first-run step, not a crash.
+      if (error instanceof ApiError && error.code === "timeout")
+        reportStuck({
+          step: "sign_in",
+          code: "timeout",
+          durationMs: error.waitedMs ?? 0,
+        });
+      else Sentry.captureException(error);
+    },
   });
 }
 

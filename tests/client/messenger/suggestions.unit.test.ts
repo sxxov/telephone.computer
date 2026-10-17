@@ -6,6 +6,7 @@ import {
 } from "../../../packages/client/messenger/src/features/suggestions/requests";
 import {
   slotView,
+  slotWait,
   type SlotView,
 } from "../../../packages/client/messenger/src/features/suggestions/slot";
 import { scriptedClient } from "./api.support";
@@ -78,8 +79,9 @@ function view(
   read: r<SuggestionRead> | undefined,
   job?: r<JobStreamState>,
   rereading = false,
+  overdue = false,
 ): SlotView {
-  return slotView({ read, readFailed: false, job, rereading });
+  return slotView({ read, readFailed: false, job, rereading, overdue });
 }
 
 test("each suggestion state has its own slot view, and a failed job waits for the person", () => {
@@ -135,6 +137,59 @@ test("each suggestion state has its own slot view, and a failed job waits for th
       readFailed: true,
       job: undefined,
       rereading: false,
+      overdue: false,
     }),
   ).toMatchObject({ kind: "unavailable", retry: true });
+});
+
+test("a read or a job that outlasts its budget says so and offers a retry; an answer in time is untouched", () => {
+  const pending: SuggestionRead = { kind: "pending", jobId: "job-1" };
+  // "Reading suggestions…" past its budget.
+  expect(view(undefined, undefined, false, false)).toEqual({ kind: "loading" });
+  expect(view(undefined, undefined, false, true)).toEqual({
+    kind: "unavailable",
+    text: "Suggestions could not be read yet. Try again",
+    retry: true,
+    stuck: "read",
+  });
+  // "Preparing suggestions…" past its budget, in each state that shows it.
+  const prepared: SlotView = {
+    kind: "unavailable",
+    text: "Suggestions are taking longer than expected. Try again",
+    retry: true,
+    stuck: "prepare",
+  };
+  expect(view(pending, undefined, false, true)).toEqual(prepared);
+  expect(view(pending, streaming, false, true)).toEqual(prepared);
+  const done = { ...streaming, state: "done" as const };
+  expect(view(pending, done, true, true)).toEqual(prepared);
+  // A wait that already ended is not late, however long it took.
+  expect(
+    view({ kind: "ready", options: ["Yes"] }, undefined, false, true),
+  ).toEqual({ kind: "options", options: ["Yes"] });
+  expect(view({ kind: "not_processed" }, undefined, false, true)).toMatchObject(
+    {
+      kind: "note",
+    },
+  );
+  expect(
+    view(
+      pending,
+      { ...streaming, state: "failed", code: "stopped" },
+      false,
+      true,
+    ),
+  ).not.toHaveProperty("stuck");
+});
+
+test("only reading and preparing are waits with a budget", () => {
+  expect(slotWait({ kind: "loading" })).toBe("read");
+  expect(slotWait({ kind: "generating" })).toBe("prepare");
+  for (const waiting of [
+    { kind: "options", options: ["Yes"] },
+    { kind: "note", text: "No reply needed." },
+    { kind: "unavailable", text: "x", retry: true },
+    { kind: "neutral" },
+  ] as const)
+    expect(slotWait(waiting)).toBeNull();
 });

@@ -14,6 +14,9 @@ import { unreadIn } from "../groups/view";
 import { useReadModel } from "../../native/context";
 import { chatListQuery } from "../../native/queries";
 import { applyChange, applyMediaChange } from "../../native/changes";
+import { CHATS_READ_BUDGET_MS } from "../../limits";
+import { reportStuck } from "../../stuck-report";
+import { useWaitBudget } from "../../useWaitBudget";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
 import { mergeChats, type ChatListRow, type ConnectionChats } from "./merge";
 import { chatTabs, type ChatTab } from "./tabs";
@@ -91,6 +94,12 @@ export type ChatList = {
   readonly rows: readonly r<ChatListRow>[];
   /** A linked network has not read its first page yet. */
   readonly pending: boolean;
+  /**
+   * That first read as a wait with a budget (C131): "reading" within it,
+   * "overdue" past it, when the screen should say so and offer `retry`; null
+   * when no first read is pending.
+   */
+  readonly reading: "reading" | "overdue" | null;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
   readonly failed: readonly SourceNetwork[];
@@ -99,6 +108,39 @@ export type ChatList = {
 };
 
 const NETWORKS = ["whatsapp", "facebook_messenger", "instagram"] as const;
+
+/** The first read of the chat list is the one wait here: one native read of the phone's own database. */
+const READ_BUDGETS = { read: CHATS_READ_BUDGET_MS } as const;
+
+/** Asks again for every feed that failed or has not answered: its first page again, or the page that failed. */
+function retryFeeds(feeds: readonly r<Feed>[]): void {
+  for (const feed of feeds)
+    if (feed.isError || feed.isPending)
+      if (feed.data === undefined) feed.refetch();
+      else feed.fetchNextPage();
+}
+
+/** The first read of the list as a wait with a budget; `restart` is a retry, which starts the wait over. */
+function useFirstRead(pending: boolean): {
+  reading: ChatList["reading"];
+  restart(): void;
+} {
+  const [asked, setAsked] = useState(0);
+  const overdue = useWaitBudget(
+    READ_BUDGETS,
+    pending ? "read" : null,
+    asked,
+    (_phase: "read", waitedMs: number) =>
+      reportStuck({
+        step: "chats_read",
+        code: "no_answer",
+        durationMs: waitedMs,
+      }),
+  );
+  let reading: ChatList["reading"] = null;
+  if (pending) reading = overdue ? "overdue" : "reading";
+  return { reading, restart: () => setAsked((count: number) => count + 1) };
+}
 
 function connectionFor(
   accounts: readonly r<LinkedLocalAccount>[],
@@ -147,9 +189,12 @@ export function useChatList(
       c?.isError,
     ],
   );
+  const pending = feeds.some((feed: r<Feed>) => feed.isPending);
+  const first = useFirstRead(pending);
   return {
     rows: merged.rows,
-    pending: feeds.some((feed: r<Feed>) => feed.isPending),
+    pending,
+    reading: first.reading,
     hasMore: merged.waiting.length > 0,
     loadingMore: feeds.some((feed: r<Feed>) => feed.isFetchingNextPage),
     failed: feeds
@@ -162,11 +207,11 @@ export function useChatList(
         if (feed !== undefined && !feed.isFetching) feed.fetchNextPage();
       }
     },
+    // A first read that never answered is asked again too (C131): the read in
+    // flight is replaced, so the retry never queues behind a stalled one.
     retry: () => {
-      for (const feed of feeds)
-        if (feed.isError)
-          if (feed.data === undefined) feed.refetch();
-          else feed.fetchNextPage();
+      first.restart();
+      retryFeeds(feeds);
     },
   };
 }

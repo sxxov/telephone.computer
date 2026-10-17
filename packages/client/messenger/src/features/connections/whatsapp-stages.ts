@@ -1,6 +1,7 @@
 import { WhatsAppPhoneNumber } from "@common/contracts/connector";
 import { DEFAULT_COUNTRY, type Country } from "./countries";
 import { OPEN_MESSAGES, type WhatsAppLoginState } from "./whatsapp-login";
+import { RELINK_CODE, failureCode } from "./whatsapp-pairing-steps";
 
 // The WhatsApp link in stages (FTUE05 to FTUE05c): the number, the steps to
 // take in WhatsApp, then the code and the wait. This file holds the stage
@@ -83,12 +84,17 @@ const FAILURES: Record<string, string> = {
   source_login_failed: "WhatsApp could not link this number. Try again.",
   unsupported_auth_step: "WhatsApp asked for a step this app cannot do yet.",
   source_disconnected: "The connection dropped. Try again.",
+  // A step before the code got no answer within its deadline (C131).
+  source_no_answer:
+    "WhatsApp did not answer in time. Check your connection and try again.",
+  // The runtime will not pair over an account, or what one left, still on this phone.
+  [RELINK_CODE]: "Unlink WhatsApp first, then link it again.",
 };
 
 /** The login's failure message, in words; a message that is not a connector failure is kept. */
 function failureText(message: string): string {
-  const code = /^WhatsApp pairing failed: (\w+)$/u.exec(message)?.[1];
-  return (code === undefined ? undefined : FAILURES[code]) ?? message;
+  const code = failureCode(message);
+  return (code === null ? undefined : FAILURES[code]) ?? message;
 }
 
 /** What the code screen shows. */
@@ -102,7 +108,16 @@ export type CodeView =
       note: string | null;
     }
   | { kind: "expired" }
-  | { kind: "failed"; message: string }
+  | {
+      kind: "failed";
+      message: string;
+      /**
+       * Why, when the connector or a deadline said so (`source_no_answer`,
+       * `relink_requires_unlink`, `rate_limited`, …); null for a failure with
+       * no code, such as an attempt that could not start.
+       */
+      code: string | null;
+    }
   | { kind: "linked" };
 
 /**
@@ -122,7 +137,11 @@ export function codeView(
     case "expired":
       return { kind: "expired" };
     case "failed":
-      return { kind: "failed", message: failureText(login.message) };
+      return {
+        kind: "failed",
+        message: failureText(login.message),
+        code: failureCode(login.message),
+      };
     case "cancelled":
     case null:
       break;
@@ -143,6 +162,7 @@ export function codeView(
       login.message === ""
         ? "WhatsApp pairing could not start"
         : failureText(login.message),
+    code: failureCode(login.message),
   };
 }
 

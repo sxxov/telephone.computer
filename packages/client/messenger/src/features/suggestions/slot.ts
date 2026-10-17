@@ -7,7 +7,13 @@ export type SlotView =
   | { kind: "loading" }
   | { kind: "generating" }
   | { kind: "note"; text: string }
-  | { kind: "unavailable"; text: string; retry: boolean }
+  | {
+      kind: "unavailable";
+      text: string;
+      retry: boolean;
+      /** Set when the wait outlasted its budget (C131): which wait, so the screen can say so. */
+      stuck?: "read" | "prepare";
+    }
   /** A kind a newer API added: nothing to show, nothing wrong. */
   | { kind: "neutral" };
 
@@ -18,19 +24,43 @@ export type SlotInput = {
   job: JobStreamState | undefined;
   /** The read predates the job's end: the options are being read again. */
   rereading: boolean;
+  /** The wait the slot is in (reading or preparing) has gone past its budget (C131). */
+  overdue: boolean;
 };
 
 const NOT_READY = "Suggestions are not ready. Try again";
 
+/** What the slot says when a wait outlasted its budget; the person can ask again. */
+const OVERDUE: Record<"loading" | "generating", SlotView> = {
+  loading: {
+    kind: "unavailable",
+    text: "Suggestions could not be read yet. Try again",
+    retry: true,
+    stuck: "read",
+  },
+  generating: {
+    kind: "unavailable",
+    text: "Suggestions are taking longer than expected. Try again",
+    retry: true,
+    stuck: "prepare",
+  },
+};
+
+/** Preparing, unless that has gone on past its budget. */
+function generating(overdue: boolean): SlotView {
+  return overdue ? OVERDUE.generating : { kind: "generating" };
+}
+
 function jobView(
   job: r<JobStreamState> | undefined,
   rereading: boolean,
+  overdue: boolean,
 ): SlotView {
   if (job === undefined || job.state === "streaming" || job.state === "unknown")
-    return { kind: "generating" };
+    return generating(overdue);
   if (job.state === "done")
     return rereading
-      ? { kind: "generating" }
+      ? generating(overdue)
       : { kind: "unavailable", text: NOT_READY, retry: true };
   switch (job.code ?? "") {
     case "not_requesting_device":
@@ -60,7 +90,9 @@ function jobView(
 /**
  * The slot's state from the group's read (P3-06) and, while it is pending,
  * the job the sync service streams for it. A failed job is not retried by
- * itself: the person asks again, so a failing target never loops.
+ * itself: the person asks again, so a failing target never loops. A read or a
+ * job that outlasts its budget is shown as unavailable with a retry; the
+ * answer, if it still comes, replaces that line.
  */
 export function slotView(input: r<SlotInput>): SlotView {
   const { read } = input;
@@ -70,12 +102,13 @@ export function slotView(input: r<SlotInput>): SlotView {
       text: "Suggestions could not be read. Try again",
       retry: true,
     };
-  if (read === undefined) return { kind: "loading" };
+  if (read === undefined)
+    return input.overdue ? OVERDUE.loading : { kind: "loading" };
   switch (read.kind) {
     case "ready":
       return { kind: "options", options: read.options };
     case "pending":
-      return jobView(input.job, input.rereading);
+      return jobView(input.job, input.rereading, input.overdue);
     case "not_processed":
       return { kind: "note", text: "This message has not been read yet." };
     case "not_replyable":
@@ -114,4 +147,10 @@ export function slotStatusText(view: r<SlotView>): string {
     case "neutral":
       return "";
   }
+}
+
+/** The wait a slot view is in, for its budget; null when it is not waiting. */
+export function slotWait(view: r<SlotView>): "read" | "prepare" | null {
+  if (view.kind === "loading") return "read";
+  return view.kind === "generating" ? "prepare" : null;
 }

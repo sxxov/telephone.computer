@@ -30,7 +30,7 @@ test("issued then linked: the code is shown with its expiry, then ended as linke
   const { display, calls } = fakeDisplay();
   const clock = fakeClock(1_000_000);
   const { runtime } = scriptedRuntime([phone, ready, linked]);
-  const { login, reported } = loginWith(runtime, undefined, display, clock.now);
+  const { login, reported } = loginWith(runtime, undefined, display, clock);
   await issueCode(login);
   expect(calls).toEqual([
     {
@@ -100,7 +100,7 @@ test("a re-issued code replaces the one shown with a new countdown; a repeated c
     null,
     { beforeNext: () => clock.advance(20_000) },
   );
-  const { login } = loginWith(runtime, undefined, display, clock.now);
+  const { login } = loginWith(runtime, undefined, display, clock);
   await issueCode(login);
   expect(calls).toEqual([
     {

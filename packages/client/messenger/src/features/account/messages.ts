@@ -13,6 +13,8 @@ export function failureText(code: string, fallback: string): string {
 
 /** An error thrown by a sign-in, in words. */
 export function errorText(error: unknown): string {
+  if (error instanceof ApiError && error.code === "timeout")
+    return "The account service did not answer. Check your connection and try again.";
   if (error instanceof ApiError)
     return "The account service is unavailable. Try again.";
   return "Could not sign in. Try again.";

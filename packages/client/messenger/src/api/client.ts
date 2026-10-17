@@ -6,6 +6,8 @@ import { InternalError, Unauthenticated } from "@common/contracts/http/errors";
 import { parseResponse } from "@common/contracts/parse-response";
 import { ArkErrors, type Type } from "arktype";
 import type { SessionCookies } from "../auth/session";
+import { API_REQUEST_TIMEOUT_MS } from "../limits";
+import { systemTimers, type Timers } from "../timers";
 
 /** Better Auth trusts this origin for the app (expo plugin, P1-03). */
 const APP_ORIGIN = "telephone-computer://";
@@ -46,16 +48,26 @@ export type ApiFetch = (
   init: r<ApiRequestInit>,
 ) => Promise<Response>;
 
-/** An answer the app cannot use; expected outcomes are ApiResult kinds. */
+/**
+ * An answer the app cannot use, or none within the request's budget
+ * (`timeout`); expected outcomes are ApiResult kinds.
+ */
 export class ApiError extends Error {
-  readonly code: "internal_error" | "invalid_response" | "invalid_request";
+  readonly code:
+    "internal_error" | "invalid_response" | "invalid_request" | "timeout";
   readonly status: number | null;
   readonly requestId: string | null;
+  /** How long a timed-out request waited; null for any other error. */
+  readonly waitedMs: number | null;
 
   constructor(
     code: ApiError["code"],
     status: number | null,
-    details: r<{ cause?: unknown; requestId?: string }> = {},
+    details: r<{
+      cause?: unknown;
+      requestId?: string;
+      waitedMs?: number;
+    }> = {},
   ) {
     super(`API ${code}${status === null ? "" : ` (${String(status)})`}`, {
       cause: details.cause,
@@ -64,6 +76,7 @@ export class ApiError extends Error {
     this.code = code;
     this.status = status;
     this.requestId = details.requestId ?? null;
+    this.waitedMs = details.waitedMs ?? null;
   }
 }
 
@@ -73,6 +86,10 @@ export type ApiClientOptions = {
   fetch: ApiFetch;
   cookies: SessionCookies;
   onEvent: (event: r<ApiEvent>) => void;
+  /** The clock and timers a request's deadline runs on; the system's unless a test passes its own. */
+  timers?: Timers;
+  /** How long a request may take; API_REQUEST_TIMEOUT_MS unless a test passes its own. */
+  timeoutMs?: number;
 };
 
 function isUnsupported(value: unknown): value is { kind: "unsupported" } {
@@ -185,28 +202,75 @@ function routeOutcome<Res extends Type>(
   return { kind: "response", status, body: parsed as Res["infer"] };
 }
 
+/**
+ * A signal that ends the request after `ms` or when the caller's `outer`
+ * signal aborts, whichever is first. React Native's AbortSignal has neither
+ * `timeout` nor `any`, so a timer aborts a controller (AP-13 names the
+ * platform pieces; this is the same pair, where the runtime lacks them).
+ */
+function deadline(
+  timers: r<Timers>,
+  ms: number,
+  outer: AbortSignal | undefined,
+) {
+  const controller = new AbortController();
+  const started = timers.now();
+  let waitedMs: number | null = null;
+  const cancelTimer = timers.after(ms, () => {
+    waitedMs = timers.now() - started;
+    controller.abort();
+  });
+  const abortWithOuter = () => controller.abort();
+  if (outer?.aborted === true) controller.abort();
+  else outer?.addEventListener("abort", abortWithOuter);
+  return {
+    signal: controller.signal,
+    /** How long the request waited if the budget ended it; null otherwise. */
+    expired: () => waitedMs,
+    clear: () => {
+      cancelTimer();
+      outer?.removeEventListener("abort", abortWithOuter);
+    },
+  };
+}
+
 /** The app's one client for the API (target §7, §8). */
 export function createApiClient(options: r<ApiClientOptions>) {
+  const timers = options.timers ?? systemTimers;
+  const timeoutMs = options.timeoutMs ?? API_REQUEST_TIMEOUT_MS;
   return {
     async call<Req, Res extends Type>(
       route: ApiRoute<Req, Res>,
       body: unknown,
       signal?: AbortSignal,
     ): Promise<ApiResult<Res["infer"]>> {
-      const { response, sentSession } = await send(
-        options,
-        route,
-        encodeBody(route, body),
-        signal,
-      );
-      const payload = await readJson(response);
-      const session = await sessionOutcome(
-        options,
-        response.status,
-        payload,
-        sentSession,
-      );
-      return session ?? routeOutcome(route.response, response.status, payload);
+      const encoded = encodeBody(route, body);
+      const limit = deadline(timers, timeoutMs, signal);
+      try {
+        const { response, sentSession } = await send(
+          options,
+          route,
+          encoded,
+          limit.signal,
+        );
+        const payload = await readJson(response);
+        const session = await sessionOutcome(
+          options,
+          response.status,
+          payload,
+          sentSession,
+        );
+        return (
+          session ?? routeOutcome(route.response, response.status, payload)
+        );
+      } catch (error) {
+        // A request that the budget ended is a reason, not a hang or an abort.
+        const waitedMs = limit.expired();
+        if (waitedMs === null) throw error;
+        throw new ApiError("timeout", null, { cause: error, waitedMs });
+      } finally {
+        limit.clear();
+      }
     },
   };
 }
