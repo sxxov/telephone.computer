@@ -17,4 +17,4 @@ Read [requirements](../../../docs/requirements/tenancy-and-groups.md) and curren
 
 4. Memories/vectors remain owner-held and per chat. Group caches belong to the group. Sharing is non-transitive; removal fences in-flight results and invalidates dependencies.
 
-5. Use simple group roles and current lifecycle decisions. No membership cap is defined; bound request resources and disclose coverage.
+5. Use simple group roles and current lifecycle decisions. A paid Space's members are capped by its plan's seats (C134, enforced in `commitGroupJoin`); beyond that, bound request resources and disclose coverage.

@@ -130,7 +130,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
 | BP-01 | Plan catalogue and store slots (C134) | P3-22 | orch | done | ac7d7fc0 |
-| BP-02 | Seat limits (C134) | BP-01 | orch | todo | |
+| BP-02 | Seat limits (C134) | BP-01 | orch | done | fe86d2ec |
 | BP-03 | Monthly message quota and import gift (C134) | BP-01 | orch | todo | |
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | todo | |
 | BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | todo | |
@@ -171,7 +171,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
 | NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, UI-10 | orch, user | todo | |
 | NU-18 | Screen snapshots and a design review page | NU-15, NU-17 | orch, user | todo | |
-| NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | todo | |
+| NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
 
 ## Blockers
 

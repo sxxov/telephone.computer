@@ -101,7 +101,7 @@ The full list is in decisions.md. Never violate these:
 - **Suggestion cache.** The cache is group-owned and holds one common set of suggestion options per target (default 3). Membership and assignment authorize reads (C20, C42, C45, C104).
 - **Groups.** Free groups are local filters. All Chats is local and undeletable. Paid groups are always created new; Select All includes future chats (C29, C44, C46, C55).
 - **Replyability.** Once a message is flagged replyable it stays flagged. Only explicit connector reply links count as replies. The UI shows replies before the suggestion options; tapping one fills the composer; sending is explicit (C24, C47, C104).
-- **Group size.** There is no group size cap. Bound the work and report coverage (C19).
+- **Group size.** A paid Space's members are capped by its plan's seats (C134; a downgrade keeps members and blocks joins). Otherwise there is no size cap: bound the work and report coverage (C19).
 - **Platforms and languages.** iOS 26+ and Android phones. English UI; English, Chinese and Malay understanding (C28, C50, C60).
 - **Model.** OpenAI, with `gpt-6-luna` for reasoning (C81).
 - **Spending.** No infrastructure money may be spent, and Fly provisioning is deferred, until the owner lifts C70/C71/C73/C80. Paid OpenAI calls are only for authorized validation (C92).

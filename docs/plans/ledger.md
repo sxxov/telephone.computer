@@ -1,5 +1,12 @@
 # Planning ledger
 
+## NU-17 and BP-02 done; tests stop reading docs — 2026-10-17
+
+- **NU-17** (`e31e6ca1`, `ac3a52a0`): no brand tint (C135): a #171717/#EDEDED accent with #FFFFFF/#0A0A0A on it, iOS system fills and system-green switches, Android exact greys with Compose seeded in `SchemeMonochrome` through a `bun patch` of `@expo/ui` 57.0.23 (reason C135; `expo-ui` now builds from source so the patch applies), neutral monogram avatars, a separate Space icon palette, WhatsApp's six emoji reactions, splash and pairing colours pinned to tokens; Android toggle rows are one `toggleable` control for TalkBack.
+- **BP-02** (`fe86d2ec`): `seat_limit` decided in the same batch as the join (`commitGroupJoin` for invites and links; invites and link creation refused when full), so racing joins cannot both take the last seat; the Space read carries `overSeats`; pending invitations hold no seat. agents.md §6 and the tenant-groups skill now note the C134 seat cap.
+- **T-01** (`9b68fadd`): no test reads Markdown; the secrets manifest is typed data in `scripts/secrets-manifest/`.
+- **Evidence:** second pass by the review session for NU-17; each gated after rebase (all messenger and contracts files one by one, plus 63 server files for BP-02 and the deploy and scripts files for T-01; guard, format:check, typecheck, typecheck:mobile, knip, lint).
+
 ## NU-18 added — 2026-10-17
 
 - **Plan:** from the owner's request, NU-18 captures every screen and state (fake data only, light and dark, Android then iOS) after NU-15 and NU-17, keeps them as a milestone visual-regression set, and publishes a design review page as an Artifact for the owner's comments.
