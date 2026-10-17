@@ -25,10 +25,8 @@ const CollapsedStrip = await loadSource(
   "CollapsedStrip",
 );
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
-const ListGroup = await load("components/ListGroup.tsx", "ListGroup");
-const ListRow = await load("components/ListRow.tsx", "ListRow");
+const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
 const PlanCard = await load("components/PlanCard.tsx", "PlanCard");
-const CardRow = await load("components/CardRow.tsx", "CardRow");
 const Chip = await load("components/Chip.tsx", "Chip");
 const Badge = await load("components/Badge.tsx", "Badge");
 const Avatar = await load("components/Avatar.tsx", "Avatar");
@@ -37,8 +35,6 @@ const SectionHeader = await load(
   "components/SectionHeader.tsx",
   "SectionHeader",
 );
-const FieldRow = await load("components/FieldRow.tsx", "FieldRow");
-
 const noop = () => undefined;
 
 /** Whether an element draws glass: a glass view, a SwiftUI glass effect, or a system glass button. */
@@ -176,16 +172,13 @@ test("glass is never drawn on content: rows, cards and the marks in them have no
   for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
     useThemeKind(kind);
     const content = [
-      draw(ListGroup, {
-        footer: "Options follow what WhatsApp supports.",
-        children: createElement(ListRow, {
-          title: "WhatsApp",
-          subtitle: "+60 12-345 6789",
-          value: "Linked",
-          chevron: true,
-          leading: createElement(IconTile, { icon: "whatsapp", tone: "tint" }),
-          onPress: noop,
-        }),
+      draw(PlainRow, {
+        title: "WhatsApp",
+        subtitle: "+60 12-345 6789",
+        chevron: true,
+        divider: "icon",
+        leading: createElement(IconTile, { icon: "whatsapp", tone: "tint" }),
+        onPress: noop,
       }),
       draw(PlanCard, {
         name: "Space",
@@ -194,16 +187,10 @@ test("glass is never drawn on content: rows, cards and the marks in them have no
         features: ["Up to [N] members"],
         choice: { selected: true, onSelect: noop },
       }),
-      draw(CardRow, { position: "middle", children: "row" }),
       draw(Chip, { label: "Yours", tone: "tint" }),
       draw(Badge, { count: 3 }),
       draw(Avatar, { name: "Mum", size: 52, network: "whatsapp" }),
       draw(SectionHeader, { title: "Memories" }),
-      draw(FieldRow, {
-        label: "Name",
-        value: "",
-        onChangeText: noop,
-      }),
     ];
     for (const tree of content) expect(glassIn(tree)).toEqual([]);
   }

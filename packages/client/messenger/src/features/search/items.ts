@@ -6,7 +6,6 @@ import {
   SEARCH_SORTED_ROWS_MAX,
 } from "../../limits";
 import type { IconName } from "../../ui/icons";
-import type { CardRowPosition } from "../../ui/components/cardRowPosition";
 import { networkLabel } from "../chats/format";
 import type { MemoryResult } from "../memories/results";
 import type { SearchRow } from "./merge";
@@ -25,25 +24,15 @@ export type SearchItem =
       title: string;
       icon?: IconName;
     }
-  | { kind: "recent"; key: string; text: string; position: CardRowPosition }
-  | { kind: "showAllRecents"; key: string; position: CardRowPosition }
-  | {
-      kind: "message";
-      key: string;
-      row: r<SearchRow>;
-      position: CardRowPosition;
-    }
-  | {
-      kind: "memory";
-      key: string;
-      memory: r<MemoryResult>;
-      position: CardRowPosition;
-    }
+  | { kind: "recent"; key: string; text: string; last: boolean }
+  | { kind: "showAllRecents"; key: string; last: boolean }
+  | { kind: "message"; key: string; row: r<SearchRow>; last: boolean }
+  | { kind: "memory"; key: string; memory: r<MemoryResult>; last: boolean }
   | {
       kind: "viewAll";
       key: string;
       section: "messages" | "memories";
-      position: CardRowPosition;
+      last: boolean;
     }
   | {
       kind: "note";
@@ -92,29 +81,19 @@ export type SearchView = {
   readonly memories: r<MemoriesFound>;
 };
 
-type CardItem = Extract<SearchItem, { position: CardRowPosition }>;
-type Unplaced = CardItem extends infer Item
-  ? Item extends CardItem
-    ? Omit<Item, "position">
+type ListedItem = Extract<SearchItem, { last: boolean }>;
+type Unplaced = ListedItem extends infer Item
+  ? Item extends ListedItem
+    ? Omit<Item, "last">
     : never
   : never;
 
-/** Rows of one card, each told where it sits in the card. */
-function card(rows: readonly r<Unplaced>[]): CardItem[] {
-  const last = rows.length - 1;
+/** Rows of one section, each told whether it is the section's last (it draws no divider). */
+function ending(rows: readonly r<Unplaced>[]): ListedItem[] {
+  const final = rows.length - 1;
   return rows.map(
     (row: r<Unplaced>, index: number) =>
-      ({
-        ...row,
-        position:
-          last === 0
-            ? "only"
-            : index === 0
-              ? "first"
-              : index === last
-                ? "last"
-                : "middle",
-      }) as CardItem,
+      ({ ...row, last: index === final }) as ListedItem,
   );
 }
 
@@ -152,7 +131,7 @@ function recentSection(view: r<SearchView>): SearchItem[] {
     rows.push({ kind: "showAllRecents", key: "recent:all" });
   return [
     { kind: "header", key: "header:recent", title: "Recent searches" },
-    ...card(rows),
+    ...ending(rows),
   ];
 }
 
@@ -223,7 +202,7 @@ function messageSection(view: r<SearchView>): SearchItem[] {
       key: "header:messages",
       title: view.inChat ? "Messages in this chat" : "Messages on this phone",
     },
-    ...card(cards),
+    ...ending(cards),
     ...messageNotes(view, rows.length),
   ];
 }
@@ -305,7 +284,7 @@ function memorySection(view: r<SearchView>): SearchItem[] {
       title: state.query === "" ? "Newest memories" : "Memories",
       icon: "memory",
     },
-    ...card(cards),
+    ...ending(cards),
     ...memoryNotes(view, results.length),
   ];
 }

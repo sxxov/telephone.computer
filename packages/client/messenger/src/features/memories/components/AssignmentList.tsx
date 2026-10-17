@@ -2,14 +2,12 @@ import { FlashList } from "@shopify/flash-list";
 import type { ReactElement } from "react";
 import { View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
-import { CardRow } from "../../../ui/components/CardRow";
-import { ListRow } from "../../../ui/components/ListRow";
+import { PlainRow, RowGap } from "../../../ui/components/PlainRow";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { BrowserList } from "../api";
 import type { SharedAssignment } from "../requests";
 import { dayLabel } from "../results";
 import { ListState, type ListStateProps } from "./ListState";
-import { positionOf } from "./positions";
 
 export type AssignmentListProps = {
   assignments: BrowserList<SharedAssignment>;
@@ -52,7 +50,8 @@ function stateOf(
  * The chats members share with a paid group (C17). A member's chats are
  * never named to others: each row is a chat, or all of a member's chats, with
  * the day it was shared on the phone's calendar. A row is a full-height button
- * with the system's press highlight and a disclosure chevron.
+ * of the plain list, with the system's press highlight and a disclosure
+ * chevron, a divider under it on iOS and space between rows on Android.
  */
 export function AssignmentList(props: r<AssignmentListProps>) {
   const theme = useTheme();
@@ -66,23 +65,31 @@ export function AssignmentList(props: r<AssignmentListProps>) {
         item,
         index,
       }: r<{ item: SharedAssignment; index: number }>) => (
-        <CardRow position={positionOf(index, rows.length)}>
-          <ListRow
-            title={`${sharer(props, item.memberTenantId)}: ${item.mode === "select_all" ? "all chats" : "one chat"}`}
-            subtitle={`Shared ${dayLabel(item.assignedAt, props.now)}`}
-            chevron
-            onPress={() => props.onOpen(item)}
-          />
-        </CardRow>
+        <PlainRow
+          title={`${sharer(props, item.memberTenantId)}: ${item.mode === "select_all" ? "all chats" : "one chat"}`}
+          subtitle={`Shared ${dayLabel(item.assignedAt, props.now)}`}
+          chevron
+          {...(index < rows.length - 1 ? { divider: "none" as const } : {})}
+          onPress={() => props.onOpen(item)}
+        />
       )}
+      ItemSeparatorComponent={theme.platform === "android" ? RowGap : undefined}
       onEndReached={assignments.hasMore ? assignments.loadMore : undefined}
       onEndReachedThreshold={0.5}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{
-        padding: theme.space.lg,
-        paddingBottom: theme.space.xxxl,
-      }}
-      ListHeaderComponent={props.header}
+      contentContainerStyle={{ paddingBottom: theme.space.xxxl }}
+      ListHeaderComponent={
+        props.header === null ? null : (
+          <View
+            style={{
+              paddingHorizontal: theme.space.lg,
+              paddingTop: theme.space.lg,
+            }}
+          >
+            {props.header}
+          </View>
+        )
+      }
       ListEmptyComponent={
         <ListState
           {...stateOf(props)}

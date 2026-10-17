@@ -6,6 +6,7 @@ import {
   env,
   everyNode,
   loadSource,
+  modifiersOf,
   nodes,
   symbols,
   pressable,
@@ -16,6 +17,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import "./first-run-ui.support";
+import { formRows, said } from "./form-rows.support";
 import { BEFORE_NOTE } from "../../../packages/client/messenger/src/features/connections/pairing-display-copy";
 
 // The first run's screens that only draw (UI-08): their pages, the states they
@@ -26,11 +28,16 @@ const source = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
   );
-// The copy button reads the clipboard through a mutation; it renders as its own host element here.
+// Copy code reads the clipboard through a mutation; here it is a row button that records the code it was asked to copy.
+const copied: string[] = [];
 await mock.module(
-  source("features/connections/components/CopyCodeButton.tsx"),
+  source("features/connections/components/copy-code.ts"),
   () => ({
-    CopyCodeButton: "CopyCodeButton",
+    useCopyCode: (code: string) => ({
+      label: "Copy code",
+      icon: "copy",
+      onPress: () => copied.push(code),
+    }),
   }),
 );
 
@@ -158,7 +165,7 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
       presentation: "live_activity",
     },
   });
-  const page = text(tree);
+  const page = said(tree);
   expect(titleOf(tree)).toBe("Enter This Code");
   expect(page).toContain("Expires in 2:41");
   expect(page).toContain("Waiting for WhatsApp…");
@@ -167,12 +174,13 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   expect(page).toContain(
     "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.",
   );
-  expect(nodes(tree, "CopyCodeButton")[0]?.props.code).toBe("K7Q2-9XMB");
+  // Copy code is the button at the end of the countdown's row, and copies this code.
+  copied.length = 0;
+  (pressable(tree, "Copy code").props.onPress as () => void)();
+  expect(copied).toEqual(["K7Q2-9XMB"]);
   expect(symbols(tree, "timer")).toHaveLength(1);
   expect(
-    nodes(tree, "View").filter((node) =>
-      String(node.props.accessibilityLabel).startsWith("Step "),
-    ),
+    formRows(tree).filter((row) => row.label.startsWith("Step ")),
   ).toHaveLength(4);
   (pressable(tree, "Get a new code").props.onPress as () => void)();
   (primary(tree).props.onPress as () => void)();
@@ -202,13 +210,13 @@ test("on Android the wait says Open WhatsApp from here and a floating window kee
       presentation: "picture_in_picture",
     },
   });
-  expect(text(tree)).toContain("WhatsApp is not installed on this phone");
+  expect(said(tree)).toContain("WhatsApp is not installed on this phone");
   // The window opens only through the in-app Open WhatsApp button, and the copy says so.
-  expect(text(tree)).toContain(
+  expect(said(tree)).toContain(
     "Open WhatsApp from here and a small floating window keeps this code in view.",
   );
-  expect(text(tree)).toContain("Expires in 0:05");
-  expect(text(tree)).not.toContain("Dynamic Island");
+  expect(said(tree)).toContain("Expires in 0:05");
+  expect(said(tree)).not.toContain("Dynamic Island");
 });
 
 // NU-14: the wait says where the platform put the code, and when it put it nowhere it says so.
@@ -222,7 +230,7 @@ test("the wait says what the platform did with the code, and never promises a wi
   });
   const page = (kind: ThemeKind, presentation: string | null) => {
     useThemeKind(kind);
-    return text(
+    return said(
       draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting(presentation) }),
     );
   };
@@ -255,12 +263,14 @@ test("the wait says what the platform did with the code, and never promises a wi
       expect(waitingText).not.toContain(promise);
   }
   // The Copy button is still there to take the code to WhatsApp.
-  expect(
-    nodes(
+  copied.length = 0;
+  (
+    pressable(
       draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting("none") }),
-      "CopyCodeButton",
-    )[0]?.props.code,
-  ).toBe("K7Q2-9XMB");
+      "Copy code",
+    ).props.onPress as () => void
+  )();
+  expect(copied).toEqual(["K7Q2-9XMB"]);
 });
 
 test("while the code is requested the button waits; an expired code offers a new one; a failure says why and offers one", () => {
@@ -269,7 +279,7 @@ test("while the code is requested the button waits; an expired code offers a new
     ...CODE_STAGE,
     view: { kind: "requesting" },
   });
-  expect(text(requesting)).toContain("Asking WhatsApp for your code…");
+  expect(said(requesting)).toContain("Asking WhatsApp for your code…");
   expect(primary(requesting).props.accessibilityState).toEqual({
     disabled: true,
   });
@@ -282,7 +292,7 @@ test("while the code is requested the button waits; an expired code offers a new
     onNewCode: () => requested.push("new"),
     view: { kind: "expired" },
   });
-  expect(text(expired)).toContain("This code has expired");
+  expect(said(expired)).toContain("This code has expired");
   expect(primary(expired).props.accessibilityLabel).toBe("Get a new code");
   (primary(expired).props.onPress as () => void)();
   expect(requested).toEqual(["new"]);
@@ -293,9 +303,9 @@ test("while the code is requested the button waits; an expired code offers a new
       message: "WhatsApp says there were too many attempts. Try again later.",
     },
   });
-  expect(text(failed)).toContain("WhatsApp could not link");
-  expect(text(failed)).toContain("too many attempts");
-  expect(nodes(failed, "CopyCodeButton")).toHaveLength(0);
+  expect(said(failed)).toContain("WhatsApp could not link");
+  expect(said(failed)).toContain("too many attempts");
+  expect(() => pressable(failed, "Copy code")).toThrow();
 });
 
 test("linked: the page says WhatsApp is linked, draws its picture, and Continue returns to the apps", () => {
@@ -307,7 +317,7 @@ test("linked: the page says WhatsApp is linked, draws its picture, and Continue 
     view: { kind: "linked" },
   });
   expect(titleOf(tree)).toBe("WhatsApp Linked");
-  expect(text(tree)).toContain(
+  expect(said(tree)).toContain(
     "Your WhatsApp chats will start showing up in a moment.",
   );
   expect(symbols(tree, "check").length).toBeGreaterThan(0);
@@ -324,14 +334,17 @@ test("Before You Switch lists the six steps with the right Settings step for the
     onBack: noop,
     onGetCode: () => calls.push("code"),
   });
-  const page = text(tree);
+  const page = said(tree);
   expect(titleOf(tree)).toBe("Before You Switch");
-  const steps = nodes(tree, "View").filter((node) =>
-    String(node.props.accessibilityLabel).startsWith("Step "),
-  );
-  expect(
-    steps.map((step) => String(step.props.accessibilityLabel).slice(0, 6)),
-  ).toEqual(["Step 1", "Step 2", "Step 3", "Step 4", "Step 5", "Step 6"]);
+  const steps = formRows(tree).filter((row) => row.label.startsWith("Step "));
+  expect(steps.map((step) => step.label.slice(0, 6))).toEqual([
+    "Step 1",
+    "Step 2",
+    "Step 3",
+    "Step 4",
+    "Step 5",
+    "Step 6",
+  ]);
   expect(page).toContain("It is at the bottom right.");
   expect(page).toContain("Face ID or your passcode");
   // Nothing has asked the platform where the code can be seen yet, so no window is promised.
@@ -363,7 +376,7 @@ test("the number page lists the three stages, offers the country as a picker and
     dispatch: (action: unknown) => dispatched.push(action),
     valid: false,
   });
-  const page = text(tree);
+  const page = said(tree);
   for (const stage of ["Your number", "Open WhatsApp", "Enter the code"])
     expect(page).toContain(stage);
   expect(page).toContain("We never message your contacts.");
@@ -378,8 +391,12 @@ test("the number page lists the three stages, offers the country as a picker and
     selection: "MY",
   });
   (picker?.props.onSelectionChange as (region: string) => void)("SG");
-  const [input] = nodes(tree, "TextInput");
-  (input?.props.onChangeText as (value: string) => void)("12-345 6789");
+  const [input] = nodes(tree, "SwiftTextField");
+  expect(input?.props).toMatchObject({
+    placeholder: "12-345 6789",
+    maxLength: 20,
+  });
+  (input?.props.onTextChange as (value: string) => void)("12-345 6789");
   expect(dispatched).toEqual([
     {
       type: "country",
@@ -387,7 +404,10 @@ test("the number page lists the three stages, offers the country as a picker and
     },
     { type: "typed", text: "12-345 6789" },
   ]);
-  expect(input?.props.onSubmitEditing).toBeUndefined();
+  // The return key goes on only once the number is valid.
+  expect(
+    modifiersOf(input!).some((modifier) => modifier.$type === "onSubmit"),
+  ).toBe(false);
   const valid = draw(WhatsAppNumberStage, {
     state: {
       stage: "number",
@@ -400,7 +420,17 @@ test("the number page lists the three stages, offers the country as a picker and
   });
   (primary(valid).props.onPress as () => void)();
   expect(dispatched.at(-1)).toEqual({ type: "continue" });
-  expect(nodes(valid, "TextInput")[0]?.props.value).toBe("123456789");
+  const [typed] = nodes(valid, "SwiftTextField");
+  expect(modifiersOf(typed!).map((modifier) => modifier.$type)).toContain(
+    "onSubmit",
+  );
+  (
+    modifiersOf(typed!).find((modifier) => modifier.$type === "onSubmit")
+      ?.eventListener as () => void
+  )();
+  expect(dispatched.at(-1)).toEqual({ type: "continue" });
+  // The field starts with the digits already typed.
+  expect((typed?.props.text as { state: string }).state).toBe("123456789");
 });
 
 test("the Instagram page says what signing in does, and Messenger's button waits while its sign-in is unavailable", () => {
@@ -413,14 +443,15 @@ test("the Instagram page says what signing in does, and Messenger's button waits
     onStart: () => started.push("start"),
   });
   expect(titleOf(instagram)).toBe("Link Instagram");
-  expect(text(instagram)).toContain("Only a sign-in token stays on this phone");
+  expect(said(instagram)).toContain("Only a sign-in token stays on this phone");
   // The consent: what the app asks to do with the account, as ui.md 3.11 words it.
-  expect(text(instagram)).toContain(
+  expect(said(instagram)).toContain(
     "telephone.computer is asking to link this account.",
   );
-  expect(text(instagram)).toContain("Read your messages, on this phone");
-  expect(text(instagram)).toContain("Send a message only when you tap Send");
+  expect(said(instagram)).toContain("Read your messages, on this phone");
+  expect(said(instagram)).toContain("Send a message only when you tap Send");
   // No username or password field of the app's own: the page is the provider's.
+  expect(nodes(instagram, "SwiftTextField")).toHaveLength(0);
   expect(nodes(instagram, "TextInput")).toHaveLength(0);
   (
     pressable(instagram, "Continue with Instagram").props.onPress as () => void
@@ -434,7 +465,7 @@ test("the Instagram page says what signing in does, and Messenger's button waits
   });
   const button = pressable(messenger, "Continue with Facebook");
   expect(button.props.accessibilityState).toEqual({ disabled: true });
-  expect(text(messenger)).toContain(
+  expect(said(messenger)).toContain(
     "Messenger linking is temporarily unavailable.",
   );
   // Behind the gate the page is ready: with it open, Messenger's button starts the sign-in on Facebook's own page.
@@ -444,8 +475,8 @@ test("the Instagram page says what signing in does, and Messenger's button waits
     busy: false,
     onStart: () => started.push("messenger"),
   });
-  expect(text(open)).toContain("You sign in on Facebook's own page");
-  expect(text(open)).not.toContain("temporarily unavailable");
+  expect(said(open)).toContain("You sign in on Facebook's own page");
+  expect(said(open)).not.toContain("temporarily unavailable");
   (pressable(open, "Continue with Facebook").props.onPress as () => void)();
   expect(started.at(-1)).toBe("messenger");
   expect(

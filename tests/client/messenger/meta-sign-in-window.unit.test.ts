@@ -327,6 +327,8 @@ test("a page that does not load says so and loads afresh on Try again; leaving t
   mounted.flush();
   expect(nodes(mounted.tree, "WebView")).toHaveLength(0);
   expect(text(mounted.tree)).toContain("The page did not load");
+  // The reason is a row of a native form, and Try again is the button under it.
+  expect(nodes(nodes(mounted.tree, "Form")[0], "Section")).toHaveLength(1);
   (pressable(mounted.tree, "Try again").props.onPress as () => void)();
   mounted.flush();
   expect(nodes(mounted.tree, "WebView")).toHaveLength(1);

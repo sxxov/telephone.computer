@@ -1,10 +1,13 @@
 import { FlashList } from "@shopify/flash-list";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
-import { CardRow } from "../../../ui/components/CardRow";
 import { Icon } from "../../../ui/components/Icon";
-import { ListRow } from "../../../ui/components/ListRow";
+import {
+  PlainRow,
+  RowDivider,
+  type DividerInset,
+} from "../../../ui/components/PlainRow";
 import { pressFeedback } from "../../../ui/components/press";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
@@ -44,7 +47,12 @@ function Note(
   const { item } = props;
   if (item.busy === true)
     return (
-      <View style={{ paddingVertical: theme.space.lg }}>
+      <View
+        style={{
+          paddingVertical: theme.space.lg,
+          paddingHorizontal: theme.space.lg,
+        }}
+      >
         <ActivityLabel role="caption" label={item.text} />
       </View>
     );
@@ -57,7 +65,7 @@ function Note(
     </Text>
   );
   const box = {
-    paddingHorizontal: theme.space.xs,
+    paddingHorizontal: theme.space.lg + theme.space.xs,
     paddingVertical: theme.space.sm,
   };
   const action = item.action;
@@ -77,65 +85,89 @@ function Note(
   );
 }
 
+/**
+ * A row of the results with its divider: on iOS a hairline under it unless it
+ * ends its section, on Android the space that sets rows apart.
+ */
+function Listed(
+  props: r<{
+    last: boolean;
+    inset: DividerInset;
+    children: ReactNode;
+  }>,
+) {
+  const theme = useTheme();
+  const ios = theme.platform === "ios";
+  return (
+    <View style={ios || props.last ? undefined : { marginBottom: 4 }}>
+      {props.children}
+      {ios && !props.last && <RowDivider inset={props.inset} />}
+    </View>
+  );
+}
+
 function Row(
   props: r<{ list: SearchListProps; item: SearchItem; index: number }>,
 ) {
+  const theme = useTheme();
   const { list, item } = props;
   switch (item.kind) {
     case "header":
       return (
-        <SectionHeader
-          title={item.title}
-          layout={props.index === 0 ? { marginTop: 0 } : undefined}
-          {...(item.icon === undefined ? {} : { icon: item.icon })}
-        />
+        <View style={{ paddingHorizontal: theme.space.lg }}>
+          <SectionHeader
+            title={item.title}
+            layout={props.index === 0 ? { marginTop: 0 } : undefined}
+            {...(item.icon === undefined ? {} : { icon: item.icon })}
+          />
+        </View>
       );
     case "recent":
       return (
-        <CardRow position={item.position} inset="icon">
-          <ListRow
+        <Listed last={item.last} inset="icon">
+          <PlainRow
             title={item.text}
             leading={<Icon name="clock" size={20} color="mutedForeground" />}
             onPress={() => list.onRestore(item.text)}
           />
-        </CardRow>
+        </Listed>
       );
     case "showAllRecents":
       return (
-        <CardRow position={item.position}>
-          <ListRow
+        <Listed last={item.last} inset="none">
+          <PlainRow
             title="View all recent searches…"
             tinted
             chevron
             onPress={list.onShowAllRecents}
           />
-        </CardRow>
+        </Listed>
       );
     case "message":
       return (
-        <CardRow position={item.position} inset="app">
+        <Listed last={item.last} inset="app">
           <MessageResultRow
             row={item.row}
             query={list.query}
             now={list.now}
             onOpen={list.onOpenMessage}
           />
-        </CardRow>
+        </Listed>
       );
     case "memory":
       return (
-        <CardRow position={item.position}>
+        <Listed last={item.last} inset="none">
           <MemoryResultRow
             memory={item.memory}
             now={list.now}
             onOpenSources={list.onOpenSources}
           />
-        </CardRow>
+        </Listed>
       );
     case "viewAll":
       return (
-        <CardRow position={item.position}>
-          <ListRow
+        <Listed last={item.last} inset="none">
+          <PlainRow
             title={
               item.section === "messages"
                 ? "View all messages…"
@@ -145,7 +177,7 @@ function Row(
             chevron
             onPress={() => list.onViewAll(item.section)}
           />
-        </CardRow>
+        </Listed>
       );
     case "note":
       return <Note item={item} onNote={list.onNote} />;
@@ -154,9 +186,11 @@ function Row(
 
 /**
  * Search's results under the native search bar: the scope and sort controls,
- * then sections of grouped rows (recent searches, messages, memories) with
- * their notes, virtualized, read page by page as the list scrolls. On iOS the
- * list starts below the bar and scrolls under it (the automatic content inset).
+ * then sections of rows (recent searches, messages, memories) with
+ * their notes, virtualized, read page by page as the list scrolls. The rows
+ * are the plain list the chat list is (full width, a divider on iOS, space on
+ * Android). On iOS the list starts below the bar and scrolls under it (the
+ * automatic content inset).
  */
 export function SearchList(props: r<SearchListProps>) {
   const theme = useTheme();
@@ -168,7 +202,11 @@ export function SearchList(props: r<SearchListProps>) {
       renderItem={({ item, index }: r<{ item: SearchItem; index: number }>) => (
         <Row list={props} item={item} index={index} />
       )}
-      ListHeaderComponent={props.header}
+      ListHeaderComponent={
+        <View style={{ paddingHorizontal: theme.space.lg }}>
+          {props.header}
+        </View>
+      }
       onEndReached={props.onEndReached}
       onEndReachedThreshold={0.5}
       contentInsetAdjustmentBehavior="automatic"
@@ -176,7 +214,6 @@ export function SearchList(props: r<SearchListProps>) {
       keyboardDismissMode="on-drag"
       automaticallyAdjustKeyboardInsets
       contentContainerStyle={{
-        paddingHorizontal: theme.space.lg,
         paddingTop: theme.space.lg,
         paddingBottom: theme.space.xxxl + props.bottomInset,
       }}

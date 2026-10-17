@@ -194,9 +194,11 @@ await mock.module(resolved("expo-glass-effect"), () => ({
 await mock.module(resolved("react-native-safe-area-context"), () => ({
   useSafeAreaInsets: () => env.insets,
 }));
+// The universal text field (`TextInput`) is a host element named for it.
 await mock.module(resolved("@expo/ui"), () => ({
   Host: "Host",
   Switch: "Switch",
+  TextInput: "TextInput",
 }));
 // The brand artwork (Logo), the progress ring and the Google button draw with
 // react-native-svg; each element is a host element.

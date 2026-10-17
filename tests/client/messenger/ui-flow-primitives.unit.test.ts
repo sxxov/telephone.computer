@@ -21,12 +21,11 @@ import {
 } from "./ui.support";
 
 // The primitives the new Space flow adds or extends (UI-07): the selection
-// mark, progress, the labelled field row, segmented control, the plan card, the
+// mark, progress, segmented control, the plan card, the
 // letter index and the bottom action's text secondary.
 
 const SelectMark = await load("components/SelectMark.tsx", "SelectMark");
 const StepProgress = await load("components/StepProgress.tsx", "StepProgress");
-const FieldRow = await load("components/FieldRow.tsx", "FieldRow");
 const SegmentedControl = await load(
   "components/SegmentedControl.tsx",
   "SegmentedControl",
@@ -39,7 +38,6 @@ const RemovableAvatar = await load(
 const LetterIndex = await load("components/LetterIndex.tsx", "LetterIndex");
 const IconPicker = await load("components/IconPicker.tsx", "IconPicker");
 const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
-const ListRow = await load("components/ListRow.tsx", "ListRow");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const useActionInset = (await load(
   "components/BottomAction.tsx",
@@ -149,43 +147,6 @@ test("a standalone select mark on Android is Material's checkbox in the tokens, 
   ).toHaveLength(1);
 });
 
-test("a selectable list row is a checkbox that says whether it is checked, and its press toggles it", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const pressed: string[] = [];
-    const tree = draw(ListRow, {
-      title: "Tan family",
-      subtitle: "WhatsApp",
-      selected: true,
-      onPress: () => pressed.push("toggle"),
-    });
-    const row = pressable(tree, "Tan family, WhatsApp");
-    expect(row.props).toMatchObject({
-      accessibilityRole: "checkbox",
-      accessibilityState: { disabled: false, checked: true },
-    });
-    expect(iconNames(tree).filter((name) => name.startsWith("check"))).toEqual([
-      kind.startsWith("ios") ? "check" : "checkboxOn",
-    ]);
-    expect(nodes(tree, "ComposeHost")).toHaveLength(0);
-    call(row);
-    expect(pressed).toEqual(["toggle"]);
-    const off = draw(ListRow, {
-      title: "Hafiz",
-      selected: false,
-      onPress: noop,
-    });
-    expect(pressable(off, "Hafiz").props.accessibilityState).toEqual({
-      disabled: false,
-      checked: false,
-    });
-    // A row without `selected` stays a plain button.
-    const plain = draw(ListRow, { title: "Settings", onPress: noop });
-    expect(pressable(plain, "Settings").props.accessibilityRole).toBe("button");
-    expect(symbols(plain, "check")).toHaveLength(0);
-  }
-});
-
 test("step progress is one native bar filled to the step's share, and speaks as one element", () => {
   useThemeKind("ios-glass");
   const tree = draw(StepProgress, { step: 2, total: 4 });
@@ -207,76 +168,6 @@ test("step progress is one native bar filled to the step's share, and speaks as 
   useThemeKind("android");
   const android = draw(StepProgress, { step: 1, total: 4 });
   expect(nodes(android, "LinearProgress")[0]?.props.progress).toBe(0.25);
-});
-
-test("a stacked field row keeps its label visible above it, with an address keyboard, a send key and a glyph", () => {
-  useThemeKind("ios-glass");
-  const typed: string[] = [];
-  const submitted: string[] = [];
-  const tree = draw(FieldRow, {
-    stacked: true,
-    label: "Invite by email",
-    value: "mei@",
-    placeholder: "name@example.com",
-    kind: "email",
-    icon: "mail",
-    submitKey: "send",
-    onChangeText: (value: string) => typed.push(value),
-    onSubmit: () => submitted.push("send"),
-  });
-  expect(text(tree)).toContain("Invite by email");
-  const [input] = nodes(tree, "TextInput");
-  expect(input?.props).toMatchObject({
-    accessibilityLabel: "Invite by email",
-    placeholder: "name@example.com",
-    keyboardType: "email-address",
-    autoCapitalize: "none",
-    autoComplete: "email",
-    returnKeyType: "send",
-    editable: true,
-  });
-  call(input!, "onChangeText", "mei@example.com");
-  call(input!, "onSubmitEditing");
-  expect(typed).toEqual(["mei@example.com"]);
-  expect(submitted).toEqual(["send"]);
-  expect(symbols(tree, "mail")).toHaveLength(1);
-  // Without a send key the return key says done; without a submit it is the default.
-  const done = draw(FieldRow, {
-    label: "Name",
-    value: "",
-    onChangeText: noop,
-    onSubmit: noop,
-  });
-  expect(nodes(done, "TextInput")[0]?.props.returnKeyType).toBe("done");
-  expect(decorations(tree)).toEqual([]);
-});
-
-test("a title field capitalises words and offers no autofill of the person's own name", () => {
-  useThemeKind("ios-glass");
-  const title = draw(FieldRow, {
-    stacked: true,
-    label: "Space name",
-    value: "Family",
-    kind: "title",
-    maxLength: 120,
-    onChangeText: noop,
-  });
-  const [input] = nodes(title, "TextInput");
-  expect(input?.props).toMatchObject({
-    autoCapitalize: "words",
-    maxLength: 120,
-  });
-  expect(input?.props.autoComplete).toBeUndefined();
-  expect(input?.props.textContentType).toBeUndefined();
-  const fixed = draw(FieldRow, {
-    stacked: true,
-    label: "Space name",
-    value: "Family",
-    disabled: true,
-    onChangeText: noop,
-  });
-  expect(nodes(fixed, "TextInput")[0]?.props.editable).toBe(false);
-  expect(symbols(title, "mail")).toHaveLength(0);
 });
 
 const OPTIONS = [

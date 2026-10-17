@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   draw,
   env,
+  everyNode,
   loadSource,
   nodes,
   pressable,
@@ -452,13 +453,52 @@ test("the shared chats list reads its own states the same way, and keeps its hea
       (node) => node.props.accessibilityLabel === "Reading more shared chats…",
     ),
   ).toBe(true);
-  expect((states.header as Node).props.testID).toBe("intro");
+  // The header sits above the rows with the list's own side padding.
+  expect(
+    nodes(states.header, "View").some((node) => node.props.testID === "intro"),
+  ).toBe(true);
   (FlashProps(tree).onEndReached as () => void)();
   expect(calls).toEqual(["more"]);
   const none = assignments({}, { list: { kind: "ready", rows: [] } });
   expect(
     nodes(empty(none.tree).empty, "ContentUnavailableView")[0]?.props.title,
   ).toBe("No member shares a chat with this group yet.");
+});
+
+test("memories and shared chats are the plain list the chat list is: no card around a row, a divider under it on iOS, and space between rows on Android", () => {
+  const fills = (tree: unknown) =>
+    everyNode(tree).filter(
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.tokens.card ||
+        styleOf(node).borderRadius !== undefined,
+    );
+  const dividers = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).height === 1 && styleOf(node).position === "absolute",
+    );
+  const rows = [memoryRow(), memoryRow({ id: "m3", text: "Lunch at 1" })];
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const ios = kind === "ios";
+    const memories = draw(MemoryList, {
+      memories: browser(rows).list,
+      empty: "",
+      header: null,
+      now: NOW,
+    });
+    expect(fills(drawRow(memories, rows[0], 0))).toEqual([]);
+    expect(dividers(drawRow(memories, rows[0], 0))).toHaveLength(ios ? 1 : 0);
+    const shared = assignments().tree;
+    expect(fills(drawRow(shared, ASSIGNMENTS[0], 0))).toEqual([]);
+    // The last row of the shared chats has no divider under it; the others do.
+    expect(dividers(drawRow(shared, ASSIGNMENTS[0], 0))).toHaveLength(
+      ios ? 1 : 0,
+    );
+    expect(dividers(drawRow(shared, ASSIGNMENTS[2], 2))).toHaveLength(0);
+    for (const tree of [memories, shared])
+      expect(FlashProps(tree).ItemSeparatorComponent === undefined).toBe(ios);
+  }
 });
 
 test("on Android an empty list is a glyph and its words on the page, since Material has no empty-state component", () => {

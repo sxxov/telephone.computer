@@ -1,16 +1,24 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
-import { SectionHeader } from "../../../ui/components/SectionHeader";
-import { Text } from "../../../ui/components/Text";
+import type { IconName } from "../../../ui/icons";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import type { MetaCopy } from "../meta-copy";
 import { LinkedArt } from "./LinkedArt";
 
 type Back = { onBack?: () => void };
+
+/** One information row of a native form: a round tile, the words, and nothing to press. */
+function Fact(props: r<{ icon: IconName; title: string; detail?: string }>) {
+  return (
+    <FormRow
+      leading={<IconTile round icon={props.icon} />}
+      title={props.title}
+      {...(props.detail === undefined ? {} : { subtitle: props.detail })}
+    />
+  );
+}
 
 /** FTUE06 and FTUE07's first page: what signing in does, what the app asks, and the button that opens the provider's page. */
 export function MetaIntroPage(
@@ -23,7 +31,6 @@ export function MetaIntroPage(
     }
   >,
 ) {
-  const theme = useTheme();
   return (
     <FirstRunPage
       title={`Link ${props.copy.name}`}
@@ -36,35 +43,33 @@ export function MetaIntroPage(
           onPress: props.onStart,
         },
       }}
-    >
-      <ListGroup inset="icon">
-        {props.copy.facts.map((fact: r<MetaCopy["facts"][number]>) => (
-          <ListRow
-            key={fact.title}
-            leading={<IconTile round icon={fact.icon} />}
-            title={fact.title}
-            subtitle={fact.detail}
-          />
-        ))}
-      </ListGroup>
-      <SectionHeader title={props.copy.consent.title} />
-      <ListGroup inset="icon">
-        {props.copy.consent.permissions.map((permission: string) => (
-          <ListRow
-            key={permission}
-            leading={<IconTile round icon="check" />}
-            title={permission}
-          />
-        ))}
-      </ListGroup>
-      {!props.available && (
-        <View style={{ marginTop: theme.space.md }}>
-          <Text role="callout" color="mutedForeground">
-            {props.copy.name} linking is temporarily unavailable.
-          </Text>
-        </View>
-      )}
-    </FirstRunPage>
+      form={
+        <>
+          <FormSection>
+            {props.copy.facts.map((fact: r<MetaCopy["facts"][number]>) => (
+              <Fact
+                key={fact.title}
+                icon={fact.icon}
+                title={fact.title}
+                detail={fact.detail}
+              />
+            ))}
+          </FormSection>
+          <FormSection
+            title={props.copy.consent.title}
+            {...(props.available
+              ? {}
+              : {
+                  footer: `${props.copy.name} linking is temporarily unavailable.`,
+                })}
+          >
+            {props.copy.consent.permissions.map((permission: string) => (
+              <Fact key={permission} icon="check" title={permission} />
+            ))}
+          </FormSection>
+        </>
+      }
+    />
   );
 }
 
@@ -80,14 +85,16 @@ export function MetaWorkingPage(
       actions={{
         primary: { label: "Cancel sign-in", onPress: props.onCancel },
       }}
-    >
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile round icon="clock" />}
-          title={`Checking your ${props.copy.name} sign-in…`}
-        />
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <FormSection>
+          <FormRow
+            leading={<IconTile round icon="clock" />}
+            title={`Checking your ${props.copy.name} sign-in…`}
+            busy
+          />
+        </FormSection>
+      }
+    />
   );
 }
 
@@ -134,14 +141,12 @@ export function MetaEndedPage(
       subtitle={`${props.copy.name} was not linked.`}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       actions={{ primary: { label: "Try again", onPress: props.onRetry } }}
-    >
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile round icon="info" />}
-          title={props.message}
-        />
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <FormSection>
+          <Fact icon="info" title={props.message} />
+        </FormSection>
+      }
+    />
   );
 }
 
@@ -154,14 +159,15 @@ export function MetaBusyPage(
       title={`Link ${props.copy.name}`}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
       actions={{ primary: { label: "Back", onPress: props.onLeave } }}
-    >
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile round icon="info" />}
-          title="Another sign-in is in progress"
-          subtitle="Finish or cancel it first."
-        />
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <FormSection>
+          <Fact
+            icon="info"
+            title="Another sign-in is in progress"
+            detail="Finish or cancel it first."
+          />
+        </FormSection>
+      }
+    />
   );
 }

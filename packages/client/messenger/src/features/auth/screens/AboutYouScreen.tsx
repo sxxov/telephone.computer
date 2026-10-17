@@ -1,14 +1,12 @@
 import { useRouter } from "expo-router";
 import { View } from "react-native";
-import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Avatar } from "../../../ui/components/Avatar";
-import { FieldRow } from "../../../ui/components/FieldRow";
-import { GlassIconButton } from "../../../ui/components/GlassIconButton";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
 import { AUTH_NAME_MAX_LENGTH } from "@common/contracts/limits";
+import { FormPlain } from "../../groups/components/form/FormPlain";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
+import { FormTextField } from "../../groups/components/form/FormTextField";
 import { profileErrorText } from "../../account/profile";
 import { useSaveProfileName } from "../../account/api";
 import { usePickProfilePhoto, useProfileDraft } from "../api";
@@ -21,58 +19,36 @@ const NOTHING = () => undefined;
 /** The photo circle's diameter. */
 const PHOTO = 96;
 
-/** The optional photo: a circle with a camera button, and what it is. */
-function ProfilePhoto(
-  props: r<{
-    name: string;
-    photoUri: string | null;
-    busy: boolean;
-    onPick: () => void;
-  }>,
-) {
-  const theme = useTheme();
+/** The optional photo as a circle at the top of the form: the picture, or the name's initials. */
+function ProfilePhoto(props: r<{ name: string; photoUri: string | null }>) {
   return (
-    <View style={{ alignItems: "center", gap: theme.space.sm }}>
-      <View style={{ width: PHOTO, height: PHOTO }}>
-        <Avatar
-          name={props.name}
-          size={PHOTO}
-          {...(props.photoUri === null
-            ? {}
-            : {
-                image: {
-                  uri: props.photoUri,
-                  attempt: 0,
-                  onLoad: NOTHING,
-                  onError: NOTHING,
-                },
-              })}
-        />
-        <GlassIconButton
-          icon="camera"
-          size="small"
-          label="Add a profile photo (optional)"
-          disabled={props.busy}
-          onPress={props.onPick}
-          layout={{ position: "absolute", right: -4, bottom: -4 }}
-        />
-      </View>
-      <Text role="caption" color="mutedForeground">
-        Profile photo · optional
-      </Text>
+    <View style={{ alignItems: "center" }}>
+      <Avatar
+        name={props.name}
+        size={PHOTO}
+        {...(props.photoUri === null
+          ? {}
+          : {
+              image: {
+                uri: props.photoUri,
+                attempt: 0,
+                onLoad: NOTHING,
+                onError: NOTHING,
+              },
+            })}
+      />
     </View>
   );
 }
 
 /**
  * FTUE03, "About You": the name, filled in from the provider when it gave
- * one, and an optional photo. Continue saves the name to the account, which
- * shows it to the people the person invites; the photo stays on this phone
- * for now (see profile.ts).
+ * one, and an optional photo, in a native form. Continue saves the name to
+ * the account, which shows it to the people the person invites; the photo
+ * stays on this phone for now (see profile.ts).
  */
 export function AboutYouScreen() {
   const router = useRouter();
-  const theme = useTheme();
   const draft = useProfileDraft();
   const pick = usePickProfilePhoto();
   const save = useSaveProfileName();
@@ -96,39 +72,48 @@ export function AboutYouScreen() {
           onPress: proceed,
         },
       }}
-    >
-      <ProfilePhoto
-        name={draft.name}
-        photoUri={draft.photoUri}
-        busy={pick.isPending}
-        onPick={() => pick.mutate()}
-      />
-      <View style={{ marginTop: theme.space.xxl }}>
-        <ListGroup
-          footer={
-            save.isError
-              ? profileErrorText(save.error)
-              : "Your name is shown to people you invite to a Space."
-          }
-        >
-          <FieldRow
-            label="Name"
-            kind="name"
-            placeholder="Your name"
-            value={draft.name}
-            maxLength={AUTH_NAME_MAX_LENGTH}
-            onChangeText={(name: string) => profileDraft.setName(name)}
-            {...(named && !save.isPending ? { onSubmit: proceed } : {})}
-          />
-        </ListGroup>
-      </View>
-      {save.isPending && (
-        <ActivityLabel
-          label="Saving your name…"
-          role="caption"
-          layout={{ marginTop: theme.space.lg }}
-        />
-      )}
-    </FirstRunPage>
+      form={
+        <>
+          <FormPlain>
+            <ProfilePhoto name={draft.name} photoUri={draft.photoUri} />
+          </FormPlain>
+          <FormSection>
+            <FormRow
+              tone="tint"
+              title={
+                draft.photoUri === null
+                  ? "Add a profile photo"
+                  : "Change profile photo"
+              }
+              subtitle="Optional"
+              accessibilityLabel="Add a profile photo (optional)"
+              busy={pick.isPending}
+              disabled={pick.isPending}
+              onPress={() => pick.mutate()}
+            />
+          </FormSection>
+          <FormSection footer="Your name is shown to people you invite to a Space.">
+            <FormTextField
+              label="Name"
+              kind="name"
+              placeholder="Your name"
+              value={draft.name}
+              maxLength={AUTH_NAME_MAX_LENGTH}
+              onChange={(name: string) => profileDraft.setName(name)}
+              error={save.isError}
+              {...(save.isError
+                ? { supporting: profileErrorText(save.error) }
+                : {})}
+              {...(named && !save.isPending ? { onSubmit: proceed } : {})}
+            />
+          </FormSection>
+          {save.isPending && (
+            <FormSection>
+              <FormRow title="Saving your name…" busy />
+            </FormSection>
+          )}
+        </>
+      }
+    />
   );
 }

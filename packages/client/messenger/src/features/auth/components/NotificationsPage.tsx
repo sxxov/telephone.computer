@@ -1,8 +1,9 @@
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
 import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { FormPlain } from "../../groups/components/form/FormPlain";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { NotificationArt } from "./Illustrations";
 
 type NotificationsPageProps = {
@@ -19,7 +20,8 @@ type NotificationsPageProps = {
  * The page of FTUE09, "Get a Nudge": says what the notifications are for and
  * what they show. "Turn on notifications" shows the system's own prompt. When
  * the system will not show it any more, the button opens the system's
- * settings instead, and says why; "Not now" and "Continue" both go on.
+ * settings instead, and says why; "Not now" and "Continue" both go on. It is
+ * a native form: its one row (when the system will not ask) and the note.
  */
 export function NotificationsPage(props: r<NotificationsPageProps>) {
   return (
@@ -40,20 +42,25 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
           onPress: props.onSkip,
         },
       }}
-    >
-      {props.blocked && (
-        <ListGroup inset="icon">
-          <ListRow
-            leading={<IconTile round icon="bell" />}
-            title="Notifications are off for telephone.computer"
-            subtitle="Turn them on in Settings, or carry on without them. You can change this any time."
-          />
-        </ListGroup>
-      )}
-      <Text role="caption" color="mutedForeground">
-        Sender names and message previews show on this phone only. You can turn
-        them off in Settings.
-      </Text>
-    </FirstRunPage>
+      form={
+        <>
+          {props.blocked && (
+            <FormSection>
+              <FormRow
+                leading={<IconTile round icon="bell" />}
+                title="Notifications are off for telephone.computer"
+                subtitle="Turn them on in Settings, or carry on without them. You can change this any time."
+              />
+            </FormSection>
+          )}
+          <FormPlain>
+            <Text role="caption" color="mutedForeground">
+              Sender names and message previews show on this phone only. You can
+              turn them off in Settings.
+            </Text>
+          </FormPlain>
+        </>
+      }
+    />
   );
 }

@@ -1,6 +1,8 @@
 import { Stack } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
 import { ScrollView, View } from "react-native";
+import { FormPlain } from "../../features/groups/components/form/FormPlain";
+import { FormScreen } from "../../features/groups/components/form/FormScreen";
 import {
   ActionStack,
   type BottomActionProps,
@@ -11,7 +13,7 @@ import { Text } from "../components/Text";
 import { useTheme } from "../theme/useTheme";
 import { useBarButton } from "./BarButton";
 
-export type FirstRunPageProps = {
+type FirstRunPageBase = {
   /** The bar's title: the system draws it large on iOS, and in the top app bar on Android. */
   title: string;
   subtitle?: string;
@@ -25,8 +27,6 @@ export type FirstRunPageProps = {
   skip?: { label: string; onPress: () => void };
   /** Drawn under the subtitle. It scales with the width (see ArtParts) and is decoration. */
   illustration?: ReactNode;
-  /** A list or form under the subtitle (or the illustration). */
-  children?: ReactNode;
   /** The screen's one primary button, and an optional secondary above it. */
   actions?: BottomActionProps;
   /** In place of the buttons: a different stack at the bottom (see BottomDock). */
@@ -36,6 +36,18 @@ export type FirstRunPageProps = {
   /** The page indicator, above the buttons. */
   pager?: ReactNode;
 };
+
+/**
+ * What is under the subtitle: plain content (`children`), or a native form
+ * (`form`, C132) of `FormSection`s, a SwiftUI `Form` on iOS and a Compose list
+ * on Android, which is the page's own scroll view and carries the subtitle and
+ * the illustration as its first block. A page is one or the other.
+ */
+type FirstRunPageBody =
+  | { children?: ReactNode; form?: undefined }
+  | { form: ReactNode; children?: undefined };
+
+export type FirstRunPageProps = FirstRunPageBase & FirstRunPageBody;
 
 /** Nothing to do: the stand-in press of a back button that is not drawn. */
 const NOTHING = () => undefined;
@@ -96,48 +108,89 @@ function Actions(props: r<BottomActionProps>) {
   );
 }
 
+/** The words and the picture at the top of a page, whether it scrolls as plain content or as a form. */
+function Intro(props: r<FirstRunPageProps>) {
+  const theme = useTheme();
+  return (
+    <>
+      {props.subtitle !== undefined && (
+        <Text role="body" color="mutedForeground">
+          {props.subtitle}
+        </Text>
+      )}
+      {props.illustration !== undefined && (
+        <View {...HIDDEN} style={{ marginTop: theme.space.xxxl }}>
+          {props.illustration}
+        </View>
+      )}
+    </>
+  );
+}
+
+/** A page of plain content: the intro and the children in one scroll view. */
+function PlainBody(props: r<FirstRunPageProps>) {
+  const theme = useTheme();
+  return (
+    <ScrollView
+      automaticallyAdjustKeyboardInsets
+      contentInsetAdjustmentBehavior="automatic"
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{
+        paddingHorizontal: theme.space.xl,
+        paddingTop: theme.space.sm,
+        paddingBottom: theme.space.xl,
+      }}
+    >
+      <Intro {...props} />
+      {props.children !== undefined && (
+        <View style={{ marginTop: theme.space.xxl }}>{props.children}</View>
+      )}
+    </ScrollView>
+  );
+}
+
+/** A page of a native form: the intro is its first block, then the sections. */
+function FormBody(props: r<FirstRunPageProps>) {
+  const intro =
+    props.subtitle !== undefined || props.illustration !== undefined;
+  return (
+    <FormScreen>
+      {intro && (
+        <FormPlain>
+          <Intro {...props} />
+        </FormPlain>
+      )}
+      {props.form}
+    </FormScreen>
+  );
+}
+
 /**
  * One first-run page under the native bar: the subtitle, the illustration and
  * the content scroll under it (iOS starts them below the large title by
  * itself), and the buttons sit under the content as a row of the page, not a
  * layer over it. Nothing here is placed by a measured offset or a fixed box,
- * so the page follows the text size and the phone.
+ * so the page follows the text size and the phone. A page of rows is a native
+ * form (`form`), on the list colour a form sits on.
  */
 export function FirstRunPage(props: r<FirstRunPageProps>) {
   const theme = useTheme();
+  const form = props.form !== undefined;
   return (
-    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
+    <View
+      style={{
+        flex: 1,
+        backgroundColor: theme.tokens[form ? "backgroundList" : "background"],
+      }}
+    >
       <PageBar
         title={props.title}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
         {...(props.skip === undefined ? {} : { skip: props.skip })}
         {...(props.topLeft === undefined ? {} : { topLeft: props.topLeft })}
       />
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: theme.space.xl,
-          paddingTop: theme.space.sm,
-          paddingBottom: theme.space.xl,
-        }}
-      >
-        {props.subtitle !== undefined && (
-          <Text role="body" color="mutedForeground">
-            {props.subtitle}
-          </Text>
-        )}
-        {props.illustration !== undefined && (
-          <View {...HIDDEN} style={{ marginTop: theme.space.xxxl }}>
-            {props.illustration}
-          </View>
-        )}
-        {props.children !== undefined && (
-          <View style={{ marginTop: theme.space.xxl }}>{props.children}</View>
-        )}
-      </ScrollView>
+      {form ? <FormBody {...props} /> : <PlainBody {...props} />}
       {props.pager !== undefined && (
         <View style={{ alignItems: "center" }}>{props.pager}</View>
       )}

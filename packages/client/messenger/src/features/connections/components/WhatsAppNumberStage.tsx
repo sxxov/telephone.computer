@@ -1,9 +1,8 @@
-import { FieldRow } from "../../../ui/components/FieldRow";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
-import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
+import { FormTextField } from "../../groups/components/form/FormTextField";
 import type { StageAction, StageState } from "../whatsapp-stages";
 import { CountryPicker } from "./CountryPicker";
 
@@ -14,7 +13,7 @@ const OVERVIEW = [
   ["Enter the code", "Type the 8-character code we give you."],
 ] as const;
 
-/** FTUE05, "Link WhatsApp": the three stages, and the number to link. The system's back leaves the link. */
+/** FTUE05, "Link WhatsApp": the three stages, and the number to link, in a native form. The system's back leaves the link. */
 export function WhatsAppNumberStage(
   props: r<{
     state: StageState;
@@ -30,36 +29,43 @@ export function WhatsAppNumberStage(
       actions={{
         primary: { label: "Continue", disabled: !props.valid, onPress: next },
       }}
-    >
-      <ListGroup inset="icon">
-        {OVERVIEW.map(([title, detail], index: number) => (
-          <ListRow
-            key={title}
-            leading={<IconTile round label={String(index + 1)} />}
-            title={title}
-            subtitle={detail}
-            accessibilityLabel={`Step ${String(index + 1)}, ${title}. ${detail}`}
-          />
-        ))}
-      </ListGroup>
-      <SectionHeader title="Your WhatsApp number" />
-      <ListGroup footer="We only use your number to get your link code from WhatsApp. We never message your contacts.">
-        <CountryPicker
-          selected={props.state.country}
-          onSelect={(country) => props.dispatch({ type: "country", country })}
-        />
-        <FieldRow
-          label="Phone number"
-          kind="phone"
-          placeholder="12-345 6789"
-          maxLength={20}
-          value={props.state.national}
-          onChangeText={(text: string) =>
-            props.dispatch({ type: "typed", text })
-          }
-          {...(props.valid ? { onSubmit: next } : {})}
-        />
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <>
+          <FormSection>
+            {OVERVIEW.map(([title, detail], index: number) => (
+              <FormRow
+                key={title}
+                leading={<IconTile round label={String(index + 1)} />}
+                title={title}
+                subtitle={detail}
+                accessibilityLabel={`Step ${String(index + 1)}, ${title}. ${detail}`}
+              />
+            ))}
+          </FormSection>
+          <FormSection
+            title="Your WhatsApp number"
+            footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
+          >
+            <CountryPicker
+              selected={props.state.country}
+              onSelect={(country) =>
+                props.dispatch({ type: "country", country })
+              }
+            />
+            <FormTextField
+              label="Phone number"
+              kind="phone"
+              placeholder="12-345 6789"
+              maxLength={20}
+              value={props.state.national}
+              onChange={(text: string) =>
+                props.dispatch({ type: "typed", text })
+              }
+              {...(props.valid ? { onSubmit: next } : {})}
+            />
+          </FormSection>
+        </>
+      }
+    />
   );
 }

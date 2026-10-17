@@ -1,7 +1,6 @@
 import { View } from "react-native";
-import { CardRow } from "../../../ui/components/CardRow";
 import { Icon } from "../../../ui/components/Icon";
-import { ListRow } from "../../../ui/components/ListRow";
+import { PlainRow, RowDivider } from "../../../ui/components/PlainRow";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { invalidationText, type MemoryRow } from "../history";
@@ -27,9 +26,10 @@ function dateLabel(memory: r<MemoryRow>, now: number): string {
 }
 
 /**
- * One memory and its history (C31) as a card: a superseded memory is struck
- * through and links to the memories that replaced it, each link a full-height
- * row with the system's press highlight; an invalidated one says why.
+ * One memory and its history (C31) as a row of the plain list: a superseded
+ * memory is struck through and links to the memories that replaced it, each
+ * link a full-height row with the system's press highlight; an invalidated one
+ * says why. A divider closes it on iOS.
  */
 export function MemoryRowView(props: r<MemoryRowProps>) {
   const theme = useTheme();
@@ -37,7 +37,7 @@ export function MemoryRowView(props: r<MemoryRowProps>) {
   const superseded = memory.status === "superseded";
   const quiet = superseded || memory.status === "invalidated";
   return (
-    <CardRow position="only">
+    <View>
       <View
         style={{
           gap: theme.space.xs,
@@ -69,7 +69,7 @@ export function MemoryRowView(props: r<MemoryRowProps>) {
       {superseded &&
         memory.replacements.map(
           (replacement: r<{ id: string; text: string | null }>) => (
-            <ListRow
+            <PlainRow
               key={replacement.id}
               tinted
               leading={<Icon name="replacedBy" size={16} color="primary" />}
@@ -79,6 +79,7 @@ export function MemoryRowView(props: r<MemoryRowProps>) {
             />
           ),
         )}
-    </CardRow>
+      <RowDivider inset="none" />
+    </View>
   );
 }

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   createElement,
-  decorations,
   draw,
   env,
   load,
@@ -10,32 +9,18 @@ import {
   pressable,
   styleOf,
   text,
-  touchHeight,
   useThemeKind,
-  type Node,
 } from "./ui.support";
 
 const Chip = await load("components/Chip.tsx", "Chip");
-const CardRow = await load("components/CardRow.tsx", "CardRow");
 const SectionHeader = await load(
   "components/SectionHeader.tsx",
   "SectionHeader",
 );
-const ListRow = await load("components/ListRow.tsx", "ListRow");
+const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
 const Icon = await load("components/Icon.tsx", "Icon");
 
 const noop = () => undefined;
-
-/** The View that directly holds the View with this test id. */
-function holderOf(tree: unknown, testID: string): Node {
-  const found = nodes(tree, "View").find((node) =>
-    [node.props.children]
-      .flat()
-      .some((child) => (child as Node | null)?.props?.testID === testID),
-  );
-  if (found === undefined) throw new Error(`Nothing holds ${testID}`);
-  return found;
-}
 
 test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwise, with an optional mark first", () => {
   useThemeKind("ios-glass");
@@ -72,60 +57,6 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
   expect(styleOf(nodes(android, "Text")[0]!).color).toBe("#171717");
 });
 
-function card(position: string) {
-  return draw(CardRow, {
-    position,
-    children: createElement("View", { testID: "row" }),
-  });
-}
-
-test("card rows stack into one rounded grouped card with hairlines between them on iOS", () => {
-  useThemeKind("ios-glass");
-  const outer = (position: string) =>
-    styleOf(nodes(card(position), "View")[0]!);
-  expect(outer("first")).toMatchObject({
-    borderTopLeftRadius: 18,
-    borderBottomLeftRadius: 0,
-    backgroundColor: env.theme.tokens.card,
-  });
-  expect(outer("middle")).toMatchObject({
-    borderTopLeftRadius: 0,
-    borderBottomRightRadius: 0,
-  });
-  expect(outer("last")).toMatchObject({
-    borderTopLeftRadius: 0,
-    borderBottomRightRadius: 18,
-  });
-  expect(outer("only")).toMatchObject({
-    borderTopLeftRadius: 18,
-    borderBottomRightRadius: 18,
-  });
-  const hairlines = (position: string) =>
-    nodes(card(position), "View").filter((node) => styleOf(node).height === 1);
-  expect(hairlines("first")).toHaveLength(0);
-  expect(hairlines("only")).toHaveLength(0);
-  expect(hairlines("middle")).toHaveLength(1);
-  expect(styleOf(hairlines("last")[0]!)).toMatchObject({
-    left: 16,
-    backgroundColor: env.theme.tokens.border,
-  });
-  expect(decorations(card("middle"))).toEqual([]);
-});
-
-test("on Android card rows are separate tonal segments with a small gap and no dividers", () => {
-  useThemeKind("android");
-  const first = styleOf(nodes(card("first"), "View")[0]!);
-  const middle = styleOf(nodes(card("middle"), "View")[0]!);
-  expect(first).toMatchObject({
-    borderTopLeftRadius: 16,
-    borderBottomLeftRadius: 4,
-  });
-  expect(middle).toMatchObject({ borderTopLeftRadius: 4, marginTop: 2 });
-  expect(
-    nodes(card("middle"), "View").filter((node) => styleOf(node).height === 1),
-  ).toHaveLength(0);
-});
-
 test("a section header can lead with a tint glyph, and a tinted row is a link", () => {
   useThemeKind("ios-glass");
   const header = draw(SectionHeader, { title: "Memories", icon: "memory" });
@@ -135,7 +66,7 @@ test("a section header can lead with a tint glyph, and a tinted row is a link", 
   expect(
     symbols(draw(SectionHeader, { title: "Messages" }), "memory"),
   ).toHaveLength(0);
-  const link = draw(ListRow, {
+  const link = draw(PlainRow, {
     title: "View all messages…",
     tinted: true,
     chevron: true,

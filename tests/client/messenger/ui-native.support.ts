@@ -48,6 +48,31 @@ const compound = (type: string, parts: readonly string[]) =>
       parts.map((part: string) => [part, host(`${type}.${part}`)]),
     ),
   );
+/** What a native text field keeps: its text, and every text written to it from the app, in order. */
+export type NativeText = {
+  state: string;
+  writes: string[];
+  get: () => string;
+  set: (next: string) => void;
+};
+
+/** The text states a render made, in order: a test reads what the latest one was given and written. */
+export const nativeTexts: NativeText[] = [];
+
+function nativeState(initial: string): NativeText {
+  const box: NativeText = {
+    state: initial,
+    writes: [],
+    get: () => box.state,
+    set: (next: string) => {
+      box.state = next;
+      box.writes.push(next);
+    },
+  };
+  nativeTexts.push(box);
+  return box;
+}
+
 await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Host: host("SwiftHost"),
   Button: host("SwiftButton"),
@@ -66,6 +91,13 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
     "Actions",
     "Message",
   ]),
+  // The native form: its sections and rows, and a React Native view hosted in one.
+  Form: host("Form"),
+  Section: host("Section"),
+  Toggle: host("Toggle"),
+  RNHostView: host("SwiftRNHostView"),
+  SwipeActions: compound("SwipeActions", ["Actions"]),
+  TextField: host("SwiftTextField"),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -77,7 +109,10 @@ const modifier =
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  accessibilityElement: modifier("accessibilityElement", "children"),
+  accessibilityHidden: modifier("accessibilityHidden", "hidden"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),
+  autocorrectionDisabled: modifier("autocorrectionDisabled", "disabled"),
   buttonBorderShape: modifier("buttonBorderShape", "shape"),
   buttonStyle: modifier("buttonStyle", "style"),
   contentShape: modifier("contentShape"),
@@ -88,7 +123,19 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  keyboardType: modifier("keyboardType", "keyboardType"),
+  listRowBackground: modifier("listRowBackground", "color"),
+  listRowInsets: modifier("listRowInsets"),
+  listRowSeparator: modifier("listRowSeparator", "visibility"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
+  onAppear: (handler: () => void) => ({
+    $type: "onAppear",
+    eventListener: handler,
+  }),
+  onSubmit: (handler: () => void) => ({
+    $type: "onSubmit",
+    eventListener: handler,
+  }),
   onTapGesture: (handler: () => void) => ({
     $type: "onTapGesture",
     eventListener: handler,
@@ -99,7 +146,13 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
   },
+  submitLabel: modifier("submitLabel", "submitLabel"),
   tag: modifier("tag", "tag"),
+  textContentType: modifier("textContentType", "textContentType"),
+  textInputAutocapitalization: modifier(
+    "textInputAutocapitalization",
+    "autocapitalization",
+  ),
   tint: modifier("tint", "tint"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
@@ -120,15 +173,25 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "ConfirmButton",
     "DismissButton",
   ]),
-  TextField: compound("TextField", ["Label"]),
+  TextField: compound("TextField", ["Label", "Placeholder", "SupportingText"]),
   // What a text field keeps for itself: its first text, and the stand-in is that text.
-  useNativeState: (initial: string) => ({ state: initial }),
+  useNativeState: nativeState,
   SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),
   SegmentedButton: compound("SegmentedButton", ["Label"]),
   Checkbox: host("Checkbox"),
   Switch: host("ComposeSwitch"),
   LinearProgressIndicator: host("LinearProgress"),
   CircularProgressIndicator: host("CircularProgress"),
+  // The native form's list: its items, and a React Native view hosted in one.
+  LazyColumn: host("LazyColumn"),
+  ListItem: compound("ListItem", [
+    "HeadlineContent",
+    "SupportingContent",
+    "OverlineContent",
+    "LeadingContent",
+    "TrailingContent",
+  ]),
+  RNHostView: host("ComposeRNHostView"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),
@@ -160,7 +223,10 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     role: options?.role,
     eventListener: handler,
   }),
-  Shapes: { Circle: { type: "circle" } },
+  Shapes: {
+    Circle: { type: "circle" },
+    RoundedCorner: (corners: unknown) => ({ type: "roundedCorner", corners }),
+  },
   size: (width: number, height: number) => ({
     $type: "size",
     width,

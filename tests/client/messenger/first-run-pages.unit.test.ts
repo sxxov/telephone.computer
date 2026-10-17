@@ -14,6 +14,7 @@ import {
   draw,
   env,
   loadSource,
+  modifiersOf,
   mount,
   nodes,
   pressable,
@@ -597,7 +598,9 @@ test("on iOS the country is the system's menu picker, keyed by region so Canada 
   call(picker, "onSelectionChange", "US");
   call(picker, "onSelectionChange", "ZZ");
   expect(chosen).toEqual([{ region: "US", name: "United States", dial: "1" }]);
-  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(env.theme.size.row);
+  // A row of the number's native form: no host or box of its own around the picker.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+  expect(nodes(tree, "View")).toHaveLength(0);
 });
 
 test("on Android the country is Material 3's dropdown, which is given the country and takes the choice", () => {
@@ -613,7 +616,7 @@ test("on Android the country is Material 3's dropdown, which is given the countr
   call(dropdown, "onSelect", { region: "SG", name: "Singapore", dial: "65" });
   expect(chosen).toEqual([{ region: "SG", name: "Singapore", dial: "65" }]);
   expect(nodes(tree, "Picker")).toHaveLength(0);
-  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(env.theme.size.row);
+  expect(nodes(tree, "View")).toHaveLength(0);
 });
 
 // ------------------------------------------------------------------- FTUE11
@@ -647,14 +650,15 @@ test("You're All Set recaps the apps and chats, and shows the reading progress i
   const progress = draw(AllSetPage, allSet(reading()));
   expect(text(progress)).toContain("1,240 of 18,000 messages read");
   const [bar] = nodes(progress, "ProgressView");
-  // The bar shows whole percentages, as the percentage it speaks.
-  expect(bar?.props.value).toBe(0.07);
+  expect(bar?.props.value).toBeCloseTo(1240 / 18000, 6);
+  // The bar is read with the words and the whole percentage, as one element.
   expect(
-    nodes(progress, "View").find(
-      (node) =>
-        node.props.accessibilityLabel === "Reading your messages for memories",
-    )?.props.accessibilityValue,
-  ).toMatchObject({ now: 7 });
+    nodes(progress, "VStack").flatMap((node) =>
+      modifiersOf(node)
+        .filter((modifier) => modifier.$type === "accessibilityLabel")
+        .map((modifier) => modifier.label),
+    ),
+  ).toContain("1,240 of 18,000 messages read, 7 percent");
 });
 
 test("the reading progress is indeterminate until the first message is found, and names the messages that could not be read", () => {
@@ -680,7 +684,10 @@ test("the reading progress is indeterminate until the first message is found, an
     allSet(reading({ unread: 12, note: "12 messages could not be read" })),
   );
   expect(text(partial)).toContain("12 messages could not be read");
-  expect(nodes(partial, "LinearProgress")[0]?.props.progress).toBe(0.07);
+  expect(nodes(partial, "LinearProgress")[0]?.props.progress).toBeCloseTo(
+    1240 / 18000,
+    6,
+  );
   // Open my chats opens the app.
   const opened: string[] = [];
   call(

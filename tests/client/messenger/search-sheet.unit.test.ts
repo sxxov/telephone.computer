@@ -239,15 +239,16 @@ test("before anything is searched, All shows recent searches, three at first, th
     "viewAll",
     "note: Shared memories never include other members' messages.",
   ]);
-  const cards = list.filter((item) => "position" in item);
-  expect(cards.map((item) => "position" in item && item.position)).toEqual([
-    "first",
-    "middle",
-    "middle",
-    "last",
-    "first",
-    "middle",
-    "last",
+  // Only the last row of each section ends it, so it draws no divider under it.
+  const rows = list.filter((item) => "last" in item);
+  expect(rows.map((item) => "last" in item && item.last)).toEqual([
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+    true,
   ]);
   const all = items(
     {},
@@ -304,8 +305,8 @@ test("All shows three messages and two memories for a query, each with a View al
   ]);
   const viewAll = list.filter((item) => item.kind === "viewAll");
   expect(viewAll).toMatchObject([
-    { section: "messages", position: "last" },
-    { section: "memories", position: "last" },
+    { section: "messages", last: true },
+    { section: "memories", last: true },
   ]);
   // A section with no more than it shows has no View all row.
   const few = items(

@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
-  createElement,
   decorations,
   draw,
   env,
@@ -21,8 +20,9 @@ import {
   type ThemeKind,
 } from "./ui.support";
 
-const ListGroup = await load("components/ListGroup.tsx", "ListGroup");
-const ListRow = await load("components/ListRow.tsx", "ListRow");
+const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
+const RowDivider = await load("components/PlainRow.tsx", "RowDivider");
+const RowGap = await load("components/PlainRow.tsx", "RowGap");
 const SectionHeader = await load(
   "components/SectionHeader.tsx",
   "SectionHeader",
@@ -31,129 +31,79 @@ const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 const TabCarousel = await load("components/TabCarousel.tsx", "TabCarousel");
 
 const noop = () => undefined;
-const row = (title: string) =>
-  createElement(ListRow as never, { title, onPress: noop });
 
-test("on iOS a group is one rounded surface with hairlines between rows, inset to the text, and no borders", () => {
-  useThemeKind("ios");
-  const tree = draw(ListGroup, {
-    inset: "icon",
-    children: [row("WhatsApp"), row("Instagram"), row("Messenger")],
-  });
-  const [, surface] = nodes(tree, "View");
-  expect(styleOf(surface!)).toMatchObject({
-    backgroundColor: env.theme.tokens.card,
-    overflow: "hidden",
-  });
-  expect(styleOf(surface!).borderRadius).toBe(18);
-  const separators = nodes(tree, "View").filter(
-    (node) =>
-      styleOf(node).height === 1 && styleOf(node).position === "absolute",
-  );
-  expect(separators).toHaveLength(2);
-  expect(separators.map((node) => styleOf(node).left)).toEqual([60, 60]);
-  expect(styleOf(separators[0]!).backgroundColor).toBe(env.theme.tokens.border);
-  expect(decorations(tree)).toEqual([]);
-});
-
-test("a group's separators start where its leading element ends", () => {
-  useThemeKind("ios");
-  const left = (inset: string) =>
-    styleOf(
-      nodes(
-        draw(ListGroup, { inset, children: [row("a"), row("b")] }),
-        "View",
-      ).find((node) => styleOf(node).height === 1)!,
-    ).left;
-  expect([left("none"), left("icon"), left("app"), left("avatar")]).toEqual([
-    16, 60, 74, 80,
-  ]);
-});
-
-test("on Android each row is its own tonal segment, rounded at the group's ends, with no dividers", () => {
-  useThemeKind("android");
-  const tree = draw(ListGroup, {
-    children: [row("a"), row("b"), row("c")],
-  });
-  const [, stack] = nodes(tree, "View");
-  expect(styleOf(stack!).gap).toBe(2);
-  const segments = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.card,
-  );
-  expect(segments).toHaveLength(3);
-  expect(
-    segments.map((node) => {
-      const style = styleOf(node);
-      return [style.borderTopLeftRadius, style.borderBottomLeftRadius];
-    }),
-  ).toEqual([
-    [16, 4],
-    [4, 4],
-    [4, 16],
-  ]);
-  expect(
-    nodes(tree, "View").filter((node) => styleOf(node).height === 1),
-  ).toHaveLength(0);
-});
-
-test("a group can carry a caption below it", () => {
-  useThemeKind("ios");
-  const tree = draw(ListGroup, {
-    footer: "Options follow WhatsApp.",
-    children: row("a"),
-  });
-  expect(text(tree)).toContain("Options follow WhatsApp.");
-});
-
-test("a pressable row is a button named by its title, subtitle and value, with a 44 pt minimum", () => {
+test("a plain row is a button named by its title and subtitle, with a 44 pt minimum and a chevron when it opens a page", () => {
   useThemeKind("ios");
   const pressed: string[] = [];
-  const tree = draw(ListRow, {
+  const tree = draw(PlainRow, {
     title: "WhatsApp",
     subtitle: "+60 12-345 6789",
-    value: "Linked",
     chevron: true,
     onPress: () => pressed.push("open"),
   });
   const [button] = nodes(tree, "Pressable");
   expect(button?.props).toMatchObject({
     accessibilityRole: "button",
-    accessibilityLabel: "WhatsApp, +60 12-345 6789, Linked",
+    accessibilityLabel: "WhatsApp, +60 12-345 6789",
     accessibilityState: { disabled: false },
   });
   expect(touchHeight(button!)).toBeGreaterThanOrEqual(44);
   expect(symbols(tree, "forward")).toHaveLength(1);
   (button?.props.onPress as () => void)();
   expect(pressed).toEqual(["open"]);
+  expect(
+    symbols(draw(PlainRow, { title: "a", onPress: noop }), "forward"),
+  ).toHaveLength(0);
 });
 
-test("a row can name itself for screen readers, be destructive, or be disabled", () => {
+test("a plain row can name itself for screen readers, be an action in the accent colour, or be disabled", () => {
   useThemeKind("ios");
-  const tree = draw(ListRow, {
-    title: "Delete account",
-    destructive: true,
-    accessibilityLabel: "Delete your account",
-    accessibilityHint: "Asks you to confirm",
+  const tree = draw(PlainRow, {
+    title: "View all messages…",
+    tinted: true,
+    accessibilityLabel: "View all messages",
+    accessibilityHint: "Shows every match",
     onPress: noop,
   });
   expect(nodes(tree, "Pressable")[0]?.props).toMatchObject({
-    accessibilityLabel: "Delete your account",
-    accessibilityHint: "Asks you to confirm",
+    accessibilityLabel: "View all messages",
+    accessibilityHint: "Shows every match",
   });
-  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
-    env.theme.tokens.destructive,
-  );
-  const off = draw(ListRow, { title: "Mute", disabled: true, onPress: noop });
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(env.theme.tokens.primary);
+  const off = draw(PlainRow, { title: "Mute", disabled: true, onPress: noop });
   expect(nodes(off, "Pressable")[0]?.props).toMatchObject({
     disabled: true,
     accessibilityState: { disabled: true },
   });
+  expect(styleOf(nodes(off, "Text")[0]!).color).toBe(
+    env.theme.tokens.disabledForeground,
+  );
+});
+
+test("a plain row is as tall as what it holds: a title is a 44 pt row, a subtitle makes it taller, a person or chat is as tall as a chat row", () => {
+  useThemeKind("ios");
+  const height = (props: r<Record<string, unknown>>) =>
+    styleOf(
+      nodes(
+        draw(PlainRow, { title: "a", onPress: noop, ...props }),
+        "Pressable",
+      )[0]!,
+    ).minHeight;
+  expect([
+    height({}),
+    height({ subtitle: "b" }),
+    height({ prominent: true }),
+  ]).toEqual([
+    env.theme.size.row,
+    env.theme.size.rowTall,
+    env.theme.size.rowProminent,
+  ]);
 });
 
 test("a pressed row shows a highlight behind it on iOS instead of dimming, and ripples on Android", () => {
   useThemeKind("ios");
   const ios = nodes(
-    draw(ListRow, { title: "WhatsApp", onPress: noop }),
+    draw(PlainRow, { title: "WhatsApp", onPress: noop }),
     "Pressable",
   )[0]!;
   expect(styleOf(ios).backgroundColor).toBeUndefined();
@@ -165,7 +115,7 @@ test("a pressed row shows a highlight behind it on iOS instead of dimming, and r
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const android = nodes(
-      draw(ListRow, { title: "WhatsApp", onPress: noop }),
+      draw(PlainRow, { title: "WhatsApp", onPress: noop }),
       "Pressable",
     )[0]!;
     expect(pressedStyle(android)).toEqual({
@@ -182,19 +132,42 @@ test("a pressed row shows a highlight behind it on iOS instead of dimming, and r
   }
 });
 
-test("an information row is read as one element unless it holds its own control", () => {
+test("on iOS a row's divider is a hairline under it, inset to the text; Android draws none and sets rows apart by space", () => {
   useThemeKind("ios");
-  const info = draw(ListRow, { title: "Messages", value: "On" });
-  expect(nodes(info, "Pressable")).toHaveLength(0);
-  expect(nodes(info, "View")[0]?.props).toMatchObject({
-    accessible: true,
-    accessibilityLabel: "Messages, On",
-  });
-  const withButton = draw(ListRow, {
-    title: "iPhone 17",
-    trailing: createElement("Pressable", { accessibilityLabel: "Revoke" }),
-  });
-  expect(nodes(withButton, "View")[0]?.props.accessible).toBe(false);
+  const line = (inset: string) =>
+    nodes(draw(RowDivider, { inset }), "View").map(styleOf);
+  expect(line("icon")).toEqual([
+    {
+      position: "absolute",
+      right: 0,
+      bottom: 0,
+      left: 60,
+      height: 1,
+      backgroundColor: env.theme.tokens.border,
+    },
+  ]);
+  expect(
+    ["none", "icon", "app", "avatar"].map((inset) => line(inset)[0]?.left),
+  ).toEqual([16, 60, 74, 80]);
+  const row = draw(PlainRow, { title: "a", divider: "app", onPress: noop });
+  expect(
+    nodes(row, "View").filter((node) => styleOf(node).height === 1),
+  ).toHaveLength(1);
+  expect(
+    nodes(draw(PlainRow, { title: "a", onPress: noop }), "View").filter(
+      (node) => styleOf(node).height === 1,
+    ),
+  ).toHaveLength(0);
+  expect(decorations(row)).toEqual([]);
+  useThemeKind("android");
+  expect(nodes(draw(RowDivider, { inset: "app" }), "View")).toHaveLength(0);
+  expect(
+    nodes(
+      draw(PlainRow, { title: "a", divider: "app", onPress: noop }),
+      "View",
+    ).filter((node) => styleOf(node).height === 1),
+  ).toHaveLength(0);
+  expect(styleOf(nodes(draw(RowGap, {}), "View")[0]!)).toEqual({ height: 4 });
 });
 
 test("a section header keeps the caller's casing and is announced as a heading", () => {

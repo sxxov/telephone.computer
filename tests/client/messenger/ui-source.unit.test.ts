@@ -82,3 +82,25 @@ test("no glass backdrop tone is left: glass is plain, and a sheet's glass is the
   expect(holding(/\bGlassTone\b|\bbackdrop\b/iu)).toEqual([]);
   expect(holding(/<GlassSurface[^>]*\btone=/u)).toEqual([]);
 });
+
+test("the hand-drawn list primitives are gone: a short list is a native form, a long one plain rows, a text field a native field (NU-19)", () => {
+  const paths = SOURCES.map((source) => source.path);
+  for (const gone of [
+    "ListGroup.tsx",
+    "ListRow.tsx",
+    "CardRow.tsx",
+    "FieldRow.tsx",
+    "cardRowPosition.ts",
+  ])
+    expect(paths).not.toContain(`src/ui/components/${gone}`);
+  expect(
+    holding(
+      /\b(?:ListGroup|ListRow|CardRow|CardRowPosition|cardRowPosition|FieldRow)\b/u,
+    ),
+  ).toEqual([]);
+  // What took their place is in the source, and is the only list row of the kit.
+  expect(paths).toContain("src/ui/components/PlainRow.tsx");
+  expect(paths).toContain(
+    "src/features/groups/components/form/FormTextField.tsx",
+  );
+});

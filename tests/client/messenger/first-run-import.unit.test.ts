@@ -6,7 +6,6 @@ import {
   loadSource,
   nodes,
   pressable,
-  symbols,
   text,
   useThemeKind,
   type Node,
@@ -65,13 +64,18 @@ test("each phase of the import is drawn with its words and counts, in a native b
   expect(text(receiving)).toContain(
     "312 conversations received · 120 chats ready · 4,300 messages loaded",
   );
-  expect(nodes(receiving, "ProgressView")[0]?.props.value).toBe(0.38);
+  expect(nodes(receiving, "ProgressView")[0]?.props.value).toBeCloseTo(
+    120 / 312,
+    6,
+  );
   const creating = importPage(importing(CREATING));
   expect(text(creating)).toContain("Creating chats · 96%");
   const done = importPage(importing(DONE));
   expect(titleOf(done)).toBe("History Imported");
   expect(text(done)).toContain("Everything we found is imported.");
-  expect(symbols(done, "check")).toHaveLength(1);
+  // An imported app says so, with its bar full.
+  expect(text(done)).toContain("Imported");
+  expect(nodes(done, "ProgressView")[0]?.props.value).toBe(1);
   expect(pressable(done, "Done")).toBeDefined();
   for (const tree of [waiting, receiving, creating, done])
     expect(text(tree)).not.toMatch(/Space|server/u);

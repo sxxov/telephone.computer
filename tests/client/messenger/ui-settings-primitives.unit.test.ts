@@ -17,11 +17,10 @@ import {
 } from "./ui.support";
 
 // The primitives the Settings screen added or extended (UI-09): the icon
-// tile, the row action, the confirmation, and the row's chip and leading slot.
+// tile, the row action, the confirmation, and the switch row's leading slot.
 
 const IconTile = await load("components/IconTile.tsx", "IconTile");
 const RowAction = await load("components/RowAction.tsx", "RowAction");
-const ListRow = await load("components/ListRow.tsx", "ListRow");
 const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 
 const noop = () => undefined;
@@ -115,43 +114,6 @@ test("a row action is a 44 pt text button with its own screen-reader name, in ti
     disabled: true,
     accessibilityState: { disabled: true },
   });
-});
-
-test("a row can carry a chip on its subtitle line, and says it", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(ListRow, { title: "This phone", chip: "This device" });
-  expect(text(tree)).toBe("This phoneThis device");
-  expect(nodes(tree, "View")[0]?.props).toMatchObject({
-    accessible: true,
-    accessibilityLabel: "This phone, This device",
-  });
-  expect(touchHeight(nodes(tree, "View")[0]!)).toBeGreaterThanOrEqual(64);
-});
-
-test("a profile row is as tall as a chat row, with a semibold title over a 15 pt subtitle", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(ListRow, {
-    title: "Your account",
-    subtitle: "Signed in with Apple",
-    prominent: true,
-  });
-  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(76);
-  const [title, subtitle] = nodes(tree, "Text");
-  expect(styleOf(title!)).toMatchObject({ fontSize: 17, fontWeight: "600" });
-  expect(styleOf(subtitle!)).toMatchObject({ fontSize: 15 });
-});
-
-test("a tinted row is an action in the tint colour; a plain row is not", () => {
-  useThemeKind("ios-glass");
-  const color = (props: r<Record<string, unknown>>) =>
-    styleOf(
-      nodes(draw(ListRow, { title: "Link a chat app", ...props }), "Text")[0]!,
-    ).color;
-  expect(color({ tinted: true, onPress: noop })).toBe(env.theme.tokens.primary);
-  expect(color({ onPress: noop })).toBe(env.theme.tokens.foreground);
-  expect(color({ tinted: true, destructive: true, onPress: noop })).toBe(
-    env.theme.tokens.destructive,
-  );
 });
 
 test("a switch row can lead with an icon tile, which sits before the native switch", () => {

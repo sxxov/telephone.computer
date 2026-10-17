@@ -45,13 +45,7 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
         { row: true },
       )}
     >
-      <Avatar
-        name={chat}
-        size={40}
-        seed={match.chatKey}
-        network={network}
-        ring="card"
-      />
+      <Avatar name={chat} size={40} seed={match.chatKey} network={network} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View
           style={{

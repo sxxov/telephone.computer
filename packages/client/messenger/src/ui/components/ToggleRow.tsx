@@ -24,12 +24,12 @@ export type ToggleRowProps = {
   value: boolean;
   onValueChange: (value: boolean) => void;
   disabled?: boolean;
-  /** An icon tile, as on a ListRow. */
+  /** An icon tile before the label. */
   leading?: ReactNode;
 };
 
 /**
- * A labelled switch row for a ListGroup: the native SwiftUI toggle on iOS and
+ * A labelled switch row of a plain list: the native SwiftUI toggle on iOS and
  * the Material 3 Jetpack Compose switch on Android, through @expo/ui, in the
  * system appearance. iOS passes no tint, so the switch keeps the system's own
  * colour (C135). Android seeds the host's palette from the accent, which the

@@ -68,9 +68,9 @@ const ROW: SearchRow = {
 };
 const ITEMS: SearchItem[] = [
   { kind: "header", key: "h", title: "Recent searches" },
-  { kind: "recent", key: "recent:clinic", text: "clinic", position: "only" },
-  { kind: "memory", key: "m", memory: MEMORY, position: "only" },
-  { kind: "message", key: "message", row: ROW, position: "only" },
+  { kind: "recent", key: "recent:clinic", text: "clinic", last: true },
+  { kind: "memory", key: "m", memory: MEMORY, last: true },
+  { kind: "message", key: "message", row: ROW, last: true },
 ];
 const fakeSearch = (chatName: string | null) => ({
   state: initialSearch("all"),

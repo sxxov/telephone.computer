@@ -1,14 +1,10 @@
 import { useRouter } from "expo-router";
-import { View } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
 import { NetworkTile } from "../../../ui/components/NetworkTile";
-import { PillButton } from "../../../ui/components/PillButton";
-import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useFirstRunActive } from "../../auth/api";
 import { pathAfter } from "../../auth/first-run";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { PasscodeNotice } from "../../security/components/PasscodeNotice";
 import { useLinkedAccounts } from "../api";
 import {
@@ -19,24 +15,9 @@ import {
 } from "../link-apps";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
 
-function Linked() {
-  return (
-    <View
-      accessible
-      accessibilityLabel="Linked"
-      style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
-    >
-      <Icon name="check" size={16} color="mutedForeground" />
-      <Text role="callout" color="mutedForeground">
-        Linked
-      </Text>
-    </View>
-  );
-}
-
 /**
- * FTUE04, "Link Your Chat Apps": a row for each app with a "+ Link" pill, or
- * "Linked". In the first run Continue waits for one linked app and goes on to
+ * FTUE04, "Link Your Chat Apps": a native form with a row for each app, with
+ * a "Link" button at its end, or "Linked". In the first run Continue waits for one linked app and goes on to
  * the import. Opened from Settings, by someone already signed in, the same
  * screen only links more apps and its button closes it.
  */
@@ -62,34 +43,33 @@ export function LinkAppsScreen() {
             firstRun ? router.push(pathAfter("link-apps")) : router.back(),
         },
       }}
-    >
-      {/* Linking brings chats onto the phone; warn first if it has no passcode. */}
-      <PasscodeNotice />
-      <ListGroup
-        inset="app"
-        footer="Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings."
-      >
-        {appRows(networks).map((row: r<AppRow>) => (
-          <ListRow
-            key={row.network}
-            leading={<NetworkTile network={row.network} />}
-            title={row.name}
-            subtitle={row.detail}
-            trailing={
-              row.state === "linked" ? (
-                <Linked />
-              ) : row.state === "available" ? (
-                <PillButton
-                  icon="add"
-                  label="Link"
-                  accessibilityLabel={`Link ${row.name}`}
-                  onPress={() => router.push(LINK_ROUTES[row.network])}
-                />
-              ) : undefined
-            }
-          />
-        ))}
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <>
+          {/* Linking brings chats onto the phone; warn first if it has no passcode. */}
+          <PasscodeNotice />
+          <FormSection footer="Your logins stay on this phone, and your messages never leave it. You can link more apps any time in Settings.">
+            {appRows(networks).map((row: r<AppRow>) => (
+              <FormRow
+                key={row.network}
+                leading={<NetworkTile network={row.network} />}
+                title={row.name}
+                subtitle={row.detail}
+                {...(row.state === "linked" ? { value: "Linked" } : {})}
+                {...(row.state === "available"
+                  ? {
+                      button: {
+                        label: "Link",
+                        icon: "add" as const,
+                        accessibilityLabel: `Link ${row.name}`,
+                        onPress: () => router.push(LINK_ROUTES[row.network]),
+                      },
+                    }
+                  : {})}
+              />
+            ))}
+          </FormSection>
+        </>
+      }
+    />
   );
 }

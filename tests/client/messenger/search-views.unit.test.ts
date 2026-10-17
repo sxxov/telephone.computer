@@ -7,6 +7,7 @@ import type { SearchRow } from "../../../packages/client/messenger/src/features/
 import {
   decorations,
   draw,
+  everyNode,
   load,
   nodes,
   symbols,
@@ -244,11 +245,11 @@ function list(items: readonly SearchItem[]) {
 
 const ROW_ITEMS: SearchItem[] = [
   { kind: "header", key: "h", title: "Recent searches" },
-  { kind: "recent", key: "r", text: "clinic", position: "first" },
-  { kind: "showAllRecents", key: "s", position: "last" },
-  { kind: "message", key: "m", row: searchRow(), position: "only" },
-  { kind: "memory", key: "x", memory: memory(), position: "only" },
-  { kind: "viewAll", key: "v", section: "messages", position: "last" },
+  { kind: "recent", key: "r", text: "clinic", last: false },
+  { kind: "showAllRecents", key: "s", last: true },
+  { kind: "message", key: "m", row: searchRow(), last: true },
+  { kind: "memory", key: "x", memory: memory(), last: true },
+  { kind: "viewAll", key: "v", section: "messages", last: true },
   {
     kind: "note",
     key: "n",
@@ -280,8 +281,9 @@ test("the list is virtualized, keyed and typed by row, padded for the home indic
     "note",
     "note",
   ]);
-  expect(props.contentContainerStyle).toMatchObject({
-    paddingHorizontal: 16,
+  // Rows run the full width, as the chat list's do; headers and notes pad themselves.
+  expect(props.contentContainerStyle).toEqual({
+    paddingTop: 16,
     paddingBottom: 66,
   });
   props.onEndReached();
@@ -293,13 +295,15 @@ test("the list is virtualized, keyed and typed by row, padded for the home indic
     // Under the native bar the list starts below it and scrolls beneath it.
     contentInsetAdjustmentBehavior: "automatic",
   });
-  // The scope and sort controls are the list's header, above the first row.
-  expect(render((element as Node).props.ListHeaderComponent)).toMatchObject({
-    props: { testID: "controls" },
-  });
+  // The scope and sort controls are the list's header, above the first row, with the side padding the rows do not have.
+  const header = render((element as Node).props.ListHeaderComponent);
+  expect(styleOf(header as Node)).toEqual({ paddingHorizontal: 16 });
+  expect(
+    nodes(header, "View").some((node) => node.props.testID === "controls"),
+  ).toBe(true);
 });
 
-test("each kind of row draws as its card row and does what it says when pressed", () => {
+test("each kind of row draws as a row of the plain list and does what it says when pressed", () => {
   useThemeKind("ios-glass");
   const { draws, calls } = list(ROW_ITEMS);
   const recent = draws(ROW_ITEMS[1]!);
@@ -336,20 +340,45 @@ test("the first header sits at the top of the list and later ones keep their spa
   useThemeKind("ios-glass");
   const { draws } = list(ROW_ITEMS);
   const marginTop = (index: number) =>
-    styleOf(nodes(draws(ROW_ITEMS[0]!, index), "View")[0]!).marginTop;
+    nodes(draws(ROW_ITEMS[0]!, index), "View")
+      .map(styleOf)
+      .find((style) => style.marginTop !== undefined)?.marginTop;
   expect(marginTop(0)).toBe(0);
   expect(marginTop(3)).toBe(28);
 });
 
-test("on Android the rows are Material segments with no glass and no shadows", () => {
-  useThemeKind("android");
-  const { draws } = list(ROW_ITEMS);
-  const drawn = ROW_ITEMS.map((item, index) => draws(item, index));
-  for (const tree of drawn) {
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(decorations(tree)).toEqual([]);
+test("rows are divided by a hairline on iOS, except the last of a section, and set apart by space on Android; neither draws glass, a card or a shadow", () => {
+  const dividers = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).height === 1 && styleOf(node).position === "absolute",
+    );
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const ios = kind === "ios";
+    const { draws } = list(ROW_ITEMS);
+    const drawn = ROW_ITEMS.map((item, index) => draws(item, index));
+    for (const tree of drawn) {
+      expect(nodes(tree, "GlassView")).toHaveLength(0);
+      expect(decorations(tree)).toEqual([]);
+      expect(
+        everyNode(tree).some(
+          (node) => styleOf(node).backgroundColor === env.theme.tokens.card,
+        ),
+      ).toBe(false);
+    }
+    // recent (not last), showAllRecents (last), message (last, but its own section's).
+    expect(dividers(drawn[1])).toHaveLength(ios ? 1 : 0);
+    expect(dividers(drawn[2])).toHaveLength(0);
+    expect(dividers(drawn[3])).toHaveLength(0);
+    expect(
+      dividers(draws({ ...ROW_ITEMS[3]!, last: false } as SearchItem)),
+    ).toHaveLength(ios ? 1 : 0);
+    expect(styleOf(nodes(drawn[1], "View")[0]!).marginBottom).toBe(
+      ios ? undefined : 4,
+    );
+    expect(styleOf(nodes(drawn[2], "View")[0]!).marginBottom).toBeUndefined();
   }
-  expect(styleOf(nodes(drawn[4], "View")[0]!).borderBottomLeftRadius).toBe(16);
 });
 
 test("a note that waits is the system's activity indicator with its words, and a note with an action is a full-height row that highlights when pressed", () => {

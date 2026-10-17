@@ -1,13 +1,15 @@
 import { Stack } from "expo-router";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
+import { ActionStack } from "../../../ui/components/BottomAction";
+import { BottomDock } from "../../../ui/components/BottomDock";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
-import { PrimaryButton } from "../../../ui/components/PrimaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useBarButton } from "../../../ui/shell/BarButton";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormScreen } from "../../groups/components/form/FormScreen";
+import { FormSection } from "../../groups/components/form/FormSection";
 import type { MetaCopy } from "../meta-copy";
 import type { WebStep } from "../meta-stage";
 import { blockedNotice, type Scheduler } from "../meta-web";
@@ -55,19 +57,22 @@ function WindowBar(
   );
 }
 
-/** A page that did not load: why, and a new try. */
+/** A page that did not load: why, in a native form, and Try again under it. */
 function LoadFailed(props: r<{ onRetry: () => void }>) {
-  const theme = useTheme();
   return (
-    <View style={{ padding: theme.space.xl, gap: theme.space.xl }}>
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile round icon="offline" />}
-          title="The page did not load"
-          subtitle="Check your connection, then try again."
-        />
-      </ListGroup>
-      <PrimaryButton label="Try again" onPress={props.onRetry} />
+    <View style={{ flex: 1 }}>
+      <FormScreen>
+        <FormSection>
+          <FormRow
+            leading={<IconTile round icon="offline" />}
+            title="The page did not load"
+            subtitle="Check your connection, then try again."
+          />
+        </FormSection>
+      </FormScreen>
+      <BottomDock>
+        <ActionStack primary={{ label: "Try again", onPress: props.onRetry }} />
+      </BottomDock>
     </View>
   );
 }

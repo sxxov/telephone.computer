@@ -1,28 +1,23 @@
-import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { useDeviceSecurity } from "../api";
 import { passcodeNotice } from "../notice";
 
 /**
  * Warns while the phone has no passcode, before chats are brought onto it;
- * renders nothing otherwise.
+ * renders nothing otherwise. It is a section of the native form it sits in.
  */
 export function PasscodeNotice() {
-  const theme = useTheme();
   const notice = passcodeNotice(useDeviceSecurity().data);
   if (notice === null) return null;
   return (
-    <View style={{ marginBottom: theme.space.lg }}>
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile icon="warning" tone="destructive" />}
-          title="This phone has no passcode"
-          subtitle={notice}
-        />
-      </ListGroup>
-    </View>
+    <FormSection>
+      <FormRow
+        leading={<IconTile icon="warning" tone="destructive" />}
+        title="This phone has no passcode"
+        subtitle={notice}
+      />
+    </FormSection>
   );
 }

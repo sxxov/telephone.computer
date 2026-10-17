@@ -7,10 +7,9 @@ import { GlassIconButton } from "../components/GlassIconButton";
 import { GlassSurface } from "../components/GlassSurface";
 import { Icon } from "../components/Icon";
 import { IconTile } from "../components/IconTile";
-import { ListGroup } from "../components/ListGroup";
-import { ListRow } from "../components/ListRow";
 import { Logo } from "../components/Logo";
 import { NetworkBadge } from "../components/NetworkBadge";
+import { PlainRow } from "../components/PlainRow";
 import { PrimaryButton } from "../components/PrimaryButton";
 import { RowAction } from "../components/RowAction";
 import { SectionHeader } from "../components/SectionHeader";
@@ -148,47 +147,52 @@ function Brand() {
   );
 }
 
+/** The plain list of a virtualized screen, then the controls that sit in a row of their own. */
 function Rows(props: r<Pick<CatalogueProps, "toggled" | "onToggle">>) {
+  const theme = useTheme();
   return (
-    <ListGroup inset="icon" footer="Options follow what WhatsApp supports.">
-      <ListRow
+    <View>
+      <PlainRow
         title="WhatsApp"
         subtitle="+60 12-345 6789"
-        value="Linked"
         chevron
+        divider="icon"
         leading={<IconTile icon="whatsapp" tone={{ network: "whatsapp" }} />}
         onPress={NOTHING}
       />
-      <ListRow
-        title="This phone"
-        chip="This device"
-        leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
+      <PlainRow
+        tinted
+        title="Link a chat app"
+        chevron
+        divider="icon"
+        leading={<IconTile icon="add" tone="tint" />}
+        onPress={NOTHING}
       />
-      <ListRow
-        title="Phone added 4 Oct 2026"
-        leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
-        trailing={<RowAction label="Revoke" destructive onPress={NOTHING} />}
+      <PlainRow
+        prominent
+        title="Tan family"
+        subtitle="Instagram"
+        leading={<Avatar name="Tan family" size={40} />}
+        onPress={NOTHING}
       />
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingHorizontal: theme.space.lg,
+        }}
+      >
+        <Text role="body">Phone added 4 Oct 2026</Text>
+        <RowAction label="Revoke" destructive onPress={NOTHING} />
+      </View>
       <ToggleRow
         label="Show sender and message preview"
         value={props.toggled}
         onValueChange={props.onToggle}
         leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
       />
-      <ListRow
-        tinted
-        title="Link a chat app"
-        chevron
-        leading={<IconTile icon="add" tone="tint" />}
-        onPress={NOTHING}
-      />
-      <ListRow
-        destructive
-        title="Delete account"
-        leading={<IconTile icon="trash" tone="destructive" />}
-        onPress={NOTHING}
-      />
-    </ListGroup>
+    </View>
   );
 }
 

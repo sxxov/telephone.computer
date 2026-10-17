@@ -2,6 +2,7 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useRef, type ReactElement } from "react";
 import { View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
+import { RowGap } from "../../../ui/components/PlainRow";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { BrowserList } from "../api";
 import type { MemoryRow, PagedList } from "../history";
@@ -35,7 +36,11 @@ function stateOf<T>(
   }
 }
 
-/** Memories newest first, read a page at a time as the list scrolls. */
+/**
+ * Memories newest first, read a page at a time as the list scrolls: the plain
+ * list the chat list is, with a divider under each memory on iOS and space
+ * between them on Android.
+ */
 export function MemoryList(props: r<MemoryListProps>) {
   const theme = useTheme();
   const list = useRef<FlashListRef<r<MemoryRow>>>(null);
@@ -53,18 +58,25 @@ export function MemoryList(props: r<MemoryListProps>) {
       data={rows}
       keyExtractor={(row: r<MemoryRow>) => row.id}
       renderItem={({ item }: r<{ item: MemoryRow }>) => (
-        <View style={{ marginBottom: theme.space.md }}>
-          <MemoryRowView memory={item} now={props.now} onShow={show} />
-        </View>
+        <MemoryRowView memory={item} now={props.now} onShow={show} />
       )}
+      ItemSeparatorComponent={theme.platform === "android" ? RowGap : undefined}
       onEndReached={memories.hasMore ? memories.loadMore : undefined}
       onEndReachedThreshold={0.5}
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{
-        padding: theme.space.lg,
-        paddingBottom: theme.space.xxxl,
-      }}
-      ListHeaderComponent={props.header}
+      contentContainerStyle={{ paddingBottom: theme.space.xxxl }}
+      ListHeaderComponent={
+        props.header === null ? null : (
+          <View
+            style={{
+              paddingHorizontal: theme.space.lg,
+              paddingTop: theme.space.lg,
+            }}
+          >
+            {props.header}
+          </View>
+        )
+      }
       ListEmptyComponent={
         <ListState
           {...stateOf(memories.list, memories.failed, props.empty)}

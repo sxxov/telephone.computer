@@ -6,7 +6,9 @@ import {
   env,
   everyNode,
   load,
+  loadSource,
   modifierOf,
+  modifiersOf,
   nodes,
   symbols,
   pressable,
@@ -26,7 +28,6 @@ const Text = await load("components/Text.tsx", "Text");
 const PillButton = await load("components/PillButton.tsx", "PillButton");
 const IconTile = await load("components/IconTile.tsx", "IconTile");
 const NetworkTile = await load("components/NetworkTile.tsx", "NetworkTile");
-const FieldRow = await load("components/FieldRow.tsx", "FieldRow");
 const PageDots = await load("components/PageDots.tsx", "PageDots");
 const ProgressBar = await load("components/ProgressBar.tsx", "ProgressBar");
 const AppleSignInButton = await load(
@@ -39,6 +40,14 @@ const GoogleSignInButton = await load(
 );
 const BottomDock = await load("components/BottomDock.tsx", "BottomDock");
 const FirstRunPage = await load("shell/FirstRunPage.tsx", "FirstRunPage");
+const FormSection = await loadSource(
+  "features/groups/components/form/FormSection.tsx",
+  "FormSection",
+);
+const FormRow = await loadSource(
+  "features/groups/components/form/FormRow.tsx",
+  "FormRow",
+);
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
@@ -116,84 +125,6 @@ test("an app tile is a 44 pt rounded square in the network's colour with its gen
       true,
     );
   }
-});
-
-test("a field row labels its field, speaks that label, and asks the keyboard and autofill for what the field is", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(FieldRow, {
-    label: "Phone number",
-    kind: "phone",
-    placeholder: "12-345 6789",
-    value: "",
-    maxLength: 20,
-    onChangeText: noop,
-    onSubmit: noop,
-  });
-  const [input] = nodes(tree, "TextInput");
-  expect(input?.props).toMatchObject({
-    accessibilityLabel: "Phone number",
-    keyboardType: "phone-pad",
-    autoComplete: "tel-national",
-    placeholder: "12-345 6789",
-    maxLength: 20,
-    returnKeyType: "done",
-    editable: true,
-  });
-  expect(text(tree)).toContain("Phone number");
-  expect(styleOf(input!)).toMatchObject({
-    fontSize: 17,
-    color: env.theme.tokens.foreground,
-  });
-  expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(60);
-  const name = draw(FieldRow, {
-    label: "Name",
-    kind: "name",
-    value: "A",
-    onChangeText: noop,
-  });
-  expect(nodes(name, "TextInput")[0]?.props).toMatchObject({
-    autoCapitalize: "words",
-    autoComplete: "name",
-    returnKeyType: "default",
-  });
-  const secret = draw(FieldRow, {
-    label: "Password",
-    kind: "secret",
-    stacked: true,
-    value: "",
-    onChangeText: noop,
-  });
-  expect(nodes(secret, "TextInput")[0]?.props).toMatchObject({
-    secureTextEntry: true,
-    autoCorrect: false,
-  });
-  // A stacked field puts its label above, in the caption size.
-  expect(styleOf(nodes(secret, "Text")[0]!).fontSize).toBe(13);
-  expect(styleOf(nodes(secret, "View")[0]!).flexDirection).toBeUndefined();
-});
-
-test("a field row reports typing and its return key, and a disabled one cannot be edited", () => {
-  useThemeKind("ios-glass");
-  const typed: string[] = [];
-  let submitted = 0;
-  const tree = draw(FieldRow, {
-    label: "Name",
-    value: "",
-    onChangeText: (value: string) => typed.push(value),
-    onSubmit: () => submitted++,
-  });
-  const [input] = nodes(tree, "TextInput");
-  (input?.props.onChangeText as (value: string) => void)("Aisha");
-  (input?.props.onSubmitEditing as () => void)();
-  expect(typed).toEqual(["Aisha"]);
-  expect(submitted).toBe(1);
-  const off = draw(FieldRow, {
-    label: "Name",
-    value: "x",
-    disabled: true,
-    onChangeText: noop,
-  });
-  expect(nodes(off, "TextInput")[0]?.props.editable).toBe(false);
 });
 
 test("the page indicator draws round dots as the platforms do, the current page's in the tint colour, and every dot is a named touch target", () => {
@@ -550,6 +481,62 @@ test("the illustration is decoration under the subtitle, and the content follows
   ).toBeDefined();
 });
 
+test("a page of rows is a native form: the subtitle and the picture are its first block, the sections follow, and it is the page's own scroll view", () => {
+  const sections = createElement(FormSection, {
+    footer: "A note",
+    children: createElement(FormRow, { title: "One" }),
+  });
+  const page = {
+    ...PAGE,
+    illustration: createElement("View", { testID: "art" }),
+    form: sections,
+  };
+  useThemeKind("ios");
+  const ios = draw(FirstRunPage, page);
+  // The form is the scroll view, so the page has none of its own.
+  expect(nodes(ios, "ScrollView")).toHaveLength(0);
+  const [form] = nodes(ios, "Form");
+  const [intro, rows] = nodes(form, "Section");
+  expect(text(nodes(intro, "Text"))).toBe("Pick the apps you chat on.");
+  expect(nodes(intro, "View").some((node) => node.props.testID === "art")).toBe(
+    true,
+  );
+  // The intro has no card or separator, as an introduction in a system form has none.
+  expect(
+    modifiersOf(nodes(intro, "VStack")[0]!).map((modifier) => modifier.$type),
+  ).toEqual(["listRowBackground", "listRowSeparator", "listRowInsets"]);
+  expect(rows?.props.footer).toBeDefined();
+  expect(text(rows)).toContain("One");
+  // The buttons stay a row under the form, and the page sits on the list colour a form does.
+  const order = everyNode(ios).map((node) => String(node.type));
+  expect(order.indexOf("Form")).toBeLessThan(order.indexOf("SwiftButton"));
+  expect(styleOf(nodes(ios, "View")[0]!).backgroundColor).toBe(
+    env.theme.tokens.backgroundList,
+  );
+  useThemeKind("android");
+  const android = draw(FirstRunPage, page);
+  expect(nodes(android, "ScrollView")).toHaveLength(0);
+  const [list] = nodes(android, "LazyColumn");
+  expect(text(nodes(list, "Text"))).toBe("Pick the apps you chat on.");
+  expect(nodes(list, "ListItem")).toHaveLength(1);
+});
+
+test("a page with plain content keeps its scroll view and the page colour, and a form page without words or picture has no intro block", () => {
+  useThemeKind("ios");
+  const plain = draw(FirstRunPage, { ...PAGE, children: "list" });
+  expect(nodes(plain, "Form")).toHaveLength(0);
+  expect(styleOf(nodes(plain, "View")[0]!).backgroundColor).toBe(
+    env.theme.tokens.background,
+  );
+  const bare = draw(FirstRunPage, {
+    title: "All Set",
+    form: createElement(FormSection, {
+      children: createElement(FormRow, { title: "One" }),
+    }),
+  });
+  expect(nodes(nodes(bare, "Form")[0], "Section")).toHaveLength(1);
+});
+
 test("the buttons are a row under the content: the primary with the glass secondary above it on iOS, a text one on Android, and a custom dock in their place", () => {
   useThemeKind("ios-glass");
   const two = {
@@ -628,7 +615,6 @@ test("no first-run primitive draws a shadow, border or elevation, on any platfor
       draw(PillButton, { label: "Link", icon: "add", onPress: noop }),
       draw(IconTile, { icon: "lock", round: true }),
       draw(NetworkTile, { network: "whatsapp" }),
-      draw(FieldRow, { label: "Name", value: "", onChangeText: noop }),
       draw(PageDots, { count: 3, current: 0, onSelect: noop }),
       draw(ProgressBar, { value: 0.5, label: "x" }),
       draw(FirstRunPage, {

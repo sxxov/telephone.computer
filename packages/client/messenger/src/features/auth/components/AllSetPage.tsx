@@ -1,10 +1,8 @@
-import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
-import { MemoryProgressView } from "../../sync/components/MemoryProgressView";
+import { FormProgress } from "../../groups/components/form/FormProgress";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { importedChatsText } from "../../sync/import-progress";
 import type { MemoryProgress } from "../../sync/memory-progress";
 import { linkedChatAppsText } from "../first-run";
@@ -20,38 +18,47 @@ type AllSetPageProps = {
 };
 
 /**
- * The page of FTUE11, "You're All Set": what was set up, and "Open my chats".
- * Once a Space was created it also shows how far its messages have been read
- * for memories, in a native progress bar.
+ * The page of FTUE11, "You're All Set": what was set up, and "Open my chats",
+ * in a native form. Once a Space was created it also shows how far its
+ * messages have been read for memories, in the system's progress view.
  */
 export function AllSetPage(props: r<AllSetPageProps>) {
-  const theme = useTheme();
+  const { memories } = props;
   return (
     <FirstRunPage
       title="You're All Set"
       subtitle="Your chats are in one place, with reply ideas ready when you need them."
       illustration={<AllSetArt />}
       actions={{ primary: { label: "Open my chats", onPress: props.onOpen } }}
-    >
-      <ListGroup inset="icon">
-        <ListRow
-          leading={<IconTile round icon="check" />}
-          title={linkedChatAppsText(props.apps)}
-        />
-        <ListRow
-          leading={<IconTile round icon="check" />}
-          title={importedChatsText(props.chats)}
-        />
-        <ListRow
-          leading={<IconTile round icon="check" />}
-          title="Memories appear as we find them"
-        />
-      </ListGroup>
-      {props.memories !== null && (
-        <View style={{ marginTop: theme.space.xxl }}>
-          <MemoryProgressView progress={props.memories} />
-        </View>
-      )}
-    </FirstRunPage>
+      form={
+        <>
+          <FormSection>
+            <FormRow
+              leading={<IconTile round icon="check" />}
+              title={linkedChatAppsText(props.apps)}
+            />
+            <FormRow
+              leading={<IconTile round icon="check" />}
+              title={importedChatsText(props.chats)}
+            />
+            <FormRow
+              leading={<IconTile round icon="check" />}
+              title="Memories appear as we find them"
+            />
+          </FormSection>
+          {memories !== null && (
+            <FormSection>
+              <FormProgress
+                title={memories.text}
+                fraction={
+                  memories.state === "waiting" ? null : memories.fraction
+                }
+                note={memories.note}
+              />
+            </FormSection>
+          )}
+        </>
+      }
+    />
   );
 }

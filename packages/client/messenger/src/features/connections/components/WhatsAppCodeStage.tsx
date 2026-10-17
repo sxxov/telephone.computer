@@ -1,17 +1,15 @@
 import { View } from "react-native";
-import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Icon } from "../../../ui/components/Icon";
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
-import { PillButton } from "../../../ui/components/PillButton";
-import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { FormCustom } from "../../groups/components/form/FormCustom";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { displayNote } from "../pairing-display-copy";
 import { RELINK_CODE } from "../whatsapp-pairing-steps";
 import { countdownText, type CodeView } from "../whatsapp-stages";
-import { CopyCodeButton } from "./CopyCodeButton";
+import { useCopyCode } from "./copy-code";
 import { LinkedArt } from "./LinkedArt";
 import { PairingCode } from "./PairingCode";
 
@@ -35,130 +33,91 @@ type CodeStageProps = {
   onContinue: () => void;
 };
 
+/** The short checklist under the code, one numbered row each. */
 function Checklist() {
   return (
-    <ListGroup inset="icon">
+    <FormSection>
       {CHECKLIST.map((step: string, index: number) => (
-        <ListRow
+        <FormRow
           key={step}
           leading={<IconTile round label={String(index + 1)} size={28} />}
           title={step}
           accessibilityLabel={`Step ${String(index + 1)}, ${step}`}
         />
       ))}
-    </ListGroup>
+    </FormSection>
   );
 }
 
-/** The code on a filled card, its countdown to the deadline the login settled, and Copy code. */
-function CodeCard(props: r<{ code: string; remainingMs: number }>) {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        borderRadius: theme.radius.card,
-        backgroundColor: theme.tokens.card,
-        padding: theme.space.lg,
-        paddingBottom: theme.space.xs,
-      }}
-    >
-      <PairingCode code={props.code} />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingHorizontal: theme.space.xs,
-        }}
-      >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: theme.space.xs,
-          }}
-        >
-          <Icon name="timer" size={14} color="mutedForeground" />
-          <Text role="caption" color="mutedForeground">
-            {countdownText(props.remainingMs)}
-          </Text>
-        </View>
-        <CopyCodeButton key={props.code} code={props.code} />
-      </View>
-    </View>
-  );
-}
-
-function Waiting(
-  props: r<{
-    code: string;
-    remainingMs: number;
-    note: string | null;
-    presentation: Extract<CodeView, { kind: "waiting" }>["presentation"];
-    onNewCode: () => void;
-  }>,
+/**
+ * The code in a form row of its own, its countdown to the deadline the login
+ * settled with Copy code at the end of it, and Get a new code. Keyed by the
+ * code, so "Copied" starts over with a new one.
+ */
+function CodeSection(
+  props: r<{ code: string; remainingMs: number; onNewCode: () => void }>,
 ) {
   const theme = useTheme();
+  const copy = useCopyCode(props.code);
+  return (
+    <FormSection>
+      <FormCustom>
+        <View style={{ paddingVertical: theme.space.lg }}>
+          <PairingCode code={props.code} />
+        </View>
+      </FormCustom>
+      <FormRow
+        leading={<Icon name="timer" size={16} color="mutedForeground" />}
+        title={countdownText(props.remainingMs)}
+        button={copy}
+      />
+      <FormRow tone="tint" title="Get a new code" onPress={props.onNewCode} />
+    </FormSection>
+  );
+}
+
+/** What the wait says: the system's activity row, and where the platform put the code. */
+function WaitingSection(
+  props: r<{
+    presentation: Extract<CodeView, { kind: "waiting" }>["presentation"];
+  }>,
+) {
   // Where the platform put the code, as it answered (NU-14): nothing is promised that it did not draw.
   const where = displayNote(props.presentation);
   return (
-    <>
-      <CodeCard code={props.code} remainingMs={props.remainingMs} />
-      <View style={{ alignItems: "center" }}>
-        <PillButton
-          variant="text"
-          label="Get a new code"
-          onPress={props.onNewCode}
-        />
-      </View>
-      <View style={{ marginTop: theme.space.sm }}>
-        <Checklist />
-      </View>
-      {props.note !== null && (
-        <View style={{ marginTop: theme.space.lg }}>
-          <Notice
-            title={props.note}
-            detail="Open it yourself, then type the code."
-          />
-        </View>
-      )}
-      <View style={{ marginTop: theme.space.xxl, gap: theme.space.xs }}>
-        <ActivityLabel label="Waiting for WhatsApp…" />
-        <Text role="caption" color="mutedForeground" center>
-          We move on as soon as the link goes through.
-        </Text>
-        {where !== null && (
-          <Text role="caption" color="mutedForeground" center>
-            {where}
-          </Text>
-        )}
-      </View>
-    </>
+    <FormSection {...(where === null ? {} : { footer: where })}>
+      <FormRow
+        busy
+        title="Waiting for WhatsApp…"
+        subtitle="We move on as soon as the link goes through."
+      />
+    </FormSection>
   );
 }
 
-/** The wait for the code: the system spinner, and a line that it is short. It ends in a failure with its own words, never spins on. */
-function Requesting() {
-  const theme = useTheme();
-  return (
-    <View style={{ gap: theme.space.xs }}>
-      <ActivityLabel label="Asking WhatsApp for your code…" />
-      <Text role="caption" color="mutedForeground" center>
-        This takes a few seconds.
-      </Text>
-    </View>
-  );
-}
-
+/** A line of the wait with its tile: a failure's reason, an expired code, the code that could not be shown. */
 function Notice(props: r<{ title: string; detail: string }>) {
   return (
-    <ListGroup inset="icon">
-      <ListRow
+    <FormSection>
+      <FormRow
         leading={<IconTile round icon="info" />}
         title={props.title}
         subtitle={props.detail}
       />
-    </ListGroup>
+    </FormSection>
+  );
+}
+
+/** The wait for the code: the system's activity row, and a line that it is short. It ends in a failure with its own words, never spins on. */
+function Requesting() {
+  return (
+    <FormSection>
+      <FormRow
+        busy
+        title="Asking WhatsApp for your code…"
+        subtitle="This takes a few seconds."
+      />
+    </FormSection>
   );
 }
 
@@ -193,10 +152,50 @@ function actionsOf(props: r<CodeStageProps>) {
   return { primary: { label: "Get a new code", onPress: props.onNewCode } };
 }
 
+/** The form of each state of the code page; the linked page has none. */
+function Body(props: r<CodeStageProps>) {
+  const { view } = props;
+  switch (view.kind) {
+    case "waiting":
+      return (
+        <>
+          <CodeSection
+            key={view.code}
+            code={view.code}
+            remainingMs={view.remainingMs}
+            onNewCode={props.onNewCode}
+          />
+          <Checklist />
+          {view.note !== null && (
+            <Notice
+              title={view.note}
+              detail="Open it yourself, then type the code."
+            />
+          )}
+          <WaitingSection presentation={view.presentation} />
+        </>
+      );
+    case "requesting":
+      return <Requesting />;
+    case "expired":
+      return (
+        <Notice
+          title="This code has expired"
+          detail="Get a new code and enter it in WhatsApp."
+        />
+      );
+    case "failed":
+      return <Notice title={failureTitle(view.code)} detail={view.message} />;
+    case "linked":
+      return null;
+  }
+}
+
 /**
  * FTUE05c, "Enter This Code": the code and what to do with it, then the wait
- * and the result. Every wait ends in a reason and a fix (C131): a code that
- * was not asked for in time, a countdown that ran out, a refused relink.
+ * and the result, in a native form. Every wait ends in a reason and a fix
+ * (C131): a code that was not asked for in time, a countdown that ran out, a
+ * refused relink.
  */
 export function WhatsAppCodeStage(props: r<CodeStageProps>) {
   const { view } = props;
@@ -215,26 +214,7 @@ export function WhatsAppCodeStage(props: r<CodeStageProps>) {
       subtitle="Open WhatsApp and type it in under Linked devices. It expires soon."
       onBack={props.onBack}
       actions={actionsOf(props)}
-    >
-      {view.kind === "waiting" && (
-        <Waiting
-          code={view.code}
-          remainingMs={view.remainingMs}
-          note={view.note}
-          presentation={view.presentation}
-          onNewCode={props.onNewCode}
-        />
-      )}
-      {view.kind === "requesting" && <Requesting />}
-      {view.kind === "expired" && (
-        <Notice
-          title="This code has expired"
-          detail="Get a new code and enter it in WhatsApp."
-        />
-      )}
-      {view.kind === "failed" && (
-        <Notice title={failureTitle(view.code)} detail={view.message} />
-      )}
-    </FirstRunPage>
+      form={<Body {...props} />}
+    />
   );
 }

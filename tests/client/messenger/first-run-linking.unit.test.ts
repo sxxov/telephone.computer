@@ -35,16 +35,19 @@ const source = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
   );
-// The copy button reads the clipboard through a mutation; it renders as its own host element here.
+// Copy code reads the clipboard through a mutation; here it is a row button that copies nothing.
 await mock.module(
-  source("features/connections/components/CopyCodeButton.tsx"),
-  () => ({ CopyCodeButton: "CopyCodeButton" }),
+  source("features/connections/components/copy-code.ts"),
+  () => ({
+    useCopyCode: () => ({ label: "Copy code", icon: "copy", onPress: noop }),
+  }),
 );
 const WhatsAppCodeStage = await loadSource(
   "features/connections/components/WhatsAppCodeStage.tsx",
   "WhatsAppCodeStage",
 );
 
+const noop = () => undefined;
 const NUMBER = "+60123456789";
 const CODE = "K7Q2-9XMB";
 const phone = { ...base, status: "phone_number_required" } as const;
@@ -215,7 +218,7 @@ test("a connector that closes the login on its own clock is the same expiry, and
   );
   // Where the code was, nothing lingers: no code, no countdown, no copy button.
   expect(text(tree)).not.toContain("Expires in");
-  expect(nodes(tree, "CopyCodeButton")).toHaveLength(0);
+  expect(() => pressable(tree, "Copy code")).toThrow();
   expect(symbols(tree, "timer")).toHaveLength(0);
   expect(env.theme.platform).toBe("ios");
 });

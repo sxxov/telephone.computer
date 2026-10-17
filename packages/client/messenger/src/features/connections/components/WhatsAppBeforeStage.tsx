@@ -1,7 +1,7 @@
 import { IconTile } from "../../../ui/components/IconTile";
-import { ListGroup } from "../../../ui/components/ListGroup";
-import { ListRow } from "../../../ui/components/ListRow";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { FormRow } from "../../groups/components/form/FormRow";
+import { FormSection } from "../../groups/components/form/FormSection";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { BEFORE_NOTE } from "../pairing-display-copy";
 
@@ -39,7 +39,7 @@ function steps(ios: boolean): readonly Step[] {
   ];
 }
 
-/** FTUE05b, "Before You Switch": the six steps to take in WhatsApp. */
+/** FTUE05b, "Before You Switch": the six steps to take in WhatsApp, in a native form. */
 export function WhatsAppBeforeStage(
   props: r<{ onBack: () => void; onGetCode: () => void }>,
 ) {
@@ -51,18 +51,19 @@ export function WhatsAppBeforeStage(
       subtitle="You will leave this app for a minute. Here is exactly what to tap in WhatsApp."
       onBack={props.onBack}
       actions={{ primary: { label: "Get my code", onPress: props.onGetCode } }}
-    >
-      <ListGroup inset="icon" footer={BEFORE_NOTE}>
-        {steps(ios).map(([title, detail]: Step, index: number) => (
-          <ListRow
-            key={title}
-            leading={<IconTile round label={String(index + 1)} />}
-            title={title}
-            subtitle={detail}
-            accessibilityLabel={`Step ${String(index + 1)}, ${title}. ${detail}`}
-          />
-        ))}
-      </ListGroup>
-    </FirstRunPage>
+      form={
+        <FormSection footer={BEFORE_NOTE}>
+          {steps(ios).map(([title, detail]: Step, index: number) => (
+            <FormRow
+              key={title}
+              leading={<IconTile round label={String(index + 1)} />}
+              title={title}
+              subtitle={detail}
+              accessibilityLabel={`Step ${String(index + 1)}, ${title}. ${detail}`}
+            />
+          ))}
+        </FormSection>
+      }
+    />
   );
 }

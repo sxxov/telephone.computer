@@ -1,18 +1,19 @@
 import { Avatar } from "../../../ui/components/Avatar";
-import { ListRow } from "../../../ui/components/ListRow";
+import { PlainRow } from "../../../ui/components/PlainRow";
 import type { ChatListRow } from "../../chats/merge";
 import { chatTitle } from "../forward-search";
 
-/** One chat the message can go to: its avatar and name, a row of the list with its own press feedback. */
+/** One chat the message can go to: its avatar and name, a row of the plain list with its own press feedback and, on iOS, its divider. */
 export function ChatChoice(
   props: r<{ row: ChatListRow; disabled: boolean; onPick: () => void }>,
 ) {
   const { summary } = props.row;
   const title = chatTitle(props.row);
   return (
-    <ListRow
+    <PlainRow
       title={title}
       prominent
+      divider="app"
       leading={
         <Avatar
           name={title}
