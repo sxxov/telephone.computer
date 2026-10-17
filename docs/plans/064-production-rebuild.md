@@ -138,9 +138,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-01 | Connector settings from upstream defaults | — | orch | done | bb0407e9 |
 | FT-02 | First-run scenario harness | — | orch | todo | |
 | FT-03 | Setup checklist in the sync service | — | orch | done | 99941df8 |
-| FT-04 | The app on the checklist | FT-03 | orch | todo | |
+| FT-04 | The app on the checklist | FT-03 | orch | done | 70bce0b5 |
 | FT-05 | One-request Space creation | — | orch | done | 2812d645 |
-| FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | todo | |
+| FT-06 | Phone-import and memory-progress models | FT-03, FT-04 | orch | done | f154bd4c |
 | FT-07 | Every wait has a deadline | — | orch | done | 6bc4d5e4 |
 | FT-08 | Setup summary on the server | FT-03 | orch | todo | |
 | FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | todo | |

@@ -1,5 +1,11 @@
 # Planning ledger
 
+## FT-04 and FT-06 done — 2026-10-17
+
+- **FT-04** (`70bce0b5`, `c20b2e27`, `577627da`): `useSetupStatus` unions every connection's checklist (done anywhere wins, else needs-you, failing, working); the app opens and starts sync for every runtime right after sign-in, linked or not, and calls `resumeSync` at start and each foreground; the Go runtime turns WhatsApp `Connected` and Meta's connected state into hard triggers; push, Space active and first suggestion are reported into the checklist; first-run progress lives in local DB version 6 and the entry gate resumes on the persisted step; the app's own device registration is gone (Go owns it).
+- **FT-06** (`f154bd4c`, `68fccf5a`): `usePhoneImports`, `useSpaceMemoryProgress` and `useAllSetMemoryProgress` in `sync/api.ts` give NU-11 and NU-12 the phone import (counts, phase, stuck fix) and memory progress as data; per-Space shares wait for FT-10.
+- **Evidence:** FT-04 client 129 files 1028 pass one by one, `go test ./sync ./mobile` pass with two reconnect tests; FT-06 21 new tests; after rebase 16 covering files, `knip.e2e`, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+
 ## FT-03 done — 2026-10-17
 
 - **Change:** `7a78f246`, `99941df8`, `f4a90d90`: the native setup contract (`readSetupStatus`, `reportSetupFact`, `onSetupStatusChange`), a per-connection checklist table (localmatrix upgrade 25) and one reconciler in the sync service. It registers the device right after startSync with no linked account (Android sends `Build.MODEL`), re-runs it on `device_registration_required` instead of halting, turns `unauthenticated` and `upgrade_required` into needs-you facts, follows history (waiting for the phone, receiving, creating chats, counts) and registers chats 100 per request. Failing facts back off 1 s to 10 min, persisted; no periodic work. A revoked installation moves to deterministic successor ids so every network ends on one new device. The job socket read has a 15 min deadline.
