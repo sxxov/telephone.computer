@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   createElement,
   decorations,
@@ -7,6 +10,7 @@ import {
   everyNode,
   load,
   modifierOf,
+  mount,
   nodes,
   pressable,
   styleOf,
@@ -23,6 +27,14 @@ const useHeaderInset = (await load(
   "useHeaderInset",
 )) as unknown as (extra?: number) => number;
 const ShellStack = await load("shell/ShellStack.tsx", "ShellStack");
+const useBar = (await load(
+  "shell/ShellStack.tsx",
+  "useBar",
+)) as unknown as () => Record<"standard" | "largeTitle", object>;
+const useBarButton = (await load(
+  "shell/BarButton.tsx",
+  "useBarButton",
+)) as unknown as (item: object) => unknown;
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const Catalogue = await load("catalogue/Catalogue.tsx", "Catalogue");
 
@@ -194,6 +206,16 @@ test("the bottom action is a flat 80 pt Material bar on Android, with a text but
   expect(nodes(alone, "Pressable")).toHaveLength(1);
 });
 
+/** The options every screen of the stack shares, as the stack was given them. */
+function stackOptions(kind: ThemeKind) {
+  useThemeKind(kind);
+  return (
+    draw(ShellStack, { children: "screens" }) as {
+      props: { screenOptions: Record<string, unknown> };
+    }
+  ).props.screenOptions;
+}
+
 test("the navigation is one stack on the platform's page colour, with no tabs", () => {
   useThemeKind("ios-glass");
   const stack = draw(ShellStack, { children: "screens" }) as {
@@ -213,6 +235,148 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
     (draw(ShellStack, { children: null }) as typeof stack).props.screenOptions
       .contentStyle.backgroundColor,
   ).toBe("#F5FAFB");
+});
+
+test("every screen gets the system's back button with its menu, the bar's tint, and a title in the label colour", () => {
+  const ios = stackOptions("ios");
+  expect(ios).toMatchObject({
+    headerBackButtonMenuEnabled: true,
+    headerTintColor: env.theme.tokens.primary,
+    headerTitleStyle: { color: env.theme.colors.label },
+    headerLargeTitleStyle: { color: env.theme.colors.label },
+  });
+  // iOS draws its own bar material; Android's top app bar is the page colour, in the foreground colour.
+  expect(ios.headerStyle).toBeUndefined();
+  const android = stackOptions("android");
+  expect(android).toMatchObject({
+    headerBackButtonMenuEnabled: true,
+    headerTintColor: env.theme.tokens.foreground,
+    headerStyle: { backgroundColor: env.theme.colors.pageList },
+  });
+});
+
+test("the status bar follows the appearance on both platforms, not a fixed style", () => {
+  expect(stackOptions("ios").statusBarStyle).toBe("dark");
+  expect(stackOptions("ios-dark").statusBarStyle).toBe("light");
+  expect(stackOptions("android").statusBarStyle).toBe("dark");
+  expect(stackOptions("android-dark").statusBarStyle).toBe("light");
+  // The root layout sets none of its own.
+  const layout = readFileSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/app/_layout.tsx",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+  expect(layout).not.toContain("StatusBar");
+  expect(layout).not.toContain("dark-content");
+});
+
+test("a route whose list scrolls under the bar asks for a transparent bar with the system's scroll edge effect on iOS, and nothing on Android", () => {
+  useThemeKind("ios");
+  const ios = useBar();
+  expect(ios.standard).toEqual({
+    headerTransparent: true,
+    scrollEdgeEffects: { top: "automatic" },
+  });
+  // The large title is also asked for, collapsing as the list scrolls.
+  expect(ios.largeTitle).toEqual({
+    headerTransparent: true,
+    headerLargeTitleEnabled: true,
+    headerLargeTitleShadowVisible: false,
+    scrollEdgeEffects: { top: "automatic" },
+  });
+  // Android's top app bar takes its own row above the content.
+  useThemeKind("android");
+  const android = useBar();
+  expect(android.standard).toEqual({});
+  expect(android.largeTitle).toEqual({});
+});
+
+/** What the root layout declares for one route: the text of its `Stack.Screen`. */
+function routeOf(name: string): string {
+  const layout = readFileSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/app/_layout.tsx",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+  const start = layout.indexOf(`name="${name}"`);
+  expect(start).toBeGreaterThan(-1);
+  return layout.slice(start, layout.indexOf("/>", start));
+}
+
+test("Chats, the conversation and Update declare the native bar, and the routes not yet converted still draw their own header", () => {
+  // Chats: its title and the large title that collapses; the bar items are the screen's, with labels and symbols.
+  expect(routeOf("chats/index")).toMatch(
+    /title: "Chats", \.\.\.bar\.largeTitle/,
+  );
+  expect(routeOf("chats/index")).not.toContain("headerShown");
+  // The conversation: its title until the chat is known, and a transparent bar over the timeline.
+  expect(routeOf("chats/[chatKey]")).toMatch(
+    /title: "Chat", \.\.\.bar\.standard/,
+  );
+  expect(routeOf("chats/[chatKey]")).not.toContain("headerShown");
+  // Update: the bar's title is the only one.
+  expect(routeOf("update")).toContain('title: "Update"');
+  expect(routeOf("update")).not.toContain("headerShown");
+  // The rest keep their `ScreenHeader` until their own cards.
+  for (const name of [
+    "chat-settings/[chatKey]",
+    "settings/index",
+    "onboarding",
+    "join/[token]",
+  ])
+    expect(routeOf(name)).toContain("headerShown: false");
+});
+
+test("a bar button is a toolbar button with its SF Symbol on iOS, labelled for a screen reader", () => {
+  useThemeKind("ios");
+  const presses: string[] = [];
+  const button = draw(
+    (() =>
+      useBarButton({
+        label: "Compose",
+        icon: "compose",
+        onPress: () => presses.push("compose"),
+      })) as never,
+    {},
+  ) as Node;
+  expect(button.type).toBe("Stack.Toolbar.Button");
+  expect(button.props).toMatchObject({
+    icon: ICONS.compose.ios,
+    accessibilityLabel: "Compose",
+  });
+  (button.props.onPress as () => void)();
+  expect(presses).toEqual(["compose"]);
+});
+
+test("on Android a bar button is its Material Symbol drawn to an image, and is left out until that image is drawn", async () => {
+  useThemeKind("android");
+  env.system.os = "android";
+  env.native.drawn.length = 0;
+  try {
+    const probe = () =>
+      useBarButton({ label: "Sort", icon: "sort", onPress: () => undefined });
+    const shown = mount(probe as never, {});
+    // Drawing a symbol takes a moment: the bar has no button for it yet.
+    expect(shown.tree).toBeNull();
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    shown.flush();
+    expect((shown.tree as Node).props).toMatchObject({
+      accessibilityLabel: "Sort",
+      icon: { uri: expect.stringContaining(ICONS.sort.android) },
+    });
+    shown.unmount();
+  } finally {
+    env.system.os = "ios";
+  }
 });
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];

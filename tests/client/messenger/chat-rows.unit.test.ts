@@ -4,9 +4,11 @@ import { message } from "./read-model.support";
 import {
   decorations,
   draw,
+  mount,
   nodes,
   symbols,
   pressable,
+  pressedStyle,
   styleOf,
   text,
   touchHeight,
@@ -103,6 +105,22 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
     backgroundColor: env.theme.colors.separator,
   });
   expect(decorations(tree)).toEqual([]);
+});
+
+test("a pressed row shows the highlight token behind it on iOS, as a table cell does, and ripples on Android", () => {
+  useThemeKind("ios-glass");
+  const ios = pressable(row(mum), "Mum, WhatsApp, 2 unread");
+  expect(pressedStyle(ios)).toMatchObject({
+    backgroundColor: env.theme.tokens.pressed,
+  });
+  // The row is not dimmed: its text stays at full strength under the highlight.
+  expect(pressedStyle(ios).opacity).toBeUndefined();
+  expect(styleOf(ios).backgroundColor).toBeUndefined();
+  useThemeKind("android");
+  const android = pressable(row(mum), "Mum, WhatsApp, 2 unread");
+  expect(android.props.android_ripple).toMatchObject({
+    color: env.theme.tokens.pressed,
+  });
 });
 
 test("a read row's time is quiet, and an unread row's is tinted", () => {
@@ -235,6 +253,9 @@ function list(props: r<Record<string, unknown>> = {}) {
     hasMore: true,
     loadingMore: false,
     empty: "No chats on this phone yet.",
+    reading: null,
+    onRetry: () => loads.push("retry"),
+    viewKey: "all",
     header: null,
     disabled: false,
     onOpen: noop,
@@ -283,10 +304,116 @@ test("a list at its end stops reading and says what is empty; one still loading 
   ).toBe("No chats on this phone yet.");
   const loading = list({ loadingMore: true });
   expect(loading.element.props.onEndReached).toBeUndefined();
-  expect(loading.element.props.ListEmptyComponent).toBeNull();
   expect(
     text(draw((() => loading.element.props.ListFooterComponent) as never, {})),
   ).toBe("Loading more chats…");
+});
+
+const empty = (props: r<Record<string, unknown>>) =>
+  draw(
+    (() =>
+      list({ rows: [], ...props }).element.props.ListEmptyComponent) as never,
+    {},
+  );
+const footer = (props: r<Record<string, unknown>>) =>
+  draw(
+    (() =>
+      list({ rows: [], ...props }).element.props.ListFooterComponent) as never,
+    {},
+  );
+
+test("with no rows the list says it is reading whenever chats are still being read, so More chats never shows over a blank list", () => {
+  useThemeKind("ios-glass");
+  // The first read is pending: it says so, and there is nothing to ask for yet.
+  expect(text(empty({ reading: "reading", hasMore: true }))).toBe(
+    "Reading chats…",
+  );
+  expect(footer({ reading: "reading", hasMore: true })).toBeNull();
+  // The first pages are in, but the rows wait for more: the same words, and the button for assistive technology stays.
+  expect(text(empty({ hasMore: true }))).toBe("Reading chats…");
+  expect(
+    pressable(footer({ hasMore: true }), "More chats").props.accessibilityRole,
+  ).toBe("button");
+  // Only once nothing is being read does it say why the list is empty.
+  expect(text(empty({ hasMore: false }))).toBe("No chats on this phone yet.");
+  expect(
+    text(empty({ hasMore: false, empty: "Checking this Space's chats…" })),
+  ).toBe("Checking this Space's chats…");
+});
+
+test("a first read past its budget says why and offers a native Try again that asks again", () => {
+  useThemeKind("ios-glass");
+  const calls: string[] = [];
+  const tree = empty({
+    reading: "overdue",
+    hasMore: true,
+    onRetry: () => calls.push("retry"),
+  });
+  expect(text(tree)).toContain(
+    "Reading your chats from this phone is taking longer than it should.",
+  );
+  const retry = pressable(tree, "Try again");
+  // A native text button, not a drawn stand-in.
+  expect(retry.props.native).toBeDefined();
+  (retry.props.onPress as () => void)();
+  expect(calls).toEqual(["retry"]);
+  // The page's other button has nothing to offer while the first read is outstanding.
+  expect(footer({ reading: "overdue", hasMore: true })).toBeNull();
+  // The same on Android, as a Material text button.
+  useThemeKind("android");
+  expect(
+    pressable(empty({ reading: "overdue" }), "Try again").props.native,
+  ).toBeDefined();
+});
+
+test("the list starts the rows below the native bar, and Android returns to the top when another view is chosen", () => {
+  useThemeKind("ios-glass");
+  expect(list().element.props.contentInsetAdjustmentBehavior).toBe("automatic");
+  const jumps: unknown[] = [];
+  const handle = { scrollToOffset: (to: unknown) => jumps.push(to) };
+  for (const kind of ["android", "ios-glass"] as const) {
+    useThemeKind(kind);
+    jumps.length = 0;
+    const shown = mount(ChatList, {
+      rows: [mum],
+      now: NOW,
+      hasMore: false,
+      loadingMore: false,
+      empty: "",
+      reading: null,
+      onRetry: noop,
+      viewKey: "all",
+      header: null,
+      disabled: false,
+      onOpen: noop,
+      onLoadMore: noop,
+    });
+    const ref = (nodes(shown.tree, "FlashList")[0]!.props.ref ?? {}) as {
+      current: unknown;
+    };
+    ref.current = handle;
+    shown.flush();
+    jumps.length = 0;
+    shown.update({
+      rows: [mum],
+      now: NOW,
+      hasMore: false,
+      loadingMore: false,
+      empty: "",
+      reading: null,
+      onRetry: noop,
+      viewKey: "group:g-family",
+      header: null,
+      disabled: false,
+      onOpen: noop,
+      onLoadMore: noop,
+    });
+    shown.flush();
+    // iOS keeps its offset, which already counts the large title's inset.
+    expect(jumps).toEqual(
+      kind === "android" ? [{ offset: 0, animated: false }] : [],
+    );
+  }
 });
 
 test("the list hands its scroll events to the list, so photo reads wait for it to settle", () => {

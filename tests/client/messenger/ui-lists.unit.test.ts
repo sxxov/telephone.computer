@@ -288,6 +288,13 @@ test("tabs are a tab list: each tab says whether it is selected, with its unread
     accessibilityLabel: "Chat views",
     horizontal: true,
   });
+  // A sideways drag on the row scrolls the row: it claims the gesture before a page-wide swipe can.
+  expect(
+    (
+      nodes(tree, "ScrollView")[0]?.props
+        .onMoveShouldSetResponder as () => boolean
+    )(),
+  ).toBe(true);
   const tabs = nodes(tree, "Pressable").filter(
     (node) => node.props.accessibilityRole === "tab",
   );
@@ -334,36 +341,80 @@ test("the add button after the tabs is Plus on iOS and the New Space icon on And
   }
 });
 
-test("iOS tabs are 28 pt bold with the selected one in the label colour and counts at the corner", () => {
+test("iOS tabs are capsules: the selected one is filled in the tonal tint with its label colour, the others plain, and counts follow the name", () => {
   useThemeKind("ios");
   const tree = draw(TabCarousel, {
     tabs: TABS,
-    selected: "all",
+    selected: "family",
     label: "Chat views",
     onSelect: noop,
+  });
+  // A capsule is 8 pt shorter than the 44 pt target that takes the tap.
+  const capsules = nodes(tree, "View").filter(
+    (node) => styleOf(node).height === 36,
+  );
+  expect(capsules).toHaveLength(3);
+  expect(capsules.map((node) => styleOf(node).backgroundColor)).toEqual([
+    undefined,
+    env.theme.tokens.secondary,
+    undefined,
+  ]);
+  expect(styleOf(capsules[0]!)).toMatchObject({
+    borderRadius: 22,
+    flexDirection: "row",
+    paddingHorizontal: 16,
   });
   const labels = nodes(tree, "Text").filter((node) =>
     ["All", "Family", "Work"].includes(text(node)),
   );
+  // The selected label is in the label colour, the others secondary; all are 15 pt semibold.
   expect(labels.map((node) => styleOf(node).color)).toEqual([
-    env.theme.colors.label,
     env.theme.colors.labelSecondary,
+    env.theme.colors.label,
     env.theme.colors.labelSecondary,
   ]);
   expect(styleOf(labels[0]!)).toMatchObject({
-    fontSize: 28,
-    fontWeight: "700",
+    fontSize: 15,
+    fontWeight: "600",
   });
+  // The counts are the compact badge, inside the capsule after the name.
   const counts = nodes(tree, "Text").filter((node) =>
     ["9", "99+"].includes(text(node)),
   );
   expect(counts.map(text)).toEqual(["9", "99+"]);
   expect(styleOf(counts[0]!).fontSize).toBe(11);
   expect(
-    nodes(tree, "View").filter(
+    nodes(capsules[1]!, "View").filter(
       (node) => styleOf(node).backgroundColor === env.theme.colors.tint,
     ),
-  ).toHaveLength(2);
+  ).toHaveLength(1);
+});
+
+test("a pressed iOS tab dims its whole touch target, and a pressed Android tab ripples", () => {
+  useThemeKind("ios");
+  const ios = nodes(
+    draw(TabCarousel, {
+      tabs: TABS,
+      selected: "all",
+      label: "Chat views",
+      onSelect: noop,
+    }),
+    "Pressable",
+  )[0]!;
+  expect(pressedStyle(ios)).toMatchObject({ opacity: 0.6 });
+  useThemeKind("android");
+  const android = nodes(
+    draw(TabCarousel, {
+      tabs: TABS,
+      selected: "all",
+      label: "Chat views",
+      onSelect: noop,
+    }),
+    "Pressable",
+  )[0]!;
+  expect(android.props.android_ripple).toMatchObject({
+    color: env.theme.tokens.pressed,
+  });
 });
 
 test("Android tabs are small Material tabs with a 3 pt indicator under the selected one only", () => {

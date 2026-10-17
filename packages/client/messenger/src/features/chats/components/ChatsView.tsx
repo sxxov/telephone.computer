@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../../ui/theme/useTheme";
 import { usePaidAccount, useSelection } from "../../groups/api";
 import { accountText } from "../../groups/text";
 import {
@@ -13,6 +14,7 @@ import {
 import { MediaReadsOpen, useScrollIdle } from "../../media/api";
 import type { ChatList as ChatListState } from "../api";
 import type { ChatListRow } from "../merge";
+import { tabKey } from "../tabs";
 import { ChatList } from "./ChatList";
 import { RowAvatar } from "./RowAvatar";
 
@@ -52,6 +54,9 @@ export function ChatsView(props: r<ChatsViewProps>) {
   }, [paidView?.groupId, paid.kind, selection.read, selection.failed]);
   const scroll = useScrollIdle();
   const insets = useSafeAreaInsets();
+  // iOS keeps the last row clear of the home indicator itself (the list's
+  // automatic content inset); Android draws edge to edge and needs the gap.
+  const bottomInset = useTheme().platform === "ios" ? 0 : insets.bottom;
   const rows = useMemo(
     () => visibleRows(chats.rows, membership),
     [chats.rows, membership],
@@ -63,17 +68,16 @@ export function ChatsView(props: r<ChatsViewProps>) {
         now={Date.now()}
         hasMore={chats.hasMore}
         loadingMore={chats.loadingMore}
-        empty={
-          chats.pending
-            ? "Reading chats…"
-            : emptyText(view, membership, chats.rows.length)
-        }
+        empty={emptyText(view, membership, chats.rows.length)}
+        reading={chats.reading}
+        onRetry={chats.retry}
+        viewKey={tabKey(view)}
         header={props.header}
         disabled={false}
         onOpen={props.onOpen}
         onLoadMore={chats.loadMore}
         avatar={avatarOf}
-        bottomInset={insets.bottom}
+        bottomInset={bottomInset}
         scroll={scroll.handlers}
       />
     </MediaReadsOpen.Provider>

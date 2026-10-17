@@ -1,5 +1,6 @@
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { KeyboardAvoidingView, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback } from "react";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useLocalStores } from "../../../db/stores";
@@ -28,7 +29,7 @@ function status(
     : "Opening chat…";
 }
 
-/** The header's title: the chat's name and network, and its avatar's photo. */
+/** The bar's title: the chat's name and network, and its avatar's photo. */
 function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
   return {
     title: target.title,
@@ -39,7 +40,7 @@ function titleOf(target: r<ConversationTarget>, image: MediaImage): ChatTitle {
   };
 }
 
-/** The header: back, the title that opens settings, and search in this chat. */
+/** The native bar's title view and Search button, once the chat is known. */
 function Header(props: r<{ target: ConversationTarget | null }>) {
   const router = useRouter();
   const { target } = props;
@@ -47,28 +48,31 @@ function Header(props: r<{ target: ConversationTarget | null }>) {
     target?.connection ?? null,
     target?.avatar ?? null,
   );
-  const chat =
-    target === null
-      ? null
-      : { chatKey: target.chatKey, network: target.connection.network };
+  const chatKey = target?.chatKey;
+  const network = target?.connection.network;
+  // Stable, so the bar is told about its title only when the chat changes.
+  const onOpenSettings = useCallback(() => {
+    if (chatKey !== undefined && network !== undefined)
+      router.push(chatSettingsRoute({ chatKey, network }));
+  }, [router, chatKey, network]);
+  const onSearch = useCallback(() => {
+    if (chatKey !== undefined && network !== undefined)
+      router.push(chatSearchRoute({ chatKey, network }));
+  }, [router, chatKey, network]);
   return (
     <ConversationHeader
       chat={target === null ? null : titleOf(target, image)}
-      onBack={() => router.back()}
-      onOpenSettings={() => {
-        if (chat !== null) router.push(chatSettingsRoute(chat));
-      }}
-      onSearch={() => {
-        if (chat !== null) router.push(chatSearchRoute(chat));
-      }}
+      onOpenSettings={onOpenSettings}
+      onSearch={onSearch}
     />
   );
 }
 
 /**
- * One chat's timeline and composer, opened from the chat list or a search. The
- * header floats over the timeline on iOS and is the top app bar on Android,
- * which keeps its own row; the screen draws it, so the stack shows none.
+ * One chat's timeline and composer, opened from the chat list or a search.
+ * The bar is the system's (iOS 26 draws it over the timeline, Android's top
+ * app bar takes its own row); its route declares it, and the header here adds
+ * the chat's title view and Search.
  */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
@@ -81,18 +85,19 @@ export function ConversationScreen() {
   useNotificationFocus(target?.chatKey ?? null);
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
-  const ios = theme.platform === "ios";
-  const header = <Header target={target} />;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
-      <Stack.Screen options={{ headerShown: false }} />
-      {!ios && header}
+      <Header target={target} />
       {/* The composer stays above the keyboard: the view pads its bottom by the
           keyboard's overlap. Android draws edge to edge, so there too the window
           keeps its size. */}
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         {target === null || chat === null || stores.data === undefined ? (
-          <View style={{ padding: theme.space.xl, paddingTop: 128 }}>
+          // A scroll view, so the system starts the text below the bar.
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            contentContainerStyle={{ padding: theme.space.xl }}
+          >
             <Text role="body" color="labelSecondary">
               {status(
                 target,
@@ -100,7 +105,7 @@ export function ConversationScreen() {
                 stores.isError,
               )}
             </Text>
-          </View>
+          </ScrollView>
         ) : (
           <Conversation
             account={chat.account}
@@ -112,7 +117,6 @@ export function ConversationScreen() {
           />
         )}
       </KeyboardAvoidingView>
-      {ios && header}
     </View>
   );
 }

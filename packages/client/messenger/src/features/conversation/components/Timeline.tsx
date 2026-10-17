@@ -120,14 +120,19 @@ function itemType(row: r<TimelineRow>): string {
  * the list starts rendering from the bottom, keeps its position when older
  * pages arrive above, and reads the next older page near the top. Its
  * anchor keeps the bottom edge in place as it shrinks, as an inverted
- * list's is. The header and composer float over it, so its content starts
- * below the one and ends above the other (`inset`).
+ * list's is. The composer floats over it, so its content ends above it
+ * (`inset`); the native bar floats over it on iOS, which the list's own content
+ * inset accounts for.
  */
 export function Timeline(props: r<TimelineProps>) {
   const theme = useTheme();
   return (
     <FlashList
       {...props.scroll}
+      // On iOS the system starts the messages below the transparent bar; the
+      // list is the screen's first scroll view, which the bar's scroll edge
+      // effect follows.
+      contentInsetAdjustmentBehavior="automatic"
       ref={props.anchor.attach}
       onScroll={props.anchor.onScroll}
       onLayout={props.anchor.onLayout}

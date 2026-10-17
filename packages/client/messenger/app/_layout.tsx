@@ -2,7 +2,6 @@ import * as Sentry from "@sentry/react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter } from "expo-router";
 import { useEffect } from "react";
-import { StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { apiEvents, appApi } from "../src/api/app";
 import type { ApiEvent } from "../src/api/client";
@@ -29,7 +28,7 @@ import { findFact } from "../src/features/sync/setup-status";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
-import { ShellStack } from "../src/ui/shell/ShellStack";
+import { ShellStack, useBar } from "../src/ui/shell/ShellStack";
 import { holdSplashUntil } from "../src/ui/splash";
 import {
   BAR_SYMBOLS,
@@ -150,17 +149,6 @@ function ChangeFeed() {
   return null;
 }
 
-// The bar's icons follow the system appearance: dark on the light page, light on
-// the dark one.
-function AppStatusBar() {
-  const theme = useTheme();
-  return (
-    <StatusBar
-      barStyle={theme.scheme === "dark" ? "light-content" : "dark-content"}
-    />
-  );
-}
-
 // The symbols bars and toolbars draw are drawn once at start (Android), in the
 // bar's colour, so the first bar finds its icons drawn.
 function WarmBarSymbols() {
@@ -171,13 +159,75 @@ function WarmBarSymbols() {
   return null;
 }
 
+// The app's screens. Chats, the conversation and the update screen use the
+// platform's own bar (C132): the route says what is the same every time (its
+// title, a large title, a transparent bar over the list) and the screen sets
+// what depends on its data (the conversation's title view, bar items), so the
+// header is declared in one place and never hidden by the screen. The other
+// routes draw their own header (`ScreenHeader`) until their own cards, and say
+// so with `headerShown: false`.
+function Routes() {
+  const bar = useBar();
+  return (
+    <ShellStack>
+      <Stack.Screen
+        name="index"
+        options={{ headerShown: false, title: "Chats" }}
+      />
+      {/* The title also labels the back button of the next screen. */}
+      <Stack.Screen
+        name="chats/index"
+        options={{ title: "Chats", ...bar.largeTitle }}
+      />
+      <Stack.Screen
+        name="chats/[chatKey]"
+        options={{ title: "Chat", ...bar.standard }}
+      />
+      {/* Chat settings draw their own header. */}
+      <Stack.Screen
+        name="chat-settings/[chatKey]"
+        options={{ headerShown: false, title: "Chat Settings" }}
+      />
+      {headerScreens()}
+      {/* Search and Sources are sheets over the screen behind them. */}
+      <Stack.Screen name="search/index" options={SHEET} />
+      <Stack.Screen name="memories/sources" options={SHEET} />
+      <Stack.Screen
+        name="memories/group"
+        options={{ title: "Shared memories" }}
+      />
+      {/* The new Space flow and the Space screen bring their own headers. */}
+      {GROUP_SCREENS.map((name: string) => (
+        <Stack.Screen key={name} name={name} options={{ headerShown: false }} />
+      ))}
+      {/* A Space invite link opens here, draws its own header and hands on to the Space. */}
+      <Stack.Screen
+        name="join/[token]"
+        options={{ headerShown: false, title: "Join a Space" }}
+      />
+      <Stack.Screen
+        name="settings/index"
+        options={{ headerShown: false, title: "Settings" }}
+      />
+      {/* The first run and linking a chat app: each page draws its own header. */}
+      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+      {/* The one title is the bar's; the screen draws none. */}
+      <Stack.Screen name="update" options={{ title: "Update" }} />
+      {/* The UI primitives, for developers; it brings its own header. */}
+      <Stack.Screen
+        name="ui-catalogue"
+        options={{ headerShown: false, title: "UI Catalogue" }}
+      />
+    </ShellStack>
+  );
+}
+
 function RootLayout() {
   return (
     <ApiContext value={appApi}>
       <ReadModelContext value={appReadModel}>
         <QueryClientProvider client={queryClient}>
           <SafeAreaProvider>
-            <AppStatusBar />
             <WarmBarSymbols />
             <ApiNavigation />
             <FirstRunGate />
@@ -186,62 +236,7 @@ function RootLayout() {
             <DeviceSync />
             <ChangeFeed />
             <JoinPendingInvite />
-            <ShellStack>
-              <Stack.Screen
-                name="index"
-                options={{ headerShown: false, title: "Chats" }}
-              />
-              {/* The title also labels the back button of the next screen. */}
-              <Stack.Screen
-                name="chats/index"
-                options={{ headerShown: false, title: "Chats" }}
-              />
-              <Stack.Screen
-                name="chats/[chatKey]"
-                options={{ title: "Chat" }}
-              />
-              {/* Chat settings draw their own header. */}
-              <Stack.Screen
-                name="chat-settings/[chatKey]"
-                options={{ headerShown: false, title: "Chat Settings" }}
-              />
-              {headerScreens()}
-              {/* Search and Sources are sheets over the screen behind them. */}
-              <Stack.Screen name="search/index" options={SHEET} />
-              <Stack.Screen name="memories/sources" options={SHEET} />
-              <Stack.Screen
-                name="memories/group"
-                options={{ title: "Shared memories" }}
-              />
-              {/* The new Space flow and the Space screen bring their own headers. */}
-              {GROUP_SCREENS.map((name: string) => (
-                <Stack.Screen
-                  key={name}
-                  name={name}
-                  options={{ headerShown: false }}
-                />
-              ))}
-              {/* A Space invite link opens here, draws its own header and hands on to the Space. */}
-              <Stack.Screen
-                name="join/[token]"
-                options={{ headerShown: false, title: "Join a Space" }}
-              />
-              <Stack.Screen
-                name="settings/index"
-                options={{ headerShown: false, title: "Settings" }}
-              />
-              {/* The first run and linking a chat app: each page draws its own header. */}
-              <Stack.Screen
-                name="onboarding"
-                options={{ headerShown: false }}
-              />
-              <Stack.Screen name="update" options={{ title: "Update" }} />
-              {/* The UI primitives, for developers; it brings its own header. */}
-              <Stack.Screen
-                name="ui-catalogue"
-                options={{ headerShown: false, title: "UI Catalogue" }}
-              />
-            </ShellStack>
+            <Routes />
           </SafeAreaProvider>
         </QueryClientProvider>
       </ReadModelContext>

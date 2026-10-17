@@ -8,7 +8,6 @@ import { SecondaryButton } from "../components/SecondaryButton";
 import { Text } from "../components/Text";
 import type { IconName } from "../icons";
 import type { ColorRole } from "../theme/theme";
-import { HIT_TARGET } from "../theme/scale";
 import { useTheme } from "../theme/useTheme";
 
 type HeaderAction = {
@@ -68,7 +67,7 @@ function TextAction(props: r<{ action: HeaderAction }>) {
   );
   if (props.action.glass !== true || theme.platform !== "ios") return button;
   return (
-    <GlassSurface radius={HIT_TARGET / 2} interactive>
+    <GlassSurface radius={theme.size.hit / 2} interactive>
       {button}
     </GlassSurface>
   );
@@ -96,7 +95,10 @@ function IosHeader(props: r<ScreenHeaderProps>) {
   // A long title stops short of the controls on both sides.
   const controls = Math.max(1, trailing.length);
   const titleSide =
-    theme.space.lg + controls * HIT_TARGET + (controls - 1) * BETWEEN + BETWEEN;
+    theme.space.lg +
+    controls * theme.size.hit +
+    (controls - 1) * BETWEEN +
+    BETWEEN;
   return (
     <>
       <ScrollEdge
@@ -140,7 +142,7 @@ function IosHeader(props: r<ScreenHeaderProps>) {
             <GlassSurface radius={theme.radius.capsule}>
               <View
                 style={{
-                  height: HIT_TARGET,
+                  height: theme.size.hit,
                   paddingHorizontal: theme.space.lg,
                   justifyContent: "center",
                 }}
@@ -189,10 +191,12 @@ function AndroidHeader(props: r<ScreenHeaderProps>) {
 }
 
 /**
- * The reusable screen header. On iOS 26 the controls float as glass over the
- * content, which fades under them; on Android it is a flat Material 3 top app
- * bar. No bottom tabs: a screen is reached by pushing, and left by the back
- * control.
+ * The screen header of the routes not yet on the platform's own bar (chat
+ * settings, Settings, the new Space flow, the first run and search keep it until
+ * their own cards; Chats, the conversation and Update use the native bar). On
+ * iOS 26 the controls float as glass over the content, which fades under them;
+ * on Android it is a flat Material 3 top app bar. No bottom tabs: a screen is
+ * reached by pushing, and left by the back control.
  */
 export function ScreenHeader(props: r<ScreenHeaderProps>) {
   const theme = useTheme();

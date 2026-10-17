@@ -41,7 +41,10 @@ function TimelineLayer(
           extraData={model.env}
           scroll={model.handlers}
           anchor={model.anchor}
-          inset={{ top: layout.top, bottom: layout.bottom + model.tray.inset }}
+          inset={{
+            top: layout.top,
+            bottom: layout.timelineBottom + model.tray.inset,
+          }}
           footer={
             <SendFooter
               account={props.chat.account}

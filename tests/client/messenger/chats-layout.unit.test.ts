@@ -15,6 +15,7 @@ import {
   env,
   everyNode,
   modifierOf,
+  mount,
   nodes,
   symbols,
   pressable,
@@ -48,11 +49,13 @@ const WORK = group("g-work", "Work");
 
 type Pressed = string[];
 
-/** Renders the Chats frame with a marker for the list, and the header it was given. */
-function frame(overrides: r<Record<string, unknown>> = {}) {
-  const pressed: Pressed = [];
-  let header: unknown;
-  const tree = draw(ChatsLayout, {
+/** The props of the Chats frame, with a marker for the list and the header the list was given. */
+function frameProps(
+  pressed: wr<Pressed>,
+  overrides: r<Record<string, unknown>> = {},
+  seen: wr<{ header?: unknown }> = {},
+): Record<string, unknown> {
+  return {
     account: { name: nameOfEmail("aisha.rahman@example.com"), seed: "user-1" },
     tabs: chatTabs(9, [FAMILY, WORK], { "g-family": 7, "g-work": 1 }),
     selected: "all",
@@ -63,12 +66,19 @@ function frame(overrides: r<Record<string, unknown>> = {}) {
     onSearch: () => pressed.push("search"),
     notices: createElement("View", { testID: "notices" }),
     list: (given: unknown) => {
-      header = given;
+      seen.header = given;
       return createElement("View", { testID: "list" });
     },
     ...overrides,
-  });
-  return { tree, pressed, header: render(header) };
+  };
+}
+
+/** Renders the Chats frame, and the header it handed the list. */
+function frame(overrides: r<Record<string, unknown>> = {}) {
+  const pressed: Pressed = [];
+  const seen: { header?: unknown } = {};
+  const tree = draw(ChatsLayout, frameProps(pressed, overrides, seen));
+  return { tree, pressed, header: render(seen.header) };
 }
 
 /** Where a marker or labelled control comes in the drawn tree, in document order. */
@@ -79,21 +89,54 @@ function position(tree: unknown, id: string): number {
   );
 }
 
-test("on iOS the avatar and Compose float over the list, which carries the carousel and search with its rows", () => {
+/** The bar items declared on one side of the native bar. */
+function toolbar(tree: unknown, placement: "left" | "right"): Node {
+  const found = nodes(tree, "Stack.Toolbar").find(
+    (node) => node.props.placement === placement,
+  );
+  if (found === undefined) throw new Error(`No ${placement} toolbar`);
+  return found;
+}
+
+test("on iOS the bar is the system's: the avatar leads, Compose trails, and the page draws no header of its own", () => {
   useThemeKind("ios-glass");
   env.insets.top = 54;
-  const { tree, header, pressed } = frame();
-  // The header is drawn after the list, so it sits over the rows.
-  const list = position(tree, "list");
-  expect(list).toBeGreaterThanOrEqual(0);
-  expect(position(tree, "Settings")).toBeGreaterThan(list);
-  expect(position(tree, "Compose")).toBeGreaterThan(list);
-  // The rows start under the floating controls: 54 + 56.
-  const spacer = nodes(header, "View").find(
-    (node) => styleOf(node).height === 110,
-  );
-  expect(spacer).toBeDefined();
-  // The tabs and the search capsule are in what the list shows above its rows.
+  const { tree, pressed } = frame();
+  // The avatar is a custom bar item: a 44 pt button, labelled, holding the 34 pt avatar.
+  const [view] = nodes(toolbar(tree, "left"), "Stack.Toolbar.View");
+  const settings = pressable(view, "Settings");
+  expect(styleOf(settings)).toMatchObject({ width: 44, height: 44 });
+  expect(nodes(settings, "Text").map(text)).toEqual(["AR"]);
+  expect(
+    nodes(settings, "View").some(
+      (node) => styleOf(node).width === 34 && styleOf(node).height === 34,
+    ),
+  ).toBe(true);
+  // Compose is a bar button with its SF Symbol and its label.
+  const [compose] = nodes(toolbar(tree, "right"), "Stack.Toolbar.Button");
+  expect(compose?.props).toMatchObject({
+    icon: ICONS.compose.ios,
+    accessibilityLabel: "Compose",
+  });
+  (settings.props.onPress as () => void)();
+  (compose?.props.onPress as () => void)();
+  expect(pressed).toEqual(["settings", "compose"]);
+  // Nothing of the old drawn header is left: no glass controls, no fade, no spacer.
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  expect(nodes(tree, "SwiftButton")).toHaveLength(0);
+  expect(
+    everyNode(tree).filter((node) =>
+      String(styleOf(node).experimental_backgroundImage).startsWith(
+        "linear-gradient",
+      ),
+    ),
+  ).toHaveLength(0);
+  expect(decorations(tree)).toEqual([]);
+});
+
+test("on iOS the list carries the Space tabs, the search capsule and the notices as its header, under the large title", () => {
+  useThemeKind("ios-glass");
+  const { header, tree } = frame();
   expect(
     nodes(header, "Pressable").map((node) => node.props.accessibilityLabel),
   ).toEqual([
@@ -106,29 +149,27 @@ test("on iOS the avatar and Compose float over the list, which carries the carou
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
   ).toBe(true);
-  // The avatar holds a view, so it is drawn here as a 44 pt button; Compose is the system glass circle.
-  expect(styleOf(pressable(tree, "Settings"))).toMatchObject({
-    width: 44,
-    height: 44,
-  });
-  const compose = pressable(tree, "Compose").props.native as Node;
-  expect(modifierOf(compose, "buttonStyle").style).toBe("glass");
-  expect(modifierOf(compose, "buttonBorderShape").shape).toBe("circle");
-  (pressable(tree, "Settings").props.onPress as () => void)();
-  (pressable(tree, "Compose").props.onPress as () => void)();
-  expect(pressed).toEqual(["settings", "compose"]);
-  expect(decorations(tree)).toEqual([]);
+  // No spacer for the bar: the list starts below it by its own content inset.
+  expect(
+    nodes(header, "View").filter((node) => styleOf(node).height === 110),
+  ).toHaveLength(0);
+  // Nothing of it is drawn beside the list, and the bar's items come before the list, so the list is the first scroll view.
+  expect(position(tree, "All, 9 unread")).toBe(-1);
+  expect(position(tree, "Search messages and memories")).toBe(-1);
+  const bar = everyNode(tree).findIndex(
+    (node) => node.type === "Stack.Toolbar",
+  );
+  expect(bar).toBeGreaterThanOrEqual(0);
+  expect(bar).toBeLessThan(position(tree, "list"));
 });
 
-test("on Android the app bar, tab row and search bar stay above a list that scrolls beneath them", () => {
+test("on Android the tab row and search bar stay above a list that scrolls beneath the top app bar", () => {
   useThemeKind("android");
   const { tree, header } = frame();
-  const bar = position(tree, "Settings");
   const tabs = position(tree, "Family, 7 unread");
   const search = position(tree, "Search messages and memories");
   const list = position(tree, "list");
-  expect(bar).toBeGreaterThanOrEqual(0);
-  expect(bar).toBeLessThan(tabs);
+  expect(tabs).toBeGreaterThanOrEqual(0);
   expect(tabs).toBeLessThan(search);
   expect(search).toBeLessThan(list);
   // What scrolls with the rows is only the notices.
@@ -137,25 +178,110 @@ test("on Android the app bar, tab row and search bar stay above a list that scro
     nodes(header, "View").some((node) => node.props.testID === "notices"),
   ).toBe(true);
   expect(touchHeight(pressable(tree, "Search messages and memories"))).toBe(56);
+  // The avatar is 48 dp, in the app bar's leading slot.
+  const [view] = nodes(toolbar(tree, "left"), "Stack.Toolbar.View");
+  expect(touchHeight(pressable(view, "Settings"))).toBe(48);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the avatar is the signed-in person's initials, or a person icon while signed out", () => {
+test("on Android Compose is an app bar action drawn from its Material Symbol, once the symbol is drawn", async () => {
+  useThemeKind("android");
+  env.system.os = "android";
+  env.native.drawn.length = 0;
+  try {
+    const shown = mount(ChatsLayout, frameProps([]));
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    shown.flush();
+    const [compose] = nodes(
+      toolbar(shown.tree, "right"),
+      "Stack.Toolbar.Button",
+    );
+    expect(compose?.props).toMatchObject({
+      accessibilityLabel: "Compose",
+      icon: { uri: expect.stringContaining(ICONS.compose.android) },
+    });
+    shown.unmount();
+  } finally {
+    env.system.os = "ios";
+  }
+});
+
+test("the avatar is the signed-in person's initials, or a person button while signed out", () => {
   useThemeKind("ios-glass");
   const signedIn = frame().tree;
-  const initials = nodes(pressable(signedIn, "Settings"), "Text");
-  expect(initials.map(text)).toEqual(["AR"]);
+  expect(nodes(pressable(signedIn, "Settings"), "Text").map(text)).toEqual([
+    "AR",
+  ]);
   const signedOut = frame({ account: null }).tree;
-  expect(nodes(pressable(signedOut, "Settings"), "Text")).toHaveLength(0);
-  // Signed out the button is the system glass circle with the person glyph.
-  expect(
-    nodes(pressable(signedOut, "Settings").props.native, "SwiftImage")[0]?.props
-      .systemName,
-  ).toBe(ICONS.person.ios);
+  expect(nodes(toolbar(signedOut, "left"), "Stack.Toolbar.View")).toHaveLength(
+    0,
+  );
+  const [person] = nodes(toolbar(signedOut, "left"), "Stack.Toolbar.Button");
+  expect(person?.props).toMatchObject({
+    icon: ICONS.person.ios,
+    accessibilityLabel: "Settings",
+  });
   expect(nameOfEmail("aisha.rahman@example.com")).toBe("aisha rahman");
   expect(nameOfEmail("sam_lee+work@example.com")).toBe("sam lee work");
   expect(nameOfEmail("@example.com")).toBe("@example.com");
+});
+
+/** What swiping the page does: the handlers the page's root view was given, as a drag ends. */
+function swipe(
+  selected: string,
+  drag: r<{ dx: number; dy: number; vx: number }>,
+) {
+  const { tree, pressed } = frame({ selected });
+  const handlers = (tree as Node).props as Record<string, unknown>;
+  const release = handlers.onPanResponderRelease as (
+    event: unknown,
+    drag: unknown,
+  ) => void;
+  release({}, drag);
+  return pressed;
+}
+
+test("swiping the page sideways switches to the next Space on a swipe left and the previous one on a swipe right", () => {
+  useThemeKind("ios-glass");
+  expect(swipe("all", { dx: -90, dy: 8, vx: -0.2 })).toEqual([
+    "select group:g-family",
+  ]);
+  expect(swipe("group:g-family", { dx: -90, dy: 8, vx: -0.2 })).toEqual([
+    "select group:g-work",
+  ]);
+  expect(swipe("group:g-work", { dx: 90, dy: -8, vx: 0.2 })).toEqual([
+    "select group:g-family",
+  ]);
+  // A short flick that is fast enough counts too.
+  expect(swipe("all", { dx: -30, dy: 2, vx: -0.9 })).toEqual([
+    "select group:g-family",
+  ]);
+});
+
+test("a drag that is short and slow, mostly downward, or past the first or last Space does not switch", () => {
+  useThemeKind("ios-glass");
+  expect(swipe("all", { dx: -30, dy: 2, vx: -0.1 })).toEqual([]);
+  expect(swipe("all", { dx: -90, dy: 80, vx: -0.5 })).toEqual([]);
+  expect(swipe("all", { dx: 120, dy: 0, vx: 0.6 })).toEqual([]);
+  expect(swipe("group:g-work", { dx: -120, dy: 0, vx: -0.6 })).toEqual([]);
+  // A selected tab the carousel does not hold changes nothing.
+  expect(swipe("group:gone", { dx: -120, dy: 0, vx: -0.6 })).toEqual([]);
+});
+
+test("the page takes a sideways drag and leaves a scroll to the list", () => {
+  useThemeKind("ios-glass");
+  const handlers = (frame().tree as Node).props as Record<string, unknown>;
+  const takes = handlers.onMoveShouldSetPanResponder as (
+    event: unknown,
+    drag: unknown,
+  ) => boolean;
+  expect(takes({}, { dx: 40, dy: 5, vx: 0.3 })).toBe(true);
+  expect(takes({}, { dx: -40, dy: 5, vx: -0.3 })).toBe(true);
+  expect(takes({}, { dx: 10, dy: 0, vx: 0.1 })).toBe(false);
+  expect(takes({}, { dx: 40, dy: 40, vx: 0.1 })).toBe(false);
+  expect(takes({}, { dx: 3, dy: 90, vx: 0 })).toBe(false);
 });
 
 test("tapping a tab switches the list to that paid group's chats; All Chats is the tab with no group", () => {
@@ -261,7 +387,9 @@ test("the carousel ends with the New Space button, and the capsule opens search"
   expect(pressed).toEqual(["new group", "search"]);
   // The capsule has the design's 16 pt margins.
   const frameOf = nodes(header, "View").find(
-    (node) => styleOf(node).borderRadius === 22,
+    (node) =>
+      styleOf(node).borderRadius === 22 &&
+      styleOf(node).marginHorizontal !== undefined,
   );
   expect(styleOf(frameOf!)).toMatchObject({
     marginHorizontal: 16,

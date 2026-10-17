@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
 import { timelineRows } from "../../../packages/client/messenger/src/features/conversation/bubbles";
 import {
@@ -15,13 +18,17 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement } from "./ui.support";
+import { createElement, mount, pressedStyle } from "./ui.support";
 import { message } from "./read-model.support";
 
 const Timeline = await loadSource(
   "features/conversation/components/Timeline.tsx",
   "Timeline",
 );
+const useFloatingLayout = (await loadSource(
+  "features/conversation/floating.ts",
+  "useFloatingLayout",
+)) as unknown as () => unknown;
 const ConversationHeader = await loadSource(
   "features/conversation/components/ConversationHeader.tsx",
   "ConversationHeader",
@@ -231,7 +238,6 @@ function header(overrides: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const tree = draw(ConversationHeader, {
     chat,
-    onBack: () => calls.push("back"),
     onOpenSettings: () => calls.push("settings"),
     onSearch: () => calls.push("search"),
     ...overrides,
@@ -239,68 +245,192 @@ function header(overrides: r<Record<string, unknown>> = {}) {
   return { tree, calls };
 }
 
-test("the iOS header has a glass back button, the avatar above a title capsule that opens settings, and a search button", () => {
+/** The title view the header gave the native bar: drawn as the bar draws it, from the route's options. */
+function titleView(tree: unknown): unknown {
+  const [screen] = nodes(tree, "Stack.Screen");
+  const options = screen?.props.options as {
+    headerTitle: (props: unknown) => unknown;
+  };
+  return draw(() => options.headerTitle({ children: "Chat" }) as never, {});
+}
+
+/** The bar items declared at one side of the native bar. */
+function barButtons(tree: unknown, placement: string): Node[] {
+  return nodes(
+    nodes(tree, "Stack.Toolbar").find(
+      (node) => node.props.placement === placement,
+    ),
+    "Stack.Toolbar.Button",
+  );
+}
+
+test("the iOS bar's title is a view with the avatar, the name, the network badge and the member count, and it opens chat settings", () => {
   useThemeKind("ios-glass");
   const { tree, calls } = header();
-  const back = labelled(tree, "Back to chats")[0]!;
-  const search = labelled(tree, "Search this chat")[0]!;
-  call(back, "onPress");
-  call(search, "onPress");
-  const title = labelled(tree, "Tan family, 6 members. Open chat settings")[0]!;
-  call(title, "onPress");
-  expect(calls).toEqual(["back", "search", "settings"]);
-  // The 36 pt avatar above a capsule holding the name, the network badge and the member count.
+  const title = titleView(tree);
+  const button = labelled(
+    title,
+    "Tan family, 6 members. Open chat settings",
+  )[0]!;
+  call(button, "onPress");
+  expect(calls).toEqual(["settings"]);
+  // The 36 pt avatar beside the name, the badge and the count under it.
   expect(
-    nodes(title, "View").some(
+    nodes(button, "View").some(
       (node) => styleOf(node).width === 36 && styleOf(node).height === 36,
     ),
   ).toBe(true);
-  expect(text(title)).toContain("Tan family");
-  expect(text(title)).toContain("6 members");
-  expect(labelled(title, "WhatsApp")).toHaveLength(1);
-  expect(
-    styleOf(nodes(title, "View").find((node) => styleOf(node).height === 28)!)
-      .flexDirection,
-  ).toBe("row");
+  expect(text(button)).toContain("Tan family");
+  expect(text(button)).toContain("6 members");
+  expect(labelled(button, "WhatsApp")).toHaveLength(1);
   // The chat's avatar photo goes over its initials.
-  expect(nodes(title, "Image")[0]?.props.source).toEqual({
+  expect(nodes(button, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/tan-family.jpg",
   });
-  // There is no menu button.
-  expect(glyphs(tree)).toEqual(["back", "search", "whatsapp"]);
+  // It fits the bar: 36 pt in a 44 pt touch height, and it stops short of the bar's buttons.
+  expect(styleOf(button)).toMatchObject({
+    minHeight: 44,
+    flexDirection: "row",
+  });
+  const room = nodes(title, "View").find(
+    (node) => styleOf(node).maxWidth !== undefined,
+  );
+  expect(styleOf(room!).maxWidth).toBeCloseTo(env.window.width * 0.55);
+  // A pressed title dims, as a pressed control does.
+  expect(pressedStyle(button)).toMatchObject({ opacity: 0.6 });
+  // The system draws Back; the header draws no control of its own and no glass.
+  expect(glyphs(title)).toEqual(["whatsapp"]);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
 });
 
-test("the header's fade reaches below the title capsule, and a chat that is not known yet shows only Back", () => {
+test("Search in this chat is a bar button at the trailing side, with its symbol and label, and there is no menu", () => {
   useThemeKind("ios-glass");
-  const { tree } = header();
-  const fade = nodes(tree, "View").find(
-    (node) => node.props.pointerEvents === "none" && styleOf(node).top === 0,
-  );
-  expect(styleOf(fade!).height).toBe(env.insets.top + 82);
-  const unknown = header({ chat: null }).tree;
-  expect(glyphs(unknown)).toEqual(["back"]);
-  expect(labelled(unknown, "Search this chat")).toHaveLength(0);
+  const { tree, calls } = header();
+  const [search] = barButtons(tree, "right");
+  expect(search?.props).toMatchObject({
+    icon: ICONS.search.ios,
+    accessibilityLabel: "Search this chat",
+  });
+  call(search!, "onPress");
+  expect(calls).toEqual(["search"]);
+  expect(barButtons(tree, "right")).toHaveLength(1);
+  expect(nodes(tree, "Stack.Toolbar.Menu")).toHaveLength(0);
+  expect(barButtons(tree, "left")).toHaveLength(0);
+});
+
+test("a chat that is not known yet sets no title view and no Search: the route's own title shows", () => {
+  useThemeKind("ios-glass");
+  const { tree } = header({ chat: null });
+  expect(nodes(tree, "Stack.Screen")).toHaveLength(0);
+  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
 });
 
 test("without a member count the title names only the chat, and one member is singular", () => {
   useThemeKind("ios-glass");
-  const { tree } = header({ chat: { ...chat, memberCount: null } });
-  expect(labelled(tree, "Tan family. Open chat settings")).toHaveLength(1);
-  expect(text(tree)).not.toContain("member");
-  const one = header({ chat: { ...chat, memberCount: 1 } }).tree;
+  const none = titleView(header({ chat: { ...chat, memberCount: null } }).tree);
+  expect(labelled(none, "Tan family. Open chat settings")).toHaveLength(1);
+  expect(text(none)).not.toContain("member");
+  const one = titleView(header({ chat: { ...chat, memberCount: 1 } }).tree);
   expect(text(one)).toContain("1 member");
   expect(text(one)).not.toContain("1 members");
 });
 
-test("the Android header is a flat top app bar with the same controls and the network and members under the name", () => {
+test("the Android title names the network with the members under the name, and Search is drawn from its Material Symbol", async () => {
   useThemeKind("android");
-  const { tree, calls } = header();
-  const title = labelled(tree, "Tan family, 6 members. Open chat settings")[0]!;
-  expect(text(title)).toBe("TFTan familyWhatsApp · 6 members");
-  call(title, "onPress");
-  call(labelled(tree, "Back to chats")[0]!, "onPress");
-  call(labelled(tree, "Search this chat")[0]!, "onPress");
-  expect(calls).toEqual(["settings", "back", "search"]);
-  // No glass capsule: a tonal bar.
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  env.system.os = "android";
+  try {
+    const title = titleView(header().tree);
+    const button = labelled(
+      title,
+      "Tan family, 6 members. Open chat settings",
+    )[0]!;
+    expect(text(button)).toBe("TFTan familyWhatsApp · 6 members");
+    expect(styleOf(button).minHeight).toBe(48);
+    // No glass, and no badge glyph: the words name the network.
+    expect(nodes(title, "GlassView")).toHaveLength(0);
+    // The bar button waits for its image, then carries it.
+    const shown = mount(ConversationHeader, {
+      chat,
+      onOpenSettings: () => undefined,
+      onSearch: () => undefined,
+    });
+    shown.flush();
+    await new Promise<void>((done) => setTimeout(done, 0));
+    shown.flush();
+    expect(barButtons(shown.tree, "right")[0]?.props).toMatchObject({
+      accessibilityLabel: "Search this chat",
+      icon: { uri: expect.stringContaining(ICONS.search.android) },
+    });
+    shown.unmount();
+  } finally {
+    env.system.os = "ios";
+  }
+});
+
+const messenger = (path: string) =>
+  readFileSync(
+    fileURLToPath(
+      new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
+    ),
+    "utf8",
+  );
+
+test("the conversation's header is declared once: the route asks for the bar, and the screen never hides it", () => {
+  const screen = messenger(
+    "src/features/conversation/screens/ConversationScreen.tsx",
+  );
+  expect(screen).not.toContain("headerShown");
+  expect(screen).not.toContain("paddingTop: 128");
+  const layout = messenger("app/_layout.tsx");
+  const route = layout.slice(layout.indexOf('name="chats/[chatKey]"'));
+  expect(route.slice(0, route.indexOf("/>"))).toMatch(
+    /title: "Chat", \.\.\.bar\.standard/,
+  );
+  // Nothing of the drawn header's inset arithmetic is left.
+  const floating = messenger("src/features/conversation/floating.ts");
+  expect(floating).not.toContain("useHeaderInset");
+  expect(floating).not.toContain("TITLE_EXTRA");
+});
+
+/** The floating layout's numbers, read by a probe that mounts the hook. */
+function floating() {
+  const seen: { current: Record<string, unknown> } = { current: {} };
+  const probe = () => {
+    seen.current = useFloatingLayout() as unknown as Record<string, unknown>;
+    return null;
+  };
+  const shown = mount(probe as never, {});
+  shown.flush();
+  return { seen, shown };
+}
+
+test("the timeline starts a little below the native bar and pads its bottom by the composer, less the home indicator iOS adds itself", () => {
+  useThemeKind("ios-glass");
+  env.insets.bottom = 34;
+  const { seen, shown } = floating();
+  // No header inset: the list's automatic content inset starts it below the bar.
+  expect(seen.current.top).toBe(8);
+  // The composer sits above the home indicator; the list adds that height itself.
+  expect(seen.current.dock).toBe(34);
+  expect(seen.current.bottom).toBe(34 + 8);
+  expect(seen.current.timelineBottom).toBe(8);
+  // With the keyboard up the list's frame no longer reaches the home indicator, so nothing is taken off.
+  env.native.keyboard.get("keyboardWillShow")?.();
+  shown.flush();
+  expect(seen.current.dock).toBe(8);
+  expect(seen.current.timelineBottom).toBe(seen.current.bottom as number);
+  shown.unmount();
+  // Android has no automatic inset: the list's padding is the whole of it.
+  useThemeKind("android");
+  const android = floating();
+  expect(android.seen.current.timelineBottom).toBe(
+    android.seen.current.bottom as number,
+  );
+  android.shown.unmount();
+});
+
+test("the timeline lays out under the bar by the list's own content inset", () => {
+  useThemeKind("ios-glass");
+  const { element } = timeline([message(1)]);
+  expect(list(element).props.contentInsetAdjustmentBehavior).toBe("automatic");
 });

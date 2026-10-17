@@ -65,6 +65,25 @@ await mock.module(resolved("react-native"), () => ({
       });
     },
   },
+  // The gesture a view is swiped with: the handlers a view is given are the
+  // config itself, so a test calls `onPanResponderRelease` and the rest directly.
+  PanResponder: {
+    create: (config: r<Record<string, unknown>>) => ({ panHandlers: config }),
+  },
+  // Opening a link: each call is recorded in `env.native.opened`, and what it answers is a test's to set.
+  Linking: {
+    openURL: (url: string) => {
+      env.native.opened.push(url);
+      return env.native.open(url);
+    },
+  },
+  // The keyboard's events: a test fires one by calling the listener recorded in `env.native.keyboard`.
+  Keyboard: {
+    addListener: (event: string, listener: () => void) => {
+      env.native.keyboard.set(event, listener);
+      return { remove: () => env.native.keyboard.delete(event) };
+    },
+  },
   useWindowDimensions: () => env.window,
   // The system appearance and platform, for the real `useTheme` (see `realUseTheme`).
   useColorScheme: () => env.system.scheme,
@@ -151,7 +170,35 @@ await mock.module(resolved("expo-apple-authentication"), () => ({
   AppleAuthenticationButtonType: { SIGN_IN: 0, CONTINUE: 1, SIGN_UP: 2 },
   AppleAuthenticationButtonStyle: { WHITE: 0, WHITE_OUTLINE: 1, BLACK: 2 },
 }));
-await mock.module(resolved("expo-router"), () => ({ Stack: "Stack" }));
+// expo-router's stack: each part draws one host element named for it
+// ("Stack.Screen", "Stack.Toolbar.Button"), so a test reads the options a
+// screen sets and the bar items it declares. Both are only data for the
+// navigator, which draws the real bar.
+const stackPart = (type: string) => (props: r<Record<string, unknown>>) => ({
+  type,
+  props,
+});
+const Stack = Object.assign(stackPart("Stack"), {
+  Screen: stackPart("Stack.Screen"),
+  Title: stackPart("Stack.Title"),
+  SearchBar: stackPart("Stack.SearchBar"),
+  Toolbar: Object.assign(stackPart("Stack.Toolbar"), {
+    Button: stackPart("Stack.Toolbar.Button"),
+    Menu: stackPart("Stack.Toolbar.Menu"),
+    MenuAction: stackPart("Stack.Toolbar.MenuAction"),
+    View: stackPart("Stack.Toolbar.View"),
+    Badge: stackPart("Stack.Toolbar.Badge"),
+    Spacer: stackPart("Stack.Toolbar.Spacer"),
+  }),
+});
+await mock.module(resolved("expo-router"), () => ({
+  Stack,
+  // Navigation: what a screen asked the router for is recorded in `env.native.routes`, and its params are `env.native.params`.
+  useRouter: () => ({
+    replace: (href: string) => env.native.routes.push(`replace ${href}`),
+  }),
+  useLocalSearchParams: () => env.native.params,
+}));
 await mock.module(messenger("src/ui/theme/useTheme.ts"), () => ({
   useTheme: () => env.theme,
 }));
@@ -200,6 +247,14 @@ export const env = {
     prompts: [] as PromptCall[],
     /** The errors the app reported to Sentry, in order. */
     reported: [] as unknown[],
+    /** The routes a screen sent the router to, in order, and the params of the screen under test. */
+    routes: [] as string[],
+    params: {} as Record<string, string | undefined>,
+    /** The keyboard listeners the app is listening with, by event name. */
+    keyboard: new Map<string, () => void>(),
+    /** The links the app opened, in order, and what opening one answers (a test replaces it to fail). */
+    opened: [] as string[],
+    open: (_url: string): Promise<unknown> => Promise.resolve(true),
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {

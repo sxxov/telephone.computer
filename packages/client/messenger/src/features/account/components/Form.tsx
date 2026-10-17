@@ -1,23 +1,43 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { ScrollView, View } from "react-native";
+import { PrimaryButton } from "../../../ui/components/PrimaryButton";
+import { SecondaryButton } from "../../../ui/components/SecondaryButton";
+import { Text } from "../../../ui/components/Text";
+import { useTheme } from "../../../ui/theme/useTheme";
 
+/**
+ * A plain page of text and actions on the page colour. The route's native bar
+ * carries the screen's title, so a screen leaves `title` out; one whose route
+ * has no title of its own passes it and gets a heading in the page.
+ */
 export function FormScreen({
   title,
   children,
-}: r<{ title: string; children: ReactNode }>) {
+}: r<{ title?: string; children: ReactNode }>) {
+  const theme = useTheme();
   return (
     <ScrollView
-      contentContainerStyle={styles.screen}
+      style={{ backgroundColor: theme.colors.page }}
+      // Under the native bar, the content starts below it.
+      contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={{
+        flexGrow: 1,
+        padding: theme.space.xl,
+        gap: theme.space.md,
+      }}
       keyboardShouldPersistTaps="handled"
     >
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
+      {title !== undefined && (
+        <Text role="title" header>
+          {title}
+        </Text>
+      )}
       {children}
     </ScrollView>
   );
 }
 
+/** The page's main action as the system's prominent button, or with `quiet` a plain text button. */
 export function Action({
   label,
   onPress,
@@ -29,39 +49,27 @@ export function Action({
   disabled?: boolean;
   quiet?: boolean;
 }>) {
-  return (
-    <Pressable
-      accessibilityRole={quiet ? "link" : "button"}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
+  return quiet ? (
+    <SecondaryButton
+      variant="text"
+      label={label}
       onPress={onPress}
-      style={quiet ? styles.link : styles.action}
-    >
-      <Text style={quiet ? styles.linkText : styles.actionText}>{label}</Text>
-    </Pressable>
+      disabled={disabled}
+      layout={{ alignSelf: "flex-start" }}
+    />
+  ) : (
+    <PrimaryButton label={label} onPress={onPress} disabled={disabled} />
   );
 }
 
+/** A line that says how things stand, read out when it changes; nothing when it is empty. */
 export function Status({ text }: r<{ text: string }>) {
   if (text === "") return null;
   return (
-    <Text accessibilityLiveRegion="polite" style={styles.status}>
-      {text}
-    </Text>
+    <View accessibilityLiveRegion="polite">
+      <Text role="callout" color="labelSecondary">
+        {text}
+      </Text>
+    </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flexGrow: 1,
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-    backgroundColor: "#ffffff",
-  },
-  title: { fontSize: 24, fontWeight: "600", color: "#101820" },
-  action: { marginTop: 16, padding: 12, backgroundColor: "#101820" },
-  actionText: { color: "#ffffff", fontSize: 16, textAlign: "center" },
-  link: { marginTop: 14, paddingVertical: 6 },
-  linkText: { color: "#183d70", fontSize: 16 },
-  status: { marginTop: 14, color: "#35454f", fontSize: 16 },
-});
