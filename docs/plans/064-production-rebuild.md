@@ -136,7 +136,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | BP-04 | Quota-aware history import (C134) | BP-03, FT-03 | orch | done | 7f84af93 |
 | BP-05 | Sync status, plans and gift screens (C134) | BP-02, BP-04, NU-11, NU-12 | orch | done | 4174c981 |
 | BP-06 | Store console runbook and enterprise grants (C134) | BP-01 | orch, user | blocked | 3e020fdd |
-| BP-07 | Change a Space's plan in the app (C134) | BP-05 | orch, user | todo | |
+| BP-07 | Change a Space's plan in the app (C134) | BP-05 | orch, user | blocked | f076a120 |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
 | P3-20 | Memory search for the triage screen | P3-17 | orch | done | 433e7d4b |
@@ -180,6 +180,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 
 - NU-16 (2026-10-18): the flows are rewritten (`f7a88553`) and pass three times in a row on the Android emulator in light at default text. Still open: dark and largest text, and the device checks, wait for a quiet emulator (another project's app, `io.backemote.babe`, was launched on `emulator-5554` over adb during the dark runs and interrupted them); iOS waits for the iOS Simulator (not installed, disk).
+- BP-07 (2026-10-18): the in-app plan change is built (`f076a120`); a sandbox upgrade and downgrade per store on staging waits on BP-06's owner steps, and must confirm Play's `oldProductId` and deferred mode for a base-plan change within one subscription.
 - BP-06 (2026-10-17): the runbook (`deploy/stores.md`) and enterprise grants are done (`3e020fdd`); a sandbox purchase per store waits on owner steps: Google Play developer account, payments profile, a signed `.aab` upload (needs the owner's upload key) and the slot subscriptions; App Store needs the Apple Developer Program first (postponed). A store-billing build variant (pilot grants off, `EXPO_PUBLIC_STORE_SLOTS` set) follows once products exist.
 - Invite links (NU-11, 2026-10-17) keep the `telephone-computer://` scheme until the owner provides a domain for https Universal Links (iOS) and App Links (Android); owner step: choose the domain and host the association files, then a card switches the links.
 - M0b, and M4's iOS physical-device evidence, wait for the paid Apple Developer Program, which the owner will buy at publication (C112).

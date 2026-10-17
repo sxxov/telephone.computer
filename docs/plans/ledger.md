@@ -1,5 +1,10 @@
 # Planning ledger
 
+## BP-07 built; sandbox runs wait on BP-06 — 2026-10-18
+
+- **Change:** `f076a120`: the plans route marks the current plan and offers Upgrade (starts now) or Downgrade (starts at renewal) for the others. iOS buys the sibling `space<N>.<plan>` in the Space's own slot. Android replaces the slot's base plan against the held purchase token, with time proration for an upgrade and a deferred change for a downgrade (expo-iap 5.8.2). Control migration 0029 adds `store_subscriptions.pending_plan`, which `SubscriptionView.pendingPlan` carries, filled from Apple's renewal record; Play names no base plan for a deferred change, so Android shows the scheduled downgrade once after the request. Granted Spaces, other-store Spaces and Enterprise show one line instead. target.md gains the glossary row "pending plan".
+- **Evidence:** after rebase, all 203 messenger and contracts files one by one; 62 server files one by one (all control-db, api billing, sweeps, scripts space-plan); guard, format:check, typecheck, typecheck:mobile, knip and lint pass. A sandbox purchase per store is an owner step (blocker line).
+
 ## FT-09 done; NU-16 flows rewritten, milestone run partial — 2026-10-18
 
 - **Change:** `0c48f4c2`…`f7a88553`: the six Maestro flows (first-run, chats, conversation, search, settings, space) rewritten for the native UI with stable ids, the first-run flow added (FT-09), and four Android fixes the run found: hosted form views laid out at the form's width, the tab row only as tall as its tabs (with room for unread badges), the chooser's sticky letters started after the first layout (a crash), and spacing on the welcome bar and progress rows.
