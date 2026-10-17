@@ -43,6 +43,11 @@ public class ConnectorRuntimeModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("ConnectorRuntime")
+
+    // The copies of attachments made for the system's viewers do not outlive the run that made them (NU-08).
+    OnCreate {
+      AttachmentFilesPlatform.clearCopies()
+    }
     Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
 
     Function("version") {
@@ -194,6 +199,9 @@ public class ConnectorRuntimeModule: Module {
       // The system's permission to show notifications, for the first run's "Get a Nudge" (C132).
       case "readNotificationAuthorization", "requestNotificationAuthorization":
         return try await NotificationAuthorizationPlatform.call(method)
+      // An attachment's copy in Quick Look, and removing the copies (NU-08).
+      case "openFile", "clearAttachmentCopies":
+        return try await AttachmentFilesPlatform.call(method, request)
       // The WhatsApp pairing code in a Live Activity while the person is in WhatsApp (M11).
       case "showPairingCode", "endPairingCode", "openWhatsApp":
         return try await PairingCodePlatform.call(method, request)

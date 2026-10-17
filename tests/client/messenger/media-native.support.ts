@@ -29,10 +29,6 @@ export const media = {
   alerts: [] as string[],
   /** The haptics performed, in order. */
   haptics: [] as string[],
-  /** What the system's document viewer (Quick Look, the Android chooser) was handed. */
-  viewed: [] as { uri: string; mimeType?: string; headerTitle?: string }[],
-  /** What a view answers: nothing (it shows), or an error it throws; a test replaces it. */
-  view: (): Promise<null> => Promise.resolve(null),
   /** What the share sheet was handed. */
   shared: [] as {
     uri: string;
@@ -40,27 +36,28 @@ export const media = {
   }[],
   /** What a share answers; a test replaces it to hold or fail it. */
   share: (): Promise<void> => Promise.resolve(),
-  /** The file system's changes, in order: "create <folder>", "copy <from> -> <to>", "delete <folder>". */
-  files: [] as string[],
-  /** The folders that exist. */
-  folders: new Set<string>(),
-  /** The viewer's own error for a file nothing opens, as the library gives it. */
-  unsupported: () =>
-    Object.assign(new Error("cannot preview"), {
-      code: "UNABLE_TO_OPEN_FILE_TYPE",
-    }),
+  /** The platform calls the app made to Swift and Kotlin, in order, with the request each took. */
+  platform: [] as { method: string; request: unknown }[],
+  /** What a platform call answers (it is encoded as the native side encodes it); a test replaces it to answer otherwise or to throw. */
+  answer: (method: string): unknown =>
+    method === "openFile" ? { outcome: "shown" } : { cleared: true },
+  /** The file system's changes and the platform calls, in the order they happened: "create <folder>", "copy <from> -> <to>", "platform <method>". */
+  log: [] as string[],
+  /** The values Reanimated animated the photo to with a spring, in order. */
+  springs: [] as number[],
 };
 
 /** Forgets what a test did. */
 export function resetMedia(): void {
   media.alerts.length = 0;
   media.haptics.length = 0;
-  media.viewed.length = 0;
   media.shared.length = 0;
-  media.files.length = 0;
-  media.folders.clear();
-  media.view = () => Promise.resolve(null);
+  media.platform.length = 0;
+  media.log.length = 0;
+  media.springs.length = 0;
   media.share = () => Promise.resolve();
+  media.answer = (method: string) =>
+    method === "openFile" ? { outcome: "shown" } : { cleared: true };
 }
 
 await mock.module(resolved("expo-image"), () => ({ Image: "Image" }));
@@ -70,18 +67,6 @@ await mock.module(resolved("expo-haptics"), () => ({
     media.haptics.push(type);
     return Promise.resolve();
   },
-}));
-await mock.module(resolved("@react-native-documents/viewer"), () => ({
-  viewDocument: (options: r<(typeof media.viewed)[number]>) => {
-    media.viewed.push({ ...options });
-    return media.view();
-  },
-  errorCodes: {
-    UNABLE_TO_OPEN_FILE_TYPE: "UNABLE_TO_OPEN_FILE_TYPE",
-    NULL_PRESENTER: "NULL_PRESENTER",
-  },
-  isErrorWithCode: (error: unknown) =>
-    error instanceof Error && "code" in error,
 }));
 await mock.module(resolved("expo-sharing"), () => ({
   shareAsync: (
@@ -93,6 +78,21 @@ await mock.module(resolved("expo-sharing"), () => ({
   },
 }));
 
+// The connector runtime's platform calls, as `appPlatform` makes them: the
+// request arrives as JSON, and the answer goes back as JSON.
+await mock.module(
+  "../../../packages/client/messenger/modules/connector-runtime",
+  () => ({
+    ConnectorRuntime: {
+      callPlatform: async (method: string, request: string) => {
+        media.platform.push({ method, request: JSON.parse(request) });
+        media.log.push(`platform ${method}`);
+        return JSON.stringify(media.answer(method));
+      },
+    },
+  }),
+);
+
 const join = (parts: readonly Part[]): string =>
   parts
     .map((part: r<Part>) => (typeof part === "string" ? part : part.uri))
@@ -103,16 +103,8 @@ class Directory {
   constructor(...parts: readonly Part[]) {
     this.uri = join(parts);
   }
-  get exists(): boolean {
-    return media.folders.has(this.uri);
-  }
   create(): void {
-    media.folders.add(this.uri);
-    media.files.push(`create ${this.uri}`);
-  }
-  delete(): void {
-    media.folders.delete(this.uri);
-    media.files.push(`delete ${this.uri}`);
+    media.log.push(`create ${this.uri}`);
   }
 }
 
@@ -122,7 +114,7 @@ class File {
     this.uri = join(parts);
   }
   copy(to: r<{ uri: string }>): Promise<void> {
-    media.files.push(`copy ${this.uri} -> ${to.uri}`);
+    media.log.push(`copy ${this.uri} -> ${to.uri}`);
     return Promise.resolve();
   }
 }
@@ -131,6 +123,60 @@ await mock.module(resolved("expo-file-system"), () => ({
   Directory,
   File,
   Paths: { cache: new Directory("file:///cache") },
+}));
+
+// Reanimated and the gesture handler, which the Android photo viewer moves its
+// picture with. A shared value is a cell the rig keeps between renders, a spring
+// jumps to its end and is recorded, and a gesture is only its configuration: a
+// test calls the callbacks the viewer gave it.
+const react = (await import(resolved("react"))) as {
+  useRef: <T>(initial: T) => { current: T };
+};
+await mock.module(resolved("react-native-reanimated"), () => ({
+  default: { View: "Animated.View" },
+  useSharedValue: <T>(initial: T) =>
+    react.useRef({
+      value: initial,
+      get() {
+        return this.value;
+      },
+      set(next: T) {
+        this.value = next;
+      },
+    }).current,
+  useAnimatedStyle: (style: () => unknown) => style(),
+  withSpring: (to: number) => {
+    media.springs.push(to);
+    return to;
+  },
+}));
+await mock.module(resolved("react-native-worklets"), () => ({
+  scheduleOnRN: (
+    run: (...args: readonly unknown[]) => unknown,
+    ...args: readonly unknown[]
+  ) => run(...args),
+}));
+const gesture = (kind: string) => (config: object) => ({ kind, config });
+await mock.module(resolved("react-native-gesture-handler"), () => ({
+  GestureHandlerRootView: (props: r<Record<string, unknown>>) => ({
+    type: "GestureHandlerRootView",
+    props,
+  }),
+  GestureDetector: (props: r<Record<string, unknown>>) => ({
+    type: "GestureDetector",
+    props,
+  }),
+  usePinchGesture: gesture("pinch"),
+  usePanGesture: gesture("pan"),
+  useTapGesture: gesture("tap"),
+  useSimultaneousGestures: (...gestures: readonly object[]) => ({
+    kind: "simultaneous",
+    gestures,
+  }),
+  useExclusiveGestures: (...gestures: readonly object[]) => ({
+    kind: "exclusive",
+    gestures,
+  }),
 }));
 
 // The system alert: each call is recorded in `media.alerts`.

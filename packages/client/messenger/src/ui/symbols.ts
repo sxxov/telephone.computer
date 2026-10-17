@@ -45,6 +45,7 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "copy",
   "forwardMessage",
   "memory",
+  "share",
 ];
 
 /** The size Material 3 draws an icon in a bar at, in dp. */

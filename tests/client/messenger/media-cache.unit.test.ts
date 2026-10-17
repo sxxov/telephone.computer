@@ -27,11 +27,15 @@ test("clearing adds up what each connection freed and names the one that failed"
           return { freedBytes: 3_000_000, files: 4 };
         },
       },
+      clearCopies: async () => {
+        asked.push("copies");
+      },
       report: (error) => reported.push(error),
     },
     [local("whatsapp"), local("instagram")],
   );
-  expect(asked).toEqual(["whatsapp", "instagram"]);
+  // The copy made for the system's viewer goes with the cache, after every connection.
+  expect(asked).toEqual(["whatsapp", "instagram", "copies"]);
   expect(cleared).toEqual({
     freedBytes: 3_000_000,
     files: 4,
@@ -41,6 +45,36 @@ test("clearing adds up what each connection freed and names the one that failed"
   expect(clearedText(cleared)).toBe(
     "Cleared 4 files, 2.9 MB. They load again when you open them. Could not clear instagram.",
   );
+});
+
+test("a copy that cannot be removed is reported and does not fail the clear", async () => {
+  const reported: unknown[] = [];
+  const failure = new Error("no folder");
+  const cleared = await clearMediaCaches(
+    {
+      bridge: {
+        clearMediaCache: async () => ({ freedBytes: 10, files: 1 }),
+      },
+      clearCopies: () => Promise.reject(failure),
+      report: (error) => reported.push(error),
+    },
+    [local("whatsapp")],
+  );
+  expect(cleared).toEqual({ freedBytes: 10, files: 1, failed: [] });
+  expect(reported).toEqual([failure]);
+  // With no connection to clear the copy still goes.
+  let removed = 0;
+  await clearMediaCaches(
+    {
+      bridge: { clearMediaCache: async () => ({ freedBytes: 0, files: 0 }) },
+      clearCopies: async () => {
+        removed += 1;
+      },
+      report: () => undefined,
+    },
+    [],
+  );
+  expect(removed).toBe(1);
 });
 
 test("an empty cache says so, and nothing is said before a clear ran", () => {

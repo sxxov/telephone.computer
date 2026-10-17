@@ -10,13 +10,16 @@ export type ClearedCache = {
 };
 
 /**
- * Empties each connection's media read cache (M10, U15). The connector
+ * Empties each connection's media read cache (M10, U15), and the copy of an
+ * attachment the system's viewers were last handed (NU-08). The connector
  * keeps what a send or an upload still needs; a connection that fails does
  * not stop the others.
  */
 export async function clearMediaCaches(
   deps: r<{
     bridge: Pick<NativeBridge, "clearMediaCache">;
+    /** Removes the copy of an attachment made for the system's viewer or share sheet (NU-08), which lives outside the connector's cache. */
+    clearCopies: () => Promise<void>;
     report: (error: unknown) => void;
   }>,
   connections: readonly r<LocalConnection>[],
@@ -38,6 +41,8 @@ export async function clearMediaCaches(
       failed.push(network);
     }
   }
+  // The copy is device content like the cache's files: a failure is reported, and does not stop the clear.
+  await deps.clearCopies().then(undefined, deps.report);
   return { freedBytes, files, failed };
 }
 

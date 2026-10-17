@@ -20,6 +20,7 @@ import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
 import { eraseLocalDatabase } from "../../db/local";
 import { useReadModel } from "../../native/context";
+import { clearCopies } from "../media/device-file";
 import { readModelKeys } from "../../native/read-model";
 import { reportStuck } from "../../stuck-report";
 import { eraseConnectors } from "../connections/unlink";
@@ -262,7 +263,11 @@ export function useClearMediaCache() {
   return useMutation({
     mutationFn: async (connections: readonly r<LocalConnection>[]) => {
       const cleared = await clearMediaCaches(
-        { bridge, report: (error: unknown) => Sentry.captureException(error) },
+        {
+          bridge,
+          clearCopies,
+          report: (error: unknown) => Sentry.captureException(error),
+        },
         connections,
       );
       await refreshMediaReads(queryClient, connections);

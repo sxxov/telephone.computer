@@ -5,6 +5,7 @@ import type {
 } from "@common/contracts/native/media";
 // Loaded first, for the native modules it puts in place before the app's code loads.
 import { loadModule, media, resetMedia } from "./media-native.support";
+import type * as App from "../../../packages/client/messenger/src/native/app";
 import type * as Device from "../../../packages/client/messenger/src/features/media/device-file";
 import type * as Present from "../../../packages/client/messenger/src/features/media/open-attachment";
 import {
@@ -49,7 +50,7 @@ const loading: ReadMediaResponse = {
   code: null,
 };
 // The modules that hand a file to the system load the native modules, so they load after the stand-ins.
-const { openFile, shareFile } = await loadModule<typeof Device>(
+const { clearCopies, openFile, shareFile } = await loadModule<typeof Device>(
   "features/media/device-file.ts",
 );
 const { presentAttachment, shareAttachment } = await loadModule<typeof Present>(
@@ -207,50 +208,81 @@ test("an extension comes from the name, else from the media type, and iOS's type
 
 const pdf = { uri: cached, name: "Report.pdf", mime: "application/pdf" };
 
-test("opening a file copies it into the app's cache under its name and hands the copy to the system's viewer", async () => {
+test("opening a file copies it into the app's cache under its name and asks the platform to show the copy", async () => {
   expect(await openFile(pdf)).toBe("shown");
-  expect(media.files).toEqual([
+  expect(media.log).toEqual([
+    "platform clearAttachmentCopies",
     `create ${copies}`,
     `copy ${cached} -> ${copies}/Report.pdf`,
+    "platform openFile",
   ]);
-  expect(media.viewed).toEqual([
-    {
+  // The call names the copy, never the attachment cache, and how to title it.
+  expect(media.platform.at(-1)).toEqual({
+    method: "openFile",
+    request: {
       uri: `${copies}/Report.pdf`,
-      mimeType: "application/pdf",
-      headerTitle: "Report.pdf",
+      name: "Report.pdf",
+      mime: "application/pdf",
     },
-  ]);
+  });
   // A file whose media type is not known goes without one.
-  media.viewed.length = 0;
   await openFile({ ...pdf, mime: null });
-  expect(media.viewed[0]).toEqual({
+  expect(media.platform.at(-1)?.request).toEqual({
     uri: `${copies}/Report.pdf`,
-    headerTitle: "Report.pdf",
+    name: "Report.pdf",
+    mime: null,
   });
 });
 
 test("only one copy exists: the last is removed before the next is made, and the attachment cache is only read", async () => {
   await openFile(pdf);
-  media.files.length = 0;
+  media.log.length = 0;
   await openFile({ ...pdf, name: "Other.pdf" });
-  expect(media.files).toEqual([
-    `delete ${copies}`,
+  expect(media.log.slice(0, 3)).toEqual([
+    "platform clearAttachmentCopies",
     `create ${copies}`,
     `copy ${cached} -> ${copies}/Other.pdf`,
   ]);
-  // Nothing is ever moved or removed in the attachment cache.
+  // The only changes to the attachment cache are reads: a copy from it, never a move or a removal.
   expect(
-    media.files.some((change) => change.startsWith("delete file:///data")),
-  ).toBe(false);
+    media.log.filter(
+      (change) => change.includes(cached) && !change.startsWith("copy"),
+    ),
+  ).toEqual([]);
 });
 
-test("a file nothing on the phone opens is reported as unsupported, and any other failure is for the caller", async () => {
-  media.view = () => Promise.reject(media.unsupported());
+test("a file nothing on the phone opens is reported as unsupported, and a failure of the platform is the caller's", async () => {
+  media.answer = (method) =>
+    method === "openFile" ? { outcome: "unsupported" } : { cleared: true };
   expect(await openFile(pdf)).toBe("unsupported");
-  media.view = () => Promise.reject(new Error("no presenter"));
-  await expect(openFile(pdf)).rejects.toThrow("no presenter");
-  media.view = () => Promise.reject("not even an error");
-  await expect(openFile(pdf)).rejects.toBe("not even an error");
+  media.answer = (method) => {
+    if (method === "openFile") throw new Error("not a copy in the app's cache");
+    return { cleared: true };
+  };
+  await expect(openFile(pdf)).rejects.toThrow("not a copy in the app's cache");
+  // An answer that is not an outcome is refused, not mapped.
+  media.answer = (method) =>
+    method === "openFile" ? { outcome: "maybe" } : { cleared: true };
+  await expect(openFile(pdf)).rejects.toThrow(
+    "Invalid native openFile response",
+  );
+});
+
+test("the platform is never handed a request that is not a file copy: a path, a missing name, or an extra field", async () => {
+  const { appPlatform } = await loadModule<typeof App>("native/app.ts");
+  const request = { uri: `${copies}/a.pdf`, name: "a.pdf", mime: null };
+  await expect(appPlatform.openFile(request)).resolves.toEqual({
+    outcome: "shown",
+  });
+  for (const bad of [
+    { ...request, uri: "/data/user/0/a.pdf" },
+    { ...request, name: "" },
+    { ...request, mime: "PDF" },
+    { ...request, extra: true },
+  ])
+    await expect(appPlatform.openFile(bad as never)).rejects.toThrow(
+      "Invalid native openFile request",
+    );
 });
 
 test("sharing hands the copy to the share sheet with its type, and removes the copy when the sheet closes, even when sharing failed", async () => {
@@ -261,15 +293,28 @@ test("sharing hands the copy to the share sheet with its type, and removes the c
       options: { mimeType: "image/jpeg", UTI: "public.jpeg" },
     },
   ]);
-  expect(media.files.at(-1)).toBe(`delete ${copies}`);
-  media.files.length = 0;
+  expect(media.log.at(-1)).toBe("platform clearAttachmentCopies");
+  media.log.length = 0;
   media.share = () => Promise.reject(new Error("sheet failed"));
   await expect(
     shareFile({ uri: cached, name: "Photo.jpg", mime: null }),
   ).rejects.toThrow("sheet failed");
   expect(media.shared.at(-1)?.options).toEqual({ UTI: "public.jpeg" });
-  expect(media.files.at(-1)).toBe(`delete ${copies}`);
+  expect(media.log.at(-1)).toBe("platform clearAttachmentCopies");
 });
+
+test("the copies can be cleared on their own, which is what clearing the media cache does", async () => {
+  await clearCopies();
+  expect(media.platform).toEqual([
+    { method: "clearAttachmentCopies", request: {} },
+  ]);
+});
+
+/** The copies the platform was asked to show, in order. */
+const opened = () =>
+  media.platform
+    .filter((call) => call.method === "openFile")
+    .map((call) => (call.request as { uri: string }).uri);
 
 const readyFile = (mime: string | null) =>
   ({ kind: "ready", uri: cached, mime }) as const;
@@ -279,15 +324,13 @@ test("a file the person taps opens in the system's viewer under the name the sou
     mediaName: "Invoice 17.pdf",
     mediaKind: "file",
   });
-  expect(media.viewed.map((view) => view.uri)).toEqual([
-    `${copies}/Invoice 17.pdf`,
-  ]);
+  expect(opened()).toEqual([`${copies}/Invoice 17.pdf`]);
   // Without a name, the kind and the media type name it.
   await presentAttachment(readyFile("audio/ogg"), {
     mediaName: null,
     mediaKind: "voice",
   });
-  expect(media.viewed.at(-1)?.uri).toBe(`${copies}/Voice message.ogg`);
+  expect(opened().at(-1)).toBe(`${copies}/Voice message.ogg`);
   expect(media.alerts).toEqual([]);
 });
 
@@ -299,8 +342,9 @@ test("a file that cannot be opened tells the person why, and an unexpected failu
   expect(media.alerts).toEqual([
     "Can't open this file: This file is too large to open here.",
   ]);
-  expect(media.viewed).toEqual([]);
-  media.view = () => Promise.reject(media.unsupported());
+  expect(opened()).toEqual([]);
+  media.answer = (method) =>
+    method === "openFile" ? { outcome: "unsupported" } : { cleared: true };
   await presentAttachment(readyFile("application/x-odd"), {
     mediaName: "odd.bin",
     mediaKind: "file",
@@ -308,7 +352,10 @@ test("a file that cannot be opened tells the person why, and an unexpected failu
   expect(media.alerts.at(-1)).toBe(
     "Can't open this file: No app on this phone can open it.",
   );
-  media.view = () => Promise.reject(new Error("boom"));
+  media.answer = (method) => {
+    if (method === "openFile") throw new Error("boom");
+    return { cleared: true };
+  };
   await presentAttachment(readyFile(null), {
     mediaName: "x",
     mediaKind: "file",

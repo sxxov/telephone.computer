@@ -38,7 +38,6 @@
       "dependencies": {
         "@common/contracts": "workspace:*",
         "@expo/ui": "57.0.23",
-        "@react-native-documents/viewer": "4.0.1",
         "@sentry/react-native": "7.11.0",
         "@shopify/flash-list": "2.0.2",
         "@tanstack/react-query": "5.104.2",
@@ -69,6 +68,7 @@
         "expo-system-ui": "57.0.4",
         "react": "19.2.3",
         "react-native": "0.86.3",
+        "react-native-gesture-handler": "3.3.0",
         "react-native-keyboard-controller": "1.21.9",
         "react-native-nitro-google-signin": "2.3.0",
         "react-native-nitro-modules": "0.37.1",
@@ -599,8 +599,6 @@
     "@radix-ui/react-use-is-hydrated": ["@radix-ui/react-use-is-hydrated@0.1.3", "", { "peerDependencies": { "@types/react": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react"] }, "sha512-umO/aJ+82CpOnhDZUTbILCQf7kU/g0iv+oGs/Q8jw7IkhWBzaEP4sA268PhFAJTFetbwp3ICc6ktpI4TqtxcIw=="],
 
     "@radix-ui/react-use-layout-effect": ["@radix-ui/react-use-layout-effect@1.1.4", "", { "peerDependencies": { "@types/react": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react"] }, "sha512-K20DkRkUwDnxEYMBPcg3Y6voLkEy5p5QQmszZgLngKKiC7dzBR/aEuK3w1qlx2JWDUNH6FluahYdgR3BP+QbYw=="],
-
-    "@react-native-documents/viewer": ["@react-native-documents/viewer@4.0.1", "", { "peerDependencies": { "react": "*", "react-native": ">=0.79.0" } }, "sha512-nUl0o4L4IxZGXPomrYQpvSAJ1zG4mvAFKoLmmn1ps0fujJ3IaSC8UUdnt2dNvxkYW66iudQI4/nH4qILAYhJgw=="],
 
     "@react-native-masked-view/masked-view": ["@react-native-masked-view/masked-view@0.3.2", "", { "peerDependencies": { "react": ">=16", "react-native": ">=0.57" } }, "sha512-XwuQoW7/GEgWRMovOQtX3A4PrXhyaZm0lVUiY8qJDvdngjLms9Cpdck6SmGAUNqQwcj2EadHC1HwL0bEyoa/SQ=="],
 

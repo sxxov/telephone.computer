@@ -26,6 +26,18 @@
             android:supportsPictureInPicture="true"
             android:taskAffinity=""
             android:theme="@style/PairingCodeTheme" />
+        <!-- The copies of attachments handed to the system's viewers (NU-08), through the app's own file
+             provider at its own authority, so no library's provider (react-native-webview's, expo-sharing's)
+             shares it. Its paths (res/xml/attachment_file_paths.xml) name only the copies folder. -->
+        <provider
+            android:name="computer.telephone.connectors.attachments.AttachmentFileProvider"
+            android:authorities="${applicationId}.attachments"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/attachment_file_paths" />
+        </provider>
         <service
             android:name="computer.telephone.connectors.push.PushFetchService"
             android:exported="false"

@@ -18,6 +18,11 @@ import {
   ReadInviteLinkResponse,
 } from "./chat-features";
 import {
+  ClearAttachmentCopiesResponse,
+  OpenFileRequest,
+  OpenFileResponse,
+} from "./attachment";
+import {
   ClearPushRegistrationRequest,
   ClearPushRegistrationResponse,
   EmptyPlatformRequest,
@@ -221,6 +226,15 @@ export const nativeBridge = {
     openWhatsApp: {
       request: EmptyPlatformRequest,
       response: OpenWhatsAppResponse,
+    },
+    // A copy of an attachment in Quick Look (iOS) or the system chooser (Android), and removing the copies (NU-08).
+    openFile: {
+      request: OpenFileRequest,
+      response: OpenFileResponse,
+    },
+    clearAttachmentCopies: {
+      request: EmptyPlatformRequest,
+      response: ClearAttachmentCopiesResponse,
     },
   },
   events: {

@@ -1,18 +1,14 @@
 import { expect, test } from "bun:test";
 import {
   AT_REST,
-  TAP,
   ZOOM,
   closes,
   doubleTapped,
   dragged,
-  isTap,
   pinched,
   pullCloses,
-  spread,
   type Placement,
 } from "../../../packages/client/messenger/src/features/media/zoom";
-import { zoomGesture } from "../../../packages/client/messenger/src/features/media/zoom-gesture";
 import { actionRoute } from "../../../packages/client/messenger/src/features/conversation/routes";
 import {
   call,
@@ -24,13 +20,16 @@ import {
   text,
   useThemeKind,
 } from "./conversation.support";
-import { loadModule } from "./media-native.support";
+import { loadModule, media, resetMedia } from "./media-native.support";
+import type * as Symbols from "../../../packages/client/messenger/src/ui/symbols";
 import type * as GalleryOpen from "../../../packages/client/messenger/src/features/media/gallery-opening";
 import { message } from "./read-model.support";
+import { mount } from "./ui.support";
 
 const { openGalleryItem } = await loadModule<typeof GalleryOpen>(
   "features/media/gallery-opening.ts",
 );
+const { BAR_SYMBOLS } = await loadModule<typeof Symbols>("ui/symbols.ts");
 const ZoomScroll = await loadSource(
   "features/media/components/ZoomScroll.tsx",
   "ZoomScroll",
@@ -65,7 +64,6 @@ test("a pinch scales the photo from where it was by how far the fingers spread, 
   );
   // Fingers that began on the same spot say nothing.
   expect(pinched(AT_REST, { began: 0, now: 100 }, SIZE)).toEqual(AT_REST);
-  expect(spread({ pageX: 0, pageY: 0 }, { pageX: 3, pageY: 4 })).toBe(5);
 });
 
 test("a zoomed photo is moved by a drag but never past its own edges, and a photo at rest does not move", () => {
@@ -112,91 +110,6 @@ test("only a photo at rest closes, by a pull down that is far enough or fast eno
   expect(pullCloses({ offsetY: -40, zoomScale: 1 })).toBe(false);
   expect(pullCloses({ offsetY: -120, zoomScale: 2 })).toBe(false);
   expect(pullCloses({ offsetY: 30, zoomScale: 1 })).toBe(false);
-  // A tap hardly moves and is short.
-  expect(isTap({ dx: 2, dy: -3, ms: 100 })).toBe(true);
-  expect(isTap({ dx: TAP.slop, dy: 0, ms: 100 })).toBe(false);
-  expect(isTap({ dx: 0, dy: 0, ms: TAP.ms })).toBe(false);
-});
-
-function gesture() {
-  const shown: string[] = [];
-  let closed = 0;
-  const handlers = zoomGesture({
-    size: () => SIZE,
-    close: () => {
-      closed += 1;
-    },
-    show: (at, how) =>
-      shown.push(`${how} ${String(at.scale)} ${String(at.x)} ${String(at.y)}`),
-  });
-  return { handlers, shown, closed: () => closed };
-}
-
-const fingers = (apart: number) => [
-  { pageX: 100, pageY: 300 },
-  { pageX: 100 + apart, pageY: 300 },
-];
-const still = { dx: 0, dy: 0, vy: 0 };
-
-test("two fingers pinch the photo and one finger then moves it, carrying on from where the pinch left it", () => {
-  const { handlers, shown } = gesture();
-  handlers.grant(0);
-  handlers.move(fingers(100), still);
-  handlers.move(fingers(200), still);
-  expect(shown).toEqual(["follow 1 0 0", "follow 2 0 0"]);
-  shown.length = 0;
-  // One finger comes up, and the other's drag starts from there: no jump.
-  handlers.move([{ pageX: 100, pageY: 300 }], { dx: 80, dy: 20, vy: 0 });
-  handlers.move([{ pageX: 100, pageY: 300 }], { dx: 100, dy: 50, vy: 0 });
-  expect(shown).toEqual(["follow 2 0 0", "follow 2 20 30"]);
-  handlers.release(900, { dx: 100, dy: 50, vy: 0 });
-  expect(shown.at(-1)).toBe("settle 2 20 30");
-});
-
-test("a pull down at rest follows the finger and closes when far or fast enough, and springs back otherwise; a pull up goes nowhere", () => {
-  const far = gesture();
-  far.handlers.grant(0);
-  far.handlers.move([{ pageX: 0, pageY: 0 }], { dx: 4, dy: 50, vy: 0.1 });
-  far.handlers.move([{ pageX: 0, pageY: 0 }], { dx: 4, dy: -60, vy: 0 });
-  expect(far.shown).toEqual(["follow 1 0 50", "follow 1 0 0"]);
-  far.handlers.release(800, { dx: 4, dy: 200, vy: 0.1 });
-  expect(far.closed()).toBe(1);
-  expect(far.shown).toHaveLength(2);
-
-  const short = gesture();
-  short.handlers.grant(0);
-  short.handlers.release(800, { dx: 0, dy: 60, vy: 0.1 });
-  expect(short.closed()).toBe(0);
-  expect(short.shown).toEqual(["settle 1 0 0"]);
-
-  const flick = gesture();
-  flick.handlers.grant(0);
-  flick.handlers.release(300, { dx: 0, dy: 40, vy: 2 });
-  expect(flick.closed()).toBe(1);
-
-  const cancelled = gesture();
-  cancelled.handlers.grant(0);
-  cancelled.handlers.terminate();
-  expect(cancelled.shown).toEqual(["settle 1 0 0"]);
-});
-
-test("two quick taps zoom in, the next two zoom back out, and a slow second tap is only a tap", () => {
-  const { handlers, shown } = gesture();
-  const tap = (at: number) => {
-    handlers.grant(at);
-    handlers.release(at + 60, { dx: 1, dy: 1, vy: 0 });
-  };
-  tap(1000);
-  tap(1200);
-  expect(shown).toEqual(["settle 1 0 0", "settle 2 0 0"]);
-  // The pair is used up: this tap starts a new one.
-  tap(1300);
-  expect(shown.at(-1)).toBe("settle 2 0 0");
-  tap(1400);
-  expect(shown.at(-1)).toBe("settle 1 0 0");
-  tap(2000);
-  tap(2000 + TAP.doubleMs + 100);
-  expect(shown.at(-1)).toBe("settle 1 0 0");
 });
 
 test("iOS zooms with the system's scroll view, and a pull down at rest closes the viewer", () => {
@@ -230,65 +143,185 @@ test("iOS zooms with the system's scroll view, and a pull down at rest closes th
   expect(closed).toBe(1);
 });
 
-test("Android moves the photo's transform from the touches: a pinch scales it and a pull down closes the viewer", () => {
+/** The viewer's gestures as the gesture handler was given them, and a way to read where they put the photo. */
+function androidViewer() {
   useThemeKind("android");
-  env.native.motion.length = 0;
+  resetMedia();
   let closed = 0;
-  const tree = draw(ZoomPan, {
+  const props = {
     size: SIZE,
     onClose: () => {
       closed += 1;
     },
     children: null,
+  };
+  const viewer = mount(ZoomPan, props);
+  const detector = nodes(viewer.tree, "GestureDetector")[0];
+  type Callbacks = Record<string, (event?: unknown) => void>;
+  const gesture = detector?.props.gesture as {
+    kind: string;
+    gestures: [
+      { kind: string; config: Callbacks & { numberOfTaps?: number } },
+      { kind: string; gestures: { kind: string; config: Callbacks }[] },
+    ];
+  };
+  const [tap, both] = gesture.gestures;
+  const [pinch, pan] = both.gestures;
+  return {
+    gesture,
+    tap,
+    both,
+    pinch: pinch?.config as Callbacks,
+    pan: pan?.config as Callbacks,
+    closed: () => closed,
+    /** The photo's transform after the callbacks so far. */
+    placed() {
+      viewer.update(props);
+      const [view] = nodes(viewer.tree, "Animated.View");
+      const transform = styleOf(view!).transform as Record<string, number>[];
+      return {
+        x: transform[0]?.translateX,
+        y: transform[1]?.translateY,
+        scale: transform[2]?.scale,
+      };
+    },
+    view: () => nodes(viewer.tree, "Animated.View")[0],
+    root: () => nodes(viewer.tree, "GestureHandlerRootView")[0],
+  };
+}
+
+test("Android moves the photo with the gesture handler and Reanimated: a double tap, or a pinch with a drag, over the picture the size of the screen", () => {
+  const viewer = androidViewer();
+  expect(viewer.gesture.kind).toBe("exclusive");
+  expect(viewer.tap.kind).toBe("tap");
+  expect(viewer.tap.config.numberOfTaps).toBe(2);
+  expect(viewer.both.kind).toBe("simultaneous");
+  expect(viewer.both.gestures.map((one) => one.kind)).toEqual(["pinch", "pan"]);
+  expect(styleOf(viewer.root()!)).toMatchObject(SIZE);
+  expect(styleOf(viewer.view()!)).toMatchObject(SIZE);
+  expect(viewer.placed()).toEqual({ x: 0, y: 0, scale: 1 });
+  useThemeKind("ios-glass");
+});
+
+test("a pinch scales the photo by how far the fingers have spread since it began, within the zoom limits, and a second pinch carries on from the scale it left", () => {
+  const viewer = androidViewer();
+  viewer.pinch.onBegin?.();
+  viewer.pinch.onUpdate?.({ scale: 2 });
+  expect(viewer.placed().scale).toBe(2);
+  viewer.pinch.onUpdate?.({ scale: 9 });
+  expect(viewer.placed().scale).toBe(ZOOM.max);
+  viewer.pinch.onUpdate?.({ scale: 0.1 });
+  expect(viewer.placed().scale).toBe(ZOOM.min);
+  viewer.pinch.onUpdate?.({ scale: 2 });
+  viewer.pinch.onBegin?.();
+  viewer.pinch.onUpdate?.({ scale: 1.5 });
+  expect(viewer.placed().scale).toBe(3);
+  useThemeKind("ios-glass");
+});
+
+test("a drag moves a zoomed photo from where it was, never past its edges", () => {
+  const viewer = androidViewer();
+  viewer.pinch.onBegin?.();
+  viewer.pinch.onUpdate?.({ scale: 2 });
+  viewer.pan.onBegin?.();
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: 50,
+    translationY: -30,
   });
-  const [view] = nodes(tree, "Animated.View");
-  expect(styleOf(view!)).toMatchObject({ width: 400, height: 800 });
-  const event = (touches: readonly object[], timestamp = 0) => ({
-    nativeEvent: { timestamp, touches },
+  expect(viewer.placed()).toEqual({ x: 50, y: -30, scale: 2 });
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: 900,
+    translationY: -900,
   });
-  call(view!, "onPanResponderGrant", event([]));
-  call(view!, "onPanResponderMove", event(fingers(100)), still);
-  call(view!, "onPanResponderMove", event(fingers(200)), still);
-  expect(env.native.motion.slice(-3)).toEqual(["set 2", "set 0", "set 0"]);
-  call(view!, "onPanResponderRelease", event([], 900), { dx: 0, dy: 0, vy: 0 });
-  expect(env.native.motion.slice(-3)).toEqual([
-    "spring 2 native",
-    "spring 0 native",
-    "spring 0 native",
-  ]);
-  expect(closed).toBe(0);
-  call(view!, "onPanResponderTerminate");
-  expect(env.native.motion.slice(-3)).toEqual([
-    "spring 2 native",
-    "spring 0 native",
-    "spring 0 native",
-  ]);
-  // A fresh viewer at rest: a pull far enough closes it and springs nowhere.
-  const rest = nodes(
-    draw(ZoomPan, {
-      size: SIZE,
-      onClose: () => {
-        closed += 1;
-      },
-      children: null,
-    }),
-    "Animated.View",
-  )[0];
-  env.native.motion.length = 0;
-  call(rest!, "onPanResponderGrant", event([]));
-  call(rest!, "onPanResponderMove", event([{ pageX: 0, pageY: 0 }]), {
-    dx: 0,
-    dy: 220,
-    vy: 0.2,
+  expect(viewer.placed()).toEqual({ x: 200, y: -400, scale: 2 });
+  // Let go: a zoomed photo stays where it is, and closes nothing.
+  viewer.pan.onDeactivate?.({
+    canceled: false,
+    translationX: 900,
+    translationY: 900,
+    velocityY: 5000,
   });
-  expect(env.native.motion).toEqual(["set 1", "set 0", "set 220"]);
-  call(rest!, "onPanResponderRelease", event([], 700), {
-    dx: 0,
-    dy: 220,
-    vy: 0.2,
+  expect(viewer.closed()).toBe(0);
+  expect(media.springs).toEqual([]);
+  // The next drag begins from there.
+  viewer.pan.onBegin?.();
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: -100,
+    translationY: 0,
   });
-  expect(closed).toBe(1);
-  expect(env.native.motion).toHaveLength(3);
+  expect(viewer.placed().x).toBe(100);
+  useThemeKind("ios-glass");
+});
+
+test("a photo at rest follows one finger down, closes when pulled far or fast enough, and springs back otherwise", () => {
+  const viewer = androidViewer();
+  viewer.pan.onBegin?.();
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: 30,
+    translationY: 60,
+  });
+  expect(viewer.placed()).toEqual({ x: 0, y: 60, scale: 1 });
+  // Up is nowhere, and a second finger (a pinch beginning) does not pull it.
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: 0,
+    translationY: -40,
+  });
+  expect(viewer.placed().y).toBe(0);
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 1,
+    translationX: 0,
+    translationY: 50,
+  });
+  viewer.pan.onUpdate?.({
+    numberOfPointers: 2,
+    translationX: 0,
+    translationY: 300,
+  });
+  expect(viewer.placed().y).toBe(50);
+  // Short and slow: back to rest, with a spring for each of scale, x and y.
+  viewer.pan.onDeactivate?.({
+    canceled: false,
+    translationY: 50,
+    velocityY: 100,
+  });
+  expect(viewer.closed()).toBe(0);
+  expect(media.springs).toEqual([1, 0, 0]);
+  // Far.
+  viewer.pan.onDeactivate?.({
+    canceled: false,
+    translationY: 200,
+    velocityY: 100,
+  });
+  expect(viewer.closed()).toBe(1);
+  // Fast: 2000 points a second is 2 a millisecond.
+  viewer.pan.onDeactivate?.({
+    canceled: false,
+    translationY: 30,
+    velocityY: 2000,
+  });
+  expect(viewer.closed()).toBe(2);
+  // A drag the system cancelled closes nothing, however far it went.
+  viewer.pan.onDeactivate?.({
+    canceled: true,
+    translationY: 400,
+    velocityY: 5000,
+  });
+  expect(viewer.closed()).toBe(2);
+  expect(media.springs).toEqual([1, 0, 0, 1, 0, 0]);
+  useThemeKind("ios-glass");
+});
+
+test("a double tap zooms in and a second one zooms back out, each with a spring", () => {
+  const viewer = androidViewer();
+  viewer.tap.config.onActivate?.();
+  expect(media.springs).toEqual([2, 0, 0]);
+  viewer.tap.config.onActivate?.();
+  expect(media.springs.slice(3)).toEqual([1, 0, 0]);
   useThemeKind("ios-glass");
 });
 
@@ -439,4 +472,9 @@ test("a tap on a tile of the gallery's Media shelf opens a photo in the viewer a
     `viewer ${handle}`,
     `system ${message(1).messageId}`,
   ]);
+});
+
+test("the symbols the viewer's bar draws, Close and Share, are drawn at start so the bar finds them", () => {
+  expect(BAR_SYMBOLS).toContain("close");
+  expect(BAR_SYMBOLS).toContain("share");
 });
