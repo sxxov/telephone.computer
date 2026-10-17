@@ -3143,7 +3143,7 @@ Files: `CDB/queries/{group-join,group-invites,group-links}.ts`, `API/routes/grou
 
 Steps:
 1. `commitGroupJoin` (the one join path for invites and links) refuses with `seat_limit` when the Space's members, the owner included, already fill the plan's seats; an invite is refused the same way when sending would exceed it.
-2. A downgrade below the member count keeps everyone; joins stay refused until the count is under the limit.
+2. A downgrade below the member count keeps everyone; joins stay refused until the count is under the limit. The Space's read carries `overSeats` (members minus seats, when positive) so the app can show its banner.
 3. The app shows the refusal with an Upgrade action (drawn in BP-05).
 
 Acceptance: db tests for join, link and invite at the limit, a downgrade over the limit, and recovery after someone leaves; the step 7 gate.
@@ -3194,6 +3194,7 @@ Steps:
 3. In the first run, after the first purchase, the owner's notice: "Memorising your account counts against your monthly usage. As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages. Your messages themselves always stay on your phone. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients." with Got it (the count follows the seats).
 4. The Space banner when history auto-pauses: Continue or Keep paused, with the usage figures.
 5. Settings: a Sync status group per Space with the five states, Resume for paused, Upgrade for exhausted; the seat-limit refusal's Upgrade.
+6. Over seats after a downgrade: a permanent banner on the Space (and its Settings row) saying how many members to remove or offering an upgrade, shown to the owner until the count is within the plan; members see that new members can't join.
 
 Acceptance: unit tests through the screens for each state and action; the step 7 gate with `typecheck:mobile`.
 
