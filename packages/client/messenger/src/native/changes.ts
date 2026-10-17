@@ -10,7 +10,9 @@ import { refreshTimeline } from "./timeline-refresh";
  * of native reads: the connection's chat list and every named chat whose
  * timeline is cached. Nothing is refetched page by page. A named chat's saved
  * sends are read again, at most one page per loaded page of a few records,
- * and what it takes from the app (its room features) is read again.
+ * and what it takes from the app (its room features) is read again, with its
+ * features, gallery and members, which are marked stale and read when a
+ * screen shows them.
  * The connection's search results are only marked stale: a search shows what
  * it found, and the next search of the same words reads again. The open
  * timelines read their senders' names again, a native read per page of refs
@@ -42,6 +44,20 @@ export async function applyChange(
       cache.invalidateQueries({
         queryKey: readModelKeys.sendCapability(change, chatKey),
         exact: true,
+      }),
+      cache.invalidateQueries({
+        queryKey: readModelKeys.chatFeatures(change, chatKey),
+        exact: true,
+      }),
+      cache.invalidateQueries({
+        queryKey: readModelKeys.galleries(change, chatKey),
+        exact: false,
+        refetchType: "none",
+      }),
+      cache.invalidateQueries({
+        queryKey: readModelKeys.members(change, chatKey),
+        exact: true,
+        refetchType: "none",
       }),
     ]),
   ]);

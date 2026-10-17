@@ -1,0 +1,455 @@
+{
+  "GalleryCounts": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "docs": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "links": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "media": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "docs",
+      "links",
+      "media"
+    ]
+  },
+  "GalleryItem": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "event": {
+        "type": "object",
+        "properties": {
+          "edited": {
+            "type": "boolean"
+          },
+          "media": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaDurationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaKind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(image|sticker|video|audio|voice|file)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mediaSize": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "messageId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "partId": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "removed": {
+            "type": "boolean"
+          },
+          "replyTo": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "messageId": {
+                    "type": "string",
+                    "maxLength": 256,
+                    "minLength": 1
+                  },
+                  "partId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 256
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "messageId",
+                  "partId"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "senderId": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "sentAt": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "sequence": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 32000
+          }
+        },
+        "required": [
+          "edited",
+          "media",
+          "mediaDurationMs",
+          "mediaKind",
+          "mediaName",
+          "mediaSize",
+          "messageId",
+          "partId",
+          "removed",
+          "replyTo",
+          "senderId",
+          "sentAt",
+          "sequence",
+          "text"
+        ]
+      },
+      "links": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      }
+    },
+    "required": [
+      "event",
+      "links"
+    ]
+  },
+  "GalleryTab": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "enum": [
+      "docs",
+      "links",
+      "media"
+    ]
+  },
+  "ReadGalleryRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatKey": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "maxLength": 64
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "limit": {
+        "type": "integer",
+        "maximum": 100,
+        "minimum": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "tab": {
+        "enum": [
+          "docs",
+          "links",
+          "media"
+        ]
+      },
+      "beforeSeq": {
+        "type": "string",
+        "pattern": "^[1-9][0-9]{0,18}$"
+      }
+    },
+    "required": [
+      "chatKey",
+      "connectionId",
+      "generation",
+      "limit",
+      "network",
+      "tab"
+    ],
+    "additionalProperties": false
+  },
+  "ReadGalleryResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "counts": {
+        "type": "object",
+        "properties": {
+          "docs": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "links": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          },
+          "media": {
+            "type": "integer",
+            "maximum": 9007199254740991,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "docs",
+          "links",
+          "media"
+        ]
+      },
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "object",
+              "properties": {
+                "edited": {
+                  "type": "boolean"
+                },
+                "media": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaDurationMs": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaKind": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^(image|sticker|video|audio|voice|file)$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaName": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 255
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "mediaSize": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "messageId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "partId": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "removed": {
+                  "type": "boolean"
+                },
+                "replyTo": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "messageId": {
+                          "type": "string",
+                          "maxLength": 256,
+                          "minLength": 1
+                        },
+                        "partId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 256
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "messageId",
+                        "partId"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "senderId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "sentAt": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "minLength": 1
+                },
+                "sequence": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]{0,18}$"
+                },
+                "text": {
+                  "type": "string",
+                  "maxLength": 32000
+                }
+              },
+              "required": [
+                "edited",
+                "media",
+                "mediaDurationMs",
+                "mediaKind",
+                "mediaName",
+                "mediaSize",
+                "messageId",
+                "partId",
+                "removed",
+                "replyTo",
+                "senderId",
+                "sentAt",
+                "sequence",
+                "text"
+              ]
+            },
+            "links": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "string",
+                "maxLength": 2048
+              }
+            }
+          },
+          "required": [
+            "event",
+            "links"
+          ]
+        }
+      },
+      "nextBeforeSeq": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "counts",
+      "items",
+      "nextBeforeSeq"
+    ]
+  }
+}

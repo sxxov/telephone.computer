@@ -15,6 +15,17 @@ export function chatSettingsRoute(chat: r<ChatRoute>) {
   };
 }
 
+/**
+ * The chat's gallery: its photos, links and files (M14). A flat route for the
+ * reason chat settings are (`app/chat-gallery/[chatKey].tsx`).
+ */
+export function galleryRoute(chat: r<ChatRoute>) {
+  return {
+    pathname: "/chat-gallery/[chatKey]",
+    params: { chatKey: chat.chatKey, network: chat.network },
+  };
+}
+
 /** Search in this chat (UI-05): the chat scopes the search. */
 export function chatSearchRoute(chat: r<ChatRoute>) {
   return {

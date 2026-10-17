@@ -115,6 +115,13 @@ export const NATIVE_UNLINK_LOGOUT_TIMEOUT_MS = 15_000;
 // A whole unlink or erase answers within 30 seconds: the logout, then the connector's drain (5 s) and the removal of
 // its database and files. Past it the call fails, and the removal still finishes in the background.
 export const NATIVE_UNLINK_TIMEOUT_MS = 30_000;
+// A person's one tap on a chat feature (M14): leave a group, react to a message, star one, delete one for
+// themselves, ask for an invite link. Each is one request to the source over the account's open connection,
+// with the 5 s a WhatsApp text send takes; 15 s, three times that, covers a slow mobile link and the app-state
+// sync WhatsApp does after a star or a delete. Past it the call answers "unavailable" and the person taps again.
+export const NATIVE_ACTION_TIMEOUT_MS = 15_000;
+// The gallery shows a message's first links only (M14): a message with more is a list the person opens in the chat.
+export const NATIVE_GALLERY_LINKS_PER_MESSAGE = 5;
 // One page of message search results is about two screens of one-line previews.
 export const NATIVE_SEARCH_PAGE_MAX = 50;
 // A search is the words a person types into one line; longer input is not a query (C105).

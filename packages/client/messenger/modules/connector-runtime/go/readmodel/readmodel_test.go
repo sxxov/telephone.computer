@@ -27,6 +27,7 @@ const bridgeTablesForTest = `
 	CREATE TABLE portal (bridge_id TEXT NOT NULL, id TEXT NOT NULL, receiver TEXT NOT NULL, mxid TEXT,
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, other_user_id TEXT,
 		name_is_custom BOOLEAN NOT NULL DEFAULT false, room_type TEXT NOT NULL DEFAULT '',
+		topic TEXT NOT NULL DEFAULT '', disappear_timer BIGINT,
 		PRIMARY KEY (bridge_id, id, receiver));
 	CREATE TABLE ghost (bridge_id TEXT NOT NULL, id TEXT NOT NULL,
 		name TEXT NOT NULL, avatar_mxc TEXT NOT NULL, identifiers jsonb NOT NULL DEFAULT 'null',

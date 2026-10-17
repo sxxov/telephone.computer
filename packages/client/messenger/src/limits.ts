@@ -73,6 +73,13 @@ export const SUGGESTED_CHATS_SCANNED = 30;
 // The long-press menu lists at most this many of a message's memories in its "Memories" group, each a row of its
 // own text; the rest are behind "View all message memories…", so the menu stays shorter than the screen.
 export const MENU_MEMORIES_SHOWN = 3;
+// A gallery page is three rows of a three-column grid of photos, or about two screens of file and link rows; the
+// shelf reads the next page when the person scrolls to the end (M14). The settings screen's strip of photos reads
+// only the first few.
+export const GALLERY_PAGE = 60;
+export const GALLERY_STRIP = 4;
+// The members of a group show this many rows on the settings screen before "View all" opens the rest (ui.md 3.5).
+export const MEMBERS_SHOWN = 6;
 // Every API request ends after this long: React Native's fetch waits forever on a stalled connection, which left
 // sign-in and Space creation spinning with their buttons off. It is longer than the slowest honest answer (a sign-in
 // verifies the provider's token; Space creation waits a few seconds for the Space to be provisioned), and short enough

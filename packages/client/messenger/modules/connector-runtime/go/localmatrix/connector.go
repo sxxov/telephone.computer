@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -100,18 +99,7 @@ func (connector *Connector) GetCapabilities() *bridgev2.MatrixCapabilities {
 }
 
 func (connector *Connector) ParseGhostMXID(userID id.UserID) (networkid.UserID, bool) {
-	value := string(userID)
-	const prefix = "@ghost_"
-	const suffix = ":" + ServerName
-	if !strings.HasPrefix(value, prefix) || !strings.HasSuffix(value, suffix) {
-		return "", false
-	}
-	encoded := strings.TrimSuffix(strings.TrimPrefix(value, prefix), suffix)
-	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
-	if err != nil || len(decoded) == 0 {
-		return "", false
-	}
-	return networkid.UserID(decoded), true
+	return GhostUserID(string(userID))
 }
 
 func (connector *Connector) FormatGhostMXID(userID networkid.UserID) id.UserID {

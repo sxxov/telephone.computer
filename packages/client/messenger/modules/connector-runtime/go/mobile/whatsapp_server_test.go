@@ -70,6 +70,10 @@ type fakeWhatsApp struct {
 	// of the network gone.
 	offline  bool
 	sessions map[*websocket.Conn]struct{}
+	// iqs keeps every info query the client sent, in order (queriesIn), and
+	// groupError, when not empty, is the error code the next group query gets.
+	iqs        []waBinary.Node
+	groupError string
 }
 
 type fakePicture struct {
@@ -232,6 +236,9 @@ func (server *fakeWhatsApp) session(conn *websocket.Conn) error {
 		}
 		switch node.Tag {
 		case "iq":
+			server.mu.Lock()
+			server.iqs = append(server.iqs, *node)
+			server.mu.Unlock()
 			if done, err := server.pairing(transport, node); err != nil || done {
 				return err
 			}
@@ -351,9 +358,55 @@ func (server *fakeWhatsApp) answer(query *waBinary.Node) waBinary.Node {
 		}
 	case "usync":
 		return usyncAnswer(query, result)
+	case "w:g2":
+		return server.groupAnswer(query, result)
 	case "passive", "w:p":
 	case "w:profile:picture":
 		return server.pictureAnswer(query, result)
+	default:
+		return queryError(result, "501", "feature-not-implemented")
+	}
+	return result
+}
+
+// queriesIn is the info queries of one namespace the client has sent.
+func (server *fakeWhatsApp) queriesIn(namespace string) []waBinary.Node {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	var found []waBinary.Node
+	for _, query := range server.iqs {
+		if query.Attrs["xmlns"] == namespace {
+			found = append(found, query)
+		}
+	}
+	return found
+}
+
+// refuseGroupQuery has the server answer the next group query with an error.
+func (server *fakeWhatsApp) refuseGroupQuery(code string) {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	server.groupError = code
+}
+
+// groupAnswer answers a group query: an invite link, and leaving a group.
+func (server *fakeWhatsApp) groupAnswer(query *waBinary.Node, result waBinary.Node) waBinary.Node {
+	server.mu.Lock()
+	refused := server.groupError
+	server.groupError = ""
+	server.mu.Unlock()
+	if refused != "" {
+		return queryError(result, refused, "not-authorized")
+	}
+	children := query.GetChildren()
+	if len(children) == 0 {
+		return queryError(result, "400", "bad-request")
+	}
+	switch children[0].Tag {
+	case "invite":
+		result.Content = []waBinary.Node{{Tag: "invite", Attrs: waBinary.Attrs{"code": "FakeInviteCode123"}}}
+	case "leave":
+		result.Content = []waBinary.Node{{Tag: "leave", Content: children[0].GetChildren()}}
 	default:
 		return queryError(result, "501", "feature-not-implemented")
 	}

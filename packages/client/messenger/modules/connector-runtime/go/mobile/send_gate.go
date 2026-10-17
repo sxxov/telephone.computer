@@ -143,28 +143,9 @@ func (runtime *Runtime) dispatchPaced(connectionID, generation string, chat chat
 	if runtime.policy.held(chat.AccountID) {
 		return localmatrix.SendView{}, errors.Join(errSendUnavailable, errAccountHeld)
 	}
-	// The wait is bounded on the gate's own clock, so tests move it.
-	ctx, cancel := context.WithCancel(runtime.policy.ctx)
-	expired := runtime.gate.clock.After(sendQueueWait)
-	go func() {
-		select {
-		case <-expired:
-			cancel()
-		case <-ctx.Done():
-		}
-	}()
-	leave, err := runtime.gate.enter(ctx, chat)
-	cancel()
+	leave, err := runtime.waitForTurn(chat)
 	if err != nil {
-		if runtime.policy.ctx.Err() != nil {
-			return localmatrix.SendView{}, errClosedSend
-		}
-		return localmatrix.SendView{}, errors.Join(errSendUnavailable, err)
-	}
-	// The state may have changed while the send waited.
-	if runtime.policy.held(chat.AccountID) {
-		leave(false)
-		return localmatrix.SendView{}, errors.Join(errSendUnavailable, errAccountHeld)
+		return localmatrix.SendView{}, err
 	}
 	view, err := runtime.dispatchSend(connectionID, generation, chat, command, file, replyTo)
 	leave(!errors.Is(err, errSendUnavailable) && !errors.Is(err, errSendRefused))

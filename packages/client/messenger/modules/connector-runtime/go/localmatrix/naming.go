@@ -22,6 +22,21 @@ func GhostMXID(userID networkid.UserID) id.UserID {
 	return id.UserID("@ghost_" + base64.RawURLEncoding.EncodeToString([]byte(userID)) + ":" + ServerName)
 }
 
+// GhostUserID is the source user of a local ghost's Matrix user, the inverse
+// of GhostMXID; false for any other Matrix user.
+func GhostUserID(mxid string) (networkid.UserID, bool) {
+	const prefix = "@ghost_"
+	const suffix = ":" + ServerName
+	if !strings.HasPrefix(mxid, prefix) || !strings.HasSuffix(mxid, suffix) {
+		return "", false
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimSuffix(strings.TrimPrefix(mxid, prefix), suffix))
+	if err != nil || len(decoded) == 0 {
+		return "", false
+	}
+	return networkid.UserID(decoded), true
+}
+
 const bridgeIDPrefix = "telephone-computer-"
 
 // WhatsAppBridgeID is BridgeID("whatsapp"), for SQL that names the bridge.

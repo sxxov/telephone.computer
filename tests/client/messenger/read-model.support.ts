@@ -111,6 +111,15 @@ export class FakeDevice {
   >();
   /** What each chat takes from the app, by `network:accountId:conversationId`; a chat not listed takes nothing. */
   readonly capabilities = new Map<string, ReadSendCapabilityResponse>();
+  /**
+   * Reads other support files answer: each is asked first, with the method and
+   * its request, and answers undefined for a call it does not know.
+   */
+  readonly extensions: ((
+    method: string,
+    network: string,
+    request: r<Record<string, unknown>>,
+  ) => unknown)[] = [];
   /** Matches per search page, and index entries one search read examines. */
   searchPage = 2;
   searchScanMax = 4;
@@ -131,6 +140,8 @@ export class FakeDevice {
         handle.generation !== parsed.generation
       )
         throw new Error("stale or foreign local connector handle");
+      const extended = this.#extended(method, network, parsed);
+      if (extended !== undefined) return JSON.stringify(extended);
       if (method === "searchMessages")
         return JSON.stringify(
           this.#searchMessages(network as SourceNetwork, parsed),
@@ -188,6 +199,19 @@ export class FakeDevice {
       };
     },
   };
+
+  /** What a support file's extension answers, or undefined when none knows the call. */
+  #extended(
+    method: string,
+    network: string,
+    request: r<Record<string, unknown>>,
+  ): unknown {
+    for (const extension of this.extensions) {
+      const answer = extension(method, network, request);
+      if (answer !== undefined) return answer;
+    }
+    return undefined;
+  }
 
   /** The answer to a read of one account or chat, or undefined for another call. */
   #accountRead(

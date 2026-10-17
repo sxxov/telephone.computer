@@ -14,6 +14,7 @@ const repository = fileURLToPath(new URL("../", import.meta.url));
 export const nativeOutputs = {
   go: "packages/client/messenger/modules/connector-runtime/go/mobile/zz_generated.go",
   ts: "packages/client/messenger/src/native/bridge.ts",
+  tsCalls: "packages/client/messenger/src/native/bridge-calls.ts",
 } as const;
 
 async function schemaExports(): Promise<Map<unknown, SchemaExport>> {
@@ -67,8 +68,10 @@ export async function generateNativeFiles(): Promise<
       payload: exported(names, payload, `${name} payload`),
     })),
   });
-  const tsPath = join(repository, nativeOutputs.ts);
-  const options = await resolveConfig(tsPath);
+  const formatted = async (path: string, content: string) => {
+    const filepath = join(repository, path);
+    return format(content, { ...(await resolveConfig(filepath)), filepath });
+  };
   return [
     {
       path: nativeOutputs.go,
@@ -76,7 +79,11 @@ export async function generateNativeFiles(): Promise<
     },
     {
       path: nativeOutputs.ts,
-      content: await format(ts, { ...options, filepath: tsPath }),
+      content: await formatted(nativeOutputs.ts, ts.bridge),
+    },
+    {
+      path: nativeOutputs.tsCalls,
+      content: await formatted(nativeOutputs.tsCalls, ts.calls),
     },
   ];
 }

@@ -15,6 +15,7 @@ import {
   invalidCoverageRequests,
 } from "./coverage-samples";
 import { invalidSetupRequests, setupMethodSamples } from "./setup-samples";
+import { allInvalid, allSamples } from "./bridge-samples";
 
 type Method = keyof typeof nativeBridge.methods;
 
@@ -244,6 +245,7 @@ const samples: Record<Method, { request: unknown; response: unknown }> = {
   },
   ...setupMethodSamples(connection),
   ...coverageMethodSamples(connection),
+  ...allSamples(connection, chatKey, event),
   resumeSync: {
     request: { ...connection },
     response: {
@@ -544,6 +546,7 @@ test("invalid requests never reach the native module", async () => {
     resumeSync: [{ ...connection, chatKey }, { network: "whatsapp" }],
     ...invalidSetupRequests(connection, chatKey),
     ...invalidCoverageRequests(connection, chatKey),
+    ...allInvalid(connection, chatKey),
     streamJob: [
       {
         ...sendChat,

@@ -10,18 +10,21 @@ import {
   type ConversationTarget,
 } from "../../conversation/api";
 import { useMediaImage } from "../../media/api";
+import { useSourceFeatures } from "../api";
 import { ActionsSection } from "../components/ActionsSection";
+import { MediaSection } from "../components/MediaSection";
+import { MembersSection } from "../components/MembersSection";
 import { MemoriesSection } from "../components/MemoriesSection";
 import { ProfileHeader } from "../components/ProfileHeader";
 import { SourceCaption } from "../components/SourceCaption";
 import { SourceSection } from "../components/SourceSection";
 import { SpaceSection } from "../components/SpaceSection";
-import { NO_SOURCE_FEATURES } from "../source-features";
 
 function SettingsContent(props: r<{ target: ConversationTarget }>) {
   const { target } = props;
   const image = useMediaImage(target.connection, target.avatar);
   const chat = { chatKey: target.chatKey, network: target.connection.network };
+  const features = useSourceFeatures(target);
   return (
     <>
       <ProfileHeader
@@ -29,18 +32,20 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
         network={chat.network}
         seed={target.chatKey}
         image={image}
-        memberCount={null}
+        memberCount={target.memberCount}
       />
       <ActionsSection chat={chat} />
-      {/* The connectors report no group info yet, so only the person's own
-          memories and Space show (card M13 adds the group's data). */}
+      {/* Each option the source's connector reports shows, and nothing else:
+          the group's description and settings, its media, members, and Exit. */}
       <SourceSection
-        features={NO_SOURCE_FEATURES}
+        features={features}
         network={chat.network}
         title={target.title}
       >
+        <MediaSection target={target} />
         <MemoriesSection chat={chat} title={target.title} />
         <SpaceSection chat={chat} />
+        <MembersSection target={target} />
       </SourceSection>
       <SourceCaption network={chat.network} />
     </>

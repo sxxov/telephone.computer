@@ -1,9 +1,31 @@
+import type {
+  ReadChatFeaturesResponse,
+  ReadInviteLinkResponse,
+} from "@common/contracts/native/chat-features";
+import type { GalleryTab } from "@common/contracts/native/gallery";
 import type { SourceNetwork } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
-import { Linking } from "react-native";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+} from "@tanstack/react-query";
+import { useCallback, useMemo } from "react";
+import { Alert, Linking, Share } from "react-native";
 import { appPlatform } from "../../native/app";
+import { useReadModel } from "../../native/context";
+import {
+  chatFeaturesQuery,
+  galleryQuery,
+  membersQuery,
+  profilesQuery,
+} from "../../native/queries";
+import { unopenedConnection } from "../../native/read-model";
+import { GALLERY_PAGE } from "../../limits";
+import type { ConversationTarget } from "../conversation/api";
+import { memberRefs } from "./members";
 import {
   usePaidGroups,
   type PaidAccount,
@@ -12,8 +34,10 @@ import {
 import type { GroupItem } from "../groups/requests";
 import type { Selection } from "../groups/selection";
 import { spaceChatsQuery } from "../memories/search-queries";
+import { sourceFeaturesOf } from "./features";
 import { chatMemoryCountQuery, type MemoryCount } from "./memory-count";
 import { isNoHandler, openSourceApp, type SourceOpeners } from "./open-app";
+import { NO_SOURCE_FEATURES, type SourceFeatures } from "./source-features";
 import { chatSpaceOf, type ChatSpace, type SpaceReads } from "./space";
 
 /** How many memories the chat has, read once and read again whenever memories change. */
@@ -93,4 +117,129 @@ export function useOpenSourceApp(network: SourceNetwork) {
     mutationFn: () => openSourceApp(network, OPENERS),
     onError: (error: unknown) => Sentry.captureException(error),
   });
+}
+
+/** Asks the source for the group's invite link and hands it to the system's share sheet; says so when there is none. */
+async function shareInviteLink(
+  read: () => Promise<ReadInviteLinkResponse>,
+): Promise<void> {
+  const answer = await read();
+  if (answer.url === null) {
+    Alert.alert("Couldn't get the invite link", "Try again in a moment.");
+    return;
+  }
+  await Share.share({ message: answer.url });
+}
+
+/** The chat as the native reads name it, or null until a chat list page has it. */
+function chatOf(target: r<ConversationTarget>) {
+  return target.chat?.ref ?? null;
+}
+
+/**
+ * What the chat's source lets the person do in it (M14); null until the
+ * runtime answers, and for a chat no list page has yet. A change naming the
+ * chat reads it again.
+ */
+function useChatFeatures(
+  target: r<ConversationTarget>,
+): r<ReadChatFeaturesResponse> | null {
+  const readModel = useReadModel();
+  const chat = chatOf(target);
+  const query = useQuery({
+    ...chatFeaturesQuery(
+      readModel,
+      target.connection,
+      target.chatKey,
+      chat ?? { accountId: "-", conversationId: "-" },
+    ),
+    enabled: chat !== null,
+  });
+  return query.data ?? null;
+}
+
+/**
+ * The source features the settings screen shows: what the connector reports
+ * for the chat, with the actions that go to the source. Without an answer
+ * there are none.
+ */
+export function useSourceFeatures(
+  target: r<ConversationTarget>,
+): SourceFeatures {
+  const readModel = useReadModel();
+  const features = useChatFeatures(target);
+  const chat = chatOf(target);
+  const { connection } = target;
+  const invite = useCallback(() => {
+    if (chat === null) return;
+    const read = () =>
+      readModel.bridge.readInviteLink({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        accountId: chat.accountId,
+        conversationId: chat.conversationId,
+      });
+    void shareInviteLink(read).catch((error: unknown) =>
+      Sentry.captureException(error),
+    );
+  }, [readModel, connection, chat]);
+  const exit = useCallback(async () => {
+    if (chat === null) return;
+    const answer = await readModel.bridge.leaveChat({
+      network: connection.network,
+      connectionId: connection.connectionId,
+      generation: connection.generation,
+      accountId: chat.accountId,
+      conversationId: chat.conversationId,
+    });
+    if (answer.outcome !== "done")
+      throw new Error(`The source did not take it: ${answer.outcome}`);
+  }, [readModel, connection, chat]);
+  return useMemo(
+    () =>
+      features === null
+        ? NO_SOURCE_FEATURES
+        : sourceFeaturesOf(features, { invite, exit }),
+    [features, invite, exit],
+  );
+}
+
+/**
+ * One shelf of the chat's gallery, with the size of all three, a page of
+ * `limit` messages at a time. The shelf of an earlier read stays up while a
+ * change reads it again.
+ */
+export function useGallery(
+  target: r<ConversationTarget>,
+  tab: GalleryTab,
+  limit: number = GALLERY_PAGE,
+) {
+  const readModel = useReadModel();
+  return useInfiniteQuery({
+    ...galleryQuery(readModel, target.connection, target.chatKey, tab, limit),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** A group chat's members, a native page at a time, and the profiles that name the loaded ones. */
+export function useChatMembers(target: r<ConversationTarget>) {
+  const readModel = useReadModel();
+  const query = useInfiniteQuery({
+    ...membersQuery(readModel, target.connection, target.chatKey),
+    enabled: target.group === true,
+  });
+  const refs = useMemo(() => memberRefs(query.data?.pages ?? []), [query.data]);
+  const profiles = useQuery({
+    ...profilesQuery(
+      readModel,
+      target.group === true
+        ? target.connection
+        : unopenedConnection("whatsapp"),
+      refs,
+    ),
+    enabled: target.group === true && refs.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  return { members: query, profiles: profiles.data ?? [] };
 }

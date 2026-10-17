@@ -2,6 +2,12 @@ import {
   NATIVE_PAGE_MAX,
   NATIVE_PROFILE_REFS_MAX,
 } from "@common/contracts/limits";
+import type { ReadChatFeaturesResponse } from "@common/contracts/native/chat-features";
+import type {
+  GalleryTab,
+  ReadGalleryResponse,
+} from "@common/contracts/native/gallery";
+import type { ReadMembersResponse } from "@common/contracts/native/members";
 import type {
   GetProfilesResponse,
   ListChatsResponse,
@@ -185,6 +191,88 @@ export function sendCapabilityQuery(
         accountId: chat.accountId,
         conversationId: chat.conversationId,
       }),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * What one chat's source lets the person do in it (M14): the group's
+ * description, timer and permissions, invite and leave, the reactions it
+ * takes, and what it takes of the account's own messages. A change naming the
+ * chat reads it again (`applyChange`).
+ */
+export function chatFeaturesQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  chat: r<Pick<CanonicalChatRef, "accountId" | "conversationId">>,
+) {
+  return queryOptions({
+    queryKey: readModelKeys.chatFeatures(connection, chatKey),
+    queryFn: (): Promise<ReadChatFeaturesResponse> =>
+      readModel.bridge.readChatFeatures({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        accountId: chat.accountId,
+        conversationId: chat.conversationId,
+      }),
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * One shelf of a chat's gallery, newest first, a page of `limit` messages at
+ * a time; every page carries the size of all three shelves.
+ */
+export function galleryQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  tab: GalleryTab,
+  limit: number,
+) {
+  return infiniteQueryOptions({
+    queryKey: readModelKeys.gallery(connection, chatKey, tab, limit),
+    queryFn: ({
+      pageParam,
+    }: r<{ pageParam: string | null }>): Promise<ReadGalleryResponse> =>
+      readModel.bridge.readGallery({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        tab,
+        limit,
+        ...(pageParam === null ? {} : { beforeSeq: pageParam }),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<ReadGalleryResponse>) => last.nextBeforeSeq,
+    staleTime: Infinity,
+  });
+}
+
+/** A group chat's members, admins first, a native page at a time. */
+export function membersQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+) {
+  return infiniteQueryOptions({
+    queryKey: readModelKeys.members(connection, chatKey),
+    queryFn: ({
+      pageParam,
+    }: r<{ pageParam: number }>): Promise<ReadMembersResponse> =>
+      readModel.bridge.readMembers({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        limit: NATIVE_PAGE_MAX,
+        after: pageParam,
+      }),
+    initialPageParam: 0,
+    getNextPageParam: (last: r<ReadMembersResponse>) => last.next,
     staleTime: Infinity,
   });
 }

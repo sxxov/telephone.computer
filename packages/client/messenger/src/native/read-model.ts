@@ -1,3 +1,4 @@
+import type { GalleryTab } from "@common/contracts/native/gallery";
 import type { MediaChange } from "@common/contracts/native/media";
 import type { LocalChange } from "@common/contracts/native/read-model";
 import type { SetupStatusChange } from "@common/contracts/native/setup";
@@ -166,6 +167,43 @@ export const readModelKeys = {
       connection.connectionId,
       connection.generation,
       "send-capability",
+      chatKey,
+    ] as const,
+  /** What one chat's source lets the person do in it (M14); change events naming the chat read it again. */
+  chatFeatures: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "chat-features",
+      chatKey,
+    ] as const,
+  /** Every shelf of one chat's gallery; a change naming the chat reads them again. */
+  galleries: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "gallery",
+      chatKey,
+    ] as const,
+  /** One shelf of a chat's gallery, with the counts of all three. */
+  gallery: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    tab: GalleryTab,
+    limit: number,
+  ) => [...readModelKeys.galleries(connection, chatKey), tab, limit] as const,
+  /** A group chat's members, admins first. */
+  members: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "members",
       chatKey,
     ] as const,
   /** One chat's saved sends, which change events also name. */

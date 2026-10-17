@@ -46,16 +46,9 @@ function ref(schema: r<SchemaExport>): string {
   return `${namespaceOf(schema)}.${schema.name}`;
 }
 
-function imports(bridge: r<TsBridge>): string[] {
+function imports(schemas: readonly r<SchemaExport>[]): string[] {
   const modules = new Map<string, string>();
-  const add = (schema: r<SchemaExport>): void => {
-    modules.set(schema.module, namespaceOf(schema));
-  };
-  for (const method of [...bridge.methods, ...bridge.platform]) {
-    add(method.request);
-    add(method.response);
-  }
-  for (const event of bridge.events) add(event.payload);
+  for (const schema of schemas) modules.set(schema.module, namespaceOf(schema));
   return [...modules.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(
@@ -108,7 +101,10 @@ export function ${exported}(native: ${module}) {
 }`;
 }
 
-export function generateTs(bridge: r<TsBridge>): string {
+/** The generated TS: the bridge's module surface and events, and its typed calls in a file of their own, so neither outgrows the source size bound. */
+export type TsFiles = { bridge: string; calls: string };
+
+export function generateTs(bridge: r<TsBridge>): TsFiles {
   const events = bridge.events.map(
     (event) => `
 /** Delivers each valid native ${event.name} payload; invalid hints are dropped. */
@@ -129,11 +125,17 @@ export function ${eventSubscriber(event.name)}(
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };`,
   );
-  return `${tsHeader}
-import { ArkErrors, type Type } from "arktype";
-${imports(bridge).join("\n")}
+  const callSchemas = [...bridge.methods, ...bridge.platform].flatMap(
+    (method) => [method.request, method.response],
+  );
+  return {
+    bridge: `${tsHeader}
+import { ArkErrors } from "arktype";
+${imports(bridge.events.map((event) => event.payload)).join("\n")}
 import { parseResponse } from "@common/contracts/parse-response";
-import { isUnsupported, nativeMethod, parseJson, platformMethod } from "./call";
+import { isUnsupported, parseJson } from "./call";
+
+export { createNativeBridge, createPlatformBridge } from "./bridge-calls";
 
 /** The Expo module surface the generated bridge needs. */
 export interface NativeBridgeModule {
@@ -144,8 +146,15 @@ export interface NativeBridgeModule {
 export interface PlatformBridgeModule {
   callPlatform(method: string, request: string): Promise<string>;
 }
+${events.join("\n")}
+`,
+    calls: `${tsHeader}
+import { type Type } from "arktype";
+${imports(callSchemas).join("\n")}
+import type { NativeBridgeModule, PlatformBridgeModule } from "./bridge";
+import { nativeMethod, platformMethod } from "./call";
 ${factories(bridge.methods, "nativeCalls", "NativeBridgeModule", "nativeMethod", "createNativeBridge", "Typed native calls;")}
 ${factories(bridge.platform, "platformCalls", "PlatformBridgeModule", "platformMethod", "createPlatformBridge", "Typed platform calls;")}
-${events.join("\n")}
-`;
+`,
+  };
 }

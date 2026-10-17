@@ -1,0 +1,388 @@
+{
+  "ActionResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "enum": [
+          "done",
+          "refused",
+          "unavailable"
+        ]
+      }
+    },
+    "required": [
+      "outcome"
+    ]
+  },
+  "ChatDisappearing": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "options": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "type": "integer",
+          "maximum": 9007199254740991,
+          "minimum": 0
+        }
+      },
+      "timerMs": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "options",
+      "timerMs"
+    ]
+  },
+  "ChatPermissions": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "editInfo": {
+        "enum": [
+          "admins",
+          "members"
+        ]
+      },
+      "role": {
+        "enum": [
+          "admin",
+          "member"
+        ]
+      },
+      "send": {
+        "enum": [
+          "admins",
+          "members"
+        ]
+      }
+    },
+    "required": [
+      "editInfo",
+      "role",
+      "send"
+    ]
+  },
+  "ChatReactions": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "allowed": {
+        "type": "array",
+        "maxItems": 32,
+        "items": {
+          "type": "string",
+          "maxLength": 32,
+          "minLength": 1
+        }
+      }
+    },
+    "required": [
+      "allowed"
+    ]
+  },
+  "LeaveChatRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadChatFeaturesRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadChatFeaturesResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "deleteForMe": {
+        "type": "boolean"
+      },
+      "description": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 2048
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "disappearing": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "options": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                }
+              },
+              "timerMs": {
+                "type": "integer",
+                "maximum": 9007199254740991,
+                "minimum": 0
+              }
+            },
+            "required": [
+              "options",
+              "timerMs"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "encryption": {
+        "anyOf": [
+          {
+            "const": "end_to_end"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "invite": {
+        "type": "boolean"
+      },
+      "leave": {
+        "type": "boolean"
+      },
+      "messageInfo": {
+        "type": "boolean"
+      },
+      "permissions": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "editInfo": {
+                "enum": [
+                  "admins",
+                  "members"
+                ]
+              },
+              "role": {
+                "enum": [
+                  "admin",
+                  "member"
+                ]
+              },
+              "send": {
+                "enum": [
+                  "admins",
+                  "members"
+                ]
+              }
+            },
+            "required": [
+              "editInfo",
+              "role",
+              "send"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "reactions": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "array",
+                "maxItems": 32,
+                "items": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "allowed"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "report": {
+        "type": "boolean"
+      },
+      "star": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "deleteForMe",
+      "description",
+      "disappearing",
+      "encryption",
+      "invite",
+      "leave",
+      "messageInfo",
+      "permissions",
+      "reactions",
+      "report",
+      "star"
+    ]
+  },
+  "ReadInviteLinkRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "accountId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "conversationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "accountId",
+      "connectionId",
+      "conversationId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadInviteLinkResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "enum": [
+          "done",
+          "refused",
+          "unavailable"
+        ]
+      },
+      "url": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^https:\\/\\/",
+            "maxLength": 512
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "outcome",
+      "url"
+    ]
+  }
+}

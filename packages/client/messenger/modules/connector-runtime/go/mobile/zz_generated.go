@@ -21,9 +21,11 @@ const (
 	maxHistoryRunWindows          = 4096
 	maxSourceStatusMessages       = 1000
 	nativeAccountQuietDays        = 12
+	nativeActionTimeoutMs         = 15000
 	nativeAvatarSweepGraceMs      = 300000
 	nativeChangeChatKeysMax       = 256
 	nativeFileNameMaxLength       = 255
+	nativeGalleryLinksPerMessage  = 5
 	nativeMediaCacheMaxBytes      = 134217728
 	nativeMediaMaxBytes           = 16777216
 	nativeMediaReadTimeoutMs      = 60000
@@ -55,12 +57,13 @@ var (
 	nativePattern3    = regexp.MustCompile(`^[a-z_]{1,64}$`)
 	nativePattern4    = regexp.MustCompile(`^[1-9][0-9]{0,18}$`)
 	nativePattern5    = regexp.MustCompile(`^mxc:\/\/telephone\.computer\.local\/[0-9a-f]{48}$`)
-	nativePattern6    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
-	nativePattern7    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
-	nativePattern8    = regexp.MustCompile(`^file:\/\/\/`)
-	nativePattern9    = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
-	nativePattern10   = regexp.MustCompile(`^[a-z_]{1,32}$`)
-	nativePattern11   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
+	nativePattern6    = regexp.MustCompile(`^https:\/\/`)
+	nativePattern7    = regexp.MustCompile(`^[A-Za-z0-9_.:/-]+$`)
+	nativePattern8    = regexp.MustCompile(`^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$`)
+	nativePattern9    = regexp.MustCompile(`^file:\/\/\/`)
+	nativePattern10   = regexp.MustCompile(`^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?\/[A-Za-z0-9._~\/-]*$`)
+	nativePattern11   = regexp.MustCompile(`^[a-z_]{1,32}$`)
+	nativePattern12   = regexp.MustCompile(`^(image|sticker|video|audio|voice|file)$`)
 )
 
 type accountStatus struct {
@@ -82,6 +85,67 @@ func validateAccountStatus(value accountStatus) bool {
 	}
 	if !nativeOneOf(value.State, "needs_primary_phone", "ok", "restricted", "waiting") {
 		return false
+	}
+	return true
+}
+
+type chatDisappearing struct {
+	Options []int64 `json:"options"`
+	TimerMs int64   `json:"timerMs"`
+}
+
+func validateChatDisappearing(value chatDisappearing) bool {
+	if value.Options == nil || len(value.Options) > 16 {
+		return false
+	}
+	for _, item1 := range value.Options {
+		if item1 < 0 {
+			return false
+		}
+		if item1 > 9007199254740991 {
+			return false
+		}
+	}
+	if value.TimerMs < 0 {
+		return false
+	}
+	if value.TimerMs > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
+type chatPermissions struct {
+	EditInfo string `json:"editInfo"`
+	Role     string `json:"role"`
+	Send     string `json:"send"`
+}
+
+func validateChatPermissions(value chatPermissions) bool {
+	if !nativeOneOf(value.EditInfo, "admins", "members") {
+		return false
+	}
+	if !nativeOneOf(value.Role, "admin", "member") {
+		return false
+	}
+	if !nativeOneOf(value.Send, "admins", "members") {
+		return false
+	}
+	return true
+}
+
+type chatReactions struct {
+	Allowed []string `json:"allowed"`
+}
+
+func validateChatReactions(value chatReactions) bool {
+	if value.Allowed == nil || len(value.Allowed) > 32 {
+		return false
+	}
+	for _, item1 := range value.Allowed {
+		if !nativeLength(item1, 1, 32) {
+			return false
+		}
 	}
 	return true
 }
@@ -323,6 +387,54 @@ func validateEraseLocalDataResponse(value eraseLocalDataResponse) bool {
 	return true
 }
 
+type galleryCounts struct {
+	Docs  int64 `json:"docs"`
+	Links int64 `json:"links"`
+	Media int64 `json:"media"`
+}
+
+func validateGalleryCounts(value galleryCounts) bool {
+	if value.Docs < 0 {
+		return false
+	}
+	if value.Docs > 9007199254740991 {
+		return false
+	}
+	if value.Links < 0 {
+		return false
+	}
+	if value.Links > 9007199254740991 {
+		return false
+	}
+	if value.Media < 0 {
+		return false
+	}
+	if value.Media > 9007199254740991 {
+		return false
+	}
+	return true
+}
+
+type galleryItem struct {
+	Event timelineEvent `json:"event"`
+	Links []string      `json:"links"`
+}
+
+func validateGalleryItem(value galleryItem) bool {
+	if !validateTimelineEvent(value.Event) {
+		return false
+	}
+	if value.Links == nil || len(value.Links) > 5 {
+		return false
+	}
+	for _, item1 := range value.Links {
+		if !nativeLength(item1, 0, 2048) {
+			return false
+		}
+	}
+	return true
+}
+
 type getProfilesRequest struct {
 	ConnectionID string   `json:"connectionId"`
 	Generation   string   `json:"generation"`
@@ -393,6 +505,19 @@ func validateGetProfilesResponse(value getProfilesResponse) bool {
 	return true
 }
 
+type groupMember struct {
+	Admin  bool   `json:"admin"`
+	Self   bool   `json:"self"`
+	UserID string `json:"userId"`
+}
+
+func validateGroupMember(value groupMember) bool {
+	if !nativeLength(value.UserID, 1, 256) {
+		return false
+	}
+	return true
+}
+
 type jobDraft struct {
 	DraftRevision int64  `json:"draftRevision"`
 	Instruction   string `json:"instruction"`
@@ -457,6 +582,72 @@ func validateJobStreamState(value jobStreamState) bool {
 		}
 	}
 	if !nativeOneOf(value.State, "done", "failed", "streaming", "unknown") {
+		return false
+	}
+	return true
+}
+
+type leaveChatRequest struct {
+	AccountID      string `json:"accountId"`
+	ConnectionID   string `json:"connectionId"`
+	ConversationID string `json:"conversationId"`
+	Generation     string `json:"generation"`
+	Network        string `json:"network"`
+}
+
+func validateLeaveChatRequest(value leaveChatRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeLeaveChatRequest(raw json.RawMessage) (leaveChatRequest, bool) {
+	var value leaveChatRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateLeaveChatRequest(value)
+}
+
+type leaveChatResponse struct {
+	Outcome string `json:"outcome"`
+}
+
+func validateLeaveChatResponse(value leaveChatResponse) bool {
+	if !nativeOneOf(value.Outcome, "done", "refused", "unavailable") {
 		return false
 	}
 	return true
@@ -1165,6 +1356,207 @@ func validateReadChatCoverageResponseChats(value readChatCoverageResponseChats) 
 	return true
 }
 
+type readChatFeaturesRequest struct {
+	AccountID      string `json:"accountId"`
+	ConnectionID   string `json:"connectionId"`
+	ConversationID string `json:"conversationId"`
+	Generation     string `json:"generation"`
+	Network        string `json:"network"`
+}
+
+func validateReadChatFeaturesRequest(value readChatFeaturesRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadChatFeaturesRequest(raw json.RawMessage) (readChatFeaturesRequest, bool) {
+	var value readChatFeaturesRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadChatFeaturesRequest(value)
+}
+
+type readChatFeaturesResponse struct {
+	DeleteForMe  bool              `json:"deleteForMe"`
+	Description  *string           `json:"description"`
+	Disappearing *chatDisappearing `json:"disappearing"`
+	Encryption   *string           `json:"encryption"`
+	Invite       bool              `json:"invite"`
+	Leave        bool              `json:"leave"`
+	MessageInfo  bool              `json:"messageInfo"`
+	Permissions  *chatPermissions  `json:"permissions"`
+	Reactions    *chatReactions    `json:"reactions"`
+	Report       bool              `json:"report"`
+	Star         bool              `json:"star"`
+}
+
+func validateReadChatFeaturesResponse(value readChatFeaturesResponse) bool {
+	if value.Description != nil {
+		if !nativeLength(*value.Description, 0, 2048) {
+			return false
+		}
+	}
+	if value.Disappearing != nil {
+		if !validateChatDisappearing(*value.Disappearing) {
+			return false
+		}
+	}
+	if value.Encryption != nil {
+		if !nativeOneOf(*value.Encryption, "end_to_end") {
+			return false
+		}
+	}
+	if value.Permissions != nil {
+		if !validateChatPermissions(*value.Permissions) {
+			return false
+		}
+	}
+	if value.Reactions != nil {
+		if !validateChatReactions(*value.Reactions) {
+			return false
+		}
+	}
+	return true
+}
+
+type readGalleryRequest struct {
+	ChatKey      string  `json:"chatKey"`
+	ConnectionID string  `json:"connectionId"`
+	Generation   string  `json:"generation"`
+	Limit        int64   `json:"limit"`
+	Network      string  `json:"network"`
+	Tab          string  `json:"tab"`
+	BeforeSeq    *string `json:"beforeSeq,omitempty"`
+}
+
+func validateReadGalleryRequest(value readGalleryRequest) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.Limit < 1 {
+		return false
+	}
+	if value.Limit > 100 {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if !nativeOneOf(value.Tab, "docs", "links", "media") {
+		return false
+	}
+	if value.BeforeSeq != nil {
+		if !nativePattern4.MatchString(*value.BeforeSeq) {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReadGalleryRequest(raw json.RawMessage) (readGalleryRequest, bool) {
+	var value readGalleryRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("chatKey", "connectionId", "generation", "limit", "network", "tab") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "chatKey":
+			value.ChatKey, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "limit":
+			value.Limit, ok = nativeInteger(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "tab":
+			value.Tab, ok = nativeString(item)
+		case "beforeSeq":
+			var decoded string
+			decoded, ok = nativeString(item)
+			value.BeforeSeq = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadGalleryRequest(value)
+}
+
+type readGalleryResponse struct {
+	Counts        galleryCounts `json:"counts"`
+	Items         []galleryItem `json:"items"`
+	NextBeforeSeq *string       `json:"nextBeforeSeq"`
+}
+
+func validateReadGalleryResponse(value readGalleryResponse) bool {
+	if !validateGalleryCounts(value.Counts) {
+		return false
+	}
+	if value.Items == nil || len(value.Items) > 100 {
+		return false
+	}
+	for _, item1 := range value.Items {
+		if !validateGalleryItem(item1) {
+			return false
+		}
+	}
+	if value.NextBeforeSeq != nil {
+		if !nativePattern4.MatchString(*value.NextBeforeSeq) {
+			return false
+		}
+	}
+	return true
+}
+
 type readImportCoverageRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -1250,6 +1642,81 @@ func validateReadImportCoverageResponse(value readImportCoverageResponse) bool {
 	return true
 }
 
+type readInviteLinkRequest struct {
+	AccountID      string `json:"accountId"`
+	ConnectionID   string `json:"connectionId"`
+	ConversationID string `json:"conversationId"`
+	Generation     string `json:"generation"`
+	Network        string `json:"network"`
+}
+
+func validateReadInviteLinkRequest(value readInviteLinkRequest) bool {
+	if !nativeLength(value.AccountID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.ConversationID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	return true
+}
+
+func decodeReadInviteLinkRequest(raw json.RawMessage) (readInviteLinkRequest, bool) {
+	var value readInviteLinkRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("accountId", "connectionId", "conversationId", "generation", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "accountId":
+			value.AccountID, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "conversationId":
+			value.ConversationID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadInviteLinkRequest(value)
+}
+
+type readInviteLinkResponse struct {
+	Outcome string  `json:"outcome"`
+	Url     *string `json:"url"`
+}
+
+func validateReadInviteLinkResponse(value readInviteLinkResponse) bool {
+	if !nativeOneOf(value.Outcome, "done", "refused", "unavailable") {
+		return false
+	}
+	if value.Url != nil {
+		if !nativeLength(*value.Url, 0, 512) {
+			return false
+		}
+		if !nativePattern6.MatchString(*value.Url) {
+			return false
+		}
+	}
+	return true
+}
+
 type readJobStreamRequest struct {
 	ConnectionID string `json:"connectionId"`
 	Generation   string `json:"generation"`
@@ -1267,7 +1734,7 @@ func validateReadJobStreamRequest(value readJobStreamRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern6.MatchString(value.JobID) {
+	if !nativePattern7.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
@@ -1429,7 +1896,7 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 		}
 	}
 	if value.Mime != nil {
-		if !nativePattern7.MatchString(*value.Mime) {
+		if !nativePattern8.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -1440,9 +1907,115 @@ func validateReadMediaResponse(value readMediaResponse) bool {
 		if !nativeLength(*value.Uri, 0, 4096) {
 			return false
 		}
-		if !nativePattern8.MatchString(*value.Uri) {
+		if !nativePattern9.MatchString(*value.Uri) {
 			return false
 		}
+	}
+	return true
+}
+
+type readMembersRequest struct {
+	ChatKey      string `json:"chatKey"`
+	ConnectionID string `json:"connectionId"`
+	Generation   string `json:"generation"`
+	Limit        int64  `json:"limit"`
+	Network      string `json:"network"`
+	After        *int64 `json:"after,omitempty"`
+}
+
+func validateReadMembersRequest(value readMembersRequest) bool {
+	if !nativeLength(value.ChatKey, 0, 64) {
+		return false
+	}
+	if !nativePattern2.MatchString(value.ChatKey) {
+		return false
+	}
+	if !nativeLength(value.ConnectionID, 1, 256) {
+		return false
+	}
+	if !nativeLength(value.Generation, 1, 256) {
+		return false
+	}
+	if value.Limit < 1 {
+		return false
+	}
+	if value.Limit > 100 {
+		return false
+	}
+	if !nativeOneOf(value.Network, "facebook_messenger", "instagram", "whatsapp") {
+		return false
+	}
+	if value.After != nil {
+		if *value.After < 0 {
+			return false
+		}
+		if *value.After > 9007199254740991 {
+			return false
+		}
+	}
+	return true
+}
+
+func decodeReadMembersRequest(raw json.RawMessage) (readMembersRequest, bool) {
+	var value readMembersRequest
+	fields, ok := nativeObject(raw)
+	if !ok || !fields.has("chatKey", "connectionId", "generation", "limit", "network") {
+		return value, false
+	}
+	for key, item := range fields {
+		switch key {
+		case "chatKey":
+			value.ChatKey, ok = nativeString(item)
+		case "connectionId":
+			value.ConnectionID, ok = nativeString(item)
+		case "generation":
+			value.Generation, ok = nativeString(item)
+		case "limit":
+			value.Limit, ok = nativeInteger(item)
+		case "network":
+			value.Network, ok = nativeString(item)
+		case "after":
+			var decoded int64
+			decoded, ok = nativeInteger(item)
+			value.After = &decoded
+		default:
+			ok = false
+		}
+		if !ok {
+			return value, false
+		}
+	}
+	return value, validateReadMembersRequest(value)
+}
+
+type readMembersResponse struct {
+	Members []groupMember `json:"members"`
+	Next    *int64        `json:"next"`
+	Total   int64         `json:"total"`
+}
+
+func validateReadMembersResponse(value readMembersResponse) bool {
+	if value.Members == nil || len(value.Members) > 100 {
+		return false
+	}
+	for _, item1 := range value.Members {
+		if !validateGroupMember(item1) {
+			return false
+		}
+	}
+	if value.Next != nil {
+		if *value.Next < 0 {
+			return false
+		}
+		if *value.Next > 9007199254740991 {
+			return false
+		}
+	}
+	if value.Total < 0 {
+		return false
+	}
+	if value.Total > 9007199254740991 {
+		return false
 	}
 	return true
 }
@@ -2012,7 +2585,7 @@ func validateRegisterSourcePushRequest(value registerSourcePushRequest) bool {
 	if !nativeLength(value.Endpoint, 0, 2048) {
 		return false
 	}
-	if !nativePattern9.MatchString(value.Endpoint) {
+	if !nativePattern10.MatchString(value.Endpoint) {
 		return false
 	}
 	if !nativeLength(value.Generation, 1, 256) {
@@ -2488,11 +3061,11 @@ func validateSendFile(value sendFile) bool {
 	if !nativeLength(value.Uri, 0, 4096) {
 		return false
 	}
-	if !nativePattern8.MatchString(value.Uri) {
+	if !nativePattern9.MatchString(value.Uri) {
 		return false
 	}
 	if value.Mime != nil {
-		if !nativePattern7.MatchString(*value.Mime) {
+		if !nativePattern8.MatchString(*value.Mime) {
 			return false
 		}
 	}
@@ -2770,7 +3343,7 @@ type setupCount struct {
 }
 
 func validateSetupCount(value setupCount) bool {
-	if !nativePattern10.MatchString(value.Name) {
+	if !nativePattern11.MatchString(value.Name) {
 		return false
 	}
 	if value.Value < 0 {
@@ -2966,7 +3539,7 @@ func validateStreamJobRequest(value streamJobRequest) bool {
 	if !nativeLength(value.JobID, 1, 128) {
 		return false
 	}
-	if !nativePattern6.MatchString(value.JobID) {
+	if !nativePattern7.MatchString(value.JobID) {
 		return false
 	}
 	if !nativeOneOf(value.Kind, "refine", "suggest") {
@@ -3241,7 +3814,7 @@ func validateTimelineEvent(value timelineEvent) bool {
 		}
 	}
 	if value.MediaKind != nil {
-		if !nativePattern11.MatchString(*value.MediaKind) {
+		if !nativePattern12.MatchString(*value.MediaKind) {
 			return false
 		}
 	}
@@ -3398,6 +3971,11 @@ type nativeHandlers interface {
 	nativeListSends(listSendsRequest) (listSendsResponse, error)
 	nativeReadReplyTarget(readReplyTargetRequest) (readReplyTargetResponse, error)
 	nativeReadSendCapability(readSendCapabilityRequest) (readSendCapabilityResponse, error)
+	nativeReadChatFeatures(readChatFeaturesRequest) (readChatFeaturesResponse, error)
+	nativeReadInviteLink(readInviteLinkRequest) (readInviteLinkResponse, error)
+	nativeLeaveChat(leaveChatRequest) (leaveChatResponse, error)
+	nativeReadGallery(readGalleryRequest) (readGalleryResponse, error)
+	nativeReadMembers(readMembersRequest) (readMembersResponse, error)
 	nativeSearchMessages(searchMessagesRequest) (searchMessagesResponse, error)
 	nativeReadSyncStatus(readSyncStatusRequest) (syncStatus, error)
 	nativeResumeSync(resumeSyncRequest) (syncStatus, error)
@@ -3570,6 +4148,56 @@ func dispatchNative(handlers nativeHandlers, method, request string) (string, er
 			return "", err
 		}
 		return nativeEncode(response, validateReadSendCapabilityResponse)
+	case "readChatFeatures":
+		decoded, ok := decodeReadChatFeaturesRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadChatFeatures(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadChatFeaturesResponse)
+	case "readInviteLink":
+		decoded, ok := decodeReadInviteLinkRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadInviteLink(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadInviteLinkResponse)
+	case "leaveChat":
+		decoded, ok := decodeLeaveChatRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeLeaveChat(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateLeaveChatResponse)
+	case "readGallery":
+		decoded, ok := decodeReadGalleryRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadGallery(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadGalleryResponse)
+	case "readMembers":
+		decoded, ok := decodeReadMembersRequest(json.RawMessage(request))
+		if !ok {
+			return "", errNativeRequest
+		}
+		response, err := handlers.nativeReadMembers(decoded)
+		if err != nil {
+			return "", err
+		}
+		return nativeEncode(response, validateReadMembersResponse)
 	case "searchMessages":
 		decoded, ok := decodeSearchMessagesRequest(json.RawMessage(request))
 		if !ok {
