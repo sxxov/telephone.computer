@@ -2857,21 +2857,26 @@ Commit: `Use the native search bar and a native Sources sheet`
 
 Deps: NU-04.
 
-Files: `src/features/conversation/components/{MessageMenu,MessageMenuView,MessageItem,MemorySparkle,MemoryPopoverView,MemoriesGroup,RememberRowView,Bubble}.tsx`, `src/features/conversation/{message-menu,remember-row}.ts`, `src/features/composer/{components/Composer.tsx,components/AttachMenu.tsx,attach-anchor.ts}`, `src/ui/components/{ActionMenu,ActionRow,Popover,PopoverFrame,popoverPlacement,useAnchor,Sparkle}.ts(x)`, `src/ui/catalogue/**`, and `tests/client/messenger/{message-menu,conversation-bubbles,ui-action-menu,ui-popover}.unit.test.ts`.
+Files: `src/features/conversation/components/{MessageMenu,MessageMenuView,MessageItem,MemorySparkle,MemoryPopoverView,MemoriesGroup,RememberRowView,ReactionsRow,Bubble}.tsx`, `src/features/conversation/{message-menu,message-menu-actions,remember-row}.ts`, `src/features/conversation/screens/{ForwardScreen,MessageInfoScreen}.tsx`, `src/features/composer/{components/Composer.tsx,components/AttachMenu.tsx,attach-anchor.ts}`, `src/ui/components/{ActionMenu,ActionRow,Popover,PopoverFrame,popoverPlacement,useAnchor,Sparkle}.ts(x)`, `src/ui/catalogue/**`, and `tests/client/messenger/{message-menu,conversation-bubbles,ui-action-menu,ui-popover}.unit.test.ts`.
 
 Steps:
 1. **iOS context menu** (ui.md §3.3): the bubble triggers an `@expo/ui` `ContextMenu`, with `ContextMenu.Preview` showing the bubble.
-   - The items are Reply, Copy and Remember this, as `menuActions` allows. A "Memories" section lists the message's memories and "View all message memories…".
+   - The items are those `menuActions` allows: Reply, Forward, Copy, Message info, Remember this, and Star or Unstar (M14). A "Memories" section lists the message's memories and "View all message memories…".
+   - Reactions (M14) sit at the top of the menu as a native palette: an `@expo/ui` `Picker` with `pickerStyle('palette')` holding the six reaction symbols. M14's `ReactionsRow` (a glass row above the bubble) goes on iOS.
    - The system draws the lift, blur and haptic.
    - Remember this confirms with Undo after the menu closes.
 2. **Android selection mode:** a long-press highlights the message.
-   - The top app bar shows the count, Reply, Copy, Remember this and a Memories action, which opens a `DropdownMenu` of the memories.
+   - The top app bar shows the count and the `menuActions` items: the most used as actions (Reply, Copy, Forward) and the rest in the overflow menu (Message info, Remember this, Star or Unstar). A Memories action opens a `DropdownMenu` of the memories.
+   - Reactions show above the selected bubble as an M3 surface (`ReactionsRow` restyled, not glass), as Android messaging apps do.
    - Back ends selection.
 3. **Memory sparkle:** it opens the SwiftUI `Popover` (attached to the sparkle, with an arrow) on iOS and a Compose `DropdownMenu` on it on Android.
 4. **Attach button:** it opens a native menu (Photo, File, Location) through `@expo/ui` `Menu` or `DropdownMenu`. `attach-anchor.ts` goes.
 5. **Cleanup:** delete `Popover`, `PopoverFrame`, `popoverPlacement`, `useAnchor`, `ActionMenu`, `ActionRow` and the lifted-bubble copy, and update the catalogue demos.
+6. **Forward To and Message Info (M14):** both already have native headers.
+   - Forward To's chat list gets the native search bar, and platform multi-select if it allows more than one chat.
+   - Message Info becomes a native form (`Form` on iOS, list items on Android).
 
-Acceptance: unit tests for the items per capability, the Memories section, Android selection mode, the popover content and the attach menu; the step 7 gate with `typecheck:mobile` and `knip`.
+Acceptance: unit tests for the items per capability, the reaction palette, the Memories section, Android selection mode with its overflow, the popover content, the attach menu, and the Forward To search; the step 7 gate with `typecheck:mobile` and `knip`.
 
 Commit: `Use the native context menu and popovers in conversations`
 
@@ -2890,6 +2895,7 @@ Steps:
    - On Android, a formSheet route with `sheetLargestUndimmedDetentIndex`, or a Compose sheet. Measure both and record the choice.
    - Dragging the timeline moves the sheet to its strip, and dragging the sheet down from the strip closes it. `CollapsedStrip` becomes the strip-height content.
    - Option rows, status and the real-reply quote are filled rows, not glass.
+   - The "From N memories" sources chip (M14) on each option gets the Memory symbol and the token chip style. Tapping it opens Sources (NU-05), with press feedback and a 44pt or 48dp target.
 3. **Inline suggestion card:** opaque, with no glass and no fade band, and press feedback on its rows.
 4. **Composer.**
    - On iOS it is one glass group (`GlassContainer`): attach, the field with the wand, and send as the prominent glass button. On Android it is an M3 surface.
@@ -2944,7 +2950,7 @@ Commit: `Rebuild settings as a native list`
 
 ### NU-10 Chat settings as a native list
 
-Deps: NU-04, M14 (owns `src/features/chat-settings/**`).
+Deps: NU-04, M14 (done: it added group options, members, starred messages and the media gallery).
 
 Files: `app/_layout.tsx` (the chat settings route), `src/features/chat-settings/**`, and `tests/client/messenger/{chat-settings-logic,chat-settings-views}.unit.test.ts`.
 
@@ -2953,8 +2959,11 @@ Steps:
 2. **Lists:** a SwiftUI `Form` on iOS and Compose list items on Android, with native confirmations (NU-03). Clearing memories shows a native progress view.
 3. **Open in app:** `Linking.canOpenURL`, with the schemes declared, replaces matching React Native's error text in `open-app.ts`.
 4. **Announcements:** failures are announced with `AccessibilityInfo.announceForAccessibility`, because `accessibilityLiveRegion` is Android-only.
+5. **M14's sections and screens** (members, starred messages, group options, the gallery strip and `Thumbnail`) move into the native form with the rest.
+   - The Media, Links and Docs screen picks its scope with the native segmented control (NU-03). Its grid tiles get press feedback, and a photo opens in NU-08's viewer once that lands.
+   - The Starred Messages and members screens use native list rows.
 
-Acceptance: unit tests for each row, its confirmation and the open-in-app check; the step 7 gate with `typecheck:mobile`.
+Acceptance: unit tests for each row, its confirmation, the open-in-app check, the gallery scopes and the starred and members rows; the step 7 gate with `typecheck:mobile`.
 
 Commit: `Rebuild chat settings as a native list`
 
