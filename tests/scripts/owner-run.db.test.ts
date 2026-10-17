@@ -117,8 +117,8 @@ function grants(scripts: Database, tenant: string) {
 test("a grant by email, in any case, adds unused grants for that person only", async () => {
   await withControlDb(async (scripts, control) => {
     await seedPeople(control);
-    const result = grantPilot(
-      scripts,
+    const result = await grantPilot(
+      control,
       { by: "email", email: "PERSON.one@example.TEST" },
       2,
       1_000,
@@ -146,9 +146,9 @@ test("a grant by user id counts the person's unused grants, and each run adds ne
     // The fixture's owner-1 already holds one unused grant.
     await seedControlDb(control);
     const grant = (now: number) =>
-      grantPilot(scripts, { by: "id", userId: "owner-1" }, 1, now);
-    expect(grant(2_000)).toMatchObject({ kind: "granted", available: 2 });
-    expect(grant(3_000)).toMatchObject({ kind: "granted", available: 3 });
+      grantPilot(control, { by: "id", userId: "owner-1" }, 1, now);
+    expect(await grant(2_000)).toMatchObject({ kind: "granted", available: 2 });
+    expect(await grant(3_000)).toMatchObject({ kind: "granted", available: 3 });
     expect(
       new Set(
         (
@@ -163,9 +163,16 @@ test("a person who has not signed in gets nothing", async () => {
   await withControlDb(async (scripts, control) => {
     await seedPeople(control);
     expect(
-      grantPilot(scripts, { by: "email", email: "nobody@example.test" }, 1, 1),
+      await grantPilot(
+        control,
+        { by: "email", email: "nobody@example.test" },
+        1,
+        1,
+      ),
     ).toEqual({ kind: "no_user" });
-    expect(grantPilot(scripts, { by: "id", userId: "nobody" }, 1, 1)).toEqual({
+    expect(
+      await grantPilot(control, { by: "id", userId: "nobody" }, 1, 1),
+    ).toEqual({
       kind: "no_user",
     });
     expect(

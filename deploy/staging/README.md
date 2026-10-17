@@ -61,6 +61,25 @@ The registration round trip mints a push capability with the API's staging signi
 
 `workers/*` and `api/*` follow the same shape and belong to P4-03: the worker image is built on Fly's remote builder without creating a machine (a rerun at the same commit finds the tag `w-<commit>` already in the registry and skips the build) and pinned by digest read from Fly's registry over HTTPS (a `HEAD https://registry.fly.io/v2/<app>/manifests/<tag>`, answered in `Docker-Content-Digest`; no Docker daemon is needed; the registry serves a manifest pushed seconds earlier a little late, so a 404 is retried 5 times over about 30 s, and any other status fails at once), authorized with the owner's own Fly token from `fly auth token`, which the script holds in memory and sends only in a request header to a fly.io host, never printing, logging or writing it; the deploy token for the worker app only is made once as `FLY_API_TOKEN`; the API takes the owner's OpenAI key from `.env` for both `OPENAI_API_KEY` and `WORKER_LLM_API_KEY` (C133). The group-scoped Turso Platform token (`TURSO_GROUP_API_TOKEN`, the six permissions in [../turso.md](../turso.md)) is made in the Turso dashboard by the owner and put in `.secrets/staging/api.env`; `api/set-secrets` stops and names it until it is there.
 
+## The app against staging (P4-04)
+
+The owner APK is built against the public staging origins instead of `adb reverse`, with Google sign-in and pilot grants on (the stores have no products yet). Run both commands from the main checkout, which holds `.env` and `.secrets/`. Nothing here prints a secret.
+
+```sh
+# Build (arm64 Release, real connector). --print-config checks the arguments and inputs and prints the resolved
+# EXPO_PUBLIC_CONTROL_URL, EXPO_PUBLIC_RELAY_URL and EXPO_PUBLIC_PILOT_GRANTS, then stops before any build step.
+scripts/build-owner-apk.sh --env-file .env --secrets-dir .secrets --out ~/telephone-staging.apk \
+  --control-url https://telephone-computer-staging-api.fly.dev \
+  --relay-url https://telephone-computer-staging-relay.fly.dev    # add --print-config for the dry check
+
+# Install, sign in with Google once (that creates the user), then give that person a pilot grant in the staging
+# control database. The grant prints one JSON line (user id, how many grants are unused), never the email, the
+# database address or its token.
+bun --no-env-file scripts/grant-pilot.ts --remote-env .secrets/staging/api.env --email <the signed-in Google address>
+```
+
+`--control-url` and `--relay-url` default to the loopback origins of the local owner run, so a build without them is unchanged. A value must be `https://<host>[:port]`, or `http` on `localhost` or `127.0.0.1` only, with no path, query or credentials, as the app itself requires; the script refuses anything else before it builds. `--remote-env` reads `CONTROL_DB_URL` and `CONTROL_DB_AUTH_TOKEN` from the file and opens the database with the API's own control-DB client; `--root <stack root>` is still the local owner run's file. Both take `--user-id <id>` instead of `--email`, and `--count <1-10>`.
+
 ## Secrets
 
 - Values live only in `.secrets/staging/*.env` (directory 0700, files 0600) and are never printed or put on a command line. Every step prints key names. A failed command's error text has every known secret value replaced by `***`.

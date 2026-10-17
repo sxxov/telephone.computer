@@ -10,7 +10,28 @@ test("a grant by email takes one grant by default", () => {
   ).toEqual({
     kind: "ok",
     args: {
-      root: ROOT,
+      database: { kind: "local", root: ROOT },
+      target: { by: "email", email: "owner@example.test" },
+      count: 1,
+    },
+  });
+});
+
+test("a remote grant names the env file of the database, made absolute", () => {
+  expect(
+    parseGrantArgs([
+      "--remote-env",
+      ".secrets/staging/api.env",
+      "--email",
+      "owner@example.test",
+    ]),
+  ).toEqual({
+    kind: "ok",
+    args: {
+      database: {
+        kind: "remote",
+        envFile: resolve(".secrets/staging/api.env"),
+      },
       target: { by: "email", email: "owner@example.test" },
       count: 1,
     },
@@ -23,7 +44,7 @@ test("a grant by user id takes a count, and a relative root is made absolute", (
   ).toEqual({
     kind: "ok",
     args: {
-      root: resolve("run"),
+      database: { kind: "local", root: resolve("run") },
       target: { by: "id", userId: "user-1" },
       count: 3,
     },
@@ -37,7 +58,16 @@ function message(argv: readonly string[]): string {
 }
 
 test.each([
-  [["--email", "owner@example.test"], "--root is required"],
+  [["--email", "owner@example.test"], "exactly one of --root and --remote-env"],
+  [
+    ["--root", ROOT, "--remote-env", "api.env", "--user-id", "user-1"],
+    "exactly one of --root and --remote-env",
+  ],
+  [["--root", "", "--user-id", "user-1"], "--root must not be empty"],
+  [
+    ["--remote-env", "", "--user-id", "user-1"],
+    "--remote-env must not be empty",
+  ],
   [["--root", ROOT], "exactly one of --email and --user-id"],
   [
     ["--root", ROOT, "--email", "owner@example.test", "--user-id", "user-1"],
