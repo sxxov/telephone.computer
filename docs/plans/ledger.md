@@ -1,5 +1,11 @@
 # Planning ledger
 
+## P4-03 deployed; worker round trip pending — 2026-10-17
+
+- **Change:** `e7496103`, `e2cf50e6`: the worker image digest is read from Fly's registry over HTTPS (no Docker daemon), a 404 right after a push is retried, and a tag already built is not rebuilt. The orchestrator deployed with the owner's logins (C133): Fly app `telephone-computer-staging-workers` (no standing machines; image `w-e2cf50e6f1f4` pinned by digest; a deploy token scoped to it held by the API), Fly app `telephone-computer-staging-api` at `e2cf50e6`, 2 machines 512 MB in `sin` with passing checks, Turso `telephone-computer-staging-control` migrated (42 tables), using the C70 group token and the owner's OpenAI key.
+- **Evidence:** `/health` from outside Fly answers healthy; `/v2/me` answers 426 without an app version; no error lines in the API logs. Deploy tests (7 files) and static checks pass on each change.
+- **Open:** the first real job (P4-04) checks that the API creates and recreates a worker machine and that `fly-replay` reaches it; `LLM_BUDGET_USD` (C133, unset) is not built yet.
+
 ## NU-02 done — 2026-10-17
 
 - **Change:** `1ca84a05`, `3e43f170`, `2ae029f1`: expo-symbols 57.0.3 replaces lucide; `ICONS` maps every semantic name to a typed `{ ios: SFSymbol, android: AndroidSymbol }` (34 new ui.md §1.8 rows, pinned by a test); `Icon` draws `SymbolView` in the token colour and scales with font size; the Material Symbols font loads once behind the splash (`expo-font` 57.0.4); `useNativeSymbol` and `warmNativeSymbols` in `src/ui/symbols.ts` give native toolbars image sources (the one caller of `unstable_getMaterialSymbolSourceAsync`); iOS Send is the bare `arrow.up.circle.fill`, Android keeps its disc; a dark splash mark shares one paint constant with the dark Logo.

@@ -127,7 +127,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | P3-19 | Native store billing (C129) | P3-17 | orch, user | done | 5b3ed678 |
 | P4-01 | Fly.io deployment readiness (C129) | P3-16 | orch | done | 70ccd190 |
 | P4-02 | Staging notification relay on Fly (C133) | P4-01 | orch | done | 3d8151d5 |
-| P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | todo | |
+| P4-03 | Staging API, workers and databases on Fly (C133) | P4-02 | orch | doing | |
 | P4-04 | Staging app build and the real backfill run (C133) | P4-03 | orch, user | todo | |
 | M12 | Platform policy safeguards (C130) | M10 | orch | done | 20cfe791 |
 | M13 | Data the final UI needs | UI-02, UI-09 | orch | done | c9dacd1f |
