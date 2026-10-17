@@ -6,15 +6,17 @@ import {
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import {
+  defaultMinSize,
   fillMaxWidth,
   IntrinsicSize,
+  toggleable,
   weight,
   width,
 } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useTheme } from "../theme/useTheme";
-import { androidColor, switchColors } from "./nativeModifiers";
+import { androidColor } from "./nativeModifiers";
 
 export type ToggleRowProps = {
   /** Drawn and read by the native control. */
@@ -30,9 +32,15 @@ export type ToggleRowProps = {
  * A labelled switch row for a ListGroup: the native SwiftUI toggle on iOS and
  * the Material 3 Jetpack Compose switch on Android, through @expo/ui, in the
  * system appearance. iOS passes no tint, so the switch keeps the system's own
- * colour (C135). Android draws the switch in the monochrome scheme with its
- * own colours, because a Compose control left to the host's palette draws a
- * hue.
+ * colour (C135). Android seeds the host's palette from the accent, which the
+ * patched `@expo/ui` turns into a monochrome scheme, so the switch needs no
+ * colours of its own; the seed must stay, or the host follows the wallpaper.
+ *
+ * On Android the whole row is the one control: a toggleable row with the
+ * switch role, so TalkBack reads the label with the switch's state and a tap
+ * on the label flips it. The switch inside is only drawn: it takes no change
+ * handler of its own. A disabled row is not toggleable, and its switch is
+ * dimmed.
  */
 export function ToggleRow(props: r<ToggleRowProps>) {
   const theme = useTheme();
@@ -67,7 +75,20 @@ export function ToggleRow(props: r<ToggleRowProps>) {
             <Row
               verticalAlignment="center"
               horizontalArrangement={{ spacedBy: 8 }}
-              modifiers={[fillMaxWidth(), width(IntrinsicSize.Max)]}
+              modifiers={[
+                fillMaxWidth(),
+                width(IntrinsicSize.Max),
+                defaultMinSize({ minHeight: theme.size.row }),
+                ...(disabled
+                  ? []
+                  : [
+                      toggleable(
+                        props.value,
+                        () => props.onValueChange(!props.value),
+                        { role: "switch" },
+                      ),
+                    ]),
+              ]}
             >
               <ComposeText
                 modifiers={[weight(1)]}
@@ -79,12 +100,7 @@ export function ToggleRow(props: r<ToggleRowProps>) {
               >
                 {props.label}
               </ComposeText>
-              <ComposeSwitch
-                value={props.value}
-                enabled={!disabled}
-                {...(disabled ? {} : { onCheckedChange: props.onValueChange })}
-                colors={switchColors(theme.tokens)}
-              />
+              <ComposeSwitch value={props.value} enabled={!disabled} />
             </Row>
           </ComposeHost>
         )}

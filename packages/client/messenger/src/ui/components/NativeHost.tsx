@@ -53,8 +53,8 @@ function growing(matched: r<Matched> | undefined): Matched {
  * host on Android, in the system appearance. iOS sets no tint, so a control
  * with no colour of its own keeps the system's (a switch stays green, C135);
  * the controls that carry the app's accent name it themselves. Android seeds
- * its Material 3 palette from the neutral accent, so it does not follow the
- * wallpaper. Every `@expo/ui` control needs one, and each host is a native
+ * its Material 3 palette from the neutral accent, which the patched `@expo/ui`
+ * makes monochrome, so it follows neither the wallpaper nor a hue. Every `@expo/ui` control needs one, and each host is a native
  * view of its own, so a screen holds a few of them (a button, a switch), never
  * one per list row where a row can be drawn without one (a selection mark on
  * iOS).

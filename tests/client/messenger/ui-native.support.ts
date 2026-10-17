@@ -149,6 +149,16 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     bottom,
   }),
   semantics: modifier("semantics"),
+  toggleable: (
+    value: boolean,
+    handler: () => void,
+    options?: r<{ role?: string }>,
+  ) => ({
+    $type: "toggleable",
+    value,
+    role: options?.role,
+    eventListener: handler,
+  }),
   Shapes: { Circle: { type: "circle" } },
   size: (width: number, height: number) => ({
     $type: "size",

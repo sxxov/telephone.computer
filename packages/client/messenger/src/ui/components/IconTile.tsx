@@ -12,12 +12,14 @@ import { Text } from "./Text";
  * What the tile says by its colour: a source network (its own fill), a
  * Space icon's colour (its place in the theme's `spaceIconTints`, which is a
  * person's own choice), or a state: `tint` for an action, `destructive` for a
- * loss, `muted` for something that is done or off.
+ * loss, `muted` for something that is done or off, `neutral` for the avatar's
+ * grey where there is no colour to say (a Space icon whose colour is unknown).
  */
 type IconTileTone =
   | "tint"
   | "destructive"
   | "muted"
+  | "neutral"
   | { network: SourceNetwork }
   | { kind: number };
 
@@ -42,7 +44,10 @@ const GLYPH_SHARE = 0.5;
 type Look = { fill: ColorValue; glyph: ColorRole };
 
 /** A wash of the colour behind a glyph of the same colour is a token of its own. */
-function stateLook(theme: r<Theme>, tone: "tint" | "destructive" | "muted") {
+function stateLook(
+  theme: r<Theme>,
+  tone: "tint" | "destructive" | "muted" | "neutral",
+) {
   const { colors, tokens } = theme;
   const ios = theme.platform === "ios";
   switch (tone) {
@@ -58,6 +63,8 @@ function stateLook(theme: r<Theme>, tone: "tint" | "destructive" | "muted") {
       } satisfies Look;
     case "muted":
       return { fill: colors.fill, glyph: "labelSecondary" } satisfies Look;
+    case "neutral":
+      return { fill: theme.avatar.background, glyph: "label" } satisfies Look;
   }
 }
 

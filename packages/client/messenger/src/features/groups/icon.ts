@@ -6,8 +6,15 @@ import {
 } from "@common/contracts/http/group-icons";
 import type { IconName } from "../../ui/icons";
 
-/** A Space icon as the screens draw it: a glyph from the icon table on one of the theme's Space icon tints. */
-export type SpaceIconLook = { readonly icon: IconName; readonly tone: number };
+/**
+ * A Space icon as the screens draw it: a glyph from the icon table on one of
+ * the theme's Space icon tints, or on the neutral grey (`tone` null) when the
+ * colour is one this app does not know.
+ */
+export type SpaceIconLook = {
+  readonly icon: IconName;
+  readonly tone: number | null;
+};
 
 const GLYPH_LABELS: Record<(typeof GROUP_ICON_GLYPHS)[number], string> = {
   space: "Layers",
@@ -47,9 +54,10 @@ export const COLOR_OPTIONS = GROUP_ICON_COLORS.map((key, tone) => ({
   label: COLOR_LABELS[key],
 }));
 
-// What an installed app draws for a glyph or colour a newer server added.
+// What an installed app draws for a glyph or colour a newer server added: the Space glyph, and the
+// neutral grey rather than any colour, since a colour it does not know is not one to guess (C135).
 const FALLBACK_GLYPH: IconName = "space";
-const FALLBACK_TONE = GROUP_ICON_COLORS.indexOf("teal");
+const FALLBACK_TONE = null;
 
 /** The icon a Space has chosen, or null for none; a glyph or colour this app does not know is drawn by default. */
 export function iconLook(

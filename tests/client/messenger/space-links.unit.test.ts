@@ -128,14 +128,11 @@ test("every glyph the contract offers is in the icon table and every colour has 
       });
 });
 
-test("a Space without an icon draws none, and a glyph or colour a newer server added is drawn by default", () => {
+test("a Space without an icon draws none, and a glyph or colour a newer server added is drawn by default, in the neutral grey and no colour (C135)", () => {
   expect(iconLook(null)).toBeNull();
   expect(iconLook(undefined)).toBeNull();
   const fallback = iconLook({ glyph: "rocket", color: "chartreuse" });
-  expect(fallback).toEqual({
-    icon: "space",
-    tone: GROUP_ICON_COLORS.indexOf("teal"),
-  });
+  expect(fallback).toEqual({ icon: "space", tone: null });
   // Only the unknown half falls back.
   expect(iconLook({ glyph: "heart", color: "chartreuse" })).toEqual({
     icon: "heart",

@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   contrast,
   drawn,
@@ -35,13 +38,8 @@ import { COLOR_OPTIONS } from "../../../packages/client/messenger/src/features/g
 // accent, system components keep the platform's, and colour stays only where
 // it carries meaning.
 
-const { switchColors } =
-  (await import("../../../packages/client/messenger/src/ui/components/nativeModifiers")) as {
-    switchColors: (
-      tokens: r<Record<TokenName, unknown>>,
-    ) => Record<string, string>;
-  };
 const NativeHost = await load("components/NativeHost.tsx", "NativeHost");
+const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 
 const NAMES = Object.keys(TOKENS) as TokenName[];
 /** The tokens whose colour is the point: what failed, what is lost, what is offline, and each network. */
@@ -221,26 +219,63 @@ test("the neutral monogram's initials read on its grey and on the page, in both 
   expect(AVATAR.background.ios).toEqual(AVATAR.background.android);
 });
 
-test("an Android switch drawn from the tokens keeps its parts apart at 3:1 in both appearances, with no hue", () => {
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+const messenger = join(root, "packages/client/messenger");
+
+test("Compose is seeded in monochrome, not the wallpaper's or TonalSpot's colours: the @expo/ui patch is applied and the module builds from source (C135)", () => {
+  const rootPackage = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ) as { patchedDependencies: Record<string, string> };
+  const patchFile = rootPackage.patchedDependencies["@expo/ui@57.0.23"];
+  expect(patchFile).toBe("patches/@expo%2Fui@57.0.23.patch");
+  const patch = readFileSync(join(root, String(patchFile)), "utf8");
+  expect(patch).toContain(
+    "+import com.google.android.material.color.utilities.SchemeMonochrome",
+  );
+  expect(patch).toContain(
+    "-import com.google.android.material.color.utilities.SchemeTonalSpot",
+  );
+  // The installed copy is the patched one: the seeded scheme is Monochrome and nothing builds a TonalSpot.
+  const installed = dirname(
+    Bun.resolveSync("@expo/ui/package.json", messenger),
+  );
+  const kotlin = readFileSync(
+    join(
+      installed,
+      "android/src/main/java/expo/modules/ui/colors/MaterialColors.kt",
+    ),
+    "utf8",
+  );
+  expect(kotlin).toContain(
+    "SchemeMonochrome(Hct.fromInt(seedArgb), isDark, 0.0)",
+  );
+  expect(kotlin).not.toContain("SchemeTonalSpot(");
+  // Android builds the module from this source: its prebuilt AAR still holds TonalSpot, and
+  // autolinking uses the AAR unless the project is named here.
+  const app = JSON.parse(
+    readFileSync(join(messenger, "package.json"), "utf8"),
+  ) as { expo: { autolinking: { android: { buildFromSource: string[] } } } };
+  expect(app.expo.autolinking.android.buildFromSource).toContain("expo-ui");
+});
+
+test("a Compose host always passes a seed, because without one Android 12 and later draw the wallpaper's colours", () => {
   for (const kind of ["android", "android-dark"] as const) {
-    const scheme = themeOf(kind).scheme;
-    const colors = switchColors(themeOf(kind).tokens);
-    const at = (name: string) => parse(colors[name]!);
-    const page = surface("android", scheme, "background");
-    // The track reads against the page and the thumb against the track, on and off.
-    expect(contrast(at("checkedTrackColor"), page)).toBeGreaterThanOrEqual(
-      GRAPHIC_MIN,
-    );
-    expect(
-      contrast(at("checkedThumbColor"), at("checkedTrackColor")),
-    ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
-    expect(contrast(at("uncheckedBorderColor"), page)).toBeGreaterThanOrEqual(
-      GRAPHIC_MIN,
-    );
-    expect(
-      contrast(at("uncheckedThumbColor"), at("uncheckedTrackColor")),
-    ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
-    for (const value of Object.values(colors))
-      expect(spread(parse(value))).toBe(0);
+    useThemeKind(kind);
+    const seed = env.theme.tokens.primary;
+    const toggle = nodes(
+      draw(ToggleRow, {
+        label: "a",
+        value: false,
+        onValueChange: () => undefined,
+      }),
+      "ComposeHost",
+    )[0];
+    expect(toggle?.props.seedColor).toBe(seed);
+    const native = nodes(
+      draw(NativeHost, { children: createElement("View", {}) }),
+      "ComposeHost",
+    )[0];
+    expect(native?.props.seedColor).toBe(seed);
+    expect(seed).not.toBeUndefined();
   }
 });

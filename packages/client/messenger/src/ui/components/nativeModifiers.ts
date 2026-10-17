@@ -1,4 +1,3 @@
-import type { SwitchColors } from "@expo/ui/jetpack-compose";
 import {
   contentShape,
   frame,
@@ -7,7 +6,6 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
-import type { Tokens } from "../theme/palette";
 
 /**
  * The SwiftUI modifiers that give a control a touch area of `hit` points when
@@ -36,28 +34,4 @@ export function iosHitArea(
  */
 export function androidColor(value: r<ColorValue>): string {
   return typeof value === "string" ? value : "";
-}
-
-/**
- * The colours of a Compose switch in the monochrome scheme: the accent track
- * with the on-accent thumb when on, a muted track with a grey thumb and
- * outline when off. A Compose control given no colours draws the host's
- * seeded Material 3 palette, and that palette carries a hue even from a grey
- * seed (its primary is a chroma-36 tone), so a switch names its own.
- */
-export function switchColors(tokens: r<Tokens>): SwitchColors {
-  return {
-    checkedThumbColor: androidColor(tokens.primaryForeground),
-    checkedTrackColor: androidColor(tokens.primary),
-    checkedBorderColor: androidColor(tokens.primary),
-    uncheckedThumbColor: androidColor(tokens.mutedForeground),
-    uncheckedTrackColor: androidColor(tokens.muted),
-    uncheckedBorderColor: androidColor(tokens.mutedForeground),
-    disabledCheckedThumbColor: androidColor(tokens.disabledForeground),
-    disabledCheckedTrackColor: androidColor(tokens.disabled),
-    disabledCheckedBorderColor: androidColor(tokens.disabled),
-    disabledUncheckedThumbColor: androidColor(tokens.disabledForeground),
-    disabledUncheckedTrackColor: androidColor(tokens.disabled),
-    disabledUncheckedBorderColor: androidColor(tokens.disabledForeground),
-  };
 }

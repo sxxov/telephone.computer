@@ -7,6 +7,8 @@ import {
   env,
   iconNames,
   load,
+  modifierOf,
+  modifiersOf,
   mount,
   nodes,
   symbols,
@@ -244,57 +246,55 @@ test("a toggle row hands the native switch its label and value, and no tint on i
   ).toBe(true);
 });
 
-test("on Android the switch is Compose's, drawn in the monochrome scheme with its own colours", () => {
+test("on Android the row is the one toggle control with the label merged in, and the switch inside is only drawn", () => {
   useThemeKind("android");
   const changes: boolean[] = [];
-  const tree = draw(ToggleRow, {
-    label: "Show sender and message preview",
-    value: true,
-    onValueChange: (value: boolean) => changes.push(value),
-  });
+  const row = (value: boolean, extra: r<Record<string, unknown>> = {}) =>
+    draw(ToggleRow, {
+      label: "Show sender and message preview",
+      value,
+      onValueChange: (next: boolean) => changes.push(next),
+      ...extra,
+    });
+  const tree = row(true);
   expect(nodes(tree, "Host")).toHaveLength(0);
   expect(nodes(tree, "Switch")).toHaveLength(0);
-  const [native] = nodes(tree, "ComposeSwitch");
-  expect(native?.props).toMatchObject({
+  const [line] = nodes(tree, "Row");
+  // The row is a switch-role toggle at the 56 dp row height, so TalkBack reads the label with the
+  // state and a tap on the label flips it.
+  expect(modifierOf(line!, "toggleable")).toMatchObject({
     value: true,
-    enabled: true,
-    // Greys only: the host's seeded palette would give a Compose control a hue.
-    colors: {
-      checkedTrackColor: "#171717",
-      checkedThumbColor: "#FFFFFF",
-      uncheckedTrackColor: "#E8E8E8",
-      uncheckedThumbColor: "#4A4A4A",
-      uncheckedBorderColor: "#4A4A4A",
-    },
+    role: "switch",
   });
+  expect(modifierOf(line!, "defaultMinSize")).toMatchObject({ minHeight: 56 });
+  (modifierOf(line!, "toggleable").eventListener as () => void)();
+  expect(changes).toEqual([false]);
+  (
+    modifierOf(nodes(row(false), "Row")[0]!, "toggleable")
+      .eventListener as () => void
+  )();
+  expect(changes).toEqual([false, true]);
+  // The switch takes no change handler and no colours: the patched host's monochrome palette draws it.
+  const [native] = nodes(tree, "ComposeSwitch");
+  expect(native?.props).toMatchObject({ value: true, enabled: true });
+  expect(native?.props.onCheckedChange).toBeUndefined();
+  expect(native?.props.colors).toBeUndefined();
   expect(text(nodes(tree, "ComposeText")[0])).toBe(
     "Show sender and message preview",
   );
   expect(nodes(tree, "ComposeText")[0]?.props.color).toBe("#171717");
-  (native?.props.onCheckedChange as (value: boolean) => void)(false);
-  expect(changes).toEqual([false]);
-  const off = nodes(
-    draw(ToggleRow, {
-      label: "a",
-      value: false,
-      disabled: true,
-      onValueChange: noop,
-    }),
-    "ComposeSwitch",
-  )[0];
-  expect(off?.props).toMatchObject({ value: false, enabled: false });
-  expect(off?.props.onCheckedChange).toBeUndefined();
-  useThemeKind("android-dark");
+  // A disabled row is not toggleable, and its switch is dimmed.
+  const off = row(false, { disabled: true });
   expect(
-    nodes(
-      draw(ToggleRow, { label: "a", value: true, onValueChange: noop }),
-      "ComposeSwitch",
-    )[0]?.props.colors,
-  ).toMatchObject({
-    checkedTrackColor: "#EDEDED",
-    checkedThumbColor: "#0A0A0A",
-    uncheckedTrackColor: "#1F1F1F",
+    modifiersOf(nodes(off, "Row")[0]!).map((modifier) => modifier.$type),
+  ).not.toContain("toggleable");
+  expect(nodes(off, "ComposeSwitch")[0]?.props).toMatchObject({
+    value: false,
+    enabled: false,
   });
+  expect(nodes(off, "ComposeText")[0]?.props.color).toBe(
+    env.theme.tokens.disabledForeground,
+  );
 });
 
 test("a toggle row's native host follows the system appearance, and Android seeds its palette from the neutral accent in both", () => {

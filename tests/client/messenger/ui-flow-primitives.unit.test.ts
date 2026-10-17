@@ -707,6 +707,18 @@ test("a Space icon is a round glyph on its own colour, or the name's neutral mon
   const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });
   expect(text(bare)).toBe("F");
   expect(symbols(bare, "trophy")).toHaveLength(0);
+  // A colour this app does not know is drawn on the avatar's neutral grey (a null tone), not guessed.
+  const unknown = draw(SpaceIcon, {
+    look: { icon: "trophy", tone: null },
+    name: "Family",
+    size: 64,
+  });
+  expect(symbols(unknown, "trophy")).toHaveLength(1);
+  expect(styleOf(nodes(unknown, "View")[0]!)).toMatchObject({
+    width: 64,
+    borderRadius: 32,
+    backgroundColor: env.theme.avatar.background,
+  });
   // With no icon chosen the circle is the avatar's neutral grey, not one of the Space colours.
   expect(
     styleOf(

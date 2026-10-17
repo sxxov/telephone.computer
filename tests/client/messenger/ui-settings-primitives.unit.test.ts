@@ -68,6 +68,8 @@ test("a tile takes its network's fill with a white glyph, a Space icon colour, o
   // A wash is a token of its own.
   expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
   expect(fill("muted")).toBe(env.theme.colors.fill);
+  // Neutral is the avatar's grey, for a colour there is nothing to say with.
+  expect(fill("neutral")).toBe(env.theme.avatar.background);
   const glyph = symbols(
     draw(IconTile, { icon: "whatsapp", tone: { network: "whatsapp" } }),
     "whatsapp",

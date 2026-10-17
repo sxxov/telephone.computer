@@ -131,6 +131,7 @@
   },
   "patchedDependencies": {
     "@ark/schema@0.56.4": "patches/@ark%2Fschema@0.56.4.patch",
+    "@expo/ui@57.0.23": "patches/@expo%2Fui@57.0.23.patch",
     "@libsql/client@0.15.14": "patches/@libsql%2Fclient@0.15.14.patch",
   },
   "packages": {

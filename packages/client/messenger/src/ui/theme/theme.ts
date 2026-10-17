@@ -41,9 +41,11 @@ export type Theme = {
   /**
    * What a `@expo/ui` host seeds its native palette from: the neutral accent
    * (C135). On iOS it is the SwiftUI tint, so a host that must keep the system's
-   * own colours (a switch) takes no seed. On Android it makes a Material 3
-   * palette in place of the wallpaper's, but that palette is not monochrome:
-   * a Compose control left without explicit colours draws a hue.
+   * own colours (a switch) takes no seed. On Android it makes the Material 3
+   * palette of a Compose host, in place of the wallpaper's: monochrome, because
+   * the `@expo/ui` patch (patches/, C135) seeds `SchemeMonochrome`, where the
+   * upstream `SchemeTonalSpot` would give any grey seed a blue-teal hue. A
+   * Compose host must always pass it, or Android 12 and later follow the wallpaper.
    */
   seed: ColorValue;
   /** The avatar monogram: one grey fill and initials pair, for everyone. */

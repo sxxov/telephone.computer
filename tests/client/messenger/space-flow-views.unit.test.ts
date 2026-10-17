@@ -316,11 +316,16 @@ test("Select All is a native switch that says it includes chats linked later", (
       });
       call(toggle!, "onValueChange", false);
     } else {
-      // Android draws Compose's switch with its own monochrome colours, and the label beside it.
+      // Android's row is the toggle (switch role) with the label beside Compose's drawn switch.
       const [toggle] = nodes(tree, "ComposeSwitch");
       expect(toggle?.props).toMatchObject({ value: true, enabled: true });
       expect(text(nodes(tree, "ComposeText")[0])).toBe("Select all chats");
-      call(toggle!, "onCheckedChange", false);
+      const [row] = nodes(tree, "Row");
+      expect(modifierOf(row!, "toggleable")).toMatchObject({
+        value: true,
+        role: "switch",
+      });
+      (modifierOf(row!, "toggleable").eventListener as () => void)();
     }
     expect(calls).toEqual([false]);
     expect(text(tree)).toContain("Includes chats you link later");

@@ -5,9 +5,11 @@ import { IconTile } from "./IconTile";
 export type SpaceIconProps = {
   /**
    * The icon the Space chose: a glyph from the icon table on the Space icon
-   * tint at `tone`. Null draws the name's first letter, as an avatar does.
+   * tint at `tone`, or on the avatar's neutral grey when `tone` is null (a
+   * colour this app does not know). A null look draws the name's first
+   * letter, as an avatar does.
    */
-  look: r<{ icon: IconName; tone: number }> | null;
+  look: r<{ icon: IconName; tone: number | null }> | null;
   /** The Space's name, for the first letter. */
   name: string;
   size: number;
@@ -26,7 +28,7 @@ export function SpaceIcon(props: r<SpaceIconProps>) {
       round
       size={props.size}
       icon={props.look.icon}
-      tone={{ kind: props.look.tone }}
+      tone={props.look.tone === null ? "neutral" : { kind: props.look.tone }}
     />
   );
 }
