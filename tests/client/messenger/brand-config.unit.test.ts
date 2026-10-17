@@ -20,6 +20,7 @@ type Splash = {
 
 type BrandConfig = {
   icon?: string;
+  userInterfaceStyle?: string;
   ios?: { icon?: { light?: string; dark?: string; tinted?: string } };
   android?: {
     adaptiveIcon?: {
@@ -66,6 +67,10 @@ test("the config carries an Android adaptive icon with a foreground, a themed la
     monochromeImage: "./assets/brand/adaptive-monochrome.png",
     backgroundColor: "#F5FAFB",
   });
+});
+
+test("the app follows the system's light or dark appearance, which Expo otherwise pins to light", () => {
+  expect(config.userInterfaceStyle).toBe("automatic");
 });
 
 test("the splash shows the mark on each platform's page colour", () => {

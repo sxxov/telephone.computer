@@ -26,8 +26,9 @@ const IOS_DEPLOYMENT_TARGET = "26.0";
 
 // The brand icon, adaptive icon and splash image (UI-11). The PNGs are made from
 // assets/brand/mark.svg by `bun run brand:icons`. The backgrounds are the
-// platforms' page colours (src/ui/theme/palette.ts), so the splash hands over
-// to the first screen without a flash; the app is light only.
+// platforms' page colours (src/ui/theme/tokens.ts), so the splash hands over
+// to the first screen without a flash. The app follows the system appearance
+// (C132); the splash is the light page colour in both until its dark variant lands.
 const ICON = "./assets/brand/icon.png";
 const IOS_PAGE = "#F2F2F7";
 const ANDROID_PAGE = "#F5FAFB";
@@ -38,6 +39,8 @@ const config = {
   version: "0.1.0",
   scheme: "telephone-computer",
   orientation: "portrait",
+  // Light and dark follow the system (C132); without this Expo pins the app to light.
+  userInterfaceStyle: "automatic",
   platforms: ["ios", "android"],
   icon: ICON,
   ios: {
