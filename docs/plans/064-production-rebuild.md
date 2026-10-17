@@ -170,6 +170,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-14 | Native pairing surfaces | — | orch | done | 91cae05a |
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | todo | |
 | NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, UI-10 | orch, user | todo | |
+| NU-18 | Screen snapshots and a design review page | NU-15, NU-17 | orch, user | todo | |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | todo | |
 
 ## Blockers
@@ -3099,6 +3100,21 @@ Steps:
 Acceptance: tests that find no `lucide-react-native`, `experimental_backgroundImage`, overlay `measureInWindow` or hex colour outside the token files; the step 7 gate with `typecheck:mobile` and `knip`.
 
 Commit: `Remove the hand-built UI kit`
+
+### NU-18 Screen snapshots and a design review page
+
+Added by the orchestrator, 2026-10-17, from the owner: "at the end of the design refactor & all, can you add snapshot tests to each screen, then compile them into an artifact so i can give comments on the implemented app design".
+
+Deps: NU-15 and NU-17 (the refactor finished), and the e2e stack and fake-source build used by NU-16.
+
+Steps:
+1. A snapshot run that opens every screen and state in ui.md §3 (each first-run page, chats with Spaces, a conversation with replies, suggestions and the context menu or selection mode, search and Sources, chat settings, settings, the new-Space flow and plans, the Space screen, the C131 waits and stuck states, the C134 sync status, gift and over-seat states) on the Android emulator (and the iOS Simulator once installed), in light and dark, at default and largest text. Data comes only from the fake source and the e2e stack, never a real account, so no private chat appears.
+2. Each capture is stored by screen, state, platform, appearance and text size, with the commit. A later run compares against the stored set and reports changed screens (a pixel diff with a threshold), so it doubles as a visual regression check at milestones (C124: device runs stay at milestones).
+3. A design review page published as an Artifact: the captures grouped by screen, light and dark side by side, each with its name and state, so the owner can comment on each screen; the orchestrator reads the comments back into cards.
+
+Acceptance: every listed screen and state captured on Android in both appearances; the review page published and shared with the owner; the comparison reports no change on an immediate rerun.
+
+Commit: `Capture every screen for design review`
 
 ### NU-16 Mobile flows for the native UI and the milestone run
 

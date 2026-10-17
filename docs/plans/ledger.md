@@ -1,5 +1,9 @@
 # Planning ledger
 
+## NU-18 added — 2026-10-17
+
+- **Plan:** from the owner's request, NU-18 captures every screen and state (fake data only, light and dark, Android then iOS) after NU-15 and NU-17, keeps them as a milestone visual-regression set, and publishes a design review page as an Artifact for the owner's comments.
+
 ## BP-01 done — 2026-10-17
 
 - **Change:** `ac7d7fc0`: the plan catalogue (`contracts/plans.ts`: personal 1 seat 50k, team 10 seats 1M, company 100 seats 5M, 10k gift per seat; enterprise by operator); store slots `space1`…`space5` (Apple: a group per slot with `space<N>.<plan>`; Google: subscription `space<N>` with a base plan per plan) mapped by one `STORE_PRODUCTS` env JSON; control migration 0025 gives entitlements, grants and store subscriptions a plan, seats, monthly messages, a period and a funding source (store or operator; Stripe later is a third writer); upgrades and downgrades follow each store's chain; the app buys the lowest free slot and lists plans with store prices; operator grants take a plan.
