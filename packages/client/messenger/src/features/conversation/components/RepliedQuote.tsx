@@ -15,7 +15,7 @@ export function RepliedQuote(props: r<{ replied: RepliedRow }>) {
   return (
     <View style={{ gap: theme.space.xs }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name="reply" size={16} color="tint" />
+        <Icon name="reply" size={16} color="primary" />
         <View style={{ flexShrink: 1 }}>
           <Text role="callout" strong numberOfLines={1}>
             {`${props.replied.name} already replied`}
@@ -23,7 +23,7 @@ export function RepliedQuote(props: r<{ replied: RepliedRow }>) {
         </View>
       </View>
       <QuoteFrame>
-        <Text role="caption" color="onTintContainer" numberOfLines={1}>
+        <Text role="caption" color="accentForeground" numberOfLines={1}>
           {props.replied.text}
         </Text>
       </QuoteFrame>

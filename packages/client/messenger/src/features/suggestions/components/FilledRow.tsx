@@ -14,7 +14,7 @@ export function FilledRow(props: r<{ children: ReactNode }>) {
       style={{
         borderRadius: theme.radius.card,
         overflow: "hidden",
-        backgroundColor: theme.colors.fill,
+        backgroundColor: theme.tokens.muted,
       }}
     >
       {props.children}

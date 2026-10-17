@@ -43,7 +43,7 @@ export function ChatSearchScreen() {
     true,
   );
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       <NativeSearchBar
         placeholder={
           search.chatName === null

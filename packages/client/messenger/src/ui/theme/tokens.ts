@@ -256,44 +256,6 @@ export const TOKENS = {
 
 export type TokenName = keyof typeof TOKENS;
 
-/**
- * The colour roles components read today, each resolving to a token (C132).
- * They stay the read API until NU-15 removes them; new code names tokens.
- */
-export const ROLE_TOKEN = {
-  page: "background",
-  pageList: "backgroundList",
-  surface: "card",
-  surfaceFloating: "floating",
-  surfaceSheet: "popover",
-  fill: "muted",
-  label: "foreground",
-  labelSecondary: "mutedForeground",
-  labelTertiary: "subtle",
-  separator: "border",
-  tint: "primary",
-  onTint: "primaryForeground",
-  tintContainer: "accent",
-  onTintContainer: "accentForeground",
-  tonal: "secondary",
-  onTonal: "secondaryForeground",
-  destructive: "destructive",
-  error: "failure",
-  warning: "offline",
-  disabledFill: "disabled",
-  disabledLabel: "disabledForeground",
-  scrim: "scrim",
-  bubbleIn: "bubbleIn",
-  onBubbleIn: "bubbleInForeground",
-  bubbleOut: "bubbleOut",
-  onBubbleOut: "bubbleOutForeground",
-  onFixed: "fixedForeground",
-  photoPlaceholder: "photoPlaceholder",
-  mediaScrim: "mediaScrim",
-} as const satisfies Record<string, TokenName>;
-
-export type ColorRole = keyof typeof ROLE_TOKEN;
-
 /** The network badge fill tokens, by source network. */
 export const NETWORK_TOKEN = {
   whatsapp: "networkWhatsapp",

@@ -159,9 +159,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
     />
   );
   return (
-    <View
-      style={selected ? { backgroundColor: theme.colors.tintContainer } : null}
-    >
+    <View style={selected ? { backgroundColor: theme.tokens.accent } : null}>
       <MessageRow
         row={row}
         avatar={

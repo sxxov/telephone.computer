@@ -16,7 +16,7 @@ export function MemoryProgressView(props: r<{ progress: MemoryProgress }>) {
   const { progress } = props;
   return (
     <View style={{ gap: theme.space.sm }}>
-      <Text role="callout" color="labelSecondary">
+      <Text role="callout" color="mutedForeground">
         {progress.text}
       </Text>
       <ProgressBar
@@ -24,7 +24,7 @@ export function MemoryProgressView(props: r<{ progress: MemoryProgress }>) {
         label="Reading your messages for memories"
       />
       {progress.note !== null && (
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           {progress.note}
         </Text>
       )}

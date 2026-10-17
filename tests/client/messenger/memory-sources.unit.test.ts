@@ -194,7 +194,7 @@ test("only the person's own memory can be deleted: a destructive row, and a shar
   const remove = rowOf(tree, "Delete this memory");
   expect(remove.disabled).toBe(false);
   expect(symbols(tree, "trash")[0]?.props.tintColor).toBe(
-    env.theme.colors.destructive,
+    env.theme.tokens.destructive,
   );
   // The title is drawn in the destructive token, as the system draws a loss.
   expect(

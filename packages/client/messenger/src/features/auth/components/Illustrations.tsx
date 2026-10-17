@@ -48,7 +48,7 @@ function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
     <Row gap={12} center>
       <InlineDisc size={36} fill={props.network} />
       <Column gap={6}>
-        <Bar width={90} strong tone="labelSecondary" />
+        <Bar width={90} strong tone="mutedForeground" />
         <Bar width={170} />
       </Column>
       {props.unread === true && <InlineDisc size={10} fill="tint" />}
@@ -69,7 +69,7 @@ export function InboxArt() {
         gap={16}
       >
         <Row gap={24}>
-          <Bar width={34} strong tone="label" />
+          <Bar width={34} strong tone="foreground" />
           <Bar width={54} strong />
         </Row>
         <ChatLine network="whatsapp" unread />
@@ -95,12 +95,12 @@ export function MemoryArt() {
         <Row gap={12} center>
           <InlineDisc size={24} icon="memory" fill="tint" />
           <Column gap={6}>
-            <Bar width={200} strong tone="labelSecondary" />
+            <Bar width={200} strong tone="mutedForeground" />
             <Bar width={120} />
           </Column>
         </Row>
         <Column indent={36}>
-          <Bar width={44} strong tone="tintContainer" />
+          <Bar width={44} strong tone="accent" />
         </Column>
       </Panel>
       <Panel
@@ -112,9 +112,9 @@ export function MemoryArt() {
         <Column indent={6}>
           <Bar width={60} />
         </Column>
-        <Panel fill="tintContainer" radius={12} padding={12} gap={8}>
-          <Bar width={210} tone="onTintContainer" />
-          <Bar width={140} tone="onTintContainer" />
+        <Panel fill="accent" radius={12} padding={12} gap={8}>
+          <Bar width={210} tone="accentForeground" />
+          <Bar width={140} tone="accentForeground" />
         </Panel>
       </Panel>
     </ArtFrame>
@@ -139,7 +139,7 @@ function AvatarStack(props: r<{ count: number; size: number }>) {
             marginLeft: index === 0 ? 0 : -8 * scale,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: theme.colors.surface,
+            backgroundColor: theme.tokens.card,
           }}
         >
           <View
@@ -167,7 +167,7 @@ function MessageShape(props: r<{ width: number; mine?: boolean }>) {
         width: props.width * scale,
         height: (mine ? 26 : 30) * scale,
         borderRadius: 14 * scale,
-        backgroundColor: mine ? theme.colors.bubbleOut : theme.colors.bubbleIn,
+        backgroundColor: mine ? theme.tokens.bubbleOut : theme.tokens.bubbleIn,
         alignSelf: mine ? "flex-end" : "flex-start",
       }}
     />
@@ -187,7 +187,7 @@ function PhoneCard() {
         style={{
           flex: 1,
           borderRadius: 26 * scale,
-          backgroundColor: theme.colors.fill,
+          backgroundColor: theme.tokens.muted,
           padding: theme.space.md * scale,
           paddingTop: theme.space.xxxl * scale,
           gap: theme.space.sm * scale,
@@ -197,7 +197,7 @@ function PhoneCard() {
         <MessageShape width={76} />
         <MessageShape width={64} mine />
         <MessageShape width={88} />
-        <Icon name="lock" size={Math.round(28 * scale)} color="tint" />
+        <Icon name="lock" size={Math.round(28 * scale)} color="primary" />
       </View>
     </Panel>
   );
@@ -222,7 +222,7 @@ export function PrivacyArt() {
       >
         <Column gap={8} center>
           <InlineDisc size={44} icon="people" fill="tint" />
-          <Bar width={64} strong tone="label" />
+          <Bar width={64} strong tone="foreground" />
           <Bar width={96} />
           <AvatarStack count={3} size={28} />
         </Column>
@@ -253,7 +253,7 @@ export function FirstSpaceArt() {
         <Row gap={12} center>
           <InlineDisc size={44} icon="people" fill="tint" />
           <Column gap={8}>
-            <Bar width={70} strong tone="label" />
+            <Bar width={70} strong tone="foreground" />
             <Bar width={110} />
           </Column>
         </Row>

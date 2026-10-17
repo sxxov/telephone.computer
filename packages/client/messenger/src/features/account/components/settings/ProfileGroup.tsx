@@ -39,7 +39,7 @@ function SignedIn(props: r<Extract<ProfileView, { kind: "signed_in" }>>) {
             name=""
             size={48}
             seed={props.seed}
-            photo={<Icon name="person" size={24} color="labelSecondary" />}
+            photo={<Icon name="person" size={24} color="mutedForeground" />}
           />
         }
       />

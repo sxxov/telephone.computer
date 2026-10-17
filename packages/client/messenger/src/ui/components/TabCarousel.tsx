@@ -71,7 +71,7 @@ function IosTab(props: r<TabItemProps>) {
         <Text
           role="callout"
           strong
-          color={props.selected ? "label" : "labelSecondary"}
+          color={props.selected ? "foreground" : "mutedForeground"}
           numberOfLines={1}
         >
           {props.tab.label}
@@ -105,7 +105,7 @@ function AndroidTab(props: r<TabItemProps>) {
       <Text
         role="tab"
         strong={props.selected}
-        color={props.selected ? "label" : "labelSecondary"}
+        color={props.selected ? "foreground" : "mutedForeground"}
         numberOfLines={1}
       >
         {props.tab.label}

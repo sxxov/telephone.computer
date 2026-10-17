@@ -1,13 +1,9 @@
-import type { SourceNetwork } from "@common/contracts/source";
 import { DynamicColorIOS, PlatformColor, type ColorValue } from "react-native";
 import {
   AVATAR,
-  NETWORK_TOKEN,
-  ROLE_TOKEN,
   SPACE_ICON_TINTS,
   TOKENS,
   type AvatarTintSpec,
-  type ColorRole,
   type IosSource,
   type Scheme,
   type TokenName,
@@ -16,17 +12,12 @@ import {
 
 type PlatformName = "ios" | "android";
 
-/** Every design-system token, resolved for one platform and appearance. */
-export type Tokens = Record<TokenName, ColorValue>;
-
 /**
- * The colour roles every component reads, each one a token under another name
- * (NU-01 step 4). On iOS a colour is a system colour or a dynamic colour, so
- * it is an opaque value, never a string: draw it, never parse or mix it.
+ * Every design-system token, resolved for one platform and appearance. On iOS a
+ * colour is a system colour or a dynamic colour, so it is an opaque value, never
+ * a string: draw it, never parse or mix it.
  */
-export type Colors = Record<ColorRole, ColorValue> & {
-  network: Record<SourceNetwork, ColorValue>;
-};
+export type Tokens = Record<TokenName, ColorValue>;
 
 export type AvatarTint = { background: ColorValue; text: ColorValue };
 
@@ -70,25 +61,6 @@ export function resolveTokens(platform: PlatformName, scheme: Scheme): Tokens {
       valueOf(platform, scheme, spec),
     ]),
   ) as Tokens;
-}
-
-/** The colour roles of a set of tokens. */
-export function colorsOf(tokens: r<Tokens>): Colors {
-  const roles = Object.entries(ROLE_TOKEN) as [ColorRole, TokenName][];
-  const fromRoles = Object.fromEntries(
-    roles.map(([role, token]: readonly [ColorRole, TokenName]) => [
-      role,
-      tokens[token],
-    ]),
-  ) as Record<ColorRole, ColorValue>;
-  return {
-    ...fromRoles,
-    network: {
-      whatsapp: tokens[NETWORK_TOKEN.whatsapp],
-      instagram: tokens[NETWORK_TOKEN.instagram],
-      facebook_messenger: tokens[NETWORK_TOKEN.facebook_messenger],
-    },
-  };
 }
 
 function tintOf(

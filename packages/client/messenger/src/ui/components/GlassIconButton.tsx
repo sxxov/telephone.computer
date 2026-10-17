@@ -75,7 +75,7 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
   const symbol = useNativeSymbol(
     props.icon ?? "more",
     glyph,
-    disabled ? "labelTertiary" : "label",
+    disabled ? "subtle" : "foreground",
   );
   const Container = props.tone === "plain" ? IconButton : FilledTonalIconButton;
   return (
@@ -119,7 +119,7 @@ function IosIconButton(props: r<GlassIconButtonProps>) {
   const symbol = useNativeSymbol(
     props.icon ?? "more",
     glyph,
-    disabled ? "labelTertiary" : "label",
+    disabled ? "subtle" : "foreground",
   );
   return (
     <NativeHost layout={spaceOf(theme, diameter, props.layout)} matchContents>

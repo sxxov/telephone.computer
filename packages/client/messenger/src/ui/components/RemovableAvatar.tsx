@@ -45,7 +45,7 @@ export function RemovableAvatar(props: r<RemovableAvatarProps>) {
           size={AVATAR_SIZE}
           {...(props.seed === undefined ? {} : { seed: props.seed })}
           {...(props.network === undefined ? {} : { network: props.network })}
-          ring="page"
+          ring="background"
         />
         <View
           {...HIDDEN}
@@ -56,16 +56,16 @@ export function RemovableAvatar(props: r<RemovableAvatarProps>) {
             width: BADGE,
             height: BADGE,
             borderRadius: BADGE / 2,
-            backgroundColor: theme.colors.tint,
+            backgroundColor: theme.tokens.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name="close" size={12} color="onTint" />
+          <Icon name="close" size={12} color="primaryForeground" />
         </View>
       </View>
       <View style={{ maxWidth: NAME_WIDTH }}>
-        <Text role="caption" color="labelSecondary" numberOfLines={1} center>
+        <Text role="caption" color="mutedForeground" numberOfLines={1} center>
           {props.shortName}
         </Text>
       </View>

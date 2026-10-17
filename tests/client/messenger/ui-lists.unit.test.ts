@@ -42,7 +42,7 @@ test("on iOS a group is one rounded surface with hairlines between rows, inset t
   });
   const [, surface] = nodes(tree, "View");
   expect(styleOf(surface!)).toMatchObject({
-    backgroundColor: env.theme.colors.surface,
+    backgroundColor: env.theme.tokens.card,
     overflow: "hidden",
   });
   expect(styleOf(surface!).borderRadius).toBe(18);
@@ -52,9 +52,7 @@ test("on iOS a group is one rounded surface with hairlines between rows, inset t
   );
   expect(separators).toHaveLength(2);
   expect(separators.map((node) => styleOf(node).left)).toEqual([60, 60]);
-  expect(styleOf(separators[0]!).backgroundColor).toBe(
-    env.theme.colors.separator,
-  );
+  expect(styleOf(separators[0]!).backgroundColor).toBe(env.theme.tokens.border);
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -80,7 +78,7 @@ test("on Android each row is its own tonal segment, rounded at the group's ends,
   const [, stack] = nodes(tree, "View");
   expect(styleOf(stack!).gap).toBe(2);
   const segments = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.colors.surface,
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.card,
   );
   expect(segments).toHaveLength(3);
   expect(
@@ -143,7 +141,7 @@ test("a row can name itself for screen readers, be destructive, or be disabled",
     accessibilityHint: "Asks you to confirm",
   });
   expect(styleOf(nodes(tree, "Text")[0]!).color).toBe(
-    env.theme.colors.destructive,
+    env.theme.tokens.destructive,
   );
   const off = draw(ListRow, { title: "Mute", disabled: true, onPress: noop });
   expect(nodes(off, "Pressable")[0]?.props).toMatchObject({
@@ -423,9 +421,9 @@ test("iOS tabs are capsules: the selected one is filled in the tonal tint with i
   );
   // The selected label is in the label colour, the others secondary; all are 15 pt semibold.
   expect(labels.map((node) => styleOf(node).color)).toEqual([
-    env.theme.colors.labelSecondary,
-    env.theme.colors.label,
-    env.theme.colors.labelSecondary,
+    env.theme.tokens.mutedForeground,
+    env.theme.tokens.foreground,
+    env.theme.tokens.mutedForeground,
   ]);
   expect(styleOf(labels[0]!)).toMatchObject({
     fontSize: 15,
@@ -439,7 +437,7 @@ test("iOS tabs are capsules: the selected one is filled in the tonal tint with i
   expect(styleOf(counts[0]!).fontSize).toBe(11);
   expect(
     nodes(capsules[1]!, "View").filter(
-      (node) => styleOf(node).backgroundColor === env.theme.colors.tint,
+      (node) => styleOf(node).backgroundColor === env.theme.tokens.primary,
     ),
   ).toHaveLength(1);
 });

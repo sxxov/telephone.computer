@@ -99,8 +99,8 @@ test("a memory row shows its text, owner, the chat and date it came from, its Sp
     (node) => node.props.accessibilityRole === "text",
   );
   expect(chips.map((node) => styleOf(node).backgroundColor)).toEqual([
-    env.theme.colors.tintContainer,
-    env.theme.colors.fill,
+    env.theme.tokens.accent,
+    env.theme.tokens.muted,
   ]);
   expect(symbols(tree, "space")).toHaveLength(1);
   expect(symbols(tree, "messenger")).toHaveLength(0);
@@ -126,7 +126,7 @@ test("a replaced memory is struck through in the secondary colour, with what rep
   const [body, replaced] = nodes(tree, "Text");
   expect(styleOf(body!)).toMatchObject({
     textDecorationLine: "line-through",
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
   expect(text(replaced)).toBe("Replaced by “Lunch moved to Auntie Grace's”");
   expect(symbols(tree, "replacedBy")).toHaveLength(1);
@@ -149,7 +149,7 @@ test("another member's memory carries a quiet owner chip, and a chat in no Space
   const [owner] = nodes(tree, "View").filter(
     (node) => node.props.accessibilityRole === "text",
   );
-  expect(styleOf(owner!).backgroundColor).toBe(env.theme.colors.fill);
+  expect(styleOf(owner!).backgroundColor).toBe(env.theme.tokens.muted);
   expect(symbols(tree, "space")).toHaveLength(0);
   const unnamed = row({
     chat: { chatKey: chatKeyOf(1), network: null, title: "Tan family" },
@@ -312,7 +312,9 @@ test("each kind of row draws as its card row and does what it says when pressed"
   const memoryRow = draws(ROW_ITEMS[4]!);
   (nodes(memoryRow, "Pressable")[0]?.props.onPress as () => void)();
   const viewAll = draws(ROW_ITEMS[5]!);
-  expect(styleOf(nodes(viewAll, "Text")[0]!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(nodes(viewAll, "Text")[0]!).color).toBe(
+    env.theme.tokens.primary,
+  );
   (pressable(viewAll, "View all messages…").props.onPress as () => void)();
   const more = draws(ROW_ITEMS[6]!);
   (nodes(more, "Pressable")[0]?.props.onPress as () => void)();

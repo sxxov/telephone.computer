@@ -50,7 +50,7 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
           />
         </ListGroup>
       )}
-      <Text role="caption" color="labelSecondary">
+      <Text role="caption" color="mutedForeground">
         Sender names and message previews show on this phone only. You can turn
         them off in Settings.
       </Text>

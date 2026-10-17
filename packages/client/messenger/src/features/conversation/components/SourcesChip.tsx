@@ -29,7 +29,7 @@ export function SourcesChip(props: r<SourcesChipProps>) {
     <Chip
       label={props.caption}
       tone="tint"
-      leading={<Icon name="memory" size={14} color="tint" />}
+      leading={<Icon name="memory" size={14} color="primary" />}
     />
   );
   if (props.onOpen === null) return <View>{chip}</View>;

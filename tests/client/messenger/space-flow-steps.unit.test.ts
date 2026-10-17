@@ -470,7 +470,7 @@ test("choosing the yearly period or Space Plus changes the prices' words, the ba
   // Only the chosen card has a ring, and the cards hold no glass.
   const rings = nodes(yearly.tree, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.colors.tint &&
+      styleOf(node).backgroundColor === env.theme.tokens.primary &&
       styleOf(node).padding === 3,
   );
   expect(rings).toHaveLength(1);

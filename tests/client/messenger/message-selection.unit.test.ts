@@ -40,7 +40,7 @@ const BAR_ICONS = [
 async function onAndroidBar(): Promise<void> {
   useThemeKind("android");
   onAndroid();
-  await warmNativeSymbols(BAR_ICONS, 24, env.theme.colors.label);
+  await warmNativeSymbols(BAR_ICONS, 24, env.theme.tokens.foreground);
 }
 
 const entries = [

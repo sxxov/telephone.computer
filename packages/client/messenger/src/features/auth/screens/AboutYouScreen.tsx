@@ -57,7 +57,7 @@ function ProfilePhoto(
           layout={{ position: "absolute", right: -4, bottom: -4 }}
         />
       </View>
-      <Text role="caption" color="labelSecondary">
+      <Text role="caption" color="mutedForeground">
         Profile photo · optional
       </Text>
     </View>

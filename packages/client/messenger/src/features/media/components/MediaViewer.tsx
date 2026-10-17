@@ -34,7 +34,7 @@ export function MediaViewer(
       }}
     >
       {failed ? (
-        <Text role="callout" color="labelSecondary" center>
+        <Text role="callout" color="mutedForeground" center>
           {unavailableText(
             image.state.kind === "unavailable" ? image.state.code : "failed",
           )}

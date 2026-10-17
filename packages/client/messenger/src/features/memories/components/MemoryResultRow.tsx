@@ -52,9 +52,9 @@ function Replacement(props: r<{ memory: MemoryResult }>) {
         gap: theme.space.sm - 2,
       }}
     >
-      <Icon name="replacedBy" size={16} color="labelSecondary" />
+      <Icon name="replacedBy" size={16} color="mutedForeground" />
       <View style={{ flex: 1 }}>
-        <Text role="caption" color="labelSecondary" numberOfLines={2}>
+        <Text role="caption" color="mutedForeground" numberOfLines={2}>
           {replacedText(props.memory)}
         </Text>
       </View>
@@ -84,7 +84,7 @@ function Chips(props: r<{ memory: MemoryResult; now: number }>) {
           memory.chat.network === null ? undefined : (
             <NetworkBadge
               network={memory.chat.network}
-              ring="page"
+              ring="background"
               decorative
             />
           )
@@ -118,9 +118,9 @@ function Footer(props: r<{ memory: MemoryResult }>) {
       >
         {memory.spaceName !== null && (
           <>
-            <Icon name="space" size={16} color="labelSecondary" />
+            <Icon name="space" size={16} color="mutedForeground" />
             <View style={{ flex: 1 }}>
-              <Text role="caption" color="labelSecondary" numberOfLines={1}>
+              <Text role="caption" color="mutedForeground" numberOfLines={1}>
                 {spaceLabel(memory.spaceName)}
               </Text>
             </View>
@@ -128,10 +128,10 @@ function Footer(props: r<{ memory: MemoryResult }>) {
         )}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        <Text role="callout" strong color="tint">
+        <Text role="callout" strong color="primary">
           {sourceCountLabel(memory.citations.length)}
         </Text>
-        <Icon name="forward" size={16} color="tint" />
+        <Icon name="forward" size={16} color="primary" />
       </View>
     </View>
   );
@@ -167,7 +167,7 @@ export function MemoryResultRow(props: r<MemoryResultRowProps>) {
       <Text
         role="body"
         strike={replaced}
-        color={replaced ? "labelSecondary" : "label"}
+        color={replaced ? "mutedForeground" : "foreground"}
       >
         {memory.text}
       </Text>

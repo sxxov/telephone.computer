@@ -38,12 +38,12 @@ export function SectionHeader(props: r<SectionHeaderProps>) {
       ]}
     >
       {props.icon !== undefined && (
-        <Icon name={props.icon} size={HEADER_ICON} color="tint" />
+        <Icon name={props.icon} size={HEADER_ICON} color="primary" />
       )}
       <Text
         role={ios ? "headline" : "callout"}
         strong={!ios}
-        color={ios ? "label" : "labelSecondary"}
+        color={ios ? "foreground" : "mutedForeground"}
         header
       >
         {props.title}

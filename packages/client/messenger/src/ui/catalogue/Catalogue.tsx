@@ -57,7 +57,7 @@ function PhotoBubble() {
   return (
     <View
       style={[
-        { backgroundColor: theme.colors.bubbleIn, padding: 3, width: 220 },
+        { backgroundColor: theme.tokens.bubbleIn, padding: 3, width: 220 },
         cornerStyle(outer),
       ]}
     >
@@ -65,7 +65,7 @@ function PhotoBubble() {
         style={[
           {
             height: 140,
-            backgroundColor: theme.colors.fill,
+            backgroundColor: theme.tokens.muted,
             alignItems: "flex-end",
             justifyContent: "flex-end",
             padding: 6,
@@ -76,14 +76,14 @@ function PhotoBubble() {
         <View
           style={[
             {
-              backgroundColor: theme.colors.labelSecondary,
+              backgroundColor: theme.tokens.mutedForeground,
               paddingHorizontal: 8,
               paddingVertical: 2,
             },
             cornerStyle(pill),
           ]}
         >
-          <Text role="micro" color="onTint">
+          <Text role="micro" color="primaryForeground">
             9:41
           </Text>
         </View>
@@ -197,8 +197,8 @@ function IconGrid() {
     <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
       {(Object.keys(ICONS) as IconName[]).map((name: IconName) => (
         <View key={name} style={{ width: 64, alignItems: "center", gap: 4 }}>
-          <Icon name={name} color="tint" />
-          <Text role="micro" color="labelSecondary" numberOfLines={1}>
+          <Icon name={name} color="primary" />
+          <Text role="micro" color="mutedForeground" numberOfLines={1}>
             {name}
           </Text>
         </View>
@@ -217,7 +217,7 @@ export function Catalogue(props: r<CatalogueProps>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
@@ -239,7 +239,7 @@ export function Catalogue(props: r<CatalogueProps>) {
           style={{
             gap: 8,
             padding: 16,
-            backgroundColor: theme.colors.tintContainer,
+            backgroundColor: theme.tokens.accent,
           }}
         >
           <GlassSurface radius={theme.radius.capsule} layout={{ height: 44 }} />

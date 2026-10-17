@@ -35,17 +35,17 @@ export default function OnboardingLayout() {
     <Stack
       screenOptions={{
         ...bar.largeTitle,
-        contentStyle: { backgroundColor: theme.colors.page },
+        contentStyle: { backgroundColor: theme.tokens.background },
         headerBackButtonMenuEnabled: true,
         statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
-        headerTitleStyle: { color: theme.colors.label },
-        headerLargeTitleStyle: { color: theme.colors.label },
+        headerTitleStyle: { color: theme.tokens.foreground },
+        headerLargeTitleStyle: { color: theme.tokens.foreground },
         // iOS draws its own bar material and tint; the top app bar is the page colour.
         ...(theme.platform === "ios"
           ? {}
           : {
               headerTintColor: theme.tokens.foreground,
-              headerStyle: { backgroundColor: theme.colors.page },
+              headerStyle: { backgroundColor: theme.tokens.background },
             }),
       }}
     >

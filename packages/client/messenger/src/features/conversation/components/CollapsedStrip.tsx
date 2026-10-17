@@ -33,11 +33,11 @@ function Count(props: r<{ count: number }>) {
         height: 32,
         paddingHorizontal: theme.space.md - 2,
         borderRadius: 16,
-        backgroundColor: theme.colors.tintContainer,
+        backgroundColor: theme.tokens.accent,
       }}
     >
-      <Icon name="memory" size={14} color="tint" />
-      <Text role="caption" strong color="onTintContainer">
+      <Icon name="memory" size={14} color="primary" />
+      <Text role="caption" strong color="accentForeground">
         {String(props.count)}
       </Text>
     </View>
@@ -82,25 +82,25 @@ export function CollapsedStrip(props: r<CollapsedStripProps>) {
               { row: true },
             )}
           >
-            <Icon name="reply" size={20} color="tint" />
+            <Icon name="reply" size={20} color="primary" />
             <View
               style={{
                 alignSelf: "stretch",
                 width: 3,
                 borderRadius: 2,
-                backgroundColor: theme.colors.tint,
+                backgroundColor: theme.tokens.primary,
               }}
             />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text role="callout" numberOfLines={2}>
-                <Text role="callout" strong color="labelSecondary">
+                <Text role="callout" strong color="mutedForeground">
                   {props.name}
                 </Text>
                 {`\n${props.text}`}
               </Text>
             </View>
             <Count count={props.count} />
-            <Icon name="up" size={20} color="labelSecondary" />
+            <Icon name="up" size={20} color="mutedForeground" />
           </Pressable>
         </View>
         <BarButton

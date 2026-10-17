@@ -46,11 +46,11 @@ function Deleted(props: r<{ onBack: () => void }>) {
         paddingHorizontal: theme.space.xxl,
       }}
     >
-      <Icon name="checkCircle" size={44} color="labelSecondary" />
+      <Icon name="checkCircle" size={44} color="mutedForeground" />
       <Text role="title" strong center header>
         Memory deleted
       </Text>
-      <Text role="callout" color="labelSecondary" center>
+      <Text role="callout" color="mutedForeground" center>
         It will no longer be used for suggestions.
       </Text>
       <SecondaryButton
@@ -91,7 +91,7 @@ function Heading(props: r<{ memory: MemoryResult; now: number }>) {
               tone={memory.owner.kind === "own" ? "tint" : "neutral"}
               strong
             />
-            <Text role="caption" color="labelSecondary">
+            <Text role="caption" color="mutedForeground">
               {where.join(" · ")}
             </Text>
           </View>

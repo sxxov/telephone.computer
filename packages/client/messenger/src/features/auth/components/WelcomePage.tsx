@@ -54,7 +54,7 @@ export function WelcomePage(props: r<WelcomePageProps>) {
       dock={
         <BottomDock>
           {props.signingIn && <ActivityLabel label="Signing in…" />}
-          <Text role="caption" color="labelSecondary" center>
+          <Text role="caption" color="mutedForeground" center>
             By continuing you agree to the Terms of Service and Privacy Policy.
           </Text>
           {props.providers.apple && (
@@ -69,7 +69,7 @@ export function WelcomePage(props: r<WelcomePageProps>) {
               onPress={() => props.onChoose("google")}
             />
           ) : (
-            <Text role="callout" color="labelSecondary" center>
+            <Text role="callout" color="mutedForeground" center>
               Google is not available in this build.
             </Text>
           )}

@@ -104,7 +104,7 @@ export function GalleryScreen() {
   if (target === null || target.chat === null)
     return (
       <View style={{ padding: theme.space.xl }}>
-        <Text role="body" color="labelSecondary" center>
+        <Text role="body" color="mutedForeground" center>
           This chat is not on this phone.
         </Text>
       </View>

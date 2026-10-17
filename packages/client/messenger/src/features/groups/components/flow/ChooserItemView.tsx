@@ -21,13 +21,13 @@ function LetterHeader(props: r<{ letter: string }>) {
         paddingHorizontal: theme.space.lg,
         paddingTop: theme.space.md,
         paddingBottom: theme.space.xs,
-        backgroundColor: theme.colors.pageList,
+        backgroundColor: theme.tokens.backgroundList,
       }}
     >
       <Text
         role={ios ? "caption" : "callout"}
         strong
-        color="labelSecondary"
+        color="mutedForeground"
         header
       >
         {props.letter}
@@ -84,12 +84,12 @@ function ChatRow(props: r<ChatRowProps>) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text
           role="body"
-          color={props.disabled ? "disabledLabel" : "label"}
+          color={props.disabled ? "disabledForeground" : "foreground"}
           numberOfLines={1}
         >
           {title}
         </Text>
-        <Text role="caption" color="labelSecondary" numberOfLines={1}>
+        <Text role="caption" color="mutedForeground" numberOfLines={1}>
           {subtitle}
         </Text>
       </View>
@@ -103,7 +103,7 @@ function ChatRow(props: r<ChatRowProps>) {
             right: 0,
             bottom: 0,
             height: StyleSheet.hairlineWidth,
-            backgroundColor: theme.colors.separator,
+            backgroundColor: theme.tokens.border,
           }}
         />
       )}

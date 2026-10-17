@@ -51,7 +51,7 @@ function Note(
   const body = (
     <Text
       role={item.tone === "footer" ? "caption" : "callout"}
-      color={item.tone === "error" ? "error" : "labelSecondary"}
+      color={item.tone === "error" ? "failure" : "mutedForeground"}
     >
       {item.text}
     </Text>
@@ -95,7 +95,7 @@ function Row(
         <CardRow position={item.position} inset="icon">
           <ListRow
             title={item.text}
-            leading={<Icon name="clock" size={20} color="labelSecondary" />}
+            leading={<Icon name="clock" size={20} color="mutedForeground" />}
             onPress={() => list.onRestore(item.text)}
           />
         </CardRow>

@@ -25,7 +25,7 @@ function Content(props: r<{ subtitle: string; art: ReactNode }>) {
   const theme = useTheme();
   return (
     <View>
-      <Text role="body" color="labelSecondary">
+      <Text role="body" color="mutedForeground">
         {props.subtitle}
       </Text>
       <View {...HIDDEN} style={{ marginTop: theme.space.xxxl }}>

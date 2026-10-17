@@ -316,7 +316,7 @@ test("an error of ours shows in the error colour, before any other notice", () =
   const note = nodes(mounted.tree, "Text").find((node) =>
     text(node).includes("Could not finish"),
   );
-  expect(styleOf(note!).color).toBe(env.theme.colors.error);
+  expect(styleOf(note!).color).toBe(env.theme.tokens.failure);
 });
 
 test("a page that does not load says so and loads afresh on Try again; leaving takes back a finish that was waiting", () => {

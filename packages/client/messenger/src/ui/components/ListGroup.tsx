@@ -41,7 +41,7 @@ export function ListGroup(props: r<ListGroupProps>) {
                 styles.clip,
                 {
                   borderRadius: outer,
-                  backgroundColor: theme.colors.surface,
+                  backgroundColor: theme.tokens.card,
                 },
               ]
             : { gap: SEGMENT_GAP }
@@ -55,7 +55,7 @@ export function ListGroup(props: r<ListGroupProps>) {
                 ? undefined
                 : [
                     styles.clip,
-                    { backgroundColor: theme.colors.surface },
+                    { backgroundColor: theme.tokens.card },
                     cornerStyle(
                       corners({
                         topLeft: index === 0 ? outer : INNER_RADIUS,
@@ -76,7 +76,7 @@ export function ListGroup(props: r<ListGroupProps>) {
                   left: inset,
                   right: 0,
                   height: StyleSheet.hairlineWidth,
-                  backgroundColor: theme.colors.separator,
+                  backgroundColor: theme.tokens.border,
                 }}
               />
             )}
@@ -91,7 +91,7 @@ export function ListGroup(props: r<ListGroupProps>) {
             marginHorizontal: ios ? theme.space.xs : theme.space.lg,
           }}
         >
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             {props.footer}
           </Text>
         </View>

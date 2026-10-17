@@ -74,16 +74,16 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
   expect(text(name)).toBe("Tan family");
   expect(styleOf(name!)).toMatchObject({ fontSize: 17, fontWeight: "600" });
   expect(text(time)).toBe("1 Oct");
-  expect(styleOf(time!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(time!).color).toBe(env.theme.tokens.primary);
   expect(text(preview)).toContain("明天几点到？");
   expect(styleOf(preview!)).toMatchObject({
     fontSize: 15,
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
   // The unread count is the regular badge: a tint pill with white numerals.
   const badge = nodes(tree, "View").find(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.colors.tint &&
+      styleOf(node).backgroundColor === env.theme.tokens.primary &&
       styleOf(node).height === 22,
   );
   expect(text(badge)).toBe("5");
@@ -102,7 +102,7 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
     left: 80,
     right: 0,
     bottom: 0,
-    backgroundColor: env.theme.colors.separator,
+    backgroundColor: env.theme.tokens.border,
   });
   expect(decorations(tree)).toEqual([]);
 });
@@ -127,12 +127,12 @@ test("a read row's time is quiet, and an unread row's is tinted", () => {
   useThemeKind("ios-glass");
   const [read] = rowsOf([chatWith(1, 90, { unreadCount: 0 })]);
   const quiet = lines(row(read))[1];
-  expect(styleOf(quiet!).color).toBe(env.theme.colors.labelSecondary);
+  expect(styleOf(quiet!).color).toBe(env.theme.tokens.mutedForeground);
   // No count, no badge.
   expect(
     nodes(row(read), "View").filter((node) => styleOf(node).height === 22),
   ).toHaveLength(0);
-  expect(styleOf(lines(row(mum))[1]!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(lines(row(mum))[1]!).color).toBe(env.theme.tokens.primary);
 });
 
 test("an Android row has no divider, a 16 pt gap after the avatar, and an unread row reads stronger", () => {
@@ -184,7 +184,7 @@ test("the row names the account when a network has several, and keeps a direct c
   expect(notes.map(text)).toEqual([" ~Ben", " · +60 12-345 6789"]);
   expect(styleOf(notes[0]!)).toMatchObject({
     fontWeight: "400",
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
 });
 
@@ -227,7 +227,7 @@ test("a group chat's preview starts with who sent the newest message, as the rea
   const [, , preview] = lines(tree);
   const [, lead] = nodes(preview, "Text");
   expect(text(lead)).toBe("Wei Jie: ");
-  expect(styleOf(lead!).color).toBe(env.theme.colors.label);
+  expect(styleOf(lead!).color).toBe(env.theme.tokens.foreground);
   expect(text(preview)).toBe("Wei Jie: 明天几点到？");
   // A direct chat's summary has no sender: the title already names the person.
   expect(text(lines(row(mum))[2])).toBe("Jom makan tonight?");

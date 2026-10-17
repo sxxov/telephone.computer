@@ -35,7 +35,7 @@ test("an icon tile is a 30 pt rounded square on iOS, a 40 pt circle on Android, 
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: env.theme.colors.tintContainer,
+    backgroundColor: env.theme.tokens.accent,
   });
   expect(symbols(ios, "phone")).toHaveLength(1);
   useThemeKind("android");
@@ -67,7 +67,7 @@ test("a tile takes its network's fill with a white glyph, a Space icon colour, o
     expect(fill({ kind })).not.toEqual(env.theme.avatar.background);
   // A wash is a token of its own.
   expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
-  expect(fill("muted")).toBe(env.theme.colors.fill);
+  expect(fill("muted")).toBe(env.theme.tokens.muted);
   // Neutral is the avatar's grey, for a colour there is nothing to say with.
   expect(fill("neutral")).toBe(env.theme.avatar.background);
   const glyph = symbols(
@@ -95,7 +95,7 @@ test("a row action is a 44 pt text button with its own screen-reader name, in ti
   expect(touchHeight(button!)).toBeGreaterThanOrEqual(44);
   expect(text(tree)).toBe("Revoke");
   expect(styleOf(nodes(tree, "Text")[0]!)).toMatchObject({
-    color: env.theme.colors.destructive,
+    color: env.theme.tokens.destructive,
     fontSize: 15,
     fontWeight: "600",
   });
@@ -103,7 +103,9 @@ test("a row action is a 44 pt text button with its own screen-reader name, in ti
   expect(pressed).toEqual(["revoke"]);
   const quiet = draw(RowAction, { label: "Clear", onPress: noop });
   expect(nodes(quiet, "Pressable")[0]?.props.accessibilityLabel).toBe("Clear");
-  expect(styleOf(nodes(quiet, "Text")[0]!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(nodes(quiet, "Text")[0]!).color).toBe(
+    env.theme.tokens.primary,
+  );
   const off = draw(RowAction, {
     label: "Clear",
     onPress: noop,
@@ -145,10 +147,10 @@ test("a tinted row is an action in the tint colour; a plain row is not", () => {
     styleOf(
       nodes(draw(ListRow, { title: "Link a chat app", ...props }), "Text")[0]!,
     ).color;
-  expect(color({ tinted: true, onPress: noop })).toBe(env.theme.colors.tint);
-  expect(color({ onPress: noop })).toBe(env.theme.colors.label);
+  expect(color({ tinted: true, onPress: noop })).toBe(env.theme.tokens.primary);
+  expect(color({ onPress: noop })).toBe(env.theme.tokens.foreground);
   expect(color({ tinted: true, destructive: true, onPress: noop })).toBe(
-    env.theme.colors.destructive,
+    env.theme.tokens.destructive,
   );
 });
 

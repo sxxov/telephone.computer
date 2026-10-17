@@ -18,7 +18,7 @@ export function SelectAllRow(props: r<SelectAllRowProps>) {
     <View style={{ marginHorizontal: theme.space.lg }}>
       <View
         style={{
-          backgroundColor: theme.colors.surface,
+          backgroundColor: theme.tokens.card,
           borderRadius: theme.radius.card,
         }}
       >
@@ -34,7 +34,7 @@ export function SelectAllRow(props: r<SelectAllRowProps>) {
           paddingTop: theme.space.sm,
         }}
       >
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           Includes chats you link later
         </Text>
       </View>
@@ -77,7 +77,7 @@ export function ChooserEmpty(
     );
   return (
     <View style={{ padding: theme.space.xl }}>
-      <Text role="callout" color="labelSecondary" center>
+      <Text role="callout" color="mutedForeground" center>
         {props.query.trim() === ""
           ? "No chats on this phone yet."
           : "No chats match your search."}

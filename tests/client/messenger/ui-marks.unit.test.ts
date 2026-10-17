@@ -197,7 +197,7 @@ test("each network's badge is its colour with a generic glyph, a 2 pt ring (draw
       height: 16,
       borderRadius: 8,
       padding: 2,
-      backgroundColor: env.theme.colors.pageList,
+      backgroundColor: env.theme.tokens.backgroundList,
     });
     expect(styleOf(nodes(tree, "View")[1]!)).toMatchObject({
       borderRadius: 6,
@@ -213,12 +213,12 @@ test("each network's badge is its colour with a generic glyph, a 2 pt ring (draw
     draw(NetworkBadge, {
       network: "whatsapp",
       decorative: true,
-      ring: "surface",
+      ring: "card",
     }),
     "View",
   )[0];
   expect(decorative?.props).toMatchObject(HIDDEN);
-  expect(styleOf(decorative!).backgroundColor).toBe(env.theme.colors.surface);
+  expect(styleOf(decorative!).backgroundColor).toBe(env.theme.tokens.card);
 });
 
 test("a count badge shows the number, caps at 99+, and is absent at zero", () => {
@@ -232,10 +232,10 @@ test("a count badge shows the number, caps at 99+, and is absent at zero", () =>
     minWidth: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: env.theme.colors.tint,
+    backgroundColor: env.theme.tokens.primary,
   });
   expect(styleOf(nodes(draw(Badge, { count: 5 }), "Text")[0]!)).toMatchObject({
-    color: env.theme.colors.onTint,
+    color: env.theme.tokens.primaryForeground,
     fontSize: 13,
     fontWeight: "600",
   });
@@ -256,7 +256,7 @@ test("a label badge is a tinted chip, and a badge is silent to screen readers un
     height: 20,
     borderRadius: 10,
   });
-  expect(styleOf(nodes(chip, "Text")[0]!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(nodes(chip, "Text")[0]!).color).toBe(env.theme.tokens.primary);
   expect(nodes(chip, "View")[0]?.props).toMatchObject(HIDDEN);
   const named = draw(Badge, { count: 3, accessibilityLabel: "3 unread" });
   expect(nodes(named, "View")[0]?.props).toMatchObject({
@@ -278,7 +278,7 @@ test("memory sparkles: none, one for one memory, two overlapping for several", (
   const [glyph] = symbols(draw(Sparkle, { count: 1 }), "memory");
   expect(glyph?.props).toMatchObject({
     size: 14,
-    tintColor: env.theme.colors.tint,
+    tintColor: env.theme.tokens.primary,
   });
 });
 
@@ -289,10 +289,10 @@ test("a sparkle on the user's own bubble is drawn light, where the tint would no
       draw(Sparkle, { count: 1, ...(tone === undefined ? {} : { tone }) }),
       "memory",
     )[0]?.props.tintColor;
-  expect(glyph()).toBe(env.theme.colors.tint);
-  expect(glyph("tint")).toBe(env.theme.colors.tint);
+  expect(glyph()).toBe(env.theme.tokens.primary);
+  expect(glyph("tint")).toBe(env.theme.tokens.primary);
   // The outgoing bubble is the accent, so the sparkle on it is the accent's opposite neutral.
-  expect(glyph("onBubble")).toBe(env.theme.colors.onBubbleOut);
+  expect(glyph("onBubble")).toBe(env.theme.tokens.bubbleOutForeground);
 });
 
 test("a tappable sparkle is a button with a full touch area that names the memories; a plain one is an image", () => {

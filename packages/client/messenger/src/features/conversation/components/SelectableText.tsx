@@ -19,7 +19,7 @@ export function SelectableText(props: r<{ text: string; sentAt: number }>) {
     >
       <MessageText
         parts={messageParts(props.text, props.sentAt)}
-        color="label"
+        color="foreground"
         onOpen={(target) => void openLink(target, theme.platform)}
         selectable
       />

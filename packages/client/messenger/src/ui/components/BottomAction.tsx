@@ -79,7 +79,7 @@ export function BottomAction(props: r<BottomActionProps>) {
           {
             height: actionHeight(theme, insets.bottom, variant),
             paddingBottom: insets.bottom,
-            backgroundColor: theme.colors.surfaceFloating,
+            backgroundColor: theme.tokens.floating,
             gap: GAP,
             paddingHorizontal: theme.space.lg,
           },

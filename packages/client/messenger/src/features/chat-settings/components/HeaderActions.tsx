@@ -113,7 +113,7 @@ function AndroidAction(props: r<Action>) {
   const symbol = useNativeSymbol(
     props.icon,
     GLYPH,
-    off ? "labelTertiary" : "label",
+    off ? "subtle" : "foreground",
   );
   return (
     <Column

@@ -1,5 +1,5 @@
 import { Pressable } from "react-native";
-import type { ColorRole } from "../theme/theme";
+import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { pressFeedback } from "./press";
 import { Text } from "./Text";
@@ -22,11 +22,11 @@ export type RowActionProps = {
 export function RowAction(props: r<RowActionProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
-  const color: ColorRole = disabled
-    ? "disabledLabel"
+  const color: TokenName = disabled
+    ? "disabledForeground"
     : props.destructive === true
       ? "destructive"
-      : "tint";
+      : "primary";
   return (
     <Pressable
       accessibilityRole="button"

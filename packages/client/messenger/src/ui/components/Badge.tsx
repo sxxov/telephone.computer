@@ -1,6 +1,6 @@
 import { NATIVE_UNREAD_COUNT_MAX } from "@common/contracts/limits";
 import { StyleSheet, View, type ColorValue } from "react-native";
-import type { ColorRole, Theme } from "../theme/theme";
+import type { TokenName, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import type { Layout } from "./layout";
@@ -31,7 +31,7 @@ type Look = {
     paddingHorizontal: number;
   };
   fill: ColorValue;
-  color: ColorRole;
+  color: TokenName;
 };
 
 /** The box, fill and text colour of a count pill or a label chip. */
@@ -46,8 +46,8 @@ function lookOf(theme: r<Theme>, counted: boolean, compact: boolean): Look {
         borderRadius: height / 2,
         paddingHorizontal: compact ? 4 : 7,
       },
-      fill: theme.colors.tint,
-      color: "onTint",
+      fill: theme.tokens.primary,
+      color: "primaryForeground",
     };
   }
   return {
@@ -57,8 +57,8 @@ function lookOf(theme: r<Theme>, counted: boolean, compact: boolean): Look {
       borderRadius: 10,
       paddingHorizontal: 8,
     },
-    fill: theme.colors.tintContainer,
-    color: ios ? "tint" : "onTintContainer",
+    fill: theme.tokens.accent,
+    color: ios ? "primary" : "accentForeground",
   };
 }
 

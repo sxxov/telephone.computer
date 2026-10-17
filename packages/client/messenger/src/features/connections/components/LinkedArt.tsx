@@ -2,6 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { NETWORKS } from "../../../ui/networks";
+import { networkFill } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { ArtFrame, Rings, useArtScale } from "../../auth/components/ArtParts";
 
@@ -21,7 +22,7 @@ export function LinkedArt(props: r<{ network: SourceNetwork }>) {
           width: size(96),
           height: size(96),
           borderRadius: size(26),
-          backgroundColor: theme.colors.network[props.network],
+          backgroundColor: networkFill(theme, props.network),
           alignItems: "center",
           justifyContent: "center",
         }}
@@ -29,7 +30,7 @@ export function LinkedArt(props: r<{ network: SourceNetwork }>) {
         <Icon
           name={NETWORKS[props.network].icon}
           size={Math.round(size(48))}
-          color="onFixed"
+          color="fixedForeground"
         />
         <View
           style={{
@@ -39,12 +40,16 @@ export function LinkedArt(props: r<{ network: SourceNetwork }>) {
             width: size(40),
             height: size(40),
             borderRadius: size(20),
-            backgroundColor: theme.colors.tint,
+            backgroundColor: theme.tokens.primary,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name="check" size={Math.round(size(22))} color="onTint" />
+          <Icon
+            name="check"
+            size={Math.round(size(22))}
+            color="primaryForeground"
+          />
         </View>
       </View>
     </ArtFrame>

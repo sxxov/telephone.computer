@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { Text as NativeText } from "react-native";
 import { Text } from "../../../ui/components/Text";
-import type { ColorRole } from "../../../ui/theme/theme";
+import type { TokenName } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { linkLabel, type LinkTarget, type TextPart } from "../message-links";
 
 export type MessageTextProps = {
   parts: readonly TextPart[];
-  color: ColorRole;
+  color: TokenName;
   /** What a tap on a link does. */
   onOpen: (target: r<LinkTarget>) => void;
   /** A long press on a link starts the message's options too, as a long press on the rest of the bubble does. */

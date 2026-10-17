@@ -28,22 +28,22 @@ test("an icon is the symbol of its semantic name, in the theme's colour", () => 
   expect(symbol?.props).toMatchObject({
     name: { ios: "magnifyingglass", android: "search" },
     size: 22,
-    tintColor: env.theme.colors.label,
+    tintColor: env.theme.tokens.foreground,
   });
   // iOS asks the system for a colour that adapts to the appearance by itself.
-  expect<unknown>(env.theme.colors.label).toEqual({ semantic: ["label"] });
+  expect<unknown>(env.theme.tokens.foreground).toEqual({ semantic: ["label"] });
   expect(
-    symbols(draw(Icon, { name: "memory", color: "tint" }), "memory"),
+    symbols(draw(Icon, { name: "memory", color: "primary" }), "memory"),
   ).toHaveLength(1);
   useThemeKind("android");
   const [android] = symbols(
-    draw(Icon, { name: "search", color: "tint" }),
+    draw(Icon, { name: "search", color: "primary" }),
     "search",
   );
   expect(android?.props.tintColor).toBe("#171717");
   useThemeKind("android-dark");
   const [dark] = symbols(
-    draw(Icon, { name: "search", color: "tint" }),
+    draw(Icon, { name: "search", color: "primary" }),
     "search",
   );
   expect(dark?.props.tintColor).toBe("#EDEDED");

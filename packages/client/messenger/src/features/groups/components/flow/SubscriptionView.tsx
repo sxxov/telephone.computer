@@ -57,7 +57,7 @@ function SpaceHeader(
           {props.name}
         </Text>
       </View>
-      <Text role="callout" color="labelSecondary" center>
+      <Text role="callout" color="mutedForeground" center>
         {`Your new Space · ${props.chats}`}
       </Text>
     </View>
@@ -73,19 +73,19 @@ function FinePrint(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
   return (
     <View style={{ marginHorizontal: theme.space.xxxl, gap: theme.space.sm }}>
-      <Text role="caption" color="labelSecondary" center>
+      <Text role="caption" color="mutedForeground" center>
         {billingNote(theme.platform)}
       </Text>
       {props.subscribing && props.stuck === null && (
         <ActivityLabel label="Creating your Space…" />
       )}
       {props.note !== "" && (
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           {props.note}
         </Text>
       )}
       {props.status !== "" && (
-        <Text role="callout" color="error" center>
+        <Text role="callout" color="failure" center>
           {props.status}
         </Text>
       )}

@@ -29,8 +29,8 @@ export function Chip(props: r<ChipProps>) {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const tinted = props.tone === "tint";
-  const fill = tinted ? theme.colors.tintContainer : theme.colors.fill;
-  const color = tinted ? (ios ? "tint" : "onTintContainer") : "label";
+  const fill = tinted ? theme.tokens.accent : theme.tokens.muted;
+  const color = tinted ? (ios ? "primary" : "accentForeground") : "foreground";
   return (
     <View
       accessible

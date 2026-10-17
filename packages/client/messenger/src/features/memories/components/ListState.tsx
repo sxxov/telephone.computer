@@ -53,8 +53,8 @@ export function ListState(props: r<ListStateProps>) {
         </NativeHost>
       ) : (
         <>
-          <Icon name="memory" size={32} color="labelSecondary" />
-          <Text role="body" color="labelSecondary" center>
+          <Icon name="memory" size={32} color="mutedForeground" />
+          <Text role="body" color="mutedForeground" center>
             {props.text}
           </Text>
         </>

@@ -72,7 +72,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: env.theme.colors.tintContainer,
+    backgroundColor: env.theme.tokens.accent,
   });
   expect(symbols(glyph, "lock")[0]?.props.size).toBe(18);
   const numbered = draw(IconTile, { label: "2", round: true, size: 28 });
@@ -82,7 +82,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
     borderRadius: 14,
   });
   expect(styleOf(nodes(numbered, "Text")[0]!).color).toBe(
-    env.theme.colors.label,
+    env.theme.tokens.foreground,
   );
   // Without `round` it is the list row's tile: 30 pt with an 8 pt radius on iOS.
   expect(
@@ -142,7 +142,7 @@ test("a field row labels its field, speaks that label, and asks the keyboard and
   expect(text(tree)).toContain("Phone number");
   expect(styleOf(input!)).toMatchObject({
     fontSize: 17,
-    color: env.theme.colors.label,
+    color: env.theme.tokens.foreground,
   });
   expect(styleOf(nodes(tree, "View")[0]!).minHeight).toBe(60);
   const name = draw(FieldRow, {
@@ -224,8 +224,8 @@ test("the page indicator draws round dots as the platforms do, the current page'
     // Every dot is the same size: the current page is told by colour, not by a stretched pill.
     expect(dots.map((dot) => dot.width)).toEqual([8, 8, 8]);
     expect(dots.map((dot) => dot.borderRadius)).toEqual([4, 4, 4]);
-    expect(dots[1]?.backgroundColor).toBe(env.theme.colors.tint);
-    expect(dots[0]?.backgroundColor).toBe(env.theme.colors.labelTertiary);
+    expect(dots[1]?.backgroundColor).toBe(env.theme.tokens.primary);
+    expect(dots[0]?.backgroundColor).toBe(env.theme.tokens.subtle);
     (tabs[2]?.props.onPress as () => void)();
     expect(chosen).toEqual([2]);
   }

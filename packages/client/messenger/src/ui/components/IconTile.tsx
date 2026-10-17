@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import type { IconName } from "../icons";
 import type { ColorValue } from "react-native";
-import type { ColorRole, Theme } from "../theme/theme";
+import { networkFill, type Theme, type TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Icon } from "./Icon";
@@ -41,20 +41,20 @@ export type IconTileProps = {
 const ROUND_SIZE = 36;
 const GLYPH_SHARE = 0.5;
 
-type Look = { fill: ColorValue; glyph: ColorRole };
+type Look = { fill: ColorValue; glyph: TokenName };
 
 /** A wash of the colour behind a glyph of the same colour is a token of its own. */
 function stateLook(
   theme: r<Theme>,
   tone: "tint" | "destructive" | "muted" | "neutral",
 ) {
-  const { colors, tokens } = theme;
+  const { tokens } = theme;
   const ios = theme.platform === "ios";
   switch (tone) {
     case "tint":
       return {
-        fill: colors.tintContainer,
-        glyph: ios ? "tint" : "onTintContainer",
+        fill: tokens.accent,
+        glyph: ios ? "primary" : "accentForeground",
       } satisfies Look;
     case "destructive":
       return {
@@ -62,21 +62,24 @@ function stateLook(
         glyph: "destructive",
       } satisfies Look;
     case "muted":
-      return { fill: colors.fill, glyph: "labelSecondary" } satisfies Look;
+      return { fill: tokens.muted, glyph: "mutedForeground" } satisfies Look;
     case "neutral":
-      return { fill: theme.avatar.background, glyph: "label" } satisfies Look;
+      return {
+        fill: theme.avatar.background,
+        glyph: "foreground",
+      } satisfies Look;
   }
 }
 
 function lookOf(theme: r<Theme>, tone: r<IconTileTone>): Look {
   if (typeof tone === "string") return stateLook(theme, tone);
   if ("network" in tone)
-    return { fill: theme.colors.network[tone.network], glyph: "onFixed" };
+    return { fill: networkFill(theme, tone.network), glyph: "fixedForeground" };
   return {
     fill:
       theme.spaceIconTints[tone.kind % theme.spaceIconTints.length]
-        ?.background ?? theme.colors.fill,
-    glyph: "label",
+        ?.background ?? theme.tokens.muted,
+    glyph: "foreground",
   };
 }
 

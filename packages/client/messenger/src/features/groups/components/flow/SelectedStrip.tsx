@@ -40,7 +40,7 @@ export function SelectedStrip(props: r<SelectedStripProps>) {
           paddingVertical: theme.space.lg,
         }}
       >
-        <Text role="callout" color="labelSecondary">
+        <Text role="callout" color="mutedForeground">
           No chats selected yet. Pick at least one to continue.
         </Text>
       </View>

@@ -161,7 +161,7 @@ test("on Android a small action is Material's tonal pill, filled or text button 
     const [tonal] = nodes(pill, "FilledTonalButton");
     expect(tonal?.props.colors).toMatchObject({
       containerColor: env.theme.tokens.accent,
-      contentColor: env.theme.colors.onTintContainer,
+      contentColor: env.theme.tokens.accentForeground,
     });
     // Material's own height, which grows its touch target to 48 dp itself, in a host at least 48 dp tall and as wide as its label.
     expect(modifiersOf(tonal!)).toEqual([]);
@@ -180,7 +180,7 @@ test("on Android a small action is Material's tonal pill, filled or text button 
     });
     expect(nodes(filled, "ComposeButton")[0]?.props.colors).toMatchObject({
       containerColor: env.theme.tokens.primary,
-      contentColor: env.theme.colors.onTint,
+      contentColor: env.theme.tokens.primaryForeground,
     });
     expect(modifiersOf(nodes(filled, "ComposeButton")[0]!)).toEqual([]);
     const quiet = draw(PillButton, {
@@ -189,7 +189,7 @@ test("on Android a small action is Material's tonal pill, filled or text button 
       onPress: noop,
     });
     expect(nodes(quiet, "TextButton")[0]?.props.colors).toMatchObject({
-      contentColor: env.theme.colors.tint,
+      contentColor: env.theme.tokens.primary,
     });
     const off = draw(PillButton, {
       label: "Link",

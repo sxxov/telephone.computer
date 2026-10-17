@@ -47,7 +47,7 @@ export function ThumbnailView(props: r<ThumbnailViewProps>) {
           alignItems: "center",
           justifyContent: "center",
           borderRadius: radius,
-          backgroundColor: theme.colors.photoPlaceholder,
+          backgroundColor: theme.tokens.photoPlaceholder,
         },
         feedback.style(state),
       ]}
@@ -62,7 +62,7 @@ export function ThumbnailView(props: r<ThumbnailViewProps>) {
           onError={image.onError}
         />
       ) : (
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           {image === null ? props.label : ""}
         </Text>
       )}

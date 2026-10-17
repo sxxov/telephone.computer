@@ -2,7 +2,7 @@ import { SymbolView } from "expo-symbols";
 import { useWindowDimensions, View } from "react-native";
 import { FONT_SCALE_MAX_COMPACT } from "../../limits";
 import { ICONS, type IconName } from "../icons";
-import type { ColorRole } from "../theme/theme";
+import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 
@@ -13,7 +13,7 @@ export type IconProps = {
   name: IconName;
   /** The size at the default text size; the glyph grows with large text. */
   size?: number;
-  color?: ColorRole;
+  color?: TokenName;
   /** What the glyph says on its own; without it the glyph is decoration. */
   label?: string;
 };
@@ -52,7 +52,7 @@ export function Icon(props: r<IconProps>) {
         name={ICONS[props.name]}
         size={requested}
         style={{ width: box, height: box }}
-        tintColor={theme.colors[props.color ?? "label"]}
+        tintColor={theme.tokens[props.color ?? "foreground"]}
       />
     </View>
   );

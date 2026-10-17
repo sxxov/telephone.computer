@@ -93,10 +93,10 @@ function AndroidAttach(props: r<AttachMenuProps>) {
   const theme = useTheme();
   const { tokens, size } = theme;
   const [open, setOpen] = useState(false);
-  const add = useNativeSymbol("add", ICON_SIZE, "label");
-  const photo = useNativeSymbol("photo", ICON_SIZE, "label");
-  const document = useNativeSymbol("document", ICON_SIZE, "label");
-  const location = useNativeSymbol("location", ICON_SIZE, "label");
+  const add = useNativeSymbol("add", ICON_SIZE, "foreground");
+  const photo = useNativeSymbol("photo", ICON_SIZE, "foreground");
+  const document = useNativeSymbol("document", ICON_SIZE, "foreground");
+  const location = useNativeSymbol("location", ICON_SIZE, "foreground");
   const leadingOf = (icon: IconName) =>
     ({ photo, document, location })[icon as "photo" | "document" | "location"]
       .android;

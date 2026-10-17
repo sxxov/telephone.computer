@@ -21,17 +21,17 @@ import { useTheme } from "../theme/useTheme";
 function shellOptions(theme: r<Theme>): BarOptions {
   const ios = theme.platform === "ios";
   return {
-    contentStyle: { backgroundColor: theme.colors.pageList },
+    contentStyle: { backgroundColor: theme.tokens.backgroundList },
     statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: theme.colors.label },
-    headerLargeTitleStyle: { color: theme.colors.label },
+    headerTitleStyle: { color: theme.tokens.foreground },
+    headerLargeTitleStyle: { color: theme.tokens.foreground },
     // iOS draws its own bar material and tint; the top app bar is the page colour.
     ...(ios
       ? {}
       : {
           headerTintColor: theme.tokens.foreground,
-          headerStyle: { backgroundColor: theme.colors.pageList },
+          headerStyle: { backgroundColor: theme.tokens.backgroundList },
         }),
   };
 }

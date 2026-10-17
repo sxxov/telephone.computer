@@ -126,7 +126,7 @@ export function ReplySheetScreen() {
         flex: 1,
         // iOS 26's glass shows through the transparent screen; Android's sheet is a surface.
         backgroundColor:
-          theme.platform === "ios" ? "transparent" : theme.colors.surfaceSheet,
+          theme.platform === "ios" ? "transparent" : theme.tokens.popover,
       }}
     >
       {chat === null ||

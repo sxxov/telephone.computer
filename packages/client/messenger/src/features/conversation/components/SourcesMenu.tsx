@@ -108,7 +108,7 @@ function IosMenu(props: r<SourcesMenuProps>) {
 function AndroidMenu(props: r<SourcesMenuProps>) {
   const { tokens, size } = useTheme();
   const [open, setOpen] = useState(false);
-  const memory = useNativeSymbol("memory", ICON_SIZE, "label");
+  const memory = useNativeSymbol("memory", ICON_SIZE, "foreground");
   return (
     <NativeHost
       layout={{ alignSelf: "flex-start" }}

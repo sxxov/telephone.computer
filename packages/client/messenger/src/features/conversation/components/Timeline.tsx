@@ -54,7 +54,7 @@ function StartLine(props: r<{ text: string; onPress?: () => void }>) {
   if (props.onPress === undefined)
     return (
       <View style={{ paddingVertical: theme.space.md }}>
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           {props.text}
         </Text>
       </View>
@@ -97,7 +97,7 @@ function Day(props: r<{ label: string }>) {
   const theme = useTheme();
   return (
     <View style={{ alignItems: "center", paddingTop: theme.space.md }}>
-      <Text role="caption" strong color="labelSecondary" header>
+      <Text role="caption" strong color="mutedForeground" header>
         {props.label}
       </Text>
     </View>

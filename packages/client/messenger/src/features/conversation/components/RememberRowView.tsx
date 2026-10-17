@@ -82,12 +82,12 @@ function IosNotice(props: r<RememberRowViewProps>) {
           <Icon
             name={row.kind === "saved" ? "check" : "clock"}
             size={18}
-            color={bad ? "error" : "tint"}
+            color={bad ? "failure" : "primary"}
           />
           <View style={{ flexShrink: 1 }}>
             <Text
               role="callout"
-              color={bad ? "error" : "label"}
+              color={bad ? "failure" : "foreground"}
               numberOfLines={2}
             >
               {message}

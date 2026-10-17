@@ -1,7 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { NETWORKS } from "../networks";
-import type { ColorRole } from "../theme/theme";
+import { networkFill, type TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Icon } from "./Icon";
@@ -13,7 +13,7 @@ const GLYPH = 9;
 export type NetworkBadgeProps = {
   network: SourceNetwork;
   /** The colour behind the avatar: the ring takes it so the badge reads as cut out. */
-  ring?: ColorRole;
+  ring?: TokenName;
   /** The surrounding row already names the network. */
   decorative?: boolean;
 };
@@ -37,19 +37,19 @@ export function NetworkBadge(props: r<NetworkBadgeProps>) {
         height: size,
         borderRadius: size / 2,
         padding: RING,
-        backgroundColor: theme.colors[props.ring ?? "pageList"],
+        backgroundColor: theme.tokens[props.ring ?? "backgroundList"],
       }}
     >
       <View
         style={{
           flex: 1,
           borderRadius: (size - 2 * RING) / 2,
-          backgroundColor: theme.colors.network[props.network],
+          backgroundColor: networkFill(theme, props.network),
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <Icon name={meta.icon} size={GLYPH} color="onFixed" />
+        <Icon name={meta.icon} size={GLYPH} color="fixedForeground" />
       </View>
     </View>
   );

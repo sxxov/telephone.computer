@@ -41,8 +41,8 @@ function Closed(props: r<Pick<RefineRowViewProps, "onOpen">>) {
           { row: true },
         )}
       >
-        <Icon name="wand" color="tint" />
-        <Text role="body" strong color="tint">
+        <Icon name="wand" color="primary" />
+        <Text role="body" strong color="primary">
           Refine with a prompt…
         </Text>
       </Pressable>
@@ -66,7 +66,7 @@ function Prompt(props: r<RefineRowViewProps>) {
           paddingRight: theme.space.xs,
         }}
       >
-        <Icon name="wand" color="tint" />
+        <Icon name="wand" color="primary" />
         <TextInput
           accessibilityLabel="Refine prompt"
           autoFocus
@@ -75,9 +75,9 @@ function Prompt(props: r<RefineRowViewProps>) {
           onChangeText={props.onInstruction}
           onSubmitEditing={props.onRefine}
           placeholder="e.g. say I'll be 15 min late"
-          placeholderTextColor={theme.colors.labelSecondary}
+          placeholderTextColor={theme.tokens.mutedForeground}
           returnKeyType="done"
-          selectionColor={theme.colors.tint}
+          selectionColor={theme.tokens.primary}
           value={props.instruction}
           style={{
             flex: 1,
@@ -85,7 +85,7 @@ function Prompt(props: r<RefineRowViewProps>) {
             padding: 0,
             fontSize: type.fontSize,
             lineHeight: type.lineHeight,
-            color: theme.colors.label,
+            color: theme.tokens.foreground,
           }}
         />
         <PillButton
@@ -114,7 +114,7 @@ export function RefineRowView(props: r<RefineRowViewProps>) {
           accessibilityLiveRegion="polite"
           style={{ paddingHorizontal: theme.space.lg }}
         >
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             {props.status}
           </Text>
         </View>

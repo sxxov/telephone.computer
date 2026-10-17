@@ -27,10 +27,10 @@ export function SignInSheet(props: r<SignInSheetProps>) {
         flex: 1,
         padding: theme.space.xl,
         gap: theme.space.md,
-        backgroundColor: theme.colors.pageList,
+        backgroundColor: theme.tokens.backgroundList,
       }}
     >
-      <Text role="callout" color="labelSecondary">
+      <Text role="callout" color="mutedForeground">
         Sign in to create Spaces and use reply suggestions.
       </Text>
       {props.signingIn && <ActivityLabel label="Signing in…" />}
@@ -46,7 +46,7 @@ export function SignInSheet(props: r<SignInSheetProps>) {
           onPress={() => props.onChoose("google")}
         />
       ) : (
-        <Text role="callout" color="labelSecondary">
+        <Text role="callout" color="mutedForeground">
           Google is not available in this build.
         </Text>
       )}

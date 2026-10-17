@@ -479,7 +479,7 @@ test("the letter index is one adjustable strip: a touch jumps to the letter unde
   expect(marks.map((node) => text(node))).toEqual(letters);
   expect(styleOf(marks[0]!)).toMatchObject({
     fontSize: 11,
-    color: env.theme.colors.tint,
+    color: env.theme.tokens.primary,
   });
   // The letters take no touch of their own and are hidden from a screen reader: the strip is the one control.
   expect(nodes(mounted.tree, "Pressable")).toHaveLength(0);
@@ -492,7 +492,7 @@ test("the letter index is one adjustable strip: a touch jumps to the letter unde
   handler("onPanResponderGrant")(at(2));
   expect(jumped).toEqual(["A"]);
   mounted.update(props);
-  expect(styleOf(strip()).backgroundColor).toBe(env.theme.colors.fill);
+  expect(styleOf(strip()).backgroundColor).toBe(env.theme.tokens.muted);
   // A drag jumps at each new letter, never twice at one, and keeps to the two ends.
   handler("onPanResponderMove")(at(9));
   handler("onPanResponderMove")(at(31));
@@ -606,8 +606,8 @@ test("the picker's colour swatches are the Space icon palette, and its chosen ma
       env.theme.avatar.background,
     );
     // The chosen colour's ring and the chosen glyph's tile are the accent (C135).
-    expect(fills("Teal colour")).toContainEqual(env.theme.colors.tint);
-    expect(fills("Heart icon")).toContainEqual(env.theme.colors.tint);
+    expect(fills("Teal colour")).toContainEqual(env.theme.tokens.primary);
+    expect(fills("Heart icon")).toContainEqual(env.theme.tokens.primary);
   }
 });
 

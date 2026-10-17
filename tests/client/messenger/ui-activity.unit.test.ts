@@ -60,7 +60,7 @@ test("the label is body text, or the caption under a list, in the secondary colo
   const body = draw(ActivityLabel, wait);
   expect(styleOf(nodes(body, "Text")[0]!)).toMatchObject({
     fontSize: 17,
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
   const caption = draw(ActivityLabel, {
     label: "Loading more chats…",

@@ -62,7 +62,7 @@ export function ActivityLabel(props: r<ActivityLabelProps>) {
           />
         )}
       </NativeHost>
-      <Text role={props.role ?? "body"} color="labelSecondary" center>
+      <Text role={props.role ?? "body"} color="mutedForeground" center>
         {props.label}
       </Text>
     </View>

@@ -1,5 +1,5 @@
 import { Pressable, View } from "react-native";
-import type { ColorRole } from "../theme/theme";
+import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { hitSlopFor } from "./hit";
 import { Icon } from "./Icon";
@@ -9,12 +9,12 @@ import { pressFeedback } from "./press";
 const SIZE = 14;
 const OVERLAP = 6;
 
-/** The colour role each tone draws in. */
+/** The colour token each tone draws in. */
 const TONE_COLOR = {
-  tint: "tint",
-  onBubble: "onBubbleOut",
-  onFixed: "onFixed",
-} as const satisfies Record<string, ColorRole>;
+  tint: "primary",
+  onBubble: "bubbleOutForeground",
+  onFixed: "fixedForeground",
+} as const satisfies Record<string, TokenName>;
 
 export type SparkleProps = {
   /** Memories drawn from the message: none draws nothing, one a sparkle, several two. */
@@ -33,7 +33,7 @@ export type SparkleProps = {
 export function Sparkle(props: r<SparkleProps>) {
   const theme = useTheme();
   if (props.count <= 0) return null;
-  const color: ColorRole = TONE_COLOR[props.tone ?? "tint"];
+  const color: TokenName = TONE_COLOR[props.tone ?? "tint"];
   const label = `${String(props.count)} ${props.count === 1 ? "memory" : "memories"} from this message`;
   const glyphs = (
     <View style={{ flexDirection: "row" }}>

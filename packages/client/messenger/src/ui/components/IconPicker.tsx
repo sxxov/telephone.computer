@@ -74,8 +74,8 @@ function Colors(props: r<Choices>) {
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: chosen
-                  ? theme.colors.tint
-                  : theme.colors.separator,
+                  ? theme.tokens.primary
+                  : theme.tokens.border,
               }}
             >
               <View
@@ -88,7 +88,7 @@ function Colors(props: r<Choices>) {
                   backgroundColor: tint?.background,
                 }}
               >
-                {chosen && <Icon name="check" size={16} color="tint" />}
+                {chosen && <Icon name="check" size={16} color="primary" />}
               </View>
             </View>
           </Pressable>
@@ -136,10 +136,15 @@ function Glyphs(props: r<Choices>) {
                 borderRadius: theme.size.hit / 2,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: chosen ? theme.colors.tint : theme.colors.fill,
+                backgroundColor: chosen
+                  ? theme.tokens.primary
+                  : theme.tokens.muted,
               }}
             >
-              <Icon name={glyph.icon} color={chosen ? "onTint" : "label"} />
+              <Icon
+                name={glyph.icon}
+                color={chosen ? "primaryForeground" : "foreground"}
+              />
             </View>
           </Pressable>
         );
@@ -190,7 +195,7 @@ export function IconPicker(props: r<IconPickerProps>) {
                 justifyContent: "center",
               }}
             >
-              <Icon name="camera" size={GLYPH} color="tint" />
+              <Icon name="camera" size={GLYPH} color="primary" />
             </View>
           </GlassSurface>
         </Pressable>

@@ -473,7 +473,7 @@ test("on iOS the sheet's screen is transparent for the system's glass, and on An
   const android = screen();
   expect((android.tree as Node).props.style).toMatchObject({
     flex: 1,
-    backgroundColor: env.theme.colors.surfaceSheet,
+    backgroundColor: env.theme.tokens.popover,
   });
   useThemeKind("ios-glass");
 });

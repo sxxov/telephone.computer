@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import type { ColorRole, Theme } from "../theme/theme";
+import type { TokenName, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { Badge } from "./Badge";
 import { Icon } from "./Icon";
@@ -38,10 +38,10 @@ export type ListRowProps = {
   accessibilityHint?: string;
 };
 
-function titleColor(props: r<ListRowProps>): ColorRole {
-  if (props.disabled === true) return "disabledLabel";
+function titleColor(props: r<ListRowProps>): TokenName {
+  if (props.disabled === true) return "disabledForeground";
   if (props.destructive === true) return "destructive";
-  return props.tinted === true ? "tint" : "label";
+  return props.tinted === true ? "primary" : "foreground";
 }
 
 function minHeight(theme: r<Theme>, props: r<ListRowProps>): number {
@@ -77,7 +77,10 @@ export function ListRow(props: r<ListRowProps>) {
           {props.title}
         </Text>
         {props.subtitle !== undefined && (
-          <Text role={prominent ? "callout" : "caption"} color="labelSecondary">
+          <Text
+            role={prominent ? "callout" : "caption"}
+            color="mutedForeground"
+          >
             {props.subtitle}
           </Text>
         )}
@@ -86,13 +89,13 @@ export function ListRow(props: r<ListRowProps>) {
         )}
       </View>
       {props.value !== undefined && (
-        <Text role="body" color="labelSecondary">
+        <Text role="body" color="mutedForeground">
           {props.value}
         </Text>
       )}
       {props.trailing}
       {props.chevron === true && (
-        <Icon name="forward" size={16} color="labelTertiary" />
+        <Icon name="forward" size={16} color="subtle" />
       )}
       {props.selected !== undefined && <SelectMark checked={props.selected} />}
     </>

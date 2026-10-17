@@ -32,11 +32,7 @@ function EndButton(props: r<{ button: RowButton }>) {
   const symbol = useNativeSymbol(
     button.icon,
     ICON_SIZE,
-    off
-      ? "labelTertiary"
-      : button.destructive === true
-        ? "destructive"
-        : "label",
+    off ? "subtle" : button.destructive === true ? "destructive" : "foreground",
   );
   return (
     <IconButton

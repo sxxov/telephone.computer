@@ -26,8 +26,8 @@ function Linked() {
       accessibilityLabel="Linked"
       style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
     >
-      <Icon name="check" size={16} color="labelSecondary" />
-      <Text role="callout" color="labelSecondary">
+      <Icon name="check" size={16} color="mutedForeground" />
+      <Text role="callout" color="mutedForeground">
         Linked
       </Text>
     </View>

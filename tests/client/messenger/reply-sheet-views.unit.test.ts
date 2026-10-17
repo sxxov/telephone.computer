@@ -94,7 +94,7 @@ test("the sheet lists the suggested replies on filled rows, not glass, and tappi
   // The sheet is the system's glass: its rows are fills with the card's radius, and nothing draws a shadow or a border.
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   const fills = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.colors.fill,
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.muted,
   );
   expect(fills).toHaveLength(3);
   for (const fill of fills)
@@ -173,7 +173,7 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
   const chips = nodes(tree, "View").filter(
     (node) =>
       node.props.accessibilityRole === "text" &&
-      styleOf(node).backgroundColor === env.theme.colors.tintContainer,
+      styleOf(node).backgroundColor === env.theme.tokens.accent,
   );
   expect(chips.map((chip) => chip.props.accessibilityLabel)).toEqual([
     "From 3 memories",
@@ -331,7 +331,7 @@ test("a wait that outlasted its budget says why in a filled row and offers the s
   expect(nodes(slow.tree, "GlassView")).toHaveLength(0);
   expect(
     nodes(slow.tree, "View").some(
-      (node) => styleOf(node).backgroundColor === env.theme.colors.fill,
+      (node) => styleOf(node).backgroundColor === env.theme.tokens.muted,
     ),
   ).toBe(true);
   // Asking again is the platform's text button (SwiftUI's borderless on iOS), with its own press feedback.
@@ -414,7 +414,7 @@ test("the strip clones the message up to two lines, with the sender's name in th
   expect(clone).toBeDefined();
   const name = nodes(clone, "Text").find((node) => text(node) === "Wei Jie")!;
   expect(styleOf(name)).toMatchObject({
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
     fontWeight: "600",
   });
 });
@@ -492,7 +492,7 @@ test("the refine row is a filled row, a full touch target high, highlighted whil
     expect(
       nodes(tree, "View").some(
         (node) =>
-          styleOf(node).backgroundColor === env.theme.colors.fill &&
+          styleOf(node).backgroundColor === env.theme.tokens.muted &&
           styleOf(node).borderRadius === 18,
       ),
     ).toBe(true);

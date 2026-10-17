@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
 import { initials } from "../../features/media/labels";
-import type { ColorRole, Theme } from "../theme/theme";
+import type { TokenName, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { NetworkBadge } from "./NetworkBadge";
@@ -34,7 +34,7 @@ export type AvatarProps = {
   /** Set when the avatar is the only name on screen; a row beside the name leaves it out. */
   label?: string;
   /** The colour behind the avatar, for the network badge's ring. */
-  ring?: ColorRole;
+  ring?: TokenName;
 };
 
 /** A round avatar: initials on a neutral grey, a photo once there is one. */

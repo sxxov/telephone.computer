@@ -88,7 +88,7 @@ export function ConversationScreen() {
   // A paid group's view binds suggestions and the wand to that group.
   const view = useGroupView();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <Header target={target} />
       {target === null || chat === null || stores.data === undefined ? (
         // A scroll view, so the system starts the text below the bar.
@@ -96,7 +96,7 @@ export function ConversationScreen() {
           contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={{ padding: theme.space.xl }}
         >
-          <Text role="body" color="labelSecondary">
+          <Text role="body" color="mutedForeground">
             {status(
               target,
               linked.status === "Opening connections",

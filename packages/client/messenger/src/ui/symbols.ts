@@ -12,7 +12,7 @@ import {
   type ImageSourcePropType,
 } from "react-native";
 import { ICONS, type IconName } from "./icons";
-import type { ColorRole } from "./theme/theme";
+import type { TokenName } from "./theme/theme";
 import { useTheme } from "./theme/useTheme";
 
 /**
@@ -150,9 +150,9 @@ export function nativeSymbolOf(
 export function useNativeSymbol(
   name: IconName,
   size: number,
-  token: ColorRole,
+  token: TokenName,
 ): NativeSymbol {
-  const color = useTheme().colors[token];
+  const color = useTheme().tokens[token];
   const [, redraw] = useState(0);
   useEffect(() => {
     if (

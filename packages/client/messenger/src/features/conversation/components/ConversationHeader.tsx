@@ -96,9 +96,9 @@ function ChatTitleView(props: r<{ chat: ChatTitle; onPress: () => void }>) {
               gap: theme.space.xs,
             }}
           >
-            {ios && <NetworkBadge network={chat.network} ring="page" />}
+            {ios && <NetworkBadge network={chat.network} ring="background" />}
             {detail !== null && detail !== "" && (
-              <Text role="caption" color="labelSecondary" numberOfLines={1}>
+              <Text role="caption" color="mutedForeground" numberOfLines={1}>
                 {detail}
               </Text>
             )}

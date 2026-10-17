@@ -108,7 +108,7 @@ export function BarButton(
       <Icon
         name={props.icon}
         size={props.icon === "close" ? 18 : ICON_SIZE}
-        color={props.disabled === true ? "labelTertiary" : "tint"}
+        color={props.disabled === true ? "subtle" : "primary"}
       />
     </Pressable>
   );
@@ -129,7 +129,7 @@ function AttachmentChip(props: r<{ model: ComposerModel }>) {
           paddingLeft: theme.space.md,
         }}
       >
-        <Icon name={attachmentIcon(props.model)} size={18} color="tint" />
+        <Icon name={attachmentIcon(props.model)} size={18} color="primary" />
         <View style={{ flex: 1 }}>
           <Text role="callout" numberOfLines={1}>
             {draftAttachmentLabel(attachment)}
@@ -163,13 +163,13 @@ function ReplyBar(props: r<{ reply: ReplyContext; onCancel: () => void }>) {
           paddingLeft: theme.space.md,
         }}
       >
-        <Icon name="reply" size={18} color="tint" />
+        <Icon name="reply" size={18} color="primary" />
         <View style={{ flex: 1, paddingVertical: theme.space.sm }}>
           <Text role="callout" strong numberOfLines={1}>
             {title}
           </Text>
           {reply.text !== null && (
-            <Text role="caption" color="labelSecondary" numberOfLines={1}>
+            <Text role="caption" color="mutedForeground" numberOfLines={1}>
               {reply.text}
             </Text>
           )}
@@ -197,7 +197,7 @@ function SendButton(props: r<{ model: ComposerModel }>) {
         height: theme.size.hit,
         borderRadius: theme.size.hit / 2,
         overflow: "hidden",
-        backgroundColor: ready ? theme.colors.tint : theme.colors.disabledFill,
+        backgroundColor: ready ? theme.tokens.primary : theme.tokens.disabled,
       }}
     >
       <Pressable
@@ -214,7 +214,7 @@ function SendButton(props: r<{ model: ComposerModel }>) {
         <Icon
           name="send"
           size={ICON_SIZE}
-          color={ready ? "onTint" : "labelTertiary"}
+          color={ready ? "primaryForeground" : "subtle"}
         />
       </Pressable>
     </View>

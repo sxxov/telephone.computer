@@ -62,7 +62,7 @@ function Legal(props: r<Pick<PlansViewProps, "legal" | "onLegal">>) {
         />
       </View>
       {props.legal !== null && (
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           {LEGAL_TEXT[props.legal]}
         </Text>
       )}
@@ -138,12 +138,12 @@ export function PlansView(props: r<PlansViewProps>) {
           <ActivityLabel label="Creating your Space…" />
         )}
         {props.note !== "" && (
-          <Text role="caption" color="labelSecondary" center>
+          <Text role="caption" color="mutedForeground" center>
             {props.note}
           </Text>
         )}
         {props.status !== "" && (
-          <Text role="callout" color="error" center>
+          <Text role="callout" color="failure" center>
             {props.status}
           </Text>
         )}

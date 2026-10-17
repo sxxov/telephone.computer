@@ -23,7 +23,7 @@ export function MessageInput(props: r<{ model: ComposerModel }>) {
       editable={model.sends}
       onChangeText={model.setText}
       placeholder={model.sends ? "Message" : "Sending is not available here"}
-      placeholderTextColor={theme.colors.labelSecondary}
+      placeholderTextColor={theme.tokens.mutedForeground}
       value={model.text}
       style={{
         flex: 1,
@@ -33,7 +33,7 @@ export function MessageInput(props: r<{ model: ComposerModel }>) {
         paddingVertical: (theme.size.hit - type.lineHeight) / 2,
         fontSize: type.fontSize,
         lineHeight: type.lineHeight,
-        color: theme.colors.label,
+        color: theme.tokens.foreground,
       }}
     />
   );

@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
 import { Text as NativeText, type ColorValue } from "react-native";
 import { STRONG_WEIGHT, type TextRole } from "../theme/scale";
-import { colorOf, type ColorRole, type TokenName } from "../theme/theme";
+import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
 export type TextProps = {
   role: TextRole;
-  /** A design-system token, or a colour role (the older name of a token). */
-  color?: ColorRole | TokenName;
+  /** A design-system colour token. */
+  color?: TokenName;
   /** A colour from the avatar tint table, for a person's name; it replaces `color`. */
   tint?: ColorValue | undefined;
   /** Semibold, for a role whose regular weight is too quiet. */
@@ -24,7 +24,7 @@ export type TextProps = {
   children: ReactNode;
 };
 
-/** Text in one of the theme's roles and colours. */
+/** Text in one of the theme's type roles and colour tokens. */
 export function Text(props: r<TextProps>) {
   const theme = useTheme();
   const { maxFontSizeMultiplier, ...type } = theme.type[props.role];
@@ -37,7 +37,7 @@ export function Text(props: r<TextProps>) {
       selectable={props.selectable}
       style={[
         type,
-        { color: props.tint ?? colorOf(theme, props.color ?? "label") },
+        { color: props.tint ?? theme.tokens[props.color ?? "foreground"] },
         props.strong === true && { fontWeight: STRONG_WEIGHT },
         props.strike === true && { textDecorationLine: "line-through" },
         props.center === true && { textAlign: "center" },

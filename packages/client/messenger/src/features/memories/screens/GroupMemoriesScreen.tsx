@@ -29,10 +29,10 @@ function MemoriesStatus(props: r<{ text: string }>) {
       style={{
         flex: 1,
         padding: theme.space.xl,
-        backgroundColor: theme.colors.pageList,
+        backgroundColor: theme.tokens.backgroundList,
       }}
     >
-      <Text role="body" color="labelSecondary">
+      <Text role="body" color="mutedForeground">
         {props.text}
       </Text>
     </View>
@@ -64,7 +64,7 @@ function SharedChats(props: r<{ account: ReadyAccount; groupId: string }>) {
       now={Date.now()}
       header={
         <View style={{ paddingBottom: theme.space.lg }}>
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             Memories members share with this group, by the chat they come from.
             The chats themselves stay on their owners' phones.
           </Text>
@@ -117,7 +117,7 @@ export function GroupMemoriesScreen() {
     ? params.assignmentId
     : null;
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       <Stack.Screen
         options={{
           title: assignmentId === null ? "Shared memories" : "Shared chat",

@@ -36,7 +36,7 @@ export function GlassSurface(props: r<GlassSurfaceProps>) {
       <View
         style={[
           shape,
-          { backgroundColor: theme.colors.surfaceFloating },
+          { backgroundColor: theme.tokens.floating },
           props.layout,
         ]}
       >

@@ -98,7 +98,7 @@ export function LetterIndex(props: r<LetterIndexProps>) {
           width: WIDTH,
           alignItems: "center",
           borderRadius: WIDTH / 2,
-          backgroundColor: scrub.touching ? theme.colors.fill : "transparent",
+          backgroundColor: scrub.touching ? theme.tokens.muted : "transparent",
         },
         props.layout,
       ]}
@@ -115,7 +115,7 @@ export function LetterIndex(props: r<LetterIndexProps>) {
             justifyContent: "center",
           }}
         >
-          <Text role="micro" color="tint">
+          <Text role="micro" color="primary">
             {letter}
           </Text>
         </View>

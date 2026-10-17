@@ -50,7 +50,7 @@ test("text takes its role's size, weight and growth limit, and its colour from t
     fontSize: 34,
     lineHeight: 41,
     fontWeight: "700",
-    color: env.theme.colors.label,
+    color: env.theme.tokens.foreground,
   });
   expect(title?.props).toMatchObject({
     accessibilityRole: "header",
@@ -62,14 +62,14 @@ test("text takes its role's size, weight and growth limit, and its colour from t
     draw(Text, {
       role: "caption",
       strong: true,
-      color: "labelSecondary",
+      color: "mutedForeground",
       children: "9",
     }),
     "Text",
   );
   expect(styleOf(badge!)).toMatchObject({
     fontWeight: "600",
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
   expect(
     nodes(draw(Text, { role: "callout", children: "x" }), "Text")[0]?.props
@@ -84,18 +84,16 @@ test("text takes its role's size, weight and growth limit, and its colour from t
   expect(body?.props.dynamicTypeRamp).toBeUndefined();
 });
 
-test("text names a design-system token as well as a colour role, and follows the appearance", () => {
+test("text names a design-system colour token, and follows the appearance", () => {
   const colour = (color: string) =>
     styleOf(
       nodes(draw(Text, { role: "body", color, children: "x" }), "Text")[0]!,
     ).color;
   useThemeKind("android");
   expect(colour("mutedForeground")).toBe("#4A4A4A");
-  expect(colour("labelSecondary")).toBe("#4A4A4A");
   expect(colour("destructive")).toBe("#BA1A1A");
   useThemeKind("android-dark");
   expect(colour("mutedForeground")).toBe("#A3A3A3");
-  expect(colour("labelSecondary")).toBe("#A3A3A3");
   useThemeKind("ios-dark");
   expect(colour("mutedForeground")).toBe(env.theme.tokens.mutedForeground);
   expect(colour("mutedForeground")).toEqual({
@@ -108,7 +106,7 @@ test("text names a design-system token as well as a colour role, and follows the
   });
 });
 
-test("a person's name takes a given colour in place of a role's colour", () => {
+test("a person's name takes a given colour in place of a token's colour", () => {
   useThemeKind("ios");
   const colour = (props: r<Record<string, unknown>>) =>
     styleOf(
@@ -118,9 +116,9 @@ test("a person's name takes a given colour in place of a role's colour", () => {
       )[0]!,
     ).color;
   expect(colour({ tint: "#7A3E14" })).toBe("#7A3E14");
-  expect(colour({ tint: "#7A3E14", color: "tint" })).toBe("#7A3E14");
-  expect(colour({ tint: undefined, color: "tint" })).toBe(
-    env.theme.colors.tint,
+  expect(colour({ tint: "#7A3E14", color: "primary" })).toBe("#7A3E14");
+  expect(colour({ tint: undefined, color: "primary" })).toBe(
+    env.theme.tokens.primary,
   );
   // A tint can be a system or dynamic colour, not only a hex string.
   expect(colour({ tint: env.theme.avatar.text })).toBe(env.theme.avatar.text);
@@ -586,13 +584,13 @@ test("an icon button draws its Material Symbol as an image, once it is drawn", a
       {
         symbol: "edit_square",
         size: 22,
-        color: String(env.theme.colors.label),
+        color: String(env.theme.tokens.foreground),
       },
     ]);
     const [icon] = nodes(shown.tree, "ComposeIcon");
     expect(icon?.props).toMatchObject({
       size: 22,
-      source: { uri: `edit_square:22:${String(env.theme.colors.label)}` },
+      source: { uri: `edit_square:22:${String(env.theme.tokens.foreground)}` },
     });
     shown.unmount();
   } finally {

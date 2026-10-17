@@ -47,12 +47,12 @@ function Feature(props: r<{ text: string; size: "large" | "compact" }>) {
           width: disc,
           height: disc,
           borderRadius: disc / 2,
-          backgroundColor: theme.colors.tint,
+          backgroundColor: theme.tokens.primary,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <Icon name="check" size={disc - 8} color="onTint" />
+        <Icon name="check" size={disc - 8} color="primaryForeground" />
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text role={props.size === "large" ? "body" : "callout"}>
@@ -101,14 +101,14 @@ function Body(props: r<PlanCardProps>) {
           }}
         >
           <Text role={large ? "largeTitle" : "title"}>{props.price}</Text>
-          <Text role={large ? "body" : "callout"} color="labelSecondary">
+          <Text role={large ? "body" : "callout"} color="mutedForeground">
             {props.period}
           </Text>
         </View>
         {props.badge !== undefined && <Badge label={props.badge} />}
       </View>
       {props.billing !== undefined && (
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           {props.billing}
         </Text>
       )}
@@ -117,7 +117,7 @@ function Body(props: r<PlanCardProps>) {
         style={{
           height: 1,
           marginVertical: theme.space.md,
-          backgroundColor: theme.colors.separator,
+          backgroundColor: theme.tokens.border,
         }}
       />
       <View style={{ gap: large ? theme.space.md : theme.space.sm }}>
@@ -145,7 +145,7 @@ function Card(props: r<{ children: ReactNode; layout?: Layout | undefined }>) {
     <View
       style={[
         {
-          backgroundColor: theme.colors.surface,
+          backgroundColor: theme.tokens.card,
           borderRadius: useCardRadius(),
           padding: theme.space.lg,
         },
@@ -178,7 +178,9 @@ function ChoiceCard(
         {
           padding: RING,
           borderRadius: radius + RING,
-          backgroundColor: props.selected ? theme.colors.tint : "transparent",
+          backgroundColor: props.selected
+            ? theme.tokens.primary
+            : "transparent",
         },
         props.layout,
       ]}
@@ -187,7 +189,7 @@ function ChoiceCard(
         style={{
           borderRadius: radius,
           overflow: "hidden",
-          backgroundColor: theme.colors.surface,
+          backgroundColor: theme.tokens.card,
         }}
       >
         <Pressable

@@ -12,12 +12,12 @@ export function NameLine(props: r<{ name: BubbleName }>) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
       <View style={{ flexShrink: 1 }}>
-        <Text role="caption" strong color="labelSecondary" numberOfLines={1}>
+        <Text role="caption" strong color="mutedForeground" numberOfLines={1}>
           {labelMain({ text: name.text, note: name.note })}
         </Text>
       </View>
       {name.note !== null && (
-        <Text role="caption" color="labelSecondary" numberOfLines={1}>
+        <Text role="caption" color="mutedForeground" numberOfLines={1}>
           {name.note}
         </Text>
       )}
@@ -41,13 +41,13 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
         borderRadius: theme.radius.bubbleTight + 2,
       }}
     >
-      <View style={{ width: 3, backgroundColor: theme.colors.tint }} />
+      <View style={{ width: 3, backgroundColor: theme.tokens.primary }} />
       <View
         style={{
           flex: 1,
           paddingHorizontal: theme.space.sm,
           paddingVertical: theme.space.xs,
-          backgroundColor: theme.colors.tintContainer,
+          backgroundColor: theme.tokens.accent,
         }}
       >
         {props.children}
@@ -63,15 +63,15 @@ export function QuoteBox(props: r<{ quote: Quote }>) {
     <QuoteFrame>
       {quote.kind === "quote" ? (
         <>
-          <Text role="caption" strong color="tint" numberOfLines={1}>
+          <Text role="caption" strong color="primary" numberOfLines={1}>
             {quote.sender}
           </Text>
-          <Text role="caption" color="onTintContainer" numberOfLines={1}>
+          <Text role="caption" color="accentForeground" numberOfLines={1}>
             {quote.text}
           </Text>
         </>
       ) : (
-        <Text role="caption" color="onTintContainer" numberOfLines={1}>
+        <Text role="caption" color="accentForeground" numberOfLines={1}>
           Reply to an earlier message
         </Text>
       )}
@@ -82,7 +82,7 @@ export function QuoteBox(props: r<{ quote: Quote }>) {
 /** The time at a bubble's bottom-right, with the user's own message's mark beside it. */
 export function Meta(props: r<{ view: BubbleView }>) {
   const { view } = props;
-  const color = view.mine ? "onBubbleOut" : "labelSecondary";
+  const color = view.mine ? "bubbleOutForeground" : "mutedForeground";
   return (
     <View
       style={{

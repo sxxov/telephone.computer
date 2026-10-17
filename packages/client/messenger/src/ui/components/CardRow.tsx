@@ -36,7 +36,7 @@ export function CardRow(props: r<CardRowProps>) {
       style={[
         styles.clip,
         {
-          backgroundColor: theme.colors.surface,
+          backgroundColor: theme.tokens.card,
           marginTop: !ios && !top ? SEGMENT_GAP : 0,
         },
         cornerStyle(
@@ -58,7 +58,7 @@ export function CardRow(props: r<CardRowProps>) {
             left: theme.size.inset[props.inset ?? "none"],
             right: 0,
             height: StyleSheet.hairlineWidth,
-            backgroundColor: theme.colors.separator,
+            backgroundColor: theme.tokens.border,
           }}
         />
       )}

@@ -57,7 +57,7 @@ function Status(props: r<{ text: string }>) {
   const theme = useTheme();
   return (
     <View style={{ padding: theme.space.xl }}>
-      <Text role="body" color="labelSecondary" center>
+      <Text role="body" color="mutedForeground" center>
         {props.text}
       </Text>
     </View>

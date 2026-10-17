@@ -24,7 +24,7 @@ const VIEW_ALL = "View all message memories…";
 /** One of the actions the bar shows as a button: Reply, Copy, Forward. */
 function ActionButton(props: r<{ action: BarAction; menu: MessageMenu }>) {
   const { label, icon } = ACTION_ITEMS[props.action];
-  const symbol = useNativeSymbol(icon, BAR_SYMBOL_SIZE, "label");
+  const symbol = useNativeSymbol(icon, BAR_SYMBOL_SIZE, "foreground");
   if (symbol.android === null) return null;
   return (
     <Stack.Toolbar.Button
@@ -37,7 +37,7 @@ function ActionButton(props: r<{ action: BarAction; menu: MessageMenu }>) {
 
 /** The memories behind one bar button: a menu of each memory's words and owner, and the row that opens them all. */
 function MemoriesMenu(props: r<{ menu: MessageMenu }>) {
-  const symbol = useNativeSymbol("memory", BAR_SYMBOL_SIZE, "label");
+  const symbol = useNativeSymbol("memory", BAR_SYMBOL_SIZE, "foreground");
   const { menu } = props;
   const { memories } = menu;
   if (memories === null || symbol.android === null) return null;
@@ -68,7 +68,7 @@ function MemoriesMenu(props: r<{ menu: MessageMenu }>) {
 function OverflowMenu(
   props: r<{ actions: readonly MenuAction[]; menu: MessageMenu }>,
 ) {
-  const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "label");
+  const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
   if (props.actions.length === 0 || symbol.android === null) return null;
   return (
     <Stack.Toolbar.Menu icon={symbol.android} accessibilityLabel="More actions">
@@ -86,7 +86,7 @@ function OverflowMenu(
 
 /** The button that ends the selection, in the place of the back arrow. */
 function CloseButton(props: r<{ end: () => void }>) {
-  const symbol = useNativeSymbol("close", BAR_SYMBOL_SIZE, "label");
+  const symbol = useNativeSymbol("close", BAR_SYMBOL_SIZE, "foreground");
   if (symbol.android === null) return null;
   return (
     <Stack.Toolbar.Button
@@ -111,7 +111,7 @@ export function SelectionBarView(
   return (
     <>
       <Stack.Title asChild>
-        <Text role="headline" color="label">
+        <Text role="headline" color="foreground">
           {selectionTitle(1)}
         </Text>
       </Stack.Title>

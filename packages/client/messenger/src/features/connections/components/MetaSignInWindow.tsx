@@ -111,7 +111,7 @@ export function MetaSignInWindow(
           ? blockedNotice(props.copy.name)
           : "";
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <WindowBar
         host={frame.host}
         busy={props.busy}
@@ -128,7 +128,7 @@ export function MetaSignInWindow(
         >
           <Text
             role="callout"
-            color={props.error === "" ? "labelSecondary" : "error"}
+            color={props.error === "" ? "mutedForeground" : "failure"}
           >
             {message}
           </Text>
@@ -144,7 +144,7 @@ export function MetaSignInWindow(
           {...(page.userAgent === undefined
             ? {}
             : { userAgent: page.userAgent })}
-          style={{ flex: 1, backgroundColor: theme.colors.page }}
+          style={{ flex: 1, backgroundColor: theme.tokens.background }}
           // Every address is decided by `admit`, so the OS never hands one to another app.
           originWhitelist={["*"]}
           onShouldStartLoadWithRequest={frame.admit}

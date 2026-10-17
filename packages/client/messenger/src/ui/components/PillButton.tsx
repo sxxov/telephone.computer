@@ -25,7 +25,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import type { IconName } from "../icons";
-import type { ColorRole } from "../theme/theme";
+import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import type { Layout } from "./layout";
 import { iosHitArea } from "./nativeModifiers";
@@ -52,11 +52,11 @@ export type PillButtonProps = {
   layout?: Layout | undefined;
 };
 
-/** The colour role of the label and glyph on the button's own fill. */
-function roleOf(props: r<PillButtonProps>): ColorRole {
-  if (props.disabled === true) return "disabledLabel";
-  if (props.variant === "text") return "tint";
-  return props.variant === "filled" ? "onTint" : "onTintContainer";
+/** The token of the label and glyph on the button's own fill. */
+function contentToken(props: r<PillButtonProps>): TokenName {
+  if (props.disabled === true) return "disabledForeground";
+  if (props.variant === "text") return "primary";
+  return props.variant === "filled" ? "primaryForeground" : "accentForeground";
 }
 
 function AndroidPill(props: r<PillButtonProps>) {
@@ -64,11 +64,11 @@ function AndroidPill(props: r<PillButtonProps>) {
   const { tokens } = theme;
   const variant = props.variant ?? "pill";
   const disabled = props.disabled === true;
-  const role = roleOf(props);
-  const symbol = useNativeSymbol(props.icon ?? "add", GLYPH, role);
+  const ink = contentToken(props);
+  const symbol = useNativeSymbol(props.icon ?? "add", GLYPH, ink);
   const colors = {
     containerColor: variant === "filled" ? tokens.primary : tokens.accent,
-    contentColor: theme.colors[role],
+    contentColor: tokens[ink],
     disabledContainerColor: tokens.disabled,
     disabledContentColor: tokens.disabledForeground,
   };
@@ -114,7 +114,11 @@ function IosPill(props: r<PillButtonProps>) {
   const variant = props.variant ?? "pill";
   const text = variant === "text";
   const disabled = props.disabled === true;
-  const symbol = useNativeSymbol(props.icon ?? "add", GLYPH, roleOf(props));
+  const symbol = useNativeSymbol(
+    props.icon ?? "add",
+    GLYPH,
+    contentToken(props),
+  );
   const ink = disabled
     ? tokens.disabledForeground
     : variant === "filled"

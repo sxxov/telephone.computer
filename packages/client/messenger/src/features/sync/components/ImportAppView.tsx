@@ -41,15 +41,15 @@ export function ImportAppView(props: r<{ app: PhoneImport }>) {
         >
           <Text role="body">{app.name}</Text>
           {app.done ? (
-            <Icon name="check" size={18} color="tint" label="Imported" />
+            <Icon name="check" size={18} color="primary" label="Imported" />
           ) : (
-            <Text role="callout" color="labelSecondary">
+            <Text role="callout" color="mutedForeground">
               {share === null ? app.phaseLabel : `${app.phaseLabel} · ${share}`}
             </Text>
           )}
         </View>
         {counts !== "" && (
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             {counts}
           </Text>
         )}
@@ -61,10 +61,10 @@ export function ImportAppView(props: r<{ app: PhoneImport }>) {
           />
         ) : (
           <View accessible style={{ gap: theme.space.xs }}>
-            <Text role="callout" color="error">
+            <Text role="callout" color="failure">
               {app.stuck.reason}
             </Text>
-            <Text role="callout" color="labelSecondary">
+            <Text role="callout" color="mutedForeground">
               {app.stuck.fix}
             </Text>
           </View>

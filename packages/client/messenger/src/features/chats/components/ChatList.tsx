@@ -92,7 +92,7 @@ function Empty(props: r<EmptyProps>) {
   if (props.reading === "overdue")
     return (
       <View style={{ padding: theme.space.lg, gap: theme.space.sm }}>
-        <Text role="body" color="labelSecondary" center>
+        <Text role="body" color="mutedForeground" center>
           {OVERDUE}
         </Text>
         <SecondaryButton
@@ -108,7 +108,7 @@ function Empty(props: r<EmptyProps>) {
     );
   return (
     <View style={{ padding: theme.space.lg }}>
-      <Text role="body" color="labelSecondary" center>
+      <Text role="body" color="mutedForeground" center>
         {props.empty}
       </Text>
     </View>

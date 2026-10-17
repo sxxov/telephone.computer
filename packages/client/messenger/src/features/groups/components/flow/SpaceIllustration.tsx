@@ -45,7 +45,7 @@ function IncomingBubble() {
         width: 186,
         height: 88,
         borderRadius: BUBBLE_RADIUS,
-        backgroundColor: theme.colors.bubbleIn,
+        backgroundColor: theme.tokens.bubbleIn,
         flexDirection: "row",
         alignItems: "center",
         gap: theme.space.md,
@@ -54,8 +54,8 @@ function IncomingBubble() {
     >
       <Avatar name="Mum" size={36} />
       <View style={{ gap: theme.space.sm }}>
-        <Line width={100} color={theme.colors.separator} />
-        <Line width={76} color={theme.colors.separator} />
+        <Line width={100} color={theme.tokens.border} />
+        <Line width={76} color={theme.tokens.border} />
       </View>
     </View>
   );
@@ -64,7 +64,7 @@ function IncomingBubble() {
 /** The user's bubble, with a suggestion chip carrying a memory sparkle. */
 function OutgoingBubble() {
   const theme = useTheme();
-  const line = theme.colors.onBubbleOut;
+  const line = theme.tokens.bubbleOutForeground;
   return (
     <View
       style={{
@@ -74,7 +74,7 @@ function OutgoingBubble() {
         width: 222,
         height: 96,
         borderRadius: BUBBLE_RADIUS,
-        backgroundColor: theme.colors.bubbleOut,
+        backgroundColor: theme.tokens.bubbleOut,
         justifyContent: "center",
         gap: theme.space.sm,
         paddingHorizontal: theme.space.xxl,
@@ -99,13 +99,17 @@ function OutgoingBubble() {
             StyleSheet.absoluteFill,
             {
               borderRadius: 10,
-              backgroundColor: theme.colors.onBubbleOut,
+              backgroundColor: theme.tokens.bubbleOutForeground,
               opacity: 0.22,
             },
           ]}
         />
-        <Icon name="memory" size={12} color="onBubbleOut" />
-        <Line width={48} color={theme.colors.onBubbleOut} opacity={0.85} />
+        <Icon name="memory" size={12} color="bubbleOutForeground" />
+        <Line
+          width={48}
+          color={theme.tokens.bubbleOutForeground}
+          opacity={0.85}
+        />
       </View>
     </View>
   );
@@ -140,12 +144,12 @@ export function SpaceIllustration() {
             width: 80,
             height: 80,
             borderRadius: 40,
-            backgroundColor: theme.colors.tintContainer,
+            backgroundColor: theme.tokens.accent,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name="memory" size={40} color="tint" />
+          <Icon name="memory" size={40} color="primary" />
         </View>
         <View
           style={{
@@ -156,9 +160,13 @@ export function SpaceIllustration() {
             gap: theme.space.sm,
           }}
         >
-          <NetworkBadge network="whatsapp" ring="page" decorative />
-          <NetworkBadge network="instagram" ring="page" decorative />
-          <NetworkBadge network="facebook_messenger" ring="page" decorative />
+          <NetworkBadge network="whatsapp" ring="background" decorative />
+          <NetworkBadge network="instagram" ring="background" decorative />
+          <NetworkBadge
+            network="facebook_messenger"
+            ring="background"
+            decorative
+          />
         </View>
       </View>
     </View>

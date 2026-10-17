@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Pressable, View, type AccessibilityActionEvent } from "react-native";
-import type { ColorRole } from "../../../ui/theme/theme";
+import type { TokenName } from "../../../ui/theme/theme";
 import { cornerStyle } from "../../../ui/theme/radius";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
@@ -50,9 +50,9 @@ export type BubbleProps = {
   width?: number;
 };
 
-function inkOf(view: r<BubbleView>): ColorRole {
-  if (view.removed) return "labelSecondary";
-  return view.mine ? "onBubbleOut" : "onBubbleIn";
+function inkOf(view: r<BubbleView>): TokenName {
+  if (view.removed) return "mutedForeground";
+  return view.mine ? "bubbleOutForeground" : "bubbleInForeground";
 }
 
 /** A message's words as pieces (links among them), and what a tap or long press on a link does. */
@@ -194,7 +194,7 @@ function SparkleSlot(
               right: SPARKLE_ON_PHOTO,
               padding: 4,
               borderRadius: 11,
-              backgroundColor: theme.colors.mediaScrim,
+              backgroundColor: theme.tokens.mediaScrim,
             }
           : { position: "absolute", top: SPARKLE_TOP, right: PAD_H }
       }
@@ -322,8 +322,8 @@ export function Bubble(props: r<BubbleProps>) {
         style={[
           {
             backgroundColor: view.mine
-              ? theme.colors.bubbleOut
-              : theme.colors.bubbleIn,
+              ? theme.tokens.bubbleOut
+              : theme.tokens.bubbleIn,
           },
           photo
             ? { padding: PHOTO_INSET }

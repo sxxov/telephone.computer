@@ -45,7 +45,7 @@ function CloseButton(props: r<Control>) {
 export function StepFrame(props: r<StepFrameProps>) {
   const theme = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
       {props.trailing !== undefined && (
         <Stack.Toolbar placement="right">

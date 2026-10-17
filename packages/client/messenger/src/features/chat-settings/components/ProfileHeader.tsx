@@ -47,7 +47,7 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
         }}
       >
         <NetworkBadge network={props.network} />
-        <Text role="callout" color="labelSecondary">
+        <Text role="callout" color="mutedForeground">
           {detailText(props.network, props.memberCount)}
         </Text>
       </View>

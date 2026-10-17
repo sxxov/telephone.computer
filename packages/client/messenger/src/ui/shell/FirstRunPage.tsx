@@ -111,7 +111,7 @@ function Actions(props: r<BottomActionProps>) {
 export function FirstRunPage(props: r<FirstRunPageProps>) {
   const theme = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.page }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <PageBar
         title={props.title}
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
@@ -130,7 +130,7 @@ export function FirstRunPage(props: r<FirstRunPageProps>) {
         }}
       >
         {props.subtitle !== undefined && (
-          <Text role="body" color="labelSecondary">
+          <Text role="body" color="mutedForeground">
             {props.subtitle}
           </Text>
         )}

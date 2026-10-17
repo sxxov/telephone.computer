@@ -44,12 +44,12 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
   expect(styleOf(chip!)).toMatchObject({
     minHeight: 24,
     borderRadius: 12,
-    backgroundColor: env.theme.colors.tintContainer,
+    backgroundColor: env.theme.tokens.accent,
   });
   expect(chip?.props.accessibilityLabel).toBe("Yours");
   const [label] = nodes(own, "Text");
   expect(styleOf(label!)).toMatchObject({
-    color: env.theme.colors.tint,
+    color: env.theme.tokens.primary,
     fontSize: 13,
     fontWeight: "600",
   });
@@ -58,9 +58,11 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
     leading: createElement("View", { testID: "badge" }),
   });
   expect(styleOf(nodes(source, "View")[0]!).backgroundColor).toBe(
-    env.theme.colors.fill,
+    env.theme.tokens.muted,
   );
-  expect(styleOf(nodes(source, "Text")[0]!).color).toBe(env.theme.colors.label);
+  expect(styleOf(nodes(source, "Text")[0]!).color).toBe(
+    env.theme.tokens.foreground,
+  );
   expect(
     nodes(source, "View").some((node) => node.props.testID === "badge"),
   ).toBe(true);
@@ -84,7 +86,7 @@ test("card rows stack into one rounded grouped card with hairlines between them 
   expect(outer("first")).toMatchObject({
     borderTopLeftRadius: 18,
     borderBottomLeftRadius: 0,
-    backgroundColor: env.theme.colors.surface,
+    backgroundColor: env.theme.tokens.card,
   });
   expect(outer("middle")).toMatchObject({
     borderTopLeftRadius: 0,
@@ -105,7 +107,7 @@ test("card rows stack into one rounded grouped card with hairlines between them 
   expect(hairlines("middle")).toHaveLength(1);
   expect(styleOf(hairlines("last")[0]!)).toMatchObject({
     left: 16,
-    backgroundColor: env.theme.colors.separator,
+    backgroundColor: env.theme.tokens.border,
   });
   expect(decorations(card("middle"))).toEqual([]);
 });
@@ -128,7 +130,7 @@ test("a section header can lead with a tint glyph, and a tinted row is a link", 
   useThemeKind("ios-glass");
   const header = draw(SectionHeader, { title: "Memories", icon: "memory" });
   expect(symbols(header, "memory")[0]?.props.tintColor).toBe(
-    env.theme.colors.tint,
+    env.theme.tokens.primary,
   );
   expect(
     symbols(draw(SectionHeader, { title: "Messages" }), "memory"),
@@ -139,7 +141,7 @@ test("a section header can lead with a tint glyph, and a tinted row is a link", 
     chevron: true,
     onPress: noop,
   });
-  expect(styleOf(nodes(link, "Text")[0]!).color).toBe(env.theme.colors.tint);
+  expect(styleOf(nodes(link, "Text")[0]!).color).toBe(env.theme.tokens.primary);
 });
 
 test("the sort icon is the design's Sort glyph, and the memory-history glyphs are named", () => {

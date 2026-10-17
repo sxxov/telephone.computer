@@ -149,7 +149,7 @@ function ChangeFeed() {
 // The symbols bars and toolbars draw are drawn once at start (Android), in the
 // bar's colour, so the first bar finds its icons drawn.
 function WarmBarSymbols() {
-  const color = useTheme().colors.label;
+  const color = useTheme().tokens.foreground;
   useEffect(() => {
     void warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, color);
   }, [color]);

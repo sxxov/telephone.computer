@@ -211,7 +211,7 @@ test("a superseded memory is struck through and quiet, and each replacement is a
   const body = nodes(tree, "Text").find((node) => text(node) === "Dinner at 7");
   expect(styleOf(body!)).toMatchObject({
     textDecorationLine: "line-through",
-    color: env.theme.colors.labelSecondary,
+    color: env.theme.tokens.mutedForeground,
   });
   const links = nodes(tree, "Pressable");
   expect(links.map((link) => link.props.accessibilityLabel)).toEqual([
@@ -255,19 +255,19 @@ test("an invalidated memory is quiet and says why in the error colour, an active
     text(node).startsWith("No longer used"),
   );
   expect(text(why)).toBe("No longer used: a message it cites was deleted.");
-  expect(styleOf(why!).color).toBe(env.theme.colors.error);
+  expect(styleOf(why!).color).toBe(env.theme.tokens.failure);
   const body = nodes(gone.tree, "Text").find(
     (node) => text(node) === "Dinner at 7",
   );
   expect(styleOf(body!).textDecorationLine).toBeUndefined();
-  expect(styleOf(body!).color).toBe(env.theme.colors.labelSecondary);
+  expect(styleOf(body!).color).toBe(env.theme.tokens.mutedForeground);
   const plain = row();
   expect(nodes(plain.tree, "Pressable")).toHaveLength(0);
   expect(
     styleOf(
       nodes(plain.tree, "Text").find((node) => text(node) === "Dinner at 7")!,
     ).color,
-  ).toBe(env.theme.colors.label);
+  ).toBe(env.theme.tokens.foreground);
 });
 
 test("a memory's dates are days on the phone's calendar: two instants either side of the server's midnight are one day or two by where the phone is", () => {

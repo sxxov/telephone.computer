@@ -85,18 +85,18 @@ export function FieldRow(props: r<FieldRowProps>) {
       onChangeText={props.onChangeText}
       onSubmitEditing={props.onSubmit}
       placeholder={props.placeholder}
-      placeholderTextColor={theme.colors.labelSecondary}
+      placeholderTextColor={theme.tokens.mutedForeground}
       returnKeyType={
         props.onSubmit === undefined ? "default" : (props.submitKey ?? "done")
       }
-      selectionColor={theme.colors.tint}
+      selectionColor={theme.tokens.primary}
       style={{
         flex: stacked && !withIcon ? undefined : 1,
         minWidth: 0,
         minHeight: stacked ? theme.size.row - theme.space.xl : theme.size.row,
         padding: 0,
         fontSize: type.fontSize,
-        color: theme.colors[disabled ? "disabledLabel" : "label"],
+        color: theme.tokens[disabled ? "disabledForeground" : "foreground"],
       }}
       value={props.value}
       {...KINDS[props.kind ?? "text"]}
@@ -122,7 +122,7 @@ export function FieldRow(props: r<FieldRowProps>) {
       <View style={stacked ? undefined : { width: LABEL_WIDTH }}>
         <Text
           role={stacked ? "caption" : "body"}
-          color={stacked ? "labelSecondary" : "label"}
+          color={stacked ? "mutedForeground" : "foreground"}
         >
           {props.label}
         </Text>
@@ -135,7 +135,7 @@ export function FieldRow(props: r<FieldRowProps>) {
             gap: theme.space.sm,
           }}
         >
-          <Icon name={props.icon} size={20} color="labelSecondary" />
+          <Icon name={props.icon} size={20} color="mutedForeground" />
           {input}
         </View>
       ) : (

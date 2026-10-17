@@ -57,7 +57,7 @@ function CodeCard(props: r<{ code: string; remainingMs: number }>) {
     <View
       style={{
         borderRadius: theme.radius.card,
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.tokens.card,
         padding: theme.space.lg,
         paddingBottom: theme.space.xs,
       }}
@@ -78,8 +78,8 @@ function CodeCard(props: r<{ code: string; remainingMs: number }>) {
             gap: theme.space.xs,
           }}
         >
-          <Icon name="timer" size={14} color="labelSecondary" />
-          <Text role="caption" color="labelSecondary">
+          <Icon name="timer" size={14} color="mutedForeground" />
+          <Text role="caption" color="mutedForeground">
             {countdownText(props.remainingMs)}
           </Text>
         </View>
@@ -124,11 +124,11 @@ function Waiting(
       )}
       <View style={{ marginTop: theme.space.xxl, gap: theme.space.xs }}>
         <ActivityLabel label="Waiting for WhatsApp…" />
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           We move on as soon as the link goes through.
         </Text>
         {where !== null && (
-          <Text role="caption" color="labelSecondary" center>
+          <Text role="caption" color="mutedForeground" center>
             {where}
           </Text>
         )}
@@ -143,7 +143,7 @@ function Requesting() {
   return (
     <View style={{ gap: theme.space.xs }}>
       <ActivityLabel label="Asking WhatsApp for your code…" />
-      <Text role="caption" color="labelSecondary" center>
+      <Text role="caption" color="mutedForeground" center>
         This takes a few seconds.
       </Text>
     </View>

@@ -54,7 +54,7 @@ function Status(props: r<{ text: string; waiting?: boolean }>) {
       {props.waiting === true ? (
         <ActivityLabel label={props.text} />
       ) : (
-        <Text role="body" color="labelSecondary" center>
+        <Text role="body" color="mutedForeground" center>
           {props.text}
         </Text>
       )}
@@ -207,7 +207,7 @@ export function SourcesScreen() {
   const route = routeOf(useLocalSearchParams<RouteParams>());
   const paid = usePaidAccount();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.pageList }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       <SheetClose />
       {route === null ? (
         <Status text="Open sources from a memory in Search." />

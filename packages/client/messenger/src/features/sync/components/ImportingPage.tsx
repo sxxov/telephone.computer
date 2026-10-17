@@ -68,7 +68,7 @@ export function ImportingPage(props: r<ImportingPageProps>) {
       <View
         style={{ marginTop: theme.space.sm, paddingHorizontal: theme.space.xs }}
       >
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           {imports.footnote}
         </Text>
       </View>

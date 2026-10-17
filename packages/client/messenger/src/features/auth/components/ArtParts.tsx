@@ -6,7 +6,11 @@ import type { Layout } from "../../../ui/components/layout";
 import type { IconName } from "../../../ui/icons";
 import { NETWORKS } from "../../../ui/networks";
 import { cornerStyle, corners } from "../../../ui/theme/radius";
-import type { ColorRole, Theme } from "../../../ui/theme/theme";
+import {
+  networkFill,
+  type Theme,
+  type TokenName,
+} from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 
 // The pieces the first run's illustrations are drawn from: shapes, symbols and
@@ -65,7 +69,7 @@ function placed(place: r<Place>, scale: number): Layout {
 type Fill = "tint" | SourceNetwork;
 
 function fillColor(theme: r<Theme>, fill: Fill): ColorValue {
-  return fill === "tint" ? theme.colors.tint : theme.colors.network[fill];
+  return fill === "tint" ? theme.tokens.primary : networkFill(theme, fill);
 }
 
 /** A round disc, with a glyph when it has one. */
@@ -93,7 +97,9 @@ function RoundDisc(
         <Icon
           name={props.icon}
           size={Math.round(size / 2)}
-          color={props.fill === "tint" ? "onTint" : "onFixed"}
+          color={
+            props.fill === "tint" ? "primaryForeground" : "fixedForeground"
+          }
         />
       )}
     </View>
@@ -142,7 +148,7 @@ export function InlineDisc(
 
 /** A line of text, as a bar: the picture shows where words go and says none. */
 export function Bar(
-  props: r<{ width: number; tone?: ColorRole; strong?: boolean }>,
+  props: r<{ width: number; tone?: TokenName; strong?: boolean }>,
 ) {
   const theme = useTheme();
   const scale = useArtScale();
@@ -153,7 +159,7 @@ export function Bar(
         width: props.width * scale,
         height,
         borderRadius: height / 2,
-        backgroundColor: theme.colors[props.tone ?? "labelTertiary"],
+        backgroundColor: theme.tokens[props.tone ?? "subtle"],
       }}
     />
   );
@@ -205,7 +211,7 @@ export function Panel(
   props: r<{
     place?: Place;
     radius?: number;
-    fill?: ColorRole;
+    fill?: TokenName;
     padding?: number;
     gap?: number;
     children: ReactNode;
@@ -218,7 +224,7 @@ export function Panel(
       style={[
         {
           borderRadius: props.radius ?? theme.radius.card,
-          backgroundColor: theme.colors[props.fill ?? "surface"],
+          backgroundColor: theme.tokens[props.fill ?? "card"],
           padding: (props.padding ?? 16) * scale,
           gap: (props.gap ?? 12) * scale,
         },
@@ -248,8 +254,8 @@ export function Bubble(
           justifyContent: "center",
           gap: 8 * scale,
           backgroundColor: mine
-            ? theme.colors.bubbleOut
-            : theme.colors.bubbleIn,
+            ? theme.tokens.bubbleOut
+            : theme.tokens.bubbleIn,
         },
         cornerStyle(
           corners({
@@ -266,7 +272,7 @@ export function Bubble(
         <Bar
           key={index}
           width={width}
-          tone={mine ? "onBubbleOut" : "labelTertiary"}
+          tone={mine ? "bubbleOutForeground" : "subtle"}
         />
       ))}
     </View>

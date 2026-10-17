@@ -104,7 +104,7 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   };
   expect(stack.type).toBe("Stack");
   expect(stack.props.screenOptions.contentStyle.backgroundColor).toBe(
-    env.theme.colors.pageList,
+    env.theme.tokens.backgroundList,
   );
   expect(stack.props.children).toBe("screens");
   useThemeKind("android");
@@ -118,8 +118,8 @@ test("every screen gets the system's back button with its menu, the system's bar
   const ios = stackOptions("ios");
   expect(ios).toMatchObject({
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: env.theme.colors.label },
-    headerLargeTitleStyle: { color: env.theme.colors.label },
+    headerTitleStyle: { color: env.theme.tokens.foreground },
+    headerLargeTitleStyle: { color: env.theme.tokens.foreground },
   });
   // iOS sets no tint: bar buttons and the back chevron are the system's monochrome glass, and the accent stays on controls in the page (C135).
   expect(ios).not.toHaveProperty("headerTintColor");
@@ -130,7 +130,7 @@ test("every screen gets the system's back button with its menu, the system's bar
   expect(android).toMatchObject({
     headerBackButtonMenuEnabled: true,
     headerTintColor: env.theme.tokens.foreground,
-    headerStyle: { backgroundColor: env.theme.colors.pageList },
+    headerStyle: { backgroundColor: env.theme.tokens.backgroundList },
   });
 });
 

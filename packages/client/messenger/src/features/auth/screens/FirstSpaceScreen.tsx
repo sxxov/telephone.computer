@@ -37,7 +37,7 @@ export function FirstSpaceScreen() {
       }}
     >
       <View style={{ marginTop: theme.space.sm }}>
-        <Text role="caption" color="labelSecondary" center>
+        <Text role="caption" color="mutedForeground" center>
           Not ready? Add a Space any time with the Plus icon after your chat
           tabs.
         </Text>

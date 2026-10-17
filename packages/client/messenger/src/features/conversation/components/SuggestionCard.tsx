@@ -49,7 +49,7 @@ function FirstOption(props: r<SuggestionCardProps & { text: string }>) {
       style={{
         borderRadius: theme.radius.inlineCardInner,
         overflow: "hidden",
-        backgroundColor: theme.colors.tintContainer,
+        backgroundColor: theme.tokens.accent,
       }}
     >
       <Pressable
@@ -71,11 +71,15 @@ function FirstOption(props: r<SuggestionCardProps & { text: string }>) {
         )}
       >
         <View style={{ flex: 1 }}>
-          <Text role="body" color="onTintContainer">
+          <Text role="body" color="accentForeground">
             {props.text}
           </Text>
         </View>
-        <Icon name={props.picked ? "check" : "insert"} size={18} color="tint" />
+        <Icon
+          name={props.picked ? "check" : "insert"}
+          size={18}
+          color="primary"
+        />
       </Pressable>
     </View>
   );
@@ -97,7 +101,7 @@ function Status(props: r<SuggestionCardProps>) {
       }}
     >
       <View style={{ flex: 1 }}>
-        <Text role="callout" color="labelSecondary">
+        <Text role="callout" color="mutedForeground">
           {slotStatusText(props.view)}
         </Text>
       </View>
@@ -136,11 +140,11 @@ function More(props: r<{ text: string | undefined; onMore: () => void }>) {
       )}
     >
       <View style={{ flex: 1 }}>
-        <Text role="body" color="labelSecondary" numberOfLines={1}>
+        <Text role="body" color="mutedForeground" numberOfLines={1}>
           {props.text}
         </Text>
       </View>
-      <Icon name="forward" size={16} color="labelTertiary" />
+      <Icon name="forward" size={16} color="subtle" />
     </Pressable>
   );
 }
@@ -168,7 +172,7 @@ export function SuggestionCard(props: r<SuggestionCardProps>) {
         width: BUBBLE_WIDTH,
         marginLeft: props.indent,
         borderRadius: theme.radius.inlineCard,
-        backgroundColor: theme.colors.surface,
+        backgroundColor: theme.tokens.card,
       }}
     >
       <View
@@ -189,8 +193,8 @@ export function SuggestionCard(props: r<SuggestionCardProps>) {
             paddingBottom: theme.space.sm,
           }}
         >
-          <Icon name="memory" size={14} color="tint" />
-          <Text role="caption" color="labelSecondary">
+          <Icon name="memory" size={14} color="primary" />
+          <Text role="caption" color="mutedForeground">
             Suggested
           </Text>
         </View>

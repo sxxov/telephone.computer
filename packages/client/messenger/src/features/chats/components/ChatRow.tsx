@@ -53,12 +53,12 @@ function NameLine(props: r<{ row: ChatListRow; now: number }>) {
             ? title
             : labelMain({ text: summary.title, note: summary.titleNote })}
           {summary.titleNote !== null && (
-            <Text role="body" color="labelSecondary">
+            <Text role="body" color="mutedForeground">
               {` ${summary.titleNote}`}
             </Text>
           )}
           {accountLabel !== null && (
-            <Text role="body" color="labelSecondary">
+            <Text role="body" color="mutedForeground">
               {` · ${accountLabel}`}
             </Text>
           )}
@@ -67,7 +67,7 @@ function NameLine(props: r<{ row: ChatListRow; now: number }>) {
       <Text
         role="caption"
         strong={!ios && unread}
-        color={unread ? "tint" : "labelSecondary"}
+        color={unread ? "primary" : "mutedForeground"}
       >
         {time}
       </Text>
@@ -84,11 +84,13 @@ function PreviewLine(props: r<{ row: ChatListRow }>) {
       <View style={styles.grow}>
         <Text
           role="callout"
-          color={ios || summary.unreadCount === 0 ? "labelSecondary" : "label"}
+          color={
+            ios || summary.unreadCount === 0 ? "mutedForeground" : "foreground"
+          }
           numberOfLines={1}
         >
           {summary.lastSender !== null && (
-            <Text role="callout" color="label">
+            <Text role="callout" color="foreground">
               {`${summary.lastSender}: `}
             </Text>
           )}
@@ -159,7 +161,7 @@ export function ChatRow(props: r<ChatRowProps>) {
               styles.separator,
               {
                 left: theme.size.inset.avatar,
-                backgroundColor: theme.colors.separator,
+                backgroundColor: theme.tokens.border,
               },
             ]}
           />

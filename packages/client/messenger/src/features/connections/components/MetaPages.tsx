@@ -59,7 +59,7 @@ export function MetaIntroPage(
       </ListGroup>
       {!props.available && (
         <View style={{ marginTop: theme.space.md }}>
-          <Text role="callout" color="labelSecondary">
+          <Text role="callout" color="mutedForeground">
             {props.copy.name} linking is temporarily unavailable.
           </Text>
         </View>

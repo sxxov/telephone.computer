@@ -105,7 +105,7 @@ function OptionRow(
           <Text role="body">{option.text}</Text>
           <Sources sources={option.sources} onOpenSource={props.onOpenSource} />
         </View>
-        <Icon name="insert" size={18} color="tint" />
+        <Icon name="insert" size={18} color="primary" />
       </Pressable>
     </FilledRow>
   );
@@ -133,7 +133,7 @@ function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
         }}
       >
         <View style={{ flex: 1 }}>
-          <Text role="callout" color="labelSecondary">
+          <Text role="callout" color="mutedForeground">
             {slotStatusText(props.view)}
           </Text>
         </View>

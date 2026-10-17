@@ -17,7 +17,7 @@ export function FormScreen({
   const theme = useTheme();
   return (
     <ScrollView
-      style={{ backgroundColor: theme.colors.page }}
+      style={{ backgroundColor: theme.tokens.background }}
       // Under the native bar, the content starts below it.
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{
@@ -67,7 +67,7 @@ export function Status({ text }: r<{ text: string }>) {
   if (text === "") return null;
   return (
     <View accessibilityLiveRegion="polite">
-      <Text role="callout" color="labelSecondary">
+      <Text role="callout" color="mutedForeground">
         {text}
       </Text>
     </View>

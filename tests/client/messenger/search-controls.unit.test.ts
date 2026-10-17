@@ -107,7 +107,7 @@ test("on iOS Sort is the system menu on a glass button, its choices an inline pi
 test("on Android the scope is Material's segmented button row and Sort drops a menu that closes when an order is chosen", async () => {
   useThemeKind("android");
   onAndroid();
-  await warmNativeSymbols(["sort", "check"], 24, env.theme.colors.label);
+  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
   const { shown, calls } = header({ ...STATE, tab: "memories" });
   const [row] = nodes(shown.tree, "SegmentedButtonRow");
   expect(row).toBeDefined();

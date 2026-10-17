@@ -37,7 +37,7 @@ export function StepProgress(props: r<StepProgressProps>) {
           value={props.total > 0 ? props.step / props.total : 0}
         />
       </View>
-      <Text role="caption" color="labelSecondary">
+      <Text role="caption" color="mutedForeground">
         {label}
       </Text>
     </View>

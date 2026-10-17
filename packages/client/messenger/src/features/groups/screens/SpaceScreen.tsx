@@ -26,7 +26,7 @@ function SpaceNotice(props: r<{ text: string; waiting: boolean }>) {
       {props.waiting ? (
         <ActivityLabel label={props.text} />
       ) : (
-        <Text role="body" color="labelSecondary">
+        <Text role="body" color="mutedForeground">
           {props.text}
         </Text>
       )}

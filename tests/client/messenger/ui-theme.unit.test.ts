@@ -13,7 +13,6 @@ import {
 import {
   AVATAR,
   NETWORK_TOKEN,
-  ROLE_TOKEN,
   SPACE_ICON_TINTS,
   TOKENS,
   type IosSource,
@@ -32,7 +31,15 @@ import {
   TEXT_MIN,
   type Platform,
 } from "./ui-colour.support";
-import { env, realUseTheme, themeOf, type ThemeKind } from "./ui.support";
+import { env, load, realUseTheme, themeOf, type ThemeKind } from "./ui.support";
+
+const networkFill = (await load(
+  "theme/theme.ts",
+  "networkFill",
+)) as unknown as (
+  theme: unknown,
+  network: keyof typeof NETWORK_TOKEN,
+) => unknown;
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const NAMES = Object.keys(TOKENS) as TokenName[];
@@ -86,17 +93,15 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
   // A theme is made once, so a component can depend on it.
   expect(themeOf("ios")).toBe(themeOf("ios"));
   // An iOS colour adapts to the appearance itself: both appearances share it.
-  expect(themeOf("ios-dark").colors).toBe(themeOf("ios").colors);
   expect(themeOf("ios-dark").tokens).toBe(themeOf("ios").tokens);
   // An Android colour is picked with the scheme.
   expect(themeOf("android-dark").tokens).not.toBe(themeOf("android").tokens);
   expect(themeOf("android").tokens.background).toBe("#FAFAFA");
   expect(themeOf("android-dark").tokens.background).toBe("#0A0A0A");
-  // Nothing about transparency, glass or the old flags is left on the theme.
+  // Nothing about transparency, glass, colour roles or the old flags is left on the theme: colours are tokens.
   expect(Object.keys(themeOf("ios")).sort()).toEqual(
     [
       "avatar",
-      "colors",
       "platform",
       "radius",
       "ramp",
@@ -281,20 +286,15 @@ test("Android resolves a token to its monochrome Material 3 light or dark value"
   expect(themeOf("ios").seed).toBe(themeOf("ios").tokens.primary);
 });
 
-test("each old colour role resolves to a token, in every platform and appearance", () => {
+test("a source network's badge fill is a token, in every platform and appearance", () => {
   for (const kind of KINDS) {
     const theme = themeOf(kind);
-    for (const [role, token] of Object.entries(ROLE_TOKEN))
-      expect(theme.colors[role as keyof typeof ROLE_TOKEN]).toBe(
-        theme.tokens[token],
-      );
     for (const [network, token] of Object.entries(NETWORK_TOKEN))
-      expect(theme.colors.network[network as keyof typeof NETWORK_TOKEN]).toBe(
+      expect(networkFill(theme, network as keyof typeof NETWORK_TOKEN)).toBe(
         theme.tokens[token],
       );
   }
   // A wash is a token of its own, not a colour mixed with alpha.
-  expect(ROLE_TOKEN.tintContainer).toBe("accent");
   expect(NAMES).toContain("destructiveWash");
 });
 

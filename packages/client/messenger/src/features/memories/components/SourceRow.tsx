@@ -61,9 +61,9 @@ function Absent(props: r<{ icon: IconName; text: string }>) {
           paddingVertical: theme.space.xs,
         }}
       >
-        <Icon name={props.icon} size={16} color="labelSecondary" />
+        <Icon name={props.icon} size={16} color="mutedForeground" />
         <View style={{ flex: 1 }}>
-          <Text role="callout" color="labelSecondary">
+          <Text role="callout" color="mutedForeground">
             {props.text}
           </Text>
         </View>

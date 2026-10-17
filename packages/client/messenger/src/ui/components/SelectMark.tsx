@@ -53,7 +53,7 @@ export function SelectMark(props: r<SelectMarkProps>) {
       <Icon
         name={props.checked ? "checkboxOn" : "checkboxOff"}
         size={CHECKBOX}
-        color={props.checked ? "tint" : "labelSecondary"}
+        color={props.checked ? "primary" : "mutedForeground"}
       />
     );
   return (

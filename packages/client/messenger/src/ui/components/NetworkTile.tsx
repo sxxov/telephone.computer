@@ -1,6 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { NETWORKS } from "../networks";
+import { networkFill } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Icon } from "./Icon";
@@ -24,12 +25,16 @@ export function NetworkTile(props: r<NetworkTileProps>) {
         width: SIZE,
         height: SIZE,
         borderRadius: RADIUS,
-        backgroundColor: theme.colors.network[props.network],
+        backgroundColor: networkFill(theme, props.network),
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Icon name={NETWORKS[props.network].icon} size={GLYPH} color="onFixed" />
+      <Icon
+        name={NETWORKS[props.network].icon}
+        size={GLYPH}
+        color="fixedForeground"
+      />
     </View>
   );
 }

@@ -28,8 +28,8 @@ function Attachment(props: r<{ label: string }>) {
       : "document";
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Icon name={icon} size={18} color="onBubbleOut" />
-      <Text role="callout" color="onBubbleOut">
+      <Icon name={icon} size={18} color="bubbleOutForeground" />
+      <Text role="callout" color="bubbleOutForeground">
         {props.label}
       </Text>
     </View>
@@ -52,7 +52,11 @@ function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
         minHeight: 24,
       }}
     >
-      <Text role="caption" strong color={failure ? "error" : "labelSecondary"}>
+      <Text
+        role="caption"
+        strong
+        color={failure ? "failure" : "mutedForeground"}
+      >
         {row.mark === "not_sent" && row.retry
           ? "Not sent ·"
           : MARK_TEXT[row.mark]}
@@ -65,7 +69,7 @@ function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
           onPress={props.onRetry}
           {...pressFeedback(theme, { justifyContent: "center" })}
         >
-          <Text role="caption" strong color="error">
+          <Text role="caption" strong color="failure">
             Retry
           </Text>
         </Pressable>
@@ -95,7 +99,7 @@ function Row(props: r<{ row: SendRow; onRetry: () => void }>) {
           gap: 8,
         }}
       >
-        {failed(row.mark) && <Icon name="warning" size={20} color="error" />}
+        {failed(row.mark) && <Icon name="warning" size={20} color="failure" />}
         <Bubble view={row.bubble} media={media} sparkle={null} />
       </View>
       <Outcome row={row} onRetry={props.onRetry} />
@@ -124,7 +128,7 @@ export function SendRows(props: r<SendRowsProps>) {
               justifyContent: "center",
             })}
           >
-            <Text role="callout" strong color="tint">
+            <Text role="callout" strong color="primary">
               Older sent messages
             </Text>
           </Pressable>

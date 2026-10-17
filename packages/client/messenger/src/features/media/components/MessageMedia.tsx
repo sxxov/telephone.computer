@@ -49,10 +49,10 @@ function TimePill(props: r<{ frame: PhotoFrame }>) {
           PILL_MIN_RADIUS,
           concentric(props.frame.corners.bottomRight, PILL_INSET),
         ),
-        backgroundColor: theme.colors.mediaScrim,
+        backgroundColor: theme.tokens.mediaScrim,
       }}
     >
-      <Text role="micro" color="onFixed">
+      <Text role="micro" color="fixedForeground">
         {props.frame.pill}
       </Text>
     </View>
@@ -62,9 +62,9 @@ function TimePill(props: r<{ frame: PhotoFrame }>) {
 /** What stands in for a photo: the Image icon until it draws, or why it cannot. */
 function Placeholder(props: r<{ note: string | null }>) {
   return props.note === null ? (
-    <Icon name="photo" size={PHOTO_ICON} color="labelSecondary" />
+    <Icon name="photo" size={PHOTO_ICON} color="mutedForeground" />
   ) : (
-    <Text role="callout" color="labelSecondary" center>
+    <Text role="callout" color="mutedForeground" center>
       {props.note}
     </Text>
   );
@@ -80,8 +80,8 @@ function NamedFile(props: r<MessageMediaProps>) {
   const label = mediaLabel(props.kind);
   const content = (
     <>
-      <Icon name="document" size={18} color="labelSecondary" />
-      <Text role="callout" color="labelSecondary">
+      <Icon name="document" size={18} color="mutedForeground" />
+      <Text role="callout" color="mutedForeground">
         {props.busy === true ? "Opening…" : label}
       </Text>
     </>
@@ -135,7 +135,7 @@ export function MessageMedia(props: r<MessageMediaProps>) {
           justifyContent: "center",
           overflow: "hidden",
           padding: theme.space.md,
-          backgroundColor: theme.colors.photoPlaceholder,
+          backgroundColor: theme.tokens.photoPlaceholder,
         },
         cornerStyle(props.frame.corners),
       ]}

@@ -312,7 +312,7 @@ test("a send waiting for the network is told above the composer and tried now on
   const label = nodes(waiting.tree, "Text").find((node) =>
     text(node).includes("Waiting for network"),
   )!;
-  expect(styleOf(label).color).toBe(env.theme.colors.warning);
+  expect(styleOf(label).color).toBe(env.theme.tokens.offline);
   expect(glyphs(waiting.tree)[0]).toBe("clock");
 });
 
@@ -330,7 +330,7 @@ test("a refused send, a reply problem and an attach problem are told in red; a s
       text(node).includes("too large"),
     )!,
   ).color;
-  expect(colour).toBe(env.theme.colors.error);
+  expect(colour).toBe(env.theme.tokens.failure);
   for (const state of [
     { kind: "sending" },
     { kind: "sent" },
@@ -346,7 +346,7 @@ test("the Android composer is the same bar on Material surfaces: the field is a 
   // Send is a disc in the tint with the Material Send symbol in it, which ripples on the fill.
   const disc = nodes(tree, "View").find(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.colors.tint &&
+      styleOf(node).backgroundColor === env.theme.tokens.primary &&
       styleOf(node).borderRadius === 24,
   );
   expect(styleOf(disc!)).toMatchObject({
@@ -358,19 +358,19 @@ test("the Android composer is the same bar on Material surfaces: the field is a 
   });
   expect(symbols(button(tree, "Send"), "send")[0]?.props).toMatchObject({
     size: 22,
-    tintColor: env.theme.colors.onTint,
+    tintColor: env.theme.tokens.primaryForeground,
   });
   // Not ready, it is the disabled fill.
   const idle = view({}, {}, "android").tree;
   expect(
     nodes(idle, "View").some(
       (node) =>
-        styleOf(node).backgroundColor === env.theme.colors.disabledFill &&
+        styleOf(node).backgroundColor === env.theme.tokens.disabled &&
         styleOf(node).borderRadius === 24,
     ),
   ).toBe(true);
   expect(symbols(button(idle, "Send"), "send")[0]?.props.tintColor).toBe(
-    env.theme.colors.labelTertiary,
+    env.theme.tokens.subtle,
   );
 });
 
@@ -450,7 +450,7 @@ test("on Android Attach is a tonal icon button that drops Material's menu, which
   await warmNativeSymbols(
     ["add", "photo", "document", "location"],
     22,
-    env.theme.colors.label,
+    env.theme.tokens.foreground,
   );
   const first = mountedAttach();
   const [menu] = nodes(first.tree(), "ComposeDropdownMenu");

@@ -61,7 +61,7 @@ export function JoinLinkView(props: r<JoinLinkViewProps>) {
         {props.state === "joining" ? (
           <ActivityLabel label={SAYS.joining} />
         ) : (
-          <Text role="body" color="labelSecondary">
+          <Text role="body" color="mutedForeground">
             {SAYS[props.state]}
           </Text>
         )}

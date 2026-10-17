@@ -81,8 +81,8 @@ function AndroidSortMenu(props: r<SortMenuProps>) {
   const { tokens, size } = theme;
   const [open, setOpen] = useState(false);
   // The size the app bar's symbols are drawn at at start, so the sort icon is there when the button first draws.
-  const sort = useNativeSymbol("sort", BAR_SYMBOL_SIZE, "label");
-  const check = useNativeSymbol("check", BAR_SYMBOL_SIZE, "label");
+  const sort = useNativeSymbol("sort", BAR_SYMBOL_SIZE, "foreground");
+  const check = useNativeSymbol("check", BAR_SYMBOL_SIZE, "foreground");
   return (
     <NativeHost size={{ width: size.hit, height: size.hit }}>
       <DropdownMenu

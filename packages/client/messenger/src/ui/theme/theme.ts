@@ -1,11 +1,10 @@
+import type { SourceNetwork } from "@common/contracts/source";
 import type { ColorValue } from "react-native";
 import {
   avatarOf,
-  colorsOf,
   resolveTokens,
   spaceIconTintsOf,
   type AvatarTint,
-  type Colors,
   type Tokens,
 } from "./palette";
 import {
@@ -23,9 +22,9 @@ import {
   type TextRole,
   type TypeStyle,
 } from "./scale";
-import type { ColorRole, Scheme, TokenName } from "./tokens";
+import { NETWORK_TOKEN, type Scheme, type TokenName } from "./tokens";
 
-export type { ColorRole, Scheme, TokenName };
+export type { Scheme, TokenName };
 
 type Platform = "ios" | "android";
 
@@ -34,10 +33,8 @@ export type Theme = {
   platform: Platform;
   /** The system appearance; `@expo/ui` hosts take it. iOS colours adapt to it by themselves. */
   scheme: Scheme;
-  /** The design-system tokens: new code names these. */
+  /** The design-system tokens, by name: the only colours a view draws with. */
   tokens: Tokens;
-  /** The old colour roles, each one a token under another name. */
-  colors: Colors;
   /**
    * What a `@expo/ui` host seeds its native palette from: the neutral accent
    * (C135). On iOS it is the SwiftUI tint, so a host that must keep the system's
@@ -72,7 +69,6 @@ function build(
     platform,
     scheme,
     tokens,
-    colors: sibling?.colors ?? colorsOf(tokens),
     seed: tokens.primary,
     avatar: sibling?.avatar ?? avatarOf(platform, scheme),
     spaceIconTints:
@@ -104,12 +100,10 @@ export function selectTheme(platform: string, scheme: Scheme): Theme {
   return theme;
 }
 
-/** The colour of a role or a token. A role is the older name of a token. */
-export function colorOf(
+/** The badge fill of a source network. */
+export function networkFill(
   theme: r<Theme>,
-  name: ColorRole | TokenName,
+  network: SourceNetwork,
 ): ColorValue {
-  return name in theme.colors
-    ? theme.colors[name as ColorRole]
-    : theme.tokens[name as TokenName];
+  return theme.tokens[NETWORK_TOKEN[network]];
 }

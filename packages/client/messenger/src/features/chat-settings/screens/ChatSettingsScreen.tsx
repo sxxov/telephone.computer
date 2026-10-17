@@ -82,7 +82,7 @@ export function ChatSettingsScreen() {
   if (target === null || target.unlisted)
     return (
       <View style={{ padding: theme.space.xl }}>
-        <Text role="body" color="labelSecondary">
+        <Text role="body" color="mutedForeground">
           {status(target, linked.status === "Opening connections")}
         </Text>
       </View>

@@ -48,7 +48,7 @@ export function ChatsNotices(props: r<ChatsNoticesProps>) {
         <View key={notice.text} accessible accessibilityRole="alert">
           <Text
             role="callout"
-            color={notice.tone === "blocked" ? "error" : "label"}
+            color={notice.tone === "blocked" ? "failure" : "foreground"}
           >
             {notice.text}
           </Text>
@@ -56,19 +56,19 @@ export function ChatsNotices(props: r<ChatsNoticesProps>) {
       ))}
       {props.draftsFailed && (
         <View accessible accessibilityRole="alert">
-          <Text role="callout" color="error">
+          <Text role="callout" color="failure">
             Drafts could not be saved on this device.
           </Text>
         </View>
       )}
       {props.status !== "" && (
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           {props.status}
         </Text>
       )}
       {props.failed.length > 0 && (
         <View>
-          <Text role="callout" color="error">
+          <Text role="callout" color="failure">
             {`${props.failed.map(networkLabel).join(", ")} chats could not be read.`}
           </Text>
           <SecondaryButton

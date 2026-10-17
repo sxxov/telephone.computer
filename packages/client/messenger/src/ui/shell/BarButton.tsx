@@ -24,7 +24,7 @@ type BarItem = {
  */
 export function useBarButton(item: r<BarItem>): ReactElement | null {
   const ios = useTheme().platform === "ios";
-  const symbol = useNativeSymbol(item.icon, BAR_SYMBOL_SIZE, "label");
+  const symbol = useNativeSymbol(item.icon, BAR_SYMBOL_SIZE, "foreground");
   const icon = ios ? symbol.ios : symbol.android;
   if (icon === null) return null;
   return (

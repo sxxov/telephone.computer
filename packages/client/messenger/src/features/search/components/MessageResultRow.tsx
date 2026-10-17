@@ -50,7 +50,7 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
         size={40}
         seed={match.chatKey}
         network={network}
-        ring="surface"
+        ring="card"
       />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View
@@ -66,11 +66,11 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
               {chat}
             </Text>
           </View>
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             {sent}
           </Text>
         </View>
-        <Text role="callout" color="labelSecondary" numberOfLines={1}>
+        <Text role="callout" color="mutedForeground" numberOfLines={1}>
           {snippetParts(text, props.query).map(
             (part: r<{ text: string; match: boolean }>, index: number) =>
               part.match ? (

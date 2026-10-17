@@ -128,7 +128,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
   return (
     <View
       {...(props.searching ? {} : swipe.handlers)}
-      style={{ flex: 1, backgroundColor: theme.colors.pageList }}
+      style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}
     >
       <ChatsBar
         account={props.account}

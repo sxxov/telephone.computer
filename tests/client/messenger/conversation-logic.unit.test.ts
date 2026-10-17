@@ -214,14 +214,14 @@ test("the composer tells only what the bubbles do not: a send waiting for the ne
   );
   expect(queued).toMatchObject({
     text: "Waiting for network · 1 queued",
-    color: "warning",
+    color: "offline",
     icon: "clock",
     tryNow: true,
   });
   const [refused] = composerNotices(
     model({ state: { kind: "not_sent", refused: true } }),
   );
-  expect(refused).toMatchObject({ color: "error", tryNow: false });
+  expect(refused).toMatchObject({ color: "failure", tryNow: false });
   expect(refused?.text).toContain("cannot take it");
   expect(
     composerNotices(

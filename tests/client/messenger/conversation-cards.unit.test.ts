@@ -82,7 +82,7 @@ test("the second suggestion is a quiet line that opens the reply sheet, with no 
   // One line in the secondary label, a full touch target high, and no gradient, clip or scroll edge.
   const line = nodes(more, "Text")[0]!;
   expect(line.props.numberOfLines).toBe(1);
-  expect(styleOf(line).color).toBe(env.theme.colors.labelSecondary);
+  expect(styleOf(line).color).toBe(env.theme.tokens.mutedForeground);
   expect(styleOf(more)).toMatchObject({ minHeight: 44 });
   expect(styleOf(more).overflow).toBeUndefined();
   expect(
@@ -128,13 +128,13 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
     marginLeft: 44,
     alignSelf: "flex-start",
     borderRadius: 20,
-    backgroundColor: env.theme.colors.surface,
+    backgroundColor: env.theme.tokens.card,
   });
   // Rows are inset 6, so their corners are 14.
   const row = labelled(tree, OPTIONS[0]!)[0]!;
   expect(styleOf(row)).toMatchObject({ minHeight: 44 });
   const filled = nodes(tree, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.colors.tintContainer,
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
   )!;
   expect(styleOf(filled)).toMatchObject({
     borderRadius: 14,
@@ -389,14 +389,14 @@ test("a send that did not go but can be tried again says 'Not sent ·' in red wi
   // The alert beside the bubble, no clock or check inside it.
   expect(glyphs(tree)).toEqual(["warning"]);
   expect(symbols(tree, "warning")[0]?.props.tintColor).toBe(
-    env.theme.colors.error,
+    env.theme.tokens.failure,
   );
   const texts = nodes(tree, "Text").map((node) => text(node));
   expect(texts).toContain("Not sent ·");
   const notSent = nodes(tree, "Text").find(
     (node) => text(node) === "Not sent ·",
   )!;
-  expect(styleOf(notSent).color).toBe(env.theme.colors.error);
+  expect(styleOf(notSent).color).toBe(env.theme.tokens.failure);
   const retry = nodes(tree, "Pressable").find(
     (node) => text(node) === "Retry",
   )!;
@@ -423,7 +423,7 @@ test("a send that is permanently not sent shows the Failed icon and 'Couldn't se
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Couldn't send",
   )!;
-  expect(styleOf(line).color).toBe(env.theme.colors.error);
+  expect(styleOf(line).color).toBe(env.theme.tokens.failure);
   expect(nodes(tree, "Pressable").some((node) => text(node) === "Retry")).toBe(
     false,
   );
@@ -438,7 +438,7 @@ test("a send the source did not confirm says so quietly and is never retried", (
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Sent, not confirmed",
   )!;
-  expect(styleOf(line).color).not.toBe(env.theme.colors.error);
+  expect(styleOf(line).color).not.toBe(env.theme.tokens.failure);
   expect(nodes(tree, "Pressable")).toHaveLength(1);
 });
 

@@ -48,20 +48,20 @@ export function MemoryRowView(props: r<MemoryRowProps>) {
         <Text
           role="body"
           strike={superseded}
-          color={quiet ? "labelSecondary" : "label"}
+          color={quiet ? "mutedForeground" : "foreground"}
         >
           {memory.text}
         </Text>
-        <Text role="caption" color="labelSecondary">
+        <Text role="caption" color="mutedForeground">
           {dateLabel(memory, props.now)}
         </Text>
         {memory.status === "invalidated" && (
-          <Text role="caption" color="error">
+          <Text role="caption" color="failure">
             {invalidationText(memory.reasons)}
           </Text>
         )}
         {superseded && memory.replacements.length === 0 && (
-          <Text role="caption" color="labelSecondary">
+          <Text role="caption" color="mutedForeground">
             Replaced by a newer memory.
           </Text>
         )}
@@ -72,7 +72,7 @@ export function MemoryRowView(props: r<MemoryRowProps>) {
             <ListRow
               key={replacement.id}
               tinted
-              leading={<Icon name="replacedBy" size={16} color="tint" />}
+              leading={<Icon name="replacedBy" size={16} color="primary" />}
               title={`Replaced by: ${replacement.text ?? "a memory further down the list"}`}
               accessibilityHint="Shows the newer memory"
               onPress={() => props.onShow(replacement.id)}

@@ -64,8 +64,8 @@ export function PageDots(props: r<PageDotsProps>) {
                 height: DOT,
                 borderRadius: DOT / 2,
                 backgroundColor: selected
-                  ? theme.colors.tint
-                  : theme.colors.labelTertiary,
+                  ? theme.tokens.primary
+                  : theme.tokens.subtle,
               }}
             />
           </Pressable>
