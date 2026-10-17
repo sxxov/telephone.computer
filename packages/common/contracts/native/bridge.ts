@@ -1,4 +1,5 @@
 import { nativeConstants } from "./bridge-constants";
+import { nativeMethods } from "./bridge-methods";
 import {
   ReadAccountProfileRequest,
   ReadAccountProfileResponse,
@@ -61,10 +62,19 @@ import {
 } from "./members";
 import {
   MessageReactions,
+  MessageReceipt,
+  MessageReceipts,
   ReactionCount,
   ReactToMessageRequest,
+  ReadMessageInfoRequest,
+  ReadMessageInfoResponse,
   ReadReactionsRequest,
   ReadReactionsResponse,
+  ReadStarredRequest,
+  ReadStarredResponse,
+  ReadStarsRequest,
+  ReadStarsResponse,
+  StarMessageRequest,
 } from "./message-actions";
 import {
   MetaLoginAttemptRequest,
@@ -99,7 +109,6 @@ import {
   ReplyReference,
   TimelineEvent,
 } from "./read-model";
-import { RegisterSourcePushRequest, RegisterSourcePushResponse } from "./push";
 import {
   SearchMatch,
   SearchMessagesRequest,
@@ -133,8 +142,6 @@ import {
   SendReply,
 } from "./send";
 import {
-  ReadChatCoverageRequest,
-  ReadChatCoverageResponse,
   ReadImportCoverageRequest,
   ReadImportCoverageResponse,
   ReadSyncStatusRequest,
@@ -155,128 +162,7 @@ import {
  * so only their TS client is generated.
  */
 export const nativeBridge = {
-  methods: {
-    listChats: { request: ListChatsRequest, response: ListChatsResponse },
-    readTimeline: {
-      request: ReadTimelineRequest,
-      response: ReadTimelineResponse,
-    },
-    readMessages: {
-      request: ReadMessagesRequest,
-      response: ReadMessagesResponse,
-    },
-    countMutedChats: {
-      request: CountMutedChatsRequest,
-      response: CountMutedChatsResponse,
-    },
-    getProfiles: { request: GetProfilesRequest, response: GetProfilesResponse },
-    readMedia: { request: ReadMediaRequest, response: ReadMediaResponse },
-    readMediaCacheSize: {
-      request: ReadMediaCacheSizeRequest,
-      response: ReadMediaCacheSizeResponse,
-    },
-    clearMediaCache: {
-      request: ClearMediaCacheRequest,
-      response: ClearMediaCacheResponse,
-    },
-    sendMessage: { request: SendMessageRequest, response: SendMessageResponse },
-    sendAttachment: {
-      request: SendAttachmentRequest,
-      response: SendMessageResponse,
-    },
-    readSendStatus: {
-      request: ReadSendStatusRequest,
-      response: ReadSendStatusResponse,
-    },
-    listSends: { request: ListSendsRequest, response: ListSendsResponse },
-    readReplyTarget: {
-      request: ReadReplyTargetRequest,
-      response: ReadReplyTargetResponse,
-    },
-    readSendCapability: {
-      request: ReadSendCapabilityRequest,
-      response: ReadSendCapabilityResponse,
-    },
-    readChatFeatures: {
-      request: ReadChatFeaturesRequest,
-      response: ReadChatFeaturesResponse,
-    },
-    readInviteLink: {
-      request: ReadInviteLinkRequest,
-      response: ReadInviteLinkResponse,
-    },
-    leaveChat: { request: LeaveChatRequest, response: ActionResponse },
-    reactToMessage: {
-      request: ReactToMessageRequest,
-      response: ActionResponse,
-    },
-    readReactions: {
-      request: ReadReactionsRequest,
-      response: ReadReactionsResponse,
-    },
-    readGallery: { request: ReadGalleryRequest, response: ReadGalleryResponse },
-    readMembers: { request: ReadMembersRequest, response: ReadMembersResponse },
-    searchMessages: {
-      request: SearchMessagesRequest,
-      response: SearchMessagesResponse,
-    },
-    readSyncStatus: {
-      request: ReadSyncStatusRequest,
-      response: ReadSyncStatusResponse,
-    },
-    resumeSync: {
-      request: ResumeSyncRequest,
-      response: ReadSyncStatusResponse,
-    },
-    readSetupStatus: {
-      request: ReadSetupStatusRequest,
-      response: ReadSetupStatusResponse,
-    },
-    reportSetupFact: {
-      request: ReportSetupFactRequest,
-      response: ReadSetupStatusResponse,
-    },
-    readAccountStatus: {
-      request: ReadAccountStatusRequest,
-      response: ReadAccountStatusResponse,
-    },
-    readAccountProfile: {
-      request: ReadAccountProfileRequest,
-      response: ReadAccountProfileResponse,
-    },
-    readImportCoverage: {
-      request: ReadImportCoverageRequest,
-      response: ReadImportCoverageResponse,
-    },
-    readChatCoverage: {
-      request: ReadChatCoverageRequest,
-      response: ReadChatCoverageResponse,
-    },
-    unlinkAccount: { request: UnlinkAccountRequest, response: UnlinkResponse },
-    eraseLocalData: {
-      request: EraseLocalDataRequest,
-      response: UnlinkResponse,
-    },
-    streamJob: { request: StreamJobRequest, response: JobStreamState },
-    readJobStream: { request: ReadJobStreamRequest, response: JobStreamState },
-    startMetaLogin: { request: StartMetaLoginRequest, response: MetaLoginStep },
-    readMetaLoginStep: {
-      request: MetaLoginAttemptRequest,
-      response: MetaLoginStep,
-    },
-    submitMetaLoginStep: {
-      request: SubmitMetaLoginStepRequest,
-      response: MetaLoginStep,
-    },
-    cancelMetaLogin: {
-      request: MetaLoginAttemptRequest,
-      response: MetaLoginStep,
-    },
-    registerSourcePush: {
-      request: RegisterSourcePushRequest,
-      response: RegisterSourcePushResponse,
-    },
-  },
+  methods: nativeMethods,
   platform: {
     readDeviceSecurity: {
       request: EmptyPlatformRequest,
@@ -348,6 +234,8 @@ export const nativeBridge = {
     localChange: LocalChange,
     mediaChange: MediaChange,
     messageReactions: MessageReactions,
+    messageReceipt: MessageReceipt,
+    messageReceipts: MessageReceipts,
     messageRef: MessageRef,
     metaLoginAttempt: MetaLoginAttemptRequest,
     metaLoginField: MetaLoginField,

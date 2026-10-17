@@ -145,6 +145,9 @@ func (connector *Connector) SendMessageStatus(ctx context.Context, messageStatus
 	_, err := connector.store.db.ExecContext(ctx, `
 		INSERT INTO local_status(kind, reference_id, state, error_code) VALUES ('message', ?, ?, ?)
 	`, evt.TransactionID, messageStatus.Status, messageStatus.ErrorReason)
+	if err == nil {
+		err = connector.recordDelivery(ctx, evt.RoomID, evt.SourceEventID, deliveredTo(messageStatus, evt))
+	}
 	if err != nil {
 		connector.active.Store(false)
 	}

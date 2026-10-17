@@ -26,6 +26,25 @@ export function galleryRoute(chat: r<ChatRoute>) {
   };
 }
 
+/**
+ * One message's receipts: who has read it and who it was delivered to (M14). A
+ * flat route for the reason chat settings are (`app/message-info.tsx`).
+ */
+export function messageInfoRoute(chat: r<ChatRoute>, messageId: string) {
+  return {
+    pathname: "/message-info",
+    params: { chatKey: chat.chatKey, network: chat.network, messageId },
+  };
+}
+
+/** A chat's starred messages (M14), at `app/chat-starred/[chatKey].tsx`. */
+export function starredRoute(chat: r<ChatRoute>) {
+  return {
+    pathname: "/chat-starred/[chatKey]",
+    params: { chatKey: chat.chatKey, network: chat.network },
+  };
+}
+
 /** Search in this chat (UI-05): the chat scopes the search. */
 export function chatSearchRoute(chat: r<ChatRoute>) {
   return {

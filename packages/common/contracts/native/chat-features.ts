@@ -54,9 +54,10 @@ export type ChatReactions = typeof ChatReactions.infer;
  * `description`, `permissions`, `invite` and `leave` are for groups only.
  * `invite` is true only when the account may make an invite link; `report`
  * is false everywhere (no connector can report a group). `encryption` is
- * `end_to_end` only where the source says so. `deleteForMe`, `star` and
- * `messageInfo` are what the source takes of the account's own history and
- * receipts.
+ * `end_to_end` only where the source says so. `star` is WhatsApp's, offered
+ * once the account holds a key to write app state with, and `messageInfo` is
+ * the connector's read receipts. `deleteForMe` is false for every connector:
+ * none reports it, so the app offers no way to delete a message for oneself.
  */
 export const ReadChatFeaturesRequest = type({ "+": "reject", ...ChatTarget });
 export type ReadChatFeaturesRequest = typeof ReadChatFeaturesRequest.infer;

@@ -65,7 +65,7 @@ func TestSyncRememberUpgradeMovesRememberItemsToTheirOwnKind(t *testing.T) {
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("upgrade to 23: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 25)
+	assertLocalSchemaVersion(t, ctx, db, 26)
 	rows, err := db.QueryContext(ctx, `SELECT id, kind, idempotency_key, state, attempts, next_attempt_at, payload FROM sync_queue ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)

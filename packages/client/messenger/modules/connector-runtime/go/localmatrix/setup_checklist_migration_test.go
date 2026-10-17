@@ -28,7 +28,7 @@ func TestSetupChecklistUpgradeAddsTheFactTable(t *testing.T) {
 	if _, err := NewStore(ctx, db); err != nil {
 		t.Fatalf("upgrade to 25: %v", err)
 	}
-	assertLocalSchemaVersion(t, ctx, db, 25)
+	assertLocalSchemaVersion(t, ctx, db, 26)
 	insert := func(fact, state, code string) error {
 		var stored any
 		if code != "" {

@@ -4,6 +4,7 @@ import { ActionMenu } from "../../../ui/components/ActionMenu";
 import { ActionRow } from "../../../ui/components/ActionRow";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { useTheme } from "../../../ui/theme/useTheme";
+import type { IconName } from "../../../ui/icons";
 import type { MenuAction, MenuPlacement, MenuPress } from "../message-menu";
 
 export type MessageMenuViewProps = {
@@ -22,10 +23,26 @@ export type MessageMenuViewProps = {
   memories: ReactNode;
   onReply: () => void;
   onCopy: () => void;
+  /** Opens the message's receipts. */
+  onInfo: () => void;
+  /** Stars the message, or takes its star back. */
+  onStar: () => void;
   /** Closes the menu without choosing: a tap outside it, the escape gesture, the back button. */
   onClose: () => void;
   /** The stack's height, once it is laid out, so it can be lifted to fit. */
   onStackHeight: (height: number) => void;
+};
+
+/** The label and glyph of each action the menu draws itself; Remember this draws its own row. */
+const ROWS: Record<
+  Exclude<MenuAction, "remember">,
+  { label: string; icon: IconName }
+> = {
+  reply: { label: "Reply", icon: "reply" },
+  copy: { label: "Copy", icon: "copy" },
+  info: { label: "Message info", icon: "info" },
+  star: { label: "Star", icon: "star" },
+  unstar: { label: "Unstar", icon: "star" },
 };
 
 /** The bubble grows a little when it is lifted. */
@@ -120,9 +137,17 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
                 ) : (
                   <ActionRow
                     key={action}
-                    label={action === "reply" ? "Reply" : "Copy"}
-                    icon={action === "reply" ? "reply" : "copy"}
-                    onPress={action === "reply" ? props.onReply : props.onCopy}
+                    label={ROWS[action].label}
+                    icon={ROWS[action].icon}
+                    onPress={
+                      {
+                        reply: props.onReply,
+                        copy: props.onCopy,
+                        info: props.onInfo,
+                        star: props.onStar,
+                        unstar: props.onStar,
+                      }[action]
+                    }
                   />
                 ),
               )}

@@ -78,6 +78,9 @@ export const MENU_MEMORIES_SHOWN = 3;
 // only the first few.
 export const GALLERY_PAGE = 60;
 export const GALLERY_STRIP = 4;
+// A page of starred messages is about two screens of rows; the settings row asks for one only, to count them.
+export const STARRED_PAGE = 30;
+export const STARRED_COUNT_PAGE = 1;
 // The members of a group show this many rows on the settings screen before "View all" opens the rest (ui.md 3.5).
 export const MEMBERS_SHOWN = 6;
 // Every API request ends after this long: React Native's fetch waits forever on a stalled connection, which left

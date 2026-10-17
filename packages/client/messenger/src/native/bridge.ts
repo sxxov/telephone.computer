@@ -8,7 +8,8 @@ import * as sync from "@common/contracts/native/sync";
 import { parseResponse } from "@common/contracts/parse-response";
 import { isUnsupported, parseJson } from "./call";
 
-export { createNativeBridge, createPlatformBridge } from "./bridge-calls";
+export { createNativeBridge } from "./bridge-calls";
+export { createPlatformBridge } from "./bridge-platform";
 
 /** The Expo module surface the generated bridge needs. */
 export interface NativeBridgeModule {

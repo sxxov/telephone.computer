@@ -136,7 +136,10 @@ func (source *nativeWhatsAppConnector) LoadUserLogin(ctx context.Context, login 
 		ownPN: expected.ToNonAD(), ownLID: client.Device.GetLID().ToNonAD()}
 	if source.changed != nil {
 		capture.changeHandlerID = capture.inner.AddEventHandlerWithSuccessStatus(func(raw any) bool {
-			switch raw.(type) {
+			switch evt := raw.(type) {
+			case *events.Star:
+				source.recordStar(accountID, evt)
+				return true
 			case *events.OfflineSyncCompleted:
 				source.offline.set(accountID, true)
 				return true

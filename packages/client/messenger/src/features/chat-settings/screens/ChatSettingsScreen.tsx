@@ -18,6 +18,7 @@ import { MemoriesSection } from "../components/MemoriesSection";
 import { ProfileHeader } from "../components/ProfileHeader";
 import { SourceCaption } from "../components/SourceCaption";
 import { SourceSection } from "../components/SourceSection";
+import { StarredSection } from "../components/StarredSection";
 import { SpaceSection } from "../components/SpaceSection";
 
 function SettingsContent(props: r<{ target: ConversationTarget }>) {
@@ -43,6 +44,7 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
         title={target.title}
       >
         <MediaSection target={target} />
+        <StarredSection target={target} />
         <MemoriesSection chat={chat} title={target.title} />
         <SpaceSection chat={chat} />
         <MembersSection target={target} />

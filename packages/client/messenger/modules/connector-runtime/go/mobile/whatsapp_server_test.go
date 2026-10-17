@@ -360,6 +360,8 @@ func (server *fakeWhatsApp) answer(query *waBinary.Node) waBinary.Node {
 		return usyncAnswer(query, result)
 	case "w:g2":
 		return server.groupAnswer(query, result)
+	case "w:sync:app:state":
+		return appStateAnswer(query, result)
 	case "passive", "w:p":
 	case "w:profile:picture":
 		return server.pictureAnswer(query, result)
@@ -410,6 +412,18 @@ func (server *fakeWhatsApp) groupAnswer(query *waBinary.Node, result waBinary.No
 	default:
 		return queryError(result, "501", "feature-not-implemented")
 	}
+	return result
+}
+
+// appStateAnswer takes an app state patch, or answers a sync of it with nothing
+// new: the collection it was asked for, with no patches.
+func appStateAnswer(query *waBinary.Node, result waBinary.Node) waBinary.Node {
+	collection, ok := query.GetOptionalChildByTag("sync", "collection")
+	if !ok {
+		return queryError(result, "400", "bad-request")
+	}
+	result.Content = []waBinary.Node{{Tag: "sync", Content: []waBinary.Node{{Tag: "collection",
+		Attrs: waBinary.Attrs{"name": collection.Attrs["name"], "version": "1"}}}}}
 	return result
 }
 

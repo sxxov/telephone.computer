@@ -20,9 +20,10 @@ import {
   galleryQuery,
   membersQuery,
   profilesQuery,
+  starredQuery,
 } from "../../native/queries";
 import { unopenedConnection } from "../../native/read-model";
-import { GALLERY_PAGE } from "../../limits";
+import { GALLERY_PAGE, STARRED_PAGE } from "../../limits";
 import type { ConversationTarget } from "../conversation/api";
 import { useChatFeatureRead } from "../chats/chat-features";
 import { memberRefs } from "./members";
@@ -227,4 +228,19 @@ export function useChatMembers(target: r<ConversationTarget>) {
     placeholderData: keepPreviousData,
   });
   return { members: query, profiles: profiles.data ?? [] };
+}
+
+/**
+ * A chat's starred messages, newest first, a page at a time, with how many
+ * there are; the first page also serves the settings row's count.
+ */
+export function useStarred(
+  target: r<ConversationTarget>,
+  limit: number = STARRED_PAGE,
+) {
+  const readModel = useReadModel();
+  return useInfiniteQuery({
+    ...starredQuery(readModel, target.connection, target.chatKey, limit),
+    placeholderData: keepPreviousData,
+  });
 }

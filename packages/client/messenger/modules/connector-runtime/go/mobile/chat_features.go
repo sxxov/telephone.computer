@@ -20,15 +20,14 @@ import (
 // features for the chat, read where a send reads them, combined with the
 // chat's saved state: the group's description and timer and its power levels.
 // A feature the connector does not report is absent, so the screen shows
-// nothing for it. Only WhatsApp's connector sets the group's permissions and
-// its app-state history (delete for me, star) is the account's own, so the
-// rows that depend on either are WhatsApp's alone.
+// nothing for it. Only WhatsApp's connector sets the group's permissions, and
+// stars are written to WhatsApp's app state, so the rows that depend on either
+// are WhatsApp's alone.
 
 // chatFacts are the parts of the answer that need the source's own client.
 type chatFacts struct {
 	// appState is true when the account holds a key to write WhatsApp's app
-	// state, which delete for me and star do; the primary phone shares one
-	// after pairing.
+	// state, which a star does; the primary phone shares one after pairing.
 	appState bool
 }
 
@@ -114,7 +113,8 @@ func chatFeaturesOf(network string, features *event.RoomFeatures, settings readm
 	if features.Reaction.Partial() {
 		response.Reactions = &chatReactions{Allowed: append([]string{}, features.AllowedReactions...)}
 	}
-	response.DeleteForMe = whatsapp && facts.appState
+	// Delete for me is no connector's: each reports DeleteForMe false, and
+	// whatsmeow has no builder for the app-state change, so it is never offered.
 	response.Star = whatsapp && facts.appState
 	response.MessageInfo = features.ReadReceipts
 	return response

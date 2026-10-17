@@ -185,6 +185,10 @@ func (intent *Intent) SendState(ctx context.Context, roomID id.RoomID, eventType
 }
 
 func (intent *Intent) MarkRead(ctx context.Context, roomID id.RoomID, eventID id.EventID, ts time.Time) error {
+	// Another person's read receipt is theirs: it does not move the account's own read position.
+	if !intent.IsDoublePuppet() {
+		return intent.connector.recordRead(ctx, roomID, intent.mxid, eventID, ts)
+	}
 	result, err := intent.connector.store.db.ExecContext(ctx, `UPDATE local_room SET read_event_id=?, unread=0 WHERE room_id=?`, eventID, roomID)
 	if err != nil {
 		return err

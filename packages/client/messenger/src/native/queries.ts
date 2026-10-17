@@ -8,7 +8,12 @@ import type {
   ReadGalleryResponse,
 } from "@common/contracts/native/gallery";
 import type { ReadMembersResponse } from "@common/contracts/native/members";
-import type { ReadReactionsResponse } from "@common/contracts/native/message-actions";
+import type {
+  ReadMessageInfoResponse,
+  ReadReactionsResponse,
+  ReadStarredResponse,
+  ReadStarsResponse,
+} from "@common/contracts/native/message-actions";
 import type {
   GetProfilesResponse,
   ListChatsResponse,
@@ -298,6 +303,74 @@ export function reactionsQuery(
         chatKey,
         messageIds: [...messageIds],
       }),
+    staleTime: Infinity,
+  });
+}
+
+/** Who has read and who was delivered one message of the account's own (M14). */
+export function messageInfoQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  messageId: string,
+) {
+  return queryOptions({
+    queryKey: readModelKeys.messageInfo(connection, chatKey, messageId),
+    queryFn: (): Promise<ReadMessageInfoResponse> =>
+      readModel.bridge.readMessageInfo({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        messageId,
+      }),
+    staleTime: Infinity,
+  });
+}
+
+/** Which of the named messages of a chat are starred, for the menu's Star or Unstar. */
+export function starsQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  messageIds: readonly string[],
+) {
+  return queryOptions({
+    queryKey: readModelKeys.stars(connection, chatKey, messageIds),
+    queryFn: (): Promise<ReadStarsResponse> =>
+      readModel.bridge.readStars({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        messageIds: [...messageIds],
+      }),
+    staleTime: Infinity,
+  });
+}
+
+/** A chat's starred messages, newest first, a page of `limit` at a time, with how many there are. */
+export function starredQuery(
+  readModel: ReadModel,
+  connection: r<ReadConnection>,
+  chatKey: string,
+  limit: number,
+) {
+  return infiniteQueryOptions({
+    queryKey: readModelKeys.starred(connection, chatKey, limit),
+    queryFn: ({
+      pageParam,
+    }: r<{ pageParam: string | null }>): Promise<ReadStarredResponse> =>
+      readModel.bridge.readStarred({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        chatKey,
+        limit,
+        ...(pageParam === null ? {} : { beforeSeq: pageParam }),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: r<ReadStarredResponse>) => last.nextBeforeSeq,
     staleTime: Infinity,
   });
 }

@@ -101,8 +101,12 @@ export function ${exported}(native: ${module}) {
 }`;
 }
 
-/** The generated TS: the bridge's module surface and events, and its typed calls in a file of their own, so neither outgrows the source size bound. */
-export type TsFiles = { bridge: string; calls: string };
+/**
+ * The generated TS: the bridge's module surface and events, its typed connector
+ * calls, and its typed platform calls, each in a file of its own so none
+ * outgrows the source size bound.
+ */
+export type TsFiles = { bridge: string; calls: string; platform: string };
 
 export function generateTs(bridge: r<TsBridge>): TsFiles {
   const events = bridge.events.map(
@@ -125,9 +129,6 @@ export function ${eventSubscriber(event.name)}(
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };`,
   );
-  const callSchemas = [...bridge.methods, ...bridge.platform].flatMap(
-    (method) => [method.request, method.response],
-  );
   return {
     bridge: `${tsHeader}
 import { ArkErrors } from "arktype";
@@ -135,7 +136,8 @@ ${imports(bridge.events.map((event) => event.payload)).join("\n")}
 import { parseResponse } from "@common/contracts/parse-response";
 import { isUnsupported, parseJson } from "./call";
 
-export { createNativeBridge, createPlatformBridge } from "./bridge-calls";
+export { createNativeBridge } from "./bridge-calls";
+export { createPlatformBridge } from "./bridge-platform";
 
 /** The Expo module surface the generated bridge needs. */
 export interface NativeBridgeModule {
@@ -150,10 +152,16 @@ ${events.join("\n")}
 `,
     calls: `${tsHeader}
 import { type Type } from "arktype";
-${imports(callSchemas).join("\n")}
-import type { NativeBridgeModule, PlatformBridgeModule } from "./bridge";
-import { nativeMethod, platformMethod } from "./call";
+${imports(bridge.methods.flatMap((method) => [method.request, method.response])).join("\n")}
+import type { NativeBridgeModule } from "./bridge";
+import { nativeMethod } from "./call";
 ${factories(bridge.methods, "nativeCalls", "NativeBridgeModule", "nativeMethod", "createNativeBridge", "Typed native calls;")}
+`,
+    platform: `${tsHeader}
+import { type Type } from "arktype";
+${imports(bridge.platform.flatMap((method) => [method.request, method.response])).join("\n")}
+import type { PlatformBridgeModule } from "./bridge";
+import { platformMethod } from "./call";
 ${factories(bridge.platform, "platformCalls", "PlatformBridgeModule", "platformMethod", "createPlatformBridge", "Typed platform calls;")}
 `,
   };

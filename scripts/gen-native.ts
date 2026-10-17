@@ -15,6 +15,7 @@ export const nativeOutputs = {
   go: "packages/client/messenger/modules/connector-runtime/go/mobile/zz_generated.go",
   ts: "packages/client/messenger/src/native/bridge.ts",
   tsCalls: "packages/client/messenger/src/native/bridge-calls.ts",
+  tsPlatform: "packages/client/messenger/src/native/bridge-platform.ts",
 } as const;
 
 async function schemaExports(): Promise<Map<unknown, SchemaExport>> {
@@ -84,6 +85,10 @@ export async function generateNativeFiles(): Promise<
     {
       path: nativeOutputs.tsCalls,
       content: await formatted(nativeOutputs.tsCalls, ts.calls),
+    },
+    {
+      path: nativeOutputs.tsPlatform,
+      content: await formatted(nativeOutputs.tsPlatform, ts.platform),
     },
   ];
 }

@@ -62,6 +62,24 @@ const SHEET = {
   contentStyle: { backgroundColor: "transparent" },
 } as const;
 
+/** The screens that use the platform's own header, by route and title (M14). */
+const HEADER_SCREENS = [
+  { name: "chat-gallery/[chatKey]", title: "Media, Links and Docs" },
+  { name: "message-info", title: "Message Info" },
+  { name: "chat-starred/[chatKey]", title: "Starred Messages" },
+] as const;
+
+/** The route of each, as an element, for the stack to list. */
+function headerScreens() {
+  return HEADER_SCREENS.map((screen) => (
+    <Stack.Screen
+      key={screen.name}
+      name={screen.name}
+      options={{ title: screen.title }}
+    />
+  ));
+}
+
 // A session the API ended (401) opens the first run's welcome screen, where
 // the person signs in again; an app below the API's minimum version (426)
 // opens the update screen.
@@ -186,11 +204,7 @@ function RootLayout() {
                 name="chat-settings/[chatKey]"
                 options={{ headerShown: false, title: "Chat Settings" }}
               />
-              {/* A chat's gallery uses the platform's own header. */}
-              <Stack.Screen
-                name="chat-gallery/[chatKey]"
-                options={{ title: "Media, Links and Docs" }}
-              />
+              {headerScreens()}
               {/* Search and Sources are sheets over the screen behind them. */}
               <Stack.Screen name="search/index" options={SHEET} />
               <Stack.Screen name="memories/sources" options={SHEET} />

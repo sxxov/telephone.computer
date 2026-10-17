@@ -10,7 +10,7 @@ export function chatFeatureSamples(
 ) {
   return {
     ...groupSamples(connection),
-    ...messageSamples(connection, chatKey),
+    ...messageSamples(connection, chatKey, event),
     ...shelfSamples(connection, chatKey, event),
   };
 }
@@ -49,7 +49,11 @@ function groupSamples(connection: r<object>) {
 }
 
 /** What the person does to one message. */
-function messageSamples(connection: r<object>, chatKey: string) {
+function messageSamples(
+  connection: r<object>,
+  chatKey: string,
+  event: r<object>,
+) {
   return {
     reactToMessage: {
       request: {
@@ -60,6 +64,41 @@ function messageSamples(connection: r<object>, chatKey: string) {
         emoji: "❤️",
       },
       response: { outcome: "done" },
+    },
+    readMessageInfo: {
+      request: { ...connection, chatKey, messageId: "message-1" },
+      response: {
+        kind: "found",
+        mine: true,
+        sentAt: "2026-10-17T08:00:00.000Z",
+        read: {
+          total: 2,
+          people: [{ userId: "mum", at: "2026-10-17T08:10:00.000Z" }],
+        },
+        delivered: { total: 0, people: [] },
+      },
+    },
+    starMessage: {
+      request: {
+        ...connection,
+        ...chat,
+        messageId: "message-1",
+        partId: "",
+        starred: true,
+      },
+      response: { outcome: "done" },
+    },
+    readStars: {
+      request: {
+        ...connection,
+        chatKey,
+        messageIds: ["message-1", "message-2"],
+      },
+      response: { starred: ["message-1"] },
+    },
+    readStarred: {
+      request: { ...connection, chatKey, beforeSeq: "43", limit: 30 },
+      response: { count: 3, events: [event], nextBeforeSeq: "12" },
     },
     readReactions: {
       request: {
@@ -134,6 +173,23 @@ export function invalidChatFeatureRequests(
       { ...connection, ...chat, messageId: "message-1" },
       { ...connection, ...chat, messageId: "message-1", emoji: "" },
       { ...connection, ...chat, messageId: "message-1", emoji: "x".repeat(33) },
+    ],
+    readMessageInfo: [
+      { ...connection, chatKey },
+      { ...connection, chatKey, messageId: "" },
+    ],
+    starMessage: [
+      { ...connection, ...chat, messageId: "message-1" },
+      { ...connection, ...chat, messageId: "message-1", starred: "yes" },
+    ],
+    readStars: [
+      { ...connection, chatKey, messageIds: [] },
+      { ...connection, chatKey, messageIds: Array(101).fill("m") as string[] },
+    ],
+    readStarred: [
+      { ...connection, chatKey, limit: 0 },
+      { ...connection, chatKey, limit: 101 },
+      { ...connection, chatKey, beforeSeq: "0", limit: 10 },
     ],
     readReactions: [
       { ...connection, chatKey, messageIds: [] },

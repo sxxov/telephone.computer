@@ -2,14 +2,12 @@
 import { type Type } from "arktype";
 import * as account from "@common/contracts/native/account";
 import * as chatFeatures from "@common/contracts/native/chat-features";
-import * as device from "@common/contracts/native/device";
 import * as gallery from "@common/contracts/native/gallery";
 import * as jobs from "@common/contracts/native/jobs";
 import * as media from "@common/contracts/native/media";
 import * as members from "@common/contracts/native/members";
 import * as messageActions from "@common/contracts/native/message-actions";
 import * as metaLogin from "@common/contracts/native/meta-login";
-import * as pairing from "@common/contracts/native/pairing";
 import * as push from "@common/contracts/native/push";
 import * as readModel from "@common/contracts/native/read-model";
 import * as search from "@common/contracts/native/search";
@@ -17,8 +15,8 @@ import * as send from "@common/contracts/native/send";
 import * as setup from "@common/contracts/native/setup";
 import * as sync from "@common/contracts/native/sync";
 import * as unlink from "@common/contracts/native/unlink";
-import type { NativeBridgeModule, PlatformBridgeModule } from "./bridge";
-import { nativeMethod, platformMethod } from "./call";
+import type { NativeBridgeModule } from "./bridge";
+import { nativeMethod } from "./call";
 
 function nativeCalls1(native: NativeBridgeModule) {
   const call = <Q extends Type, S extends Type>(
@@ -34,7 +32,7 @@ function nativeCalls1(native: NativeBridgeModule) {
     ),
     readTimeline: call(
       "readTimeline",
-      readModel.ReadTimelineRequest,
+      messageActions.ReadStarredRequest,
       readModel.ReadTimelineResponse,
     ),
     readMessages: call(
@@ -127,10 +125,10 @@ function nativeCalls2(native: NativeBridgeModule) {
       messageActions.ReadReactionsRequest,
       messageActions.ReadReactionsResponse,
     ),
-    readGallery: call(
-      "readGallery",
-      gallery.ReadGalleryRequest,
-      gallery.ReadGalleryResponse,
+    readMessageInfo: call(
+      "readMessageInfo",
+      messageActions.ReadMessageInfoRequest,
+      messageActions.ReadMessageInfoResponse,
     ),
   };
 }
@@ -141,6 +139,26 @@ function nativeCalls3(native: NativeBridgeModule) {
     response: S,
   ) => nativeMethod(native, method, request, response);
   return {
+    starMessage: call(
+      "starMessage",
+      messageActions.StarMessageRequest,
+      chatFeatures.ActionResponse,
+    ),
+    readStars: call(
+      "readStars",
+      messageActions.ReadReactionsRequest,
+      messageActions.ReadStarsResponse,
+    ),
+    readStarred: call(
+      "readStarred",
+      messageActions.ReadStarredRequest,
+      messageActions.ReadStarredResponse,
+    ),
+    readGallery: call(
+      "readGallery",
+      gallery.ReadGalleryRequest,
+      gallery.ReadGalleryResponse,
+    ),
     readMembers: call(
       "readMembers",
       members.ReadMembersRequest,
@@ -171,6 +189,15 @@ function nativeCalls3(native: NativeBridgeModule) {
       setup.ReportSetupFactRequest,
       setup.ReadSetupStatusResponse,
     ),
+  };
+}
+function nativeCalls4(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
     readAccountStatus: call(
       "readAccountStatus",
       account.ReadAccountProfileRequest,
@@ -191,15 +218,6 @@ function nativeCalls3(native: NativeBridgeModule) {
       readModel.ListChatsRequest,
       sync.ReadChatCoverageResponse,
     ),
-  };
-}
-function nativeCalls4(native: NativeBridgeModule) {
-  const call = <Q extends Type, S extends Type>(
-    method: string,
-    request: Q,
-    response: S,
-  ) => nativeMethod(native, method, request, response);
-  return {
     unlinkAccount: call(
       "unlinkAccount",
       account.ReadAccountProfileRequest,
@@ -226,6 +244,15 @@ function nativeCalls4(native: NativeBridgeModule) {
       metaLogin.MetaLoginAttemptRequest,
       metaLogin.MetaLoginStep,
     ),
+  };
+}
+function nativeCalls5(native: NativeBridgeModule) {
+  const call = <Q extends Type, S extends Type>(
+    method: string,
+    request: Q,
+    response: S,
+  ) => nativeMethod(native, method, request, response);
+  return {
     submitMetaLoginStep: call(
       "submitMetaLoginStep",
       metaLogin.SubmitMetaLoginStepRequest,
@@ -251,89 +278,6 @@ export function createNativeBridge(native: NativeBridgeModule) {
     ...nativeCalls2(native),
     ...nativeCalls3(native),
     ...nativeCalls4(native),
+    ...nativeCalls5(native),
   };
-}
-
-function platformCalls1(native: PlatformBridgeModule) {
-  const call = <Q extends Type, S extends Type>(
-    method: string,
-    request: Q,
-    response: S,
-  ) => platformMethod(native, method, request, response);
-  return {
-    readDeviceSecurity: call(
-      "readDeviceSecurity",
-      device.EmptyPlatformRequest,
-      device.ReadDeviceSecurityResponse,
-    ),
-    prepareLocalDatabaseDirectory: call(
-      "prepareLocalDatabaseDirectory",
-      device.EmptyPlatformRequest,
-      device.PrepareLocalDatabaseDirectoryResponse,
-    ),
-    readPushToken: call(
-      "readPushToken",
-      device.EmptyPlatformRequest,
-      device.ReadPushTokenResponse,
-    ),
-    setPushRegistration: call(
-      "setPushRegistration",
-      device.SetPushRegistrationRequest,
-      device.SetPushRegistrationResponse,
-    ),
-    clearPushRegistration: call(
-      "clearPushRegistration",
-      device.ClearPushRegistrationRequest,
-      device.ClearPushRegistrationResponse,
-    ),
-    setNotificationFocus: call(
-      "setNotificationFocus",
-      device.SetNotificationFocusRequest,
-      device.SetNotificationFocusResponse,
-    ),
-    readNotificationSettings: call(
-      "readNotificationSettings",
-      device.EmptyPlatformRequest,
-      device.NotificationSettings,
-    ),
-    setNotificationSettings: call(
-      "setNotificationSettings",
-      device.SetNotificationSettingsRequest,
-      device.NotificationSettings,
-    ),
-    scheduleBackgroundSync: call(
-      "scheduleBackgroundSync",
-      device.ClearPushRegistrationRequest,
-      device.ScheduleBackgroundSyncResponse,
-    ),
-    showPairingCode: call(
-      "showPairingCode",
-      pairing.ShowPairingCodeRequest,
-      pairing.ShowPairingCodeResponse,
-    ),
-  };
-}
-function platformCalls2(native: PlatformBridgeModule) {
-  const call = <Q extends Type, S extends Type>(
-    method: string,
-    request: Q,
-    response: S,
-  ) => platformMethod(native, method, request, response);
-  return {
-    endPairingCode: call(
-      "endPairingCode",
-      pairing.EndPairingCodeRequest,
-      pairing.EndPairingCodeResponse,
-    ),
-    openWhatsApp: call(
-      "openWhatsApp",
-      device.EmptyPlatformRequest,
-      pairing.OpenWhatsAppResponse,
-    ),
-  };
-}
-
-/** Typed platform calls; every response goes through parseResponse. */
-export function createPlatformBridge(native: PlatformBridgeModule) {
-  return { ...platformCalls1(native), ...platformCalls2(native) };
 }

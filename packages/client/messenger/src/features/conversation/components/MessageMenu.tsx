@@ -1,5 +1,3 @@
-import * as Sentry from "@sentry/react-native";
-import { setStringAsync } from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { Fragment, useContext, useState } from "react";
 import { useWindowDimensions } from "react-native";
@@ -13,13 +11,9 @@ import { useChatSpaces } from "../../memories/search-api";
 import { usePaidAccount } from "../../groups/api";
 import { MemoriesContext } from "../memories";
 import { useMessageReactions, useReactToMessage } from "../message-actions";
+import { useMenuActions } from "../message-menu-actions";
 import { ownReaction, reactionChoices, reactionRequest } from "../reactions";
-import {
-  menuActions,
-  placeMenu,
-  type MenuCapabilities,
-  type MenuPress,
-} from "../message-menu";
+import { menuActions, placeMenu, type MenuPress } from "../message-menu";
 import { memoryEntries, type MemoryEntry } from "../memory-marks";
 import { RememberContext, type Remember } from "../remember";
 import { rememberRow, requestOf } from "../remember-row";
@@ -148,10 +142,7 @@ export function MessageMenu(props: r<MessageMenuProps>) {
   const [stackHeight, setStackHeight] = useState(0);
   const remember = useContext(RememberContext);
   const { press, onClose } = props;
-  const can: MenuCapabilities = {
-    canReply: props.canReply,
-    canRemember: remember !== null,
-  };
+  const menu = useMenuActions({ ...props, canRemember: remember !== null });
   const placement = placeMenu({
     rect: press.rect,
     mine: press.mine,
@@ -167,7 +158,7 @@ export function MessageMenu(props: r<MessageMenuProps>) {
       placement={placement}
       windowWidth={window.width}
       bottomRoom={insets.bottom + MARGIN}
-      actions={menuActions(press.event, can)}
+      actions={menuActions(press.event, menu.can)}
       reactions={
         <ReactionsHost
           {...props}
@@ -194,13 +185,9 @@ export function MessageMenu(props: r<MessageMenuProps>) {
         />
       }
       onReply={() => props.onReply(press)}
-      onCopy={() => {
-        onClose();
-        void setStringAsync(press.event.text).then(
-          undefined,
-          (error: unknown) => Sentry.captureException(error),
-        );
-      }}
+      onCopy={menu.onCopy}
+      onInfo={menu.onInfo}
+      onStar={menu.onStar}
       onClose={onClose}
       onStackHeight={setStackHeight}
     />

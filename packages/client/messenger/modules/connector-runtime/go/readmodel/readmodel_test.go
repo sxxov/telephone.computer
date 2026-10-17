@@ -34,6 +34,8 @@ const bridgeTablesForTest = `
 		PRIMARY KEY (bridge_id, id));
 	CREATE TABLE user_login (bridge_id TEXT NOT NULL, user_mxid TEXT NOT NULL, id TEXT NOT NULL,
 		remote_name TEXT NOT NULL, remote_profile jsonb, PRIMARY KEY (bridge_id, id));
+	CREATE TABLE message (bridge_id TEXT NOT NULL, id TEXT NOT NULL, part_id TEXT NOT NULL, room_receiver TEXT NOT NULL,
+		sender_mxid TEXT NOT NULL DEFAULT '', PRIMARY KEY (bridge_id, room_receiver, id, part_id));
 	CREATE TABLE reaction (bridge_id TEXT NOT NULL, message_id TEXT NOT NULL, message_part_id TEXT NOT NULL,
 		sender_id TEXT NOT NULL, sender_mxid TEXT NOT NULL DEFAULT '', emoji_id TEXT NOT NULL, room_id TEXT NOT NULL,
 		room_receiver TEXT NOT NULL, mxid TEXT NOT NULL, timestamp BIGINT NOT NULL, emoji TEXT NOT NULL,

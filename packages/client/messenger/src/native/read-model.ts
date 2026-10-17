@@ -222,6 +222,48 @@ export const readModelKeys = {
     chatKey: string,
     messageIds: readonly string[],
   ) => [...readModelKeys.reactionsOf(connection, chatKey), messageIds] as const,
+  /** Who has read and who was delivered one message of the account's own; a change naming the chat reads it again. */
+  messageInfo: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    messageId: string,
+  ) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "message-info",
+      chatKey,
+      messageId,
+    ] as const,
+  /** Every message info read of one chat. */
+  messageInfosOf: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "message-info",
+      chatKey,
+    ] as const,
+  /** Which of the named messages of one chat are starred, and the chat's starred list. */
+  starsOf: (connection: r<ReadConnection>, chatKey: string) =>
+    [
+      "readModel",
+      connection.network,
+      connection.connectionId,
+      connection.generation,
+      "stars",
+      chatKey,
+    ] as const,
+  stars: (
+    connection: r<ReadConnection>,
+    chatKey: string,
+    messageIds: readonly string[],
+  ) => [...readModelKeys.starsOf(connection, chatKey), messageIds] as const,
+  starred: (connection: r<ReadConnection>, chatKey: string, limit: number) =>
+    [...readModelKeys.starsOf(connection, chatKey), "list", limit] as const,
   /** One chat's saved sends, which change events also name. */
   sends: (connection: r<ReadConnection>, chatKey: string) =>
     [
