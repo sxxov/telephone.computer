@@ -8,14 +8,14 @@ import { useMediaImage } from "../../media/api";
 import { useAnnounce } from "../announce";
 import { useOpenSourceApp } from "../api";
 import { openFailureText, openStatusText } from "../open-app";
-import { ActionsRow } from "./ActionsRow";
+import { HeaderActions } from "./HeaderActions";
 import { HeaderBlock } from "./HeaderBlock";
 import { ProfileHeader } from "./ProfileHeader";
 
 /**
  * The top of the settings, under the bar: the chat's avatar, name and source
- * app, and Search and Open in app. It is the first row of the form and scrolls
- * with it. A failure to open the source app is announced to a screen reader.
+ * app, and Search and Open in app, natively. It is the first rows of the form and
+ * scrolls with it. A failure to open the source app is announced to a screen reader.
  */
 export function ProfileSection(props: r<{ target: ConversationTarget }>) {
   const router = useRouter();
@@ -27,16 +27,9 @@ export function ProfileSection(props: r<{ target: ConversationTarget }>) {
   const state = { status: open.status, data: open.data };
   useAnnounce(openFailureText(chat.network, state));
   return (
-    <HeaderBlock>
-      <View style={{ paddingVertical: theme.space.lg }}>
-        <ProfileHeader
-          title={target.title}
-          network={chat.network}
-          seed={target.chatKey}
-          image={image}
-          memberCount={target.memberCount}
-        />
-        <ActionsRow
+    <HeaderBlock
+      actions={
+        <HeaderActions
           onSearch={() => router.push(chatSearchRoute(chat))}
           openApp={{
             appName: networkLabel(chat.network),
@@ -44,6 +37,16 @@ export function ProfileSection(props: r<{ target: ConversationTarget }>) {
             onOpen: () => open.mutate(),
           }}
           status={openStatusText(chat.network, state)}
+        />
+      }
+    >
+      <View style={{ paddingTop: theme.space.lg }}>
+        <ProfileHeader
+          title={target.title}
+          network={chat.network}
+          seed={target.chatKey}
+          image={image}
+          memberCount={target.memberCount}
         />
       </View>
     </HeaderBlock>

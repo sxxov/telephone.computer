@@ -6,7 +6,8 @@ import { makeTempDir } from "../../support/tmp";
 
 // Android 11 and later hide other apps unless the manifest names them, so
 // Open in app can ask whether Instagram or Messenger is installed
-// (`Linking.canOpenURL`) only for the schemes the manifest's <queries> lists.
+// (`Linking.canOpenURL`) only for the schemes the manifest's <queries> lists, and
+// the same plugin names WhatsApp's package for the launch intent.
 
 const messenger = fileURLToPath(
   new URL("../../../packages/client/messenger/", import.meta.url),
@@ -53,12 +54,12 @@ async function prebuild(runs: number, manifest: string): Promise<string> {
     (plugin: unknown) =>
       Array.isArray(plugin) &&
       String(plugin[0]).includes("android-app-queries"),
-  ) as [string, { schemes: string[] }] | undefined;
+  ) as [string, Record<string, unknown>] | undefined;
   if (entry === undefined) throw new Error("App queries plugin not configured");
   const plugin = (await import(join(messenger, entry[0]))) as {
     default: (
       config: r<ExpoConfig>,
-      props: r<{ schemes: string[] }>,
+      props: r<Record<string, unknown>>,
     ) => ExpoConfig;
   };
   const main = join(project, "android/app/src/main");
@@ -95,14 +96,22 @@ function views(manifest: string, scheme: string): number {
   ).length;
 }
 
-test("the app can ask whether Instagram and Messenger are installed: each scheme is in <queries> once, beside the entries already there", async () => {
+/** How many `<package>` entries of the manifest name WhatsApp. */
+function whatsapp(manifest: string): number {
+  return (manifest.match(/<package android:name="com\.whatsapp"/g) ?? [])
+    .length;
+}
+
+test("the app can ask whether Instagram and Messenger are installed and can see WhatsApp: each scheme and the package are in <queries> once, beside the entries already there", async () => {
   for (const runs of [1, 2]) {
     const manifest = await prebuild(runs, MANIFEST);
     expect(manifest.match(/<queries>/g)).toHaveLength(1);
     for (const scheme of SCHEMES) expect(views(manifest, scheme)).toBe(1);
+    expect(whatsapp(manifest)).toBe(1);
     expect(manifest).toContain('<data android:scheme="https"');
     const bare = await prebuild(runs, BARE_MANIFEST);
     expect(bare.match(/<queries>/g)).toHaveLength(1);
     for (const scheme of SCHEMES) expect(views(bare, scheme)).toBe(1);
+    expect(whatsapp(bare)).toBe(1);
   }
 });

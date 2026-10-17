@@ -6,6 +6,7 @@ import {
   createElement,
   decorations,
   draw,
+  everyNode,
   loadSource,
   modifierOf,
   mount,
@@ -36,7 +37,10 @@ const ProfileHeader = await feature(
   `${dir}/ProfileHeader.tsx`,
   "ProfileHeader",
 );
-const ActionsRow = await feature(`${dir}/ActionsRow.tsx`, "ActionsRow");
+const HeaderActions = await feature(
+  `${dir}/HeaderActions.tsx`,
+  "HeaderActions",
+);
 const HeaderBlock = await feature(`${dir}/HeaderBlock.tsx`, "HeaderBlock");
 const MemoriesView = await feature(`${dir}/MemoriesView.tsx`, "MemoriesView");
 const SpaceView = await feature(`${dir}/SpaceView.tsx`, "SpaceView");
@@ -100,10 +104,11 @@ test("until the read model gives the group's size the line names the source app"
   expect(text(header({ memberCount: 1 }))).toContain("1 member");
 });
 
-test("the avatar block is the form's first row with no card behind it on iOS, and a hosted list item on Android", () => {
+test("the avatar block is the form's first row with no card behind it on iOS, and a hosted list item on Android, and the actions beside it are the form's own rows", () => {
   useThemeKind("ios");
   const block = draw(HeaderBlock, {
     children: createElement("View", { testID: "profile" }),
+    actions: createElement("View", { testID: "actions" }),
   });
   const [section] = nodes(block, "Section");
   expect(section).toBeDefined();
@@ -116,23 +121,28 @@ test("the avatar block is the form's first row with no card behind it on iOS, an
     bottom: 0,
     trailing: 0,
   });
-  // The view inside is hosted by the form, which gives it the row's width and the height it needs.
+  // The avatar is hosted by the form, which gives it the row's width and the height it needs.
   const [host] = nodes(block, "SwiftRNHostView");
   expect(host?.props.matchContents).toEqual({ vertical: true });
+  const testIds = (tree: unknown) =>
+    nodes(tree, "View").map((node) => node.props.testID);
+  expect(testIds(host)).toEqual(["profile"]);
+  // The actions are a row of the same section, outside the hosted view.
+  expect(testIds(section)).toEqual(["profile", "actions"]);
   useThemeKind("android");
   const android = draw(HeaderBlock, {
     children: createElement("View", { testID: "profile" }),
+    actions: createElement("View", { testID: "actions" }),
   });
   expect(nodes(android, "Section")).toHaveLength(0);
-  expect(nodes(android, "ComposeRNHostView")).toHaveLength(1);
-  expect(
-    nodes(android, "View").some((node) => node.props.testID === "profile"),
-  ).toBe(true);
+  const [hosted] = nodes(android, "ComposeRNHostView");
+  expect(testIds(hosted)).toEqual(["profile"]);
+  expect(testIds(android)).toEqual(["profile", "actions"]);
 });
 
 function actions(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
-  const tree = draw(ActionsRow, {
+  const tree = draw(HeaderActions, {
     onSearch: () => calls.push("search"),
     openApp: {
       appName: "WhatsApp",
@@ -145,47 +155,75 @@ function actions(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree };
 }
 
-test("the actions are Search and Open in app, each a native round button with its name, and there is no Mute while the phone keeps no mute state", () => {
+test("on iOS the actions are two plain SwiftUI buttons in a form row with no card, each a glass circle with its name under it, and nothing is hosted inside the form", () => {
   useThemeKind("ios");
   const { calls, tree } = actions();
   expect(text(tree)).toBe("SearchOpen in app");
   call(pressable(tree, "Search"));
   call(pressable(tree, "Open WhatsApp"));
   expect(calls).toEqual(["search", "open"]);
-  // The glyphs are the table's SF Symbols, in glass circles.
-  expect(nodes(tree, "SwiftImage")[0]?.props.systemName).toBe(ICONS.search.ios);
-  expect(nodes(tree, "SwiftImage")[1]?.props.systemName).toBe(
+  // The glyphs are the table's SF Symbols, in glass circles that answer a touch.
+  const glyphs = nodes(tree, "SwiftImage");
+  expect(glyphs.map((glyph) => glyph.props.systemName)).toEqual([
+    ICONS.search.ios,
     ICONS.openInApp.ios,
-  );
+  ]);
+  expect(modifierOf(glyphs[0]!, "glassEffect")).toMatchObject({
+    glass: { interactive: true },
+    shape: "circle",
+  });
+  // Each button is plain, so it takes its own tap and not the whole list row's.
+  const buttons = nodes(tree, "SwiftButton");
+  expect(buttons).toHaveLength(2);
+  for (const button of buttons)
+    expect(modifierOf(button, "buttonStyle").style).toBe("plain");
+  // A row without a card or a separator, in the form itself: no host of its own.
+  const [row] = nodes(tree, "VStack");
+  expect(modifierOf(row!, "listRowBackground").color).toBe("clear");
+  expect(modifierOf(row!, "listRowSeparator").visibility).toBe("hidden");
+  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+  expect(nodes(tree, "SwiftRNHostView")).toHaveLength(0);
   expect(symbols(tree, "mute")).toHaveLength(0);
   expect(symbols(tree, "bell")).toHaveLength(0);
+});
+
+test("on Android the actions are a Compose row of two tonal icon buttons, each with its name under it, and no Mute while the phone keeps no mute state", () => {
   useThemeKind("android");
-  const android = actions();
-  expect(text(android.tree)).toBe("SearchOpen in app");
-  call(pressable(android.tree, "Search"));
-  expect(android.calls).toEqual(["search"]);
-  expect(nodes(android.tree, "GlassView")).toHaveLength(0);
+  const { calls, tree } = actions();
+  expect(nodes(tree, "Row")).toHaveLength(1);
+  const buttons = nodes(tree, "FilledTonalIconButton");
+  expect(buttons).toHaveLength(2);
+  expect(text(tree)).toBe("SearchOpen in app");
+  call(pressable(tree, "Search"));
+  call(pressable(tree, "Open WhatsApp"));
+  expect(calls).toEqual(["search", "open"]);
+  expect(nodes(tree, "ComposeHost")).toHaveLength(0);
+  expect(nodes(tree, "ComposeRNHostView")).toHaveLength(0);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
 });
 
 test("while the source app opens its button is disabled, and what went wrong shows under the actions without a live region the platform ignores", () => {
-  useThemeKind("ios");
-  const busy = actions({
-    openApp: { appName: "WhatsApp", busy: true, onOpen: noop },
-    status: "Opening WhatsApp…",
-  });
-  expect(pressable(busy.tree, "Open WhatsApp").props.disabled).toBe(true);
-  expect(pressable(busy.tree, "Search").props.disabled).toBe(false);
-  expect(text(busy.tree)).toContain("Opening WhatsApp…");
-  const failed = actions({
-    status: "Couldn't open WhatsApp. Is it installed on this phone?",
-  });
-  expect(text(failed.tree)).toContain("Is it installed");
-  // The announcement is the screen's (`useAnnounce`): iOS reads no live region.
-  expect(
-    nodes(failed.tree, "View").some(
-      (node: r<Node>) => node.props.accessibilityLiveRegion !== undefined,
-    ),
-  ).toBe(false);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const busy = actions({
+      openApp: { appName: "WhatsApp", busy: true, onOpen: noop },
+      status: "Opening WhatsApp…",
+    });
+    expect(pressable(busy.tree, "Open WhatsApp").props.disabled).toBe(true);
+    expect(pressable(busy.tree, "Search").props.disabled).toBe(false);
+    expect(text(busy.tree)).toContain("Opening WhatsApp…");
+    const failed = actions({
+      status: "Couldn't open WhatsApp. Is it installed on this phone?",
+    });
+    expect(text(failed.tree)).toContain("Is it installed");
+    expect(text(actions().tree)).not.toContain("installed");
+    // The announcement is the screen's (`useAnnounce`): iOS reads no live region.
+    expect(
+      everyNode(failed.tree).some(
+        (node: r<Node>) => node.props.accessibilityLiveRegion !== undefined,
+      ),
+    ).toBe(false);
+  }
 });
 
 function memories(extra: r<Record<string, unknown>> = {}) {

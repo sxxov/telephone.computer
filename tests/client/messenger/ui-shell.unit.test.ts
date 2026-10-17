@@ -346,8 +346,7 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
   );
   expect(routeOf("chat-settings/[chatKey]")).not.toContain("headerShown");
   // The rest keep their `ScreenHeader` until their own cards.
-  for (const name of ["onboarding"])
-    expect(routeOf(name)).toContain("headerShown: false");
+  expect(routeOf("onboarding")).toContain("headerShown: false");
 });
 
 test("a bar button is a toolbar button with its SF Symbol on iOS, labelled for a screen reader", () => {

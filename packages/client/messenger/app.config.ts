@@ -20,11 +20,12 @@ function googleIosUrlScheme(clientId: string | undefined): string {
   return `${GOOGLE_SCHEME_PREFIX}${clientId.slice(0, -GOOGLE_IOS_SUFFIX.length)}`;
 }
 
-// The launch schemes of the source apps Open in app asks about with `Linking.canOpenURL` (chat settings, NU-10):
-// iOS lists them in Info.plist and Android in the manifest's <queries> (plugins/android-app-queries.cjs); without
-// them the system answers "not installed" even for an app that is. WhatsApp is opened through the connector module,
-// which needs none.
+// The source apps Open in app asks about with `Linking.canOpenURL` (chat settings, NU-10), by launch scheme: iOS
+// lists them in Info.plist and Android in the manifest's <queries> (plugins/android-app-queries.cjs); without them the
+// system answers "not installed" even for an app that is. WhatsApp is opened through the connector module, which needs
+// no scheme on iOS; on Android it is queried by package, as the pairing code's window also opens it (M11).
 const SOURCE_APP_SCHEMES = ["instagram", "fb-messenger"];
+const ANDROID_QUERY_PACKAGES = ["com.whatsapp"];
 
 // iOS 26 is the product floor (AGENTS.md section 6); the Live Activity's widget
 // extension is built for the same version as the app.
@@ -157,14 +158,18 @@ const config = {
       },
     ],
     // The WhatsApp pairing code outside the app (M11, C127). iOS: a Live
-    // Activity in a widget extension target. Android: WhatsApp's package
-    // visibility; the picture-in-picture activity is in the connector module.
+    // Activity in a widget extension target. Android: the picture-in-picture
+    // activity is in the connector module.
     [
       "./plugins/ios-pairing-live-activity.cjs",
       { deploymentTarget: IOS_DEPLOYMENT_TARGET },
     ],
-    "./plugins/android-whatsapp-queries.cjs",
-    ["./plugins/android-app-queries.cjs", { schemes: SOURCE_APP_SCHEMES }],
+    // Android 11+ package visibility for every app the app opens or asks about:
+    // WhatsApp by package, Instagram and Messenger by scheme.
+    [
+      "./plugins/android-app-queries.cjs",
+      { schemes: SOURCE_APP_SCHEMES, packages: ANDROID_QUERY_PACKAGES },
+    ],
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).

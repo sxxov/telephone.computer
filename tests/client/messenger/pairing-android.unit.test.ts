@@ -47,7 +47,7 @@ const BARE_MANIFEST = `<manifest xmlns:android="http://schemas.android.com/apk/r
 </manifest>
 `;
 
-/** The app's configured WhatsApp queries plugin, run through Expo's mod compiler. */
+/** The app's configured app queries plugin (WhatsApp is one of its packages), run through Expo's mod compiler. */
 async function prebuildAndroid(
   project: string,
   runs: number,
@@ -58,23 +58,29 @@ async function prebuildAndroid(
   };
   const entry = config.default.plugins?.find(
     (plugin: unknown) =>
-      typeof plugin === "string" && plugin.includes("android-whatsapp-queries"),
-  );
-  if (typeof entry !== "string")
-    throw new Error("WhatsApp queries plugin not configured");
-  const plugin = (await import(join(messenger, entry))) as {
-    default: (config: r<ExpoConfig>) => ExpoConfig;
+      Array.isArray(plugin) &&
+      String(plugin[0]).includes("android-app-queries"),
+  ) as [string, Record<string, unknown>] | undefined;
+  if (entry === undefined) throw new Error("App queries plugin not configured");
+  const plugin = (await import(join(messenger, entry[0]))) as {
+    default: (
+      config: r<ExpoConfig>,
+      props: r<Record<string, unknown>>,
+    ) => ExpoConfig;
   };
   const main = join(project, "android/app/src/main");
   await mkdir(join(main, "res"), { recursive: true });
   await writeFile(join(main, "AndroidManifest.xml"), manifest);
   for (let run = 0; run < runs; run++)
     await configPlugins.compileModsAsync(
-      plugin.default({
-        name: "telephone.computer",
-        slug: "telephone-computer",
-        android: { package: "computer.telephone.messenger" },
-      }),
+      plugin.default(
+        {
+          name: "telephone.computer",
+          slug: "telephone-computer",
+          android: { package: "computer.telephone.messenger" },
+        },
+        entry[1],
+      ),
       {
         projectRoot: project,
         platforms: ["android"],

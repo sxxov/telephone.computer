@@ -162,7 +162,7 @@ test("the app passes the plugin its iOS deployment target and the Android querie
     deploymentTarget: build?.[1].ios.deploymentTarget,
   });
   expect(options).toEqual({ deploymentTarget: "26.0" });
-  expect(configuredEntry("android-whatsapp-queries")).toBeDefined();
+  expect(configuredEntry("android-app-queries")).toBeDefined();
 });
 
 test("prebuild adds the widget extension target, its files and the app's embed of it", async () => {
