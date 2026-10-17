@@ -177,12 +177,23 @@ test("a window caches its targets' options, members read them, and a stale entry
       status: 200,
       result: {
         kind: "ready",
-        options: (THREE_OPTIONS(fifteen) as { options: { text: string }[] })
-          .options,
+        options: (
+          THREE_OPTIONS(fifteen) as { options: { text: string }[] }
+        ).options.map((option) => ({
+          text: option.text,
+          sources: expect.anything(),
+        })),
         generatedAt: expect.any(String),
         coverage: expect.objectContaining({ timedOut: 0 }),
       },
     });
+    // The model does not say which memories an option drew on, so each carries the suggestion's set.
+    if (ready.result.kind !== "ready") throw new Error("Expected ready");
+    const [first, ...others] = ready.result.options;
+    for (const option of others) expect(option.sources).toEqual(first!.sources);
+    expect(first!.sources.memories.length).toBe(
+      Math.min(first!.sources.total, 5),
+    );
     // Another member reads the same options from the same chat (C42, C45).
     const member = await api.session(1);
     expect(await read(member, api, 15)).toEqual(ready);

@@ -1,5 +1,9 @@
 import { type } from "arktype";
-import { MAX_SUGGESTION_OPTION_LENGTH, SUGGESTION_OPTIONS } from "../limits";
+import {
+  MAX_SUGGESTION_OPTION_LENGTH,
+  SUGGESTION_OPTIONS,
+  SUGGESTION_SOURCES_SHOWN,
+} from "../limits";
 import { CanonicalUtcInstant } from "../memory";
 import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
@@ -35,6 +39,26 @@ export const SuggestionQuery = type({
 });
 export type SuggestionQuery = typeof SuggestionQuery.infer;
 
+/** One memory a suggestion was generated from: its owner, as a memory result names them, and its id. */
+const SuggestionSource = type({
+  "+": "reject",
+  ownerId: OpaqueId,
+  memoryId: OpaqueId,
+});
+
+/**
+ * The memories the options were generated from (M14): how many the model read
+ * as context, and the first few, which a person can open as Sources. The
+ * model does not say which of them an option drew on, so every option of one
+ * suggestion carries the same set: "this reply came from memories like these",
+ * not "from these two".
+ */
+const SuggestionSources = type({
+  "+": "reject",
+  total: Count,
+  memories: SuggestionSource.array().atMostLength(SUGGESTION_SOURCES_SHOWN),
+});
+
 /**
  * `ready`: the options in order, when they were generated and the coverage of
  * the search they came from. `pending`: a `suggest` job (named; the caller's
@@ -51,6 +75,7 @@ export const ReadSuggestionResult = type({
   options: type({
     "+": "reject",
     text: type("string > 0").atMostLength(MAX_SUGGESTION_OPTION_LENGTH),
+    sources: SuggestionSources,
   })
     .array()
     .atLeastLength(1)

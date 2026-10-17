@@ -238,6 +238,10 @@ test("a read with an old epoch is stale, and a model or prompt revision change i
       ]),
       coverage: JSON.stringify(COVERAGE),
       createdAt: 6000,
+      sources: {
+        total: 1,
+        memories: [{ ownerId: OWNER, memoryId: "memory-1" }],
+      },
     });
     const miss = {
       kind: "miss" as const,
@@ -464,6 +468,41 @@ test("invalidation markers are swept only past their retention", async () => {
         .select("memory_id")
         .execute(),
     ).toEqual([{ memory_id: "memory-3" }]);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a ready read names how many memories the options were generated from and the first few, sorted", async () => {
+  const fixture = await seeded();
+  try {
+    const many = Array.from({ length: 7 }, (_, index) => ({
+      ownerTenantId: OWNER,
+      chatKey: OWNER_CHAT,
+      memoryId: `memory-${String(7 - index)}`,
+    }));
+    await cache(fixture.control, { dependencies: many });
+    const ready = await read(fixture.control);
+    if (ready.kind !== "ready") throw new Error("Expected ready");
+    // All seven are counted; the first SUGGESTION_SOURCES_SHOWN by owner and id are named.
+    expect(ready.sources.total).toBe(7);
+    expect(ready.sources.memories.map((memory) => memory.memoryId)).toEqual([
+      "memory-1",
+      "memory-2",
+      "memory-3",
+      "memory-4",
+      "memory-5",
+    ]);
+    expect(
+      ready.sources.memories.every((memory) => memory.ownerId === OWNER),
+    ).toBe(true);
+    // Options generated from no memory say so.
+    await cache(fixture.control, { generation: uuidv7(), dependencies: [] });
+    const none = await read(fixture.control);
+    expect(none).toMatchObject({
+      kind: "ready",
+      sources: { total: 0, memories: [] },
+    });
   } finally {
     await fixture.cleanup();
   }

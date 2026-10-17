@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { tintFor } from "../../../ui/components/Avatar";
 import { BottomSheet } from "../../../ui/components/BottomSheet";
@@ -5,7 +6,12 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import type { DraftStore } from "../../../data/drafts";
 import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
 import { RefineRow } from "../../suggestions/components/RefineRow";
-import type { SuggestionTarget } from "../../suggestions/requests";
+import type {
+  SuggestionSource,
+  SuggestionTarget,
+} from "../../suggestions/requests";
+import { usePaidAccount } from "../../groups/api";
+import { sourcesRoute } from "../routes";
 import type { Original, RepliedRow } from "../replied";
 import type { ReplySheet } from "../reply-sheet";
 import { pickSuggestion } from "../reply-start";
@@ -35,6 +41,9 @@ type Open = ReplyTrayProps & { target: SuggestionTarget };
 function Sheet(props: r<Open>) {
   const { sheet, scope, target } = props;
   const slot = useSuggestionSlot(scope, target);
+  const router = useRouter();
+  const paid = usePaidAccount();
+  const ownId = paid.kind === "ready" ? paid.account.userId : null;
   return (
     <BottomSheet
       visible
@@ -48,6 +57,14 @@ function Sheet(props: r<Open>) {
         compact={props.keyboard && sheet.state.refine}
         view={slot.view}
         onRetry={slot.retry}
+        onOpenSource={(source: r<SuggestionSource>) =>
+          router.push(
+            sourcesRoute(
+              source.memoryId,
+              source.ownerId === ownId ? null : source.ownerId,
+            ),
+          )
+        }
         onPick={(text: string) =>
           pickSuggestion(text, { fill: props.onPick, close: sheet.close })
         }

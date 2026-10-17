@@ -150,7 +150,10 @@ export function SuggestionCard(props: r<SuggestionCardProps>) {
   const theme = useTheme();
   const { view } = props;
   if (view.kind === "neutral" && props.replied === null) return null;
-  const options = view.kind === "options" ? view.options : [];
+  const options =
+    view.kind === "options"
+      ? view.options.map((option: r<{ text: string }>) => option.text)
+      : [];
   const first = options[0];
   return (
     <GlassSurface

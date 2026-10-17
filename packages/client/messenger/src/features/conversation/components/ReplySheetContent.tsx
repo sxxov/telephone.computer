@@ -8,7 +8,15 @@ import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
 import { HIT_TARGET } from "../../../ui/theme/scale";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { slotStatusText, type SlotView } from "../../suggestions/slot";
+import type {
+  SuggestionOption,
+  SuggestionSource,
+} from "../../suggestions/requests";
+import {
+  slotStatusText,
+  sourcesText,
+  type SlotView,
+} from "../../suggestions/slot";
 import type { RepliedRow } from "../replied";
 import { RepliedQuote } from "./RepliedQuote";
 
@@ -25,19 +33,72 @@ export type ReplySheetContentProps = {
   compact: boolean;
   /** Puts a suggestion's text in the composer and closes the sheet; it never sends (C104). */
   onPick: (text: string) => void;
+  /** Opens the sources of the one memory a suggestion came from. */
+  onOpenSource: (source: r<SuggestionSource>) => void;
   onRetry: () => void;
 };
 
-/** One suggestion on glass: tapping it fills the composer. */
-function OptionRow(props: r<{ text: string; onPick: (text: string) => void }>) {
+/**
+ * The memories a suggestion came from, as a caption with the Memory glyph.
+ * When it came from exactly one, the caption opens that memory's sources;
+ * otherwise it only says how many, since the model does not name the ones an
+ * option drew on.
+ */
+function Sources(
+  props: r<{
+    sources: SuggestionOption["sources"];
+    onOpenSource: (source: r<SuggestionSource>) => void;
+  }>,
+) {
   const theme = useTheme();
+  const caption = sourcesText(props.sources.total);
+  if (caption === null) return null;
+  const only =
+    props.sources.total === 1 ? props.sources.memories[0] : undefined;
+  const body = (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.space.xs,
+        marginTop: theme.space.xs,
+      }}
+    >
+      <Icon name="memory" size={14} color="tint" />
+      <Text role="caption" color="labelSecondary">
+        {caption}
+      </Text>
+    </View>
+  );
+  if (only === undefined) return body;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${caption}. Opens its sources`}
+      onPress={() => props.onOpenSource(only)}
+    >
+      {body}
+    </Pressable>
+  );
+}
+
+/** One suggestion on glass: tapping it fills the composer. */
+function OptionRow(
+  props: r<{
+    option: SuggestionOption;
+    onPick: (text: string) => void;
+    onOpenSource: (source: r<SuggestionSource>) => void;
+  }>,
+) {
+  const theme = useTheme();
+  const { option } = props;
   return (
     <GlassSurface radius={theme.radius.card}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={props.text}
+        accessibilityLabel={option.text}
         accessibilityHint="Puts this reply in the message field"
-        onPress={() => props.onPick(props.text)}
+        onPress={() => props.onPick(option.text)}
         {...pressFeedback(
           theme,
           {
@@ -52,7 +113,8 @@ function OptionRow(props: r<{ text: string; onPick: (text: string) => void }>) {
         )}
       >
         <View style={{ flex: 1 }}>
-          <Text role="body">{props.text}</Text>
+          <Text role="body">{option.text}</Text>
+          <Sources sources={option.sources} onOpenSource={props.onOpenSource} />
         </View>
         <Icon name="insert" size={18} color="tint" />
       </Pressable>
@@ -110,11 +172,12 @@ function Suggestions(props: r<ReplySheetContentProps>) {
       />
       <View style={{ gap: theme.space.sm }}>
         {view.kind === "options" ? (
-          view.options.map((text: string, index: number) => (
+          view.options.map((option: SuggestionOption, index: number) => (
             <OptionRow
-              key={`${String(index)}:${text}`}
-              text={text}
+              key={`${String(index)}:${option.text}`}
+              option={option}
               onPick={props.onPick}
+              onOpenSource={props.onOpenSource}
             />
           ))
         ) : (

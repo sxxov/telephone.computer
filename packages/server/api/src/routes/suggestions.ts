@@ -101,9 +101,19 @@ function ready(read: r<Extract<SuggestionRead, { kind: "ready" }>>) {
   // Both columns hold what a commit validated against the contract and wrote.
   const options = JSON.parse(read.options) as GeneratedOptions["options"];
   const coverage = JSON.parse(read.coverage) as GeneratedOptions["coverage"];
+  // The model does not say which memories an option drew on: each carries the suggestion's set.
+  const sources = {
+    total: read.sources.total,
+    memories: read.sources.memories.map(
+      (memory: r<(typeof read.sources.memories)[number]>) => ({
+        ownerId: memory.ownerId,
+        memoryId: memory.memoryId,
+      }),
+    ),
+  };
   return {
     kind: "ready" as const,
-    options: options.map((option) => ({ text: option.text })),
+    options: options.map((option) => ({ text: option.text, sources })),
     generatedAt: new Date(read.createdAt).toISOString(),
     coverage: {
       owners: coverage.owners,

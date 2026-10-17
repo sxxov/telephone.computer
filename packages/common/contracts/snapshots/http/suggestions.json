@@ -51,6 +51,45 @@
             "items": {
               "type": "object",
               "properties": {
+                "sources": {
+                  "type": "object",
+                  "properties": {
+                    "memories": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "memoryId": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "minLength": 1
+                          },
+                          "ownerId": {
+                            "type": "string",
+                            "maxLength": 256,
+                            "minLength": 1
+                          }
+                        },
+                        "required": [
+                          "memoryId",
+                          "ownerId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "maximum": 9007199254740991,
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "memories",
+                    "total"
+                  ],
+                  "additionalProperties": false
+                },
                 "text": {
                   "type": "string",
                   "maxLength": 4000,
@@ -58,6 +97,7 @@
                 }
               },
               "required": [
+                "sources",
                 "text"
               ],
               "additionalProperties": false

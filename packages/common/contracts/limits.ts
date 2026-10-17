@@ -162,6 +162,9 @@ export const MAX_COMMIT_INVALIDATIONS = 100;
 export const MAX_COMMIT_SUGGESTIONS = 100;
 // Memories one target's options were generated from: the group search's top-k with headroom.
 export const MAX_SUGGESTION_DEPENDENCIES = 100;
+// The reply sheet names at most this many of the memories a suggestion was generated from (M14); the rest are counted.
+// One memory opens its sources, and a list longer than a few would crowd the sheet.
+export const SUGGESTION_SOURCES_SHOWN = 5;
 // One option is at most the legacy per-reply cap; longer text is malformed, not a reply.
 export const MAX_SUGGESTION_OPTION_LENGTH = 4_000;
 // The magic wand revises one reply (P3-07), so a draft and its revision are each at most one option's length (4,000).

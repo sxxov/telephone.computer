@@ -1,3 +1,4 @@
+import { SUGGESTION_SOURCES_SHOWN } from "@common/contracts/limits";
 import { sql, type CompiledQuery } from "kysely";
 import type { ControlDb } from "../client";
 import { scope as memberScope } from "./eligibility";
@@ -171,10 +172,23 @@ type ReadRow = {
   coverage: string | null;
   created_at: number | null;
   cached_epoch: number | null;
+  source_total: number | null;
+  source_items: string | null;
+};
+/** The memories a cached suggestion was generated from: how many, and the first few. */
+type SuggestionSources = {
+  total: number;
+  memories: { ownerId: string; memoryId: string }[];
 };
 /** What one read found; `miss` is a flagged target without a current entry. */
 export type SuggestionRead =
-  | { kind: "ready"; options: string; coverage: string; createdAt: number }
+  | {
+      kind: "ready";
+      options: string;
+      coverage: string;
+      createdAt: number;
+      sources: SuggestionSources;
+    }
   | {
       kind: "miss";
       accessEpoch: number;
@@ -204,6 +218,16 @@ function historyPending(input: r<ReadInput>) {
       OR ${sequence} BETWEEN pending.from_seq AND pending.through_seq)`;
 }
 
+function sourcesOf(row: r<ReadRow>): SuggestionSources {
+  return {
+    total: row.source_total ?? 0,
+    memories:
+      row.source_items === null
+        ? []
+        : (JSON.parse(row.source_items) as SuggestionSources["memories"]),
+  };
+}
+
 function decide(
   row: r<ReadRow> | undefined,
   input: r<ReadInput>,
@@ -228,6 +252,7 @@ function decide(
       options: row.options,
       coverage: row.coverage,
       createdAt: row.created_at,
+      sources: sourcesOf(row),
     };
   if (row.source_message_id !== null)
     return {
@@ -270,7 +295,14 @@ export async function readSuggestion(
       EXISTS (SELECT 1 FROM chats WHERE owner_tenant_id = ${input.actor}
         AND chat_key = ${input.chatKey}) AS registered,
       cache.options, cache.coverage, cache.created_at,
-      cache.access_epoch AS cached_epoch
+      cache.access_epoch AS cached_epoch,
+      (SELECT COUNT(*) FROM suggestion_dependencies AS dependency
+        WHERE dependency.suggestion_id = cache.id) AS source_total,
+      (SELECT json_group_array(json_object('ownerId', picked.owner_tenant_id,
+          'memoryId', picked.memory_id))
+        FROM (SELECT owner_tenant_id, memory_id FROM suggestion_dependencies
+          WHERE suggestion_id = cache.id ORDER BY owner_tenant_id, memory_id
+          LIMIT ${SUGGESTION_SOURCES_SHOWN}) AS picked) AS source_items
     FROM scope CROSS JOIN display
     LEFT JOIN replyable_targets AS target ON target.target_key = ${input.targetKey}
     LEFT JOIN suggestion_cache AS cache ON cache.group_id = ${input.groupId}

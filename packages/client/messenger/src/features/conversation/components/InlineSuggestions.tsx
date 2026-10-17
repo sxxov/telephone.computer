@@ -30,7 +30,7 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     <SuggestionCard
       replied={props.replied}
       view={view}
-      picked={view.kind === "options" && composerText === view.options[0]}
+      picked={view.kind === "options" && composerText === view.options[0]?.text}
       indent={props.indent}
       onPick={props.onPick}
       onMore={() => props.replySheet.open(props.target)}

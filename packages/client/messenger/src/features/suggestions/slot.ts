@@ -1,9 +1,9 @@
 import type { JobStreamState } from "@common/contracts/native/jobs";
-import type { SuggestionRead } from "./requests";
+import type { SuggestionOption, SuggestionRead } from "./requests";
 
 /** What a target's suggestion slot shows; its geometry is the same in every state. */
 export type SlotView =
-  | { kind: "options"; options: readonly string[] }
+  | { kind: "options"; options: readonly SuggestionOption[] }
   | { kind: "loading" }
   | { kind: "generating" }
   | { kind: "note"; text: string }
@@ -153,4 +153,13 @@ export function slotStatusText(view: r<SlotView>): string {
 export function slotWait(view: r<SlotView>): "read" | "prepare" | null {
   if (view.kind === "loading") return "read";
   return view.kind === "generating" ? "prepare" : null;
+}
+
+/**
+ * What the reply sheet says under an option of the memories it came from:
+ * "From 3 memories", or nothing when it was generated from none.
+ */
+export function sourcesText(total: number): string | null {
+  if (total <= 0) return null;
+  return `From ${String(total)} ${total === 1 ? "memory" : "memories"}`;
 }

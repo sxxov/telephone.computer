@@ -13,6 +13,7 @@ import {
   env,
   useThemeKind,
 } from "./conversation.support";
+import { option } from "./suggestion-options.support";
 
 const SuggestionCard = await loadSource(
   "features/conversation/components/SuggestionCard.tsx",
@@ -35,12 +36,13 @@ const OPTIONS = [
   "Can't make 11, can someone else go? I can do 12:30",
   "Which clinic ah? Send me the location",
 ];
+const SUGGESTED = OPTIONS.map((text) => option(text));
 
 function card(overrides: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
     replied: null,
-    view: { kind: "options", options: OPTIONS },
+    view: { kind: "options", options: SUGGESTED },
     picked: false,
     indent: 44,
     onPick: (value: string) => calls.push(`pick:${value}`),
@@ -109,7 +111,7 @@ test("the card lines up with the incoming bubbles: 78% wide, after the avatar co
   const android = nodes(
     draw(SuggestionCard, {
       replied: null,
-      view: { kind: "options", options: OPTIONS },
+      view: { kind: "options", options: SUGGESTED },
       picked: false,
       indent: 44,
       onPick: () => undefined,
@@ -145,8 +147,8 @@ test("the card keeps its size while suggestions load, fail or are fewer, so the 
     ).length;
   };
   // The second row's 44 pt is held in every state.
-  expect(rows({ kind: "options", options: OPTIONS })).toBe(1);
-  expect(rows({ kind: "options", options: [OPTIONS[0]] })).toBe(1);
+  expect(rows({ kind: "options", options: SUGGESTED })).toBe(1);
+  expect(rows({ kind: "options", options: [SUGGESTED[0]!] })).toBe(1);
   expect(rows({ kind: "loading" })).toBe(1);
   expect(text(card({ view: { kind: "loading" } }).tree)).toContain(
     "Reading suggestions…",
@@ -162,7 +164,7 @@ test("the card keeps its size while suggestions load, fail or are fewer, so the 
     ),
   ).toContain("This message has not been read yet.");
   // With one option there is nothing to open the sheet for.
-  const one = card({ view: { kind: "options", options: [OPTIONS[0]] } });
+  const one = card({ view: { kind: "options", options: [SUGGESTED[0]!] } });
   expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
 });
 

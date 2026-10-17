@@ -17,12 +17,31 @@ export type SuggestionTarget = {
   readonly sequence: string;
 };
 
+/** One memory a suggestion was generated from: whose it is, and its id (the Sources sheet reads it). */
+export type SuggestionSource = {
+  readonly ownerId: string;
+  readonly memoryId: string;
+};
+
+/**
+ * One suggested reply with the memories it was generated from (M14): how many
+ * the model read as context, and the first few. The model does not say which
+ * an option drew on, so the options of one suggestion share the set.
+ */
+export type SuggestionOption = {
+  readonly text: string;
+  readonly sources: {
+    readonly total: number;
+    readonly memories: readonly SuggestionSource[];
+  };
+};
+
 /**
  * A group's common options for one target (C42, C104), or why there are
  * none yet; `unsupported` is a kind a newer API added (AP-11).
  */
 export type SuggestionRead =
-  | { kind: "ready"; options: readonly string[] }
+  | { kind: "ready"; options: readonly SuggestionOption[] }
   | { kind: "pending"; jobId: string }
   | {
       kind:
@@ -74,7 +93,18 @@ export async function readSuggestion(
   if (body.kind === "ready")
     return {
       kind: "ready",
-      options: body.options.map((option: r<{ text: string }>) => option.text),
+      options: body.options.map((option): SuggestionOption => ({
+        text: option.text,
+        sources: {
+          total: option.sources.total,
+          memories: option.sources.memories.map(
+            (memory: r<SuggestionSource>) => ({
+              ownerId: memory.ownerId,
+              memoryId: memory.memoryId,
+            }),
+          ),
+        },
+      })),
     };
   return body.kind === "pending"
     ? { kind: "pending", jobId: body.jobId }

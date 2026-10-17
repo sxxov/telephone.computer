@@ -7,9 +7,11 @@ import {
 import {
   slotView,
   slotWait,
+  sourcesText,
   type SlotView,
 } from "../../../packages/client/messenger/src/features/suggestions/slot";
 import { scriptedClient } from "./api.support";
+import { option } from "./suggestion-options.support";
 
 // Each state of a target's suggestion slot (P3-06, C104): what the API's read
 // says and what the slot shows while the sync service streams a pending job.
@@ -35,13 +37,25 @@ async function read(status: number, body: unknown) {
 test("a suggestion read keeps each state the API answers, and a newer kind as unsupported", async () => {
   const ready = await read(200, {
     kind: "ready",
-    options: [{ text: "See you at 8!" }, { text: "Running late" }],
+    options: [
+      {
+        text: "See you at 8!",
+        sources: {
+          total: 3,
+          memories: [{ ownerId: "user-2", memoryId: "mem-1" }],
+        },
+      },
+      { text: "Running late", sources: { total: 0, memories: [] } },
+    ],
     generatedAt: "2026-10-14T01:05:00.000Z",
     coverage: { owners: 2, ownersSearched: 2, timedOut: 0, truncated: false },
   });
   expect(ready.result).toEqual({
     kind: "ready",
-    options: ["See you at 8!", "Running late"],
+    options: [
+      option("See you at 8!", [{ ownerId: "user-2", memoryId: "mem-1" }], 3),
+      option("Running late"),
+    ],
   });
   // The read names the caller's chat, the message's time and its local sequence.
   const url = new URL(ready.sent[0]!.url);
@@ -86,9 +100,9 @@ function view(
 
 test("each suggestion state has its own slot view, and a failed job waits for the person", () => {
   expect(view(undefined)).toEqual({ kind: "loading" });
-  expect(view({ kind: "ready", options: ["Yes"] })).toEqual({
+  expect(view({ kind: "ready", options: [option("Yes")] })).toEqual({
     kind: "options",
-    options: ["Yes"],
+    options: [option("Yes")],
   });
   const pending: SuggestionRead = { kind: "pending", jobId: "job-1" };
   expect(view(pending)).toEqual({ kind: "generating" });
@@ -165,8 +179,8 @@ test("a read or a job that outlasts its budget says so and offers a retry; an an
   expect(view(pending, done, true, true)).toEqual(prepared);
   // A wait that already ended is not late, however long it took.
   expect(
-    view({ kind: "ready", options: ["Yes"] }, undefined, false, true),
-  ).toEqual({ kind: "options", options: ["Yes"] });
+    view({ kind: "ready", options: [option("Yes")] }, undefined, false, true),
+  ).toEqual({ kind: "options", options: [option("Yes")] });
   expect(view({ kind: "not_processed" }, undefined, false, true)).toMatchObject(
     {
       kind: "note",
@@ -186,10 +200,16 @@ test("only reading and preparing are waits with a budget", () => {
   expect(slotWait({ kind: "loading" })).toBe("read");
   expect(slotWait({ kind: "generating" })).toBe("prepare");
   for (const waiting of [
-    { kind: "options", options: ["Yes"] },
+    { kind: "options", options: [option("Yes")] },
     { kind: "note", text: "No reply needed." },
     { kind: "unavailable", text: "x", retry: true },
     { kind: "neutral" },
   ] as const)
     expect(slotWait(waiting)).toBeNull();
+});
+
+test("the sources caption counts the memories a suggestion came from, and says nothing when there are none", () => {
+  expect(sourcesText(0)).toBeNull();
+  expect(sourcesText(1)).toBe("From 1 memory");
+  expect(sourcesText(3)).toBe("From 3 memories");
 });

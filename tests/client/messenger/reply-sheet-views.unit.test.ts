@@ -20,6 +20,7 @@ import {
 } from "./conversation.support";
 import { createElement, decorations } from "./ui.support";
 import { message } from "./read-model.support";
+import { option } from "./suggestion-options.support";
 
 const ReplySheetContent = await loadSource(
   "features/conversation/components/ReplySheetContent.tsx",
@@ -41,16 +42,19 @@ const OPTIONS = [
   "Can't make 11, can someone else go? I can do 12:30",
   "Which clinic ah? Send me the location",
 ];
+const SUGGESTED = OPTIONS.map((text) => option(text));
 
 function content(overrides: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   useThemeKind("ios-glass");
   const tree = draw(ReplySheetContent, {
     replied: null,
-    view: { kind: "options", options: OPTIONS },
+    view: { kind: "options", options: SUGGESTED },
     refine: createElement("View", { testID: "refine-row" }),
     compact: false,
     onPick: (value: string) => calls.push(`pick ${value}`),
+    onOpenSource: (source: r<{ memoryId: string; ownerId: string }>) =>
+      calls.push(`source ${source.ownerId} ${source.memoryId}`),
     onRetry: () => calls.push("retry"),
     ...overrides,
   });
@@ -75,6 +79,30 @@ test("the sheet lists the suggested replies on glass, and tapping one fills the 
   // Each row sits on glass, and nothing draws a shadow or a border.
   expect(nodes(tree, "GlassView").length).toBeGreaterThanOrEqual(3);
   expect(decorations(tree)).toEqual([]);
+});
+
+test("an option that came from memories says how many, and one that came from a single memory opens that memory's sources", () => {
+  const view = {
+    kind: "options",
+    options: [
+      option("Several", [{ ownerId: "user-2", memoryId: "mem-1" }], 3),
+      option("One", [{ ownerId: "user-2", memoryId: "mem-7" }]),
+      option("None"),
+    ],
+  };
+  const { tree, calls } = content({ view });
+  const words = text(tree);
+  expect(words).toContain("From 3 memories");
+  expect(words).toContain("From 1 memory");
+  // An option with no memories draws no caption.
+  expect(words).not.toContain("From 0");
+  expect(words.match(/From \d+ memor/g)).toHaveLength(2);
+  // Several memories are only counted: the model does not name the one an option drew on.
+  expect(labelled(tree, "From 3 memories. Opens its sources")).toHaveLength(0);
+  const single = labelled(tree, "From 1 memory. Opens its sources");
+  expect(single).toHaveLength(1);
+  call(single[0]!, "onPress");
+  expect(calls).toEqual(["source user-2 mem-7"]);
 });
 
 test('a real reply comes first, as "<Name> already replied" with its quote, before the suggestions', () => {
@@ -294,7 +322,7 @@ test("the suggestion states' words are shared by the card and the sheet", () => 
   expect(slotStatusText({ kind: "note", text: "No reply needed." })).toBe(
     "No reply needed.",
   );
-  expect(slotStatusText({ kind: "options", options: ["a"] })).toBe("");
+  expect(slotStatusText({ kind: "options", options: [option("a")] })).toBe("");
   expect(slotStatusText({ kind: "neutral" })).toBe("");
 });
 
