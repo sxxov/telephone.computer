@@ -417,11 +417,11 @@ function platform(
     version: more.version ?? "26.0",
     readIos: async () => {
       log.push("read");
-      return { granted: false, canAskAgain: true };
+      return "not_determined";
     },
     requestIos: async () => {
       log.push("prompt");
-      return { granted: true, canAskAgain: false };
+      return "granted";
     },
     requestAndroid: async () => {
       log.push("prompt");
@@ -438,19 +438,22 @@ test("on iOS the question is the system's authorization prompt, shown once: a pe
   expect(await requestNotificationPermission(fresh.platform)).toBe("granted");
   expect(fresh.log).toEqual(["read", "prompt"]);
   const refused = platform("ios", {
-    requestIos: async () => ({ granted: false, canAskAgain: false }),
+    requestIos: async () => "denied",
   });
   expect(await requestNotificationPermission(refused.platform)).toBe("denied");
-  // Already allowed: nothing is asked.
-  const allowed = platform("ios", {
-    readIos: async () => ({ granted: true, canAskAgain: false }),
-  });
-  expect(await requestNotificationPermission(allowed.platform)).toBe("granted");
-  expect(allowed.log).toEqual([]);
+  // Already allowed, in any of the ways the system allows: nothing is asked.
+  for (const status of ["granted", "provisional", "ephemeral"] as const) {
+    const allowed = platform("ios", { readIos: async () => status });
+    expect(await requestNotificationPermission(allowed.platform)).toBe(
+      "granted",
+    );
+    expect(allowed.log).toEqual([]);
+  }
+  // A prompt answered with a provisional grant allows notifications too.
+  const quiet = platform("ios", { requestIos: async () => "provisional" });
+  expect(await requestNotificationPermission(quiet.platform)).toBe("granted");
   // Already refused: the system will not show its prompt again, and a tap that did nothing would be a lie.
-  const before = platform("ios", {
-    readIos: async () => ({ granted: false, canAskAgain: false }),
-  });
+  const before = platform("ios", { readIos: async () => "denied" });
   expect(await requestNotificationPermission(before.platform)).toBe("blocked");
   expect(before.log).toEqual([]);
 });

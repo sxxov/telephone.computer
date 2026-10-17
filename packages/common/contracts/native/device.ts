@@ -117,17 +117,18 @@ export type SetNotificationSettingsRequest =
   typeof SetNotificationSettingsRequest.infer;
 
 /**
- * What the system says about showing notifications from this app (C132):
- * `granted` is whether it does now, and `canAskAgain` whether the system would
- * still show its own prompt. iOS asks once: after the person answers, only the
- * system's Settings change it, so `canAskAgain` is false (and true only before
- * the first answer). Android cannot say without an activity, and the app asks
- * there through PermissionsAndroid, which reports a refusal for good itself:
- * Kotlin answers `canAskAgain` true until notifications are allowed.
+ * What the system says about showing notifications from this app (C132), as
+ * iOS's `UNAuthorizationStatus` names it. `not_determined`: the app has never
+ * asked, so the system still shows its own prompt, and iOS lists the app's
+ * Notifications in Settings only after that prompt was shown. `denied`: the
+ * person said no, and only the system's Settings change it. `granted`,
+ * `provisional` and `ephemeral` all show notifications. Android cannot say
+ * more without an activity, and the app asks there through
+ * PermissionsAndroid: Kotlin answers `granted` or `denied`.
  */
 export const NotificationAuthorization = type({
-  granted: "boolean",
-  canAskAgain: "boolean",
+  status:
+    "'not_determined' | 'denied' | 'granted' | 'provisional' | 'ephemeral'",
 });
 export type NotificationAuthorization = typeof NotificationAuthorization.infer;
 

@@ -13,10 +13,16 @@ type PreviewView = {
   onChange: (previews: boolean) => void;
 };
 
-/** What the system lets the app do about notifications (iOS), and the way to its settings. */
+/** What the system lets the app do about notifications (iOS), and the way to change it. */
 type SystemView = {
+  /** The app has never asked: the row asks, with the system's own prompt. */
+  ask: boolean;
   /** "On" or "Off"; null until the system has answered. */
   value: string | null;
+  /** The system's prompt is showing. */
+  asking: boolean;
+  onAsk: () => void;
+  /** Opens the system's settings. */
   onOpen: () => void;
 };
 
@@ -30,6 +36,38 @@ export type NotificationsViewProps = {
   /** How many chats the source muted, as the row shows it ("2", "2+"); null until known. */
   muted: string | null;
 };
+
+/**
+ * The iOS row. Until the app has asked, it asks: iOS lists the app's
+ * notifications in its settings only after the prompt was shown, so the
+ * settings would have nothing to turn on. Afterwards it shows the answer and
+ * opens the settings, the only place the answer changes.
+ */
+function System(props: r<{ system: SystemView }>) {
+  const { system } = props;
+  if (system.ask)
+    return (
+      <FormRow
+        tone="tint"
+        title="Turn on notifications"
+        busy={system.asking}
+        disabled={system.asking}
+        leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
+        accessibilityLabel="Turn on notifications. Asks your phone to allow them"
+        onPress={system.onAsk}
+      />
+    );
+  return (
+    <FormRow
+      title="Allow notifications"
+      {...(system.value === null ? {} : { value: system.value })}
+      chevron
+      leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
+      accessibilityLabel={`Allow notifications${system.value === null ? "" : `, ${system.value}`}. Opens your phone's settings`}
+      onPress={system.onOpen}
+    />
+  );
+}
 
 function Preview(props: r<{ preview: PreviewView }>) {
   const { preview } = props;
@@ -55,8 +93,8 @@ function Preview(props: r<{ preview: PreviewView }>) {
 /**
  * This phone's notification setting (C123): on Android whether a notification
  * shows the sender and a preview, kept on this phone and not synced; on iOS
- * the system's permission, which only the system's settings change, so the row
- * opens them.
+ * the system's permission: asked for once, with the system's prompt, and after
+ * that changed only in the system's settings, which the row opens.
  */
 export function NotificationsGroup(props: r<NotificationsViewProps>) {
   const { system, preview } = props;
@@ -66,16 +104,7 @@ export function NotificationsGroup(props: r<NotificationsViewProps>) {
         title="Notifications"
         {...(props.caption === "" ? {} : { footer: props.caption })}
       >
-        {system !== null && (
-          <FormRow
-            title="Allow notifications"
-            {...(system.value === null ? {} : { value: system.value })}
-            chevron
-            leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
-            accessibilityLabel={`Allow notifications${system.value === null ? "" : `, ${system.value}`}. Opens your phone's settings`}
-            onPress={system.onOpen}
-          />
-        )}
+        {system !== null && <System system={system} />}
         {preview !== null && <Preview preview={preview} />}
       </FormSection>
       {props.muted !== null && (

@@ -39,16 +39,18 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "canAskAgain": {
-        "type": "boolean"
-      },
-      "granted": {
-        "type": "boolean"
+      "status": {
+        "enum": [
+          "denied",
+          "ephemeral",
+          "granted",
+          "not_determined",
+          "provisional"
+        ]
       }
     },
     "required": [
-      "canAskAgain",
-      "granted"
+      "status"
     ]
   },
   "NotificationSettings": {

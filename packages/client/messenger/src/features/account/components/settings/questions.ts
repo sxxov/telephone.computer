@@ -8,6 +8,15 @@ import {
   unlinkMessage,
 } from "../../settings-text";
 
+/** The question before signing out: the session ends on this phone, and what is linked here stays. */
+export function signOutQuestion(run: () => void): Confirmation {
+  return {
+    title: "Sign out?",
+    message: "Your chats stay on this phone.",
+    actions: [{ label: "Sign out", tone: "destructive", run }],
+  };
+}
+
 /** The question before a linked app is unlinked: its chats and sign-in leave this phone. */
 export function unlinkQuestion(name: string, run: () => void): Confirmation {
   return {

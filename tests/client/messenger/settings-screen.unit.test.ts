@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import "./ui.support";
 import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
 import { feature } from "./chats.support";
+import type { NotificationStatus } from "../../../packages/client/messenger/src/features/auth/notification-permission";
+import { systemRow } from "../../../packages/client/messenger/src/features/account/components/settings/system-notifications";
 import {
   createElement,
   draw,
@@ -451,32 +453,79 @@ test("until the setting is read the row shows no value: a waiting row, never a s
   }
 });
 
-test("on iOS the notifications row shows what the system allows and opens the system's settings; there is no switch", () => {
+/** The iOS notifications group for a status, as the section draws it. */
+function systemGroup(
+  status: NotificationStatus | null,
+  calls: wr<string[]>,
+  asking = false,
+) {
+  return draw(NotificationsGroup, {
+    system: {
+      ...systemRow(status),
+      asking,
+      onAsk: () => calls.push("ask"),
+      onOpen: () => calls.push("settings"),
+    },
+    preview: null,
+    caption: "",
+    muted: null,
+  });
+}
+
+test("on iOS a person who was never asked is asked, with the system's own prompt: the row says so and does not open the settings, which would have nothing to turn on", () => {
   useThemeKind("ios");
-  const opened: string[] = [];
-  const draws = (value: string | null) =>
-    draw(NotificationsGroup, {
-      system: { value, onOpen: () => opened.push("settings") },
-      preview: null,
-      caption: "",
-      muted: null,
-    });
-  const on = draws("On");
-  const label = "Allow notifications, On. Opens your phone's settings";
-  expect(labels(on)).toEqual([label]);
-  expect(text(nodes(on, "SwiftText").at(-1))).toBe("On");
-  expect(
-    nodes(on, "SwiftImage").map((image) => image.props.systemName),
-  ).toEqual(["chevron.forward"]);
-  pressRow(on, label);
-  expect(opened).toEqual(["settings"]);
-  expect(nodes(on, "Toggle")).toHaveLength(0);
-  // No caption: the lock-screen settings are the system's.
-  expect(nodes(on, "Section")[0]?.props.footer).toBeUndefined();
-  // Until the system answers the row has no value.
-  expect(labels(draws(null))).toEqual([
-    "Allow notifications. Opens your phone's settings",
+  const calls: string[] = [];
+  const tree = systemGroup("not_determined", calls);
+  const label = "Turn on notifications. Asks your phone to allow them";
+  expect(labels(tree)).toEqual([label]);
+  expect(titleColor(tree, "Turn on notifications")).toBe(
+    env.theme.tokens.primary,
+  );
+  // It is an action and not a value: no On or Off, no disclosure chevron.
+  expect(nodes(tree, "SwiftImage")).toHaveLength(0);
+  expect(nodes(tree, "Toggle")).toHaveLength(0);
+  pressRow(tree, label);
+  expect(calls).toEqual(["ask"]);
+  // While the prompt shows the row waits.
+  const asking = systemGroup("not_determined", calls, true);
+  expect(rowOf(asking, label).disabled).toBe(true);
+  expect(spinners(asking, "ios")).toHaveLength(1);
+  // The answer is the status from then on: denied shows Off and opens the settings.
+  expect(labels(systemGroup("denied", calls))).toEqual([
+    "Allow notifications, Off. Opens your phone's settings",
   ]);
+});
+
+test("on iOS a person who answered sees what the system holds, and the row opens the system's settings, where it changes; there is no switch", () => {
+  useThemeKind("ios");
+  const states: [NotificationStatus, string][] = [
+    ["granted", "On"],
+    ["provisional", "On"],
+    ["ephemeral", "On"],
+    ["denied", "Off"],
+  ];
+  for (const [status, value] of states) {
+    const calls: string[] = [];
+    const tree = systemGroup(status, calls);
+    const label = `Allow notifications, ${value}. Opens your phone's settings`;
+    expect(labels(tree)).toEqual([label]);
+    expect(text(nodes(tree, "SwiftText").at(-1))).toBe(value);
+    expect(
+      nodes(tree, "SwiftImage").map((image) => image.props.systemName),
+    ).toEqual(["chevron.forward"]);
+    pressRow(tree, label);
+    expect(calls).toEqual(["settings"]);
+    expect(nodes(tree, "Toggle")).toHaveLength(0);
+    // No caption: the lock-screen settings are the system's.
+    expect(nodes(tree, "Section")[0]?.props.footer).toBeUndefined();
+  }
+  // Until the system answers the row has no value, and opens the settings.
+  const calls: string[] = [];
+  const unknown = systemGroup(null, calls);
+  const label = "Allow notifications. Opens your phone's settings";
+  expect(labels(unknown)).toEqual([label]);
+  pressRow(unknown, label);
+  expect(calls).toEqual(["settings"]);
 });
 
 test("notifications list how many chats are muted when that is known, as information and not a button, and no row before", () => {
@@ -510,7 +559,6 @@ test("a Space row says the role and members and opens the Space; the group says 
       more: null,
       onNew: () => added.push("new"),
       onJoin: () => added.push("join"),
-      status: "",
       children: [
         createElement(SpaceRowView, {
           name: "Work",
@@ -538,30 +586,11 @@ test("a Space row says the role and members and opens the Space; the group says 
       more: { loading: false, onLoad: () => retried.push("more") },
       onNew: noop,
       onJoin: noop,
-      status: "",
       children: [],
     });
     pressRow(failed, "Try again");
     pressRow(failed, "Show more Spaces");
     expect(retried).toEqual(["retry", "more"]);
-  }
-});
-
-test("why a code did not work is a row at the end of the Spaces, information and not a button", () => {
-  const refusal = "This code is not for your account, or it has expired.";
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const refused = draw(SpacesGroup, {
-      state: "ready",
-      onRetry: noop,
-      more: null,
-      onNew: noop,
-      onJoin: noop,
-      status: refusal,
-      children: [],
-    });
-    expect(labels(refused).at(-1)).toBe(refusal);
-    expect(rowOf(refused, refusal).press).toBeUndefined();
   }
 });
 

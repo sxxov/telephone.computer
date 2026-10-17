@@ -65,8 +65,10 @@ export function usePickProfilePhoto() {
 const systemPermission: PermissionPlatform = {
   os: Platform.OS,
   version: Platform.Version,
-  readIos: () => appPlatform.readNotificationAuthorization({}),
-  requestIos: () => appPlatform.requestNotificationAuthorization({}),
+  readIos: async () =>
+    (await appPlatform.readNotificationAuthorization({})).status,
+  requestIos: async () =>
+    (await appPlatform.requestNotificationAuthorization({})).status,
   requestAndroid: () =>
     PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,

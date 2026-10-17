@@ -32,7 +32,7 @@ import { ChatAppsGroup, type LinkedAppView } from "./ChatAppsGroup";
 import { NotificationsGroup } from "./NotificationsGroup";
 import { unlinkQuestion } from "./questions";
 import { StorageGroup } from "./StorageGroup";
-import { openSystemSettings, permissionText } from "./system-notifications";
+import { openSystemSettings, systemRow } from "./system-notifications";
 import { useSystemNotifications } from "./useSystemNotifications";
 
 /** The route of the first-run step that links chat apps. */
@@ -119,7 +119,9 @@ export function NotificationsSection(props: r<{ linked: LinkedAccounts }>) {
         android
           ? null
           : {
-              value: permissionText(system.data),
+              ...systemRow(system.status),
+              asking: system.asking,
+              onAsk: system.ask,
               onOpen: () =>
                 openSystemSettings(Linking, (error: unknown) =>
                   Sentry.captureException(error),

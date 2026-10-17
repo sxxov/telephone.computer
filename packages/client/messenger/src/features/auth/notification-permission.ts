@@ -3,6 +3,8 @@
 // stand-in for it (C132). What each platform can answer is read here; the
 // platform calls are passed in, so unit tests pass fakes.
 
+import type { NotificationAuthorization } from "@common/contracts/native/device";
+
 /**
  * How the question ended. `granted`: notifications are allowed. `denied`: the
  * person just said no at the system's prompt. `blocked`: the system will not
@@ -12,8 +14,18 @@
  */
 export type PermissionResult = "granted" | "denied" | "blocked";
 
-/** What the system says about the permission: whether it is on, and whether it would still ask. */
-type SystemPermission = { granted: boolean; canAskAgain: boolean };
+/**
+ * What iOS says about the permission (`UNAuthorizationStatus`): `not_determined`
+ * until the app asks, when the system still shows its prompt.
+ */
+export type NotificationStatus = NotificationAuthorization["status"];
+
+/** Whether the status lets the app show notifications: allowed, provisionally or for a short time. */
+export function notificationsAllowed(status: NotificationStatus): boolean {
+  return (
+    status === "granted" || status === "provisional" || status === "ephemeral"
+  );
+}
 
 /** The platform's permission API, as much as the step uses. */
 export interface PermissionPlatform {
@@ -21,9 +33,9 @@ export interface PermissionPlatform {
   /** Android's API level; unused elsewhere. */
   readonly version: number | string;
   /** iOS: what the system holds now, without asking. */
-  readIos(): Promise<SystemPermission>;
+  readIos(): Promise<NotificationStatus>;
   /** iOS: shows the system's prompt. It is shown once: after an answer the system never shows it again. */
-  requestIos(): Promise<SystemPermission>;
+  requestIos(): Promise<NotificationStatus>;
   /** Android: asks for POST_NOTIFICATIONS. */
   requestAndroid(): Promise<"granted" | "denied" | "never_ask_again">;
 }
@@ -35,10 +47,12 @@ async function askIos(
   platform: r<PermissionPlatform>,
 ): Promise<PermissionResult> {
   const now = await platform.readIos();
-  if (now.granted) return "granted";
+  if (notificationsAllowed(now)) return "granted";
   // Answered before: the system does not show its prompt again, so asking would be a tap that does nothing.
-  if (!now.canAskAgain) return "blocked";
-  return (await platform.requestIos()).granted ? "granted" : "denied";
+  if (now === "denied") return "blocked";
+  return notificationsAllowed(await platform.requestIos())
+    ? "granted"
+    : "denied";
 }
 
 /**

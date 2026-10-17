@@ -36,7 +36,7 @@ import { availableProviders, signedInText } from "../../settings-text";
 import { DevicesGroup, type DeviceView } from "./DevicesGroup";
 import { PrivacyGroup } from "./PrivacyGroup";
 import { ProfileGroup, type ProfileView } from "./ProfileGroup";
-import { deletionQuestion, revokeQuestion } from "./questions";
+import { deletionQuestion, revokeQuestion, signOutQuestion } from "./questions";
 import { SIGN_IN_ROUTE } from "./sign-in-sheet";
 
 const providers = availableProviders({
@@ -57,6 +57,7 @@ export function ProfileSection() {
   const api = useApi();
   const account = useAccount();
   const signOut = useSignOut();
+  const ask = useConfirm();
   const view = ((): ProfileView => {
     if (api === null) return { kind: "unconfigured" };
     if (account.isError)
@@ -72,7 +73,7 @@ export function ProfileSection() {
           seed: state.userId,
           signingOut: signOut.isPending,
           signOutFailed: signOut.isError,
-          onSignOut: () => signOut.mutate(),
+          onSignOut: () => ask(signOutQuestion(() => signOut.mutate())),
         };
       case "upgrade_required":
         return {

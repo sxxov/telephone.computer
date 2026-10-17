@@ -10,6 +10,7 @@ import {
   deletionQuestion,
   joinPrompt,
   revokeQuestion,
+  signOutQuestion,
   unlinkQuestion,
 } from "../../../packages/client/messenger/src/features/account/components/settings/questions";
 import {
@@ -19,8 +20,17 @@ import {
 } from "../../../packages/client/messenger/src/features/account/components/settings/sign-in-sheet";
 import {
   openSystemSettings,
-  permissionText,
+  systemRow,
 } from "../../../packages/client/messenger/src/features/account/components/settings/system-notifications";
+import {
+  JOIN_FAILED_TITLE,
+  joinFailure,
+} from "../../../packages/client/messenger/src/features/account/components/settings/join";
+import { ApiError } from "../../../packages/client/messenger/src/api/client";
+import {
+  tellOutcome,
+  type ActionPresenter,
+} from "../../../packages/client/messenger/src/features/groups/components/form/actions";
 import {
   draw,
   nodes,
@@ -171,11 +181,73 @@ test("a build that can confirm with no provider says so and offers only Cancel, 
   expect(reads).toBe(0);
 });
 
-test("the notification row's value is the system's permission, none until it answers", () => {
-  expect(permissionText(undefined)).toBeNull();
-  expect(permissionText(null)).toBeNull();
-  expect(permissionText({ granted: true })).toBe("On");
-  expect(permissionText({ granted: false })).toBe("Off");
+test("the iOS notifications row asks while the app has never asked, and otherwise shows the permission as it stands", () => {
+  expect(systemRow(undefined)).toEqual({ ask: false, value: null });
+  expect(systemRow(null)).toEqual({ ask: false, value: null });
+  expect(systemRow("not_determined")).toEqual({ ask: true, value: null });
+  expect(systemRow("denied")).toEqual({ ask: false, value: "Off" });
+  for (const allowed of ["granted", "provisional", "ephemeral"] as const)
+    expect(systemRow(allowed)).toEqual({ ask: false, value: "On" });
+});
+
+test("signing out asks first: the sheet says the chats stay on this phone, and Sign out is destructive", () => {
+  const signedOut: string[] = [];
+  const { calls, props } = asked(signOutQuestion(() => signedOut.push("out")));
+  expect(props).toMatchObject({
+    title: "Sign out?",
+    message: "Your chats stay on this phone.",
+  });
+  expect(props.actions.map((action) => [action.label, action.tone])).toEqual([
+    ["Sign out", "destructive"],
+  ]);
+  props.onCancel();
+  expect(signedOut).toEqual([]);
+  props.actions[0]?.onPress();
+  expect(calls).toEqual(["close", "close"]);
+  expect(signedOut).toEqual(["out"]);
+});
+
+test("a code that did not work is told in an alert of its own, with the reason, and a join that worked says nothing", () => {
+  const alerts: { title: string; message: string | undefined }[] = [];
+  const presenter: ActionPresenter = {
+    sheet: () => undefined,
+    alert: (title, _buttons, message) => alerts.push({ title, message }),
+    share: () => undefined,
+  };
+  const tell = (reason: string | null) => {
+    if (reason !== null) tellOutcome(presenter, JOIN_FAILED_TITLE, reason);
+  };
+  expect(JOIN_FAILED_TITLE).toBe("Couldn't join this Space");
+  expect(joinFailure({ kind: "joined" })).toBeNull();
+  expect(joinFailure({ kind: "existing" })).toBeNull();
+  tell(joinFailure({ kind: "joined" }));
+  expect(alerts).toEqual([]);
+  // The server's refusals, each in its own words.
+  expect(joinFailure({ kind: "invalid_invitation" })).toBe(
+    "This code is not for your account, or it has expired.",
+  );
+  expect(joinFailure({ kind: "capacity_exhausted" })).toBe(
+    "The Space service is busy. Try again shortly.",
+  );
+  expect(joinFailure({ kind: "seat_limit" })).toContain("This Space is full");
+  tell(joinFailure({ kind: "invalid_invitation" }));
+  // A request that failed outright is a reason too.
+  tell(joinFailure({ error: new ApiError("invalid_request", 400) }));
+  tell(joinFailure({ error: new Error("offline") }));
+  expect(alerts).toEqual([
+    {
+      title: "Couldn't join this Space",
+      message: "This code is not for your account, or it has expired.",
+    },
+    {
+      title: "Couldn't join this Space",
+      message: "Check what you entered and try again.",
+    },
+    {
+      title: "Couldn't join this Space",
+      message: "Could not reach the Space service. Try again.",
+    },
+  ]);
 });
 
 test("the row opens this app's page in the system's settings, and reports a page that would not open", async () => {

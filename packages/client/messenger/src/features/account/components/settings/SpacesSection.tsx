@@ -1,10 +1,14 @@
+import type { JoinGroupResult } from "@common/contracts/http/groups";
 import { useRouter } from "expo-router";
 import { useJoinGroup, useMembers, usePaidGroups } from "../../../groups/api";
+import { tellOutcome } from "../../../groups/components/form/actions";
 import { useConfirm } from "../../../groups/components/form/ConfirmHost";
+import { nativeActions } from "../../../groups/components/form/native-actions";
 import type { GroupItem } from "../../../groups/requests";
 import { errorText } from "../../../groups/text";
 import { useSignedInAccount, type SignedInAccount } from "../../api";
-import { joinText, spaceSubtitle } from "../../settings-text";
+import { spaceSubtitle } from "../../settings-text";
+import { JOIN_FAILED_TITLE, joinFailure } from "./join";
 import { joinPrompt } from "./questions";
 import { SpaceRowView, SpacesGroup } from "./SpacesGroup";
 
@@ -30,6 +34,11 @@ function SpaceRow(props: r<{ account: SignedInAccount; group: GroupItem }>) {
   );
 }
 
+/** Says why a code did not work, in the system's alert; nothing when it worked. */
+function tellFailure(reason: string | null): void {
+  if (reason !== null) tellOutcome(nativeActions, JOIN_FAILED_TITLE, reason);
+}
+
 function Spaces(props: r<{ account: SignedInAccount }>) {
   const router = useRouter();
   const ask = useConfirm();
@@ -45,12 +54,18 @@ function Spaces(props: r<{ account: SignedInAccount }>) {
           : null
       }
       onNew={() => router.push("/groups/new")}
-      onJoin={() => {
-        // The answer to an earlier code is not this one's.
-        join.reset();
-        ask(joinPrompt((code: string) => join.mutate(code)));
-      }}
-      status={join.isError ? errorText(join.error) : joinText(join.data)}
+      onJoin={() =>
+        ask(
+          joinPrompt((code: string) =>
+            join.mutate(code, {
+              // The prompt has closed, so a code that did not work is told in an alert of its own.
+              onSuccess: (kind: JoinGroupResult["kind"]) =>
+                tellFailure(joinFailure({ kind })),
+              onError: (error: unknown) => tellFailure(joinFailure({ error })),
+            }),
+          ),
+        )
+      }
     >
       {groups.items.map((group: r<GroupItem>) => (
         <SpaceRow key={group.groupId} account={props.account} group={group} />

@@ -12,8 +12,6 @@ export type SpacesViewProps = {
   onNew: () => void;
   /** Asks for the invitation code. */
   onJoin: () => void;
-  /** The answer to the last try at joining, or "". */
-  status: string;
   /** The Space rows. */
   children: ReactNode;
 };
@@ -60,9 +58,6 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
         leading={<IconTile icon="invite" tone="tint" />}
         onPress={props.onJoin}
       />
-      {props.status !== "" && (
-        <FormRow title={props.status} tone="destructive" />
-      )}
     </FormSection>
   );
 }

@@ -26,25 +26,28 @@ enum NotificationAuthorizationPlatform {
     }
   }
 
-  /// Whether notifications are allowed now, and whether the system would still ask.
-  private static func current() async -> (granted: Bool, canAskAgain: Bool) {
+  /// The system's authorization status, as the contract names it (`NotificationAuthorization`):
+  /// `not_determined` until the app has asked, which is when the system still shows its prompt.
+  private static func current() async -> String {
     let settings = await UNUserNotificationCenter.current().notificationSettings()
     switch settings.authorizationStatus {
-    case .authorized, .provisional, .ephemeral:
-      return (granted: true, canAskAgain: false)
+    case .authorized:
+      return "granted"
+    case .provisional:
+      return "provisional"
+    case .ephemeral:
+      return "ephemeral"
     case .notDetermined:
-      return (granted: false, canAskAgain: true)
+      return "not_determined"
     case .denied:
-      return (granted: false, canAskAgain: false)
+      return "denied"
     @unknown default:
-      return (granted: false, canAskAgain: false)
+      return "denied"
     }
   }
 
-  private static func encode(_ answer: (granted: Bool, canAskAgain: Bool)) throws -> String {
+  private static func encode(_ status: String) throws -> String {
     String(
-      decoding: try JSONSerialization.data(withJSONObject: [
-        "granted": answer.granted, "canAskAgain": answer.canAskAgain,
-      ]), as: UTF8.self)
+      decoding: try JSONSerialization.data(withJSONObject: ["status": status]), as: UTF8.self)
   }
 }
