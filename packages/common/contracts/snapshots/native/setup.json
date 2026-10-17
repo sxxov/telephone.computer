@@ -1,0 +1,347 @@
+{
+  "ReadSetupStatusRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "connectionId",
+      "generation",
+      "network"
+    ],
+    "additionalProperties": false
+  },
+  "ReadSetupStatusResponse": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "facts": {
+        "type": "array",
+        "maxItems": 16,
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "budgetMs": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "code": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z_]{1,64}$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "counts": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z_]{1,32}$"
+                  },
+                  "value": {
+                    "type": "integer",
+                    "maximum": 9007199254740991,
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "name",
+                  "value"
+                ]
+              }
+            },
+            "fact": {
+              "enum": [
+                "chat_app_linked",
+                "chats_registered",
+                "device_registered",
+                "first_suggestion_ready",
+                "history_received",
+                "push_registered",
+                "signed_in",
+                "space_active",
+                "sync_running"
+              ]
+            },
+            "since": {
+              "type": "string",
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "state": {
+              "enum": [
+                "done",
+                "failing",
+                "needs_user",
+                "working"
+              ]
+            },
+            "stuck": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "budgetMs",
+            "code",
+            "counts",
+            "fact",
+            "since",
+            "state",
+            "stuck"
+          ]
+        }
+      }
+    },
+    "required": [
+      "facts"
+    ]
+  },
+  "ReportSetupFactRequest": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "counts": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,32}$"
+            },
+            "value": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ]
+        }
+      },
+      "fact": {
+        "enum": [
+          "first_suggestion_ready",
+          "push_registered",
+          "space_active"
+        ]
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      },
+      "state": {
+        "enum": [
+          "done",
+          "failing",
+          "needs_user",
+          "working"
+        ]
+      },
+      "code": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,64}$"
+      }
+    },
+    "required": [
+      "connectionId",
+      "counts",
+      "fact",
+      "generation",
+      "network",
+      "state"
+    ],
+    "additionalProperties": false
+  },
+  "SetupCount": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "^[a-z_]{1,32}$"
+      },
+      "value": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      }
+    },
+    "required": [
+      "name",
+      "value"
+    ]
+  },
+  "SetupFact": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "budgetMs": {
+        "type": "integer",
+        "maximum": 9007199254740991,
+        "minimum": 0
+      },
+      "code": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^[a-z_]{1,64}$"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "counts": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[a-z_]{1,32}$"
+            },
+            "value": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "name",
+            "value"
+          ]
+        }
+      },
+      "fact": {
+        "enum": [
+          "chat_app_linked",
+          "chats_registered",
+          "device_registered",
+          "first_suggestion_ready",
+          "history_received",
+          "push_registered",
+          "signed_in",
+          "space_active",
+          "sync_running"
+        ]
+      },
+      "since": {
+        "type": "string",
+        "maxLength": 64,
+        "minLength": 1
+      },
+      "state": {
+        "enum": [
+          "done",
+          "failing",
+          "needs_user",
+          "working"
+        ]
+      },
+      "stuck": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "budgetMs",
+      "code",
+      "counts",
+      "fact",
+      "since",
+      "state",
+      "stuck"
+    ]
+  },
+  "SetupStatusChange": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "connectionId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "facts": {
+        "type": "array",
+        "maxItems": 16,
+        "minItems": 1,
+        "items": {
+          "enum": [
+            "chat_app_linked",
+            "chats_registered",
+            "device_registered",
+            "first_suggestion_ready",
+            "history_received",
+            "push_registered",
+            "signed_in",
+            "space_active",
+            "sync_running"
+          ]
+        }
+      },
+      "generation": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      },
+      "network": {
+        "enum": [
+          "facebook_messenger",
+          "instagram",
+          "whatsapp"
+        ]
+      }
+    },
+    "required": [
+      "connectionId",
+      "facts",
+      "generation",
+      "network"
+    ]
+  }
+}

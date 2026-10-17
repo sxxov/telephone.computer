@@ -30,6 +30,7 @@ import {
   NATIVE_UNLINK_LOGOUT_TIMEOUT_MS,
   NATIVE_UNLINK_TIMEOUT_MS,
   NATIVE_UNREAD_COUNT_MAX,
+  SETUP_SUMMARY_MIN_INTERVAL_MS,
   SUGGEST_CONTEXT_MESSAGES,
 } from "../limits";
 import {
@@ -375,6 +376,7 @@ export const nativeBridge = {
     nativeUnlinkLogoutTimeoutMs: NATIVE_UNLINK_LOGOUT_TIMEOUT_MS,
     nativeUnlinkTimeoutMs: NATIVE_UNLINK_TIMEOUT_MS,
     nativeUnreadCountMax: NATIVE_UNREAD_COUNT_MAX,
+    setupSummaryMinIntervalMs: SETUP_SUMMARY_MIN_INTERVAL_MS,
     suggestContextMessages: SUGGEST_CONTEXT_MESSAGES,
   },
 } as const;

@@ -8,6 +8,7 @@ const Count = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 // The summary has the shape of the native checklist's facts (`native/setup.ts`: `SetupFact`, C131), so the
 // sync service forwards what `readSetupStatus` returns. Where the two differ, this one is stricter, because
 // it is a request and leaves a phone: no undeclared key, and `since` is a timestamp, not free text.
+// tests/common/contracts/device-setup-sync.unit.test.ts fails when either moves without the other.
 
 /** A reason code: a step, a fix or a failure, never text of a chat. */
 const SetupCode = type(/^[a-z_]{1,64}$/);

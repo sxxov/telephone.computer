@@ -167,6 +167,7 @@ func (s *Service) unblock() {
 	signal(s.wakePlanner)
 	signal(s.wakeRemember)
 	s.wakeAllLanes()
+	s.summary.wakeUp()
 	s.activity.notify()
 	s.changed()
 }

@@ -350,3 +350,10 @@ func (a *apiClient) registerDevice(ctx context.Context, installationID, model st
 	}
 	return a.call(ctx, http.MethodPost, "/v2/devices", body)
 }
+
+// putSetupSummary is `PUT /v2/devices/self/setup` (FT-08): this connection's
+// content-free checklist. `stored` keeps it; `too_soon` names the wait
+// (retryAfterMs, and Retry-After) before the device may write again.
+func (a *apiClient) putSetupSummary(ctx context.Context, summary summaryBody) (answer, error) {
+	return a.call(ctx, http.MethodPut, "/v2/devices/self/setup", summary)
+}

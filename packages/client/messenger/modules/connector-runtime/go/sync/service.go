@@ -31,6 +31,10 @@ type Limits struct {
 	// SuggestContext is SUGGEST_CONTEXT_MESSAGES: the messages a target job
 	// streams before its target.
 	SuggestContext int
+	// SetupSummaryMinIntervalMS is SETUP_SUMMARY_MIN_INTERVAL_MS: how often at
+	// most the service sends the API its setup summary (setup_summary.go).
+	// Zero sends none.
+	SetupSummaryMinIntervalMS int
 }
 
 // Media is one attachment's bytes and media type, fetched for one stream.
@@ -122,6 +126,9 @@ type Service struct {
 	activity activity
 	// setup is the setup checklist's reconciler (setup_loop.go).
 	setup setupRun
+	// summary sends the setup summary to the API (setup_summary.go); nil when
+	// the limits ask for none.
+	summary *summarySender
 }
 
 // The positions of the lanes' wake channels in Service.wakeLanes.
@@ -140,7 +147,7 @@ func validConfig(cfg Config) error {
 	if cfg.Writer == nil || cfg.Readers == nil || cfg.Location == nil || cfg.AppVersion == "" ||
 		cfg.Limits.FrameBytes < 1 || cfg.Limits.FrameEvents < 1 || cfg.Limits.HistoryRunWindows < 1 ||
 		cfg.Limits.ChatRegistration < 1 || cfg.Limits.ContextResultBytes < 1 || cfg.Limits.ContextCallMS < 1 ||
-		cfg.Limits.SourceStatusMessages < 1 {
+		cfg.Limits.SourceStatusMessages < 1 || cfg.Limits.SetupSummaryMinIntervalMS < 0 {
 		return errors.New("incomplete sync configuration")
 	}
 	return nil
@@ -192,6 +199,7 @@ func Start(cfg Config) (*Service, error) {
 	// service waits for them.
 	service.busy = 2
 	service.workers.Add(6)
+	service.startSummary()
 	// The checklist's first pass runs every fact's ensure, with the backoff of
 	// failing facts lifted: a start is a hard trigger.
 	service.triggerSetup(triggerHard)

@@ -160,6 +160,8 @@ type fakeAPI struct {
 	remember rememberFake
 	// device is the device side of the fake (fake_device_test.go).
 	device deviceFake
+	// summary is the setup summary side of the fake (fake_summary_test.go).
+	summary summaryFake
 	// silentWorker makes every job's worker send nothing on its socket.
 	silentWorker bool
 	// upgradeRequired answers every request 426 upgrade_required.
@@ -223,6 +225,8 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/v2/devices":
 		f.registerDevice(w, body)
+	case r.Method == http.MethodPut && r.URL.Path == "/v2/devices/self/setup":
+		f.putSummary(w, body)
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats" && f.chatFaulted():
 		dropConnection(w)
 	case r.Method == http.MethodPut && r.URL.Path == "/v2/chats" && f.unregisteredDevice:

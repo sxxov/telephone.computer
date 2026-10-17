@@ -42,6 +42,7 @@ const (
 	nativeUnlinkLogoutTimeoutMs   = 15000
 	nativeUnlinkTimeoutMs         = 30000
 	nativeUnreadCountMax          = 100
+	setupSummaryMinIntervalMs     = 10000
 	suggestContextMessages        = 8
 )
 
