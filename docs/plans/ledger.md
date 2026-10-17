@@ -1,5 +1,10 @@
 # Planning ledger
 
+## NU-02 done — 2026-10-17
+
+- **Change:** `1ca84a05`, `3e43f170`, `2ae029f1`: expo-symbols 57.0.3 replaces lucide; `ICONS` maps every semantic name to a typed `{ ios: SFSymbol, android: AndroidSymbol }` (34 new ui.md §1.8 rows, pinned by a test); `Icon` draws `SymbolView` in the token colour and scales with font size; the Material Symbols font loads once behind the splash (`expo-font` 57.0.4); `useNativeSymbol` and `warmNativeSymbols` in `src/ui/symbols.ts` give native toolbars image sources (the one caller of `unstable_getMaterialSymbolSourceAsync`); iOS Send is the bare `arrow.up.circle.fill`, Android keeps its disc; a dark splash mark shares one paint constant with the dark Logo.
+- **Evidence:** second pass by the review session; 134 messenger and brand-art files (1114 pass) in the worker; after rebase 29 changed test files, guard, format:check, typecheck, typecheck:mobile, knip and lint pass. SymbolView may still draw one empty frame on mount (device check at NU-16).
+
 ## P4-02 done: the staging relay is live — 2026-10-17
 
 - **Change:** `3d8151d5`, `9487792d`: generated staging Fly configs (`deploy/staging/*.fly.toml`, tested against production's), `scripts/deploy-staging.ts` (idempotent named steps, `--dry-run`, a guard that refuses any name not starting `telephone-computer-staging-`, secrets generated into `.secrets/staging/` at mode 0600 and never printed, builds from a `git archive` of the commit).
