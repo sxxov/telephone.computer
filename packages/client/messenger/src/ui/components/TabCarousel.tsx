@@ -26,6 +26,9 @@ export type TabCarouselProps = {
 /** An iOS tab's capsule is this much shorter than the touch target around it, which is the theme's hit size. */
 const IOS_CAPSULE_INSET = 8;
 
+/** An Android tab with an unread count has this much more room after its label, so the badge at the label's top right corner sits clear of the last letter. */
+const BADGE_ROOM = 10;
+
 /** What a screen reader says for a tab: its name, and its unread count when it has one. */
 function tabLabel(tab: r<Tab>): string {
   const count = tab.count ?? 0;
@@ -99,7 +102,8 @@ function AndroidTab(props: r<TabItemProps>) {
       {...pressFeedback(theme, {
         height: theme.size.hit,
         justifyContent: "center",
-        paddingHorizontal: theme.space.lg,
+        paddingLeft: theme.space.lg,
+        paddingRight: theme.space.lg + (count > 0 ? BADGE_ROOM : 0),
       })}
     >
       <Text
@@ -121,7 +125,7 @@ function AndroidTab(props: r<TabItemProps>) {
           style={{
             position: "absolute",
             left: theme.space.lg,
-            right: theme.space.lg,
+            right: theme.space.lg + (count > 0 ? BADGE_ROOM : 0),
             bottom: 0,
             height: 3,
             borderTopLeftRadius: 3,
@@ -153,6 +157,9 @@ export function TabCarousel(props: r<TabCarouselProps>) {
       onMoveShouldSetResponder={() => true}
       accessibilityRole="tablist"
       accessibilityLabel={props.label}
+      // A horizontal scroll view grows to share a column's spare height with the list under it:
+      // the row is as tall as its tabs and no taller.
+      style={{ flexGrow: 0 }}
       contentContainerStyle={{
         alignItems: "center",
         gap: ios ? theme.space.sm : 0,

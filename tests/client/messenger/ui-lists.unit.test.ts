@@ -312,6 +312,8 @@ test("tabs are a tab list: each tab says whether it is selected, with its unread
     accessibilityRole: "tablist",
     accessibilityLabel: "Chat views",
     horizontal: true,
+    // As tall as its tabs: a scroll view's default growth would share the column's spare height with the list.
+    style: { flexGrow: 0 },
   });
   // A sideways drag on the row scrolls the row: it claims the gesture before a page-wide swipe can.
   expect(
