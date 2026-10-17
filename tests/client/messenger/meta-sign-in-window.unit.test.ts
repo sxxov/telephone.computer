@@ -14,7 +14,7 @@ import {
 } from "./ui.support";
 import "./first-run-ui.support";
 import { metaCopy } from "../../../packages/client/messenger/src/features/connections/meta-copy";
-import { SETTLE_MS } from "../../../packages/client/messenger/src/features/connections/meta-web";
+import { SIGN_IN_SETTLE_MS } from "../../../packages/client/messenger/src/limits";
 
 // The Instagram and Messenger sign-in window (NU-13): the provider's own page
 // in a web view that this screen only frames. The web view is native, so it
@@ -254,7 +254,7 @@ test("reaching the signed-in address finishes once, after the page settles", () 
   navigate(web, "https://www.instagram.com/", true);
   expect(clock.scheduled).toHaveLength(0);
   navigate(web, "https://www.instagram.com/", false);
-  expect(clock.scheduled.map((entry) => entry.ms)).toEqual([SETTLE_MS]);
+  expect(clock.scheduled.map((entry) => entry.ms)).toEqual([SIGN_IN_SETTLE_MS]);
   expect(calls).toEqual([]);
   // The same address again does not ask twice.
   navigate(web, "https://www.instagram.com/", false);

@@ -46,7 +46,7 @@ class ConnectorRuntimeModule : Module() {
                 PushState.arm(context, network, handle)
                 handle.runtime.setLocalChangeSink(changeSink(context.applicationContext, network, handle))
                 // The Instagram and Messenger sign-in window's cookies go from here to Go, never to JavaScript (NU-13).
-                handle.runtime.setCookieSource(MetaLoginCookies)
+                handle.runtime.setCookieSource(MetaLoginCookies(context.applicationContext))
                 handle.runtime.identity()
             }
 

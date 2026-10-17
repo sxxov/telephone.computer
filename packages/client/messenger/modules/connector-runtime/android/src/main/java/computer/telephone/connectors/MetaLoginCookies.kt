@@ -1,9 +1,12 @@
 package computer.telephone.connectors
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewDatabase
 import mobile.CookieSource
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
@@ -14,12 +17,11 @@ import java.util.concurrent.TimeUnit
  * The window is react-native-webview's WebView, whose cookies live in the process-wide
  * [CookieManager]; only native code can read it, and only here are the HttpOnly session cookies
  * visible. The cookies go straight to Go (setCookieSource): they never pass through JavaScript, a
- * log or a file. The app's only WebView is this window, so clearing the manager clears the window
- * and nothing else.
+ * log or a file. The app's only WebView is this window, so emptying the WebView's stores empties the
+ * window and nothing else: the cookies, web storage, the HTTP cache (messenger.com's finish page can
+ * leave the thread list in it) and saved form data, as iOS removes every website data type.
  */
-object MetaLoginCookies : CookieSource {
-    // How long a call waits for the main thread and the manager.
-    private const val TIMEOUT_SECONDS = 10L
+class MetaLoginCookies(private val context: Context) : CookieSource {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     /**
@@ -58,13 +60,28 @@ object MetaLoginCookies : CookieSource {
         return found.toString()
     }
 
+    // Cache and form data are the WebView's, and the cache is per application, so one WebView clears it for the
+    // window's; the cookie manager reports last, which ends the call. Form data is a no-op from API 26 (the system
+    // autofill keeps it), and clearing it costs nothing before that.
+    @Suppress("DEPRECATION")
     override fun clearCookies() {
         val cleared =
             onMainThread<Boolean> { done ->
-                CookieManager.getInstance().removeAllCookies { done(true) }
-                CookieManager.getInstance().flush()
+                WebView(context).apply {
+                    clearCache(true)
+                    destroy()
+                }
+                WebViewDatabase.getInstance(context).clearFormData()
                 WebStorage.getInstance().deleteAllData()
+                val manager = CookieManager.getInstance()
+                manager.removeAllCookies { done(true) }
+                manager.flush()
             }
         check(cleared) { "The sign-in window could not be emptied" }
+    }
+
+    private companion object {
+        // How long a call waits for the main thread and the manager.
+        const val TIMEOUT_SECONDS = 10L
     }
 }

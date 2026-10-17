@@ -120,3 +120,8 @@ export const ROWS_PER_PAGE = 100;
 // What Remember this tells after the menu closes stays this long once there is an outcome, then goes. It is long
 // enough to read "Saved to Family memories" and reach Undo, and short enough not to sit over the composer.
 export const REMEMBER_NOTICE_MS = 8000;
+// The Instagram and Messenger sign-in window finishes this long after the page reaches the signed-in address, not
+// at once: the page sets its last cookies while that address loads, and the platform's cookie store takes a moment
+// to hold them. A finish that came too early only shows the "not signed in yet" notice, and Done is always there;
+// the value is a first estimate to measure on a device (NU-13).
+export const SIGN_IN_SETTLE_MS = 800;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { SIGN_IN_SETTLE_MS } from "../../limits";
 import type { WebStep } from "./meta-stage";
 import {
-  SETTLE_MS,
   pageAllowed,
   pageHost,
   signedInPage,
@@ -62,7 +62,7 @@ export function useSignInWindow(
         return;
       finishedAt.current = event.url;
       finishing.current?.();
-      finishing.current = clock.after(SETTLE_MS, finish);
+      finishing.current = clock.after(SIGN_IN_SETTLE_MS, finish);
     },
     fail: (didNotLoad: boolean) => setFailed(didNotLoad),
     retry: () => {

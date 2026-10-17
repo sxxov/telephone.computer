@@ -42,14 +42,6 @@ export function blockedNotice(name: string): string {
   return `Only ${name}'s own pages open here.`;
 }
 
-/**
- * How long the window waits after it reaches the signed-in address before it
- * finishes: the page sets its last cookies while it loads that address, and the
- * platform's cookie store takes a moment to hold them. A finish that came too
- * early only shows the "not signed in yet" notice; this keeps that rare.
- */
-export const SETTLE_MS = 800;
-
 /** Runs something later and can take it back; the window's clock, so a test needs no wait. */
 export type Scheduler = {
   after(ms: number, run: () => void): () => void;
