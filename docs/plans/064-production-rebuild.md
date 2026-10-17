@@ -150,7 +150,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-04 | Native navigation bar on chats and conversation | NU-03, FT-04, FT-07 | orch | todo | |
 | NU-05 | Native search and the Sources sheet | NU-04 | orch | todo | |
 | NU-06 | Message context menu and popovers | NU-04 | orch | todo | |
-| NU-07 | Keyboard, composer and the reply sheet | NU-06 | orch | todo | |
+| NU-07 | Keyboard, composer and the reply sheet | NU-06, FT-07 | orch | todo | |
 | NU-08 | Message links, selection and a media viewer | NU-07 | orch | todo | |
 | NU-09 | Settings as a native list | NU-04, P3-22 | orch | todo | |
 | NU-10 | Chat settings as a native list | NU-04, M14 | orch | todo | |
@@ -2726,7 +2726,7 @@ Commit: `Use native buttons, dialogs and controls in the kit`
 
 Deps: NU-03, FT-04 (owns `app/_layout.tsx`), FT-07 (owns `ChatsView.tsx` and `ChatList.tsx`).
 
-Files: `app/_layout.tsx`, `src/ui/shell/**` except `FirstRunPage.tsx`, `src/ui/components/{ScrollEdge,TabCarousel}.tsx`, `src/features/chats/{screens/ChatsScreen.tsx,components/ChatsLayout.tsx,components/ChatRow.tsx}`, `src/features/conversation/{screens/ConversationScreen.tsx,components/ConversationHeader.tsx,floating.ts}`, `src/features/account/{screens/UpdateScreen.tsx,components/Form.tsx}`, and `tests/client/messenger/{chats-layout,chat-rows,conversation-screen,ui-shell}.unit.test.ts`.
+Files: `app/_layout.tsx`, `src/ui/shell/**` except `FirstRunPage.tsx`, `src/ui/components/{ScrollEdge,TabCarousel}.tsx`, `src/features/chats/{screens/ChatsScreen.tsx,components/ChatsLayout.tsx,components/ChatRow.tsx,components/ChatsView.tsx,components/ChatList.tsx}`, `src/features/conversation/{screens/ConversationScreen.tsx,components/ConversationHeader.tsx,floating.ts}`, `src/features/account/{screens/UpdateScreen.tsx,components/Form.tsx}`, and `tests/client/messenger/{chats-layout,chat-rows,conversation-screen,ui-shell}.unit.test.ts`.
 
 Steps:
 1. **Native header.** Turn the native header back on through `ShellStack` and the route options.
@@ -2748,8 +2748,9 @@ Steps:
    Content insets come from the native header (`contentInsetAdjustmentBehavior`), so `useHeaderInset` and `TITLE_EXTRA` go. The keyboard and composer stay as they are until NU-07.
 5. **Update screen:** one title, and an Update button that opens the store listing. The button is hidden, and says why, until the app has store URLs (owner input at publication).
 6. The status bar follows the appearance instead of `barStyle="dark-content"`.
+7. **Waits on Chats (C131):** "Reading chats…" renders FT-07's wait state (`{state, reason code}`). Past its budget it shows the reason and a native retry instead of waiting forever. FT-07 lands the state only; this card draws it.
 
-Acceptance: unit tests that converted routes declare native header options (title, large title, toolbar items with labels and symbols), that Chats switches Space by tap and by swipe, and that the conversation title opens chat settings; the step 7 gate with `typecheck:mobile`.
+Acceptance: unit tests that converted routes declare native header options (title, large title, toolbar items with labels and symbols), that Chats switches Space by tap and by swipe, that the conversation title opens chat settings, and that the chats wait shows its reason and retry past the budget; the step 7 gate with `typecheck:mobile`.
 
 Commit: `Use the native navigation bar on chats and conversation`
 
@@ -2802,7 +2803,7 @@ Commit: `Use the native context menu and popovers in conversations`
 
 ### NU-07 Keyboard, composer and the reply sheet
 
-Deps: NU-06.
+Deps: NU-06, FT-07 (owns `src/features/suggestions/{slot,api}.ts`, whose wait states this card draws).
 
 Files: `src/features/conversation/{anchor,floating,reply-sheet,reply-start,model}.ts(x)`, `src/features/conversation/screens/ConversationScreen.tsx`, `src/features/conversation/components/{Conversation,Timeline,ComposerDock,ReplyTray,ReplySheetContent,CollapsedStrip,SuggestionCard,InlineSuggestions,SendRows,SendFooter,RepliedQuote,BubbleParts}.tsx`, `src/features/composer/{components/ComposerView.tsx,hooks/useKeyboardOpen.ts}`, `src/features/suggestions/components/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{timeline-anchor,timeline-anchor-events,conversation-composer,conversation-cards,reply-sheet,reply-sheet-views,refine}.unit.test.ts`.
 
@@ -2819,8 +2820,9 @@ Steps:
 4. **Composer.**
    - On iOS it is one glass group (`GlassContainer`): attach, the field with the wand, and send as the prominent glass button. On Android it is an M3 surface.
    - Add press feedback to the wand, close, send, Retry and "Older sent messages".
+5. **Suggestion waits (C131):** the inline card and the reply sheet render FT-07's suggestion wait states. Past its budget, "Preparing suggestions…" or "Reading suggestions…" ends with the reason and a native retry. FT-07 lands the states only.
 
-Acceptance: unit tests for the sheet heights and transitions, the keyboard insets with mocked keyboard frames, and the composer controls with their feedback; the step 7 gate with `typecheck:mobile` and `knip`.
+Acceptance: unit tests for the sheet heights and transitions, the keyboard insets with mocked keyboard frames, the composer controls with their feedback, and the suggestion waits' reason and retry; the step 7 gate with `typecheck:mobile` and `knip`.
 
 Commit: `Move the composer and reply sheet onto native keyboard handling and sheets`
 
@@ -2860,8 +2862,9 @@ Steps:
    - Join a Space is a native alert with a field (NU-03).
    - Sign in from Settings opens a sign-in sheet with the provider buttons, not the whole first run.
 5. **iOS notifications row:** shows the current permission and opens the system settings (`Linking.openSettings()`), since iOS notifications must work at release (C132).
+6. **Delete account:** the native confirmation shows the message from `useDeleteAccount`'s `loadConfirmationMessage()` (P3-22) instead of the constant `DELETION_MESSAGE`.
 
-Acceptance: unit tests for each row's action and confirmation, the unread toggle state and the list structure per platform; the step 7 gate with `typecheck:mobile`.
+Acceptance: unit tests for each row's action and confirmation (including the loaded deletion message), the unread toggle state and the list structure per platform; the step 7 gate with `typecheck:mobile`.
 
 Commit: `Rebuild settings as a native list`
 
@@ -2883,7 +2886,7 @@ Commit: `Rebuild chat settings as a native list`
 
 ### NU-11 The new-Space flow and the Space screen
 
-Deps: NU-04, FT-05 (owns `draft.ts`, `requests.ts`, `creation.ts`, `space-creation.ts`, `useSubscribe.ts`), FT-06 (owns `SpaceTop.tsx`), P3-22 (owns `SpaceScreen.tsx` and the Resubscribe views).
+Deps: NU-04, FT-05 (owns `draft.ts`, `requests.ts`, `creation.ts`, `space-creation.ts`, `useSubscribe.ts`), FT-06 (the memory-progress model), P3-22 (owns `SpaceScreen.tsx` and the billing API for Resubscribe).
 
 Files: `app/_layout.tsx` (group routes), `app/groups/**`, `app/join/**`, `src/features/groups/{components,screens}/**`, `src/features/groups/hooks/useFlowNavigation.ts`, `src/features/groups/{steps,routes,chooser,invite-link}.ts`, `src/ui/components/{LetterIndex,RemovableAvatar,IconPicker,PlanCard,GlassCard}.tsx`, the path alias in `tsconfig.json`, `metro.config.js` and the import-ban rule (this card authorizes that lint change), and `tests/client/messenger/{space-flow,space-flow-views,space-screen,space-links,join-link,group-members,group-views}.unit.test.ts`.
 
@@ -2905,14 +2908,18 @@ Steps:
    - the join screen gets a close button and a progress indicator;
    - one invite message builder for all three share paths.
 6. **Invite links:** keep `telephone-computer://` until the owner provides a domain for https Universal Links and App Links. Record that as an owner step under Blockers when the card starts.
+7. **First-run states on the Space (C131).** FT-05, FT-06 and P3-22 land the logic only; this card draws it.
+   - Memory reading progress under the Space's status line ("1,240 of 18,000 messages read"), from FT-06's model, in a native progress view.
+   - The Subscribing wait from `useSubscribe` (FT-05): past its budget, the reason and the fix replace the spinner.
+   - Resubscribe on a paused Space, for the owner only: shown when `billing.canResubscribe(group)` is true, calling `billing.resubscribe(group.groupId)`, with the outcome from `billing.resubscribeWords(outcome)`, and disabled while `billing.busy` (P3-22). It is a native button, with the result in a native alert.
 
-Acceptance: unit tests for the flow's presentation and back, selection, the confirmations, the icon fix and the share message; the step 7 gate with `typecheck:mobile` and `lint`.
+Acceptance: unit tests for the flow's presentation and back, selection, the confirmations, the icon fix, the share message, the memory progress, the Subscribing exit and Resubscribe (owner only, busy, each outcome); the step 7 gate with `typecheck:mobile` and `lint`.
 
 Commit: `Rebuild the Space flow and screen with native components`
 
 ### NU-12 First run and linking screens
 
-Deps: NU-04, FT-04 (owns `src/features/auth/**` and `app/onboarding/**`), FT-06 (owns the Importing screen), FT-07 (owns `WelcomeScreen.tsx` and `src/features/connections/components/**`).
+Deps: NU-04, FT-04 (owns `src/features/auth/**` and `app/onboarding/**`, and gives `useSetupStatus` and the persisted first-run step), FT-06 (the phone-import and memory-progress models), FT-07 (owns `WelcomeScreen.tsx`, `src/features/connections/components/**` and the wait states).
 
 Files: `src/ui/shell/FirstRunPage.tsx`, `src/ui/components/{BottomAction,BottomDock,PageDots,BottomSheet}.tsx`, `src/features/auth/{screens,components}/**`, `src/features/auth/notification-permission.ts`, `src/features/connections/{screens,components}/**` except the Meta login internals (NU-13), `src/features/sync/{screens,components}/**`, `app/onboarding/**`, `packages/client/messenger/package.json`, `bun.lock`, and `tests/client/messenger/{first-run-screens,ui-first-run,link-apps,pairing-code,whatsapp-stages,whatsapp-pairing-display,import-progress}.unit.test.ts`.
 
@@ -2927,9 +2934,14 @@ Steps:
    - selectable text with a text accessibility role, sized by text style rather than fixed tiles;
    - the countdown follows the pairing deadline FT-07 settles;
    - waiting shows a native progress indicator.
-6. **Importing Chats:** native progress views (NU-03) over FT-06's data.
+6. **Importing Chats (FTUE08, C131):** the import onto the phone, from FT-04's `useSetupStatus`, fact `history_received`, through FT-06's model.
+   - One native progress view per linked app (NU-03), with the counts (conversations received, chats ready, messages loaded) and the phase (`waiting_for_phone`, `receiving`, `creating_chats`), worded as in ui.md §3.11.
+   - It never waits on a Space or the server.
+7. **Every first-run wait has an exit (C131).** Past its budget, each wait replaces its spinner with the reason and the fix. That covers sign-in, the WhatsApp pairing stages, and the relinking refusal ("Unlink WhatsApp first"), with the states from FT-07's `whatsapp-login.ts`, `whatsapp-stages.ts` and the API client. The FT cards land the states only; this card draws them.
+8. **FTUE11** shows memory reading progress (FT-06's model) when a Space was created.
+9. **Resume:** the first run opens on the persisted step from FT-04 after a kill; the screens only render it.
 
-Acceptance: unit tests for each page's header options, the pager, the permission flow on both platforms, the picker and the pairing code; the step 7 gate with `typecheck:mobile`.
+Acceptance: unit tests for each page's header options, the pager, the permission flow on both platforms, the picker, the pairing code, each import phase, each wait's reason and fix past its budget, the FTUE11 progress and the resumed step; the step 7 gate with `typecheck:mobile`.
 
 Commit: `Rebuild the first run and linking on native components`
 

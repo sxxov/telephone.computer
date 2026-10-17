@@ -9,6 +9,7 @@
 
 - **Change:** a native UI review found the app hand-draws iOS 26 and Material 3 controls (headers, sheets, menus, popovers, search, lists) and is light-only. The owner's answers are C132 (`fd5b8d64`), and ui.md is rewritten for them (`5bc7b29e`).
 - **Plan:** cards NU-01…NU-16 added. NU-01 and NU-14 can start now beside the FT cards. The others wait on FT-04, FT-05, FT-06, FT-07, P3-22 or M14 for the files they share.
+- **Handover (C131 orchestrator, 2026-10-17):** FT, P3-22 and the FT-06 models land logic and data only. NU-04, NU-07, NU-09, NU-11 and NU-12 draw their wait states, import and memory progress, Resubscribe and the deletion message with native components.
 
 ## UI-10 run hotfix and C131 first-run track — 2026-10-17
 
