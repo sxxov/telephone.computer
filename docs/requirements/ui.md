@@ -39,13 +39,13 @@ iOS, light:
 | Chat list background | #FFFFFF | The full-width chat list |
 | Grouped background | #F2F2F7 | Every other screen |
 | Label | #000000 | Titles, row titles, body text |
-| Secondary label | rgba(60,60,67,0.60) | Previews, captions, menu section titles |
+| Secondary label | rgba(60,60,67,0.78); dark: the system's secondaryLabel | Previews, captions, menu section titles. The system's light value (0.60) is 3.4:1 on white, short of section 1.9's 4.5:1 |
 | Tertiary label | rgba(60,60,67,0.30) | Decoration only, never meaning |
 | Separator | rgba(60,60,67,0.18) | Inset hairlines inside lists |
 | Fill | rgba(120,120,128,0.12) | Search capsule, disabled buttons |
 | Tint | #0B6F78 | Links, toggles, selected tab, unread badges, outgoing bubbles, primary buttons |
 | Tint fill | #DDF0F1 | Quote boxes and other tinted fills |
-| Destructive | #FF3B30 (systemRed) | Destructive actions |
+| Destructive | #CC0014 in app-drawn text; dark #FF6961 | Destructive text and glyphs the app draws. System alerts and menus draw systemRed (#FF3B30) themselves, which is 3.4:1 on white |
 | Failure | #B42318 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #9A5B00 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus and the composer |
