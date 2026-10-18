@@ -27,12 +27,3 @@ export function displayNote(presentation: Presentation | null): string | null {
       return "Nothing can show this code while you're in WhatsApp. Copy it before you open WhatsApp.";
   }
 }
-
-/**
- * What "Before You Switch" says about the code while the person is in
- * WhatsApp. The platform has not been asked yet (it answers when the code is
- * shown), so no window is promised: the page after this one says what the
- * phone did, with `displayNote`.
- */
-export const BEFORE_NOTE =
-  "Keep this app open in the background. The next page shows your code, and says whether your phone can keep it in view while you're in WhatsApp.";

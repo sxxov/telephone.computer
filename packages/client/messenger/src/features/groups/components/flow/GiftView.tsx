@@ -4,15 +4,7 @@ import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
-import {
-  creditsText,
-  firstRunNotice,
-  GIFT_CAPTION,
-  GIFT_HEADING,
-  giftBody,
-  giftLabel,
-  showsNotice,
-} from "../../gift";
+import { creditsText, GIFT_CAPTION, giftLabel, giftNotice } from "../../gift";
 import type { SpaceGift } from "../../../sync/usage-status";
 import { GiftArt } from "./GiftArt";
 import { StepFrame, useFrameBottom } from "./StepFrame";
@@ -21,15 +13,14 @@ export type GiftViewProps = {
   gift: r<SpaceGift>;
   /** The count shown so far while it rises to the gift; the gift itself once it has risen. */
   shown: number;
-  /** The first Space of the first run: the owner's notice is the words, and Got it the button. */
-  firstRun: boolean;
   /** Ends the flow at Chats. */
   onContinue: () => void;
 };
 
 /**
- * The count of the gift, and what it counts. A screen reader hears the whole gift, never the numbers rising: the
- * count is no live region, and the screen announces the total once when it is reached (`useAnnounceGift`).
+ * The count of the gift as the page's large number, with "credits" under it (C137). A screen reader hears the whole
+ * gift, never the numbers rising: the count is no live region, and the screen announces the total once when it is
+ * reached (`useAnnounceGift`).
  */
 function Count(props: r<{ credits: number; shown: number }>) {
   const theme = useTheme();
@@ -50,46 +41,56 @@ function Count(props: r<{ credits: number; shown: number }>) {
   );
 }
 
-/** The words under the count: the first run's notice, the gift in short, or why there is no count. */
-function Words(props: r<Pick<GiftViewProps, "gift" | "firstRun">>) {
+/** The paragraphs under the count: the owner's notice, or why there is no count. */
+function paragraphsOf(gift: r<SpaceGift>): readonly string[] {
+  switch (gift.kind) {
+    case "reading":
+      return [];
+    case "failed":
+      return [
+        "Your Space is ready.",
+        "We could not read your gift just now. It is on your Space, and Settings shows its usage.",
+      ];
+    case "none":
+      return [
+        "Your Space is ready.",
+        "Its usage and sync status are in Settings.",
+      ];
+    case "gift":
+      return giftNotice(gift.credits);
+  }
+}
+
+/** The words under the count, without a heading, one paragraph to a block (C137). */
+function Words(props: r<Pick<GiftViewProps, "gift">>) {
   const theme = useTheme();
-  const { gift } = props;
-  if (gift.kind === "reading") return null;
-  const body =
-    gift.kind === "failed"
-      ? "We could not read your gift just now. It is on your Space, and Settings shows its usage."
-      : gift.kind === "none"
-        ? "Its usage and sync status are in Settings."
-        : showsNotice(props.firstRun, gift)
-          ? firstRunNotice(gift.credits)
-          : giftBody();
+  const paragraphs = paragraphsOf(props.gift);
+  if (paragraphs.length === 0) return null;
   return (
-    <View style={{ marginTop: theme.space.xxl, gap: theme.space.sm }}>
-      <Text role="title" center header>
-        {gift.kind === "gift" ? GIFT_HEADING : "Your Space is ready"}
-      </Text>
-      <Text role="body" color="mutedForeground">
-        {body}
-      </Text>
+    <View style={{ marginTop: theme.space.xxl, gap: theme.space.md }}>
+      {paragraphs.map((paragraph: string) => (
+        <Text key={paragraph} role="body" color="mutedForeground">
+          {paragraph}
+        </Text>
+      ))}
     </View>
   );
 }
 
 /**
  * The page after a new Space's purchase (C134): a picture, the gift as a
- * count that rises to 10,000 credits for each seat, and what the gift is for.
- * In the first run the words are the owner's notice about monthly usage and
- * the button is Got it; otherwise it is the gift in short and Continue.
+ * large count that rises to 10,000 credits for each seat, and the owner's
+ * notice about monthly usage under it. It is one page for every Space, the
+ * first or a later one (C137).
  */
 export function GiftView(props: r<GiftViewProps>) {
   const theme = useTheme();
   const bottom = useFrameBottom();
   const { gift } = props;
-  const notice = showsNotice(props.firstRun, gift);
   return (
     <StepFrame
       primary={{
-        label: notice ? "Got it" : "Continue",
+        label: "Got it",
         onPress: props.onContinue,
         disabled: gift.kind === "reading",
       }}
@@ -119,7 +120,7 @@ export function GiftView(props: r<GiftViewProps>) {
             layout={{ marginTop: theme.space.xl }}
           />
         )}
-        <Words gift={gift} firstRun={props.firstRun} />
+        <Words gift={gift} />
       </ScrollView>
     </StepFrame>
   );

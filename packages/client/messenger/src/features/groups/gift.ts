@@ -1,7 +1,6 @@
-import { IMPORT_GIFT_PER_SEAT } from "@common/contracts/limits";
 import type { SpaceGift } from "../sync/usage-status";
 
-// The import gift's words (C134): what a new Space is given, and the notice the first run shows with it.
+// The import gift's words (C134): what a new Space is given, in the owner's notice.
 
 const COUNT = new Intl.NumberFormat("en-US");
 
@@ -24,23 +23,21 @@ export function countAt(elapsed: number, total: number): number {
   return Math.floor(total * (1 - left * left * left));
 }
 
-/** The heading under the picture. */
-export const GIFT_HEADING = "Your Space comes with a gift";
-
-/** What the count is the count of, under it. */
-export const GIFT_CAPTION = "credits to memorise your history";
-
-/** What a Space is given, said to someone who has already read the notice: the amount per seat, and what spends it. */
-export function giftBody(): string {
-  return `Every new Space starts with ${creditsText(IMPORT_GIFT_PER_SEAT)} credits for each seat. Each credit memorises one message, and your history spends them before this month's usage. Your messages are processed only to make memories, then discarded.`;
-}
+/** What the count is the count of, under it (C137: the number over "credits"). */
+export const GIFT_CAPTION = "credits";
 
 /**
- * The owner's first-run notice (C134), word for word, with the gift's count: the count follows the seats of the
- * plan, so a Team Space says 100,000.
+ * The owner's gift notice (C134), word for word, with the gift's count, in the
+ * paragraphs the owner marked (C137). Every new Space shows it (one page for
+ * every Space, C137); the count follows the seats of the plan, so a Team Space
+ * says 100,000.
  */
-export function firstRunNotice(credits: number): string {
-  return `Memorising your account counts against your monthly usage. As a welcome gift, here's ${creditsText(credits)} extra credits to get you up and going with all of your historical messages. Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.`;
+export function giftNotice(credits: number): readonly string[] {
+  return [
+    "Memorising your account counts against your monthly usage.",
+    `As a welcome gift, here's ${creditsText(credits)} extra credits to get you up and going with all of your historical messages.`,
+    "Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.",
+  ];
 }
 
 /** What a screen reader says of the gift: the whole count at once, never the numbers as they rise. */
@@ -49,9 +46,9 @@ export function giftLabel(credits: number): string {
 }
 
 /**
- * Whether the page shows the first run's notice, and Got it marks it seen: the first Space of the first run, once
- * the gift's count is known (the notice names it). Without the count the page says only that the Space is ready,
- * and the notice is left for the next time.
+ * Whether Got it marks the first run's notice seen: the first Space of the first run, once the gift's count is
+ * known (the notice names it). Without the count the page says only that the Space is ready, and the notice is left
+ * for the next time.
  */
 export function showsNotice(firstRun: boolean, gift: r<SpaceGift>): boolean {
   return firstRun && gift.kind === "gift";

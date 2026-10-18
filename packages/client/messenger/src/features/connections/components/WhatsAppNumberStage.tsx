@@ -1,68 +1,52 @@
-import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { FormTextField } from "../../../ui/form/FormTextField";
+import { FirstRunFormIntro } from "../../auth/components/FirstRunIntro";
+import type { Country } from "../countries";
 import type { StageAction, StageState } from "../whatsapp-stages";
-import { CountryPicker } from "./CountryPicker";
+import { PhoneNumberField } from "./PhoneNumberField";
 
-/** The three stages of linking, as the overview lists them. */
-const OVERVIEW = [
-  ["Your number", "Tell us which WhatsApp number to link."],
-  ["Open WhatsApp", "We show you exactly where to tap."],
-  ["Enter the code", "Type the 8-character code we give you."],
-] as const;
-
-/** FTUE05, "Link WhatsApp": the three stages, and the number to link, in a native form. The system's back leaves the link. */
+/**
+ * FTUE05, "Link WhatsApp" (C137): only the number to link, in one joined
+ * field of the calling code and the number, in a native form. Continue asks
+ * WhatsApp for a code, and the pairing page shows what to do in WhatsApp. The
+ * system's back leaves the link.
+ */
 export function WhatsAppNumberStage(
   props: r<{
     state: StageState;
     dispatch: (action: r<StageAction>) => void;
     valid: boolean;
+    /** Asks WhatsApp for a code for the number. */
+    onContinue: () => void;
   }>,
 ) {
-  const next = () => props.dispatch({ type: "continue" });
   return (
     <FirstRunPage
       title="Link WhatsApp"
-      subtitle="It takes about a minute. You will switch to WhatsApp for one step, then come right back."
       actions={{
-        primary: { label: "Continue", disabled: !props.valid, onPress: next },
+        primary: {
+          label: "Continue",
+          disabled: !props.valid,
+          onPress: props.onContinue,
+        },
       }}
       form={
         <>
-          <FormSection>
-            {OVERVIEW.map(([title, detail], index: number) => (
-              <FormRow
-                key={title}
-                leading={<IconTile round label={String(index + 1)} />}
-                title={title}
-                subtitle={detail}
-                accessibilityLabel={`Step ${String(index + 1)}, ${title}. ${detail}`}
-              />
-            ))}
-          </FormSection>
+          <FirstRunFormIntro subtitle="Enter the number you use on WhatsApp. We show you what to do next." />
           <FormSection
             fields
-            title="Your WhatsApp number"
             footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
           >
-            <CountryPicker
-              selected={props.state.country}
-              onSelect={(country) =>
+            <PhoneNumberField
+              country={props.state.country}
+              national={props.state.national}
+              onCountry={(country: r<Country>) =>
                 props.dispatch({ type: "country", country })
               }
-            />
-            <FormTextField
-              label="Phone number"
-              kind="phone"
-              placeholder="12-345 6789"
-              maxLength={20}
-              value={props.state.national}
-              onChange={(text: string) =>
+              onTyped={(text: string) =>
                 props.dispatch({ type: "typed", text })
               }
-              {...(props.valid ? { onSubmit: next } : {})}
+              {...(props.valid ? { onSubmit: props.onContinue } : {})}
             />
           </FormSection>
         </>

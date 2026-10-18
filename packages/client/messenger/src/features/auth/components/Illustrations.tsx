@@ -2,8 +2,9 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { BrandLogo } from "../../connections/components/BrandLogo";
 import {
-  AppDisc,
+  AppLogo,
   ArtFrame,
   Bar,
   Bubble,
@@ -16,37 +17,34 @@ import {
   useArtScale,
 } from "./ArtParts";
 
-// The first run's illustrations (ui.md 3.11): simple shapes and symbols in a
-// 350 by 280 design, scaled to the phone's width (ArtParts). They hold no
-// text: the page's words sit outside the picture and follow the text size.
-// They are decoration, so FirstRunPage hides them from screen readers.
+// The first run's illustrations (ui.md 3.11): simple shapes, symbols and the
+// linked apps' own logos (C137) in a 350 by 280 design, scaled to the phone's
+// width (ArtParts). They hold no text: the page's words sit outside the
+// picture and follow the text size. They are decoration, hidden from screen
+// readers (FirstRunIntro).
 
-/** The welcome picture: a message from each app, and a reply with a memory. */
-export function WelcomeArt() {
+/** A person's avatar in a chat line: the neutral monogram grey (C135), with the app's logo on its corner as the chat list badges a chat. */
+function ChatAvatar(props: r<{ network: SourceNetwork }>) {
+  const scale = useArtScale();
+  const size = 36 * scale;
+  const badge = 16 * scale;
   return (
-    <ArtFrame>
-      <Bubble place={{ left: 24, top: 10, width: 188 }} lines={[110]} />
-      <AppDisc place={{ left: 0, top: 0 }} network="whatsapp" />
-      <Bubble place={{ left: 112, top: 78, width: 224 }} lines={[150, 90]} />
-      <AppDisc place={{ left: 306, top: 60 }} network="instagram" />
-      <Bubble place={{ left: 32, top: 146, width: 184 }} lines={[100]} />
-      <AppDisc place={{ left: 8, top: 170 }} network="facebook_messenger" />
-      <Bubble place={{ left: 96, top: 216, width: 240 }} lines={[160]} mine />
-      <Disc
-        place={{ left: 302, top: 196 }}
-        size={48}
-        icon="memory"
-        fill="tint"
+    <View style={{ width: size, height: size }}>
+      <InlineDisc size={36} fill="avatar" />
+      <BrandLogo
+        network={props.network}
+        size={badge}
+        layout={{ position: "absolute", right: -2 * scale, bottom: -2 * scale }}
       />
-    </ArtFrame>
+    </View>
   );
 }
 
-/** A chat in the list: the app's disc, a name and a preview as bars, and an unread dot. */
+/** A chat in the list: the person's avatar with the app's badge, a name and a preview as bars, and an unread dot. */
 function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
   return (
     <Row gap={12} center>
-      <InlineDisc size={36} fill={props.network} />
+      <ChatAvatar network={props.network} />
       <Column gap={6}>
         <Bar width={90} strong tone="mutedForeground" />
         <Bar width={170} />
@@ -56,13 +54,13 @@ function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
   );
 }
 
-/** "One Inbox": the three apps flowing into one list with Space tabs. */
+/** "One Inbox": the three apps' own logos (C137) over one list with Space tabs. */
 export function InboxArt() {
   return (
     <ArtFrame>
-      <AppDisc place={{ left: 30, top: 0 }} network="whatsapp" />
-      <AppDisc place={{ left: 153, top: 0 }} network="instagram" />
-      <AppDisc place={{ left: 276, top: 0 }} network="facebook_messenger" />
+      <AppLogo place={{ left: 30, top: 0 }} network="whatsapp" />
+      <AppLogo place={{ left: 153, top: 0 }} network="instagram" />
+      <AppLogo place={{ left: 276, top: 0 }} network="facebook_messenger" />
       <Panel
         place={{ left: 10, top: 76, width: 330, height: 204 }}
         radius={22}
@@ -273,25 +271,19 @@ export function AllSetArt() {
     <ArtFrame>
       <Rings fill="tint" />
       <Disc place={{ left: 127, top: 92 }} size={96} icon="check" fill="tint" />
-      <AppDisc place={{ left: 70, top: 40 }} network="whatsapp" />
-      <AppDisc place={{ left: 250, top: 70 }} network="instagram" />
-      <AppDisc place={{ left: 150, top: 220 }} network="facebook_messenger" />
+      <AppLogo place={{ left: 70, top: 40 }} network="whatsapp" />
+      <AppLogo place={{ left: 250, top: 70 }} network="instagram" />
+      <AppLogo place={{ left: 150, top: 220 }} network="facebook_messenger" />
     </ArtFrame>
   );
 }
 
-/** "Get a Nudge": soft rings round a bell. The system draws the real notification, so there is no imitation of one. */
+/** "Get a Nudge": soft rings round a bell, and nothing else. The system draws the real notification, so there is no imitation of one. */
 export function NotificationArt() {
   return (
     <ArtFrame>
       <Rings fill="tint" />
       <Disc place={{ left: 127, top: 92 }} size={96} icon="bell" fill="tint" />
-      <Disc
-        place={{ left: 224, top: 76 }}
-        size={36}
-        icon="memory"
-        fill="tint"
-      />
     </ArtFrame>
   );
 }

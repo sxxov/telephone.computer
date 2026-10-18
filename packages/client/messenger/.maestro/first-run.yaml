@@ -4,17 +4,20 @@ tags:
   - e2e
   - milestone
 ---
-# The first-run milestone flow (plan064 FT-09), on the native UI (NU-16): a fresh install from the welcome page to a
-# reply suggestion. Sign in (the e2e build takes the provider's token from the local stack and calls the real
-# endpoint), How It Works, About You, link WhatsApp with the fake source's pairing code, Importing Chats with the
-# phone's own progress, Notifications, First Space with Select All (a pilot grant pays for it), the gift with the
-# owner's first-run notice, the Space active, the chats listed, and a suggestion in a chat.
+# The first-run milestone flow (plan064 FT-09), on the native UI (NU-16) as the owner's review left it (C137): a
+# fresh install from the welcome page to a reply suggestion. Sign in (the e2e build takes the provider's token from
+# the local stack and calls the real endpoint), How It Works, About You, link WhatsApp with only the number and the
+# fake source's pairing code (no Before You Switch), Importing Chats with the phone's own progress, Notifications,
+# First Space with Select All (a pilot grant pays for it), the gift with the owner's notice, the Space active, the
+# chats listed, and a suggestion in a chat.
 # The screenshots go to the test output folder (`maestro test --test-output-dir`), for the design review.
 - launchApp:
     clearState: true
+# The welcome has no bar and no title: the logo, and the sign-in buttons under it.
 - extendedWaitUntil:
-    visible: "All Your Chats"
+    visible: "Continue with Google"
     timeout: 60000
+- assertVisible: "telephone.computer"
 - takeScreenshot: welcome--default
 - tapOn: "Continue with Google"
 - extendedWaitUntil:
@@ -47,21 +50,19 @@ tags:
     visible: "Link Your Chat Apps"
     timeout: 10000
 - takeScreenshot: link-apps--none-linked
+# Each app's row has its own Link button, named for the app.
 - tapOn: "Link WhatsApp.*"
 - extendedWaitUntil:
-    visible: "Your WhatsApp number"
+    visible: "Enter the number you use on WhatsApp.*"
     timeout: 10000
-# The fake source takes any international number; the default country is kept.
+# The fake source takes any international number; the default country (Malaysia, +60) is kept.
+- assertVisible: "Country code, Malaysia \\+60"
 - tapOn: "Phone number"
 - inputText: "123456789"
 - hideKeyboard
 - takeScreenshot: link-whatsapp--number-typed
+# Continue asks for the code at once: the pairing page follows the number.
 - tapOn: "Continue"
-- extendedWaitUntil:
-    visible: "Before You Switch"
-    timeout: 10000
-- takeScreenshot: before-you-switch--default
-- tapOn: "Get my code"
 # The code is one labelled view, spoken a character at a time. The fake source accepts it by itself a few seconds
 # after it is shown, so the page can be gone before a poll sees it: the wait ends on it or on the linked page.
 - extendedWaitUntil:
@@ -79,8 +80,8 @@ tags:
     timeout: 10000
 - takeScreenshot: link-apps--whatsapp-linked
 - tapOn: "Continue"
-# The import's progress is the phone's own: conversations received, chats ready, messages loaded. iOS reads the
-# counts inside the progress row's one accessibility element, so only Android finds them as text.
+# The import's progress is the phone's own: messages loaded, and chats ready of those received (n/n chats). iOS
+# reads the counts inside the progress row's one accessibility element, so only Android finds them as text.
 - extendedWaitUntil:
     visible: "Importing Chats|History Imported"
     timeout: 30000
@@ -88,7 +89,7 @@ tags:
     when:
       platform: Android
     commands:
-      - assertVisible: ".* conversations? received · .* chats? ready · .* messages? loaded"
+      - assertVisible: ".*messages? · .*chats?"
 - takeScreenshot: importing--progress
 - tapOn: "Continue|Done"
 - extendedWaitUntil:
@@ -161,11 +162,12 @@ tags:
 - assertVisible: "Falcon team, Your new Space · All chats"
 - takeScreenshot: new-space-plan--your-space
 - tapOn: "Subscribe"
-# The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space.
+# The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space: the count
+# over "credits", and the owner's notice in its paragraphs.
 - extendedWaitUntil:
-    visible: "Your Space comes with a gift"
+    visible: "Memorising your account counts against your monthly usage\\."
     timeout: 240000
-- assertVisible: "Memorising your account counts against your monthly usage.*"
+- assertVisible: "credits"
 - takeScreenshot: gift--first-space
 - tapOn: "Got it"
 # The chat list: newest chat first, each with its network. Direct chats have no name of their own, as on

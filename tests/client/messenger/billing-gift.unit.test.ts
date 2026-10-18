@@ -9,6 +9,7 @@ import {
   everyNode,
   mount,
   nodes,
+  styleOf,
   symbols,
   text,
   useThemeKind,
@@ -21,16 +22,17 @@ import type { SpaceUsage } from "@common/contracts/http/usage";
 import {
   countAt,
   creditsText,
-  firstRunNotice,
-  giftBody,
   giftLabel,
+  giftNotice,
   showsNotice,
 } from "../../../packages/client/messenger/src/features/groups/gift";
 import { spaceGift } from "../../../packages/client/messenger/src/features/sync/usage-status";
 
-// The import gift after a new Space's purchase (BP-05, C134): the count and
-// its words, the owner's first-run notice, and what each state of reading the
-// gift shows. The view is render-only; the screen's hooks feed it.
+// The import gift after a new Space's purchase (BP-05, C134), one page for
+// every Space (C137): the count as a large number over "credits", the owner's
+// notice in the paragraphs the owner marked, no heading, and what each state
+// of reading the gift shows. The view is render-only; the screen's hooks feed
+// it.
 
 const GiftView = await feature(
   "groups/components/flow/GiftView.tsx",
@@ -78,7 +80,6 @@ function giftView(extra: r<Record<string, unknown>> = {}) {
   const props = {
     gift: { kind: "gift", credits: 10_000 },
     shown: 10_000,
-    firstRun: false,
     onContinue: () => calls.push("continue"),
     ...extra,
   };
@@ -109,15 +110,23 @@ test("the gift is 10,000 credits for each seat, read from the Space's own usage 
   expect(spaceGift(usage(0), false)).toEqual({ kind: "none" });
 });
 
-test("the owner's notice is word for word, and its count follows the seats", () => {
-  expect(firstRunNotice(10_000)).toBe(OWNER_NOTICE);
-  const team = firstRunNotice(100_000);
+/** The owner's notice in the paragraphs the owner marked ("...usage. / As a... ...historical messages. / Your..."). */
+const OWNER_PARAGRAPHS = [
+  "Memorising your account counts against your monthly usage.",
+  "As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages.",
+  "Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.",
+];
+
+test("the owner's notice is word for word, split where the owner marked, and its count follows the seats", () => {
+  expect(giftNotice(10_000)).toEqual(OWNER_PARAGRAPHS);
+  expect(giftNotice(10_000).join(" ")).toBe(OWNER_NOTICE);
+  const team = giftNotice(100_000).join(" ");
   expect(team).toContain("here's 100,000 extra credits");
   // Only the count differs.
   expect(team.replace("100,000", "10,000")).toBe(OWNER_NOTICE);
-  expect(firstRunNotice(1_000_000)).toContain("1,000,000 extra credits");
+  expect(giftNotice(1_000_000)[1]).toContain("1,000,000 extra credits");
   expect(creditsText(10_000)).toBe("10,000");
-  expect(giftLabel(100_000)).toBe("100,000 credits to memorise your history");
+  expect(giftLabel(100_000)).toBe("100,000 credits");
 });
 
 /** How long the count takes to rise: a second and a fifth. */
@@ -141,13 +150,26 @@ test("the count rises from nothing to the gift in whole credits, quickly at firs
   expect(countAt(COUNT_UP_MS / 2, 0)).toBe(0);
 });
 
-test("after a first Space's purchase in the first run the page carries the owner's notice and a Got it button", () => {
+test("every new Space, the first or a later one, shows the same page: the count as the large number over credits, no heading, the notice in three paragraphs, and Got it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const { calls, tree } = giftView({ firstRun: true });
-    expect(paragraphs(tree)).toContain(OWNER_NOTICE);
-    // The notice replaces the short words, so the gift is not said twice.
-    expect(paragraphs(tree)).not.toContain(giftBody());
+    const { calls, tree } = giftView();
+    // The amount is the page's large number, with "credits" under it.
+    const count = nodes(tree, "View").find(
+      (node) => node.props.accessibilityLabel === giftLabel(10_000),
+    )!;
+    const [number, caption] = nodes(count, "Text");
+    expect(text(number)).toBe("10,000");
+    expect(styleOf(number!).fontSize).toBe(env.theme.type.largeTitle.fontSize);
+    expect(text(caption)).toBe("credits");
+    // No heading, and the notice in its three paragraphs, each its own block.
+    expect(paragraphs(tree)).not.toContain("Your Space comes with a gift");
+    expect(
+      nodes(tree, "Text").filter(
+        (node) => node.props.accessibilityRole === "header",
+      ),
+    ).toHaveLength(0);
+    expect(paragraphs(tree).slice(-3)).toEqual(OWNER_PARAGRAPHS);
     expect(primary(tree).props).toMatchObject({
       accessibilityLabel: "Got it",
       disabled: false,
@@ -161,29 +183,11 @@ test("after a first Space's purchase in the first run the page carries the owner
 test("a Team Space's notice says 100,000, and the count shown is the gift", () => {
   useThemeKind("ios");
   const { tree } = giftView({
-    firstRun: true,
     gift: { kind: "gift", credits: 100_000 },
     shown: 100_000,
   });
-  expect(paragraphs(tree)).toContain(firstRunNotice(100_000));
+  expect(paragraphs(tree)).toContain(giftNotice(100_000)[1]!);
   expect(paragraphs(tree)).toContain("100,000");
-});
-
-test("any other new Space shows the gift in short, with Continue and no notice", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const { calls, tree } = giftView();
-    expect(paragraphs(tree)).toContain(giftBody());
-    expect(giftBody()).toContain("10,000 credits for each seat");
-    expect(giftBody()).toContain(
-      "Your messages are processed only to make memories, then discarded.",
-    );
-    expect(paragraphs(tree).join(" ")).not.toContain("monthly usage. As a");
-    expect(paragraphs(tree)).toContain("Your Space comes with a gift");
-    expect(primary(tree).props.accessibilityLabel).toBe("Continue");
-    call(primary(tree));
-    expect(calls).toEqual(["continue"]);
-  }
 });
 
 test("the page has no way back to the steps behind it: the Space is made, and the button is the way on", () => {
@@ -219,19 +223,19 @@ test("while the gift is read there is a spinner and no way on, and when it canno
   expect(waitFor(reading.tree, "Reading your gift…")).toHaveLength(1);
   expect(primary(reading.tree).props.disabled).toBe(true);
   expect(paragraphs(reading.tree)).not.toContain("0");
-  const failed = giftView({ gift: { kind: "failed" }, firstRun: true });
-  expect(paragraphs(failed.tree)).toContain("Your Space is ready");
+  const failed = giftView({ gift: { kind: "failed" } });
+  expect(paragraphs(failed.tree)).toContain("Your Space is ready.");
   expect(paragraphs(failed.tree).join(" ")).toContain(
     "We could not read your gift just now",
   );
-  // No count to name, so no notice: Continue, and the notice stays for the next time.
-  expect(paragraphs(failed.tree)).not.toContain(OWNER_NOTICE);
+  // No count to name, so no notice (it stays for the next time), and no heading either.
+  expect(paragraphs(failed.tree)).not.toContain(OWNER_PARAGRAPHS[0]);
   expect(primary(failed.tree).props).toMatchObject({
-    accessibilityLabel: "Continue",
+    accessibilityLabel: "Got it",
     disabled: false,
   });
   const none = giftView({ gift: { kind: "none" } });
-  expect(paragraphs(none.tree)).toContain("Your Space is ready");
+  expect(paragraphs(none.tree)).toContain("Your Space is ready.");
   expect(paragraphs(none.tree).join(" ")).toContain("Settings");
   expect(paragraphs(none.tree).join(" ")).not.toContain("credits");
 });
@@ -298,16 +302,14 @@ test("the final total is announced once, when the count reaches it, and never on
   rising.show(9_999);
   expect(rising.spoken).toEqual([]);
   rising.show(10_000);
-  expect(rising.spoken).toEqual(["10,000 credits to memorise your history"]);
+  expect(rising.spoken).toEqual(["10,000 credits"]);
   // Drawing again with the same total says nothing more.
   rising.show(10_000);
   expect(rising.spoken).toHaveLength(1);
   // While the gift is being read there is no total to say.
   expect(announcing(0, 0).spoken).toEqual([]);
   // A Team Space's total is its own.
-  expect(announcing(100_000, 100_000).spoken).toEqual([
-    "100,000 credits to memorise your history",
-  ]);
+  expect(announcing(100_000, 100_000).spoken).toEqual(["100,000 credits"]);
 });
 
 afterEach(() => {

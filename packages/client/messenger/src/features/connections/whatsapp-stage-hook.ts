@@ -19,7 +19,7 @@ export type WhatsAppStages = {
   /** The typed number as WhatsApp wants it; null until it is a plausible number. */
   phone: string | null;
   view: CodeView;
-  /** Asks for a code ("Get my code"). */
+  /** Asks for a code: the number page's Continue. */
   request: () => void;
   /** Ends the attempt and asks again ("Get a new code"). */
   renew: () => void;

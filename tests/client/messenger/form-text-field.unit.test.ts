@@ -1,9 +1,6 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
 import { nativeTexts } from "./ui-native.support";
-import { feature } from "./chats.support";
-import { COUNTRIES } from "../../../packages/client/messenger/src/features/connections/countries";
-import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   createElement,
   draw,
@@ -27,10 +24,6 @@ import {
 
 const FormTextField = await load("form/FormTextField.tsx", "FormTextField");
 
-const CountryDropdown = await feature(
-  "connections/components/CountryDropdown.tsx",
-  "CountryDropdown",
-);
 const FormSection = await load("form/FormSection.tsx", "FormSection");
 
 const noop = () => undefined;
@@ -326,42 +319,4 @@ test("a section of fields draws no card on Android, where the outlined fields si
   const ios = section({ fields: true });
   expect(nodes(ios, "Section")).toHaveLength(1);
   expect(nodes(ios, "Section")[0]?.props.title).toBe("Your WhatsApp number");
-});
-
-test("on Android the country code is a read-only outlined field with the dropdown arrow at its end, which shows the country chosen and takes the choice", async () => {
-  useThemeKind("android");
-  env.system.os = "android";
-  env.native.drawn.length = 0;
-  const chosen: unknown[] = [];
-  const malaysia = { region: "MY", name: "Malaysia", dial: "60" };
-  try {
-    const shown = mount(CountryDropdown, {
-      selected: malaysia,
-      onSelect: (country: unknown) => chosen.push(country),
-    });
-    shown.flush();
-    await new Promise<void>((done) => setTimeout(done, 0));
-    shown.flush();
-    const field = one(shown.tree, "OutlinedTextField");
-    expect(field.props).toMatchObject({ readOnly: true, singleLine: true });
-    expect((field.props.value as { state: string }).state).toBe("Malaysia +60");
-    expect(text(one(shown.tree, "OutlinedTextField.Label"))).toBe(
-      "Country code",
-    );
-    // The arrow is the table's Down, drawn for Compose, in the quiet colour.
-    expect(env.native.drawn.map((drawn) => drawn.symbol)).toEqual([
-      ICONS.down.android,
-    ]);
-    expect(
-      nodes(one(shown.tree, "OutlinedTextField.TrailingIcon"), "ComposeIcon"),
-    ).toHaveLength(1);
-    // The menu lists the countries, and choosing one closes it and reports it.
-    const items = nodes(shown.tree, "DropdownMenuItem");
-    expect(items).toHaveLength(COUNTRIES.length);
-    call(items[2]!, "onClick");
-    expect(chosen).toEqual([COUNTRIES[2]]);
-    shown.unmount();
-  } finally {
-    env.system.os = "ios";
-  }
 });

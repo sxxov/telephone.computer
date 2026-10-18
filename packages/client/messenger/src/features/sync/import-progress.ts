@@ -5,7 +5,7 @@ import type { PhoneImport } from "./phone-import";
 // from `usePhoneImports()` (phone-import.ts): the counts and the phase are
 // that model's; this is how a screen words them.
 
-/** "312 conversations received · 120 chats ready", or nothing before anything arrives. */
+/** "4,300 messages · 120/312 chats", or nothing before anything arrives. */
 export function countsText(app: r<PhoneImport>): string {
   return app.counts.join(" · ");
 }

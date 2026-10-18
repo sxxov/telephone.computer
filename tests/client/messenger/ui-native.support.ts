@@ -99,6 +99,18 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   SwipeActions: compound("SwipeActions", ["Actions"]),
   TextField: host("SwiftTextField"),
   LabeledContent: host("LabeledContent"),
+  Divider: host("SwiftDivider"),
+  // A system sheet: its anchor is drawn in place, and its content while it is presented.
+  BottomSheet: (props: r<Record<string, unknown>>) => ({
+    type: "BottomSheet",
+    props: {
+      ...props,
+      children: [
+        props.anchor,
+        props.isPresented === true ? props.children : null,
+      ],
+    },
+  }),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -180,8 +192,11 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "Label",
     "Placeholder",
     "SupportingText",
+    "LeadingIcon",
     "TrailingIcon",
   ]),
+  // Material's modal bottom sheet, drawn while the screen keeps it in the tree.
+  ModalBottomSheet: host("ModalBottomSheet"),
   // What a text field keeps for itself: its first text, and the stand-in is that text.
   useNativeState: nativeState,
   SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),

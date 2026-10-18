@@ -23,7 +23,6 @@ import {
   initialStage,
   reduceStage,
 } from "../../../packages/client/messenger/src/features/connections/whatsapp-stages";
-import { BEFORE_NOTE } from "../../../packages/client/messenger/src/features/connections/pairing-display-copy";
 
 // The first run's screens that only draw (UI-08): their pages, the states they
 // show and what each button does. Screens with hooks are covered through the
@@ -54,10 +53,6 @@ const WhatsAppCodeStage = await loadSource(
   "features/connections/components/WhatsAppCodeStage.tsx",
   "WhatsAppCodeStage",
 );
-const WhatsAppBeforeStage = await loadSource(
-  "features/connections/components/WhatsAppBeforeStage.tsx",
-  "WhatsAppBeforeStage",
-);
 const WhatsAppNumberStage = await loadSource(
   "features/connections/components/WhatsAppNumberStage.tsx",
   "WhatsAppNumberStage",
@@ -77,7 +72,6 @@ const MetaEndedPage = await loadSource(
 const art = Object.fromEntries(
   await Promise.all(
     [
-      "WelcomeArt",
       "InboxArt",
       "MemoryArt",
       "PrivacyArt",
@@ -332,108 +326,56 @@ test("linked: the page says WhatsApp is linked, draws its picture, and Continue 
   expect(nodes(tree, "Stack.Toolbar.Button")).toHaveLength(0);
 });
 
-test("Before You Switch lists the six steps with the right Settings step for the phone, and Get my code asks for the code", () => {
-  useThemeKind("ios-glass");
-  const calls: string[] = [];
-  const tree = draw(WhatsAppBeforeStage, {
-    onBack: noop,
-    onGetCode: () => calls.push("code"),
-  });
-  const page = said(tree);
-  expect(titleOf(tree)).toBe("Before You Switch");
-  const steps = formRows(tree).filter((row) => row.label.startsWith("Step "));
-  expect(steps.map((step) => step.label.slice(0, 6))).toEqual([
-    "Step 1",
-    "Step 2",
-    "Step 3",
-    "Step 4",
-    "Step 5",
-    "Step 6",
-  ]);
-  expect(page).toContain("It is at the bottom right.");
-  expect(page).toContain("Face ID or your passcode");
-  // Nothing has asked the platform where the code can be seen yet, so no window is promised.
-  expect(page).toContain(BEFORE_NOTE);
-  for (const promise of ["Dynamic Island", "floating", "Live Activity"])
-    expect(page).not.toContain(promise);
-  (pressable(tree, "Get my code").props.onPress as () => void)();
-  expect(calls).toEqual(["code"]);
-  useThemeKind("android");
-  const android = text(
-    draw(WhatsAppBeforeStage, { onBack: noop, onGetCode: noop }),
-  );
-  expect(android).toContain("It is in the three-dot menu at the top right.");
-  expect(android).toContain(BEFORE_NOTE);
-  expect(android).not.toContain("floating");
-});
-
-test("the number page lists the three stages, offers the country as a picker and the number as a field, and Continue waits for a valid number", () => {
-  useThemeKind("ios-glass");
+test("the number page collects only the number (C137): no list of stages, one joined field, and Continue asks for the code once the number is valid", () => {
+  useThemeKind("ios");
   const dispatched: unknown[] = [];
+  const asked: string[] = [];
   const malaysia = { region: "MY", name: "Malaysia", dial: "60" };
-  const tree = draw(WhatsAppNumberStage, {
-    state: {
-      stage: "number",
-      country: malaysia,
-      national: "",
-      requesting: false,
-    },
-    dispatch: (action: unknown) => dispatched.push(action),
-    valid: false,
-  });
+  const numberPage = (national: string, valid: boolean) =>
+    draw(WhatsAppNumberStage, {
+      state: {
+        stage: "number",
+        country: malaysia,
+        national,
+        requesting: false,
+      },
+      dispatch: (action: unknown) => dispatched.push(action),
+      valid,
+      onContinue: () => asked.push("code"),
+    });
+  const tree = numberPage("", false);
   const page = said(tree);
-  for (const stage of ["Your number", "Open WhatsApp", "Enter the code"])
-    expect(page).toContain(stage);
+  expect(page).toContain("Enter the number you use on WhatsApp.");
+  for (const gone of ["Your number", "Open WhatsApp", "Enter the code"])
+    expect(page).not.toContain(gone);
+  expect(formRows(tree).filter((row) => row.label.startsWith("Step "))).toEqual(
+    [],
+  );
   expect(page).toContain("We never message your contacts.");
   expect(primary(tree).props.accessibilityState).toEqual({ disabled: true });
-  // The system's own back leaves the link: the first stage has no back of its own.
+  // The system's own back leaves the link: the page has no back of its own.
   expect(nodes(tree, "Stack.Screen")[0]?.props.options).toEqual({
     title: "Link WhatsApp",
   });
-  const [picker] = nodes(tree, "Picker");
-  expect(picker?.props).toMatchObject({
-    label: "Country code",
-    selection: "MY",
-  });
-  (picker?.props.onSelectionChange as (region: string) => void)("SG");
+  // One field holds the code and the number: no separate country field.
+  expect(nodes(tree, "Picker")).toHaveLength(0);
   const [input] = nodes(tree, "SwiftTextField");
-  expect(input?.props).toMatchObject({
-    placeholder: "12-345 6789",
-    maxLength: 20,
-  });
+  expect(input?.props.placeholder).toBe("12-345 6789");
   (input?.props.onTextChange as (value: string) => void)("12-345 6789");
-  expect(dispatched).toEqual([
-    {
-      type: "country",
-      country: { region: "SG", name: "Singapore", dial: "65" },
-    },
-    { type: "typed", text: "12-345 6789" },
-  ]);
+  expect(dispatched).toEqual([{ type: "typed", text: "12-345 6789" }]);
   // The return key goes on only once the number is valid.
   expect(
     modifiersOf(input!).some((modifier) => modifier.$type === "onSubmit"),
   ).toBe(false);
-  const valid = draw(WhatsAppNumberStage, {
-    state: {
-      stage: "number",
-      country: malaysia,
-      national: "123456789",
-      requesting: false,
-    },
-    dispatch: (action: unknown) => dispatched.push(action),
-    valid: true,
-  });
+  const valid = numberPage("123456789", true);
   (primary(valid).props.onPress as () => void)();
-  expect(dispatched.at(-1)).toEqual({ type: "continue" });
+  expect(asked).toEqual(["code"]);
   const [typed] = nodes(valid, "SwiftTextField");
-  expect(modifiersOf(typed!).map((modifier) => modifier.$type)).toContain(
-    "onSubmit",
-  );
   (
     modifiersOf(typed!).find((modifier) => modifier.$type === "onSubmit")
       ?.eventListener as () => void
   )();
-  expect(dispatched.at(-1)).toEqual({ type: "continue" });
+  expect(asked).toEqual(["code", "code"]);
   // The field starts with the digits already typed.
   expect((typed?.props.text as { state: string }).state).toBe("123456789");
 });
@@ -449,10 +391,15 @@ test("a whole number filled in or pasted sets the country and leaves the nationa
       state: typed,
       dispatch: noop,
       valid: e164(typed.country, typed.national) !== null,
+      onContinue: noop,
     });
   };
   const ios = page("ios");
-  expect(nodes(ios, "Picker")[0]?.props.selection).toBe("SG");
+  const code = formRows(ios).find((row) =>
+    row.label.startsWith("Country code"),
+  );
+  expect(code?.label).toBe("Country code, Singapore +65");
+  expect(text(code?.node)).toContain("+65");
   expect(
     (nodes(ios, "SwiftTextField")[0]?.props.text as { state: string }).state,
   ).toBe("81234567");
@@ -460,9 +407,8 @@ test("a whole number filled in or pasted sets the country and leaves the nationa
     disabled: false,
   });
   const android = page("android");
-  expect(nodes(android, "CountryDropdown")[0]?.props.selected).toMatchObject({
-    region: "SG",
-  });
+  const leading = nodes(android, "OutlinedTextField.LeadingIcon")[0];
+  expect(text(leading)).toContain("+65");
   expect(
     (nodes(android, "OutlinedTextField")[0]?.props.value as { state: string })
       .state,

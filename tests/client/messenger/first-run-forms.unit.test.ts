@@ -14,14 +14,18 @@ import {
   modifiersOf,
   nodes,
   pressable,
+  styleOf,
+  symbols,
   text,
   useThemeKind,
   type Node,
 } from "./ui.support";
 
-// The first run's short static lists as native forms (C132, NU-19): About You
-// with its name field, Link Your Chat Apps with the passcode notice. The
-// screens' hooks are the app's own: each is replaced by a recorder.
+// The first run's short static lists as native forms (C132, NU-19), as the
+// owner's review left them (C137, DR-03): About You with the photo's (+)
+// button and its name field, Link Your Chat Apps with a visible Link action on
+// each app and no callout. The screens' hooks are the app's own: each is
+// replaced by a recorder.
 
 const source = (path: string) =>
   fileURLToPath(
@@ -74,10 +78,6 @@ const LinkAppsScreen = await loadSource(
   "features/connections/screens/LinkAppsScreen.tsx",
   "LinkAppsScreen",
 );
-const PasscodeNotice = await loadSource(
-  "features/security/components/PasscodeNotice.tsx",
-  "PasscodeNotice",
-);
 
 const one = (tree: unknown, type: string): Node => {
   const found = nodes(tree, type);
@@ -99,7 +99,11 @@ function reset() {
   security.data = { passcodeSet: true };
 }
 
-test("About You is a native form: the photo's circle, a row that adds the photo, the name field and what the name is for", () => {
+/** The intro block of a form page: its words start where a plain page's do (FirstRunIntro). */
+const introOf = (tree: unknown) =>
+  nodes(tree, "View").find((node) => styleOf(node).paddingTop !== undefined);
+
+test("About You is a native form: the words spaced under the bar, the photo's circle with a (+) button on its corner and room round it, the name field and what the name is for", () => {
   for (const kind of ["ios", "android"] as const) {
     reset();
     useThemeKind(kind);
@@ -111,27 +115,52 @@ test("About You is a native form: the photo's circle, a row that adds the photo,
     expect(said(tree)).toContain(
       "Your name is shown to people you invite to a Space.",
     );
-    // The photo is chosen from a row of the form, which says it is optional; a screen reader reads those two words.
-    const add = rowOf(tree, "Add a profile photo, Optional");
-    expect(text(add.node)).toContain("Add a profile photo");
-    expect(text(add.node)).toContain("Optional");
-    add.press?.();
+    // The words start the same distance under the bar on every first-run page.
+    const intro = introOf(tree)!;
+    expect(text(intro)).toBe("Add your name and, if you like, a photo.");
+    expect(styleOf(intro)).toMatchObject(
+      kind === "android"
+        ? { paddingTop: 24, paddingBottom: 16 }
+        : { paddingTop: 12, paddingBottom: 0 },
+    );
+    // No callout row: the photo is added from the (+) button on its bottom right corner.
+    expect(
+      formRows(tree).some((row) => row.label.includes("profile photo")),
+    ).toBe(false);
+    const add = pressable(tree, "Add a profile photo");
+    expect(add.props.accessibilityRole).toBe("button");
+    expect(symbols(add, "add")).toHaveLength(1);
+    press(add);
     expect(picks).toEqual(["pick"]);
+    const corner = nodes(tree, "View").find(
+      (node) =>
+        styleOf(node).position === "absolute" &&
+        nodes(node, "Pressable").includes(add),
+    )!;
+    expect(styleOf(corner)).toMatchObject({ right: -3, bottom: -3 });
+    // The photo has room above and below it.
+    const room = nodes(tree, "View").find(
+      (node) => styleOf(node).paddingBottom === 24,
+    )!;
+    expect(styleOf(room)).toMatchObject({
+      alignItems: "center",
+      paddingTop: 16,
+    });
+    expect(nodes(room, "Pressable")).toEqual([add]);
     // The field carries the name's keyboard, capitals and autofill.
     const field = nodes(
       tree,
       kind === "ios" ? "SwiftTextField" : "OutlinedTextField",
     )[0]!;
-    // Android draws no card around the field: it is outlined on the page, while the photo row has its card.
-    if (kind === "android") {
-      const cards = everyNode(tree).filter(
-        (node) =>
-          node.type === "Column" &&
-          modifiersOf(node).some((modifier) => modifier.$type === "clip"),
-      );
-      expect(cards).toHaveLength(1);
-      expect(nodes(cards[0], "OutlinedTextField")).toHaveLength(0);
-    }
+    // Android draws no card on this page: the field is outlined on the page.
+    if (kind === "android")
+      expect(
+        everyNode(tree).filter(
+          (node) =>
+            node.type === "Column" &&
+            modifiersOf(node).some((modifier) => modifier.$type === "clip"),
+        ),
+      ).toHaveLength(0);
     expect(
       kind === "ios"
         ? modifierOf(field, "textContentType").textContentType
@@ -203,55 +232,91 @@ test("a name that could not be saved says why under the field, in the error stat
   expect(nodes(saving, "ProgressView")).toHaveLength(0);
 });
 
-test("the photo row says Change once there is a photo, and waits while the picker runs", () => {
+test("the (+) button says Change once there is a photo, draws the photo in the circle, and waits while the picker runs", () => {
   reset();
   useThemeKind("ios");
   profileDraft.setPhoto("file:///photo.jpg");
   const changed = draw(AboutYouScreen, {});
-  expect(text(rowOf(changed, "Change profile photo, Optional").node)).toContain(
-    "Change profile photo",
-  );
+  expect(pressable(changed, "Change profile photo")).toBeDefined();
+  expect(nodes(changed, "Image")[0]?.props.source).toEqual({
+    uri: "file:///photo.jpg",
+  });
   photo.pending = true;
-  const picking = rowOf(
-    draw(AboutYouScreen, {}),
-    "Change profile photo, Optional",
-  );
-  expect(picking.disabled).toBe(true);
+  const picking = pressable(draw(AboutYouScreen, {}), "Change profile photo");
+  expect(picking.props.disabled).toBe(true);
+  expect(picking.props.accessibilityState).toEqual({
+    disabled: true,
+    busy: true,
+  });
 });
 
 /** The row an app has in the list, by what a screen reader calls it. */
 const appRow = (tree: unknown, name: string) =>
   formRows(tree).find((row) => row.label.startsWith(`${name},`));
 
-test("Link Your Chat Apps is a native form with a row for each app: a row that can be linked is itself the button, Linked says it is, and an unavailable one only says so", () => {
+/** The Link button of an app's row, on either platform: what it says, its glyph, and its press. */
+function linkButton(tree: unknown, label: string) {
+  const ios = nodes(tree, "SwiftButton").find((node) =>
+    modifiersOf(node).some(
+      (modifier) =>
+        modifier.$type === "accessibilityLabel" && modifier.label === label,
+    ),
+  );
+  if (ios !== undefined)
+    return {
+      words: String(ios.props.label),
+      press: ios.props.onPress as () => void,
+    };
+  const android = nodes(tree, "TextButton").find(
+    (node) => modifierOf(node, "semantics").contentDescription === label,
+  )!;
+  return {
+    words: text(android),
+    press: android.props.onClick as () => void,
+  };
+}
+
+test("Link Your Chat Apps is a native form with each app's own logo and a row for each app: one that can be linked has a visible Link button, Linked says it is, and an unavailable one only says so", () => {
   for (const kind of ["ios", "android"] as const) {
     reset();
     useThemeKind(kind);
     linking.accounts = [{ connection: { network: "instagram" } }];
     const tree = draw(LinkAppsScreen, {});
     expect(nodes(tree, "ScrollView")).toHaveLength(0);
+    expect(text(introOf(tree))).toBe(
+      "Pick the apps you chat on. All your chats then show up in one list.",
+    );
     expect(said(tree)).toContain(
       "Your logins stay on this phone. You can link more apps any time in Settings.",
     );
-    // Instagram is linked: its row says so and takes no press.
+    // Each app has its real logo (C137), drawn as vector art, not a generic glyph.
+    expect(nodes(tree, "Svg")).toHaveLength(3);
+    for (const glyph of ["whatsapp", "instagram", "messenger"] as const)
+      expect(symbols(tree, glyph)).toHaveLength(0);
+    // Instagram is linked: its row says so, and has nothing to press.
     const instagram = appRow(tree, "Instagram");
-    expect(instagram?.label).toBe("Instagram, Sign in with Instagram, Linked");
+    if (kind === "android")
+      expect(instagram?.label).toBe(
+        "Instagram, Sign in with Instagram, Linked",
+      );
     expect(instagram?.press).toBeUndefined();
-    // WhatsApp can be linked: the row opens the link, with the words of the action, and no button sits in it.
-    const whatsapp = rowOf(
+    // WhatsApp can be linked: its row shows the Link button, which opens the link.
+    const link = linkButton(
       tree,
       "Link WhatsApp, Phone number and a pairing code",
     );
-    whatsapp.press?.();
+    expect(link.words).toBe("Link");
+    link.press();
     expect(env.native.routes.at(-1)).toBe("push /onboarding/whatsapp");
-    expect(nodes(whatsapp.node, "SwiftImage")).toHaveLength(
-      kind === "ios" ? 1 : 0,
-    );
-    expect(nodes(tree, "TextButton")).toHaveLength(0);
-    // Messenger's sign-in is not available: its row only says so.
-    const messenger = appRow(tree, "Messenger");
-    expect(messenger?.label).toBe("Messenger, Temporarily unavailable");
-    expect(messenger?.press).toBeUndefined();
+    // Messenger's sign-in is not available: its row only says so, with no button.
+    expect(said(tree)).toContain("Temporarily unavailable");
+    expect(
+      kind === "ios"
+        ? nodes(tree, "SwiftButton").filter(
+            (node) => node.props.label === "Link",
+          )
+        : nodes(tree, "TextButton"),
+    ).toHaveLength(1);
   }
 });
 
@@ -270,28 +335,11 @@ test("in the first run Continue waits for one linked app and goes on to the impo
   expect(env.native.routes.at(-1)).toBe("back");
 });
 
-test("a phone with no passcode gets a warning section above the apps, with the reason; one with a passcode gets none", () => {
+test("a phone with no passcode gets no callout here: Settings warns about it (DR-03)", () => {
   reset();
   useThemeKind("ios");
-  const protectedTree = draw(LinkAppsScreen, {});
-  expect(said(protectedTree)).not.toContain("no passcode");
   security.data = { passcodeSet: false };
-  const warned = draw(LinkAppsScreen, {});
-  const row = rowOf(
-    warned,
-    "This phone has no passcode, This phone has no passcode, so anyone holding it can read the chats stored on it. Set a passcode or screen lock in the phone's settings to protect them.",
-  );
-  expect(row.press).toBeUndefined();
-  // The warning leads: its section comes before the apps'.
-  expect(formRows(warned)[0]?.label).toBe(row.label);
-  // Unread, the answer is not a warning.
-  security.data = undefined;
-  expect(said(draw(LinkAppsScreen, {}))).not.toContain("no passcode");
-  expect(draw(PasscodeNotice, {})).toBeNull();
-  security.data = { passcodeSet: false };
-  expect(pressRowless(draw(PasscodeNotice, {}))).toBe(true);
+  const tree = draw(LinkAppsScreen, {});
+  expect(said(tree)).not.toContain("passcode");
+  expect(formRows(tree)[0]?.label).not.toContain("passcode");
 });
-
-function pressRowless(tree: unknown): boolean {
-  return formRows(tree).every((row) => row.press === undefined);
-}

@@ -1,9 +1,15 @@
+import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
-import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { FormPlain } from "../../../ui/form/FormPlain";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
+import { useTheme } from "../../../ui/theme/useTheme";
+import {
+  FirstRunFormIntro,
+  FirstRunNote,
+  firstRunSpace,
+} from "./FirstRunIntro";
 import { NotificationArt } from "./Illustrations";
 
 type NotificationsPageProps = {
@@ -21,14 +27,14 @@ type NotificationsPageProps = {
  * what they show. "Turn on notifications" shows the system's own prompt. When
  * the system will not show it any more, the button opens the system's
  * settings instead, and says why; "Not now" and "Continue" both go on. It is
- * a native form: its one row (when the system will not ask) and the note.
+ * a native form: the words and the bell, its one row (when the system will
+ * not ask) and the note, in the text size and spacing of the other pages.
  */
 export function NotificationsPage(props: r<NotificationsPageProps>) {
+  const space = firstRunSpace(useTheme());
   return (
     <FirstRunPage
       title="Get a Nudge"
-      subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
-      illustration={<NotificationArt />}
       actions={{
         primary: props.blocked
           ? { label: "Open Settings", onPress: props.onOpenSettings }
@@ -44,6 +50,10 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
       }}
       form={
         <>
+          <FirstRunFormIntro
+            subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
+            illustration={<NotificationArt />}
+          />
           {props.blocked && (
             <FormSection>
               <FormRow
@@ -54,10 +64,12 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
             </FormSection>
           )}
           <FormPlain>
-            <Text role="caption" color="mutedForeground">
-              Sender names and message previews show on this phone only. You can
-              turn them off in Settings.
-            </Text>
+            <View style={{ paddingTop: space.block }}>
+              <FirstRunNote>
+                Sender names and message previews show on this phone only. You
+                can turn them off in Settings.
+              </FirstRunNote>
+            </View>
           </FormPlain>
         </>
       }

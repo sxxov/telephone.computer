@@ -6,6 +6,8 @@ import {
   loadSource,
   nodes,
   pressable,
+  styleOf,
+  symbols,
   text,
   useThemeKind,
   type Node,
@@ -61,9 +63,8 @@ test("each phase of the import is drawn with its words and counts, in a native b
   expect(text(waiting)).not.toContain("received");
   const receiving = importPage(importing(RECEIVING));
   expect(text(receiving)).toContain("Receiving chats · 38%");
-  expect(text(receiving)).toContain(
-    "312 conversations received · 120 chats ready · 4,300 messages loaded",
-  );
+  // The counts as the owner asked for them (C137): n messages · n/n chats.
+  expect(text(receiving)).toContain("4,300 messages · 120/312 chats");
   expect(nodes(receiving, "ProgressView")[0]?.props.value).toBeCloseTo(
     120 / 312,
     6,
@@ -79,11 +80,32 @@ test("each phase of the import is drawn with its words and counts, in a native b
   expect(pressable(done, "Done")).toBeDefined();
   for (const tree of [waiting, receiving, creating, done])
     expect(text(tree)).not.toMatch(/Space|server/u);
-  // The footnote and the button come from the model, and Continue is there while it runs.
-  expect(text(waiting)).toContain(
-    "Your chats are read on this phone. Memories appear as they are found.",
-  );
   expect(pressable(waiting, "Continue")).toBeDefined();
+});
+
+test("the app is drawn with its own logo, and the words sit where the earlier pages put theirs: the intro under the bar and the note as a form footer", () => {
+  useThemeKind("android");
+  const tree = importPage(importing(RECEIVING));
+  // WhatsApp's logo is vector art (C137), not a generic glyph in a tile.
+  expect(nodes(tree, "Svg").length).toBeGreaterThan(0);
+  expect(symbols(tree, "whatsapp")).toHaveLength(0);
+  // The intro is the form's first block, spaced from the bar like every first-run page.
+  const intro = nodes(tree, "View").find(
+    (node) => styleOf(node).paddingTop === 24,
+  );
+  expect(text(intro)).toContain("Newest chats first.");
+  // The note is a form footer, in the footers' own text style, not a caption of its own.
+  const footer = nodes(tree, "Column").find((node) =>
+    text(node).includes("Your chats are read on this phone."),
+  );
+  expect(footer).toBeDefined();
+  expect(
+    nodes(tree, "Text").some(
+      (node) =>
+        node.props.children ===
+        "Your chats are read on this phone. Memories appear as they are found.",
+    ),
+  ).toBe(false);
 });
 
 test("an import stuck past its budget replaces its bar with the reason and the fix, and one app's trouble leaves the others' bars alone", () => {

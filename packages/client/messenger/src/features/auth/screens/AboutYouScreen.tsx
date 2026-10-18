@@ -1,49 +1,21 @@
 import { useRouter } from "expo-router";
-import { View } from "react-native";
-import { Avatar } from "../../../ui/components/Avatar";
-import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { AUTH_NAME_MAX_LENGTH } from "@common/contracts/limits";
+import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { FormPlain } from "../../../ui/form/FormPlain";
-import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { FormTextField } from "../../../ui/form/FormTextField";
 import { profileErrorText } from "../../account/profile";
 import { useSaveProfileName } from "../../account/api";
 import { usePickProfilePhoto, useProfileDraft } from "../api";
+import { FirstRunFormIntro } from "../components/FirstRunIntro";
+import { ProfilePhoto } from "../components/ProfilePhoto";
 import { pathAfter } from "../first-run";
 import { profileDraft } from "../profile";
 
-/** The photo is the person's own file on this phone: nothing to reload when it draws. */
-const NOTHING = () => undefined;
-
-/** The photo circle's diameter. */
-const PHOTO = 96;
-
-/** The optional photo as a circle at the top of the form: the picture, or the name's initials. */
-function ProfilePhoto(props: r<{ name: string; photoUri: string | null }>) {
-  return (
-    <View style={{ alignItems: "center" }}>
-      <Avatar
-        name={props.name}
-        size={PHOTO}
-        {...(props.photoUri === null
-          ? {}
-          : {
-              image: {
-                uri: props.photoUri,
-                attempt: 0,
-                onLoad: NOTHING,
-                onError: NOTHING,
-              },
-            })}
-      />
-    </View>
-  );
-}
-
 /**
  * FTUE03, "About You": the name, filled in from the provider when it gave
- * one, and an optional photo, in a native form. Continue saves the name to
+ * one, and an optional photo (the generated initials with a (+) button on
+ * their corner, C137), in a native form. Continue saves the name to
  * the account, which shows it to the people the person invites; the photo
  * stays on this phone for now (see profile.ts).
  */
@@ -60,11 +32,6 @@ export function AboutYouScreen() {
   return (
     <FirstRunPage
       title="About You"
-      subtitle={
-        draft.source === null
-          ? "Add your name and, if you like, a photo."
-          : `We filled in your name from ${draft.source}. Add a photo if you like.`
-      }
       actions={{
         primary: {
           // The save is the button's own wait: the form keeps its shape.
@@ -75,23 +42,21 @@ export function AboutYouScreen() {
       }}
       form={
         <>
+          <FirstRunFormIntro
+            subtitle={
+              draft.source === null
+                ? "Add your name and, if you like, a photo."
+                : `We filled in your name from ${draft.source}. Add a photo if you like.`
+            }
+          />
           <FormPlain>
-            <ProfilePhoto name={draft.name} photoUri={draft.photoUri} />
-          </FormPlain>
-          <FormSection>
-            <FormRow
-              tone="tint"
-              title={
-                draft.photoUri === null
-                  ? "Add a profile photo"
-                  : "Change profile photo"
-              }
-              subtitle="Optional"
-              busy={pick.isPending}
-              disabled={pick.isPending}
-              onPress={() => pick.mutate()}
+            <ProfilePhoto
+              name={draft.name}
+              photoUri={draft.photoUri}
+              picking={pick.isPending}
+              onPick={() => pick.mutate()}
             />
-          </FormSection>
+          </FormPlain>
           <FormSection
             fields
             footer="Your name is shown to people you invite to a Space."

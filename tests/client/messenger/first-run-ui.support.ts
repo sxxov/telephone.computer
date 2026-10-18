@@ -53,24 +53,6 @@ await mock.module(resolved("expo-router"), () => ({
   useRouter: () => router,
 }));
 
-// Android's country dropdown is Material 3's exposed dropdown menu in a Compose
-// host, which the shared mocks do not carry; it draws a host element named for
-// it, with the props it was given, and its internals are a device check.
-await mock.module(
-  fileURLToPath(
-    new URL(
-      "../../../packages/client/messenger/src/features/connections/components/CountryDropdown.tsx",
-      import.meta.url,
-    ),
-  ),
-  () => ({
-    CountryDropdown: (props: r<Record<string, unknown>>) => ({
-      type: "CountryDropdown",
-      props,
-    }),
-  }),
-);
-
 // The first run's import model, built from setup checklists as the screens read it.
 
 /** A setup fact in the state and with the code and counts given (the sync service's reading of one step). */

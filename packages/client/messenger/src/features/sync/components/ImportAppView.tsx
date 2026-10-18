@@ -1,15 +1,19 @@
-import { NetworkTile } from "../../../ui/components/NetworkTile";
 import { FormProgress } from "../../../ui/form/FormProgress";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { countsText, shareText } from "../import-progress";
 import type { PhoneImport } from "../phone-import";
+import { BrandLogo } from "../../connections/components/BrandLogo";
+
+/** The app's logo at the start of its row: the size Link Apps draws it at. */
+const LOGO = 40;
 
 /**
  * One linked app's import onto the phone (FTUE08, C131) as a section of the
- * native form: its tile and name, then the system's progress view under the
- * phase and the share ("Receiving chats · 38%"), which is indeterminate until
- * chats start to arrive, with the counts under the bar. An import that is
+ * native form: its own logo (C137) and name, then the system's progress view
+ * under the phase and the share ("Receiving chats · 38%"), which is
+ * indeterminate until chats start to arrive, with the counts under the bar
+ * ("4,300 messages · 120/312 chats"). An import that is
  * stuck past its budget says why and what to do, in place of a bar that would
  * only go on spinning.
  */
@@ -20,7 +24,7 @@ export function ImportAppView(props: r<{ app: PhoneImport }>) {
   return (
     <FormSection>
       <FormRow
-        leading={<NetworkTile network={app.network} />}
+        leading={<BrandLogo network={app.network} size={LOGO} />}
         title={app.name}
       />
       {app.stuck === null ? (

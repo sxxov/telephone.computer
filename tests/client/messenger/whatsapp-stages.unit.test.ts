@@ -4,7 +4,7 @@ import type {
   WhatsAppLoginStatus,
 } from "@common/contracts/connector";
 import { WHATSAPP_PAIRING_CODE_DISPLAY_MS } from "@common/contracts/limits";
-import { COUNTRIES } from "../../../packages/client/messenger/src/features/connections/countries";
+import { searchCountries } from "../../../packages/client/messenger/src/features/connections/countries";
 import {
   codeView,
   countdownText,
@@ -32,6 +32,8 @@ import {
 // shows, and the whole path from the number to a linked account, over the real
 // login with a scripted connector and a recording platform display.
 
+/** Every country the field offers: an empty search is the whole list. */
+const COUNTRIES = searchCountries("");
 const MALAYSIA = COUNTRIES[0]!;
 const SINGAPORE = COUNTRIES.find((country) => country.region === "SG")!;
 const NUMBER = "+60123456789";
@@ -52,19 +54,19 @@ test("a national number becomes the E.164 number WhatsApp wants: digits after th
   expect(e164(MALAYSIA, "1".repeat(14))).toBeNull();
 });
 
-test("Continue waits for a plausible number, and what is typed keeps digits only", () => {
-  let state = run(initialStage, { type: "continue" });
-  expect(state.stage).toBe("number");
+test("Continue asks for a code only for a plausible number, and what is typed keeps digits only", () => {
+  let state = run(initialStage, { type: "request" });
+  expect(state).toMatchObject({ stage: "number", requesting: false });
   state = run(state, { type: "typed", text: "12-345 6789 ext" });
   expect(state.national).toBe("123456789");
   expect(
     run(state, { type: "typed", text: "7".repeat(30) }).national,
   ).toHaveLength(15);
-  state = run(state, { type: "continue" });
-  expect(state.stage).toBe("before");
+  // The number is the only page before the code (C137): no steps page between.
+  state = run(state, { type: "request" });
+  expect(state).toMatchObject({ stage: "code", requesting: true });
   expect(
-    run(initialStage, { type: "typed", text: "12" }, { type: "continue" })
-      .stage,
+    run(initialStage, { type: "typed", text: "12" }, { type: "request" }).stage,
   ).toBe("number");
 });
 
@@ -142,15 +144,14 @@ test("a number without a plus or 00, or with a calling code the list lacks, is a
   expect(state).toMatchObject({ country: MALAYSIA, national: "12" });
 });
 
-test("the stages go number, before you switch, code; back steps one stage and ends a request", () => {
+test("the stages go number, code; back from the code returns to the number and ends a request", () => {
   let state = run(
     initialStage,
     { type: "country", country: SINGAPORE },
     { type: "typed", text: "81234567" },
-    { type: "continue" },
   );
-  expect(state).toMatchObject({ stage: "before", country: SINGAPORE });
-  // Nothing is requested before the steps have been read.
+  expect(state).toMatchObject({ stage: "number", country: SINGAPORE });
+  // Nothing is requested without a number.
   expect(run(initialStage, { type: "request" }).stage).toBe("number");
   state = run(state, { type: "request" });
   expect(state).toMatchObject({ stage: "code", requesting: true });
@@ -162,7 +163,12 @@ test("the stages go number, before you switch, code; back steps one stage and en
     requesting: true,
   });
   state = run(state, { type: "back" });
-  expect(state.stage).toBe("before");
+  expect(state).toMatchObject({
+    stage: "number",
+    requesting: false,
+    country: SINGAPORE,
+    national: "81234567",
+  });
   expect(run(state, { type: "back" }).stage).toBe("number");
   expect(run(initialStage, { type: "back" }).stage).toBe("number");
 });

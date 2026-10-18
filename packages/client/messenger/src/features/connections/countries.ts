@@ -1,6 +1,6 @@
 /** A country's name and the calling code a WhatsApp number starts with. */
 export type Country = {
-  /** The ISO 3166 alpha-2 code: it keys the row and names no flag (no emoji in the UI). */
+  /** The ISO 3166 alpha-2 code: it keys the row and spells the flag (`flagOf`). */
   readonly region: string;
   readonly name: string;
   /** Digits only, without the "+": "60". */
@@ -14,7 +14,7 @@ export type Country = {
  * anywhere else still works: the phone's own number is the only input the
  * connector needs, and a missing country is added here, not worked around.
  */
-export const COUNTRIES: readonly Country[] = [
+const COUNTRIES: readonly Country[] = [
   { region: "MY", name: "Malaysia", dial: "60" },
   { region: "AU", name: "Australia", dial: "61" },
   { region: "BD", name: "Bangladesh", dial: "880" },
@@ -51,9 +51,52 @@ export const DEFAULT_COUNTRY: Country = COUNTRIES[0] ?? {
   dial: "60",
 };
 
-/** "Malaysia +60": a country as the pickers' options and field say it. */
+/** "Malaysia +60": a country as a screen reader hears the field's code. */
 export function optionText(country: r<Country>): string {
   return `${country.name} +${country.dial}`;
+}
+
+/** "+60": the calling code as the number field shows it. */
+export function dialText(country: r<Country>): string {
+  return `+${country.dial}`;
+}
+
+/** Where the regional indicator letters start: "A" is U+1F1E6. */
+const REGIONAL_A = 0x1f1e6;
+
+/**
+ * The country's flag, spelt as the system draws one from its two-letter
+ * region (🇲🇾 for MY): the owner asked for the flag beside the code (C137),
+ * the one emoji of the app's own UI besides reactions.
+ */
+export function flagOf(country: r<Country>): string {
+  return String.fromCodePoint(
+    ...[...country.region.toUpperCase()].map(
+      (letter: string) => REGIONAL_A + letter.charCodeAt(0) - 65,
+    ),
+  );
+}
+
+/**
+ * The countries a search matches, in the list's order: the name or the region
+ * starting a word with what was typed ("ma" finds Malaysia), or the calling
+ * code starting with its digits ("+6" or "6" finds Malaysia, Singapore and the
+ * rest). An empty search is the whole list, Malaysia first.
+ */
+export function searchCountries(query: string): readonly Country[] {
+  const typed = query.trim().toLowerCase();
+  if (typed === "") return COUNTRIES;
+  const digits = typed.replace(/^\+/u, "");
+  return COUNTRIES.filter(
+    (country: r<Country>) =>
+      country.name
+        .toLowerCase()
+        .split(/\s+/u)
+        .some((word: string) => word.startsWith(typed)) ||
+      country.name.toLowerCase().startsWith(typed) ||
+      country.region.toLowerCase() === typed ||
+      (/^\d+$/u.test(digits) && country.dial.startsWith(digits)),
+  );
 }
 
 /**

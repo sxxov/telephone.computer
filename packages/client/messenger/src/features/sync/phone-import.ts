@@ -1,7 +1,7 @@
 import type { SetupCount } from "@common/contracts/native/setup";
 import type { SourceNetwork } from "@common/contracts/source";
 import { NETWORKS } from "../../ui/networks";
-import { countWord } from "./count-text";
+import { countWord, groupedCount } from "./count-text";
 import { findFact, type SetupFact, type SetupStatus } from "./setup-status";
 
 // The import of each linked chat app onto the phone (FTUE08, C131), from the
@@ -39,7 +39,7 @@ export type PhoneImport = {
   fraction: number | null;
   /** "Waiting for your phone", "Receiving chats", "Creating chats", "Imported". */
   phaseLabel: string;
-  /** "312 conversations received", "120 chats ready", "4,300 messages loaded"; empty before anything arrives. */
+  /** "4,300 messages", "120/312 chats" (ready of received, C137); empty before anything arrives. */
   counts: readonly string[];
   /** Set past the fact's budget, and at once when only the person can fix it. */
   stuck: PhoneImportStuck | null;
@@ -156,6 +156,26 @@ function stuckOf(
   };
 }
 
+/**
+ * What has arrived, as the owner asked for it ("n/n messages · n/n chats",
+ * C137): the messages loaded, and the chats ready of the conversations the app
+ * sent. The source says how many conversations it sent but not how many
+ * messages, so the messages have no total; nor do the chats while more are
+ * ready than were counted as sent (a source that keeps no history tables).
+ */
+function countsOf(
+  conversations: number,
+  chats: number,
+  messages: number,
+): string[] {
+  if (conversations + chats + messages === 0) return [];
+  const ready =
+    conversations > 0 && chats <= conversations
+      ? `${groupedCount(chats)}/${countWord(conversations, "chat", "chats")}`
+      : countWord(chats, "chat", "chats");
+  return [countWord(messages, "message", "messages"), ready];
+}
+
 /** One linked app's import from its connection's `history_received` fact (undefined: the service has not said yet). */
 function phoneImport(
   network: SourceNetwork,
@@ -182,14 +202,7 @@ function phoneImport(
           ? null
           : Math.min(1, chats / conversations),
     phaseLabel: label,
-    counts:
-      conversations + chats + messages === 0
-        ? []
-        : [
-            `${countWord(conversations, "conversation", "conversations")} received`,
-            `${countWord(chats, "chat", "chats")} ready`,
-            `${countWord(messages, "message", "messages")} loaded`,
-          ],
+    counts: countsOf(conversations, chats, messages),
     stuck: stuckOf(network, fact, phase),
     label: `${name} import: ${label}`,
   };

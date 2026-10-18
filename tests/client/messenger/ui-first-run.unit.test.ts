@@ -26,7 +26,6 @@ import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 const Text = await load("components/Text.tsx", "Text");
 const PillButton = await load("components/PillButton.tsx", "PillButton");
 const IconTile = await load("components/IconTile.tsx", "IconTile");
-const NetworkTile = await load("components/NetworkTile.tsx", "NetworkTile");
 const PageDots = await load("components/PageDots.tsx", "PageDots");
 const ProgressBar = await load("components/ProgressBar.tsx", "ProgressBar");
 const AppleSignInButton = await load(
@@ -97,27 +96,6 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
   expect(
     styleOf(nodes(draw(IconTile, { icon: "lock", round: true }), "View")[0]!),
   ).toMatchObject({ width: 36, backgroundColor: "#E5E5E5" });
-});
-
-test("an app tile is a 44 pt rounded square in the network's colour with its generic glyph", () => {
-  useThemeKind("ios-glass");
-  for (const [network, colour, glyph] of [
-    ["whatsapp", "#168A4A", "whatsapp"],
-    ["instagram", "#C1356F", "instagram"],
-    ["facebook_messenger", "#0A6CF0", "messenger"],
-  ] as const) {
-    const tree = draw(NetworkTile, { network });
-    expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
-      width: 44,
-      height: 44,
-      borderRadius: 11,
-      backgroundColor: colour,
-    });
-    expect(symbols(tree, glyph)[0]?.props.size).toBe(22);
-    expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
-      true,
-    );
-  }
 });
 
 test("the page indicator draws round dots as the platforms do, the current page's in the tint colour, and every dot is a named touch target", () => {
@@ -607,7 +585,6 @@ test("no first-run primitive draws a shadow, border or elevation, on any platfor
     for (const tree of [
       draw(PillButton, { label: "Link", icon: "add", onPress: noop }),
       draw(IconTile, { icon: "lock", round: true }),
-      draw(NetworkTile, { network: "whatsapp" }),
       draw(PageDots, { count: 3, current: 0, onSelect: noop }),
       draw(ProgressBar, { value: 0.5, label: "x" }),
       draw(FirstRunPage, {

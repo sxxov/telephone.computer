@@ -96,10 +96,6 @@ const ImportingPage = await page(
   "sync/components/ImportingPage.tsx",
   "ImportingPage",
 );
-const CountryPicker = await page(
-  "connections/components/CountryPicker.tsx",
-  "CountryPicker",
-);
 const Layout = (
   (await import(messenger("app/onboarding/_layout.tsx"))) as {
     default: Component;
@@ -176,6 +172,14 @@ test("every page of the first run is a route with its own title, which the bar s
     "first-space": "First Space",
     done: "You're All Set",
   });
+  // The welcome has no bar at all (C137); every other page keeps the platform's.
+  const hidden = nodes(layout, "Stack.Screen")
+    .filter(
+      (node) =>
+        (node.props.options as { headerShown?: boolean }).headerShown === false,
+    )
+    .map((node) => node.props.name);
+  expect(hidden).toEqual(["index"]);
 });
 
 test("a killed app resumes on the step it was on: every step opens its own route, and the pages only render it, with the system's back", () => {
@@ -325,7 +329,7 @@ test("a page change scrolls the pager to it, by the screen's width", () => {
 
 // ------------------------------------------------------------ the welcome
 
-test("the welcome offers the providers' own buttons under the terms, with the app's name in the bar and the title large", () => {
+test("the welcome is the logo with its wordmark in the middle and the providers' own buttons under the terms, and nothing else (C137)", () => {
   useThemeKind("ios");
   const chosen: string[] = [];
   const tree = draw(WelcomePage, {
@@ -333,8 +337,29 @@ test("the welcome offers the providers' own buttons under the terms, with the ap
     signingIn: false,
     onChoose: (provider: string) => chosen.push(provider),
   });
-  expect(titleOf(tree)).toBe("All Your Chats");
-  expect(nodes(toolbar(tree, "left"), "Stack.Toolbar.View")).toHaveLength(1);
+  // No bar: no title, no bar items, no words or picture of its own.
+  expect(nodes(tree, "Stack.Screen")).toHaveLength(0);
+  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
+  expect(text(tree)).not.toContain("All Your Chats");
+  expect(text(tree)).not.toContain("Together in one place");
+  // The lockup (the mark over the wordmark), centred in the room above the buttons, under the status bar.
+  const logo = nodes(tree, "View").find(
+    (node) => node.props.accessibilityLabel === "telephone.computer",
+  )!;
+  // The lockup's shape (266 by 152), not the mark alone (31 by 58).
+  expect(styleOf(logo).height).toBe(120);
+  expect(styleOf(logo).width).toBeCloseTo((120 * 266) / 152, 5);
+  const middle = nodes(tree, "View").find(
+    (node) =>
+      node !== logo &&
+      nodes(node, "View").includes(logo) &&
+      styleOf(node).justifyContent === "center",
+  )!;
+  expect(styleOf(middle)).toMatchObject({
+    flex: 1,
+    alignItems: "center",
+    paddingTop: env.insets.top,
+  });
   expect(text(tree)).toContain(
     "By continuing you agree to the Terms of Service",
   );
@@ -505,11 +530,23 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     expect(titleOf(tree)).toBe("Get a Nudge");
     expect(pressable(tree, "Turn on notifications")).toBeDefined();
     expect(pressable(tree, "Not now")).toBeDefined();
-    // The art is rings and a bell: no sender, no message, no banner.
+    // The art is rings and a bell: no sender, no message, no banner, and no sparkle (C137).
     expect(nodes(tree, "Text").map(text).join(" ")).not.toMatch(
       /Needs a reply|Wei Jie/u,
     );
     expect(symbols(tree, "bell").length).toBeGreaterThan(0);
+    expect(symbols(tree, "memory")).toHaveLength(0);
+    // The note is in the callout size the other pages' notes use, a block under the bell.
+    const note = nodes(tree, "Text").find((node) =>
+      text(node).startsWith("Sender names and message previews"),
+    )!;
+    expect(styleOf(note).fontSize).toBe(env.theme.type.callout.fontSize);
+    expect(
+      nodes(tree, "View").some(
+        (node) =>
+          styleOf(node).paddingTop === 24 && nodes(node, "Text").includes(note),
+      ),
+    ).toBe(true);
     const busy = draw(NotificationsPage, {
       asking: true,
       blocked: false,
@@ -573,51 +610,6 @@ test("the screen goes on to First Space after a grant, a refusal or Not now, sta
 });
 
 // ---------------------------------------------------------------- picker
-
-test("on iOS the country is the system's menu picker, keyed by region so Canada and the United States stay apart", () => {
-  useThemeKind("ios");
-  const chosen: unknown[] = [];
-  const tree = draw(CountryPicker, {
-    selected: { region: "CA", name: "Canada", dial: "1" },
-    onSelect: (country: unknown) => chosen.push(country),
-  });
-  const [picker] = nodes(tree, "Picker");
-  expect(picker?.props).toMatchObject({
-    label: "Country code",
-    selection: "CA",
-  });
-  expect(nodes(picker, "SwiftText")).toHaveLength(27);
-  expect(text(nodes(picker, "SwiftText")[0])).toBe("Malaysia +60");
-  const us = nodes(picker, "SwiftText").find(
-    (node) => text(node) === "United States +1",
-  );
-  expect(us?.props.modifiers).toEqual([{ $type: "tag", tag: "US" }]);
-  expect(
-    (picker?.props.modifiers as { $type: string; style?: string }[])[0],
-  ).toMatchObject({ $type: "pickerStyle", style: "menu" });
-  call(picker, "onSelectionChange", "US");
-  call(picker, "onSelectionChange", "ZZ");
-  expect(chosen).toEqual([{ region: "US", name: "United States", dial: "1" }]);
-  // A row of the number's native form: no host or box of its own around the picker.
-  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
-  expect(nodes(tree, "View")).toHaveLength(0);
-});
-
-test("on Android the country is Material 3's dropdown, which is given the country and takes the choice", () => {
-  useThemeKind("android");
-  const chosen: unknown[] = [];
-  const malaysia = { region: "MY", name: "Malaysia", dial: "60" };
-  const tree = draw(CountryPicker, {
-    selected: malaysia,
-    onSelect: (country: unknown) => chosen.push(country),
-  });
-  const [dropdown] = nodes(tree, "CountryDropdown");
-  expect(dropdown?.props.selected).toBe(malaysia);
-  call(dropdown, "onSelect", { region: "SG", name: "Singapore", dial: "65" });
-  expect(chosen).toEqual([{ region: "SG", name: "Singapore", dial: "65" }]);
-  expect(nodes(tree, "Picker")).toHaveLength(0);
-  expect(nodes(tree, "View")).toHaveLength(0);
-});
 
 // ------------------------------------------------------------------- FTUE11
 

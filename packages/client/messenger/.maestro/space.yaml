@@ -76,14 +76,14 @@ tags:
 - tapOn: "Team: .*"
 - takeScreenshot: plans--team-chosen
 - tapOn: "Continue with Team"
-# The pilot grant pays and the tenant database is provisioned; the gift follows. This is no first Space, so it is
-# the gift in short and Continue, not the owner's first-run notice.
+# The pilot grant pays and the tenant database is provisioned; the gift follows, the same page as the first Space's
+# (C137): a Team Space's 100,000 credits and the owner's notice, then Got it.
 - extendedWaitUntil:
-    visible: "Your Space comes with a gift"
+    visible: "Memorising your account counts against your monthly usage\\."
     timeout: 240000
-- assertVisible: "Every new Space starts with 10,000 credits for each seat.*"
+- assertVisible: "As a welcome gift, here's 100,000 extra credits.*"
 - takeScreenshot: gift--second-space
-- tapOn: "Continue"
+- tapOn: "Got it"
 # The Space made invitations, so it opens: its status, the code to send and the members.
 - extendedWaitUntil:
     visible: "Active\\."

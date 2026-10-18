@@ -4,7 +4,6 @@ import { View, useWindowDimensions, type ColorValue } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import type { Layout } from "../../../ui/components/layout";
 import type { IconName } from "../../../ui/icons";
-import { NETWORKS } from "../../../ui/networks";
 import { cornerStyle, corners } from "../../../ui/theme/radius";
 import {
   networkFill,
@@ -12,12 +11,13 @@ import {
   type TokenName,
 } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { BrandLogo } from "../../connections/components/BrandLogo";
 
-// The pieces the first run's illustrations are drawn from: shapes, symbols and
-// the theme's colours, never a real logo and never text (the words are the
-// page's, outside the picture, so they follow the text size). Each sits at a
-// place in a 350 by 280 design and is scaled to the phone's width, so the
-// picture is the same shape on every phone.
+// The pieces the first run's illustrations are drawn from: shapes, symbols,
+// the theme's colours and the linked apps' own logos (C137), never text (the
+// words are the page's, outside the picture, so they follow the text size).
+// Each sits at a place in a 350 by 280 design and is scaled to the phone's
+// width, so the picture is the same shape on every phone.
 
 /** The illustration's design size, in points. */
 const ART_WIDTH = 350;
@@ -66,10 +66,12 @@ function placed(place: r<Place>, scale: number): Layout {
   };
 }
 
-type Fill = "tint" | SourceNetwork;
+/** The app's own neutral (`tint`), the grey of a person's avatar (C135), or a network's colour (a linked app's rings). */
+type Fill = "tint" | "avatar" | SourceNetwork;
 
 function fillColor(theme: r<Theme>, fill: Fill): ColorValue {
-  return fill === "tint" ? theme.tokens.primary : networkFill(theme, fill);
+  if (fill === "tint") return theme.tokens.primary;
+  return fill === "avatar" ? theme.avatar.background : networkFill(theme, fill);
 }
 
 /** A round disc, with a glyph when it has one. */
@@ -121,14 +123,14 @@ export function Disc(
   );
 }
 
-/** The disc of a source network, with its generic glyph. */
-export function AppDisc(props: r<{ place: Place; network: SourceNetwork }>) {
+/** A linked app's own logo at a place (C137), the size an app's mark is drawn at. */
+export function AppLogo(props: r<{ place: Place; network: SourceNetwork }>) {
+  const scale = useArtScale();
   return (
-    <Disc
-      place={props.place}
-      size={44}
-      icon={NETWORKS[props.network].icon}
-      fill={props.network}
+    <BrandLogo
+      network={props.network}
+      size={44 * scale}
+      layout={placed(props.place, scale)}
     />
   );
 }

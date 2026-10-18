@@ -27,7 +27,10 @@ const TITLES: Record<string, string> = {
 // also the bar's first frame; the large title; the page colour, so a push or
 // pop never shows a white edge) and the page sets what depends on its state
 // (FirstRunPage: a title that changes with the page, Skip, a back through its
-// own stages). The first page has no back button, because nothing is below it.
+// own stages). The welcome has no bar at all (C137): only the logo and the
+// sign-in buttons.
+const BARLESS: ReadonlySet<string> = new Set(["index"]);
+
 export default function OnboardingLayout() {
   const theme = useTheme();
   const bar = useBar();
@@ -51,7 +54,13 @@ export default function OnboardingLayout() {
     >
       {Object.entries(TITLES).map(
         ([name, title]: readonly [string, string]) => (
-          <Stack.Screen key={name} name={name} options={{ title }} />
+          <Stack.Screen
+            key={name}
+            name={name}
+            options={
+              BARLESS.has(name) ? { title, headerShown: false } : { title }
+            }
+          />
         ),
       )}
     </Stack>

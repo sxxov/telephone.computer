@@ -23,7 +23,7 @@ function whatsapp(
   return whatsappImport(fact("history_received", state, more));
 }
 
-test("the counts read in one line, and say nothing before anything has arrived", () => {
+test("the counts read in one line, n messages · n/n chats (C137), and say nothing before anything has arrived", () => {
   expect(
     countsText(
       whatsapp("working", {
@@ -31,14 +31,12 @@ test("the counts read in one line, and say nothing before anything has arrived",
         counts: counts(312, 120, 4300),
       }),
     ),
-  ).toBe(
-    "312 conversations received · 120 chats ready · 4,300 messages loaded",
-  );
+  ).toBe("4,300 messages · 120/312 chats");
   expect(
     countsText(
       whatsapp("working", { code: "receiving", counts: counts(1, 1, 1) }),
     ),
-  ).toBe("1 conversation received · 1 chat ready · 1 message loaded");
+  ).toBe("1 message · 1/1 chat");
   expect(countsText(whatsapp("working", { code: "waiting_for_phone" }))).toBe(
     "",
   );

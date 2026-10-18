@@ -8,9 +8,9 @@ import { useAnnounceGift } from "../hooks/useAnnounceGift";
 import { useCountUp } from "../hooks/useCountUp";
 
 /**
- * `groups/new/gift`: the import gift of the Space just made (C134). In the first run it carries the owner's
- * notice, and Got it marks the notice seen; either button ends the flow at Chats, and when the Space made
- * invitations or a link (`share`) the Space opens after Chats, where the owner sends them.
+ * `groups/new/gift`: the import gift of the Space just made (C134), one page for every Space (C137). In the first
+ * run Got it also marks the owner's notice seen; it ends the flow at Chats, and when the Space made invitations or a
+ * link (`share`) the Space opens after Chats, where the owner sends them.
  */
 export function GiftScreen() {
   const router = useRouter();
@@ -29,12 +29,5 @@ export function GiftScreen() {
     if (params.share === "1")
       router.push({ pathname: "/groups/[id]", params: { id: groupId } });
   };
-  return (
-    <GiftView
-      gift={gift}
-      shown={shown}
-      firstRun={firstRun}
-      onContinue={onContinue}
-    />
-  );
+  return <GiftView gift={gift} shown={shown} onContinue={onContinue} />;
 }

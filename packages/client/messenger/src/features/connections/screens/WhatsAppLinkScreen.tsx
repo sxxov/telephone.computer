@@ -1,5 +1,4 @@
 import { useRouter } from "expo-router";
-import { WhatsAppBeforeStage } from "../components/WhatsAppBeforeStage";
 import { WhatsAppCodeStage } from "../components/WhatsAppCodeStage";
 import { WhatsAppNumberStage } from "../components/WhatsAppNumberStage";
 import { whatsAppLogin } from "../whatsapp";
@@ -9,9 +8,9 @@ import { useWhatsAppStages } from "../whatsapp-stage-hook";
 const SETTINGS_PATH = "/settings";
 
 /**
- * FTUE05 to FTUE05c, linking WhatsApp in stages: the number, the steps to take
- * in WhatsApp, then the code and the wait. The login behind it keeps going
- * when the person leaves for WhatsApp.
+ * FTUE05 to FTUE05c, linking WhatsApp in stages: the number, then the code,
+ * what to do in WhatsApp and the wait (C137 removed Before You Switch). The
+ * login behind it keeps going when the person leaves for WhatsApp.
  */
 export function WhatsAppLinkScreen() {
   const router = useRouter();
@@ -29,15 +28,12 @@ export function WhatsAppLinkScreen() {
         onContinue={leave}
       />
     );
-  if (state.stage === "before")
-    return (
-      <WhatsAppBeforeStage onBack={stages.back} onGetCode={stages.request} />
-    );
   return (
     <WhatsAppNumberStage
       state={state}
       dispatch={stages.dispatch}
       valid={stages.phone !== null}
+      onContinue={stages.request}
     />
   );
 }

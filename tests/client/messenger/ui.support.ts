@@ -209,6 +209,7 @@ await mock.module(resolved("react-native-svg"), () => ({
   Defs: "Defs",
   LinearGradient: "LinearGradient",
   Path: "Path",
+  Rect: "Rect",
   Stop: "Stop",
 }));
 await mock.module(resolved("expo-apple-authentication"), () => ({

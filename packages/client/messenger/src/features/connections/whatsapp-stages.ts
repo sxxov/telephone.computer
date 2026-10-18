@@ -3,12 +3,12 @@ import { DEFAULT_COUNTRY, wholeNumber, type Country } from "./countries";
 import { OPEN_MESSAGES, type WhatsAppLoginState } from "./whatsapp-login";
 import { RELINK_CODE, failureCode } from "./whatsapp-pairing-steps";
 
-// The WhatsApp link in stages (FTUE05 to FTUE05c): the number, the steps to
-// take in WhatsApp, then the code and the wait. This file holds the stage
-// machine and what the code screen shows; the connector calls stay in
-// WhatsAppLogin, which outlives the screen.
+// The WhatsApp link in stages (FTUE05 to FTUE05c): the number, then the code
+// and the wait (C137 removed the steps page between them). This file holds
+// the stage machine and what the code screen shows; the connector calls stay
+// in WhatsAppLogin, which outlives the screen.
 
-type WhatsAppStage = "number" | "before" | "code";
+type WhatsAppStage = "number" | "code";
 
 export type StageState = {
   stage: WhatsAppStage;
@@ -22,7 +22,6 @@ export type StageState = {
 export type StageAction =
   | { type: "country"; country: Country }
   | { type: "typed"; text: string }
-  | { type: "continue" }
   | { type: "back" }
   | { type: "request" }
   | { type: "settled" };
@@ -71,17 +70,13 @@ export function reduceStage(
       return { ...state, country: action.country };
     case "typed":
       return typedNumber(state, action.text);
-    case "continue":
-      return state.stage === "number" &&
-        e164(state.country, state.national) !== null
-        ? { ...state, stage: "before" }
-        : state;
     case "back":
-      if (state.stage === "code")
-        return { ...state, stage: "before", requesting: false };
-      return state.stage === "before" ? { ...state, stage: "number" } : state;
+      return state.stage === "code"
+        ? { ...state, stage: "number", requesting: false }
+        : state;
     case "request":
-      return state.stage === "number"
+      // A code is asked for a plausible number only, from the number or for a new code.
+      return e164(state.country, state.national) === null
         ? state
         : { ...state, stage: "code", requesting: true };
     case "settled":

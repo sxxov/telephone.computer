@@ -1,9 +1,8 @@
 import { IconTile } from "../../../ui/components/IconTile";
-import { Text } from "../../../ui/components/Text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormPlain } from "../../../ui/form/FormPlain";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
+import { FirstRunFormIntro } from "../../auth/components/FirstRunIntro";
 import type { PhoneImports } from "../phone-import";
 import { ImportAppView } from "./ImportAppView";
 
@@ -48,7 +47,9 @@ function Body(props: r<Pick<ImportingPageProps, "imports">>) {
  * linked app's history has come onto this phone, each in the system's progress
  * view with its counts and phase. It never waits on a Space or the server, and
  * an app that is stuck past its budget shows the reason and the fix. The
- * person can go on at once: the import keeps running behind the app.
+ * person can go on at once: the import keeps running behind the app. Its words
+ * and note take the size and place of the earlier pages' (DR-03): the intro
+ * under the bar, and the note as a form footer.
  */
 export function ImportingPage(props: r<ImportingPageProps>) {
   const { imports } = props;
@@ -56,7 +57,6 @@ export function ImportingPage(props: r<ImportingPageProps>) {
   return (
     <FirstRunPage
       title={imports.title}
-      subtitle={imports.subtitle}
       actions={{
         primary: { label: imports.primaryLabel, onPress: props.onContinue },
         ...(none
@@ -67,12 +67,10 @@ export function ImportingPage(props: r<ImportingPageProps>) {
       }}
       form={
         <>
+          <FirstRunFormIntro subtitle={imports.subtitle} />
           <Body imports={imports} />
-          <FormPlain>
-            <Text role="caption" color="mutedForeground">
-              {imports.footnote}
-            </Text>
-          </FormPlain>
+          {/* A section of no rows: the note sits where the other pages' footers do. */}
+          <FormSection footer={imports.footnote}>{null}</FormSection>
         </>
       }
     />

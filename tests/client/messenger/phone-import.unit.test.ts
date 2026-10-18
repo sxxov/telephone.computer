@@ -88,7 +88,7 @@ test("waiting for the phone: nothing received, no figure to show yet", () => {
   });
 });
 
-test("receiving: the conversations received, chats ready and messages loaded, and how many chats are ready", () => {
+test("receiving: the messages loaded, and the chats ready of the conversations received (n/n chats)", () => {
   const receiving = firstApp(
     fact("history_received", "working", {
       code: "receiving",
@@ -102,11 +102,7 @@ test("receiving: the conversations received, chats ready and messages loaded, an
     chats: 120,
     messages: 4300,
     phaseLabel: "Receiving chats",
-    counts: [
-      "312 conversations received",
-      "120 chats ready",
-      "4,300 messages loaded",
-    ],
+    counts: ["4,300 messages", "120/312 chats"],
     stuck: null,
   });
   expect(receiving.fraction).toBeCloseTo(120 / 312, 5);
@@ -124,16 +120,17 @@ test("creating chats follows the same counts; chats ready never pass the convers
     phaseLabel: "Creating chats",
     messages: 52_000,
   });
-  expect(creating.counts[2]).toBe("52,000 messages loaded");
+  expect(creating.counts).toEqual(["52,000 messages", "300/312 chats"]);
   expect(creating.fraction).toBeCloseTo(300 / 312, 5);
-  expect(
-    firstApp(
-      fact("history_received", "working", {
-        code: "creating_chats",
-        counts: counts(10, 12, 1),
-      }),
-    ).fraction,
-  ).toBe(1);
+  const ahead = firstApp(
+    fact("history_received", "working", {
+      code: "creating_chats",
+      counts: counts(10, 12, 1),
+    }),
+  );
+  expect(ahead.fraction).toBe(1);
+  // More chats ready than counted as sent: no total to show them against.
+  expect(ahead.counts).toEqual(["1 message", "12 chats"]);
 });
 
 test("done: the import is complete whatever the counts say", () => {
@@ -146,11 +143,7 @@ test("done: the import is complete whatever the counts say", () => {
     fraction: 1,
     phaseLabel: "Imported",
     stuck: null,
-    counts: [
-      "312 conversations received",
-      "312 chats ready",
-      "52,000 messages loaded",
-    ],
+    counts: ["52,000 messages", "312/312 chats"],
   });
   // A history with no chats at all is still done, with nothing to count.
   expect(firstApp(fact("history_received", "done")).counts).toEqual([]);
@@ -164,7 +157,21 @@ test("one of each count reads in the singular", () => {
         counts: counts(1, 1, 1),
       }),
     ).counts,
-  ).toEqual(["1 conversation received", "1 chat ready", "1 message loaded"]);
+  ).toEqual(["1 message", "1/1 chat"]);
+});
+
+test("a source that counts no conversations shows its chats without a total", () => {
+  expect(
+    firstApp(
+      fact("history_received", "working", {
+        code: "receiving",
+        counts: [
+          { name: "chats", value: 40 },
+          { name: "messages", value: 900 },
+        ],
+      }),
+    ).counts,
+  ).toEqual(["900 messages", "40 chats"]);
 });
 
 test("a linked app the service has not reported on yet is waiting, not missing", () => {
