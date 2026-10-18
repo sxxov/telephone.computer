@@ -173,7 +173,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-15 | Glass cleanup; remove the hand-built kit | NU-05, NU-07…NU-13 | orch | done | e4a4eb8c |
 | NU-16 | Mobile flows for the native UI and the milestone run | NU-14, NU-15, NU-17, NU-19, UI-10 | orch, user | doing | f7a88553 |
 | NU-19 | Native forms and fields for the remaining lists | NU-15 | orch | done | a5f5d262 |
-| NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | todo | |
+| NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | done | 0384b8c3 |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
 
 ## Blockers

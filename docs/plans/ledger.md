@@ -1,5 +1,11 @@
 # Planning ledger
 
+## NU-18 done — 2026-10-19
+
+- **Change:** `0384b8c3`: the Maestro flows name every screenshot `<screen>--<state>` and capture about 15 more states. Two capture-only flows are under `.maestro/snapshots/`. `scripts/snapshots/{capture.sh,compare.ts,manifest.ts}` collect a set with its manifest and report screens whose pixel difference passes a threshold (pngjs 7.0.0, pixelmatch 8.0.0). Captures stay out of git.
+- **Evidence (emulator, fake-source build from `6f520e17`, e2e stack, 1 h 18 min):** 179 captures, 68 light, 69 dark and 42 at the largest text (partial, stopped at the time limit). An immediate light rerun of the first-run flow compared "no change, 24 of 24". The review page is published as an Artifact for the owner's comments. CI: `tests/scripts/snapshots.unit.test.ts` (11 pass), all 203 messenger and contracts files one by one, guard, format:check, typecheck, typecheck:mobile, knip and lint pass.
+- **Not captured:** setup waits and stuck states, the C134 exhausted, paused and over-seat states, offline and failed sends, and iOS (no Simulator). The run noted the clipped All-tab badge, a memory menu covering its bubble and the gap in the collapsed reply strip, for the owner's review.
+
 ## BP-07 built; sandbox runs wait on BP-06 — 2026-10-18
 
 - **Change:** `f076a120`: the plans route marks the current plan and offers Upgrade (starts now) or Downgrade (starts at renewal) for the others. iOS buys the sibling `space<N>.<plan>` in the Space's own slot. Android replaces the slot's base plan against the held purchase token, with time proration for an upgrade and a deferred change for a downgrade (expo-iap 5.8.2). Control migration 0029 adds `store_subscriptions.pending_plan`, which `SubscriptionView.pendingPlan` carries, filled from Apple's renewal record; Play names no base plan for a deferred change, so Android shows the scheduled downgrade once after the request. Granted Spaces, other-store Spaces and Enterprise show one line instead. target.md gains the glossary row "pending plan".
