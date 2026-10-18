@@ -38,7 +38,7 @@ function Device(props: r<{ device: DeviceView; revoking: boolean }>) {
         : device.lastActive === null
           ? {}
           : { subtitle: device.lastActive })}
-      leading={<IconTile icon="phone" tone={{ kind: 0 }} />}
+      leading={<IconTile icon="phone" tone="muted" />}
       {...(device.current
         ? {}
         : {

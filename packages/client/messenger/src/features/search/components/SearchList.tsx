@@ -1,23 +1,20 @@
 import { FlashList } from "@shopify/flash-list";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { Pressable, View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Icon } from "../../../ui/components/Icon";
-import {
-  PlainRow,
-  ROW_GAP,
-  RowDivider,
-  type DividerInset,
-} from "../../../ui/components/PlainRow";
+import { PlainRow } from "../../../ui/components/PlainRow";
 import { pressFeedback } from "../../../ui/components/press";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
 import { Text } from "../../../ui/components/Text";
+import type { Theme } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { MemoryResultRow } from "../../memories/components/MemoryResultRow";
 import type { MemoryResult } from "../../memories/results";
 import type { NoteAction, SearchItem } from "../items";
 import type { SearchRow } from "../merge";
 import { MessageResultRow } from "./MessageResultRow";
+import { ResultSegment } from "./ResultSegment";
 
 export type SearchListProps = {
   items: readonly SearchItem[];
@@ -38,6 +35,15 @@ export type SearchListProps = {
   onEndReached: (() => void) | undefined;
 };
 
+/**
+ * How far headers and notes sit in from the screen's edge, so their words line
+ * up with the rows' text inside a group (the group's margin, then the row's own
+ * padding).
+ */
+function textInset(theme: r<Pick<Theme, "space">>): number {
+  return theme.space.lg * 2;
+}
+
 function Note(
   props: r<{
     item: Extract<SearchItem, { kind: "note" }>;
@@ -51,7 +57,7 @@ function Note(
       <View
         style={{
           paddingVertical: theme.space.lg,
-          paddingHorizontal: theme.space.lg,
+          paddingHorizontal: textInset(theme),
         }}
       >
         <ActivityLabel role="caption" label={item.text} />
@@ -66,7 +72,7 @@ function Note(
     </Text>
   );
   const box = {
-    paddingHorizontal: theme.space.lg + theme.space.xs,
+    paddingHorizontal: textInset(theme),
     paddingVertical: theme.space.sm,
   };
   const action = item.action;
@@ -87,22 +93,19 @@ function Note(
 }
 
 /**
- * A row of the results with its divider: on iOS a hairline under it unless it
- * ends its section, on Android the space that sets rows apart.
+ * A section's header, its title lined up with the rows' text inside the group
+ * (the kit's header pads its title by 4 on iOS and 16 on Android; the rest of
+ * the inset is here). The first sits at the top of the list.
  */
-function Listed(
-  props: r<{
-    last: boolean;
-    inset: DividerInset;
-    children: ReactNode;
-  }>,
-) {
+function Header(props: r<{ title: string; first: boolean }>) {
   const theme = useTheme();
-  const ios = theme.platform === "ios";
+  const own = theme.platform === "ios" ? theme.space.xs : theme.space.lg;
   return (
-    <View style={ios || props.last ? undefined : { marginBottom: ROW_GAP }}>
-      {props.children}
-      {ios && !props.last && <RowDivider inset={props.inset} />}
+    <View style={{ paddingHorizontal: textInset(theme) - own }}>
+      <SectionHeader
+        title={props.title}
+        layout={props.first ? { marginTop: 0 } : undefined}
+      />
     </View>
   );
 }
@@ -110,64 +113,55 @@ function Listed(
 function Row(
   props: r<{ list: SearchListProps; item: SearchItem; index: number }>,
 ) {
-  const theme = useTheme();
   const { list, item } = props;
   switch (item.kind) {
     case "header":
-      return (
-        <View style={{ paddingHorizontal: theme.space.lg }}>
-          <SectionHeader
-            title={item.title}
-            layout={props.index === 0 ? { marginTop: 0 } : undefined}
-            {...(item.icon === undefined ? {} : { icon: item.icon })}
-          />
-        </View>
-      );
+      return <Header title={item.title} first={props.index === 0} />;
     case "recent":
       return (
-        <Listed last={item.last} inset="icon">
+        <ResultSegment first={item.first} last={item.last} inset="icon">
           <PlainRow
             title={item.text}
             leading={<Icon name="clock" size={20} color="mutedForeground" />}
             onPress={() => list.onRestore(item.text)}
           />
-        </Listed>
+        </ResultSegment>
       );
     case "showAllRecents":
       return (
-        <Listed last={item.last} inset="none">
+        <ResultSegment first={item.first} last={item.last} inset="none">
           <PlainRow
             title="View all recent searches…"
             tinted
             chevron
             onPress={list.onShowAllRecents}
           />
-        </Listed>
+        </ResultSegment>
       );
     case "message":
       return (
-        <Listed last={item.last} inset="app">
+        <ResultSegment first={item.first} last={item.last} inset="app">
           <MessageResultRow
             row={item.row}
             query={list.query}
             now={list.now}
             onOpen={list.onOpenMessage}
           />
-        </Listed>
+        </ResultSegment>
       );
     case "memory":
       return (
-        <Listed last={item.last} inset="none">
+        <ResultSegment first={item.first} last={item.last} inset="none">
           <MemoryResultRow
             memory={item.memory}
             now={list.now}
             onOpenSources={list.onOpenSources}
           />
-        </Listed>
+        </ResultSegment>
       );
     case "viewAll":
       return (
-        <Listed last={item.last} inset="none">
+        <ResultSegment first={item.first} last={item.last} inset="none">
           <PlainRow
             title={
               item.section === "messages"
@@ -178,7 +172,7 @@ function Row(
             chevron
             onPress={() => list.onViewAll(item.section)}
           />
-        </Listed>
+        </ResultSegment>
       );
     case "note":
       return <Note item={item} onNote={list.onNote} />;
@@ -187,11 +181,12 @@ function Row(
 
 /**
  * Search's results under the native search bar: the scope and sort controls,
- * then sections of rows (recent searches, messages, memories) with
- * their notes, virtualized, read page by page as the list scrolls. The rows
- * are the plain list the chat list is (full width, a divider on iOS, space on
- * Android). On iOS the list starts below the bar and scrolls under it (the
- * automatic content inset).
+ * then one headed group per section (recent searches, messages, memories),
+ * each with its notes under it, virtualized and read page by page as the list
+ * scrolls. Each group is the platform's grouped list (an inset grouped card on
+ * iOS, Material's segmented list on Android), with the header and notes lined
+ * up with the rows' text. On iOS the list starts below the bar and scrolls
+ * under it (the automatic content inset).
  */
 export function SearchList(props: r<SearchListProps>) {
   const theme = useTheme();

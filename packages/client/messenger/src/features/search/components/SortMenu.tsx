@@ -37,7 +37,7 @@ function labelOf(selected: SearchSort): string {
   return `Sort results, ${current?.label ?? ""}`;
 }
 
-/** iOS: the system menu on a glass Sort button, its choices an inline picker, so the system marks the chosen one with a check. */
+/** iOS: the system menu on a bordered Sort button, its choices an inline picker, so the system marks the chosen one with a check. */
 function IosSortMenu(props: r<SortMenuProps>) {
   const { tokens } = useTheme();
   return (
@@ -53,7 +53,8 @@ function IosSortMenu(props: r<SortMenuProps>) {
           />
         }
         modifiers={[
-          buttonStyle("glass"),
+          // A button in the content, so a bordered one: glass is for the control layer only (ui.md 6.2, 6.5).
+          buttonStyle("bordered"),
           buttonBorderShape("circle"),
           controlSize("regular"),
           accessibilityLabel(labelOf(props.selected)),
@@ -75,7 +76,11 @@ function IosSortMenu(props: r<SortMenuProps>) {
   );
 }
 
-/** Android: Material's dropdown menu under an icon button; the chosen order leads with a check. */
+/**
+ * Android: Material's dropdown menu under an icon button. The chosen order
+ * ends with a check, so every label starts at the same edge (a leading check on
+ * one item alone pushed its label out of line with the others).
+ */
 function AndroidSortMenu(props: r<SortMenuProps>) {
   const theme = useTheme();
   const { tokens, size } = theme;
@@ -117,9 +122,9 @@ function AndroidSortMenu(props: r<SortMenuProps>) {
                 </ComposeText>
               </DropdownMenuItem.Text>
               {choice.key === props.selected && check.android !== null && (
-                <DropdownMenuItem.LeadingIcon>
+                <DropdownMenuItem.TrailingIcon>
                   <ComposeIcon source={check.android} size={BAR_SYMBOL_SIZE} />
-                </DropdownMenuItem.LeadingIcon>
+                </DropdownMenuItem.TrailingIcon>
               )}
             </DropdownMenuItem>
           ))}

@@ -77,7 +77,7 @@ export function SpaceRowView(props: r<SpaceRowViewProps>) {
       title={props.name}
       subtitle={props.subtitle}
       chevron
-      leading={<IconTile icon="space" tone={{ kind: 3 }} />}
+      leading={<IconTile icon="space" tone="muted" />}
       onPress={props.onOpen}
     />
   );

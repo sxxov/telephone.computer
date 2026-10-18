@@ -9,7 +9,7 @@ import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
 /** The space between Android rows, as the chat list leaves it. */
-export const ROW_GAP = 4;
+const ROW_GAP = 4;
 
 /** Where an iOS divider starts: under the text, past what leads the row. */
 export type DividerInset = keyof Sizes["inset"];

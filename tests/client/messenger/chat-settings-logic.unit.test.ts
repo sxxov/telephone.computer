@@ -422,9 +422,12 @@ test("a source shows an option only when it reports it", () => {
   expect(hasSettings(NO_SOURCE_FEATURES)).toBe(false);
   expect(hasLeaveOptions(NO_SOURCE_FEATURES)).toBe(false);
   expect(hasSettings({ description: "Sunday lunch" })).toBe(false);
+  // Disappearing messages and encryption are in Privacy & Security, not the group's settings.
+  expect(hasSettings({ disappearing: "Off" })).toBe(false);
+  expect(hasSettings({ encryption: "Messages are end-to-end encrypted" })).toBe(
+    false,
+  );
   for (const features of [
-    { disappearing: "Off" },
-    { encryption: "Messages are end-to-end encrypted" },
     { permissions: "Only admins can change this." },
     { invite: () => undefined },
   ])

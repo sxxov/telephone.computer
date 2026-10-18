@@ -5,7 +5,6 @@ import {
   SEARCH_ALL_MESSAGES,
   SEARCH_SORTED_ROWS_MAX,
 } from "../../limits";
-import type { IconName } from "../../ui/icons";
 import { networkLabel } from "../chats/format";
 import type { MemoryResult } from "../memories/results";
 import type { SearchRow } from "./merge";
@@ -16,24 +15,24 @@ import type { SearchState } from "./state";
 export type NoteAction =
   "load-more" | "load-more-memories" | "retry-messages" | "retry-memories";
 
+/**
+ * Where a row sits in its section's group: the first and last rows take the
+ * group's outer corners, and the last draws no divider under it.
+ */
+export type Placed = { first: boolean; last: boolean };
+
 /** One row of the Search list, in the order it is drawn. */
 export type SearchItem =
-  | {
-      kind: "header";
-      key: string;
-      title: string;
-      icon?: IconName;
-    }
-  | { kind: "recent"; key: string; text: string; last: boolean }
-  | { kind: "showAllRecents"; key: string; last: boolean }
-  | { kind: "message"; key: string; row: r<SearchRow>; last: boolean }
-  | { kind: "memory"; key: string; memory: r<MemoryResult>; last: boolean }
-  | {
+  | { kind: "header"; key: string; title: string }
+  | ({ kind: "recent"; key: string; text: string } & Placed)
+  | ({ kind: "showAllRecents"; key: string } & Placed)
+  | ({ kind: "message"; key: string; row: r<SearchRow> } & Placed)
+  | ({ kind: "memory"; key: string; memory: r<MemoryResult> } & Placed)
+  | ({
       kind: "viewAll";
       key: string;
       section: "messages" | "memories";
-      last: boolean;
-    }
+    } & Placed)
   | {
       kind: "note";
       key: string;
@@ -81,19 +80,19 @@ export type SearchView = {
   readonly memories: r<MemoriesFound>;
 };
 
-type ListedItem = Extract<SearchItem, { last: boolean }>;
+type ListedItem = Extract<SearchItem, Placed>;
 type Unplaced = ListedItem extends infer Item
   ? Item extends ListedItem
-    ? Omit<Item, "last">
+    ? Omit<Item, keyof Placed>
     : never
   : never;
 
-/** Rows of one section, each told whether it is the section's last (it draws no divider). */
-function ending(rows: readonly r<Unplaced>[]): ListedItem[] {
+/** Rows of one section, each told whether it starts or ends the section's group. */
+function placed(rows: readonly r<Unplaced>[]): ListedItem[] {
   const final = rows.length - 1;
   return rows.map(
     (row: r<Unplaced>, index: number) =>
-      ({ ...row, last: index === final }) as ListedItem,
+      ({ ...row, first: index === 0, last: index === final }) as ListedItem,
   );
 }
 
@@ -131,7 +130,7 @@ function recentSection(view: r<SearchView>): SearchItem[] {
     rows.push({ kind: "showAllRecents", key: "recent:all" });
   return [
     { kind: "header", key: "header:recent", title: "Recent searches" },
-    ...ending(rows),
+    ...placed(rows),
   ];
 }
 
@@ -202,7 +201,7 @@ function messageSection(view: r<SearchView>): SearchItem[] {
       key: "header:messages",
       title: view.inChat ? "Messages in this chat" : "Messages on this phone",
     },
-    ...ending(cards),
+    ...placed(cards),
     ...messageNotes(view, rows.length),
   ];
 }
@@ -282,9 +281,8 @@ function memorySection(view: r<SearchView>): SearchItem[] {
       kind: "header",
       key: "header:memories",
       title: state.query === "" ? "Newest memories" : "Memories",
-      icon: "memory",
     },
-    ...ending(cards),
+    ...placed(cards),
     ...memoryNotes(view, results.length),
   ];
 }

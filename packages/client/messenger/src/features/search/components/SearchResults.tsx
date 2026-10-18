@@ -1,3 +1,4 @@
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { searchNavigation } from "../navigation";
@@ -14,37 +15,41 @@ export type SearchResultsProps = {
 
 /**
  * What Search shows under the native search bar while it is open: the scope
- * and sort controls, then the recent searches, messages and memories. Choosing
- * a recent search puts its words in the bar and searches them.
+ * and sort controls, then the recent searches, messages and memories, each a
+ * group on the grouped page colour (which sets the groups' cards apart on iOS,
+ * where the chat list's page is white). Choosing a recent search puts its words
+ * in the bar and searches them.
  */
 export function SearchResults(props: r<SearchResultsProps>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { search, bar, go } = props;
   return (
-    <SearchList
-      header={
-        <SearchHeader
-          state={search.state}
-          onTab={search.tab}
-          onSort={search.sort}
-        />
-      }
-      items={search.items}
-      query={search.state.query}
-      now={Date.now()}
-      // iOS keeps the last row clear of the home indicator itself (the list's automatic inset); Android draws edge to edge.
-      bottomInset={theme.platform === "ios" ? 0 : insets.bottom}
-      onRestore={(text: string) => {
-        bar.setText(text);
-        search.restore(text);
-      }}
-      onShowAllRecents={search.showAllRecents}
-      onOpenMessage={go.openMessage}
-      onOpenSources={go.openSources}
-      onViewAll={search.viewAll}
-      onNote={search.note}
-      onEndReached={search.onEndReached}
-    />
+    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
+      <SearchList
+        header={
+          <SearchHeader
+            state={search.state}
+            onTab={search.tab}
+            onSort={search.sort}
+          />
+        }
+        items={search.items}
+        query={search.state.query}
+        now={Date.now()}
+        // iOS keeps the last row clear of the home indicator itself (the list's automatic inset); Android draws edge to edge.
+        bottomInset={theme.platform === "ios" ? 0 : insets.bottom}
+        onRestore={(text: string) => {
+          bar.setText(text);
+          search.restore(text);
+        }}
+        onShowAllRecents={search.showAllRecents}
+        onOpenMessage={go.openMessage}
+        onOpenSources={go.openSources}
+        onViewAll={search.viewAll}
+        onNote={search.note}
+        onEndReached={search.onEndReached}
+      />
+    </View>
   );
 }

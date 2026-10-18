@@ -8,11 +8,18 @@ tags:
 - runFlow: ../common/open-falcon.yaml
 - tapOn: "Project Falcon, 4 members. Open chat settings"
 - extendedWaitUntil:
-    visible: "Clear all memories"
+    visible: "View memories, .*"
     timeout: 15000
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-settings--top
+# Clear all memories and Remove from Space are in the Privacy & Security section, under Memories and Space.
+- scrollUntilVisible:
+    element: "Remove from Space"
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings--privacy
 - tapOn: "Clear all memories"
 - extendedWaitUntil:
     visible: "Clear all memories\\?"

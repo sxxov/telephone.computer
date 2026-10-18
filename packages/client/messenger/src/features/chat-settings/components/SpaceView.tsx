@@ -1,45 +1,27 @@
 import { IconTile } from "../../../ui/components/IconTile";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { removeFromSpaceText } from "../text";
 
 export type SpaceViewProps = {
   /** The Space the chat is shared with. */
   name: string;
-  /** What the last removal said when it did not go through; "" otherwise. */
-  status: string;
-  removing: boolean;
   onOpen: () => void;
-  /** Asks the confirmation: the screen asks it in the native dialog. */
-  onAskRemove: () => void;
 };
 
 /**
- * The Space this chat is shared with, and Remove from Space, which asks first.
- * The caption under the rows says what removing does, or why it did not go
- * through.
+ * The Space this chat is shared with, under its own header (C137): "View
+ * Space", with the Space's name, opens it. Taking the chat out of the Space is
+ * a privacy action, in the Privacy & Security section.
  */
 export function SpaceView(props: r<SpaceViewProps>) {
   return (
-    <FormSection
-      footer={
-        props.status === "" ? removeFromSpaceText(props.name) : props.status
-      }
-    >
+    <FormSection title="Space">
       <FormRow
-        title="Space"
+        title="View Space"
         value={props.name}
         chevron
         leading={<IconTile icon="space" tone="tint" />}
         onPress={props.onOpen}
-      />
-      <FormRow
-        title="Remove from Space"
-        tone="destructive"
-        disabled={props.removing}
-        busy={props.removing}
-        leading={<IconTile icon="space" tone="destructive" />}
-        onPress={props.onAskRemove}
       />
     </FormSection>
   );

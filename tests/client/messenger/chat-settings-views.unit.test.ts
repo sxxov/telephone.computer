@@ -42,6 +42,7 @@ const HeaderActions = await feature(
   "HeaderActions",
 );
 const HeaderBlock = await feature(`${dir}/HeaderBlock.tsx`, "HeaderBlock");
+const HeaderBar = await feature(`${dir}/HeaderBar.tsx`, "HeaderBar");
 const MemoriesView = await feature(`${dir}/MemoriesView.tsx`, "MemoriesView");
 const SpaceView = await feature(`${dir}/SpaceView.tsx`, "SpaceView");
 const AboutView = await feature(`${dir}/SourceViews.tsx`, "AboutView");
@@ -158,39 +159,53 @@ function actions(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree };
 }
 
-test("on iOS the actions are two plain SwiftUI buttons in a form row with no card, each a glass circle with its name under it, and nothing is hosted inside the form", () => {
+function bar(extra: r<Record<string, unknown>> = {}) {
+  const calls: string[] = [];
+  const tree = draw(HeaderBar, {
+    onSearch: () => calls.push("search"),
+    openApp: {
+      appName: "WhatsApp",
+      busy: false,
+      onOpen: () => calls.push("open"),
+    },
+    status: null,
+    ...extra,
+  });
+  return { calls, buttons: nodes(tree, "Stack.Toolbar.Button"), tree };
+}
+
+test("on iOS Search and Open in app are the bar's own buttons at its trailing side, and the form holds no glass and no button of its own", () => {
   useThemeKind("ios");
-  const { calls, tree } = actions();
-  expect(text(tree)).toBe("SearchOpen in app");
-  call(pressable(tree, "Search"));
-  call(pressable(tree, "Open WhatsApp"));
-  expect(calls).toEqual(["search", "open"]);
-  // The glyphs are the table's SF Symbols, in glass circles that answer a touch.
-  const glyphs = nodes(tree, "SwiftImage");
-  expect(glyphs.map((glyph) => glyph.props.systemName)).toEqual([
+  const { calls, buttons, tree } = bar();
+  const [toolbar] = nodes(tree, "Stack.Toolbar");
+  expect(toolbar?.props.placement).toBe("right");
+  // The table's SF Symbols, which the system draws in its glass and groups into one capsule.
+  expect(buttons.map((button) => button.props.icon)).toEqual([
     ICONS.search.ios,
     ICONS.openInApp.ios,
   ]);
-  expect(modifierOf(glyphs[0]!, "glassEffect")).toMatchObject({
-    glass: { interactive: true },
-    shape: "circle",
-  });
-  // The two glass circles are neighbours, so they share one glass container.
-  const [container] = nodes(tree, "GlassEffectContainer");
-  expect(nodes(container, "SwiftButton")).toHaveLength(2);
-  // Each button is plain, so it takes its own tap and not the whole list row's.
-  const buttons = nodes(tree, "SwiftButton");
-  expect(buttons).toHaveLength(2);
-  for (const button of buttons)
-    expect(modifierOf(button, "buttonStyle").style).toBe("plain");
-  // A row without a card or a separator, in the form itself: no host of its own.
-  const [row] = nodes(tree, "VStack");
+  expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual([
+    "Search",
+    "Open WhatsApp",
+  ]);
+  for (const button of buttons) call(button);
+  expect(calls).toEqual(["search", "open"]);
+  // Content never uses glass (ui.md 6.2): with nothing to say, the form's row of actions is empty.
+  const form = actions().tree;
+  expect(everyNode(form)).toHaveLength(0);
+  const status = actions({ status: "Opening WhatsApp…" }).tree;
+  expect(text(status)).toBe("Opening WhatsApp…");
+  for (const type of [
+    "SwiftButton",
+    "SwiftImage",
+    "GlassEffectContainer",
+    "SwiftRNHostView",
+  ])
+    expect(nodes(status, type)).toHaveLength(0);
+  const [row] = nodes(status, "VStack");
   expect(modifierOf(row!, "listRowBackground").color).toBe("clear");
   expect(modifierOf(row!, "listRowSeparator").visibility).toBe("hidden");
-  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
-  expect(nodes(tree, "SwiftRNHostView")).toHaveLength(0);
-  expect(symbols(tree, "mute")).toHaveLength(0);
-  expect(symbols(tree, "bell")).toHaveLength(0);
+  expect(symbols(status, "mute")).toHaveLength(0);
 });
 
 test("on Android the actions are a Compose row of two tonal icon buttons, each with its name under it, and no Mute while the phone keeps no mute state", () => {
@@ -211,12 +226,21 @@ test("on Android the actions are a Compose row of two tonal icon buttons, each w
 test("while the source app opens its button is disabled, and what went wrong shows under the actions without a live region the platform ignores", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const busy = actions({
+    const opening = {
       openApp: { appName: "WhatsApp", busy: true, onOpen: noop },
       status: "Opening WhatsApp…",
-    });
-    expect(pressable(busy.tree, "Open WhatsApp").props.disabled).toBe(true);
-    expect(pressable(busy.tree, "Search").props.disabled).toBe(false);
+    };
+    const busy = actions(opening);
+    if (kind === "android") {
+      expect(pressable(busy.tree, "Open WhatsApp").props.disabled).toBe(true);
+      expect(pressable(busy.tree, "Search").props.disabled).toBe(false);
+    } else {
+      const buttons = bar(opening).buttons;
+      expect(buttons.map((button) => button.props.disabled)).toEqual([
+        false,
+        true,
+      ]);
+    }
     expect(text(busy.tree)).toContain("Opening WhatsApp…");
     const failed = actions({
       status: "Couldn't open WhatsApp. Is it installed on this phone?",
@@ -236,27 +260,34 @@ function memories(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const tree = draw(MemoriesView, {
     count: { kind: "ready", count: 12, more: false },
-    clear: "idle",
-    cleared: null,
     onOpen: () => calls.push("open"),
-    onAskClear: () => calls.push("ask"),
     ...extra,
   });
   return { calls, tree };
 }
 
-test("Memories shows how many there are and opens them in Search, and Clear all memories asks first", () => {
+test("Memories is a headed section whose one row, View memories, shows how many there are and opens them in Search", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = memories();
-    pressRow(tree, "Memories, 12");
-    pressRow(tree, "Clear all memories");
-    expect(calls).toEqual(["open", "ask"]);
+    expect(said(tree)).toContain("Memories");
+    expect(formRows(tree).map((row) => row.label)).toEqual([
+      "View memories, 12",
+    ]);
+    pressRow(tree, "View memories, 12");
+    expect(calls).toEqual(["open"]);
     expect(symbols(tree, "memory")).toHaveLength(1);
-    expect(symbols(tree, "trash")).toHaveLength(1);
-    // Nothing is asked by the view itself: the screen asks, in one native dialog.
-    expect(nodes(tree, "ConfirmationDialog")).toHaveLength(0);
-    expect(nodes(tree, "AlertDialog")).toHaveLength(0);
+    // Clearing is a privacy action, in Privacy & Security.
+    expect(said(tree)).not.toContain("Clear");
+    // A count that is not read shows no value, and a longer list reads as at least that many.
+    const loading = memories({ count: { kind: "loading" } });
+    expect(formRows(loading.tree).map((row) => row.label)).toEqual([
+      "View memories",
+    ]);
+    const long = memories({ count: { kind: "ready", count: 50, more: true } });
+    expect(formRows(long.tree).map((row) => row.label)).toEqual([
+      "View memories, 50+",
+    ]);
   }
 });
 
@@ -296,84 +327,28 @@ test("the clear confirmation names the memories and the chat, Clear is the destr
   ).toBe("The memories from Tan will no longer be used for suggestions.");
 });
 
-test("with nothing to clear there is no Clear row, and a count that is not read shows no value", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const none = memories({ count: { kind: "ready", count: 0, more: false } });
-    expect(formRows(none.tree).map((row) => row.label)).toEqual([
-      "Memories, 0",
-    ]);
-    pressRow(none.tree, "Memories, 0");
-    expect(none.calls).toEqual(["open"]);
-    const loading = memories({ count: { kind: "loading" } });
-    expect(formRows(loading.tree).map((row) => row.label)).toEqual([
-      "Memories",
-    ]);
-    const long = memories({ count: { kind: "ready", count: 50, more: true } });
-    expect(formRows(long.tree).map((row) => row.label)).toEqual([
-      "Memories, 50+",
-      "Clear all memories",
-    ]);
-  }
-});
-
-test("while memories clear a native progress view waits in place of a caption and the Clear row is disabled", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const clearing = memories({ clear: "clearing" });
-    expect(rowOf(clearing.tree, "Clear all memories").disabled).toBe(true);
-    expect(said(clearing.tree)).toContain("Clearing memories…");
-    const bars = nodes(
-      clearing.tree,
-      kind === "ios" ? "ProgressView" : "LinearProgress",
-    );
-    expect(bars).toHaveLength(1);
-    // The server does not say how many there are in all, so the bar waits.
-    expect(bars[0]?.props.value ?? bars[0]?.props.progress).toBeUndefined();
-    // The count the server has cleared so far is the line under the bar, once it says.
-    expect(said(clearing.tree)).not.toContain("cleared");
-    const counted = memories({ clear: "clearing", cleared: 1200 });
-    expect(said(counted.tree)).toContain("1,200 cleared");
-    expect(said(counted.tree).match(/Clearing memories…/g)).toHaveLength(1);
-  }
-});
-
-test("when a clear ends the caption says how it went, and an idle one says nothing", () => {
-  useThemeKind("ios");
-  expect(said(memories({ clear: "cleared" }).tree)).toContain(
-    "Memories cleared.",
-  );
-  expect(said(memories({ clear: "failed" }).tree)).toContain(
-    "Couldn't clear memories. Try again.",
-  );
-  expect(said(memories({ clear: "busy" }).tree)).toContain("Try again shortly");
-  expect(said(memories().tree)).not.toContain("Clearing");
-  expect(nodes(memories().tree, "ProgressView")).toHaveLength(0);
-});
-
 function space(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const tree = draw(SpaceView, {
     name: "Family",
-    status: "",
-    removing: false,
     onOpen: () => calls.push("open"),
-    onAskRemove: () => calls.push("ask"),
     ...extra,
   });
   return { calls, tree };
 }
 
-test("the Space row names the Space and opens it, and Remove from Space says what it does and asks first", () => {
+test("Space is a headed section whose one row, View Space, names the Space and opens it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = space();
-    pressRow(tree, "Space, Family");
-    pressRow(tree, "Remove from Space");
-    expect(calls).toEqual(["open", "ask"]);
-    expect(said(tree)).toContain(
-      "Memories from this chat stop being shared with Family members.",
-    );
+    expect(said(tree)).toContain("Space");
+    expect(formRows(tree).map((row) => row.label)).toEqual([
+      "View Space, Family",
+    ]);
+    pressRow(tree, "View Space, Family");
+    expect(calls).toEqual(["open"]);
+    // Removing the chat is a privacy action, in Privacy & Security.
+    expect(said(tree)).not.toContain("Remove");
   }
 });
 
@@ -392,18 +367,6 @@ test("the removal confirmation repeats what changes, and Remove is the destructi
   });
   dialog.actions[0]!.onPress();
   expect(ran).toEqual(["remove"]);
-});
-
-test("a removal in progress disables the row and shows its spinner, and one the server refused replaces the caption with why", () => {
-  useThemeKind("ios");
-  const removing = space({ removing: true });
-  expect(rowOf(removing.tree, "Remove from Space").disabled).toBe(true);
-  expect(nodes(removing.tree, "ProgressView")).toHaveLength(1);
-  const refused = space({
-    status: "You can no longer change this Space.",
-  }).tree;
-  expect(said(refused)).toContain("You can no longer change this Space.");
-  expect(said(refused)).not.toContain("stop being shared");
 });
 
 function leave(
@@ -427,6 +390,7 @@ test("each setting the source reports gets its row, in the source's words, and n
   for (const kind of KINDS) {
     useThemeKind(kind);
     const invited: string[] = [];
+    // Disappearing messages and encryption are privacy settings, in Privacy & Security.
     const all = draw(SettingsView, {
       features: {
         disappearing: "Off",
@@ -436,8 +400,6 @@ test("each setting the source reports gets its row, in the source's words, and n
       },
     });
     expect(formRows(all).map((row) => row.label)).toEqual([
-      "Disappearing messages, Off",
-      "Encryption, Messages are end-to-end encrypted",
       "Group permissions, Only admins can change this. Mum is an admin.",
       "Invite via link",
     ]);
@@ -447,12 +409,12 @@ test("each setting the source reports gets its row, in the source's words, and n
     expect(formRows(all).filter((row) => row.press !== undefined)).toHaveLength(
       1,
     );
-    expect(symbols(all, "lock")).toHaveLength(1);
+    expect(symbols(all, "lock")).toHaveLength(0);
     const partial = draw(SettingsView, {
-      features: { disappearing: "24 hours" },
+      features: { permissions: "Every member can edit this group's info." },
     });
     expect(formRows(partial).map((row) => row.label)).toEqual([
-      "Disappearing messages, 24 hours",
+      "Group permissions, Every member can edit this group's info.",
     ]);
     const about = draw(AboutView, { description: "Sunday lunch plans" });
     expect(formRows(about).map((row) => row.label)).toEqual([
@@ -556,7 +518,7 @@ test("nothing draws a shadow or a border, and every press is a native button or 
       actions().tree,
       memories().tree,
       space().tree,
-      draw(SettingsView, { features: { disappearing: "Off" } }),
+      draw(SettingsView, { features: { permissions: "Admins only" } }),
       leave({ exit: async () => undefined }).tree,
     ]) {
       expect(decorations(tree)).toEqual([]);

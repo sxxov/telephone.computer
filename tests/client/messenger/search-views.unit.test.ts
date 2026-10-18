@@ -245,11 +245,17 @@ function list(items: readonly SearchItem[]) {
 
 const ROW_ITEMS: SearchItem[] = [
   { kind: "header", key: "h", title: "Recent searches" },
-  { kind: "recent", key: "r", text: "clinic", last: false },
-  { kind: "showAllRecents", key: "s", last: true },
-  { kind: "message", key: "m", row: searchRow(), last: true },
-  { kind: "memory", key: "x", memory: memory(), last: true },
-  { kind: "viewAll", key: "v", section: "messages", last: true },
+  { kind: "recent", key: "r", text: "clinic", first: true, last: false },
+  { kind: "showAllRecents", key: "s", first: false, last: true },
+  { kind: "message", key: "m", row: searchRow(), first: true, last: true },
+  { kind: "memory", key: "x", memory: memory(), first: true, last: true },
+  {
+    kind: "viewAll",
+    key: "v",
+    section: "messages",
+    first: false,
+    last: true,
+  },
   {
     kind: "note",
     key: "n",
@@ -281,7 +287,7 @@ test("the list is virtualized, keyed and typed by row, padded for the home indic
     "note",
     "note",
   ]);
-  // Rows run the full width, as the chat list's do; headers and notes pad themselves.
+  // Rows sit in their groups, inset from the edge by the group; headers and notes pad themselves.
   expect(props.contentContainerStyle).toEqual({
     paddingTop: 16,
     paddingBottom: 66,
@@ -347,37 +353,60 @@ test("the first header sits at the top of the list and later ones keep their spa
   expect(marginTop(3)).toBe(28);
 });
 
-test("rows are divided by a hairline on iOS, except the last of a section, and set apart by space on Android; neither draws glass, a card or a shadow", () => {
+test("each section's rows are one group under its header: an inset grouped card on iOS with hairlines between rows, Material's segmented list on Android, and neither draws glass or a shadow", () => {
   const dividers = (tree: unknown) =>
     nodes(tree, "View").filter(
       (node) =>
         styleOf(node).height === 1 && styleOf(node).position === "absolute",
     );
+  // The outermost view of a row is its segment of the group.
+  const segment = (tree: unknown) => styleOf(nodes(tree, "View")[0]!);
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
     const ios = kind === "ios";
+    const { card } = env.theme.radius;
+    const inner = ios ? 0 : 4;
     const { draws } = list(ROW_ITEMS);
     const drawn = ROW_ITEMS.map((item, index) => draws(item, index));
     for (const tree of drawn) {
       expect(nodes(tree, "GlassView")).toHaveLength(0);
       expect(decorations(tree)).toEqual([]);
-      expect(
-        everyNode(tree).some(
-          (node) => styleOf(node).backgroundColor === env.theme.tokens.card,
-        ),
-      ).toBe(false);
     }
-    // recent (not last), showAllRecents (last), message (last, but its own section's).
+    // recent starts its group, showAllRecents ends it; the message is a group of one.
+    expect(segment(drawn[1])).toMatchObject({
+      marginHorizontal: 16,
+      backgroundColor: env.theme.tokens.card,
+      overflow: "hidden",
+      borderTopLeftRadius: card,
+      borderTopRightRadius: card,
+      borderBottomLeftRadius: inner,
+      borderBottomRightRadius: inner,
+      marginBottom: ios ? 0 : 2,
+    });
+    expect(segment(drawn[2])).toMatchObject({
+      borderTopLeftRadius: inner,
+      borderBottomLeftRadius: card,
+      marginBottom: 0,
+    });
+    expect(segment(drawn[3])).toMatchObject({
+      borderTopLeftRadius: card,
+      borderBottomRightRadius: card,
+    });
+    // On iOS a hairline divides the rows of a group, never under its last.
     expect(dividers(drawn[1])).toHaveLength(ios ? 1 : 0);
     expect(dividers(drawn[2])).toHaveLength(0);
     expect(dividers(drawn[3])).toHaveLength(0);
     expect(
       dividers(draws({ ...ROW_ITEMS[3]!, last: false } as SearchItem)),
     ).toHaveLength(ios ? 1 : 0);
-    expect(styleOf(nodes(drawn[1], "View")[0]!).marginBottom).toBe(
-      ios ? undefined : 4,
-    );
-    expect(styleOf(nodes(drawn[2], "View")[0]!).marginBottom).toBeUndefined();
+    // Headers and notes line up with the rows' text inside the group: 32 from the edge.
+    const header = nodes(drawn[0], "View");
+    expect(
+      Number(styleOf(header[0]!).paddingHorizontal) +
+        Number(styleOf(header[1]!).paddingHorizontal),
+    ).toBe(32);
+    const footer = nodes(drawn[7], "View")[0]!;
+    expect(styleOf(footer).paddingHorizontal).toBe(32);
   }
 });
 

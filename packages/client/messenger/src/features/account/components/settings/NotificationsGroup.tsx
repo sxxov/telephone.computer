@@ -52,7 +52,7 @@ function System(props: r<{ system: SystemView }>) {
         title="Turn on notifications"
         busy={system.asking}
         disabled={system.asking}
-        leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
+        leading={<IconTile icon="bell" tone="muted" />}
         accessibilityLabel="Turn on notifications. Asks your phone to allow them"
         onPress={system.onAsk}
       />
@@ -62,7 +62,7 @@ function System(props: r<{ system: SystemView }>) {
       title="Allow notifications"
       {...(system.value === null ? {} : { value: system.value })}
       chevron
-      leading={<IconTile icon="bell" tone={{ kind: 1 }} />}
+      leading={<IconTile icon="bell" tone="muted" />}
       accessibilityLabel={`Allow notifications${system.value === null ? "" : `, ${system.value}`}. Opens your phone's settings`}
       onPress={system.onOpen}
     />
@@ -94,28 +94,29 @@ function Preview(props: r<{ preview: PreviewView }>) {
  * This phone's notification setting (C123): on Android whether a notification
  * shows the sender and a preview, kept on this phone and not synced; on iOS
  * the system's permission: asked for once, with the system's prompt, and after
- * that changed only in the system's settings, which the row opens.
+ * that changed only in the system's settings, which the row opens. The chats
+ * the sources muted are counted in the same section, so the caption sits under
+ * the section rather than against the next one.
  */
 export function NotificationsGroup(props: r<NotificationsViewProps>) {
   const { system, preview } = props;
   return (
-    <>
-      <FormSection
-        title="Notifications"
-        {...(props.caption === "" ? {} : { footer: props.caption })}
-      >
-        {system !== null && <System system={system} />}
-        {preview !== null && <Preview preview={preview} />}
-      </FormSection>
+    <FormSection
+      title="Notifications"
+      {...(props.caption === "" ? {} : { footer: props.caption })}
+    >
+      {system !== null && <System system={system} />}
+      {preview !== null && <Preview preview={preview} />}
       {props.muted !== null && (
-        <FormSection>
-          <FormRow
-            title="Muted chats"
-            value={props.muted}
-            leading={<IconTile icon="mute" tone={{ kind: 1 }} />}
-          />
-        </FormSection>
+        <FormRow
+          title="Muted chats"
+          value={props.muted}
+          // Titles in a section line up: Android's preview switch row has no glyph, so this row has none there either.
+          {...(system === null
+            ? {}
+            : { leading: <IconTile icon="mute" tone="muted" /> })}
+        />
       )}
-    </>
+    </FormSection>
   );
 }

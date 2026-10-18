@@ -1,8 +1,10 @@
+import { StyleSheet, View } from "react-native";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { Icon } from "../../../../ui/components/Icon";
 import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { useTheme } from "../../../../ui/theme/useTheme";
 
 /** What the top of Settings shows, by the state of the account. */
 export type ProfileView =
@@ -28,20 +30,44 @@ export type ProfileView =
 const SIGN_OUT_FAILED =
   "Could not reach the account service; this phone is signed out.";
 
+/**
+ * The account's avatar, the size of the other rows' tiles so every title in
+ * the list starts at the same edge: the name's initials on the neutral grey,
+ * as the system's monograms are, or a person glyph centred in the circle until
+ * there is a name.
+ */
+function ProfileAvatar(props: r<{ name: string | null; seed: string }>) {
+  const theme = useTheme();
+  const size = theme.size.iconTile;
+  return (
+    <Avatar
+      name={props.name ?? ""}
+      size={size}
+      seed={props.seed}
+      {...(props.name === null
+        ? {
+            photo: (
+              <View style={styles.centred}>
+                <Icon
+                  name="person"
+                  size={theme.size.iconTileGlyph}
+                  color="mutedForeground"
+                />
+              </View>
+            ),
+          }
+        : {})}
+    />
+  );
+}
+
 function SignedIn(props: r<Extract<ProfileView, { kind: "signed_in" }>>) {
   return (
     <FormSection {...(props.signOutFailed ? { footer: SIGN_OUT_FAILED } : {})}>
       <FormRow
         title={props.name ?? "Your account"}
         subtitle={props.signedIn}
-        leading={
-          <Avatar
-            name=""
-            size={48}
-            seed={props.seed}
-            photo={<Icon name="person" size={24} color="mutedForeground" />}
-          />
-        }
+        leading={<ProfileAvatar name={props.name} seed={props.seed} />}
       />
       <FormRow
         tone="destructive"
@@ -110,3 +136,16 @@ export function ProfileGroup(props: r<{ view: ProfileView }>) {
       );
   }
 }
+
+const styles = StyleSheet.create({
+  // Over the circle and centred in it: the empty initials' line no longer pushes the glyph down.
+  centred: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

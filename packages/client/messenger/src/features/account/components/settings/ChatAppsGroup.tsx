@@ -1,8 +1,8 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { NETWORKS } from "../../../../ui/networks";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { AppLogo } from "./AppLogo";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {
@@ -50,9 +50,9 @@ function appLabel(app: r<LinkedAppView>): string {
 }
 
 /**
- * The chat apps linked on this phone, each "Linked" until the person unlinks
- * it (a tap, or on iOS a swipe, which ask first), and the row that links
- * another (the first-run link step).
+ * The chat apps linked on this phone, each with its logo and "Linked" until
+ * the person unlinks it (a tap, or on iOS a swipe, which ask first), and the
+ * row that links another (the first-run link step).
  */
 export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
   return (
@@ -63,12 +63,7 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
           title={app.name}
           {...(app.detail === null ? {} : { subtitle: app.detail })}
           value={stateText(app.notice)}
-          leading={
-            <IconTile
-              icon={NETWORKS[app.network].icon}
-              tone={{ network: app.network }}
-            />
-          }
+          leading={<AppLogo network={app.network} />}
           disabled={props.unlinking}
           swipe={[{ label: "Unlink", destructive: true, onPress: app.onAsk }]}
           accessibilityLabel={appLabel(app)}

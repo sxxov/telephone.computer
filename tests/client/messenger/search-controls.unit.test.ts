@@ -69,14 +69,14 @@ test("on iOS the scope is a segmented picker under the bar, All, Messages and Me
   ).toBe(true);
 });
 
-test("on iOS Sort is the system menu on a glass button, its choices an inline picker that marks the chosen order", () => {
+test("on iOS Sort is the system menu on a bordered button in the content (glass is for the control layer), its choices an inline picker that marks the chosen order", () => {
   useThemeKind("ios");
   const { shown, calls } = header();
   const [menu] = nodes(shown.tree, "SwiftMenu");
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
     "Sort results, Relevance",
   );
-  expect(modifierOf(menu!, "buttonStyle").style).toBe("glass");
+  expect(modifierOf(menu!, "buttonStyle").style).toBe("bordered");
   expect(modifierOf(menu!, "buttonBorderShape").shape).toBe("circle");
   const [picker] = nodes(menu, "Picker");
   expect(picker?.props.selection).toBe("relevance");
@@ -143,10 +143,13 @@ test("on Android the scope is Material's segmented button row and Sort drops a m
     "Newest first",
     "Oldest first",
   ]);
-  // The chosen order leads with a check; the others have none.
+  // The chosen order ends with a check, so every label starts at the same edge; the others have none.
+  expect(
+    items.map((item) => nodes(item, "ComposeMenuItem.TrailingIcon").length),
+  ).toEqual([1, 0, 0]);
   expect(
     items.map((item) => nodes(item, "ComposeMenuItem.LeadingIcon").length),
-  ).toEqual([1, 0, 0]);
+  ).toEqual([0, 0, 0]);
   (items[1]?.props.onClick as () => void)();
   expect(calls).toEqual(["tab messages", "sort newest"]);
   onIos();

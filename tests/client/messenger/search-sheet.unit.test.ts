@@ -256,10 +256,19 @@ test("before anything is searched, All shows recent searches, three at first, th
   );
   expect(all.filter((item) => item.kind === "recent")).toHaveLength(5);
   expect(all.some((item) => item.kind === "showAllRecents")).toBe(false);
-  const icon = list.find(
-    (item) => item.kind === "header" && item.title === "Newest memories",
-  );
-  expect(icon).toMatchObject({ icon: "memory" });
+  // The first row of each section starts its group, and every header is words alone, so the headers line up.
+  expect(rows.map((item) => "first" in item && item.first)).toEqual([
+    true,
+    false,
+    false,
+    false,
+    true,
+    false,
+    false,
+  ]);
+  expect(
+    list.filter((item) => item.kind === "header" && "icon" in item),
+  ).toEqual([]);
 });
 
 test("before a search, Messages shows recent searches or says what it searches, and Memories shows the newest memories alone", () => {

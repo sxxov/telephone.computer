@@ -18,7 +18,8 @@ export type SearchHeaderProps = {
 /**
  * The top of the results, under the native search bar: the scope as the
  * platform's segmented control (a segmented `Picker` on iOS, Material's
- * single-choice segmented buttons on Android) and the Sort menu beside it.
+ * single-choice segmented buttons on Android) and the Sort menu beside it, a
+ * band of its own above the first section's header.
  */
 export function SearchHeader(props: r<SearchHeaderProps>) {
   const theme = useTheme();
@@ -28,7 +29,7 @@ export function SearchHeader(props: r<SearchHeaderProps>) {
         flexDirection: "row",
         alignItems: "center",
         gap: theme.space.sm,
-        paddingBottom: theme.space.md,
+        paddingBottom: theme.space.lg,
       }}
     >
       <SegmentedControl

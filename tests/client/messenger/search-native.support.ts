@@ -137,7 +137,11 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   RNHostView: host("ComposeRNHostView"),
   Switch: host("ComposeSwitch"),
   DropdownMenu: compound("ComposeDropdownMenu", ["Trigger", "Items"]),
-  DropdownMenuItem: compound("ComposeMenuItem", ["Text", "LeadingIcon"]),
+  DropdownMenuItem: compound("ComposeMenuItem", [
+    "Text",
+    "LeadingIcon",
+    "TrailingIcon",
+  ]),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),

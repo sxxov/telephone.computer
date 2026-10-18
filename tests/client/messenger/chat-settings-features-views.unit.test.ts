@@ -544,9 +544,8 @@ test("a group the source reports in full shows its settings, invite link and Exi
       { invite: () => calls.push("invite"), exit: () => Promise.resolve() },
     );
     const settings = draw(SettingsView, { features });
+    // Disappearing messages and encryption are in Privacy & Security.
     expect(formRows(settings).map((row) => row.label)).toEqual([
-      "Disappearing messages, 7 days",
-      "Encryption, Messages are end-to-end encrypted",
       "Group permissions, Only admins can edit this group's info.",
       "Invite via link",
     ]);
@@ -572,14 +571,19 @@ test("a direct chat or a source that reports nothing has no setting and no exit"
     exit: () => Promise.resolve(),
   });
   expect(Object.keys(none)).toEqual([]);
-  // Without the invite link a member still sees the group's settings and Exit.
+  // Without the invite link a member still sees who may change the group, and Exit.
   const member = sourceFeaturesOf(
-    { ...NO_FEATURES, leave: true, encryption: "end_to_end" },
+    {
+      ...NO_FEATURES,
+      leave: true,
+      encryption: "end_to_end",
+      permissions: { role: "member", editInfo: "members", send: "members" },
+    },
     { invite: noop, exit: () => Promise.resolve() },
   );
   expect(
     formRows(draw(SettingsView, { features: member })).map((row) => row.label),
-  ).toEqual(["Encryption, Messages are end-to-end encrypted"]);
+  ).toEqual(["Group permissions, Every member can edit this group's info."]);
   expect(typeof member.exit).toBe("function");
   expect(member.invite).toBeUndefined();
 });

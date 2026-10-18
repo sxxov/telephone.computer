@@ -79,7 +79,7 @@ test("the profile row names the account and how it signed in, never an email, an
       "Sign out",
     ]);
     expect(said(tree)).not.toContain("@");
-    expect(symbols(tree, "person")).toHaveLength(1);
+    expect(text(tree)).toContain("AR");
     pressRow(tree, "Sign out");
     expect(calls).toEqual(["sign out"]);
     expect(labels(profile({}).tree)[0]).toBe(
@@ -175,7 +175,7 @@ test("each linked app is a row marked Linked that asks before unlinking, and Lin
       "ask Messenger",
       "link",
     ]);
-    expect(symbols(tree, "whatsapp")).toHaveLength(1);
+    expect(symbols(tree, "instagram")).toHaveLength(1);
   }
 });
 
@@ -535,7 +535,7 @@ test("notifications list how many chats are muted when that is known, as informa
     const tree = draws("2");
     expect(labels(tree)).toContain("Muted chats, 2");
     expect(rowOf(tree, "Muted chats, 2").press).toBeUndefined();
-    expect(symbols(tree, "mute")).toHaveLength(1);
+    expect(symbols(tree, "mute")).toHaveLength(0);
     expect(said(draws("3+"))).toContain("3+");
     expect(said(draws(null))).not.toContain("Muted chats");
   }

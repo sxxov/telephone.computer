@@ -24,7 +24,7 @@ export function StorageGroup(props: r<StorageViewProps>) {
       <FormRow
         title="Cached photos and media"
         subtitle={props.size === "" ? IDLE : props.size}
-        leading={<IconTile icon="photo" tone={{ kind: 5 }} />}
+        leading={<IconTile icon="photo" tone="muted" />}
         button={{
           label: "Clear",
           accessibilityLabel: "Clear cached photos and media",

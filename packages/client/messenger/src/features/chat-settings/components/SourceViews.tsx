@@ -23,25 +23,15 @@ export function AboutView(props: r<{ description: string }>) {
   );
 }
 
-/** The group's settings the source reports; each row is there only because the source gave it. */
+/**
+ * The group's settings the source reports; each row is there only because the
+ * source gave it. Disappearing messages and encryption are in Privacy &
+ * Security.
+ */
 export function SettingsView(props: r<{ features: SourceFeatures }>) {
   const { features } = props;
   return (
     <FormSection>
-      {features.disappearing !== undefined && (
-        <FormRow
-          title="Disappearing messages"
-          value={features.disappearing}
-          leading={<IconTile icon="timer" tone="muted" />}
-        />
-      )}
-      {features.encryption !== undefined && (
-        <FormRow
-          title="Encryption"
-          subtitle={features.encryption}
-          leading={<IconTile icon="lock" tone="muted" />}
-        />
-      )}
       {features.permissions !== undefined && (
         <FormRow
           title="Group permissions"
