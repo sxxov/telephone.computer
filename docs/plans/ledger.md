@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-02 done — 2026-10-19
+
+- **Change:** `5bc349a2`: the app launches on iOS 27, whose SDK requires the UIScene life cycle: `plugins/ios-scene-life-cycle.cjs` starts React Native from Expo's scene delegate, and fails the prebuild if the template changes. `capture.sh --platform ios` sets appearance, text size, status bar and keychain on the Simulator; the Maestro flows go Back through `common/back.yaml`. ui.md §6 holds the iOS 27 and Liquid Glass rules; research `2026-10-19T07-11-18.ios-pairing-guide.md` compares a Live Activity guide and a video-per-step PiP (recommends PiP started by the user, with the Live Activity as fallback).
+- **Evidence (Simulator, iPhone 18 Pro, iOS 27.0, Release with the fake source and e2e stack):** launch, sign-in, fake WhatsApp link and history import. The per-screen audit was stopped at the owner's word (C138) and moves to DR-09. CI: `ios-scene-life-cycle-plugin.unit.test.ts` (3 pass); after rebase, all 204 messenger, contracts and snapshot files one by one; guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## NU-18 done — 2026-10-19
 
 - **Change:** `0384b8c3`: the Maestro flows name every screenshot `<screen>--<state>` and capture about 15 more states. Two capture-only flows are under `.maestro/snapshots/`. `scripts/snapshots/{capture.sh,compare.ts,manifest.ts}` collect a set with its manifest and report screens whose pixel difference passes a threshold (pngjs 7.0.0, pixelmatch 8.0.0). Captures stay out of git.
