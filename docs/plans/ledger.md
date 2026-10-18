@@ -1,5 +1,11 @@
 # Planning ledger
 
+## DR-03 done — 2026-10-19
+
+- **Change:** `5b8e1141`: Welcome is the logo lockup and the sign-in buttons (with the terms line); How It Works and Importing show the real WhatsApp, Instagram and Messenger logos (a feature-local `BrandLogo` until DR-01's lands); About You puts a (+) on the avatar; Link Apps rows carry a Link action and lose the callout; Link WhatsApp asks only for the number in one joined field with a searchable country list (E.164, +60 default); Before You Switch is removed; Importing reads "n messages · n/n chats"; one Gift page for every Space with the count over "credits". First-run pages share one spacing step (`FirstRunIntro`); `NetworkTile` is deleted.
+- **Open:** no total message count exists for "n/n messages" (a follow-up could count WhatsApp's queued history); the gift count waits for a larger display style (DR-08).
+- **Evidence:** CI after rebase: all 207 messenger, contracts and snapshot files one by one (new `brand-logo`, `whatsapp-number`, `first-run-layout`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. `first-run.yaml` and `space.yaml` updated, not run (device runs wait for DR-08).
+
 ## DR-02 done — 2026-10-19
 
 - **Change:** `5bc349a2`: the app launches on iOS 27, whose SDK requires the UIScene life cycle: `plugins/ios-scene-life-cycle.cjs` starts React Native from Expo's scene delegate, and fails the prebuild if the template changes. `capture.sh --platform ios` sets appearance, text size, status bar and keychain on the Simulator; the Maestro flows go Back through `common/back.yaml`. ui.md §6 holds the iOS 27 and Liquid Glass rules; research `2026-10-19T07-11-18.ios-pairing-guide.md` compares a Live Activity guide and a video-per-step PiP (recommends PiP started by the user, with the Live Activity as fallback).
