@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-07 done — 2026-10-19
+
+- **Change:** `d267537f`: search is grouped into headed sections (recent, messages, memories) with aligned headers and notes, an inset grouped card on iOS and an M3 Expressive segmented list on Android (feature-local `ResultSegment` until DR-08). Chat settings have headed Memories ("View memories") and Space ("View Space") sections and a Privacy & Security section (disappearing messages, encryption, clear all memories, remove from Space); on iOS, Search and Open in app are system bar buttons, not glass in content. Settings show the real WhatsApp logo, a centred account avatar, one neutral tile tone (C135), and Muted chats under Notifications.
+- **Evidence:** CI after rebase: all 212 messenger, contracts and snapshot files one by one (new `chat-settings-privacy`, `settings-icons`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. `snapshots/chat-settings.yaml` updated, not run.
+
 ## DR-05 done — 2026-10-19
 
 - **Change:** `090460e2`: the inline group holds the message and two like suggestions with no caption; the first sends from its send button (off while another draft is in the composer), the second fades under a native gradient and opens the sheet. The reply sheet is the attached message, a divider, three suggestions and "Ask…" (refine after a 600 ms pause, `ASK_PAUSE_MS`; a newer ask aborts the earlier), above the composer; dragging or scrolling 300 pt, or a tap, shrinks it back. One reply strip; memories in a bottom sheet; selection with full-width grey and a checkbox; Remember this (cloud) on the bar, Reply in the overflow, "Select text"; swipe to reply (new).

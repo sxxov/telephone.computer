@@ -181,7 +181,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | done | e5e5c9da |
 | DR-05 | Inline suggestions, reply sheet and selection | — | orch | done | 090460e2 |
 | DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
-| DR-07 | Search, chat settings and settings | — | orch | todo | |
+| DR-07 | Search, chat settings and settings | — | orch | done | d267537f |
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | todo | |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | todo | |
 | DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-11 | orch, user | todo | |
