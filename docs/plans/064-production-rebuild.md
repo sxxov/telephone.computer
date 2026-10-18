@@ -175,6 +175,16 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-19 | Native forms and fields for the remaining lists | NU-15 | orch | done | a5f5d262 |
 | NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | done | 0384b8c3 |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
+| DR-01 | Android: Material 3 Expressive foundation | — | orch | todo | |
+| DR-02 | iOS: Simulator bring-up and Liquid Glass audit | — | orch | todo | |
+| DR-03 | First-run changes from the review | — | orch | todo | |
+| DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | todo | |
+| DR-05 | Inline suggestions, reply sheet and selection | — | orch | todo | |
+| DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
+| DR-07 | Search, chat settings and settings | — | orch | todo | |
+| DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | todo | |
+| DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-07 | orch | todo | |
+| DR-10 | Both platforms captured for the next review | DR-08, DR-09 | orch, user | todo | |
 
 ## Blockers
 
@@ -3201,6 +3211,127 @@ Steps:
 Acceptance: db and e2e tests that a finished clear writes one entry per affected account and that the app invalidates on it; the step 7 gate.
 
 Commit: `Tell devices when a chat's memories finish clearing`
+
+## Design review track (C137)
+
+Added by the orchestrator, 2026-10-19, from the owner's 99 comments on the NU-18 review page and their message: "we need to spend more time on properly doing the material 3 expressive implementation for android. so far the ui reviewed is far from complete & very shoddy"; "next review/feedback cycle i want to see both m3 android & liquid glass ios 27". **Read C137, ui.md and the comment list (`docs/scratch/design-review/2026-10-19-comments.md`, with the screenshots it points to) before any DR card.** Each comment is owned by exactly one card, named in that list.
+
+Rules for every DR card (the NU rules apply, with these changes):
+- Android is Material 3 Expressive and iOS is the iOS 27 design language with Liquid Glass (C137). Where `@expo/ui` lacks an M3 Expressive or SwiftUI component, a local Expo module under `modules/` may host it; a hand-drawn stand-in still needs the orchestrator's agreement.
+- The owner asked for the second suggestion to fade under a gradient (C137), so that one fade is allowed, drawn natively.
+- Kit files: DR-01 owns `src/ui/**` and keeps every existing export's props working; DR-03…DR-07 add what they need in their own feature folders and do not edit `src/ui/**`; DR-08 moves screens onto the new kit.
+- Devices: the art-director cards (DR-01, DR-02, DR-08, DR-09) build and run the app to look at their work, since this pass is the milestone for C124. Each device session is time-boxed by the orchestrator, retries a failed run at most once, uses only `emulator-5554` or the iOS Simulator, and leaves the owner's reverse mappings (8787, 8790), local stack and UI-10b worktree alone. The other DR cards stay off devices.
+- Server changes are allowed only where the card says so.
+
+### DR-01 Android: Material 3 Expressive foundation
+
+Files: `src/ui/**`, `modules/` (a new Compose module if needed), `app/ui-catalogue.tsx`, `tests/client/messenger/ui/**`, ui.md's Android sections.
+
+Steps:
+1. Audit the Android kit against Material 3 Expressive: which components `@expo/ui` 57 offers in Compose (and with which M3 version), and where a local module is needed.
+2. Write the Android spec into ui.md: M3 Expressive type scale, shape scale (including the expressive shapes for avatars and icon containers), spacing on the 4 dp grid with screen margins, monochrome colour roles (C135), tonal surfaces, motion, and one rule for bottom action areas (`70eb09af`, `4b642faa`).
+3. Build the primitives: top app bars, segmented list groups and list items (leading icon or avatar, one to three lines, trailing text or chevron), section headers, buttons and button groups, FAB, bottom sheets with a drag handle, menus with a selected item, checkbox and radio, a search field, chips, snackbars and progress. Icon containers and avatars centre their glyphs (`3bb43719`). Brand logos for WhatsApp, Instagram and Messenger as vector art (`502409da`, `00866bd0`).
+4. Show every primitive in the UI catalogue, light and dark, and check it on the emulator.
+
+Acceptance: the catalogue on the emulator in light and dark, and at the largest text, matches the spec; existing screens still build and their tests pass.
+
+Commit: `Build the Material 3 Expressive kit for Android`
+
+### DR-02 iOS: Simulator bring-up and Liquid Glass audit
+
+Files: `ios/**`, `app.config.ts` (iOS keys), `plugins/**` (iOS), `scripts/snapshots/capture.sh` (an iOS path), `.maestro/**` (iOS selectors only), `src/**/*.ios.tsx`, ui.md's iOS sections.
+
+Steps:
+1. Build the app for the iOS 27 Simulator from a clean prebuild, with the same e2e stack and fake source as the Android captures, and fix what stops it building or running.
+2. Add the iOS path to the NU-18 capture script and capture every screen once on iOS, light and dark.
+3. Audit each screen against the iOS 27 design language and Liquid Glass (system navigation bar, large titles, toolbars, glass buttons and containers, sheets with detents, menus, inset grouped lists, the search bar, SF Symbols), and write the iOS spec and per-screen findings into ui.md.
+
+Acceptance: the app runs on the iOS 27 Simulator; one iOS capture of every screen; the spec and findings recorded.
+
+Commit: `Run the app on the iOS 27 Simulator`
+
+### DR-03 First-run changes from the review
+
+Files: `app/onboarding/**`, `src/features/{account,auth,connections}/**` screens and hooks for first run, their tests; removing Before You Switch from routes and flows.
+
+Steps: every comment the list assigns to first run, except pairing (DR-04): Welcome with the logo and sign-in buttons only; brand logos on How It Works and Importing (DR-01's component, or a local copy until it lands); the avatar's (+) button; Link Apps with a visible Link action and no callout; Link WhatsApp with only the phone number in one joined field with a country picker; Before You Switch removed; Importing shows "n/n messages · n/n chats"; Notifications without the sparkle; First Space aligned like the other pages; one Gift screen with the amount as a large number over "credits", paragraphs split, no heading.
+
+Acceptance: unit tests through each changed screen; the first-run Maestro flow updated for the removed page.
+
+Commit: `Apply the design review to first run`
+
+### DR-04 WhatsApp pairing as a picture-in-picture slideshow
+
+Files: `modules/**` for the pairing PiP (Android activity and, after research, iOS), `app/onboarding/pairing*`, `src/features/connections/**` pairing hooks, their tests.
+
+Steps:
+1. Android: opening the pairing page starts the PiP window at once; the window is a slideshow of the six steps in C137 with placeholder graphics, back and next as PiP actions, the code on the last step, and "Return to app" once WhatsApp answers. "Continue in WhatsApp" opens WhatsApp and advances the slideshow. The page itself only points to the window, with the code's copy icon (`781ec1bc`).
+2. The linked state: a circle with the WhatsApp logo, centred, spaced like the other pages.
+3. iOS: research whether a PiP slideshow is allowed (AVKit custom content and App Review) and record the finding with options for the orchestrator; the iOS build keeps the Live Activity until the owner chooses.
+
+Acceptance: unit tests for the slideshow state; the Android window checked on the emulator by DR-08's art director.
+
+Commit: `Guide WhatsApp pairing with a picture-in-picture slideshow`
+
+### DR-05 Inline suggestions, reply sheet and selection
+
+Files: `src/features/{conversation,suggestions,composer,memories}/**`, `app/reply-sheet.tsx`, `app/chats/**` conversation routes, their tests.
+
+Steps: the comments the list assigns to the conversation: the inline group holding the message and its suggestions as list items, quick send on the first, the faded second opening the sheet; the reply sheet laid out as target message, divider, three suggestions and an "Ask…" input at the bottom with debounced suggestions, the composer kept visible, and the shrink-back gesture; one reply indicator; message memories in a bottom sheet with a drag handle; selection mode with full-width grey, a left checkbox, no extra text and single-line ellipsis; Remember this as a top-level action, Reply in the overflow menu, swipe to reply. Refreshing suggestions uses the existing refine request; each keystroke pause sends at most one request and cancels the one before.
+
+Acceptance: unit tests through the conversation, the reply sheet and selection; the conversation Maestro flow updated.
+
+Commit: `Rework inline suggestions and the reply sheet`
+
+### DR-06 New Space, plans, the Space screen and invites
+
+Files: `app/groups/**`, `app/plans.tsx`, `app/join/**`, `src/features/{groups,billing}/**`, `src/features/sync/**` (the status moving to the Space), server: `API/routes/groups-*.ts`, `CDB/migrations/0030-*`, `CDB/queries/` for invites, contracts for invites, their tests.
+
+Steps: the comments the list assigns to New Space, plans and the Space screen. The plan page is the business's most important page (`dee41091`): the plan icon, features as bullets, a chevron row to compare plans, Restore purchases in the overflow menu. Invites: an invite page shared by Space creation and the Space screen, with an email field, an add button and a removable list; the invites go out when the Space is created or its plan activates; the invite link opens the system share sheet. Server: invitation codes are replaced by invites matched to the invitee's sign-in email, shown in their app (C137); no email is sent.
+
+Acceptance: unit, db and e2e tests for the invite change; unit tests through each changed screen; the space Maestro flow updated.
+
+Commit: `Apply the design review to Spaces, plans and invites`
+
+### DR-07 Search, chat settings and settings
+
+Files: `app/search/**`, `app/chat-settings/**`, `app/settings/**`, `src/features/{search,chat-settings,account}/**` screens, their tests.
+
+Steps: group the search page into clear sections; chat settings with headed Memories and Space sections ("View memories", "View space") and a Privacy & Security section holding the chat's privacy actions; settings without the sync status (moved to the Space by DR-06), with the WhatsApp logo and the spacing fixed.
+
+Acceptance: unit tests through each changed screen; the search and settings Maestro flows updated.
+
+Commit: `Apply the design review to search and settings`
+
+### DR-08 Android: Material 3 Expressive on every screen
+
+Deps: DR-01, and each area's structure card before that area.
+
+Steps:
+1. Move every Android screen onto the DR-01 kit and the spec, fixing every visual comment in the list (spacing, alignment, icons, text sizes, truncation, grey preview text, shading); the chats list gets the expressive shapes (`44cd59f1`).
+2. Review each screen on the emulator in light, dark and the largest text against the comment list and the spec, and fix what does not match before calling it done.
+
+Acceptance: the art director's checklist of every comment, each marked fixed with the screen that shows it.
+
+Commit: `Apply Material 3 Expressive to every Android screen`
+
+### DR-09 iOS: Liquid Glass on every screen
+
+Deps: DR-02, and each area's structure card before that area.
+
+Steps: apply the DR-02 spec to every iOS screen, using system components and glass only where ui.md allows it, and review each screen on the Simulator in light, dark and the largest text.
+
+Acceptance: the art director's checklist per screen.
+
+Commit: `Apply Liquid Glass to every iOS screen`
+
+### DR-10 Both platforms captured for the next review
+
+Steps: update the Maestro flows for the new flows; capture every screen on Android and iOS in light, dark and the largest text; publish the review page with both platforms side by side for the owner's comments.
+
+Acceptance: the review page published and shared with the owner.
+
+Commit: `Capture both platforms for design review`
 
 ## Billing plans track (C134)
 
