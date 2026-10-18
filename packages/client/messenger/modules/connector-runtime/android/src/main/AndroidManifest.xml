@@ -12,9 +12,10 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
-        <!-- The WhatsApp pairing code in picture-in-picture (plan064 M11): text only, because the
-             window takes no touch input. It sits in its own task so the system moves just this
-             window into picture-in-picture. Its theme and colours follow the system's light and dark
+        <!-- The WhatsApp pairing guide in picture-in-picture (plan064 M11, DR-04): a slideshow of the steps
+             to take in WhatsApp, ending in the code. It sits in its own task so the system moves just this
+             window into picture-in-picture; Back, Next and Return to app are the window's picture-in-picture
+             actions, since its content takes no touch. Its theme and colours follow the system's light and dark
              appearance (res/values*/pairing_*.xml, NU-14). -->
         <activity
             android:name="computer.telephone.connectors.pairing.PairingCodeActivity"

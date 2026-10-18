@@ -77,6 +77,11 @@ function platformCalls2(native: PlatformBridgeModule) {
       device.ClearPushRegistrationRequest,
       device.ScheduleBackgroundSyncResponse,
     ),
+    startPairingGuide: call(
+      "startPairingGuide",
+      device.EmptyPlatformRequest,
+      pairing.ShowPairingCodeResponse,
+    ),
     showPairingCode: call(
       "showPairingCode",
       pairing.ShowPairingCodeRequest,

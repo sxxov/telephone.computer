@@ -1,5 +1,6 @@
 import { WhatsAppPhoneNumber } from "@common/contracts/connector";
 import { DEFAULT_COUNTRY, wholeNumber, type Country } from "./countries";
+import type { GuideState } from "./whatsapp-guide";
 import { OPEN_MESSAGES, type WhatsAppLoginState } from "./whatsapp-login";
 import { RELINK_CODE, failureCode } from "./whatsapp-pairing-steps";
 
@@ -107,11 +108,17 @@ function failureText(message: string): string {
 
 /** What the code screen shows. */
 export type CodeView =
-  | { kind: "requesting" }
+  | {
+      kind: "requesting";
+      /** The guide window, which is up before the code is (DR-04). */
+      guide: GuideState;
+    }
   | {
       kind: "waiting";
       code: string;
       remainingMs: number;
+      /** The guide window the page points to, when there is one. */
+      guide: GuideState;
       /** Why "Open WhatsApp" did not work, when it did not. */
       note: string | null;
       /** Where the platform shows the code outside the app; null until it answers (NU-14). */
@@ -168,10 +175,12 @@ export function codeView(
           code: login.pairingCode,
           remainingMs,
           note,
+          guide: login.guide,
           presentation: login.presentation,
         };
   }
-  if (requesting || login.busy) return { kind: "requesting" };
+  if (requesting || login.busy)
+    return { kind: "requesting", guide: login.guide };
   return {
     kind: "failed",
     message:
@@ -180,6 +189,18 @@ export function codeView(
         : failureText(login.message),
     code: failureCode(login.message),
   };
+}
+
+/**
+ * Whether the page points to the guide window instead of listing the steps
+ * itself: the window is up while a code is asked for or waited for. Without
+ * it (iOS, Android without picture-in-picture, or a window the person
+ * closed) the page carries the steps.
+ */
+export function pointsToWindow(view: r<CodeView>): boolean {
+  return (
+    (view.kind === "requesting" || view.kind === "waiting") && view.guide.open
+  );
 }
 
 /** "Expires in 2:41"; the clock never reads below 0:00. */

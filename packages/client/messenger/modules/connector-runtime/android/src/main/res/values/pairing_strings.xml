@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guide window's words (plan064 DR-04, C137). The six steps are the same six, in the same words,
+     as GUIDE_STEPS in src/features/connections/whatsapp-guide.ts, and a test holds them equal. -->
+<resources>
+    <string name="pairing_step_1">Open WhatsApp</string>
+    <string name="pairing_step_2">Tap your profile icon</string>
+    <string name="pairing_step_3">Tap Linked devices</string>
+    <string name="pairing_step_4">Tap Link a device</string>
+    <string name="pairing_step_5">Tap Link with phone number instead</string>
+    <string name="pairing_step_6">Type this code</string>
+    <!-- The last step before WhatsApp has answered with a code. -->
+    <string name="pairing_code_waiting">Getting your code…</string>
+    <string name="pairing_title">WhatsApp link</string>
+    <string name="pairing_step_counter">Step %1$d of %2$d: %3$s</string>
+    <!-- The first step says what the window's buttons are, since a floating window shows none until it is tapped. -->
+    <string name="pairing_controls_hint">Tap for Back and Next</string>
+
+    <string name="pairing_back">Back</string>
+    <string name="pairing_next">Next</string>
+    <string name="pairing_return">Return to app</string>
+
+    <string name="pairing_linked">WhatsApp linked</string>
+    <string name="pairing_expired">Code expired</string>
+    <string name="pairing_failed">Could not link WhatsApp</string>
+    <string name="pairing_result_hint">Tap for Return to app</string>
+</resources>

@@ -215,6 +215,15 @@ export const nativeBridge = {
       request: ScheduleBackgroundSyncRequest,
       response: ScheduleBackgroundSyncResponse,
     },
+    // The pairing page opens the guide before any code exists (DR-04): on
+    // Android the picture-in-picture slideshow, which shows the code on its
+    // last step once showPairingCode supplies it. It answers where the code
+    // will be seen, as showPairingCode does. iOS opens nothing: its Live
+    // Activity starts with the code, and it answers whether that can show.
+    startPairingGuide: {
+      request: EmptyPlatformRequest,
+      response: ShowPairingCodeResponse,
+    },
     showPairingCode: {
       request: ShowPairingCodeRequest,
       response: ShowPairingCodeResponse,

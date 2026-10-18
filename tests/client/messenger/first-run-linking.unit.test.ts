@@ -35,11 +35,11 @@ const source = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
   );
-// Copy code reads the clipboard through a mutation; here it is a row button that copies nothing.
+// The copy icon reads the clipboard through a mutation; here it copies nothing.
 await mock.module(
   source("features/connections/components/copy-code.ts"),
   () => ({
-    useCopyCode: () => ({ label: "Copy code", icon: "copy", onPress: noop }),
+    useCopyCode: () => ({ copied: false, pending: false, copy: noop }),
   }),
 );
 const WhatsAppCodeStage = await loadSource(

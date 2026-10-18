@@ -7,13 +7,21 @@ import { FormCustom } from "../../../ui/form/FormCustom";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { displayNote } from "../pairing-display-copy";
+import { guideStatus, type GuideState } from "../whatsapp-guide";
 import { RELINK_CODE } from "../whatsapp-pairing-steps";
-import { countdownText, type CodeView } from "../whatsapp-stages";
-import { useCopyCode } from "./copy-code";
-import { LinkedArt } from "./LinkedArt";
+import {
+  countdownText,
+  pointsToWindow,
+  type CodeView,
+} from "../whatsapp-stages";
+import { CopyCodeButton } from "./CopyCodeButton";
 import { PairingCode } from "./PairingCode";
+import { WhatsAppLinkedArt } from "./WhatsAppLinkedArt";
 
-/** The short checklist under the code. */
+/** What the main button says: the window, or the Live Activity, goes with the person into WhatsApp. */
+const CONTINUE = "Continue in WhatsApp";
+
+/** The short checklist under the code, when no window carries the steps. */
 const CHECKLIST = [
   "Open WhatsApp and tap Settings",
   "Tap Linked devices, then Link a device",
@@ -50,46 +58,76 @@ function Checklist() {
 }
 
 /**
- * The code in a form row of its own, its countdown to the deadline the login
- * settled with Copy code at the end of it, and Get a new code. Keyed by the
- * code, so "Copied" starts over with a new one.
+ * The code in a form row of its own with its copy icon at the end, the
+ * countdown to the deadline the login settled, and Get a new code. Keyed by
+ * the code, so "Copied" starts over with a new one.
  */
 function CodeSection(
   props: r<{ code: string; remainingMs: number; onNewCode: () => void }>,
 ) {
   const theme = useTheme();
-  const copy = useCopyCode(props.code);
   return (
     <FormSection>
       <FormCustom>
-        <View style={{ paddingVertical: theme.space.lg }}>
-          <PairingCode code={props.code} />
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            paddingVertical: theme.space.lg,
+          }}
+        >
+          {/* As wide as the copy icon, so the code stays in the middle. */}
+          <View style={{ width: theme.size.hit }} />
+          <View style={{ flex: 1 }}>
+            <PairingCode code={props.code} />
+          </View>
+          <CopyCodeButton code={props.code} />
         </View>
       </FormCustom>
       <FormRow
         leading={<Icon name="timer" size={16} color="mutedForeground" />}
         title={countdownText(props.remainingMs)}
-        button={copy}
       />
       <FormRow tone="tint" title="Get a new code" onPress={props.onNewCode} />
     </FormSection>
   );
 }
 
-/** What the wait says: the system's activity row, and where the platform put the code. */
+/** Where the person is sent while the guide window is up: the window, not this page (DR-04). */
+function PointerSection() {
+  return (
+    <FormSection>
+      <FormRow
+        leading={<IconTile round icon="openInApp" />}
+        title="Follow the floating window"
+        subtitle="It shows what to tap in WhatsApp, step by step. Tap it for Back and Next."
+      />
+    </FormSection>
+  );
+}
+
+/**
+ * What the wait says: the system's activity row, and either where the guide
+ * window is (the step it shows) or where the platform put the code.
+ */
 function WaitingSection(
   props: r<{
     presentation: Extract<CodeView, { kind: "waiting" }>["presentation"];
+    guide: GuideState | null;
   }>,
 ) {
   // Where the platform put the code, as it answered (NU-14): nothing is promised that it did not draw.
-  const where = displayNote(props.presentation);
+  const where = props.guide === null ? displayNote(props.presentation) : null;
   return (
     <FormSection {...(where === null ? {} : { footer: where })}>
       <FormRow
         busy
         title="Waiting for WhatsApp…"
-        subtitle="We move on as soon as the link goes through."
+        subtitle={
+          props.guide === null
+            ? "We move on as soon as the link goes through."
+            : `${guideStatus(props.guide)}. We move on as soon as the link goes through.`
+        }
       />
     </FormSection>
   );
@@ -128,21 +166,22 @@ function failureTitle(code: string | null): string {
     : "WhatsApp could not link";
 }
 
-/** The buttons of each state: the code's wait opens WhatsApp; every ending offers its way out. */
+/** The buttons of each state: the wait continues in WhatsApp; every ending offers its way out. */
 function actionsOf(props: r<CodeStageProps>) {
   const { view } = props;
-  if (view.kind === "waiting")
-    return {
-      primary: { label: "Open WhatsApp", onPress: props.onOpenWhatsApp },
-    };
+  const primary = { label: CONTINUE, onPress: props.onOpenWhatsApp };
+  if (view.kind === "waiting") return { primary };
   if (view.kind === "requesting")
-    return {
-      primary: {
-        label: "Getting your code…",
-        onPress: props.onNewCode,
-        disabled: true,
-      },
-    };
+    // The window's first steps need no code, so with it up the person may go on.
+    return pointsToWindow(view)
+      ? { primary }
+      : {
+          primary: {
+            label: "Getting your code…",
+            onPress: props.onNewCode,
+            disabled: true,
+          },
+        };
   // Only Settings can lift this refusal, so it leads, and a new try stays one tap away for after.
   if (view.kind === "failed" && view.code === RELINK_CODE)
     return {
@@ -155,28 +194,38 @@ function actionsOf(props: r<CodeStageProps>) {
 /** The form of each state of the code page; the linked page has none. */
 function Body(props: r<CodeStageProps>) {
   const { view } = props;
+  const pointer = pointsToWindow(view);
   switch (view.kind) {
     case "waiting":
       return (
         <>
+          {pointer && <PointerSection />}
           <CodeSection
             key={view.code}
             code={view.code}
             remainingMs={view.remainingMs}
             onNewCode={props.onNewCode}
           />
-          <Checklist />
+          {!pointer && <Checklist />}
           {view.note !== null && (
             <Notice
               title={view.note}
               detail="Open it yourself, then type the code."
             />
           )}
-          <WaitingSection presentation={view.presentation} />
+          <WaitingSection
+            presentation={view.presentation}
+            guide={pointer ? view.guide : null}
+          />
         </>
       );
     case "requesting":
-      return <Requesting />;
+      return (
+        <>
+          {pointer && <PointerSection />}
+          <Requesting />
+        </>
+      );
     case "expired":
       return (
         <Notice
@@ -192,10 +241,14 @@ function Body(props: r<CodeStageProps>) {
 }
 
 /**
- * FTUE05c, "Enter This Code": the code and what to do with it, then the wait
- * and the result, in a native form. Every wait ends in a reason and a fix
- * (C131): a code that was not asked for in time, a countdown that ran out, a
- * refused relink.
+ * FTUE05c, the code page, now the pairing page (DR-04, C137). With the guide
+ * window up (Android) it only points to it: the window is a slideshow of the
+ * steps to take in WhatsApp, "Continue in WhatsApp" is the main button, and
+ * the code with its copy icon is here too. Without the window (iOS, whose
+ * Live Activity shows the code, or a phone that cannot float one) the page
+ * carries the steps itself. Every wait ends in a reason and a fix (C131): a
+ * code that was not asked for in time, a countdown that ran out, a refused
+ * relink.
  */
 export function WhatsAppCodeStage(props: r<CodeStageProps>) {
   const { view } = props;
@@ -204,14 +257,19 @@ export function WhatsAppCodeStage(props: r<CodeStageProps>) {
       <FirstRunPage
         title="WhatsApp Linked"
         subtitle="Your WhatsApp chats will start showing up in a moment."
-        illustration={<LinkedArt network="whatsapp" />}
+        illustration={<WhatsAppLinkedArt />}
         actions={{ primary: { label: "Continue", onPress: props.onContinue } }}
       />
     );
+  const pointer = pointsToWindow(view);
   return (
     <FirstRunPage
-      title="Enter This Code"
-      subtitle="Open WhatsApp and type it in under Linked devices. It expires soon."
+      title={pointer ? "Follow the Steps" : "Enter This Code"}
+      subtitle={
+        pointer
+          ? "A small window floats over your screen and guides you through WhatsApp. Continue in WhatsApp, then follow it."
+          : "Open WhatsApp and type it in under Linked devices. It expires soon."
+      }
       onBack={props.onBack}
       actions={actionsOf(props)}
       form={<Body {...props} />}

@@ -32,15 +32,15 @@ const source = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
   );
-// Copy code reads the clipboard through a mutation; here it is a row button that records the code it was asked to copy.
+// The copy icon reads the clipboard through a mutation; here it records the code it was asked to copy.
 const copied: string[] = [];
 await mock.module(
   source("features/connections/components/copy-code.ts"),
   () => ({
     useCopyCode: (code: string) => ({
-      label: "Copy code",
-      icon: "copy",
-      onPress: () => copied.push(code),
+      copied: copied.includes(code),
+      pending: false,
+      copy: () => copied.push(code),
     }),
   }),
 );
@@ -90,6 +90,10 @@ const art = Object.fromEntries(
 const LinkedArt = await loadSource(
   "features/connections/components/LinkedArt.tsx",
   "LinkedArt",
+);
+const WhatsAppLinkedArt = await loadSource(
+  "features/connections/components/WhatsAppLinkedArt.tsx",
+  "WhatsAppLinkedArt",
 );
 const copy = (await import(source("features/connections/meta-copy.ts"))) as {
   metaCopy: (network: string) => unknown;
@@ -149,20 +153,29 @@ const CODE_STAGE = {
   onContinue: noop,
 };
 
-test("waiting for WhatsApp: the code with its countdown and Copy code, the steps, the wait, and Open WhatsApp", () => {
+const CODE = "K7Q2-9XMB";
+/** The guide window as the page sees it: not there, or up at a step. */
+const NO_WINDOW = { open: false, step: 1 };
+const WINDOW_AT = (step: number) => ({ open: true, step });
+const waiting = (rest: Record<string, unknown> = {}) => ({
+  kind: "waiting",
+  code: CODE,
+  remainingMs: 161_000,
+  note: null,
+  guide: NO_WINDOW,
+  presentation: "live_activity",
+  ...rest,
+});
+
+test("waiting for WhatsApp without a window: the code with its copy icon and countdown, the steps, the wait, and Continue in WhatsApp", () => {
   useThemeKind("ios-glass");
+  copied.length = 0;
   const calls: string[] = [];
   const tree = draw(WhatsAppCodeStage, {
     ...CODE_STAGE,
     onOpenWhatsApp: () => calls.push("open"),
     onNewCode: () => calls.push("new"),
-    view: {
-      kind: "waiting",
-      code: "K7Q2-9XMB",
-      remainingMs: 161_000,
-      note: null,
-      presentation: "live_activity",
-    },
+    view: waiting(),
   });
   const page = said(tree);
   expect(titleOf(tree)).toBe("Enter This Code");
@@ -173,10 +186,18 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   expect(page).toContain(
     "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.",
   );
-  // Copy code is the button at the end of the countdown's row, and copies this code.
+  // Nothing points to a window that is not there.
+  expect(page).not.toContain("Follow the floating window");
+  // Copy is an icon at the end of the code's row, not words: it copies this code and then says so.
+  expect(page).not.toContain("Copy code");
+  expect(symbols(tree, "copy")).toHaveLength(1);
   copied.length = 0;
   (pressable(tree, "Copy code").props.onPress as () => void)();
-  expect(copied).toEqual(["K7Q2-9XMB"]);
+  expect(copied).toEqual([CODE]);
+  const after = draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting() });
+  expect(symbols(after, "check")).toHaveLength(1);
+  expect(symbols(after, "copy")).toHaveLength(0);
+  expect(pressable(after, "Code copied")).toBeDefined();
   expect(symbols(tree, "timer")).toHaveLength(1);
   expect(
     formRows(tree).filter((row) => row.label.startsWith("Step ")),
@@ -184,7 +205,7 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   (pressable(tree, "Get a new code").props.onPress as () => void)();
   (primary(tree).props.onPress as () => void)();
   expect(calls).toEqual(["new", "open"]);
-  expect(primary(tree).props.accessibilityLabel).toBe("Open WhatsApp");
+  expect(primary(tree).props.accessibilityLabel).toBe("Continue in WhatsApp");
   // Back steps back through the stages: it is the bar's own button, with the system's back replaced.
   const [back] = nodes(tree, "Stack.Toolbar.Button");
   expect(back?.props.accessibilityLabel).toBe("Back");
@@ -197,40 +218,106 @@ test("waiting for WhatsApp: the code with its countdown and Copy code, the steps
   expect(symbols(tree, "clock")).toHaveLength(0);
 });
 
-test("on Android the wait says Open WhatsApp from here and a floating window keeps the code in view", () => {
+test("with the guide window up the page only points to it: Follow the Steps, the step it shows, the code with its copy icon, and Continue in WhatsApp", () => {
+  useThemeKind("android");
+  copied.length = 0;
+  const calls: string[] = [];
+  const tree = draw(WhatsAppCodeStage, {
+    ...CODE_STAGE,
+    onOpenWhatsApp: () => calls.push("open"),
+    view: waiting({
+      remainingMs: 5_000,
+      guide: WINDOW_AT(3),
+      presentation: "picture_in_picture",
+    }),
+  });
+  const page = said(tree);
+  expect(titleOf(tree)).toBe("Follow the Steps");
+  expect(page).toContain("A small window floats over your screen");
+  expect(page).toContain("Follow the floating window");
+  expect(page).toContain("Tap it for Back and Next.");
+  // The window's step is on the wait's row, so the page and the window agree.
+  expect(page).toContain("Step 3 of 6: Tap Linked devices");
+  // The steps are the window's: the page does not list them again, nor say where the code is.
+  expect(
+    formRows(tree).filter((row) => row.label.startsWith("Step ")),
+  ).toHaveLength(0);
+  expect(page).not.toContain("Open WhatsApp and tap Settings");
+  expect(page).not.toContain("floating window is closed");
+  // The code is still here to copy, with its countdown and a new one.
+  expect(page).toContain("Expires in 0:05");
+  expect(symbols(tree, "copy")).toHaveLength(1);
+  copied.length = 0;
+  (pressable(tree, "Copy code").props.onPress as () => void)();
+  expect(copied).toEqual([CODE]);
+  expect(formRows(tree).map((row) => row.label)).toContain("Get a new code");
+  // The main button is Continue in WhatsApp.
+  expect(primary(tree).props.accessibilityLabel).toBe("Continue in WhatsApp");
+  (primary(tree).props.onPress as () => void)();
+  expect(calls).toEqual(["open"]);
+  // When WhatsApp could not be opened the code stays and the page says so.
+  const note = draw(WhatsAppCodeStage, {
+    ...CODE_STAGE,
+    view: waiting({
+      guide: WINDOW_AT(1),
+      presentation: "picture_in_picture",
+      note: "WhatsApp is not installed on this phone",
+    }),
+  });
+  expect(said(note)).toContain("WhatsApp is not installed on this phone");
+});
+
+test("the window is up before the code: the page points to it while the code is asked for, and Continue in WhatsApp is already there", () => {
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const calls: string[] = [];
+    const tree = draw(WhatsAppCodeStage, {
+      ...CODE_STAGE,
+      onOpenWhatsApp: () => calls.push("open"),
+      view: { kind: "requesting", guide: WINDOW_AT(1) },
+    });
+    expect(titleOf(tree)).toBe("Follow the Steps");
+    expect(said(tree)).toContain("Follow the floating window");
+    expect(said(tree)).toContain("Asking WhatsApp for your code…");
+    // The first steps need no code, so the person need not wait for it.
+    expect(primary(tree).props.accessibilityLabel).toBe("Continue in WhatsApp");
+    expect(primary(tree).props.accessibilityState).not.toEqual({
+      disabled: true,
+    });
+    (primary(tree).props.onPress as () => void)();
+    expect(calls).toEqual(["open"]);
+    expect(symbols(tree, "copy")).toHaveLength(0);
+  }
+});
+
+test("a window the person closed leaves the page to carry the steps, and says how to bring the window back", () => {
   useThemeKind("android");
   const tree = draw(WhatsAppCodeStage, {
     ...CODE_STAGE,
-    view: {
-      kind: "waiting",
-      code: "K7Q2-9XMB",
-      remainingMs: 5_000,
-      note: "WhatsApp is not installed on this phone",
+    view: waiting({
+      guide: { open: false, step: 4 },
       presentation: "picture_in_picture",
-    },
+    }),
   });
-  expect(said(tree)).toContain("WhatsApp is not installed on this phone");
-  // The window opens only through the in-app Open WhatsApp button, and the copy says so.
+  expect(titleOf(tree)).toBe("Enter This Code");
   expect(said(tree)).toContain(
-    "Open WhatsApp from here and a small floating window keeps this code in view.",
+    "The floating window is closed. Continue in WhatsApp to open it again, or follow the steps below.",
   );
-  expect(said(tree)).toContain("Expires in 0:05");
-  expect(said(tree)).not.toContain("Dynamic Island");
+  expect(
+    formRows(tree).filter((row) => row.label.startsWith("Step ")),
+  ).toHaveLength(4);
 });
 
 // NU-14: the wait says where the platform put the code, and when it put it nowhere it says so.
-test("the wait says what the platform did with the code, and never promises a window it did not draw", () => {
-  const waiting = (presentation: string | null) => ({
-    kind: "waiting",
-    code: "K7Q2-9XMB",
-    remainingMs: 60_000,
-    note: null,
-    presentation,
-  });
+test("without a window the wait says what the platform did with the code, and never promises one it did not draw", () => {
+  copied.length = 0;
   const page = (kind: ThemeKind, presentation: string | null) => {
     useThemeKind(kind);
     return said(
-      draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting(presentation) }),
+      draw(WhatsAppCodeStage, {
+        ...CODE_STAGE,
+        view: waiting({ presentation }),
+      }),
     );
   };
   // Android's notification fallback is named as a notification, not a window.
@@ -242,7 +329,7 @@ test("the wait says what the platform did with the code, and never promises a wi
   for (const kind of ["ios-glass", "android"] as const) {
     const none = page(kind, "none");
     expect(none).toContain(
-      "Nothing can show this code while you're in WhatsApp. Copy it before you open WhatsApp.",
+      "Nothing can show this code while you're in WhatsApp. Copy it before you continue in WhatsApp.",
     );
     for (const cause of ["are off", "turned off", "Dynamic Island", "floating"])
       expect(none).not.toContain(cause);
@@ -261,24 +348,28 @@ test("the wait says what the platform did with the code, and never promises a wi
     ])
       expect(waitingText).not.toContain(promise);
   }
-  // The Copy button is still there to take the code to WhatsApp.
+  // The copy icon is still there to take the code to WhatsApp.
   copied.length = 0;
   (
     pressable(
-      draw(WhatsAppCodeStage, { ...CODE_STAGE, view: waiting("none") }),
+      draw(WhatsAppCodeStage, {
+        ...CODE_STAGE,
+        view: waiting({ presentation: "none" }),
+      }),
       "Copy code",
     ).props.onPress as () => void
   )();
-  expect(copied).toEqual(["K7Q2-9XMB"]);
+  expect(copied).toEqual([CODE]);
 });
 
-test("while the code is requested the button waits; an expired code offers a new one; a failure says why and offers one", () => {
+test("while the code is requested without a window the button waits; an expired code offers a new one; a failure says why and offers one", () => {
   useThemeKind("ios-glass");
   const requesting = draw(WhatsAppCodeStage, {
     ...CODE_STAGE,
-    view: { kind: "requesting" },
+    view: { kind: "requesting", guide: NO_WINDOW },
   });
   expect(said(requesting)).toContain("Asking WhatsApp for your code…");
+  expect(said(requesting)).not.toContain("Follow the floating window");
   expect(primary(requesting).props.accessibilityState).toEqual({
     disabled: true,
   });
@@ -307,7 +398,7 @@ test("while the code is requested the button waits; an expired code offers a new
   expect(() => pressable(failed, "Copy code")).toThrow();
 });
 
-test("linked: the page says WhatsApp is linked, draws its picture, and Continue returns to the apps", () => {
+test("linked: the page says WhatsApp is linked, draws the WhatsApp logo in a circle, and Continue returns to the apps", () => {
   useThemeKind("ios-glass");
   const calls: string[] = [];
   const tree = draw(WhatsAppCodeStage, {
@@ -319,11 +410,69 @@ test("linked: the page says WhatsApp is linked, draws its picture, and Continue 
   expect(said(tree)).toContain(
     "Your WhatsApp chats will start showing up in a moment.",
   );
-  expect(symbols(tree, "check").length).toBeGreaterThan(0);
+  // The real logo, not a stand-in glyph: a circle in the WhatsApp network token (ui-theme pins it at #168A4A)
+  // with the white mark in the fixed foreground token.
+  const [svg] = nodes(tree, "Svg");
+  expect(svg?.props.viewBox).toBe("-8 -8 40 40");
+  const [circle] = nodes(tree, "Circle");
+  expect(circle?.props).toMatchObject({
+    cx: 12,
+    cy: 12,
+    r: 20,
+    fill: "#168A4A",
+  });
+  const [mark] = nodes(tree, "Path");
+  expect(mark?.props.fill).toBe("#FFFFFF");
+  expect(symbols(tree, "whatsapp")).toHaveLength(0);
   (pressable(tree, "Continue").props.onPress as () => void)();
   expect(calls).toEqual(["continue"]);
   // The page has no back button of its own once linked: there is nothing to undo.
   expect(nodes(tree, "Stack.Toolbar.Button")).toHaveLength(0);
+});
+
+test("the linked picture puts the logo exactly in the middle of its rings, whatever the width, with nothing hung off one side", () => {
+  for (const width of [360, 390, 430]) {
+    env.window.width = width;
+    useThemeKind("android");
+    const tree = draw(WhatsAppLinkedArt, {});
+    const [frame, ...pieces] = nodes(tree, "View");
+    const { width: w, height: h } = styleOf(frame!) as {
+      width: number;
+      height: number;
+    };
+    // The middle of a box placed by left and top, from the box's own size.
+    const middle = (placed: r<Node>, box: r<Node>) => {
+      const at = styleOf(placed) as Record<string, number>;
+      const size = styleOf(box) as Record<string, number>;
+      return {
+        x: (at.left ?? 0) + (size.width ?? 0) / 2,
+        y: (at.top ?? 0) + (size.height ?? 0) / 2,
+      };
+    };
+    // The rings are round and share one centre: the middle of the picture.
+    const rings = pieces.filter(
+      (node) => styleOf(node).borderRadius !== undefined,
+    );
+    expect(rings).toHaveLength(3);
+    for (const ring of rings) {
+      expect(middle(ring, ring).x).toBeCloseTo(w / 2, 5);
+      expect(middle(ring, ring).y).toBeCloseTo(h / 2, 5);
+    }
+    // The logo sits on that centre, as wide as it is tall, with no badge beside it.
+    const wrapper = pieces.find(
+      (node) =>
+        styleOf(node).position === "absolute" &&
+        styleOf(node).borderRadius === undefined,
+    )!;
+    const [, logo] = nodes(wrapper, "View");
+    const { x, y } = middle(wrapper, logo!);
+    expect(x).toBeCloseTo(w / 2, 5);
+    expect(y).toBeCloseTo(h / 2, 5);
+    expect(styleOf(logo!).width).toBe(styleOf(logo!).height);
+    expect(pieces).toHaveLength(rings.length + 2);
+    expect(symbols(tree, "check")).toHaveLength(0);
+  }
+  env.window.width = 390;
 });
 
 test("the number page collects only the number (C137): no list of stages, one joined field, and Continue asks for the code once the number is valid", () => {

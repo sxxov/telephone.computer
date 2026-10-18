@@ -11,7 +11,8 @@ interface ConnectorRuntimeNative {
       | "onSyncStatusChange"
       | "onSetupStatusChange"
       | "onMetaLoginStep"
-      | "onMediaChange",
+      | "onMediaChange"
+      | "onPairingGuideChange",
     listener: r<(event: r<{ change: unknown }>) => void>,
   ): { remove(): void };
   /**

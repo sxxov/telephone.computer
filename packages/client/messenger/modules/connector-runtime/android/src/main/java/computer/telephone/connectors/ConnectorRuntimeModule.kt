@@ -27,15 +27,28 @@ class ConnectorRuntimeModule : Module() {
     override fun definition() =
         ModuleDefinition {
             Name("ConnectorRuntime")
-            Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
+            Events(
+                "onLocalChange",
+                "onReadModelChange",
+                "onSyncStatusChange",
+                "onSetupStatusChange",
+                "onMetaLoginStep",
+                "onMediaChange",
+                "onPairingGuideChange",
+            )
 
             Function("version") { Mobile.version() }
 
             // The copies of attachments made for the system's viewers do not outlive the run that made them (NU-08).
-            OnCreate { appContext.reactContext?.let { AttachmentFiles.clearCopies(it) } }
+            OnCreate {
+                appContext.reactContext?.let { AttachmentFiles.clearCopies(it) }
+                // The pairing guide window moves with Back and Next on its own; the app is told (DR-04).
+                PairingCodeDisplay.mirror = { change -> mainHandler.post { sendEvent("onPairingGuideChange", mapOf("change" to change)) } }
+            }
+            OnDestroy { PairingCodeDisplay.mirror = null }
 
             // A WhatsApp pairing code issued while the app leaves the screen stays in view in a
-            // notification, and the app coming back ends that (M11).
+            // notification, when the guide window is not up, and the app coming back ends that (M11).
             OnActivityEntersBackground { appContext.reactContext?.let { PairingCodeDisplay.appLeft(it) } }
             OnActivityEntersForeground { appContext.reactContext?.let { PairingCodeDisplay.appReturned(it) } }
 
@@ -131,8 +144,8 @@ class ConnectorRuntimeModule : Module() {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
                         AttachmentFiles.call(context, appContext.currentActivity, method, request)
                     }
-                    // The WhatsApp pairing code in view while the person is in WhatsApp (M11).
-                    "showPairingCode", "endPairingCode", "openWhatsApp" -> {
+                    // The WhatsApp pairing guide and code in view while the person is in WhatsApp (M11, DR-04).
+                    "startPairingGuide", "showPairingCode", "endPairingCode", "openWhatsApp" -> {
                         val context = requireNotNull(appContext.reactContext) { "Native app context is unavailable" }
                         PairingCodeDisplay.call(context, appContext.currentActivity, method, request)
                     }

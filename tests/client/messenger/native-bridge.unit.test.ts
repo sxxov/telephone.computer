@@ -686,6 +686,7 @@ test("platform calls round-trip through the native module without naming a netwo
     "readNotificationSettings",
     "setNotificationSettings",
     "scheduleBackgroundSync",
+    "startPairingGuide",
     "showPairingCode",
     "endPairingCode",
     "openWhatsApp",

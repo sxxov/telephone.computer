@@ -10,6 +10,7 @@ import {
   countdownText,
   e164,
   initialStage,
+  pointsToWindow,
   reduceStage,
   requestWhatsAppCode,
   type StageAction,
@@ -181,16 +182,53 @@ const idle: WhatsAppLoginState = {
   pairingCode: "",
   codeExpiresAt: null,
   presentation: null,
+  guide: { open: false, step: 1 },
   outcome: null,
   message: "",
 };
 const NOW = 1_000_000;
 
+test("the page points to the guide window while one is up, asking for the code or waiting for it, and carries the steps itself otherwise", () => {
+  const up = { open: true, step: 3 };
+  const withCode = {
+    ...idle,
+    active: true,
+    pairingCode: "K7Q2-9XMB",
+    codeExpiresAt: NOW + 60_000,
+  };
+  // The window is up before the code is: the page already points to it.
+  const asking = codeView({ ...idle, busy: true, guide: up }, false, NOW);
+  expect(asking).toEqual({ kind: "requesting", guide: up });
+  expect(pointsToWindow(asking)).toBe(true);
+  const waiting = codeView({ ...withCode, guide: up }, false, NOW);
+  expect(waiting).toMatchObject({ kind: "waiting", guide: up });
+  expect(pointsToWindow(waiting)).toBe(true);
+  // No window (iOS, no picture-in-picture, or the person closed it): the page lists the steps.
+  for (const view of [
+    codeView({ ...idle, busy: true }, false, NOW),
+    codeView(withCode, false, NOW),
+    codeView({ ...withCode, guide: { open: false, step: 4 } }, false, NOW),
+  ])
+    expect(pointsToWindow(view)).toBe(false);
+  // Every ending is the page's own, whatever the window was doing.
+  for (const outcome of ["linked", "expired", "failed"] as const)
+    expect(
+      pointsToWindow(
+        codeView({ ...withCode, guide: up, outcome, message: "" }, false, NOW),
+      ),
+    ).toBe(false);
+});
+
 test("the code screen shows the request, then the code with its countdown, then expiry once the countdown is over", () => {
+  const closed = { open: false, step: 1 };
   expect(codeView({ ...idle, busy: true }, false, NOW)).toEqual({
     kind: "requesting",
+    guide: closed,
   });
-  expect(codeView(idle, true, NOW)).toEqual({ kind: "requesting" });
+  expect(codeView(idle, true, NOW)).toEqual({
+    kind: "requesting",
+    guide: closed,
+  });
   const shown = {
     ...idle,
     active: true,
@@ -202,6 +240,7 @@ test("the code screen shows the request, then the code with its countdown, then 
     code: "K7Q2-9XMB",
     remainingMs: 161_000,
     note: null,
+    guide: closed,
     presentation: null,
   });
   // The source may still hold the login open; the countdown on screen is over.
@@ -355,6 +394,7 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
   expect(gate.calls).toEqual(["start", `phone ${NUMBER}`]);
   expect(codeView(login.getState(), true, clock.now())).toEqual({
     kind: "requesting",
+    guide: { open: false, step: 1 },
   });
   await gate.answer(
     status({ status: "pairing_code_ready", pairingCode: "K7Q2-9XMB" }),
@@ -364,7 +404,8 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
     code: "K7Q2-9XMB",
     remainingMs: WHATSAPP_PAIRING_CODE_DISPLAY_MS,
     note: null,
-    // The platform said a Live Activity shows the code.
+    // The platform said a Live Activity shows the code, so there is no window to point to.
+    guide: { open: false, step: 1 },
     presentation: "live_activity",
   });
   clock.advance(19_000);
@@ -374,6 +415,7 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
   });
   // The Live Activity or the window got the code, with the same bound.
   expect(displayCalls).toEqual([
+    { call: "start" },
     {
       call: "show",
       code: "K7Q2-9XMB",
@@ -460,8 +502,10 @@ test("Get a new code while a code is shown ends that attempt first, so the old c
     status({ status: "pairing_code_ready", pairingCode: "ABCD-EFGH" }),
   );
   expect(displayCalls.map((call) => call.call)).toEqual([
+    "start",
     "show",
     "end",
+    "start",
     "show",
   ]);
   expect(gate.calls).toEqual([

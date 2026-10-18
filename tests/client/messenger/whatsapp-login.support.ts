@@ -4,6 +4,7 @@ import type {
 } from "@common/contracts/connector";
 import type {
   OpenWhatsAppResponse,
+  PairingGuideChange,
   ShowPairingCodeResponse,
 } from "@common/contracts/native/pairing";
 import {
@@ -69,6 +70,7 @@ export const base = { version: 1, attemptId: "attempt-a" } as const;
 
 /** One call the login made to the platform display, in the order it made it. */
 export type DisplayCall = r<
+  | { call: "start" }
   | { call: "show"; code: string; expiresAt: number }
   | { call: "end"; reason: string }
   | { call: "open" }
@@ -77,9 +79,10 @@ export type DisplayCall = r<
 /**
  * A platform display that records its calls. `failing` makes every call
  * fail; `opened` is what the open call answers; `presentation` is where the
- * show call says the code can be seen (a Live Activity by default); `delay`
- * holds each call for that many microtask turns, so the login's ordering can
- * be checked.
+ * start and show calls say the code can be seen (a Live Activity by default);
+ * `delay` holds each call for that many microtask turns, so the login's
+ * ordering can be checked. `emit` is the guide window reporting its state, and
+ * `listening` how many listeners the login still holds on it.
  */
 export function fakeDisplay(
   options: r<{
@@ -96,7 +99,16 @@ export function fakeDisplay(
     if (failing !== null) throw failing;
     return value;
   };
+  const listeners = new Set<(change: r<PairingGuideChange>) => void>();
   const display: PairingCodeDisplay = {
+    start: () => {
+      calls.push({ call: "start" });
+      return answer({ presentation: options.presentation ?? "live_activity" });
+    },
+    watch: (listener) => {
+      listeners.add(listener);
+      return { remove: () => void listeners.delete(listener) };
+    },
     show: (request) => {
       calls.push({ call: "show", ...request });
       return answer({ presentation: options.presentation ?? "live_activity" });
@@ -110,8 +122,21 @@ export function fakeDisplay(
       return answer({ opened: options.opened ?? true });
     },
   };
-  return { display, calls };
+  return {
+    display,
+    calls,
+    emit: (change: r<PairingGuideChange>) => {
+      for (const listener of listeners) listener(change);
+    },
+    listening: () => listeners.size,
+  };
 }
+
+/** The guide half of a hand-written display: it opens where Live Activities would, and has no window to hear from. */
+export const withoutWindow: Pick<PairingCodeDisplay, "start" | "watch"> = {
+  start: async () => ({ presentation: "live_activity" }),
+  watch: () => ({ remove: () => undefined }),
+};
 
 /** The clock and timers the login runs on: it starts at an hour and the test moves it. */
 export const fakeClock = fakeTimers;

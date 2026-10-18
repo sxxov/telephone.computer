@@ -8,7 +8,7 @@ import {
   startWhatsAppPhoneLogin,
   submitWhatsAppPhoneNumber,
 } from "../../connectors/runtime";
-import { appPlatform } from "../../native/app";
+import { appPairingGuide, appPlatform } from "../../native/app";
 import { reportStuck } from "../../stuck-report";
 import { systemTimers } from "../../timers";
 import { connectionKeys } from "./keys";
@@ -25,8 +25,10 @@ export const whatsAppLogin = new WhatsAppLogin(
   () =>
     void queryClient.invalidateQueries({ queryKey: connectionKeys.accounts }),
   (error: unknown) => Sentry.captureException(error),
-  // The code outside the app while the person is in WhatsApp (M11).
+  // The guide and the code outside the app while the person is in WhatsApp (M11, DR-04).
   {
+    start: () => appPlatform.startPairingGuide({}),
+    watch: appPairingGuide,
     show: appPlatform.showPairingCode,
     end: appPlatform.endPairingCode,
     openWhatsApp: () => appPlatform.openWhatsApp({}),

@@ -48,7 +48,8 @@ public class ConnectorRuntimeModule: Module {
     OnCreate {
       AttachmentFilesPlatform.clearCopies()
     }
-    Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange")
+    // onPairingGuideChange is Android's guide window; iOS never sends it, and the app listens on both.
+    Events("onLocalChange", "onReadModelChange", "onSyncStatusChange", "onSetupStatusChange", "onMetaLoginStep", "onMediaChange", "onPairingGuideChange")
 
     Function("version") {
       MobileVersion()
@@ -203,7 +204,7 @@ public class ConnectorRuntimeModule: Module {
       case "openFile", "clearAttachmentCopies":
         return try await AttachmentFilesPlatform.call(method, request)
       // The WhatsApp pairing code in a Live Activity while the person is in WhatsApp (M11).
-      case "showPairingCode", "endPairingCode", "openWhatsApp":
+      case "startPairingGuide", "showPairingCode", "endPairingCode", "openWhatsApp":
         return try await PairingCodePlatform.call(method, request)
       default:
         throw NSError(domain: "ConnectorRuntime", code: 8, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform call"])

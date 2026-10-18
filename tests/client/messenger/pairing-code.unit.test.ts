@@ -1,8 +1,13 @@
 import { expect, test } from "bun:test";
 import { WhatsAppLoginStatus } from "@common/contracts/connector";
 import { nativeBridge } from "@common/contracts/native/bridge";
-import { ShowPairingCodeRequest } from "@common/contracts/native/pairing";
+import {
+  PAIRING_GUIDE_STEPS,
+  PairingGuideChange,
+  ShowPairingCodeRequest,
+} from "@common/contracts/native/pairing";
 import { createPlatformBridge } from "../../../packages/client/messenger/src/native/bridge";
+import { subscribePairingGuideChange } from "../../../packages/client/messenger/src/native/pairing-guide";
 
 const code = "K7Q2-9XMB";
 const expiresAt = 1_790_000_000_000;
@@ -18,11 +23,94 @@ function platformWith(reply: () => string) {
   return { platform, calls };
 }
 
+const PAIRING_CALLS = [
+  "startPairingGuide",
+  "showPairingCode",
+  "endPairingCode",
+  "openWhatsApp",
+];
+
 test("the pairing platform calls are registered, name no network and generate no Go", () => {
-  for (const name of ["showPairingCode", "endPairingCode", "openWhatsApp"])
+  for (const name of PAIRING_CALLS)
     expect(Object.keys(nativeBridge.platform)).toContain(name);
-  for (const name of ["showPairingCode", "endPairingCode", "openWhatsApp"])
+  for (const name of PAIRING_CALLS)
     expect(Object.keys(nativeBridge.methods)).not.toContain(name);
+});
+
+test("startPairingGuide takes no input, so the guide cannot carry the code, and answers where the code will be seen", async () => {
+  let reply = JSON.stringify({ presentation: "picture_in_picture" });
+  const { platform, calls } = platformWith(() => reply);
+  expect(await platform.startPairingGuide({})).toEqual({
+    presentation: "picture_in_picture",
+  });
+  for (const presentation of [
+    "live_activity",
+    "notification",
+    "none",
+  ] as const) {
+    reply = JSON.stringify({ presentation });
+    expect(await platform.startPairingGuide({})).toEqual({ presentation });
+  }
+  for (const request of [{ code }, { network: "whatsapp" }, { step: 2 }])
+    await expect(platform.startPairingGuide(request as never)).rejects.toThrow(
+      "Invalid native startPairingGuide request",
+    );
+  for (const invalid of ["{}", '{"presentation":"window"}', "not json"]) {
+    reply = invalid;
+    await expect(platform.startPairingGuide({})).rejects.toThrow(
+      "Invalid native startPairingGuide response",
+    );
+  }
+  // A bad request never reaches the native side; the four good ones and three bad answers did.
+  expect(calls).toHaveLength(7);
+  expect(calls.every((call) => call.method === "startPairingGuide")).toBe(true);
+});
+
+test("the guide window's report is a step from 1 to the last, whether the window is open and how the link ended, and never the code", () => {
+  const change = { step: 2, open: true, result: null };
+  expect(PairingGuideChange.allows(change)).toBe(true);
+  for (const step of [1, PAIRING_GUIDE_STEPS])
+    expect(PairingGuideChange.allows({ ...change, step })).toBe(true);
+  for (const result of ["linked", "expired", "failed"])
+    expect(PairingGuideChange.allows({ ...change, result })).toBe(true);
+  for (const bad of [
+    { ...change, step: 0 },
+    { ...change, step: PAIRING_GUIDE_STEPS + 1 },
+    { ...change, step: 1.5 },
+    { ...change, result: "cancelled" },
+    { ...change, open: "yes" },
+    { ...change, code },
+    { step: 2, open: true },
+  ])
+    expect(PairingGuideChange.allows(bad)).toBe(false);
+});
+
+test("the guide window's events reach the listener when they are valid and are dropped when they are not", () => {
+  const sent: ((event: r<{ change: unknown }>) => void)[] = [];
+  const subscribed: string[] = [];
+  const subscription = subscribePairingGuideChange(
+    {
+      addListener: (event, listener) => {
+        subscribed.push(event);
+        sent.push(listener);
+        return { remove: () => undefined };
+      },
+    },
+    (change) => heard.push({ ...change }),
+  );
+  const heard: unknown[] = [];
+  expect(subscribed).toEqual(["onPairingGuideChange"]);
+  expect(typeof subscription.remove).toBe("function");
+  const send = (change: unknown) => sent[0]!({ change });
+  send(JSON.stringify({ step: 3, open: true, result: null }));
+  send(JSON.stringify({ step: 6, open: true, result: "linked" }));
+  send(JSON.stringify({ step: 9, open: true, result: null }));
+  send("not json");
+  send(undefined);
+  expect(heard).toEqual([
+    { step: 3, open: true, result: null },
+    { step: 6, open: true, result: "linked" },
+  ]);
 });
 
 test("showPairingCode sends the code and its expiry, and nothing else", async () => {

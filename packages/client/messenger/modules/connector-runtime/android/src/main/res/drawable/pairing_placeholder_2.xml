@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Placeholder picture for step 2 of the guide window (tap your profile icon). Replace it by dropping a file at
+     android/src/main/assets/pairing/slide-2.gif (or .webp, .png, .jpg); see PairingSlideArt. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="160"
+    android:viewportHeight="90">
+    <path android:strokeColor="@color/pairing_on_surface_variant" android:strokeWidth="1.5"
+        android:pathData="M62,2H98A8,8 0 0 1 106,10V80A8,8 0 0 1 98,88H62A8,8 0 0 1 54,80V10A8,8 0 0 1 62,2Z" />
+    <path android:fillColor="@color/pairing_code_container"
+        android:pathData="M62,5H98A5,5 0 0 1 103,10V80A5,5 0 0 1 98,85H62A5,5 0 0 1 57,80V10A5,5 0 0 1 62,5Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.6"
+        android:pathData="M62,10H76A2,2 0 0 1 78,12V12A2,2 0 0 1 76,14H62A2,2 0 0 1 60,12V12A2,2 0 0 1 62,10Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.45"
+        android:pathData="M89.5,13A4.5,4.5 0 1 1 98.5,13A4.5,4.5 0 1 1 89.5,13Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.35"
+        android:pathData="M60,31A4,4 0 1 1 68,31A4,4 0 1 1 60,31Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.5"
+        android:pathData="M72.75,28H95.25A1.75,1.75 0 0 1 97,29.75V29.75A1.75,1.75 0 0 1 95.25,31.5H72.75A1.75,1.75 0 0 1 71,29.75V29.75A1.75,1.75 0 0 1 72.75,28Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.3"
+        android:pathData="M72.5,33H87.5A1.5,1.5 0 0 1 89,34.5V34.5A1.5,1.5 0 0 1 87.5,36H72.5A1.5,1.5 0 0 1 71,34.5V34.5A1.5,1.5 0 0 1 72.5,33Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.35"
+        android:pathData="M60,47A4,4 0 1 1 68,47A4,4 0 1 1 60,47Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.5"
+        android:pathData="M72.75,44H95.25A1.75,1.75 0 0 1 97,45.75V45.75A1.75,1.75 0 0 1 95.25,47.5H72.75A1.75,1.75 0 0 1 71,45.75V45.75A1.75,1.75 0 0 1 72.75,44Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.3"
+        android:pathData="M72.5,49H87.5A1.5,1.5 0 0 1 89,50.5V50.5A1.5,1.5 0 0 1 87.5,52H72.5A1.5,1.5 0 0 1 71,50.5V50.5A1.5,1.5 0 0 1 72.5,49Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.35"
+        android:pathData="M60,63A4,4 0 1 1 68,63A4,4 0 1 1 60,63Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.5"
+        android:pathData="M72.75,60H95.25A1.75,1.75 0 0 1 97,61.75V61.75A1.75,1.75 0 0 1 95.25,63.5H72.75A1.75,1.75 0 0 1 71,61.75V61.75A1.75,1.75 0 0 1 72.75,60Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.3"
+        android:pathData="M72.5,65H87.5A1.5,1.5 0 0 1 89,66.5V66.5A1.5,1.5 0 0 1 87.5,68H72.5A1.5,1.5 0 0 1 71,66.5V66.5A1.5,1.5 0 0 1 72.5,65Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.35"
+        android:pathData="M60,75A4,4 0 1 1 68,75A4,4 0 1 1 60,75Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.5"
+        android:pathData="M72.75,72H95.25A1.75,1.75 0 0 1 97,73.75V73.75A1.75,1.75 0 0 1 95.25,75.5H72.75A1.75,1.75 0 0 1 71,73.75V73.75A1.75,1.75 0 0 1 72.75,72Z" />
+    <path android:fillColor="@color/pairing_on_surface_variant" android:fillAlpha="0.3"
+        android:pathData="M72.5,77H87.5A1.5,1.5 0 0 1 89,78.5V78.5A1.5,1.5 0 0 1 87.5,80H72.5A1.5,1.5 0 0 1 71,78.5V78.5A1.5,1.5 0 0 1 72.5,77Z" />
+    <path android:strokeColor="@color/pairing_on_surface" android:strokeWidth="1.6"
+        android:pathData="M94.5,5H94.5A8.5,8.5 0 0 1 103,13.5V13.5A8.5,8.5 0 0 1 94.5,22H94.5A8.5,8.5 0 0 1 86,13.5V13.5A8.5,8.5 0 0 1 94.5,5Z" />
+    <path android:fillColor="@color/pairing_on_surface" android:fillAlpha="0.9"
+        android:pathData="M98.4,20.5A2.6,2.6 0 1 1 103.6,20.5A2.6,2.6 0 1 1 98.4,20.5Z" />
+</vector>

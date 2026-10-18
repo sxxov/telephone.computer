@@ -50,6 +50,42 @@
       "linked"
     ]
   },
+  "PairingGuideChange": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "open": {
+        "type": "boolean"
+      },
+      "result": {
+        "anyOf": [
+          {
+            "const": "expired"
+          },
+          {
+            "const": "failed"
+          },
+          {
+            "const": "linked"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "step": {
+        "type": "integer",
+        "maximum": 6,
+        "minimum": 1
+      }
+    },
+    "required": [
+      "open",
+      "result",
+      "step"
+    ],
+    "additionalProperties": false
+  },
   "ShowPairingCodeRequest": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

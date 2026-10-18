@@ -25,6 +25,11 @@ enum PairingCodePlatform {
   /// Answers one of the pairing platform calls with its encoded response.
   static func call(_ method: String, _ request: String) async throws -> String {
     switch method {
+    case "startPairingGuide":
+      // iOS has no guide window (C137 leaves its picture-in-picture to the owner): the Live Activity
+      // starts with the code. This answers whether it will be able to show.
+      let shown = ActivityAuthorizationInfo().areActivitiesEnabled
+      return try encode(["presentation": shown ? "live_activity" : "none"])
     case "showPairingCode":
       let shown = try JSONDecoder().decode(ShowRequest.self, from: Data(request.utf8))
       let presentation = await PairingCodeActivity.shared.show(

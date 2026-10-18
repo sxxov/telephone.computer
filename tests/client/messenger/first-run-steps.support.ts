@@ -85,7 +85,7 @@ export function whatsappLinked(world: r<World>) {
     await world.device.enterCode(code);
     await finished;
     expect(login.getState()).toMatchObject({ outcome: "linked" });
-    expect(world.app.displayCalls).toEqual(["show", "end"]);
+    expect(world.app.displayCalls).toEqual(["start", "show", "end"]);
   });
 }
 

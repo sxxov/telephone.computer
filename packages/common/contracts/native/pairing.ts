@@ -12,7 +12,8 @@ const EpochMs = type("number.integer >= 0").atMost(Number.MAX_SAFE_INTEGER);
 
 /**
  * Shows the code, replacing any code already shown: a re-issued code starts a
- * new countdown. `expiresAt` is the display bound the countdown runs to.
+ * new countdown. `expiresAt` is the display bound the countdown runs to. On
+ * Android the code is the guide window's last step.
  */
 export const ShowPairingCodeRequest = type({
   "+": "reject",
@@ -23,9 +24,9 @@ export type ShowPairingCodeRequest = typeof ShowPairingCodeRequest.infer;
 
 /**
  * Where the code can be seen outside the app: `live_activity` (iOS), the
- * `picture_in_picture` window that opens when WhatsApp is opened (Android),
- * the `notification` fallback where that window is unavailable, or `none`
- * when the person turned the display off for this app.
+ * `picture_in_picture` guide window (Android), the `notification` fallback
+ * where that window is unavailable, or `none` when the person turned the
+ * display off for this app.
  */
 export const ShowPairingCodeResponse = type({
   presentation:
@@ -56,3 +57,22 @@ export type EndPairingCodeResponse = typeof EndPairingCodeResponse.infer;
  */
 export const OpenWhatsAppResponse = type({ opened: "boolean" });
 export type OpenWhatsAppResponse = typeof OpenWhatsAppResponse.infer;
+
+/** How many steps the guide has: open WhatsApp, profile, Linked devices, Link a device, Link with phone number, the code. */
+export const PAIRING_GUIDE_STEPS = 6;
+
+/**
+ * The guide window's own state, sent to the app whenever the person moves it
+ * with Back or Next or it moves itself (the Android event
+ * `onPairingGuideChange`, a payload that is not a bridge call). `step` counts
+ * from 1; `open` is false once the window is gone, closed or never entered;
+ * `result` is how the link ended while the window still waits to be left with
+ * Return to app. The code is never part of it.
+ */
+export const PairingGuideChange = type({
+  "+": "reject",
+  step: type("number.integer >= 1").atMost(PAIRING_GUIDE_STEPS),
+  open: "boolean",
+  result: "'linked' | 'expired' | 'failed' | null",
+});
+export type PairingGuideChange = typeof PairingGuideChange.infer;

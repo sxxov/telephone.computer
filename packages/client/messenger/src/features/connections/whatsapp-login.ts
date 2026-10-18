@@ -8,11 +8,14 @@ import type {
   EndPairingCodeRequest,
   OpenWhatsAppResponse,
   PairingEndReason,
+  PairingGuideChange,
   ShowPairingCodeRequest,
   ShowPairingCodeResponse,
 } from "@common/contracts/native/pairing";
 import type { StuckReport } from "../../stuck";
 import { Watchdog, type Timers } from "../../timers";
+import { closedGuide, type GuideState } from "./whatsapp-guide";
+import { GuideLink } from "./whatsapp-guide-link";
 import {
   RELINK_CODE,
   STEP_BUDGET_MS,
@@ -39,13 +42,20 @@ export interface WhatsAppLoginRuntime {
 }
 
 /**
- * The platform calls that keep the code in view while the person is in
- * WhatsApp (M11): a Live Activity on iOS, a picture-in-picture window or a
- * notification on Android. `show` answers where the code can be seen, which
- * the screen says (NU-14), so it never promises a window the phone will not
- * draw. A display that fails never fails the login.
+ * The platform calls that keep the guide and the code in view while the
+ * person is in WhatsApp (M11, DR-04): a Live Activity on iOS, a
+ * picture-in-picture slideshow or a notification on Android. `start` opens the
+ * guide when the pairing page opens, before a code exists; `show` supplies the
+ * code. Both answer where the code can be seen, which the screen says
+ * (NU-14), so it never promises a window the phone will not draw. `watch`
+ * hears the window move itself (Back and Next). A display that fails never
+ * fails the login.
  */
 export interface PairingCodeDisplay {
+  start(): Promise<ShowPairingCodeResponse>;
+  watch(listener: r<(change: r<PairingGuideChange>) => void>): {
+    remove(): void;
+  };
   show(request: r<ShowPairingCodeRequest>): Promise<ShowPairingCodeResponse>;
   end(request: r<EndPairingCodeRequest>): Promise<unknown>;
   openWhatsApp(): Promise<OpenWhatsAppResponse>;
@@ -69,6 +79,8 @@ export type WhatsAppLoginState = {
    * failed). Null until the platform answers, and without a code.
    */
   presentation: ShowPairingCodeResponse["presentation"] | null;
+  /** The guide window's slideshow, while the pairing page is open (DR-04). */
+  guide: GuideState;
   /** How the last attempt ended; null while one is open or none ran. */
   outcome: PairingEndReason | null;
   message: string;
@@ -82,6 +94,7 @@ const idle: WhatsAppLoginState = {
   pairingCode: "",
   codeExpiresAt: null,
   presentation: null,
+  guide: closedGuide,
   outcome: null,
   message: "",
 };
@@ -139,6 +152,8 @@ export class WhatsAppLogin {
   // The code on the platform display, kept here only to tell a re-issued code
   // from a repeated one and to end the display once. Never logged.
   #shownCode: string | null = null;
+  // The guide window on the platform display, for the attempt under way.
+  readonly #guide: GuideLink;
   // Display calls run one after another, so a code ended right after it was
   // shown is never shown after the end.
   #displayCalls: Promise<void> = Promise.resolve();
@@ -155,6 +170,7 @@ export class WhatsAppLogin {
     this.#onLinked = onLinked;
     this.#report = report;
     this.#display = display;
+    this.#guide = new GuideLink(display, (guide) => this.#set({ guide }));
     this.#timers = timers;
     this.#stuck = stuck;
     this.#watchdog = new Watchdog(timers);
@@ -178,7 +194,7 @@ export class WhatsAppLogin {
   #end(message: string, reason: PairingEndReason): void {
     this.#watchdog.disarm();
     this.#attempt = null;
-    this.#hideCode(reason);
+    this.#hideDisplay(reason);
     this.#set({ ...idle, outcome: reason, message });
   }
 
@@ -269,8 +285,23 @@ export class WhatsAppLogin {
     );
   }
 
-  #hideCode(reason: PairingEndReason): void {
-    if (this.#shownCode === null) return;
+  // Opens the guide as the attempt begins, so the window floats over the
+  // pairing page at once and the steps run while the code is still asked for.
+  #openGuide(run: number): void {
+    this.#guide.open();
+    this.#enqueueDisplay(async () => {
+      const started = await this.#guide.start();
+      // An answer for an attempt that has ended or been replaced is ignored.
+      if (started !== null && this.#run === run)
+        this.#set({ presentation: started.presentation });
+    });
+  }
+
+  // Ends the guide and the code on the platform display, once each.
+  #hideDisplay(reason: PairingEndReason): void {
+    const guided = this.#guide.active;
+    this.#guide.close();
+    if (!guided && this.#shownCode === null) return;
     this.#shownCode = null;
     this.#enqueueDisplay(() => this.#display.end({ reason }));
   }
@@ -328,6 +359,7 @@ export class WhatsAppLogin {
     this.#run += 1;
     const run = this.#run;
     this.#set({ busy: true, outcome: null });
+    this.#openGuide(run);
     this.#watch("start", STEP_BUDGET_MS.start);
     try {
       const connection = await this.#runtime.open();
@@ -354,7 +386,12 @@ export class WhatsAppLogin {
         return;
       }
       this.#report(error);
-      this.#set({ message: "WhatsApp pairing could not start" });
+      // Nothing started, so the guide has nothing to guide to.
+      if (this.#run === run) this.#hideDisplay("failed");
+      this.#set({
+        guide: closedGuide,
+        message: "WhatsApp pairing could not start",
+      });
     } finally {
       if (this.#run === run) {
         this.#watchdog.disarm();
@@ -420,7 +457,21 @@ export class WhatsAppLogin {
 
   async cancel(): Promise<void> {
     const current = this.#attempt;
-    if (current === null) return;
+    if (current === null) {
+      // The page was left before the attempt opened: the guide goes too, and
+      // the start still under way gives up when it answers.
+      if (this.#guide.active) {
+        this.#run += 1;
+        this.#watchdog.disarm();
+        this.#hideDisplay("cancelled");
+        this.#set({
+          ...idle,
+          outcome: "cancelled",
+          message: "WhatsApp pairing cancelled",
+        });
+      }
+      return;
+    }
     this.#end("WhatsApp pairing cancelled", "cancelled");
     try {
       await this.#runtime.cancel(current.connection, current.attemptId);
@@ -431,14 +482,16 @@ export class WhatsAppLogin {
   }
 
   /**
-   * Opens WhatsApp itself, after the code is on the platform display, so the
-   * code is in view when WhatsApp comes to the front.
+   * Opens WhatsApp itself, after the guide and the code are on the platform
+   * display, so they are in view when WhatsApp comes to the front. The guide
+   * moves on from its first step once WhatsApp has opened.
    */
   async openWhatsApp(): Promise<void> {
     await this.#displayCalls;
     try {
       const { opened } = await this.#display.openWhatsApp();
-      if (!opened) this.#set({ message: OPEN_MESSAGES.notInstalled });
+      if (opened) this.#guide.opened();
+      else this.#set({ message: OPEN_MESSAGES.notInstalled });
     } catch (error) {
       if (!(error instanceof Error)) throw error;
       this.#report(error);

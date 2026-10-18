@@ -19,11 +19,11 @@ export function displayNote(presentation: Presentation | null): string | null {
     case "live_activity":
       return "A Live Activity shows this code on your Lock Screen, and in the Dynamic Island on iPhones that have one.";
     case "picture_in_picture":
-      // The window opens through the in-app "Open WhatsApp" button only.
-      return "Open WhatsApp from here and a small floating window keeps this code in view.";
+      // The page points to the window while it is up, so this is said when it is not: the person closed it.
+      return "The floating window is closed. Continue in WhatsApp to open it again, or follow the steps below.";
     case "notification":
       return "While you're in WhatsApp, a notification shows this code.";
     case "none":
-      return "Nothing can show this code while you're in WhatsApp. Copy it before you open WhatsApp.";
+      return "Nothing can show this code while you're in WhatsApp. Copy it before you continue in WhatsApp.";
   }
 }

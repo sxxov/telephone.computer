@@ -7,6 +7,7 @@ import {
   fakeDisplay,
   loginWith,
   scriptedRuntime,
+  withoutWindow,
 } from "./whatsapp-login.support";
 
 const code = "K7Q2-9XMB";
@@ -33,6 +34,7 @@ test("issued then linked: the code is shown with its expiry, then ended as linke
   const { login, reported } = loginWith(runtime, undefined, display, clock);
   await issueCode(login);
   expect(calls).toEqual([
+    { call: "start" },
     {
       call: "show",
       code,
@@ -58,15 +60,15 @@ test("a source timeout ends the display as expired; any other failure as failed"
     ]);
     const { login } = loginWith(runtime, undefined, display);
     await issueCode(login);
-    expect(calls.map((call) => call.call)).toEqual(["show", "end"]);
-    expect(calls[1]).toEqual({ call: "end", reason });
+    expect(calls.map((call) => call.call)).toEqual(["start", "show", "end"]);
+    expect(calls[2]).toEqual({ call: "end", reason });
   }
   // A native error while the code is on display also ends it.
   const { display, calls } = fakeDisplay();
   const { runtime } = scriptedRuntime([phone, ready, new Error("native step")]);
   const { login, reported } = loginWith(runtime, undefined, display);
   await issueCode(login);
-  expect(calls[1]).toEqual({ call: "end", reason: "failed" });
+  expect(calls[2]).toEqual({ call: "end", reason: "failed" });
   expect(reported).toHaveLength(1);
 });
 
@@ -77,18 +79,21 @@ test("cancelling ends a shown code at once, and a code never shown is never ende
   const { login } = loginWith(runtime, undefined, shown.display);
   void issueCode(login);
   await new Promise((resolve) => setTimeout(resolve, 0));
-  expect(shown.calls.map((call) => call.call)).toEqual(["show"]);
+  expect(shown.calls.map((call) => call.call)).toEqual(["start", "show"]);
   await login.cancel();
-  expect(shown.calls[1]).toEqual({ call: "end", reason: "cancelled" });
-  expect(shown.calls).toHaveLength(2);
+  expect(shown.calls[2]).toEqual({ call: "end", reason: "cancelled" });
+  expect(shown.calls).toHaveLength(3);
 
-  // Cancelled before any code: nothing to end.
+  // Cancelled before any code: only the guide the page opened is ended.
   const idle = fakeDisplay();
   const early = scriptedRuntime([phone]);
   const second = loginWith(early.runtime, undefined, idle.display);
   await second.login.start();
   await second.login.cancel();
-  expect(idle.calls).toEqual([]);
+  expect(idle.calls).toEqual([
+    { call: "start" },
+    { call: "end", reason: "cancelled" },
+  ]);
 });
 
 test("a re-issued code replaces the one shown with a new countdown; a repeated code does not", async () => {
@@ -103,6 +108,7 @@ test("a re-issued code replaces the one shown with a new countdown; a repeated c
   const { login } = loginWith(runtime, undefined, display, clock);
   await issueCode(login);
   expect(calls).toEqual([
+    { call: "start" },
     {
       call: "show",
       code,
@@ -127,9 +133,9 @@ test("a display that fails is reported and never fails the login or later displa
   expect(linkedCount).toBe(1);
   expect(login.getState().message).toBe("WhatsApp account linked");
   // Both calls were still made, and both failures reported without the code.
-  expect(calls.map((call) => call.call)).toEqual(["show", "end"]);
+  expect(calls.map((call) => call.call)).toEqual(["start", "show", "end"]);
   await login.openWhatsApp();
-  expect(reported).toEqual([failure, failure, failure]);
+  expect(reported).toEqual([failure, failure, failure, failure]);
   expect(login.getState().message).toBe("WhatsApp could not be opened");
   for (const error of reported) expect(String(error)).not.toContain(code);
 });
@@ -137,6 +143,7 @@ test("a display that fails is reported and never fails the login or later displa
 test("display calls never overlap: the end waits for a slow show", async () => {
   const events: string[] = [];
   const slow: PairingCodeDisplay = {
+    ...withoutWindow,
     show: async () => {
       events.push("show:start");
       for (let turn = 0; turn < 20; turn++) await Promise.resolve();
@@ -159,6 +166,7 @@ test("display calls never overlap: the end waits for a slow show", async () => {
 test("Open WhatsApp waits for the code to be shown, and says when WhatsApp is missing", async () => {
   const events: string[] = [];
   const display: PairingCodeDisplay = {
+    ...withoutWindow,
     show: async () => {
       for (let turn = 0; turn < 10; turn++) await Promise.resolve();
       events.push("show:done");
@@ -208,9 +216,11 @@ test("the login keeps where the platform put the code until the attempt ends", a
   }
 });
 
-test("nothing is said before the platform answers, and an answer for an ended code is ignored", async () => {
+test("the guide's start says where the code will be, a late answer for an ended code is ignored", async () => {
   let answer: (value: r<{ presentation: "none" }>) => void = () => {};
   const display: PairingCodeDisplay = {
+    ...withoutWindow,
+    start: async () => ({ presentation: "picture_in_picture" }),
     show: () =>
       new Promise((resolve) => {
         answer = resolve;
@@ -222,9 +232,9 @@ test("nothing is said before the platform answers, and an answer for an ended co
   const { login } = loginWith(held.runtime, undefined, display);
   void issueCode(login);
   await settle();
-  // The show call is still on its way.
+  // The guide's start answered; the show call is still on its way.
   expect(login.getState().pairingCode).toBe(code);
-  expect(login.getState().presentation).toBeNull();
+  expect(login.getState().presentation).toBe("picture_in_picture");
   await login.cancel();
   // Its late answer belongs to a code that is gone: it neither shows nor lingers.
   answer({ presentation: "none" });
@@ -240,7 +250,8 @@ test("a display that fails is reported and the screen is told nothing is shown",
   void issueCode(login);
   await settle();
   expect(login.getState().presentation).toBe("none");
-  expect(reported).toEqual([failure]);
+  // The guide's start failed, and so did showing the code.
+  expect(reported).toEqual([failure, failure]);
   await login.cancel();
 });
 
@@ -248,6 +259,7 @@ test("a re-issued code takes the platform's new answer", async () => {
   const answers = ["notification", "picture_in_picture"] as const;
   let shown = 0;
   const display: PairingCodeDisplay = {
+    ...withoutWindow,
     show: async () => ({ presentation: answers[shown++] ?? "none" }),
     end: async () => ({ ended: true }),
     openWhatsApp: async () => ({ opened: true }),
