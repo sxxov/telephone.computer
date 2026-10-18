@@ -120,6 +120,17 @@ await mock.module(resolved("react-native"), () => ({
       return env.native.open(url);
     },
   },
+  // Android's Back: a test presses it by calling the listener recorded in `env.native.back`.
+  BackHandler: {
+    addEventListener: (_event: string, listener: () => boolean) => {
+      env.native.back.push(listener);
+      return {
+        remove: () => {
+          env.native.back.splice(env.native.back.indexOf(listener), 1);
+        },
+      };
+    },
+  },
   // The keyboard's events: a test fires one by calling the listener recorded in `env.native.keyboard`.
   Keyboard: {
     addListener: (event: string, listener: () => void) => {
@@ -305,6 +316,8 @@ export const env = {
     params: {} as Record<string, string | undefined>,
     /** The keyboard listeners the app is listening with, by event name. */
     keyboard: new Map<string, () => void>(),
+    /** The Back listeners the app is listening with, newest last. */
+    back: [] as (() => boolean)[],
     /** The links the app opened, in order, and what opening one answers (a test replaces it to fail). */
     opened: [] as string[],
     open: (_url: string): Promise<unknown> => Promise.resolve(true),

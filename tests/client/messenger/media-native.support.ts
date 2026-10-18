@@ -62,9 +62,15 @@ export function resetMedia(): void {
 
 await mock.module(resolved("expo-image"), () => ({ Image: "Image" }));
 await mock.module(resolved("expo-haptics"), () => ({
-  AndroidHaptics: { Long_Press: "long-press" },
+  AndroidHaptics: { Long_Press: "long-press", Segment_Tick: "segment-tick" },
+  ImpactFeedbackStyle: { Light: "light" },
   performAndroidHapticsAsync: (type: string) => {
     media.haptics.push(type);
+    return Promise.resolve();
+  },
+  // iOS's impact haptic, recorded as "impact light".
+  impactAsync: (style: string) => {
+    media.haptics.push(`impact ${style}`);
     return Promise.resolve();
   },
 }));

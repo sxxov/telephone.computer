@@ -1,6 +1,9 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { CanonicalChatRef } from "@common/contracts/source";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useWindowDimensions } from "react-native";
+import { useKeyboardState } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import type { DraftStore } from "../../data/drafts";
 import { useComposer } from "../composer/hooks/useComposer";
@@ -13,8 +16,9 @@ import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
 import { useMemoryWindow } from "./memory-window";
 import { sheetMessage } from "./replied";
-import { useReplyUi, useTray } from "./reply-flow";
+import { useReplyUi } from "./reply-flow";
 import { refineTarget } from "./targets";
+import { sheetRoom } from "./use-sheet-drag";
 
 export type ConversationProps = {
   account: LinkedLocalAccount;
@@ -41,6 +45,30 @@ function useTimelineRows(
   );
 }
 
+/** The app bar's height below the status bar, as the platforms draw it: what the sheet leaves above itself. */
+const BAR_HEIGHT = 64;
+
+/**
+ * How tall the reply sheet may be now, with the keyboard as it stands
+ * (`sheetRoom`). The composer's area is measured with the sheet in it, so the
+ * room below the sheet is the area as it last was without the sheet up.
+ */
+function useSheetHeight(area: number, expanded: boolean): number {
+  const below = useRef(area);
+  if (!expanded) below.current = area;
+  const window = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardState((state) =>
+    state.isVisible ? state.height : 0,
+  );
+  return sheetRoom({
+    window: window.height,
+    above: insets.top + BAR_HEIGHT,
+    below: below.current,
+    keyboard,
+  });
+}
+
 /**
  * Everything one open chat is made of, for the layers the conversation draws:
  * its timeline and composer, the reply sheet and how it is driven, and the room
@@ -61,7 +89,7 @@ export function useConversation(props: r<ConversationProps>) {
   const scroll = useScrollIdle();
   const layout = useFloatingLayout();
   const { sheet, flow, handlers } = useReplyUi({
-    chat: { chatKey, network: props.chat.network },
+    chatKey,
     composer,
     events: timeline.events,
     replyable,
@@ -78,7 +106,7 @@ export function useConversation(props: r<ConversationProps>) {
   });
   const [anchor] = useState(bottomAnchor);
   const rows = useTimelineRows(timeline.events, account.accountId, props.group);
-  const tray = useTray({ sheet, anchor, rows, bottom: layout.bottom });
+  const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);
   const { target } = sheet.state;
   const memories = useMemoryWindow(timeline.events);
   const renderMessage = useCallback(
@@ -98,7 +126,7 @@ export function useConversation(props: r<ConversationProps>) {
     anchor,
     memories,
     rows,
-    tray,
+    sheetHeight,
     renderMessage,
     shown:
       target === null

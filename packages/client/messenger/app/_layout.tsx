@@ -18,7 +18,6 @@ import { useReadModelChanges } from "../src/features/chats/api";
 import { useOutboxDelivery } from "../src/features/composer/api";
 import { useLinkedAccounts } from "../src/features/connections/api";
 import { JoinPendingInvite } from "../src/features/groups/components/JoinPendingInvite";
-import { REPLY_SHEET } from "../src/features/conversation/reply-sheet-route";
 import { flowPresentation } from "../src/features/groups/steps";
 import { MEDIA_VIEWER } from "../src/features/media/routes";
 import { SOURCES_SHEET } from "../src/features/memories/sources-sheet";
@@ -181,8 +180,6 @@ function Routes() {
         name="chats/[chatKey]"
         options={{ title: "Chat", ...bar.standard }}
       />
-      {/* The reply sheet is the platform's half sheet over the conversation, which stays usable behind it. */}
-      <Stack.Screen name="reply-sheet" options={REPLY_SHEET} />
       {/* Chat settings are a native form below the platform's bar; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"

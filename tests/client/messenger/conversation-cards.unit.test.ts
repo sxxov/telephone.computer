@@ -17,21 +17,21 @@ import { onAndroid, onIos } from "./native-conversation.support";
 import { createElement, modifiersOf, pressedStyle } from "./ui.support";
 import { option } from "./suggestion-options.support";
 
-const SuggestionCard = await loadSource(
-  "features/conversation/components/SuggestionCard.tsx",
-  "SuggestionCard",
+const InlineGroup = await loadSource(
+  "features/conversation/components/InlineGroup.tsx",
+  "InlineGroup",
 );
-const MemoryPopoverView = await loadSource(
-  "features/conversation/components/MemoryPopoverView.tsx",
-  "MemoryPopoverView",
+const MemoriesSheetView = await loadSource(
+  "features/conversation/components/MemoriesSheetView.tsx",
+  "MemoriesSheetView",
 );
 const SendRows = await loadSource(
   "features/conversation/components/SendRows.tsx",
   "SendRows",
 );
 
-// The inline suggestion card (C128), the memory popover's content, and the
-// user's own sends with their U05 marks.
+// The inline group (C137), the message memories sheet (C137), and the user's
+// own sends with their U05 marks.
 
 const OPTIONS = [
   "I can pick her up, I'll leave at 10:30",
@@ -40,201 +40,170 @@ const OPTIONS = [
 ];
 const SUGGESTED = OPTIONS.map((text) => option(text));
 
-function card(overrides: r<Record<string, unknown>> = {}) {
+function group(
+  overrides: r<Record<string, unknown>> = {},
+  kind: "ios" | "android" = "ios",
+) {
   const calls: string[] = [];
   const props = {
+    bubble: createElement("View", { testID: "bubble" }),
     replied: null,
     view: { kind: "options", options: SUGGESTED },
-    picked: false,
-    indent: 44,
-    onPick: (value: string) => calls.push(`pick:${value}`),
+    canSend: true,
+    onFill: (value: string) => calls.push(`fill:${value}`),
+    onSend: (value: string) => calls.push(`send:${value}`),
     onMore: () => calls.push("more"),
     onRetry: () => calls.push("retry"),
     ...overrides,
   };
-  useThemeKind("ios-glass");
-  return { tree: draw(SuggestionCard, props), calls };
+  useThemeKind(kind);
+  if (kind === "android") onAndroid();
+  else onIos();
+  return { tree: draw(InlineGroup, props), calls };
 }
 
-test("the first suggestion beams into the composer in full, and nothing is sent", () => {
-  const { tree, calls } = card();
+const testIds = (tree: unknown) =>
+  nodes(tree, "View").flatMap((node) =>
+    typeof node.props.testID === "string" ? [node.props.testID] : [],
+  );
+
+test("the group is one surface holding the message's bubble at its top and its suggestions under it, with no caption and no sparkle", () => {
+  const { tree } = group();
+  const [surface] = nodes(tree, "View");
+  // The incoming bubble's own surface, as wide as a bubble may be, at the incoming side.
+  expect(styleOf(surface!)).toMatchObject({
+    width: "78%",
+    alignSelf: "flex-start",
+    borderRadius: 20,
+    overflow: "hidden",
+    backgroundColor: env.theme.tokens.bubbleIn,
+  });
+  expect(surface?.props.testID).toBe("inline-suggestions");
+  expect(testIds(tree)[1]).toBe("bubble");
+  expect(text(tree)).not.toContain("Suggested");
+  expect(glyphs(tree)).not.toContain("memory");
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  // The third suggestion is the sheet's.
+  expect(text(tree)).not.toContain(OPTIONS[2]);
+});
+
+test("the first suggestion's text fills the composer, and its send button, the platform's send symbol, sends it", () => {
+  const { tree, calls } = group();
   const first = labelled(tree, OPTIONS[0]!)[0]!;
   expect(first.props).toMatchObject({
     accessibilityRole: "button",
     accessibilityHint: "Puts this reply in the message field",
   });
   call(first, "onPress");
-  // The composer is filled with the whole text; sending stays an explicit tap on Send.
-  expect(calls).toEqual([`pick:${OPTIONS[0]}`]);
-  expect(glyphs(first)).toEqual(["insert"]);
-  // Once the text is in the composer the row shows the check.
-  const picked = card({ picked: true });
-  expect(glyphs(labelled(picked.tree, OPTIONS[0]!)[0])).toEqual(["check"]);
+  const send = labelled(tree, "Send this reply")[0]!;
+  expect(send.props.testID).toBe("suggestion-send");
+  expect(glyphs(send)).toEqual(["send"]);
+  expect(styleOf(send)).toMatchObject({ width: 44, height: 44 });
+  call(send, "onPress");
+  expect(calls).toEqual([`fill:${OPTIONS[0]}`, `send:${OPTIONS[0]}`]);
 });
 
-test("the second suggestion is a quiet line that opens the reply sheet, with no fade over it, and the third is not shown", () => {
-  const { tree, calls } = card();
+test("the send button is off while the composer holds another draft or the chat does not send from here", () => {
+  const { tree, calls } = group({ canSend: false });
+  const send = labelled(tree, "Send this reply")[0]!;
+  expect(send.props.disabled).toBe(true);
+  expect(send.props.accessibilityState).toEqual({ disabled: true });
+  // Its text still fills the composer.
+  call(labelled(tree, OPTIONS[0]!)[0]!, "onPress");
+  expect(calls).toEqual([`fill:${OPTIONS[0]}`]);
+});
+
+test("the second suggestion is the same item as the first, fading out under a native gradient into the group, and opens the reply sheet", () => {
+  const { tree, calls } = group();
   const more = labelled(tree, "Show more reply suggestions")[0]!;
+  expect(text(more)).toBe(OPTIONS[1]!);
   call(more, "onPress");
   expect(calls).toEqual(["more"]);
-  expect(text(more)).toBe(OPTIONS[1]!);
-  expect(text(tree)).not.toContain(OPTIONS[2]);
-  // One line in the secondary label, a full touch target high, and no gradient, clip or scroll edge.
-  const line = nodes(more, "Text")[0]!;
-  expect(line.props.numberOfLines).toBe(1);
-  expect(styleOf(line).color).toBe(env.theme.tokens.mutedForeground);
-  expect(styleOf(more)).toMatchObject({ minHeight: 44 });
-  expect(styleOf(more).overflow).toBeUndefined();
-  expect(
-    [...nodes(tree, "View"), ...nodes(tree, "Pressable")].some((node) =>
-      JSON.stringify(styleOf(node)).includes("gradient"),
-    ),
-  ).toBe(false);
+  // Both items share the box: the same fill, corners and type.
+  const boxes = nodes(tree, "View").filter(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+  );
+  expect(boxes).toHaveLength(2);
+  for (const box of boxes)
+    expect(styleOf(box)).toMatchObject({
+      borderRadius: 14,
+      overflow: "hidden",
+    });
+  const lines = nodes(tree, "Text").filter(
+    (node) => node.props.numberOfLines === 3,
+  );
+  expect(lines.map((line) => text(line))).toEqual([OPTIONS[0]!, OPTIONS[1]!]);
+  // The second is cut and fades: clear at its top to the group's own surface at its bottom, a native vector gradient.
+  expect(styleOf(boxes[1]!).maxHeight).toBe(40);
+  const [fade] = nodes(boxes[1], "Svg");
+  expect(fade?.props).toMatchObject({
+    pointerEvents: "none",
+    accessibilityElementsHidden: true,
+    preserveAspectRatio: "none",
+  });
+  const stops = nodes(fade, "Stop").map((stop) => stop.props);
+  expect(stops).toEqual([
+    { offset: "0", stopColor: env.theme.tokens.bubbleIn, stopOpacity: 0 },
+    { offset: "0.85", stopColor: env.theme.tokens.bubbleIn, stopOpacity: 1 },
+  ]);
+  expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
+  // Only the second item fades.
+  expect(nodes(boxes[0], "Svg")).toHaveLength(0);
 });
 
-test("the card's rows have press feedback: iOS highlights a pressed row, Android ripples", () => {
-  const { tree } = card();
-  for (const label of [OPTIONS[0]!, "Show more reply suggestions"]) {
-    const row = labelled(tree, label)[0]!;
-    expect(pressedStyle(row), label).toMatchObject({
+test("the items have press feedback: iOS highlights a pressed one, Android ripples", () => {
+  const { tree } = group();
+  for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
+    expect(pressedStyle(labelled(tree, label)[0]!), label).toMatchObject({
       backgroundColor: env.theme.tokens.pressed,
     });
-  }
-  onAndroid();
-  useThemeKind("android");
-  const android = draw(SuggestionCard, {
-    replied: null,
-    view: { kind: "options", options: SUGGESTED },
-    picked: false,
-    indent: 44,
-    onPick: () => undefined,
-    onMore: () => undefined,
-    onRetry: () => undefined,
-  });
+  const android = group({}, "android");
   for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
     expect(
-      labelled(android, label)[0]?.props.android_ripple,
+      labelled(android.tree, label)[0]?.props.android_ripple,
       label,
     ).toBeDefined();
   onIos();
 });
 
-test("the card lines up with the incoming bubbles: 78% wide, after the avatar column, an opaque card with a radius of 20 and no glass", () => {
-  const { tree } = card();
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
-  const surface = nodes(tree, "View")[0]!;
-  expect(styleOf(surface)).toMatchObject({
-    width: "78%",
-    marginLeft: 44,
-    alignSelf: "flex-start",
-    borderRadius: 20,
-    backgroundColor: env.theme.tokens.card,
-  });
-  // Rows are inset 6, so their corners are 14.
-  const row = labelled(tree, OPTIONS[0]!)[0]!;
-  expect(styleOf(row)).toMatchObject({ minHeight: 44 });
-  const filled = nodes(tree, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
-  )!;
-  expect(styleOf(filled)).toMatchObject({
-    borderRadius: 14,
-    overflow: "hidden",
-  });
-  expect(text(tree)).toContain("Suggested");
-  expect(glyphs(tree)[0]).toBe("memory");
-  const direct = nodes(card({ indent: 0 }).tree, "View")[0]!;
-  expect(styleOf(direct).marginLeft).toBe(0);
-  useThemeKind("android");
-  const android = nodes(
-    draw(SuggestionCard, {
-      replied: null,
-      view: { kind: "options", options: SUGGESTED },
-      picked: false,
-      indent: 44,
-      onPick: () => undefined,
-      onMore: () => undefined,
-      onRetry: () => undefined,
-    }),
-    "View",
-  )[0]!;
-  expect(styleOf(android).borderRadius).toBe(16);
-});
-
-test("a real reply comes first as '<Name> already replied' with its quote, as the reply sheet shows it", () => {
-  const { tree } = card({
+test("a real reply comes first, after the message, as '<Name> already replied' with its quote", () => {
+  const { tree } = group({
     replied: { name: "Daniel", text: "I'm near there, I can go" },
   });
   const body = text(tree);
   expect(body.indexOf("Daniel already replied")).toBeGreaterThanOrEqual(0);
   expect(body.indexOf("Daniel already replied")).toBeLessThan(
-    body.indexOf("Suggested"),
+    body.indexOf(OPTIONS[0]!),
   );
   expect(body).toContain("I'm near there, I can go");
   expect(glyphs(tree)[0]).toBe("reply");
   // Without a real reply there is no such row: nothing is inferred.
-  expect(text(card().tree)).not.toContain("already replied");
+  expect(text(group().tree)).not.toContain("already replied");
 });
 
-test("the card keeps its size while suggestions load, fail or are fewer, so the chat never moves", () => {
-  const rows = (view: r<Record<string, unknown>>) => {
-    const { tree } = card({ view });
-    return [...nodes(tree, "View"), ...nodes(tree, "Pressable")].filter(
-      (node) => styleOf(node).minHeight === 44 && styleOf(node).marginTop === 4,
-    ).length;
-  };
-  // The second row's 44 pt is held in every state.
-  expect(rows({ kind: "options", options: SUGGESTED })).toBe(1);
-  expect(rows({ kind: "options", options: [SUGGESTED[0]!] })).toBe(1);
-  expect(rows({ kind: "loading" })).toBe(1);
-  expect(text(card({ view: { kind: "loading" } }).tree)).toContain(
+test("while there are no suggestions the group says why in the first item's place, with Try again where it helps", () => {
+  expect(text(group({ view: { kind: "loading" } }).tree)).toContain(
     "Reading suggestions…",
   );
-  expect(text(card({ view: { kind: "generating" } }).tree)).toContain(
+  expect(text(group({ view: { kind: "generating" } }).tree)).toContain(
     "Preparing suggestions…",
   );
-  expect(
-    text(
-      card({
-        view: { kind: "note", text: "This message has not been read yet." },
-      }).tree,
-    ),
-  ).toContain("This message has not been read yet.");
-  // With one option there is nothing to open the sheet for.
-  const one = card({ view: { kind: "options", options: [SUGGESTED[0]!] } });
-  expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
-});
-
-test("a failed read says so and offers Try again; an unsupported answer draws no card unless there is a real reply", () => {
-  const failed = card({
+  const failed = group({
     view: {
       kind: "unavailable",
       text: "Suggestions are not ready. Try again",
       retry: true,
     },
   });
-  expect(text(failed.tree)).toContain("Suggestions are not ready. Try again");
   const retry = nodes(failed.tree, "Pressable").find((node) =>
     text(node).includes("Try again"),
   )!;
   call(retry, "onPress");
   expect(failed.calls).toEqual(["retry"]);
-  const final = card({
-    view: {
-      kind: "unavailable",
-      text: "This chat is not shared with this Space.",
-      retry: false,
-    },
-  });
-  expect(
-    nodes(final.tree, "Pressable").some((node) => text(node) === "Try again"),
-  ).toBe(false);
-  expect(card({ view: { kind: "neutral" } }).tree).toBeNull();
-  expect(
-    card({
-      view: { kind: "neutral" },
-      replied: { name: "Daniel", text: "On it" },
-    }).tree,
-  ).not.toBeNull();
+  // One suggestion: nothing fades, and nothing opens the sheet from the group.
+  const one = group({ view: { kind: "options", options: [SUGGESTED[0]!] } });
+  expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
+  expect(labelled(one.tree, "Send this reply")).toHaveLength(1);
 });
 
 const entries = [
@@ -247,65 +216,53 @@ const entries = [
   { id: "b", text: "Mei likes tea", owner: "shared", ownerId: "user-mei" },
 ];
 
-function popover(count: number, list: readonly unknown[] = entries) {
+function sheet(
+  count: number,
+  list: readonly unknown[] | null = entries,
+  kind: "ios" | "android" = "ios",
+) {
   const calls: string[] = [];
-  const tree = draw(MemoryPopoverView, {
-    sparkle: createElement("View", { testID: "sparkle" }),
+  useThemeKind(kind);
+  if (kind === "android") onAndroid();
+  else onIos();
+  const tree = draw(MemoriesSheetView, {
     entries: list,
     count,
-    open: true,
-    onOpenChange: (open: boolean) => calls.push(`open=${String(open)}`),
+    onClose: () => calls.push("close"),
     onOpenMemory: (id: string) => calls.push(`memory:${id}`),
     onViewAll: () => calls.push("all"),
   });
   return { tree, calls };
 }
 
-function onIosPopover(count: number, list: readonly unknown[] = entries) {
-  useThemeKind("ios");
-  onIos();
-  return popover(count, list);
-}
-
-test("on iOS the sparkle opens the system popover, attached to it, and the system closing it is reported", () => {
-  const { tree, calls } = onIosPopover(1, entries.slice(0, 1));
-  const [popup] = nodes(tree, "Popover");
-  expect(popup?.props.isPresented).toBe(true);
-  // The sparkle is the trigger, hosted in the popover; the memories are its content.
-  const [trigger] = nodes(tree, "Popover.Trigger");
-  expect(nodes(trigger, "View").map((node) => node.props.testID)).toEqual([
-    "sparkle",
+test("on iOS a message's memories open in the system sheet at half height with its drag indicator, and the system closing it is reported", () => {
+  const { tree, calls } = sheet(1, entries.slice(0, 1));
+  const [bottom] = nodes(tree, "SwiftBottomSheet");
+  expect(bottom?.props.isPresented).toBe(true);
+  const [presented] = nodes(tree, "SwiftGroup");
+  expect(modifiersOf(presented!)).toEqual([
+    { $type: "presentationDetents", detents: ["medium", "large"] },
+    { $type: "presentationDragIndicator", visibility: "visible" },
   ]);
-  expect(nodes(trigger, "RNHostView")).toHaveLength(1);
-  expect(nodes(tree, "Popover.Content")).toHaveLength(1);
-  call(popup!, "onIsPresentedChange", false);
-  expect(calls).toEqual(["open=false"]);
+  expect(text(presented)).toContain("Memories");
+  call(bottom!, "onIsPresentedChange", false);
+  expect(calls).toEqual(["close"]);
+  // Closed, it is not presented.
+  expect(
+    nodes(sheet(1, null).tree, "SwiftBottomSheet")[0]?.props.isPresented,
+  ).toBe(false);
 });
 
-test("one memory shows its text and owner, and opens its sources", () => {
-  const { tree, calls } = onIosPopover(1, entries.slice(0, 1));
-  const [content] = nodes(tree, "Popover.Content");
-  expect(text(content)).toBe("Clinic visit for Ah Ma at 11Yours");
-  expect(text(content)).not.toContain("View all");
-  const [memory] = nodes(content, "SwiftButton");
-  call(memory!, "onPress");
-  expect(calls).toEqual(["memory:a"]);
-});
-
-test("several memories show each with its owner, in full to four lines, and a View all row", () => {
-  const { tree, calls } = onIosPopover(5);
-  const [content] = nodes(tree, "Popover.Content");
-  const rows = nodes(content, "SwiftButton");
+test("the sheet lists each memory with its owner, to three lines, and a View all row when the message has more", () => {
+  const { tree, calls } = sheet(5);
+  const rows = nodes(tree, "SwiftButton");
   expect(rows).toHaveLength(3);
   expect(text(rows[0])).toBe("Clinic visit for Ah Ma at 11Yours");
-  // The second is another member's, whose text the Space shares.
   expect(text(rows[1])).toBe("Mei likes tea" + "Shared");
-  // The words wrap to four lines under the system's own type, with no fade of ours.
   const words = nodes(rows[0], "SwiftText")[0]!;
   expect(modifiersOf(words).find((m) => m.$type === "lineLimit")?.limit).toBe(
-    4,
+    3,
   );
-  expect(nodes(content, "View")).toHaveLength(0);
   expect(rows[2]?.props).toMatchObject({
     label: "View all message memories…",
     systemImage: "chevron.forward",
@@ -313,32 +270,33 @@ test("several memories show each with its owner, in full to four lines, and a Vi
   call(rows[1]!, "onPress");
   call(rows[2]!, "onPress");
   expect(calls).toEqual(["memory:b", "all"]);
+  expect(nodes(sheet(2).tree, "SwiftButton")).toHaveLength(2);
 });
 
-test("on Android the sparkle drops a Material menu with an item for each memory and its owner, and a View all item", () => {
-  useThemeKind("android");
-  onAndroid();
-  const { tree, calls } = popover(5);
-  const [menu] = nodes(tree, "ComposeDropdownMenu");
-  expect(menu?.props.expanded).toBe(true);
-  expect(menu?.props.color).toBe(env.theme.tokens.popover);
-  // Tapping outside, or Back, asks the menu to close.
-  call(menu!, "onDismissRequest");
-  expect(calls).toEqual(["open=false"]);
-  const [trigger] = nodes(tree, "ComposeDropdownMenu.Trigger");
-  expect(nodes(trigger, "ComposeRNHostView")).toHaveLength(1);
-  expect(nodes(trigger, "View").map((node) => node.props.testID)).toEqual([
-    "sparkle",
+test("on Android the memories open in Material 3's modal bottom sheet, with its drag handle, as list items", () => {
+  const { tree, calls } = sheet(5, entries, "android");
+  const [bottom] = nodes(tree, "ModalBottomSheet");
+  // The default drag handle is Material's own: no custom one replaces it.
+  expect(bottom?.props.showDragHandle).toBeUndefined();
+  expect(bottom?.props.containerColor).toBe(env.theme.tokens.popover);
+  call(bottom!, "onDismissRequest");
+  const items = nodes(tree, "ListItem");
+  expect(items.map((item) => text(item))).toEqual([
+    "Memories",
+    "Clinic visit for Ah Ma at 11Yours",
+    "Mei likes tea" + "Shared",
+    "View all message memories…",
   ]);
-  const items = nodes(tree, "ComposeMenuItem");
-  expect(items).toHaveLength(3);
-  expect(text(items[0])).toBe("Clinic visit for Ah Ma at 11Yours");
-  expect(text(items[1])).toBe("Mei likes tea" + "Shared");
-  expect(text(items[2])).toBe("View all message memories…");
-  for (const item of items) call(item, "onClick");
-  expect(calls).toEqual(["open=false", "memory:a", "memory:b", "all"]);
-  // Every memory listed: no View all item.
-  expect(nodes(popover(2).tree, "ComposeMenuItem")).toHaveLength(2);
+  for (const item of items.slice(1))
+    (
+      modifiersOf(item).find((m) => m.$type === "clickable")
+        ?.eventListener as () => void
+    )();
+  expect(calls).toEqual(["close", "memory:a", "memory:b", "all"]);
+  // Closed, there is no sheet.
+  expect(
+    nodes(sheet(1, null, "android").tree, "ModalBottomSheet"),
+  ).toHaveLength(0);
   onIos();
 });
 

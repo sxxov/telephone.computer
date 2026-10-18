@@ -1,8 +1,4 @@
 import { expect, test } from "bun:test";
-import {
-  refineBusy,
-  refineStatus,
-} from "../../../packages/client/messenger/src/features/suggestions/refine-status";
 import { slotStatusText } from "../../../packages/client/messenger/src/features/suggestions/slot";
 import { sheetMessage } from "../../../packages/client/messenger/src/features/conversation/replied";
 import { indexReplies } from "../../../packages/client/messenger/src/features/conversation/replies";
@@ -32,20 +28,20 @@ import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
-const ReplySheetContent = await loadSource(
-  "features/conversation/components/ReplySheetContent.tsx",
-  "ReplySheetContent",
+const SheetOptions = await loadSource(
+  "features/conversation/components/SheetOptions.tsx",
+  "SheetOptions",
+);
+const AskField = await loadSource(
+  "features/conversation/components/AskField.tsx",
+  "AskField",
 );
 const CollapsedStrip = await loadSource(
   "features/conversation/components/CollapsedStrip.tsx",
   "CollapsedStrip",
 );
-const RefineRowView = await loadSource(
-  "features/suggestions/components/RefineRowView.tsx",
-  "RefineRowView",
-);
 
-// The reply sheet's content, the collapsed strip and the refine row (ui.md 3.4).
+// The reply sheet's suggestions, its Ask field and its strip (C137).
 
 const OPTIONS = [
   "I can pick her up, I'll leave at 10:30",
@@ -57,11 +53,9 @@ const SUGGESTED = OPTIONS.map((text) => option(text));
 function content(overrides: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   useThemeKind("ios-glass");
-  const tree = draw(ReplySheetContent, {
-    replied: null,
+  const tree = draw(SheetOptions, {
+    answer: null,
     view: { kind: "options", options: SUGGESTED },
-    refine: createElement("View", { testID: "refine-row" }),
-    compact: false,
     onPick: (value: string) => calls.push(`pick ${value}`),
     onOpenSource: (source: r<{ memoryId: string; ownerId: string }>) =>
       calls.push(`source ${source.ownerId} ${source.memoryId}`),
@@ -73,8 +67,8 @@ function content(overrides: r<Record<string, unknown>> = {}) {
 
 test("the sheet lists the suggested replies on filled rows, not glass, and tapping one fills the composer and nothing else", () => {
   const { tree, calls } = content();
-  expect(text(tree)).toContain("Suggested replies");
-  expect(glyphs(tree)).toContain("memory");
+  // No caption over them (C137).
+  expect(text(tree)).not.toContain("Suggested");
   const rows = OPTIONS.map((option) => labelled(tree, option)[0]!);
   for (const [index, option] of OPTIONS.entries()) {
     expect(rows[index]?.props).toMatchObject({
@@ -209,11 +203,9 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
   // Android: 48 dp, and a ripple, on the chip a Material menu drops from.
   onAndroid();
   useThemeKind("android");
-  const android = draw(ReplySheetContent, {
-    replied: null,
+  const android = draw(SheetOptions, {
+    answer: null,
     view,
-    refine: createElement("View", {}),
-    compact: false,
     onPick: () => undefined,
     onOpenSource: () => undefined,
     onRetry: () => undefined,
@@ -245,16 +237,14 @@ test("on Android several memories drop a Material menu from the chip, each item 
     ],
   };
   const props = {
-    replied: null,
+    answer: null,
     view,
-    refine: createElement("View", {}),
-    compact: false,
     onPick: () => undefined,
     onOpenSource: (source: r<{ memoryId: string; ownerId: string }>) =>
       calls.push(`source ${source.ownerId} ${source.memoryId}`),
     onRetry: () => undefined,
   };
-  const shown = mount(ReplySheetContent, props);
+  const shown = mount(SheetOptions, props);
   expect(nodes(shown.tree, "ComposeDropdownMenu")[0]?.props.expanded).toBe(
     false,
   );
@@ -274,21 +264,6 @@ test("on Android several memories drop a Material menu from the chip, each item 
     false,
   );
   onIos();
-});
-
-test('a real reply comes first, as "<Name> already replied" with its quote, before the suggestions', () => {
-  const { tree } = content({
-    replied: { name: "Daniel", text: "I'm near there, I can go" },
-  });
-  const words = text(tree);
-  expect(words.indexOf("Daniel already replied")).toBeGreaterThanOrEqual(0);
-  expect(words.indexOf("Daniel already replied")).toBeLessThan(
-    words.indexOf("Suggested replies"),
-  );
-  expect(words).toContain("I'm near there, I can go");
-  expect(glyphs(tree)[0]).toBe("reply");
-  // Without a real reply there is no such row.
-  expect(text(content().tree)).not.toContain("already replied");
 });
 
 test("suggestions that are not there yet say so in place of the rows, with Try again where trying again can help", () => {
@@ -352,26 +327,6 @@ test("a wait that outlasted its budget says why in a filled row and offers the s
   );
 });
 
-test("while the refine prompt is typed with the keyboard up the sheet is the refine row alone, in the same place", () => {
-  const full = content();
-  const compact = content({
-    compact: true,
-    replied: { name: "Daniel", text: "x" },
-  });
-  expect(text(compact.tree)).not.toContain("Suggested replies");
-  expect(text(compact.tree)).not.toContain("already replied");
-  const refineHolder = (tree: unknown) =>
-    nodes(tree, "View").find(
-      (node) =>
-        (node.props.children as Node | undefined)?.props?.testID ===
-        "refine-row",
-    )!;
-  expect(refineHolder(compact.tree)).toBeDefined();
-  expect(refineHolder(full.tree)).toBeDefined();
-  expect(styleOf(refineHolder(compact.tree)).marginTop).toBe(0);
-  expect(styleOf(refineHolder(full.tree)).marginTop).toBe(8);
-});
-
 const strip = (overrides: r<Record<string, unknown>> = {}) => {
   const calls: string[] = [];
   useThemeKind("ios-glass");
@@ -386,7 +341,7 @@ const strip = (overrides: r<Record<string, unknown>> = {}) => {
   return { tree, calls };
 };
 
-test("the strip shows the reply arrow, the message, the suggestion count and a chevron up; tapping it opens the half sheet and its close button ends the reply", () => {
+test("the strip shows the reply arrow, the message, the suggestion count and a chevron up; tapping it brings the sheet up and its close button ends the reply", () => {
   const { tree, calls } = strip();
   const button = labelled(
     tree,
@@ -400,7 +355,7 @@ test("the strip shows the reply arrow, the message, the suggestion count and a c
   // The count capsule holds the sparkle and the number only.
   expect(words.endsWith("3")).toBe(true);
   call(button, "onPress");
-  const close = labelled(tree, "Close reply suggestions")[0]!;
+  const close = labelled(tree, "Cancel reply")[0]!;
   call(close, "onPress");
   expect(calls).toEqual(["expand", "close"]);
   expect(decorations(tree)).toEqual([]);
@@ -433,7 +388,7 @@ test("the strip is an ordinary row, never a sheet: a floating control with the c
   expect(pressedStyle(button)).toMatchObject({
     backgroundColor: env.theme.tokens.pressed,
   });
-  const close = labelled(tree, "Close reply suggestions")[0]!;
+  const close = labelled(tree, "Cancel reply")[0]!;
   expect(styleOf(close)).toMatchObject({ width: 44, height: 44 });
   expect(pressedStyle(close)).toMatchObject({ opacity: 0.6 });
 });
@@ -452,126 +407,76 @@ test("a strip with no count draws no capsule, and one suggestion reads in the si
   ).toHaveLength(1);
 });
 
-function refine(overrides: r<Record<string, unknown>> = {}) {
+function ask(overrides: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   useThemeKind("ios-glass");
-  const tree = draw(RefineRowView, {
-    open: false,
-    instruction: "",
-    busy: false,
-    status: null,
-    onOpen: () => calls.push("open"),
-    onInstruction: (value: string) => calls.push(`type ${value}`),
-    onRefine: () => calls.push("refine"),
+  const tree = draw(AskField, {
+    text: "",
+    state: { answer: null, status: "idle", reason: null },
+    autoFocus: false,
+    onChange: (value: string) => calls.push(`type ${value}`),
+    onSubmit: () => calls.push("submit"),
     ...overrides,
   });
   return { tree, calls };
 }
 
-test('the refine row is the wand and "Refine with a prompt…"; tapping it opens the prompt', () => {
-  const { tree, calls } = refine();
-  const button = nodes(tree, "Pressable")[0]!;
-  expect(button.props.accessibilityLabel).toBe("Refine with a prompt");
-  expect(text(button)).toBe("Refine with a prompt…");
-  expect(glyphs(button)).toEqual(["wand"]);
-  expect(nodes(tree, "TextInput")).toHaveLength(0);
-  call(button, "onPress");
-  expect(calls).toEqual(["open"]);
+test('the Ask field is a field, "Ask…", with no button: what is typed asks as the person types, and the return key asks at once', () => {
+  const { tree, calls } = ask();
+  const field = nodes(tree, "TextInput")[0]!;
+  expect(field.props).toMatchObject({
+    placeholder: "Ask…",
+    accessibilityLabel: "Ask for a reply",
+    returnKeyType: "search",
+    maxLength: 500,
+  });
+  call(field, "onChangeText", "shorter");
+  call(field, "onSubmitEditing");
+  expect(calls).toEqual(["type shorter", "submit"]);
+  // No Refine button; the wand marks it as the composer's wand does.
+  expect(text(tree)).not.toContain("Refine");
+  expect(glyphs(tree)).toEqual(["wand"]);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
 });
 
-test("the refine row is a filled row, a full touch target high, highlighted while pressed, with no glass", () => {
-  const closed = refine();
-  const button = nodes(closed.tree, "Pressable")[0]!;
-  expect(styleOf(button).minHeight).toBe(44);
-  expect(pressedStyle(button)).toMatchObject({
-    backgroundColor: env.theme.tokens.pressed,
-  });
-  const open = refine({ open: true });
-  for (const tree of [closed.tree, open.tree]) {
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(
-      nodes(tree, "View").some(
-        (node) =>
-          styleOf(node).backgroundColor === env.theme.tokens.muted &&
-          styleOf(node).borderRadius === 18,
-      ),
-    ).toBe(true);
-  }
-  // The prompt's row keeps the touch height too.
+test("with text, the field has a clear button, a full touch target, that empties it", () => {
+  const { tree, calls } = ask({ text: "shorter" });
+  const clear = labelled(tree, "Clear")[0]!;
+  expect(styleOf(clear)).toMatchObject({ width: 44, height: 44 });
+  call(clear, "onPress");
+  expect(calls).toEqual(["type "]);
+  expect(labelled(ask().tree, "Clear")).toHaveLength(0);
+});
+
+test("under the field: that an answer is coming while an ask is out, and why none came when it failed", () => {
   expect(
-    nodes(open.tree, "View").some((node) => styleOf(node).minHeight === 44),
-  ).toBe(true);
-});
-
-test("open, the row is a prompt field with a Refine button that asks through the existing refine request", () => {
-  const { tree, calls } = refine({
-    open: true,
-    instruction: "say I'll be late",
-  });
-  const [input] = nodes(tree, "TextInput");
-  expect(input?.props).toMatchObject({
-    accessibilityLabel: "Refine prompt",
-    placeholder: "e.g. say I'll be 15 min late",
-    value: "say I'll be late",
-    autoFocus: true,
-  });
-  expect(input?.props.maxLength).toBeGreaterThan(0);
-  call(input!, "onChangeText", "say I'll be 15 min late");
-  call(input!, "onSubmitEditing");
-  const button = nodes(tree, "Pressable").find(
-    (item) => item.props.accessibilityLabel === "Refine",
-  )!;
-  call(button, "onPress");
-  expect(calls).toEqual(["type say I'll be 15 min late", "refine", "refine"]);
-  // Refine is the filled (prominent) button in the tint.
-  expect(modifierOf(button.props.native as Node, "buttonStyle").style).toBe(
-    "borderedProminent",
-  );
-});
-
-test("while a refinement is answered the Refine button is disabled, and how it went is told under the row", () => {
-  const { tree } = refine({
-    open: true,
-    busy: true,
-    status: "Refining your draft…",
-  });
-  const button = nodes(tree, "Pressable").find(
-    (item) => item.props.accessibilityLabel === "Refine",
-  )!;
-  expect(button.props.disabled).toBe(true);
-  expect(text(tree)).toContain("Refining your draft…");
-  expect(
-    nodes(tree, "View").some(
-      (node) => node.props.accessibilityLiveRegion === "polite",
+    labelled(
+      ask({ state: { answer: null, status: "asking", reason: null } }).tree,
+      "Asking…",
     ),
-  ).toBe(true);
+  ).toHaveLength(1);
+  const failed = ask({
+    state: {
+      answer: null,
+      status: "failed",
+      reason: "No answer came. Try again",
+    },
+  });
+  expect(text(failed.tree)).toContain("No answer came. Try again");
   expect(
-    nodes(refine({ open: true }).tree, "View").some(
-      (node) => node.props.accessibilityLiveRegion === "polite",
-    ),
-  ).toBe(false);
+    text(ask({ state: { answer: "x", status: "waiting", reason: null } }).tree),
+  ).toBe("");
 });
 
-test("the wand's words: asking and running are refining, a stale or failed one says why", () => {
-  expect(refineStatus({ kind: "idle" })).toBeNull();
-  expect(refineStatus({ kind: "asking" })).toBe("Refining your draft…");
-  expect(refineStatus({ kind: "running" })).toBe("Refining your draft…");
-  expect(refineStatus({ kind: "filled" })).toBe(
-    "Your draft was refined. Check it before sending.",
-  );
-  expect(refineStatus({ kind: "stale" })).toBe(
-    "Your draft changed, so the refinement was not used.",
-  );
+test("a reply with no sheet shows the strip without a count or chevron, saying what it answers, and only its close button acts", () => {
+  const { tree, calls } = strip({ onExpand: null, count: 0 });
+  expect(glyphs(tree)).toEqual(["reply", "close"]);
+  expect(labelled(tree, "Replying to Wei Jie")).toHaveLength(1);
   expect(
-    refineStatus({
-      kind: "failed",
-      reason: "Write a draft or say what to write.",
-    }),
-  ).toBe("Write a draft or say what to write.");
-  expect(refineBusy({ kind: "asking" })).toBe(true);
-  expect(refineBusy({ kind: "running" })).toBe(true);
-  for (const kind of ["idle", "filled", "stale"] as const)
-    expect(refineBusy({ kind })).toBe(false);
+    nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
+  ).toEqual(["Cancel reply"]);
+  call(labelled(tree, "Cancel reply")[0]!, "onPress");
+  expect(calls).toEqual(["close"]);
 });
 
 test("the suggestion states' words are shared by the card and the sheet", () => {

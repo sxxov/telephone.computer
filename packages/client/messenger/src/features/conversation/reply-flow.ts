@@ -1,26 +1,22 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import type { SourceMessageRef } from "@common/contracts/source";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useWindowDimensions } from "react-native";
+import { BackHandler } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
+import { SHEET_COLLAPSE_DRAG } from "../../limits";
 import type { ComposerModel } from "../composer/hooks/useComposer";
 import type { ScrollHandlers } from "../media/api";
 import type { SuggestionScope } from "../suggestions/api";
 import type { SuggestionTarget } from "../suggestions/requests";
-import type { BottomAnchor } from "./anchor";
-import { ABOVE_COMPOSER } from "./floating";
-import { messageRowIndex, type TimelineRow } from "./bubbles";
 import { useLatest } from "./latest";
 import type { ReplyableTarget } from "./replyable";
 import {
-  collapseOnDrag,
+  collapseAfterScroll,
   useReplySheet,
   type ReplySheet,
   type SheetOpener,
 } from "./reply-sheet";
 import { openSheetFor, replyTo } from "./reply-start";
-import { halfSheetHeight } from "./reply-sheet-route";
-import type { ChatRoute } from "./routes";
 
 type FlowInput = {
   sheet: ReplySheet;
@@ -32,32 +28,34 @@ type FlowInput = {
 
 /**
  * How a reply starts (see `reply-start.ts`), as stable callbacks the timeline's
- * rows can hold: `openSheet` for the inline card, the wand and the menu, and
- * `reply` for the long-press menu's Reply.
+ * rows can hold: `openSheet` for the inline group's faded suggestion and the
+ * wand, and `reply` for the menus' Reply and a swipe to reply.
  */
 function useReplyFlow(input: r<FlowInput>): {
   opener: SheetOpener;
-  openSheet: (target: r<SuggestionTarget>, refine?: boolean) => void;
+  openSheet: (target: r<SuggestionTarget>, ask?: boolean) => void;
   reply: (event: r<TimelineEvent>) => void;
 } {
   const { sheet } = input;
   const latest = useLatest(input);
   const openSheet = useCallback(
-    (target: r<SuggestionTarget>, refine = false) =>
-      openSheetFor(latest.current, latest.current.events, target, refine),
+    (target: r<SuggestionTarget>, ask = false) =>
+      openSheetFor(latest.current, latest.current.events, target, ask),
     [latest],
   );
   const reply = useCallback(
     (event: r<TimelineEvent>) => replyTo(latest.current, latest.current, event),
     [latest],
   );
-  const openKey = sheet.state.target?.targetKey ?? null;
+  const expandedKey = sheet.state.expanded
+    ? (sheet.state.target?.targetKey ?? null)
+    : null;
   const opener = useMemo(
     () => ({
-      openKey,
+      expandedKey,
       open: (target: r<SuggestionTarget>) => openSheet(target),
     }),
-    [openKey, openSheet],
+    [expandedKey, openSheet],
   );
   return { opener, openSheet, reply };
 }
@@ -83,49 +81,39 @@ function useCloseWhenReplyEnds(
   }, [replyTo === null, close]);
 }
 
-type RevealInput = {
-  sheet: ReplySheet;
-  anchor: BottomAnchor;
-  rows: readonly r<TimelineRow>[];
-  /** From the list's bottom edge to the sheet's top edge, with the room above the sheet. */
-  clearance: number;
-};
-
-/**
- * Lifts the message above the half sheet: the timeline scrolls so the message
- * sits just above the sheet's top edge, each time the sheet opens. The
- * original bubble is the one in the timeline; nothing is drawn twice.
- */
-function useRevealAboveSheet(input: r<RevealInput>): void {
-  const { target, expanded } = input.sheet.state;
+/** Android's Back shrinks the sheet back while it is up, before it leaves the chat. */
+function useBackCollapses(expanded: boolean, collapse: () => void): void {
   useEffect(() => {
-    if (target === null || !expanded) return;
-    const index = messageRowIndex(input.rows, target.messageId);
-    if (index >= 0) input.anchor.reveal(index, input.clearance);
-  }, [target?.targetKey, expanded]);
+    if (!expanded) return undefined;
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => {
+      collapse();
+      return true;
+    });
+    return () => listener.remove();
+  }, [expanded, collapse]);
 }
 
 type UiInput = {
-  /** The chat the sheet is for: its route is pushed over the conversation. */
-  chat: ChatRoute;
+  chatKey: string;
   composer: ComposerModel;
   events: readonly r<TimelineEvent>[];
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
-  /** The timeline's own scroll handlers, which a drag also collapses the sheet through. */
+  /** The timeline's own scroll handlers, which a long scroll also shrinks the sheet through. */
   scroll: ScrollHandlers;
 };
 
 /**
- * The reply sheet and how the conversation drives it: its state, how a reply
- * opens it, the timeline's scroll handlers that put the half sheet away
- * (leaving the strip), and what ends it: the reply ending (the reply context
- * dropped, or sent). The half sheet covers the composer, so a keyboard left up
- * from typing there goes when the sheet opens; the refine prompt asks for its
- * own.
+ * The reply sheet and how the conversation drives it (C137): its state, how a
+ * reply opens it, and what shrinks it back into its strip: a scroll of the
+ * timeline of about 300 points, Android's Back, and (in the sheet) a drag down
+ * or a tap on its handle or message. The reply ending (the reply context
+ * dropped, or sent) ends it. A keyboard left up from the composer goes when
+ * the sheet opens, so its suggestions show; the wand opens it on its Ask
+ * field, which takes the keyboard itself.
  */
 export function useReplyUi(input: r<UiInput>) {
-  const sheet = useReplySheet(input.chat);
+  const sheet = useReplySheet(input.chatKey);
   const flow = useReplyFlow({
     sheet,
     composer: input.composer,
@@ -136,40 +124,15 @@ export function useReplyUi(input: r<UiInput>) {
   const { scroll } = input;
   const { collapse } = sheet;
   const handlers = useMemo(
-    () => collapseOnDrag(scroll, collapse),
+    () => collapseAfterScroll(scroll, collapse, SHEET_COLLAPSE_DRAG),
     [scroll, collapse],
   );
   useCloseWhenReplyEnds(sheet, input.composer.replyTo);
-  const opened = sheet.state.expanded
-    ? (sheet.state.target?.targetKey ?? null)
-    : null;
-  const refining = sheet.state.refine;
+  useBackCollapses(sheet.state.expanded, collapse);
+  const opened = flow.opener.expandedKey;
+  const asking = sheet.state.ask;
   useEffect(() => {
-    if (opened !== null && !refining) void KeyboardController.dismiss();
+    if (opened !== null && !asking) void KeyboardController.dismiss();
   }, [opened]);
   return { sheet, flow, handlers };
-}
-
-/**
- * The room the half sheet takes from the timeline while its route is open. The
- * sheet is the platform's own, anchored to the screen's bottom, so its height
- * is known from its detent and the screen's: the timeline pads its content to
- * end above it (`inset`: what reaches past the composer's own room, the strip
- * included), and the message is lifted above it. The strip takes none of it:
- * it is part of the composer's area.
- */
-export function useTray(
-  input: r<Omit<RevealInput, "clearance"> & { bottom: number }>,
-) {
-  const screen = useWindowDimensions();
-  const { target, expanded } = input.sheet.state;
-  const clearance =
-    target === null || !expanded ? 0 : halfSheetHeight(screen) + ABOVE_COMPOSER;
-  useRevealAboveSheet({
-    sheet: input.sheet,
-    anchor: input.anchor,
-    rows: input.rows,
-    clearance,
-  });
-  return { inset: Math.max(0, clearance - input.bottom) };
 }

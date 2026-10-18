@@ -126,3 +126,19 @@ export const REMEMBER_NOTICE_MS = 8000;
 // to hold them. A finish that came too early only shows the "not signed in yet" notice, and Done is always there;
 // the value is a first estimate to measure on a device (NU-13).
 export const SIGN_IN_SETTLE_MS = 800;
+// The reply sheet's Ask field asks for a reply once the person stops typing for this long (C137): a pause between
+// words while typing on a phone is about 300 to 500 ms, so 600 ms waits out those and sends when the person stops to
+// read or think. Each ask starts a model job that costs seconds and money, so the pause leans longer than a search
+// box's 300 ms; a newer ask cancels the one before, so at most one is ever waited on.
+export const ASK_PAUSE_MS = 600;
+// Reply sheet gestures (C137). A drag of the sheet down, or a scroll of the timeline behind it, this far shrinks the
+// sheet back into its strip and the inline suggestions: the owner's "~300px". A quick flick shrinks it sooner, as a
+// platform sheet does: faster than this, in points per second, once it has moved the distance below.
+export const SHEET_COLLAPSE_DRAG = 300;
+export const SHEET_FLICK_SPEED = 1000;
+export const SHEET_FLICK_MIN = 48;
+// Swipe to reply (C137): a message follows the finger to the right, held back past this distance, and a release
+// beyond it starts the reply, with a haptic as it crosses, as WhatsApp does. The bubble never travels further than
+// the second distance.
+export const SWIPE_REPLY_AT = 64;
+export const SWIPE_REPLY_MAX = 96;

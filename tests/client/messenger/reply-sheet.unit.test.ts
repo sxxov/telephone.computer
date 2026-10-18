@@ -1,11 +1,6 @@
 import { expect, test } from "bun:test";
-// The sheet's state module reads the router; the shared stand-ins come first.
+// The sheet's modules load React Native; the shared stand-ins come first.
 import "./native-conversation.support";
-import { bottomAnchor } from "../../../packages/client/messenger/src/features/conversation/anchor";
-import {
-  messageRowIndex,
-  timelineRows,
-} from "../../../packages/client/messenger/src/features/conversation/bubbles";
 import type {
   SheetAction,
   SheetState,
@@ -15,15 +10,30 @@ import {
   pickSuggestion,
   replyTo,
 } from "../../../packages/client/messenger/src/features/conversation/reply-start";
+import {
+  sheetCollapses,
+  sheetOffset,
+  swipeOffset,
+  swipeProgress,
+  swipeReplies,
+} from "../../../packages/client/messenger/src/features/conversation/gestures";
+import {
+  quickSend,
+  quickSendable,
+} from "../../../packages/client/messenger/src/features/composer/quick-send";
 import { message } from "./read-model.support";
-import { ScrollViewModel } from "./scroll-view.support";
+import { option } from "./suggestion-options.support";
 
-// The sheet's state module reads the router, so it loads after the stand-ins.
-const { CLOSED, collapseOnDrag, replySheetState } =
+const { CLOSED, collapseAfterScroll, replySheetState } =
   await import("../../../packages/client/messenger/src/features/conversation/reply-sheet");
+const { sheetRoom } =
+  await import("../../../packages/client/messenger/src/features/conversation/use-sheet-drag");
+const { sheetOptions } =
+  await import("../../../packages/client/messenger/src/features/conversation/sheet-options");
 
-// The reply sheet (ui.md 3.4): its states, what a scroll of the timeline does to
-// it, how a reply starts, and that a tapped suggestion only fills the composer.
+// The reply sheet (C137): its states, what shrinks it back, the numbers of
+// its gestures and of swipe to reply, how a reply starts, what the sheet
+// lists, and the inline group's quick send.
 
 const target = (key: string) => ({
   targetKey: key.repeat(64),
@@ -39,24 +49,20 @@ function run(
   return actions.reduce<SheetState>(replySheetState, from);
 }
 
-test("the sheet opens expanded for a message, and closing puts it all away", () => {
-  const open = run([{ kind: "open", target: target("a"), refine: false }]);
-  expect(open).toEqual({
-    target: target("a"),
-    expanded: true,
-    refine: false,
-  });
+test("the sheet opens up for a message, and closing puts it all away", () => {
+  const open = run([{ kind: "open", target: target("a"), ask: false }]);
+  expect(open).toEqual({ target: target("a"), expanded: true, ask: false });
   expect(run([{ kind: "close" }], open)).toBe(CLOSED);
   // Closing a closed sheet is no change at all.
   expect(run([{ kind: "close" }])).toBe(CLOSED);
 });
 
-test("dragging the timeline puts the half sheet away and leaves the strip, and the strip opens it again", () => {
-  const open = run([{ kind: "open", target: target("a"), refine: false }]);
+test("shrinking the sheet leaves its strip, and the strip brings it up again", () => {
+  const open = run([{ kind: "open", target: target("a"), ask: true }]);
   const strip = run([{ kind: "collapse" }], open);
-  expect(strip).toMatchObject({ target: target("a"), expanded: false });
+  expect(strip).toEqual({ target: target("a"), expanded: false, ask: false });
   expect(run([{ kind: "expand" }], strip)).toMatchObject({ expanded: true });
-  // Neither applies where there is nothing to put away or open, and the same state comes back, so nothing is drawn again.
+  // Neither applies where there is nothing to shrink or bring up, and the same state comes back, so nothing is drawn again.
   expect(run([{ kind: "collapse" }])).toBe(CLOSED);
   expect(run([{ kind: "expand" }])).toBe(CLOSED);
   expect(run([{ kind: "collapse" }], strip)).toBe(strip);
@@ -65,28 +71,22 @@ test("dragging the timeline puts the half sheet away and leaves the strip, and t
   expect(run([{ kind: "close" }], strip)).toBe(CLOSED);
 });
 
-test("opening another message starts fresh; opening the open one keeps it and the wand opens its refine row", () => {
-  const a = run([{ kind: "open", target: target("a"), refine: false }]);
-  const refining = run(
-    [{ kind: "open", target: target("a"), refine: true }],
-    a,
-  );
-  expect(refining).toMatchObject({ target: target("a"), refine: true });
-  // The refine row stays open while the sheet is put away and opened again for the same message.
-  const strip = run([{ kind: "collapse" }], refining);
-  expect(strip.refine).toBe(true);
+test("opening another message starts fresh; the wand opens the sheet on its Ask field", () => {
+  const a = run([{ kind: "open", target: target("a"), ask: false }]);
+  expect(run([{ kind: "open", target: target("a"), ask: true }], a)).toEqual({
+    target: target("a"),
+    expanded: true,
+    ask: true,
+  });
+  const strip = run([{ kind: "collapse" }], a);
   expect(
-    run([{ kind: "open", target: target("a"), refine: false }], strip),
-  ).toEqual({ target: target("a"), expanded: true, refine: true });
-  // Another message is a new sheet: open, refine closed.
-  expect(
-    run([{ kind: "open", target: target("b"), refine: false }], strip),
-  ).toEqual({ target: target("b"), expanded: true, refine: false });
+    run([{ kind: "open", target: target("b"), ask: false }], strip),
+  ).toEqual({ target: target("b"), expanded: true, ask: false });
 });
 
-test("only a drag of the timeline collapses the sheet; the scroll that lifts a message does not", () => {
+test("a scroll that travels 300 points from where the drag began shrinks the sheet; shorter ones and the app's own scrolls do not", () => {
   const calls: string[] = [];
-  const handlers = collapseOnDrag(
+  const handlers = collapseAfterScroll(
     {
       onScrollBeginDrag: () => calls.push("media:begin"),
       onScrollEndDrag: () => calls.push("media:end"),
@@ -94,30 +94,149 @@ test("only a drag of the timeline collapses the sheet; the scroll that lifts a m
       onMomentumScrollEnd: () => calls.push("media:momentum-end"),
     },
     () => calls.push("collapse"),
+    300,
   );
-  handlers.onScrollBeginDrag();
-  expect(calls).toEqual(["collapse", "media:begin"]);
+  const at = (y: number) => ({ nativeEvent: { contentOffset: { y } } });
+  handlers.onScrollBeginDrag(at(500));
+  handlers.onScrollEndDrag(at(250));
+  expect(calls).toEqual(["media:begin", "media:end"]);
   calls.length = 0;
+  // Down or up: the distance counts either way, and only once per drag.
+  handlers.onScrollBeginDrag(at(500));
+  handlers.onScrollEndDrag(at(810));
   handlers.onMomentumScrollBegin();
-  handlers.onMomentumScrollEnd();
-  handlers.onScrollEndDrag();
-  expect(calls).toEqual(["media:momentum", "media:momentum-end", "media:end"]);
+  handlers.onMomentumScrollEnd(at(1400));
+  expect(calls).toEqual([
+    "media:begin",
+    "collapse",
+    "media:end",
+    "media:momentum",
+    "media:momentum-end",
+  ]);
+  calls.length = 0;
+  // A glide with no drag before it (the list following new messages) never shrinks it.
+  handlers.onMomentumScrollBegin();
+  handlers.onMomentumScrollEnd(at(3000));
+  expect(calls).toEqual(["media:momentum", "media:momentum-end"]);
 });
 
-test("the message is lifted above the sheet: its row's bottom edge goes to the sheet's top edge", () => {
-  const events = [message(1), message(2), message(3)];
-  const rows = timelineRows(events, "me", Date.parse(events[2]!.sentAt), null);
-  // A day row comes first, so the third message is the fourth row.
-  expect(messageRowIndex(rows, "message-3")).toBe(3);
-  expect(messageRowIndex(rows, "message-9")).toBe(-1);
-  const anchor = bottomAnchor();
-  const model = new ScrollViewModel(anchor, {
-    height: 700,
-    content: 2000,
-    y: 1300,
+test("the sheet follows a drag down only, and lets go into its strip at 300 points or on a flick", () => {
+  expect(sheetOffset(-40)).toBe(0);
+  expect(sheetOffset(120)).toBe(120);
+  expect(sheetCollapses(299, 0)).toBe(false);
+  expect(sheetCollapses(300, 0)).toBe(true);
+  // A flick: fast, and moved a little.
+  expect(sheetCollapses(48, 1000)).toBe(true);
+  expect(sheetCollapses(47, 3000)).toBe(false);
+  expect(sheetCollapses(100, 999)).toBe(false);
+});
+
+test("a swipe to reply follows the finger to 64 points, then is held, never past 96, and replies past 64", () => {
+  expect(swipeOffset(-30)).toBe(0);
+  expect(swipeOffset(40)).toBe(40);
+  expect(swipeOffset(64)).toBe(64);
+  expect(swipeOffset(100)).toBeCloseTo(64 + 36 * 0.35);
+  expect(swipeOffset(400)).toBe(96);
+  expect(swipeReplies(63)).toBe(false);
+  expect(swipeReplies(64)).toBe(true);
+  expect(swipeProgress(0)).toBe(0);
+  expect(swipeProgress(32)).toBe(0.5);
+  expect(swipeProgress(200)).toBe(1);
+});
+
+test("the sheet takes what is left between the bar and the composer, about half the screen with the keyboard down, and never less than its handle, message and Ask need", () => {
+  // 800 tall, 118 above, 90 below: 592 left, half the screen-ish is 480.
+  expect(sheetRoom({ window: 800, above: 118, below: 90, keyboard: 0 })).toBe(
+    480,
+  );
+  // With the keyboard up it takes all that is left above it.
+  expect(sheetRoom({ window: 800, above: 118, below: 90, keyboard: 300 })).toBe(
+    292,
+  );
+  // A small screen with a keyboard still gets the least it needs; its suggestions scroll.
+  expect(sheetRoom({ window: 600, above: 118, below: 90, keyboard: 300 })).toBe(
+    200,
+  );
+});
+
+test("the sheet lists three suggestions, the answer to an ask first, never the same text twice", () => {
+  const view = {
+    kind: "options",
+    options: ["A", "B", "C"].map((value) => option(value)),
+  } as const;
+  expect(sheetOptions(null, view).map((row) => row.text)).toEqual([
+    "A",
+    "B",
+    "C",
+  ]);
+  expect(sheetOptions("Asked", view).map((row) => row.text)).toEqual([
+    "Asked",
+    "A",
+    "B",
+  ]);
+  expect(sheetOptions("B", view).map((row) => row.text)).toEqual([
+    "B",
+    "A",
+    "C",
+  ]);
+  // The answer names no memories; with no options yet it stands alone.
+  expect(sheetOptions("Asked", { kind: "loading" })).toEqual([
+    { text: "Asked", sources: { total: 0, memories: [] } },
+  ]);
+  expect(sheetOptions(null, { kind: "loading" })).toEqual([]);
+});
+
+test("the first suggestion's button sends only where the chat sends and the composer is empty or holds that text", () => {
+  expect(quickSendable(true, "", "Yes")).toBe(true);
+  expect(quickSendable(true, "  ", "Yes")).toBe(true);
+  expect(quickSendable(true, "Yes", "Yes")).toBe(true);
+  // A draft the person is writing is never replaced and sent in one tap.
+  expect(quickSendable(true, "I think", "Yes")).toBe(false);
+  expect(quickSendable(false, "", "Yes")).toBe(false);
+  expect(quickSendable(true, "", undefined)).toBe(false);
+});
+
+test("a quick send replies to the message with an explicit reply link, puts the text in the draft and sends it, in that order", async () => {
+  const calls: string[] = [];
+  const steps = (canReply: boolean, readable = true) => ({
+    canReply,
+    readReply: (event: r<{ messageId: string }>) => {
+      calls.push(`read ${event.messageId}`);
+      return Promise.resolve(
+        readable
+          ? {
+              chat: {
+                network: "whatsapp",
+                accountId: "a",
+                conversationId: "c",
+              },
+              messageId: event.messageId,
+            }
+          : null,
+      );
+    },
+    setReply: (source: r<{ messageId: string }>) =>
+      calls.push(`reply ${source.messageId}`),
+    setText: (text: string) => calls.push(`text ${text}`),
+    send: () => {
+      calls.push("send");
+      return Promise.resolve(true);
+    },
   });
-  anchor.reveal(3, 560);
-  expect(model.log).toEqual(["index 3 at 1 lifted 560"]);
+  expect(await quickSend(steps(true) as never, message(1), "Yes")).toBe(true);
+  expect(calls).toEqual([
+    "read message-1",
+    "reply message-1",
+    "text Yes",
+    "send",
+  ]);
+  calls.length = 0;
+  // A message that can no longer be replied to is answered without the link; a chat with no replies gets the text alone.
+  await quickSend(steps(true, false) as never, message(1), "Yes");
+  expect(calls).toEqual(["read message-1", "text Yes", "send"]);
+  calls.length = 0;
+  await quickSend(steps(false) as never, message(1), "Yes");
+  expect(calls).toEqual(["text Yes", "send"]);
 });
 
 const events = [message(1), message(2, { removed: true })];
@@ -133,8 +252,8 @@ function steps(canReply = true) {
     calls,
     steps: {
       sheet: {
-        open: (next: r<{ messageId: string }>, refine?: boolean) =>
-          calls.push(`open ${next.messageId} ${String(refine)}`),
+        open: (next: r<{ messageId: string }>, ask?: boolean) =>
+          calls.push(`open ${next.messageId} ${String(ask)}`),
       },
       composer: {
         canReply,
@@ -158,7 +277,7 @@ test("opening the sheet for a message is replying to it, where the chat takes re
   expect(removed.calls).toEqual(["open message-2 false"]);
 });
 
-test("the menu's Reply opens the sheet for a message with suggestions and the reply context alone for the others", () => {
+test("the menus' Reply and a swipe to reply open the sheet for a message with suggestions and the reply context alone for the others", () => {
   const space = {
     events,
     replyable: new Map([["message-1", listed]]),
@@ -187,7 +306,7 @@ test("the menu's Reply opens the sheet for a message with suggestions and the re
   expect(quiet.calls).toEqual([]);
 });
 
-test("a tapped suggestion fills the composer with its whole text and closes the sheet; nothing is sent", () => {
+test("a tapped suggestion fills the composer with its whole text and shrinks the sheet; nothing is sent", () => {
   const calls: string[] = [];
   const text = "I can pick her up, I'll leave at 10:30";
   pickSuggestion(text, {

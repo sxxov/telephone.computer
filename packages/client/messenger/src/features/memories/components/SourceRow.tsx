@@ -3,6 +3,7 @@ import { Avatar } from "../../../ui/components/Avatar";
 import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import type { IconName } from "../../../ui/icons";
+import type { Theme } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { FormCustom } from "../../../ui/form/FormCustom";
 import { FormRow } from "../../../ui/form/FormRow";
@@ -48,6 +49,22 @@ function absent(display: r<SourceDisplay>): {
   }
 }
 
+/**
+ * The room around content the form row does not lay out itself (C137,
+ * "spacing"): Material's list item insets on Android, where the custom row has
+ * none and its text met the card's edge; iOS's form row brings its own.
+ *
+ * @public Used here and by the Sources heading.
+ */
+export function customInsets(theme: r<Pick<Theme, "platform" | "space">>): {
+  paddingHorizontal: number;
+  paddingVertical: number;
+} {
+  return theme.platform === "android"
+    ? { paddingHorizontal: theme.space.lg, paddingVertical: theme.space.md }
+    : { paddingHorizontal: 0, paddingVertical: theme.space.xs };
+}
+
 /** Why a cited message is not shown, in the quiet colour with its glyph. */
 function Absent(props: r<{ icon: IconName; text: string }>) {
   const theme = useTheme();
@@ -58,7 +75,7 @@ function Absent(props: r<{ icon: IconName; text: string }>) {
           flexDirection: "row",
           alignItems: "flex-start",
           gap: theme.space.sm,
-          paddingVertical: theme.space.xs,
+          ...customInsets(theme),
         }}
       >
         <Icon name={props.icon} size={16} color="mutedForeground" />
@@ -106,7 +123,7 @@ export function SourceRow(props: r<SourceRowProps>) {
       />
       {display.kind === "present" && (
         <FormCustom>
-          <View style={{ paddingVertical: theme.space.xs }}>
+          <View style={customInsets(theme)}>
             <Text role="callout" numberOfLines={1}>
               {`“${display.message.snippet}”`}
             </Text>

@@ -16,6 +16,7 @@ import {
 } from "../../groups/api";
 import { useSearchedChat } from "../../search/api";
 import { useDeleteMemory } from "../api";
+import { DragHandle } from "../components/DragHandle";
 import { SheetClose } from "../components/SheetClose";
 import { SourcesContent } from "../components/SourcesContent";
 import { deleteDialog, deleteStep } from "../deletion";
@@ -195,8 +196,8 @@ function Sources(props: r<SourcesProps>) {
 
 /**
  * The messages a memory comes from (`/memories/sources`), as the platform's
- * own sheet over Search (the route holds its detents, `SOURCES_SHEET`): the
- * bar has the title and the system Close button, and the body is a native
+ * own sheet over Search (the route holds its detents, `SOURCES_SHEET`) with a
+ * drag handle (C137): the bar has the title and the system Close button, and the body is a native
  * form with the memory, who it belongs to, the messages it cites (their text
  * only for the person's own memory, and only while the message is still on
  * this phone), and for the person's own memory a destructive Delete confirmed
@@ -209,6 +210,8 @@ export function SourcesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       <SheetClose />
+      {/* iOS draws the sheet's grabber itself; Android's sheet has none. */}
+      {theme.platform === "android" && <DragHandle />}
       {route === null ? (
         <Status text="Open sources from a memory in Search." />
       ) : paid.kind !== "ready" ? (

@@ -11,6 +11,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo } from "react";
 import type { DraftAttachment, DraftStore } from "../../../data/drafts";
 import { useReadModel } from "../../../native/context";
+import type { ReadModel } from "../../../native/read-model";
 import {
   accountNotice,
   type AccountNotice,
@@ -26,6 +27,7 @@ import {
 import { attach, type AttachChoice } from "../attachment";
 import { composerCapability } from "../capability";
 import { devicePickers } from "../pickers";
+import { quickSend, type QuickSendSteps } from "../quick-send";
 import { sendState, type SendState } from "../send-state";
 
 /** The composer of one chat: its draft, its latest send and what it can do. */
@@ -56,6 +58,8 @@ export type ComposerModel = {
   retry(): void;
   selectReply(event: r<TimelineEvent>): void;
   cancelReply(): void;
+  /** Sends a text as a reply to a message in one tap: the inline group's send button (C137). */
+  sendReply(event: r<TimelineEvent>, text: string): void;
 };
 
 type ComposerInput = {
@@ -84,6 +88,37 @@ function attachProblemOf(
   return result?.kind === "problem" ? result.problem : null;
 }
 
+/** Reads a message of the chat as a reply target, through the bridge. */
+function replyReader(
+  readModel: ReadModel,
+  connection: r<LocalConnection>,
+  chat: r<CanonicalChatRef>,
+) {
+  return async (event: r<TimelineEvent>) =>
+    replySource(
+      chat,
+      event.messageId,
+      await readModel.bridge.readReplyTarget({
+        network: connection.network,
+        connectionId: connection.connectionId,
+        generation: connection.generation,
+        accountId: chat.accountId,
+        conversationId: chat.conversationId,
+        messageId: event.messageId,
+        ...(event.partId === "" ? {} : { partId: event.partId }),
+      }),
+    );
+}
+
+/** The inline group's send button: a quick send, reported to Sentry when it fails. */
+function useQuickSend(steps: r<QuickSendSteps>) {
+  return useMutation({
+    mutationFn: (input: r<{ event: TimelineEvent; text: string }>) =>
+      quickSend(steps, input.event, input.text),
+    onError: (error: unknown) => Sentry.captureException(error),
+  });
+}
+
 /**
  * One draft per owner and chat across group views (C56); the connection id
  * is the owner. Sending is explicit, and a waiting send is delivered again
@@ -109,21 +144,9 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   useEffect(() => {
     void outbox.deliver(owner, chat, connection);
   }, [outbox, owner, chatKey, connection.generation]);
+  const readReply = replyReader(readModel, connection, chat);
   const reply = useMutation({
-    mutationFn: async (event: r<TimelineEvent>) =>
-      replySource(
-        chat,
-        event.messageId,
-        await readModel.bridge.readReplyTarget({
-          network: connection.network,
-          connectionId: connection.connectionId,
-          generation: connection.generation,
-          accountId: chat.accountId,
-          conversationId: chat.conversationId,
-          messageId: event.messageId,
-          ...(event.partId === "" ? {} : { partId: event.partId }),
-        }),
-      ),
+    mutationFn: readReply,
     onSuccess: (source: r<SourceMessageRef> | null) => {
       if (source !== null) drafts.setReply(owner, chat, source);
     },
@@ -139,6 +162,13 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   });
   const capability = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
+  const quick = useQuickSend({
+    canReply: taken.canReply,
+    readReply,
+    setReply: (source) => drafts.setReply(owner, chat, source),
+    setText: (text: string) => drafts.setText(owner, chat, text),
+    send: () => outbox.send(owner, chat, connection),
+  });
   const { sends } = taken;
   return {
     network: chat.network,
@@ -150,7 +180,10 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     sends,
     canReply: taken.canReply,
     attachChoices: taken.attachChoices,
-    replyProblem: replyProblem(reply.status, reply.data),
+    replyProblem: replyProblem(
+      quick.status === "error" ? "error" : reply.status,
+      reply.data,
+    ),
     attachment: draft.attachment ?? null,
     attachProblem: attachProblemOf(attaching.status, attaching.data),
     setText: (text: string) => void drafts.setText(owner, chat, text),
@@ -166,5 +199,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
       reply.reset();
       drafts.setReply(owner, chat, null);
     },
+    sendReply: (event: r<TimelineEvent>, text: string) =>
+      quick.mutate({ event, text }),
   };
 }

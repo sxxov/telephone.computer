@@ -28,6 +28,10 @@ export type MessageState = {
   readonly selection: r<MenuPress> | null;
   /** Selects a message (a long press on Android), or null ends the selection. */
   readonly select: (press: r<MenuPress> | null) => void;
+  /** The message whose memories sheet is open; null when none is. */
+  readonly memoriesOf: string | null;
+  /** Opens a message's memories sheet (its sparkle, the selection bar), or null closes it. */
+  readonly openMemories: (messageId: string | null) => void;
   /** The chat sends from this app, so Reply is offered. */
   readonly canReply: boolean;
   /** Reply to a message: the composer's reply context and, in a Space, the reply sheet. */
@@ -44,6 +48,8 @@ const NO_COUNTS: readonly ReactionCount[] = [];
 const NOTHING: MessageState = {
   selection: null,
   select: () => undefined,
+  memoriesOf: null,
+  openMemories: () => undefined,
   canReply: false,
   reply: () => undefined,
   features: null,
@@ -74,6 +80,7 @@ export function MessageStateProvider(
 ) {
   const { account, chat, chatKey, canReply, onReply } = props;
   const [selection, select] = useState<r<MenuPress> | null>(null);
+  const [memoriesOf, openMemories] = useState<string | null>(null);
   const readModel = useReadModel();
   const features = useChatFeatureRead(account.connection, chatKey, chat);
   const key = props.messageIds.join("\n");
@@ -107,6 +114,8 @@ export function MessageStateProvider(
     return {
       selection,
       select,
+      memoriesOf,
+      openMemories,
       canReply,
       reply: onReply,
       features,
@@ -117,6 +126,7 @@ export function MessageStateProvider(
     };
   }, [
     selection,
+    memoriesOf,
     canReply,
     onReply,
     features,

@@ -1,16 +1,15 @@
-import { useRouter } from "expo-router";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { ScrollHandlers } from "../media/api";
 import type { SuggestionTarget } from "../suggestions/requests";
-import { replySheetRoute } from "./reply-sheet-route";
-import type { ChatRoute } from "./routes";
 
 /**
- * Where the reply sheet stands. It is set for one message (`target`), and while
- * it is, the message's strip sits above the composer and its inline card is
- * hidden. `expanded` says the sheet's route is open over the conversation, the
- * half sheet; otherwise the strip is all there is. `refine` says the refine
- * row is open.
+ * Where the reply sheet stands (C137). It is set for one message (`target`),
+ * the reply being written. `expanded`: the sheet is up above the composer,
+ * holding the message, its suggestions and the Ask field, and the message's
+ * inline group gives way to it. Collapsed, the sheet is its strip above the
+ * composer (the one reply indicator) and the inline group is back under the
+ * message. `ask`: the sheet opened on its Ask field, which takes the keyboard
+ * (the composer's wand).
  *
  * @public Used by `replySheetState` below and by its unit tests.
  */
@@ -18,29 +17,25 @@ export type SheetState = {
   /** The message the sheet shows suggestions for; null while there is none. */
   readonly target: SuggestionTarget | null;
   readonly expanded: boolean;
-  readonly refine: boolean;
+  readonly ask: boolean;
 };
 
 /** @public Used by `replySheetState` below and by its unit tests. */
 export type SheetAction =
-  | { kind: "open"; target: r<SuggestionTarget>; refine: boolean }
+  | { kind: "open"; target: r<SuggestionTarget>; ask: boolean }
   | { kind: "close" }
   | { kind: "collapse" }
   | { kind: "expand" };
 
 /** @public Used by `replySheetState` below and by the sheet's unit tests. */
-export const CLOSED: SheetState = {
-  target: null,
-  expanded: false,
-  refine: false,
-};
+export const CLOSED: SheetState = { target: null, expanded: false, ask: false };
 
 /**
  * The sheet's transitions. Opening is always expanded: for another message it
- * starts fresh; for the open one it expands, and it opens the refine row when
- * asked (the wand) and keeps it open. Collapse and expand only apply to a sheet
- * with a message, and a change that changes nothing returns the same state, so
- * dragging a timeline that has no sheet over it draws nothing again.
+ * starts fresh; for the open one it expands, on its Ask field when asked (the
+ * wand). Collapse and expand only apply to a sheet with a message, and a
+ * change that changes nothing returns the same state, so scrolling a timeline
+ * that has no sheet over it draws nothing again.
  *
  * @public Used by the store below and by its unit tests.
  */
@@ -54,13 +49,13 @@ export function replySheetState(
       return {
         target: same ? state.target : { ...action.target },
         expanded: true,
-        refine: action.refine || (same && state.refine),
+        ask: action.ask,
       };
     }
     case "close":
-      return state.target === null && !state.expanded ? state : CLOSED;
+      return state.target === null ? state : CLOSED;
     case "collapse":
-      return state.expanded ? { ...state, expanded: false } : state;
+      return state.expanded ? { ...state, expanded: false, ask: false } : state;
     case "expand":
       return state.target === null || state.expanded
         ? state
@@ -68,11 +63,9 @@ export function replySheetState(
   }
 }
 
-// The sheet's state is shared by the conversation, which draws the strip, and
-// the sheet's own route, which is a screen of its own over it. One entry per
-// chat, so the sheet of one chat never shows in another; it is the screens'
-// view of what is open and is not kept anywhere (the draft and the reply
-// context are what outlive a screen).
+// One entry per chat, so the sheet of one chat never shows in another; it is
+// the screen's view of what is open and is not kept anywhere (the draft and
+// the reply context are what outlive a screen).
 const sheets = new Map<string, SheetState>();
 const listeners = new Set<() => void>();
 
@@ -92,129 +85,100 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** One chat's sheet state, drawn again when it changes. */
-export function useSheetState(chatKey: string): SheetState {
-  return useSyncExternalStore(subscribe, () => read(chatKey));
-}
-
 /** The reply sheet's state and the changes of it; the changes keep one identity. */
 export type ReplySheet = {
   readonly state: SheetState;
-  /** Opens the sheet for a message; `refine` opens its refine row too (the composer's wand). */
-  open(target: r<SuggestionTarget>, refine?: boolean): void;
-  /** Ends the sheet: the strip goes, and the half sheet over the conversation with it. */
+  /** Opens the sheet for a message; `ask` opens it on its Ask field (the composer's wand). */
+  open(target: r<SuggestionTarget>, ask?: boolean): void;
+  /** Ends the reply's sheet: the strip goes, and the inline group is back. */
   close(): void;
-  /** The timeline is dragged: the half sheet goes and the strip stays. */
+  /** Shrinks the sheet back into its strip, and the inline group is back under the message. */
   collapse(): void;
-  /** The strip is tapped: the half sheet opens over the conversation. */
+  /** The strip is tapped: the sheet is up again. */
   expand(): void;
 };
 
-/** What the sheet's changes navigate with. */
-type Navigator = {
-  push(href: r<ReturnType<typeof replySheetRoute>>): void;
-  back(): void;
-};
-
 /**
- * The reply sheet's changes for a chat. Opening or expanding it pushes its
- * route over the conversation, and closing or collapsing it, while that route
- * is open, goes back; whether it is open is the state's `expanded`, so a
- * second drag of the timeline never goes back past the conversation.
+ * The reply sheet's changes for a chat, writing the chat's entry.
  *
- * @public Used by `useSheetActions` below and by the sheet's unit tests.
+ * @public Used by `useReplySheet` below and by the sheet's unit tests.
  */
-export function replySheetActions(
-  chat: r<ChatRoute>,
-  router: r<Navigator>,
-): Omit<ReplySheet, "state"> {
-  const { chatKey } = chat;
-  const apply = (action: r<SheetAction>): SheetState => {
-    const before = read(chatKey);
-    write(chatKey, replySheetState(before, action));
-    return before;
-  };
-  const showing = () => router.push(replySheetRoute(chat));
+export function replySheetActions(chatKey: string): Omit<ReplySheet, "state"> {
+  const apply = (action: r<SheetAction>) =>
+    write(chatKey, replySheetState(read(chatKey), action));
   return {
-    open: (target, refine = false) => {
-      if (!apply({ kind: "open", target, refine }).expanded) showing();
-    },
-    close: () => {
-      if (apply({ kind: "close" }).expanded) router.back();
-    },
-    collapse: () => {
-      if (apply({ kind: "collapse" }).expanded) router.back();
-    },
-    expand: () => {
-      const before = read(chatKey);
-      if (before.target === null || before.expanded) return;
-      apply({ kind: "expand" });
-      showing();
-    },
+    open: (target, ask = false) => apply({ kind: "open", target, ask }),
+    close: () => apply({ kind: "close" }),
+    collapse: () => apply({ kind: "collapse" }),
+    expand: () => apply({ kind: "expand" }),
   };
-}
-
-/** The reply sheet's changes for a chat, with the app's router. */
-export function useSheetActions(chat: r<ChatRoute>): Omit<ReplySheet, "state"> {
-  const router = useRouter();
-  const { chatKey, network } = chat;
-  return useMemo(
-    () => replySheetActions({ chatKey, network }, router),
-    [chatKey, network, router],
-  );
 }
 
 /**
  * The reply sheet of the open chat, for its conversation. Its state is not
  * kept past the chat's screen.
  */
-export function useReplySheet(chat: r<ChatRoute>): ReplySheet {
-  const { chatKey } = chat;
-  const state = useSheetState(chatKey);
-  const actions = useSheetActions(chat);
+export function useReplySheet(chatKey: string): ReplySheet {
+  const state = useSyncExternalStore(subscribe, () => read(chatKey));
+  const actions = useMemo(() => replySheetActions(chatKey), [chatKey]);
   useEffect(() => () => write(chatKey, CLOSED), [chatKey]);
   return useMemo(() => ({ state, ...actions }), [state, actions]);
 }
 
-/**
- * The sheet's own route is gone (a drag down, Back, or a close that went back
- * itself): the half sheet is no longer there, and what is left is the strip.
- */
-export function useLeaveSheetWhenGone(chatKey: string | null): void {
-  useEffect(
-    () => () => {
-      if (chatKey !== null)
-        write(chatKey, replySheetState(read(chatKey), { kind: "collapse" }));
-    },
-    [chatKey],
-  );
-}
+/** A scroll event's offset, as a list's drag and momentum events carry it. */
+type ScrollEvent = { nativeEvent: { contentOffset: { y: number } } };
+
+/** A list's drag and momentum handlers, which are given the scroll event. */
+export type DragHandlers = {
+  onScrollBeginDrag: (event?: r<ScrollEvent>) => void;
+  onScrollEndDrag: (event?: r<ScrollEvent>) => void;
+  onMomentumScrollBegin: () => void;
+  onMomentumScrollEnd: (event?: r<ScrollEvent>) => void;
+};
 
 /**
- * The timeline's scroll handlers with one more job: the person starting to
- * drag the timeline puts the half sheet away, leaving the strip. Only a drag
- * counts, so the scroll that lifts a message above the sheet never does.
+ * The timeline's scroll handlers with one more job: a scroll the person
+ * starts that travels `distance` (about 300 points, C137), measured from where
+ * their drag began to where the drag or its glide ends, shrinks the sheet
+ * back. A shorter scroll, and a scroll the app makes itself, leave it up.
  */
-export function collapseOnDrag(
+export function collapseAfterScroll(
   handlers: r<ScrollHandlers>,
   collapse: () => void,
-): ScrollHandlers {
+  distance: number,
+): DragHandlers {
+  const drag: { from: number | null } = { from: null };
+  const settle = (event?: r<ScrollEvent>) => {
+    const at = event?.nativeEvent.contentOffset.y;
+    if (drag.from === null || at === undefined) return;
+    if (Math.abs(at - drag.from) < distance) return;
+    drag.from = null;
+    collapse();
+  };
   return {
-    ...handlers,
-    onScrollBeginDrag: () => {
-      collapse();
+    onScrollBeginDrag: (event) => {
+      drag.from = event?.nativeEvent.contentOffset.y ?? null;
       handlers.onScrollBeginDrag();
+    },
+    onScrollEndDrag: (event) => {
+      settle(event);
+      handlers.onScrollEndDrag();
+    },
+    onMomentumScrollBegin: () => handlers.onMomentumScrollBegin(),
+    onMomentumScrollEnd: (event) => {
+      settle(event);
+      drag.from = null;
+      handlers.onMomentumScrollEnd();
     },
   };
 }
 
 /**
- * What a message's inline card needs of the sheet: whether it is set for the
- * card's message (the card hides then), and a way to open it. The sheet's
- * other changes (collapse, expand) are not here, so they never draw the
- * timeline's rows again.
+ * What a message's inline group needs of the sheet: which message the sheet
+ * is up for (that group gives way to it), and a way to open it. The sheet's
+ * other changes are not here, so they never draw the timeline's rows again.
  */
 export type SheetOpener = {
-  readonly openKey: string | null;
+  readonly expandedKey: string | null;
   open(target: r<SuggestionTarget>): void;
 };

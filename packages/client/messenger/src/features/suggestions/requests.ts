@@ -124,12 +124,16 @@ export type RefineAnswer =
         | "unsupported";
     };
 
-/** Asks for a `refine` job (P3-07): content-free; the draft goes only to the job's worker. */
+/**
+ * Asks for a `refine` job (P3-07): content-free; the draft goes only to the
+ * job's worker. The signal aborts the request when a newer ask replaces it.
+ */
 export async function requestRefinement(
   client: ApiClient,
   request: r<RefineSuggestion>,
+  signal?: AbortSignal,
 ): Promise<RefineAnswer> {
-  const result = await client.call(routes.refine, request);
+  const result = await client.call(routes.refine, request, signal);
   if (result.kind === "unsupported") return { kind: "unsupported" };
   if (result.kind !== "response") throw new GroupSessionError(result.kind);
   const body = result.body;

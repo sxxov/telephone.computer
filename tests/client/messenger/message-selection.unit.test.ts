@@ -26,7 +26,7 @@ const RememberRowView = await loadSource(
 );
 
 // Android's selection mode and what Remember this tells after the menu has
-// closed (ui.md 3.3, C132).
+// closed (ui.md 3.3, C132, C137).
 
 const BAR_ICONS = [
   "reply",
@@ -78,6 +78,7 @@ function bar(over: r<Record<string, unknown>> = {}) {
       onRemoveReaction: () => undefined,
       onOpenMemory: (id: string) => calls.push(`open ${id}`),
       onViewAllMemories: () => calls.push("all"),
+      onShowMemories: () => calls.push("memories"),
       ...over,
     },
     end: () => calls.push("end"),
@@ -96,28 +97,53 @@ const toolbar = (tree: unknown, placement: string): Node => {
 const labelsOf = (value: unknown, type: string) =>
   nodes(value, type).map((node) => node.props.accessibilityLabel);
 
-test("the top app bar counts the selection and has Reply, Copy and Forward as actions, in that order", async () => {
+test("the top app bar counts the selection on one line and has Copy, Forward and Remember this as actions, in that order (C137)", async () => {
   await onAndroidBar();
-  const { tree, calls } = bar();
-  const [title] = nodes(tree, "Stack.Title");
+  const calls: string[] = [];
+  const props = {
+    menu: {
+      actions: ["reply", "forward", "copy", "select", "info", "remember"],
+      palette: null,
+      memories: null,
+      onAction: (action: string) => calls.push(`action ${action}`),
+      onReact: () => undefined,
+      onRemoveReaction: () => undefined,
+      onOpenMemory: () => undefined,
+      onViewAllMemories: () => undefined,
+      onShowMemories: () => undefined,
+    },
+    end: () => undefined,
+  };
+  const mounted = mount(SelectionBarView, props);
+  const [title] = nodes(mounted.tree, "Stack.Title");
   expect(title?.props.asChild).toBe(true);
-  expect(text(title)).toBe("1 selected");
-  const right = toolbar(tree, "right");
-  const buttons = nodes(right, "Stack.Toolbar.Button");
+  // The number alone, never wrapping at the largest text.
+  expect(text(title)).toBe("1");
+  expect(nodes(title, "Text")[0]?.props.numberOfLines).toBe(1);
+  // Remember this's cloud is drawn the first time the bar shows it.
+  mounted.flush();
+  await Bun.sleep(0);
+  mounted.flush();
+  const buttons = nodes(toolbar(mounted.tree, "right"), "Stack.Toolbar.Button");
   expect(buttons.map((button) => button.props.accessibilityLabel)).toEqual([
-    "Reply",
     "Copy",
     "Forward",
+    "Remember this",
   ]);
-  // Each is a Material Symbol drawn to an image, which Android's bar takes.
-  for (const button of buttons)
-    expect(button.props.icon).toMatchObject({ uri: expect.any(String) });
+  // Each is a Material Symbol drawn to an image, which Android's bar takes; Remember this is a cloud, and Reply is not on the bar.
+  expect(
+    buttons.map(
+      (button) =>
+        String((button.props.icon as { uri: string }).uri).split(":")[0],
+    ),
+  ).toEqual(["content_copy", "forward", "cloud"]);
   for (const button of buttons) call(button, "onPress");
-  expect(calls).toEqual(["action reply", "action copy", "action forward"]);
+  expect(calls).toEqual(["action copy", "action forward", "action remember"]);
+  mounted.unmount();
   onIos();
 });
 
-test("the rest are in the overflow menu, as text items in the menu's order, and an action ends the selection through the menu", async () => {
+test("the rest are in the overflow menu, Reply first, then Select text (the owner's \"what is Select?\"), in the menu's order, and an action ends the selection through the menu", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
   const right = toolbar(tree, "right");
@@ -127,54 +153,39 @@ test("the rest are in the overflow menu, as text items in the menu's order, and 
   ]);
   const items = nodes(menus[0], "Stack.Toolbar.MenuAction");
   expect(items.map((item) => text(item))).toEqual([
-    "Select",
+    "Reply",
+    "Select text",
     "Message info",
-    "Remember this",
     "Unstar",
   ]);
   for (const item of items) call(item, "onPress");
   expect(calls).toEqual([
+    "action reply",
     "action select",
     "action info",
-    "action remember",
     "action unstar",
   ]);
   // Everything fits on the bar: no overflow menu.
-  const fits = bar({ actions: ["reply", "copy"] });
+  const fits = bar({ actions: ["forward", "copy"] });
   expect(nodes(toolbar(fits.tree, "right"), "Stack.Toolbar.Menu")).toHaveLength(
     0,
   );
   onIos();
 });
 
-test("a Memories action opens a menu of the message's memories, each with its owner, and a row for all of them", async () => {
+test("the Memories action opens the message's memories in their bottom sheet, and shows only for a message with memories", async () => {
   await onAndroidBar();
   const { tree, calls } = bar({ memories: { entries, count: 5 } });
-  const menus = nodes(toolbar(tree, "right"), "Stack.Toolbar.Menu");
-  expect(menus.map((menu) => menu.props.accessibilityLabel)).toEqual([
-    "Memories",
-    "More actions",
-  ]);
-  const [memories] = menus;
-  expect(memories?.props.title).toBe("Memories");
-  const items = nodes(memories, "Stack.Toolbar.MenuAction");
-  expect(items.map((item) => text(item))).toEqual([
-    "Ah Ma's clinic check-up is every second Saturday · Yours",
-    "Mei likes tea · Shared",
-    "View all message memories…",
-  ]);
-  for (const item of items) call(item, "onPress");
-  expect(calls).toEqual(["open m1", "open m2", "all"]);
-  // Every memory listed: no row for the rest. None: no menu.
-  const all = bar({ memories: { entries, count: 2 } });
+  const right = toolbar(tree, "right");
+  // A button, not a menu (C137: the memories are a drawer now).
+  expect(labelsOf(right, "Stack.Toolbar.Menu")).toEqual(["More actions"]);
+  const memories = nodes(right, "Stack.Toolbar.Button").find(
+    (button) => button.props.accessibilityLabel === "Memories",
+  );
+  call(memories!, "onPress");
+  expect(calls).toEqual(["memories"]);
   expect(
-    nodes(
-      nodes(toolbar(all.tree, "right"), "Stack.Toolbar.Menu")[0],
-      "Stack.Toolbar.MenuAction",
-    ),
-  ).toHaveLength(2);
-  expect(
-    labelsOf(toolbar(bar().tree, "right"), "Stack.Toolbar.Menu"),
+    labelsOf(toolbar(bar().tree, "right"), "Stack.Toolbar.Button"),
   ).not.toContain("Memories");
   onIos();
 });

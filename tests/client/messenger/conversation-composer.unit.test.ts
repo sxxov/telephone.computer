@@ -68,7 +68,6 @@ function view(
   useThemeKind(kind);
   const tree = draw(ComposerView, {
     model: built,
-    reply: null,
     attach: createElement("View", { testID: "attach-menu" }),
     onRefine: () => calls.push("refine"),
     strip: null,
@@ -207,19 +206,12 @@ test("Send on iOS is the system's prominent glass button with the arrow, enabled
 });
 
 test("the controls that are React Native's have press feedback: iOS dims them, Android ripples", () => {
-  const replying = view(
-    {
-      replyTo: { messageId: "message-1" },
-      state: { kind: "queued", reason: "offline" },
-      attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
-    },
-    { reply: { name: "Wei Jie", text: "Can someone pick up Ah Ma?" } },
-  );
-  for (const label of [
-    "Cancel reply",
-    "Remove attachment",
-    "Waiting for network · 1 queued",
-  ])
+  const replying = view({
+    replyTo: { messageId: "message-1" },
+    state: { kind: "queued", reason: "offline" },
+    attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
+  });
+  for (const label of ["Remove attachment", "Waiting for network · 1 queued"])
     expect(pressedStyle(button(replying.tree, label)), label).toMatchObject({
       opacity: 0.6,
     });
@@ -229,10 +221,10 @@ test("the controls that are React Native's have press feedback: iOS dims them, A
       canSend: true,
       replyTo: { messageId: "message-1" },
     },
-    { reply: { name: "Wei Jie", text: "Hi" } },
+    {},
     "android",
   );
-  for (const label of ["Refine with a prompt", "Cancel reply", "Send"])
+  for (const label of ["Refine with a prompt", "Send"])
     expect(
       button(android.tree, label).props.android_ripple,
       label,
@@ -259,19 +251,20 @@ test("a chat that cannot be sent to from here has a disabled composer", () => {
   expect(button(tree, "Send").props.disabled).toBe(true);
 });
 
-test("while the person replies, a bar above the field names whom and drops the reply", () => {
-  const replying = view(
+test("the composer draws no reply bar of its own: the reply's strip above it is the one reply indicator (C137)", () => {
+  const replying = view({ replyTo: { messageId: "message-1" } });
+  expect(text(replying.tree)).not.toContain("Reply to");
+  expect(labelled(replying.tree, "Cancel reply")).toHaveLength(0);
+  expect(glyphs(replying.tree)).toEqual(["wand", "send"]);
+  // The strip the conversation gives it floats above the row, in the composer's glass group.
+  const strip = view(
     { replyTo: { messageId: "message-1" } },
-    { reply: { name: "Wei Jie", text: "Can someone pick up Ah Ma?" } },
+    { strip: createElement("View", { testID: "reply-strip" }) },
   );
-  expect(text(replying.tree)).toContain("Reply to Wei Jie");
-  expect(text(replying.tree)).toContain("Can someone pick up Ah Ma?");
-  expect(glyphs(replying.tree)).toEqual(["reply", "close", "wand", "send"]);
-  call(button(replying.tree, "Cancel reply"), "onPress");
-  expect(replying.calls).toEqual(["cancel-reply"]);
-  const older = view({}, { reply: { name: null, text: null } });
-  expect(text(older.tree)).toContain("Reply to an earlier message");
-  expect(text(view().tree)).not.toContain("Reply to");
+  const [group] = nodes(strip.tree, "GlassContainer");
+  expect(nodes(group, "View").map((node) => node.props.testID)).toContain(
+    "reply-strip",
+  );
 });
 
 test("what is attached shows above the field with a button that takes it off", () => {

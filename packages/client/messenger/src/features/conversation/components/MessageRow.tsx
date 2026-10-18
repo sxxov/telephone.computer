@@ -19,16 +19,20 @@ export type MessageRowProps = {
   row: Row;
   /** The sender's avatar, drawn beside the last bubble of their run. */
   avatar: ReactNode;
+  /** The bubble, or the inline group that holds it and its suggestions. */
   bubble: ReactNode;
-  /** Under the bubble: a suggestion card, which indents itself by `bubbleIndent`. */
-  below: ReactNode;
+  /**
+   * The bubble is an inline group (C137): the avatar sits at the group's top,
+   * beside the message, rather than at the bottom beside the last suggestion.
+   */
+  grouped: boolean;
 };
 
 /**
  * One message in the timeline. The user's bubbles sit on the right; incoming
  * ones on the left, in a group after the avatar column, with the avatar at the
- * bottom of the run's last bubble. The room above the row is 2 inside a run
- * and 8 between runs.
+ * bottom of the run's last bubble (at the top of an inline group, beside its
+ * message). The room above the row is 2 inside a run and 8 between runs.
  */
 export function MessageRow(props: r<MessageRowProps>) {
   const { row } = props;
@@ -37,7 +41,7 @@ export function MessageRow(props: r<MessageRowProps>) {
       <View
         style={{
           flexDirection: "row",
-          alignItems: "flex-end",
+          alignItems: props.grouped ? "flex-start" : "flex-end",
           justifyContent: row.mine ? "flex-end" : "flex-start",
           gap: AVATAR_GAP,
         }}
@@ -52,9 +56,6 @@ export function MessageRow(props: r<MessageRowProps>) {
         )}
         {props.bubble}
       </View>
-      {props.below !== null && (
-        <View style={{ marginTop: 6 }}>{props.below}</View>
-      )}
     </View>
   );
 }

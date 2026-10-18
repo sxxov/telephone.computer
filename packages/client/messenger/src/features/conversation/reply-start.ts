@@ -21,9 +21,9 @@ export function openSheetFor(
   steps: r<Steps>,
   events: readonly r<TimelineEvent>[],
   target: r<SuggestionTarget>,
-  refine: boolean,
+  ask: boolean,
 ): void {
-  steps.sheet.open(target, refine);
+  steps.sheet.open(target, ask);
   const event = events.find(
     (candidate: r<TimelineEvent>) => candidate.messageId === target.messageId,
   );
@@ -32,9 +32,9 @@ export function openSheetFor(
 }
 
 /**
- * The long-press menu's Reply: the reply sheet for a message that has
- * suggestions (a replyable message in a Space), the reply context alone for
- * any other.
+ * The menus' Reply and a swipe to reply: the reply sheet for a message that
+ * has suggestions (a replyable message in a Space), the reply context alone
+ * (and its strip) for any other.
  */
 export function replyTo(
   steps: r<Steps>,
@@ -54,7 +54,7 @@ export function replyTo(
 
 /**
  * A tapped suggestion: its whole text goes into the composer and the sheet
- * closes back to the conversation. Sending stays an explicit tap on Send
+ * shrinks back into its strip, which still says what the reply answers. Sending stays an explicit tap on Send
  * (C104), so there is no send here.
  */
 export function pickSuggestion(

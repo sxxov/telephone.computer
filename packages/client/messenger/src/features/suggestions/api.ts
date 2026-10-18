@@ -13,6 +13,7 @@ import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
 import type { DraftStore } from "../../data/drafts";
 import {
+  ASK_PAUSE_MS,
   SUGGESTION_PREPARE_BUDGET_MS,
   SUGGESTION_READ_BUDGET_MS,
   SUGGESTION_REFRESH_MIN_MS,
@@ -29,8 +30,8 @@ import { FIRST_SUGGESTION_READY } from "../sync/setup-report";
 import { setupReports } from "../sync/setup-reports";
 import {
   Refinements,
+  type AskState,
   type RefinementInput,
-  type RefinementState,
 } from "./refinements";
 import {
   readSuggestion,
@@ -245,7 +246,7 @@ export function useSuggestionSlot(
 
 const refinementsByDrafts = new WeakMap<r<DraftStore>, Refinements>();
 
-/** The process's one wand state per draft store: a refinement outlives its screen. */
+/** The process's one Ask state per draft store: an ask outlives the sheet that started it until the sheet clears it. */
 function refinementsFor(
   drafts: r<DraftStore>,
   api: AppApi | null,
@@ -253,31 +254,40 @@ function refinementsFor(
 ): Refinements {
   const existing = refinementsByDrafts.get(drafts);
   if (existing !== undefined) return existing;
-  const created = new Refinements(drafts, {
-    request: (body) => {
-      if (api === null) throw new Error("Refinement needs the API");
-      return requestRefinement(api.client, body);
+  const created = new Refinements(
+    drafts,
+    {
+      request: (body, signal) => {
+        if (api === null) throw new Error("Asking needs the API");
+        return requestRefinement(api.client, body, signal);
+      },
+      stream: (request) => readModel.bridge.streamJob(request),
+      read: (request) => readModel.bridge.readJobStream(request),
+      onError: (error: unknown) => Sentry.captureException(error),
     },
-    stream: (request) => readModel.bridge.streamJob(request),
-    read: (request) => readModel.bridge.readJobStream(request),
-    onError: (error: unknown) => Sentry.captureException(error),
-  });
+    systemTimers,
+    ASK_PAUSE_MS,
+  );
   refinementsByDrafts.set(drafts, created);
   return created;
 }
 
 /**
- * The magic wand of one chat's composer (P3-07). Its state comes from the
- * refinements, which read the job's stream again after each sync status hint.
+ * The reply sheet's Ask field for one chat's draft (C137), on P3-07's refine
+ * request: `ask` as the person types (sent once they pause), `now` from the
+ * keyboard's return key, `clear` when the sheet goes. Its state comes from
+ * the refinements, which read the job's stream again after each sync status
+ * hint.
  */
 export function useRefinement(
   drafts: r<DraftStore>,
   owner: string,
   chat: r<CanonicalChatRef>,
 ): {
-  state: RefinementState;
-  start(input: r<Omit<RefinementInput, "owner" | "chat">>): void;
-  dismiss(): void;
+  state: AskState;
+  ask(input: r<Omit<RefinementInput, "owner" | "chat">>): void;
+  now(input: r<Omit<RefinementInput, "owner" | "chat">>): void;
+  clear(): void;
 } {
   const refinements = refinementsFor(drafts, useApi(), useReadModel());
   useEffect(() => {
@@ -294,7 +304,8 @@ export function useRefinement(
   );
   return {
     state,
-    start: (input) => void refinements.start({ ...input, owner, chat }),
-    dismiss: () => refinements.dismiss(owner, chat),
+    ask: (input) => refinements.ask({ ...input, owner, chat }),
+    now: (input) => refinements.now({ ...input, owner, chat }),
+    clear: () => refinements.clear(owner, chat),
   };
 }

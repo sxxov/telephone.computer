@@ -65,7 +65,7 @@ const PIECES = {
   }),
 };
 
-/** A composer with every piece that floats above its row: the strip, a notice, an attachment and a reply. */
+/** A composer with every piece that floats above its row: the strip (the one reply indicator), a notice and an attachment. */
 function stacked(strip: unknown = PIECES.strip) {
   return draw(ComposerView, {
     model: {
@@ -88,22 +88,21 @@ function stacked(strip: unknown = PIECES.strip) {
       selectReply: noop,
       cancelReply: noop,
     },
-    reply: { name: "Mum", text: "Lunch at 12" },
     attach: createElement("View", { testID: "attach-menu" }),
     onRefine: noop,
     strip,
   });
 }
 
-test("the pieces above the composer's row are one glass group: the strip, the notice, what is attached and the reply", () => {
+test("the pieces above the composer's row are one glass group: the strip, the notice and what is attached", () => {
   useThemeKind("ios");
   const tree = stacked();
   const containers = nodes(tree, "GlassContainer");
   expect(containers).toHaveLength(1);
   const views = nodes(tree, "GlassView");
-  expect(views).toHaveLength(4);
+  expect(views).toHaveLength(3);
   // Every one of them is inside that container, 8 pt apart.
-  expect(nodes(containers[0], "GlassView")).toHaveLength(4);
+  expect(nodes(containers[0], "GlassView")).toHaveLength(3);
   expect(containers[0]?.props.style).toEqual({ gap: 8 });
   // The row is a group of its own in its SwiftUI host, outside the container.
   expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
@@ -133,7 +132,6 @@ test("a group is drawn only while it has a piece, because its container takes to
       selectReply: noop,
       cancelReply: noop,
     },
-    reply: null,
     attach: createElement("View", { testID: "attach-menu" }),
     onRefine: noop,
     strip: null,

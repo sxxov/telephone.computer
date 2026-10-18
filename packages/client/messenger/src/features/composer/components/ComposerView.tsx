@@ -9,18 +9,20 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { draftAttachmentLabel } from "../attachment";
 import type { ComposerModel } from "../hooks/useComposer";
 import { composerNotices, type Notice } from "../notices";
-import type { ReplyContext } from "../reply-context";
 import { ComposerRowIos } from "./ComposerRowIos";
 import { MessageInput } from "./MessageInput";
 
 export type ComposerViewProps = {
   model: ComposerModel;
-  reply: ReplyContext | null;
   /** The Attach button with its menu (`AttachMenu`), which the platform draws and opens itself. */
   attach: ReactNode;
   /** Opens the refine panel; null when there is nothing to refine for. */
   onRefine: (() => void) | null;
-  /** The reply sheet's strip: it floats above the rest, in the same glass group; null when there is none. */
+  /**
+   * The reply's strip: the one reply indicator (C137), whether or not the
+   * reply has a sheet. It floats above the rest, in the same glass group; null
+   * when there is no reply.
+   */
   strip: ReactNode;
 };
 
@@ -147,41 +149,6 @@ function AttachmentChip(props: r<{ model: ComposerModel }>) {
   );
 }
 
-/** While the person replies: the Reply icon, whom it answers and a line of their message, and a button that drops the reply. */
-function ReplyBar(props: r<{ reply: ReplyContext; onCancel: () => void }>) {
-  const theme = useTheme();
-  const { reply } = props;
-  const title =
-    reply.name === null
-      ? "Reply to an earlier message"
-      : `Reply to ${reply.name}`;
-  return (
-    <GlassSurface radius={theme.radius.card}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.space.sm,
-          paddingLeft: theme.space.md,
-        }}
-      >
-        <Icon name="reply" size={18} color="primary" />
-        <View style={{ flex: 1, paddingVertical: theme.space.sm }}>
-          <Text role="callout" strong numberOfLines={1}>
-            {title}
-          </Text>
-          {reply.text !== null && (
-            <Text role="caption" color="mutedForeground" numberOfLines={1}>
-              {reply.text}
-            </Text>
-          )}
-        </View>
-        <BarButton label="Cancel reply" icon="close" onPress={props.onCancel} />
-      </View>
-    </GlassSurface>
-  );
-}
-
 /** Android's Send: a filled disc with the Material Send symbol in it, which ripples on the fill. */
 function SendButton(props: r<{ model: ComposerModel }>) {
   const theme = useTheme();
@@ -260,8 +227,8 @@ function RowAndroid(props: r<ComposerViewProps>) {
 }
 
 /**
- * The composer, floating over the timeline: the reply sheet's strip, waiting
- * and problem notices, what is attached, the reply being written, then the
+ * The composer, floating over the timeline: the reply's strip, waiting and
+ * problem notices, what is attached, then the
  * attach button, the field with the refine wand, and Send. On iOS the pieces
  * above the row share one glass group, and the row is one glass group of its
  * own in its SwiftUI host (React Native glass and SwiftUI glass cannot share
@@ -276,8 +243,7 @@ export function ComposerView(props: r<ComposerViewProps>) {
   const above =
     (props.strip !== null && props.strip !== undefined) ||
     notices.length > 0 ||
-    model.attachment !== null ||
-    props.reply !== null;
+    model.attachment !== null;
   return (
     <View style={{ gap: ROW_GAP }}>
       {above && (
@@ -291,9 +257,6 @@ export function ComposerView(props: r<ComposerViewProps>) {
             />
           ))}
           <AttachmentChip model={model} />
-          {props.reply !== null && (
-            <ReplyBar reply={props.reply} onCancel={model.cancelReply} />
-          )}
         </GlassGroup>
       )}
       {ios ? (

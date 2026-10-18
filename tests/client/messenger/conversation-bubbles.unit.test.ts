@@ -366,12 +366,12 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
 
 test("a message row puts the user's bubble on the right and keeps a group's avatar column", () => {
   useThemeKind("ios-glass");
-  const row = (overrides: r<Record<string, unknown>>, below: unknown = null) =>
+  const row = (overrides: r<Record<string, unknown>>, grouped = false) =>
     draw(MessageRow, {
       row: { mine: false, avatar: "none", gap: 8, ...overrides },
       avatar: createElement("View", { testID: "avatar" }),
       bubble: createElement("View", { testID: "bubble" }),
-      below,
+      grouped,
     });
   const ids = (tree: unknown) =>
     nodes(tree, "View").flatMap((node) =>
@@ -395,11 +395,13 @@ test("a message row puts the user's bubble on the right and keeps a group's avat
   // 2 pt above a bubble inside a run, 8 between runs.
   expect(styleOf(nodes(row({ gap: 2 }), "View")[0]!).paddingTop).toBe(2);
   expect(styleOf(nodes(row({}), "View")[0]!).paddingTop).toBe(8);
-  const below = row(
-    { avatar: "shown" },
-    createElement("View", { testID: "card" }),
+  // A bubble that is an inline group (C137) has the avatar at the group's top, beside the message, not beside its last suggestion.
+  expect(styleOf(nodes(row({ avatar: "shown" }), "View")[1]!).alignItems).toBe(
+    "flex-end",
   );
-  expect(ids(below)).toEqual(["avatar", "bubble", "card"]);
+  const grouped = row({ avatar: "shown" }, true);
+  expect(ids(grouped)).toEqual(["avatar", "bubble"]);
+  expect(styleOf(nodes(grouped, "View")[1]!).alignItems).toBe("flex-start");
 });
 
 const frame = {

@@ -36,6 +36,8 @@ export type MessageMenu = {
   readonly onRemoveReaction: () => void;
   readonly onOpenMemory: (id: string) => void;
   readonly onViewAllMemories: () => void;
+  /** Opens the message's memories in their bottom sheet (Android's selection bar). */
+  readonly onShowMemories: () => void;
 };
 
 type MenuInput = { chat: ChatRoute; press: MenuPress; onDone: () => void };
@@ -139,6 +141,10 @@ export function useMessageMenu(input: r<MenuInput>): MessageMenu {
     onViewAllMemories: () => {
       onDone();
       router.push(chatMemoriesRoute(chat));
+    },
+    onShowMemories: () => {
+      onDone();
+      state.openMemories(event.messageId);
     },
   };
 }

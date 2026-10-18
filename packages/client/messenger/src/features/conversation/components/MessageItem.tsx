@@ -1,6 +1,9 @@
 import type { LocalConnection } from "@common/contracts/connector";
-import type { Profile } from "@common/contracts/native/read-model";
-import { useContext } from "react";
+import type {
+  Profile,
+  TimelineEvent,
+} from "@common/contracts/native/read-model";
+import { useContext, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { Sparkle } from "../../../ui/components/Sparkle";
@@ -25,6 +28,8 @@ import { InlineSuggestions } from "./InlineSuggestions";
 import { MemorySparkle } from "./MemorySparkle";
 import { MessageContextMenu, SelectedReactions } from "./MessageMenu";
 import { AVATAR_SIZE, MessageRow, bubbleIndent } from "./MessageRow";
+import { SelectedRow } from "./SelectedRow";
+import { SwipeToReply } from "./SwipeToReply";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
 
 /** What every message row needs of its chat. */
@@ -37,7 +42,12 @@ export type ItemEnv = {
   /** Replyable messages by source message id (a paid group's listing); empty elsewhere. */
   replyable: ReadonlyMap<string, ReplyableTarget>;
   scope: SuggestionScope | null;
-  onPick: (text: string) => void;
+  /** The chat sends from this app: the first suggestion can be sent from its button. */
+  sends: boolean;
+  /** Fills the composer with a suggestion; it never sends (C104). */
+  onFill: (text: string) => void;
+  /** Sends a suggestion as a reply to its message, from its send button. */
+  onSend: (event: r<TimelineEvent>, text: string) => void;
   replySheet: SheetOpener;
 };
 
@@ -56,19 +66,51 @@ function SenderAvatar(props: r<{ row: Row; env: ItemEnv }>) {
   );
 }
 
-/** The card under a message that needs a reply; null elsewhere. */
-function cardFor(row: r<Row>, env: r<ItemEnv>) {
+/** A message that needs a reply, as its inline group around the bubble; null elsewhere. */
+function groupFor(row: r<Row>, env: r<ItemEnv>, bubble: r<ReactNode>) {
   const listed = env.replyable.get(row.event.messageId);
   if (listed === undefined || env.scope === null) return null;
   return (
     <InlineSuggestions
+      bubble={bubble}
       scope={env.scope}
       target={suggestionTarget(row.event, listed)}
       replied={repliedRow(row.event, env.replies, env.ownId, env.senders)}
-      indent={bubbleIndent(row)}
-      onPick={env.onPick}
+      sends={env.sends}
+      onFill={env.onFill}
+      onSend={(text: string) => env.onSend(row.event, text)}
       replySheet={env.replySheet}
     />
+  );
+}
+
+/**
+ * The bubble with what its long press opens: on iOS the system's context menu
+ * around it, with a static copy as the preview; on Android, once it is
+ * selected, the reactions above it.
+ */
+function MenuBubble(
+  props: r<{
+    env: ItemEnv;
+    press: MenuPress;
+    selected: boolean;
+    bubble: ReactElement;
+    preview: ReactElement;
+  }>,
+) {
+  const { env, press } = props;
+  if (useTheme().platform === "ios")
+    return (
+      <MessageContextMenu chat={env.chat} press={press} preview={props.preview}>
+        {props.bubble}
+      </MessageContextMenu>
+    );
+  if (!props.selected) return <>{props.bubble}</>;
+  return (
+    <View>
+      <SelectedReactions chat={env.chat} press={press} mine={press.mine} />
+      {props.bubble}
+    </View>
   );
 }
 
@@ -81,7 +123,11 @@ function sparkleFor(
   const entry = memories.byMessage.get(row.event.messageId);
   if (entry === undefined || entry.count <= 0) return null;
   return (
-    <MemorySparkle chat={env.chat} tone={sparkleTone(view)} memories={entry} />
+    <MemorySparkle
+      messageId={row.event.messageId}
+      tone={sparkleTone(view)}
+      memories={entry}
+    />
   );
 }
 
@@ -117,11 +163,12 @@ function useHostedWidth(row: r<Row>): { width?: number } {
 /**
  * One message of the timeline: its bubble (with the memory sparkle drawn from
  * the memories read for the messages on screen), the sender's avatar beside
- * the last bubble of a run in a group, and, under a message that needs a
- * reply, the inline suggestion card. A long press opens the message's menu
- * (ui.md 3.3): on iOS the system's context menu on the bubble, with the bubble
- * as its preview; on Android it selects the message, which is highlighted with
- * the reactions above it, while the top app bar takes the actions.
+ * the last bubble of a run in a group, and, for a message that needs a reply,
+ * the inline group holding the bubble and its suggestions. A long press opens
+ * the message's menu (ui.md 3.3): on iOS the system's context menu on the
+ * bubble, with the bubble as its preview; on Android it selects the message,
+ * which is highlighted with a checkbox and the reactions above it, while the
+ * top app bar takes the actions. A swipe right starts a reply (C137).
  */
 export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const { row, env } = props;
@@ -149,53 +196,54 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const hosted = useHostedWidth(row);
   const selected =
     !ios && state.selection?.event.messageId === row.event.messageId;
+  const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
   const bubble = (
     <Bubble
       view={view}
       media={media}
       sparkle={sparkleFor(row, view, env, memories)}
+      grouped={grouped}
       {...hosted}
       {...(ios ? {} : { onLongPress: () => state.select(press) })}
     />
   );
+  const menuBubble = (
+    <MenuBubble
+      env={env}
+      press={press}
+      selected={selected}
+      bubble={bubble}
+      preview={
+        <Bubble
+          view={view}
+          media={media}
+          sparkle={staticSparkle(row, view, memories)}
+          {...hosted}
+        />
+      }
+    />
+  );
+  const group = groupFor(row, env, menuBubble);
+  const content = (
+    <MessageRow
+      row={row}
+      avatar={
+        row.avatar === "shown" ? <SenderAvatar row={row} env={env} /> : null
+      }
+      bubble={group ?? menuBubble}
+      grouped={group !== null}
+    />
+  );
   return (
-    <View style={selected ? { backgroundColor: theme.tokens.accent } : null}>
-      <MessageRow
-        row={row}
-        avatar={
-          row.avatar === "shown" ? <SenderAvatar row={row} env={env} /> : null
-        }
-        bubble={
-          ios ? (
-            <MessageContextMenu
-              chat={env.chat}
-              press={press}
-              preview={
-                <Bubble
-                  view={view}
-                  media={media}
-                  sparkle={staticSparkle(row, view, memories)}
-                  {...hosted}
-                />
-              }
-            >
-              {bubble}
-            </MessageContextMenu>
-          ) : selected ? (
-            <View>
-              <SelectedReactions
-                chat={env.chat}
-                press={press}
-                mine={row.mine}
-              />
-              {bubble}
-            </View>
-          ) : (
-            bubble
-          )
-        }
-        below={cardFor(row, env)}
-      />
-    </View>
+    <SwipeToReply
+      enabled={state.canReply && !row.event.removed && !selected}
+      onReply={() => state.reply(row.event)}
+    >
+      {selected ? (
+        <SelectedRow mine={row.mine}>{content}</SelectedRow>
+      ) : (
+        content
+      )}
+    </SwipeToReply>
   );
 }

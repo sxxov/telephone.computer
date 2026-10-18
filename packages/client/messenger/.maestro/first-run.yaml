@@ -213,7 +213,8 @@ tags:
     timeout: 30000
 - repeat:
     while:
-      notVisible: "Suggested"
+      notVisible:
+        id: "inline-suggestions"
     times: 30
     commands:
       - runFlow: common/back.yaml
@@ -221,6 +222,7 @@ tags:
       - extendedWaitUntil:
           visible: "Jom makan tengah hari lepas mesyuarat esok\\?"
           timeout: 30000
-- assertVisible: "Suggested"
+- assertVisible:
+    id: "inline-suggestions"
 - assertVisible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?"
 - takeScreenshot: conversation--suggestion

@@ -48,6 +48,12 @@ export type BubbleProps = {
    * bubble takes 78% of its row.
    */
   width?: number;
+  /**
+   * The bubble is the top of its inline group (C137), which is as wide as a
+   * bubble may be: it takes up to the group's whole width, on the group's
+   * own surface.
+   */
+  grouped?: boolean;
 };
 
 function inkOf(view: r<BubbleView>): TokenName {
@@ -302,12 +308,13 @@ export function Bubble(props: r<BubbleProps>) {
             void openLink(target, theme.platform),
           onLongPress: longPress,
         };
+  const most = props.grouped === true ? "100%" : BUBBLE_WIDTH;
   return (
     <View
       style={
         photo
-          ? { width: props.width ?? BUBBLE_WIDTH }
-          : { maxWidth: props.width ?? BUBBLE_WIDTH }
+          ? { width: props.width ?? most }
+          : { maxWidth: props.width ?? most }
       }
     >
       <Pressable

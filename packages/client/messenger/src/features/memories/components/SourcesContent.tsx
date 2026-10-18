@@ -17,7 +17,7 @@ import {
   type MemoryResult,
 } from "../results";
 import type { SourceEntry } from "../sources";
-import { SourceRow } from "./SourceRow";
+import { SourceRow, customInsets } from "./SourceRow";
 
 export type SourcesContentProps = {
   memory: MemoryResult;
@@ -73,7 +73,7 @@ function Heading(props: r<{ memory: MemoryResult; now: number }>) {
   return (
     <FormSection>
       <FormCustom>
-        <View style={{ paddingVertical: theme.space.xs }}>
+        <View style={customInsets(theme)}>
           <Text role="title" strong>
             {memory.text}
           </Text>

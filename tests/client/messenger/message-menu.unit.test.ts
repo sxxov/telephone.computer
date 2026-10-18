@@ -202,7 +202,7 @@ test("the menu lists the message's first three memories and how many there are, 
   ).toBeNull();
 });
 
-test("Android shows Reply, Copy and Forward on the selection bar and the rest in the overflow, in the menu's order", () => {
+test("Android shows Copy, Forward and Remember this on the selection bar and the rest, Reply first, in the overflow (C137)", () => {
   expect(
     splitActions([
       "reply",
@@ -214,16 +214,17 @@ test("Android shows Reply, Copy and Forward on the selection bar and the rest in
       "unstar",
     ]),
   ).toEqual({
-    bar: ["reply", "copy", "forward"],
-    overflow: ["select", "info", "remember", "unstar"],
+    bar: ["copy", "forward", "remember"],
+    overflow: ["reply", "select", "info", "unstar"],
   });
   expect(splitActions(["copy", "remember"])).toEqual({
-    bar: ["copy"],
-    overflow: ["remember"],
+    bar: ["copy", "remember"],
+    overflow: [],
   });
   expect(splitActions(["star"])).toEqual({ bar: [], overflow: ["star"] });
   expect(splitActions([])).toEqual({ bar: [], overflow: [] });
-  expect(selectionTitle(1)).toBe("1 selected");
+  // The title is the count alone, which fits one line at any text size.
+  expect(selectionTitle(1)).toBe("1");
 });
 
 test("reads of a window's reactions and stars go a page at a time, and no message is dropped", () => {
@@ -310,9 +311,10 @@ test("the items are the reactions, then each action with its symbol, in the orde
     { label: "Reply", symbol: ICONS.reply.ios },
     { label: "Forward", symbol: ICONS.forwardMessage.ios },
     { label: "Copy", symbol: ICONS.copy.ios },
-    { label: "Select", symbol: ICONS.selectText.ios },
+    { label: "Select text", symbol: ICONS.selectText.ios },
     { label: "Message info", symbol: ICONS.info.ios },
-    { label: "Remember this", symbol: ICONS.memory.ios },
+    // Remember this has a cloud (C137), not the memory sparkle.
+    { label: "Remember this", symbol: "cloud" },
     { label: "Unstar", symbol: ICONS.star.ios },
   ]);
   // The palette is first, before any action.
@@ -322,7 +324,7 @@ test("the items are the reactions, then each action with its symbol, in the orde
     "Reply",
     "Forward",
     "Copy",
-    "Select",
+    "Select text",
     "Message info",
     "Remember this",
     "Unstar",

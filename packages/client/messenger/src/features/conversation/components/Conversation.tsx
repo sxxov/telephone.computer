@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
@@ -11,6 +11,7 @@ import {
 import { MessageStateProvider } from "../message-state";
 import { RememberProvider } from "../remember";
 import { ComposerDock, FloatingLayer } from "./ComposerDock";
+import { MemoriesSheet } from "./MemoriesSheet";
 import { RememberNotice } from "./MessageMenu";
 import { ReplyStrip } from "./ReplyStrip";
 import { SelectionBar } from "./SelectionBar";
@@ -42,10 +43,7 @@ function TimelineLayer(
           extraData={model.env}
           scroll={model.handlers}
           anchor={model.anchor}
-          inset={{
-            top: layout.top,
-            bottom: layout.timelineBottom + model.tray.inset,
-          }}
+          inset={{ top: layout.top, bottom: layout.timelineBottom }}
           keyboardOffset={layout.keyboardOffset}
           footer={
             <SendFooter
@@ -62,33 +60,38 @@ function TimelineLayer(
 }
 
 /**
- * What floats over the timeline: the composer with the reply sheet's strip
- * above it, and what Remember this tells (one layer that follows the
- * keyboard), and Android's selection bar. The half sheet itself is a route
- * over the conversation, not part of it.
+ * What floats over the timeline: the composer with the reply above it (the
+ * reply sheet, up or as its strip, the one reply indicator), and what
+ * Remember this tells (one layer that follows the keyboard), Android's
+ * selection bar, and the sheet of a message's memories.
  */
 function Floating(
   props: r<{ chat: ConversationProps; model: ConversationModel }>,
 ) {
   const { model } = props;
   const { composer, timeline, scope, shown, refineFor, layout, sheet } = model;
+  const drafts = props.chat.drafts;
   return (
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
         <ComposerDock
           composer={composer}
-          reply={replyContext(
-            composer.replyTo,
-            timeline.events,
-            props.chat.account.accountId,
-            timeline.senders,
-          )}
           strip={
-            scope === null || sheet.state.target === null ? null : (
+            sheet.state.target === null && composer.replyTo === null ? null : (
               <ReplyStrip
                 sheet={sheet}
                 scope={scope}
                 original={shown?.original ?? null}
+                replied={shown?.replied ?? null}
+                reply={replyContext(
+                  composer.replyTo,
+                  timeline.events,
+                  props.chat.account.accountId,
+                  timeline.senders,
+                )}
+                drafts={drafts}
+                maxHeight={model.sheetHeight}
+                onFill={composer.setText}
                 // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
                 onClose={() => {
                   composer.cancelReply();
@@ -105,12 +108,10 @@ function Floating(
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
         />
-        <RememberNotice
-          chat={model.env.chat}
-          bottom={layout.bottom + model.tray.inset}
-        />
+        <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
       </FloatingLayer>
       <SelectionBar chat={model.env.chat} />
+      <MemoriesSheet chat={model.env.chat} />
     </>
   );
 }
@@ -119,15 +120,16 @@ function Floating(
  * One chat: its timeline, the user's sends the chat does not show yet, and the
  * composer floating over it. The memories of the messages on screen are read
  * for the sparkles, and what each message's menu needs of the chat (reactions,
- * stars, the selection on Android). The inline card's faded suggestion, the
- * menu's Reply and the composer's wand open the reply sheet, a strip above the
- * composer and a half sheet over the timeline; a long press opens the message's
- * menu. Dragging the timeline puts the half sheet away and leaves the strip.
+ * stars, the selection on Android). The inline group's faded suggestion, the
+ * menus' Reply, a swipe to reply and the composer's wand open the reply sheet
+ * above the composer; a long press opens the message's menu. A scroll of the
+ * timeline of about 300 points shrinks the sheet back into its strip.
  */
 export function Conversation(props: r<ConversationProps>) {
   const model = useConversation(props);
   return (
-    <View style={{ flex: 1 }}>
+    // The swipe to reply and the reply sheet's drag are gesture-handler gestures, which need a root around them.
+    <GestureHandlerRootView style={{ flex: 1 }}>
       <MemoriesProvider
         chatKey={props.chatKey}
         messageIds={model.memories.messageIds}
@@ -146,6 +148,6 @@ export function Conversation(props: r<ConversationProps>) {
           </MessageStateProvider>
         </RememberProvider>
       </MemoriesProvider>
-    </View>
+    </GestureHandlerRootView>
   );
 }

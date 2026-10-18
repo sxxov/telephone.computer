@@ -28,10 +28,10 @@ function Bar(props: r<{ chat: ChatRoute; press: MenuPress; end: () => void }>) {
 }
 
 /**
- * Android's selection mode (ui.md 3.3): a long press selects a message, and
- * the top app bar then shows how many are selected, Reply, Copy and Forward as
- * actions, the message's memories as a menu, and the rest in the overflow
- * menu. Back or the close button ends it, and so does any action. It draws
+ * Android's selection mode (C137): a long press selects a message, and the
+ * top app bar then shows how many are selected, Copy, Forward and Remember
+ * this as actions, the message's memories as a button, and the rest (Reply
+ * among them) in the overflow menu. Back or the close button ends it, and so does any action. It draws
  * nothing while no message is selected, and on iOS, where the context menu
  * is on the bubble itself.
  */

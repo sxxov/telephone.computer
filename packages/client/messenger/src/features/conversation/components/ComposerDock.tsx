@@ -3,16 +3,14 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { Composer } from "../../composer/components/Composer";
 import type { ComposerModel } from "../../composer/hooks/useComposer";
-import type { ReplyContext } from "../../composer/reply-context";
 
 /** The composer floats 12 from the sides. */
 const SIDE = 12;
 
 export type ComposerDockProps = {
   composer: ComposerModel;
-  /** The reply sheet's strip, above the composer while the sheet is set; null when there is none. */
+  /** What floats above the composer for a reply: the reply sheet, up or as its strip; null when there is no reply. */
   strip: ReactNode;
-  reply: ReplyContext | null;
   /** Opens the reply sheet on its refine row; null when there is nothing to refine for, which disables the wand. */
   onRefine: (() => void) | null;
   /** Distance from the bottom of the screen with the keyboard down: the home indicator's height or more. */
@@ -64,7 +62,6 @@ export function ComposerDock(props: r<ComposerDockProps>) {
     >
       <Composer
         model={props.composer}
-        reply={props.reply}
         onRefine={props.onRefine}
         strip={props.strip}
       />

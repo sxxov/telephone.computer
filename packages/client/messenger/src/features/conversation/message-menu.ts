@@ -2,9 +2,10 @@ import type { ReadChatFeaturesResponse } from "@common/contracts/native/chat-fea
 import type { ReactionCount } from "@common/contracts/native/message-actions";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { MENU_MEMORIES_SHOWN } from "../../limits";
-import type { IconName } from "../../ui/icons";
+import { ICONS, type IconName } from "../../ui/icons";
 import type { MessageMemories } from "../memories/actions";
 import { forwardable } from "./forward";
+import { REMEMBER_GLYPH, type Glyph } from "./glyphs";
 import { memoryEntries, type MemoryEntry } from "./memory-marks";
 import {
   ownReaction,
@@ -25,7 +26,7 @@ export type MenuPress = {
 
 /**
  * What the long-press menu offers for a message, in its order: Reply,
- * Forward, Copy, Select, Message info, Remember this, Star or Unstar. Only what the
+ * Forward, Copy, Select text, Message info, Remember this, Star or Unstar. Only what the
  * connectors can carry out is offered (AP-23): reactions are their own palette
  * above the actions, and there is no Delete for me, which no connector
  * reports.
@@ -71,23 +72,39 @@ export function menuActions(
   return actions;
 }
 
-/** The words and symbol of each action, on the iOS menu and the Android bar alike. */
+/**
+ * The words and symbol of each action, on the iOS menu and the Android bar
+ * alike. "Select text" opens the message's words to select a part of them
+ * (the owner asked what a bare "Select" meant, C137). Remember this has the
+ * cloud of `REMEMBER_GLYPH` instead of a kit symbol (see `actionGlyph`).
+ */
 export const ACTION_ITEMS: Readonly<
   Record<MenuAction, { readonly label: string; readonly icon: IconName }>
 > = {
   reply: { label: "Reply", icon: "reply" },
   forward: { label: "Forward", icon: "forwardMessage" },
   copy: { label: "Copy", icon: "copy" },
-  select: { label: "Select", icon: "selectText" },
+  select: { label: "Select text", icon: "selectText" },
   info: { label: "Message info", icon: "info" },
   remember: { label: "Remember this", icon: "memory" },
   star: { label: "Star", icon: "star" },
   unstar: { label: "Unstar", icon: "star" },
 };
 
-/** The actions Android shows on the selection bar itself, in its order; the rest are in the overflow menu. */
-export type BarAction = Extract<MenuAction, "reply" | "copy" | "forward">;
-const BAR_ACTIONS: readonly BarAction[] = ["reply", "copy", "forward"];
+/**
+ * The actions Android shows on the selection bar itself, in its order (C137):
+ * Copy, Forward and Remember this; Reply is in the overflow menu, since a
+ * swipe on the message replies.
+ */
+export type BarAction = Extract<MenuAction, "copy" | "forward" | "remember">;
+const BAR_ACTIONS: readonly BarAction[] = ["copy", "forward", "remember"];
+
+/** An action's symbol on each platform: the kit's, or Remember this's cloud. */
+export function actionGlyph(action: MenuAction): Glyph {
+  return action === "remember"
+    ? REMEMBER_GLYPH
+    : ICONS[ACTION_ITEMS[action].icon];
+}
 
 /**
  * Android's selection bar: the most used actions as bar buttons, the rest, in
@@ -104,9 +121,9 @@ export function splitActions(actions: readonly MenuAction[]): {
   };
 }
 
-/** What the selection bar's title says: how many messages are selected. */
+/** What the selection bar's title says: how many messages are selected, as the number alone (C137). */
 export function selectionTitle(count: number): string {
-  return `${String(count)} selected`;
+  return String(count);
 }
 
 type CapabilityInput = {

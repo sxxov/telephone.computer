@@ -1,0 +1,484 @@
+import { expect, mock, test } from "bun:test";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import type { SheetState } from "../../../packages/client/messenger/src/features/conversation/reply-sheet";
+import {
+  call,
+  env,
+  labelled,
+  loadSource,
+  nodes,
+  text,
+  useThemeKind,
+  type Node,
+} from "./conversation.support";
+import { keyboard } from "./native-conversation.support";
+import { createElement, mount } from "./ui.support";
+import { message } from "./read-model.support";
+import { option } from "./suggestion-options.support";
+
+// The reply sheet through the conversation's floating area (C137): it takes
+// over from the inline group above the composer, holds the attached message,
+// a divider, three suggestions and the Ask field, and shrinks back into its
+// strip (the one reply indicator) by a drag, a tap on its handle or message,
+// Back, or a long scroll of the timeline. The data hooks are stand-ins: they
+// are not what is tested.
+
+const messenger = (path: string) =>
+  fileURLToPath(
+    new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
+  );
+const resolved = (specifier: string) =>
+  realpathSync(
+    Bun.resolveSync(specifier, messenger("src/ui/components/Icon.tsx")),
+  );
+
+const CHAT_KEY = "c".repeat(64);
+const connection = {
+  network: "whatsapp",
+  connectionId: "connection-1",
+  generation: 1,
+};
+const chatRef = {
+  network: "whatsapp",
+  accountId: "me",
+  conversationId: "conversation-1",
+};
+const OPTIONS = [
+  "I can pick her up, I'll leave at 10:30",
+  "Can't make 11, can someone else go?",
+  "Which clinic ah?",
+];
+
+const world = {
+  suggestions: { view: { kind: "loading" } as Record<string, unknown> },
+  ask: {
+    state: { answer: null, status: "idle", reason: null } as Record<
+      string,
+      unknown
+    >,
+  },
+  asked: [] as string[],
+  navigation: [] as string[],
+};
+await mock.module(messenger("src/features/suggestions/api.ts"), () => ({
+  useSuggestionSlot: () => ({
+    view: world.suggestions.view,
+    retry: () => world.asked.push("retry"),
+  }),
+  useRefinement: (_drafts: unknown, owner: string) => ({
+    state: world.ask.state,
+    ask: (input: r<{ instruction: string }>) =>
+      world.asked.push(`ask ${owner} ${input.instruction}`),
+    now: (input: r<{ instruction: string }>) =>
+      world.asked.push(`now ${input.instruction}`),
+    clear: () => world.asked.push("clear"),
+  }),
+}));
+await mock.module(messenger("src/features/groups/api.ts"), () => ({
+  usePaidAccount: () => ({ kind: "ready", account: { userId: "me" } }),
+}));
+const router = {
+  replace: () => undefined,
+  push: (href: unknown) =>
+    world.navigation.push(`push ${JSON.stringify(href)}`),
+  back: () => world.navigation.push("back"),
+};
+await mock.module(resolved("expo-router"), () => ({
+  Stack: {},
+  useRouter: () => router,
+  useLocalSearchParams: () => env.native.params,
+}));
+
+const ReplyStrip = await loadSource(
+  "features/conversation/components/ReplyStrip.tsx",
+  "ReplyStrip",
+);
+const ComposerDock = await loadSource(
+  "features/conversation/components/ComposerDock.tsx",
+  "ComposerDock",
+);
+const sheetModule =
+  await import("../../../packages/client/messenger/src/features/conversation/reply-sheet");
+const useReplyUi = (await loadSource(
+  "features/conversation/reply-flow.ts",
+  "useReplyUi",
+)) as unknown as (input: r<Record<string, unknown>>) => unknown;
+
+const target = {
+  targetKey: "a".repeat(64),
+  messageId: "message-1",
+  sentAt: "2026-10-01T00:00:00.000Z",
+  sequence: "1",
+};
+const scope = {
+  groupId: "group-1",
+  chatKey: CHAT_KEY,
+  connection,
+  chat: chatRef,
+};
+const OPEN: SheetState = { target, expanded: true, ask: false };
+const STRIP: SheetState = { target, expanded: false, ask: false };
+const NONE: SheetState = { target: null, expanded: false, ask: false };
+
+function reset(): void {
+  sheetModule.replySheetActions(CHAT_KEY).close();
+  world.navigation.length = 0;
+  world.asked.length = 0;
+  world.ask.state = { answer: null, status: "idle", reason: null };
+  world.suggestions.view = {
+    kind: "options",
+    options: OPTIONS.map((value) => option(value)),
+  };
+  keyboard.state = { isVisible: false, height: 0 };
+  env.native.back.length = 0;
+  useThemeKind("ios-glass");
+}
+
+/** The reply area above the composer, for a sheet in `state`. */
+function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
+  const calls: string[] = [];
+  const props = {
+    sheet: {
+      state,
+      open: () => calls.push("open"),
+      close: () => calls.push("close"),
+      collapse: () => calls.push("collapse"),
+      expand: () => calls.push("expand"),
+    },
+    scope,
+    original: {
+      name: "Wei Jie",
+      seed: "wei",
+      text: "Can someone pick up Ah Ma?",
+    },
+    replied: null,
+    reply: { name: "Wei Jie", text: "Can someone pick up Ah Ma?" },
+    drafts: {},
+    maxHeight: 420,
+    onFill: (value: string) => calls.push(`fill ${value}`),
+    onClose: () => calls.push("end reply"),
+    ...over,
+  };
+  const shown = mount(ReplyStrip, props);
+  shown.flush();
+  return { calls, shown, props };
+}
+
+const press = (tree: unknown, label: string) => {
+  const found = labelled(tree, label)[0];
+  if (found === undefined) throw new Error(`No ${label}`);
+  call(found, "onPress");
+};
+
+test("the sheet, up, is the attached message, a divider, three suggestions and the Ask field, top to bottom, with a drag handle", () => {
+  reset();
+  const { shown } = area(OPEN);
+  const words = text(shown.tree);
+  // The message it answers is attached at the top, then the suggestions, then Ask.
+  expect(words.indexOf("Can someone pick up Ah Ma?")).toBeLessThan(
+    words.indexOf(OPTIONS[0]!),
+  );
+  for (const value of OPTIONS) expect(words).toContain(value);
+  const ask = nodes(shown.tree, "TextInput")[0]!;
+  expect(ask.props).toMatchObject({
+    placeholder: "Ask…",
+    accessibilityLabel: "Ask for a reply",
+    testID: "reply-ask",
+  });
+  // No Refine button, no "Suggested replies" caption.
+  expect(words).not.toContain("Refine");
+  expect(words).not.toContain("Suggested");
+  expect(labelled(shown.tree, "Hide reply suggestions")).toHaveLength(1);
+  // The handle is Material's 32 by 4.
+  expect(
+    nodes(shown.tree, "View").some((node) => {
+      const style = node.props.style as { width?: number; height?: number };
+      return style?.width === 32 && style.height === 4;
+    }),
+  ).toBe(true);
+  // Its suggestions scroll inside it when they need more than the room it has.
+  expect(nodes(shown.tree, "ScrollView")).toHaveLength(1);
+});
+
+test("the real reply comes first in the sheet, as the inline group showed it", () => {
+  reset();
+  const { shown } = area(OPEN, {
+    replied: { name: "Daniel", text: "I'm near there, I can go" },
+  });
+  const words = text(shown.tree);
+  expect(words.indexOf("Daniel already replied")).toBeLessThan(
+    words.indexOf(OPTIONS[0]!),
+  );
+  expect(words).toContain("I'm near there, I can go");
+});
+
+test("a tap on the handle or on the attached message shrinks the sheet back", () => {
+  reset();
+  const { shown, calls } = area(OPEN);
+  press(shown.tree, "Hide reply suggestions");
+  press(shown.tree, "Replying to Wei Jie: Can someone pick up Ah Ma?");
+  expect(calls).toEqual(["collapse", "collapse"]);
+});
+
+test("a drag down of about 300 points, or a flick, shrinks the sheet back; a shorter drag springs back", () => {
+  reset();
+  const { shown, calls } = area(OPEN);
+  const [detector] = nodes(shown.tree, "GestureDetector");
+  const pan = (detector?.props.gesture as { config: Record<string, unknown> })
+    .config;
+  // It takes a drag down, and leaves a sideways one alone.
+  expect(pan).toMatchObject({ activeOffsetY: 8, failOffsetX: [-24, 24] });
+  const release = (translationY: number, velocityY: number, canceled = false) =>
+    (pan.onDeactivate as (event: r<Record<string, unknown>>) => void)({
+      translationY,
+      velocityY,
+      canceled,
+    });
+  release(120, 200);
+  expect(calls).toEqual([]);
+  release(300, 0);
+  expect(calls).toEqual(["collapse"]);
+  release(60, 1500);
+  expect(calls).toEqual(["collapse", "collapse"]);
+  // A drag the system cancelled does nothing.
+  release(400, 0, true);
+  expect(calls).toEqual(["collapse", "collapse"]);
+});
+
+test("a tapped suggestion fills the composer and shrinks the sheet back to its strip; nothing is sent", () => {
+  reset();
+  const { shown, calls } = area(OPEN);
+  press(shown.tree, OPTIONS[2]!);
+  expect(calls).toEqual([`fill ${OPTIONS[2]}`, "collapse"]);
+});
+
+test("typing in Ask asks as the person types, and the return key asks at once; the answer leads the three suggestions", () => {
+  reset();
+  const first = area(OPEN);
+  call(
+    nodes(first.shown.tree, "TextInput")[0]!,
+    "onChangeText",
+    "say I'll be late",
+  );
+  first.shown.update(first.props);
+  expect(world.asked).toContain("ask connection-1 say I'll be late");
+  expect(nodes(first.shown.tree, "TextInput")[0]?.props.value).toBe(
+    "say I'll be late",
+  );
+  call(nodes(first.shown.tree, "TextInput")[0]!, "onSubmitEditing");
+  expect(world.asked.at(-1)).toBe("now say I'll be late");
+  world.ask.state = {
+    answer: "Running 15 min late, sorry!",
+    status: "idle",
+    reason: null,
+  };
+  const answered = area(OPEN);
+  const rows = labelled(answered.shown.tree, "Reply suggestions")[0]!;
+  expect(
+    nodes(rows, "Pressable").map((node) => node.props.accessibilityLabel),
+  ).toEqual(["Running 15 min late, sorry!", OPTIONS[0], OPTIONS[1]]);
+});
+
+test("while an ask is out the field says so, and a failed ask says why under it", () => {
+  reset();
+  world.ask.state = { answer: null, status: "asking", reason: null };
+  expect(labelled(area(OPEN).shown.tree, "Asking…")).toHaveLength(1);
+  world.ask.state = {
+    answer: null,
+    status: "failed",
+    reason: "This phone is still syncing. Try again",
+  };
+  expect(text(area(OPEN).shown.tree)).toContain(
+    "This phone is still syncing. Try again",
+  );
+});
+
+test("the wand opens the sheet on its Ask field, which takes the keyboard", () => {
+  reset();
+  const wand = area({ target, expanded: true, ask: true });
+  expect(nodes(wand.shown.tree, "TextInput")[0]?.props.autoFocus).toBe(true);
+  expect(nodes(area(OPEN).shown.tree, "TextInput")[0]?.props.autoFocus).toBe(
+    false,
+  );
+});
+
+test("the ask is cleared when the sheet goes", () => {
+  reset();
+  const { shown } = area(OPEN);
+  expect(world.asked).toEqual(["clear"]);
+  shown.unmount();
+  expect(world.asked).toEqual(["clear", "clear"]);
+});
+
+test("shrunk back, the sheet is its strip: the message and the count of suggestions; tapping it brings the sheet up and its close button ends the reply", () => {
+  reset();
+  const { shown, calls } = area(STRIP);
+  expect(text(shown.tree)).toContain("Wei Jie");
+  expect(nodes(shown.tree, "TextInput")).toHaveLength(0);
+  press(shown.tree, "Show 3 reply suggestions for Wei Jie's message");
+  press(shown.tree, "Cancel reply");
+  expect(calls).toEqual(["expand", "end reply"]);
+});
+
+test("a reply with no sheet shows the same strip, saying what it answers, with nothing to expand: there is only ever one reply indicator", () => {
+  reset();
+  const { shown, calls } = area(NONE);
+  expect(labelled(shown.tree, "Replying to Wei Jie")).toHaveLength(1);
+  expect(text(shown.tree)).not.toContain("Reply to");
+  expect(
+    labelled(shown.tree, "Show reply suggestions for Wei Jie's message"),
+  ).toHaveLength(0);
+  press(shown.tree, "Cancel reply");
+  expect(calls).toEqual(["end reply"]);
+  // A message older than the loaded pages is an earlier message; no reply at all draws nothing.
+  expect(
+    text(area(NONE, { reply: { name: null, text: null } }).shown.tree),
+  ).toContain("Earlier message");
+  expect(area(NONE, { reply: null }).shown.tree).toBeNull();
+});
+
+function composerStub() {
+  return {
+    network: "whatsapp",
+    text: "",
+    replyTo: null,
+    state: { kind: "none" },
+    accountNotice: null,
+    canSend: false,
+    sends: true,
+    canReply: true,
+    attachChoices: [],
+    replyProblem: null,
+    attachProblem: null,
+    attachment: null,
+    setText: () => undefined,
+    attach: () => undefined,
+    removeAttachment: () => undefined,
+    send: () => undefined,
+    retry: () => undefined,
+    selectReply: () => undefined,
+    cancelReply: () => undefined,
+    sendReply: () => undefined,
+  };
+}
+
+test("the composer's dock puts the reply area above the composer, in the same glass group, so the composer stays in view", () => {
+  reset();
+  const base = {
+    composer: composerStub(),
+    onRefine: null,
+    bottom: 34,
+    onHeight: () => undefined,
+  };
+  const marker = createElement("View", { testID: "strip" });
+  const dock = (slot: unknown) =>
+    mount(ComposerDock, { ...base, strip: slot }).tree as Node;
+  const holds = (tree: unknown) =>
+    nodes(tree, "View").some((node) => node.props.testID === "strip");
+  const withStrip = dock(marker);
+  const [group] = nodes(withStrip, "GlassContainer");
+  expect(group?.props.style).toEqual({ gap: 8 });
+  expect(holds(group)).toBe(true);
+  // The composer's own field is still there, below it.
+  expect(nodes(withStrip, "TextInput").length).toBeGreaterThan(0);
+  const without = dock(null);
+  expect(holds(without)).toBe(false);
+  expect(nodes(without, "GlassContainer")).toHaveLength(0);
+});
+
+test("the root layout has no reply sheet route: the sheet is part of the conversation", () => {
+  const layout = readFileSync(messenger("app/_layout.tsx"), "utf8");
+  expect(layout).not.toContain("reply-sheet");
+});
+
+// How the conversation drives the sheet.
+
+type Handlers = Record<string, ((event?: unknown) => void) | undefined>;
+
+function replyUi(scrolls: string[] = []) {
+  const seen: { handlers: Handlers } = { handlers: {} };
+  const probe = () => {
+    const ui = useReplyUi({
+      chatKey: CHAT_KEY,
+      composer: { replyTo: null, canReply: true, selectReply: () => undefined },
+      events: [message(1)],
+      replyable: new Map(),
+      scope: null,
+      scroll: {
+        onScrollBeginDrag: () => scrolls.push("begin"),
+        onScrollEndDrag: () => scrolls.push("end"),
+        onMomentumScrollBegin: () => scrolls.push("glide"),
+        onMomentumScrollEnd: () => scrolls.push("stop"),
+      },
+    }) as { handlers: Handlers };
+    seen.handlers = ui.handlers;
+    return null;
+  };
+  const shown = mount(probe as never, {});
+  shown.flush();
+  return { shown, seen };
+}
+
+function stateNow(): SheetState {
+  const seen: { current: SheetState | null } = { current: null };
+  const probe = () => {
+    seen.current = sheetModule.useReplySheet(CHAT_KEY).state;
+    return null;
+  };
+  mount(probe as never, {});
+  return seen.current!;
+}
+
+test("opening the sheet puts away a keyboard left up from typing, but not the one the wand asks for", () => {
+  reset();
+  keyboard.dismissed = 0;
+  const typing = replyUi();
+  sheetModule.replySheetActions(CHAT_KEY).open(target, false);
+  typing.shown.update({});
+  typing.shown.flush();
+  expect(keyboard.dismissed).toBe(1);
+  reset();
+  keyboard.dismissed = 0;
+  const wand = replyUi();
+  sheetModule.replySheetActions(CHAT_KEY).open(target, true);
+  wand.shown.update({});
+  wand.shown.flush();
+  expect(keyboard.dismissed).toBe(0);
+  reset();
+});
+
+test("Android's Back shrinks the sheet back while it is up, and is left alone otherwise", () => {
+  reset();
+  const ui = replyUi();
+  expect(env.native.back).toHaveLength(0);
+  sheetModule.replySheetActions(CHAT_KEY).open(target);
+  ui.shown.update({});
+  ui.shown.flush();
+  expect(env.native.back).toHaveLength(1);
+  expect(env.native.back[0]!()).toBe(true);
+  expect(stateNow()).toMatchObject({ expanded: false, target });
+  ui.shown.update({});
+  ui.shown.flush();
+  expect(env.native.back).toHaveLength(0);
+  reset();
+});
+
+test("a scroll of the timeline of about 300 points shrinks the sheet back; a shorter one leaves it up", () => {
+  reset();
+  const scrolls: string[] = [];
+  const ui = replyUi(scrolls);
+  sheetModule.replySheetActions(CHAT_KEY).open(target);
+  const at = (y: number) => ({ nativeEvent: { contentOffset: { y } } });
+  const { handlers } = ui.seen;
+  handlers.onScrollBeginDrag?.(at(1000));
+  handlers.onScrollEndDrag?.(at(880));
+  expect(stateNow().expanded).toBe(true);
+  // The glide after the drag counts from where the drag began.
+  handlers.onMomentumScrollBegin?.();
+  handlers.onMomentumScrollEnd?.(at(700));
+  expect(stateNow().expanded).toBe(false);
+  // The timeline's own handlers still run.
+  expect(scrolls).toEqual(["begin", "end", "glide", "stop"]);
+  reset();
+});

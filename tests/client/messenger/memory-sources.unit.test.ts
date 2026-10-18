@@ -14,7 +14,13 @@ import {
   useThemeKind,
 } from "./ui.support";
 // After `ui.support`, before any component: the native forms, menus and the router.
-import { formRows, rowOf, sectionsOf } from "./search-native.support";
+import {
+  formRows,
+  onAndroid,
+  onIos,
+  rowOf,
+  sectionsOf,
+} from "./search-native.support";
 
 // The Sources sheet (ui.md 3.8): the platform's own sheet over Search, half
 // height or full, whose rows are a native grouped form with no glass.
@@ -26,6 +32,10 @@ const SourcesContent = await loadSource(
 const SheetClose = await loadSource(
   "features/memories/components/SheetClose.tsx",
   "SheetClose",
+);
+const DragHandle = await loadSource(
+  "features/memories/components/DragHandle.tsx",
+  "DragHandle",
 );
 
 const NOW = Date.parse("2026-10-17T12:00:00");
@@ -265,4 +275,50 @@ test("on Android the groups are Material list items on tonal segments, with no g
   rowOf(tree, "Open in chat").press?.();
   rowOf(tree, "Delete this memory").press?.();
   expect([calls.chat, calls.deleted]).toEqual([1, 1]);
+});
+
+test("the sheet's drag handle is Material 3's: a 32 by 4 bar with 22 above and below it, hidden from screen readers (C137)", () => {
+  useThemeKind("android");
+  const tree = draw(DragHandle, {});
+  const [room, bar] = nodes(tree, "View");
+  expect(room?.props.accessibilityElementsHidden).toBe(true);
+  expect(room?.props.style).toMatchObject({
+    alignItems: "center",
+    paddingVertical: 22,
+  });
+  expect(bar?.props.style).toMatchObject({
+    width: 32,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: env.theme.tokens.subtle,
+  });
+});
+
+test("on Android the memory and the cited message keep a list item's insets, so their text never meets the card's edge (C137, \"spacing\")", () => {
+  useThemeKind("android");
+  onAndroid();
+  const { tree } = sheet();
+  const inset = nodes(tree, "View").filter(
+    (node) =>
+      (node.props.style as { paddingHorizontal?: number } | undefined)
+        ?.paddingHorizontal === 16,
+  );
+  // The heading and the quote of the message that is still on the phone, and the deleted one's line.
+  expect(inset.map((node) => text(node))).toEqual([
+    expect.stringContaining("Ah Ma's clinic check-up is every second Saturday"),
+    "“Every 2nd Saturday”",
+    expect.stringContaining("Deleted from the phone"),
+  ]);
+  for (const node of inset)
+    expect(node.props.style).toMatchObject({ paddingVertical: 12 });
+  onIos();
+  useThemeKind("ios");
+  // iOS's form rows bring their own insets.
+  expect(
+    nodes(sheet().tree, "View").some(
+      (node) =>
+        (node.props.style as { paddingHorizontal?: number } | undefined)
+          ?.paddingHorizontal === 16,
+    ),
+  ).toBe(false);
 });

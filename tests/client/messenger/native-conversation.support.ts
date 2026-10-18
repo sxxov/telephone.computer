@@ -69,6 +69,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Form: host("Form"),
   LabeledContent: host("LabeledContent"),
   GlassEffectContainer: host("GlassEffectContainer"),
+  BottomSheet: host("SwiftBottomSheet"),
+  Group: host("SwiftGroup"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
@@ -103,6 +105,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   lineLimit: modifier("lineLimit", "limit"),
+  presentationDetents: modifier("presentationDetents", "detents"),
+  presentationDragIndicator: modifier(
+    "presentationDragIndicator",
+    "visibility",
+  ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),
@@ -145,6 +152,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "TrailingContent",
     "SupportingContent",
   ]),
+  ModalBottomSheet: host("ModalBottomSheet"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),

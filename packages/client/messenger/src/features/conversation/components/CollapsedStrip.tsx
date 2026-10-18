@@ -13,8 +13,8 @@ export type CollapsedStripProps = {
   text: string;
   /** How many suggestions wait; none draws no count. */
   count: number;
-  /** Opens the half sheet. */
-  onExpand: () => void;
+  /** Brings the sheet up again; null for a reply with no sheet (a message with no suggestions), whose strip only says what it answers. */
+  onExpand: (() => void) | null;
   /** Ends the reply: the strip and the sheet go. */
   onClose: () => void;
 };
@@ -44,70 +44,89 @@ function Count(props: r<{ count: number }>) {
   );
 }
 
+/** What a screen reader says the strip's press does. */
+function expandLabel(name: string, count: number): string {
+  if (count <= 0) return `Show reply suggestions for ${name}'s message`;
+  const noun =
+    count === 1 ? "1 reply suggestion" : `${String(count)} reply suggestions`;
+  return `Show ${noun} for ${name}'s message`;
+}
+
+/** The strip's row: the Reply icon, the message's clone, and, with a sheet, the count and the chevron. */
+function Row(props: r<CollapsedStripProps>) {
+  const theme = useTheme();
+  const box = {
+    minHeight: Math.max(56, theme.size.hit),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.md - 2,
+    paddingVertical: theme.space.sm,
+    paddingLeft: theme.space.lg,
+  } as const;
+  const content = (
+    <>
+      <Icon name="reply" size={20} color="primary" />
+      <View
+        style={{
+          alignSelf: "stretch",
+          width: 3,
+          borderRadius: 2,
+          backgroundColor: theme.tokens.primary,
+        }}
+      />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text role="callout" numberOfLines={2}>
+          <Text role="callout" strong color="mutedForeground">
+            {props.name}
+          </Text>
+          {`\n${props.text}`}
+        </Text>
+      </View>
+      {props.onExpand !== null && <Count count={props.count} />}
+      {props.onExpand !== null && (
+        <Icon name="up" size={20} color="mutedForeground" />
+      )}
+    </>
+  );
+  if (props.onExpand === null)
+    return (
+      <View
+        accessible
+        accessibilityLabel={`Replying to ${props.name}`}
+        style={box}
+      >
+        {content}
+      </View>
+    );
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={expandLabel(props.name, props.count)}
+      onPress={props.onExpand}
+      {...pressFeedback(theme, box, { row: true })}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
 /**
- * The reply sheet as a strip, an ordinary row above the composer (never a
- * sheet, so nothing covers the composer): the Reply icon, a clone of the
- * message (its sender and up to two lines), the number of suggestions
- * waiting, and a chevron up. Tapping the row opens the half sheet; the close
- * button at its end ends the reply.
+ * The reply's strip, an ordinary row above the composer: the one reply
+ * indicator (C137). It is the reply sheet shrunk back: the Reply icon, a clone
+ * of the message (its sender and up to two lines), the number of suggestions
+ * waiting, and a chevron up; tapping it brings the sheet up again. A reply
+ * with no sheet (a message with no suggestions) shows the same strip without
+ * them. The close button at its end ends the reply.
  */
 export function CollapsedStrip(props: r<CollapsedStripProps>) {
   const theme = useTheme();
-  const noun =
-    props.count === 1
-      ? "1 reply suggestion"
-      : `${String(props.count)} reply suggestions`;
   return (
     <GlassSurface radius={theme.radius.card}>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              props.count > 0
-                ? `Show ${noun} for ${props.name}'s message`
-                : `Show reply suggestions for ${props.name}'s message`
-            }
-            onPress={props.onExpand}
-            {...pressFeedback(
-              theme,
-              {
-                minHeight: Math.max(56, theme.size.hit),
-                flexDirection: "row",
-                alignItems: "center",
-                gap: theme.space.md - 2,
-                paddingVertical: theme.space.sm,
-                paddingLeft: theme.space.lg,
-              },
-              { row: true },
-            )}
-          >
-            <Icon name="reply" size={20} color="primary" />
-            <View
-              style={{
-                alignSelf: "stretch",
-                width: 3,
-                borderRadius: 2,
-                backgroundColor: theme.tokens.primary,
-              }}
-            />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text role="callout" numberOfLines={2}>
-                <Text role="callout" strong color="mutedForeground">
-                  {props.name}
-                </Text>
-                {`\n${props.text}`}
-              </Text>
-            </View>
-            <Count count={props.count} />
-            <Icon name="up" size={20} color="mutedForeground" />
-          </Pressable>
+          <Row {...props} />
         </View>
-        <BarButton
-          label="Close reply suggestions"
-          icon="close"
-          onPress={props.onClose}
-        />
+        <BarButton label="Cancel reply" icon="close" onPress={props.onClose} />
       </View>
     </GlassSurface>
   );

@@ -8,7 +8,8 @@ tags:
 - runFlow: ../common/open-falcon.yaml
 - repeat:
     while:
-      notVisible: "Suggested"
+      notVisible:
+        id: "inline-suggestions"
     times: 30
     commands:
       - runFlow: ../common/open-falcon.yaml
@@ -17,13 +18,14 @@ tags:
     below:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?"
 - extendedWaitUntil:
-    visible: "Suggested replies"
+    visible:
+      id: "reply-ask"
     timeout: 10000
-# Scrolling the timeline collapses the sheet into the strip above the composer.
+# A scroll of the timeline of about 300 points shrinks the sheet back into its strip above the composer (C137).
 - swipe:
-    start: 50%, 20%
-    end: 50%, 30%
-    duration: 400
+    start: 50%, 15%
+    end: 50%, 55%
+    duration: 600
 - extendedWaitUntil:
     visible: "Show 3 reply suggestions for .*"
     timeout: 10000
@@ -36,7 +38,7 @@ tags:
     direction: UP
 - longPressOn: "~Mei, OK, I will update the project timeline today, .*"
 - extendedWaitUntil:
-    visible: "1 selected"
+    visible: "Cancel selection"
     timeout: 10000
 - tapOn: "Forward"
 - extendedWaitUntil:

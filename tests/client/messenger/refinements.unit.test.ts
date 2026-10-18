@@ -11,10 +11,16 @@ import {
   type RefinementInput,
 } from "../../../packages/client/messenger/src/features/suggestions/refinements";
 import type { RefineAnswer } from "../../../packages/client/messenger/src/features/suggestions/requests";
+import { fakeTimers } from "./timers.support";
 
-// The magic wand on the device (P3-07, U06): a content-free request, the draft
-// streamed by the sync service, and a revision that fills the composer only
-// while the draft is still the revision it was asked for.
+/** The pause the app waits for (limits.ts ASK_PAUSE_MS). */
+const PAUSE = 600;
+
+// The reply sheet's Ask field on the device (C137, on P3-07's refine
+// request): one content-free request once the person pauses typing, the draft
+// and what they typed streamed by the sync service, the answer held as a
+// suggestion (never filling the composer), and a newer ask cancelling the one
+// before. The clock is a fake one the test moves by hand.
 
 const chat = {
   network: "whatsapp" as const,
@@ -45,48 +51,73 @@ const streaming: JobStreamState = {
   refined: null,
 };
 
-/** A wand over a draft store and scripted API and sync service answers. */
-function wand(answer: RefineAnswer = { kind: "enqueued", jobId: "job-1" }) {
+/** The Ask engine over a draft store, a fake clock, and scripted API and sync service answers. */
+function asker(answer: RefineAnswer = { kind: "enqueued", jobId: "job-1" }) {
   const drafts = new DraftStore();
+  const timers = fakeTimers();
   const calls: {
     requests: RefineSuggestion[];
+    signals: AbortSignal[];
     streams: r<StreamJobRequest>[];
     reads: ReadJobStreamRequest[];
-  } = { requests: [], streams: [], reads: [] };
+  } = { requests: [], signals: [], streams: [], reads: [] };
   const job: { state: JobStreamState } = { state: streaming };
-  const refinements = new Refinements(drafts, {
-    request: async (body: r<RefineSuggestion>) => {
-      calls.requests.push({ ...body });
-      return answer;
+  // Each request waits until the test answers it, so one can be overtaken by a newer ask.
+  const pending: ((value: r<RefineAnswer>) => void)[] = [];
+  const refinements = new Refinements(
+    drafts,
+    {
+      request: (body: r<RefineSuggestion>, signal: AbortSignal) => {
+        calls.requests.push({ ...body });
+        calls.signals.push(signal);
+        return new Promise<RefineAnswer>((resolve) =>
+          pending.push((value: r<RefineAnswer>) => resolve({ ...value })),
+        );
+      },
+      stream: async (request: r<StreamJobRequest>) => {
+        calls.streams.push(request);
+        return streaming;
+      },
+      read: async (request: r<ReadJobStreamRequest>) => {
+        calls.reads.push({ ...request });
+        return job.state;
+      },
+      onError: (error: unknown) => {
+        throw error;
+      },
     },
-    stream: async (request: r<StreamJobRequest>) => {
-      calls.streams.push(request);
-      return streaming;
-    },
-    read: async (request: r<ReadJobStreamRequest>) => {
-      calls.reads.push({ ...request });
-      return job.state;
-    },
-    onError: (error: unknown) => {
-      throw error;
-    },
-  });
+    timers,
+    PAUSE,
+  );
   drafts.selectGroup("owner-a", chat, "group-a");
   drafts.setText("owner-a", chat, "ok i come at 8");
   const state = () => refinements.state("owner-a", chat);
   const text = () => drafts.read("owner-a", chat).text;
-  return { drafts, refinements, calls, job, state, text };
+  /** Answers the oldest request still waiting, and lets its promise settle. */
+  const respond = async (value: r<RefineAnswer> = answer) => {
+    pending.shift()?.(value);
+    await Bun.sleep(0);
+  };
+  return { drafts, refinements, calls, job, state, text, timers, respond };
 }
 
 function refined(draftRevision: number, value: string): JobStreamState {
   return { state: "done", code: null, refined: { draftRevision, text: value } };
 }
 
-test("the wand asks without the draft, streams it to the job, and fills the composer with the revision", async () => {
-  const run = wand();
+test("an ask goes out once the person pauses for 600 ms, without the draft, and its answer is held as a suggestion, never put in the composer", async () => {
+  const run = asker();
   const revision = run.drafts.read("owner-a", chat).revision;
-  await run.refinements.start(input);
-  expect(run.state()).toEqual({ kind: "running" });
+  run.refinements.ask(input);
+  expect(run.state()).toEqual({
+    answer: null,
+    status: "waiting",
+    reason: null,
+  });
+  run.timers.advance(PAUSE - 1);
+  expect(run.calls.requests).toEqual([]);
+  run.timers.advance(1);
+  expect(run.state().status).toBe("asking");
   // The API hears no draft text or instruction; the sync service streams both.
   expect(run.calls.requests).toEqual([
     {
@@ -96,6 +127,7 @@ test("the wand asks without the draft, streams it to the job, and fills the comp
       draftRevision: revision,
     },
   ]);
+  await run.respond();
   expect(run.calls.streams).toEqual([
     {
       ...connection,
@@ -113,85 +145,141 @@ test("the wand asks without the draft, streams it to the job, and fills the comp
   ]);
   // A hint before the job ends changes nothing.
   await run.refinements.check();
-  expect(run.state()).toEqual({ kind: "running" });
+  expect(run.state().status).toBe("asking");
   run.job.state = refined(revision, "Yes! I'll be there at 8.");
   await Promise.all([run.refinements.check(), run.refinements.check()]);
-  expect(run.state()).toEqual({ kind: "filled" });
-  expect(run.text()).toBe("Yes! I'll be there at 8.");
-  // Sending stays explicit: nothing was sent, and the ended refinement clears.
+  expect(run.state()).toEqual({
+    answer: "Yes! I'll be there at 8.",
+    status: "idle",
+    reason: null,
+  });
+  // The composer is untouched and nothing was sent: the answer is a suggestion to pick.
+  expect(run.text()).toBe("ok i come at 8");
   expect(run.drafts.read("owner-a", chat).send).toBeUndefined();
-  run.refinements.dismiss("owner-a", chat);
-  expect(run.state()).toEqual({ kind: "idle" });
 });
 
-test("a stale refinement is discarded: newer typing and another draft revision are never overwritten", async () => {
-  const typed = wand();
-  const revision = typed.drafts.read("owner-a", chat).revision;
-  await typed.refinements.start(input);
-  typed.drafts.setText("owner-a", chat, "ok i come at 8, cake too");
-  typed.job.state = refined(revision, "Outdated revision");
-  await typed.refinements.check();
-  expect(typed.state()).toEqual({ kind: "stale" });
-  expect(typed.text()).toBe("ok i come at 8, cake too");
-
-  const other = wand();
-  const asked = other.drafts.read("owner-a", chat).revision;
-  await other.refinements.start(input);
-  other.job.state = refined(asked - 1, "For an older draft");
-  await other.refinements.check();
-  expect(other.state()).toEqual({ kind: "stale" });
-  expect(other.text()).toBe("ok i come at 8");
-
-  // Switching group views binds the draft to another group: the answer is late.
-  const moved = wand();
-  const before = moved.drafts.read("owner-a", chat).revision;
-  await moved.refinements.start(input);
-  moved.drafts.selectGroup("owner-a", chat, "group-b");
-  moved.job.state = refined(before, "From the old group");
-  await moved.refinements.check();
-  expect(moved.state()).toEqual({ kind: "stale" });
-  expect(moved.text()).toBe("ok i come at 8");
+test("each keystroke restarts the pause, so typing sends one ask, for the last text", async () => {
+  const run = asker();
+  for (const typed of ["s", "sa", "say", "say la", "say late"]) {
+    run.refinements.ask({ ...input, instruction: typed });
+    run.timers.advance(PAUSE / 2);
+  }
+  expect(run.calls.requests).toHaveLength(0);
+  run.timers.advance(PAUSE);
+  expect(run.calls.requests).toHaveLength(1);
+  await run.respond();
+  expect(run.calls.streams.map((stream) => stream.draft?.instruction)).toEqual([
+    "say late",
+  ]);
+  expect(run.timers.pending()).toBe(0);
 });
 
-test("the wand says why it cannot refine, and a failed job keeps the draft", async () => {
-  const refused = wand({ kind: "not_authorized" });
-  await refused.refinements.start(input);
+test("a newer ask cancels the one before: its request is aborted, its answer dropped, and only one is ever waited on", async () => {
+  const run = asker();
+  const revision = run.drafts.read("owner-a", chat).revision;
+  run.refinements.ask({ ...input, instruction: "shorter" });
+  run.timers.advance(PAUSE);
+  expect(run.calls.signals[0]?.aborted).toBe(false);
+  // The person types again while the first is out: the first is aborted as the next pause starts.
+  run.refinements.ask({ ...input, instruction: "shorter and warmer" });
+  expect(run.calls.signals[0]?.aborted).toBe(true);
+  run.timers.advance(PAUSE);
+  expect(run.calls.requests).toHaveLength(2);
+  // The aborted request answering late starts no stream; the newer one streams.
+  await run.respond({ kind: "enqueued", jobId: "job-old" });
+  expect(run.calls.streams).toEqual([]);
+  await run.respond({ kind: "enqueued", jobId: "job-new" });
+  expect(run.calls.streams.map((stream) => stream.jobId)).toEqual(["job-new"]);
+  run.job.state = refined(revision, "Short and warm");
+  await run.refinements.check();
+  expect(run.calls.reads.map((read) => read.jobId)).toEqual(["job-new"]);
+  expect(run.state().answer).toBe("Short and warm");
+});
+
+test("an answer stays on screen while a newer ask is out, and an emptied field drops it and cancels what is out", async () => {
+  const run = asker();
+  const revision = run.drafts.read("owner-a", chat).revision;
+  run.refinements.now(input);
+  await run.respond();
+  run.job.state = refined(revision, "First answer");
+  await run.refinements.check();
+  run.refinements.ask({ ...input, instruction: "warmer still" });
+  expect(run.state()).toEqual({
+    answer: "First answer",
+    status: "waiting",
+    reason: null,
+  });
+  run.timers.advance(PAUSE);
+  expect(run.state()).toMatchObject({
+    answer: "First answer",
+    status: "asking",
+  });
+  run.refinements.ask({ ...input, instruction: "  " });
+  expect(run.state()).toEqual({ answer: null, status: "idle", reason: null });
+  expect(run.calls.signals.at(-1)?.aborted).toBe(true);
+  expect(run.timers.pending()).toBe(0);
+});
+
+test("the return key asks at once, and clearing ends everything for the draft", async () => {
+  const run = asker();
+  run.refinements.ask(input);
+  run.refinements.now(input);
+  expect(run.calls.requests).toHaveLength(1);
+  // The pause the keystroke started was dropped: no second ask follows it.
+  run.timers.advance(PAUSE * 2);
+  expect(run.calls.requests).toHaveLength(1);
+  run.refinements.clear("owner-a", chat);
+  expect(run.calls.signals[0]?.aborted).toBe(true);
+  expect(run.state()).toEqual({ answer: null, status: "idle", reason: null });
+  await run.respond();
+  expect(run.calls.streams).toEqual([]);
+});
+
+test("an ask says why it cannot be answered, and a failed job keeps the last answer", async () => {
+  const refused = asker({ kind: "not_authorized" });
+  refused.refinements.now(input);
+  await refused.respond();
   expect(refused.state()).toEqual({
-    kind: "failed",
-    reason: "This chat is not shared with this group.",
+    answer: null,
+    status: "failed",
+    reason: "This chat is not shared with this Space.",
   });
   expect(refused.calls.streams).toEqual([]);
 
-  const outside = wand();
+  const outside = asker();
   outside.drafts.selectGroup("owner-a", chat, null);
-  await outside.refinements.start(input);
-  expect(outside.state()).toMatchObject({ kind: "failed" });
+  outside.refinements.now(input);
+  expect(outside.state()).toEqual({
+    answer: null,
+    status: "failed",
+    reason: "Open this chat in a Space to ask.",
+  });
   expect(outside.calls.requests).toEqual([]);
 
-  const empty = wand();
-  empty.drafts.setText("owner-a", chat, " ");
-  await empty.refinements.start({ ...input, instruction: "" });
-  expect(empty.state()).toEqual({
-    kind: "failed",
-    reason: "Write a draft or say what to write.",
-  });
-
-  const long = wand();
+  const long = asker();
   long.drafts.setText("owner-a", chat, "x".repeat(4_001));
-  await long.refinements.start(input);
-  expect(long.state()).toEqual({
-    kind: "failed",
-    reason: "This draft is too long to refine.",
-  });
+  long.refinements.now(input);
+  expect(long.state().reason).toBe("This draft is too long to ask about.");
   expect(long.calls.requests).toEqual([]);
 
-  const failed = wand();
-  await failed.refinements.start(input);
+  const failed = asker();
+  failed.refinements.now(input);
+  await failed.respond();
   failed.job.state = { state: "failed", code: "invalid_output", refined: null };
   await failed.refinements.check();
   expect(failed.state()).toEqual({
-    kind: "failed",
-    reason: "The draft could not be refined. Try again",
+    answer: null,
+    status: "failed",
+    reason: "No answer came. Try again",
   });
   expect(failed.text()).toBe("ok i come at 8");
+
+  // An answer for another draft revision is not this ask's.
+  const stale = asker();
+  const revision = stale.drafts.read("owner-a", chat).revision;
+  stale.refinements.now(input);
+  await stale.respond();
+  stale.job.state = refined(revision - 1, "For an older draft");
+  await stale.refinements.check();
+  expect(stale.state()).toMatchObject({ answer: null, status: "failed" });
 });

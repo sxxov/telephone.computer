@@ -5,7 +5,7 @@ import { useTheme } from "../../ui/theme/useTheme";
 /** The composer sits this far above the keyboard; with the keyboard down it sits above the home indicator. */
 const KEYBOARD_GAP = 8;
 /** The room between the newest message and the composer, and between the bar and the first message. */
-export const ABOVE_COMPOSER = 8;
+const ABOVE_COMPOSER = 8;
 const BELOW_HEADER = 8;
 
 /**

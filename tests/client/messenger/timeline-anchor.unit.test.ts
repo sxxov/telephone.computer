@@ -233,10 +233,3 @@ test("an anchor without its list does not scroll", () => {
   model.settle();
   expect(model.log).toEqual([]);
 });
-
-test("a message is lifted above the reply sheet by the room the sheet takes", () => {
-  const anchor = bottomAnchor();
-  const model = new ScrollViewModel(anchor, { height, content });
-  anchor.reveal(42, 380);
-  expect(model.log).toEqual(["index 42 at 1 lifted 380"]);
-});
