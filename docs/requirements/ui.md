@@ -188,11 +188,11 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
   - One memory: the memory text and its owner chip. Tapping the memory opens `Sources.dc.html` for it.
   - Several memories: the first in full, with the second fading out under a gradient. Below them is a "View all message memories…" row with the Chevron icon, which opens `Sources.dc.html`. Tapping a memory opens its sources.
   - The mock has no popover screen. This section sets the behaviour.
-- Inline suggestion card: shown under an incoming message that needs a reply. It replaces the "Needs reply" pill. It is an opaque card, not glass (glass is not used on content), 78% wide, starting after the 36px avatar column, so it lines up with the incoming bubbles.
-  - When the message has a real reply, meaning an explicit reply link from the connector, the card opens with a "Daniel already replied" row and its quote, as the reply sheet does. The row uses the Reply icon.
-  - Then comes a "Suggested" caption with the Memory icon, the first suggestion in full as a tappable row with the Insert icon, and a secondary row for the other suggestions.
-  - Tapping the first suggestion puts its text in the composer and does not send. Tapping the secondary row opens the reply sheet.
-  - The card is hidden while the reply sheet is open.
+- Inline suggestion group ([C137](decisions.md)): under an incoming message that needs a reply, one opaque surface in the incoming bubble's colour (not glass) holds the message itself and two suggestions laid out as message list items, with no caption and no sparkle. It replaces the "Needs reply" pill.
+  - When the message has a real reply, meaning an explicit reply link from the connector, a "Daniel already replied" row with its quote comes first, as in the reply sheet. The row uses the Reply icon.
+  - The first suggestion is shown in full. Tapping its text puts it in the composer and does not send; its send button (the platform's send symbol) sends it as a reply. The send button is off while the composer holds a different draft.
+  - The second suggestion looks the same but fades out under a gradient; tapping it opens the reply sheet.
+  - The group is hidden while the reply sheet is open for that message.
 - Composer: floating above the keyboard, or above the home indicator safe area when the keyboard is down. It moves with the keyboard, and dragging the timeline down dismisses the keyboard interactively. On iOS its pieces are one glass group; on Android an M3 surface. From left to right: an attach button (Plus icon, accessibility label "Attach"), the text field (placeholder "Message"), a refine button (Wand icon, accessibility label "Refine with a prompt"), and send (Send icon). Send is disabled until the field has text. Sending is always an explicit tap. There is no mic.
 - Send states for an outgoing message:
   - Sending: the Sending icon in the bubble.
@@ -200,9 +200,10 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
   - Not sent · Retry: red #B42318 text under the bubble, with a Retry button. This state is retryable.
   - Couldn't send: the Failed icon in red, with the text "Couldn't send" in red, and no Retry button. This state is permanent.
   - Waiting for network: "Waiting for network · 1 queued" in #9A5B00, in the composer area.
-- Reply context: while the user replies, the composer shows a reply bar with the Reply icon above the field, such as "Reply to Wei Jie".
+- Reply context: while the user replies, the collapsed strip (section 3.4) is the only reply indicator; the composer draws no reply bar of its own ([C137](decisions.md)).
 - Controls: the title chip goes to Chat settings. The search button goes to Chat search. A sparkle opens the memory popover. A long-press on a bubble opens the message menu (section 3.3). The mock links Wei Jie's bubble.
-- States: send states; with and without the suggestion card; with and without a real reply; reply sheet open; offline.
+- States: send states; with and without the suggestion group; with and without a real reply; reply sheet open; offline.
+- Swipe to reply ([C137](decisions.md)): swiping a message right starts a reply to it, with a haptic as it passes the threshold and the Reply icon revealed.
 
 ### 3.3 Long-press menu
 
@@ -213,7 +214,8 @@ Screens: `LongPress.dc.html` (content reference).
   2. **Actions:** the ones the chat's source can carry out, each with its symbol. These are Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar.
   3. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
 - **Android:** a long-press selects the message (selection mode), highlighted in the conversation.
-  - The top app bar shows a close action, the number selected, and Reply, Copy and Forward as actions. A Memories action opens the message's memories in a menu, and the overflow menu holds the rest: Message info, Remember this, Star or Unstar.
+  - The selected row is grey to the screen edges, with a checkbox at its left ([C137](decisions.md)).
+  - The top app bar shows a close action, the number selected, and Copy, Forward and Remember this (a cloud symbol) as actions. A Memories action opens the message's memories in a bottom sheet, and the overflow menu holds the rest, Reply first: Reply, Message info, Select text, Star or Unstar.
   - The reactions sit in an M3 surface above the selected bubble.
   - Back, or tapping outside the selection, ends it.
 - Controls:
@@ -228,24 +230,19 @@ Screens: `LongPress.dc.html` (content reference).
 
 Screens: `Suggestions.dc.html` (expanded) and `SuggestionsCollapsed.dc.html` (collapsed).
 
-- The reply sheet has two states ([C132](decisions.md)). Expanded, it is the platform's own sheet at about half the screen, with a grabber and no dim, and the timeline stays usable behind it (the system sheet on iOS, which draws its own glass; the platform sheet on Android). Collapsed, it is a strip: an ordinary row above the composer, not a sheet, so nothing covers the composer.
-- Expanded: no blur and no dim. The timeline stays fully visible. The selected bubble, Wei Jie's, sits just above the sheet's top edge. The sheet's content scrolls inside it.
-- Sheet content, top to bottom:
-  1. A real reply row, shown first when one exists: the Reply icon, "Daniel already replied", and Daniel's reply in a small quote, "I'm near there, I can go". There is no caption.
-  2. A section header, "Suggested replies".
-  3. Three option rows (filled rows, not glass inside the sheet's glass):
-     - "I can pick her up, I'll leave at 10:30", with the line "From 2 memories · Family".
-     - "Can't make 11, can someone else go? I can do 12:30", with no memory line.
-     - "Which clinic ah? Send me the location", with the line "From 1 memory".
-     Each memory line has the Memory icon and a caption, and opens `Sources.dc.html`.
-  4. A refine row with the Wand icon and "Refine with a prompt…". It opens a "Refine prompt" field with a "Refine" button.
+- The reply sheet has two states ([C137](decisions.md)). Expanded, it takes over from the inline group: a panel in the composer's layer with a drag handle and no dim, above the composer, which stays visible, and it follows the keyboard. It is drawn by the app, since the platform sheets open in their own window over the composer (DR-05). Collapsed, it is a strip: an ordinary row above the composer.
+- Expanded content, top to bottom:
+  1. The target message, attached at the top of the sheet.
+  2. A real reply row, when one exists: the Reply icon, "Daniel already replied", and Daniel's reply in a small quote. There is no caption.
+  3. A divider.
+  4. Three suggestions as rows. A memory line under a suggestion ("From 2 memories · Family", with the Memory icon) opens `Sources.dc.html`.
+  5. An "Ask…" input at the bottom of the sheet. Typing refreshes the suggestions after a short pause (`ASK_PAUSE_MS`, 600 ms); a newer ask cancels the earlier one; there is no Refine button.
 - Controls:
-  - Tapping a suggestion fills the composer and closes the sheet back to the conversation. It never sends.
-  - Refine asks for new suggestions from the prompt. The mock changes state only.
-  - Scrolling the timeline collapses the sheet into the strip. Tapping the strip expands it again.
-  - Dragging the sheet down collapses it into the strip, and closing the strip ends the reply.
-- Collapsed strip: a row above the composer, with the Reply icon at the left, the message clone (up to two lines, then an ellipsis), a capsule holding the Memory icon and the number "3" only, and the Expand icon (ChevronUp) at the right. Tapping the strip expands the sheet. The composer below shows the reply context.
-- States: expanded or collapsed; refine open or closed; a suggestion picked, with the composer filled.
+  - Tapping a suggestion fills the composer and shrinks the sheet into the strip. It never sends.
+  - Dragging the handle or the attached message down about 300 pt, a flick, scrolling the timeline about 300 pt, or a tap on the handle or the attached message shrinks the sheet into the strip and brings the inline group back. Android Back does the same.
+  - Tapping the strip expands the sheet again; closing the strip, or sending, ends the reply.
+- Collapsed strip: the only reply indicator. A row above the composer, with the Reply icon at the left, the message clone (up to two lines, then an ellipsis), a capsule holding the Memory icon and the number "3" only, and the Expand icon at the right. A reply to a message with no suggestions shows the same strip without the capsule and chevron.
+- States: expanded or collapsed; asking; a suggestion picked, with the composer filled.
 
 ### 3.5 Chat settings
 
