@@ -79,11 +79,16 @@ tags:
     timeout: 10000
 - takeScreenshot: link-apps--whatsapp-linked
 - tapOn: "Continue"
-# The import's progress is the phone's own: conversations received, chats ready, messages loaded.
+# The import's progress is the phone's own: conversations received, chats ready, messages loaded. iOS reads the
+# counts inside the progress row's one accessibility element, so only Android finds them as text.
 - extendedWaitUntil:
     visible: "Importing Chats|History Imported"
     timeout: 30000
-- assertVisible: ".* conversations? received · .* chats? ready · .* messages? loaded"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: ".* conversations? received · .* chats? ready · .* messages? loaded"
 - takeScreenshot: importing--progress
 - tapOn: "Continue|Done"
 - extendedWaitUntil:
@@ -91,7 +96,17 @@ tags:
     timeout: 10000
 - takeScreenshot: notifications--default
 - tapOn: "Turn on notifications"
-# Maestro grants a launched app its permissions, so Android's system dialog does not appear.
+# Maestro grants a launched app its permissions, so Android's system dialog does not appear. iOS shows its own
+# prompt (C132), which is captured and allowed.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: ".*Would Like to Send You Notifications"
+          timeout: 10000
+      - takeScreenshot: notifications--system-prompt
+      - tapOn: "Allow"
 - extendedWaitUntil:
     visible: "First Space"
     timeout: 15000
@@ -107,8 +122,20 @@ tags:
     timeout: 15000
 - assertVisible: "No chats selected yet. Pick at least one to continue."
 - takeScreenshot: new-space-chats--none-picked
-# Select All shares every chat, the ones linked later too; each one shows in the strip above.
-- tapOn: "Select all chats"
+# Select All shares every chat, the ones linked later too; each one shows in the strip above. An iOS switch row
+# toggles from its switch, not its label, as in Settings.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Select all chats"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "0"
+          rightOf: "Select all chats"
 - assertVisible: "Remove Project Falcon"
 - assertVisible: "Remove Aisha Rahman"
 - assertVisible: "Remove Mum"
@@ -170,8 +197,8 @@ tags:
     visible: "Active\\."
     timeout: 120000
 - takeScreenshot: space--active
-- tapOn: "Navigate up"
-- tapOn: "Navigate up"
+- runFlow: common/back.yaml
+- runFlow: common/back.yaml
 # A suggestion in a chat of the Space: the worker reads the Space's chats a while after it is made, so the chat
 # is reopened until its newest question has its suggestions.
 - extendedWaitUntil:
@@ -187,7 +214,7 @@ tags:
       notVisible: "Suggested"
     times: 30
     commands:
-      - tapOn: "Navigate up"
+      - runFlow: common/back.yaml
       - tapOn: "Project Falcon, WhatsApp.*"
       - extendedWaitUntil:
           visible: "Jom makan tengah hari lepas mesyuarat esok\\?"

@@ -94,7 +94,7 @@ tags:
 - assertVisible: "Share code"
 - assertVisible: "You, Owner"
 - takeScreenshot: space--invitation-codes
-- tapOn: "Navigate up"
+- runFlow: common/back.yaml
 - extendedWaitUntil:
     visible: "Lunch plans, .*"
     timeout: 30000

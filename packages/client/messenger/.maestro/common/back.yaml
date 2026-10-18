@@ -1,0 +1,15 @@
+appId: ${APP_ID}
+---
+# The bar's Back: "Navigate up" in Android's top app bar, the navigation bar's back button on iOS (its label is the
+# previous screen's title, so it is found by its id).
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Navigate up"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "BackButton"

@@ -170,6 +170,8 @@ const config = {
       "./plugins/android-app-queries.cjs",
       { schemes: SOURCE_APP_SCHEMES, packages: ANDROID_QUERY_PACKAGES },
     ],
+    // iOS 27: React Native starts in a window scene, as the SDK requires (DR-02).
+    "./plugins/ios-scene-life-cycle.cjs",
     // Keeps Sentry's source map and debug symbol upload off (C111).
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).

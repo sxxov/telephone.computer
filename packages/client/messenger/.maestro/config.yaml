@@ -8,6 +8,11 @@
 # (the first signs in with the stack's fake Google instead of the native prompt; a build without it does not
 # contain that code). A fresh local backend from `bun --no-env-file scripts/mobile-e2e-stack.ts --port <port>`
 # must be running, and on an Android emulator `adb reverse tcp:<port> tcp:<port>` and the same for <port> + 2.
+# The iOS Simulator reaches the stack on 127.0.0.1 itself. An iOS Simulator build (DR-02), with those values set:
+# `gomobile bind -tags "sqlite_fts5 fakeconnector" -target=iossimulator/arm64` of the connector's ./mobile into
+# .build/connector/ConnectorRuntime.xcframework (linked as build-mobile.sh links it), `expo prebuild --platform ios`,
+# `pod install`, then `xcodebuild -workspace ios/telephonecomputer.xcworkspace -scheme telephonecomputer
+# -configuration Release -sdk iphonesimulator ARCHS=arm64 -derivedDataPath ios/build`, and `xcrun simctl install`.
 # Restart the stack before each full run: the first flow signs in, makes the first Space with Select All (FT-09)
 # and uses up one of the user's two pilot grants; the last makes a second Space with the other. The first flow
 # starts from a new install.
@@ -23,7 +28,8 @@
 # largest text. snapshots/ is not in `flows` below, so a normal run skips it.
 #
 # Flows find controls by their accessibility names, which the native bars, menus, sheets and form rows expose
-# (a bar's Back is "Navigate up" on Android, Compose rows are named by their text), and by the two ids the
+# (a bar's Back is "Navigate up" on Android and the id BackButton on iOS, through common/back.yaml; Compose rows
+# are named by their text), and by the two ids the
 # composer carries (composer-input, composer-send) and the system search bar's own
 # (computer.telephone.messenger:id/search_button).
 flows:

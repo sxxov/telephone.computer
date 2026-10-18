@@ -34,7 +34,7 @@ tags:
 - assertVisible: "Link Your Chat Apps"
 - assertVisible: "WhatsApp, Phone number and a pairing code, Linked"
 - takeScreenshot: link-apps--linked
-- tapOn: "Navigate up"
+- runFlow: common/back.yaml
 - assertVisible: "Sign out"
 # A Space opens its screen: its status, members, the invitation link and the shared chats.
 - scrollUntilVisible:
@@ -50,7 +50,7 @@ tags:
     element: "Delete this Space"
     direction: DOWN
 - takeScreenshot: space--settings-entry
-- tapOn: "Navigate up"
+- runFlow: common/back.yaml
 - scrollUntilVisible:
     element: "Delete account. Asks you to confirm"
     direction: DOWN

@@ -427,3 +427,94 @@ Screens: `AndroidChats.dc.html`.
 ## 5. Open points
 
 None.
+
+## 6. iOS: the iOS 27 design language and Liquid Glass
+
+Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](decisions.md), Apple's Human Interface Guidelines (Materials, Toolbars, Search fields, Sheets, Menus, Buttons, Lists and tables) and the iOS 27 changes Apple described at WWDC 2026. The product floor is iOS 26 and the app is built with the iOS 27 SDK. These are platform rules for every iOS screen; the per-screen review is DR-09's. Where this section and section 1 differ on iOS, this section wins.
+
+### 6.1 What iOS 27 changes
+
+- iOS 27 keeps Liquid Glass and refines it: glass diffuses busy content behind it more, has a darker edge and brighter highlights, and people choose how clear or tinted it is with a transparency setting. When content scrolls under floating bars, the system draws a uniform toolbar band at the top. Apps that use the system bars and glass get all of this without code. This is why the app draws no glass, blur or bar background of its own where a system component exists.
+- An app built with the iOS 27 SDK must use the UIScene life cycle, or it does not launch. The app does this through `plugins/ios-scene-life-cycle.cjs`.
+- Not confirmed for iOS 27 at the time of writing: changes to the default back button title, to grouped-list section headers, and to where the system puts a search field on iPhone. DR-09 checks these on the Simulator and corrects this section.
+
+### 6.2 Layers: where glass goes
+
+- Glass is the control layer that floats over content: navigation bars, toolbars and their buttons, the search field, sheets, menus, popovers, alerts, the composer and the floating primary button. The system draws it for system components.
+- Content never uses glass: list rows, cards, message bubbles, the timeline, settings headers, empty states and illustrations. Content uses the page colours of section 1.2 and, where a quiet fill is needed, the system fills or the standard materials.
+- Custom glass only where no system component exists: the composer and the floating primary and secondary buttons. Draw it with SwiftUI through `@expo/ui` (`glassEffect` with `interactive`, or the `glass` and `glassProminent` button styles), so it reacts to touch and follows the transparency, Reduce Transparency and Increase Contrast settings. Neighbouring glass pieces sit in one `GlassEffectContainer`, so they merge and morph together. Never glass inside glass, and never a second glass layer on a sheet's own glass.
+- Use the regular glass variant. The clear variant is only for controls over photos or video, such as the photo viewer.
+- No custom shadows, borders or gradients on glass. The one gradient the owner asked for is the faded second suggestion ([C137](decisions.md)), drawn natively.
+
+### 6.3 Navigation bar and titles
+
+- Every pushed screen uses the system navigation bar: transparent, with content scrolling under it and the system's scroll edge effect. No bar background colour, no hairline and no tint.
+- Top-level and long screens (Chats, Settings, Search results, a Space, first-run pages, the New Space steps) use the large title, which collapses into the inline title on scroll. Detail screens and sheets with short content use the inline title. Titles are Title Case and short (under about 15 characters where possible).
+- The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. Whether it shows the previous title is left to the system.
+- A custom title view (the conversation's avatar, name and members) must fit the inline bar height at every text size and stay one tappable element with one accessibility label.
+
+### 6.4 Toolbars and bar buttons
+
+- Bar buttons are SF Symbols with no border and no tint: the system draws them in monochrome glass and groups neighbouring buttons into one capsule. Use a symbol rather than text, except for an action no symbol says (Edit, Skip, Not now).
+- Keep a text button apart from a symbol button (a fixed spacer between them), so they do not read as one control. At most three groups on a bar.
+- One primary action per bar at most, at the trailing side, in the `prominent` style, which tints it with the accent. Done and Save are prominent; Close and Cancel are not.
+- Sheets and modal flows close with the system Close button (the xmark symbol) at the leading side, never a "Cancel" text button. A multi-step flow shows Close on the first step and Back on later steps, never both, and never Close, Back and Done together.
+- Every icon-only button has an accessibility label.
+
+### 6.5 Buttons
+
+- The floating primary button is `glassProminent` in the accent (section 1.7), capsule, the large control size, inset to the layout margins, above the home indicator, with content scrolling under it. A secondary is `glass`, stacked above it in the same glass container, or a bar button.
+- Buttons inside content (a row's Link, Retry, Invite, Revoke) are the borderless or bordered system styles, never glass.
+- Disabled buttons use the system's disabled style; a button never hides its label to show it is disabled.
+- A floating button always receives touches over a list: nothing (the search field, a toolbar, the list) may cover it or sit above it in hit testing.
+
+### 6.6 Sheets
+
+- Every resizable sheet shows the grabber and rests at system detents: medium (about half) and large. A sheet that holds a task to finish (New Space, sign-in) uses only the large detent and still shows the grabber when it can be swiped away.
+- At the medium detent the system draws the sheet as inset floating glass with corners concentric to the screen; at the large detent it becomes opaque. The app adds no background, border or corner radius of its own.
+- A sheet that keeps the screen behind it usable (the reply sheet, a message's memories) undims the content behind its medium detent.
+- A sheet opened from a button may grow out of that button (the zoom transition from its source), where the library supports it.
+- One sheet at a time. Opening something from a sheet replaces it or pushes inside it.
+
+### 6.7 Menus, context menus and confirmations
+
+- Every menu is the system menu: a pull-down from a bar button or a row, or a context menu on long press. Each item has its SF Symbol at the leading side, destructive items use the destructive role, and related items are grouped with separators or titled sections.
+- A menu that picks one value (Sort: Relevance, Newest first, Oldest first) marks the picked item with the system checkmark (an item in the on state), never a custom glyph.
+- A message's long press opens the system context menu with the bubble as its preview ([C132](decisions.md)): reactions first, then actions, then the Memories section.
+- Confirmations are the system alert or a confirmation dialog anchored to the control that asked. Destructive confirmations put the destructive button in the destructive role and keep Cancel.
+
+### 6.8 Lists and forms
+
+- Grouped screens (Settings, Chat settings, a Space, New Space steps) use the system inset grouped list on the grouped background, with section headers and footers from the list itself. Headers are sentence case, never small capitals.
+- Rows use the system row layouts: a leading symbol or avatar, a title, an optional subtitle, and a trailing value, chevron, switch or checkmark. A row that navigates has the chevron; a row that toggles has the system switch (system green, [C135](decisions.md)), which toggles from the switch itself, not the row; a row that picks shows the system checkmark.
+- Leading symbols in a row sit in one fixed-width column so titles align, drawn in the label colour (hierarchical rendering) at the row title's text style, with no coloured tile ([C135](decisions.md)). Linked apps show their real brand logos ([C137](decisions.md)).
+- Separators are the list's own, inset to the text. Swipe actions are the list's own.
+- A long alphabetical list (Choose Chats) uses the system section index at the trailing edge, and trailing row accessories stay clear of it.
+- The full-width chat list is a plain list on the page background, with separators inset to the text.
+
+### 6.9 Search
+
+- Search uses the system search field and its own Cancel and Clear.
+- The Chats screen's search, the app's main search, goes where the system puts it on iPhone (the bottom toolbar when there is room, as Mail, Notes and Settings do), with the placeholder "Search messages and memories". Scopes are the search field's scope bar.
+- Search that filters one list (Choose Chats, Forward To) is inline above that list (the stacked placement under the title), because it belongs to that list. It never goes into a bottom toolbar on a screen that has a floating primary button.
+- Search in one chat uses a search token for the chat where the field supports tokens (section 3.7).
+
+### 6.10 SF Symbols
+
+- Every icon is an SF Symbol from `src/ui/icons.ts`. Use the symbol's monochrome or hierarchical rendering in the label or secondary label colour; no multicolour symbols and no coloured backgrounds.
+- A symbol's weight matches the text beside it (semibold beside a semibold title or button) and its size follows that text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
+- Use the filled variant only where the system does (a selected state, a badge); outlines elsewhere.
+- Symbol animations (bounce, replace) only to confirm an action the person just took, and never when Reduce Motion is on.
+
+### 6.11 Dynamic Type and touch
+
+- All text uses the text styles of section 1.3 and scales from the smallest size to the largest accessibility size (AX5). Nothing truncates that the person needs to read: titles and body wrap; only previews and one-line metadata truncate with an ellipsis.
+- At the accessibility sizes, horizontal arrangements (row value beside title, buttons side by side, avatar beside two lines) stack vertically.
+- Every control has at least a 44 × 44 pt hit area. A smaller visual keeps that hit area.
+- Check each screen at the default size, at extra-extra-extra-large and at AX5, in light and dark.
+
+### 6.12 Colour, appearance and motion
+
+- System components keep system colours. The app's own colour choices follow section 1.2 and [C135](decisions.md): the neutral accent and neutral fills, no hue. No tint on bars.
+- Light and dark follow the system. Glass follows the person's transparency setting, Reduce Transparency and Increase Contrast; custom glass must use the system API so it does too.
+- Motion is the system's: push and pop, sheet and zoom transitions, large-title collapse. Custom animations respect Reduce Motion.
