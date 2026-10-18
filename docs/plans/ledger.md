@@ -1,5 +1,11 @@
 # Planning ledger
 
+## DR-05 done — 2026-10-19
+
+- **Change:** `090460e2`: the inline group holds the message and two like suggestions with no caption; the first sends from its send button (off while another draft is in the composer), the second fades under a native gradient and opens the sheet. The reply sheet is the attached message, a divider, three suggestions and "Ask…" (refine after a 600 ms pause, `ASK_PAUSE_MS`; a newer ask aborts the earlier), above the composer; dragging or scrolling 300 pt, or a tap, shrinks it back. One reply strip; memories in a bottom sheet; selection with full-width grey and a checkbox; Remember this (cloud) on the bar, Reply in the overflow, "Select text"; swipe to reply (new).
+- **Orchestrator agreement:** the reply sheet is drawn in the composer's layer, not a platform sheet, since formSheet, ModalBottomSheet and the SwiftUI sheet open in their own window over the composer, cannot take a 300 pt dismissal and dropped the target message with the keyboard up. Ask's answer is one text (DR-12 makes it three, with server-side cancel).
+- **Evidence:** CI after rebase: all 210 messenger, contracts and snapshot files one by one (new `reply-sheet-flow`, `conversation-gestures`, `refinements` with fake timers); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Maestro flows updated, not run; device checks wait for DR-08.
+
 ## DR-04 done — 2026-10-19
 
 - **Change:** `e5e5c9da`: on Android the pairing page opens a 4:3 picture-in-picture slideshow at once (open WhatsApp, profile, Linked devices, Link a device, Link with phone number instead, the code), with Back, Next and Return to app as PiP actions (immutable, package-scoped broadcasts). "Continue in WhatsApp" opens WhatsApp and moves to step 2; the step state lives natively and reaches JS as `onPairingGuideChange` (never the code). The page points to the window, with a copy icon on the code; the linked state is the WhatsApp logo in a circle. Slide art is swappable: `assets/pairing/slide-N.gif|webp|png|jpg`. iOS keeps the Live Activity (DR-11 decides).

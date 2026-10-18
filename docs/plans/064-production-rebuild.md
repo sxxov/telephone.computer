@@ -179,13 +179,14 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-02 | iOS: Simulator bring-up and Liquid Glass spec | — | orch | done | 5bc349a2 |
 | DR-03 | First-run changes from the review | — | orch | done | 5b8e1141 |
 | DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | done | e5e5c9da |
-| DR-05 | Inline suggestions, reply sheet and selection | — | orch | todo | |
+| DR-05 | Inline suggestions, reply sheet and selection | — | orch | done | 090460e2 |
 | DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
 | DR-07 | Search, chat settings and settings | — | orch | todo | |
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | todo | |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | todo | |
 | DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-11 | orch, user | todo | |
 | DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
+| DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 
 ## Blockers
 
@@ -3340,6 +3341,16 @@ Steps: build the chosen iOS pairing guidance for the same six steps as DR-04. Ei
 Acceptance: unit tests for the step state; the guidance checked on the Simulator (and on a device where the Simulator cannot show it, as an owner step).
 
 Commit: `Guide WhatsApp pairing on iOS`
+
+### DR-12 Ask refreshes all three suggestions
+
+Added by the orchestrator, 2026-10-19, from DR-05: the reply sheet's "Ask…" refreshes the suggestions as the user types (C137), but the refine job returns one revised text, so only the first of the three changes.
+
+Steps: the refine job returns three options for the target message under the user's instruction, as the suggestion job does (same model and prompt rules, AP-18; `bun run eval` thresholds hold); the contract and the client's `useRefinement` show all three; a superseded ask's job is cancelled on the server when the client aborts, so typing does not run up model jobs.
+
+Acceptance: unit and e2e tests for the three options and the cancel; eval thresholds pass.
+
+Commit: `Return three options from Ask`
 
 ### DR-10 Both platforms captured for the next review
 
