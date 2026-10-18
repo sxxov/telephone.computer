@@ -176,15 +176,16 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | done | 0384b8c3 |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
 | DR-01 | Android: Material 3 Expressive foundation | — | orch | todo | |
-| DR-02 | iOS: Simulator bring-up and Liquid Glass audit | — | orch | todo | |
+| DR-02 | iOS: Simulator bring-up and Liquid Glass spec | — | orch | todo | |
 | DR-03 | First-run changes from the review | — | orch | todo | |
 | DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | todo | |
 | DR-05 | Inline suggestions, reply sheet and selection | — | orch | todo | |
 | DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
 | DR-07 | Search, chat settings and settings | — | orch | todo | |
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | todo | |
-| DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-07 | orch | todo | |
-| DR-10 | Both platforms captured for the next review | DR-08, DR-09 | orch, user | todo | |
+| DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | todo | |
+| DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-11 | orch, user | todo | |
+| DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
 
 ## Blockers
 
@@ -3237,16 +3238,19 @@ Acceptance: the catalogue on the emulator in light and dark, and at the largest 
 
 Commit: `Build the Material 3 Expressive kit for Android`
 
-### DR-02 iOS: Simulator bring-up and Liquid Glass audit
+### DR-02 iOS: Simulator bring-up and Liquid Glass spec
+
+Changed by the orchestrator, 2026-10-19 (C138): the owner wants the iOS run to wait until the review's changes are implemented, so the per-screen capture and audit move to DR-09, and this card adds the pairing research.
 
 Files: `ios/**`, `app.config.ts` (iOS keys), `plugins/**` (iOS), `scripts/snapshots/capture.sh` (an iOS path), `.maestro/**` (iOS selectors only), `src/**/*.ios.tsx`, ui.md's iOS sections.
 
 Steps:
 1. Build the app for the iOS 27 Simulator from a clean prebuild, with the same e2e stack and fake source as the Android captures, and fix what stops it building or running.
-2. Add the iOS path to the NU-18 capture script and capture every screen once on iOS, light and dark.
-3. Audit each screen against the iOS 27 design language and Liquid Glass (system navigation bar, large titles, toolbars, glass buttons and containers, sheets with detents, menus, inset grouped lists, the search bar, SF Symbols), and write the iOS spec and per-screen findings into ui.md.
+2. Add the iOS path to the NU-18 capture script.
+3. Write the iOS 27 and Liquid Glass spec into ui.md (system navigation bar, large titles, toolbars, glass buttons and containers, sheets with detents, menus, inset grouped lists, the search bar, SF Symbols), without per-screen findings.
+4. Research the two iOS pairing directions in C138 (a Live Activity with step buttons; a PiP window with one video per step and "next" skipping steps), with sources and lettered options for the owner.
 
-Acceptance: the app runs on the iOS 27 Simulator; one iOS capture of every screen; the spec and findings recorded.
+Acceptance: the app builds and starts on the iOS 27 Simulator; the spec and the research recorded.
 
 Commit: `Run the app on the iOS 27 Simulator`
 
@@ -3285,9 +3289,9 @@ Commit: `Rework inline suggestions and the reply sheet`
 
 ### DR-06 New Space, plans, the Space screen and invites
 
-Files: `app/groups/**`, `app/plans.tsx`, `app/join/**`, `src/features/{groups,billing}/**`, `src/features/sync/**` (the status moving to the Space), server: `API/routes/groups-*.ts`, `CDB/migrations/0030-*`, `CDB/queries/` for invites, contracts for invites, their tests.
+Files: `app/groups/**`, `app/plans.tsx`, `app/join/**`, `src/features/{groups,billing}/**`, `src/features/sync/**` (the status moving to the Space), server: `API/routes/groups-*.ts`, `API/email/**` (new), `API/env.ts`, `CDB/migrations/0030-*`, `CDB/queries/` for invites and usage status, contracts for invites, `.env.example`, `deploy/secrets.md`, their tests.
 
-Steps: the comments the list assigns to New Space, plans and the Space screen. The plan page is the business's most important page (`dee41091`): the plan icon, features as bullets, a chevron row to compare plans, Restore purchases in the overflow menu. Invites: an invite page shared by Space creation and the Space screen, with an email field, an add button and a removable list; the invites go out when the Space is created or its plan activates; the invite link opens the system share sheet. Server: invitation codes are replaced by invites matched to the invitee's sign-in email, shown in their app (C137); no email is sent.
+Steps: the comments the list assigns to New Space, plans and the Space screen. The plan page is the business's most important page (`dee41091`): the plan icon, features as bullets, a chevron row to compare plans, Restore purchases in the overflow menu. Invites: an invite page shared by Space creation and the Space screen, with an email field, an add button and a removable list; the invites go out when the Space is created or its plan activates; the invite link opens the system share sheet. Server: invitation codes are replaced by invites matched to the invitee's sign-in email, shown in their app (C137), and sent by email through the provider port (C138): a Resend adapter over `fetch`, a durable job enqueued with the Space's creation or plan activation, idempotent per invite, off when no key is set, and no address or body in logs. The Space's sync status says live messages are paused when the monthly quota is used up, even while the import gift runs (C138).
 
 Acceptance: unit, db and e2e tests for the invite change; unit tests through each changed screen; the space Maestro flow updated.
 
@@ -3317,13 +3321,25 @@ Commit: `Apply Material 3 Expressive to every Android screen`
 
 ### DR-09 iOS: Liquid Glass on every screen
 
-Deps: DR-02, and each area's structure card before that area.
+Deps: DR-02, and DR-03…DR-08 all merged: the owner wants the iOS run to start only once the review's changes are implemented (C138).
 
-Steps: apply the DR-02 spec to every iOS screen, using system components and glass only where ui.md allows it, and review each screen on the Simulator in light, dark and the largest text.
+Steps:
+1. Capture every screen on the iOS 27 Simulator and audit each one against the DR-02 spec.
+2. Apply the spec to every iOS screen, using system components and glass only where ui.md allows it, and review each screen on the Simulator in light, dark and the largest text.
 
 Acceptance: the art director's checklist per screen.
 
 Commit: `Apply Liquid Glass to every iOS screen`
+
+### DR-11 iOS: pairing guidance (Live Activity or video PiP)
+
+Deps: DR-02's research, DR-04 and DR-09; the owner picks the direction from DR-02's options (C138).
+
+Steps: build the chosen iOS pairing guidance for the same six steps as DR-04. Either a Live Activity with Back and Next App Intent buttons and step images, or a picture-in-picture window with one short video per step, where next and previous skip steps and the last step shows the code. The steps' graphics are the owner's (placeholders until then).
+
+Acceptance: unit tests for the step state; the guidance checked on the Simulator (and on a device where the Simulator cannot show it, as an owner step).
+
+Commit: `Guide WhatsApp pairing on iOS`
 
 ### DR-10 Both platforms captured for the next review
 
