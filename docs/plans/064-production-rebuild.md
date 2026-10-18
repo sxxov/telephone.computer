@@ -178,7 +178,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-01 | Android: Material 3 Expressive foundation | — | orch | todo | |
 | DR-02 | iOS: Simulator bring-up and Liquid Glass spec | — | orch | done | 5bc349a2 |
 | DR-03 | First-run changes from the review | — | orch | done | 5b8e1141 |
-| DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | todo | |
+| DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | done | e5e5c9da |
 | DR-05 | Inline suggestions, reply sheet and selection | — | orch | todo | |
 | DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
 | DR-07 | Search, chat settings and settings | — | orch | todo | |

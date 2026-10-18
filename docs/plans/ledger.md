@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-04 done — 2026-10-19
+
+- **Change:** `e5e5c9da`: on Android the pairing page opens a 4:3 picture-in-picture slideshow at once (open WhatsApp, profile, Linked devices, Link a device, Link with phone number instead, the code), with Back, Next and Return to app as PiP actions (immutable, package-scoped broadcasts). "Continue in WhatsApp" opens WhatsApp and moves to step 2; the step state lives natively and reaches JS as `onPairingGuideChange` (never the code). The page points to the window, with a copy icon on the code; the linked state is the WhatsApp logo in a circle. Slide art is swappable: `assets/pairing/slide-N.gif|webp|png|jpg`. iOS keeps the Live Activity (DR-11 decides).
+- **Evidence:** kotlinc against android-36 and aapt2 on the resources (no Gradle build, disk); the step rules on the JVM. CI after rebase over DR-03 (orchestrator fixed the logo to use tokens): all 209 messenger, contracts and snapshot files one by one, the first-run scenario (1 pass), guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The window itself waits for DR-08's emulator check.
+
 ## DR-03 done — 2026-10-19
 
 - **Change:** `5b8e1141`: Welcome is the logo lockup and the sign-in buttons (with the terms line); How It Works and Importing show the real WhatsApp, Instagram and Messenger logos (a feature-local `BrandLogo` until DR-01's lands); About You puts a (+) on the avatar; Link Apps rows carry a Link action and lose the callout; Link WhatsApp asks only for the number in one joined field with a searchable country list (E.164, +60 default); Before You Switch is removed; Importing reads "n messages · n/n chats"; one Gift page for every Space with the count over "credits". First-run pages share one spacing step (`FirstRunIntro`); `NetworkTile` is deleted.
