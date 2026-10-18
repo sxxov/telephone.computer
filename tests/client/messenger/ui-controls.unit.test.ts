@@ -289,7 +289,7 @@ test("the primary button's label reads on the tint in dark mode, and a disabled 
   });
 });
 
-test("on Android the primary button is the Material 3 filled button: 40 dp in a 48 dp touch area, in the tokens", () => {
+test("on Android the primary button is M3 Expressive's medium filled button, 56 dp, in the tokens", () => {
   useThemeKind("android");
   const pressed: string[] = [];
   const tree = draw(PrimaryButton, {
@@ -300,18 +300,18 @@ test("on Android the primary button is the Material 3 filled button: 40 dp in a 
   expect(nodes(tree, "SwiftButton")).toHaveLength(0);
   const [host] = nodes(tree, "ComposeHost");
   expect(host?.props).toMatchObject({ colorScheme: "light" });
-  // The host is at least the 48 dp touch area and grows with the text, placed by the screen; the 40 dp button is in its middle.
+  // The host is at least the 56 dp button and grows with the text, placed by the screen.
   expect(host?.props.style).toEqual([
     { flex: 1 },
     undefined,
-    { minHeight: 48 },
+    { minHeight: 56 },
   ]);
   expect(host?.props.matchContents).toEqual({ vertical: true });
   const [box] = nodes(tree, "Box");
   expect(box?.props.contentAlignment).toBe("center");
   expect(modifiersOf(box!)[0]).toEqual({
     $type: "defaultMinSize",
-    minHeight: 48,
+    minHeight: 56,
   });
   const [button] = nodes(tree, "ComposeButton");
   expect(button?.props.enabled).toBe(true);
@@ -321,8 +321,26 @@ test("on Android the primary button is the Material 3 filled button: 40 dp in a 
     disabledContainerColor: "rgba(23,23,23,0.12)",
     disabledContentColor: "rgba(23,23,23,0.38)",
   });
-  // No height is fixed around the text: the button is Material's 40 dp and grows with it.
+  // No height is fixed around the text: the medium button is at least 56 dp and grows with it, its label titleMedium.
   expect(modifiersOf(button!)).toEqual([
+    { $type: "fillMaxWidth", fraction: undefined },
+    { $type: "defaultMinSize", minHeight: 56 },
+  ]);
+  expect(nodes(tree, "ComposeText")[0]?.props.style).toEqual({
+    typography: "titleMedium",
+  });
+  // The small size is Material's 40 dp button in the 48 dp touch area.
+  const small = draw(PrimaryButton, {
+    label: "Add",
+    onPress: noop,
+    size: "small",
+  });
+  expect(nodes(small, "ComposeHost")[0]?.props.style).toEqual([
+    undefined,
+    undefined,
+    { minHeight: 48 },
+  ]);
+  expect(modifiersOf(nodes(small, "ComposeButton")[0]!)).toEqual([
     { $type: "fillMaxWidth", fraction: undefined },
   ]);
   (button?.props.onClick as () => void)();

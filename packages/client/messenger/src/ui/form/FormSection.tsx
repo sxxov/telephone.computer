@@ -9,6 +9,7 @@ import {
 import { Section, Text } from "@expo/ui/swift-ui";
 import { Children, isValidElement, type ReactNode } from "react";
 import { androidColor } from "../components/nativeModifiers";
+import { LIST } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 
 export type FormSectionProps = {
@@ -25,23 +26,18 @@ export type FormSectionProps = {
   children: ReactNode;
 };
 
-/** The corner of a Material list segment that meets its neighbour. */
-const INNER_RADIUS = 4;
-
 /**
- * The corners of the segment at `index` of `count`: the outer corners of the
- * first and last segments are large, and the corners between neighbours small.
+ * The corners of the segment at `index` of `count` (M3's `segmentedShapes`):
+ * large outside the group, extra small between segments.
  */
-function segmentCorners(index: number, count: number, outer: number) {
-  const first = index === 0;
-  const last = index === count - 1;
-  return {
-    topStart: first ? outer : INNER_RADIUS,
-    topEnd: first ? outer : INNER_RADIUS,
-    bottomStart: last ? outer : INNER_RADIUS,
-    bottomEnd: last ? outer : INNER_RADIUS,
-  };
+function segmentCorners(index: number, count: number) {
+  const top = index === 0 ? LIST.outer : LIST.inner;
+  const bottom = index === count - 1 ? LIST.outer : LIST.inner;
+  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
 }
+
+/** The list's own spacing between items, which every gap here sits on top of. */
+const ITEM_GAP = LIST.gap;
 
 function AndroidSection(props: r<FormSectionProps>) {
   const theme = useTheme();
@@ -49,26 +45,27 @@ function AndroidSection(props: r<FormSectionProps>) {
   const rows = Children.toArray(props.children);
   return (
     <>
-      {props.title !== undefined && (
-        <Column
-          key="header"
-          modifiers={[
-            padding(
-              theme.space.lg,
-              theme.space.lg,
-              theme.space.lg,
-              theme.space.xs,
-            ),
-          ]}
-        >
+      {/* M3 Expressive: 24 dp between groups; a header sits 16 dp in, 8 dp above its group. */}
+      <Column
+        key="header"
+        modifiers={[
+          padding(
+            theme.space.lg,
+            LIST.groupGap - ITEM_GAP * 2,
+            theme.space.lg,
+            props.title === undefined ? 0 : theme.space.sm - ITEM_GAP,
+          ),
+        ]}
+      >
+        {props.title !== undefined && (
           <ComposeText
             color={androidColor(tokens.mutedForeground)}
             style={{ typography: "titleSmall" }}
           >
             {props.title}
           </ComposeText>
-        </Column>
-      )}
+        )}
+      </Column>
       {rows.map((row: r<ReactNode>, index: number) => (
         <Column
           key={isValidElement(row) && row.key !== null ? row.key : index}
@@ -78,9 +75,7 @@ function AndroidSection(props: r<FormSectionProps>) {
               : [
                   fillMaxWidth(),
                   clip(
-                    Shapes.RoundedCorner(
-                      segmentCorners(index, rows.length, theme.radius.card),
-                    ),
+                    Shapes.RoundedCorner(segmentCorners(index, rows.length)),
                   ),
                   background(tokens.card),
                 ]
@@ -93,10 +88,18 @@ function AndroidSection(props: r<FormSectionProps>) {
         <Column
           key="footer"
           modifiers={[
-            padding(theme.space.lg, theme.space.xs, theme.space.lg, 0),
+            padding(
+              theme.space.lg,
+              theme.space.sm - ITEM_GAP,
+              theme.space.lg,
+              0,
+            ),
           ]}
         >
-          <ComposeText color={androidColor(tokens.mutedForeground)}>
+          <ComposeText
+            color={androidColor(tokens.mutedForeground)}
+            style={{ typography: "bodySmall" }}
+          >
             {props.footer}
           </ComposeText>
         </Column>

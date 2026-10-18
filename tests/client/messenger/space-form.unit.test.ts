@@ -270,12 +270,13 @@ test("a section is SwiftUI's Section on iOS and a titled segmented list on Andro
   ]);
   for (const column of columns.slice(1, 4))
     expect(modifierOf(column, "background").color).toBe(env.theme.tokens.card);
-  // A one-row section is rounded all round.
+  // A one-row section is rounded all round; it opens with the group gap, untitled.
   const single = nodes(
     draw(FormSection, { children: rows.slice(0, 1) }),
     "Column",
   );
-  expect(cornersOf(single[0]!)).toEqual({
+  expect(text(single[0])).toBe("");
+  expect(cornersOf(single[1]!)).toEqual({
     topStart: outer,
     topEnd: outer,
     bottomStart: outer,

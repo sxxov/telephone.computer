@@ -118,13 +118,14 @@ test("a pressed row shows a highlight behind it on iOS instead of dimming, and r
       draw(PlainRow, { title: "WhatsApp", onPress: noop }),
       "Pressable",
     )[0]!;
+    // M3 Expressive list item spacing (ui.md 1.10): 12 dp after the leading element, 10 dp above and below.
     expect(pressedStyle(android)).toEqual({
       minHeight: 56,
       flexDirection: "row",
       alignItems: "center",
-      gap: 16,
+      gap: 12,
       paddingHorizontal: 16,
-      paddingVertical: 8,
+      paddingVertical: 10,
     });
     expect(android.props.android_ripple).toEqual({
       color: env.theme.tokens.pressed,
@@ -461,6 +462,7 @@ test("Android tabs are small Material tabs with a 3 pt indicator under the selec
     bottom: 0,
   });
   const [first] = nodes(tree, "Text");
-  expect(styleOf(first!)).toMatchObject({ fontSize: 16, lineHeight: 24 });
+  // M3 tab labels are titleSmall, 14 / 20.
+  expect(styleOf(first!)).toMatchObject({ fontSize: 14, lineHeight: 20 });
   expect(touchHeight(nodes(tree, "Pressable")[0]!)).toBe(48);
 });

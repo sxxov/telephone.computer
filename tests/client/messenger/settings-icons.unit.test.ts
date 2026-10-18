@@ -13,6 +13,7 @@ import {
   useThemeKind,
   type Node,
   type ThemeKind,
+  logos,
 } from "./ui.support";
 
 // What leads each Settings row (the owner's review: the misaligned avatar glyph,
@@ -83,31 +84,24 @@ test("the account's avatar is the size of the other rows' tiles, with the name's
   }
 });
 
-test("WhatsApp's row shows its real logo, white on its green, the shape and size of the other tiles; the other apps keep their tile", () => {
+test("each app's row shows its real logo (C137), the kit's BrandLogo at the size of the other tiles", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const tile = env.theme.size.iconTile;
-    const logo = draw(AppLogo, { network: "whatsapp" });
-    const [frame] = nodes(logo, "View");
-    expect(styleOf(frame!)).toMatchObject({
-      width: tile,
-      height: tile,
-      borderRadius: kind === "android" ? tile / 2 : 8,
-      backgroundColor: env.theme.tokens.networkWhatsapp,
-      alignItems: "center",
-      justifyContent: "center",
-    });
-    // Decoration: the row's title names the app.
-    expect(frame?.props.accessibilityElementsHidden).toBe(true);
-    const [svg] = nodes(logo, "Svg");
-    expect(svg?.props.viewBox).toBe("0 0 24 24");
-    const [mark] = nodes(svg, "Path");
-    expect(mark?.props.fill).toBe(env.theme.tokens.fixedForeground);
-    expect(String(mark?.props.d)).toStartWith("M17.472 14.382");
-    expect(symbols(logo, "whatsapp")).toHaveLength(0);
-    const instagram = draw(AppLogo, { network: "instagram" });
-    expect(nodes(instagram, "Svg")).toHaveLength(0);
-    expect(symbols(instagram, "instagram")).toHaveLength(1);
+    for (const network of [
+      "whatsapp",
+      "instagram",
+      "facebook_messenger",
+    ] as const) {
+      const logo = draw(AppLogo, { network });
+      const [frame] = nodes(logo, "View");
+      expect(styleOf(frame!)).toMatchObject({ width: tile, height: tile });
+      // Decoration: the row's title names the app.
+      expect(frame?.props.accessibilityElementsHidden).toBe(true);
+      expect(logos(logo)).toEqual([network]);
+      expect(symbols(logo, "whatsapp")).toHaveLength(0);
+      expect(symbols(logo, "instagram")).toHaveLength(0);
+    }
   }
 });
 

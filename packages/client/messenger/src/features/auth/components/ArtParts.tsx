@@ -11,7 +11,7 @@ import {
   type TokenName,
 } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { BrandLogo } from "../../connections/components/BrandLogo";
+import { BrandLogo } from "../../../ui/components/BrandLogo";
 
 // The pieces the first run's illustrations are drawn from: shapes, symbols,
 // the theme's colours and the linked apps' own logos (C137), never text (the

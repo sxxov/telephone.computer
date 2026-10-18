@@ -56,7 +56,7 @@ Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens a
 | Role | Value |
 | --- | --- |
 | Surface | a neutral near-white, about #FAFAFA (screen background) |
-| Surface container low / container / high | neutral greys, about #F4F4F4 / #EEEEEE / #E8E8E8 (search bar) |
+| Surface container low / container / high | neutral greys, about #F4F4F4 / #EEEEEE (list segments) / #E8E8E8 (search bar) |
 | Primary / on primary | #171717 / #FFFFFF (dark: #EDEDED / #0A0A0A) |
 | Primary container / on it | a neutral grey, about #E5E5E5 / #171717 |
 | Secondary container | a neutral grey, about #E8E8E8 |
@@ -71,7 +71,7 @@ Both platforms:
 
 ### 1.3 Type scale
 
-Text uses the platform's text styles, so it follows Dynamic Type on iOS and the font size setting on Android ([C132](decisions.md)). On Android the same roles map to the M3 type scale. The sizes below are the iOS styles at the default text size.
+Text uses the platform's text styles, so it follows Dynamic Type on iOS and the font size setting on Android ([C132](decisions.md)). On Android the same roles map to the M3 type scale (section 1.10). The sizes below are the iOS styles at the default text size.
 
 | Style | iOS text style | Size / line at default | Weight | Used for |
 | --- | --- | --- | --- | --- |
@@ -109,15 +109,15 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 - Custom views take their radii from the design system's radius scale, matched to the platform. On iOS, cards are 18 and capsules are half their height.
 - Message bubbles have outer corners of 18px. A corner that touches a neighbouring bubble from the same sender is 6px. Stacked bubbles sit 2px apart. A single bubble has a 6px tail corner on the sender's side.
 - Inner elements are concentric. A photo inside a bubble is inset 3px, and where its corner meets the bubble's outer corner, its radius is the bubble radius minus 3 (15px). Other inner corners are 6 to 8px.
-- Android follows the M3 shape scale: floating cards 28, and the search bar and filled buttons fully rounded.
+- Android follows the M3 Expressive shape scale and shapes (section 1.10).
 
 ### 1.6 Surfaces and shadows
 
 - Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass.
-- Grouped lists are the platform's: inset grouped on iOS, M3 list items on Android.
+- Grouped lists are the platform's: inset grouped on iOS, M3 Expressive segmented list groups on Android (section 1.10).
 - Shadows and elevation follow the platform ([C132](decisions.md)). System menus, popovers, sheets and M3 components keep theirs, and custom views add none. The 2px rings on avatars and network badges are rings, not shadows.
 - No plain white box with a hairline border. One exception: the Google sign-in button keeps a white fill and a 1px hairline, because that is Google's official artwork. It is a button, not a card, option, list or sheet.
-- Android uses Material 3 surfaces with tonal elevation, and no glass.
+- Android uses Material 3 surfaces with tonal elevation, and no glass (section 1.10).
 
 ### 1.7 Primary buttons
 
@@ -126,14 +126,14 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 - Each screen has one primary button. A secondary action is the system glass button stacked above the primary, or a bar button.
 - A disabled button uses the system's disabled style.
 - Close buttons in sheets and modal flows are the system close button (the Close symbol) in the sheet's bar, never a "Cancel" text button. System confirmations keep text buttons such as Cancel and Delete.
-- On Android, the primary button is an M3 filled button in the primary colour, fully rounded, at the M3 height.
+- On Android, the primary button is an M3 Expressive filled button in the primary colour, fully rounded, in the medium size, under the bottom action rule of section 1.10.
 
 ### 1.8 Icons
 
 - Icons are SF Symbols on iOS and Material Symbols on Android, the closest symbol for each semantic name ([C132](decisions.md)). There is no Lucide icon and no hand-drawn SVG icon anywhere.
 - Symbols take the platform's weights and sizes, and they scale with the text beside them. In bars, menus and context menus the system draws them.
 - Screens name icons by semantic name, never by symbol. The mapping from each name to its SF Symbol and Material Symbol lives in one place, `packages/client/messenger/src/ui/icons.ts`. Its types come from the pinned symbol sets, so a misspelt or missing symbol is a type error. A new name takes the closest symbol on each platform.
-- Network brand badges stay small coloured badges: a 16px circle with a white mark. The mark is the closest generic symbol: a chat bubble for WhatsApp (bubble.left.fill, chat_bubble), a camera for Instagram (camera.fill, photo_camera) and a bolt for Messenger (bolt.fill, bolt). Real logos are never drawn.
+- Linked apps show their real brand logos (WhatsApp, Instagram, Messenger), an exception to the symbol rule ([C137](decisions.md)). The logos are vector art in `src/ui/components/brandArt.ts`, drawn by `BrandLogo` in the brands' own colours: where the app is named (Settings, Link Apps, How It Works, Importing) and, small, in the 16px network badge on avatars.
 - Illustrations are built from simple shapes and symbols.
 - No emoji in the app's own UI. Reactions are the one exception: they are emoji, as WhatsApp shows them, on every network, and a reaction someone sends shows the emoji they used ([C135](decisions.md)). Icon-only buttons have an accessibility label, and decorative icons are hidden from screen readers.
 
@@ -142,6 +142,77 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 - Text needs a contrast of at least 4.5:1 against its background.
 - Do not put secondary or tertiary text on a tinted fill. Use the label colour there.
 - Touch targets are at least 44pt on iOS and 48dp on Android. Every sheet, popover and menu can be dismissed without choosing an option.
+
+### 1.10 Android: Material 3 Expressive
+
+Android is Material 3 Expressive at Google's best practice, in the monochrome palette ([C135](decisions.md), [C137](decisions.md)). The values below are the ones in `material3` 1.5 (the version `@expo/ui` 57 ships, whose host draws in `MaterialExpressiveTheme`), and the kit in `packages/client/messenger/src/ui/` holds them in code (`theme/scale.ts`, `theme/expressive.ts`). Screens take them from the kit and never restate them.
+
+**Components.** Use the Compose component from `@expo/ui` wherever it has one: buttons, icon buttons, toggle and segmented buttons, the FAB, checkboxes, radio buttons, switches, chips, text fields, the search bar, menus, dialogs, bottom sheets, snackbars, the loading indicator and progress indicators. `@expo/ui` has no top app bar, button group, split button or segmented list item, so the top app bar is the native stack's Material toolbar, and the kit draws button groups and segmented lists from M3 tokens. A Compose host must pass the seed colour (C135).
+
+**Type.** The M3 type scale, in sp, so it follows the font size setting (Android scales sp non-linearly above 100%):
+
+| Role | M3 style | Size / line | Weight | Used for |
+| --- | --- | --- | --- | --- |
+| largeTitle | headlineMedium | 28 / 36 | 400 | The large top app bar title, first-run titles |
+| display | displaySmall | 36 / 44 | 400 | One large number, such as the gift amount |
+| title | titleLarge | 22 / 28 | 400 | The small top app bar title, sheet and dialog headlines |
+| headline | titleMedium | 16 / 24 | 500 | Row titles that name a person or chat, section headers in sheets, button labels in the medium size |
+| body | bodyLarge | 16 / 24 | 400 | List item headlines, body text |
+| callout | bodyMedium | 14 / 20 | 400 | Supporting text in list items, chat previews (onSurfaceVariant) |
+| tab | titleSmall | 14 / 20 | 500 | Tabs, list section headers |
+| caption | bodySmall | 12 / 16 | 400 | Captions, group footers |
+| micro | labelSmall | 11 / 16 | 500 | Badge numerals, trailing times |
+
+Emphasis is the same size at weight 500 to 600 (M3's emphasized styles), never a larger size. A list's trailing text (a time, a count) is labelSmall or bodyMedium in onSurfaceVariant.
+
+**Shape.** The M3 Expressive corner scale: extra small 4, small 8, medium 12, large 16, large increased 20, extra large 28, extra large increased 32, extra extra large 48, and full.
+
+| Element | Shape |
+| --- | --- |
+| Segmented list group | large (16) outside, extra small (4) between segments |
+| Card, bubble group, inline group | medium (12) to large (16) |
+| Bottom sheet, dialog | extra large (28) at the top / all round |
+| Menu | large (16) container; items extra small (4), the first and last medium (12) at the outside, the selected item medium (12) |
+| Buttons, FAB, search bar, chips | buttons and the search bar full; the FAB large (16); chips small (8) |
+| Text field | extra small (4) |
+
+The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` from the official geometry) give the app character where M3 Expressive uses them: a person's avatar stays a circle; a group chat's avatar is a 4-sided cookie; a Space's icon is a 9-sided cookie; a selected avatar in selection mode is the soft burst with a check; a hero icon (empty states, the first-run benefit list, the gift) sits in a 12-sided cookie or sunny shape. List leading icons sit in a circle. Shapes are never stretched, and a glyph inside one is centred on the shape's box.
+
+**Spacing.** A 4 dp grid. Screen margins are 16 dp at compact width (24 dp from 600 dp). Inside a list item: 16 dp at the start and end, 12 dp between the leading element and the text, 10 dp above and below the text. Between segments of one group: 2 dp. Between groups: 24 dp (16 dp when the next group has a header, which adds its own space). A section header sits 16 dp in from the group's edge, with 8 dp below it. A bottom action sits 16 dp above the navigation bar.
+
+**Colour roles.** Monochrome, no hue, no wallpaper colour:
+
+| M3 role | Light | Dark | Kit token |
+| --- | --- | --- | --- |
+| surface | #FAFAFA | #0A0A0A | background, backgroundList |
+| surfaceContainerLow | #F4F4F4 | #141414 | popover (menus, sheets) |
+| surfaceContainer | #EEEEEE | #1C1C1C | card (list segments, cards) |
+| surfaceContainerHigh | #E8E8E8 | #262626 | muted (search bar, quiet fills) |
+| secondaryContainer | #E5E5E5 | #2E2E2E | accent (chips, quiet fills) |
+| tertiaryContainer | #DCDCDC | #333333 | container (icon containers, the selected menu item), a step darker than the segments so it reads on them |
+| onSurface | #171717 | #EDEDED | foreground |
+| onSurfaceVariant | #4A4A4A | #A3A3A3 | mutedForeground (supporting text, icons in lists) |
+| outline / outlineVariant | #737373 / #CACACA | #8A8A8A / #333333 | subtle / border |
+| primary / onPrimary | #171717 / #FFFFFF | #EDEDED / #0A0A0A | primary / primaryForeground |
+| error | #BA1A1A | #FFB4AB | destructive |
+
+Compose controls compute the same roles from the seed through the patched `SchemeMonochrome`. Brand colours appear only in the linked apps' logos.
+
+**Surfaces.** Tonal, not shadowed: content sits on surface, groups on surfaceContainer. The top app bar is surface and flat, with no shadow line; it takes surfaceContainer when content scrolls under it. Menus are surfaceContainerLow with M3's level 2 shadow, the FAB keeps its level 3 shadow, and sheets are surfaceContainerLow with the extra large top corners and the scrim at 32%. Nothing else draws a shadow or a hairline border.
+
+**Motion.** The M3 Expressive motion scheme, which `MaterialExpressiveTheme` gives Compose controls. Movement of position or size uses spatial springs (default damping 0.8, stiffness 380; fast 0.6 / 800; slow 0.8 / 200), and colour and opacity use effects springs with no bounce (default 1.0 / 1600; fast 1.0 / 3800; slow 1.0 / 800). Views the kit animates itself use the same springs (`theme/expressive.ts`). Reduce motion swaps springs for a short fade.
+
+**Lists.** Every list of rows is an M3 Expressive segmented list group: rows on surfaceContainer, 2 dp apart, with the large outer and extra small inner corners, inside the screen margins, and no dividers. A row has a leading element (a 24 dp icon in a 40 dp circle, or a 40 dp avatar; 56 dp for the chat list), one to three lines (headline bodyLarge, or titleMedium for a person or chat; supporting text bodyMedium in onSurfaceVariant, one or two lines), and a trailing element (text in onSurfaceVariant, a chevron, a switch, a checkbox or a radio button). Heights are 56, 72 and 88 dp for one, two and three lines and grow with the text. A section header is titleSmall in onSurfaceVariant above its group, and a footer is bodySmall below it. The chat list is the one full-bleed list: rows on surface with no container, 72 dp or taller, separated by space.
+
+**Bottom actions.** One rule for every screen with a bottom action (first run, flows, sheets): the action sits on the page's own colour, with no band, no tonal shading, no shadow and no divider. It is an M3 Expressive filled button in the medium size (56 dp, label titleMedium), full width inside the 16 dp margins, 16 dp above the navigation bar; a secondary action is a text button stacked above it. Content scrolls behind the action area, which is opaque in the page colour, and the last content ends 16 dp above the button. Page dots and a terms line sit above the buttons in the same area.
+
+**Sheets.** Every bottom sheet shows M3's drag handle: a 32 x 4 dp pill in onSurfaceVariant, centred in a 48 dp tall area at the top of the sheet. The native stack's form sheet draws none on Android, so the sheet's content starts with the kit's `SheetHandle`.
+
+**Menus.** A menu that picks one option shows the selected item in tertiaryContainer with the medium shape and a leading check, and every item keeps the same leading space, so labels line up whether or not an item is selected. Items are 44 dp or taller, bodyLarge.
+
+**Icons.** Material Symbols at 24 dp (20 dp in dense controls), drawn centred in their box. Android icons are dp, not sp: they do not grow with the font size, as Material's own do, while the text and the touch target grow around them.
+
+**Touch.** Every control has a 48 x 48 dp touch target, whatever its drawn size, and controls are at least 8 dp apart.
 
 ## 2. Wording
 
@@ -403,7 +474,7 @@ Screens: `AndroidChats.dc.html`.
 - Top app bar: the large title "Chats", an avatar icon button at the leading side, which opens Settings, and a Compose action (Compose icon) at the trailing side. On scroll it changes colour as M3 top app bars do.
 - Tabs: M3 scrollable tabs (All, Family, Work) under the app bar, switched by tap or by swiping the list (a pager). Each has the same badge as iOS. The add button sits at the end of the row, as an M3 icon button with the New Space icon and the accessibility label "New Space", and goes to `NewWorkspace0.dc.html`.
 - Search bar: the M3 search bar with the placeholder "Search messages and memories". It expands into the M3 search view (section 3.6).
-- List: M3 list items with no dividers and no disclosure chevrons. Rows are separated by spacing. Avatars and badges match iOS.
+- List: M3 list items with no dividers and no disclosure chevrons, grouped as section 1.10 says. Avatars and badges match iOS in content; their shapes follow section 1.10.
 - Memory popover on Android: the M3 menu or popup of section 3.2. Long-press: selection mode (section 3.3).
 - Not on Android: no glass, no floating action button and no bottom navigation bar. Elevation follows M3.
 

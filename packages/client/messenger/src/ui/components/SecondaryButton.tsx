@@ -52,7 +52,8 @@ function AndroidSecondary(props: r<SecondaryButtonProps>) {
   const disabled = props.disabled === true;
   const color = labelColor(theme, props, tokens.secondaryForeground);
   const colors = {
-    containerColor: tokens.secondary,
+    // A text button has no container (M3); the tonal button is the secondary fill.
+    containerColor: text ? "transparent" : tokens.secondary,
     contentColor: color,
     disabledContainerColor: tokens.disabled,
     disabledContentColor: tokens.disabledForeground,

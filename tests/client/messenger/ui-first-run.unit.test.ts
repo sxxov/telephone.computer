@@ -95,7 +95,7 @@ test("a round tile holds a glyph or a step's number in the tint wash, and is dec
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(IconTile, { icon: "lock", round: true }), "View")[0]!),
-  ).toMatchObject({ width: 36, backgroundColor: "#E5E5E5" });
+  ).toMatchObject({ width: 36, backgroundColor: "#DCDCDC" });
 });
 
 test("the page indicator draws round dots as the platforms do, the current page's in the tint colour, and every dot is a named touch target", () => {
@@ -192,7 +192,7 @@ test("a progress bar is the native determinate bar with its percentage spoken, c
   expect(linear?.props).toMatchObject({
     progress: 0.25,
     color: "#EDEDED",
-    trackColor: "#1F1F1F",
+    trackColor: "#262626",
   });
   expect(nodes(android, "ProgressView")).toHaveLength(0);
 });
@@ -322,10 +322,12 @@ test("the bottom dock is a row of the page under the content, in flow, with no f
     useThemeKind(kind);
     const tree = draw(BottomDock, { children: "stack" });
     const [dock] = nodes(tree, "View");
+    // Android keeps the bottom action rule of ui.md 1.10: 16 dp above the navigation bar.
+    const edge = kind.startsWith("android") ? 16 : 8;
     expect(styleOf(dock!)).toMatchObject({
       paddingHorizontal: 16,
-      paddingTop: 8,
-      paddingBottom: 34 + 8,
+      paddingTop: edge,
+      paddingBottom: 34 + edge,
       gap: 8,
     });
     expect(styleOf(dock!).position).toBeUndefined();

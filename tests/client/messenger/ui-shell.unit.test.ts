@@ -72,16 +72,20 @@ test("the bottom action floats on iOS: a stacked glass capsule above the primary
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the bottom action is a flat 80 pt Material bar on Android, with a text button beside the filled one", () => {
+test("the bottom action on Android is the page colour with no band, the medium button 16 dp in, a text button stacked above it", () => {
   useThemeKind("android");
   const tree = draw(BottomAction, {
     primary: { label: "Continue", onPress: noop },
     secondary: { label: "Skip", onPress: noop },
   });
   const [bar] = nodes(tree, "View");
+  // One rule (ui.md 1.10): 16 + 56 + 16 dp over the navigation bar (34), and the text button's 48 + 8.
   expect(styleOf(bar!)).toMatchObject({
-    height: 80 + 34,
-    backgroundColor: "#E8E8E8",
+    minHeight: 88 + 34 + 48 + 8,
+    paddingTop: 16,
+    paddingBottom: 34 + 16,
+    paddingHorizontal: 16,
+    backgroundColor: env.theme.tokens.background,
     bottom: 0,
   });
   expect(nodes(tree, "GlassView")).toHaveLength(0);
@@ -296,7 +300,7 @@ test("the catalogue draws every primitive on each platform, and every control in
     const controls = nodes(tree, "Pressable");
     expect(controls.length).toBeGreaterThan(15);
     for (const control of controls) {
-      expect(["button", "tab"]).toContain(
+      expect(["button", "tab", "checkbox", "radio"]).toContain(
         control.props.accessibilityRole as string,
       );
       expect(String(control.props.accessibilityLabel).length).toBeGreaterThan(

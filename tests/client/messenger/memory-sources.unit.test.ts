@@ -12,6 +12,7 @@ import {
   symbols,
   text,
   useThemeKind,
+  logos,
 } from "./ui.support";
 // After `ui.support`, before any component: the native forms, menus and the router.
 import {
@@ -163,7 +164,7 @@ test("a cited message shows its chat with the avatar, its sender and time, a one
     rows.some((label) => label.startsWith("Tan family, Auntie Grace")),
   ).toBe(true);
   expect(nodes(tree, "Text").map(text)).toContain("TF");
-  expect(symbols(tree, "whatsapp")).toHaveLength(2);
+  expect(logos(tree)).toEqual(["whatsapp", "whatsapp"]);
   expect(text(tree)).toContain("“Every 2nd Saturday”");
   const quote = nodes(tree, "Text").find(
     (node) => text(node) === "“Every 2nd Saturday”",

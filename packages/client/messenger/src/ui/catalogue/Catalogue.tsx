@@ -20,6 +20,8 @@ import { Text } from "../components/Text";
 import { ToggleRow } from "../components/ToggleRow";
 import { ICONS, type IconName } from "../icons";
 import { cornerStyle, corners, innerCorners } from "../theme/radius";
+import { ControlsCatalogue } from "./ControlsCatalogue";
+import { ExpressiveCatalogue } from "./ExpressiveCatalogue";
 import { useTheme } from "../theme/useTheme";
 
 const NOTHING = () => undefined;
@@ -252,6 +254,8 @@ export function Catalogue(props: r<CatalogueProps>) {
         <Marks />
         <SectionHeader title="Brand" />
         <Brand />
+        <ExpressiveCatalogue />
+        <ControlsCatalogue />
         <SectionHeader title="Rows" />
         <Rows toggled={props.toggled} onToggle={props.onToggle} />
         <SectionHeader title="Concentric corners" />

@@ -18,7 +18,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, mount, pressedStyle } from "./ui.support";
+import { createElement, logos, mount, pressedStyle } from "./ui.support";
 import { message } from "./read-model.support";
 import { onAndroid, onIos, provide } from "./native-conversation.support";
 
@@ -386,7 +386,9 @@ test("the iOS bar's title is a view with the avatar, the name, the network badge
   // A pressed title dims, as a pressed control does.
   expect(pressedStyle(button)).toMatchObject({ opacity: 0.6 });
   // The system draws Back; the header draws no control of its own and no glass.
-  expect(glyphs(title)).toEqual(["whatsapp"]);
+  // The network badge is the app's real logo (C137), not a glyph.
+  expect(glyphs(title)).toEqual([]);
+  expect(logos(title)).toEqual(["whatsapp"]);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
 });
 

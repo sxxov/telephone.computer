@@ -111,6 +111,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
       ],
     },
   }),
+  // The kit's select menu (DR-01).
+  Menu: host("SwiftMenu"),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -156,6 +158,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
+  presentationDetents: modifier("presentationDetents", "detents"),
+  presentationDragIndicator: modifier(
+    "presentationDragIndicator",
+    "visibility",
+  ),
   progressViewStyle: modifier("progressViewStyle", "style"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
@@ -195,8 +202,8 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "LeadingIcon",
     "TrailingIcon",
   ]),
-  // Material's modal bottom sheet, drawn while the screen keeps it in the tree.
-  ModalBottomSheet: host("ModalBottomSheet"),
+  // Material's modal bottom sheet, drawn while the screen keeps it in the tree, with its drag handle slot.
+  ModalBottomSheet: compound("ModalBottomSheet", ["DragHandle"]),
   // What a text field keeps for itself: its first text, and the stand-in is that text.
   useNativeState: nativeState,
   SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),
@@ -218,7 +225,26 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   // The exposed dropdown menu of the country code.
   ExposedDropdownMenuBox: host("ExposedDropdownMenuBox"),
   ExposedDropdownMenu: host("ExposedDropdownMenu"),
-  DropdownMenuItem: compound("DropdownMenuItem", ["Text"]),
+  DropdownMenuItem: compound("DropdownMenuItem", [
+    "Text",
+    "LeadingIcon",
+    "TrailingIcon",
+  ]),
+  // The Material 3 Expressive kit's controls (DR-01).
+  DropdownMenu: compound("DropdownMenu", ["Trigger", "Items"]),
+  DockedSearchBar: compound("DockedSearchBar", ["Placeholder", "LeadingIcon"]),
+  ToggleButton: host("ToggleButton"),
+  Spacer: host("ComposeSpacer"),
+  RadioButton: host("RadioButton"),
+  FloatingActionButton: compound("FloatingActionButton", ["Icon"]),
+  ExtendedFloatingActionButton: compound("ExtendedFloatingActionButton", [
+    "Icon",
+    "Text",
+  ]),
+  LoadingIndicator: host("LoadingIndicator"),
+  ContainedLoadingIndicator: host("ContainedLoadingIndicator"),
+  SnackbarHost: host("SnackbarHost"),
+  Snackbar: host("ComposeSnackbar"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),

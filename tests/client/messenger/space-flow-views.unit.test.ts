@@ -19,6 +19,7 @@ import {
   useThemeKind,
   type Node,
   type ThemeKind,
+  logos,
 } from "./ui.support";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { restoreText } from "../../../packages/client/messenger/src/features/groups/plans";
@@ -367,7 +368,7 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
     expect(nodes(family, "Checkbox")).toHaveLength(0);
     expect(nodes(family, "ComposeHost")).toHaveLength(0);
     // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
-    expect(symbols(family, "whatsapp")).toHaveLength(1);
+    expect(logos(family)).toEqual(["whatsapp"]);
     expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
     // Press feedback: the highlight behind the row on iOS, the ripple on Android.
     if (ios)

@@ -6,6 +6,7 @@ import {
   env,
   everyNode,
   load,
+  logos,
   nodes,
   symbols,
   pressable,
@@ -46,17 +47,15 @@ test("an icon tile is a 30 pt rounded square on iOS, a 40 pt circle on Android, 
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#E5E5E5",
+    backgroundColor: "#DCDCDC",
   });
 });
 
-test("a tile takes its network's fill with a white glyph, a Space icon colour, or a state's wash", () => {
+test("a tile is a linked app's real logo, a Space icon colour, or a state's wash", () => {
   useThemeKind("ios-glass");
   const fill = (tone: unknown) =>
     styleOf(nodes(draw(IconTile, { icon: "bell", tone }), "View")[0]!)
       .backgroundColor;
-  expect(fill({ network: "whatsapp" })).toBe("#168A4A");
-  expect(fill({ network: "instagram" })).toBe("#C1356F");
   expect(fill({ kind: 0 })).toBe(env.theme.spaceIconTints[0]?.background);
   expect(fill({ kind: 1 })).toBe(env.theme.spaceIconTints[1]?.background);
   // A kind past the table wraps round to the first tint.
@@ -69,11 +68,17 @@ test("a tile takes its network's fill with a white glyph, a Space icon colour, o
   expect(fill("muted")).toBe(env.theme.tokens.muted);
   // Neutral is the avatar's grey, for a colour there is nothing to say with.
   expect(fill("neutral")).toBe(env.theme.avatar.background);
-  const glyph = symbols(
-    draw(IconTile, { icon: "whatsapp", tone: { network: "whatsapp" } }),
-    "whatsapp",
-  );
-  expect(glyph[0]?.props).toMatchObject({ tintColor: "#FFFFFF", size: 18 });
+  // A network's tile is the app's own logo (C137), at the tile's size, never the generic glyph.
+  const app = draw(IconTile, {
+    icon: "whatsapp",
+    tone: { network: "whatsapp" },
+  });
+  expect(symbols(app, "whatsapp")).toHaveLength(0);
+  expect(logos(app)).toEqual(["whatsapp"]);
+  expect(styleOf(nodes(app, "View")[0]!)).toMatchObject({
+    width: 30,
+    height: 30,
+  });
 });
 
 test("a row action is a 44 pt text button with its own screen-reader name, in tint or destructive", () => {

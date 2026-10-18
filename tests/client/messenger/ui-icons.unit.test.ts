@@ -65,7 +65,7 @@ test("an icon is hidden from screen readers unless it is given a label", () => {
   });
 });
 
-test("an icon follows the text size up to the compact cap, and never draws below the size asked for", () => {
+test("an iOS icon follows the text size up to the compact cap; an Android icon keeps its dp box", () => {
   const drawn = (kind: "ios" | "android", fontScale: number, size?: number) => {
     useThemeKind(kind);
     env.window.fontScale = fontScale;
@@ -89,9 +89,11 @@ test("an icon follows the text size up to the compact cap, and never draws below
     expect(drawn("ios", 3)).toEqual({ box: 30, frame: 30, size: 30 });
     expect(drawn("ios", 0.8)).toEqual({ box: 22, frame: 22, size: 22 });
     expect(drawn("android", 1)).toEqual({ box: 22, frame: 22, size: 22 });
-    // A Material Symbol is a text glyph that React Native grows by the font
-    // scale itself, so it is asked for the size that comes out as the box.
-    expect(drawn("android", 1.5)).toEqual({ box: 30, frame: 30, size: 20 });
+    // Material's icons are dp. The glyph is text that React Native sizes in sp
+    // along Android's non-linear curve, so it is asked for the sp that the
+    // curve draws at the box: at 150% a 14 sp glyph comes out at 22 dp.
+    expect(drawn("android", 1.5)).toEqual({ box: 22, frame: 22, size: 14 });
+    expect(drawn("android", 2, 24)).toEqual({ box: 24, frame: 24, size: 12 });
     expect(drawn("android", 0.8)).toEqual({ box: 22, frame: 22, size: 27.5 });
   } finally {
     env.window.fontScale = 1;

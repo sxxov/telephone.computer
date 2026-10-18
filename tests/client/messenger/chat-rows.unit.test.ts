@@ -6,7 +6,6 @@ import {
   draw,
   mount,
   nodes,
-  symbols,
   pressable,
   pressedStyle,
   styleOf,
@@ -15,6 +14,7 @@ import {
   env,
   useThemeKind,
   type Node,
+  logos,
 } from "./ui.support";
 
 const ChatRow = await feature("chats/components/ChatRow.tsx", "ChatRow");
@@ -92,7 +92,7 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
     (node) => styleOf(node).width === 52 && styleOf(node).height === 52,
   );
   expect(avatar?.props.accessible).toBe(false);
-  expect(symbols(tree, "whatsapp")).toHaveLength(1);
+  expect(logos(tree)).toEqual(["whatsapp"]);
   // The separator starts under the text, at 80 pt.
   const separator = nodes(tree, "View").find(
     (node) =>

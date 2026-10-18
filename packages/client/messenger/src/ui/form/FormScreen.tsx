@@ -3,6 +3,7 @@ import { fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Form } from "@expo/ui/swift-ui";
 import type { ReactNode } from "react";
 import { NativeHost } from "../components/NativeHost";
+import { LIST } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 
 export type FormScreenProps = {
@@ -24,10 +25,11 @@ export function FormScreen(props: r<FormScreenProps>) {
     <NativeHost layout={{ flex: 1, marginBottom: props.bottomInset ?? 0 }}>
       {theme.platform === "android" ? (
         <LazyColumn
-          verticalArrangement={{ spacedBy: 2 }}
+          verticalArrangement={{ spacedBy: LIST.gap }}
           contentPadding={{
             start: theme.space.lg,
             end: theme.space.lg,
+            // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
             top: theme.space.sm,
             bottom: theme.space.xxl,
           }}

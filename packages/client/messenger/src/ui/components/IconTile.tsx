@@ -5,6 +5,12 @@ import type { ColorValue } from "react-native";
 import { networkFill, type Theme, type TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
+import { BrandLogo } from "./BrandLogo";
+import {
+  ExpressiveShape,
+  shapeName,
+  type ShapeChoice,
+} from "./ExpressiveShape";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
 
@@ -35,6 +41,12 @@ export type IconTileProps = {
    */
   round?: boolean;
   size?: number;
+  /**
+   * Android: one of Material 3 Expressive's shapes in place of the circle, by
+   * name or role (`{ role: "hero" }` for an empty state or a benefit list,
+   * ui.md 1.10). iOS keeps its rounded tile or circle.
+   */
+  shape?: ShapeChoice;
 };
 
 /** The first run's round tile, and the glyph's share of any custom size. */
@@ -53,7 +65,7 @@ function stateLook(
   switch (tone) {
     case "tint":
       return {
-        fill: tokens.accent,
+        fill: ios ? tokens.accent : tokens.container,
         glyph: ios ? "primary" : "accentForeground",
       } satisfies Look;
     case "destructive":
@@ -83,23 +95,55 @@ function lookOf(theme: r<Theme>, tone: r<IconTileTone>): Look {
   };
 }
 
+/** The glyph or the step's number, centred on the tile. */
+function Content(props: r<IconTileProps & { glyph: number; ink: TokenName }>) {
+  return (
+    <>
+      {props.icon !== undefined && (
+        <Icon name={props.icon} size={props.glyph} color={props.ink} />
+      )}
+      {props.label !== undefined && (
+        <Text role="callout" strong>
+          {props.label}
+        </Text>
+      )}
+    </>
+  );
+}
+
 /**
- * The small rounded tile that leads a list row: a glyph on a tinted fill, 30
- * pt with an 8 pt radius on iOS, a 40 pt circle on Android. `round` makes it a
- * circle of any size, and `label` puts a step's number in it. It is
- * decoration: the row's title says what it is.
+ * The small tile that leads a list row: a glyph on a tinted fill, 30 pt with
+ * an 8 pt radius on iOS, and on Android Material's 40 dp icon container, a
+ * circle holding a 24 dp glyph (or one of the expressive shapes, `shape`).
+ * `round` makes it a circle of any size, and `label` puts a step's number in
+ * it. The glyph is centred on the tile. It is decoration: the row's title says
+ * what it is.
  */
 export function IconTile(props: r<IconTileProps>) {
   const theme = useTheme();
   const round = props.round === true;
   const size = props.size ?? (round ? ROUND_SIZE : theme.size.iconTile);
-  const look = lookOf(theme, props.tone ?? "tint");
+  const tone = props.tone ?? "tint";
+  // A linked app is shown by its real logo (C137), never its colour and a generic glyph.
+  if (typeof tone === "object" && "network" in tone)
+    return <BrandLogo network={tone.network} size={size} />;
+  const look = lookOf(theme, tone);
   const glyph =
     props.size === undefined
       ? round
         ? Math.round(size * GLYPH_SHARE)
         : theme.size.iconTileGlyph
       : Math.round(size * GLYPH_SHARE);
+  if (
+    theme.platform === "android" &&
+    props.shape !== undefined &&
+    shapeName(props.shape) !== "circle"
+  )
+    return (
+      <ExpressiveShape shape={props.shape} size={size} fill={look.fill}>
+        <Content {...props} glyph={glyph} ink={look.glyph} />
+      </ExpressiveShape>
+    );
   return (
     <View
       {...HIDDEN}
@@ -112,14 +156,7 @@ export function IconTile(props: r<IconTileProps>) {
         justifyContent: "center",
       }}
     >
-      {props.icon !== undefined && (
-        <Icon name={props.icon} size={glyph} color={look.glyph} />
-      )}
-      {props.label !== undefined && (
-        <Text role="callout" strong>
-          {props.label}
-        </Text>
-      )}
+      <Content {...props} glyph={glyph} ink={look.glyph} />
     </View>
   );
 }

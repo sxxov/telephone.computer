@@ -33,6 +33,8 @@ export const ICONS = {
   checkCircle: { ios: "checkmark.circle.fill", android: "check_circle" },
   checkboxOn: { ios: "checkmark.square.fill", android: "check_box" },
   checkboxOff: { ios: "square", android: "check_box_outline_blank" },
+  radioOn: { ios: "largecircle.fill.circle", android: "radio_button_checked" },
+  radioOff: { ios: "circle", android: "radio_button_unchecked" },
   clock: { ios: "clock", android: "schedule" },
   warning: { ios: "exclamationmark.circle.fill", android: "error" },
   info: { ios: "info.circle", android: "info" },

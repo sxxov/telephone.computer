@@ -6,6 +6,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import type { Tab } from "./TabCarousel";
+import { MOTION, physics } from "../theme/expressive";
 
 /** How far sideways a drag runs before it is taken for a swipe, and how many times farther than it runs down. */
 const SWIPE_START = 16;
@@ -116,9 +117,10 @@ function useSlide() {
       });
     },
     springBack: () =>
+      // M3 Expressive's default spatial spring (ui.md 1.10).
       Animated.spring(x, {
         toValue: 0,
-        bounciness: 0,
+        ...physics(MOTION.spatial.default),
         useNativeDriver: true,
       }).start(),
   }));

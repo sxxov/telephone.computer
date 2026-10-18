@@ -274,8 +274,11 @@ test("Android resolves a token to its monochrome Material 3 light or dark value"
     "#0A0A0A",
   ]);
   expect([light.foreground, dark.foreground]).toEqual(["#171717", "#EDEDED"]);
-  expect([light.card, dark.card]).toEqual(["#F4F4F4", "#141414"]);
+  // List segments are surfaceContainer, set apart from the surface page (ui.md 1.10).
+  expect([light.card, dark.card]).toEqual(["#EEEEEE", "#1C1C1C"]);
   expect([light.accent, dark.accent]).toEqual(["#E5E5E5", "#2E2E2E"]);
+  // Icon containers and chosen menu items are a step darker than the segments they sit on.
+  expect([light.container, dark.container]).toEqual(["#DCDCDC", "#333333"]);
   for (const name of NAMES) {
     expect(light[name]).toBe(TOKENS[name].android.light);
     expect(dark[name]).toBe(TOKENS[name].android.dark);
@@ -388,6 +391,7 @@ test("iOS text follows a Dynamic Type style per role, Android keeps the Material
   expect(IOS_TYPE.largeTitle).toMatchObject({ fontSize: 34, lineHeight: 41 });
   expect(IOS_TYPE.body).toMatchObject({ fontSize: 17, lineHeight: 22 });
   expect(IOS_RAMP).toEqual({
+    display: "largeTitle",
     largeTitle: "largeTitle",
     tab: "title1",
     title: "title2",

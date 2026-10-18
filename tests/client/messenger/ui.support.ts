@@ -218,8 +218,10 @@ await mock.module(resolved("react-native-svg"), () => ({
   Svg: "Svg",
   Circle: "Circle",
   Defs: "Defs",
+  G: "G",
   LinearGradient: "LinearGradient",
   Path: "Path",
+  RadialGradient: "RadialGradient",
   Rect: "Rect",
   Stop: "Stop",
 }));

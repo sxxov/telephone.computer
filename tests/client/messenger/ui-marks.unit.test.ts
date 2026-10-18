@@ -178,12 +178,12 @@ test("an avatar's network badge sits past its bottom-right corner and names the 
   ).toBe(true);
 });
 
-test("each network's badge is its colour with a generic glyph, a 2 pt ring (drawn, not a border) and the network's name", () => {
+test("each network's badge is the app's real logo (C137), a 2 pt ring (drawn, not a border) and the network's name", () => {
   useThemeKind("ios");
-  for (const [network, fill, glyph, label] of [
-    ["whatsapp", "#168A4A", "whatsapp", "WhatsApp"],
-    ["instagram", "#C1356F", "instagram", "Instagram"],
-    ["facebook_messenger", "#0A6CF0", "messenger", "Messenger"],
+  for (const [network, glyph, label] of [
+    ["whatsapp", "whatsapp", "WhatsApp"],
+    ["instagram", "instagram", "Instagram"],
+    ["facebook_messenger", "messenger", "Messenger"],
   ] as const) {
     const tree = draw(NetworkBadge, { network });
     const [badge] = nodes(tree, "View");
@@ -199,15 +199,13 @@ test("each network's badge is its colour with a generic glyph, a 2 pt ring (draw
       padding: 2,
       backgroundColor: env.theme.tokens.backgroundList,
     });
+    // Inside the ring, the logo's vector art, never the generic symbol.
     expect(styleOf(nodes(tree, "View")[1]!)).toMatchObject({
-      borderRadius: 6,
-      backgroundColor: fill,
+      width: 12,
+      height: 12,
     });
-    // The glyph is white on the badge in light and in dark.
-    expect(symbols(tree, glyph)[0]?.props).toMatchObject({
-      size: 9,
-      tintColor: "#FFFFFF",
-    });
+    expect(nodes(tree, "Path").length).toBeGreaterThan(0);
+    expect(symbols(tree, glyph)).toHaveLength(0);
   }
   const decorative = nodes(
     draw(NetworkBadge, {

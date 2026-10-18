@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { BrandLogo } from "../../connections/components/BrandLogo";
+import { BrandLogo } from "../../../ui/components/BrandLogo";
 import {
   AppLogo,
   ArtFrame,

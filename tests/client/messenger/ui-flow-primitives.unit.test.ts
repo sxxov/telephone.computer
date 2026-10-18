@@ -524,6 +524,8 @@ test("a plain text secondary sits in the stack above the primary, and the room t
   expect(
     nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
   ).toEqual(["Restore purchase", "Subscribe"]);
+  // Android: the medium button's 88 dp area (ui.md 1.10), and the stacked text button's 48 + 8.
   useThemeKind("android");
-  expect(useActionInset("text")).toBe(80 + 34);
+  expect(useActionInset("text")).toBe(88 + 34 + 48 + 8);
+  expect(useActionInset()).toBe(88 + 34);
 });

@@ -17,6 +17,7 @@ import {
   text,
   useThemeKind,
   type ThemeKind,
+  logos,
 } from "./ui.support";
 
 // The Settings screen's groups (ui.md 3.10) as a native list (C132): a SwiftUI
@@ -175,7 +176,12 @@ test("each linked app is a row marked Linked that asks before unlinking, and Lin
       "ask Messenger",
       "link",
     ]);
-    expect(symbols(tree, "instagram")).toHaveLength(1);
+    // Each linked app is shown by its real logo (C137).
+    expect(logos(tree)).toEqual([
+      "whatsapp",
+      "instagram",
+      "facebook_messenger",
+    ]);
   }
 });
 

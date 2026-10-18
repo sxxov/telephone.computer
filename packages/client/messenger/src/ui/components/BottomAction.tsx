@@ -1,6 +1,7 @@
 import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BOTTOM_ACTION } from "../theme/expressive";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { NativeHost } from "./NativeHost";
@@ -81,9 +82,13 @@ function actionHeight(
   bottomInset: number,
   variant: SecondaryVariant | null,
 ): number {
-  return theme.platform === "android"
-    ? theme.size.actionBar + bottomInset
-    : theme.size.actionInset + bottomInset + stackedHeight(theme, variant);
+  if (theme.platform === "android")
+    return (
+      theme.size.actionBar +
+      bottomInset +
+      (variant === null ? 0 : theme.size.hit + GAP)
+    );
+  return theme.size.actionInset + bottomInset + stackedHeight(theme, variant);
 }
 
 /**
@@ -101,8 +106,12 @@ export function useActionInset(
 /**
  * The screen's bottom action. On iOS the primary button is the glass itself,
  * floating 16 pt in from the sides with nothing around it (ui.md 1.7), and the
- * content runs under it. On Android it sits in a flat 80 pt tonal bar.
- * Scrolled content needs the bottom padding `useActionInset` gives.
+ * content runs under it. On Android it follows the one rule of ui.md 1.10: the
+ * page's own colour with no band, shading, shadow or divider; M3 Expressive's
+ * medium filled button inside the 16 dp margins, 16 dp above the navigation
+ * bar, with a secondary text button stacked above it. The area is opaque, so
+ * content scrolled behind it does not show through. Scrolled content needs
+ * the bottom padding `useActionInset` gives.
  */
 export function BottomAction(props: r<BottomActionProps>) {
   const theme = useTheme();
@@ -115,18 +124,19 @@ export function BottomAction(props: r<BottomActionProps>) {
         style={[
           styles.bar,
           {
-            height: actionHeight(theme, insets.bottom, variant),
-            paddingBottom: insets.bottom,
-            backgroundColor: theme.tokens.floating,
+            minHeight: actionHeight(theme, insets.bottom, variant),
+            paddingTop: BOTTOM_ACTION.margin,
+            paddingBottom: insets.bottom + BOTTOM_ACTION.margin,
+            backgroundColor: theme.tokens.background,
             gap: GAP,
-            paddingHorizontal: theme.space.lg,
+            paddingHorizontal: BOTTOM_ACTION.margin,
           },
         ]}
       >
         {props.secondary !== undefined && (
           <SecondaryButton {...props.secondary} variant="text" />
         )}
-        <PrimaryButton {...props.primary} layout={{ flex: 1 }} />
+        <PrimaryButton {...props.primary} />
       </View>
     );
   return (
@@ -152,8 +162,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    flexDirection: "row",
-    alignItems: "center",
+    justifyContent: "flex-end",
   },
   floating: { position: "absolute" },
 });

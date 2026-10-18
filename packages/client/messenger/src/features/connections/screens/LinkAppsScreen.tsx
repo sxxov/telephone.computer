@@ -6,7 +6,7 @@ import { pathAfter } from "../../auth/first-run";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { useLinkedAccounts } from "../api";
-import { BrandLogo } from "../components/BrandLogo";
+import { BrandLogo } from "../../../ui/components/BrandLogo";
 import {
   appRows,
   linkAppsAction,

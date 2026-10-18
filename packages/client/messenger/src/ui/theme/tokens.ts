@@ -88,10 +88,10 @@ export const TOKENS = {
     ios: system("label", "#000000", "#FFFFFF"),
     android: { light: "#171717", dark: "#EDEDED" },
   },
-  /** Grouped cells and cards. */
+  /** Grouped cells and cards; on Android M3's surfaceContainer, the segments of a list group. */
   card: {
     ios: system("secondarySystemGroupedBackground", "#FFFFFF", "#1C1C1E"),
-    android: { light: "#F4F4F4", dark: "#141414" },
+    android: { light: "#EEEEEE", dark: "#1C1C1C" },
   },
   /** Search capsules and other quiet fills. */
   muted: {
@@ -100,7 +100,7 @@ export const TOKENS = {
       "rgba(118,118,128,0.12)",
       "rgba(118,118,128,0.24)",
     ),
-    android: { light: "#E8E8E8", dark: "#1F1F1F" },
+    android: { light: "#E8E8E8", dark: "#262626" },
   },
   /**
    * Secondary text. The system's secondary label is 0.60 over white, 3.4:1,
@@ -137,6 +137,19 @@ export const TOKENS = {
       "rgba(118,118,128,0.24)",
     ),
     android: { light: "#E5E5E5", dark: "#2E2E2E" },
+  },
+  /**
+   * An icon container, and the chosen item of a menu: on Android a step darker
+   * than the list segments (card), so it reads on them (ui.md 1.10); on iOS the
+   * quiet fill, as `accent`. Its text and glyphs are `accentForeground`.
+   */
+  container: {
+    ios: system(
+      "tertiarySystemFill",
+      "rgba(118,118,128,0.12)",
+      "rgba(118,118,128,0.24)",
+    ),
+    android: { light: "#DCDCDC", dark: "#333333" },
   },
   accentForeground: {
     ios: system("label", "#000000", "#FFFFFF"),
@@ -335,4 +348,17 @@ export const GOOGLE_BUTTON = {
     yellow: "#FBBC05",
     red: "#EA4335",
   },
+} as const;
+
+/**
+ * The linked apps' brand colours, as their logos draw them (C137: linked apps
+ * show their real logos). They are the brands' own, not the app's tokens, and
+ * they live here only so that no hex colour is written in a component; the
+ * logos' shapes are in `components/brandArt.ts`.
+ */
+export const BRAND_COLORS = {
+  white: "#FFFFFF",
+  whatsapp: "#25D366",
+  messenger: ["#0099FF", "#A033FF", "#FF5280", "#FF7061"],
+  instagram: ["#FDF497", "#FD5949", "#D6249F", "#285AEB"],
 } as const;

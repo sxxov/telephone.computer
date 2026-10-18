@@ -3,7 +3,7 @@ import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { countsText, shareText } from "../import-progress";
 import type { PhoneImport } from "../phone-import";
-import { BrandLogo } from "../../connections/components/BrandLogo";
+import { BrandLogo } from "../../../ui/components/BrandLogo";
 
 /** The app's logo at the start of its row: the size Link Apps draws it at. */
 const LOGO = 40;

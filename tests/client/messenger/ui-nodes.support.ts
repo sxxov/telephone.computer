@@ -2,6 +2,7 @@ import {
   ICONS,
   type IconName,
 } from "../../../packages/client/messenger/src/ui/icons";
+import { BRAND_ART } from "../../../packages/client/messenger/src/ui/components/brandArt";
 import type { Modifier } from "./ui-native.support";
 
 // What a test reads of a rendered tree: its host elements, their text and
@@ -146,6 +147,16 @@ export function nodes(value: unknown, type: string): Node[] {
 export function symbols(value: unknown, name: IconName): Node[] {
   return nodes(value, "SymbolView").filter(
     (node: r<Node>) => node.props.name === ICONS[name],
+  );
+}
+
+/** The linked apps whose real logo is drawn (`BrandLogo`, C137), in document order, by network. */
+export function logos(value: unknown): string[] {
+  const firsts = Object.entries(BRAND_ART).map(
+    ([network, art]) => [network, art.layers[0]?.d] as const,
+  );
+  return nodes(value, "Path").flatMap((node: r<Node>) =>
+    firsts.filter(([, d]) => d === node.props.d).map(([network]) => network),
   );
 }
 

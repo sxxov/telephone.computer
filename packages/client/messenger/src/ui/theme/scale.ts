@@ -3,9 +3,11 @@ import { concentric } from "./radius";
 
 /**
  * The text roles. The sizes come from the design's type scale (34, 28, 22,
- * 17, 15, 13, 11); Android keeps Material 3's own sizes at the same roles.
+ * 17, 15, 13, 11), with `display` for one large number; Android keeps
+ * Material 3's own sizes at the same roles.
  */
 export type TextRole =
+  | "display"
   | "largeTitle"
   | "tab"
   | "title"
@@ -60,6 +62,7 @@ function style(
 }
 
 export const IOS_TYPE: Record<TextRole, TypeStyle> = {
+  display: style(34, 41, "700", { compact: true }),
   largeTitle: style(34, 41, "700", { letterSpacing: 0.2 }),
   tab: style(28, 34, "700", { compact: true }),
   title: style(22, 28, "600"),
@@ -77,6 +80,7 @@ export const IOS_TYPE: Record<TextRole, TypeStyle> = {
  * ramp: React Native scales its sp sizes by the system font size.
  */
 export const IOS_RAMP: Record<TextRole, DynamicTypeRamp> = {
+  display: "largeTitle",
   largeTitle: "largeTitle",
   tab: "title1",
   title: "title2",
@@ -87,9 +91,11 @@ export const IOS_RAMP: Record<TextRole, DynamicTypeRamp> = {
   micro: "caption2",
 };
 
+/** Material 3's type scale at the same roles (ui.md 1.10): display is displaySmall, tab is titleSmall. */
 export const ANDROID_TYPE: Record<TextRole, TypeStyle> = {
+  display: style(36, 44, "400", { compact: true }),
   largeTitle: style(28, 36, "400"),
-  tab: style(16, 24, "500", { compact: true }),
+  tab: style(14, 20, "500", { compact: true }),
   title: style(22, 28, "400"),
   headline: style(16, 24, "500"),
   body: style(16, 24, "400"),
@@ -171,7 +177,7 @@ export type Sizes = {
   networkBadgeOffset: number;
   /** The room scrolled content leaves above the bottom action's button on iOS, which floats over it. */
   actionInset: number;
-  /** The bottom bar on Android, flat. */
+  /** The bottom action area on Android, in the page colour, above the navigation bar. */
   actionBar: number;
 };
 
@@ -203,10 +209,11 @@ export const ANDROID_SIZES: Sizes = {
   rowTall: 72,
   rowProminent: 80,
   iconTile: 40,
-  iconTileGlyph: 22,
+  iconTileGlyph: 24,
   inset: { none: 16, icon: 16, app: 16, avatar: 16 },
   networkBadge: 16,
   networkBadgeOffset: -2,
   actionInset: 0,
-  actionBar: 80,
+  // The medium button (56) with 16 dp above and below it (ui.md 1.10).
+  actionBar: 88,
 };

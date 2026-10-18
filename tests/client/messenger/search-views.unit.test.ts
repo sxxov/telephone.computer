@@ -20,6 +20,7 @@ import {
   createElement,
   useThemeKind,
   type Node,
+  logos,
 } from "./ui.support";
 import { chat, chatKeyOf, message } from "./read-model.support";
 
@@ -104,8 +105,7 @@ test("a memory row shows its text, owner, the chat and date it came from, its Sp
     env.theme.tokens.muted,
   ]);
   expect(symbols(tree, "space")).toHaveLength(1);
-  expect(symbols(tree, "messenger")).toHaveLength(0);
-  expect(symbols(tree, "whatsapp")).toHaveLength(1);
+  expect(logos(tree)).toEqual(["whatsapp"]);
   const press = pressable(
     tree,
     `Ah Ma's clinic check-up is every second Saturday. Yours. Tan family, ${DAY}. Family Space. 2 sources`,
@@ -202,7 +202,7 @@ test("a message result shows the chat, when it was sent, the snippet with the se
   expect(press.props.accessibilityHint).toBe("Opens the chat");
   (press.props.onPress as () => void)();
   expect(opened).toHaveLength(1);
-  expect(symbols(tree, "whatsapp")).toHaveLength(1);
+  expect(logos(tree)).toEqual(["whatsapp"]);
   // A removed message shows what the phone shows for it, never a blank.
   const removed = draw(MessageResultRow, {
     row: searchRow({ removed: true, text: "" }),

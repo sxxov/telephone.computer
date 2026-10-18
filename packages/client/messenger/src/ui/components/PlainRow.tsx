@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { LIST, segmentCorners, type Segment } from "../theme/expressive";
 import type { Sizes } from "../theme/scale";
 import type { Theme, TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -37,9 +38,15 @@ export function RowDivider(props: r<{ inset: DividerInset }>) {
   );
 }
 
-/** The space that sets the rows of a plain list apart on Android, the list's `ItemSeparatorComponent`. */
-export function RowGap() {
-  return <View style={{ height: ROW_GAP }} />;
+/**
+ * The space that sets the rows of a plain list apart on Android, the list's
+ * `ItemSeparatorComponent`: 4 dp in a full-bleed list, M3's 2 dp between the
+ * segments of a list group (`segmented`).
+ */
+export function RowGap(props: r<{ segmented?: boolean }> = {}) {
+  return (
+    <View style={{ height: props.segmented === true ? LIST.gap : ROW_GAP }} />
+  );
 }
 
 export type PlainRowProps = {
@@ -56,6 +63,13 @@ export type PlainRowProps = {
   disabled?: boolean;
   /** The iOS divider under the row, starting this far in; none for the last row of a section. */
   divider?: DividerInset;
+  /**
+   * Android: the row is a segment of an M3 Expressive list group, its place in
+   * the group given: a surfaceContainer segment inside the screen margins,
+   * with large corners outside the group and small ones between segments, 2 dp
+   * from its neighbours (`RowGap segmented`). iOS ignores it.
+   */
+  segment?: Segment;
   onPress: () => void;
   /** What a screen reader says; by default the title and the subtitle. */
   accessibilityLabel?: string;
@@ -67,9 +81,39 @@ function titleColor(props: r<PlainRowProps>): TokenName {
   return props.tinted === true ? "primary" : "foreground";
 }
 
+/**
+ * iOS: a prominent row is as tall as a chat row. Android: M3's heights by the
+ * number of lines (56 and 72 dp), whatever leads the row, so a one-line row of
+ * people is not padded out to a chat row's height.
+ */
 function minHeight(theme: r<Theme>, props: r<PlainRowProps>): number {
+  if (theme.platform === "android")
+    return props.subtitle === undefined ? LIST.oneLine : LIST.twoLine;
   if (props.prominent === true) return theme.size.rowProminent;
   return props.subtitle === undefined ? theme.size.row : theme.size.rowTall;
+}
+
+/** The segment around an Android row of a list group: it clips the ripple to its corners. */
+function SegmentFrame(
+  props: r<{ segment: Segment | undefined; children: ReactNode }>,
+) {
+  const theme = useTheme();
+  if (theme.platform !== "android" || props.segment === undefined)
+    return <>{props.children}</>;
+  return (
+    <View
+      style={[
+        {
+          marginHorizontal: theme.space.lg,
+          backgroundColor: theme.tokens.card,
+          overflow: "hidden",
+        },
+        segmentCorners(props.segment),
+      ]}
+    >
+      {props.children}
+    </View>
+  );
 }
 
 /**
@@ -89,46 +133,56 @@ export function PlainRow(props: r<PlainRowProps>) {
       .filter((part: string | undefined) => part !== undefined)
       .join(", ");
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      {...(props.accessibilityHint === undefined
-        ? {}
-        : { accessibilityHint: props.accessibilityHint })}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={props.onPress}
-      {...pressFeedback(
-        theme,
-        {
-          minHeight: minHeight(theme, props),
-          flexDirection: "row",
-          alignItems: "center",
-          gap: ios ? 14 : theme.space.lg,
-          paddingHorizontal: theme.space.lg,
-          paddingVertical: theme.space.sm,
-        },
-        { row: true },
-      )}
-    >
-      {props.leading}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text role={prominent ? "headline" : "body"} color={titleColor(props)}>
-          {props.title}
-        </Text>
-        {props.subtitle !== undefined && (
-          <Text
-            role={prominent ? "callout" : "caption"}
-            color="mutedForeground"
-          >
-            {props.subtitle}
-          </Text>
+    <SegmentFrame segment={props.segment}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        {...(props.accessibilityHint === undefined
+          ? {}
+          : { accessibilityHint: props.accessibilityHint })}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={props.onPress}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: minHeight(theme, props),
+            flexDirection: "row",
+            alignItems: "center",
+            gap: ios ? 14 : LIST.between,
+            paddingHorizontal: theme.space.lg,
+            paddingVertical: ios ? theme.space.sm : LIST.vertical,
+          },
+          { row: true },
         )}
-      </View>
-      {props.chevron === true && (
-        <Icon name="forward" size={16} color="subtle" />
-      )}
-      {props.divider !== undefined && <RowDivider inset={props.divider} />}
-    </Pressable>
+      >
+        {props.leading}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            role={prominent ? "headline" : "body"}
+            color={titleColor(props)}
+          >
+            {props.title}
+          </Text>
+          {props.subtitle !== undefined && (
+            <Text
+              role={prominent || !ios ? "callout" : "caption"}
+              color="mutedForeground"
+            >
+              {props.subtitle}
+            </Text>
+          )}
+        </View>
+        {props.chevron === true && (
+          // Android: M3's 24 dp trailing icon in onSurfaceVariant.
+          <Icon
+            name="forward"
+            size={ios ? 16 : 24}
+            color={ios ? "subtle" : "mutedForeground"}
+          />
+        )}
+        {props.divider !== undefined && <RowDivider inset={props.divider} />}
+      </Pressable>
+    </SegmentFrame>
   );
 }
