@@ -18,6 +18,10 @@
 # never an install holding real chats. The screenshots the flows take (`takeScreenshot`) are written under
 # `--debug-output`, in <flow>/takeScreenshot.
 #
+# The screenshots are named <screen>--<state> and are the design review's captures (plan064 NU-18): snapshots/ holds the
+# flows that only capture, and scripts/snapshots/capture.sh runs all of them in light or dark and at the default or
+# largest text. snapshots/ is not in `flows` below, so a normal run skips it.
+#
 # Flows find controls by their accessibility names, which the native bars, menus, sheets and form rows expose
 # (a bar's Back is "Navigate up" on Android, Compose rows are named by their text), and by the two ids the
 # composer carries (composer-input, composer-send) and the system search bar's own

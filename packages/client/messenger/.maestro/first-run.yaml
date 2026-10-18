@@ -15,15 +15,24 @@ tags:
 - extendedWaitUntil:
     visible: "All Your Chats"
     timeout: 60000
-- takeScreenshot: first-run-01-welcome
+- takeScreenshot: welcome--default
 - tapOn: "Continue with Google"
 - extendedWaitUntil:
     visible: "One Inbox"
     timeout: 60000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: how-it-works--one-inbox
 - tapOn: "Next"
 - assertVisible: "Memories That Help"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: how-it-works--memories-that-help
 - tapOn: "Next"
 - assertVisible: "Private by Design"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: how-it-works--private-by-design
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "About You"
@@ -32,12 +41,12 @@ tags:
 - tapOn: "Name"
 - inputText: "Test Person"
 - hideKeyboard
-- takeScreenshot: first-run-02-about-you
+- takeScreenshot: about-you--name-typed
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Link Your Chat Apps"
     timeout: 10000
-- takeScreenshot: first-run-03-link-apps
+- takeScreenshot: link-apps--none-linked
 - tapOn: "Link WhatsApp.*"
 - extendedWaitUntil:
     visible: "Your WhatsApp number"
@@ -46,63 +55,65 @@ tags:
 - tapOn: "Phone number"
 - inputText: "123456789"
 - hideKeyboard
+- takeScreenshot: link-whatsapp--number-typed
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Before You Switch"
     timeout: 10000
-- takeScreenshot: first-run-04-before-you-switch
+- takeScreenshot: before-you-switch--default
 - tapOn: "Get my code"
 # The code is one labelled view, spoken a character at a time. The fake source accepts it by itself a few seconds
 # after it is shown, so the page can be gone before a poll sees it: the wait ends on it or on the linked page.
 - extendedWaitUntil:
     visible: "Link code T E S T, 1 2 3 4|WhatsApp Linked"
     timeout: 60000
-- assertVisible:
-    text: "Enter This Code"
-    optional: true
-- takeScreenshot: first-run-05-code
+- takeScreenshot: pairing-code--default
 - extendedWaitUntil:
     visible: "WhatsApp Linked"
     timeout: 60000
+- takeScreenshot: pairing-code--linked
 - tapOn: "Continue"
 # Back on the apps, WhatsApp is linked and Continue goes on to the import.
 - extendedWaitUntil:
     visible: "WhatsApp, Phone number and a pairing code, Linked"
     timeout: 10000
+- takeScreenshot: link-apps--whatsapp-linked
 - tapOn: "Continue"
 # The import's progress is the phone's own: conversations received, chats ready, messages loaded.
 - extendedWaitUntil:
     visible: "Importing Chats|History Imported"
     timeout: 30000
 - assertVisible: ".* conversations? received · .* chats? ready · .* messages? loaded"
-- takeScreenshot: first-run-06-importing
+- takeScreenshot: importing--progress
 - tapOn: "Continue|Done"
 - extendedWaitUntil:
     visible: "Get a Nudge"
     timeout: 10000
-- takeScreenshot: first-run-07-notifications
+- takeScreenshot: notifications--default
 - tapOn: "Turn on notifications"
 # Maestro grants a launched app its permissions, so Android's system dialog does not appear.
 - extendedWaitUntil:
     visible: "First Space"
     timeout: 15000
-- takeScreenshot: first-run-08-first-space
+- takeScreenshot: first-space--default
 - tapOn: "Create Space"
 - extendedWaitUntil:
     visible: "Create a Space"
     timeout: 15000
+- takeScreenshot: new-space-intro--default
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Choose Chats"
     timeout: 15000
 - assertVisible: "No chats selected yet. Pick at least one to continue."
+- takeScreenshot: new-space-chats--none-picked
 # Select All shares every chat, the ones linked later too; each one shows in the strip above.
 - tapOn: "Select all chats"
 - assertVisible: "Remove Project Falcon"
 - assertVisible: "Remove Aisha Rahman"
 - assertVisible: "Remove Mum"
 - assertVisible: "Remove Badminton Club"
-- takeScreenshot: first-run-09-select-all
+- takeScreenshot: new-space-chats--select-all
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Space Details"
@@ -110,23 +121,25 @@ tags:
 - tapOn: "Space name"
 - inputText: "Falcon team"
 - hideKeyboard
+- takeScreenshot: new-space-details--named
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Invite Members"
     timeout: 10000
+- takeScreenshot: new-space-invite--default
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Your Space"
     timeout: 10000
 - assertVisible: "Falcon team, Your new Space · All chats"
-- takeScreenshot: first-run-10-your-space
+- takeScreenshot: new-space-plan--your-space
 - tapOn: "Subscribe"
 # The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space.
 - extendedWaitUntil:
     visible: "Your Space comes with a gift"
     timeout: 240000
 - assertVisible: "Memorising your account counts against your monthly usage.*"
-- takeScreenshot: first-run-11-gift
+- takeScreenshot: gift--first-space
 - tapOn: "Got it"
 # The chat list: newest chat first, each with its network. Direct chats have no name of their own, as on
 # WhatsApp: they show the other person as WhatsApp names them (C122).
@@ -146,7 +159,7 @@ tags:
     text: "Badminton Club, WhatsApp.*"
     below:
       text: "Mum, WhatsApp.*"
-- takeScreenshot: first-run-12-chats
+- takeScreenshot: chats--first-space-made
 # The Space is active once the worker has read the chats: its screen says so.
 - tapOn: "Settings"
 - scrollUntilVisible:
@@ -156,7 +169,7 @@ tags:
 - extendedWaitUntil:
     visible: "Active\\."
     timeout: 120000
-- takeScreenshot: first-run-13-space-active
+- takeScreenshot: space--active
 - tapOn: "Navigate up"
 - tapOn: "Navigate up"
 # A suggestion in a chat of the Space: the worker reads the Space's chats a while after it is made, so the chat
@@ -181,4 +194,4 @@ tags:
           timeout: 30000
 - assertVisible: "Suggested"
 - assertVisible: "Yes: Jom makan tengah hari lepas mesyuarat esok\\?"
-- takeScreenshot: first-run-14-suggestion
+- takeScreenshot: conversation--suggestion

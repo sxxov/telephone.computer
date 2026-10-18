@@ -14,7 +14,7 @@ tags:
 - assertVisible: "All, .*"
 - assertVisible: "Falcon team, .*"
 - assertVisible: "New Space"
-- takeScreenshot: chats-01-all
+- takeScreenshot: chats--all
 # Group chats show who spoke last by the name WhatsApp gives them (C122); a direct chat is titled by the
 # other person: a saved name, else the number with "~" and their own name.
 - assertVisible: "\\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
@@ -37,10 +37,10 @@ tags:
 - assertVisible: "Aisha Rahman, WhatsApp.*"
 - assertVisible: "Mum, WhatsApp.*"
 - assertVisible: "Badminton Club, WhatsApp.*"
-- takeScreenshot: chats-02-space
+- takeScreenshot: chats--space-tab
 - tapOn: "All, .*"
 - assertVisible: "Badminton Club, WhatsApp.*"
 # Compose has no target of its own: it opens the search bar, where a chat to write in is found.
 - tapOn: "Compose"
 - assertVisible: "Search"
-- takeScreenshot: chats-03-compose-search
+- takeScreenshot: search--from-compose

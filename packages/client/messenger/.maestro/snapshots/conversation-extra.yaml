@@ -1,0 +1,58 @@
+appId: ${APP_ID}
+name: conversation-extra
+tags:
+  - snapshot
+---
+# Design review captures (plan064 NU-18): the reply sheet collapsed into its strip, Forward To, and the sort menu of the
+# search. Run after the six flows, which leave the Space and its chats in place.
+- runFlow: ../common/open-falcon.yaml
+- repeat:
+    while:
+      notVisible: "Suggested"
+    times: 30
+    commands:
+      - runFlow: ../common/open-falcon.yaml
+- tapOn:
+    text: "Show more reply suggestions"
+    below:
+      text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+- extendedWaitUntil:
+    visible: "Suggested replies"
+    timeout: 10000
+# Scrolling the timeline collapses the sheet into the strip above the composer.
+- swipe:
+    start: 50%, 20%
+    end: 50%, 30%
+    duration: 400
+- extendedWaitUntil:
+    visible: "Show 3 reply suggestions for .*"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: reply-sheet--collapsed-strip
+- runFlow: ../common/open-falcon.yaml
+- scrollUntilVisible:
+    element: "~Mei, OK, I will update the project timeline today, .*"
+    direction: UP
+- longPressOn: "~Mei, OK, I will update the project timeline today, .*"
+- extendedWaitUntil:
+    visible: "1 selected"
+    timeout: 10000
+- tapOn: "Forward"
+- extendedWaitUntil:
+    visible: "Forward To"
+    timeout: 10000
+- takeScreenshot: forward--chat-list
+- runFlow: ../common/open-chats.yaml
+- tapOn:
+    id: "computer.telephone.messenger:id/search_button"
+- inputText: "lychee"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Messages on this phone"
+    timeout: 30000
+- tapOn: "Sort results, .*"
+- extendedWaitUntil:
+    visible: "Oldest first"
+    timeout: 10000
+- takeScreenshot: search--sort-menu

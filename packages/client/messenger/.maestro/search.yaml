@@ -10,7 +10,7 @@ tags:
 - tapOn:
     id: "computer.telephone.messenger:id/search_button"
 - assertVisible: "Newest memories"
-- takeScreenshot: search-01-open
+- takeScreenshot: search--empty-query
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:
@@ -22,7 +22,7 @@ tags:
 - assertVisible: "Memories"
 - assertVisible: ".* said: .*"
 - assertVisible: "Falcon team Space"
-- takeScreenshot: search-02-results
+- takeScreenshot: search--results
 - tapOn:
     text: "1 source"
     index: 0
@@ -31,14 +31,14 @@ tags:
     timeout: 30000
 - assertVisible: "Open in chat"
 - assertVisible: "Delete this memory"
-- takeScreenshot: search-03-sources
+- takeScreenshot: sources--from-search
 - tapOn: "Open in chat"
 - extendedWaitUntil:
     visible: "Project Falcon, 4 members. Open chat settings|Aisha Rahman.*|Mum.*"
     timeout: 30000
 - assertVisible: "Navigate up"
 - assertVisible: "Message"
-- takeScreenshot: search-04-chat
+- takeScreenshot: conversation--opened-from-sources
 # Scopes: Memories alone.
 - runFlow: common/open-chats.yaml
 - tapOn:
@@ -52,4 +52,4 @@ tags:
     text: "Memories"
     index: 0
 - assertNotVisible: "Messages on this phone"
-- takeScreenshot: search-05-memories-scope
+- takeScreenshot: search--memories-scope

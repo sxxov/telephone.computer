@@ -12,6 +12,9 @@
     "scripts/gen-native.ts",
     // brand icon generator (UI-11); its exports serve the staleness and icon tests; permanent interface.
     "scripts/brand-art.ts",
+    // snapshot comparison and manifest (NU-18); pure functions exported for unit tests and dispatched by the CLI; permanent interface.
+    "scripts/snapshots/compare.ts",
+    "scripts/snapshots/manifest.ts",
     // frozen; its remaining reads and the WhatsApp login move to the generated bridge later.
     "packages/client/messenger/src/connectors/runtime.ts",
   ],
@@ -37,6 +40,8 @@
         "scripts/grant-pilot.ts!",
         "scripts/device-setup-report.ts!",
         "scripts/deploy-staging.ts!",
+        "scripts/snapshots/compare.ts!",
+        "scripts/snapshots/manifest.ts!",
       ],
       "project": ["scripts/**/*.ts!", "evals/**/*.ts!", "types/**/*.d.ts!"],
     },

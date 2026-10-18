@@ -16,7 +16,7 @@ tags:
     times: 30
     commands:
       - runFlow: common/open-falcon.yaml
-- takeScreenshot: conversation-01-timeline
+- takeScreenshot: conversation--timeline
 # The bar names the chat, its network and its members; Back and Search are bar items.
 - assertVisible: "Project Falcon, 4 members. Open chat settings"
 - assertVisible: "Navigate up"
@@ -67,19 +67,19 @@ tags:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?"
 - assertVisible: "Suggested replies"
 - assertVisible: "Let me check and get back to you"
-- takeScreenshot: conversation-02-reply-sheet
+- takeScreenshot: reply-sheet--expanded
 - tapOn: "Which one do you mean\\?"
 - assertVisible:
     id: "composer-input"
     text: "Which one do you mean\\?"
 - assertVisible: "Reply to \\+1 555-010-0006"
-- takeScreenshot: conversation-03-filled
+- takeScreenshot: conversation--reply-filled
 # Refining the draft with a prompt: the sheet opens full height with the prompt field, and the refined text is
 # put in the composer, still unsent.
 - tapOn: "Refine with a prompt"
 - tapOn: "Refine prompt"
 - inputText: "shorter"
-- takeScreenshot: conversation-04-refine
+- takeScreenshot: reply-sheet--refine
 - tapOn: "Refine"
 - extendedWaitUntil:
     visible:
@@ -95,7 +95,7 @@ tags:
     element: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
     direction: DOWN
     timeout: 60000
-- takeScreenshot: conversation-05-sent
+- takeScreenshot: conversation--sent
 # A message with a memory carries a mark; it opens the memories made from it in a menu, and a memory opens its
 # sources, the sheet over the chat. The sheet has no bar of its own on Android, so Back closes it.
 - scrollUntilVisible:
@@ -103,14 +103,14 @@ tags:
     direction: UP
 - tapOn: "1 memory from this message"
 - assertVisible: "Ben said: Morning all, the client moved the review to Friday"
-- takeScreenshot: conversation-06-memory-menu
+- takeScreenshot: conversation--memory-menu
 - tapOn: "Ben said: Morning all, the client moved the review to Friday"
 - extendedWaitUntil:
     visible: "Cited from 1 message"
     timeout: 30000
 - assertVisible: "Morning all, the client moved the review to Friday"
 - assertVisible: "Open in chat"
-- takeScreenshot: conversation-07-sources
+- takeScreenshot: sources--own-memory
 - back
 # A long press selects the message, and the bar above offers its actions. Remember this makes a memory of that
 # message and says where it went; the memory is then marked on the message, and opens its sources.
@@ -122,12 +122,14 @@ tags:
 - assertVisible: "Reply"
 - assertVisible: "Copy"
 - assertVisible: "Forward"
-- takeScreenshot: conversation-08-selected
+- takeScreenshot: conversation--selection-mode
 - tapOn: "More actions"
+- takeScreenshot: selection--overflow-menu
 - tapOn: "Remember this"
 - extendedWaitUntil:
     visible: "Saved to Falcon team memories"
     timeout: 120000
+- takeScreenshot: conversation--remembered-snackbar
 - tapOn:
     text: "1 memory from this message"
     index: 1

@@ -1,0 +1,54 @@
+appId: ${APP_ID}
+name: chat-settings
+tags:
+  - snapshot
+---
+# Design review captures (plan064 NU-18): the chat's settings with their two confirmations, and the search of that one
+# chat with its results and its sort menu. Run after the six flows, which leave the Space and its chats in place.
+- runFlow: ../common/open-falcon.yaml
+- tapOn: "Project Falcon, 4 members. Open chat settings"
+- extendedWaitUntil:
+    visible: "Clear all memories"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings--top
+- tapOn: "Clear all memories"
+- extendedWaitUntil:
+    visible: "Clear all memories\\?"
+    timeout: 10000
+- takeScreenshot: chat-settings--clear-memories-dialog
+- tapOn: "Cancel"
+- tapOn: "Remove from Space"
+- extendedWaitUntil:
+    visible: "Remove from Space\\?"
+    timeout: 10000
+- takeScreenshot: chat-settings--remove-from-space-dialog
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element: "Options follow what WhatsApp supports for this chat."
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: chat-settings--bottom
+- scrollUntilVisible:
+    element: "Open in app"
+    direction: UP
+- tapOn: "Search"
+- extendedWaitUntil:
+    visible: "Search scope"
+    timeout: 10000
+- takeScreenshot: search-in-chat--empty-query
+- inputText: "lychee"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*lychee deck.*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: search-in-chat--results
+- tapOn: "Sort results, .*"
+- extendedWaitUntil:
+    visible: "Oldest first"
+    timeout: 10000
+- takeScreenshot: search-in-chat--sort-menu

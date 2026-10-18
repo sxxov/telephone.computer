@@ -28,11 +28,12 @@ tags:
 - assertVisible: "Remove Badminton Club"
 - assertVisible: "Remove Aisha Rahman"
 - assertVisible: "Remove Mum"
+- takeScreenshot: new-space-chats--searching
 - tapOn:
     id: "computer.telephone.messenger:id/search_close_btn"
 - hideKeyboard
 - assertVisible: "Select all chats"
-- takeScreenshot: space-01-picked
+- takeScreenshot: new-space-chats--picked
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Space Details"
@@ -43,7 +44,7 @@ tags:
 - tapOn: "Heart icon"
 - tapOn: "Green colour"
 - assertVisible: "Remove icon"
-- takeScreenshot: space-02-icon
+- takeScreenshot: new-space-details--icon
 - tapOn: "Space name"
 - inputText: "Lunch plans"
 - hideKeyboard
@@ -54,13 +55,14 @@ tags:
 - tapOn: "Email"
 - inputText: "teammate@example.test"
 - pressKey: Enter
-- takeScreenshot: space-03-invite
+- takeScreenshot: new-space-invite--email-added
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Your Space"
     timeout: 10000
 - assertVisible: "Lunch plans, Your new Space · 3 chats"
 - assertVisible: "Personal"
+- takeScreenshot: new-space-plan--your-space-second
 # All Plans lists the plans with their seats and messages; choosing one and continuing subscribes to it.
 - tapOn: "See all plans"
 - extendedWaitUntil:
@@ -70,8 +72,9 @@ tags:
 - assertVisible: "Team: .*"
 - assertVisible: "Company: .*"
 - assertVisible: "Contact us, .*"
-- takeScreenshot: space-04-plans
+- takeScreenshot: plans--all-plans
 - tapOn: "Team: .*"
+- takeScreenshot: plans--team-chosen
 - tapOn: "Continue with Team"
 # The pilot grant pays and the tenant database is provisioned; the gift follows. This is no first Space, so it is
 # the gift in short and Continue, not the owner's first-run notice.
@@ -79,7 +82,7 @@ tags:
     visible: "Your Space comes with a gift"
     timeout: 240000
 - assertVisible: "Every new Space starts with 10,000 credits for each seat.*"
-- takeScreenshot: space-05-gift
+- takeScreenshot: gift--second-space
 - tapOn: "Continue"
 # The Space made invitations, so it opens: its status, the code to send and the members.
 - extendedWaitUntil:
@@ -90,7 +93,7 @@ tags:
 - assertVisible: "teammate@example.test"
 - assertVisible: "Share code"
 - assertVisible: "You, Owner"
-- takeScreenshot: space-06-space
+- takeScreenshot: space--invitation-codes
 - tapOn: "Navigate up"
 - extendedWaitUntil:
     visible: "Lunch plans, .*"
@@ -100,4 +103,4 @@ tags:
 - assertVisible: "Mum, WhatsApp.*"
 - assertVisible: "Badminton Club, WhatsApp.*"
 - assertNotVisible: "Project Falcon, WhatsApp.*"
-- takeScreenshot: space-07-tab
+- takeScreenshot: chats--second-space-tab
