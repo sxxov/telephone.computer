@@ -2,7 +2,10 @@ import {
   MemoryByIdResult,
   MemorySearchResult,
 } from "@common/contracts/http/memory-search";
-import { MEMORY_PAGE_DEFAULT } from "@common/contracts/limits";
+import {
+  MEMORY_PAGE_DEFAULT,
+  MEMORY_SEARCH_QUERY_MAX_LENGTH,
+} from "@common/contracts/limits";
 import { ChatKey } from "@common/contracts/primitives";
 import { OpaqueId } from "@common/contracts/source";
 import type { Type } from "arktype";
@@ -53,6 +56,19 @@ async function read<Res extends Type>(
 }
 
 /**
+ * The most of the typed text one search reads: the server refuses a longer query as `invalid_request`, which no
+ * response contract states, so the app would show "could not be read" for it however often the person tried
+ * again (AP-03: a limit bounds one unit of work, it never refuses it). A longer text searches by its beginning,
+ * cut before a split surrogate pair; the limit counts UTF-16 units, as the server's does.
+ */
+function boundedSearchText(text: string): string {
+  if (text.length <= MEMORY_SEARCH_QUERY_MAX_LENGTH) return text;
+  const cut = text.slice(0, MEMORY_SEARCH_QUERY_MAX_LENGTH);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
+/**
  * One page of the memories that best match typed text across the person's chats and Spaces, best first; or,
  * with no text, the newest. The server embeds the query once per page.
  */
@@ -66,7 +82,7 @@ export async function searchMemories(
     route(
       "GET",
       `/v2/memories/search${searchParams({
-        q: request.text === "" ? undefined : request.text,
+        q: request.text === "" ? undefined : boundedSearchText(request.text),
         chatKey:
           request.chatKey === null
             ? undefined

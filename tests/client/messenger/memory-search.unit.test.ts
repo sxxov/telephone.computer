@@ -1,3 +1,6 @@
+import { MemorySearchQuery } from "@common/contracts/http/memory-search";
+import { MEMORY_SEARCH_QUERY_MAX_LENGTH } from "@common/contracts/limits";
+import { ArkErrors } from "arktype";
 import { afterEach, expect, test } from "bun:test";
 import {
   foundMemoriesQuery,
@@ -103,6 +106,48 @@ test("a search is one request for the submitted text, and only the declared fiel
     cursor: "r.50",
     limit: "50",
   });
+});
+
+/** The API's answer to a search: its own query contract decides, so a query it refuses is 400 `invalid_request`. */
+function serverAnswer(url: URL): Response {
+  return MemorySearchQuery(Object.fromEntries(url.searchParams)) instanceof
+    ArkErrors
+    ? json({ kind: "invalid_request" }, 400)
+    : page([view("a")], null);
+}
+
+test("every search the app sends is one the server accepts: a text longer than the server reads is searched by its beginning", async () => {
+  const MAX = MEMORY_SEARCH_QUERY_MAX_LENGTH;
+  const { client, sent } = scriptedClient((url) => serverAnswer(url));
+  const texts = [
+    "dinner",
+    "x".repeat(MAX),
+    "y".repeat(MAX + 1),
+    // 512 UTF-16 units of one-pair characters: the cut must not split a pair.
+    "\u{1F600}".repeat(MAX),
+    `a${"\u{1F600}".repeat(MAX)}`,
+    "é".repeat(MAX * 2),
+  ];
+  for (const text of texts) {
+    const found = await searchMemories(client, {
+      text,
+      chatKey: CHAT_KEY,
+      cursor: "r.50",
+    });
+    expect(found.kind).toBe("memories");
+    const asked = new URL(sent.at(-1)!.url).searchParams.get("q")!;
+    expect(asked.length).toBeLessThanOrEqual(MAX);
+    expect(text.startsWith(asked)).toBe(true);
+    // Nothing the person typed is lost within the limit; past it, no more than a pair is dropped.
+    expect(asked.length).toBeGreaterThanOrEqual(Math.min(text.length, MAX - 1));
+  }
+  // No text lists the newest, and the cursor of a newest page is one the server reads.
+  const newest = await searchMemories(client, {
+    text: "",
+    chatKey: null,
+    cursor: `${AT}.1792416174745.memory-a`,
+  });
+  expect(newest.kind).toBe("memories");
 });
 
 test("a search says when other members' memories were not all read, and what it could not answer", async () => {
