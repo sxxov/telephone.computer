@@ -242,7 +242,8 @@ test("Choose Chats: step 1 of 4, the search inline above the list, what picking 
       const [search] = nodes(none.tree, "TextInput");
       expect(search?.props.placeholder).toBe("Search chats");
       call(search!, "onChangeText", "mum");
-    } else call(nodes(none.tree, "DockedSearchBar")[0]!, "onQueryChange", "mum");
+    } else
+      call(nodes(none.tree, "DockedSearchBar")[0]!, "onQueryChange", "mum");
     expect(none.calls).toEqual(["search mum"]);
     expect(text(none.tree)).toContain(
       "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.",

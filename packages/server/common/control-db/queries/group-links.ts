@@ -29,28 +29,30 @@ function mayManageLinks(
   );
 }
 
-/** The link an earlier try made with this token in this Space, answered again as made. */
-async function madeBefore(
+/**
+ * What a token the app named already is: the link an earlier try made with it in this Space, answered again as
+ * made; `taken` when it belongs to another Space's link or to a revoked one, which it never joins or re-opens;
+ * undefined when no link has it.
+ */
+async function namedLink(
   control: ControlDb,
   groupId: string,
   token: string,
-): Promise<CreateInviteLinkResult | undefined> {
+): Promise<CreateInviteLinkResult | "taken" | undefined> {
   const link = await control.db
     .selectFrom("group_invite_links")
-    .select(["id", "expires_at", "max_uses"])
-    .where("group_id", "=", groupId)
+    .select(["id", "group_id", "revoked_at", "expires_at", "max_uses"])
     .where("token_hash", "=", hashInviteToken(token))
-    .where("revoked_at", "is", null)
     .executeTakeFirst();
-  return link === undefined
-    ? undefined
-    : {
-        kind: "created",
-        linkId: link.id,
-        token,
-        expiresAt: link.expires_at,
-        maxUses: link.max_uses,
-      };
+  if (link === undefined) return undefined;
+  if (link.group_id !== groupId || link.revoked_at !== null) return "taken";
+  return {
+    kind: "created",
+    linkId: link.id,
+    token,
+    expiresAt: link.expires_at,
+    maxUses: link.max_uses,
+  };
 }
 
 /**
@@ -59,7 +61,8 @@ async function madeBefore(
  * A Space whose members already fill its plan's seats (C134) makes none, as the
  * link could admit nobody; one with a seat left makes it, and each join checks
  * the seats again. The app may name the token (`CreateInviteLink`): the same
- * token again answers the link it made.
+ * token again answers the link it made, and a token another Space's link or a
+ * revoked link holds is refused as `not_authorized` (the hash is unique).
  */
 function createInviteLink(
   control: ControlDb,
@@ -79,14 +82,19 @@ function createInviteLink(
     if (scope === undefined || !mayManageLinks(scope))
       return { kind: "not_authorized" };
     if (named !== undefined) {
-      const made = await madeBefore(control, groupId, named);
+      const made = await namedLink(control, groupId, named);
+      if (made === "taken") return { kind: "not_authorized" };
       if (made !== undefined) return made;
     }
+    // A token another write took meanwhile inserts nothing; the retry reads it as above.
     const result = await sql`INSERT INTO group_invite_links
       (id, group_id, created_by, token_hash, created_at, expires_at, max_uses)
       SELECT ${linkId}, ${groupId}, ${actor}, ${tokenHash}, ${now}, ${expiresAt}, ${policy.maxUses}
       WHERE EXISTS (SELECT 1 FROM groups WHERE id = ${groupId} AND access_epoch = ${scope.access_epoch})
-        AND ${seatsOpen(groupId)}`.execute(control.db);
+        AND ${seatsOpen(groupId)}
+        AND NOT EXISTS (SELECT 1 FROM group_invite_links WHERE token_hash = ${tokenHash})`.execute(
+      control.db,
+    );
     if (result.numAffectedRows !== 1n) {
       if (await seatsFull(control, groupId)) return { kind: "seat_limit" };
       throw new AppError("conflict", {});

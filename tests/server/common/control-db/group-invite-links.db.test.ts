@@ -507,3 +507,55 @@ test("a link with a token the app made joins by that token, and the same token a
     await fixture.cleanup();
   }
 });
+
+test("a token the app named never attaches to a second Space's link and never re-opens a revoked link", async () => {
+  const fixture = await makeGroupsFixture();
+  try {
+    const first = await fixture.createGroup();
+    const second = await fixture.createGroup(1);
+    const token = "B".repeat(43);
+    const made = await fixture.groups.createInviteLink(
+      fixture.users[0]!.userId,
+      first.groupId,
+      fixture.signal,
+      token,
+    );
+    if (made.kind !== "created") throw new Error(made.kind);
+    // Another Space's owner sending the same token is refused, and the first Space's link is untouched.
+    expect(
+      await fixture.groups.createInviteLink(
+        fixture.users[1]!.userId,
+        second.groupId,
+        fixture.signal,
+        token,
+      ),
+    ).toEqual({ kind: "not_authorized" });
+    const rows = await fixture.control.db
+      .selectFrom("group_invite_links")
+      .select(["id", "group_id"])
+      .execute();
+    expect(rows).toEqual([{ id: made.linkId, group_id: first.groupId }]);
+    // Revoked, the token stays spent: naming it again makes no link, and it admits nobody.
+    expect(
+      (
+        await fixture.groups.revokeInviteLink(
+          fixture.users[0]!.userId,
+          first.groupId,
+          made.linkId,
+          fixture.signal,
+        )
+      ).kind,
+    ).toBe("revoked");
+    expect(
+      await fixture.groups.createInviteLink(
+        fixture.users[0]!.userId,
+        first.groupId,
+        fixture.signal,
+        token,
+      ),
+    ).toEqual({ kind: "not_authorized" });
+    expect((await joinWith(fixture, 2, token)).kind).toBe("invalid_invitation");
+  } finally {
+    await fixture.cleanup();
+  }
+});

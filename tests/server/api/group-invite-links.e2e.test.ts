@@ -54,6 +54,12 @@ test("only the owner or an admin makes, lists and revokes links; requests are st
 
   for (const response of [
     await space.requests[0]!(`${base}/invite-links`, { role: "admin" }),
+    // A token the app names must be one the server would make: 43 base64url characters (32 random bytes).
+    await space.requests[0]!(`${base}/invite-links`, { token: "short" }),
+    await space.requests[0]!(`${base}/invite-links`, {
+      token: `${"A".repeat(42)}=`,
+    }),
+    await space.requests[0]!(`${base}/invite-links`, { token: "A".repeat(44) }),
     await space.requests[0]!(`${base}/invite-links?other=1`),
     await space.requests[0]!(`${base}/invite-links?limit=0`),
     await space.requests[0]!(

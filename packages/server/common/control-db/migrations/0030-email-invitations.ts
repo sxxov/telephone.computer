@@ -7,7 +7,9 @@ import { JOB_JSON_MAX_LENGTH } from "../limits";
 // with one invite per Space and address (inviting an address again renews its row), and with `emailed_at` for
 // the invite email (the owner's answer of 2026-10-19: invites also go out by email). Addresses are stored
 // normalised, as the API now writes them; of earlier duplicate rows the newest is kept. The `send_invite_email`
-// control job needs its kind in the jobs table's CHECK, so that table is rebuilt as 0017 rebuilt it.
+// control job needs its kind in the jobs table's CHECK, so that table is rebuilt as 0017 rebuilt it: every row and
+// column is copied, leased and queued jobs included, and its indexes are made again. As in 0017, dropping the old
+// table removes the stream tickets that reference it (ON DELETE CASCADE); they live seconds and a device asks again.
 export const emailInvitationsMigration: Migration = {
   async up(db: Kysely<Record<string, unknown>>): Promise<void> {
     await sql`CREATE TABLE group_invitations_next (
