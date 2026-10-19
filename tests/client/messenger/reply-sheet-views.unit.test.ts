@@ -523,3 +523,46 @@ test("the sheet's message and its real reply come from the loaded messages; an o
     replied: null,
   });
 });
+
+test("on Android the sheet's suggestions are one M3 Expressive segmented list group inside the sheet's padding, plain list items with no insert glyph", () => {
+  const calls: string[] = [];
+  useThemeKind("android");
+  const tree = draw(SheetOptions, {
+    answer: null,
+    view: { kind: "options", options: SUGGESTED },
+    onPick: (value: string) => calls.push(`pick ${value}`),
+    onOpenSource: () => undefined,
+    onRetry: () => undefined,
+  });
+  const [list] = nodes(tree, "View").filter(
+    (node) => node.props.accessibilityLabel === "Reply suggestions",
+  );
+  // The segments set themselves 2 dp apart.
+  expect(styleOf(list!).gap).toBe(0);
+  const frames = (list!.props.children as Node[])
+    .flat()
+    .map((child) => nodes(child, "View")[0]!);
+  expect(frames.map((frame) => styleOf(frame))).toEqual([
+    expect.objectContaining({
+      marginHorizontal: 0,
+      marginBottom: 2,
+      backgroundColor: env.theme.tokens.card,
+      borderTopLeftRadius: 16,
+      borderBottomLeftRadius: 4,
+    }),
+    expect.objectContaining({
+      marginBottom: 2,
+      borderTopLeftRadius: 4,
+      borderBottomLeftRadius: 4,
+    }),
+    expect.objectContaining({
+      marginBottom: 0,
+      borderTopLeftRadius: 4,
+      borderBottomLeftRadius: 16,
+    }),
+  ]);
+  const rows = OPTIONS.map((option) => labelled(tree, option)[0]!);
+  for (const row of rows) expect(glyphs(row)).toEqual([]);
+  call(rows[1]!, "onPress");
+  expect(calls).toEqual([`pick ${OPTIONS[1]}`]);
+});

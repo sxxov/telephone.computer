@@ -45,6 +45,7 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "copy",
   "forwardMessage",
   "memory",
+  "remember",
   "share",
 ];
 

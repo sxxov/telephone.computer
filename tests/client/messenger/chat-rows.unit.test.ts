@@ -15,9 +15,12 @@ import {
   useThemeKind,
   type Node,
   logos,
+  iconNames,
 } from "./ui.support";
 
 const ChatRow = await feature("chats/components/ChatRow.tsx", "ChatRow");
+const { SHAPE_PATHS } =
+  await import("../../../packages/client/messenger/src/ui/components/shapeArt");
 const ChatList = await feature("chats/components/ChatList.tsx", "ChatList");
 
 const NOW = Date.parse("2026-10-13T12:00:00Z");
@@ -135,13 +138,15 @@ test("a read row's time is quiet, and an unread row's is tinted", () => {
   expect(styleOf(lines(row(mum))[1]!).color).toBe(env.theme.tokens.primary);
 });
 
-test("an Android row has no divider, a 16 pt gap after the avatar, and an unread row reads stronger", () => {
+test("an Android row is M3 Expressive's chat list: full bleed, a 56 dp avatar 12 dp from the text, no divider, a grey bodyMedium preview, and an unread row reads stronger", () => {
   useThemeKind("android");
   const tree = row(mum);
   const button = pressable(tree, "Mum, WhatsApp, 2 unread");
   expect(styleOf(button)).toMatchObject({
-    minHeight: 76,
-    gap: 16,
+    minHeight: 72,
+    gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     alignItems: "center",
   });
   expect(
@@ -150,17 +155,57 @@ test("an Android row has no divider, a 16 pt gap after the avatar, and an unread
         styleOf(node).position === "absolute" && styleOf(node).height === 1,
     ),
   ).toHaveLength(0);
+  const avatar = nodes(tree, "View").find(
+    (node) => styleOf(node).width === 56 && styleOf(node).height === 56,
+  );
+  expect(avatar).toBeDefined();
   const [name, time, preview] = lines(tree);
-  expect(styleOf(name!)).toMatchObject({ fontSize: 16, lineHeight: 24 });
+  // titleMedium, emphasized while unread; the time is the list's trailing text, bodyMedium.
+  expect(styleOf(name!)).toMatchObject({
+    fontSize: 16,
+    lineHeight: 24,
+    fontWeight: "600",
+  });
   expect(styleOf(time!)).toMatchObject({
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: "600",
     color: "#171717",
   });
-  expect(styleOf(preview!)).toMatchObject({ fontSize: 14, color: "#171717" });
+  // The preview is grey (onSurfaceVariant) at bodyMedium, unread or not (971ce8cd).
+  expect(styleOf(preview!)).toMatchObject({ fontSize: 14, color: "#4A4A4A" });
   const [read] = rowsOf([chatWith(1, 90, { unreadCount: 0 })]);
-  expect(styleOf(lines(row(read))[2]!).color).toBe("#4A4A4A");
+  const [readName, readTime, readPreview] = lines(row(read));
+  expect(styleOf(readName!).fontWeight).toBe("500");
+  expect(styleOf(readTime!)).toMatchObject({
+    fontWeight: "400",
+    color: "#4A4A4A",
+  });
+  expect(styleOf(readPreview!).color).toBe("#4A4A4A");
+  // A group's sender leads the preview in the same grey.
+  const [, lead] = nodes(lines(row(tans))[2], "Text");
+  expect(text(lead)).toBe("Wei Jie: ");
+  expect(styleOf(lead!).color).toBe("#4A4A4A");
   expect(decorations(tree)).toEqual([]);
+});
+
+test("on Android a group chat's avatar is M3 Expressive's 4-sided cookie and a person's a circle; iOS avatars stay circles", () => {
+  useThemeKind("android");
+  // The shapes drawn, by name (the network badge's logo is artwork, not a shape).
+  const shapes = (tree: unknown) =>
+    nodes(tree, "Path").flatMap((node) =>
+      Object.entries(SHAPE_PATHS)
+        .filter(([, d]) => d === node.props.d)
+        .map(([name]) => name),
+    );
+  // The group's initials sit on the cookie, drawn from Material's own geometry.
+  expect(shapes(row(tans))).toEqual(["cookie4Sided"]);
+  expect(shapes(row(mum))).toEqual([]);
+  const circle = nodes(row(mum), "View").find(
+    (node) => styleOf(node).borderRadius === 28,
+  );
+  expect(circle).toBeDefined();
+  useThemeKind("ios-glass");
+  expect(shapes(row(tans))).toEqual([]);
 });
 
 test("the row names the account when a network has several, and keeps a direct chat's lighter note", () => {
@@ -288,8 +333,32 @@ test("the list keeps the last row clear of the home indicator and Android rows a
     { paddingBottom: 34 },
   );
   useThemeKind("android");
-  const gap = list().element.props.ItemSeparatorComponent as () => unknown;
+  const android = list({ bottomInset: 24 }).element;
+  const gap = android.props.ItemSeparatorComponent as () => unknown;
   expect(styleOf(draw(gap as never, {}) as Node)).toMatchObject({ height: 4 });
+  // The first row sits 8 dp under the Space tabs (b30f60e5).
+  expect(android.props.contentContainerStyle).toEqual({
+    paddingTop: 8,
+    paddingBottom: 24,
+  });
+});
+
+test("on Android the first read waits with M3 Expressive's loading indicator, and an empty list shows its hero glyph in the 12-sided cookie", () => {
+  useThemeKind("android");
+  const pending = empty({ reading: "reading", hasMore: true });
+  // The indicator that morphs through Material's shapes, named for a screen reader; the words are for the eye.
+  const indicator = nodes(pending, "View").find(
+    (node) => node.props.accessibilityRole === "progressbar",
+  );
+  expect(indicator?.props.accessibilityLabel).toBe("Reading chats…");
+  expect(nodes(pending, "LoadingIndicator")).toHaveLength(1);
+  expect(nodes(pending, "CircularProgress")).toHaveLength(0);
+  expect(text(pending)).toContain("Reading chats…");
+  const done = empty({ hasMore: false });
+  expect(text(done)).toBe("No chats on this phone yet.");
+  const hero = nodes(done, "Path").map((node) => node.props.d);
+  expect(hero).toEqual([SHAPE_PATHS.cookie12Sided]);
+  expect(iconNames(done)).toEqual(["chats"]);
 });
 
 test("a list at its end stops reading and says what is empty; one still loading says so", () => {

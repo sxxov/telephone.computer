@@ -17,6 +17,7 @@ import {
   text,
   touchHeight,
   useThemeKind,
+  type Node,
   type ThemeKind,
 } from "./ui.support";
 
@@ -465,4 +466,45 @@ test("Android tabs are small Material tabs with a 3 pt indicator under the selec
   // M3 tab labels are titleSmall, 14 / 20.
   expect(styleOf(first!)).toMatchObject({ fontSize: 14, lineHeight: 20 });
   expect(touchHeight(nodes(tree, "Pressable")[0]!)).toBe(48);
+});
+
+test("an Android tab lays its unread count out beside the label, raised to its top, so a short label never clips a two-digit count; the indicator spans the label", () => {
+  useThemeKind("android");
+  const tree = draw(TabCarousel, {
+    tabs: [
+      { key: "all", label: "All", count: 15 },
+      { key: "falcon", label: "Falcon team", count: 15 },
+    ],
+    selected: "all",
+    label: "Chat views",
+    onSelect: noop,
+  });
+  const [all] = nodes(tree, "Pressable");
+  expect(styleOf(all!)).toMatchObject({
+    height: 48,
+    flexDirection: "row",
+    paddingHorizontal: 16,
+  });
+  // The label's column, then the count's: nothing floats over the label's corner.
+  const [label, count] = (all!.props.children as unknown[]).filter(
+    (child) => child !== false && child !== null && child !== undefined,
+  ) as Node[];
+  expect(text(label)).toBe("All");
+  expect(text(count)).toBe("15");
+  expect(styleOf(count!)).toMatchObject({ paddingTop: 8, paddingLeft: 2 });
+  expect(styleOf(count!).position).toBeUndefined();
+  const badge = nodes(count, "View").find(
+    (node) => styleOf(node).height === 16,
+  );
+  expect(styleOf(badge!).position).toBeUndefined();
+  // The selected tab's indicator sits in the label's column, so it is the label's width.
+  const indicator = nodes(label, "View").find(
+    (node) => styleOf(node).height === 3,
+  );
+  expect(styleOf(indicator!)).toMatchObject({
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+  });
 });

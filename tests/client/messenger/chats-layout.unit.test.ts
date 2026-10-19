@@ -175,6 +175,15 @@ test("on Android the tab row stays above a list that scrolls beneath the top app
   expect(tabs).toBeLessThan(list);
   expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
   expect(position(tree, "Search messages and memories")).toBe(-1);
+  // The tab row sits 4 dp under the top app bar, so a raised count clears it (b30f60e5).
+  const row = nodes(tree, "View").find(
+    (node) =>
+      styleOf(node).paddingTop === 4 &&
+      nodes(node, "ScrollView").some(
+        (scroll) => scroll.props.accessibilityRole === "tablist",
+      ),
+  );
+  expect(row).toBeDefined();
   // What scrolls with the rows is only the notices.
   expect(nodes(header, "Pressable")).toHaveLength(0);
   expect(

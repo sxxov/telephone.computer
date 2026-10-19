@@ -3,6 +3,8 @@ import type { ReactElement } from "react";
 import { Pressable, View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Icon } from "../../../ui/components/Icon";
+import { IconTile } from "../../../ui/components/IconTile";
+import { ListSegment } from "../../../ui/components/ListSegment";
 import { PlainRow } from "../../../ui/components/PlainRow";
 import { pressFeedback } from "../../../ui/components/press";
 import { SectionHeader } from "../../../ui/components/SectionHeader";
@@ -14,7 +16,6 @@ import type { MemoryResult } from "../../memories/results";
 import type { NoteAction, SearchItem } from "../items";
 import type { SearchRow } from "../merge";
 import { MessageResultRow } from "./MessageResultRow";
-import { ResultSegment } from "./ResultSegment";
 
 export type SearchListProps = {
   items: readonly SearchItem[];
@@ -110,6 +111,17 @@ function Header(props: r<{ title: string; first: boolean }>) {
   );
 }
 
+/**
+ * What leads a recent search: the clock. Android: M3's list leading icon, a
+ * 24 dp glyph in a 40 dp circle on tertiaryContainer, a step darker than the
+ * segment (ui.md 1.10); iOS: the bare glyph, as a list row draws it.
+ */
+function RecentGlyph() {
+  if (useTheme().platform === "android")
+    return <IconTile icon="clock" tone="tint" />;
+  return <Icon name="clock" size={20} color="mutedForeground" />;
+}
+
 function Row(
   props: r<{ list: SearchListProps; item: SearchItem; index: number }>,
 ) {
@@ -119,49 +131,49 @@ function Row(
       return <Header title={item.title} first={props.index === 0} />;
     case "recent":
       return (
-        <ResultSegment first={item.first} last={item.last} inset="icon">
+        <ListSegment first={item.first} last={item.last} divider="icon">
           <PlainRow
             title={item.text}
-            leading={<Icon name="clock" size={20} color="mutedForeground" />}
+            leading={<RecentGlyph />}
             onPress={() => list.onRestore(item.text)}
           />
-        </ResultSegment>
+        </ListSegment>
       );
     case "showAllRecents":
       return (
-        <ResultSegment first={item.first} last={item.last} inset="none">
+        <ListSegment first={item.first} last={item.last} divider="none">
           <PlainRow
             title="View all recent searches…"
             tinted
             chevron
             onPress={list.onShowAllRecents}
           />
-        </ResultSegment>
+        </ListSegment>
       );
     case "message":
       return (
-        <ResultSegment first={item.first} last={item.last} inset="app">
+        <ListSegment first={item.first} last={item.last} divider="app">
           <MessageResultRow
             row={item.row}
             query={list.query}
             now={list.now}
             onOpen={list.onOpenMessage}
           />
-        </ResultSegment>
+        </ListSegment>
       );
     case "memory":
       return (
-        <ResultSegment first={item.first} last={item.last} inset="none">
+        <ListSegment first={item.first} last={item.last} divider="none">
           <MemoryResultRow
             memory={item.memory}
             now={list.now}
             onOpenSources={list.onOpenSources}
           />
-        </ResultSegment>
+        </ListSegment>
       );
     case "viewAll":
       return (
-        <ResultSegment first={item.first} last={item.last} inset="none">
+        <ListSegment first={item.first} last={item.last} divider="none">
           <PlainRow
             title={
               item.section === "messages"
@@ -172,7 +184,7 @@ function Row(
             chevron
             onPress={() => list.onViewAll(item.section)}
           />
-        </ResultSegment>
+        </ListSegment>
       );
     case "note":
       return <Note item={item} onNote={list.onNote} />;

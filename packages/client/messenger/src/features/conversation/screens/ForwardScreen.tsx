@@ -7,6 +7,7 @@ import { Alert, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
+import { RowGap } from "../../../ui/components/PlainRow";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useChatList } from "../../chats/api";
@@ -22,6 +23,11 @@ import {
   type ForwardPlan,
   type ForwardSend,
 } from "../forward";
+
+/** The 2 dp between the segments of the list group. */
+function SegmentGap() {
+  return <RowGap segmented />;
+}
 
 function Status(props: r<{ text: string }>) {
   const theme = useTheme();
@@ -46,6 +52,50 @@ function planNote(plan: r<ForwardPlan>): string | null {
     case "unavailable":
       return plan.text;
   }
+}
+
+type ChatChoicesProps = {
+  rows: readonly ChatListRow[];
+  /** The chat the message came from: offered, but not pressable. */
+  sourceKey: string;
+  /** The message can go: until then no chat is pressable. */
+  ready: boolean;
+  onPick: (row: r<ChatListRow>) => void;
+  onEndReached: () => void;
+};
+
+/**
+ * The chats to forward to, read page by page. iOS: full-width rows with their
+ * dividers. Android: one M3 Expressive list group (366010c9), its segments 2
+ * dp apart, 8 dp under the top app bar.
+ */
+function ChatChoices(props: r<ChatChoicesProps>) {
+  const theme = useTheme();
+  const android = theme.platform === "android";
+  const { rows } = props;
+  return (
+    <FlashList
+      data={rows}
+      keyboardShouldPersistTaps="handled"
+      keyExtractor={(row) => row.chatKey}
+      renderItem={({ item, index }) => (
+        <ChatChoice
+          row={item}
+          segment={{ index, count: rows.length }}
+          disabled={!props.ready || item.chatKey === props.sourceKey}
+          onPick={() => props.onPick(item)}
+        />
+      )}
+      ItemSeparatorComponent={android ? SegmentGap : undefined}
+      contentContainerStyle={
+        android
+          ? { paddingTop: theme.space.sm, paddingBottom: theme.space.lg }
+          : undefined
+      }
+      onEndReached={props.onEndReached}
+      onEndReachedThreshold={1}
+    />
+  );
 }
 
 function Forwarding(
@@ -111,19 +161,12 @@ function Forwarding(
       {props.query.trim() !== "" && rows.length === 0 && !chats.hasMore && (
         <Status text="No chats match." />
       )}
-      <FlashList
-        data={rows}
-        keyboardShouldPersistTaps="handled"
-        keyExtractor={(row) => row.chatKey}
-        renderItem={({ item }) => (
-          <ChatChoice
-            row={item}
-            disabled={plan.kind !== "ready" || item.chatKey === source.chatKey}
-            onPick={() => pick(item)}
-          />
-        )}
+      <ChatChoices
+        rows={rows}
+        sourceKey={source.chatKey}
+        ready={plan.kind === "ready"}
+        onPick={pick}
         onEndReached={chats.loadMore}
-        onEndReachedThreshold={1}
       />
     </>
   );

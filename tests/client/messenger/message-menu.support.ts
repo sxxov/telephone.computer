@@ -127,6 +127,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Surface: host("Surface"),
   Shape: { Pill: () => ({ shape: "pill" }) },
   SnackbarHost: host("SnackbarHost"),
+  Snackbar: host("ComposeSnackbar"),
   LazyColumn: host("LazyColumn"),
   ListItem: compound("ListItem", [
     "HeadlineContent",

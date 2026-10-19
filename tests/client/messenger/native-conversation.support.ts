@@ -146,6 +146,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Surface: host("Surface"),
   Shape: { Pill: () => ({ shape: "pill" }) },
   SnackbarHost: host("SnackbarHost"),
+  Snackbar: host("ComposeSnackbar"),
   LazyColumn: host("LazyColumn"),
   ListItem: compound("ListItem", [
     "HeadlineContent",
@@ -173,7 +174,10 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     bottom,
   }),
   semantics: modifier("semantics"),
-  Shapes: { Circle: { type: "circle" } },
+  Shapes: {
+    Circle: { type: "circle" },
+    RoundedCorner: (corners: unknown) => ({ type: "roundedCorner", corners }),
+  },
   size: (width: number, height: number) => ({
     $type: "size",
     width,

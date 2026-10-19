@@ -8,6 +8,7 @@ import {
   labelled,
   loadSource,
   nodes,
+  styleOf,
   text,
   useThemeKind,
   type Node,
@@ -481,4 +482,30 @@ test("a scroll of the timeline of about 300 points shrinks the sheet back; a sho
   // The timeline's own handlers still run.
   expect(scrolls).toEqual(["begin", "end", "glide", "stop"]);
   reset();
+});
+
+test("on Android the sheet is an M3 standard bottom sheet: surfaceContainerLow, the extra large corners, its level 1 shadow, and the kit's drag handle", () => {
+  reset();
+  useThemeKind("android");
+  const { shown } = area(OPEN);
+  expect(nodes(shown.tree, "GlassView")).toHaveLength(0);
+  const surface = nodes(shown.tree, "View").find(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.popover,
+  );
+  expect(styleOf(surface!)).toMatchObject({
+    maxHeight: 420,
+    borderRadius: 28,
+    overflow: "hidden",
+    elevation: 1,
+  });
+  // The handle is M3's: a 32 by 4 dp pill in onSurfaceVariant in a 48 dp area, and a tap on it collapses the sheet.
+  const handle = labelled(shown.tree, "Hide reply suggestions")[0]!;
+  const [area48, pill] = nodes(handle, "View");
+  expect(styleOf(area48!)).toMatchObject({ height: 48 });
+  expect(styleOf(pill!)).toMatchObject({
+    width: 32,
+    height: 4,
+    backgroundColor: env.theme.tokens.mutedForeground,
+  });
+  useThemeKind("ios-glass");
 });

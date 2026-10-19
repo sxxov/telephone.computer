@@ -4,6 +4,7 @@ import {
   env,
   loadSource,
   modifierOf,
+  modifiersOf,
   mount,
   nodes,
   pressable,
@@ -107,7 +108,8 @@ test("on iOS Sort is the system menu on a bordered button in the content (glass 
 test("on Android the scope is Material's segmented button row and Sort drops a menu that closes when an order is chosen", async () => {
   useThemeKind("android");
   onAndroid();
-  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(["sort"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(["check"], 20, env.theme.tokens.accentForeground);
   const { shown, calls } = header({ ...STATE, tab: "memories" });
   const [row] = nodes(shown.tree, "SegmentedButtonRow");
   expect(row).toBeDefined();
@@ -143,13 +145,37 @@ test("on Android the scope is Material's segmented button row and Sort drops a m
     "Newest first",
     "Oldest first",
   ]);
-  // The chosen order ends with a check, so every label starts at the same edge; the others have none.
+  // M3 Expressive's menu that picks one (12555f44, the kit's SelectMenu): the
+  // chosen order leads with a check in tertiaryContainer with the medium
+  // shape; the others keep the same leading space, so every label lines up.
   expect(
     items.map((item) => nodes(item, "ComposeMenuItem.TrailingIcon").length),
-  ).toEqual([1, 0, 0]);
-  expect(
-    items.map((item) => nodes(item, "ComposeMenuItem.LeadingIcon").length),
   ).toEqual([0, 0, 0]);
+  const leading = items.map(
+    (item) => nodes(item, "ComposeMenuItem.LeadingIcon")[0],
+  );
+  expect(leading.map((slot) => nodes(slot, "ComposeIcon").length)).toEqual([
+    1, 0, 0,
+  ]);
+  expect(leading.map((slot) => nodes(slot, "ComposeSpacer").length)).toEqual([
+    0, 1, 1,
+  ]);
+  const fills = items.map((item) =>
+    modifiersOf(item)
+      .filter((one) => one.$type === "background")
+      .map((one) => one.color),
+  );
+  expect(fills).toEqual([[env.theme.tokens.container], [], []]);
+  expect(
+    items.every((item) =>
+      modifiersOf(item).some(
+        (one) =>
+          one.$type === "clip" &&
+          JSON.stringify(one.shape) ===
+            JSON.stringify({ type: "roundedCorner", corners: 12 }),
+      ),
+    ),
+  ).toBe(true);
   (items[1]?.props.onClick as () => void)();
   expect(calls).toEqual(["tab messages", "sort newest"]);
   onIos();

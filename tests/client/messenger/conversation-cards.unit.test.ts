@@ -273,21 +273,45 @@ test("the sheet lists each memory with its owner, to three lines, and a View all
   expect(nodes(sheet(2).tree, "SwiftButton")).toHaveLength(2);
 });
 
-test("on Android the memories open in Material 3's modal bottom sheet, with its drag handle, as list items", () => {
+test("on Android the memories open in Material 3's modal bottom sheet, with its drag handle, as one M3 Expressive segmented list group", () => {
   const { tree, calls } = sheet(5, entries, "android");
   const [bottom] = nodes(tree, "ModalBottomSheet");
   // The default drag handle is Material's own: no custom one replaces it.
   expect(bottom?.props.showDragHandle).toBeUndefined();
   expect(bottom?.props.containerColor).toBe(env.theme.tokens.popover);
   call(bottom!, "onDismissRequest");
+  // The title in titleLarge, then the group inside the 16 dp margins, its segments 2 dp apart.
+  const [column] = nodes(tree, "Column");
+  expect(column?.props.verticalArrangement).toEqual({ spacedBy: 2 });
+  expect(modifiersOf(column!)[0]).toMatchObject({ start: 16, end: 16 });
+  const title = nodes(column, "ComposeText")[0];
+  expect(text(title)).toBe("Memories");
+  expect(title?.props.style).toEqual({ typography: "titleLarge" });
   const items = nodes(tree, "ListItem");
   expect(items.map((item) => text(item))).toEqual([
-    "Memories",
     "Clinic visit for Ah Ma at 11Yours",
     "Mei likes tea" + "Shared",
     "View all message memories…",
   ]);
-  for (const item of items.slice(1))
+  // Each a surfaceContainer segment: large outside the group, extra small between.
+  const corners = items.map(
+    (item) =>
+      (
+        modifiersOf(item).find((m) => m.$type === "clip")?.shape as {
+          corners: Record<string, number>;
+        }
+      ).corners,
+  );
+  expect(corners).toEqual([
+    { topStart: 16, topEnd: 16, bottomStart: 4, bottomEnd: 4 },
+    { topStart: 4, topEnd: 4, bottomStart: 4, bottomEnd: 4 },
+    { topStart: 4, topEnd: 4, bottomStart: 16, bottomEnd: 16 },
+  ]);
+  for (const item of items)
+    expect(modifiersOf(item).find((m) => m.$type === "background")?.color).toBe(
+      env.theme.tokens.card,
+    );
+  for (const item of items)
     (
       modifiersOf(item).find((m) => m.$type === "clickable")
         ?.eventListener as () => void
@@ -447,5 +471,56 @@ test("Retry and Older sent messages have press feedback and a full touch target"
   )[0]!;
   expect(android.props.android_ripple).toBeDefined();
   expect(styleOf(android).minHeight).toBe(48);
+  onIos();
+});
+
+test("on Android the two suggestions are segments of one M3 Expressive list in the group, and the first sends from M3's 40 dp filled icon button", () => {
+  const { tree } = group({}, "android");
+  const [surface] = nodes(tree, "View");
+  // The group: M3's large shape (16) on the incoming bubble's surface.
+  expect(styleOf(surface!)).toMatchObject({
+    borderRadius: 16,
+    backgroundColor: env.theme.tokens.bubbleIn,
+  });
+  const [list] = nodes(tree, "View").filter(
+    (node) => node.props.accessibilityLabel === "Reply suggestions",
+  );
+  expect(styleOf(list!).gap).toBe(2);
+  const boxes = nodes(tree, "View").filter(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+  );
+  // Concentric with the group outside (16 less the 6 inset), extra small where they meet.
+  expect(boxes.map((box) => styleOf(box))).toEqual([
+    expect.objectContaining({
+      borderTopLeftRadius: 10,
+      borderBottomLeftRadius: 4,
+    }),
+    expect.objectContaining({
+      borderTopLeftRadius: 4,
+      borderBottomLeftRadius: 10,
+    }),
+  ]);
+  const send = labelled(tree, "Send this reply")[0]!;
+  expect(styleOf(send)).toMatchObject({ width: 48, height: 48 });
+  const disc = nodes(send, "View").find(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.primary,
+  );
+  expect(styleOf(disc!)).toMatchObject({
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+  });
+  // One suggestion alone is the whole group: concentric at both ends.
+  const single = group(
+    { view: { kind: "options", options: [SUGGESTED[0]] } },
+    "android",
+  ).tree;
+  const [only] = nodes(single, "View").filter(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+  );
+  expect(styleOf(only!)).toMatchObject({
+    borderTopLeftRadius: 10,
+    borderBottomLeftRadius: 10,
+  });
   onIos();
 });

@@ -42,6 +42,8 @@ const useFloatingLayout = (await loadSource(
   "features/conversation/floating.ts",
   "useFloatingLayout",
 )) as unknown as () => unknown;
+const shapeArt =
+  await import("../../../packages/client/messenger/src/ui/components/shapeArt");
 const ConversationHeader = await loadSource(
   "features/conversation/components/ConversationHeader.tsx",
   "ConversationHeader",
@@ -597,4 +599,24 @@ test("the timeline lays out under the bar by the list's own content inset", () =
   useThemeKind("ios-glass");
   const { element } = timeline([message(1)]);
   expect(list(element).props.contentInsetAdjustmentBehavior).toBe("automatic");
+});
+
+test("on Android a group's avatar in the bar's title is M3 Expressive's 4-sided cookie, and a person's or an unknown chat's a circle; iOS keeps circles", () => {
+  const { SHAPE_PATHS } = shapeArt;
+  const cookie = (tree: unknown) =>
+    nodes(tree, "Path").some(
+      (node) => node.props.d === SHAPE_PATHS.cookie4Sided,
+    );
+  useThemeKind("android");
+  expect(
+    cookie(titleView(header({ chat: { ...chat, group: true } }).tree)),
+  ).toBe(true);
+  expect(
+    cookie(titleView(header({ chat: { ...chat, group: false } }).tree)),
+  ).toBe(false);
+  expect(cookie(titleView(header().tree))).toBe(false);
+  useThemeKind("ios-glass");
+  expect(
+    cookie(titleView(header({ chat: { ...chat, group: true } }).tree)),
+  ).toBe(false);
 });

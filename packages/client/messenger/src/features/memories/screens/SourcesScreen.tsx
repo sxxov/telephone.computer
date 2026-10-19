@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { ConfirmDialog } from "../../../ui/components/ConfirmDialog";
+import { SheetHandle } from "../../../ui/components/Sheet";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
@@ -16,7 +17,6 @@ import {
 } from "../../groups/api";
 import { useSearchedChat } from "../../search/api";
 import { useDeleteMemory } from "../api";
-import { DragHandle } from "../components/DragHandle";
 import { SheetClose } from "../components/SheetClose";
 import { SourcesContent } from "../components/SourcesContent";
 import { deleteDialog, deleteStep } from "../deletion";
@@ -210,8 +210,8 @@ export function SourcesScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       <SheetClose />
-      {/* iOS draws the sheet's grabber itself; Android's sheet has none. */}
-      {theme.platform === "android" && <DragHandle />}
+      {/* M3's drag handle: Android's form sheet draws none; iOS draws its grabber itself, so the kit's draws nothing there. */}
+      <SheetHandle />
       {route === null ? (
         <Status text="Open sources from a memory in Search." />
       ) : paid.kind !== "ready" ? (

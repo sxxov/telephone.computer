@@ -140,7 +140,8 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
         props.results
       ) : (
         <>
-          {!ios && tabs}
+          {/* Android: the tabs stay above the list, 4 dp under the top app bar, so a raised count clears the bar. */}
+          {!ios && <View style={{ paddingTop: theme.space.xs }}>{tabs}</View>}
           <Animated.View style={[{ flex: 1 }, swipe.style]}>
             {props.list(
               ios ? (

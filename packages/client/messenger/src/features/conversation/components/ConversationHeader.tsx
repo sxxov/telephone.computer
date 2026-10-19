@@ -24,6 +24,8 @@ export type ChatTitle = {
   network: SourceNetwork;
   /** A group's people, from the chat's list row; null for a direct chat and until known. */
   memberCount: number | null;
+  /** The chat is a group: on Android its avatar takes the 4-sided cookie (ui.md 1.10); unknown or a person, a circle. */
+  group?: boolean | null;
   /** The chat avatar's photo, read from the source; drawn over its initials once ready. */
   image: MediaImage;
   seed: string;
@@ -84,6 +86,8 @@ function ChatTitleView(props: r<{ chat: ChatTitle; onPress: () => void }>) {
           seed={chat.seed}
           size={TITLE_AVATAR}
           image={chat.image}
+          shape={{ role: chat.group === true ? "group" : "person" }}
+          ring="background"
         />
         <View style={{ flexShrink: 1 }}>
           <Text role={ios ? "callout" : "headline"} strong numberOfLines={1}>

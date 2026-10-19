@@ -26,8 +26,14 @@ export type TabCarouselProps = {
 /** An iOS tab's capsule is this much shorter than the touch target around it, which is the theme's hit size. */
 const IOS_CAPSULE_INSET = 8;
 
-/** An Android tab with an unread count has this much more room after its label, so the badge at the label's top right corner sits clear of the last letter. */
-const BADGE_ROOM = 10;
+/**
+ * An Android tab's unread count sits beside its label, raised to the label's
+ * top: this far down from the tab's top and this far after the label. It is
+ * laid out beside the label rather than floated over its corner, so a short
+ * label ("All") never squeezes a two-digit count into an ellipsis.
+ */
+const BADGE_TOP = 8;
+const BADGE_AFTER = 2;
 
 /** What a screen reader says for a tab: its name, and its unread count when it has one. */
 function tabLabel(tab: r<Tab>): string {
@@ -87,8 +93,10 @@ function IosTab(props: r<TabItemProps>) {
 
 /**
  * An Android tab, from the Material 3 scrollable tab row: the label in the
- * tab type, a 3 dp indicator under the selected one, and the unread count at
- * the label's top right corner, with the ripple of a pressed tab.
+ * tab type, a 3 dp indicator under the label of the selected one, and the
+ * unread count after the label, raised to its top as Material's `BadgedBox`
+ * places it, with the ripple of a pressed tab. The label and the count are
+ * laid out side by side, so the count always has its own room.
  */
 function AndroidTab(props: r<TabItemProps>) {
   const theme = useTheme();
@@ -101,38 +109,39 @@ function AndroidTab(props: r<TabItemProps>) {
       onPress={() => props.onSelect(props.tab.key)}
       {...pressFeedback(theme, {
         height: theme.size.hit,
-        justifyContent: "center",
-        paddingLeft: theme.space.lg,
-        paddingRight: theme.space.lg + (count > 0 ? BADGE_ROOM : 0),
+        flexDirection: "row",
+        paddingHorizontal: theme.space.lg,
       })}
     >
-      <Text
-        role="tab"
-        strong={props.selected}
-        color={props.selected ? "foreground" : "mutedForeground"}
-        numberOfLines={1}
-      >
-        {props.tab.label}
-      </Text>
+      <View style={{ justifyContent: "center" }}>
+        <Text
+          role="tab"
+          strong={props.selected}
+          color={props.selected ? "foreground" : "mutedForeground"}
+          numberOfLines={1}
+        >
+          {props.tab.label}
+        </Text>
+        {props.selected && (
+          <View
+            {...HIDDEN}
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 3,
+              borderTopLeftRadius: 3,
+              borderTopRightRadius: 3,
+              backgroundColor: theme.tokens.primary,
+            }}
+          />
+        )}
+      </View>
       {count > 0 && (
-        <View style={{ position: "absolute", top: 6, right: 3 }}>
+        <View style={{ paddingTop: BADGE_TOP, paddingLeft: BADGE_AFTER }}>
           <Badge count={count} size="compact" />
         </View>
-      )}
-      {props.selected && (
-        <View
-          {...HIDDEN}
-          style={{
-            position: "absolute",
-            left: theme.space.lg,
-            right: theme.space.lg + (count > 0 ? BADGE_ROOM : 0),
-            bottom: 0,
-            height: 3,
-            borderTopLeftRadius: 3,
-            borderTopRightRadius: 3,
-            backgroundColor: theme.tokens.primary,
-          }}
-        />
       )}
     </Pressable>
   );

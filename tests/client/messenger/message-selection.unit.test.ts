@@ -120,7 +120,12 @@ test("the top app bar counts the selection on one line and has Copy, Forward and
   // The number alone, never wrapping at the largest text.
   expect(text(title)).toBe("1");
   expect(nodes(title, "Text")[0]?.props.numberOfLines).toBe(1);
-  // Remember this's cloud is drawn the first time the bar shows it.
+  // The contextual top app bar's title: M3's titleLarge, as the small top app bar's.
+  expect(styleOf(nodes(title, "Text")[0]!)).toMatchObject({
+    fontSize: 22,
+    lineHeight: 28,
+  });
+  // Remember this's cloud (the kit's `remember`) is drawn the first time the bar shows it.
   mounted.flush();
   await Bun.sleep(0);
   mounted.flush();
@@ -367,6 +372,13 @@ test("on Android a saved memory is a Material snackbar with Undo, and Undo takes
     { kind: "saved", memoryId: "memory-1", undoFailed: false },
     "actionPerformed",
   );
+  // M3's inverse surface, which is the neutral accent, as the kit's Snackbar draws it.
+  const [look] = nodes(saved.host, "ComposeSnackbar");
+  expect(look?.props).toMatchObject({
+    containerColor: env.theme.tokens.primary,
+    contentColor: env.theme.tokens.primaryForeground,
+    actionContentColor: env.theme.tokens.primaryForeground,
+  });
   expect(saved.asked).toEqual([
     {
       message: "Saved to Family memories",

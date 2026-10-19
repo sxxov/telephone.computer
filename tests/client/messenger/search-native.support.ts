@@ -71,6 +71,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   SwipeActions: compound("SwipeActions", ["Actions"]),
   Menu: host("SwiftMenu"),
   ContentUnavailableView: host("ContentUnavailableView"),
+  BottomSheet: host("BottomSheet"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityElement: modifier("accessibilityElement", "children"),
@@ -96,6 +97,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
+  presentationDetents: modifier("presentationDetents", "detents"),
+  presentationDragIndicator: modifier(
+    "presentationDragIndicator",
+    "visibility",
+  ),
   progressViewStyle: modifier("progressViewStyle", "style"),
   shapes: { rectangle: () => ({ shape: "rectangle" }) },
   tag: modifier("tag", "tag"),
@@ -142,6 +148,8 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "LeadingIcon",
     "TrailingIcon",
   ]),
+  Spacer: host("ComposeSpacer"),
+  ModalBottomSheet: compound("ModalBottomSheet", ["DragHandle"]),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),

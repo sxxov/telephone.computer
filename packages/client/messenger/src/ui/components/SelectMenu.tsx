@@ -47,6 +47,13 @@ export type SelectMenuProps = {
   options: readonly SegmentOption[];
   selected: string;
   onSelect: (key: string) => void;
+  /**
+   * The button sits in the content (a list's header) rather than the control
+   * layer: iOS draws it bordered instead of glass, since glass is for the
+   * control layer only (ui.md 6.2, 6.5). Android's icon button is the same
+   * either way.
+   */
+  inContent?: boolean;
 };
 
 function spoken(props: r<SelectMenuProps>): string {
@@ -58,7 +65,7 @@ function spoken(props: r<SelectMenuProps>): string {
     : `${props.label}, ${current.label}`;
 }
 
-/** iOS: the system menu on a glass button, its options an inline picker, so the system marks the chosen one. */
+/** iOS: the system menu on a glass button (bordered in the content), its options an inline picker, so the system marks the chosen one. */
 function IosSelectMenu(props: r<SelectMenuProps>) {
   const { tokens } = useTheme();
   return (
@@ -74,7 +81,7 @@ function IosSelectMenu(props: r<SelectMenuProps>) {
           />
         }
         modifiers={[
-          buttonStyle("glass"),
+          buttonStyle(props.inContent === true ? "bordered" : "glass"),
           buttonBorderShape("circle"),
           controlSize("regular"),
           accessibilityLabel(spoken(props)),

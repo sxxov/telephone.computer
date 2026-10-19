@@ -10,7 +10,13 @@ import { menuActions } from "../../../packages/client/messenger/src/features/con
 import { messageQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
 import { chatsMatching } from "../../../packages/client/messenger/src/features/conversation/forward-search";
-import { call, draw, loadSource, useThemeKind } from "./conversation.support";
+import {
+  call,
+  draw,
+  loadSource,
+  styleOf,
+  useThemeKind,
+} from "./conversation.support";
 import "./message-menu.support";
 import { createElement, pressable } from "./ui.support";
 import { nodes } from "./conversation.support";
@@ -37,6 +43,8 @@ const ForwardSearchBar = await loadSource(
   "features/conversation/components/ForwardSearchBar.tsx",
   "ForwardSearchBar",
 );
+const { SHAPE_PATHS } =
+  await import("../../../packages/client/messenger/src/ui/components/shapeArt");
 const harness = queryHarness();
 afterEach(() => harness.reset());
 
@@ -307,6 +315,7 @@ test("a chat to forward to is a row named for it, which is not pressable for the
   };
   const tree = draw(ChatChoice, {
     row,
+    segment: { index: 0, count: 1 },
     disabled: false,
     onPick: () => picked.push("family"),
   });
@@ -316,10 +325,56 @@ test("a chat to forward to is a row named for it, which is not pressable for the
   expect(picked).toEqual(["family"]);
   const source = draw(ChatChoice, {
     row,
+    segment: { index: 0, count: 1 },
     disabled: true,
     onPick: () => picked.push("never"),
   });
   expect(pressable(source, "Forward to Family").props.disabled).toBe(true);
+});
+
+test("on Android the chats to forward to are one M3 Expressive list group (366010c9): surfaceContainer segments inside the margins, a group's avatar in the 4-sided cookie", () => {
+  useThemeKind("android");
+  const chat = (key: string, title: string, kind: string) => ({
+    chatKey: key,
+    summary: {
+      title,
+      conversationId: key,
+      chatKey: key,
+      network: "whatsapp",
+      kind,
+    },
+  });
+  const draws = [
+    chat("a", "Mum", "direct"),
+    chat("b", "Badminton Club", "group"),
+    chat("c", "Aisha", "direct"),
+  ].map((row, index) =>
+    draw(ChatChoice, {
+      row,
+      segment: { index, count: 3 },
+      disabled: false,
+      onPick: () => undefined,
+    }),
+  );
+  const frames = draws.map((tree) =>
+    nodes(tree, "View")
+      .map((node) => styleOf(node))
+      .find((style) => style.backgroundColor === "#EEEEEE")!,
+  );
+  for (const frame of frames)
+    expect(frame).toMatchObject({ marginHorizontal: 16, overflow: "hidden" });
+  expect(frames.map((style) => style.borderTopLeftRadius)).toEqual([16, 4, 4]);
+  expect(frames.map((style) => style.borderBottomLeftRadius)).toEqual([
+    4, 4, 16,
+  ]);
+  // The group's avatar is drawn on a shape; the people's are circles with none.
+  const cookie = SHAPE_PATHS.cookie4Sided;
+  expect(
+    draws.map((tree) =>
+      nodes(tree, "Path").some((node) => node.props.d === cookie),
+    ),
+  ).toEqual([false, true, false]);
+  useThemeKind("ios");
 });
 
 test("a message is read once by its source id, and null when the phone lacks it", async () => {

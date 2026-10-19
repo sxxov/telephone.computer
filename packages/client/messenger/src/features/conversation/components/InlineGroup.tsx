@@ -1,14 +1,15 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
+import { FadeOut } from "../../../ui/components/FadeOut";
 import { Icon } from "../../../ui/components/Icon";
 import { PillButton } from "../../../ui/components/PillButton";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
+import { LIST } from "../../../ui/theme/expressive";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { slotStatusText, type SlotView } from "../../suggestions/slot";
 import { BUBBLE_WIDTH } from "../bubbles";
 import type { RepliedRow } from "../replied";
-import { FadeOut } from "./FadeOut";
 import { RepliedQuote } from "./RepliedQuote";
 
 export type InlineGroupProps = {
@@ -29,18 +30,39 @@ export type InlineGroupProps = {
 
 /** The suggestions sit 6 in from the group's edge, so their corners are concentric with it. */
 const INSET = 6;
-/** The send button's disc inside its touch target, as the composer's Send is drawn. */
-const SEND_DISC = 32;
+/**
+ * The send button's disc inside its touch target, and the symbol on it: iOS
+ * as the composer's Send is drawn; Android M3's small filled icon button (a
+ * 40 dp disc, a dense 20 dp symbol).
+ */
+const SEND_DISC = { ios: 32, android: 40 } as const;
+const SEND_GLYPH = { ios: 18, android: 20 } as const;
 /** How much of the second suggestion shows before it fades out: about a line and a half. */
 const FADED_HEIGHT = 40;
 
-/** A suggestion's box: the same filled item for the first and the second. */
-function useItemStyle() {
+/**
+ * A suggestion's box: the same filled item for the first and the second. iOS:
+ * each item rounded concentric with the group. Android: the two are segments
+ * of one M3 Expressive list (ui.md 1.10), concentric with the group at its
+ * outside and extra small where they meet, 2 dp apart.
+ */
+function useItemStyle(last: boolean, first = true) {
   const theme = useTheme();
-  return {
-    borderRadius: theme.radius.inlineCardInner,
+  const outer = theme.radius.inlineCardInner;
+  const fill = {
     overflow: "hidden",
     backgroundColor: theme.tokens.accent,
+  } as const;
+  if (theme.platform === "ios")
+    return { ...fill, borderRadius: outer } as const;
+  const top = first ? outer : LIST.inner;
+  const bottom = last ? outer : LIST.inner;
+  return {
+    ...fill,
+    borderTopLeftRadius: top,
+    borderTopRightRadius: top,
+    borderBottomLeftRadius: bottom,
+    borderBottomRightRadius: bottom,
   } as const;
 }
 
@@ -50,6 +72,7 @@ function SendButton(
 ) {
   const theme = useTheme();
   const { enabled } = props;
+  const disc = SEND_DISC[theme.platform];
   return (
     <Pressable
       accessibilityRole="button"
@@ -71,9 +94,9 @@ function SendButton(
     >
       <View
         style={{
-          width: SEND_DISC,
-          height: SEND_DISC,
-          borderRadius: SEND_DISC / 2,
+          width: disc,
+          height: disc,
+          borderRadius: disc / 2,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: enabled
@@ -83,7 +106,7 @@ function SendButton(
       >
         <Icon
           name="send"
-          size={18}
+          size={SEND_GLYPH[theme.platform]}
           color={enabled ? "primaryForeground" : "subtle"}
         />
       </View>
@@ -92,9 +115,11 @@ function SendButton(
 }
 
 /** The first suggestion: its text fills the composer, its button sends it. */
-function FirstItem(props: r<InlineGroupProps & { text: string }>) {
+function FirstItem(
+  props: r<InlineGroupProps & { text: string; last: boolean }>,
+) {
   const theme = useTheme();
-  const item = useItemStyle();
+  const item = useItemStyle(props.last);
   return (
     <View style={[item, { flexDirection: "row", alignItems: "center" }]}>
       <View style={{ flex: 1 }}>
@@ -135,7 +160,7 @@ function FirstItem(props: r<InlineGroupProps & { text: string }>) {
  */
 function FadedItem(props: r<{ text: string; onMore: () => void }>) {
   const theme = useTheme();
-  const item = useItemStyle();
+  const item = useItemStyle(true, false);
   return (
     <View style={[item, { maxHeight: FADED_HEIGHT }]}>
       <Pressable
@@ -220,7 +245,7 @@ export function InlineGroup(props: r<InlineGroupProps>) {
       <View
         accessibilityLabel="Reply suggestions"
         style={{
-          gap: theme.space.xs,
+          gap: theme.platform === "ios" ? theme.space.xs : LIST.gap,
           paddingHorizontal: INSET,
           paddingBottom: INSET,
         }}
@@ -240,7 +265,7 @@ export function InlineGroup(props: r<InlineGroupProps>) {
             <Status {...props} />
           )
         ) : (
-          <FirstItem {...props} text={first} />
+          <FirstItem {...props} text={first} last={second === undefined} />
         )}
         {second !== undefined && (
           <FadedItem text={second} onMore={props.onMore} />

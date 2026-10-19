@@ -1,5 +1,10 @@
 import { Pressable, View } from "react-native";
+import type { ReactNode } from "react";
 import { Icon } from "../../../ui/components/Icon";
+import {
+  ListSegment,
+  type Placement,
+} from "../../../ui/components/ListSegment";
 import { PillButton } from "../../../ui/components/PillButton";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
@@ -50,18 +55,39 @@ function Sources(
   return <SourcesChip caption={caption} onOpen={null} />;
 }
 
-/** One suggestion on a filled row: tapping it fills the composer. */
+/**
+ * A row of the sheet's suggestions. iOS: a filled row of its own. Android: a
+ * segment of one M3 Expressive list group, the large outer and extra small
+ * inner corners and 2 dp between (ui.md 1.10), inside the sheet's padding.
+ */
+function OptionFrame(props: r<Placement & { children: ReactNode }>) {
+  if (useTheme().platform === "ios")
+    return <FilledRow>{props.children}</FilledRow>;
+  return (
+    <ListSegment first={props.first} last={props.last} divider="none" bleed>
+      {props.children}
+    </ListSegment>
+  );
+}
+
+/**
+ * One suggestion: tapping it fills the composer. iOS ends it with the insert
+ * glyph; on Android it is a plain list item, its words alone.
+ */
 function OptionRow(
-  props: r<{
-    option: SuggestionOption;
-    onPick: (text: string) => void;
-    onOpenSource: (source: r<SuggestionSource>) => void;
-  }>,
+  props: r<
+    Placement & {
+      option: SuggestionOption;
+      onPick: (text: string) => void;
+      onOpenSource: (source: r<SuggestionSource>) => void;
+    }
+  >,
 ) {
   const theme = useTheme();
+  const ios = theme.platform === "ios";
   const { option } = props;
   return (
-    <FilledRow>
+    <OptionFrame first={props.first} last={props.last}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={option.text}
@@ -84,9 +110,9 @@ function OptionRow(
           <Text role="body">{option.text}</Text>
           <Sources sources={option.sources} onOpenSource={props.onOpenSource} />
         </View>
-        <Icon name="insert" size={18} color="primary" />
+        {ios && <Icon name="insert" size={18} color="primary" />}
       </Pressable>
-    </FilledRow>
+    </OptionFrame>
   );
 }
 
@@ -95,7 +121,7 @@ function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
   const theme = useTheme();
   const retry = props.view.kind === "unavailable" && props.view.retry;
   return (
-    <FilledRow>
+    <OptionFrame first last>
       <View
         accessibilityLiveRegion="polite"
         style={{
@@ -120,7 +146,7 @@ function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
           />
         )}
       </View>
-    </FilledRow>
+    </OptionFrame>
   );
 }
 
@@ -143,7 +169,8 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
   return (
     <View
       accessibilityLabel="Reply suggestions"
-      style={{ gap: theme.space.sm }}
+      // Android's segments set their own 2 dp apart.
+      style={{ gap: theme.platform === "ios" ? theme.space.sm : 0 }}
     >
       {options.length === 0 ? (
         <Status view={props.view} onRetry={props.onRetry} />
@@ -151,6 +178,8 @@ export function SheetOptions(props: r<SheetOptionsProps>) {
         options.map((option: SuggestionOption, index: number) => (
           <OptionRow
             key={`${String(index)}:${option.text}`}
+            first={index === 0}
+            last={index === options.length - 1}
             option={option}
             onPick={props.onPick}
             onOpenSource={props.onOpenSource}

@@ -9,6 +9,7 @@ import {
   modifierOf,
   nodes,
   pressable,
+  styleOf,
   symbols,
   text,
   useThemeKind,
@@ -34,10 +35,7 @@ const SheetClose = await loadSource(
   "features/memories/components/SheetClose.tsx",
   "SheetClose",
 );
-const DragHandle = await loadSource(
-  "features/memories/components/DragHandle.tsx",
-  "DragHandle",
-);
+const SheetHandle = await loadSource("ui/components/Sheet.tsx", "SheetHandle");
 
 const NOW = Date.parse("2026-10-17T12:00:00");
 
@@ -278,21 +276,24 @@ test("on Android the groups are Material list items on tonal segments, with no g
   expect([calls.chat, calls.deleted]).toEqual([1, 1]);
 });
 
-test("the sheet's drag handle is Material 3's: a 32 by 4 bar with 22 above and below it, hidden from screen readers (C137)", () => {
+test("the sheet's drag handle is the kit's M3 handle on Android (ffdab153): a 32 by 4 pill in onSurfaceVariant centred in 48 dp, hidden from screen readers; iOS's grabber is the system's", () => {
   useThemeKind("android");
-  const tree = draw(DragHandle, {});
-  const [room, bar] = nodes(tree, "View");
-  expect(room?.props.accessibilityElementsHidden).toBe(true);
-  expect(room?.props.style).toMatchObject({
+  const tree = draw(SheetHandle, {});
+  const [area, pill] = nodes(tree, "View");
+  expect(area?.props.accessibilityElementsHidden).toBe(true);
+  expect(area?.props.style).toMatchObject({
+    height: 48,
     alignItems: "center",
-    paddingVertical: 22,
+    justifyContent: "center",
   });
-  expect(bar?.props.style).toMatchObject({
+  expect(pill?.props.style).toMatchObject({
     width: 32,
     height: 4,
     borderRadius: 2,
-    backgroundColor: env.theme.tokens.subtle,
+    backgroundColor: env.theme.tokens.mutedForeground,
   });
+  useThemeKind("ios");
+  expect(draw(SheetHandle, {})).toBeNull();
 });
 
 test("on Android the memory and the cited message keep a list item's insets, so their text never meets the card's edge (C137, \"spacing\")", () => {
@@ -312,8 +313,18 @@ test("on Android the memory and the cited message keep a list item's insets, so 
   ]);
   for (const node of inset)
     expect(node.props.style).toMatchObject({ paddingVertical: 12 });
+  // The memory is the sheet's headline: M3's titleLarge at its own weight.
+  const headline = (tree: unknown) =>
+    nodes(tree, "Text").find((node) =>
+      text(node).startsWith("Ah Ma's clinic check-up"),
+    )!;
+  expect(styleOf(headline(tree))).toMatchObject({
+    fontSize: 22,
+    fontWeight: "400",
+  });
   onIos();
   useThemeKind("ios");
+  expect(styleOf(headline(sheet().tree)).fontWeight).toBe("600");
   // iOS's form rows bring their own insets.
   expect(
     nodes(sheet().tree, "View").some(

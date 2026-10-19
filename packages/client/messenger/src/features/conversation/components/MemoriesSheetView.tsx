@@ -4,7 +4,13 @@ import {
   ModalBottomSheet,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
-import { clickable } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  background,
+  clickable,
+  clip,
+  padding as composePadding,
+  Shapes,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { BottomSheet, Button, Group, Text, VStack } from "@expo/ui/swift-ui";
 import {
   font,
@@ -18,6 +24,7 @@ import {
 import { NativeHost } from "../../../ui/components/NativeHost";
 import { androidColor } from "../../../ui/components/nativeModifiers";
 import { ICONS } from "../../../ui/icons";
+import { LIST, segmentCorners } from "../../../ui/theme/expressive";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
 
@@ -106,35 +113,64 @@ function IosSheet(props: r<MemoriesSheetViewProps>) {
   );
 }
 
-/** Android: Material 3's modal bottom sheet, with its drag handle, listing the memories as list items. */
+/** The corners of the segment at `index` of `count`, as Compose's shape takes them (M3's segmented list). */
+function composeCorners(index: number, count: number) {
+  const corners = segmentCorners({ index, count });
+  return {
+    topStart: corners.borderTopLeftRadius,
+    topEnd: corners.borderTopRightRadius,
+    bottomStart: corners.borderBottomLeftRadius,
+    bottomEnd: corners.borderBottomRightRadius,
+  };
+}
+
+/**
+ * Android: Material 3's modal bottom sheet with its drag handle, the title in
+ * titleLarge, then the memories as one M3 Expressive segmented list group
+ * inside the 16 dp margins (ui.md 1.10): surfaceContainer segments 2 dp apart
+ * on the sheet's surfaceContainerLow, large outside and extra small between,
+ * with "View all message memories…" as the group's last segment.
+ */
 function AndroidSheet(props: r<MemoriesSheetViewProps>) {
-  const { tokens } = useTheme();
+  const theme = useTheme();
+  const { tokens } = theme;
   if (props.entries === null) return null;
   const { entries } = props;
+  const more = props.count > entries.length;
+  const count = entries.length + (more ? 1 : 0);
   const colors = {
     containerColor: "transparent",
     contentColor: androidColor(tokens.foreground),
     supportingContentColor: androidColor(tokens.mutedForeground),
   };
+  const segment = (index: number, onPress: () => void) => [
+    clip(Shapes.RoundedCorner(composeCorners(index, count))),
+    background(tokens.card),
+    clickable(onPress),
+  ];
   return (
     <NativeHost matchContents>
       <ModalBottomSheet
         onDismissRequest={props.onClose}
         containerColor={androidColor(tokens.popover)}
       >
-        <Column>
-          <ListItem colors={colors}>
-            <ListItem.HeadlineContent>
-              <ComposeText style={{ typography: "titleLarge" }}>
-                {TITLE}
-              </ComposeText>
-            </ListItem.HeadlineContent>
-          </ListItem>
-          {entries.map((entry: r<MemoryEntry>) => (
+        <Column
+          verticalArrangement={{ spacedBy: LIST.gap }}
+          modifiers={[
+            composePadding(theme.space.lg, 0, theme.space.lg, theme.space.xxl),
+          ]}
+        >
+          <ComposeText
+            style={{ typography: "titleLarge" }}
+            modifiers={[composePadding(0, 0, 0, theme.space.lg - LIST.gap)]}
+          >
+            {TITLE}
+          </ComposeText>
+          {entries.map((entry: r<MemoryEntry>, index: number) => (
             <ListItem
               key={entry.id}
               colors={colors}
-              modifiers={[clickable(() => props.onOpenMemory(entry.id))]}
+              modifiers={segment(index, () => props.onOpenMemory(entry.id))}
             >
               <ListItem.HeadlineContent>
                 <ComposeText maxLines={LINES} overflow="ellipsis">
@@ -146,8 +182,11 @@ function AndroidSheet(props: r<MemoriesSheetViewProps>) {
               </ListItem.SupportingContent>
             </ListItem>
           ))}
-          {props.count > entries.length && (
-            <ListItem colors={colors} modifiers={[clickable(props.onViewAll)]}>
+          {more && (
+            <ListItem
+              colors={colors}
+              modifiers={segment(entries.length, props.onViewAll)}
+            >
               <ListItem.HeadlineContent>
                 <ComposeText color={androidColor(tokens.primary)}>
                   {VIEW_ALL}

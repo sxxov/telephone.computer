@@ -1,7 +1,7 @@
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
-import { HIDDEN } from "../../../ui/components/a11y";
-import type { TokenName } from "../../../ui/theme/theme";
-import { useTheme } from "../../../ui/theme/useTheme";
+import type { TokenName } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
+import { HIDDEN } from "./a11y";
 
 /** The gradient's id inside its own drawing. */
 const FADE = "fade";
@@ -12,8 +12,8 @@ const FADE = "fade";
  * platform's vector renderer (react-native-svg), not a CSS gradient. Both
  * stops are the token's own colour, at opacity 0 and 1, so the fade never
  * passes through grey, and it follows light and dark with the token. It takes
- * no touches and is hidden from screen readers. DR-08 can fold it into the
- * kit.
+ * no touches and is hidden from screen readers. It fills its parent, which
+ * sets how tall the fade is (the inline group's second suggestion).
  */
 export function FadeOut(props: r<{ to: TokenName }>) {
   const color = useTheme().tokens[props.to];

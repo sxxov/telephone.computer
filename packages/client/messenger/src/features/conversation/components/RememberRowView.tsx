@@ -1,5 +1,6 @@
 import {
   Host,
+  Snackbar as ComposeSnackbar,
   SnackbarHost,
   type SnackbarHostRef,
 } from "@expo/ui/jetpack-compose";
@@ -108,7 +109,7 @@ function IosNotice(props: r<RememberRowViewProps>) {
   );
 }
 
-/** Android: a Material 3 snackbar, shown once there is an outcome, with Undo or Try again as its action. */
+/** Android: a Material 3 snackbar in the kit's colours, shown once there is an outcome, with Undo or Try again as its action. */
 function AndroidNotice(props: r<RememberRowViewProps>) {
   const theme = useTheme();
   const host = useRef<SnackbarHostRef>(null);
@@ -140,7 +141,15 @@ function AndroidNotice(props: r<RememberRowViewProps>) {
         bottom: props.bottom,
       }}
     >
-      <SnackbarHost ref={host} />
+      {/* M3's snackbar on the inverse surface, which is the neutral accent here, as the kit's Snackbar draws it. */}
+      <SnackbarHost ref={host}>
+        <ComposeSnackbar
+          containerColor={theme.tokens.primary}
+          contentColor={theme.tokens.primaryForeground}
+          actionContentColor={theme.tokens.primaryForeground}
+          dismissActionContentColor={theme.tokens.primaryForeground}
+        />
+      </SnackbarHost>
     </Host>
   );
 }

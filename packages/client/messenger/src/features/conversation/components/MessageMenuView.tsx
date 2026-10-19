@@ -13,7 +13,6 @@ import { NativeHost } from "../../../ui/components/NativeHost";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
 import {
   ACTION_ITEMS,
-  actionGlyph,
   type MenuAction,
   type MenuMemories,
   type ReactionPalette,
@@ -109,7 +108,7 @@ function Items(props: r<{ menu: MessageMenu }>) {
         <Button
           key={action}
           label={ACTION_ITEMS[action].label}
-          systemImage={actionGlyph(action).ios}
+          systemImage={ICONS[ACTION_ITEMS[action].icon].ios}
           onPress={() => menu.onAction(action)}
         />
       ))}

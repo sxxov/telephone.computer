@@ -45,7 +45,14 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
         { row: true },
       )}
     >
-      <Avatar name={chat} size={40} seed={match.chatKey} network={network} />
+      <Avatar
+        name={chat}
+        size={40}
+        seed={match.chatKey}
+        network={network}
+        // Android: the badge's ring is the segment's colour, so it reads as cut out of it.
+        {...(theme.platform === "android" ? { ring: "card" as const } : {})}
+      />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View
           style={{

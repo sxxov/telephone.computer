@@ -19,7 +19,7 @@ export type NoteAction =
  * Where a row sits in its section's group: the first and last rows take the
  * group's outer corners, and the last draws no divider under it.
  */
-export type Placed = { first: boolean; last: boolean };
+type Placed = { first: boolean; last: boolean };
 
 /** One row of the Search list, in the order it is drawn. */
 export type SearchItem =

@@ -2,10 +2,8 @@ import { Stack } from "expo-router";
 import { Text } from "../../../ui/components/Text";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../ui/symbols";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { useGlyphImage } from "../glyph-image";
 import {
   ACTION_ITEMS,
-  actionGlyph,
   selectionTitle,
   splitActions,
   type BarAction,
@@ -23,8 +21,11 @@ const MEMORIES = "Memories";
 
 type ButtonProps = { action: BarAction; menu: MessageMenu };
 
-/** Copy or Forward, with the kit's symbol, which the app draws for the bar at start; left out until it is drawn. */
-function KitButton(props: r<ButtonProps>) {
+/**
+ * Copy, Forward or Remember this (its cloud, C137), with the kit's symbol,
+ * which the app draws for the bar at start; left out until it is drawn.
+ */
+function ActionButton(props: r<ButtonProps>) {
   const { icon, label } = ACTION_ITEMS[props.action];
   const symbol = useNativeSymbol(icon, BAR_SYMBOL_SIZE, "foreground");
   if (symbol.android === null) return null;
@@ -34,32 +35,6 @@ function KitButton(props: r<ButtonProps>) {
       accessibilityLabel={label}
       onPress={() => props.menu.onAction(props.action)}
     />
-  );
-}
-
-/** Remember this, with its cloud (C137), drawn the first time the bar shows it; left out until then. */
-function RememberButton(props: r<ButtonProps>) {
-  const image = useGlyphImage(
-    actionGlyph(props.action),
-    BAR_SYMBOL_SIZE,
-    "foreground",
-  );
-  if (image === null) return null;
-  return (
-    <Stack.Toolbar.Button
-      icon={image}
-      accessibilityLabel={ACTION_ITEMS[props.action].label}
-      onPress={() => props.menu.onAction(props.action)}
-    />
-  );
-}
-
-/** One of the actions the bar shows as a button: Copy, Forward, Remember this. */
-function ActionButton(props: r<ButtonProps>) {
-  return props.action === "remember" ? (
-    <RememberButton {...props} />
-  ) : (
-    <KitButton {...props} />
   );
 }
 
@@ -125,7 +100,7 @@ export function SelectionBarView(
   return (
     <>
       <Stack.Title asChild>
-        <Text role="headline" color="foreground" numberOfLines={1}>
+        <Text role="title" color="foreground" numberOfLines={1}>
           {selectionTitle(1)}
         </Text>
       </Stack.Title>

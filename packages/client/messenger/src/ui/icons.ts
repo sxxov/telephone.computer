@@ -41,6 +41,8 @@ export const ICONS = {
   lock: { ios: "lock.fill", android: "lock" },
   offline: { ios: "wifi.slash", android: "wifi_off" },
   memory: { ios: "sparkles", android: "auto_awesome" },
+  // Remember this (C137): a cloud, the owner's "cloud/thinking-looking icon".
+  remember: { ios: "cloud", android: "cloud" },
   wand: { ios: "wand.and.sparkles", android: "auto_fix_high" },
   send: { ios: "arrow.up", android: "send" },
   insert: { ios: "text.insert", android: "input" },
@@ -67,6 +69,7 @@ export const ICONS = {
   mute: { ios: "bell.slash", android: "notifications_off" },
   bell: { ios: "bell", android: "notifications" },
   people: { ios: "person.2", android: "group" },
+  chats: { ios: "bubble.left.and.bubble.right", android: "forum" },
   space: { ios: "rectangle.stack", android: "layers" },
   person: { ios: "person", android: "person" },
   invite: { ios: "person.badge.plus", android: "person_add" },

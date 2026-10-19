@@ -2,10 +2,9 @@ import type { ReadChatFeaturesResponse } from "@common/contracts/native/chat-fea
 import type { ReactionCount } from "@common/contracts/native/message-actions";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { MENU_MEMORIES_SHOWN } from "../../limits";
-import { ICONS, type IconName } from "../../ui/icons";
+import type { IconName } from "../../ui/icons";
 import type { MessageMemories } from "../memories/actions";
 import { forwardable } from "./forward";
-import { REMEMBER_GLYPH, type Glyph } from "./glyphs";
 import { memoryEntries, type MemoryEntry } from "./memory-marks";
 import {
   ownReaction,
@@ -76,7 +75,7 @@ export function menuActions(
  * The words and symbol of each action, on the iOS menu and the Android bar
  * alike. "Select text" opens the message's words to select a part of them
  * (the owner asked what a bare "Select" meant, C137). Remember this has the
- * cloud of `REMEMBER_GLYPH` instead of a kit symbol (see `actionGlyph`).
+ * kit's cloud (`remember`), not the memory sparkle (C137).
  */
 export const ACTION_ITEMS: Readonly<
   Record<MenuAction, { readonly label: string; readonly icon: IconName }>
@@ -86,7 +85,7 @@ export const ACTION_ITEMS: Readonly<
   copy: { label: "Copy", icon: "copy" },
   select: { label: "Select text", icon: "selectText" },
   info: { label: "Message info", icon: "info" },
-  remember: { label: "Remember this", icon: "memory" },
+  remember: { label: "Remember this", icon: "remember" },
   star: { label: "Star", icon: "star" },
   unstar: { label: "Unstar", icon: "star" },
 };
@@ -98,13 +97,6 @@ export const ACTION_ITEMS: Readonly<
  */
 export type BarAction = Extract<MenuAction, "copy" | "forward" | "remember">;
 const BAR_ACTIONS: readonly BarAction[] = ["copy", "forward", "remember"];
-
-/** An action's symbol on each platform: the kit's, or Remember this's cloud. */
-export function actionGlyph(action: MenuAction): Glyph {
-  return action === "remember"
-    ? REMEMBER_GLYPH
-    : ICONS[ACTION_ITEMS[action].icon];
-}
 
 /**
  * Android's selection bar: the most used actions as bar buttons, the rest, in

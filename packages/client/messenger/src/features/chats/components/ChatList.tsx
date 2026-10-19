@@ -1,7 +1,11 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { View } from "react-native";
+import { HIDDEN } from "../../../ui/components/a11y";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
+import { ExpressiveShape } from "../../../ui/components/ExpressiveShape";
+import { Icon } from "../../../ui/components/Icon";
+import { Loading } from "../../../ui/components/Loading";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -80,6 +84,71 @@ type EmptyProps = Pick<
   "empty" | "reading" | "hasMore" | "loadingMore" | "onRetry"
 >;
 
+/** Android's hero shape on an empty list: Material 3 Expressive's 12-sided cookie (ui.md 1.10), with its glyph. */
+const HERO = 96;
+const HERO_GLYPH = 40;
+
+/**
+ * Android: the wait for the first read as M3 Expressive's loading indicator,
+ * the polygon morphing through Material's shapes, over its words; iOS: the
+ * system spinner beside them.
+ */
+function Reading() {
+  const theme = useTheme();
+  if (theme.platform === "ios")
+    return (
+      <ActivityLabel label={READING} layout={{ margin: theme.space.lg }} />
+    );
+  return (
+    <View
+      style={{
+        alignItems: "center",
+        gap: theme.space.sm,
+        paddingVertical: theme.space.xxxl,
+      }}
+    >
+      <Loading label={READING} />
+      {/* The indicator says it to a screen reader; the words are for the eye. */}
+      <View {...HIDDEN}>
+        <Text role="callout" color="mutedForeground" center>
+          {READING}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** What an empty list says: on Android under a hero glyph in an expressive shape, as M3 Expressive draws an empty state. */
+function Nothing(props: r<{ text: string }>) {
+  const theme = useTheme();
+  const words = (
+    <Text role="body" color="mutedForeground" center>
+      {props.text}
+    </Text>
+  );
+  if (theme.platform === "ios")
+    return <View style={{ padding: theme.space.lg }}>{words}</View>;
+  return (
+    <View
+      style={{
+        alignItems: "center",
+        gap: theme.space.lg,
+        padding: theme.space.lg,
+        paddingTop: theme.space.xxxl,
+      }}
+    >
+      <ExpressiveShape
+        shape={{ role: "hero" }}
+        size={HERO}
+        fill={theme.tokens.container}
+      >
+        <Icon name="chats" size={HERO_GLYPH} color="accentForeground" />
+      </ExpressiveShape>
+      {words}
+    </View>
+  );
+}
+
 /**
  * What an empty list says. Chats still being read (the first read, or pages the
  * list is waiting on) say so, so "More chats" never shows over a blank list; a
@@ -102,17 +171,8 @@ function Empty(props: r<EmptyProps>) {
         />
       </View>
     );
-  if (waiting)
-    return (
-      <ActivityLabel label={READING} layout={{ margin: theme.space.lg }} />
-    );
-  return (
-    <View style={{ padding: theme.space.lg }}>
-      <Text role="body" color="mutedForeground" center>
-        {props.empty}
-      </Text>
-    </View>
-  );
+  if (waiting) return <Reading />;
+  return <Nothing text={props.empty} />;
 }
 
 /** Android rows are set apart by space, not by lines. */
@@ -153,7 +213,15 @@ export function ChatList(props: r<ChatListProps>) {
         />
       )}
       ItemSeparatorComponent={android ? Gap : undefined}
-      contentContainerStyle={{ paddingBottom: props.bottomInset ?? 0 }}
+      // Android: the first row sits 8 dp under the Space tabs, which stay above the list.
+      contentContainerStyle={
+        android
+          ? {
+              paddingTop: theme.space.sm,
+              paddingBottom: props.bottomInset ?? 0,
+            }
+          : { paddingBottom: props.bottomInset ?? 0 }
+      }
       onEndReached={
         props.hasMore && !props.loadingMore ? props.onLoadMore : undefined
       }

@@ -74,7 +74,8 @@ function Heading(props: r<{ memory: MemoryResult; now: number }>) {
     <FormSection>
       <FormCustom>
         <View style={customInsets(theme)}>
-          <Text role="title" strong>
+          {/* iOS: a semibold title; Android: M3's titleLarge at its own weight, the sheet's headline. */}
+          <Text role="title" strong={theme.platform === "ios"}>
             {memory.text}
           </Text>
           <View

@@ -1,15 +1,16 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { pressFeedback } from "../../../ui/components/press";
+import { SheetHandle } from "../../../ui/components/Sheet";
 import { Text } from "../../../ui/components/Text";
+import { CORNER } from "../../../ui/theme/expressive";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { DraftStore } from "../../../data/drafts";
 import { usePaidAccount } from "../../groups/api";
-import { HANDLE } from "../../memories/components/DragHandle";
 import {
   useRefinement,
   useSuggestionSlot,
@@ -29,28 +30,79 @@ import { AskField } from "./AskField";
 import { RepliedQuote } from "./RepliedQuote";
 import { SheetOptions } from "./SheetOptions";
 
-/** The handle: Material 3's drag handle (on iOS too, the system's grabber look), and a tap on it shrinks the sheet back. */
+/** M3's level 1 elevation, a standard bottom sheet's shadow, in dp. */
+const SHEET_ELEVATION = 1;
+
+/** iOS: the grabber's look, a 32 x 4 pill in the quiet colour, in a 26 pt tall touch strip. */
+const IOS_GRABBER = { width: 32, height: 4, area: 26 } as const;
+
+/**
+ * The handle, and a tap on it shrinks the sheet back. Android: the kit's M3
+ * drag handle (a 32 x 4 dp pill in onSurfaceVariant, centred in 48 dp, ui.md
+ * 1.10); iOS: the system grabber's look, since the app draws this sheet.
+ */
 function Handle(props: r<{ onCollapse: () => void }>) {
   const theme = useTheme();
+  const ios = theme.platform === "ios";
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel="Hide reply suggestions"
       onPress={props.onCollapse}
+      style={
+        ios
+          ? {
+              height: IOS_GRABBER.area,
+              alignItems: "center",
+              justifyContent: "center",
+            }
+          : null
+      }
+    >
+      {ios ? (
+        <View
+          style={{
+            width: IOS_GRABBER.width,
+            height: IOS_GRABBER.height,
+            borderRadius: IOS_GRABBER.height / 2,
+            backgroundColor: theme.tokens.subtle,
+          }}
+        />
+      ) : (
+        <SheetHandle />
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * The sheet's surface. iOS: the system glass, as the composer's. Android: an
+ * M3 standard bottom sheet, surfaceContainerLow with the extra large corners
+ * and its level 1 shadow (no scrim: the timeline stays usable above it).
+ */
+function Surface(props: r<{ maxHeight: number; children: ReactNode }>) {
+  const theme = useTheme();
+  if (theme.platform === "ios")
+    return (
+      <GlassSurface
+        radius={theme.radius.sheet}
+        layout={{ maxHeight: props.maxHeight }}
+      >
+        {props.children}
+      </GlassSurface>
+    );
+  return (
+    <View
       style={{
-        height: theme.size.hit / 2 + HANDLE.height,
-        alignItems: "center",
-        justifyContent: "center",
+        maxHeight: props.maxHeight,
+        borderRadius: CORNER.extraLarge,
+        overflow: "hidden",
+        backgroundColor: theme.tokens.popover,
+        elevation: SHEET_ELEVATION,
       }}
     >
-      <View
-        style={{
-          ...HANDLE,
-          borderRadius: HANDLE.height / 2,
-          backgroundColor: theme.tokens.subtle,
-        }}
-      />
-    </Pressable>
+      {props.children}
+    </View>
   );
 }
 
@@ -125,10 +177,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
   const drag = useSheetDrag(props.onCollapse);
   return (
     <Animated.View style={[{ maxHeight: props.maxHeight }, drag.moved]}>
-      <GlassSurface
-        radius={theme.radius.sheet}
-        layout={{ maxHeight: props.maxHeight }}
-      >
+      <Surface maxHeight={props.maxHeight}>
         {/* A drag down takes hold of the handle and the attached message. */}
         <GestureDetector gesture={drag.gesture}>
           <View>
@@ -179,7 +228,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
             onSubmit={props.onAskNow}
           />
         </View>
-      </GlassSurface>
+      </Surface>
     </Animated.View>
   );
 }
