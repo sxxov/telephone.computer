@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-15 done — 2026-10-19
+
+- **Change:** `96551f37`: the root cause of iOS glass ignoring dark mode was the navigator having no React Navigation theme, so react-native-screens forced every bar light; `ShellStack` now provides `DarkTheme`/`DefaultTheme` by appearance. Continue with Google is a system glass button and the Apple button is white in dark; Spaces switch with the system segmented Picker (a menu past four) and New Space is a "+" bar button; bar buttons are circles; search's sort is a glass circle with secondary text; the memory sheet has a grabber, Close and a centred title; the remembered banner has no icon; the context-menu preview keeps the bubble's corners; New Space is a full-screen page flow; Space invite's bar is transparent.
+- **Evidence (iOS 27.0 Simulator, dev build, ~50 min):** 37 recaptures pushed to the live board. Not fixed: the largest-text bubble overlap in the context-menu host (`f8ae4b83`, needs RN-measured host size). CI: all 226 messenger, contracts and snapshot files each in its own process (parallel gate, 64 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## DR-17 done — 2026-10-19
 
 - **Change (part 3):** `80e46b0a`, `9ca36ae2`: the reply sheet no longer copies the message; once it lays out, the timeline scrolls the real message to sit 8 pt above the sheet's edge, lifted (a soft shadow on iOS, 3 dp elevation on Android), with the rows after it hidden so nothing peeks between (the overlap the owner saw); tapping the message or the handle shrinks the sheet, and the timeline returns to where it was. The orchestrator gave the test scroll view the new `scrollToIndex`, which the root typecheck caught.

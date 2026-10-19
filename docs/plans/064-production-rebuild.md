@@ -189,7 +189,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
-| DR-15 | iOS fixes from the second review | DR-09 | orch | todo | |
+| DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
 | DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | todo | |
 | DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | done | 9ca36ae2 |
 
