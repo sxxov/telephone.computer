@@ -184,9 +184,9 @@ test("typing in the name field keeps the draft, Continue waits for a name, and t
     disabled: true,
   });
   const field = one(empty, "SwiftTextField");
-  expect(
-    modifiersOf(field).some((modifier) => modifier.$type === "onSubmit"),
-  ).toBe(false);
+  // With no name the return key goes nowhere (the field keeps one submit modifier throughout, DR-09).
+  (modifierOf(field, "onSubmit").eventListener as () => void)();
+  expect(saves).toHaveLength(0);
   (field.props.onTextChange as (text: string) => void)("Aisha  ");
   expect(profileDraft.getDraft().name).toBe("Aisha  ");
   const named = draw(AboutYouScreen, {});

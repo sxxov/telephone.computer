@@ -312,7 +312,7 @@ function FormBody(props: r<FirstRunPageProps>) {
       )}
       {props.form}
       {props.note !== undefined && (
-        <FormPlain>
+        <FormPlain flush>
           <View style={{ paddingTop: space.block }}>
             <FirstRunNote>{props.note}</FirstRunNote>
           </View>

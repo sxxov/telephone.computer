@@ -53,24 +53,27 @@ function CloseButton(props: r<Control>) {
 }
 
 /**
- * The bar's overflow menu of text items behind the platform's "more" symbol:
- * the system's menu on iOS, and on Android the kit's M3 Expressive menu
- * (DR-13), not the router's older square-cornered one.
+ * The bar's overflow menu of text items behind the platform's "more" symbol.
+ * On iOS it is the toolbar's own menu element, returned for the toolbar to hold
+ * directly: iOS reads a toolbar's items from its direct children, so a wrapped
+ * menu was dropped and Restore purchase never showed (DR-09). On Android it is
+ * the kit's M3 Expressive menu, not the router's square-cornered one (DR-13).
  */
-function MoreMenu(props: r<{ items: readonly Control[] }>) {
+function useOverflowMenu(items: readonly r<Control>[] | undefined) {
   const ios = useTheme().platform === "ios";
   const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
+  if (items === undefined) return null;
   if (!ios)
     return (
       <OverflowMenu
         inBar
         label="More options"
-        items={props.items.map((item: r<Control>) => ({
+        items={items.map((item: r<Control>) => ({
           key: item.label,
           label: item.label,
         }))}
         onSelect={(key: string) =>
-          props.items.find((item: r<Control>) => item.label === key)?.onPress()
+          items.find((item: r<Control>) => item.label === key)?.onPress()
         }
       />
     );
@@ -78,7 +81,7 @@ function MoreMenu(props: r<{ items: readonly Control[] }>) {
   if (icon === null) return null;
   return (
     <Stack.Toolbar.Menu icon={icon} accessibilityLabel="More options">
-      {props.items.map((item: r<Control>) => (
+      {items.map((item: r<Control>) => (
         <Stack.Toolbar.MenuAction key={item.label} onPress={item.onPress}>
           {item.label}
         </Stack.Toolbar.MenuAction>
@@ -103,13 +106,18 @@ export function StepFrame(props: r<StepFrameProps>) {
     label: props.trailing?.label ?? "",
     onPress: props.trailing?.onPress ?? NOTHING,
   });
+  const menu = useOverflowMenu(props.menu);
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens[page] }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
       {(props.trailing !== undefined || props.menu !== undefined) && (
         <Stack.Toolbar placement="right">
           {props.trailing !== undefined && trailing}
-          {props.menu !== undefined && <MoreMenu items={props.menu} />}
+          {/* iOS: a text button and a symbol button stay apart, so they do not read as one control (ui.md 6.4). */}
+          {theme.platform === "ios" &&
+            props.trailing !== undefined &&
+            menu !== null && <Stack.Toolbar.Spacer />}
+          {menu}
         </Stack.Toolbar>
       )}
       {props.children}

@@ -25,38 +25,37 @@ const NO_INSETS = { top: 0, leading: 0, bottom: 0, trailing: 0 } as const;
  * hosts at its own width and the height it needs. A screen reader reaches it
  * in its place among the rows.
  *
- * iOS: the words line up with the rows' text and the section footers; `lead`
- * is the block under the large title (a first-run page's subtitle), whose
- * words line up with the title and the cards' edge instead, and which sits
- * just under the bar rather than a section's gap below it.
+ * iOS: the words line up with the rows' text and the section footers, or,
+ * `flush`, with the large title and the cards' edge (a first-run page's own
+ * words, its subtitle and its note). `lead` is the block under the large
+ * title, flush and just under the bar rather than a section's gap below it.
  */
 export function FormPlain(
-  props: r<{ children: ReactElement; lead?: boolean }>,
+  props: r<{ children: ReactElement; lead?: boolean; flush?: boolean }>,
 ) {
   const { platform, space } = useTheme();
   const { width } = useWindowDimensions();
   const lead = props.lead === true;
+  const flush = lead || props.flush === true;
   const ios = platform === "ios";
-  // iOS: a lead block spans the whole width (its section has no side margins)
+  // iOS: a flush block spans the whole width (its section has no side margins)
   // and pads itself to the large title's margin; another block pads to the
   // rows' text inside the form's margins. Android's list already pads its sides.
-  const padding = !ios ? 0 : lead ? iosLayoutMargin(width) : space.lg;
+  const padding = !ios ? 0 : flush ? iosLayoutMargin(width) : space.lg;
   const content = (
-    <FormCustom bare full={lead}>
+    <FormCustom bare full={flush}>
       <View style={{ paddingHorizontal: padding }}>{props.children}</View>
     </FormCustom>
   );
   if (!ios) return <Column modifiers={[fillMaxWidth()]}>{content}</Column>;
   return (
     <Section
-      modifiers={
-        lead
-          ? [
-              listSectionMargins({ edges: "horizontal", length: 0 }),
-              listSectionMargins({ edges: "top", length: 0 }),
-            ]
-          : []
-      }
+      modifiers={[
+        ...(flush
+          ? [listSectionMargins({ edges: "horizontal", length: 0 })]
+          : []),
+        ...(lead ? [listSectionMargins({ edges: "top", length: 0 })] : []),
+      ]}
     >
       <VStack
         modifiers={[

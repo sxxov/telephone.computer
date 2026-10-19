@@ -41,7 +41,17 @@ tags:
     timeout: 30000
 - assertVisible: "Open in chat"
 - takeScreenshot: sources--from-search
-# The sheet opens at half height: Delete this memory is under the sources, a scroll down.
+# The sheet opens at half height: Delete this memory is under the sources, a scroll down. iOS: a tap on the
+# sheet's grabber takes it to full height first, where its list scrolls.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: "Sheet Grabber"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 2000
 - scrollUntilVisible:
     element: "Delete this memory"
     direction: DOWN

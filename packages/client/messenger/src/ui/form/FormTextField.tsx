@@ -103,6 +103,8 @@ function useFieldText(props: r<FormTextFieldProps>) {
 function IosField(props: r<FormTextFieldProps>) {
   const { tokens } = useTheme();
   const { text, report } = useFieldText(props);
+  const submit = useRef(props.onSubmit);
+  submit.current = props.onSubmit;
   const kind = KINDS[props.kind].ios;
   const modifiers: ModifierConfig[] = [
     // The field itself is found by its label: a tap on the row's label text does not focus it.
@@ -116,7 +118,9 @@ function IosField(props: r<FormTextFieldProps>) {
     ...(props.error === true && props.supporting !== undefined
       ? [accessibilityHint(props.supporting)]
       : []),
-    ...(props.onSubmit === undefined ? [] : [onSubmit(props.onSubmit)]),
+    // Always there, calling the latest handler: adding the modifier once the field has text (About You's name
+    // turning valid) made SwiftUI draw a new field, which dropped the keyboard after the first letter (DR-09).
+    onSubmit(() => submit.current?.()),
   ];
   return (
     <VStack alignment="leading" spacing={4}>

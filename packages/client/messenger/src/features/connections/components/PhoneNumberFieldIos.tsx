@@ -22,7 +22,7 @@ import {
   textContentType,
   textInputAutocapitalization,
 } from "@expo/ui/swift-ui/modifiers";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ICONS } from "../../../ui/icons";
 import { useTheme } from "../../../ui/theme/useTheme";
 import {
@@ -100,6 +100,8 @@ export function IosPhoneField(props: r<PhoneNumberFieldProps>) {
   const { tokens } = useTheme();
   // Presented, and still on screen: the list stays until the sheet has slid away.
   const [open, setOpen] = useState(false);
+  const submit = useRef(props.onSubmit);
+  submit.current = props.onSubmit;
   const [shown, setShown] = useState(false);
   const { text, report } = useFieldText(props.national, props.onTyped);
   const code = (
@@ -156,7 +158,9 @@ export function IosPhoneField(props: r<PhoneNumberFieldProps>) {
           textInputAutocapitalization("never"),
           submitLabel("done"),
           accessibilityLabel("Phone number"),
-          ...(props.onSubmit === undefined ? [] : [onSubmit(props.onSubmit)]),
+          // Always there, calling the latest handler: a modifier added once the number is whole made SwiftUI
+          // draw a new field, which dropped the keyboard mid-number (DR-09).
+          onSubmit(() => submit.current?.()),
         ]}
       />
     </HStack>

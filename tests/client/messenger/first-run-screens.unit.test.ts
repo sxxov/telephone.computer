@@ -513,10 +513,13 @@ test("the number page collects only the number (C137): no list of stages, one jo
   expect(input?.props.placeholder).toBe("12-345 6789");
   (input?.props.onTextChange as (value: string) => void)("12-345 6789");
   expect(dispatched).toEqual([{ type: "typed", text: "12-345 6789" }]);
-  // The return key goes on only once the number is valid.
-  expect(
-    modifiersOf(input!).some((modifier) => modifier.$type === "onSubmit"),
-  ).toBe(false);
+  // The return key goes on only once the number is valid. The field keeps one submit modifier throughout, so it
+  // stays the same SwiftUI view as the number turns valid (one added then dropped the keyboard, DR-09).
+  (
+    modifiersOf(input!).find((modifier) => modifier.$type === "onSubmit")
+      ?.eventListener as () => void
+  )();
+  expect(asked).toEqual([]);
   const valid = numberPage("123456789", true);
   (primary(valid).props.onPress as () => void)();
   expect(asked).toEqual(["code"]);

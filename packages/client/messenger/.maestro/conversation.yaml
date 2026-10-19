@@ -119,13 +119,20 @@ tags:
     id: "composer-input"
     text: "Revised \\(shorter\\): Which one do you mean\\?"
 - assertNotVisible: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
-- tapOn:
-    id: "composer-send"
-# A list scrolled up does not move under the reader, so the sent message is scrolled to.
-- scrollUntilVisible:
-    element: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
-    direction: DOWN
-    timeout: 60000
+# The keyboard from Ask goes down as the sheet shrinks and the composer moves with it: Send is tapped once it
+# has settled, and once more if that tap landed while it moved (a second tap on an empty composer does nothing).
+- waitForAnimationToEnd:
+    timeout: 3000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          id: "composer-send"
+      # A list scrolled up does not move under the reader, so the sent message is scrolled to.
+      - scrollUntilVisible:
+          element: "Revised \\(shorter\\): Which one do you mean\\?, .*, Sent"
+          direction: DOWN
+          timeout: 30000
 - takeScreenshot: conversation--sent
 # A message with a memory carries a mark; it opens the memories made from it in a bottom sheet with a drag handle,
 # and a memory opens its sources, the sheet over the chat. The sheet has no bar of its own on Android, so Back

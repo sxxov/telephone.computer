@@ -90,8 +90,16 @@ test("on iOS the return key finishes the field only when the screen can go on, a
   useThemeKind("ios");
   const submitted: string[] = [];
   const plain = one(draw(FormTextField, NAME), "SwiftTextField");
-  expect(types(plain)).not.toContain("onSubmit");
+  // The submit modifier is always there, so the field is the same SwiftUI view whether or not the screen can go
+  // on (one added later drew a new field and dropped the keyboard, DR-09); with nothing to go on to, it does nothing.
+  expect(types(plain)).toContain("onSubmit");
+  (modifierOf(plain, "onSubmit").eventListener as () => void)();
+  expect(submitted).toEqual([]);
   expect(modifierOf(plain, "submitLabel").submitLabel).toBe("done");
+  // The field is found by its label: a tap on the row's label text does not focus it.
+  expect(modifierOf(plain, "accessibilityIdentifier").identifier).toBe(
+    NAME.label,
+  );
   const ready = one(
     draw(FormTextField, { ...NAME, onSubmit: () => submitted.push("go") }),
     "SwiftTextField",
