@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-08 part C merged — 2026-10-19
+
+- **Change:** `dfa0496c`: on Android, Invite Members, the plan page, All Plans, the Space screen and its invite and plans pages take the grouped look (flow steps declare it); the plan page has a 12-sided cookie mark, the price as the largest text, check bullets on a card, and the terms above "Subscribe for $X/month"; All Plans is one radio group with prices at the ends; Choose Chats keeps the plain page so M3's docked search bar shows, with a 34 dp index gutter; the doubled section gap is gone. Kit: `BottomAction page|terms`, `ToggleRow subtitle`, `IconPicker`/`SpaceIcon shape`, new `FormNavRow` and `FormChoiceRow`. iOS paths unchanged.
+- **Evidence:** CI after rebase over parts A and B: all 218 messenger, contracts and snapshot files one by one (new `space-android-look`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The emulator review remains.
+
 ## DR-08 part B merged — 2026-10-19
 
 - **Change:** `fb182091`: on Android the chat list has 56 dp avatars with group chats in the 4-sided cookie, grey bodyMedium previews, tab counts beside their labels (the clipped All badge), and M3's loading indicator and empty hero; Forward To and both searches use the grouped look, Sort is the kit `SelectMenu`; the inline group, reply sheet and memories sheet are segmented with the kit handle; the selection bar uses the cloud for Remember. Kit: new `ListSegment` and `FadeOut`, `SelectMenu inContent`, `remember` and `chats` symbols, an Android `TabCarousel` layout fix; DR-05's `DragHandle` and glyph files and DR-07's `ResultSegment` folded. iOS paths unchanged.
