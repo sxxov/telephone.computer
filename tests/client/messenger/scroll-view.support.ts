@@ -72,6 +72,10 @@ export class ScrollViewModel {
       scrollToOffset: (params: r<{ offset: number; animated: boolean }>) => {
         this.command(`offset ${params.offset}`, params.animated, params.offset);
       },
+      // Row placement (the reply sheet's lift) is not modelled by this fake; the call is recorded only.
+      scrollToIndex: (params: r<{ index: number; animated: boolean }>) => {
+        this.command(`index ${params.index}`, params.animated, this.view.y);
+      },
       getNativeScrollRef: () => ({
         scrollToEnd: (params: r<{ animated: boolean }>) => {
           this.command("end", params.animated, Number.POSITIVE_INFINITY);
