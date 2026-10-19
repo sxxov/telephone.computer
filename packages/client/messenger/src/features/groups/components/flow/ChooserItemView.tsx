@@ -2,7 +2,6 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { pressFeedback } from "../../../../ui/components/press";
-import { SelectMark } from "../../../../ui/components/SelectMark";
 import { Text } from "../../../../ui/components/Text";
 import {
   LIST,
@@ -19,6 +18,7 @@ import {
   INDEX_ROOM,
   type ChooserItem,
 } from "../../chooser";
+import { PICK_MARK, PickMark } from "./PickMark";
 
 /** The avatar's size in a chooser row. */
 const AVATAR = 40;
@@ -70,8 +70,8 @@ type ChatRowProps = {
  * leaving the A–Z index its gutter, which `ListSegment` has no room for), large corners outside the group and extra small ones
  * between segments, 2 dp apart; inside, M3's two-line list item: 16 dp at the
  * sides, the 40 dp avatar 12 dp from the text, the chat's name in titleMedium
- * over its source in bodyMedium, the checkbox at the end. The ripple is
- * clipped to the segment.
+ * over its source in bodyMedium, Material's `Checkbox` at the end (DR-17). The
+ * ripple is clipped to the segment.
  */
 function AndroidChatRow(props: r<ChatRowProps>) {
   const theme = useTheme();
@@ -135,18 +135,18 @@ function AndroidChatRow(props: r<ChatRowProps>) {
             {subtitle}
           </Text>
         </View>
-        <SelectMark checked={props.selected} />
+        <PickMark checked={props.selected} />
       </Pressable>
     </View>
   );
 }
 
 /**
- * A chat as a row of the plain list, as the platform picks from a list: iOS
- * puts a check mark at the end of a picked row, Android draws Material's
- * checkbox symbols (a long list holds no native host per row). The row is the
- * control (a checkbox to a screen reader), and the mark is decoration that
- * takes no touch of its own.
+ * A chat as a row of the plain list, as the platform picks several from a
+ * list (DR-17): iOS leads the row with the selection circle of a list in
+ * multi-select, as Mail and Contacts do in edit mode; Android ends it with
+ * Material's `Checkbox`. The row is the control (a checkbox to a screen
+ * reader), and the mark is decoration that takes no touch of its own.
  */
 function ChatRow(props: r<ChatRowProps>) {
   const theme = useTheme();
@@ -175,6 +175,7 @@ function ChatRow(props: r<ChatRowProps>) {
         { row: true },
       )}
     >
+      <PickMark checked={props.selected} />
       <Avatar
         name={title}
         seed={summary.chatKey}
@@ -193,13 +194,12 @@ function ChatRow(props: r<ChatRowProps>) {
           {subtitle}
         </Text>
       </View>
-      <SelectMark checked={props.selected} />
       {theme.platform === "ios" && (
         <View
           {...HIDDEN}
           style={{
             position: "absolute",
-            left: theme.space.lg + AVATAR + theme.space.lg,
+            left: theme.space.lg * 3 + PICK_MARK + AVATAR,
             right: 0,
             bottom: 0,
             height: StyleSheet.hairlineWidth,

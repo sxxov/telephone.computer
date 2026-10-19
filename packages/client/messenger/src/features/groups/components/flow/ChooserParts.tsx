@@ -1,12 +1,13 @@
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
+import { pressFeedback } from "../../../../ui/components/press";
 import { SecondaryButton } from "../../../../ui/components/SecondaryButton";
 import { Text } from "../../../../ui/components/Text";
-import { ToggleRow } from "../../../../ui/components/ToggleRow";
 import { LIST } from "../../../../ui/theme/expressive";
 import { useListSurface } from "../../../../ui/theme/surface";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { INDEX_GUTTER } from "../../chooser";
+import { PickMark } from "./PickMark";
 
 export type SelectAllRowProps = {
   /** Select All is on: every chat, including chats linked later. */
@@ -18,9 +19,53 @@ const SELECT_ALL_NOTE =
   "Includes every chat on this phone, and chats you link later";
 
 /**
+ * Select All as a checkbox row, as the chats under it are (DR-17, `0218edcd`):
+ * the row is the checkbox to a screen reader and takes the tap, and carries
+ * the same mark as a chat (`PickMark`). Android: M3's list item, the label in
+ * titleMedium over its meaning in bodyMedium, the checkbox at the end. iOS:
+ * the selection circle leads the label, as in a list in multi-select.
+ */
+function SelectAllCheck(props: r<SelectAllRowProps>) {
+  const theme = useTheme();
+  const android = theme.platform === "android";
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel="Select all chats"
+      accessibilityHint={SELECT_ALL_NOTE}
+      accessibilityState={{ checked: props.all }}
+      onPress={() => props.onToggle(!props.all)}
+      {...pressFeedback(
+        theme,
+        {
+          minHeight: android ? LIST.twoLine : theme.size.hit,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: android ? LIST.between : theme.space.lg,
+          paddingHorizontal: theme.space.lg,
+          paddingVertical: android ? LIST.vertical : theme.space.sm,
+        },
+        { row: true },
+      )}
+    >
+      {!android && <PickMark checked={props.all} />}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text role={android ? "headline" : "body"}>Select all chats</Text>
+        {android && (
+          <Text role="callout" color="mutedForeground">
+            {SELECT_ALL_NOTE}
+          </Text>
+        )}
+      </View>
+      {android && <PickMark checked={props.all} />}
+    </Pressable>
+  );
+}
+
+/**
  * Android: Select All as a one-segment M3 Expressive list group, its meaning
- * as the item's supporting text and the switch at its end, inside the margins
- * that leave the A–Z index its gutter.
+ * as the item's supporting text and the checkbox at its end, inside the
+ * margins that leave the A–Z index its gutter.
  */
 function AndroidSelectAll(props: r<SelectAllRowProps>) {
   const theme = useTheme();
@@ -36,17 +81,12 @@ function AndroidSelectAll(props: r<SelectAllRowProps>) {
         overflow: "hidden",
       }}
     >
-      <ToggleRow
-        label="Select all chats"
-        subtitle={SELECT_ALL_NOTE}
-        value={props.all}
-        onValueChange={props.onToggle}
-      />
+      <SelectAllCheck {...props} />
     </View>
   );
 }
 
-/** The Select All switch, and what it means under it. */
+/** The Select All checkbox row, and what it means under it. */
 export function SelectAllRow(props: r<SelectAllRowProps>) {
   const theme = useTheme();
   if (theme.platform === "android") return <AndroidSelectAll {...props} />;
@@ -58,13 +98,10 @@ export function SelectAllRow(props: r<SelectAllRowProps>) {
         style={{
           backgroundColor: theme.tokens.card,
           borderRadius: theme.radius.card,
+          overflow: "hidden",
         }}
       >
-        <ToggleRow
-          label="Select all chats"
-          value={props.all}
-          onValueChange={props.onToggle}
-        />
+        <SelectAllCheck {...props} />
       </View>
       <View
         style={{

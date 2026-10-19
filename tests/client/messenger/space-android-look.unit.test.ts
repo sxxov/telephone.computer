@@ -278,12 +278,14 @@ test("Select All on Android is one segment with its meaning as supporting text, 
     backgroundColor: env.theme.tokens.card,
     borderRadius: 16,
   });
-  expect(nodes(tree, "ComposeText").map((node) => text(node))).toEqual([
+  // M3's two-line item: the label over its meaning as supporting text, Material's Checkbox at the end (DR-17).
+  expect(nodes(tree, "Text").map((node) => text(node))).toEqual([
     "Select all chats",
     "Includes every chat on this phone, and chats you link later",
   ]);
-  // No second caption under the segment.
-  expect(nodes(tree, "Text")).toHaveLength(0);
+  expect(nodes(tree, "Checkbox").map((box) => box.props.value)).toEqual([
+    false,
+  ]);
 });
 
 function subscriptionView(extra: r<Record<string, unknown>> = {}) {

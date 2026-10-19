@@ -342,42 +342,40 @@ test("the strip is as tall as its text at the size the person chose, never a fix
   }
 });
 
-test("Select All is a native switch that says it includes chats linked later", () => {
+test("Select All is a checkbox row, marked as the chats are, that says it includes chats linked later", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const calls: boolean[] = [];
-    const tree = draw(SelectAllRow, {
-      all: true,
-      onToggle: (all: boolean) => calls.push(all),
-    });
-    if (kind.startsWith("ios")) {
-      const [toggle] = nodes(tree, "Switch");
-      expect(toggle?.props).toMatchObject({
-        label: "Select all chats",
-        value: true,
-        disabled: false,
+    const ios = kind.startsWith("ios");
+    for (const all of [true, false]) {
+      const calls: boolean[] = [];
+      const tree = draw(SelectAllRow, {
+        all,
+        onToggle: (next: boolean) => calls.push(next),
       });
-      call(toggle!, "onValueChange", false);
-    } else {
-      // Android's row is the toggle (switch role) with the label beside Compose's drawn switch.
-      const [toggle] = nodes(tree, "ComposeSwitch");
-      expect(toggle?.props).toMatchObject({ value: true, enabled: true });
-      expect(text(nodes(tree, "ComposeText")[0])).toBe("Select all chats");
-      const [row] = nodes(tree, "Row");
-      expect(modifierOf(row!, "toggleable")).toMatchObject({
-        value: true,
-        role: "switch",
-      });
-      (modifierOf(row!, "toggleable").eventListener as () => void)();
+      // The row is the checkbox (DR-17, `0218edcd`), no switch.
+      const row = pressable(tree, "Select all chats");
+      expect(row.props.accessibilityRole).toBe("checkbox");
+      expect(row.props.accessibilityState).toEqual({ checked: all });
+      expect(nodes(tree, "Switch")).toHaveLength(0);
+      expect(nodes(tree, "ComposeSwitch")).toHaveLength(0);
+      // The mark: iOS's selection circle leading the label, Material's Checkbox at the end on Android.
+      if (ios) {
+        expect(symbols(tree, "checkCircle")).toHaveLength(all ? 1 : 0);
+        expect(symbols(tree, "radioOff")).toHaveLength(all ? 0 : 1);
+      } else {
+        const [box] = nodes(tree, "Checkbox");
+        expect(box?.props.value).toBe(all);
+      }
+      call(row);
+      expect(calls).toEqual([!all]);
+      expect(text(tree)).toContain(
+        "Includes every chat on this phone, and chats you link later",
+      );
     }
-    expect(calls).toEqual([false]);
-    expect(text(tree)).toContain(
-      "Includes every chat on this phone, and chats you link later",
-    );
   }
 });
 
-test("a letter is a header, and a chat is a row with the platform's mark: a check on iOS, a checkbox on Android", () => {
+test("a letter is a header, and a chat is a row with the platform's mark: the selection circle on iOS, Material's checkbox on Android", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const ios = kind === "ios";
@@ -406,13 +404,16 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
       disabled: false,
       checked: true,
     });
-    // The mark is the platform's: a check on iOS, Material's checkbox symbols on Android, so a long
-    // list holds no native host per row. It is decoration, and the row carries the checkbox role.
-    expect(symbols(family, "check")).toHaveLength(ios ? 1 : 0);
-    expect(symbols(family, "checkboxOn")).toHaveLength(ios ? 0 : 1);
-    expect(symbols(family, "checkboxOff")).toHaveLength(0);
-    expect(nodes(family, "Checkbox")).toHaveLength(0);
-    expect(nodes(family, "ComposeHost")).toHaveLength(0);
+    // The mark is the platform's own (DR-17, `88856b49`): iOS's selection circle at the row's leading edge,
+    // Material's Checkbox at its end on Android. It is decoration, and the row carries the checkbox role.
+    expect(symbols(family, "checkCircle")).toHaveLength(ios ? 1 : 0);
+    expect(symbols(family, "radioOff")).toHaveLength(0);
+    expect(nodes(family, "Checkbox").map((box) => box.props.value)).toEqual(
+      ios ? [] : [true],
+    );
+    // iOS: the circle leads the row, before the avatar, as in a list in multi-select.
+    if (ios)
+      expect(nodes(row, "SymbolView")[0]?.props.name).toBe(ICONS.checkCircle);
     // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
     expect(logos(family)).toEqual(["whatsapp"]);
     expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
@@ -455,9 +456,11 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
       disabled: false,
       checked: false,
     });
-    expect(symbols(mum, "check")).toHaveLength(0);
-    expect(symbols(mum, "checkboxOff")).toHaveLength(ios ? 0 : 1);
-    expect(nodes(mum, "ComposeHost")).toHaveLength(0);
+    expect(symbols(mum, "checkCircle")).toHaveLength(0);
+    expect(symbols(mum, "radioOff")).toHaveLength(ios ? 1 : 0);
+    expect(nodes(mum, "Checkbox").map((box) => box.props.value)).toEqual(
+      ios ? [] : [false],
+    );
     const locked = draw(ChooserItemView, {
       ...props,
       disabled: true,
