@@ -180,7 +180,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-03 | First-run changes from the review | — | orch | done | 5b8e1141 |
 | DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | done | e5e5c9da |
 | DR-05 | Inline suggestions, reply sheet and selection | — | orch | done | 090460e2 |
-| DR-06 | New Space, plans, the Space screen and invites | — | orch | todo | |
+| DR-06 | New Space, plans, the Space screen and invites | — | orch | done | 15007e27 |
 | DR-07 | Search, chat settings and settings | — | orch | done | d267537f |
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | todo | |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | todo | |
@@ -192,6 +192,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 
 - NU-16 (2026-10-18): the flows are rewritten (`f7a88553`) and pass three times in a row on the Android emulator in light at default text. Still open: dark and largest text, and the device checks, wait for a quiet emulator (another project's app, `io.backemote.babe`, was launched on `emulator-5554` over adb during the dark runs and interrupted them); iOS waits for the iOS Simulator (not installed, disk).
+- DR-06 (2026-10-19): invite emails are built (C138) and off until the owner creates a Resend account, verifies the sending domain (DNS records) and supplies `EMAIL_API_KEY` and `EMAIL_FROM`; the links in them use the app scheme until the invite-link domain exists.
 - BP-07 (2026-10-18): the in-app plan change is built (`f076a120`); a sandbox upgrade and downgrade per store on staging waits on BP-06's owner steps, and must confirm Play's `oldProductId` and deferred mode for a base-plan change within one subscription.
 - BP-06 (2026-10-17): the runbook (`deploy/stores.md`) and enterprise grants are done (`3e020fdd`); a sandbox purchase per store waits on owner steps: Google Play developer account, payments profile, a signed `.aab` upload (needs the owner's upload key) and the slot subscriptions; App Store needs the Apple Developer Program first (postponed). A store-billing build variant (pilot grants off, `EXPO_PUBLIC_STORE_SLOTS` set) follows once products exist.
 - Invite links (NU-11, 2026-10-17) keep the `telephone-computer://` scheme until the owner provides a domain for https Universal Links (iOS) and App Links (Android); owner step: choose the domain and host the association files, then a card switches the links.
