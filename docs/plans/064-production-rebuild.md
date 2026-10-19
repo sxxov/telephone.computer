@@ -3312,6 +3312,8 @@ Commit: `Apply the design review to search and settings`
 
 Deps: DR-01, and each area's structure card before that area.
 
+Runs in parts (orchestrator, 2026-10-19): three code passes in parallel worktrees, each owning its areas' feature folders (A: first run, pairing, settings and chat settings, plus the kit's theme for Google's Settings look on Android; B: chats, forward, conversation, reply sheet, selection, memories, search and sources; C: New Space, plans, the Space screen and invites, after DR-06), then one art-director review on the emulator over every screen. The parts' inputs are listed at the end of the comment list ("Inputs for DR-08").
+
 Steps:
 1. Move every Android screen onto the DR-01 kit and the spec, fixing every visual comment in the list (spacing, alignment, icons, text sizes, truncation, grey preview text, shading); the chats list gets the expressive shapes (`44cd59f1`).
 2. Review each screen on the emulator in light, dark and the largest text against the comment list and the spec, and fix what does not match before calling it done.
