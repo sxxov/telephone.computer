@@ -407,36 +407,96 @@ test("a strip with no count draws no capsule, and one suggestion reads in the si
   ).toHaveLength(1);
 });
 
-function ask(overrides: r<Record<string, unknown>> = {}) {
+function ask(
+  overrides: r<Record<string, unknown>> = {},
+  kind: "ios-glass" | "android" = "ios-glass",
+) {
   const calls: string[] = [];
-  useThemeKind("ios-glass");
+  useThemeKind(kind);
   const tree = draw(AskField, {
     text: "",
     state: { answer: null, status: "idle", reason: null },
     autoFocus: false,
     onChange: (value: string) => calls.push(`type ${value}`),
     onSubmit: () => calls.push("submit"),
+    onFocus: (focused: boolean) => calls.push(`focus ${focused}`),
     ...overrides,
   });
   return { tree, calls };
 }
 
-test('the Ask field is a field, "Ask…", with no button: what is typed asks as the person types, and the return key asks at once', () => {
-  const { tree, calls } = ask();
-  const field = nodes(tree, "TextInput")[0]!;
+test('the Ask field is the platform\'s own text field, "Ask…", with no button: what is typed asks as the person types, and the return key asks at once', () => {
+  // iOS: SwiftUI's TextField (DR-17, `14f85820`), no React Native input.
+  const ios = ask({ autoFocus: true });
+  expect(nodes(ios.tree, "TextInput")).toHaveLength(0);
+  const field = nodes(ios.tree, "SwiftTextField")[0]!;
   expect(field.props).toMatchObject({
     placeholder: "Ask…",
-    accessibilityLabel: "Ask for a reply",
-    returnKeyType: "search",
     maxLength: 500,
+    autoFocus: true,
   });
-  call(field, "onChangeText", "shorter");
-  call(field, "onSubmitEditing");
-  expect(calls).toEqual(["type shorter", "submit"]);
+  expect(modifierOf(field, "accessibilityLabel").label).toBe("Ask for a reply");
+  expect(modifierOf(field, "submitLabel").submitLabel).toBe("search");
+  call(field, "onTextChange", "shorter");
+  (modifierOf(field, "onSubmit").eventListener as () => void)();
+  call(field, "onFocusChange", true);
+  expect(ios.calls).toEqual(["type shorter", "submit", "focus true"]);
   // No Refine button; the wand marks it as the composer's wand does.
-  expect(text(tree)).not.toContain("Refine");
-  expect(glyphs(tree)).toEqual(["wand"]);
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  expect(text(ios.tree)).not.toContain("Refine");
+  expect(glyphs(ios.tree)).toEqual(["wand"]);
+  expect(nodes(ios.tree, "GlassView")).toHaveLength(0);
+  // Android: Material 3's filled TextField as a pill, single line, its Search key asking at once.
+  const android = ask({}, "android");
+  expect(nodes(android.tree, "TextInput")).toHaveLength(0);
+  const material = nodes(android.tree, "TextField")[0]!;
+  expect(material.props).toMatchObject({
+    singleLine: true,
+    maxLength: 500,
+    autoFocus: false,
+    shape: { shape: "pill" },
+    keyboardOptions: { imeAction: "search" },
+  });
+  expect(text(nodes(android.tree, "TextField.Placeholder")[0])).toBe("Ask…");
+  expect(nodes(android.tree, "TextField.LeadingIcon")).toHaveLength(1);
+  expect(nodes(android.tree, "TextField.TrailingIcon")).toHaveLength(0);
+  call(material, "onValueChange", "warmer");
+  (material.props.keyboardActions as { onSearch: () => void }).onSearch();
+  call(material, "onFocusChanged", false);
+  expect(android.calls).toEqual(["type warmer", "submit", "focus false"]);
+});
+
+test("a value the app sets that the field did not type, a cleared ask, is written to the native field; its own echoes are not", () => {
+  useThemeKind("ios-glass");
+  const base = {
+    state: { answer: null, status: "idle", reason: null },
+    autoFocus: false,
+    onSubmit: () => undefined,
+    onFocus: () => undefined,
+  };
+  const typed: string[] = [];
+  const props = (value: string) => ({
+    ...base,
+    text: value,
+    onChange: (next: string) => typed.push(next),
+  });
+  const view = mount(AskField, props(""));
+  view.flush();
+  const field = () => nodes(view.tree, "SwiftTextField")[0]!;
+  // What the latest render's native text was written (the stand-in makes one each render).
+  const writes = () => (field().props.text as { writes: string[] }).writes;
+  call(field(), "onTextChange", "sh");
+  call(field(), "onTextChange", "sho");
+  // The app echoes each report after the field has moved on: neither is written back.
+  view.update(props("sh"));
+  view.flush();
+  view.update(props("sho"));
+  view.flush();
+  expect(writes()).toEqual([]);
+  // The clear button's empty text is the app's own, and is written.
+  view.update(props(""));
+  view.flush();
+  expect(writes()).toEqual([""]);
+  expect(typed).toEqual(["sh", "sho"]);
 });
 
 test("with text, the field has a clear button, a full touch target, that empties it", () => {

@@ -23,6 +23,8 @@ export type ReplyStripProps = {
   onFill: (text: string) => void;
   /** Ends the reply: the strip and the sheet go. */
   onClose: () => void;
+  /** The sheet's Ask field has the keyboard or holds text (true), or neither (false). */
+  onAsking: (asking: boolean) => void;
 };
 
 /** The strip of one message: it reads the options the inline group and the sheet read, for their count. */
@@ -66,6 +68,7 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
         maxHeight={props.maxHeight}
         onFill={props.onFill}
         onCollapse={sheet.collapse}
+        onAsking={props.onAsking}
       />
     );
   if (target !== null && scope !== null)

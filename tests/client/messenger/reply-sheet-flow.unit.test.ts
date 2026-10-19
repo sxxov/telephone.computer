@@ -14,7 +14,7 @@ import {
   type Node,
 } from "./conversation.support";
 import { keyboard } from "./native-conversation.support";
-import { createElement, mount } from "./ui.support";
+import { createElement, modifierOf, mount } from "./ui.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
@@ -144,6 +144,7 @@ function reset(): void {
 /** The reply area above the composer, for a sheet in `state`. */
 function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
+  const asking: boolean[] = [];
   const props = {
     sheet: {
       state,
@@ -164,12 +165,16 @@ function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
     maxHeight: 420,
     onFill: (value: string) => calls.push(`fill ${value}`),
     onClose: () => calls.push("end reply"),
+    onAsking: (now: boolean) => asking.push(now),
     ...over,
   };
   const shown = mount(ReplyStrip, props);
   shown.flush();
-  return { calls, shown, props };
+  return { calls, asking, shown, props };
 }
+
+/** The sheet's Ask field: SwiftUI's TextField (the sheet is drawn on iOS unless a test says otherwise). */
+const askOf = (tree: unknown) => nodes(tree, "SwiftTextField")[0]!;
 
 const press = (tree: unknown, label: string) => {
   const found = labelled(tree, label)[0];
@@ -186,12 +191,12 @@ test("the sheet, up, is the attached message, a divider, three suggestions and t
     words.indexOf(OPTIONS[0]!),
   );
   for (const value of OPTIONS) expect(words).toContain(value);
-  const ask = nodes(shown.tree, "TextInput")[0]!;
-  expect(ask.props).toMatchObject({
-    placeholder: "Ask…",
-    accessibilityLabel: "Ask for a reply",
-    testID: "reply-ask",
-  });
+  const ask = askOf(shown.tree);
+  expect(ask.props).toMatchObject({ placeholder: "Ask…" });
+  expect(modifierOf(ask, "accessibilityLabel").label).toBe("Ask for a reply");
+  expect(modifierOf(ask, "accessibilityIdentifier").identifier).toBe(
+    "reply-ask",
+  );
   // No Refine button, no "Suggested replies" caption.
   expect(words).not.toContain("Refine");
   expect(words).not.toContain("Suggested");
@@ -262,17 +267,16 @@ test("a tapped suggestion fills the composer and shrinks the sheet back to its s
 test("typing in Ask asks as the person types, and the return key asks at once; the answer leads the three suggestions", () => {
   reset();
   const first = area(OPEN);
-  call(
-    nodes(first.shown.tree, "TextInput")[0]!,
-    "onChangeText",
-    "say I'll be late",
-  );
+  call(askOf(first.shown.tree), "onTextChange", "say I'll be late");
   first.shown.update(first.props);
   expect(world.asked).toContain("ask connection-1 say I'll be late");
-  expect(nodes(first.shown.tree, "TextInput")[0]?.props.value).toBe(
-    "say I'll be late",
-  );
-  call(nodes(first.shown.tree, "TextInput")[0]!, "onSubmitEditing");
+  // The field keeps what was typed itself: the app's echo is not written back.
+  expect(
+    (askOf(first.shown.tree).props.text as { writes: string[] }).writes,
+  ).toEqual([]);
+  (
+    modifierOf(askOf(first.shown.tree), "onSubmit").eventListener as () => void
+  )();
   expect(world.asked.at(-1)).toBe("now say I'll be late");
   world.ask.state = {
     answer: "Running 15 min late, sorry!",
@@ -303,10 +307,8 @@ test("while an ask is out the field says so, and a failed ask says why under it"
 test("the wand opens the sheet on its Ask field, which takes the keyboard", () => {
   reset();
   const wand = area({ target, expanded: true, ask: true });
-  expect(nodes(wand.shown.tree, "TextInput")[0]?.props.autoFocus).toBe(true);
-  expect(nodes(area(OPEN).shown.tree, "TextInput")[0]?.props.autoFocus).toBe(
-    false,
-  );
+  expect(askOf(wand.shown.tree).props.autoFocus).toBe(true);
+  expect(askOf(area(OPEN).shown.tree).props.autoFocus).toBe(false);
 });
 
 test("the ask is cleared when the sheet goes", () => {
@@ -317,11 +319,64 @@ test("the ask is cleared when the sheet goes", () => {
   expect(world.asked).toEqual(["clear", "clear"]);
 });
 
+test("the sheet says the Ask field is in use while it has the keyboard or holds text, and not once the sheet goes", () => {
+  reset();
+  const { shown, asking: calls, props } = area(OPEN);
+  expect(calls).toEqual([false]);
+  call(askOf(shown.tree), "onFocusChange", true);
+  shown.update(props);
+  shown.flush();
+  call(askOf(shown.tree), "onTextChange", "warmer");
+  call(askOf(shown.tree), "onFocusChange", false);
+  shown.update(props);
+  shown.flush();
+  // Still in use while it holds text with the keyboard gone; cleared, it is not.
+  expect(calls).toEqual([false, true]);
+  call(askOf(shown.tree), "onTextChange", "");
+  shown.update(props);
+  shown.flush();
+  expect(calls.at(-1)).toBe(false);
+  shown.unmount();
+  expect(calls.at(-1)).toBe(false);
+});
+
+test("while the Ask field is in use the composer's row gives way, so only one field shows; the strip stays", () => {
+  reset();
+  const marker = createElement("View", { testID: "strip" });
+  const dock = (asking: boolean) =>
+    mount(ComposerDock, {
+      composer: composerStub(),
+      onRefine: null,
+      bottom: 34,
+      onHeight: () => undefined,
+      strip: marker,
+      asking,
+    }).tree as Node;
+  // The view that hides the row: it holds the composer's own field.
+  const hidden = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).display === "none" &&
+        nodes(node, "TextInput").some(
+          (input) => input.props.accessibilityLabel === "Message",
+        ),
+    );
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const asking = dock(true);
+    expect(hidden(asking)).toHaveLength(1);
+    expect(
+      nodes(asking, "View").some((node) => node.props.testID === "strip"),
+    ).toBe(true);
+    expect(hidden(dock(false))).toHaveLength(0);
+  }
+});
+
 test("shrunk back, the sheet is its strip: the message and the count of suggestions; tapping it brings the sheet up and its close button ends the reply", () => {
   reset();
   const { shown, calls } = area(STRIP);
   expect(text(shown.tree)).toContain("Wei Jie");
-  expect(nodes(shown.tree, "TextInput")).toHaveLength(0);
+  expect(nodes(shown.tree, "SwiftTextField")).toHaveLength(0);
   press(shown.tree, "Show 3 reply suggestions for Wei Jie's message");
   press(shown.tree, "Cancel reply");
   expect(calls).toEqual(["expand", "end reply"]);

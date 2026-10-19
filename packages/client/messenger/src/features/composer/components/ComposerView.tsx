@@ -24,6 +24,8 @@ export type ComposerViewProps = {
    * when there is no reply.
    */
   strip: ReactNode;
+  /** The reply sheet's Ask field is in use: the row (attach, field, Send) gives way to it. */
+  hideRow?: boolean;
 };
 
 const ROW_GAP = 8;
@@ -238,6 +240,9 @@ function RowAndroid(props: r<ComposerViewProps>) {
  */
 export function ComposerView(props: r<ComposerViewProps>) {
   const { model } = props;
+  // While the reply sheet's Ask field is in use, the row gives way, so one field shows (DR-17). It stays mounted
+  // (the draft and the SwiftUI host keep their state) and comes back as the ask ends.
+  const row = props.hideRow === true ? { display: "none" as const } : null;
   const ios = useTheme().platform === "ios";
   const notices = composerNotices(model);
   const above =
@@ -259,15 +264,17 @@ export function ComposerView(props: r<ComposerViewProps>) {
           <AttachmentChip model={model} />
         </GlassGroup>
       )}
-      {ios ? (
-        <ComposerRowIos
-          model={model}
-          attach={props.attach}
-          onRefine={props.onRefine}
-        />
-      ) : (
-        <RowAndroid {...props} />
-      )}
+      <View style={row}>
+        {ios ? (
+          <ComposerRowIos
+            model={model}
+            attach={props.attach}
+            onRefine={props.onRefine}
+          />
+        ) : (
+          <RowAndroid {...props} />
+        )}
+      </View>
     </View>
   );
 }

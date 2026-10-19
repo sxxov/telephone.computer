@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
@@ -71,6 +72,8 @@ function Floating(
   const { model } = props;
   const { composer, timeline, scope, shown, refineFor, layout, sheet } = model;
   const drafts = props.chat.drafts;
+  // The sheet's Ask field has the keyboard or holds text: the composer's row gives way to it.
+  const [asking, setAsking] = useState(false);
   return (
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
@@ -91,6 +94,7 @@ function Floating(
                 )}
                 drafts={drafts}
                 maxHeight={model.sheetHeight}
+                onAsking={setAsking}
                 onFill={composer.setText}
                 // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
                 onClose={() => {
@@ -107,6 +111,7 @@ function Floating(
           }
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
+          asking={asking && sheet.state.expanded}
         />
         <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
       </FloatingLayer>

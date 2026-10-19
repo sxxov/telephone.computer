@@ -9,6 +9,8 @@ type ComposerProps = {
   onRefine: (() => void) | null;
   /** The reply's strip, the one reply indicator, above the rest of the composer; null when there is no reply. */
   strip: ReactNode;
+  /** The reply sheet's Ask field is in use: only the strip and the notices show. */
+  hideRow?: boolean;
 };
 
 /** The composer, whose Attach button is the platform's own menu (see `AttachMenu`). */
@@ -26,6 +28,7 @@ export function Composer(props: r<ComposerProps>) {
       }
       onRefine={props.onRefine}
       strip={props.strip}
+      hideRow={props.hideRow === true}
     />
   );
 }

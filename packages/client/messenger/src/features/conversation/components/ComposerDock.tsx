@@ -19,6 +19,8 @@ export type ComposerDockProps = {
   /** Distance from the bottom of the screen with the keyboard down: the home indicator's height or more. */
   bottom: number;
   onHeight: (height: number) => void;
+  /** The reply sheet's Ask field is in use: the composer's row gives way, so one field shows (DR-17). */
+  asking: boolean;
 };
 
 /**
@@ -85,6 +87,7 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         model={props.composer}
         onRefine={props.onRefine}
         strip={props.strip}
+        hideRow={props.asking}
       />
     </View>
   );

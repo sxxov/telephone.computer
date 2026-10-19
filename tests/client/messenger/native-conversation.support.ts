@@ -71,8 +71,10 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   GlassEffectContainer: host("GlassEffectContainer"),
   BottomSheet: host("SwiftBottomSheet"),
   Group: host("SwiftGroup"),
+  TextField: host("SwiftTextField"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  accessibilityHint: modifier("accessibilityHint", "hint"),
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),
   buttonBorderShape: modifier("buttonBorderShape", "shape"),
@@ -90,6 +92,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     $type: "onTapGesture",
     eventListener: handler,
   }),
+  onSubmit: (handler: () => void) => ({
+    $type: "onSubmit",
+    eventListener: handler,
+  }),
+  submitLabel: modifier("submitLabel", "submitLabel"),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
   progressViewStyle: modifier("progressViewStyle", "style"),
@@ -133,8 +140,24 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "ConfirmButton",
     "DismissButton",
   ]),
-  TextField: compound("TextField", ["Label"]),
-  useNativeState: (initial: string) => ({ state: initial }),
+  TextField: compound("TextField", [
+    "Label",
+    "Placeholder",
+    "LeadingIcon",
+    "TrailingIcon",
+  ]),
+  // What a native field keeps for itself: its first text, and what the app writes to it.
+  useNativeState: (initial: string) => {
+    const box = {
+      state: initial,
+      writes: [] as string[],
+      set: (next: string) => {
+        box.state = next;
+        box.writes.push(next);
+      },
+    };
+    return box;
+  },
   SingleChoiceSegmentedButtonRow: host("SegmentedButtonRow"),
   SegmentedButton: compound("SegmentedButton", ["Label"]),
   Checkbox: host("Checkbox"),

@@ -159,6 +159,7 @@ type ReplySheetViewProps = {
   onRetry: () => void;
   onAsk: (text: string) => void;
   onAskNow: () => void;
+  onAskFocus: (focused: boolean) => void;
   onCollapse: () => void;
 };
 
@@ -226,6 +227,7 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
             autoFocus={props.autoFocus}
             onChange={props.onAsk}
             onSubmit={props.onAskNow}
+            onFocus={props.onAskFocus}
           />
         </View>
       </Surface>
@@ -248,7 +250,23 @@ export type ReplySheetProps = {
   onFill: (text: string) => void;
   /** Shrinks the sheet back into its strip. */
   onCollapse: () => void;
+  /**
+   * The Ask field has the keyboard or holds text (true), or neither (false),
+   * and false as the sheet goes: the composer's row gives way while it is true.
+   */
+  onAsking: (asking: boolean) => void;
 };
+
+/** Tells the conversation whether the Ask field is in use, and that it is not once the sheet goes. */
+function useAskingReport(
+  focused: boolean,
+  text: string,
+  onAsking: (asking: boolean) => void,
+): void {
+  const asking = focused || text !== "";
+  useEffect(() => onAsking(asking), [asking, onAsking]);
+  useEffect(() => () => onAsking(false), [onAsking]);
+}
 
 /**
  * The reply sheet of one message: the Space's suggestions for it, and the Ask
@@ -256,7 +274,8 @@ export type ReplySheetProps = {
  * person types, once they pause; the answer joins the suggestions. Picking a
  * suggestion fills the composer and shrinks the sheet back; the memories a
  * suggestion came from open their sources. The ask is cleared when the sheet
- * goes or moves to another message.
+ * goes or moves to another message. While the Ask field has the keyboard or
+ * holds text, the composer's row gives way to it (DR-17), so one field shows.
  */
 export function ReplySheet(props: r<ReplySheetProps>) {
   const router = useRouter();
@@ -270,6 +289,8 @@ export function ReplySheet(props: r<ReplySheetProps>) {
     scope.chat,
   );
   const [askText, setAskText] = useState("");
+  const [askFocused, setAskFocused] = useState(false);
+  useAskingReport(askFocused, askText, props.onAsking);
   const { clear } = asking;
   useEffect(() => {
     setAskText("");
@@ -308,6 +329,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
         asking.ask(request(text));
       }}
       onAskNow={() => asking.now(request(askText))}
+      onAskFocus={setAskFocused}
       onCollapse={onCollapse}
     />
   );
