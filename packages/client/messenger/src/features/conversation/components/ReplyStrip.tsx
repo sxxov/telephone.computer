@@ -25,6 +25,8 @@ export type ReplyStripProps = {
   onClose: () => void;
   /** The sheet's Ask field has the keyboard or holds text (true), or neither (false). */
   onAsking: (asking: boolean) => void;
+  /** The sheet has measured itself for this target (its key), or gone (null). */
+  onSheetShown: (targetKey: string | null) => void;
 };
 
 /** The strip of one message: it reads the options the inline group and the sheet read, for their count. */
@@ -61,7 +63,6 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
       <ReplySheet
         scope={scope}
         target={target}
-        original={props.original}
         replied={props.replied}
         drafts={props.drafts}
         ask={sheet.state.ask}
@@ -69,6 +70,7 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
         onFill={props.onFill}
         onCollapse={sheet.collapse}
         onAsking={props.onAsking}
+        onShown={props.onSheetShown}
       />
     );
   if (target !== null && scope !== null)

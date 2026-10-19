@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useState,
   type ReactElement,
   type ReactNode,
 } from "react";
@@ -12,9 +13,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { PillButton } from "../../../ui/components/PillButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
-import type { ScrollHandlers } from "../../media/api";
 import type { BottomAnchor } from "../anchor";
 import type { MessageRow, TimelineRow } from "../bubbles";
+import type { SheetLift } from "../lift";
+import type { DragHandlers } from "../reply-sheet";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 
 export type TimelineProps = {
@@ -32,8 +34,11 @@ export type TimelineProps = {
   renderMessage: (row: r<MessageRow>) => ReactNode;
   /** Draws the rows again when it changes: names and memories arrive after the messages. */
   extraData: unknown;
-  /** The list's scroll events, which say when it settles (media reads wait for it). */
-  scroll?: ScrollHandlers;
+  /**
+   * The list's scroll events, which say when it settles (media reads wait for
+   * it) and how far a drag went (a long one shrinks the reply sheet back).
+   */
+  scroll?: DragHandlers;
   footer: ReactElement | null;
   /** Keeps the newest rows in view as content grows below a list that shows its end. */
   anchor: BottomAnchor;
@@ -41,6 +46,8 @@ export type TimelineProps = {
   inset: { top: number; bottom: number };
   /** How much less than its own height the keyboard lifts the list (see `ChatScroll.offset`). */
   keyboardOffset: number;
+  /** The reply sheet's message, held floating over the sheet; null while the sheet is down. */
+  lift: SheetLift | null;
 };
 
 type StartProps = Pick<
@@ -127,6 +134,72 @@ function itemType(row: r<TimelineRow>): string {
 }
 
 /**
+ * The reply sheet's hold on the list (DR-17, `fc25ec21`): while the sheet is
+ * up, its message is held floating just over it, and the rows after it, which
+ * the sheet covers, are hidden so none shows between the message and the
+ * sheet. When the sheet goes the list goes back to where it was. A drag of
+ * the list hands it back to the reader: the rows show again and the message
+ * is no longer held.
+ */
+function useLift(
+  anchor: BottomAnchor,
+  lift: r<SheetLift> | null,
+): { hideAfter: number | null; letGo: () => void } {
+  const [freed, setFreed] = useState<string | null>(null);
+  const key = lift?.key ?? null;
+  const holding = lift !== null && freed !== key;
+  const index = lift?.index ?? -1;
+  const above = lift?.above ?? 0;
+  useEffect(() => {
+    if (lift === null) anchor.release();
+    else if (holding) anchor.lift({ index, above });
+  }, [anchor, key, holding, index, above]);
+  return {
+    hideAfter: holding ? index : null,
+    letGo: () => {
+      if (!holding) return;
+      anchor.letGo();
+      setFreed(key);
+    },
+  };
+}
+
+/**
+ * What the timeline tells its scroll view (`ChatScroll`), and what it tells
+ * its anchor of the room below the content: the home indicator's height,
+ * which iOS's automatic content inset adds, and the keyboard's padding.
+ */
+function useChatScroll(anchor: BottomAnchor, keyboardOffset: number) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const automatic = theme.platform === "ios" ? insets.bottom : 0;
+  useEffect(() => anchor.setAutomatic(automatic), [anchor, automatic]);
+  const onInsetChange = useCallback(
+    (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
+    [anchor],
+  );
+  return useMemo(
+    () => ({ offset: keyboardOffset, onInsetChange }),
+    [keyboardOffset, onInsetChange],
+  );
+}
+
+/** A row the sheet covers: kept in the list, so nothing moves, but not drawn or touched. */
+function Covered(props: r<{ hidden: boolean; children: ReactNode }>) {
+  if (!props.hidden) return <>{props.children}</>;
+  return (
+    <View
+      style={{ opacity: 0 }}
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
  * A chat's messages, newest at the bottom. FlashList 2 has no `inverted`;
  * the list starts rendering from the bottom, keeps its position when older
  * pages arrive above, and reads the next older page near the top. Its scroll
@@ -139,23 +212,23 @@ function itemType(row: r<TimelineRow>): string {
  */
 export function Timeline(props: r<TimelineProps>) {
   const theme = useTheme();
-  const insets = useSafeAreaInsets();
   const { anchor } = props;
-  // The home indicator's height, which iOS's automatic content inset adds below the list.
-  const automatic = theme.platform === "ios" ? insets.bottom : 0;
-  useEffect(() => anchor.setAutomatic(automatic), [anchor, automatic]);
-  const onInsetChange = useCallback(
-    (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
-    [anchor],
-  );
-  const scroll = useMemo(
-    () => ({ offset: props.keyboardOffset, onInsetChange }),
-    [props.keyboardOffset, onInsetChange],
+  const scroll = useChatScroll(anchor, props.keyboardOffset);
+  const lifted = useLift(anchor, props.lift);
+  const { hideAfter } = lifted;
+  // The rows draw again when the sheet's hold changes which of them are hidden.
+  const extraData = useMemo(
+    () => ({ env: props.extraData, hideAfter }),
+    [props.extraData, hideAfter],
   );
   const list = (
     <ChatScrollContext value={scroll}>
       <FlashList
         {...props.scroll}
+        onScrollBeginDrag={(event) => {
+          lifted.letGo();
+          props.scroll?.onScrollBeginDrag(event);
+        }}
         renderScrollComponent={ChatScrollView}
         // On iOS the system starts the messages below the transparent bar; the
         // list is the screen's first scroll view, which the bar's scroll edge
@@ -168,14 +241,16 @@ export function Timeline(props: r<TimelineProps>) {
         data={props.rows}
         keyExtractor={(row) => row.key}
         getItemType={itemType}
-        extraData={props.extraData}
-        renderItem={({ item }) =>
-          item.kind === "day" ? (
-            <Day label={item.label} />
-          ) : (
-            <>{props.renderMessage(item)}</>
-          )
-        }
+        extraData={extraData}
+        renderItem={({ item, index }) => (
+          <Covered hidden={hideAfter !== null && index > hideAfter}>
+            {item.kind === "day" ? (
+              <Day label={item.label} />
+            ) : (
+              props.renderMessage(item)
+            )}
+          </Covered>
+        )}
         contentContainerStyle={{
           paddingTop: props.inset.top,
           paddingBottom: props.inset.bottom,

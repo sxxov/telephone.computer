@@ -46,6 +46,7 @@ function TimelineLayer(
           anchor={model.anchor}
           inset={{ top: layout.top, bottom: layout.timelineBottom }}
           keyboardOffset={layout.keyboardOffset}
+          lift={model.lift}
           footer={
             <SendFooter
               account={props.chat.account}
@@ -95,6 +96,7 @@ function Floating(
                 drafts={drafts}
                 maxHeight={model.sheetHeight}
                 onAsking={setAsking}
+                onSheetShown={model.setSheetShown}
                 onFill={composer.setText}
                 // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
                 onClose={() => {

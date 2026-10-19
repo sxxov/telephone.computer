@@ -180,5 +180,9 @@ export function collapseAfterScroll(
  */
 export type SheetOpener = {
   readonly expandedKey: string | null;
+  /** The message the sheet is up for, which floats over it, lifted (DR-17); null while it is down. */
+  readonly expandedId: string | null;
   open(target: r<SuggestionTarget>): void;
+  /** Shrinks the sheet back: a tap on the floating message. */
+  collapse(): void;
 };

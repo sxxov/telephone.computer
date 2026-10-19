@@ -202,12 +202,15 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const selected =
     !ios && state.selection?.event.messageId === row.event.messageId;
   const grouped = env.scope !== null && env.replyable.has(row.event.messageId);
+  // The reply sheet is up for this message: it floats just over the sheet, lifted, and a tap shrinks the sheet.
+  const lifted = env.replySheet.expandedId === row.event.messageId;
   const bubble = (
     <Bubble
       view={view}
       media={media}
       sparkle={sparkleFor(row, view, env, memories)}
       grouped={grouped}
+      {...(lifted ? { lifted, onPress: env.replySheet.collapse } : {})}
       {...hosted}
       {...(ios ? {} : { onLongPress: () => state.select(press) })}
     />

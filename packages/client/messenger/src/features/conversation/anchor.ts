@@ -80,6 +80,18 @@ function anchoredOffset(
 /** The part of FlashList's handle the anchor scrolls with. */
 type ScrollTarget = {
   scrollToOffset(params: r<{ offset: number; animated: boolean }>): void;
+  /**
+   * Puts a row where `viewPosition` and `viewOffset` say: with `viewPosition`
+   * 1, the row's bottom sits `viewOffset` above the list's bottom edge.
+   */
+  scrollToIndex(
+    params: r<{
+      index: number;
+      animated: boolean;
+      viewPosition: number;
+      viewOffset: number;
+    }>,
+  ): unknown;
   /** The native scroll view, which scrolls to its end as it is when it runs. */
   getNativeScrollRef(): {
     scrollToEnd(params: r<{ animated: boolean }>): void;
@@ -119,7 +131,26 @@ export type BottomAnchor = {
    * events never carry.
    */
   setAutomatic(bottom: number): void;
+  /**
+   * Holds a row with its bottom `above` points over the list's bottom edge
+   * (and the keyboard's padding over that), in place of following the
+   * newest rows: the reply sheet's message, floating over the sheet (DR-17).
+   * The first hold scrolls there with an animation; a later one, and every
+   * change of the list's height or content while it holds, puts the row back
+   * at once.
+   */
+  lift(at: r<{ index: number; above: number }>): void;
+  /** The reader scrolled the list while it held a row: it lets the row go, and goes back nowhere. */
+  letGo(): void;
+  /**
+   * The sheet went: the list lets its row go and goes back to where it was
+   * before the hold (its end, if it showed it), unless the reader let it go.
+   */
+  release(): void;
 };
+
+/** Where the list was before it held a row: the reader's place, which it goes back to. */
+type Place = { offset: number; atEnd: boolean };
 
 /** The adjusted bottom inset for a padding: the padding and the system's automatic room. */
 function insetOf(geometry: r<ListGeometry>, padding: number): number {
@@ -204,6 +235,49 @@ function settled(
 }
 
 /**
+ * The hold of one list (`BottomAnchor.lift`): the row it holds, where the
+ * list was before, and the scrolls that put the row back or go back.
+ */
+function lifter(geometry: r<ListGeometry>, list: () => r<ScrollTarget> | null) {
+  let held: r<{ index: number; above: number }> | null = null;
+  let before: Place | null = null;
+  const hold = (animated: boolean) => {
+    const target = list();
+    if (held === null || target === null) return;
+    void target.scrollToIndex({
+      index: held.index,
+      animated,
+      viewPosition: 1,
+      viewOffset: held.above + geometry.padding,
+    });
+  };
+  return {
+    holding: () => held !== null,
+    hold,
+    lift: (at: r<{ index: number; above: number }>) => {
+      const first = held === null;
+      if (first) before = { offset: geometry.offset, atEnd: geometry.atEnd };
+      held = { index: at.index, above: at.above };
+      hold(first);
+    },
+    letGo: () => {
+      held = null;
+      before = null;
+    },
+    release: () => {
+      const place = before;
+      const target = list();
+      held = null;
+      before = null;
+      if (place === null || target === null) return;
+      const native = place.atEnd ? target.getNativeScrollRef() : null;
+      if (native !== null) native.scrollToEnd({ animated: true });
+      else target.scrollToOffset({ offset: place.offset, animated: true });
+    },
+  };
+}
+
+/**
  * One timeline list's anchor. It follows the list's geometry from the
  * list's own events and scrolls it at once (no animation) when a change of
  * height or content calls for it (anchoredOffset). Events reach it late and
@@ -225,7 +299,16 @@ export function bottomAnchor(): BottomAnchor {
     behind: 0,
     atEnd: false,
   };
+  const lifted = lifter(geometry, () => list);
   const settle = (height: number, contentHeight: number) => {
+    if (lifted.holding()) {
+      const changed =
+        height !== geometry.height || contentHeight !== geometry.contentHeight;
+      geometry.height = height;
+      geometry.contentHeight = contentHeight;
+      if (changed) lifted.hold(false);
+      return;
+    }
     const { offset, follow, moves } = settled(geometry, height, contentHeight);
     if (!moves || list === null) return;
     const native = follow ? list.getNativeScrollRef() : null;
@@ -253,5 +336,8 @@ export function bottomAnchor(): BottomAnchor {
       geometry.automatic = bottom;
       recheck(geometry);
     },
+    lift: lifted.lift,
+    letGo: lifted.letGo,
+    release: lifted.release,
   };
 }

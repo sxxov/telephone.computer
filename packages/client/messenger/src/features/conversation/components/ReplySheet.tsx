@@ -4,9 +4,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
-import { pressFeedback } from "../../../ui/components/press";
 import { SheetHandle } from "../../../ui/components/Sheet";
-import { Text } from "../../../ui/components/Text";
 import { CORNER } from "../../../ui/theme/expressive";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { DraftStore } from "../../../data/drafts";
@@ -22,7 +20,7 @@ import type {
   SuggestionTarget,
 } from "../../suggestions/requests";
 import type { SlotView } from "../../suggestions/slot";
-import type { Original, RepliedRow } from "../replied";
+import type { RepliedRow } from "../replied";
 import { pickSuggestion } from "../reply-start";
 import { sourcesRoute } from "../routes";
 import { useSheetDrag } from "../use-sheet-drag";
@@ -106,47 +104,7 @@ function Surface(props: r<{ maxHeight: number; children: ReactNode }>) {
   );
 }
 
-/**
- * The message the sheet answers, attached at the sheet's top (C137) as an
- * incoming bubble: who sent it and what it says, kept on screen whatever the
- * keyboard does. A tap on it shrinks the sheet back.
- */
-function AttachedMessage(
-  props: r<{ original: Original | null; onCollapse: () => void }>,
-) {
-  const theme = useTheme();
-  const name = props.original?.name ?? "Earlier message";
-  const text = props.original?.text ?? "";
-  return (
-    <View
-      style={{
-        alignSelf: "flex-start",
-        maxWidth: "100%",
-        borderRadius: theme.radius.bubble,
-        overflow: "hidden",
-        backgroundColor: theme.tokens.bubbleIn,
-      }}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`Replying to ${name}: ${text}`}
-        accessibilityHint="Hides the reply suggestions"
-        onPress={props.onCollapse}
-        {...pressFeedback(theme, { paddingHorizontal: 13, paddingVertical: 9 })}
-      >
-        <Text role="caption" strong color="mutedForeground" numberOfLines={1}>
-          {name}
-        </Text>
-        <Text role="body" color="bubbleInForeground" numberOfLines={3}>
-          {text}
-        </Text>
-      </Pressable>
-    </View>
-  );
-}
-
 type ReplySheetViewProps = {
-  original: Original | null;
   replied: RepliedRow | null;
   view: SlotView;
   askText: string;
@@ -161,15 +119,19 @@ type ReplySheetViewProps = {
   onAskNow: () => void;
   onAskFocus: (focused: boolean) => void;
   onCollapse: () => void;
+  /** The sheet has been laid out, at its height. */
+  onLayout: () => void;
 };
 
 /**
  * The reply sheet, up (C137): it has taken over from the message's inline
- * group and sits above the composer, which stays in view below it. Top to
- * bottom: the drag handle, the message it answers attached at its top, the
- * real reply when there is one, a divider, three suggestions, and the "Ask…"
- * field. Dragging it down about 300 points, or tapping the handle or the
- * message, shrinks it back into its strip.
+ * group and sits above the composer, which stays in view below it. The
+ * message it answers is not copied into it: the timeline holds the message
+ * itself, floating just above the sheet (DR-17, `fc25ec21`). Top to bottom:
+ * the drag handle, the real reply when there is one with a divider under it,
+ * three suggestions, and the "Ask…" field. Dragging the handle down about 300
+ * points, or tapping it or the floating message, shrinks it back into its
+ * strip.
  */
 function ReplySheetView(props: r<ReplySheetViewProps>) {
   const theme = useTheme();
@@ -177,35 +139,33 @@ function ReplySheetView(props: r<ReplySheetViewProps>) {
   // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
   const drag = useSheetDrag(props.onCollapse);
   return (
-    <Animated.View style={[{ maxHeight: props.maxHeight }, drag.moved]}>
+    <Animated.View
+      style={[{ maxHeight: props.maxHeight }, drag.moved]}
+      onLayout={props.onLayout}
+    >
       <Surface maxHeight={props.maxHeight}>
-        {/* A drag down takes hold of the handle and the attached message. */}
+        {/* A drag down takes hold of the handle. */}
         <GestureDetector gesture={drag.gesture}>
           <View>
             <Handle onCollapse={props.onCollapse} />
-            <View style={{ paddingHorizontal: inset }}>
-              <AttachedMessage
-                original={props.original}
-                onCollapse={props.onCollapse}
-              />
-            </View>
           </View>
         </GestureDetector>
         {props.replied !== null && (
-          <View
-            style={{ paddingHorizontal: inset, paddingTop: theme.space.md }}
-          >
-            <RepliedQuote replied={props.replied} />
-          </View>
+          <>
+            <View style={{ paddingHorizontal: inset }}>
+              <RepliedQuote replied={props.replied} />
+            </View>
+            <View
+              style={{
+                height: 1,
+                marginHorizontal: inset,
+                marginTop: theme.space.md,
+                backgroundColor: theme.tokens.border,
+              }}
+            />
+          </>
         )}
-        <View
-          style={{
-            height: 1,
-            marginHorizontal: inset,
-            marginVertical: theme.space.md,
-            backgroundColor: theme.tokens.border,
-          }}
-        />
+        <View style={{ height: theme.space.md }} />
         <ScrollView
           // A suggestion tapped while the Ask field has the keyboard acts at once.
           keyboardShouldPersistTaps="handled"
@@ -239,7 +199,6 @@ export type ReplySheetProps = {
   scope: SuggestionScope;
   /** The message the sheet is for. */
   target: SuggestionTarget;
-  original: Original | null;
   /** Its real reply, shown first; null when it has none or the message is older than the loaded pages. */
   replied: RepliedRow | null;
   drafts: DraftStore;
@@ -255,6 +214,11 @@ export type ReplySheetProps = {
    * and false as the sheet goes: the composer's row gives way while it is true.
    */
   onAsking: (asking: boolean) => void;
+  /**
+   * The sheet has been laid out for its target (its key), and has gone
+   * (null): from the first, the timeline holds the message over it.
+   */
+  onShown: (targetKey: string | null) => void;
 };
 
 /** Tells the conversation whether the Ask field is in use, and that it is not once the sheet goes. */
@@ -291,6 +255,8 @@ export function ReplySheet(props: r<ReplySheetProps>) {
   const [askText, setAskText] = useState("");
   const [askFocused, setAskFocused] = useState(false);
   useAskingReport(askFocused, askText, props.onAsking);
+  const { onShown } = props;
+  useEffect(() => () => onShown(null), [onShown]);
   const { clear } = asking;
   useEffect(() => {
     setAskText("");
@@ -305,7 +271,6 @@ export function ReplySheet(props: r<ReplySheetProps>) {
   });
   return (
     <ReplySheetView
-      original={props.original}
       replied={props.replied}
       view={slot.view}
       askText={askText}
@@ -330,6 +295,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
       }}
       onAskNow={() => asking.now(request(askText))}
       onAskFocus={setAskFocused}
+      onLayout={() => onShown(target.targetKey)}
       onCollapse={onCollapse}
     />
   );

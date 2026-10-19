@@ -145,6 +145,7 @@ function reset(): void {
 function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const asking: boolean[] = [];
+  const shownKeys: (string | null)[] = [];
   const props = {
     sheet: {
       state,
@@ -166,11 +167,12 @@ function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
     onFill: (value: string) => calls.push(`fill ${value}`),
     onClose: () => calls.push("end reply"),
     onAsking: (now: boolean) => asking.push(now),
+    onSheetShown: (key: string | null) => shownKeys.push(key),
     ...over,
   };
   const shown = mount(ReplyStrip, props);
   shown.flush();
-  return { calls, asking, shown, props };
+  return { calls, asking, shownKeys, shown, props };
 }
 
 /** The sheet's Ask field: SwiftUI's TextField (the sheet is drawn on iOS unless a test says otherwise). */
@@ -182,15 +184,25 @@ const press = (tree: unknown, label: string) => {
   call(found, "onPress");
 };
 
-test("the sheet, up, is the attached message, a divider, three suggestions and the Ask field, top to bottom, with a drag handle", () => {
+test("the sheet, up, holds no copy of the message, which the timeline holds over it: a drag handle, three suggestions and the Ask field", () => {
   reset();
-  const { shown } = area(OPEN);
+  const { shown, shownKeys } = area(OPEN);
   const words = text(shown.tree);
-  // The message it answers is attached at the top, then the suggestions, then Ask.
-  expect(words.indexOf("Can someone pick up Ah Ma?")).toBeLessThan(
-    words.indexOf(OPTIONS[0]!),
-  );
+  // The message is not copied into the sheet (DR-17, `fc25ec21`), and with no real reply there is no divider.
+  expect(words).not.toContain("Can someone pick up Ah Ma?");
+  expect(
+    labelled(shown.tree, "Replying to Wei Jie: Can someone pick up Ah Ma?"),
+  ).toHaveLength(0);
+  expect(
+    nodes(shown.tree, "View").filter((node) => styleOf(node).height === 1),
+  ).toHaveLength(0);
   for (const value of OPTIONS) expect(words).toContain(value);
+  // Laid out, the sheet says so for its message, and that it has gone when it goes.
+  const [sheet] = nodes(shown.tree, "Animated.View");
+  call(sheet!, "onLayout");
+  expect(shownKeys).toEqual([target.targetKey]);
+  shown.unmount();
+  expect(shownKeys).toEqual([target.targetKey, null]);
   const ask = askOf(shown.tree);
   expect(ask.props).toMatchObject({ placeholder: "Ask…" });
   expect(modifierOf(ask, "accessibilityLabel").label).toBe("Ask for a reply");
@@ -222,14 +234,17 @@ test("the real reply comes first in the sheet, as the inline group showed it", (
     words.indexOf(OPTIONS[0]!),
   );
   expect(words).toContain("I'm near there, I can go");
+  // A divider under the real reply, before the suggestions.
+  expect(
+    nodes(shown.tree, "View").filter((node) => styleOf(node).height === 1),
+  ).toHaveLength(1);
 });
 
-test("a tap on the handle or on the attached message shrinks the sheet back", () => {
+test("a tap on the handle shrinks the sheet back", () => {
   reset();
   const { shown, calls } = area(OPEN);
   press(shown.tree, "Hide reply suggestions");
-  press(shown.tree, "Replying to Wei Jie: Can someone pick up Ah Ma?");
-  expect(calls).toEqual(["collapse", "collapse"]);
+  expect(calls).toEqual(["collapse"]);
 });
 
 test("a drag down of about 300 points, or a flick, shrinks the sheet back; a shorter drag springs back", () => {

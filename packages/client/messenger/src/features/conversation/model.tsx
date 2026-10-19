@@ -14,6 +14,7 @@ import { timelineRows, type MessageRow, type TimelineRow } from "./bubbles";
 import { MessageItem } from "./components/MessageItem";
 import { useItemEnv, useSuggestionScope } from "./env";
 import { useFloatingLayout } from "./floating";
+import { sheetLift } from "./lift";
 import { useMemoryWindow } from "./memory-window";
 import { sheetMessage } from "./replied";
 import { useReplyUi } from "./reply-flow";
@@ -108,6 +109,8 @@ export function useConversation(props: r<ConversationProps>) {
   const rows = useTimelineRows(timeline.events, account.accountId, props.group);
   const sheetHeight = useSheetHeight(layout.bottom, sheet.state.expanded);
   const { target } = sheet.state;
+  // The target whose sheet has measured itself: from then, `layout.bottom` holds the sheet.
+  const [sheetShown, setSheetShown] = useState<string | null>(null);
   const memories = useMemoryWindow(timeline.events);
   const renderMessage = useCallback(
     (row: r<MessageRow>) => <MessageItem row={row} env={env} />,
@@ -127,6 +130,8 @@ export function useConversation(props: r<ConversationProps>) {
     memories,
     rows,
     sheetHeight,
+    setSheetShown,
+    lift: sheetLift(rows, sheet.state, sheetShown, layout.bottom),
     renderMessage,
     shown:
       target === null

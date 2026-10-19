@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Pressable, View, type AccessibilityActionEvent } from "react-native";
-import type { TokenName } from "../../../ui/theme/theme";
+import type { Theme, TokenName } from "../../../ui/theme/theme";
 import { cornerStyle } from "../../../ui/theme/radius";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
@@ -54,7 +54,32 @@ export type BubbleProps = {
    * own surface.
    */
   grouped?: boolean;
+  /**
+   * The reply sheet is up for this message, which the timeline holds just over
+   * the sheet (DR-17): it floats, lifted off the page by a soft shadow (M3's
+   * level 2 on Android), and a tap on it (`onPress`) shrinks the sheet back.
+   */
+  lifted?: boolean;
+  onPress?: () => void;
 };
+
+/** A tap on the floating message, which shrinks the reply sheet; nothing on any other bubble. */
+function tapOf(onPress: (() => void) | undefined) {
+  if (onPress === undefined) return {};
+  return { onPress, accessibilityHint: "Hides the reply suggestions" };
+}
+
+/** The lifted bubble's shadow: iOS's soft drop shadow, Android's level 2 elevation (3 dp); none unless lifted. */
+function liftStyle(theme: r<Theme>, lifted: boolean) {
+  if (!lifted) return null;
+  if (theme.platform === "android") return { elevation: 3 };
+  return {
+    shadowColor: theme.tokens.scrim,
+    shadowOpacity: 1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  };
+}
 
 function inkOf(view: r<BubbleView>): TokenName {
   if (view.removed) return "mutedForeground";
@@ -326,6 +351,7 @@ export function Bubble(props: r<BubbleProps>) {
           props.onLongPress,
         )}
         {...(longPress === undefined ? {} : { onLongPress: longPress })}
+        {...tapOf(props.onPress)}
         style={[
           {
             backgroundColor: view.mine
@@ -336,6 +362,7 @@ export function Bubble(props: r<BubbleProps>) {
             ? { padding: PHOTO_INSET }
             : { paddingHorizontal: PAD_H, paddingVertical: PAD_V },
           cornerStyle(view.corners),
+          liftStyle(theme, props.lifted === true),
         ]}
       >
         <Body view={view} media={props.media} room={room} words={words} />
