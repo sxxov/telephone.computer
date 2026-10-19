@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-01 done — 2026-10-19
+
+- **Change:** `ff2aa564`: the Android kit follows Material 3 Expressive (ui.md §1.10: type scale with a display role, shape scale with the official MaterialShapes exported as paths from material3 1.5.0-alpha17, 4 dp grid, monochrome roles, motion springs, segmented lists, one bottom-action rule, drag handles, menus). New: `ExpressiveShape`, `BrandLogo` (true brand colours), `SheetHandle`, `BottomSheet`, `SelectMenu`, `Checkbox`, `Radio`, `ButtonGroup`, `Fab`, `Loading`, `SearchField`, `Snackbar`; icons are dp-sized and centred at every font scale (Android's non-linear sp), avatars centre their photo, one-line rows are 56 dp, the bottom band is gone. No local Compose module was needed. DR-03's and DR-07's stand-in logos now use the kit `BrandLogo`.
+- **Evidence (emulator, debug build, 21 min):** the catalogue in light, dark and at font scale 2.0. CI after rebase over DR-02…DR-07: all 214 messenger, contracts and snapshot files one by one; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Screens move onto the kit in DR-08.
+
 ## DR-07 done — 2026-10-19
 
 - **Change:** `d267537f`: search is grouped into headed sections (recent, messages, memories) with aligned headers and notes, an inset grouped card on iOS and an M3 Expressive segmented list on Android (feature-local `ResultSegment` until DR-08). Chat settings have headed Memories ("View memories") and Space ("View Space") sections and a Privacy & Security section (disappearing messages, encryption, clear all memories, remove from Space); on iOS, Search and Open in app are system bar buttons, not glass in content. Settings show the real WhatsApp logo, a centred account avatar, one neutral tile tone (C135), and Muted chats under Notifications.

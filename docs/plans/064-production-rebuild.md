@@ -175,7 +175,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | NU-19 | Native forms and fields for the remaining lists | NU-15 | orch | done | a5f5d262 |
 | NU-18 | Screen snapshots and a design review page | NU-15, NU-17, NU-19 | orch, user | done | 0384b8c3 |
 | NU-17 | Neutral colours, no brand tint (C135) | NU-06, NU-11, NU-12 | orch | done | e31e6ca1 |
-| DR-01 | Android: Material 3 Expressive foundation | — | orch | todo | |
+| DR-01 | Android: Material 3 Expressive foundation | — | orch | done | ff2aa564 |
 | DR-02 | iOS: Simulator bring-up and Liquid Glass spec | — | orch | done | 5bc349a2 |
 | DR-03 | First-run changes from the review | — | orch | done | 5b8e1141 |
 | DR-04 | WhatsApp pairing as a picture-in-picture slideshow | — | orch | done | e5e5c9da |
