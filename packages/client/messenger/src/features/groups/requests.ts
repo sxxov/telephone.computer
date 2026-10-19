@@ -75,6 +75,7 @@ export async function readGroupsPage(
           ? null
           : { glyph: item.icon.glyph, color: item.icon.color },
       overSeats: item.overSeats ?? 0,
+      plan: item.plan ?? null,
     })),
     next: body.next,
   };

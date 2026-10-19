@@ -337,6 +337,8 @@ test("a Space is made once, with its chats, when the create answer is lost and t
       accessEpoch: expect.any(Number),
       icon: null,
       overSeats: 0,
+      // The Space's entitlement terms name its plan (DR-13: a pilot grant's plan row names it).
+      plan: expect.any(String),
     },
   ]);
 });

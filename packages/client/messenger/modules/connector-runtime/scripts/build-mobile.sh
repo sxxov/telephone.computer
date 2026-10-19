@@ -11,6 +11,11 @@ set -euo pipefail
 # runs this script without the flag, which overwrites the same outputs.
 # --skip-tests leaves out the Go tests that otherwise run first (a build of a tree whose Go packages are
 # unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
+#
+# FAKE_SOURCE_PAIRING_DELAY (a Go duration such as 120s, with --fake-connector only) is how long the fake phone
+# holds the WhatsApp link before it accepts the code (10s when unset): a capture run sets it so the pairing window
+# and its slides stay up long enough to capture each one. It is linked into the fake source's build
+# (mobile.fakePairingDelay), which a release build does not contain.
 
 usage="usage: build-mobile.sh [--platform ios|android|all] [--fake-connector] [--skip-tests]"
 platform="all"
@@ -40,6 +45,15 @@ if [[ "$platform" != "ios" && "$platform" != "android" && "$platform" != "all" ]
   echo "$usage" >&2
   exit 2
 fi
+pairing_delay="${FAKE_SOURCE_PAIRING_DELAY:-}"
+if [[ -n "$pairing_delay" && -z "$fake" ]]; then
+  echo "FAKE_SOURCE_PAIRING_DELAY applies only to --fake-connector builds" >&2
+  exit 2
+fi
+if [[ -n "$pairing_delay" && ! "$pairing_delay" =~ ^[1-9][0-9]*(ms|s|m)$ ]]; then
+  echo "FAKE_SOURCE_PAIRING_DELAY must be a positive Go duration such as 120s, not: $pairing_delay" >&2
+  exit 2
+fi
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../../../../../.." && pwd)"
@@ -62,19 +76,24 @@ tags="sqlite_fts5"
 mkdir -p "$output"
 cd "$go_dir"
 [[ -z "$run_tests" ]] || go test -tags "$tags" ./...
+ldflags=""
 if [[ -n "$fake" ]]; then
   tags="$tags $fake"
   [[ -z "$run_tests" ]] || go test -tags "$tags" -run '^TestFakeConnector' ./fakeconnector ./mobile
   echo "Building the end-to-end connector runtime: WhatsApp is the fake source" >&2
+  if [[ -n "$pairing_delay" ]]; then
+    ldflags="-X telephone.computer/connector-runtime/mobile.fakePairingDelay=$pairing_delay"
+    echo "The fake phone holds the WhatsApp link for $pairing_delay" >&2
+  fi
 fi
 
 if [[ "$platform" != "android" ]]; then
-  gomobile bind -tags "$tags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
+  gomobile bind -tags "$tags" -ldflags "$ldflags" -target=ios,iossimulator -o "$output/ConnectorRuntime.xcframework" ./mobile
   ln -sfn ../../../../../../.build/connector/ConnectorRuntime.xcframework "$script_dir/../ios/ConnectorRuntime.xcframework"
 fi
 
 if [[ "$platform" != "ios" ]]; then
-  gomobile bind -tags "$tags" -target=android/arm64,android/amd64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
+  gomobile bind -tags "$tags" -ldflags "$ldflags" -target=android/arm64,android/amd64 -androidapi=24 -o "$output/ConnectorRuntime.aar" ./mobile
   maven="$output/maven/computer/telephone/connector-runtime-go/0.1.0"
   mkdir -p "$maven"
   cp "$output/ConnectorRuntime.aar" "$maven/connector-runtime-go-0.1.0.aar"

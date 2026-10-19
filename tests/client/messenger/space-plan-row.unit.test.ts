@@ -23,6 +23,8 @@ test("the plan row names the plan and gives the seats used, the month's messages
       {
         status: "active",
         subscription,
+        reading: false,
+        plan: "team",
         members: 3,
         messages: { used: 12_000, quota: 1_000_000 },
       },
@@ -39,6 +41,8 @@ test("the plan row names the plan and gives the seats used, the month's messages
 test("a downgrade waiting for the renewal, a payment the store retries, and an ended plan each say so", () => {
   const facts = {
     status: "active" as const,
+    reading: false,
+    plan: "team" as const,
     members: 1,
     messages: null,
   };
@@ -68,11 +72,41 @@ test("a downgrade waiting for the renewal, a payment the store retries, and an e
   );
 });
 
-test("a Space an operator funds has no store plan here: the row says Plan with the members and messages the app knows", () => {
+test("a Space on an operator's pilot grant names the plan of its entitlement as a pilot, with the plan's seats", () => {
+  const pilot = {
+    status: "active" as const,
+    subscription: null,
+    reading: false,
+    members: 1,
+    messages: { used: 21, quota: 1_000_000 },
+  };
+  expect(spacePlanRow({ ...pilot, plan: "team" })).toEqual({
+    title: "Team · pilot",
+    subtitle: "1 of 10 seats used\n21 of 1,000,000 messages used this month",
+    icon: "people",
+  });
+  expect(spacePlanRow({ ...pilot, plan: "company" }).title).toBe(
+    "Company · pilot",
+  );
+  // An enterprise plan is the operator's own: it keeps its name, with the members alone.
+  expect(spacePlanRow({ ...pilot, plan: "enterprise" })).toMatchObject({
+    title: "Enterprise plan",
+    subtitle: "1 member\n21 of 1,000,000 messages used this month",
+    icon: "space",
+  });
+  // Until the subscriptions are read a store might still fund it, so it is not called a pilot yet.
+  expect(spacePlanRow({ ...pilot, plan: "team", reading: true }).title).toBe(
+    "Team plan",
+  );
+});
+
+test("a Space whose plan the server does not say: the row says Plan with the members and messages the app knows", () => {
   expect(
     spacePlanRow({
       status: "active",
       subscription: null,
+      reading: false,
+      plan: null,
       members: 4,
       messages: { used: 0, quota: 50_000 },
     }),
@@ -86,6 +120,8 @@ test("a Space an operator funds has no store plan here: the row says Plan with t
     spacePlanRow({
       status: "provisioning",
       subscription: null,
+      reading: true,
+      plan: null,
       members: null,
       messages: null,
     }).subtitle,

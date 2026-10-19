@@ -163,6 +163,12 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     ...(options as object | undefined),
   }),
   clip: modifier("clip", "shape"),
+  // A shadow drawn in a shape: the shape and the shadow's blur, spread, offset and opacity.
+  dropShadow: (shape: unknown, config: r<Record<string, unknown>>) => ({
+    $type: "dropShadow",
+    shape,
+    ...config,
+  }),
   defaultMinSize: modifier("defaultMinSize"),
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),

@@ -1,4 +1,5 @@
 import { Stack } from "expo-router";
+import { OverflowMenu } from "../../../ui/components/OverflowMenu";
 import { Text } from "../../../ui/components/Text";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../ui/symbols";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -51,23 +52,27 @@ function MemoriesButton(props: r<{ menu: MessageMenu }>) {
   );
 }
 
-/** The overflow menu: the actions the bar has no room for, as text items. */
-function OverflowMenu(
+/**
+ * The overflow menu: the actions the bar has no room for, as text items, in
+ * the kit's M3 Expressive menu (DR-13) rather than the router's, which draws
+ * Material's older square-cornered one. The bar already hosts Compose.
+ */
+function ActionsMenu(
   props: r<{ actions: readonly MenuAction[]; menu: MessageMenu }>,
 ) {
-  const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
-  if (props.actions.length === 0 || symbol.android === null) return null;
   return (
-    <Stack.Toolbar.Menu icon={symbol.android} accessibilityLabel="More actions">
-      {props.actions.map((action: MenuAction) => (
-        <Stack.Toolbar.MenuAction
-          key={action}
-          onPress={() => props.menu.onAction(action)}
-        >
-          {ACTION_ITEMS[action].label}
-        </Stack.Toolbar.MenuAction>
-      ))}
-    </Stack.Toolbar.Menu>
+    <OverflowMenu
+      inBar
+      label="More actions"
+      items={props.actions.map((action: MenuAction) => ({
+        key: action,
+        label: ACTION_ITEMS[action].label,
+      }))}
+      onSelect={(key: string) => {
+        const action = props.actions.find((item: MenuAction) => item === key);
+        if (action !== undefined) props.menu.onAction(action);
+      }}
+    />
   );
 }
 
@@ -120,7 +125,7 @@ export function SelectionBarView(
           <ActionButton key={action} action={action} menu={menu} />
         ))}
         <MemoriesButton menu={menu} />
-        <OverflowMenu actions={overflow} menu={menu} />
+        <ActionsMenu actions={overflow} menu={menu} />
       </Stack.Toolbar>
     </>
   );

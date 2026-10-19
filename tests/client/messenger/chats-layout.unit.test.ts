@@ -166,16 +166,21 @@ test("on iOS the list carries the Space tabs and the notices as its header, unde
   expect(bar).toBeLessThan(position(tree, "list"));
 });
 
-test("on Android the tab row stays above a list that scrolls beneath the top app bar, and the search bar is the app bar's", () => {
+test("on Android the tab row stays over the top of a list that scrolls beneath the top app bar, and the search bar is the app bar's", () => {
   useThemeKind("android");
   const { tree, header } = frame();
-  const tabs = position(tree, "Family, 7 unread");
-  const list = position(tree, "list");
-  expect(tabs).toBeGreaterThanOrEqual(0);
-  expect(tabs).toBeLessThan(list);
+  // The tabs are pinned under the large title, over the top of the list (DR-13), so they come after it.
+  const [pinned] = nodes(tree, "Animated.View").filter(
+    (node) => styleOf(node).position === "absolute",
+  );
+  expect(position(pinned, "Family, 7 unread")).toBeGreaterThanOrEqual(0);
+  expect(position(pinned, "list")).toBe(-1);
+  expect(position(tree, "list")).toBeLessThan(
+    position(tree, "Family, 7 unread"),
+  );
   expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
   expect(position(tree, "Search messages and memories")).toBe(-1);
-  // The tab row sits 4 dp under the top app bar, so a raised count clears it (b30f60e5).
+  // The tab row sits 4 dp under the large title, so a raised count clears it (b30f60e5).
   const row = nodes(tree, "View").find(
     (node) =>
       styleOf(node).paddingTop === 4 &&

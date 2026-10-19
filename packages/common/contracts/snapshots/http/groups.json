@@ -725,6 +725,25 @@
               "type": "integer",
               "maximum": 9007199254740991,
               "minimum": 0
+            },
+            "plan": {
+              "anyOf": [
+                {
+                  "const": "company"
+                },
+                {
+                  "const": "enterprise"
+                },
+                {
+                  "const": "personal"
+                },
+                {
+                  "const": "team"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [

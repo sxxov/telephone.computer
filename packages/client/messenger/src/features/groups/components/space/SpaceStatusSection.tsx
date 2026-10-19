@@ -22,12 +22,14 @@ export function SpaceStatusSection(
   const { group } = props;
   const progress = useSpaceMemoryProgress(group.groupId);
   const billing = useStoreBilling({ kind: "ready", account: props.account });
-  const { subscription } = useSpaceSubscription(group.groupId);
+  const { subscription, loading } = useSpaceSubscription(group.groupId);
   const members = useMembers(props.account, group.groupId);
   const usage = useSpaceSyncStatus(group.groupId);
   const plan = spacePlanRow({
     status: group.status,
     subscription,
+    reading: loading,
+    plan: group.plan ?? null,
     members: members.read.kind === "ready" ? members.read.members.length : null,
     messages:
       usage === null

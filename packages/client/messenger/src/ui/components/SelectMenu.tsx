@@ -7,11 +7,7 @@ import {
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import {
-  background,
-  clip,
-  padding,
   semantics,
-  Shapes,
   size as composeSize,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Image, Menu, Picker, Text as SwiftText } from "@expo/ui/swift-ui";
@@ -28,16 +24,19 @@ import {
 import { useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../symbols";
-import { CORNER } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
+import {
+  EXPRESSIVE_MENU,
+  ExpressiveMenuItems,
+  expressiveItem,
+} from "./ExpressiveMenu";
 import { ICON_SIZE } from "./Icon";
 import { androidColor } from "./nativeModifiers";
 import { NativeHost } from "./NativeHost";
 import type { SegmentOption } from "./SegmentedControl";
 
-/** M3 Expressive menu items: a 20 dp leading icon, the group's 4 dp padding. */
+/** M3 Expressive menu items lead with a 20 dp icon. */
 const ITEM_ICON = 20;
-const GROUP_PADDING = 4;
 
 export type SelectMenuProps = {
   /** The button's symbol, such as `sort`. */
@@ -105,9 +104,10 @@ function IosSelectMenu(props: r<SelectMenuProps>) {
 
 /**
  * Android: Material's menu under an icon button, as M3 Expressive draws a menu
- * that picks one option (ui.md 1.10): the chosen item in tertiaryContainer with
- * the medium shape and a leading check, every item keeping the same leading
- * space so the labels line up.
+ * that picks one option (ui.md 1.10): the kit's expressive container (large
+ * corners, items extra small, the first and last medium at the outside), the
+ * chosen item in tertiaryContainer with the medium shape and a leading check,
+ * every item keeping the same leading space so the labels line up.
  */
 function AndroidSelectMenu(props: r<SelectMenuProps>) {
   const theme = useTheme();
@@ -120,7 +120,7 @@ function AndroidSelectMenu(props: r<SelectMenuProps>) {
       <DropdownMenu
         expanded={open}
         onDismissRequest={() => setOpen(false)}
-        color={androidColor(tokens.popover)}
+        {...EXPRESSIVE_MENU}
       >
         <DropdownMenu.Trigger>
           <IconButton
@@ -132,8 +132,8 @@ function AndroidSelectMenu(props: r<SelectMenuProps>) {
             )}
           </IconButton>
         </DropdownMenu.Trigger>
-        <DropdownMenu.Items>
-          {props.options.map((option: r<SegmentOption>) => {
+        <ExpressiveMenuItems>
+          {props.options.map((option: r<SegmentOption>, index: number) => {
             const chosen = option.key === props.selected;
             return (
               <DropdownMenuItem
@@ -143,9 +143,11 @@ function AndroidSelectMenu(props: r<SelectMenuProps>) {
                   props.onSelect(option.key);
                 }}
                 modifiers={[
-                  padding(GROUP_PADDING, 0, GROUP_PADDING, 0),
-                  clip(Shapes.RoundedCorner(CORNER.medium)),
-                  ...(chosen ? [background(tokens.container)] : []),
+                  ...expressiveItem(
+                    theme,
+                    { index, count: props.options.length },
+                    chosen,
+                  ),
                   semantics({
                     contentDescription: chosen
                       ? `${option.label}, selected`
@@ -173,7 +175,7 @@ function AndroidSelectMenu(props: r<SelectMenuProps>) {
               </DropdownMenuItem>
             );
           })}
-        </DropdownMenu.Items>
+        </ExpressiveMenuItems>
       </DropdownMenu>
     </NativeHost>
   );

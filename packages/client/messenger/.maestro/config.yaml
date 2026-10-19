@@ -6,7 +6,9 @@
 #   EXPO_PUBLIC_E2E_SIGN_IN=1 EXPO_PUBLIC_E2E_SIGN_IN_URL=http://127.0.0.1:<port + 2>
 #   EXPO_PUBLIC_PILOT_GRANTS=1
 # (the first signs in with the stack's fake Google instead of the native prompt; a build without it does not
-# contain that code). A fresh local backend from `bun --no-env-file scripts/mobile-e2e-stack.ts --port <port>`
+# contain that code). A capture run also builds the connector with FAKE_SOURCE_PAIRING_DELAY=120s (any Go
+# duration; 10s when unset), so the fake phone holds the WhatsApp link while each slide of the pairing window is
+# captured. A fresh local backend from `bun --no-env-file scripts/mobile-e2e-stack.ts --port <port>`
 # must be running, and on an Android emulator `adb reverse tcp:<port> tcp:<port>` and the same for <port> + 2.
 # The iOS Simulator reaches the stack on 127.0.0.1 itself. An iOS Simulator build (DR-02), with those values set:
 # `gomobile bind -tags "sqlite_fts5 fakeconnector" -target=iossimulator/arm64` of the connector's ./mobile into

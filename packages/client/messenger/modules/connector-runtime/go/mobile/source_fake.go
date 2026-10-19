@@ -24,13 +24,30 @@ import (
 // scripted fake source: the app pairs, reads, syncs and sends as with
 // WhatsApp, with no network. Release builds never set the tag (AP-09).
 
-// fakePairingDelay keeps the pairing code on screen long enough for a UI
+// defaultPairingDelay keeps the pairing code on screen long enough for a UI
 // flow to see it. On an Android emulator a Maestro tap waits a few seconds for
 // the screen to settle, which outlasted a 3 s code (M5b).
-const fakePairingDelay = 10 * time.Second
+const defaultPairingDelay = 10 * time.Second
+
+// fakePairingDelay is how long the fake phone holds the WhatsApp link before
+// it accepts the code, as a Go duration ("120s"), or "" for the default. The
+// end-to-end build sets it at link time from FAKE_SOURCE_PAIRING_DELAY
+// (build-mobile.sh --fake-connector), so a capture run can keep the pairing
+// window and its slides up long enough to capture each one (DR-13).
+var fakePairingDelay = ""
+
+// pairingDelayOf reads the build's setting: a positive Go duration, else the
+// default (build-mobile.sh refuses any other value, so this is a backstop).
+func pairingDelayOf(setting string) time.Duration {
+	delay, err := time.ParseDuration(setting)
+	if err != nil || delay <= 0 {
+		return defaultPairingDelay
+	}
+	return delay
+}
 
 func endToEndSource() bridgev2.NetworkConnector {
-	return fakeconnector.New(fakePairingDelay, time.Now)
+	return fakeconnector.New(pairingDelayOf(fakePairingDelay), time.Now)
 }
 
 // wakeSource stands in for a source push in end-to-end builds: the fake

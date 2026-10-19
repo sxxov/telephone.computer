@@ -15,6 +15,7 @@ import { MediaReadsOpen, useScrollIdle } from "../../media/api";
 import type { ChatList as ChatListState } from "../api";
 import type { ChatListRow } from "../merge";
 import { tabKey } from "../tabs";
+import type { LargeTitleList } from "../../../ui/shell/LargeTitle";
 import { ChatList } from "./ChatList";
 import { RowAvatar } from "./RowAvatar";
 
@@ -23,6 +24,8 @@ type ChatsViewProps = {
   chats: ChatListState;
   /** Above the first row. */
   header: ReactElement;
+  /** Android: the large title over the list (null on iOS). */
+  title: LargeTitleList | null;
   onOpen: (row: r<ChatListRow>) => void;
 };
 
@@ -79,6 +82,7 @@ export function ChatsView(props: r<ChatsViewProps>) {
         avatar={avatarOf}
         bottomInset={bottomInset}
         scroll={scroll.handlers}
+        largeTitle={props.title}
       />
     </MediaReadsOpen.Provider>
   );

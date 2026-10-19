@@ -148,22 +148,32 @@ test("the top app bar counts the selection on one line and has Copy, Forward and
   onIos();
 });
 
+/** The overflow menu's button label, from its semantics. */
+const menuLabelsOf = (value: unknown) =>
+  nodes(value, "ComposeDropdownMenu").map(
+    (menu) =>
+      (
+        nodes(menu, "IconButton")[0]?.props.modifiers as
+          { contentDescription?: string }[] | undefined
+      )?.find((modifier) => modifier.contentDescription !== undefined)
+        ?.contentDescription,
+  );
+
 test("the rest are in the overflow menu, Reply first, then Select text (the owner's \"what is Select?\"), in the menu's order, and an action ends the selection through the menu", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
   const right = toolbar(tree, "right");
-  const menus = nodes(right, "Stack.Toolbar.Menu");
-  expect(menus.map((menu) => menu.props.accessibilityLabel)).toEqual([
-    "More actions",
-  ]);
-  const items = nodes(menus[0], "Stack.Toolbar.MenuAction");
+  // The kit's M3 Expressive menu, not the router's (DR-13).
+  expect(nodes(right, "Stack.Toolbar.Menu")).toHaveLength(0);
+  expect(menuLabelsOf(right)).toEqual(["More actions"]);
+  const items = nodes(right, "ComposeMenuItem");
   expect(items.map((item) => text(item))).toEqual([
     "Reply",
     "Select text",
     "Message info",
     "Unstar",
   ]);
-  for (const item of items) call(item, "onPress");
+  for (const item of items) call(item, "onClick");
   expect(calls).toEqual([
     "action reply",
     "action select",
@@ -172,9 +182,9 @@ test("the rest are in the overflow menu, Reply first, then Select text (the owne
   ]);
   // Everything fits on the bar: no overflow menu.
   const fits = bar({ actions: ["forward", "copy"] });
-  expect(nodes(toolbar(fits.tree, "right"), "Stack.Toolbar.Menu")).toHaveLength(
-    0,
-  );
+  expect(
+    nodes(toolbar(fits.tree, "right"), "ComposeDropdownMenu"),
+  ).toHaveLength(0);
   onIos();
 });
 
@@ -183,7 +193,7 @@ test("the Memories action opens the message's memories in their bottom sheet, an
   const { tree, calls } = bar({ memories: { entries, count: 5 } });
   const right = toolbar(tree, "right");
   // A button, not a menu (C137: the memories are a drawer now).
-  expect(labelsOf(right, "Stack.Toolbar.Menu")).toEqual(["More actions"]);
+  expect(menuLabelsOf(right)).toEqual(["More actions"]);
   const memories = nodes(right, "Stack.Toolbar.Button").find(
     (button) => button.props.accessibilityLabel === "Memories",
   );

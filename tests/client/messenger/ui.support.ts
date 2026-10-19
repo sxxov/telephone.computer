@@ -34,6 +34,17 @@ class MotionValue {
     this.value = next;
     env.native.motion.push(`set ${String(Math.round(next * 100) / 100)}`);
   }
+  /** A value read through a mapping: the mapping, and what it gives for the value now (clamped, linear between the stops). */
+  interpolate(config: r<{ inputRange: number[]; outputRange: number[] }>) {
+    const at = (value: number): number => {
+      const [x0 = 0, x1 = 0] = config.inputRange;
+      const [y0 = 0, y1 = 0] = config.outputRange;
+      if (x1 === x0) return y0;
+      const t = Math.min(1, Math.max(0, (value - x0) / (x1 - x0)));
+      return y0 + t * (y1 - y0);
+    };
+    return { interpolation: config, current: at(this.value) };
+  }
 }
 
 type MotionConfig = r<{ toValue: number; useNativeDriver: boolean }>;

@@ -284,6 +284,23 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(SubscriptionView, props) };
 }
 
+test("on Android Compare plans comes right after what the plan includes, before the Space, so it shows above the terms at first view; iOS keeps it after the Space", () => {
+  const order = (kind: ThemeKind) => {
+    useThemeKind(kind);
+    const labels = formRows(subscriptionView().tree).map((row) => row.label);
+    return {
+      compare: labels.indexOf("Compare plans"),
+      space: labels.findIndex((label) => label.startsWith("Family")),
+    };
+  };
+  const android = order("android");
+  expect(android.compare).toBeGreaterThanOrEqual(0);
+  expect(android.compare).toBeLessThan(android.space);
+  const ios = order("ios");
+  expect(ios.space).toBeGreaterThanOrEqual(0);
+  expect(ios.space).toBeLessThan(ios.compare);
+});
+
 test("the plan page: the plan's icon over its name, the store's price, the features as bullets, and Subscribe with the price on it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);

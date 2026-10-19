@@ -9,6 +9,7 @@ import {
   GROUP_PAGE_MAX,
 } from "../limits";
 import { CanonicalUtcInstant } from "../memory";
+import { PlanId } from "../plans";
 import { ChatKey } from "../primitives";
 import {
   MAX_OPAQUE_ID_LENGTH,
@@ -188,6 +189,10 @@ export const ListGroupsResult = type({
     // How many members the Space has beyond its plan's seats (C134), 0 when within them: after a downgrade the
     // owner sees a banner while this is above 0. Absent from a server that predates seat limits.
     "overSeats?": SafeNonnegativeRevision,
+    // The plan of the Space's entitlement terms (C134), whoever funds it, so the app names a Space on an operator's
+    // grant, which has no store subscription to read it from; null for a group with no entitlement. Absent from a
+    // server that predates it.
+    "plan?": PlanId.or("null"),
   })
     .array()
     .atMostLength(GROUP_PAGE_MAX),

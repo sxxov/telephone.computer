@@ -73,13 +73,33 @@ function SeatsSection(props: r<{ seats: SubscriptionViewProps["seats"] }>) {
 /** The room between the terms line and the button under it, as `BottomAction` stacks them. */
 const TERMS_GAP = 8;
 
+/** The Space the plan is for: its icon, name and chats. */
+function SpaceRow(props: r<SubscriptionViewProps>) {
+  return (
+    <FormRow
+      title={props.name}
+      subtitle={props.summary}
+      leading={
+        <SpaceIcon
+          look={props.icon}
+          name={props.name}
+          size={40}
+          shape={{ role: "space" }}
+        />
+      }
+    />
+  );
+}
+
 /**
  * Step 4, the plan page (C137, the business's most important page): the plan's icon, name and store price, what
  * it includes as bullets, a warning when it has no seat for who was invited, the Space it is for, Compare plans,
  * the renewal terms and the legal links. Subscribe, with the price on it, is the bottom action; Not now and the
  * overflow menu (Restore purchase) are the bar's. Nothing is preselected that the person did not choose but the
  * plan that fits who they invited, and the price is the store's own. On Android the renewal terms and the legal
- * links sit in the action area right above Subscribe (M3 Expressive's terms line); on iOS they end the form.
+ * links sit in the action area right above Subscribe (M3 Expressive's terms line), and Compare plans comes right
+ * after what the plan includes, before the Space, so it shows above the terms at first view (DR-13); on iOS the
+ * terms and links end the form and Compare plans follows the Space.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
@@ -116,21 +136,21 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
           <PlanHero offer={props.plan} spaceName={props.name} />
         </FormPlain>
         <SeatsSection seats={props.seats} />
-        <FormSection {...(android ? {} : { footer: note })}>
-          <FormRow
-            title={props.name}
-            subtitle={props.summary}
-            leading={
-              <SpaceIcon
-                look={props.icon}
-                name={props.name}
-                size={40}
-                shape={{ role: "space" }}
-              />
-            }
-          />
-          <FormNavRow tint title="Compare plans" onPress={props.onPlans} />
-        </FormSection>
+        {android ? (
+          <>
+            <FormSection>
+              <FormNavRow tint title="Compare plans" onPress={props.onPlans} />
+            </FormSection>
+            <FormSection>
+              <SpaceRow {...props} />
+            </FormSection>
+          </>
+        ) : (
+          <FormSection footer={note}>
+            <SpaceRow {...props} />
+            <FormNavRow tint title="Compare plans" onPress={props.onPlans} />
+          </FormSection>
+        )}
         <PurchaseStatusSection
           subscribing={props.subscribing}
           stuck={props.stuck}

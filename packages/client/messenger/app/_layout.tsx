@@ -214,7 +214,10 @@ function Routes() {
         options={{ title: "Search", ...bar.standard, ...bar.grouped }}
       />
       {/* The sources of a memory are the platform's sheet over Search, half height or full. */}
-      <Stack.Screen name="memories/sources" options={SOURCES_SHEET} />
+      <Stack.Screen
+        name="memories/sources"
+        options={{ ...SOURCES_SHEET, ...bar.sheet }}
+      />
       <Stack.Screen
         name="memories/group"
         options={{ title: "Shared memories" }}
@@ -235,7 +238,10 @@ function Routes() {
         name="settings/index"
         options={{ title: "Settings", ...bar.largeTitle, ...bar.grouped }}
       />
-      <Stack.Screen name="settings/sign-in" options={SIGN_IN_SHEET} />
+      <Stack.Screen
+        name="settings/sign-in"
+        options={{ ...SIGN_IN_SHEET, ...bar.sheet }}
+      />
       {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       {/* The one title is the bar's; the screen draws none. */}

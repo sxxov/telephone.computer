@@ -3,6 +3,7 @@ import {
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import { useMemo, type ReactNode } from "react";
+import { CORNER } from "../theme/expressive";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
@@ -62,15 +63,20 @@ const SCROLL_EDGE = { top: "automatic" } as const;
  * Settings look on Android (DR-08), for a list of settings drawn by
  * `FormScreen grouped`: the page and the flat top app bar in the grouped
  * page colour, so the bar and the page are one surface; iOS asks nothing.
+ * `sheet` is a form sheet route's look on Android (ui.md 1.10, DR-13):
+ * surfaceContainerLow with M3's extra large top corners (the screen's own
+ * background is `sheetColor`); iOS keeps the system's sheet.
  */
 export function useBar(): {
   standard: BarOptions;
   largeTitle: BarOptions;
   grouped: BarOptions;
+  sheet: BarOptions;
 } {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const page = theme.tokens.backgroundGrouped;
+  const sheet = theme.tokens.popover;
   return useMemo(
     () => ({
       standard: ios
@@ -90,7 +96,13 @@ export function useBar(): {
             contentStyle: { backgroundColor: page },
             headerStyle: { backgroundColor: page },
           },
+      sheet: ios
+        ? {}
+        : {
+            contentStyle: { backgroundColor: sheet },
+            sheetCornerRadius: CORNER.extraLarge,
+          },
     }),
-    [ios, page],
+    [ios, page, sheet],
   );
 }

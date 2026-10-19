@@ -35,18 +35,7 @@ func openFakeRuntime(t *testing.T, path string) (*Runtime, *fakeconnector.Networ
 	return runtime, fake
 }
 
-func nextLoginStep(t *testing.T, runtime *Runtime, attempt string) loginStatus {
-	t.Helper()
-	encoded, err := runtime.NextWhatsAppPhoneLoginStep(runtime.connectionID, runtime.generation, attempt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var status loginStatus
-	if err := json.Unmarshal([]byte(encoded), &status); err != nil {
-		t.Fatal(err)
-	}
-	return status
-}
+// nextLoginStep is whatsapp_pairing_test.go's, which every build of the package's tests holds.
 
 // pairFake pairs as the app does and waits until the script is in the store.
 // The fake phone accepts the code only after the test has seen it: a login

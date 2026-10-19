@@ -17,6 +17,7 @@ import {
   useGroupView,
 } from "../../groups/hooks/useGroupView";
 import { useChatList, useChatTabs } from "../api";
+import type { LargeTitleList } from "../../../ui/shell/LargeTitle";
 import { ChatsLayout, type ChatsAccount } from "../components/ChatsLayout";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsView } from "../components/ChatsView";
@@ -109,11 +110,12 @@ export function ChatsScreen() {
             />
           </>
         }
-        list={(header) => (
+        list={(header, title: r<LargeTitleList> | null) => (
           <ChatsView
             view={view}
             chats={chats}
             header={header}
+            title={title}
             onOpen={(row: r<ChatListRow>) =>
               router.push({
                 pathname: "/chats/[chatKey]",

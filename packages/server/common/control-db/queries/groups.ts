@@ -104,6 +104,7 @@ async function listGroups(
       "groups.access_epoch as accessEpoch",
       "groups.icon_glyph",
       "groups.icon_color",
+      "entitlements.plan",
       OVER_SEATS.as("over_seats"),
     ])
     .where("group_members.tenant_id", "=", actor)
@@ -124,6 +125,7 @@ async function listGroups(
         ? null
         : { glyph: row.icon_glyph, color: row.icon_color },
     overSeats: Number(row.over_seats),
+    plan: row.plan,
   }));
   return {
     kind: "listed",

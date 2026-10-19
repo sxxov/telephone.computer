@@ -35,6 +35,28 @@ test("auth users have no automatic server All Chats group and a ready owner acti
   }
 });
 
+test("each member lists the Space with the plan of its entitlement terms, whoever funds it, so a pilot grant's plan can be named", async () => {
+  const fixture = await makeGroupsFixture(2);
+  try {
+    const { groupId } = await fixture.createGroup();
+    await fixture.join(groupId, 1);
+    // An operator raises the grant's plan: every member's list says so.
+    await fixture.control.db
+      .updateTable("entitlements")
+      .set({ plan: "team" })
+      .where("group_id", "=", groupId)
+      .execute();
+    for (const user of fixture.users) {
+      const page = await fixture.groups.list(user.userId, { limit: 10 });
+      expect(page.items.map((item) => [item.groupId, item.plan])).toEqual([
+        [groupId, "team"],
+      ]);
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test("paid creation replays one operation without consuming another grant and rejects conflicting names", async () => {
   const fixture = await makeGroupsFixture();
   try {

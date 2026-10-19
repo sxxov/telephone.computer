@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { ConfirmDialog } from "../../../ui/components/ConfirmDialog";
-import { SheetHandle } from "../../../ui/components/Sheet";
+import { SheetHandle, sheetColor } from "../../../ui/components/Sheet";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
@@ -208,7 +208,7 @@ export function SourcesScreen() {
   const route = routeOf(useLocalSearchParams<RouteParams>());
   const paid = usePaidAccount();
   return (
-    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
+    <View style={{ flex: 1, backgroundColor: sheetColor(theme) }}>
       <SheetClose />
       {/* M3's drag handle: Android's form sheet draws none; iOS draws its grabber itself, so the kit's draws nothing there. */}
       <SheetHandle />

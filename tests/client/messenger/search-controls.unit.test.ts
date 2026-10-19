@@ -188,16 +188,22 @@ test("on Android the scope is Material's segmented button row and Sort drops a m
       .map((one) => one.color),
   );
   expect(fills).toEqual([[env.theme.tokens.container], [], []]);
+  // The items take M3 Expressive's menu corners (DR-13): the chosen one medium all round, the others extra small
+  // between items and medium at the container's outside.
+  const corners = (top: number, bottom: number) => ({
+    type: "roundedCorner",
+    corners: {
+      topStart: top,
+      topEnd: top,
+      bottomStart: bottom,
+      bottomEnd: bottom,
+    },
+  });
   expect(
-    items.every((item) =>
-      modifiersOf(item).some(
-        (one) =>
-          one.$type === "clip" &&
-          JSON.stringify(one.shape) ===
-            JSON.stringify({ type: "roundedCorner", corners: 12 }),
-      ),
+    items.map(
+      (item) => modifiersOf(item).find((one) => one.$type === "clip")?.shape,
     ),
-  ).toBe(true);
+  ).toEqual([corners(12, 12), corners(4, 4), corners(4, 12)]);
   (items[1]?.props.onClick as () => void)();
   expect(calls).toEqual(["tab messages", "sort newest"]);
   onIos();

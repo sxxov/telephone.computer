@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { AppleSignInButton } from "../../../../ui/components/AppleSignInButton";
 import { GoogleSignInButton } from "../../../../ui/components/GoogleSignInButton";
+import { sheetColor } from "../../../../ui/components/Sheet";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 
@@ -27,7 +28,7 @@ export function SignInSheet(props: r<SignInSheetProps>) {
         flex: 1,
         padding: theme.space.xl,
         gap: theme.space.md,
-        backgroundColor: theme.tokens.backgroundList,
+        backgroundColor: sheetColor(theme),
       }}
     >
       <Text role="callout" color="mutedForeground">

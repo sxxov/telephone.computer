@@ -6,6 +6,7 @@ import {
   useActionInset,
   type BottomActionProps,
 } from "../../../../ui/components/BottomAction";
+import { OverflowMenu } from "../../../../ui/components/OverflowMenu";
 import { StepProgress } from "../../../../ui/components/StepProgress";
 import { useBarButton, useBarTextButton } from "../../../../ui/shell/BarButton";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../../ui/symbols";
@@ -51,11 +52,29 @@ function CloseButton(props: r<Control>) {
   return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
 }
 
-/** The bar's overflow menu: the system's menu of text items behind the platform's "more" symbol. */
-function OverflowMenu(props: r<{ items: readonly Control[] }>) {
+/**
+ * The bar's overflow menu of text items behind the platform's "more" symbol:
+ * the system's menu on iOS, and on Android the kit's M3 Expressive menu
+ * (DR-13), not the router's older square-cornered one.
+ */
+function MoreMenu(props: r<{ items: readonly Control[] }>) {
   const ios = useTheme().platform === "ios";
   const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
-  const icon = ios ? symbol.ios : symbol.android;
+  if (!ios)
+    return (
+      <OverflowMenu
+        inBar
+        label="More options"
+        items={props.items.map((item: r<Control>) => ({
+          key: item.label,
+          label: item.label,
+        }))}
+        onSelect={(key: string) =>
+          props.items.find((item: r<Control>) => item.label === key)?.onPress()
+        }
+      />
+    );
+  const icon = symbol.ios;
   if (icon === null) return null;
   return (
     <Stack.Toolbar.Menu icon={icon} accessibilityLabel="More options">
@@ -90,7 +109,7 @@ export function StepFrame(props: r<StepFrameProps>) {
       {(props.trailing !== undefined || props.menu !== undefined) && (
         <Stack.Toolbar placement="right">
           {props.trailing !== undefined && trailing}
-          {props.menu !== undefined && <OverflowMenu items={props.menu} />}
+          {props.menu !== undefined && <MoreMenu items={props.menu} />}
         </Stack.Toolbar>
       )}
       {props.children}

@@ -127,5 +127,51 @@ export const BOTTOM_ACTION = {
   margin: 16,
 } as const;
 
+/**
+ * An M3 Expressive menu (`SegmentedMenuTokens` in material3 1.5, ui.md 1.10):
+ * the container large (16) around the items with the group's 4 dp padding,
+ * at elevation level 2; items extra small (4), the first and last medium (12)
+ * at the container's outside, and the selected item medium (12) all round.
+ * Items are 44 dp or taller (Compose's are 48). Compose's `DropdownMenu`
+ * still draws the older extra small container, so the kit draws this one
+ * inside it.
+ */
+export const MENU = {
+  container: CORNER.large,
+  padding: 4,
+  item: CORNER.extraSmall,
+  outer: CORNER.medium,
+  selected: CORNER.medium,
+} as const;
+
+/** One corner set as Compose's rounded shape takes it. */
+export type ComposeCorners = {
+  topStart: number;
+  topEnd: number;
+  bottomStart: number;
+  bottomEnd: number;
+};
+
+/** The corners of a menu item at `index` of `count`: medium at the container's outside and when selected, extra small elsewhere. */
+export function menuItemCorners(
+  segment: r<Segment>,
+  selected: boolean,
+): ComposeCorners {
+  const outer = (edge: boolean) => (selected || edge ? MENU.outer : MENU.item);
+  const top = outer(segment.index === 0);
+  const bottom = outer(segment.index === segment.count - 1);
+  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
+}
+
+/**
+ * M3's elevation level 2 as two shadows (a key light and an ambient one, the
+ * values Material gives for the web): 1 dp down with a 2 dp blur at 30%, and
+ * 2 dp down with a 6 dp blur spread by 2 dp at 15%.
+ */
+export const LEVEL_2_SHADOWS = [
+  { radius: 2, offsetY: 1, alpha: 0.3 },
+  { radius: 6, spread: 2, offsetY: 2, alpha: 0.15 },
+] as const;
+
 /** M3's drag handle on a bottom sheet: a 32 x 4 dp pill, centred in a 48 dp tall area. */
 export const DRAG_HANDLE = { width: 32, height: 4, area: 48 } as const;

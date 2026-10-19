@@ -9,6 +9,7 @@ import { Loading } from "../../../ui/components/Loading";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
+import type { LargeTitleList } from "../../../ui/shell/LargeTitle";
 import type { ScrollHandlers } from "../../media/api";
 import type { ChatList as ChatListState } from "../api";
 import type { ChatListRow } from "../merge";
@@ -44,6 +45,11 @@ export type ChatListProps = {
   bottomInset?: number;
   /** The list's scroll events, which say when it settles (media reads wait for it). */
   scroll?: ScrollHandlers;
+  /**
+   * Android: the large title over the top of the list (`LargeTitleHeader`):
+   * the list's offset moves it, and the first row starts below it.
+   */
+  largeTitle?: LargeTitleList | null;
 };
 
 function Footer(
@@ -195,6 +201,9 @@ export function ChatList(props: r<ChatListProps>) {
   return (
     <FlashList
       {...props.scroll}
+      {...(props.largeTitle == null
+        ? {}
+        : { onScroll: props.largeTitle.onScroll, scrollEventThrottle: 16 })}
       ref={list}
       // On iOS the system starts the rows below the transparent bar and keeps
       // them clear of the home indicator, and the large title collapses as
@@ -213,11 +222,11 @@ export function ChatList(props: r<ChatListProps>) {
         />
       )}
       ItemSeparatorComponent={android ? Gap : undefined}
-      // Android: the first row sits 8 dp under the Space tabs, which stay above the list.
+      // Android: the first row sits 8 dp under the Space tabs, which stay above the list (with the large title, over its top).
       contentContainerStyle={
         android
           ? {
-              paddingTop: theme.space.sm,
+              paddingTop: theme.space.sm + (props.largeTitle?.inset ?? 0),
               paddingBottom: props.bottomInset ?? 0,
             }
           : { paddingBottom: props.bottomInset ?? 0 }
