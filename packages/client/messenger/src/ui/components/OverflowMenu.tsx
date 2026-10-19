@@ -1,11 +1,4 @@
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  Icon as ComposeIcon,
-  IconButton,
-  Text as ComposeText,
-} from "@expo/ui/jetpack-compose";
-import { semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
 import { Button, Image, Menu } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -15,15 +8,10 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
-import { useState } from "react";
+import { MenuButtonView } from "../../../modules/material-expressive";
 import { ICONS } from "../icons";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
-import {
-  EXPRESSIVE_MENU,
-  ExpressiveMenuItems,
-  expressiveItem,
-} from "./ExpressiveMenu";
 import { ICON_SIZE } from "./Icon";
 import { androidColor } from "./nativeModifiers";
 import { NativeHost } from "./NativeHost";
@@ -47,61 +35,33 @@ export type OverflowMenuProps = {
 
 /**
  * Android: the overflow icon button that drops M3 Expressive's menu (ui.md
- * 1.10): the kit's container with the large corners and level 2 shadow, items
- * extra small with the first and last medium at the outside, text in
+ * 1.10, `26ce8142`): Compose's own `DropdownMenuPopup` anchored to the button
+ * (from the app's Material module), which places the menu under the button,
+ * grows it from there with the expressive motion and closes it on an outside
+ * tap or Back, around one `DropdownMenuGroup` (the group shape, its level 2
+ * shadow) whose items take their corners from their place in it, text in
  * bodyLarge. The button waits until its Material Symbol is drawn, as the
  * bar's other items do.
  */
 function AndroidOverflowMenu(props: r<OverflowMenuProps>) {
   const theme = useTheme();
   const { tokens } = theme;
-  const [open, setOpen] = useState(false);
   const kebab = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
   if (props.items.length === 0 || kebab.android === null) return null;
   const menu = (
-    <DropdownMenu
-      expanded={open}
-      onDismissRequest={() => setOpen(false)}
-      {...EXPRESSIVE_MENU}
+    <MenuButtonView
+      items={props.items}
+      description={props.label}
+      containerColor={tokens.popover}
+      contentColor={tokens.foreground}
+      onItemChosen={(event) => props.onSelect(event.nativeEvent.key)}
     >
-      <DropdownMenu.Trigger>
-        <IconButton
-          onClick={() => setOpen(true)}
-          modifiers={[semantics({ contentDescription: props.label })]}
-        >
-          <ComposeIcon
-            source={kebab.android}
-            size={BAR_SYMBOL_SIZE}
-            tint={androidColor(tokens.foreground)}
-          />
-        </IconButton>
-      </DropdownMenu.Trigger>
-      <ExpressiveMenuItems>
-        {props.items.map((item: r<OverflowItem>, index: number) => (
-          <DropdownMenuItem
-            key={item.key}
-            onClick={() => {
-              setOpen(false);
-              props.onSelect(item.key);
-            }}
-            modifiers={expressiveItem(
-              theme,
-              { index, count: props.items.length },
-              false,
-            )}
-          >
-            <DropdownMenuItem.Text>
-              <ComposeText
-                color={androidColor(tokens.foreground)}
-                style={{ typography: "bodyLarge" }}
-              >
-                {item.label}
-              </ComposeText>
-            </DropdownMenuItem.Text>
-          </DropdownMenuItem>
-        ))}
-      </ExpressiveMenuItems>
-    </DropdownMenu>
+      <ComposeIcon
+        source={kebab.android}
+        size={BAR_SYMBOL_SIZE}
+        tint={androidColor(tokens.foreground)}
+      />
+    </MenuButtonView>
   );
   if (props.inBar === true) return menu;
   return (

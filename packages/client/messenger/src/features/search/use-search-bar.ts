@@ -54,7 +54,11 @@ export function useSearchBar(
       } satisfies BarRef,
       opened: () => setActive(true),
       closed: () => setActive(false),
-      focus: () => attached.current?.focus(),
+      // Before the bar is attached (Android declares it when asked), it takes focus as it attaches.
+      focus: () => {
+        if (attached.current === null) pending.current = true;
+        else attached.current.focus();
+      },
       blur: () => attached.current?.blur(),
       setText: (text: string) => attached.current?.setText(text),
     }),

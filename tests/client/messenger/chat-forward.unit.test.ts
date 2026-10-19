@@ -39,13 +39,13 @@ const ChatChoice = await loadSource(
   "features/conversation/components/ChatChoice.tsx",
   "ChatChoice",
 );
+const ForwardChoice = await loadSource(
+  "features/conversation/components/android/ForwardChoice.tsx",
+  "ForwardChoice",
+);
 const ForwardSearchBar = await loadSource(
   "features/conversation/components/ForwardSearchBar.tsx",
   "ForwardSearchBar",
-);
-const ListLookProvider = await loadSource(
-  "ui/theme/surface.tsx",
-  "ListLookProvider",
 );
 const { SHAPE_PATHS } =
   await import("../../../packages/client/messenger/src/ui/components/shapeArt");
@@ -352,7 +352,7 @@ test("a chat to forward to is a row named for it, which is not pressable for the
   expect(pressable(source, "Forward to Family").props.disabled).toBe(true);
 });
 
-test("on Android the chats to forward to are one M3 Expressive list group (366010c9): surfaceContainer segments inside the margins, a group's avatar in the 4-sided cookie", () => {
+test("on Android a chat to forward to is an M3 two-line list item (c8e48280): the 40 dp avatar in its shape with no network badge (5f1d769d), the name over the chat app", () => {
   useThemeKind("android");
   const chat = (key: string, title: string, kind: string) => ({
     chatKey: key,
@@ -364,36 +364,71 @@ test("on Android the chats to forward to are one M3 Expressive list group (36601
       kind,
     },
   });
+  const picked: string[] = [];
   const draws = [
     chat("a", "Mum", "direct"),
     chat("b", "Badminton Club", "group"),
-    chat("c", "Aisha", "direct"),
-  ].map((row, index) =>
-    draw(ChatChoice, {
+  ].map((row) =>
+    draw(ForwardChoice, {
       row,
-      segment: { index, count: 3 },
+      source: false,
       disabled: false,
-      onPick: () => undefined,
+      onPick: () => picked.push(row.summary.title),
     }),
   );
-  const frames = draws.map((tree) =>
-    nodes(tree, "View")
-      .map((node) => styleOf(node))
-      .find((style) => style.backgroundColor === "#EEEEEE")!,
-  );
-  for (const frame of frames)
-    expect(frame).toMatchObject({ marginHorizontal: 16, overflow: "hidden" });
-  expect(frames.map((style) => style.borderTopLeftRadius)).toEqual([16, 4, 4]);
-  expect(frames.map((style) => style.borderBottomLeftRadius)).toEqual([
-    4, 4, 16,
+  const mum = pressable(draws[0], "Forward to Mum");
+  expect(styleOf(mum)).toMatchObject({
+    minHeight: 72,
+    gap: 16,
+    paddingHorizontal: 16,
+  });
+  expect(styleOf(nodes(draws[0], "View")[0]!).opacity).toBe(1);
+  call(mum, "onPress");
+  expect(picked).toEqual(["Mum"]);
+  // A list item on the container, not a card of its own.
+  expect(styleOf(mum).backgroundColor).toBeUndefined();
+  expect(
+    draws.map((tree) =>
+      nodes(tree, "Text").map((node) => node.props.children as string),
+    ),
+  ).toEqual([
+    ["M", "Mum", "WhatsApp"],
+    ["BC", "Badminton Club", "Group · WhatsApp"],
   ]);
-  // The group's avatar is drawn on a shape; the people's are circles with none.
+  // The group's avatar is drawn on the 4-sided cookie; the person's is a circle with none.
   const cookie = SHAPE_PATHS.cookie4Sided;
   expect(
     draws.map((tree) =>
       nodes(tree, "Path").some((node) => node.props.d === cookie),
     ),
-  ).toEqual([false, true, false]);
+  ).toEqual([false, true]);
+  useThemeKind("ios");
+});
+
+test("on Android the chat the message came from is shown disabled, and says so", () => {
+  useThemeKind("android");
+  const row = {
+    chatKey: "key-1",
+    summary: {
+      title: "Family",
+      conversationId: "a",
+      chatKey: "key-1",
+      network: "whatsapp",
+      kind: "group",
+    },
+  };
+  const tree = draw(ForwardChoice, {
+    row,
+    source: true,
+    disabled: true,
+    onPick: () => undefined,
+  });
+  const choice = pressable(tree, "Forward to Family");
+  expect(choice.props.disabled).toBe(true);
+  expect(styleOf(nodes(tree, "View")[0]!).opacity).toBe(0.38);
+  expect(
+    nodes(tree, "Text").map((node) => node.props.children as string),
+  ).toContain("The message is from this chat");
   useThemeKind("ios");
 });
 
@@ -415,40 +450,4 @@ test("a message is read once by its source id, and null when the phone lacks it"
       messageQuery(readModel, connection("whatsapp"), key, "message-9"),
     );
   expect(none).toBeNull();
-});
-
-test("on Android Forward To is in Google's Settings look: its segments lighter than the page, and the network badge ringed in the segment's colour", () => {
-  useThemeKind("android");
-  const row = {
-    chatKey: "key-1",
-    summary: {
-      title: "Family",
-      conversationId: "a",
-      chatKey: "key-1",
-      network: "whatsapp",
-      kind: "group",
-    },
-  };
-  const tree = draw(
-    () =>
-      createElement(ListLookProvider, {
-        look: "grouped",
-        children: createElement(ChatChoice, {
-          row,
-          segment: { index: 0, count: 1 },
-          disabled: false,
-          onPick: () => undefined,
-        }),
-      }) as never,
-    {},
-  );
-  const fills = nodes(tree, "View").map(
-    (node) => styleOf(node).backgroundColor,
-  );
-  // The segment, then the badge's ring, both the grouped segment colour (white in light).
-  expect(
-    fills.filter((fill) => fill === env.theme.tokens.cardGrouped),
-  ).toHaveLength(2);
-  expect(fills).not.toContain(env.theme.tokens.card);
-  useThemeKind("ios");
 });

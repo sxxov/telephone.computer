@@ -134,17 +134,14 @@ function Footer(props: r<{ memory: MemoryResult }>) {
         )}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        <Text
-          role="callout"
-          strong={!ios}
-          color={ios ? "mutedForeground" : "primary"}
-        >
+        {/* Grey supporting text on both platforms (DR-15 iOS, DR-16 Android, `9b72fd09`). */}
+        <Text role="callout" color="mutedForeground">
           {sourceCountLabel(memory.citations.length)}
         </Text>
         <Icon
           name="forward"
           size={ios ? 13 : 16}
-          color={ios ? "subtle" : "primary"}
+          color={ios ? "subtle" : "mutedForeground"}
         />
       </View>
     </View>

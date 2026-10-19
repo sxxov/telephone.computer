@@ -116,20 +116,11 @@ export function MemoryArt() {
         <Column indent={6}>
           <Bar width={60} />
         </Column>
-        <Panel
-          fill={ios ? "bubbleOut" : "accent"}
-          radius={12}
-          padding={12}
-          gap={8}
-        >
-          <Bar
-            width={210}
-            tone={ios ? "bubbleOutForeground" : "accentForeground"}
-          />
-          <Bar
-            width={140}
-            tone={ios ? "bubbleOutForeground" : "accentForeground"}
-          />
+        {/* The reply is the person's own bubble, in its canonical colours: light on dark in light mode, the
+            other way round in dark (a866f79d). */}
+        <Panel fill="bubbleOut" radius={12} padding={12} gap={8}>
+          <Bar width={210} tone="bubbleOutForeground" />
+          <Bar width={140} tone="bubbleOutForeground" />
         </Panel>
       </Panel>
     </ArtFrame>

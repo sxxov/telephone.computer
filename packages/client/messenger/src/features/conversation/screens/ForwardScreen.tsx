@@ -4,17 +4,21 @@ import * as Crypto from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
-import { RowGap } from "../../../ui/components/PlainRow";
 import { Text } from "../../../ui/components/Text";
+import { CORNER } from "../../../ui/theme/expressive";
 import { ListLookProvider } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useChatList } from "../../chats/api";
 import type { ChatListRow } from "../../chats/merge";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
+import { ForwardChoice } from "../components/android/ForwardChoice";
 import { ChatChoice } from "../components/ChatChoice";
 import { ForwardSearchBar } from "../components/ForwardSearchBar";
 import { chatsMatching, chatTitle } from "../forward-search";
@@ -24,11 +28,6 @@ import {
   type ForwardPlan,
   type ForwardSend,
 } from "../forward";
-
-/** The 2 dp between the segments of the list group. */
-function SegmentGap() {
-  return <RowGap segmented />;
-}
 
 function Status(props: r<{ text: string }>) {
   const theme = useTheme();
@@ -67,37 +66,66 @@ type ChatChoicesProps = {
 
 /**
  * The chats to forward to, read page by page. iOS: full-width rows with their
- * dividers. Android: one M3 Expressive list group (366010c9), its segments 2
- * dp apart, 8 dp under the top app bar.
+ * dividers. Android (DR-16): Google Messages' look, as on Chats: one
+ * container of the lighter tone with the extra large top corners on the
+ * page's surfaceContainer, running to the bottom of the screen, its two-line
+ * M3 list items scrolling inside it.
  */
 function ChatChoices(props: r<ChatChoicesProps>) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const android = theme.platform === "android";
   const { rows } = props;
-  return (
+  const list = (
     <FlashList
       data={rows}
       // iOS: the list starts under the transparent bar and its search field, and scrolls under them.
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       keyExtractor={(row) => row.chatKey}
-      renderItem={({ item, index }) => (
-        <ChatChoice
-          row={item}
-          segment={{ index, count: rows.length }}
-          disabled={!props.ready || item.chatKey === props.sourceKey}
-          onPick={() => props.onPick(item)}
-        />
-      )}
-      ItemSeparatorComponent={android ? SegmentGap : undefined}
+      renderItem={({ item, index }) =>
+        android ? (
+          <ForwardChoice
+            row={item}
+            source={item.chatKey === props.sourceKey}
+            disabled={!props.ready || item.chatKey === props.sourceKey}
+            onPick={() => props.onPick(item)}
+          />
+        ) : (
+          <ChatChoice
+            row={item}
+            segment={{ index, count: rows.length }}
+            disabled={!props.ready || item.chatKey === props.sourceKey}
+            onPick={() => props.onPick(item)}
+          />
+        )
+      }
       contentContainerStyle={
         android
-          ? { paddingTop: theme.space.sm, paddingBottom: theme.space.lg }
+          ? {
+              paddingTop: theme.space.sm,
+              paddingBottom: theme.space.lg + insets.bottom,
+            }
           : undefined
       }
       onEndReached={props.onEndReached}
       onEndReachedThreshold={1}
     />
+  );
+  if (!android) return list;
+  return (
+    <View
+      style={{
+        flex: 1,
+        marginTop: theme.space.sm,
+        backgroundColor: theme.tokens.cardGrouped,
+        borderTopLeftRadius: CORNER.extraLarge,
+        borderTopRightRadius: CORNER.extraLarge,
+        overflow: "hidden",
+      }}
+    >
+      {list}
+    </View>
   );
 }
 
@@ -194,7 +222,11 @@ export function ForwardScreen() {
   const look = useTheme().platform === "ios" ? "page" : "grouped";
   return (
     <ListLookProvider look={look}>
-      <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
+      {/* Android: the chats' container runs under the navigation bar; its list keeps the last row clear. */}
+      <SafeAreaView
+        edges={look === "page" ? ["bottom"] : []}
+        style={{ flex: 1 }}
+      >
         <Stack.Screen options={{ title: "Forward To" }} />
         <ForwardSearchBar onChange={setQuery} />
         {source === null || typeof params.messageId !== "string" ? (

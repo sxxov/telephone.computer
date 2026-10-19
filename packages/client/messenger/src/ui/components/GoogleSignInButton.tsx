@@ -28,9 +28,9 @@ import { Text } from "./Text";
 // Google's sign-in button artwork: its four-colour "G", a thin edge and a
 // label, in Google's two published themes (`GOOGLE_BUTTON`). The button takes
 // the theme that matches the system appearance; everything else about it
-// (height, shape, touch area, press feedback) is the app's own. This is the
-// one bordered control in the app, and a button, not a card or a list (ui.md
-// 1.6).
+// (height, shape, touch area, press feedback) is the app's own. On iOS this is
+// the one bordered control in the app, and a button, not a card or a list
+// (ui.md 1.6); on Android it is a filled button with no edge.
 const LOGO = 20;
 
 export type GoogleSignInButtonProps = {
@@ -115,13 +115,18 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
   const height =
     theme.platform === "android" ? BOTTOM_ACTION.button : theme.size.button;
   const brand = GOOGLE_BUTTON[theme.scheme];
+  // Android (DR-16, `1446c8dd`): a borderless filled button in the primary colour, like the page's other
+  // primary buttons, near-black in light and near-white in dark; the "G" keeps its four colours, as on
+  // Google's own dark button.
+  const android = theme.platform === "android";
+  const edge = android ? 0 : 1;
   return (
     <View
       style={[
         {
           borderRadius: height / 2,
-          backgroundColor: brand.fill,
-          borderWidth: 1,
+          backgroundColor: android ? theme.tokens.primary : brand.fill,
+          borderWidth: edge,
           borderColor: brand.edge,
           overflow: "hidden",
           opacity: disabled ? 0.5 : 1,
@@ -137,7 +142,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
         hitSlop={hitSlopFor(theme, { height })}
         onPress={props.onPress}
         {...pressFeedback(theme, {
-          height: height - 2,
+          height: height - 2 * edge,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
@@ -146,7 +151,11 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
       >
         <GoogleLogo />
         <View style={{ flexShrink: 1 }}>
-          <Text role="headline" tint={brand.ink} numberOfLines={1}>
+          <Text
+            role="headline"
+            tint={android ? theme.tokens.primaryForeground : brand.ink}
+            numberOfLines={1}
+          >
             Continue with Google
           </Text>
         </View>

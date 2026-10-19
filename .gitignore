@@ -7,6 +7,7 @@ packages/client/messenger/ios/
 packages/client/messenger/android/
 packages/client/messenger/modules/connector-runtime/ios/ConnectorRuntime.xcframework
 packages/client/messenger/modules/connector-runtime/android/build/
+packages/client/messenger/modules/material-expressive/android/build/
 packages/client/messenger/modules/connector-runtime/go/.build/
 .DS_Store
 /evals/runs/

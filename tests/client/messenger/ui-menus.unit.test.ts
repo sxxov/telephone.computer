@@ -123,7 +123,7 @@ test("the select menu on Android draws M3 Expressive's container inside a Compos
   expect(find(items[0]!, "background")).toBeUndefined();
 });
 
-test("the overflow menu on Android is the kit's: the more button, then the actions as bodyLarge text in the expressive container", async () => {
+test("the overflow menu on Android is Compose's own expressive menu (26ce8142): the more button anchors DropdownMenuPopup, the items in its group, popover colours", async () => {
   useThemeKind("android");
   // Material Symbols are drawn to images on Android only.
   env.system.os = "android";
@@ -136,46 +136,25 @@ test("the overflow menu on Android is the kit's: the more button, then the actio
     inBar: true,
   };
   const shown = mount(OverflowMenu, props);
-  const menu = nodes(shown.tree, "DropdownMenu")[0]!;
+  // No hand-built popup: the native view opens, places and animates the menu itself.
+  expect(nodes(shown.tree, "DropdownMenu")).toHaveLength(0);
+  const menu = nodes(shown.tree, "MenuButtonView")[0]!;
   expect(menu.props).toMatchObject({
-    color: "transparent",
-    shadowElevation: 0,
-    expanded: false,
+    description: "More actions",
+    items: ITEMS,
+    containerColor: env.theme.tokens.popover,
+    contentColor: env.theme.tokens.foreground,
   });
   // In the top app bar, which hosts Compose already: no host of its own.
   expect(nodes(shown.tree, "ComposeHost")).toHaveLength(0);
-  const [button] = nodes(menu, "IconButton");
-  expect(find(button!, "semantics")).toMatchObject({
-    contentDescription: "More actions",
-  });
-  expect(nodes(button, "ComposeIcon")[0]?.props).toMatchObject({
+  expect(nodes(menu, "ComposeIcon")[0]?.props).toMatchObject({
     size: 24,
     tint: "#171717",
   });
-  (button?.props.onClick as () => void)();
-  shown.update(props);
-  expect(nodes(shown.tree, "DropdownMenu")[0]?.props.expanded).toBe(true);
-  const items = nodes(shown.tree, "DropdownMenuItem");
-  expect(items.map((item) => text(item))).toEqual([
-    "Reply",
-    "Select text",
-    "Message info",
-  ]);
-  expect(nodes(items[0], "ComposeText")[0]?.props.style).toEqual({
-    typography: "bodyLarge",
+  (menu.props.onItemChosen as (event: unknown) => void)({
+    nativeEvent: { key: "select" },
   });
-  expect(items.map(clipOf)).toEqual([
-    corners(12, 4),
-    corners(4, 4),
-    corners(4, 12),
-  ]);
-  expect(find(container(shown.tree), "background")).toMatchObject({
-    color: "#F4F4F4",
-  });
-  (items[1]?.props.onClick as () => void)();
-  shown.update(props);
   expect(chosen).toEqual(["select"]);
-  expect(nodes(shown.tree, "DropdownMenu")[0]?.props.expanded).toBe(false);
   // Outside the bar it has a host of its own, a touch target high; with no actions it is left out.
   const hosted = draw(OverflowMenu, { ...props, inBar: false });
   expect(nodes(hosted, "ComposeHost")).toHaveLength(1);

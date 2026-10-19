@@ -92,7 +92,15 @@ export function FormProgress(props: r<FormProgressProps>) {
             trackColor={androidColor(tokens.muted)}
             modifiers={[fillMaxWidth()]}
           />
-          {note !== undefined && <ComposeText>{note}</ComposeText>}
+          {/* The counts sit apart from the bar, in bodySmall, as iOS spaces its footnote (DR-16, `fd669a8f`). */}
+          {note !== undefined && (
+            <ComposeText
+              style={{ typography: "bodySmall" }}
+              modifiers={[padding(0, BAR_GAP, 0, 0)]}
+            >
+              {note}
+            </ComposeText>
+          )}
         </Column>
       </ListItem.SupportingContent>
     </ListItem>

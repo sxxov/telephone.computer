@@ -721,3 +721,27 @@ test("linked on Android: the large title 24 dp under the bar and the words 8 und
   );
   expect(logos(frame)).toEqual(["whatsapp"]);
 });
+
+test("Memories That Help draws the reply as the person's own bubble, in its canonical colours in both appearances (a866f79d)", () => {
+  for (const kind of ["android", "android-dark", "ios-glass"] as const) {
+    useThemeKind(kind);
+    const { tokens } = env.theme;
+    const tree = draw(art.MemoryArt!, {});
+    // The reply's panel is the outgoing bubble, its two lines in the bubble's text colour.
+    const reply = nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).backgroundColor === tokens.bubbleOut &&
+        nodes(node, "View").some(
+          (line) =>
+            styleOf(line).backgroundColor === tokens.bubbleOutForeground,
+        ),
+    );
+    expect(reply).toHaveLength(1);
+    expect(
+      nodes(reply[0], "View").filter(
+        (line) => styleOf(line).backgroundColor === tokens.bubbleOutForeground,
+      ),
+    ).toHaveLength(2);
+  }
+  useThemeKind("ios-glass");
+});

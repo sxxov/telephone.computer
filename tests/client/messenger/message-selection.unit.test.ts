@@ -148,32 +148,27 @@ test("the top app bar counts the selection on one line and has Copy, Forward and
   onIos();
 });
 
-/** The overflow menu's button label, from its semantics. */
+/** The overflow menu's button label, as TalkBack says it. */
 const menuLabelsOf = (value: unknown) =>
-  nodes(value, "ComposeDropdownMenu").map(
-    (menu) =>
-      (
-        nodes(menu, "IconButton")[0]?.props.modifiers as
-          { contentDescription?: string }[] | undefined
-      )?.find((modifier) => modifier.contentDescription !== undefined)
-        ?.contentDescription,
-  );
+  nodes(value, "MenuButtonView").map((menu) => menu.props.description);
 
 test("the rest are in the overflow menu, Reply first, then Select text (the owner's \"what is Select?\"), in the menu's order, and an action ends the selection through the menu", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
   const right = toolbar(tree, "right");
-  // The kit's M3 Expressive menu, not the router's (DR-13).
+  // Compose's own expressive menu (26ce8142), not the router's (DR-13) nor a drawn one.
   expect(nodes(right, "Stack.Toolbar.Menu")).toHaveLength(0);
   expect(menuLabelsOf(right)).toEqual(["More actions"]);
-  const items = nodes(right, "ComposeMenuItem");
-  expect(items.map((item) => text(item))).toEqual([
+  const [menu] = nodes(right, "MenuButtonView");
+  const items = menu!.props.items as { key: string; label: string }[];
+  expect(items.map((item) => item.label)).toEqual([
     "Reply",
     "Select text",
     "Message info",
     "Unstar",
   ]);
-  for (const item of items) call(item, "onClick");
+  const choose = menu!.props.onItemChosen as (event: unknown) => void;
+  for (const item of items) choose({ nativeEvent: { key: item.key } });
   expect(calls).toEqual([
     "action reply",
     "action select",
@@ -182,9 +177,7 @@ test("the rest are in the overflow menu, Reply first, then Select text (the owne
   ]);
   // Everything fits on the bar: no overflow menu.
   const fits = bar({ actions: ["forward", "copy"] });
-  expect(
-    nodes(toolbar(fits.tree, "right"), "ComposeDropdownMenu"),
-  ).toHaveLength(0);
+  expect(nodes(toolbar(fits.tree, "right"), "MenuButtonView")).toHaveLength(0);
   onIos();
 });
 

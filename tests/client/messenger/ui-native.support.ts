@@ -261,6 +261,22 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   SnackbarHost: host("SnackbarHost"),
   Snackbar: host("ComposeSnackbar"),
 }));
+// The app's own Material 3 Expressive module (DR-16): Compose's tab row and expressive menu.
+await mock.module(
+  realpathSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/modules/material-expressive/index.tsx",
+        import.meta.url,
+      ),
+    ),
+  ),
+  () => ({
+    TabRowView: host("TabRowView"),
+    MenuButtonView: host("MenuButtonView"),
+  }),
+);
+
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   background: modifier("background", "color"),
   clickable: (handler: () => void, options?: unknown) => ({

@@ -11,5 +11,12 @@ export function RowAvatar(props: r<{ row: ChatListRow }>) {
     props.row.summary.avatar,
   );
   const { platform } = useTheme();
-  return <Avatar {...avatarProps(props.row, platform)} image={image} />;
+  // Android: the chats sit in the lighter container (DR-16), so the badge's ring is its colour.
+  return (
+    <Avatar
+      {...avatarProps(props.row, platform)}
+      {...(platform === "android" ? { ring: "cardGrouped" as const } : {})}
+      image={image}
+    />
+  );
 }

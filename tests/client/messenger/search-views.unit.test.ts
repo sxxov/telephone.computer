@@ -118,6 +118,23 @@ test("a memory row shows its text, owner, the chat and date it came from, its Sp
   expect(decorations(tree)).toEqual([]);
 });
 
+test("on Android a memory's source count is M3's trailing text, bodyMedium in onSurfaceVariant, with its chevron in the same grey (9b72fd09, 1a845b29)", () => {
+  useThemeKind("android");
+  const { tree } = row();
+  const count = nodes(tree, "Text").find((node) => text(node) === "2 sources");
+  expect(styleOf(count!)).toMatchObject({
+    fontSize: 14,
+    fontWeight: "400",
+    color: env.theme.tokens.mutedForeground,
+  });
+  // iOS keeps its emphasized count in the accent.
+  useThemeKind("ios-glass");
+  const ios = nodes(row().tree, "Text").find(
+    (node) => text(node) === "2 sources",
+  );
+  expect(styleOf(ios!).color).toBe(env.theme.tokens.primary);
+});
+
 test("a replaced memory is struck through in the secondary colour, with what replaced it", () => {
   useThemeKind("ios-glass");
   const { tree } = row({

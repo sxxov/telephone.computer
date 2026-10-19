@@ -161,3 +161,15 @@ test("before the checklists are read the page waits on the system spinner; with 
     pressable(importPage(importing(RECEIVING)), "Link a chat app"),
   ).toThrow();
 });
+
+test("on Android the counts sit 8 dp under the bar in bodySmall, as iOS spaces its footnote (fd669a8f)", () => {
+  useThemeKind("android");
+  const tree = importPage(importing(RECEIVING));
+  const note = nodes(tree, "ComposeText").find((node) =>
+    text(node).includes("4,300 messages"),
+  );
+  expect(note?.props.style).toEqual({ typography: "bodySmall" });
+  expect(note?.props.modifiers).toEqual([
+    expect.objectContaining({ $type: "padding", top: 8 }),
+  ]);
+});
