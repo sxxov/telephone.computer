@@ -190,7 +190,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 | DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
-| DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | todo | |
+| DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | done | fe900a7e |
 | DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | done | 9ca36ae2 |
 | DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | todo | |
 

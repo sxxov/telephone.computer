@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-16 done — 2026-10-19
+
+- **Change:** `14b25848`…`fe900a7e`: Android Space tabs are Compose's real `PrimaryScrollableTabRow` with M3 badges, from a new local module `modules/material-expressive`, which also hosts the expressive `DropdownMenuPopup` behind the kit `OverflowMenu`; the add-Space action is a plus button at the end of the tabs; the chats page follows Google Messages' M3 Expressive home (bar, large title, search bar and tabs in the page tone; chats in one lighter container with 28 dp top corners; 56 dp expressive avatars; emphasized unread); Forward is a two-line M3 list in one container; the Google button is borderless primary; Importing's counts sit as on iOS; search results' source count is grey. Rebased over DR-15 (the memory illustration and search row merged for both platforms; stale Google button and source-count tests rewritten).
+- **Evidence (emulator, dev build, then release APK left installed for the owner):** 25 recaptures pushed to the live board. CI after rebase: all 227 messenger, contracts and snapshot files each in its own process (parallel gate, 77 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Not shown: the Android reply sheet (no suggestions on the old stack).
+
 ## DR-15 done — 2026-10-19
 
 - **Change:** `96551f37`: the root cause of iOS glass ignoring dark mode was the navigator having no React Navigation theme, so react-native-screens forced every bar light; `ShellStack` now provides `DarkTheme`/`DefaultTheme` by appearance. Continue with Google is a system glass button and the Apple button is white in dark; Spaces switch with the system segmented Picker (a menu past four) and New Space is a "+" bar button; bar buttons are circles; search's sort is a glass circle with secondary text; the memory sheet has a grabber, Close and a centred title; the remembered banner has no icon; the context-menu preview keeps the bubble's corners; New Space is a full-screen page flow; Space invite's bar is transparent.
