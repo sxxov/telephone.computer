@@ -1,6 +1,6 @@
 import { requireNativeView } from "expo";
 import type { ComponentType, ReactNode } from "react";
-import type { ColorValue, NativeSyntheticEvent } from "react-native";
+import type { ColorValue } from "react-native";
 
 /**
  * Material 3 Expressive components that `@expo/ui` 57 does not expose (DR-16),
@@ -11,7 +11,7 @@ import type { ColorValue, NativeSyntheticEvent } from "react-native";
  */
 
 /** The key of the tab or menu item that was chosen. */
-type KeyEvent = NativeSyntheticEvent<{ key: string }>;
+type KeyEvent = { nativeEvent: { key: string } };
 
 /** One tab: its key, its label, the unread count as drawn ("" for none) and what TalkBack says. */
 export type NativeTab = {

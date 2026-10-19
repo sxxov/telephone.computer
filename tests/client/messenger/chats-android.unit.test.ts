@@ -8,7 +8,6 @@ import {
   draw,
   env,
   everyNode,
-  mount,
   nodes,
   pressable,
   styleOf,
@@ -59,7 +58,6 @@ function frameProps(
     onCompose: () => pressed.push("search"),
     searchBar: createElement("View", { testID: "search-bar" }),
     searching: false,
-    searchOnOpen: false,
     results: createElement("View", { testID: "results" }),
     notices: createElement("View", { testID: "notices" }),
     // The list puts the header it is given (the notices) above its first row.
@@ -113,31 +111,27 @@ test("on Android Chats is two tones: the bar, title, search bar and tabs on surf
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the system search bar is declared only once asked for, so the app bar has no second search button; asking opens it", async () => {
+test("the M3 search bar and Compose open the system search, which stays declared in the app bar; while it is open the page is its results", () => {
   useThemeKind("android");
   const pressed: string[] = [];
-  const shown = mount(ChatsLayoutAndroid, frameProps(pressed));
-  expect(has(shown.tree, "search-bar")).toBe(false);
+  const tree = draw(ChatsLayoutAndroid, frameProps(pressed));
+  expect(has(tree, "search-bar")).toBe(true);
   (
-    pressable(shown.tree, "Search messages and memories").props
-      .onPress as () => void
+    pressable(tree, "Search messages and memories").props.onPress as () => void
   )();
-  shown.flush();
-  expect(has(shown.tree, "search-bar")).toBe(true);
-  // The toolbar builds its search view a moment after the bar is declared; then it opens.
-  await new Promise<void>((done) => setTimeout(done, 300));
   expect(pressed).toEqual(["search"]);
-  // While it is open the page is its results, with no tabs or chats; a link to search declares it at once.
-  shown.update(frameProps(pressed, { searching: true }));
-  expect(has(shown.tree, "results")).toBe(true);
-  expect(nodes(shown.tree, "TabRowView")).toHaveLength(0);
-  expect(has(shown.tree, "list")).toBe(false);
-  shown.unmount();
-  const linked = draw(
+  const searching = draw(
     ChatsLayoutAndroid,
-    frameProps([], { searchOnOpen: true }),
+    frameProps(pressed, { searching: true }),
   );
-  expect(has(linked, "search-bar")).toBe(true);
+  expect(has(searching, "results")).toBe(true);
+  expect(has(searching, "search-bar")).toBe(true);
+  expect(nodes(searching, "TabRowView")).toHaveLength(0);
+  expect(has(searching, "list")).toBe(false);
+  const [screen] = nodes(searching, "Stack.Screen");
+  expect((screen?.props.options as { headerTitle: string }).headerTitle).toBe(
+    "Chats",
+  );
 });
 
 test("the Space switcher is Compose's tab row (55ee26bf): each tab with its count as M3's badge and its spoken name, the selected key, the page's tone", () => {
@@ -235,32 +229,4 @@ test("the New Space button ends the tab row, a plus as on iOS (45d37e85), once i
   } finally {
     env.system.os = "ios";
   }
-});
-
-test("a search bar asked to focus before it is attached focuses as it attaches, once", async () => {
-  const { useSearchBar } =
-    await import("../../../packages/client/messenger/src/features/search/use-search-bar");
-  let bar: ReturnType<typeof useSearchBar> | null = null;
-  function Probe() {
-    bar = useSearchBar({ focusOnAttach: false });
-    return null;
-  }
-  draw(Probe, {});
-  const focused: string[] = [];
-  const commands = {
-    focus: () => focused.push("focus"),
-    blur: () => undefined,
-    setText: () => undefined,
-    cancelSearch: () => undefined,
-    clearText: () => undefined,
-    toggleCancelButton: () => undefined,
-  };
-  bar!.focus();
-  expect(focused).toEqual([]);
-  (bar!.ref as { current: unknown }).current = commands;
-  expect(focused).toEqual(["focus"]);
-  // Once attached, focus goes straight to the bar; a later attach does not focus again.
-  bar!.focus();
-  (bar!.ref as { current: unknown }).current = commands;
-  expect(focused).toEqual(["focus", "focus"]);
 });

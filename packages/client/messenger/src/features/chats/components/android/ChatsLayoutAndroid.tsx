@@ -1,5 +1,4 @@
 import { Stack } from "expo-router";
-import { useEffect, useState } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { pressFeedback } from "../../../../ui/components/press";
@@ -17,9 +16,6 @@ const TITLE = "Chats";
 
 /** The avatar in the bar: 32 dp, M3's top app bar avatar, in a 48 dp touch target. */
 const AVATAR = 32;
-
-/** How long after the search bar is declared the toolbar has its search view to open. */
-const SEARCH_VIEW_DELAY = 250;
 
 /** The large title's room: M3's large top app bar puts the headline 8 dp under the toolbar and 12 dp above what follows. */
 const TITLE_ROOM = { top: 4, bottom: 12 } as const;
@@ -107,35 +103,6 @@ function Bar(
 }
 
 /**
- * The system search bar is declared only once the person asks for it (the M3
- * search bar on the page, Compose, or a link that opens search), so the top
- * app bar draws no second search button beside the page's search bar. It
- * takes focus as soon as it is there, and goes again when it closes.
- */
-function useSearchRequest(
-  props: r<
-    Pick<ChatsLayoutProps, "searching" | "onCompose"> & {
-      searchOnOpen: boolean;
-    }
-  >,
-) {
-  const [asked, setAsked] = useState(props.searchOnOpen);
-  const [wasSearching, setWasSearching] = useState(props.searching);
-  if (wasSearching !== props.searching) {
-    setWasSearching(props.searching);
-    if (!props.searching) setAsked(false);
-  }
-  const { onCompose, searching } = props;
-  // The toolbar builds its search view a moment after the bar is declared; it opens once that is there.
-  useEffect(() => {
-    if (!asked || searching) return undefined;
-    const open = setTimeout(onCompose, SEARCH_VIEW_DELAY);
-    return () => clearTimeout(open);
-  }, [asked, searching, onCompose]);
-  return { declared: asked || searching, ask: () => setAsked(true) };
-}
-
-/**
  * The Chats screen on Android, from Google Messages' Material 3 Expressive
  * home (DR-16, `10819e2d`): two tones. The page, its top app bar, the large
  * title, the M3 search bar and the Space tabs are one surface in
@@ -144,22 +111,19 @@ function useSearchRequest(
  * scrolls its rows inside. Swiping the list sideways switches Spaces. While
  * the search is open the page is its results.
  */
-export function ChatsLayoutAndroid(
-  props: r<ChatsLayoutProps & { searchOnOpen: boolean }>,
-) {
+export function ChatsLayoutAndroid(props: r<ChatsLayoutProps>) {
   const theme = useTheme();
   const { tokens } = theme;
   const swipe = useTabSwipe(props.tabs, props.selected, props.onSelect);
-  const search = useSearchRequest(props);
   return (
     <View style={{ flex: 1, backgroundColor: tokens.backgroundGrouped }}>
       <Bar
         account={props.account}
         searching={props.searching}
         onSettings={props.onSettings}
-        onCompose={search.ask}
+        onCompose={props.onCompose}
       />
-      {search.declared && props.searchBar}
+      {props.searchBar}
       {props.searching ? (
         props.results
       ) : (
@@ -177,7 +141,7 @@ export function ChatsLayoutAndroid(
           </View>
           <SearchBarButton
             placeholder="Search messages and memories"
-            onPress={search.ask}
+            onPress={props.onCompose}
           />
           <SpaceTabs
             tabs={props.tabs}

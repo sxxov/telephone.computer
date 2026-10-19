@@ -1,5 +1,4 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { ReactElement } from "react";
 import { Platform } from "react-native";
 import { useDraftWriteFailed } from "../../../db/stores";
 import { useAccount } from "../../account/api";
@@ -21,11 +20,7 @@ import {
 import { useChatList, useChatTabs } from "../api";
 import type { LargeTitleList } from "../../../ui/shell/LargeTitle";
 import { ChatsLayoutAndroid } from "../components/android/ChatsLayoutAndroid";
-import {
-  ChatsLayout,
-  type ChatsAccount,
-  type ChatsLayoutProps,
-} from "../components/ChatsLayout";
+import { ChatsLayout, type ChatsAccount } from "../components/ChatsLayout";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsView } from "../components/ChatsView";
 import { GroupUnread } from "../components/GroupUnread";
@@ -55,18 +50,14 @@ function statusLine(connections: string, moreAccounts: boolean): string {
 }
 
 /** Android draws its own page (DR-16): Google Messages' two tones, Compose's tab row and the M3 search bar. */
-const Layout: (
-  props: r<ChatsLayoutProps & { searchOnOpen: boolean }>,
-) => ReactElement =
-  Platform.OS === "android" ? ChatsLayoutAndroid : ChatsLayout;
+const Layout = Platform.OS === "android" ? ChatsLayoutAndroid : ChatsLayout;
 
 /** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
 export function ChatsScreen() {
   const router = useRouter();
   // A link to `/search` lands here with the search param: the search bar opens as the screen appears.
   const params = useLocalSearchParams<{ search?: string | string[] }>();
-  const searchOnOpen = opensSearch(params.search);
-  const search = useChatsSearch(searchOnOpen);
+  const search = useChatsSearch(opensSearch(params.search));
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
   const view = useGroupView();
@@ -93,7 +84,6 @@ export function ChatsScreen() {
           />
         ))}
       <Layout
-        searchOnOpen={searchOnOpen}
         account={identity}
         tabs={tabs}
         selected={tabKey(view)}
