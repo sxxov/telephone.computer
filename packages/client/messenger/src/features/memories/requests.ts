@@ -97,6 +97,18 @@ function item(memory: r<Listed>): MemoryItem {
   };
 }
 
+/**
+ * A group page that could not be read just now (the 503 `tenant_unavailable`):
+ * the list fails and offers Retry, as for a read that got no answer, rather
+ * than saying this version of the app cannot show it.
+ */
+class MemoriesUnavailableError extends Error {
+  constructor() {
+    super("Group memories unavailable");
+    this.name = "MemoriesUnavailableError";
+  }
+}
+
 /** Calls a route; a kind a newer API added is `unsupported`. */
 async function read<Res extends Type>(
   client: ApiClient,
@@ -210,6 +222,7 @@ export async function readGroupMemories(
     case "unsupported":
       return { kind: body.kind };
     case "tenant_unavailable":
+      throw new MemoriesUnavailableError();
     case "unauthenticated":
       return { kind: "unsupported" };
   }

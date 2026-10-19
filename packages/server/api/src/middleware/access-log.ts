@@ -1,7 +1,7 @@
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { createMiddleware } from "hono/factory";
-import { routePath } from "hono/route";
+import { matchedRoutes } from "hono/route";
 import type { ApiEnvironment } from "../app";
 import { HTTP_DURATION_BUCKETS_SECONDS } from "../limits";
 
@@ -46,7 +46,17 @@ export function accessLog(options: r<AccessLogOptions>) {
       const method = methods.has(context.req.method)
         ? context.req.method
         : "OTHER";
-      const matched = routePath(context, -1);
+      // The endpoint that answered (the first from the handler that ran on, so
+      // a refusal by middleware names the endpoint asked for), not the last
+      // route that also matches: `/v2/memories/search` also matches
+      // `/v2/memories/:memoryId`. With no endpoint, the last route matched.
+      const routes = matchedRoutes(context);
+      const matched =
+        (
+          routes
+            .slice(context.req.routeIndex)
+            .find((one) => one.method !== "ALL") ?? routes.at(-1)
+        )?.path ?? "";
       const template = matched.replaceAll("*", "wildcard");
       const route =
         matched !== "*" && routePattern.exec(template)?.[0] === template

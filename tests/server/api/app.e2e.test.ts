@@ -185,6 +185,38 @@ describe("API application boundaries", () => {
       app.lines.some((line) => line.includes('"route":"/v2/items/:id"')),
     ).toBe(true);
   });
+
+  test("logs the endpoint that answered, not a later route that also matches", async () => {
+    const app = makeApp();
+    app.public.get("/v2/memories/search", (context) =>
+      context.json({ kind: "memories" }),
+    );
+    app.public.get("/v2/memories/:memoryId", (context) =>
+      context.json({ kind: "memory" }),
+    );
+    const routeOf = (index: number) =>
+      (JSON.parse(app.lines[index]!) as { route: string }).route;
+    const search = await app.public.request("/v2/memories/search?q=x", {
+      headers: { [APP_VERSION_HEADER]: "1.2.3" },
+    });
+    expect(await search.json()).toEqual({ kind: "memories" });
+    expect(routeOf(0)).toBe("/v2/memories/search");
+    await app.public.request("/v2/memories/m-1", {
+      headers: { [APP_VERSION_HEADER]: "1.2.3" },
+    });
+    expect(routeOf(1)).toBe("/v2/memories/:memoryId");
+    // A refusal by middleware (426 here) names the endpoint the request was for.
+    const old = await app.public.request("/v2/memories/search");
+    expect(old.status).toBe(426);
+    expect(routeOf(2)).toBe("/v2/memories/search");
+    await app.public.request("/v2/nowhere", {
+      headers: { [APP_VERSION_HEADER]: "1.2.3" },
+    });
+    expect(routeOf(3)).toBe("/v2/wildcard");
+    expect(app.registry.render()).toContain(
+      'http_requests_total{method="GET",route="/v2/memories/search",status="200"} 1',
+    );
+  });
 });
 
 describe("API readiness", () => {

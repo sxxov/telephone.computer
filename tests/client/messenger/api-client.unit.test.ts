@@ -194,6 +194,43 @@ test("an unknown response kind is unsupported, not an error", async () => {
   expect(api.sent[0]?.init.body).toBe('{"name":"a"}');
 });
 
+test("a 5xx carrying one of the route's kinds is that outcome; any other 5xx body throws", async () => {
+  const Result = type({ kind: "'found'", id: "string" }).or({
+    "+": "reject",
+    kind: "'tenant_unavailable'",
+  });
+  const read: ApiRoute<unknown, typeof Result> = {
+    method: "GET",
+    path: "/v2/things/a",
+    request: null,
+    response: Result,
+  };
+  const api = harness([
+    () => json(503, { kind: "tenant_unavailable" }),
+    () => json(503, { kind: "llm_budget_reached", resetsAt: "2026-11-01" }),
+    () => json(503, { kind: "internal_error", requestId: "request-b" }),
+    () => json(500, { error: "boom" }),
+  ]);
+  expect<unknown>(await api.client.call(read, undefined)).toEqual({
+    kind: "response",
+    status: 503,
+    body: { kind: "tenant_unavailable" },
+  });
+  await expect(api.client.call(read, undefined)).rejects.toMatchObject({
+    code: "internal_error",
+    status: 503,
+  });
+  await expect(api.client.call(read, undefined)).rejects.toMatchObject({
+    code: "internal_error",
+    status: 503,
+    requestId: "request-b",
+  });
+  await expect(api.client.call(read, undefined)).rejects.toMatchObject({
+    code: "internal_error",
+    status: 500,
+  });
+});
+
 test("requests are strict and unusable answers throw", async () => {
   const api = harness([
     () => json(500, { kind: "internal_error", requestId: "request-a" }),

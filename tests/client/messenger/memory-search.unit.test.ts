@@ -160,8 +160,9 @@ test("a search says when other members' memories were not all read, and what it 
         truncated: true,
       }),
     () => page([], null, { sharedMembers: 3, sharedMembersRead: 3 }),
-    () => json({ kind: "tenant_unavailable" }),
-    () => json({ kind: "search_unavailable" }),
+    // The server answers both with 503 (memory-search.ts); the body says which.
+    () => json({ kind: "tenant_unavailable" }, 503),
+    () => json({ kind: "search_unavailable" }, 503),
     () => json({ kind: "archived", since: 1 }, 409),
     () => json({ kind: "internal_error", requestId: "request-1" }, 503),
   ];
@@ -175,7 +176,7 @@ test("a search says when other members' memories were not all read, and what it 
   expect(await ask()).toEqual({ kind: "unavailable" });
   // A kind a newer API added is not read as an answer.
   expect(await ask()).toEqual({ kind: "unsupported" });
-  // A server that could not answer at all (503) is an error the caller sees and may retry.
+  // A 503 without one of the route's kinds is an error the caller sees and may retry.
   await expect(ask()).rejects.toThrow();
 });
 
@@ -194,7 +195,7 @@ test("a memory is read by id, with its owner when it is another member's", async
         }),
       }),
     () => json({ kind: "not_found" }, 404),
-    () => json({ kind: "tenant_unavailable" }),
+    () => json({ kind: "tenant_unavailable" }, 503),
     () => json({ kind: "something_newer" }),
   ];
   const { client, sent } = scriptedClient(() => answers.shift()!());
@@ -261,7 +262,7 @@ test("the found memories are read a page at a time by the cursor each page gave,
 
 test("a page that could not be read ends the paging, and signed out nothing is read", async () => {
   const { client, sent } = scriptedClient(() =>
-    json({ kind: "tenant_unavailable" }),
+    json({ kind: "search_unavailable" }, 503),
   );
   const observer = harness.mount(
     foundMemoriesQuery(client, "user-a", { chatKey: null }, ""),

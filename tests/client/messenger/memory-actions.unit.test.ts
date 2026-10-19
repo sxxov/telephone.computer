@@ -213,9 +213,12 @@ test("a memory is deleted with one request, a gone or foreign one is not found, 
     "/v2/memories/memory-2",
     "/v2/memories/memory-3",
   ]);
-  // A server that could not answer (503) is an error the caller sees and may retry.
+  // The 503 the server answers while the person's database is unavailable is that outcome.
+  const busy = scriptedClient(() => json({ kind: "tenant_unavailable" }, 503));
+  expect(await deleteMemory(busy.client, "memory-1")).toBe("unavailable");
+  // A server that could not answer at all is an error the caller sees and may retry.
   const failing = scriptedClient(() =>
-    json({ kind: "tenant_unavailable" }, 503),
+    json({ kind: "internal_error", requestId: "request-1" }, 503),
   );
   await expect(deleteMemory(failing.client, "memory-1")).rejects.toBeInstanceOf(
     ApiError,

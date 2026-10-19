@@ -25,7 +25,9 @@ export interface ApiRoute<Req, Res extends Type> {
 
 /**
  * A call's outcome. 401 and 426 are answered here, once for every route; any
- * other status below 500 is read with the route's response schema.
+ * other status below 500 is read with the route's response schema, and a 5xx
+ * only when its body is one of the route's typed outcomes (a 503
+ * `tenant_unavailable`).
  */
 export type ApiResult<T> =
   | { kind: "response"; status: number; body: T }
@@ -181,12 +183,35 @@ async function sessionOutcome(
   return { kind: "upgrade_required", minVersion: upgrade.minVersion };
 }
 
+/**
+ * A 5xx body that is one of the route's declared kinds, such as the 503 a
+ * memory read answers while its database is unavailable; null for any other
+ * body, which stays an `internal_error`.
+ */
+function typedFailure<Res extends Type>(
+  response: Res,
+  payload: unknown,
+): Res["infer"] | null {
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    !("kind" in payload) ||
+    typeof payload.kind !== "string" ||
+    payload.kind === "internal_error"
+  )
+    return null;
+  const parsed = parseResponse(response, payload);
+  return parsed instanceof ArkErrors || isUnsupported(parsed) ? null : parsed;
+}
+
 function routeOutcome<Res extends Type>(
   response: Res,
   status: number,
   payload: unknown,
 ): ApiResult<Res["infer"]> {
   if (status >= 500) {
+    const typed = typedFailure(response, payload);
+    if (typed !== null) return { kind: "response", status, body: typed };
     const failure = parseResponse(InternalError, payload);
     throw new ApiError(
       "internal_error",

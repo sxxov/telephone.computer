@@ -132,6 +132,23 @@ test("paging a group's memories restarts from the first page when access changes
   );
 });
 
+test("a group page the server could not read just now (503) fails the list, which offers Retry", async () => {
+  const { client } = scriptedClient(() =>
+    Response.json({ kind: "tenant_unavailable" }, { status: 503 }),
+  );
+  const observer = harness.mount(
+    groupMemoriesQuery(client, "user-a", {
+      groupId: GROUP,
+      assignmentId: ASSIGNMENT,
+    }),
+  );
+  const failed = await until(
+    observer,
+    (result: r<Result>) => result.status === "error",
+  );
+  expect(failed.data).toBeUndefined();
+});
+
 test("pages of two epochs never mix, and a refused first page says why", () => {
   const items = [
     {

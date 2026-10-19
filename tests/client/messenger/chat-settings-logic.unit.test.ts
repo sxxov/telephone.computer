@@ -99,8 +99,10 @@ function listed(id: string, status: string) {
 }
 
 /** What the count query reads from one answer of the API, and what it sent. */
-async function tallied(answer: r<Record<string, unknown>>) {
-  const { client, sent } = scriptedClient(() => Response.json(answer));
+async function tallied(answer: r<Record<string, unknown>>, status = 200) {
+  const { client, sent } = scriptedClient(() =>
+    Response.json(answer, { status }),
+  );
   const options = chatMemoryCountQuery(client, "user-1", CHAT_KEY);
   return {
     sent,
@@ -128,7 +130,7 @@ test("a chat's memory count is its active memories, and a longer list reads as a
       })
     ).tally,
   ).toEqual({ count: 2, more: true });
-  expect((await tallied({ kind: "tenant_unavailable" })).tally).toBeNull();
+  expect((await tallied({ kind: "tenant_unavailable" }, 503)).tally).toBeNull();
   expect(countValue({ kind: "loading" })).toBeUndefined();
   expect(countValue({ kind: "failed" })).toBeUndefined();
   expect(countValue({ kind: "ready", count: 12, more: false })).toBe("12");
