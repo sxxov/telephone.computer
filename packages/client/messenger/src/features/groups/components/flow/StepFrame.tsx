@@ -91,6 +91,30 @@ function useOverflowMenu(items: readonly r<Control>[] | undefined) {
 }
 
 /**
+ * The bar's trailing side: the text action, then the overflow menu, as the
+ * toolbar's own children (iOS reads its items from them). iOS keeps a text
+ * button and a symbol button apart, so they do not read as one control (ui.md
+ * 6.4). Null with neither.
+ */
+function useTrailingBar(props: r<Pick<StepFrameProps, "trailing" | "menu">>) {
+  const ios = useTheme().platform === "ios";
+  const trailing = useBarTextButton({
+    label: props.trailing?.label ?? "",
+    onPress: props.trailing?.onPress ?? NOTHING,
+  });
+  const menu = useOverflowMenu(props.menu);
+  const text = props.trailing !== undefined;
+  if (!text && menu === null) return null;
+  return (
+    <Stack.Toolbar placement="right">
+      {text && trailing}
+      {ios && text && menu !== null && <Stack.Toolbar.Spacer />}
+      {menu}
+    </Stack.Toolbar>
+  );
+}
+
+/**
  * The frame of each screen of the new Space flow, under the native bar (the
  * title, the back button and the large title are the stack's): the page, the
  * bar's own buttons and the bottom action. A screen sets its bar buttons here,
@@ -102,24 +126,11 @@ export function StepFrame(props: r<StepFrameProps>) {
     props.grouped === true && theme.platform === "android"
       ? "backgroundGrouped"
       : "backgroundList";
-  const trailing = useBarTextButton({
-    label: props.trailing?.label ?? "",
-    onPress: props.trailing?.onPress ?? NOTHING,
-  });
-  const menu = useOverflowMenu(props.menu);
+  const bar = useTrailingBar(props);
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens[page] }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
-      {(props.trailing !== undefined || props.menu !== undefined) && (
-        <Stack.Toolbar placement="right">
-          {props.trailing !== undefined && trailing}
-          {/* iOS: a text button and a symbol button stay apart, so they do not read as one control (ui.md 6.4). */}
-          {theme.platform === "ios" &&
-            props.trailing !== undefined &&
-            menu !== null && <Stack.Toolbar.Spacer />}
-          {menu}
-        </Stack.Toolbar>
-      )}
+      {bar}
       {props.children}
       {props.primary !== undefined && (
         <BottomAction

@@ -53,9 +53,23 @@ tags:
       - tapOn:
           id: "Name"
 - inputText: "Test Person"
-- hideKeyboard
+# iOS keeps the keyboard up on this SwiftUI field (Maestro cannot hide it): its return key does what Continue does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - takeScreenshot: about-you--name-typed
-- tapOn: "Continue"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - extendedWaitUntil:
     visible: "Link Your Chat Apps"
     timeout: 10000
@@ -79,10 +93,24 @@ tags:
     commands:
       - tapOn: "12-345 6789"
 - inputText: "123456789"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - takeScreenshot: link-whatsapp--number-typed
-# Continue asks for the code at once: the pairing page follows the number.
-- tapOn: "Continue"
+# Continue asks for the code at once: the pairing page follows the number. iOS: the number pad stays up, and
+# its return does what Continue does.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Continue"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 # The code is one labelled view, spoken a character at a time. The fake source accepts it by itself a few seconds
 # after it is shown, so the page can be gone before a poll sees it: the wait ends on it or on the linked page.
 - extendedWaitUntil:
