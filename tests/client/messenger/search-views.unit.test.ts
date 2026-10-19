@@ -127,12 +127,12 @@ test("on Android a memory's source count is M3's trailing text, bodyMedium in on
     fontWeight: "400",
     color: env.theme.tokens.mutedForeground,
   });
-  // iOS keeps its emphasized count in the accent.
+  // iOS shows the count as secondary text too (DR-15, 1a845b29).
   useThemeKind("ios-glass");
   const ios = nodes(row().tree, "Text").find(
     (node) => text(node) === "2 sources",
   );
-  expect(styleOf(ios!).color).toBe(env.theme.tokens.primary);
+  expect(styleOf(ios!).color).toBe(env.theme.tokens.mutedForeground);
 });
 
 test("a replaced memory is struck through in the secondary colour, with what replaced it", () => {
