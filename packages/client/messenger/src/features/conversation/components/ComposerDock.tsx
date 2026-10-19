@@ -3,9 +3,12 @@ import { StyleSheet, View } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { Composer } from "../../composer/components/Composer";
 import type { ComposerModel } from "../../composer/hooks/useComposer";
+import { useTheme } from "../../../ui/theme/useTheme";
 
 /** The composer floats 12 from the sides. */
 const SIDE = 12;
+/** Android: the page colour reaches this far above the composer, the room the timeline leaves above it. */
+const BACKDROP_ABOVE = 8;
 
 export type ComposerDockProps = {
   composer: ComposerModel;
@@ -49,6 +52,7 @@ export function FloatingLayer(
  * refine row.
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
+  const theme = useTheme();
   return (
     <View
       pointerEvents="box-none"
@@ -60,6 +64,23 @@ export function ComposerDock(props: r<ComposerDockProps>) {
         bottom: props.bottom,
       }}
     >
+      {theme.platform === "android" && (
+        // Android: the composer's pieces sit on the page colour, which runs
+        // to the screen's edges and bottom, so the timeline scrolls behind an
+        // opaque area as under a bottom app bar (M3) instead of showing
+        // between the pieces. iOS keeps its glass over the content.
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: -SIDE,
+            right: -SIDE,
+            top: -BACKDROP_ABOVE,
+            bottom: -props.bottom,
+            backgroundColor: theme.tokens.backgroundList,
+          }}
+        />
+      )}
       <Composer
         model={props.composer}
         onRefine={props.onRefine}

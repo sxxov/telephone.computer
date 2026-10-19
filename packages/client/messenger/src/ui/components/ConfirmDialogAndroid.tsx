@@ -69,13 +69,19 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
         }}
       >
         <AlertDialog.Title>
-          <ComposeText>{props.title}</ComposeText>
+          {/* M3's dialog headline (headlineSmall); a bare Text takes the body style instead. */}
+          <ComposeText style={{ typography: "headlineSmall" }}>
+            {props.title}
+          </ComposeText>
         </AlertDialog.Title>
         {(props.message !== undefined || props.field !== undefined) && (
           <AlertDialog.Text>
             <Column verticalArrangement={{ spacedBy: theme.space.md }}>
               {props.message !== undefined && (
-                <ComposeText color={androidColor(tokens.mutedForeground)}>
+                <ComposeText
+                  color={androidColor(tokens.mutedForeground)}
+                  style={{ typography: "bodyMedium" }}
+                >
                   {props.message}
                 </ComposeText>
               )}

@@ -89,10 +89,11 @@ test("the app is drawn with its own logo, and the words sit where the earlier pa
   // WhatsApp's logo is vector art (C137), not a generic glyph in a tile.
   expect(nodes(tree, "Svg").length).toBeGreaterThan(0);
   expect(symbols(tree, "whatsapp")).toHaveLength(0);
-  // The intro is the form's first block, spaced from the bar like every first-run page.
+  // The intro is the form's first block, spaced from the bar like every first-run page: the large title, then the words.
   const intro = nodes(tree, "View").find(
-    (node) => styleOf(node).paddingTop === 24,
+    (node) => styleOf(node).paddingTop === 16,
   );
+  expect(text(intro)).toContain("Importing Chats");
   expect(text(intro)).toContain("Newest chats first.");
   // The note is a form footer, in the footers' own text style, not a caption of its own.
   const footer = nodes(tree, "Column").find((node) =>

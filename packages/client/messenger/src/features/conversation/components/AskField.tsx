@@ -1,6 +1,7 @@
 import { MAX_REFINE_INSTRUCTION_LENGTH } from "@common/contracts/limits";
 import { TextInput, View } from "react-native";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
+import { caretProps } from "../../../ui/components/caret";
 import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -69,7 +70,7 @@ export function AskField(props: r<AskFieldProps>) {
           returnKeyType="search"
           placeholder="Ask…"
           placeholderTextColor={theme.tokens.mutedForeground}
-          selectionColor={theme.tokens.primary}
+          {...caretProps(theme)}
           style={{
             flex: 1,
             minWidth: 0,

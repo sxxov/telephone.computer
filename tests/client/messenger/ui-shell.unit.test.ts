@@ -30,6 +30,10 @@ const useBarButton = (await load(
   "shell/BarButton.tsx",
   "useBarButton",
 )) as unknown as (item: object) => unknown;
+const useBarTextButton = (await load(
+  "shell/BarButton.tsx",
+  "useBarTextButton",
+)) as unknown as (item: object) => unknown;
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const Catalogue = await load("catalogue/Catalogue.tsx", "Catalogue");
 
@@ -283,6 +287,45 @@ test("on Android a bar button is its Material Symbol drawn to an image, and is l
   } finally {
     env.system.os = "ios";
   }
+});
+
+test("a word as a bar button is the system's text bar button on iOS and an M3 text button in Android's top app bar, which the router's icon-only toolbar button would leave out", () => {
+  const presses: string[] = [];
+  const word = () =>
+    useBarTextButton({
+      label: "Skip",
+      onPress: () => presses.push("skip"),
+    });
+  useThemeKind("ios");
+  const ios = draw(word as never, {}) as Node;
+  expect(ios.type).toBe("Stack.Toolbar.Button");
+  expect(ios.props).toMatchObject({
+    accessibilityLabel: "Skip",
+    disabled: false,
+    children: "Skip",
+  });
+  (ios.props.onPress as () => void)();
+  useThemeKind("android");
+  const android = draw(word as never, {}) as Node;
+  expect(android.type).toBe("TextButton");
+  expect(text(android)).toBe("Skip");
+  expect(android.props.enabled).toBe(true);
+  expect(android.props.colors).toMatchObject({
+    containerColor: "transparent",
+    contentColor: env.theme.tokens.primary,
+  });
+  (android.props.onClick as () => void)();
+  expect(presses).toEqual(["skip", "skip"]);
+  const off = draw(
+    (() =>
+      useBarTextButton({
+        label: "Done",
+        onPress: noop,
+        disabled: true,
+      })) as never,
+    {},
+  ) as Node;
+  expect(off.props.enabled).toBe(false);
 });
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];

@@ -5,7 +5,7 @@ import { ActionStack } from "../../../ui/components/BottomAction";
 import { BottomDock } from "../../../ui/components/BottomDock";
 import { IconTile } from "../../../ui/components/IconTile";
 import { Text } from "../../../ui/components/Text";
-import { useBarButton } from "../../../ui/shell/BarButton";
+import { useBarButton, useBarTextButton } from "../../../ui/shell/BarButton";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormScreen } from "../../../ui/form/FormScreen";
@@ -32,11 +32,20 @@ function WindowBar(
     icon: "close",
     onPress: props.onCancel,
   });
+  const done = useBarTextButton({
+    label: "Done",
+    disabled: props.busy,
+    onPress: props.onFinish,
+  });
   return (
     <>
       <Stack.Screen
         options={{
           title: props.host,
+          // The first run's bar draws no title on Android (its pages draw
+          // theirs large); the sign-in window is not such a page: its bar
+          // names the provider's host.
+          headerTitle: props.host,
           headerLargeTitleEnabled: false,
           headerTransparent: false,
           headerBackVisible: false,
@@ -44,15 +53,7 @@ function WindowBar(
         }}
       />
       <Stack.Toolbar placement="left">{cancel}</Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button
-          accessibilityLabel="Done"
-          disabled={props.busy}
-          onPress={props.onFinish}
-        >
-          Done
-        </Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <Stack.Toolbar placement="right">{done}</Stack.Toolbar>
     </>
   );
 }

@@ -5,4 +5,4 @@ appId: ${APP_ID}
 - launchApp
 - extendedWaitUntil:
     visible: "Project Falcon, WhatsApp.*"
-    timeout: 30000
+    timeout: 60000

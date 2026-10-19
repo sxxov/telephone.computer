@@ -1,3 +1,4 @@
+import { Text as ComposeText, TextButton } from "@expo/ui/jetpack-compose";
 import { Stack } from "expo-router";
 import type { ReactElement } from "react";
 import type { IconName } from "../icons";
@@ -34,5 +35,49 @@ export function useBarButton(item: r<BarItem>): ReactElement | null {
       accessibilityLabel={item.label}
       onPress={item.onPress}
     />
+  );
+}
+
+type BarTextItem = {
+  /** The word the button shows and a screen reader says: "Skip", "Not now", "Done". */
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+};
+
+/**
+ * A word as a bar button, for a `Stack.Toolbar`: the system's text bar button
+ * on iOS; on Android an M3 text button in the top app bar, a Compose child of
+ * the toolbar's own row, because the router's Android toolbar button draws
+ * only an icon and leaves a text button out (DR-08).
+ */
+export function useBarTextButton(item: r<BarTextItem>): ReactElement {
+  const { platform, tokens } = useTheme();
+  const disabled = item.disabled === true;
+  if (platform === "ios")
+    return (
+      <Stack.Toolbar.Button
+        key={item.label}
+        accessibilityLabel={item.label}
+        disabled={disabled}
+        onPress={item.onPress}
+      >
+        {item.label}
+      </Stack.Toolbar.Button>
+    );
+  return (
+    <TextButton
+      key={item.label}
+      onClick={item.onPress}
+      enabled={!disabled}
+      colors={{
+        containerColor: "transparent",
+        contentColor: tokens.primary,
+        disabledContainerColor: "transparent",
+        disabledContentColor: tokens.disabledForeground,
+      }}
+    >
+      <ComposeText maxLines={1}>{item.label}</ComposeText>
+    </TextButton>
   );
 }

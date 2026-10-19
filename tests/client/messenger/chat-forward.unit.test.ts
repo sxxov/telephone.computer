@@ -305,6 +305,22 @@ test("the header carries the native search bar, and typing reports what was type
   expect(typed).toEqual(["fam"]);
 });
 
+test("on Android the top app bar's search icon and text take the bar's own colours; iOS keeps the system's", () => {
+  const bar = () =>
+    nodes(
+      draw(ForwardSearchBar, { onChange: () => undefined }),
+      "Stack.SearchBar",
+    )[0];
+  useThemeKind("android");
+  expect(bar()?.props).toMatchObject({
+    headerIconColor: env.theme.tokens.foreground,
+    textColor: env.theme.tokens.foreground,
+    hintTextColor: env.theme.tokens.mutedForeground,
+  });
+  useThemeKind("ios");
+  expect(bar()?.props.headerIconColor).toBeUndefined();
+});
+
 test("a chat to forward to is a row named for it, which is not pressable for the chat the message came from", () => {
   useThemeKind("ios");
   const picked: string[] = [];

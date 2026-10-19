@@ -429,6 +429,13 @@ test("the linked picture puts the app's real logo exactly in the middle of its r
     useThemeKind("android");
     const tree = draw(LinkedArt, { network });
     expect(logos(tree)).toEqual([network]);
+    // The rings are neutral: the brand's colour is only in its logo (C135).
+    const tinted = nodes(tree, "View").filter(
+      (node) => styleOf(node).opacity !== undefined,
+    );
+    expect(tinted).toHaveLength(3);
+    for (const ring of tinted)
+      expect(styleOf(ring).backgroundColor).toBe(env.theme.tokens.primary);
     const [frame, ...pieces] = nodes(tree, "View");
     const { width: w, height: h } = styleOf(frame!) as {
       width: number;
@@ -691,7 +698,7 @@ test("every illustration draws on every platform in a frame scaled to the width,
   env.window.width = 390;
 });
 
-test("linked on Android: the words 32 dp under the bar inside M3's 16 dp margins, the logo 32 under them and centred (89a08cbc, 3f6b7e14)", () => {
+test("linked on Android: the large title 24 dp under the bar and the words 8 under it, inside M3's 16 dp margins, the logo 32 under them and centred (89a08cbc, 3f6b7e14)", () => {
   useThemeKind("android");
   const tree = draw(WhatsAppCodeStage, {
     ...CODE_STAGE,
@@ -700,11 +707,12 @@ test("linked on Android: the words 32 dp under the bar inside M3's 16 dp margins
   const [scroll] = nodes(tree, "ScrollView");
   const content = scroll?.props.contentContainerStyle as Record<string, number>;
   expect(content).toMatchObject({ paddingHorizontal: 16, paddingTop: 8 });
-  // One margin for the words and one for the picture: nothing is padded twice.
+  // One margin each for the title, the words and the picture: nothing is padded twice.
   const margins = nodes(scroll, "View")
     .map((node) => styleOf(node).marginTop)
     .filter((margin) => margin !== undefined);
-  expect(margins).toEqual([24, 32]);
+  expect(margins).toEqual([16, 8, 32]);
+  expect(text(nodes(scroll, "Text")[0])).toBe("WhatsApp Linked");
   const frame = nodes(scroll, "View").find(
     (node) => styleOf(node).alignSelf === "center",
   );

@@ -56,7 +56,9 @@ function Explanation(props: r<{ pickedCount: number | null }>) {
         marginBottom: theme.space.md,
       }}
     >
-      <Text role="body">{PICK_EXPLANATION}</Text>
+      <Text role="body" color="mutedForeground">
+        {PICK_EXPLANATION}
+      </Text>
       <View accessibilityLiveRegion="polite">
         <Text role="callout" color="mutedForeground">
           {pickedText(props.pickedCount)}
@@ -67,9 +69,10 @@ function Explanation(props: r<{ pickedCount: number | null }>) {
 }
 
 /**
- * Step 1: the chats to share. The list's header holds "Step 1 of 4", the inline search, what picking means with
- * the count, the strip of picks (its row kept whether or not anything is picked, so the list never shifts) and
- * Select All; Continue waits for one chat.
+ * Step 1: the chats to share. The list's header holds "Step 1 of 4", what picking means with the count (in the
+ * subtitle's grey, as on every first page of a flow), the strip of picks (its row kept whether or not anything is
+ * picked, so the list never shifts), then the inline search right above Select All and the chats it narrows
+ * (`c9547f40`); Continue waits for one chat.
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
   const theme = useTheme();
@@ -85,6 +88,8 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
       {props.list(
         <View style={{ paddingBottom: theme.space.md }}>
           <StepHeading step="chats" trailing={trailing} />
+          <Explanation pickedCount={props.pickedCount} />
+          <SelectedStrip rows={props.picked} onRemove={props.onRemove} />
           <SearchField
             placeholder="Search chats"
             onChange={props.onSearch}
@@ -94,8 +99,6 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
               marginBottom: theme.space.lg,
             }}
           />
-          <Explanation pickedCount={props.pickedCount} />
-          <SelectedStrip rows={props.picked} onRemove={props.onRemove} />
           {props.selectAll}
         </View>,
       )}

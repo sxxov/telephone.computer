@@ -43,12 +43,18 @@ export default function OnboardingLayout() {
         statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
         headerTitleStyle: { color: theme.tokens.foreground },
         headerLargeTitleStyle: { color: theme.tokens.foreground },
-        // iOS draws its own bar material and tint; the top app bar is the page colour.
+        // iOS draws its own bar material and tint; the top app bar is the page
+        // colour and flat, with no shadow line (ui.md 1.10), as in the shell.
+        // Its row holds only Back and Skip: the page draws its title large
+        // under it, as M3's large top app bar does (FirstRunPage). The title
+        // stays the screen's name for the system and the back menu.
         ...(theme.platform === "ios"
           ? {}
           : {
               headerTintColor: theme.tokens.foreground,
               headerStyle: { backgroundColor: theme.tokens.background },
+              headerShadowVisible: false,
+              headerTitle: "",
             }),
       }}
     >

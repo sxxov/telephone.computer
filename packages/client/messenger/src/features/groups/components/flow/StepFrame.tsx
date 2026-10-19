@@ -7,7 +7,7 @@ import {
   type BottomActionProps,
 } from "../../../../ui/components/BottomAction";
 import { StepProgress } from "../../../../ui/components/StepProgress";
-import { useBarButton } from "../../../../ui/shell/BarButton";
+import { useBarButton, useBarTextButton } from "../../../../ui/shell/BarButton";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../../ui/symbols";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { FormPlain } from "../../../../ui/form/FormPlain";
@@ -16,6 +16,9 @@ import { FormSection } from "../../../../ui/form/FormSection";
 import { STEP_COUNT, stepLabel, stepNumber, type FlowStep } from "../../steps";
 
 type Control = { label: string; onPress: () => void };
+
+/** Nothing to do: the stand-in press of a bar word that is not drawn. */
+const NOTHING = () => undefined;
 
 export type StepFrameProps = {
   /** A Close button at the start of the bar, for the screen that has no back to go to. */
@@ -77,16 +80,16 @@ export function StepFrame(props: r<StepFrameProps>) {
     props.grouped === true && theme.platform === "android"
       ? "backgroundGrouped"
       : "backgroundList";
+  const trailing = useBarTextButton({
+    label: props.trailing?.label ?? "",
+    onPress: props.trailing?.onPress ?? NOTHING,
+  });
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens[page] }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
       {(props.trailing !== undefined || props.menu !== undefined) && (
         <Stack.Toolbar placement="right">
-          {props.trailing !== undefined && (
-            <Stack.Toolbar.Button onPress={props.trailing.onPress}>
-              {props.trailing.label}
-            </Stack.Toolbar.Button>
-          )}
+          {props.trailing !== undefined && trailing}
           {props.menu !== undefined && <OverflowMenu items={props.menu} />}
         </Stack.Toolbar>
       )}

@@ -7,6 +7,7 @@ import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { TextInput, View } from "react-native";
 import { useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
+import { caretProps } from "./caret";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { androidColor } from "./nativeModifiers";
@@ -79,6 +80,7 @@ export function SearchField(props: r<SearchFieldProps>) {
         accessibilityLabel={props.placeholder}
         placeholder={props.placeholder}
         placeholderTextColor={theme.tokens.mutedForeground}
+        {...caretProps(theme)}
         onChangeText={props.onChange}
         returnKeyType="search"
         maxFontSizeMultiplier={maxFontSizeMultiplier}

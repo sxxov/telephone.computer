@@ -2,6 +2,7 @@ import { LazyColumn } from "@expo/ui/jetpack-compose";
 import { background, fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Form } from "@expo/ui/swift-ui";
 import type { ReactNode } from "react";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeHost } from "../components/NativeHost";
 import { LIST } from "../theme/expressive";
 import { ListLookProvider, listSurfaceOf } from "../theme/surface";
@@ -30,7 +31,12 @@ export type FormScreenProps = {
  */
 export function FormScreen(props: r<FormScreenProps>) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const look = props.grouped === true ? "grouped" : "page";
+  // Android draws edge to edge: a form with no bottom action under it ends
+  // its last row and footer above the navigation bar, not behind it. A
+  // bottom action's room (`bottomInset`) already holds the bar's height.
+  const navigationBar = props.bottomInset === undefined ? insets.bottom : 0;
   return (
     <ListLookProvider look={look}>
       <NativeHost layout={{ flex: 1, marginBottom: props.bottomInset ?? 0 }}>
@@ -42,7 +48,7 @@ export function FormScreen(props: r<FormScreenProps>) {
               end: theme.space.lg,
               // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
               top: theme.space.sm,
-              bottom: theme.space.xxl,
+              bottom: theme.space.xxl + navigationBar,
             }}
             modifiers={[
               fillMaxSize(),

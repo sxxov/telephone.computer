@@ -262,6 +262,17 @@ test("Choose Chats: step 1 of 4, the search inline above the list, what picking 
     );
     // The strip's row is kept with nothing picked, so the list does not move when the first chat is picked.
     expect(text(none.tree)).toContain("Chats you pick show here.");
+    // The search sits right above Select All and the chats, under the words and the strip (c9547f40).
+    const order = JSON.stringify(none.tree);
+    const searchAt = order.indexOf(
+      kind === "ios" ? '"placeholder":"Search chats"' : '"DockedSearchBar"',
+    );
+    expect(searchAt).toBeGreaterThan(
+      order.indexOf("Chats you pick show here."),
+    );
+    expect(searchAt).toBeGreaterThan(
+      order.indexOf("Your Space makes its memories"),
+    );
     expect(nodes(none.tree, "FlashList")).toHaveLength(0);
     expect(text(chooseView({ pickedCount: 3 }).tree)).toContain(
       "3 chats picked",

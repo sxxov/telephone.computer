@@ -395,6 +395,18 @@ test("Skip is a bar button on the trailing side, spoken by its word, and a page 
   expect(pressable(tree, "Continue")).toBeDefined();
   expect(toolbar(draw(FirstRunPage, PAGE), "right")).toBeUndefined();
   expect(toolbar(draw(FirstRunPage, PAGE), "left")).toBeUndefined();
+  // Android: the router's toolbar button draws only icons, so Skip is an M3 text button in the top app bar.
+  useThemeKind("android");
+  const android = draw(FirstRunPage, {
+    ...PAGE,
+    skip: { label: "Skip", onPress: () => skipped.push("skip") },
+  });
+  const right = toolbar(android, "right");
+  expect(nodes(right, "Stack.Toolbar.Button")).toHaveLength(0);
+  const [word] = nodes(right, "TextButton");
+  expect(text(word)).toBe("Skip");
+  (word?.props.onClick as () => void)();
+  expect(skipped).toEqual(["skip", "skip"]);
 });
 
 test("a page keeps the system's back unless it steps back through stages of its own, and then its back is a bar button and the swipe is off", () => {
@@ -490,7 +502,10 @@ test("a page of rows is a native form: the subtitle and the picture are its firs
   const android = draw(FirstRunPage, page);
   expect(nodes(android, "ScrollView")).toHaveLength(0);
   const [list] = nodes(android, "LazyColumn");
-  expect(text(nodes(list, "Text"))).toBe("Pick the apps you chat on.");
+  // Android's first block is the page's large title, then the words.
+  expect(text(nodes(list, "Text"))).toBe(
+    `${String(page.title)}Pick the apps you chat on.`,
+  );
   expect(nodes(list, "ListItem")).toHaveLength(1);
 });
 

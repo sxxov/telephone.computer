@@ -30,8 +30,14 @@ tags:
     visible: "Cited from 1 message"
     timeout: 30000
 - assertVisible: "Open in chat"
-- assertVisible: "Delete this memory"
 - takeScreenshot: sources--from-search
+# The sheet opens at half height: Delete this memory is under the sources, a scroll down.
+- scrollUntilVisible:
+    element: "Delete this memory"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Open in chat"
+    direction: UP
 - tapOn: "Open in chat"
 - extendedWaitUntil:
     visible: "Project Falcon, 4 members. Open chat settings|Aisha Rahman.*|Mum.*"

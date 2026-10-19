@@ -164,8 +164,11 @@ tags:
 # The plan page: no one invited, so Personal, its price on the button and Restore purchase in the menu.
 - assertVisible: "Personal"
 - assertVisible: "Falcon team, All chats"
-- assertVisible: "Compare plans"
 - takeScreenshot: new-space-plan--your-space
+# At the largest text, Compare plans is below the fold.
+- scrollUntilVisible:
+    element: "Compare plans"
+    direction: DOWN
 - tapOn: "Subscribe.*"
 # The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space: the count
 # over "credits", and the owner's notice in its paragraphs.
@@ -173,6 +176,9 @@ tags:
     visible: "Memorising your account counts against your monthly usage\\."
     timeout: 240000
 - assertVisible: "credits"
+# The count rises to the gift: the picture waits for it to settle.
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: gift--first-space
 - tapOn: "Got it"
 # The chat list: newest chat first, each with its network. Direct chats have no name of their own, as on

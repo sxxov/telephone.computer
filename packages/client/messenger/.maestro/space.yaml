@@ -19,18 +19,23 @@ tags:
     visible: "Choose Chats"
     timeout: 15000
 - assertVisible: "No chats picked yet. Pick at least one to continue."
+# The first two letters' chats are on screen; a row lower down sits behind the bottom action, so it is found
+# through the search instead.
 - tapOn: "Aisha Rahman, WhatsApp"
-- tapOn: "Mum, WhatsApp"
+- tapOn: "Badminton Club, WhatsApp"
 - assertVisible: "2 chats picked"
 # The chats found by the inline search are picked too; clearing it brings the whole list back.
 - tapOn: "Search chats"
-- inputText: "Badminton"
-- tapOn: "Badminton Club, WhatsApp"
+- inputText: "Mum"
+- tapOn: "Mum, WhatsApp"
 - assertVisible: "Remove Badminton Club"
 - assertVisible: "Remove Aisha Rahman"
 - assertVisible: "Remove Mum"
 - takeScreenshot: new-space-chats--searching
-- tapOn: "Search chats"
+# The field now holds "Mum" in place of its placeholder: under the strip's "Mum", it is the second "Mum" on screen.
+- tapOn:
+    text: "Mum"
+    index: 1
 - eraseText: 20
 - hideKeyboard
 - assertVisible: "Select all chats"
@@ -58,6 +63,8 @@ tags:
 - tapOn: "Add address"
 - assertVisible: "Remove teammate@example.test"
 - takeScreenshot: new-space-invite--email-added
+# The keyboard is still up from the address and covers Continue.
+- hideKeyboard
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Your Space"
@@ -67,6 +74,10 @@ tags:
 - assertVisible: "Team"
 - takeScreenshot: new-space-plan--your-space-second
 # All Plans lists the plans with their features as bullets, Team chosen as a radio; Personal warns on the plan page.
+# Team's longer list puts Compare plans below the fold.
+- scrollUntilVisible:
+    element: "Compare plans"
+    direction: DOWN
 - tapOn: "Compare plans"
 - extendedWaitUntil:
     visible: "All Plans"
@@ -91,6 +102,9 @@ tags:
     visible: "Memorising your account counts against your monthly usage\\."
     timeout: 240000
 - assertVisible: "As a welcome gift, here's 100,000 extra credits.*"
+# The count rises to the gift: the picture waits for it to settle.
+- waitForAnimationToEnd:
+    timeout: 5000
 - takeScreenshot: gift--second-space
 - tapOn: "Got it"
 # The invite went out with the Space: its invite page lists the address, with no code to send.

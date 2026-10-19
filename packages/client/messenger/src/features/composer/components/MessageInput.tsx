@@ -1,4 +1,5 @@
 import { TextInput } from "react-native";
+import { caretProps } from "../../../ui/components/caret";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ComposerModel } from "../hooks/useComposer";
 
@@ -24,6 +25,7 @@ export function MessageInput(props: r<{ model: ComposerModel }>) {
       onChangeText={model.setText}
       placeholder={model.sends ? "Message" : "Sending is not available here"}
       placeholderTextColor={theme.tokens.mutedForeground}
+      {...caretProps(theme)}
       value={model.text}
       style={{
         flex: 1,

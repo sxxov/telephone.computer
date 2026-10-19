@@ -102,6 +102,17 @@ test("a grouped form on Android draws the grouped page and lighter segments; an 
   expect(segmentFills(plain)).toEqual([tokens.card, tokens.card]);
 });
 
+test("on Android a form with nothing under it ends its last row above the navigation bar, and one over a bottom action leaves that room to the action", () => {
+  useThemeKind("android");
+  const bottomOf = (tree: unknown) =>
+    (nodes(tree, "LazyColumn")[0]?.props.contentPadding as { bottom: number })
+      .bottom;
+  const alone = draw(FormScreen, { children: null });
+  expect(bottomOf(alone)).toBe(24 + env.insets.bottom);
+  const overAction = draw(FormScreen, { children: null, bottomInset: 120 });
+  expect(bottomOf(overAction)).toBe(24);
+});
+
 test("on iOS a grouped form is the same SwiftUI form", () => {
   useThemeKind("ios");
   expect(nodes(form(true), "Form")).toHaveLength(1);

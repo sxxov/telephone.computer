@@ -60,7 +60,8 @@ test("First Space is left aligned like the other pages: its words, its picture, 
     useThemeKind(kind);
     const tree = draw(FirstSpaceScreen, {});
     const words = nodes(tree, "Text").map((node: r<Node>) => text(node));
-    expect(words[0]).toBe(
+    // Android draws the title first, as the large top app bar's title; iOS's is the system bar's.
+    expect(words[kind === "android" ? 1 : 0]).toBe(
       "A Space shares memories from chats you choose with family or teammates.",
     );
     const note = nodes(tree, "Text").find((node) =>
@@ -84,7 +85,7 @@ test("First Space is left aligned like the other pages: its words, its picture, 
   }
 });
 
-test("on Android the words start 32 dp under the bar on every first-run page, plain or form", () => {
+test("on Android every first-run page, plain or form, starts with its title as M3's large title 24 dp under the bar, the words 8 dp under it", () => {
   useThemeKind("android");
   const howItWorks = draw(HowItWorksPage, {
     page: 0,
@@ -98,9 +99,26 @@ test("on Android the words start 32 dp under the bar on every first-run page, pl
     memories: null,
     onOpen: noop,
   });
-  expect(plainTop(howItWorks)).toBe(32);
-  expect(plainTop(firstSpace)).toBe(32);
-  expect(formTop(allSet)).toBe(32);
+  expect(plainTop(howItWorks)).toBe(24);
+  expect(plainTop(firstSpace)).toBe(24);
+  expect(formTop(allSet)).toBe(24);
+  for (const [tree, title] of [
+    [howItWorks, "One Inbox"],
+    [firstSpace, "First Space"],
+    [allSet, "You're All Set"],
+  ] as const) {
+    const [first, second] = nodes(tree, "Text");
+    expect(text(first)).toBe(title);
+    expect(first?.props.accessibilityRole).toBe("header");
+    expect(styleOf(first!).fontSize).toBe(env.theme.type.largeTitle.fontSize);
+    const words = nodes(tree, "View").find(
+      (node) =>
+        styleOf(node).marginTop === 8 &&
+        second !== undefined &&
+        nodes(node, "Text").includes(second),
+    );
+    expect(words).toBeDefined();
+  }
   // The pager's picture draws the apps' own logos, not the generic glyphs.
   expect(symbols(howItWorks, "whatsapp")).toHaveLength(0);
 });

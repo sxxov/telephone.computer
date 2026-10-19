@@ -181,13 +181,31 @@ test("the bar has Cancel and Done, labelled, and Done waits while a finish runs"
   (done?.props.onPress as () => void)();
   expect(calls).toEqual(["cancel", "finish"]);
 
-  for (const kind of ["ios-glass", "android"] as const) {
-    useThemeKind(kind);
-    const busy = window({ busy: true });
-    expect(
-      nodes(busy.mounted.tree, "Stack.Toolbar.Button").at(-1)?.props,
-    ).toMatchObject({ accessibilityLabel: "Done", disabled: true });
-  }
+  useThemeKind("ios-glass");
+  const busy = window({ busy: true });
+  expect(
+    nodes(busy.mounted.tree, "Stack.Toolbar.Button").at(-1)?.props,
+  ).toMatchObject({ accessibilityLabel: "Done", disabled: true });
+});
+
+test("on Android, Done is an M3 text button in the top app bar, which waits while a finish runs", () => {
+  // The router's Android toolbar button draws only an icon, so a word is a Compose text button in the bar's row.
+  useThemeKind("android");
+  const { mounted, calls } = window();
+  const right = nodes(mounted.tree, "Stack.Toolbar").find(
+    (node) => node.props.placement === "right",
+  );
+  expect(nodes(right, "Stack.Toolbar.Button")).toHaveLength(0);
+  const [done] = nodes(right, "TextButton");
+  expect(done?.props.enabled).toBe(true);
+  expect(text(done)).toBe("Done");
+  (done?.props.onClick as () => void)();
+  expect(calls).toEqual(["finish"]);
+
+  const busy = window({ busy: true });
+  expect(nodes(busy.mounted.tree, "TextButton").at(-1)?.props.enabled).toBe(
+    false,
+  );
 });
 
 test("only the sign-in's own pages open: https on the page's domains, and a frame inside the page is its own business", () => {

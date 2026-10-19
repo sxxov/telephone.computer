@@ -1,5 +1,7 @@
 import { Stack } from "expo-router";
 import { useMemo, useRef } from "react";
+import { searchBarColors } from "../../../ui/shell/searchBarColors";
+import { useTheme } from "../../../ui/theme/useTheme";
 import type { SearchBarControl } from "../use-search-bar";
 
 export type NativeSearchBarProps = {
@@ -28,6 +30,7 @@ type Typed = r<{ nativeEvent: { text: string } }>;
  * every render would register the bar again on every render.
  */
 export function NativeSearchBar(props: r<NativeSearchBarProps>) {
+  const theme = useTheme();
   const latest = useRef(props);
   latest.current = props;
   const handlers = useMemo(() => {
@@ -53,6 +56,7 @@ export function NativeSearchBar(props: r<NativeSearchBarProps>) {
       autoCapitalize="none"
       hideWhenScrolling={false}
       autoFocus={props.autoFocus}
+      {...searchBarColors(theme)}
       {...handlers}
     />
   );

@@ -117,9 +117,12 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     );
     // The words start the same distance under the bar on every first-run page,
     // and the next group brings its own gap under them (M3's 24 dp between groups).
+    // Android opens the block with the page's title, M3's large title (the bar's row holds only Back).
     const intro = introOf(tree)!;
-    expect(text(intro)).toBe("Add your name and, if you like, a photo.");
-    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 24 : 12);
+    expect(text(intro)).toBe(
+      `${kind === "android" ? "About You" : ""}Add your name and, if you like, a photo.`,
+    );
+    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 16 : 12);
     expect(styleOf(intro).paddingBottom).toBeUndefined();
     // No callout row: the photo is added from the (+) button on its bottom right corner.
     expect(
@@ -282,7 +285,7 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
     const tree = draw(LinkAppsScreen, {});
     expect(nodes(tree, "ScrollView")).toHaveLength(0);
     expect(text(introOf(tree))).toBe(
-      "Pick the apps you chat on. All your chats then show up in one list.",
+      `${kind === "android" ? "Link Your Chat Apps" : ""}Pick the apps you chat on. All your chats then show up in one list.`,
     );
     expect(said(tree)).toContain(
       "Your logins stay on this phone. You can link more apps any time in Settings.",

@@ -398,6 +398,15 @@ test("on Android a confirmation is a Material 3 alert dialog with Cancel on the 
     textContentColor: "#4A4A4A",
   });
   expect(text(nodes(tree, "AlertDialog.Title"))).toBe("Revoke iPhone 17?");
+  // M3's dialog type: the headline is headlineSmall, the message bodyMedium (a bare Text would be the body style).
+  const typeOf = (slot: string) =>
+    (
+      nodes(nodes(tree, slot), "ComposeText")[0]?.props.style as {
+        typography?: string;
+      }
+    )?.typography;
+  expect(typeOf("AlertDialog.Title")).toBe("headlineSmall");
+  expect(typeOf("AlertDialog.Text")).toBe("bodyMedium");
   expect(text(nodes(tree, "AlertDialog.Text"))).toBe(
     "It will be signed out of your account.",
   );

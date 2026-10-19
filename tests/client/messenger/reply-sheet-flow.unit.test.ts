@@ -388,6 +388,44 @@ test("the composer's dock puts the reply area above the composer, in the same gl
   expect(nodes(without, "GlassContainer")).toHaveLength(0);
 });
 
+test("on Android the composer sits on the page colour, which runs to the screen's edges and bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", () => {
+  reset();
+  const props = {
+    composer: composerStub(),
+    onRefine: null,
+    strip: null,
+    bottom: 34,
+    onHeight: () => undefined,
+  };
+  const backdrop = (tree: unknown) =>
+    nodes(tree, "View").find(
+      (node) =>
+        node.props.pointerEvents === "none" &&
+        styleOf(node).position === "absolute",
+    );
+  useThemeKind("android");
+  const androidTree = mount(ComposerDock, props).tree;
+  const android = backdrop(androidTree);
+  // The field's caret and handles are the accent, not the system's hue (C135).
+  expect(nodes(androidTree, "TextInput")[0]?.props).toMatchObject({
+    cursorColor: env.theme.tokens.primary,
+    selectionHandleColor: env.theme.tokens.primary,
+  });
+  expect(styleOf(android!)).toMatchObject({
+    left: -12,
+    right: -12,
+    top: -8,
+    bottom: -34,
+    backgroundColor: env.theme.tokens.backgroundList,
+  });
+  useThemeKind("ios-glass");
+  const iosTree = mount(ComposerDock, props).tree;
+  expect(backdrop(iosTree)).toBeUndefined();
+  expect(nodes(iosTree, "TextInput")[0]?.props.selectionColor).toBe(
+    env.theme.tokens.primary,
+  );
+});
+
 test("the root layout has no reply sheet route: the sheet is part of the conversation", () => {
   const layout = readFileSync(messenger("app/_layout.tsx"), "utf8");
   expect(layout).not.toContain("reply-sheet");

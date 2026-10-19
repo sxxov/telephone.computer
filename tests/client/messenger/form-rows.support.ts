@@ -104,13 +104,21 @@ export function said(tree: unknown): string {
   ].join("\n");
 }
 
-/** The bar button with this text or label, in either side of the native bar. */
+/**
+ * The bar button with this text or label, in either side of the native bar.
+ * On Android a word in the bar is an M3 text button in the toolbar's row
+ * (`useBarTextButton`); it is returned with its click as `onPress`.
+ */
 export function barButton(tree: unknown, label: string): Node {
   const found = nodes(tree, "Stack.Toolbar.Button").find(
     (node) => text(node) === label || node.props.accessibilityLabel === label,
   );
-  if (found === undefined) throw new Error(`No bar button ${label}`);
-  return found;
+  if (found !== undefined) return found;
+  const word = nodes(nodes(tree, "Stack.Toolbar"), "TextButton").find(
+    (node) => text(node) === label,
+  );
+  if (word === undefined) throw new Error(`No bar button ${label}`);
+  return { ...word, props: { ...word.props, onPress: word.props.onClick } };
 }
 
 /** A native wait of a given label (the system spinner with its words). */

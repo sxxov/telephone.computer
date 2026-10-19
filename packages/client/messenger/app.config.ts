@@ -176,6 +176,8 @@ const config = {
     "./plugins/sentry-upload-off.cjs",
     // Android: no cloud backup and no device transfer of the app's files (C102).
     "./plugins/android-no-backup.cjs",
+    // Android: the theme's accent is the neutral, not AppCompat's teal (C135, DR-08).
+    "./plugins/android-accent.cjs",
     // Android: an end-to-end build may reach a local API over HTTP on loopback (M5).
     "./plugins/android-loopback-http.cjs",
     // Android: FCM push (M0). The google-services.json path is read at build time

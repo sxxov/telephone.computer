@@ -21,7 +21,7 @@ import type { MenuPress } from "../message-menu";
 import { MessageStateContext } from "../message-state";
 import type { SheetOpener } from "../reply-sheet";
 import type { ChatRoute } from "../routes";
-import { labelMain, senderLabel } from "../senders";
+import { senderLabel } from "../senders";
 import { suggestionTarget } from "../targets";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
@@ -51,14 +51,19 @@ export type ItemEnv = {
   replySheet: SheetOpener;
 };
 
-/** The sender's avatar, its photo read from the source once it is on screen. */
+/**
+ * The sender's avatar, its photo read from the source once it is on screen.
+ * Its initials come from the whole label, the note included, as the chat
+ * list's do: a number with the person's own name ("+1 555-010-0006 ~Ben")
+ * shows "B", not the "+" of the number.
+ */
 function SenderAvatar(props: r<{ row: Row; env: ItemEnv }>) {
   const { event } = props.row;
   const profile = props.env.senders.get(event.senderId);
   const image = useMediaImage(props.env.connection, profile?.avatar ?? null);
   return (
     <Avatar
-      name={labelMain(senderLabel(event.senderId, profile))}
+      name={senderLabel(event.senderId, profile).text}
       seed={event.senderId}
       size={AVATAR_SIZE}
       image={image}
