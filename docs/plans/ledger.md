@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-17 done — 2026-10-19
+
+- **Change (part 3):** `80e46b0a`, `9ca36ae2`: the reply sheet no longer copies the message; once it lays out, the timeline scrolls the real message to sit 8 pt above the sheet's edge, lifted (a soft shadow on iOS, 3 dp elevation on Android), with the rows after it hidden so nothing peeks between (the overlap the owner saw); tapping the message or the handle shrinks the sheet, and the timeline returns to where it was. The orchestrator gave the test scroll view the new `scrollToIndex`, which the root typecheck caught.
+- **Evidence:** CI in a separate tree at the branch tip, rebased on main (parallel gate, 65 s): all 226 messenger, contracts and snapshot files each in its own process (new `reply-sheet-lift`, `space-titles`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Device checks (the scroll landing on the edge, the Ask keyboard, a short chat, dark shadow) go to the art directors' dev builds. Open for the owner: the Space's name no longer shows on its screen now the bar reads "Space".
+
 ## DR-17 merged — 2026-10-19
 
 - **Change (part 2):** `02d354cb`: the reply sheet's "Ask…" is the platform's native text field (SwiftUI `TextField` on iOS, the M3 filled `TextField` on Android) in a pill with the wand leading and a clear button; while it has focus or holds text, the composer row hides, so only one input shows.
