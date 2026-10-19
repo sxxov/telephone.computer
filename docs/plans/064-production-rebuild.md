@@ -194,7 +194,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | done | 9ca36ae2 |
 | DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | done | 19bfe8fa |
 | DR-19 | The reply sheet lift lands on the sheet edge on iOS | DR-17, DR-18 | orch | done | 69fa21e5 |
-| DR-20 | "Some memories could not be read" in search | — | orch | todo | |
+| DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
 
 ## Blockers
 

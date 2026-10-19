@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-20 done — 2026-10-20
+
+- **Change:** `ce7bcfb2`: search sent the typed text unbounded, and the server's `MemorySearchQuery` caps `q` at 256 UTF-16 units and answers 400 `invalid_request`, which the client read as `unsupported`, showing "Some memories could not be read" that "Try again" never cleared (AP-03). `boundedSearchText` now searches by the first 256 units, cut before a split surrogate pair; the server and contract were right and are unchanged.
+- **Evidence:** a regression test answers through the real `MemorySearchQuery` contract (short, 256, 257, emoji, accented, with chatKey and cursor): it fails without the fix and passes with it. Headless runs against the real API, Hermes builds of the client and NSURLSession did not reproduce the iOS stack's exact symptom; two leads go to DR-21. CI: all 227 messenger, contracts and snapshot files each in its own process (parallel gate, 48 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The agent overran its 75-minute box (3.8 h).
+
 ## DR-19 done — 2026-10-20
 
 - **Change:** `7333f800`, `69fa21e5`: the reply sheet's lift lands the real message on the sheet's edge. Three shared causes: `scrollToIndex` fixed its target from the layout and padding at call time, FlashList's autoscroll-to-bottom then moved the list as the content shrank, and a padding change never re-held. New `conversation/hold.ts` computes the offset from FlashList's current layout, re-holds after each commit (`onCommitLayoutEffect`), padding change or stray scroll (only when the target moved more than 1 pt, at most 3 times a hold), and never scrolls above a chat's start. Maestro: Select All by its label on both platforms, the Space plan row check, the Ask field by its label, "Hide reply suggestions" to collapse.
