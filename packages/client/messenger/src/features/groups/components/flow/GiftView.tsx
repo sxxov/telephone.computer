@@ -61,15 +61,21 @@ function paragraphsOf(gift: r<SpaceGift>): readonly string[] {
   }
 }
 
-/** The words under the count, without a heading, one paragraph to a block (C137). */
+/** The words under the count, without a heading, one paragraph to a block (C137); the first, one sentence, in bold. */
 function Words(props: r<Pick<GiftViewProps, "gift">>) {
   const theme = useTheme();
   const paragraphs = paragraphsOf(props.gift);
   if (paragraphs.length === 0) return null;
   return (
     <View style={{ marginTop: theme.space.xxl, gap: theme.space.md }}>
-      {paragraphs.map((paragraph: string) => (
-        <Text key={paragraph} role="body" color="mutedForeground">
+      {paragraphs.map((paragraph: string, index: number) => (
+        // The first sentence leads in bold, in the primary label (DR-17, `eaed8e51`).
+        <Text
+          key={paragraph}
+          role="body"
+          strong={index === 0}
+          color={index === 0 ? "foreground" : "mutedForeground"}
+        >
           {paragraph}
         </Text>
       ))}

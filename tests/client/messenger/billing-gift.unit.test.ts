@@ -1,3 +1,4 @@
+import { STRONG_WEIGHT } from "../../../packages/client/messenger/src/ui/theme/scale";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import "./ui.support";
 import { call, primary, waitFor } from "./space-native.support";
@@ -174,6 +175,16 @@ test("every new Space, the first or a later one, shows the same page: the count 
       ),
     ).toHaveLength(0);
     expect(paragraphs(tree).slice(-3)).toEqual(OWNER_PARAGRAPHS);
+    // The first sentence leads in bold in the primary label; the rest stay quiet (DR-17, `eaed8e51`).
+    const words = nodes(tree, "Text").slice(-3);
+    const weights = words.map((node) => styleOf(node).fontWeight);
+    expect(weights[0]).toBe(STRONG_WEIGHT);
+    expect(weights.slice(1)).not.toContain(STRONG_WEIGHT);
+    expect(words.map((node) => styleOf(node).color)).toEqual([
+      env.theme.tokens.foreground,
+      env.theme.tokens.mutedForeground,
+      env.theme.tokens.mutedForeground,
+    ]);
     expect(primary(tree).props).toMatchObject({
       accessibilityLabel: "Got it",
       disabled: false,
