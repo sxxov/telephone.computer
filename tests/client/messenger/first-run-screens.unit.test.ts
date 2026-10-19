@@ -13,6 +13,7 @@ import {
   styleOf,
   text,
   useThemeKind,
+  logos,
   type Node,
   type ThemeKind,
 } from "./ui.support";
@@ -90,10 +91,6 @@ const art = Object.fromEntries(
 const LinkedArt = await loadSource(
   "features/connections/components/LinkedArt.tsx",
   "LinkedArt",
-);
-const WhatsAppLinkedArt = await loadSource(
-  "features/connections/components/WhatsAppLinkedArt.tsx",
-  "WhatsAppLinkedArt",
 );
 const copy = (await import(source("features/connections/meta-copy.ts"))) as {
   metaCopy: (network: string) => unknown;
@@ -236,6 +233,9 @@ test("with the guide window up the page only points to it: Follow the Steps, the
   expect(page).toContain("A small window floats over your screen");
   expect(page).toContain("Follow the floating window");
   expect(page).toContain("Tap it for Back and Next.");
+  // The pointer row leads with the picture-in-picture symbol, the window it points to.
+  expect(symbols(tree, "pictureInPicture")).toHaveLength(1);
+  expect(symbols(tree, "openInApp")).toHaveLength(0);
   // The window's step is on the wait's row, so the page and the window agree.
   expect(page).toContain("Step 3 of 6: Tap Linked devices");
   // The steps are the window's: the page does not list them again, nor say where the code is.
@@ -410,19 +410,8 @@ test("linked: the page says WhatsApp is linked, draws the WhatsApp logo in a cir
   expect(said(tree)).toContain(
     "Your WhatsApp chats will start showing up in a moment.",
   );
-  // The real logo, not a stand-in glyph: a circle in the WhatsApp network token (ui-theme pins it at #168A4A)
-  // with the white mark in the fixed foreground token.
-  const [svg] = nodes(tree, "Svg");
-  expect(svg?.props.viewBox).toBe("-8 -8 40 40");
-  const [circle] = nodes(tree, "Circle");
-  expect(circle?.props).toMatchObject({
-    cx: 12,
-    cy: 12,
-    r: 20,
-    fill: "#168A4A",
-  });
-  const [mark] = nodes(tree, "Path");
-  expect(mark?.props.fill).toBe("#FFFFFF");
+  // The real logo (the kit's BrandLogo, round as WhatsApp draws it), not a stand-in glyph.
+  expect(logos(tree)).toEqual(["whatsapp"]);
   expect(symbols(tree, "whatsapp")).toHaveLength(0);
   (pressable(tree, "Continue").props.onPress as () => void)();
   expect(calls).toEqual(["continue"]);
@@ -430,11 +419,16 @@ test("linked: the page says WhatsApp is linked, draws the WhatsApp logo in a cir
   expect(nodes(tree, "Stack.Toolbar.Button")).toHaveLength(0);
 });
 
-test("the linked picture puts the logo exactly in the middle of its rings, whatever the width, with nothing hung off one side", () => {
-  for (const width of [360, 390, 430]) {
+test("the linked picture puts the app's real logo exactly in the middle of its rings, whatever the width and the app, with nothing hung off one side", () => {
+  for (const [width, network] of [
+    [360, "whatsapp"],
+    [390, "instagram"],
+    [430, "facebook_messenger"],
+  ] as const) {
     env.window.width = width;
     useThemeKind("android");
-    const tree = draw(WhatsAppLinkedArt, {});
+    const tree = draw(LinkedArt, { network });
+    expect(logos(tree)).toEqual([network]);
     const [frame, ...pieces] = nodes(tree, "View");
     const { width: w, height: h } = styleOf(frame!) as {
       width: number;
@@ -695,4 +689,24 @@ test("every illustration draws on every platform in a frame scaled to the width,
     }
   }
   env.window.width = 390;
+});
+
+test("linked on Android: the words 32 dp under the bar inside M3's 16 dp margins, the logo 32 under them and centred (89a08cbc, 3f6b7e14)", () => {
+  useThemeKind("android");
+  const tree = draw(WhatsAppCodeStage, {
+    ...CODE_STAGE,
+    view: { kind: "linked" },
+  });
+  const [scroll] = nodes(tree, "ScrollView");
+  const content = scroll?.props.contentContainerStyle as Record<string, number>;
+  expect(content).toMatchObject({ paddingHorizontal: 16, paddingTop: 8 });
+  // One margin for the words and one for the picture: nothing is padded twice.
+  const margins = nodes(scroll, "View")
+    .map((node) => styleOf(node).marginTop)
+    .filter((margin) => margin !== undefined);
+  expect(margins).toEqual([24, 32]);
+  const frame = nodes(scroll, "View").find(
+    (node) => styleOf(node).alignSelf === "center",
+  );
+  expect(logos(frame)).toEqual(["whatsapp"]);
 });

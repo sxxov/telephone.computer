@@ -63,6 +63,7 @@ export const ICONS = {
   link: { ios: "link", android: "link" },
   mail: { ios: "envelope", android: "mail" },
   openInApp: { ios: "arrow.up.right.square", android: "open_in_new" },
+  pictureInPicture: { ios: "pip", android: "picture_in_picture_alt" },
   mute: { ios: "bell.slash", android: "notifications_off" },
   bell: { ios: "bell", android: "notifications" },
   people: { ios: "person.2", android: "group" },

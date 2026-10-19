@@ -65,7 +65,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
   const now = Date.now();
   const rowOf = tab === "docs" ? fileRowOf : linkRowOf;
   return (
-    <FormScreen>
+    <FormScreen grouped>
       <PagedRows
         state={state}
         texts={textsOf(tab)}

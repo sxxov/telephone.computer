@@ -172,6 +172,25 @@ export const TOKENS = {
     ios: system("systemBackground", "#FFFFFF", "#000000"),
     android: { light: "#FAFAFA", dark: "#0A0A0A" },
   },
+  /**
+   * Behind a list screen in Google's Settings look (Settings, chat settings,
+   * DR-08): on Android M3's surfaceContainer in light, so the segments on it
+   * (`cardGrouped`) are lighter than the page, and the darkest surface in dark,
+   * under segments a step lighter. iOS keeps its grouped background.
+   */
+  backgroundGrouped: {
+    ios: system("systemGroupedBackground", "#F2F2F7", "#000000"),
+    android: { light: "#EEEEEE", dark: "#0A0A0A" },
+  },
+  /**
+   * The segments of a list group on `backgroundGrouped`: on Android M3's
+   * surfaceContainerLowest (white) in light and surfaceContainer in dark, so
+   * the grey avatars and icon containers read on them. iOS keeps its cells.
+   */
+  cardGrouped: {
+    ios: system("secondarySystemGroupedBackground", "#FFFFFF", "#1C1C1E"),
+    android: { light: "#FFFFFF", dark: "#1C1C1C" },
+  },
   /** The opaque stand-in for a glass sheet or popover. */
   popover: {
     ios: dynamic("#FAFAFA", "#1C1C1E"),

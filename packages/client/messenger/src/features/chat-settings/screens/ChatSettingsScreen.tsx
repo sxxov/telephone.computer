@@ -27,7 +27,8 @@ import { StarredSection } from "../components/StarredSection";
 import { hasSettings } from "../source-features";
 
 /**
- * The chat's settings as one native form: each option the source's connector
+ * The chat's settings as one native form, in Google's Settings look on
+ * Android (DR-08): each option the source's connector
  * reports shows, and nothing else (the group's description and settings, its
  * media, members, and Exit). Memories and Space each have a headed section,
  * and the chat's privacy settings and actions one of their own (C137). On iOS
@@ -43,7 +44,7 @@ function SettingsContent(props: r<{ target: ConversationTarget }>) {
   return (
     <ConfirmHost>
       {theme.platform === "ios" && <HeaderBar {...actions} />}
-      <FormScreen>
+      <FormScreen grouped>
         <ProfileSection target={target} actions={actions} />
         {features.description !== undefined && (
           <AboutView description={features.description} />

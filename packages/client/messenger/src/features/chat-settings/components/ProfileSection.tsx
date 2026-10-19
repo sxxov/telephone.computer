@@ -56,6 +56,7 @@ export function ProfileSection(
           seed={target.chatKey}
           image={image}
           memberCount={target.memberCount}
+          group={target.group}
         />
       </View>
     </HeaderBlock>

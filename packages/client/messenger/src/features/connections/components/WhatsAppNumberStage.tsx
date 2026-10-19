@@ -1,6 +1,5 @@
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { FormSection } from "../../../ui/form/FormSection";
-import { FirstRunFormIntro } from "../../auth/components/FirstRunIntro";
 import type { Country } from "../countries";
 import type { StageAction, StageState } from "../whatsapp-stages";
 import { PhoneNumberField } from "./PhoneNumberField";
@@ -23,6 +22,7 @@ export function WhatsAppNumberStage(
   return (
     <FirstRunPage
       title="Link WhatsApp"
+      subtitle="Enter the number you use on WhatsApp. We show you what to do next."
       actions={{
         primary: {
           label: "Continue",
@@ -31,25 +31,20 @@ export function WhatsAppNumberStage(
         },
       }}
       form={
-        <>
-          <FirstRunFormIntro subtitle="Enter the number you use on WhatsApp. We show you what to do next." />
-          <FormSection
-            fields
-            footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
-          >
-            <PhoneNumberField
-              country={props.state.country}
-              national={props.state.national}
-              onCountry={(country: r<Country>) =>
-                props.dispatch({ type: "country", country })
-              }
-              onTyped={(text: string) =>
-                props.dispatch({ type: "typed", text })
-              }
-              {...(props.valid ? { onSubmit: props.onContinue } : {})}
-            />
-          </FormSection>
-        </>
+        <FormSection
+          fields
+          footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
+        >
+          <PhoneNumberField
+            country={props.state.country}
+            national={props.state.national}
+            onCountry={(country: r<Country>) =>
+              props.dispatch({ type: "country", country })
+            }
+            onTyped={(text: string) => props.dispatch({ type: "typed", text })}
+            {...(props.valid ? { onSubmit: props.onContinue } : {})}
+          />
+        </FormSection>
       }
     />
   );

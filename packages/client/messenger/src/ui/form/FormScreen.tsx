@@ -1,9 +1,10 @@
 import { LazyColumn } from "@expo/ui/jetpack-compose";
-import { fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
+import { background, fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Form } from "@expo/ui/swift-ui";
 import type { ReactNode } from "react";
 import { NativeHost } from "../components/NativeHost";
 import { LIST } from "../theme/expressive";
+import { ListLookProvider, listSurfaceOf } from "../theme/surface";
 import { useTheme } from "../theme/useTheme";
 
 export type FormScreenProps = {
@@ -11,6 +12,14 @@ export type FormScreenProps = {
   children: ReactNode;
   /** The room under the form that a bottom action takes: the form ends above it. */
   bottomInset?: number;
+  /**
+   * Android: Google's Settings look (DR-08), for a screen that is a list of
+   * settings: the page in surfaceContainer and the segments lighter than it,
+   * so grey avatars and icon containers read on them. Pair it with the
+   * route's `useBar().grouped`, which gives the top app bar the same colour.
+   * iOS keeps its inset grouped form either way.
+   */
+  grouped?: boolean;
 };
 
 /**
@@ -21,25 +30,33 @@ export type FormScreenProps = {
  */
 export function FormScreen(props: r<FormScreenProps>) {
   const theme = useTheme();
+  const look = props.grouped === true ? "grouped" : "page";
   return (
-    <NativeHost layout={{ flex: 1, marginBottom: props.bottomInset ?? 0 }}>
-      {theme.platform === "android" ? (
-        <LazyColumn
-          verticalArrangement={{ spacedBy: LIST.gap }}
-          contentPadding={{
-            start: theme.space.lg,
-            end: theme.space.lg,
-            // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
-            top: theme.space.sm,
-            bottom: theme.space.xxl,
-          }}
-          modifiers={[fillMaxSize()]}
-        >
-          {props.children}
-        </LazyColumn>
-      ) : (
-        <Form>{props.children}</Form>
-      )}
-    </NativeHost>
+    <ListLookProvider look={look}>
+      <NativeHost layout={{ flex: 1, marginBottom: props.bottomInset ?? 0 }}>
+        {theme.platform === "android" ? (
+          <LazyColumn
+            verticalArrangement={{ spacedBy: LIST.gap }}
+            contentPadding={{
+              start: theme.space.lg,
+              end: theme.space.lg,
+              // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
+              top: theme.space.sm,
+              bottom: theme.space.xxl,
+            }}
+            modifiers={[
+              fillMaxSize(),
+              ...(look === "grouped"
+                ? [background(listSurfaceOf(theme, look).page)]
+                : []),
+            ]}
+          >
+            {props.children}
+          </LazyColumn>
+        ) : (
+          <Form>{props.children}</Form>
+        )}
+      </NativeHost>
+    </ListLookProvider>
   );
 }

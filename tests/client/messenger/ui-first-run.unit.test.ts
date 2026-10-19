@@ -285,11 +285,11 @@ test("Continue with Google keeps Google's artwork: its white button with one thi
     "Continue with Google",
   );
   expect(busy.props.accessibilityState).toEqual({ disabled: true });
+  // On Android it is the bottom action's medium button: 56 dp tall, fully rounded (ui.md 1.10).
   useThemeKind("android");
-  expect(
-    styleOf(nodes(draw(GoogleSignInButton, { onPress: noop }), "View")[0]!)
-      .borderRadius,
-  ).toBe(20);
+  const android = draw(GoogleSignInButton, { onPress: noop });
+  expect(styleOf(nodes(android, "View")[0]!).borderRadius).toBe(28);
+  expect(styleOf(pressable(android, "Continue with Google")).height).toBe(54);
 });
 
 test("Continue with Google has its dark variant in dark mode: Google's dark fill, edge and pale label, the same G", () => {

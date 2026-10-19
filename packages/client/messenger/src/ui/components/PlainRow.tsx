@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { LIST, segmentCorners, type Segment } from "../theme/expressive";
 import type { Sizes } from "../theme/scale";
+import { useListSurface } from "../theme/surface";
 import type { Theme, TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
@@ -98,6 +99,8 @@ function SegmentFrame(
   props: r<{ segment: Segment | undefined; children: ReactNode }>,
 ) {
   const theme = useTheme();
+  // The fill follows the page under the list: lighter segments in Google's Settings look.
+  const { segment } = useListSurface();
   if (theme.platform !== "android" || props.segment === undefined)
     return <>{props.children}</>;
   return (
@@ -105,7 +108,7 @@ function SegmentFrame(
       style={[
         {
           marginHorizontal: theme.space.lg,
-          backgroundColor: theme.tokens.card,
+          backgroundColor: segment,
           overflow: "hidden",
         },
         segmentCorners(props.segment),

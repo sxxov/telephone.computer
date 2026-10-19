@@ -58,10 +58,19 @@ const SCROLL_EDGE = { top: "automatic" } as const;
  * The list sets `contentInsetAdjustmentBehavior="automatic"`, which starts its
  * content below the bar. `largeTitle` also asks for the large title that
  * collapses as the list scrolls. On Android the top app bar takes its own row
- * above the content, so there is nothing to ask for.
+ * above the content, so there is nothing to ask for. `grouped` is Google's
+ * Settings look on Android (DR-08), for a list of settings drawn by
+ * `FormScreen grouped`: the page and the flat top app bar in the grouped
+ * page colour, so the bar and the page are one surface; iOS asks nothing.
  */
-export function useBar(): { standard: BarOptions; largeTitle: BarOptions } {
-  const ios = useTheme().platform === "ios";
+export function useBar(): {
+  standard: BarOptions;
+  largeTitle: BarOptions;
+  grouped: BarOptions;
+} {
+  const theme = useTheme();
+  const ios = theme.platform === "ios";
+  const page = theme.tokens.backgroundGrouped;
   return useMemo(
     () => ({
       standard: ios
@@ -75,7 +84,13 @@ export function useBar(): { standard: BarOptions; largeTitle: BarOptions } {
             scrollEdgeEffects: SCROLL_EDGE,
           }
         : {},
+      grouped: ios
+        ? {}
+        : {
+            contentStyle: { backgroundColor: page },
+            headerStyle: { backgroundColor: page },
+          },
     }),
-    [ios],
+    [ios, page],
   );
 }

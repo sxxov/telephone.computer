@@ -7,7 +7,6 @@ import { FormTextField } from "../../../ui/form/FormTextField";
 import { profileErrorText } from "../../account/profile";
 import { useSaveProfileName } from "../../account/api";
 import { usePickProfilePhoto, useProfileDraft } from "../api";
-import { FirstRunFormIntro } from "../components/FirstRunIntro";
 import { ProfilePhoto } from "../components/ProfilePhoto";
 import { pathAfter } from "../first-run";
 import { profileDraft } from "../profile";
@@ -32,6 +31,11 @@ export function AboutYouScreen() {
   return (
     <FirstRunPage
       title="About You"
+      subtitle={
+        draft.source === null
+          ? "Add your name and, if you like, a photo."
+          : `We filled in your name from ${draft.source}. Add a photo if you like.`
+      }
       actions={{
         primary: {
           // The save is the button's own wait: the form keeps its shape.
@@ -42,13 +46,6 @@ export function AboutYouScreen() {
       }}
       form={
         <>
-          <FirstRunFormIntro
-            subtitle={
-              draft.source === null
-                ? "Add your name and, if you like, a photo."
-                : `We filled in your name from ${draft.source}. Add a photo if you like.`
-            }
-          />
           <FormPlain>
             <ProfilePhoto
               name={draft.name}

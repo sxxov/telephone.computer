@@ -2,7 +2,6 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
-import { AppLogo } from "./AppLogo";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {
@@ -63,7 +62,8 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
           title={app.name}
           {...(app.detail === null ? {} : { subtitle: app.detail })}
           value={stateText(app.notice)}
-          leading={<AppLogo network={app.network} />}
+          // The app's real logo at a tile's size (the kit draws a network's tile as its logo, C137).
+          leading={<IconTile tone={{ network: app.network }} />}
           disabled={props.unlinking}
           swipe={[{ label: "Unlink", destructive: true, onPress: app.onAsk }]}
           accessibilityLabel={appLabel(app)}

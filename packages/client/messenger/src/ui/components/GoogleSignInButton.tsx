@@ -1,5 +1,6 @@
 import { Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { BOTTOM_ACTION } from "../theme/expressive";
 import { GOOGLE_BUTTON } from "../theme/tokens";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
@@ -47,11 +48,16 @@ function GoogleLogo() {
   );
 }
 
-/** "Continue with Google", in Google's own button styling. */
+/**
+ * "Continue with Google", in Google's own button styling. On Android it is as
+ * tall as the bottom action's medium button (56 dp, ui.md 1.10), so the
+ * welcome's sign-in reads as the page's one main action, fully rounded.
+ */
 export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
-  const height = theme.size.button;
+  const height =
+    theme.platform === "android" ? BOTTOM_ACTION.button : theme.size.button;
   const brand = GOOGLE_BUTTON[theme.scheme];
   return (
     <View

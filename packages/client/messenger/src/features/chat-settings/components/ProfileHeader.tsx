@@ -18,6 +18,8 @@ export type ProfileHeaderProps = {
   image: MediaImage;
   /** From the read model once it gives group sizes (M13); null until then. */
   memberCount: number | null;
+  /** A group chat: on Android its avatar is M3 Expressive's 4-sided cookie (ui.md 1.10); a person's stays a circle. */
+  group?: boolean | null;
 };
 
 /** The chat's avatar, name, source app badge and size, centred under the bar. */
@@ -30,6 +32,9 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
         seed={props.seed}
         size={AVATAR}
         image={props.image}
+        shape={{ role: props.group === true ? "group" : "person" }}
+        // A shaped photo is cut out of the grouped page the header sits on.
+        ring="backgroundGrouped"
       />
       <View
         style={{ marginTop: theme.space.md, paddingHorizontal: theme.space.lg }}
@@ -46,7 +51,13 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
           gap: theme.space.sm - 2,
         }}
       >
-        <NetworkBadge network={props.network} />
+        <NetworkBadge
+          network={props.network}
+          // Android: the ring takes the grouped page's colour, so the badge reads as cut out of it.
+          {...(theme.platform === "android"
+            ? { ring: "backgroundGrouped" as const }
+            : {})}
+        />
         <Text role="callout" color="mutedForeground">
           {detailText(props.network, props.memberCount)}
         </Text>

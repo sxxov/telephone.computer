@@ -31,7 +31,7 @@ function Count(props: r<{ credits: number; shown: number }>) {
       accessibilityLiveRegion="none"
       style={{ alignItems: "center", marginTop: theme.space.xl }}
     >
-      <Text role="largeTitle" center>
+      <Text role="display" center>
         {creditsText(props.shown)}
       </Text>
       <Text role="callout" color="mutedForeground" center>

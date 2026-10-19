@@ -12,10 +12,11 @@ import {
   type Node,
 } from "./ui.support";
 
-// One layout for the first run's pages (DR-03, from the owner's review): the
-// words start the same distance under the bar on a plain page and on a form
-// page, notes are the callout size and left aligned like the page's words, and
-// First Space is no longer centred.
+// One layout for the first run's pages (DR-03, from the owner's review, folded
+// into the kit's FirstRunPage by DR-08): the words start the same distance
+// under the bar on a plain page and on a form page, notes are left aligned
+// like the page's words (on Android at a group footer's size, on iOS the
+// callout size), and First Space is no longer centred.
 
 const FirstSpaceScreen = await loadSource(
   "features/auth/screens/FirstSpaceScreen.tsx",
@@ -54,7 +55,7 @@ function formTop(tree: unknown): number {
   return padding + (styleOf(intro).paddingTop as number);
 }
 
-test("First Space is left aligned like the other pages: its words, its picture, then the note in the callout size, with room between", () => {
+test("First Space is left aligned like the other pages: its words, its picture, then the note at a footer's size on Android and the callout size on iOS, with room between", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
     const tree = draw(FirstSpaceScreen, {});
@@ -66,7 +67,9 @@ test("First Space is left aligned like the other pages: its words, its picture, 
       text(node).startsWith("Not ready?"),
     )!;
     expect(styleOf(note).textAlign).toBeUndefined();
-    expect(styleOf(note).fontSize).toBe(env.theme.type.callout.fontSize);
+    expect(styleOf(note).fontSize).toBe(
+      env.theme.type[kind === "android" ? "caption" : "callout"].fontSize,
+    );
     const block = nodes(tree, "View").find(
       (node) =>
         styleOf(node).marginTop === 24 && nodes(node, "Text").includes(note),

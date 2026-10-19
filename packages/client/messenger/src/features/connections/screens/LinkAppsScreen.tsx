@@ -1,7 +1,6 @@
 import { useRouter } from "expo-router";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useFirstRunActive } from "../../auth/api";
-import { FirstRunFormIntro } from "../../auth/components/FirstRunIntro";
 import { pathAfter } from "../../auth/first-run";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
@@ -40,6 +39,7 @@ export function LinkAppsScreen() {
   return (
     <FirstRunPage
       title="Link Your Chat Apps"
+      subtitle="Pick the apps you chat on. All your chats then show up in one list."
       actions={{
         primary: {
           label: action.label,
@@ -49,30 +49,27 @@ export function LinkAppsScreen() {
         },
       }}
       form={
-        <>
-          <FirstRunFormIntro subtitle="Pick the apps you chat on. All your chats then show up in one list." />
-          <FormSection footer="Your logins stay on this phone. You can link more apps any time in Settings.">
-            {appRows(networks).map((row: r<AppRow>) => (
-              <FormRow
-                key={row.network}
-                leading={<BrandLogo network={row.network} size={LOGO} />}
-                title={row.name}
-                subtitle={row.detail}
-                {...(row.state === "linked" ? { value: "Linked" } : {})}
-                {...(row.state === "available"
-                  ? {
-                      button: {
-                        label: "Link",
-                        icon: "add" as const,
-                        accessibilityLabel: `Link ${row.name}, ${row.detail}`,
-                        onPress: () => router.push(LINK_ROUTES[row.network]),
-                      },
-                    }
-                  : {})}
-              />
-            ))}
-          </FormSection>
-        </>
+        <FormSection footer="Your logins stay on this phone. You can link more apps any time in Settings.">
+          {appRows(networks).map((row: r<AppRow>) => (
+            <FormRow
+              key={row.network}
+              leading={<BrandLogo network={row.network} size={LOGO} />}
+              title={row.name}
+              subtitle={row.detail}
+              {...(row.state === "linked" ? { value: "Linked" } : {})}
+              {...(row.state === "available"
+                ? {
+                    button: {
+                      label: "Link",
+                      icon: "add" as const,
+                      accessibilityLabel: `Link ${row.name}, ${row.detail}`,
+                      onPress: () => router.push(LINK_ROUTES[row.network]),
+                    },
+                  }
+                : {})}
+            />
+          ))}
+        </FormSection>
       }
     />
   );

@@ -160,7 +160,11 @@ test("every new Space, the first or a later one, shows the same page: the count 
     )!;
     const [number, caption] = nodes(count, "Text");
     expect(text(number)).toBe("10,000");
-    expect(styleOf(number!).fontSize).toBe(env.theme.type.largeTitle.fontSize);
+    // The display style (`62afa515`): on Android M3's displaySmall, larger than the 28 sp titles.
+    expect(styleOf(number!).fontSize).toBe(env.theme.type.display.fontSize);
+    expect(env.theme.type.display.fontSize).toBeGreaterThanOrEqual(
+      env.theme.type.largeTitle.fontSize,
+    );
     expect(text(caption)).toBe("credits");
     // No heading, and the notice in its three paragraphs, each its own block.
     expect(paragraphs(tree)).not.toContain("Your Space comes with a gift");

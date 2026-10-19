@@ -1,12 +1,5 @@
 import { useRouter } from "expo-router";
-import { View } from "react-native";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { useTheme } from "../../../ui/theme/useTheme";
-import {
-  FirstRunIntro,
-  FirstRunNote,
-  firstRunSpace,
-} from "../components/FirstRunIntro";
 import { FirstSpaceArt } from "../components/Illustrations";
 import { firstRun, pathAfter } from "../first-run";
 
@@ -20,10 +13,12 @@ const NEW_SPACE_PATH = "/groups/new";
  */
 export function FirstSpaceScreen() {
   const router = useRouter();
-  const space = firstRunSpace(useTheme());
   return (
     <FirstRunPage
       title="First Space"
+      subtitle="A Space shares memories from chats you choose with family or teammates."
+      illustration={<FirstSpaceArt />}
+      note="Not ready? Add a Space any time with the Plus icon after your chat tabs."
       actions={{
         primary: {
           label: "Create Space",
@@ -38,17 +33,6 @@ export function FirstSpaceScreen() {
           onPress: () => router.push(pathAfter("first-space")),
         },
       }}
-    >
-      <FirstRunIntro
-        subtitle="A Space shares memories from chats you choose with family or teammates."
-        illustration={<FirstSpaceArt />}
-      />
-      <View style={{ marginTop: space.block }}>
-        <FirstRunNote>
-          Not ready? Add a Space any time with the Plus icon after your chat
-          tabs.
-        </FirstRunNote>
-      </View>
-    </FirstRunPage>
+    />
   );
 }

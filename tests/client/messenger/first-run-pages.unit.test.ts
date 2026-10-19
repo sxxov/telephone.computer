@@ -536,11 +536,15 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     );
     expect(symbols(tree, "bell").length).toBeGreaterThan(0);
     expect(symbols(tree, "memory")).toHaveLength(0);
-    // The note is in the callout size the other pages' notes use, a block under the bell.
+    // The note is the size the other pages' notes use (a group footer's on Android), a block under the bell.
     const note = nodes(tree, "Text").find((node) =>
       text(node).startsWith("Sender names and message previews"),
     )!;
-    expect(styleOf(note).fontSize).toBe(env.theme.type.callout.fontSize);
+    expect(styleOf(note).fontSize).toBe(
+      env.theme.type[kind === "android" ? "caption" : "callout"].fontSize,
+    );
+    // On Android the bell is the picture's hero, in M3 Expressive's 12-sided cookie; iOS keeps the circle.
+    expect(nodes(tree, "Path").length > 0).toBe(kind === "android");
     expect(
       nodes(tree, "View").some(
         (node) =>
@@ -560,6 +564,24 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
       disabled: true,
     });
   }
+});
+
+test("a form page's note comes after its rows: the row that says notifications are off, then the note", () => {
+  useThemeKind("android");
+  const tree = draw(NotificationsPage, {
+    asking: false,
+    blocked: true,
+    onTurnOn: noop,
+    onOpenSettings: noop,
+    onSkip: noop,
+  });
+  const page = text(tree);
+  const off = page.indexOf("Notifications are off for telephone.computer");
+  expect(off).toBeGreaterThan(-1);
+  expect(page.indexOf("Sender names and message previews")).toBeGreaterThan(
+    off,
+  );
+  expect(nodes(tree, "LazyColumn")).toHaveLength(1);
 });
 
 test("when the system will not ask again the page says so and its button opens the system's settings; Continue still goes on", () => {

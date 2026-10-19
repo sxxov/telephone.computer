@@ -14,6 +14,32 @@ function isNode(value: unknown): value is Node {
   return typeof value === "object" && value !== null && "props" in value;
 }
 
+/** A React context, as `createContext` makes it: `<Context value>` provides it. */
+type ReactContext = { $$typeof: symbol; _currentValue: unknown };
+
+function isContext(type: unknown): type is ReactContext {
+  return (
+    typeof type === "object" &&
+    type !== null &&
+    (type as { $$typeof?: unknown }).$$typeof === Symbol.for("react.context")
+  );
+}
+
+/**
+ * A provider's children, rendered with its value as the context's current
+ * one (what the stand-in `useContext` reads), and the value before put back.
+ * The provider stays in the tree, as React keeps it, so a test can read it.
+ */
+function provided(context: wr<ReactContext>, props: r<Node["props"]>): unknown {
+  const outer = context._currentValue;
+  context._currentValue = props.value;
+  try {
+    return render(props.children);
+  } finally {
+    context._currentValue = outer;
+  }
+}
+
 /** Calls function components down to host elements. */
 export function render(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(render);
@@ -22,7 +48,12 @@ export function render(value: unknown): unknown {
     return render((value.type as (props: unknown) => unknown)(value.props));
   return {
     type: value.type,
-    props: { ...value.props, children: render(value.props.children) },
+    props: {
+      ...value.props,
+      children: isContext(value.type)
+        ? provided(value.type, value.props)
+        : render(value.props.children),
+    },
   };
 }
 

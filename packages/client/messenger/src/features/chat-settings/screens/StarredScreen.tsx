@@ -45,7 +45,7 @@ function Starred(props: r<{ target: ConversationTarget }>) {
         ? "You"
         : senderLabel(senderId, names.get(senderId)).text;
   return (
-    <FormScreen>
+    <FormScreen grouped>
       <PagedRows
         state={listState(starred, events.length)}
         texts={TEXTS}

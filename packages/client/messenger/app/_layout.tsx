@@ -1,6 +1,10 @@
 import * as Sentry from "@sentry/react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Stack, useRouter } from "expo-router";
+import {
+  Stack,
+  useRouter,
+  type NativeStackNavigationOptions as BarOptions,
+} from "expo-router";
 import { useEffect } from "react";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -57,21 +61,33 @@ void holdSplashUntil(loadSymbolFont(), (error: unknown) =>
   Sentry.captureException(error),
 );
 
-/** The screens that use the platform's own header, by route and title (M14). */
+/**
+ * The screens that use the platform's own header, by route and title (M14).
+ * The lists opened from chat settings keep its look (`grouped`: Google's
+ * Settings look on Android, DR-08).
+ */
 const HEADER_SCREENS = [
-  { name: "chat-gallery/[chatKey]", title: "Media, Links and Docs" },
-  { name: "message-info", title: "Message Info" },
-  { name: "forward", title: "Forward To" },
-  { name: "chat-starred/[chatKey]", title: "Starred Messages" },
+  {
+    name: "chat-gallery/[chatKey]",
+    title: "Media, Links and Docs",
+    grouped: true,
+  },
+  { name: "message-info", title: "Message Info", grouped: false },
+  { name: "forward", title: "Forward To", grouped: false },
+  { name: "chat-starred/[chatKey]", title: "Starred Messages", grouped: true },
 ] as const;
 
 /** The route of each, as an element, for the stack to list. */
-function headerScreens() {
+function headerScreens(grouped: r<BarOptions>) {
   return HEADER_SCREENS.map((screen) => (
     <Stack.Screen
       key={screen.name}
       name={screen.name}
-      options={{ title: screen.title }}
+      options={{
+        title: screen.title,
+        // The stack's options type is mutable but expo-router only reads it.
+        ...(screen.grouped ? (grouped as BarOptions) : {}),
+      }}
     />
   ));
 }
@@ -180,12 +196,12 @@ function Routes() {
         name="chats/[chatKey]"
         options={{ title: "Chat", ...bar.standard }}
       />
-      {/* Chat settings are a native form below the platform's bar; its back button returns to the conversation, and the avatar block is the form's first row. */}
+      {/* Chat settings are a native form below the platform's bar, in Google's Settings look on Android; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
-        options={{ title: "Chat Settings" }}
+        options={{ title: "Chat Settings", ...bar.grouped }}
       />
-      {headerScreens()}
+      {headerScreens(bar.grouped)}
       {/* The photo viewer is the whole screen over the conversation, with the platform's bar over the photo. */}
       <Stack.Screen
         name="media/photo"
@@ -210,10 +226,10 @@ function Routes() {
       <Stack.Screen name="plans" options={{ title: "Plans" }} />
       {/* A Space invite link opens here, with Close in the bar, and hands on to the Space. */}
       <Stack.Screen name="join/[token]" options={{ title: "Join a Space" }} />
-      {/* Settings is a native list below the bar, whose large title names it; signing in from it is a sheet over it. */}
+      {/* Settings is a native list below the bar, whose large title names it, in Google's Settings look on Android; signing in from it is a sheet over it. */}
       <Stack.Screen
         name="settings/index"
-        options={{ title: "Settings", ...bar.largeTitle }}
+        options={{ title: "Settings", ...bar.largeTitle, ...bar.grouped }}
       />
       <Stack.Screen name="settings/sign-in" options={SIGN_IN_SHEET} />
       {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}

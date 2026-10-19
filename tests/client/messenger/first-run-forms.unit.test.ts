@@ -99,7 +99,7 @@ function reset() {
   security.data = { passcodeSet: true };
 }
 
-/** The intro block of a form page: its words start where a plain page's do (FirstRunIntro). */
+/** The intro block of a form page: its words start where a plain page's do (FirstRunPage). */
 const introOf = (tree: unknown) =>
   nodes(tree, "View").find((node) => styleOf(node).paddingTop !== undefined);
 
@@ -115,14 +115,12 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     expect(said(tree)).toContain(
       "Your name is shown to people you invite to a Space.",
     );
-    // The words start the same distance under the bar on every first-run page.
+    // The words start the same distance under the bar on every first-run page,
+    // and the next group brings its own gap under them (M3's 24 dp between groups).
     const intro = introOf(tree)!;
     expect(text(intro)).toBe("Add your name and, if you like, a photo.");
-    expect(styleOf(intro)).toMatchObject(
-      kind === "android"
-        ? { paddingTop: 24, paddingBottom: 16 }
-        : { paddingTop: 12, paddingBottom: 0 },
-    );
+    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 24 : 12);
+    expect(styleOf(intro).paddingBottom).toBeUndefined();
     // No callout row: the photo is added from the (+) button on its bottom right corner.
     expect(
       formRows(tree).some((row) => row.label.includes("profile photo")),

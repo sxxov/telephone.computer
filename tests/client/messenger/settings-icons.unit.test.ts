@@ -22,7 +22,10 @@ import {
 
 const dir = "account/components/settings";
 const ProfileGroup = await feature(`${dir}/ProfileGroup.tsx`, "ProfileGroup");
-const AppLogo = await feature(`${dir}/AppLogo.tsx`, "AppLogo");
+const ChatAppsGroup = await feature(
+  `${dir}/ChatAppsGroup.tsx`,
+  "ChatAppsGroup",
+);
 const DevicesGroup = await feature(`${dir}/DevicesGroup.tsx`, "DevicesGroup");
 const StorageGroup = await feature(`${dir}/StorageGroup.tsx`, "StorageGroup");
 const SpaceRowView = await feature(`${dir}/SpacesGroup.tsx`, "SpaceRowView");
@@ -48,9 +51,12 @@ const profile = (name: string | null) =>
   });
 
 /** The fills of every view in a tree. */
+/** The fills drawn: a view's background, or an expressive shape's path. */
 const fills = (tree: unknown) =>
   everyNode(tree)
-    .map((node: r<Node>) => styleOf(node).backgroundColor)
+    .map((node: r<Node>) =>
+      node.type === "Path" ? node.props.fill : styleOf(node).backgroundColor,
+    )
     .filter((fill) => fill !== undefined);
 
 test("the account's avatar is the size of the other rows' tiles, with the name's initials, or a person glyph centred in the circle until there is a name", () => {
@@ -93,8 +99,26 @@ test("each app's row shows its real logo (C137), the kit's BrandLogo at the size
       "instagram",
       "facebook_messenger",
     ] as const) {
-      const logo = draw(AppLogo, { network });
-      const [frame] = nodes(logo, "View");
+      const group = draw(ChatAppsGroup, {
+        apps: [
+          {
+            key: network,
+            network,
+            name: network,
+            detail: null,
+            notice: null,
+            onAsk: noop,
+          },
+        ],
+        caption: "",
+        onLink: noop,
+        more: null,
+        unlinking: false,
+      });
+      const frame = nodes(group, "View").find(
+        (node) => logos(node).length > 0 && styleOf(node).width !== undefined,
+      );
+      const logo = frame;
       expect(styleOf(frame!)).toMatchObject({ width: tile, height: tile });
       // Decoration: the row's title names the app.
       expect(frame?.props.accessibilityElementsHidden).toBe(true);
@@ -142,6 +166,8 @@ test("information rows lead with one neutral grey tile, never a hue", () => {
       expect(fills(tree)).toContain(muted);
       for (const hue of hues) expect(fills(tree)).not.toContain(hue);
     }
+    // On Android a Space's tile is M3 Expressive's 9-sided cookie (ui.md 1.10); iOS keeps its tile.
+    expect(nodes(space, "Path").length > 0).toBe(kind === "android");
   }
 });
 

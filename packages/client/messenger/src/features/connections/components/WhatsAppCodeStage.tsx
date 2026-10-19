@@ -16,7 +16,7 @@ import {
 } from "../whatsapp-stages";
 import { CopyCodeButton } from "./CopyCodeButton";
 import { PairingCode } from "./PairingCode";
-import { WhatsAppLinkedArt } from "./WhatsAppLinkedArt";
+import { LinkedArt } from "./LinkedArt";
 
 /** What the main button says: the window, or the Live Activity, goes with the person into WhatsApp. */
 const CONTINUE = "Continue in WhatsApp";
@@ -98,7 +98,7 @@ function PointerSection() {
   return (
     <FormSection>
       <FormRow
-        leading={<IconTile round icon="openInApp" />}
+        leading={<IconTile round icon="pictureInPicture" />}
         title="Follow the floating window"
         subtitle="It shows what to tap in WhatsApp, step by step. Tap it for Back and Next."
       />
@@ -257,7 +257,7 @@ export function WhatsAppCodeStage(props: r<CodeStageProps>) {
       <FirstRunPage
         title="WhatsApp Linked"
         subtitle="Your WhatsApp chats will start showing up in a moment."
-        illustration={<WhatsAppLinkedArt />}
+        illustration={<LinkedArt network="whatsapp" />}
         actions={{ primary: { label: "Continue", onPress: props.onContinue } }}
       />
     );

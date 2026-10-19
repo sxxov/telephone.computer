@@ -1,56 +1,34 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import { NETWORKS } from "../../../ui/networks";
-import { networkFill } from "../../../ui/theme/theme";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { BrandLogo } from "../../../ui/components/BrandLogo";
 import { ArtFrame, Rings, useArtScale } from "../../auth/components/ArtParts";
 
-/** The linked app's picture: soft rings round its mark, with a check badge. Scaled to the width; decoration. */
+/** The middle of the 350 by 280 picture, where the rings are centred. */
+const MIDDLE = { x: 175, y: 140 };
+const LOGO = 96;
+
+/**
+ * A linked app's picture, on the page that says it is linked (WhatsApp,
+ * Instagram, Messenger): the app's real logo (the kit's `BrandLogo`, C137),
+ * exactly in the middle of soft rings in its colour, with nothing hung off one
+ * side to pull it off centre (DR-04, `2039c9e4`, `89a08cbc`, `3f6b7e14`).
+ * Scaled to the width; decoration. It stays with the first run's other
+ * pictures (`ArtParts`), which are page art, not kit pieces.
+ */
 export function LinkedArt(props: r<{ network: SourceNetwork }>) {
-  const theme = useTheme();
   const scale = useArtScale();
-  const size = (points: number) => points * scale;
+  const size = LOGO * scale;
   return (
     <ArtFrame>
       <Rings fill={props.network} />
       <View
         style={{
           position: "absolute",
-          left: size(127),
-          top: size(92),
-          width: size(96),
-          height: size(96),
-          borderRadius: size(26),
-          backgroundColor: networkFill(theme, props.network),
-          alignItems: "center",
-          justifyContent: "center",
+          left: MIDDLE.x * scale - size / 2,
+          top: MIDDLE.y * scale - size / 2,
         }}
       >
-        <Icon
-          name={NETWORKS[props.network].icon}
-          size={Math.round(size(48))}
-          color="fixedForeground"
-        />
-        <View
-          style={{
-            position: "absolute",
-            right: -size(10),
-            bottom: -size(10),
-            width: size(40),
-            height: size(40),
-            borderRadius: size(20),
-            backgroundColor: theme.tokens.primary,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon
-            name="check"
-            size={Math.round(size(22))}
-            color="primaryForeground"
-          />
-        </View>
+        <BrandLogo network={props.network} size={size} />
       </View>
     </ArtFrame>
   );

@@ -2,7 +2,6 @@ import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { FirstRunFormIntro } from "../../auth/components/FirstRunIntro";
 import type { PhoneImports } from "../phone-import";
 import { ImportAppView } from "./ImportAppView";
 
@@ -57,6 +56,7 @@ export function ImportingPage(props: r<ImportingPageProps>) {
   return (
     <FirstRunPage
       title={imports.title}
+      subtitle={imports.subtitle}
       actions={{
         primary: { label: imports.primaryLabel, onPress: props.onContinue },
         ...(none
@@ -67,7 +67,6 @@ export function ImportingPage(props: r<ImportingPageProps>) {
       }}
       form={
         <>
-          <FirstRunFormIntro subtitle={imports.subtitle} />
           <Body imports={imports} />
           {/* A section of no rows: the note sits where the other pages' footers do. */}
           <FormSection footer={imports.footnote}>{null}</FormSection>

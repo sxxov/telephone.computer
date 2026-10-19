@@ -90,6 +90,8 @@ const fakeHooks = {
   },
   useMemo: <T>(make: () => T) => make(),
   useCallback: <T>(callback: T) => callback,
+  // The value the nearest provider being rendered gave (`render`), or the context's default.
+  useContext: <T>(context: r<{ _currentValue: T }>) => context._currentValue,
 };
 await mock.module(resolved("react"), () => ({
   ...realReact,

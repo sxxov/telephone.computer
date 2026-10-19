@@ -23,6 +23,7 @@ import {
 import type { IconName } from "../../../ui/icons";
 import { androidColor } from "../../../ui/components/nativeModifiers";
 import { useNativeSymbol } from "../../../ui/symbols";
+import { useListSurface } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 
 /** The round button, the glyph in it, and the width of the tile, label included. */
@@ -52,10 +53,13 @@ export type HeaderActionsProps = {
 
 /**
  * One action on Android: Material's tonal icon button, which grows its own
- * touch target to 48 dp, with its label under it.
+ * touch target to 48 dp, with its label under it. Its container is the
+ * segments' fill, lighter than the grouped page it sits on.
  */
 function AndroidAction(props: r<Action>) {
   const { tokens, space } = useTheme();
+  // On the page, beside the list's segments and in their fill, so the button reads on the grouped page.
+  const { segment } = useListSurface();
   const off = props.disabled === true;
   const symbol = useNativeSymbol(
     props.icon,
@@ -72,7 +76,7 @@ function AndroidAction(props: r<Action>) {
         onClick={props.onPress}
         enabled={!off}
         colors={{
-          containerColor: tokens.secondary,
+          containerColor: segment,
           contentColor: tokens.foreground,
           disabledContainerColor: tokens.disabled,
           disabledContentColor: tokens.subtle,

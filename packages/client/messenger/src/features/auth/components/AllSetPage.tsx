@@ -6,7 +6,6 @@ import { FormSection } from "../../../ui/form/FormSection";
 import { importedChatsText } from "../../sync/import-progress";
 import type { MemoryProgress } from "../../sync/memory-progress";
 import { linkedChatAppsText } from "../first-run";
-import { FirstRunFormIntro } from "./FirstRunIntro";
 import { AllSetArt } from "./Illustrations";
 
 type AllSetPageProps = {
@@ -28,13 +27,11 @@ export function AllSetPage(props: r<AllSetPageProps>) {
   return (
     <FirstRunPage
       title="You're All Set"
+      subtitle="Your chats are in one place, with reply ideas ready when you need them."
+      illustration={<AllSetArt />}
       actions={{ primary: { label: "Open my chats", onPress: props.onOpen } }}
       form={
         <>
-          <FirstRunFormIntro
-            subtitle="Your chats are in one place, with reply ideas ready when you need them."
-            illustration={<AllSetArt />}
-          />
           <FormSection>
             <FormRow
               leading={<IconTile round icon="check" />}

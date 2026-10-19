@@ -1,15 +1,7 @@
-import { View } from "react-native";
 import { IconTile } from "../../../ui/components/IconTile";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormPlain } from "../../../ui/form/FormPlain";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { useTheme } from "../../../ui/theme/useTheme";
-import {
-  FirstRunFormIntro,
-  FirstRunNote,
-  firstRunSpace,
-} from "./FirstRunIntro";
 import { NotificationArt } from "./Illustrations";
 
 type NotificationsPageProps = {
@@ -31,10 +23,12 @@ type NotificationsPageProps = {
  * not ask) and the note, in the text size and spacing of the other pages.
  */
 export function NotificationsPage(props: r<NotificationsPageProps>) {
-  const space = firstRunSpace(useTheme());
   return (
     <FirstRunPage
       title="Get a Nudge"
+      subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
+      illustration={<NotificationArt />}
+      note="Sender names and message previews show on this phone only. You can turn them off in Settings."
       actions={{
         primary: props.blocked
           ? { label: "Open Settings", onPress: props.onOpenSettings }
@@ -49,29 +43,15 @@ export function NotificationsPage(props: r<NotificationsPageProps>) {
         },
       }}
       form={
-        <>
-          <FirstRunFormIntro
-            subtitle="We tell you when a message needs a reply, so nothing gets missed. Nothing else."
-            illustration={<NotificationArt />}
-          />
-          {props.blocked && (
-            <FormSection>
-              <FormRow
-                leading={<IconTile round icon="bell" />}
-                title="Notifications are off for telephone.computer"
-                subtitle="Turn them on in Settings, or carry on without them. You can change this any time."
-              />
-            </FormSection>
-          )}
-          <FormPlain>
-            <View style={{ paddingTop: space.block }}>
-              <FirstRunNote>
-                Sender names and message previews show on this phone only. You
-                can turn them off in Settings.
-              </FirstRunNote>
-            </View>
-          </FormPlain>
-        </>
+        props.blocked && (
+          <FormSection>
+            <FormRow
+              leading={<IconTile round icon="bell" />}
+              title="Notifications are off for telephone.computer"
+              subtitle="Turn them on in Settings, or carry on without them. You can change this any time."
+            />
+          </FormSection>
+        )
       }
     />
   );

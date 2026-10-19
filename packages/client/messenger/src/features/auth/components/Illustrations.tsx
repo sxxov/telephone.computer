@@ -270,7 +270,13 @@ export function AllSetArt() {
   return (
     <ArtFrame>
       <Rings fill="tint" />
-      <Disc place={{ left: 127, top: 92 }} size={96} icon="check" fill="tint" />
+      <Disc
+        place={{ left: 127, top: 92 }}
+        size={96}
+        icon="check"
+        fill="tint"
+        hero
+      />
       <AppLogo place={{ left: 70, top: 40 }} network="whatsapp" />
       <AppLogo place={{ left: 250, top: 70 }} network="instagram" />
       <AppLogo place={{ left: 150, top: 220 }} network="facebook_messenger" />
@@ -283,7 +289,13 @@ export function NotificationArt() {
   return (
     <ArtFrame>
       <Rings fill="tint" />
-      <Disc place={{ left: 127, top: 92 }} size={96} icon="bell" fill="tint" />
+      <Disc
+        place={{ left: 127, top: 92 }}
+        size={96}
+        icon="bell"
+        fill="tint"
+        hero
+      />
     </ArtFrame>
   );
 }

@@ -48,7 +48,9 @@ const NAMES = Object.keys(TOKENS) as TokenName[];
 const SURFACES: TokenName[] = [
   "background",
   "backgroundList",
+  "backgroundGrouped",
   "card",
+  "cardGrouped",
   "popover",
   "floating",
   "muted",

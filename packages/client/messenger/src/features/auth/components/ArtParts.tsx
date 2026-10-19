@@ -12,6 +12,7 @@ import {
 } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { BrandLogo } from "../../../ui/components/BrandLogo";
+import { ExpressiveShape } from "../../../ui/components/ExpressiveShape";
 
 // The pieces the first run's illustrations are drawn from: shapes, symbols,
 // the theme's colours and the linked apps' own logos (C137), never text (the
@@ -74,13 +75,48 @@ function fillColor(theme: r<Theme>, fill: Fill): ColorValue {
   return fill === "avatar" ? theme.avatar.background : networkFill(theme, fill);
 }
 
+/** The glyph in the middle of a disc, half its size, in the colour that reads on the disc. */
+function DiscGlyph(props: r<{ size: number; icon: IconName; fill: Fill }>) {
+  return (
+    <Icon
+      name={props.icon}
+      size={Math.round(props.size / 2)}
+      color={props.fill === "tint" ? "primaryForeground" : "fixedForeground"}
+    />
+  );
+}
+
+type DiscProps = {
+  size: number;
+  icon?: IconName;
+  fill: Fill;
+  /**
+   * The picture's hero: on Android it sits in M3 Expressive's 12-sided cookie
+   * (ui.md 1.10), its glyph centred on the shape; iOS keeps the circle.
+   */
+  hero?: boolean;
+  layout?: Layout;
+};
+
 /** A round disc, with a glyph when it has one. */
-function RoundDisc(
-  props: r<{ size: number; icon?: IconName; fill: Fill; layout?: Layout }>,
-) {
+function RoundDisc(props: r<DiscProps>) {
   const theme = useTheme();
   const scale = useArtScale();
   const size = props.size * scale;
+  if (props.hero === true && theme.platform === "android")
+    return (
+      <View style={props.layout}>
+        <ExpressiveShape
+          shape={{ role: "hero" }}
+          size={size}
+          fill={fillColor(theme, props.fill)}
+        >
+          {props.icon !== undefined && (
+            <DiscGlyph size={size} icon={props.icon} fill={props.fill} />
+          )}
+        </ExpressiveShape>
+      </View>
+    );
   return (
     <View
       style={[
@@ -96,27 +132,20 @@ function RoundDisc(
       ]}
     >
       {props.icon !== undefined && (
-        <Icon
-          name={props.icon}
-          size={Math.round(size / 2)}
-          color={
-            props.fill === "tint" ? "primaryForeground" : "fixedForeground"
-          }
-        />
+        <DiscGlyph size={size} icon={props.icon} fill={props.fill} />
       )}
     </View>
   );
 }
 
 /** A round disc at a place: an app's mark, or the memory mark. */
-export function Disc(
-  props: r<{ place: Place; size: number; icon?: IconName; fill: Fill }>,
-) {
+export function Disc(props: r<Omit<DiscProps, "layout"> & { place: Place }>) {
   const scale = useArtScale();
   return (
     <RoundDisc
       size={props.size}
       fill={props.fill}
+      {...(props.hero === true ? { hero: true } : {})}
       {...(props.icon === undefined ? {} : { icon: props.icon })}
       layout={placed(props.place, scale)}
     />

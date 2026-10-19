@@ -10,6 +10,7 @@ import { Section, Text } from "@expo/ui/swift-ui";
 import { Children, isValidElement, type ReactNode } from "react";
 import { androidColor } from "../components/nativeModifiers";
 import { LIST } from "../theme/expressive";
+import { useListSurface } from "../theme/surface";
 import { useTheme } from "../theme/useTheme";
 
 export type FormSectionProps = {
@@ -42,6 +43,8 @@ const ITEM_GAP = LIST.gap;
 function AndroidSection(props: r<FormSectionProps>) {
   const theme = useTheme();
   const { tokens } = theme;
+  // The segments' fill follows the page under them: Google's Settings look on a grouped page.
+  const { segment } = useListSurface();
   const rows = Children.toArray(props.children);
   return (
     <>
@@ -77,7 +80,7 @@ function AndroidSection(props: r<FormSectionProps>) {
                   clip(
                     Shapes.RoundedCorner(segmentCorners(index, rows.length)),
                   ),
-                  background(tokens.card),
+                  background(segment),
                 ]
           }
         >

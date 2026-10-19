@@ -29,8 +29,10 @@ export type ProfilePhotoProps = {
  * the system's photo picker, and room round it. The circle is decoration; the
  * button names what it does.
  *
- * A stand-in until the kit has an icon button that sits on an avatar (DR-01):
- * DR-08 moves it onto the kit.
+ * The button is a small filled icon button in the primary colour, ringed in
+ * the page colour so it reads over the photo. It stays here, not in the kit
+ * (DR-08): this page is its only user, and the kit's avatar badges are marks,
+ * not buttons.
  */
 export function ProfilePhoto(props: r<ProfilePhotoProps>) {
   const theme = useTheme();

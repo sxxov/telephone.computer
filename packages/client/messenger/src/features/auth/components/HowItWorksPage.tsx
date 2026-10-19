@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { PageDots } from "../../../ui/components/PageDots";
-import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { FirstRunIntro, FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { HOW_IT_WORKS, pagerButton } from "../first-run";
-import { FirstRunIntro } from "./FirstRunIntro";
 import { InboxArt, MemoryArt, PrivacyArt } from "./Illustrations";
 import { Pager } from "./Pager";
 
