@@ -11,6 +11,7 @@ import {
   waitFor,
 } from "./space-native.support";
 import { feature } from "./chats.support";
+import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/components/shapeArt";
 import {
   decorations,
   draw,
@@ -33,6 +34,12 @@ const InviteView = await feature(`${flow}/InviteView.tsx`, "InviteView");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];
+const SHARING_NOTE =
+  "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite.";
+
+/** The expressive shapes a tree draws, as their SVG paths. */
+const shapes = (tree: unknown): string[] =>
+  nodes(tree, "Path").map((node) => String(node.props.d));
 
 function detailsView(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
@@ -52,50 +59,81 @@ function detailsView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(DetailsView, props) };
 }
 
-test("Space Details: step 2 of 4 in a native form with the icon picker, a labelled name field, and the note on what is shared", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const { calls, tree } = detailsView();
-    // Step 2 of 4 is the form's first row, a native progress row.
-    const label = "Step 2 of 4, 50 percent";
-    expect(
-      [...nodes(tree, "VStack"), ...nodes(tree, "ListItem")].some(
-        (node) =>
-          formRows(node).some((row) => row.label === label) ||
-          JSON.stringify(node.props.modifiers ?? []).includes(label),
-      ),
-    ).toBe(true);
-    expect(
-      nodes(tree, "ProgressView").length + nodes(tree, "LinearProgress").length,
-    ).toBe(1);
-    expect(text(tree)).not.toContain("Space Details");
-    // Back is the native stack's: the step draws no bar buttons of its own.
-    expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
-    // The name field: labelled, with the helper under it.
-    const [field] = nodes(tree, "TextInput");
-    expect(field?.props).toMatchObject({
-      defaultValue: "Family",
-      placeholder: "e.g. Family",
-      maxLength: 120,
-      editable: true,
-    });
-    expect(said(tree)).toContain("Space name");
-    expect(said(tree)).toContain(
-      "Members see this name. You can change it any time.",
-    );
-    expect(said(tree)).toContain(
-      "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite.",
-    );
-    call(field!, "onChangeText", "Fam");
-    call(pressable(tree, "Choose Space icon"));
-    call(pressable(tree, "Add icon"));
-    // Choosing starts from the first glyph on the first colour.
-    expect(calls).toEqual(["name Fam", "icon space blue", "icon space blue"]);
-    expect(symbols(tree, "camera")).toHaveLength(1);
-    call(primary(tree));
-    expect(calls.at(-1)).toBe("continue");
-    expect(decorations(tree)).toEqual([]);
-  }
+test("Space Details on iOS: step 2 of 4 in a native form with the icon picker, a labelled name field, and the note on what is shared", () => {
+  useThemeKind("ios");
+  const { calls, tree } = detailsView();
+  // Step 2 of 4 is the form's first row, a native progress row.
+  const label = "Step 2 of 4, 50 percent";
+  expect(
+    nodes(tree, "VStack").some(
+      (node) =>
+        formRows(node).some((row) => row.label === label) ||
+        JSON.stringify(node.props.modifiers ?? []).includes(label),
+    ),
+  ).toBe(true);
+  expect(nodes(tree, "ProgressView")).toHaveLength(1);
+  expect(text(tree)).not.toContain("Space Details");
+  // Back is the native stack's: the step draws no bar buttons of its own.
+  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
+  // The name field: labelled, with the helper under it.
+  const [field] = nodes(tree, "TextInput");
+  expect(field?.props).toMatchObject({
+    defaultValue: "Family",
+    placeholder: "e.g. Family",
+    maxLength: 120,
+    editable: true,
+  });
+  expect(said(tree)).toContain("Space name");
+  expect(said(tree)).toContain(
+    "Members see this name. You can change it any time.",
+  );
+  expect(said(tree)).toContain(SHARING_NOTE);
+  call(field!, "onChangeText", "Fam");
+  call(pressable(tree, "Choose Space icon"));
+  call(pressable(tree, "Add icon"));
+  // Choosing starts from the first glyph on the first colour.
+  expect(calls).toEqual(["name Fam", "icon space blue", "icon space blue"]);
+  expect(symbols(tree, "camera")).toHaveLength(1);
+  call(primary(tree));
+  expect(calls.at(-1)).toBe("continue");
+  expect(decorations(tree)).toEqual([]);
+});
+
+test("Space Details on Android: the step on the page, the icon in the Space's cookie, an outlined name field and the note without cards", () => {
+  useThemeKind("android");
+  const { calls, tree } = detailsView();
+  // Step 2 of 4 is the bar and its words on the page, as on Choose Chats, not a card row.
+  expect(progress(tree, "Step 2 of 4")).toBeDefined();
+  expect(nodes(tree, "LinearProgress")).toHaveLength(1);
+  expect(
+    formRows(tree).some((row) => row.label.startsWith("Step 2 of 4")),
+  ).toBe(false);
+  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
+  // The empty icon is the camera on the quiet fill in the Space's 9-sided cookie (ui.md 1.10).
+  expect(shapes(tree)).toContain(SHAPE_PATHS.cookie9Sided);
+  expect(symbols(tree, "camera")).toHaveLength(1);
+  // The name is Material's outlined field, labelled, with the helper as its supporting text.
+  const [field] = nodes(tree, "OutlinedTextField");
+  expect(field?.props).toMatchObject({ maxLength: 120, enabled: true });
+  expect(text(nodes(tree, "OutlinedTextField.Label")[0])).toBe("Space name");
+  expect(text(nodes(tree, "OutlinedTextField.SupportingText")[0])).toBe(
+    "Members see this name. You can change it any time.",
+  );
+  // No section draws a card around the field, and the note is words on the page.
+  expect(formRows(tree).map((row) => row.label)).toEqual([]);
+  expect(said(tree)).toContain(SHARING_NOTE);
+  expect(symbols(tree, "lock")).toHaveLength(1);
+  call(field!, "onValueChange", "Fam");
+  call(pressable(tree, "Choose Space icon"));
+  expect(calls).toEqual(["name Fam", "icon space blue"]);
+  call(primary(tree));
+  expect(calls.at(-1)).toBe("continue");
+  // A creation not confirmed fixes the name: the field is off and says why.
+  const waiting = detailsView({ pendingName: "Family" });
+  expect(nodes(waiting.tree, "OutlinedTextField")[0]?.props.enabled).toBe(
+    false,
+  );
+  expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
 });
 
 test("Continue waits for a name, and an unconfirmed creation fixes the name it will send again", () => {

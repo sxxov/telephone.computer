@@ -14,6 +14,7 @@ import { FormSection } from "../../../../ui/form/FormSection";
 import { FormPlain } from "../../../../ui/form/FormPlain";
 import { EnterpriseLink } from "./LegalLinks";
 import { PlanSections, type PlanChanges } from "./PlanSections";
+import { LinksGap } from "./PlansView";
 
 /** What the Space's plan can do from here: nothing yet, nothing at all (and why), or change inside the store. */
 export type ChangePlanMode =
@@ -44,10 +45,10 @@ export type ChangePlanViewProps = {
  * says why its plan cannot be changed here, in one line.
  */
 export function ChangePlanView(props: r<ChangePlanViewProps>) {
-  const { platform } = useTheme();
+  const { platform, space } = useTheme();
   const { mode } = props;
   return (
-    <FormScreen>
+    <FormScreen grouped>
       <PlanSections
         plans={props.plans}
         chosen={null}
@@ -56,7 +57,9 @@ export function ChangePlanView(props: r<ChangePlanViewProps>) {
         changes={mode.kind === "store" ? mode.changes : null}
       />
       <FormPlain>
-        <EnterpriseLink onContact={props.onContact} />
+        <LinksGap gap={space.xxl}>
+          <EnterpriseLink onContact={props.onContact} />
+        </LinksGap>
       </FormPlain>
       {(props.note !== "" || props.status !== "") && (
         <FormSection>

@@ -47,13 +47,15 @@ export function giftHref(groupId: string, share: boolean) {
  * step.
  */
 export const FLOW_SCREENS = [
-  { name: "index", title: "Create a Space", form: false },
-  { name: "chats", title: "Choose Chats", form: false },
-  { name: "details", title: "Space Details", form: true },
-  { name: "invite", title: "Invite Members", form: true },
-  { name: "plan", title: "Your Space", form: true },
-  { name: "plans", title: "All Plans", form: true },
-  { name: "gift", title: "Welcome Gift", form: false },
+  { name: "index", title: "Create a Space", form: false, grouped: false },
+  // The chooser stays on the plain page: M3's docked search bar is surfaceContainerHigh, which would not show on
+  // the grouped page's surfaceContainer.
+  { name: "chats", title: "Choose Chats", form: false, grouped: false },
+  { name: "details", title: "Space Details", form: true, grouped: false },
+  { name: "invite", title: "Invite Members", form: true, grouped: true },
+  { name: "plan", title: "Your Space", form: true, grouped: true },
+  { name: "plans", title: "All Plans", form: true, grouped: true },
+  { name: "gift", title: "Welcome Gift", form: false, grouped: false },
 ] as const;
 
 /** A Space's invite page (`app/groups/invite.tsx`), the flow's invite page for an existing Space (C137). */

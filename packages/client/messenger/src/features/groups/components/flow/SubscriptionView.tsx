@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { SpaceIcon } from "../../../../ui/components/SpaceIcon";
 import { IconTile } from "../../../../ui/components/IconTile";
+import { FormNavRow } from "../../../../ui/form/FormNavRow";
 import { FormPlain } from "../../../../ui/form/FormPlain";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormScreen } from "../../../../ui/form/FormScreen";
@@ -8,10 +10,9 @@ import { useTheme } from "../../../../ui/theme/useTheme";
 import type { SpaceIconLook } from "../../icon";
 import { renewalNote, subscribeLabel, type PlanOffer } from "../../plans";
 import type { SubscribeStuck } from "../../hooks/createHandlers";
-import { NavRow } from "../form/NavRow";
-import { SectionGap } from "../form/SectionGap";
 import { LegalLinks, type LegalPage } from "./LegalLinks";
 import { PlanHero } from "./PlanHero";
+import { PlanTerms } from "./PlanTerms";
 import { PurchaseStatusSection } from "./PurchaseStatusSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
@@ -69,18 +70,26 @@ function SeatsSection(props: r<{ seats: SubscriptionViewProps["seats"] }>) {
   );
 }
 
+/** The room between the terms line and the button under it, as `BottomAction` stacks them. */
+const TERMS_GAP = 8;
+
 /**
  * Step 4, the plan page (C137, the business's most important page): the plan's icon, name and store price, what
  * it includes as bullets, a warning when it has no seat for who was invited, the Space it is for, Compare plans,
  * the renewal terms and the legal links. Subscribe, with the price on it, is the bottom action; Not now and the
  * overflow menu (Restore purchase) are the bar's. Nothing is preselected that the person did not choose but the
- * plan that fits who they invited, and the price is the store's own.
+ * plan that fits who they invited, and the price is the store's own. On Android the renewal terms and the legal
+ * links sit in the action area right above Subscribe (M3 Expressive's terms line); on iOS they end the form.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
-  const bottom = useFrameBottom();
+  const android = theme.platform === "android";
+  const [termsHeight, setTermsHeight] = useState(0);
+  const bottom = useFrameBottom() + (android ? termsHeight + TERMS_GAP : 0);
+  const note = renewalNote(props.plan, theme.platform);
   return (
     <StepFrame
+      grouped
       trailing={{ label: "Not now", onPress: props.onNotNow }}
       menu={[{ label: "Restore purchase", onPress: props.onRestore }]}
       primary={{
@@ -88,25 +97,39 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
         onPress: props.onSubscribe,
         disabled: props.subscribing || !props.canSubscribe,
       }}
+      {...(android
+        ? {
+            terms: (
+              <PlanTerms
+                note={note}
+                legal={props.legal}
+                onLegal={props.onLegal}
+                onHeight={setTermsHeight}
+              />
+            ),
+          }
+        : {})}
     >
-      <FormScreen bottomInset={bottom}>
+      <FormScreen grouped bottomInset={bottom}>
         <StepProgressSection step="plan" />
-        <SectionGap />
         <FormPlain>
           <PlanHero offer={props.plan} spaceName={props.name} />
         </FormPlain>
-        {props.seats !== null && <SectionGap />}
         <SeatsSection seats={props.seats} />
-        <SectionGap />
-        <FormSection footer={renewalNote(props.plan, theme.platform)}>
+        <FormSection {...(android ? {} : { footer: note })}>
           <FormRow
             title={props.name}
             subtitle={props.summary}
             leading={
-              <SpaceIcon look={props.icon} name={props.name} size={40} />
+              <SpaceIcon
+                look={props.icon}
+                name={props.name}
+                size={40}
+                shape={{ role: "space" }}
+              />
             }
           />
-          <NavRow tint title="Compare plans" onPress={props.onPlans} />
+          <FormNavRow tint title="Compare plans" onPress={props.onPlans} />
         </FormSection>
         <PurchaseStatusSection
           subscribing={props.subscribing}
@@ -114,10 +137,11 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
           note={props.note}
           status={props.status}
         />
-        <SectionGap />
-        <FormPlain>
-          <LegalLinks legal={props.legal} onLegal={props.onLegal} />
-        </FormPlain>
+        {!android && (
+          <FormPlain>
+            <LegalLinks legal={props.legal} onLegal={props.onLegal} />
+          </FormPlain>
+        )}
       </FormScreen>
     </StepFrame>
   );

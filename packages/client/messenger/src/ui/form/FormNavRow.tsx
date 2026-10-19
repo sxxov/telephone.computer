@@ -6,14 +6,16 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactElement } from "react";
-import { androidColor } from "../../../../ui/components/nativeModifiers";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { useNativeSymbol } from "../../../../ui/symbols";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { androidColor } from "../components/nativeModifiers";
+import { useNativeSymbol } from "../symbols";
+import { useTheme } from "../theme/useTheme";
+import { FormRow } from "./FormRow";
 
-export type NavRowProps = {
+export type FormNavRowProps = {
   title: string;
+  /** Lines under the title, in the quiet colour; a line break starts a new line. */
   subtitle?: string;
+  /** A React Native view before the text, such as an icon tile or an avatar; the form hosts it. */
   leading?: ReactElement;
   /** The title in the action colour: a row that does something rather than describes it. */
   tint?: boolean;
@@ -22,9 +24,10 @@ export type NavRowProps = {
   accessibilityLabel?: string;
 };
 
+/** M3's trailing icon: 24 dp, in onSurfaceVariant. */
 const CHEVRON = 24;
 
-function AndroidNavRow(props: r<NavRowProps>) {
+function AndroidNavRow(props: r<FormNavRowProps>) {
   const { tokens } = useTheme();
   const chevron = useNativeSymbol("forward", CHEVRON, "mutedForeground");
   return (
@@ -68,11 +71,13 @@ function AndroidNavRow(props: r<NavRowProps>) {
 }
 
 /**
- * A row that opens another page, with its chevron on both platforms: the system's disclosure indicator on iOS
- * (`FormRow`), and a trailing chevron on Material's list item on Android, where the kit's rows draw none yet (the
- * owner asked for ">" on the plan rows). A candidate for the kit's list item (DR-01, DR-08).
+ * A row of a native form that opens another page, with its chevron on both
+ * platforms: the system's disclosure indicator on iOS (`FormRow chevron`), and
+ * M3's trailing chevron on a list item on Android (ui.md 1.10), where
+ * `FormRow` draws none. The owner asked for ">" on the rows that open a plan
+ * (C137). Folded from the groups feature (DR-08).
  */
-export function NavRow(props: r<NavRowProps>) {
+export function FormNavRow(props: r<FormNavRowProps>) {
   if (useTheme().platform === "android") return <AndroidNavRow {...props} />;
   return (
     <FormRow

@@ -14,9 +14,10 @@ import {
   priceLine,
   type PlanOffer,
 } from "../../plans";
-import { ChoiceRow } from "../form/ChoiceRow";
+import { FormChoiceRow } from "../../../../ui/form/FormChoiceRow";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { useTheme } from "../../../../ui/theme/useTheme";
 
 /** Changing a Space's plan from its own Plans screen (BP-07): what each other plan offers, and a downgrade that waits. */
 export type PlanChanges = {
@@ -119,7 +120,7 @@ function PlanSection(
           accessibilityLabel={planLabel(offer, isCurrent)}
         />
       ) : (
-        <ChoiceRow
+        <FormChoiceRow
           title={priceLine(offer)}
           subtitle={planBullets(offer)}
           selected={props.chosen === offer.id}
@@ -135,11 +136,58 @@ function PlanSection(
 }
 
 /**
+ * Android, choosing in the flow: the plans as one M3 Expressive list group of
+ * radio items (one choice, C137), each with its name, the store's price at its
+ * end and what it includes as bullets under them; the chosen one also takes
+ * the container colour. While the store has not given a price, the bullets
+ * start by saying so.
+ */
+function AndroidChoices(
+  props: r<{
+    plans: readonly r<PlanOffer>[];
+    chosen: StorePlanId | null;
+    onChoose: (plan: StorePlanId) => void;
+  }>,
+) {
+  return (
+    <FormSection>
+      {props.plans.map((offer: r<PlanOffer>) => {
+        const chosen = props.chosen === offer.id;
+        return (
+          <FormChoiceRow
+            key={offer.id}
+            title={offer.name}
+            {...(offer.price === null ? {} : { value: priceLine(offer) })}
+            subtitle={
+              offer.price === null
+                ? `${priceLine(offer)}\n${planBullets(offer)}`
+                : planBullets(offer)
+            }
+            selected={chosen}
+            accessibilityLabel={planLabel(offer, chosen)}
+            onPress={() => props.onChoose(offer.id)}
+          />
+        );
+      })}
+    </FormSection>
+  );
+}
+
+/**
  * The plans as native form sections (C134): Personal, Team and Company with the store's prices, seats, monthly
  * messages, the import gift and support. Enterprise, which has no store product, is a link under them
  * (`EnterpriseLink`).
  */
 export function PlanSections(props: r<PlanSectionsProps>) {
+  const android = useTheme().platform === "android";
+  if (android && props.onChoose !== null)
+    return (
+      <AndroidChoices
+        plans={props.plans}
+        chosen={props.chosen}
+        onChoose={props.onChoose}
+      />
+    );
   return (
     <>
       {props.plans.map((offer: r<PlanOffer>) => (

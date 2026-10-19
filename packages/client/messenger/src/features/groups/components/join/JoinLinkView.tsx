@@ -1,6 +1,10 @@
 import { View } from "react-native";
+import { HIDDEN } from "../../../../ui/components/a11y";
 import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
+import { IconTile } from "../../../../ui/components/IconTile";
+import { Loading } from "../../../../ui/components/Loading";
 import { Text } from "../../../../ui/components/Text";
+import type { IconName } from "../../../../ui/icons";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { JoinViewState } from "../../pending-invite";
 import { StepFrame } from "../flow/StepFrame";
@@ -22,6 +26,56 @@ const SAYS: Record<JoinViewState, string> = {
   busy: "The Space service is busy. Try again shortly.",
   error: "Could not join the Space. Check your connection and try again.",
 };
+
+/** Android: the glyph each answer shows in its hero shape. */
+const GLYPH: Record<Exclude<JoinViewState, "joining">, IconName> = {
+  not_a_link: "link",
+  invalid: "link",
+  full: "people",
+  busy: "clock",
+  error: "offline",
+};
+
+/** The hero glyph and its shape's size, as an empty state draws them. */
+const HERO = 96;
+
+/**
+ * Android, in M3 Expressive: centred under the bar, M3's loading indicator
+ * while it joins, then the answer's glyph in the hero shape (ui.md 1.10's
+ * empty states), each over its words in bodyLarge.
+ */
+function AndroidBody(props: r<{ state: JoinViewState }>) {
+  const theme = useTheme();
+  const words = SAYS[props.state];
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        alignItems: "center",
+        paddingTop: theme.space.xxxl,
+        paddingHorizontal: theme.space.xxl,
+        gap: theme.space.xxl,
+      }}
+    >
+      {props.state === "joining" ? (
+        <Loading label={words} />
+      ) : (
+        <IconTile
+          round
+          icon={GLYPH[props.state]}
+          size={HERO}
+          shape={{ role: "hero" }}
+        />
+      )}
+      {/* While it joins, the indicator says the words to a screen reader already. */}
+      <View {...(props.state === "joining" ? HIDDEN : {})}>
+        <Text role="body" color="mutedForeground" center>
+          {words}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 /**
  * What opening a Space invite link shows while it joins, and why it did not
@@ -51,21 +105,25 @@ export function JoinLinkView(props: r<JoinLinkViewProps>) {
           }
         : {})}
     >
-      <View
-        style={{
-          paddingTop: theme.space.xl,
-          paddingHorizontal: theme.space.xl,
-          gap: theme.space.md,
-        }}
-      >
-        {props.state === "joining" ? (
-          <ActivityLabel label={SAYS.joining} />
-        ) : (
-          <Text role="body" color="mutedForeground">
-            {SAYS[props.state]}
-          </Text>
-        )}
-      </View>
+      {theme.platform === "android" ? (
+        <AndroidBody state={props.state} />
+      ) : (
+        <View
+          style={{
+            paddingTop: theme.space.xl,
+            paddingHorizontal: theme.space.xl,
+            gap: theme.space.md,
+          }}
+        >
+          {props.state === "joining" ? (
+            <ActivityLabel label={SAYS.joining} />
+          ) : (
+            <Text role="body" color="mutedForeground">
+              {SAYS[props.state]}
+            </Text>
+          )}
+        </View>
+      )}
     </StepFrame>
   );
 }

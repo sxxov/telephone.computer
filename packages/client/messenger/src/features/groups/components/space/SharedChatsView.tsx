@@ -59,6 +59,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
               seed={row.chatKey}
               size={40}
               network={row.summary.network}
+              {...(ios ? {} : { ring: "cardGrouped" as const })}
             />
           }
           selected={props.isSelected(row.chatKey)}

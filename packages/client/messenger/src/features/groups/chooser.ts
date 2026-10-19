@@ -1,3 +1,4 @@
+import type { Segment } from "../../ui/theme/expressive";
 import { networkLabel } from "../chats/format";
 import type { ChatListRow } from "../chats/merge";
 
@@ -21,6 +22,14 @@ export function chatSubtitle(row: r<ChatListRow>): string {
  * row's check mark or checkbox never sits under it (found on iOS in DR-02).
  */
 export const INDEX_ROOM = 30;
+
+/**
+ * Android: the margin at the trailing edge of the chooser's content, so the
+ * A–Z index has a gutter of its own beside the list groups, the search field
+ * and Select All, 4 dp clear of them (ui.md 1.10: controls 8 dp apart, the
+ * index keeping its own 4 dp inside).
+ */
+export const INDEX_GUTTER = INDEX_ROOM + 4;
 
 export const INDEX_LETTERS: readonly string[] = [
   ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
@@ -111,6 +120,36 @@ export function chooserItems(
       row,
     })),
   ]);
+}
+
+/**
+ * Where each chat sits in its letter's list group, for the segmented rows of
+ * Android (M3 Expressive: the group's outside corners large, those between
+ * segments small); null for a letter's header.
+ */
+export function rowSegments(
+  items: readonly r<ChooserItem>[],
+): readonly (Segment | null)[] {
+  // Each letter's header is followed by its chats: number them in one pass, and give each its group's length once
+  // the group ends.
+  const segments: (Segment | null)[] = [];
+  let group: Segment[] = [];
+  const close = () => {
+    for (const segment of group) segment.count = group.length;
+    group = [];
+  };
+  for (const item of items) {
+    if (item.kind === "letter") {
+      close();
+      segments.push(null);
+    } else {
+      const segment = { index: group.length, count: 0 };
+      group.push(segment);
+      segments.push(segment);
+    }
+  }
+  close();
+  return segments;
 }
 
 /** The places of the letters' headers in the flat list, which stick to the top on Android. */

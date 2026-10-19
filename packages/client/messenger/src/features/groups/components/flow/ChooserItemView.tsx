@@ -4,11 +4,18 @@ import { Avatar } from "../../../../ui/components/Avatar";
 import { pressFeedback } from "../../../../ui/components/press";
 import { SelectMark } from "../../../../ui/components/SelectMark";
 import { Text } from "../../../../ui/components/Text";
+import {
+  LIST,
+  segmentCorners,
+  type Segment,
+} from "../../../../ui/theme/expressive";
+import { useListSurface } from "../../../../ui/theme/surface";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
 import {
   chatSubtitle,
   chatTitle,
+  INDEX_GUTTER,
   INDEX_ROOM,
   type ChooserItem,
 } from "../../chooser";
@@ -16,16 +23,23 @@ import {
 /** The avatar's size in a chooser row. */
 const AVATAR = 40;
 
-/** A letter's header: a quiet title that sticks to the top of the list on Android. */
+/**
+ * A letter's header: a quiet title that sticks to the top of the list on
+ * Android. There it is M3's list section header, titleSmall in
+ * onSurfaceVariant, 16 dp in from its group's edge (so in line with the rows'
+ * text), 16 dp under the group before and 8 dp over its own (ui.md 1.10), on
+ * the page's colour so a stuck header hides the rows under it.
+ */
 function LetterHeader(props: r<{ letter: string }>) {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   return (
     <View
       style={{
-        paddingHorizontal: theme.space.lg,
-        paddingTop: theme.space.md,
-        paddingBottom: theme.space.xs,
+        paddingLeft: ios ? theme.space.lg : theme.space.lg * 2,
+        paddingRight: ios ? theme.space.lg : INDEX_GUTTER + theme.space.lg,
+        paddingTop: ios ? theme.space.md : theme.space.lg,
+        paddingBottom: ios ? theme.space.xs : theme.space.sm,
         backgroundColor: theme.tokens.backgroundList,
       }}
     >
@@ -46,7 +60,86 @@ type ChatRowProps = {
   selected: boolean;
   disabled: boolean;
   onToggle: (row: r<ChatListRow>) => void;
+  /** Where the row sits in its letter's group, for Android's segments. */
+  segment: Segment;
 };
+
+/**
+ * Android: a chat as a segment of its letter's M3 Expressive list group: a
+ * segment in the page's segment colour inside the margins (the trailing one
+ * leaving the A–Z index its gutter, which `ListSegment` has no room for), large corners outside the group and extra small ones
+ * between segments, 2 dp apart; inside, M3's two-line list item: 16 dp at the
+ * sides, the 40 dp avatar 12 dp from the text, the chat's name in titleMedium
+ * over its source in bodyMedium, the checkbox at the end. The ripple is
+ * clipped to the segment.
+ */
+function AndroidChatRow(props: r<ChatRowProps>) {
+  const theme = useTheme();
+  // The segment's fill follows the page under the list (surfaceContainer on the flow's plain page).
+  const { segment } = useListSurface();
+  const { summary } = props.row;
+  const title = chatTitle(props.row);
+  const subtitle = chatSubtitle(props.row);
+  const last = props.segment.index === props.segment.count - 1;
+  return (
+    <View
+      style={[
+        {
+          marginLeft: theme.space.lg,
+          marginRight: INDEX_GUTTER,
+          marginBottom: last ? 0 : LIST.gap,
+          backgroundColor: segment,
+          overflow: "hidden",
+        },
+        segmentCorners(props.segment),
+      ]}
+    >
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityLabel={`${title}, ${subtitle}`}
+        accessibilityState={{
+          checked: props.selected,
+          disabled: props.disabled,
+        }}
+        disabled={props.disabled}
+        onPress={() => props.onToggle(props.row)}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: LIST.twoLine,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: LIST.between,
+            paddingHorizontal: theme.space.lg,
+            paddingVertical: LIST.vertical,
+          },
+          { row: true },
+        )}
+      >
+        <Avatar
+          name={title}
+          seed={summary.chatKey}
+          size={AVATAR}
+          network={summary.network}
+          ring="card"
+        />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text
+            role="headline"
+            color={props.disabled ? "disabledForeground" : "foreground"}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          <Text role="callout" color="mutedForeground" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </View>
+        <SelectMark checked={props.selected} />
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * A chat as a row of the plain list, as the platform picks from a list: iOS
@@ -57,6 +150,7 @@ type ChatRowProps = {
  */
 function ChatRow(props: r<ChatRowProps>) {
   const theme = useTheme();
+  if (theme.platform === "android") return <AndroidChatRow {...props} />;
   const { summary } = props.row;
   const title = chatTitle(props.row);
   const subtitle = chatSubtitle(props.row);
@@ -124,6 +218,8 @@ export function ChooserItemView(
     isSelected: (chatKey: string) => boolean;
     disabled: boolean;
     onToggle: (row: r<ChatListRow>) => void;
+    /** Where a chat sits in its letter's group (Android's segments); a lone segment when not given. */
+    segment?: Segment | null;
   }>,
 ) {
   const { item } = props;
@@ -134,6 +230,7 @@ export function ChooserItemView(
       selected={props.isSelected(item.row.chatKey)}
       disabled={props.disabled}
       onToggle={props.onToggle}
+      segment={props.segment ?? { index: 0, count: 1 }}
     />
   );
 }

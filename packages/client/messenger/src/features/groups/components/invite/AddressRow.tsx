@@ -2,6 +2,7 @@ import {
   Icon as ComposeIcon,
   IconButton,
   ListItem,
+  RNHostView,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import { semantics } from "@expo/ui/jetpack-compose/modifiers";
@@ -13,6 +14,7 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
+import { Avatar } from "../../../../ui/components/Avatar";
 import { androidColor } from "../../../../ui/components/nativeModifiers";
 import { useNativeSymbol } from "../../../../ui/symbols";
 import { useTheme } from "../../../../ui/theme/useTheme";
@@ -25,6 +27,9 @@ export type AddressRowProps = {
 };
 
 const GLYPH = 20;
+/** M3's 24 dp trailing icon in its 48 dp button, and the 40 dp avatar that leads a list item. */
+const ANDROID_GLYPH = 24;
+const AVATAR = 40;
 
 function IosRow(props: r<AddressRowProps>) {
   const { tokens } = useTheme();
@@ -49,11 +54,21 @@ function IosRow(props: r<AddressRowProps>) {
   );
 }
 
+/**
+ * Android: M3's one-line list item on its segment: the address's initial in
+ * the 40 dp avatar, the address in bodyLarge, and the remove icon button
+ * (24 dp in its 48 dp target) at the end.
+ */
 function AndroidRow(props: r<AddressRowProps>) {
   const { tokens } = useTheme();
-  const symbol = useNativeSymbol("close", GLYPH, "mutedForeground");
+  const symbol = useNativeSymbol("close", ANDROID_GLYPH, "mutedForeground");
   return (
     <ListItem colors={{ containerColor: "transparent" }}>
+      <ListItem.LeadingContent>
+        <RNHostView matchContents>
+          <Avatar name={props.email} seed={props.email} size={AVATAR} />
+        </RNHostView>
+      </ListItem.LeadingContent>
       <ListItem.HeadlineContent>
         <ComposeText
           color={androidColor(tokens.foreground)}
@@ -73,7 +88,7 @@ function AndroidRow(props: r<AddressRowProps>) {
           ]}
         >
           {symbol.android === null ? null : (
-            <ComposeIcon source={symbol.android} size={GLYPH} />
+            <ComposeIcon source={symbol.android} size={ANDROID_GLYPH} />
           )}
         </IconButton>
       </ListItem.TrailingContent>

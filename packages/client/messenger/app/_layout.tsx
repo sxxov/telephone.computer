@@ -221,10 +221,13 @@ function Routes() {
       />
       {/* The new Space flow is a stack of its own, a sheet on iOS and a full-screen modal on Android; its steps declare their bars. */}
       <Stack.Screen name="groups/new" options={flowPresentation(platform)} />
-      {/* The Space screen is a native form below the bar; the Space's name is the bar's title, which the screen sets. */}
-      <Stack.Screen name="groups/[id]" options={{ title: "Space" }} />
+      {/* The Space screen is a native form below the bar, in Google's Settings look on Android; the Space's name is the bar's title, which the screen sets. */}
+      <Stack.Screen
+        name="groups/[id]"
+        options={{ title: "Space", ...bar.grouped }}
+      />
       {/* A Space's plans, opened by Upgrade: the same plans with the store's prices, and the way to change the plan. */}
-      <Stack.Screen name="plans" options={{ title: "Plans" }} />
+      <Stack.Screen name="plans" options={{ title: "Plans", ...bar.grouped }} />
       {/* A Space invite link opens here, with Close in the bar, and hands on to the Space. */}
       <Stack.Screen name="join/[token]" options={{ title: "Join a Space" }} />
       {/* Settings is a native list below the bar, whose large title names it, in Google's Settings look on Android; signing in from it is a sheet over it. */}

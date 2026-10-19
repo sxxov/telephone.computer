@@ -1,8 +1,9 @@
 import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BOTTOM_ACTION } from "../theme/expressive";
-import type { Theme } from "../theme/theme";
+import type { Theme, TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { NativeHost } from "./NativeHost";
 import { PrimaryButton, PrimarySwiftButton } from "./PrimaryButton";
@@ -23,6 +24,19 @@ export type BottomActionProps = {
     onPress: () => void;
     variant?: SecondaryVariant;
   };
+  /**
+   * Android: the page colour the action area is drawn in, so it is the same
+   * colour as the page behind it (ui.md 1.10: no band). `background` by
+   * default; a grouped page passes `backgroundList`. iOS draws no area.
+   */
+  page?: TokenName;
+  /**
+   * Android: a line above the buttons in the same area, such as a purchase's
+   * renewal terms and legal links, which belong next to the button that buys
+   * (ui.md 1.10: "a terms line sits above the buttons"). The screen adds its
+   * height to the inset it leaves for the area. iOS ignores it.
+   */
+  terms?: ReactNode;
 };
 
 /** The gap above the bottom safe area, and between stacked buttons. */
@@ -127,12 +141,13 @@ export function BottomAction(props: r<BottomActionProps>) {
             minHeight: actionHeight(theme, insets.bottom, variant),
             paddingTop: BOTTOM_ACTION.margin,
             paddingBottom: insets.bottom + BOTTOM_ACTION.margin,
-            backgroundColor: theme.tokens.background,
+            backgroundColor: theme.tokens[props.page ?? "background"],
             gap: GAP,
             paddingHorizontal: BOTTOM_ACTION.margin,
           },
         ]}
       >
+        {props.terms}
         {props.secondary !== undefined && (
           <SecondaryButton {...props.secondary} variant="text" />
         )}

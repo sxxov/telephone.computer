@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ConfirmDialog } from "../../../ui/components/ConfirmDialog";
 import { tellOutcome } from "../../../ui/form/actions";
 import { nativeActions } from "../../../ui/form/native-actions";
+import { useTheme } from "../../../ui/theme/useTheme";
 import { useFirstRunActive } from "../../auth/api";
 import type { ReadyAccount } from "../api";
 import {
@@ -21,6 +22,7 @@ import { invitationQuestion, joinAnswerText } from "../text";
 export function ReceivedInvitations(props: r<{ account: ReadyAccount }>) {
   const { account } = props;
   const router = useRouter();
+  const android = useTheme().platform === "android";
   const ready = !useFirstRunActive();
   const invitations = useReceivedInvitations(account, ready);
   const answer = useAnswerInvitation(account);
@@ -52,19 +54,19 @@ export function ReceivedInvitations(props: r<{ account: ReadyAccount }>) {
     );
   };
   const question = invitationQuestion(asked);
+  const join = { label: "Join", onPress: () => respond(true) };
+  const decline = {
+    label: "Decline",
+    tone: "destructive" as const,
+    onPress: () => respond(false),
+  };
   return (
     <ConfirmDialog
       visible={!answer.isPending}
       title={question.title}
       message={question.message}
-      actions={[
-        { label: "Join", onPress: () => respond(true) },
-        {
-          label: "Decline",
-          tone: "destructive",
-          onPress: () => respond(false),
-        },
-      ]}
+      // M3 dialogs end with the confirming action (Not now, Decline, Join); iOS lists the preferred action first.
+      actions={android ? [decline, join] : [join, decline]}
       cancelLabel="Not now"
       onCancel={() => put(asked.invitationId)}
     />

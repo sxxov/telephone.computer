@@ -1,5 +1,6 @@
 import { Host, Switch } from "@expo/ui";
 import {
+  Column,
   Host as ComposeHost,
   Row,
   Switch as ComposeSwitch,
@@ -15,6 +16,7 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { LIST } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 import { androidColor } from "./nativeModifiers";
 
@@ -26,7 +28,66 @@ export type ToggleRowProps = {
   disabled?: boolean;
   /** An icon tile before the label. */
   leading?: ReactNode;
+  /**
+   * Android: M3's supporting text under the label, in onSurfaceVariant, which
+   * makes the row a two-line list item (72 dp). iOS ignores it.
+   */
+  subtitle?: string;
 };
+
+/** Android: the row as one toggleable Compose row, its label (and supporting text) and the drawn switch. */
+function AndroidSwitch(props: r<ToggleRowProps & { minHeight: number }>) {
+  const theme = useTheme();
+  const disabled = props.disabled === true;
+  const { minHeight } = props;
+  const twoLine = props.subtitle !== undefined;
+  const ink = disabled
+    ? theme.tokens.disabledForeground
+    : theme.tokens.foreground;
+  return (
+    <ComposeHost
+      matchContents={{ vertical: true }}
+      colorScheme={theme.scheme}
+      seedColor={theme.seed}
+    >
+      <Row
+        verticalAlignment="center"
+        horizontalArrangement={{ spacedBy: 8 }}
+        modifiers={[
+          fillMaxWidth(),
+          width(IntrinsicSize.Max),
+          defaultMinSize({ minHeight }),
+          ...(disabled
+            ? []
+            : [
+                toggleable(
+                  props.value,
+                  () => props.onValueChange(!props.value),
+                  { role: "switch" },
+                ),
+              ]),
+        ]}
+      >
+        {twoLine ? (
+          <Column modifiers={[weight(1)]}>
+            <ComposeText color={androidColor(ink)}>{props.label}</ComposeText>
+            <ComposeText
+              color={androidColor(theme.tokens.mutedForeground)}
+              style={{ typography: "bodyMedium" }}
+            >
+              {props.subtitle}
+            </ComposeText>
+          </Column>
+        ) : (
+          <ComposeText modifiers={[weight(1)]} color={androidColor(ink)}>
+            {props.label}
+          </ComposeText>
+        )}
+        <ComposeSwitch value={props.value} enabled={!disabled} />
+      </Row>
+    </ComposeHost>
+  );
+}
 
 /**
  * A labelled switch row of a plain list: the native SwiftUI toggle on iOS and
@@ -45,10 +106,12 @@ export type ToggleRowProps = {
 export function ToggleRow(props: r<ToggleRowProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
+  const twoLine = theme.platform === "android" && props.subtitle !== undefined;
+  const minHeight = twoLine ? LIST.twoLine : theme.size.row;
   return (
     <View
       style={{
-        minHeight: theme.size.row,
+        minHeight,
         flexDirection: "row",
         alignItems: "center",
         gap: theme.platform === "ios" ? 14 : theme.space.lg,
@@ -67,42 +130,7 @@ export function ToggleRow(props: r<ToggleRowProps>) {
             />
           </Host>
         ) : (
-          <ComposeHost
-            matchContents={{ vertical: true }}
-            colorScheme={theme.scheme}
-            seedColor={theme.seed}
-          >
-            <Row
-              verticalAlignment="center"
-              horizontalArrangement={{ spacedBy: 8 }}
-              modifiers={[
-                fillMaxWidth(),
-                width(IntrinsicSize.Max),
-                defaultMinSize({ minHeight: theme.size.row }),
-                ...(disabled
-                  ? []
-                  : [
-                      toggleable(
-                        props.value,
-                        () => props.onValueChange(!props.value),
-                        { role: "switch" },
-                      ),
-                    ]),
-              ]}
-            >
-              <ComposeText
-                modifiers={[weight(1)]}
-                color={androidColor(
-                  disabled
-                    ? theme.tokens.disabledForeground
-                    : theme.tokens.foreground,
-                )}
-              >
-                {props.label}
-              </ComposeText>
-              <ComposeSwitch value={props.value} enabled={!disabled} />
-            </Row>
-          </ComposeHost>
+          <AndroidSwitch {...props} minHeight={minHeight} />
         )}
       </View>
     </View>

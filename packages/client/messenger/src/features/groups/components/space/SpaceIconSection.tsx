@@ -32,6 +32,7 @@ export function SpaceIconSection(
           colors={COLOR_OPTIONS}
           value={value}
           size={SIZE}
+          shape={{ role: "space" }}
           onChange={(choice) => chooseIcon(choice, (icon) => set.mutate(icon))}
           layout={{ marginVertical: theme.space.md }}
         />

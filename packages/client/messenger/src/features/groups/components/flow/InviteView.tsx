@@ -26,10 +26,11 @@ export function InviteView(props: r<InviteViewProps>) {
   const bottom = useFrameBottom();
   return (
     <StepFrame
+      grouped
       trailing={{ label: "Skip", onPress: props.onSkip }}
       primary={{ label: "Continue", onPress: props.onContinue }}
     >
-      <FormScreen bottomInset={bottom}>
+      <FormScreen grouped bottomInset={bottom}>
         <StepProgressSection step="invite" />
         <InviteSections
           addresses={props.addresses}

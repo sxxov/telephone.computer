@@ -10,6 +10,7 @@ import { StepProgress } from "../../../../ui/components/StepProgress";
 import { useBarButton } from "../../../../ui/shell/BarButton";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../../ui/symbols";
 import { useTheme } from "../../../../ui/theme/useTheme";
+import { FormPlain } from "../../../../ui/form/FormPlain";
 import { FormProgress } from "../../../../ui/form/FormProgress";
 import { FormSection } from "../../../../ui/form/FormSection";
 import { STEP_COUNT, stepLabel, stepNumber, type FlowStep } from "../../steps";
@@ -26,6 +27,14 @@ export type StepFrameProps = {
   /** The screen's one primary button; a screen with none (a Space) leaves it out. */
   primary?: BottomActionProps["primary"];
   secondary?: NonNullable<BottomActionProps["secondary"]>;
+  /** Android: the purchase's terms, above the buttons in the action area (`BottomAction terms`). */
+  terms?: ReactNode;
+  /**
+   * Android: the page is a grouped list in Google's Settings look (with
+   * `FormScreen grouped` and the route's `useBar().grouped`), so the page and
+   * the bottom action area take the grouped page's colour.
+   */
+  grouped?: boolean;
   children: ReactNode;
 };
 
@@ -64,8 +73,12 @@ function OverflowMenu(props: r<{ items: readonly Control[] }>) {
  */
 export function StepFrame(props: r<StepFrameProps>) {
   const theme = useTheme();
+  const page =
+    props.grouped === true && theme.platform === "android"
+      ? "backgroundGrouped"
+      : "backgroundList";
   return (
-    <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
+    <View style={{ flex: 1, backgroundColor: theme.tokens[page] }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
       {(props.trailing !== undefined || props.menu !== undefined) && (
         <Stack.Toolbar placement="right">
@@ -84,6 +97,8 @@ export function StepFrame(props: r<StepFrameProps>) {
           {...(props.secondary === undefined
             ? {}
             : { secondary: props.secondary })}
+          page={page}
+          terms={props.terms}
         />
       )}
     </View>
@@ -95,15 +110,20 @@ export function useFrameBottom(secondary: "glass" | "text" | null = null) {
   return useActionInset(secondary) + useTheme().space.lg;
 }
 
-/** "Step 2 of 4" under the native large title: a native progress bar with the words. */
-export function StepHeading(props: r<{ step: FlowStep }>) {
+/**
+ * "Step 2 of 4" under the native large title: a native progress bar with the
+ * words. `trailing` is the margin at its end, where a page keeps a gutter (the
+ * chooser's A–Z index on Android); the screen margin by default.
+ */
+export function StepHeading(props: r<{ step: FlowStep; trailing?: number }>) {
   const theme = useTheme();
   return (
     <StepProgress
       step={stepNumber(props.step)}
       total={STEP_COUNT}
       layout={{
-        marginHorizontal: theme.space.lg,
+        marginLeft: theme.space.lg,
+        marginRight: props.trailing ?? theme.space.lg,
         marginTop: theme.space.md,
         marginBottom: theme.space.lg,
       }}
@@ -111,8 +131,23 @@ export function StepHeading(props: r<{ step: FlowStep }>) {
   );
 }
 
-/** The same line inside a native form: its first section, a progress row. */
+/**
+ * The same line inside a native form. iOS: its first section, a progress row.
+ * Android: the bar and "Step 2 of 4" on the page, as on Choose Chats, not a
+ * card of its own (M3 Expressive puts a flow's progress under the top app bar).
+ */
 export function StepProgressSection(props: r<{ step: FlowStep }>) {
+  const theme = useTheme();
+  if (theme.platform === "android")
+    return (
+      <FormPlain>
+        <StepProgress
+          step={stepNumber(props.step)}
+          total={STEP_COUNT}
+          layout={{ marginTop: theme.space.xs }}
+        />
+      </FormPlain>
+    );
   return (
     <FormSection>
       <FormProgress

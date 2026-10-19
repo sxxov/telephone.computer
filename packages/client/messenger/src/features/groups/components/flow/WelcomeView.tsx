@@ -16,6 +16,11 @@ export const BENEFITS: readonly { icon: IconName; text: string }[] = [
   { icon: "lock", text: "Only memories are kept, never your messages" },
 ];
 
+/**
+ * One benefit: its glyph and the words. Android puts the glyph in M3
+ * Expressive's hero shape (the 12-sided cookie of a first-run benefit list,
+ * ui.md 1.10); iOS keeps the circle.
+ */
 function Benefit(props: r<{ icon: IconName; text: string }>) {
   const theme = useTheme();
   return (
@@ -26,7 +31,12 @@ function Benefit(props: r<{ icon: IconName; text: string }>) {
         gap: theme.space.lg,
       }}
     >
-      <IconTile round icon={props.icon} size={theme.size.hit} />
+      <IconTile
+        round
+        icon={props.icon}
+        size={theme.size.hit}
+        shape={{ role: "hero" }}
+      />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text role="body">{props.text}</Text>
       </View>
@@ -49,6 +59,9 @@ export type WelcomeViewProps = {
 export function WelcomeView(props: r<WelcomeViewProps>) {
   const theme = useTheme();
   const bottom = useFrameBottom();
+  // Android: the picture starts 8 dp under the small top app bar (its own shapes leave room above them), and the
+  // benefits sit 32 dp under it, on the 4 dp grid (ui.md 1.10).
+  const android = theme.platform === "android";
   return (
     <StepFrame
       close={{ label: "Close", onPress: props.onClose }}
@@ -57,10 +70,10 @@ export function WelcomeView(props: r<WelcomeViewProps>) {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: theme.space.xl,
+          paddingTop: android ? theme.space.sm : theme.space.xl,
           paddingBottom: bottom,
           paddingHorizontal: theme.space.lg,
-          gap: theme.space.xxl,
+          gap: android ? theme.space.xxxl : theme.space.xxl,
         }}
       >
         <SpaceIllustration />

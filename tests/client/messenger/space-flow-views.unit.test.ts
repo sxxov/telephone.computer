@@ -2,7 +2,11 @@ import { expect, test } from "bun:test";
 import "./ui.support";
 import { barButton, call, primary, progress } from "./space-native.support";
 import { chatWith, feature, rowsOf } from "./chats.support";
-import { INDEX_ROOM } from "../../../packages/client/messenger/src/features/groups/chooser";
+import {
+  INDEX_GUTTER,
+  INDEX_ROOM,
+  rowSegments,
+} from "../../../packages/client/messenger/src/features/groups/chooser";
 import {
   createElement,
   decorations,
@@ -95,13 +99,18 @@ test("the flow's stack declares each step's bar once: a large title, transparent
   });
   useThemeKind("android");
   const android = nodes(draw(FlowStack, {}), "Stack.Screen");
+  // The steps whose page is a grouped list take Google's Settings look: the bar and the page in its colour.
+  const grouped = {
+    contentStyle: { backgroundColor: env.theme.tokens.backgroundGrouped },
+    headerStyle: { backgroundColor: env.theme.tokens.backgroundGrouped },
+  };
   expect(android.map((screen) => screen.props.options)).toEqual([
     { title: "Create a Space" },
     { title: "Choose Chats" },
     { title: "Space Details" },
-    { title: "Invite Members" },
-    { title: "Your Space" },
-    { title: "All Plans" },
+    { title: "Invite Members", ...grouped },
+    { title: "Your Space", ...grouped },
+    { title: "All Plans", ...grouped },
     { title: "Welcome Gift" },
   ]);
 });
@@ -396,8 +405,28 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
     // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
     expect(logos(family)).toEqual(["whatsapp"]);
     expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
-    // The mark at the end keeps clear of the A–Z index down the trailing edge (DR-02 found them overlapping).
-    expect(styleOf(row).paddingRight).toBe(env.theme.space.sm + INDEX_ROOM);
+    // The mark at the end keeps clear of the A–Z index down the trailing edge (DR-02 found them overlapping):
+    // inside the row on iOS; on Android the row's segment ends where the index's gutter starts.
+    if (ios)
+      expect(styleOf(row).paddingRight).toBe(env.theme.space.sm + INDEX_ROOM);
+    else {
+      const segment = nodes(family, "View").find(
+        (node) => styleOf(node).marginRight === INDEX_GUTTER,
+      );
+      expect(styleOf(segment!)).toMatchObject({
+        marginLeft: 16,
+        backgroundColor: env.theme.tokens.card,
+        borderTopLeftRadius: 16,
+        borderBottomLeftRadius: 16,
+        overflow: "hidden",
+      });
+      // M3's two-line item: 16 dp sides, the avatar 12 dp from the text, the name in titleMedium.
+      expect(styleOf(row)).toMatchObject({ paddingHorizontal: 16, gap: 12 });
+      expect(
+        nodes(family, "Text").find((node) => text(node) === "Tan family")?.props
+          .style,
+      ).toContainEqual(expect.objectContaining({ fontWeight: "500" }));
+    }
     // Press feedback: the highlight behind the row on iOS, the ripple on Android.
     if (ios)
       expect(pressedStyle(row).backgroundColor).toBe(env.theme.tokens.pressed);

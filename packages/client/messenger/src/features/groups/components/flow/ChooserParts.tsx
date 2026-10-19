@@ -3,7 +3,10 @@ import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
 import { SecondaryButton } from "../../../../ui/components/SecondaryButton";
 import { Text } from "../../../../ui/components/Text";
 import { ToggleRow } from "../../../../ui/components/ToggleRow";
+import { LIST } from "../../../../ui/theme/expressive";
+import { useListSurface } from "../../../../ui/theme/surface";
 import { useTheme } from "../../../../ui/theme/useTheme";
+import { INDEX_GUTTER } from "../../chooser";
 
 export type SelectAllRowProps = {
   /** Select All is on: every chat, including chats linked later. */
@@ -11,9 +14,42 @@ export type SelectAllRowProps = {
   onToggle: (all: boolean) => void;
 };
 
+const SELECT_ALL_NOTE =
+  "Includes every chat on this phone, and chats you link later";
+
+/**
+ * Android: Select All as a one-segment M3 Expressive list group, its meaning
+ * as the item's supporting text and the switch at its end, inside the margins
+ * that leave the A–Z index its gutter.
+ */
+function AndroidSelectAll(props: r<SelectAllRowProps>) {
+  const theme = useTheme();
+  const { segment } = useListSurface();
+  return (
+    <View
+      style={{
+        marginLeft: theme.space.lg,
+        marginRight: INDEX_GUTTER,
+        marginTop: theme.space.md,
+        backgroundColor: segment,
+        borderRadius: LIST.outer,
+        overflow: "hidden",
+      }}
+    >
+      <ToggleRow
+        label="Select all chats"
+        subtitle={SELECT_ALL_NOTE}
+        value={props.all}
+        onValueChange={props.onToggle}
+      />
+    </View>
+  );
+}
+
 /** The Select All switch, and what it means under it. */
 export function SelectAllRow(props: r<SelectAllRowProps>) {
   const theme = useTheme();
+  if (theme.platform === "android") return <AndroidSelectAll {...props} />;
   return (
     <View
       style={{ marginHorizontal: theme.space.lg, marginTop: theme.space.md }}
@@ -37,7 +73,7 @@ export function SelectAllRow(props: r<SelectAllRowProps>) {
         }}
       >
         <Text role="caption" color="mutedForeground">
-          Includes every chat on this phone, and chats you link later
+          {SELECT_ALL_NOTE}
         </Text>
       </View>
     </View>

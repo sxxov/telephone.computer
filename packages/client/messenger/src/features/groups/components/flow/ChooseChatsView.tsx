@@ -4,6 +4,7 @@ import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
 import { SearchField } from "../../../../ui/components/SearchField";
+import { INDEX_GUTTER } from "../../chooser";
 import { SelectedStrip } from "./SelectedStrip";
 import { StepFrame, StepHeading } from "./StepFrame";
 
@@ -36,13 +37,21 @@ function pickedText(count: number | null): string {
   return `${String(count)} ${count === 1 ? "chat" : "chats"} picked`;
 }
 
+/** The margin at the trailing edge of the header: Android leaves the A–Z index its gutter there. */
+function useTrailing(): number {
+  const theme = useTheme();
+  return theme.platform === "android" ? INDEX_GUTTER : theme.space.lg;
+}
+
 /** The words above the strip: what picking means, and how many are picked (out of the bar, C137). */
 function Explanation(props: r<{ pickedCount: number | null }>) {
   const theme = useTheme();
+  const trailing = useTrailing();
   return (
     <View
       style={{
-        paddingHorizontal: theme.space.lg,
+        paddingLeft: theme.space.lg,
+        paddingRight: trailing,
         gap: theme.space.sm,
         marginBottom: theme.space.md,
       }}
@@ -64,6 +73,7 @@ function Explanation(props: r<{ pickedCount: number | null }>) {
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
   const theme = useTheme();
+  const trailing = useTrailing();
   return (
     <StepFrame
       primary={{
@@ -74,12 +84,13 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
     >
       {props.list(
         <View style={{ paddingBottom: theme.space.md }}>
-          <StepHeading step="chats" />
+          <StepHeading step="chats" trailing={trailing} />
           <SearchField
             placeholder="Search chats"
             onChange={props.onSearch}
             layout={{
-              marginHorizontal: theme.space.lg,
+              marginLeft: theme.space.lg,
+              marginRight: trailing,
               marginBottom: theme.space.lg,
             }}
           />

@@ -4,6 +4,7 @@ import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { Text } from "../../../ui/components/Text";
 import { ConfirmHost } from "../../../ui/form/ConfirmHost";
 import { FormScreen } from "../../../ui/form/FormScreen";
+import { useBar } from "../../../ui/shell/ShellStack";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { usePaidAccount, usePaidGroup, type ReadyAccount } from "../api";
 import { ActiveLinksView } from "../components/invite/ActiveLinksView";
@@ -41,7 +42,7 @@ function InvitePage(props: r<{ account: ReadyAccount; group: GroupItem }>) {
       />
     );
   return (
-    <FormScreen>
+    <FormScreen grouped>
       <InviteSections
         addresses={page.addresses}
         onAdd={page.onAdd}
@@ -78,9 +79,11 @@ function ReadyInvite(props: r<{ account: ReadyAccount; groupId: string }>) {
 export function SpaceInviteScreen() {
   const params = useLocalSearchParams<{ groupId?: string }>();
   const paid = usePaidAccount();
+  // The route is declared nowhere else, so its bar is set here: Google's Settings look on Android, as the Space's.
+  const bar = useBar();
   return (
     <ConfirmHost>
-      <Stack.Screen options={{ title: "Invite People" }} />
+      <Stack.Screen options={{ title: "Invite People", ...bar.grouped }} />
       {paid.kind === "ready" ? (
         <ReadyInvite account={paid.account} groupId={params.groupId ?? ""} />
       ) : (

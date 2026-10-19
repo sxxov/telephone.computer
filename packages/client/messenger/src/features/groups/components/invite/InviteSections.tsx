@@ -1,4 +1,5 @@
 import { IconTile } from "../../../../ui/components/IconTile";
+import { useTheme } from "../../../../ui/theme/useTheme";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import { AddressRow } from "./AddressRow";
@@ -30,28 +31,70 @@ export type InviteSectionsProps = {
 const LINK_NOTE =
   "Anyone with the link can join until it expires. Send it in any app.";
 
+/** The addresses' rows, each with its remove button. */
+function addressRows(props: r<InviteSectionsProps>) {
+  return props.addresses.map((address: r<InviteAddress>) => (
+    <AddressRow
+      key={address.key}
+      email={address.email}
+      busy={address.removing}
+      onRemove={() => props.onRemove(address)}
+    />
+  ));
+}
+
+function EmailField(props: r<InviteSectionsProps>) {
+  return (
+    <EmailAddField
+      onAdd={props.onAdd}
+      error={props.emailError}
+      busy={props.adding}
+    />
+  );
+}
+
+/** iOS: the field and the addresses as one section of the form, with when they go out under it. */
+function IosAddresses(props: r<InviteSectionsProps>) {
+  return (
+    <FormSection title="Invite by email" footer={props.footer}>
+      <EmailField {...props} />
+      {addressRows(props)}
+    </FormSection>
+  );
+}
+
+/**
+ * Android: Material's outlined field on the page (a section of `fields`, no
+ * card around it), then the addresses as an M3 Expressive list group under
+ * it, with when they go out under the last group.
+ */
+function AndroidAddresses(props: r<InviteSectionsProps>) {
+  const listed = props.addresses.length > 0;
+  return (
+    <>
+      <FormSection
+        title="Invite by email"
+        fields
+        {...(listed ? {} : { footer: props.footer })}
+      >
+        <EmailField {...props} />
+      </FormSection>
+      {listed && (
+        <FormSection footer={props.footer}>{addressRows(props)}</FormSection>
+      )}
+    </>
+  );
+}
+
 /**
  * The invite page's content, the same in the new Space flow and on a Space (C137): an address field with its add
  * button over the removable list of addresses, then the invite link, which opens the system share sheet.
  */
 export function InviteSections(props: r<InviteSectionsProps>) {
+  const android = useTheme().platform === "android";
   return (
     <>
-      <FormSection title="Invite by email" footer={props.footer}>
-        <EmailAddField
-          onAdd={props.onAdd}
-          error={props.emailError}
-          busy={props.adding}
-        />
-        {props.addresses.map((address: r<InviteAddress>) => (
-          <AddressRow
-            key={address.key}
-            email={address.email}
-            busy={address.removing}
-            onRemove={() => props.onRemove(address)}
-          />
-        ))}
-      </FormSection>
+      {android ? <AndroidAddresses {...props} /> : <IosAddresses {...props} />}
       <FormSection footer={LINK_NOTE}>
         <FormRow
           tone="tint"

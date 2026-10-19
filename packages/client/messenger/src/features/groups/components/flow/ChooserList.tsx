@@ -1,5 +1,11 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { View } from "react-native";
 import { LetterIndex } from "../../../../ui/components/LetterIndex";
 import { useTheme } from "../../../../ui/theme/useTheme";
@@ -8,6 +14,7 @@ import {
   INDEX_LETTERS,
   jumpTarget,
   letterIndices,
+  rowSegments,
   type ChooserItem,
 } from "../../chooser";
 import { ChooserItemView } from "./ChooserItemView";
@@ -33,7 +40,8 @@ export type ChooserListProps = {
  * and the system keeps the rows clear of the bar). Both platforms have the A–Z
  * index down the trailing edge, which can be tapped or dragged (`LetterIndex`,
  * C137: "where is the a..z scroll bar"), with the rows kept clear of it;
- * Android's letter headers also stick to the top as the list scrolls.
+ * Android's letter headers also stick to the top as the list scrolls, over
+ * each letter's chats as one M3 Expressive list group (`rowSegments`).
  */
 export function ChooserList(props: r<ChooserListProps>) {
   const ios = useTheme().platform === "ios";
@@ -44,6 +52,7 @@ export function ChooserList(props: r<ChooserListProps>) {
   // the first layout (`onLoad`).
   const [loaded, setLoaded] = useState(false);
   const stickyLetters = !ios && loaded;
+  const segments = useMemo(() => rowSegments(props.items), [props.items]);
   const jump = (letter: string) => {
     const index = jumpTarget(letter, props.items);
     if (index !== null)
@@ -57,9 +66,10 @@ export function ChooserList(props: r<ChooserListProps>) {
         extraData={props.isSelected}
         keyExtractor={(item) => item.key}
         getItemType={(item) => item.kind}
-        renderItem={({ item }) => (
+        renderItem={({ item, index }) => (
           <ChooserItemView
             item={item}
+            segment={segments[index] ?? null}
             isSelected={props.isSelected}
             disabled={props.disabled === true}
             onToggle={props.onToggle}

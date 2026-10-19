@@ -1,5 +1,6 @@
 import type { IconName } from "../icons";
 import { Avatar } from "./Avatar";
+import type { ShapeChoice } from "./ExpressiveShape";
 import { IconTile } from "./IconTile";
 
 export type SpaceIconProps = {
@@ -13,6 +14,11 @@ export type SpaceIconProps = {
   /** The Space's name, for the first letter. */
   name: string;
   size: number;
+  /**
+   * Android: one of Material 3 Expressive's shapes in place of the circle
+   * (`{ role: "space" }`, the 9-sided cookie of ui.md 1.10). iOS keeps the circle.
+   */
+  shape?: ShapeChoice | undefined;
 };
 
 /**
@@ -21,14 +27,16 @@ export type SpaceIconProps = {
  */
 export function SpaceIcon(props: r<SpaceIconProps>) {
   const name = props.name.trim() === "" ? "Space" : props.name.trim();
+  const shape = props.shape === undefined ? {} : { shape: props.shape };
   if (props.look === null)
-    return <Avatar name={name} seed={name} size={props.size} />;
+    return <Avatar name={name} seed={name} size={props.size} {...shape} />;
   return (
     <IconTile
       round
       size={props.size}
       icon={props.look.icon}
       tone={props.look.tone === null ? "neutral" : { kind: props.look.tone }}
+      {...shape}
     />
   );
 }

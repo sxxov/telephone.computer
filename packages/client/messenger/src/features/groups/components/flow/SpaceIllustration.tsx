@@ -2,6 +2,8 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import type { ColorValue } from "react-native";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
+import { BrandLogo } from "../../../../ui/components/BrandLogo";
+import { ExpressiveShape } from "../../../../ui/components/ExpressiveShape";
 import { Icon } from "../../../../ui/components/Icon";
 import { NetworkBadge } from "../../../../ui/components/NetworkBadge";
 import { useTheme } from "../../../../ui/theme/useTheme";
@@ -115,14 +117,75 @@ function OutgoingBubble() {
   );
 }
 
+/** The memory sparkle above the bubbles: in a soft disc on iOS, in M3 Expressive's sunny shape on Android. */
+function MemoryDisc() {
+  const theme = useTheme();
+  const glyph = <Icon name="memory" size={40} color="primary" />;
+  const place = { position: "absolute", right: 24, top: 0 } as const;
+  if (theme.platform === "android")
+    return (
+      <View style={place}>
+        <ExpressiveShape shape="sunny" size={88} fill={theme.tokens.accent}>
+          {glyph}
+        </ExpressiveShape>
+      </View>
+    );
+  return (
+    <View
+      style={{
+        ...place,
+        width: 80,
+        height: 80,
+        borderRadius: 40,
+        backgroundColor: theme.tokens.accent,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      {glyph}
+    </View>
+  );
+}
+
+const NETWORK_ORDER = ["whatsapp", "instagram", "facebook_messenger"] as const;
+
+/** The three chat apps a Space's chats come from: their badges on iOS, their real logos on Android (C137). */
+function Networks() {
+  const theme = useTheme();
+  const android = theme.platform === "android";
+  return (
+    <View
+      style={{
+        position: "absolute",
+        left: 24,
+        bottom: 8,
+        flexDirection: "row",
+        gap: theme.space.sm,
+      }}
+    >
+      {NETWORK_ORDER.map((network) =>
+        android ? (
+          <BrandLogo key={network} network={network} size={24} />
+        ) : (
+          <NetworkBadge
+            key={network}
+            network={network}
+            ring="background"
+            decorative
+          />
+        ),
+      )}
+    </View>
+  );
+}
+
 /**
  * What a Space is, drawn from shapes: an incoming and an outgoing chat bubble
- * that overlap, a memory sparkle in a soft disc, and the three networks'
- * badges. It scales down with the screen's width (the shapes carry no real
+ * that overlap, a memory sparkle in a soft disc (Android: M3 Expressive's
+ * sunny shape), and the three networks (Android: their real logos). It scales down with the screen's width (the shapes carry no real
  * text, so nothing can overflow), and a screen reader skips it.
  */
 export function SpaceIllustration() {
-  const theme = useTheme();
   const scale = Math.min(1, (useWindowDimensions().width - SIDE) / WIDTH);
   return (
     <View {...HIDDEN} style={{ height: HEIGHT * scale, alignItems: "center" }}>
@@ -136,38 +199,8 @@ export function SpaceIllustration() {
       >
         <IncomingBubble />
         <OutgoingBubble />
-        <View
-          style={{
-            position: "absolute",
-            right: 24,
-            top: 0,
-            width: 80,
-            height: 80,
-            borderRadius: 40,
-            backgroundColor: theme.tokens.accent,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name="memory" size={40} color="primary" />
-        </View>
-        <View
-          style={{
-            position: "absolute",
-            left: 24,
-            bottom: 8,
-            flexDirection: "row",
-            gap: theme.space.sm,
-          }}
-        >
-          <NetworkBadge network="whatsapp" ring="background" decorative />
-          <NetworkBadge network="instagram" ring="background" decorative />
-          <NetworkBadge
-            network="facebook_messenger"
-            ring="background"
-            decorative
-          />
-        </View>
+        <MemoryDisc />
+        <Networks />
       </View>
     </View>
   );

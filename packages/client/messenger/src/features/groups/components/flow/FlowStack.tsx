@@ -27,7 +27,10 @@ function formOptions(
  * The new Space flow's own stack (`app/groups/new`): each step's native bar
  * with its large title, declared here once. A screen sets only what depends
  * on its data (its bar buttons). The outer route presents the stack as a sheet
- * on iOS and a full-screen modal on Android (`flowPresentation`).
+ * on iOS and a full-screen modal on Android (`flowPresentation`). On Android
+ * the steps whose page is a grouped list (Invite Members, Your Space, All
+ * Plans) take Google's Settings look, with `FormScreen grouped` and
+ * `StepFrame grouped` (DR-08).
  */
 export function FlowStack() {
   const bar = useBar();
@@ -38,11 +41,13 @@ export function FlowStack() {
         <Stack.Screen
           key={screen.name}
           name={screen.name}
-          options={
-            screen.form
+          options={{
+            ...(screen.form
               ? formOptions(screen, ios)
-              : { title: screen.title, ...bar.largeTitle }
-          }
+              : { title: screen.title, ...bar.largeTitle }),
+            // Android: a step whose page is a list group takes Google's Settings look, its bar in the page's colour.
+            ...(screen.grouped ? bar.grouped : {}),
+          }}
         />
       ))}
     </ShellStack>

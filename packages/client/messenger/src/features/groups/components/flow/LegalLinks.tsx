@@ -9,6 +9,8 @@ export type LegalLinksProps = {
   /** The page just asked for, whose words are not published yet; null when none. */
   legal: LegalPage | null;
   onLegal: (page: LegalPage) => void;
+  /** Smaller words, for the terms line above a purchase button (Android's bodySmall, emphasized). */
+  dense?: boolean;
 };
 
 const LINKS: readonly { page: LegalPage; label: string }[] = [
@@ -28,7 +30,12 @@ const NOT_YET: Readonly<Record<LegalPage, string>> = {
 export function LegalLinks(props: r<LegalLinksProps>) {
   const theme = useTheme();
   return (
-    <View style={{ alignItems: "center", gap: theme.space.xs }}>
+    <View
+      style={{
+        alignItems: "center",
+        gap: props.dense === true ? 0 : theme.space.xs,
+      }}
+    >
       <View style={{ flexDirection: "row", gap: theme.space.lg }}>
         {LINKS.map((link: r<(typeof LINKS)[number]>) => (
           <Pressable
@@ -40,7 +47,7 @@ export function LegalLinks(props: r<LegalLinksProps>) {
               justifyContent: "center",
             })}
           >
-            <Text role="callout" strong>
+            <Text role={props.dense === true ? "caption" : "callout"} strong>
               {link.label}
             </Text>
           </Pressable>

@@ -7,7 +7,6 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { usePaidAccount, usePaidGroup, type ReadyAccount } from "../api";
 import { ConfirmHost } from "../../../ui/form/ConfirmHost";
 import { FormScreen } from "../../../ui/form/FormScreen";
-import { SectionGap } from "../components/form/SectionGap";
 import { LeaveDeleteSection } from "../components/space/LeaveDeleteSection";
 import { MembersSection } from "../components/space/MembersSection";
 import { SharedChatsSection } from "../components/space/SharedChatsSection";
@@ -55,14 +54,13 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
         autoCapitalize="none"
         onChangeText={(event) => setQuery(event.nativeEvent.text)}
       />
-      <FormScreen>
+      <FormScreen grouped>
         {!searching && <SpaceStatusSection account={account} group={group} />}
         {!searching && <SpaceBannersSection group={group} />}
         {!searching && <MembersSection account={account} group={group} />}
         {!searching && <SpaceSyncSection group={group} />}
         {!searching && <SpaceIconSection account={account} group={group} />}
         <SharedChatsSection account={account} group={group} query={query} />
-        {!searching && <SectionGap />}
         {!searching && <LeaveDeleteSection account={account} group={group} />}
       </FormScreen>
     </ConfirmHost>

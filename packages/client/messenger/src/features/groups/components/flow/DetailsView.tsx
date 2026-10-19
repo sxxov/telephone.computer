@@ -8,10 +8,12 @@ import { useTheme } from "../../../../ui/theme/useTheme";
 import { COLOR_OPTIONS, GLYPH_OPTIONS } from "../../icon";
 import { FormCustom } from "../../../../ui/form/FormCustom";
 import { FormField } from "../../../../ui/form/FormField";
+import { FormPlain } from "../../../../ui/form/FormPlain";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormScreen } from "../../../../ui/form/FormScreen";
 import { FormSection } from "../../../../ui/form/FormSection";
-import { SectionGap } from "../form/SectionGap";
+import { FormTextField } from "../../../../ui/form/FormTextField";
+import { PlainNote } from "./PlainNote";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
 export type DetailsViewProps = {
@@ -39,9 +41,87 @@ function helperText(pendingName: string | null): string {
 }
 
 /**
- * Step 2, a native form under the bar's large title: the Space's icon, its
- * name (labelled, with what members see), and what sharing it means. Continue
- * waits for a name.
+ * Android, in M3 Expressive: the Space's icon on the page in its 9-sided
+ * cookie (ui.md 1.10), the name as Material's outlined field with what members
+ * see as its supporting text, and what sharing means as a note under it, with
+ * no cards around any of them.
+ */
+function AndroidDetails(props: r<DetailsViewProps>) {
+  const theme = useTheme();
+  return (
+    <>
+      <FormPlain>
+        <IconPicker
+          name={props.name}
+          glyphs={GLYPH_OPTIONS}
+          colors={COLOR_OPTIONS}
+          value={props.icon}
+          onChange={props.onIcon}
+          shape={{ role: "space" }}
+          layout={{ marginTop: theme.space.xxl }}
+        />
+      </FormPlain>
+      <FormSection fields>
+        <FormTextField
+          label="Space name"
+          placeholder="e.g. Family"
+          value={props.name}
+          onChange={props.onName}
+          kind="name"
+          maxLength={GROUP_NAME_MAX_LENGTH}
+          disabled={props.pendingName !== null}
+          supporting={helperText(props.pendingName)}
+        />
+      </FormSection>
+      <FormPlain>
+        <PlainNote icon="lock" text={SHARING_NOTE} />
+      </FormPlain>
+    </>
+  );
+}
+
+/** iOS: the form's own sections, the icon in a row, the labelled name field and the note as a row. */
+function IosDetails(props: r<DetailsViewProps>) {
+  const theme = useTheme();
+  return (
+    <>
+      <FormSection>
+        <FormCustom>
+          <IconPicker
+            name={props.name}
+            glyphs={GLYPH_OPTIONS}
+            colors={COLOR_OPTIONS}
+            value={props.icon}
+            onChange={props.onIcon}
+            layout={{ marginVertical: theme.space.md }}
+          />
+        </FormCustom>
+      </FormSection>
+      <FormSection footer={helperText(props.pendingName)}>
+        <FormField
+          label="Space name"
+          placeholder="e.g. Family"
+          initial={props.name}
+          onChange={props.onName}
+          maxLength={GROUP_NAME_MAX_LENGTH}
+          disabled={props.pendingName !== null}
+          resetKey={props.pendingName === null ? 0 : 1}
+        />
+      </FormSection>
+      <FormSection>
+        <FormRow
+          title={SHARING_NOTE}
+          leading={<IconTile icon="lock" tone="tint" />}
+        />
+      </FormSection>
+    </>
+  );
+}
+
+/**
+ * Step 2, a native form under the bar: the Space's icon, its name (labelled,
+ * with what members see), and what sharing it means. Continue waits for a
+ * name. The kit's sections space the groups themselves (24 dp on Android).
  */
 export function DetailsView(props: r<DetailsViewProps>) {
   const theme = useTheme();
@@ -56,38 +136,11 @@ export function DetailsView(props: r<DetailsViewProps>) {
     >
       <FormScreen bottomInset={bottom}>
         <StepProgressSection step="details" />
-        <SectionGap />
-        <FormSection>
-          <FormCustom>
-            <IconPicker
-              name={props.name}
-              glyphs={GLYPH_OPTIONS}
-              colors={COLOR_OPTIONS}
-              value={props.icon}
-              onChange={props.onIcon}
-              layout={{ marginVertical: theme.space.md }}
-            />
-          </FormCustom>
-        </FormSection>
-        <SectionGap />
-        <FormSection footer={helperText(props.pendingName)}>
-          <FormField
-            label="Space name"
-            placeholder="e.g. Family"
-            initial={props.name}
-            onChange={props.onName}
-            maxLength={GROUP_NAME_MAX_LENGTH}
-            disabled={props.pendingName !== null}
-            resetKey={props.pendingName === null ? 0 : 1}
-          />
-        </FormSection>
-        <SectionGap />
-        <FormSection>
-          <FormRow
-            title={SHARING_NOTE}
-            leading={<IconTile icon="lock" tone="tint" />}
-          />
-        </FormSection>
+        {theme.platform === "android" ? (
+          <AndroidDetails {...props} />
+        ) : (
+          <IosDetails {...props} />
+        )}
       </FormScreen>
     </StepFrame>
   );

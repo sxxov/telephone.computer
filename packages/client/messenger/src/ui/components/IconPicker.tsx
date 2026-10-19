@@ -1,6 +1,11 @@
 import { Pressable, View } from "react-native";
 import type { IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
+import {
+  ExpressiveShape,
+  shapeName,
+  type ShapeChoice,
+} from "./ExpressiveShape";
 import { Icon } from "./Icon";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
@@ -31,8 +36,48 @@ export type IconPickerProps = {
   onChange: (value: r<IconChoice> | null) => void;
   /** The circle's size; 112 by default. */
   size?: number;
+  /**
+   * Android: the Space's Material 3 Expressive shape in place of the circle,
+   * for the empty button and the chosen icon (`{ role: "space" }`, ui.md 1.10).
+   * iOS keeps the circle.
+   */
+  shape?: ShapeChoice;
   layout?: Layout | undefined;
 };
+
+/** The empty icon: the Camera glyph on the quiet fill, in the circle or the Space's shape. */
+function EmptyIcon(props: r<{ size: number; shape: ShapeChoice | undefined }>) {
+  const theme = useTheme();
+  const glyph = <Icon name="camera" size={GLYPH} color="primary" />;
+  if (
+    theme.platform === "android" &&
+    props.shape !== undefined &&
+    shapeName(props.shape) !== "circle"
+  )
+    return (
+      <ExpressiveShape
+        shape={props.shape}
+        size={props.size}
+        fill={theme.tokens.muted}
+      >
+        {glyph}
+      </ExpressiveShape>
+    );
+  return (
+    <View
+      style={{
+        width: props.size,
+        height: props.size,
+        borderRadius: props.size / 2,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: theme.tokens.muted,
+      }}
+    >
+      {glyph}
+    </View>
+  );
+}
 
 /** What the swatches and the glyph grid need: the options, the choice made and how to change it. */
 type Choices = Pick<IconPickerProps, "glyphs" | "colors" | "onChange"> & {
@@ -186,18 +231,7 @@ export function IconPicker(props: r<IconPickerProps>) {
           onPress={() => props.onChange(first)}
           {...pressFeedback(theme, { width: size, height: size })}
         >
-          <View
-            style={{
-              width: size,
-              height: size,
-              borderRadius: size / 2,
-              alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: theme.tokens.muted,
-            }}
-          >
-            <Icon name="camera" size={GLYPH} color="primary" />
-          </View>
+          <EmptyIcon size={size} shape={props.shape} />
         </Pressable>
       ) : (
         <View
@@ -205,7 +239,12 @@ export function IconPicker(props: r<IconPickerProps>) {
           accessibilityRole="image"
           accessibilityLabel={`${name} icon`}
         >
-          <SpaceIcon look={chosen.look} name={name} size={size} />
+          <SpaceIcon
+            look={chosen.look}
+            name={name}
+            size={size}
+            shape={props.shape}
+          />
         </View>
       )}
       {chosen !== null && (

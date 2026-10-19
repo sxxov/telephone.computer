@@ -1,6 +1,6 @@
 import { Avatar } from "../../../../ui/components/Avatar";
 import { IconTile } from "../../../../ui/components/IconTile";
-import { NavRow } from "../form/NavRow";
+import { FormNavRow } from "../../../../ui/form/FormNavRow";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { MemberRow } from "../../members";
 import { FormRow } from "../../../../ui/form/FormRow";
@@ -43,7 +43,7 @@ export function MembersView(props: r<MembersViewProps>) {
   return (
     <FormSection title="Members">
       {props.onInvite !== null && (
-        <NavRow
+        <FormNavRow
           tint
           title="Invite people"
           leading={<IconTile icon="invite" tone="tint" />}

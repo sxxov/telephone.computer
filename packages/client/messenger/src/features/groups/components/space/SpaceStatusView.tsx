@@ -4,8 +4,7 @@ import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import type { MemoryProgress } from "../../../sync/memory-progress";
 import type { SpacePlanRow } from "../../space-plan";
-import { NavRow } from "../form/NavRow";
-import { SectionGap } from "../form/SectionGap";
+import { FormNavRow } from "../../../../ui/form/FormNavRow";
 
 export type SpaceStatusViewProps = {
   /** The plan row: the plan, its seats, messages and renewal (C137). */
@@ -37,7 +36,7 @@ export function SpaceStatusView(props: r<SpaceStatusViewProps>) {
             leading={<IconTile icon={plan.icon} tone="tint" />}
           />
         ) : (
-          <NavRow
+          <FormNavRow
             title={plan.title}
             subtitle={plan.subtitle}
             leading={<IconTile icon={plan.icon} tone="tint" />}
@@ -56,7 +55,6 @@ export function SpaceStatusView(props: r<SpaceStatusViewProps>) {
           />
         )}
       </FormSection>
-      <SectionGap />
       <FormSection>
         {progress !== null && (
           <FormProgress
