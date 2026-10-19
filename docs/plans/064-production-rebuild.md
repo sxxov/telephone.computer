@@ -195,6 +195,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | done | 19bfe8fa |
 | DR-19 | The reply sheet lift lands on the sheet edge on iOS | DR-17, DR-18 | orch | done | 69fa21e5 |
 | DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
+| DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | todo | |
 
 ## Blockers
 
@@ -3412,6 +3413,12 @@ Commit: `Land the reply sheet lift on the sheet edge`
 Added by the orchestrator, 2026-10-19, from DR-18: on the e2e stack, search shows "Some memories could not be read" while the API logs `memory.searched` returning 5 results with status 200, and no bubble shows a memory sparkle. Steps: reproduce headless against the e2e stack, find why the client marks the memory search failed (a response the client's contract refuses, a second Space's request failing, or a read of memory bodies), fix the cause, and add the regression test.
 
 Commit: `Read memories in search again`
+
+### DR-21 Memory reads: 503 answers and the iOS memory sparkle
+
+Added by the orchestrator, 2026-10-20, from DR-20's findings. (1) The server answers `tenant_unavailable` and `search_unavailable` with 503, but the client's `routeOutcome` throws on every status of 500 or more, so the typed `unavailable` branch of `searchMemories` and `readMemory` is dead for real answers and a transient 503 leaves search in its error state; client tests scripted those kinds at 200 and missed it. Map a 503 that carries a known body to its typed outcome, and test with real statuses. (2) On the iOS stack no bubble showed its memory sparkle although `by-sources` answered `sources` 16 times; check whether DR-18's context-menu host change hides the sparkle, fix it, and push the timeline and the memory sheet to the board. (3) Log memory search under its own route name, not `/v2/memories/:memoryId`.
+
+Commit: `Show unavailable memories as unavailable`
 
 ### DR-10 Both platforms captured for the next review
 
