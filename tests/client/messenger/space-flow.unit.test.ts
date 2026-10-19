@@ -11,28 +11,24 @@ import {
   letterIndices,
   shortName,
 } from "../../../packages/client/messenger/src/features/groups/chooser";
-import { suggestedContacts } from "../../../packages/client/messenger/src/features/groups/contacts";
 import {
   addEmail,
   canContinueFromChats,
   canContinueFromDetails,
   canSubscribe,
   chatsSummary,
+  draftPlan,
   emptyDraft,
-  invitedCount,
   isPicked,
   pickedRows,
-  removeEmail,
+  recommendedPlan,
+  seatsWanted,
   toggleAll,
-  toggleContact,
   togglePick,
   type GroupDraft,
 } from "../../../packages/client/messenger/src/features/groups/draft";
 import { memberRow } from "../../../packages/client/messenger/src/features/groups/members";
-import {
-  billingNote,
-  restoreText,
-} from "../../../packages/client/messenger/src/features/groups/plans";
+import { restoreText } from "../../../packages/client/messenger/src/features/groups/plans";
 import {
   FLOW_ROUTES,
   FLOW_SCREENS,
@@ -51,7 +47,6 @@ import {
   spaceResultText,
 } from "../../../packages/client/messenger/src/features/groups/text";
 import { chatWith, rowsOf } from "./chats.support";
-import { message } from "./read-model.support";
 
 const STEPS: FlowStep[] = ["welcome", "chats", "details", "invite", "plan"];
 
@@ -190,21 +185,37 @@ test("a name is needed to continue, and Subscribe needs chats, a name and an acc
   );
 });
 
-test("invitations by address are checked once, kept lower case and without repeats", () => {
-  const draft = emptyDraft();
-  const added = addEmail(draft, "  Mei.Tan@Example.com ");
-  expect(added.kind).toBe("added");
+test("invite addresses are checked once, kept trimmed and lower case as the server stores them, and without repeats", () => {
+  const added = addEmail([], "  Mei.Tan@Example.com ");
+  expect(added).toEqual({ kind: "added", emails: ["mei.tan@example.com"] });
   if (added.kind !== "added") return;
-  expect(added.draft.emails).toEqual(["mei.tan@example.com"]);
-  expect(addEmail(added.draft, "MEI.TAN@example.com")).toEqual({
+  expect(addEmail(added.emails, "MEI.TAN@example.com")).toEqual({
     kind: "duplicate",
   });
-  expect(addEmail(draft, "not an address")).toEqual({ kind: "invalid" });
-  expect(addEmail(draft, "")).toEqual({ kind: "invalid" });
-  const withContact = toggleContact(added.draft, "chat-key");
-  expect(invitedCount(withContact)).toBe(2);
-  expect(toggleContact(withContact, "chat-key").contacts.size).toBe(0);
-  expect(removeEmail(withContact, "mei.tan@example.com").emails).toEqual([]);
+  expect(addEmail([], "not an address")).toEqual({ kind: "invalid" });
+  expect(addEmail([], "")).toEqual({ kind: "invalid" });
+  expect(addEmail(added.emails, "ada@example.com")).toEqual({
+    kind: "added",
+    emails: ["mei.tan@example.com", "ada@example.com"],
+  });
+});
+
+test("the plan page offers the smallest plan with a seat for everyone invited, unless another was chosen", () => {
+  const draft = emptyDraft();
+  expect(seatsWanted(draft)).toBe(1);
+  expect(recommendedPlan(draft)).toBe("personal");
+  const invited = { ...draft, emails: ["a@example.com", "b@example.com"] };
+  expect(seatsWanted(invited)).toBe(3);
+  expect(recommendedPlan(invited)).toBe("team");
+  // A shared link means at least one more person.
+  expect(recommendedPlan({ ...draft, linkToken: "T".repeat(43) })).toBe("team");
+  const many = {
+    ...draft,
+    emails: Array.from({ length: 12 }, (_, i) => `p${String(i)}@example.com`),
+  };
+  expect(recommendedPlan(many)).toBe("company");
+  expect(draftPlan(invited)).toBe("team");
+  expect(draftPlan({ ...invited, plan: "personal" })).toBe("personal");
 });
 
 test("chats are sorted by name under their first letter, with other starts under #", () => {
@@ -310,38 +321,7 @@ test("the index jumps to the first letter at or after the one tapped, '#' to the
   expect(jumpTarget("A", [])).toBeNull();
 });
 
-test("suggested people are the direct chats, newest first, up to a limit", () => {
-  const rows = rowsOf([
-    chatWith(1, 90, {
-      title: "Tan family",
-      kind: "group",
-      lastEvent: message(90, { senderId: "wj" }),
-    }),
-    chatWith(2, 80, {
-      title: "Mum",
-      lastEvent: message(80, { senderId: "mum" }),
-    }),
-    chatWith(3, 70, { title: "Empty", lastEvent: null }),
-    chatWith(4, 60, {
-      title: "Dad",
-      lastEvent: message(60, { senderId: "account" }),
-    }),
-  ]);
-  const people = suggestedContacts(rows, 8);
-  // A group is no one person, and an empty chat has no one; the user's own last message still counts.
-  expect(people.map((person) => person.name)).toEqual(["Mum", "Dad"]);
-  expect(people[0]).toMatchObject({
-    source: "From WhatsApp",
-    network: "whatsapp",
-  });
-  expect(suggestedContacts(rows, 1)).toHaveLength(1);
-});
-
-test("the store's name follows the platform in the billing note and the restore answer", () => {
-  expect(billingNote("ios")).toBe(
-    "Billed to you as the Space owner through the App Store. Cancel anytime.",
-  );
-  expect(billingNote("android")).toContain("Google Play");
+test("the store's name follows the platform in the restore answer", () => {
   expect(restoreText("ios")).toBe(
     "No earlier purchase found for this Apple Account.",
   );
@@ -415,19 +395,15 @@ test("the wording says Space where the screens address a Space, never paid group
       kind: "select_failed",
       outcome: "device_not_registered",
     }),
-    spaceResultText({ kind: "invite_failed", email: "mei@example.com" }),
+    spaceResultText({ kind: "invite_failed" }),
+    spaceResultText({ kind: "link_failed" }),
   ];
   for (const line of spoken) {
     expect(line).not.toMatch(/paid group|this group|the group/iu);
     expect(line.length).toBeGreaterThan(0);
   }
   expect(
-    spaceResultText({
-      kind: "created",
-      groupId: "g",
-      invitations: [],
-      link: null,
-    }),
+    spaceResultText({ kind: "created", groupId: "g", seatsRefused: false }),
   ).toBe("");
   expect(
     spaceResultText({ kind: "create_failed", outcome: "entitlement_required" }),
@@ -436,19 +412,9 @@ test("the wording says Space where the screens address a Space, never paid group
   expect(
     spaceResultText({ kind: "select_failed", outcome: "conflict" }),
   ).toContain("Your Space was made: try again to finish.");
-  expect(
-    spaceResultText({ kind: "invite_failed", email: "mei@example.com" }),
-  ).toBe(
-    "Could not invite mei@example.com. Your Space was made: try again to finish.",
+  expect(spaceResultText({ kind: "invite_failed" })).toBe(
+    "Could not send the invites. Your Space was made: try again to finish.",
   );
-  // A plan with no seat for the person (C134) says so instead of offering a try that cannot work.
-  const full = spaceResultText({
-    kind: "invite_failed",
-    email: "mei@example.com",
-    reason: "seat_limit",
-  });
-  expect(full).toContain("its plan has no seat for mei@example.com");
-  expect(full).not.toContain("try again");
 });
 
 const app = (path: string) =>

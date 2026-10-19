@@ -11,6 +11,7 @@ import { FormField } from "../../../../ui/form/FormField";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormScreen } from "../../../../ui/form/FormScreen";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { SectionGap } from "../form/SectionGap";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
 export type DetailsViewProps = {
@@ -55,6 +56,7 @@ export function DetailsView(props: r<DetailsViewProps>) {
     >
       <FormScreen bottomInset={bottom}>
         <StepProgressSection step="details" />
+        <SectionGap />
         <FormSection>
           <FormCustom>
             <IconPicker
@@ -67,6 +69,7 @@ export function DetailsView(props: r<DetailsViewProps>) {
             />
           </FormCustom>
         </FormSection>
+        <SectionGap />
         <FormSection footer={helperText(props.pendingName)}>
           <FormField
             label="Space name"
@@ -78,6 +81,7 @@ export function DetailsView(props: r<DetailsViewProps>) {
             resetKey={props.pendingName === null ? 0 : 1}
           />
         </FormSection>
+        <SectionGap />
         <FormSection>
           <FormRow
             title={SHARING_NOTE}

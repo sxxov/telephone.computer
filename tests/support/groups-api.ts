@@ -1,6 +1,6 @@
 import {
   CreateGroupResult,
-  InviteMemberResult,
+  InviteMembersResult,
   JoinGroupResult,
 } from "@common/contracts/http/groups";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -44,35 +44,37 @@ export async function createFiftyMemberGroup() {
     const created = parseResponse(CreateGroupResult, await response.json());
     if (created instanceof type.errors || created.kind !== "created")
       throw new Error("Group fixture creation response was invalid");
-    const invitations = await Promise.all(
-      users.slice(1).map(async (user) => {
-        const response = await requests[0]!(
-          `/v2/groups/${created.groupId}/invitations`,
-          { email: user.email, role: "member" },
-        );
-        if (response.status !== 201) {
-          await response.body?.cancel();
-          throw new Error("Group fixture invitation was not acknowledged");
-        }
-        const parsed = parseResponse(InviteMemberResult, await response.json());
-        if (parsed instanceof type.errors || parsed.kind !== "invited")
-          throw new Error("Group fixture invitation response was invalid");
-        return parsed.token;
-      }),
+    const invited = await requests[0]!(
+      `/v2/groups/${created.groupId}/invitations`,
+      { emails: users.slice(1).map((user) => user.email), role: "member" },
+    );
+    if (invited.status !== 201) {
+      await invited.body?.cancel();
+      throw new Error("Group fixture invitation was not acknowledged");
+    }
+    const parsed = parseResponse(InviteMembersResult, await invited.json());
+    if (parsed instanceof type.errors || parsed.kind !== "invited")
+      throw new Error("Group fixture invitation response was invalid");
+    const ids = new Map(
+      parsed.invitations.map((invitation) => [
+        invitation.email,
+        invitation.invitationId,
+      ]),
     );
     const joined = await Promise.all(
-      invitations.map(async (token, index) => {
-        const response = await requests[index + 1]!("/v2/groups/join", {
-          token,
-        });
+      users.slice(1).map(async (user, index) => {
+        const response = await requests[index + 1]!(
+          `/v2/groups/invitations/${ids.get(user.email.toLowerCase())!}/accept`,
+          {},
+        );
         if (response.status !== 200) {
           await response.body?.cancel();
           throw new Error("Group fixture join was not acknowledged");
         }
-        const parsed = parseResponse(JoinGroupResult, await response.json());
-        if (parsed instanceof type.errors || parsed.kind !== "joined")
+        const answer = parseResponse(JoinGroupResult, await response.json());
+        if (answer instanceof type.errors || answer.kind !== "joined")
           throw new Error("Group fixture join response was invalid");
-        return parsed;
+        return answer;
       }),
     );
     const chats = await seedGroupChats(api.control, owner.userId, 20);

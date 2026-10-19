@@ -191,15 +191,15 @@ export async function makeGroupsFixture(
         const invitation = await groups.invite(
           users[0]!.userId,
           groupId,
-          { email: user.email, role },
+          { emails: [user.email], role },
           signal,
         );
         if (invitation.kind !== "invited")
           throw new Error("Group fixture invitation failed");
-        return groups.join(
+        return groups.acceptInvitation(
           user.userId,
           { email: user.email, emailVerified: true },
-          { token: invitation.token },
+          invitation.invitations[0]!.invitationId,
           signal,
         );
       },

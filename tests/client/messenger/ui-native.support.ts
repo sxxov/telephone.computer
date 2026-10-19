@@ -267,6 +267,12 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
     bottom,
   }),
   semantics: modifier("semantics"),
+  selectable: (selected: boolean, handler: () => void, role?: string) => ({
+    $type: "selectable",
+    selected,
+    role,
+    eventListener: handler,
+  }),
   toggleable: (
     value: boolean,
     handler: () => void,

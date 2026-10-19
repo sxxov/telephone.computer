@@ -3,6 +3,7 @@ import {
   AUTH_NAME_MAX_LENGTH,
   GROUP_CREATE_CHATS_MAX,
   GROUP_INVITATION_EMAIL_MAX_LENGTH,
+  GROUP_INVITE_BATCH_MAX,
   GROUP_NAME_MAX_LENGTH,
   GROUP_PAGE_DEFAULT,
   GROUP_PAGE_MAX,
@@ -136,17 +137,28 @@ export const CreateGroup = type({
 });
 export type CreateGroup = typeof CreateGroup.infer;
 
-export const InviteMember = type({
+/**
+ * An invited person's address, normalised once here (trimmed, lower case), so the invite and the invitee's
+ * sign-in email compare as the same text (C137).
+ */
+export const InvitationEmail = type("string")
+  .pipe((text) => text.trim().toLowerCase())
+  .to(type("string.email").atMostLength(GROUP_INVITATION_EMAIL_MAX_LENGTH));
+
+/**
+ * `POST /v2/groups/{groupId}/invitations`, the owner or an admin: invites each address to the Space (C137). The
+ * invite is matched to the address the invitee signs in with and shows in their app; no email is sent. Inviting
+ * an address again renews its invite.
+ */
+export const InviteMembers = type({
   "+": "reject",
-  email: type("string.email").atMostLength(GROUP_INVITATION_EMAIL_MAX_LENGTH),
+  emails: InvitationEmail.array()
+    .atLeastLength(1)
+    .atMostLength(GROUP_INVITE_BATCH_MAX),
   role: AssignableRole,
 });
-export type InviteMember = typeof InviteMember.infer;
-/**
- * `POST /v2/groups/join`: the code of an email invitation, or the token of a
- * Space invite link (`group-invite-links.ts`). Both are 43-character random
- * tokens; the server tells them apart by their hash.
- */
+export type InviteMembers = typeof InviteMembers.infer;
+/** `POST /v2/groups/join`: the token of a Space invite link (`group-invite-links.ts`). */
 export const JoinGroup = type({ "+": "reject", token: InvitationToken });
 export type JoinGroup = typeof JoinGroup.infer;
 export const ChangeMemberRole = type({ "+": "reject", role: AssignableRole });
@@ -197,19 +209,89 @@ export type CreateGroupResult = typeof CreateGroupResult.infer;
 
 /**
  * `seat_limit` (C134): the Space's members, its owner included, already fill the seats of its plan, so no more
- * people can be invited or join until one leaves, is removed, or the plan is upgraded.
+ * people can be invited or join until one leaves, is removed, or the plan is upgraded. Pending invites hold no
+ * seat: accepting one takes a seat and checks again.
  */
-export const InviteMemberResult = type({
+export const InviteMembersResult = type({
   "+": "reject",
   kind: "'invited'",
-  invitationId: OpaqueId,
-  token: InvitationToken,
-  expiresAt: SafeNonnegativeRevision,
+  invitations: type({
+    "+": "reject",
+    invitationId: OpaqueId,
+    email: "string",
+    expiresAt: SafeNonnegativeRevision,
+  })
+    .array()
+    .atMostLength(GROUP_INVITE_BATCH_MAX),
 })
   .or({ "+": "reject", kind: "'not_authorized'" })
   .or({ "+": "reject", kind: "'seat_limit'" });
-export type InviteMemberResult = typeof InviteMemberResult.infer;
+export type InviteMembersResult = typeof InviteMembersResult.infer;
 
+/**
+ * `GET /v2/groups/{groupId}/invitations`, the owner or an admin: the Space's invites nobody has answered yet that
+ * have not expired or been revoked, newest first. `next` continues the list.
+ */
+export const ListGroupInvitationsResult = type({
+  "+": "reject",
+  kind: "'listed'",
+  items: type({
+    "+": "reject",
+    invitationId: OpaqueId,
+    email: "string",
+    role: AssignableRole,
+    expiresAt: SafeNonnegativeRevision,
+  })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: OpaqueId.or("null"),
+}).or({ "+": "reject", kind: "'not_authorized'" });
+export type ListGroupInvitationsResult =
+  typeof ListGroupInvitationsResult.infer;
+
+/**
+ * `GET /v2/groups/invitations`: the invites waiting for the signed-in person, matched to their verified sign-in
+ * email, newest first, for Spaces that are paid and that they are not in yet (C137). An unverified address has
+ * none. `next` continues the list.
+ */
+export const ReceivedInvitationsResult = type({
+  "+": "reject",
+  kind: "'listed'",
+  items: type({
+    "+": "reject",
+    invitationId: OpaqueId,
+    groupId: OpaqueId,
+    spaceName: "string",
+    invitedBy: type("string").atMostLength(AUTH_NAME_MAX_LENGTH).or("null"),
+    role: AssignableRole,
+    expiresAt: SafeNonnegativeRevision,
+  })
+    .array()
+    .atMostLength(GROUP_PAGE_MAX),
+  next: OpaqueId.or("null"),
+});
+export type ReceivedInvitationsResult = typeof ReceivedInvitationsResult.infer;
+
+/** `POST /v2/groups/invitations/{invitationId}/accept` and `…/decline`, by the person invited. */
+export const ReceivedInvitationParams = type({
+  "+": "reject",
+  invitationId: OpaqueId,
+});
+
+/**
+ * Declining an invite: `declined`, or `existing` when it was declined already. `invalid_invitation`: there is no
+ * waiting invite of that id for this person's address.
+ */
+export const DeclineInvitationResult = type({
+  "+": "reject",
+  kind: "'declined'",
+})
+  // One branch per kind, so `parseResponse` reads a kind a newer server adds as `unsupported` (AP-11).
+  .or({ "+": "reject", kind: "'existing'" })
+  .or({ "+": "reject", kind: "'invalid_invitation'" });
+export type DeclineInvitationResult = typeof DeclineInvitationResult.infer;
+
+/** Joining by a link, or accepting an invite (`POST /v2/groups/invitations/{invitationId}/accept`). */
 export const JoinGroupResult = type({
   "+": "reject",
   kind: "'joined' | 'existing'",
@@ -217,7 +299,7 @@ export const JoinGroupResult = type({
   accessEpoch: SafeNonnegativeRevision,
 })
   .or({ "+": "reject", kind: "'invalid_invitation' | 'capacity_exhausted'" })
-  // The Space is full (see `InviteMemberResult`); the credential is not spent.
+  // The Space is full (see `InviteMembersResult`); the credential is not spent.
   .or({ "+": "reject", kind: "'seat_limit'" });
 export type JoinGroupResult = typeof JoinGroupResult.infer;
 

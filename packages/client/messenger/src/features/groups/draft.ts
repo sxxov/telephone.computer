@@ -1,5 +1,11 @@
 import type { GroupIcon } from "@common/contracts/http/group-icons";
-import { InviteMember } from "@common/contracts/http/groups";
+import {
+  STORE_PLAN_IDS,
+  STORE_PLANS,
+  type StorePlanId,
+} from "@common/contracts/plans";
+import { InvitationEmail } from "@common/contracts/http/groups";
+import { type } from "arktype";
 import type { ChatIdentity } from "./registration";
 
 /** How far the creation has got once the server made the Space (C46). */
@@ -30,9 +36,10 @@ export type SpaceChoices = {
   chats: readonly r<ChatIdentity>[];
   /** The preset icon to store on the Space, or null for none. */
   icon: r<GroupIcon> | null;
+  /** The addresses to invite once the Space exists (C137). */
   emails: readonly string[];
-  /** Whether to make the Space's invite link: the owner chose it, or marked someone to invite by it. */
-  link: boolean;
+  /** The invite link's token the owner already shared, which the Space's link is made with; null when none. */
+  linkToken: string | null;
 };
 
 /**
@@ -49,16 +56,15 @@ export type GroupDraft = {
   all: boolean;
   /** The chats picked one by one, while Select All is off. */
   keys: ReadonlySet<string>;
-  /** Addresses to invite once the Space exists. */
+  /** Addresses to invite once the Space exists: they receive the invite when it is made (C137). */
   emails: readonly string[];
   /**
-   * Suggested people marked "Invited". The server knows no contact's address, so
-   * they get the Space's invite link: it is made with the Space, and the Space
-   * screen shares it.
+   * The invite link's token, made on the phone the first time the owner shares the link (C137), so the share
+   * sheet opens before the Space exists; the Space's link is made with it. Null until then.
    */
-  contacts: ReadonlySet<string>;
-  /** The owner wants the invite link; it can only exist once the Space does. */
-  link: boolean;
+  linkToken: string | null;
+  /** The plan chosen on All Plans; null follows the plan that fits who was invited (`recommendedPlan`). */
+  plan: StorePlanId | null;
   created: CreatedProgress | null;
 };
 
@@ -69,8 +75,8 @@ export function emptyDraft(): GroupDraft {
     all: false,
     keys: new Set(),
     emails: [],
-    contacts: new Set(),
-    link: false,
+    linkToken: null,
+    plan: null,
     created: null,
   };
 }
@@ -130,42 +136,45 @@ function canCreate(draft: r<GroupDraft>): boolean {
   return canContinueFromChats(draft) && canContinueFromDetails(draft);
 }
 
-/** An address entered for an invitation, or why it was not added. */
+/** An address entered for an invite, or why it was not added. */
 export type EmailEntry =
-  { kind: "added"; draft: GroupDraft } | { kind: "invalid" | "duplicate" };
+  | { kind: "added"; emails: readonly string[] }
+  | { kind: "invalid" | "duplicate" };
 
-/** Adds one address to invite once the Space exists. */
-export function addEmail(draft: r<GroupDraft>, entered: string): EmailEntry {
-  const email = entered.trim().toLowerCase();
-  if (!InviteMember.allows({ email, role: "member" }))
-    return { kind: "invalid" };
-  if (draft.emails.includes(email)) return { kind: "duplicate" };
-  return {
-    kind: "added",
-    draft: { ...draft, emails: [...draft.emails, email] },
-  };
+/** Adds one address to a list of invites, normalised as the server stores it (`InvitationEmail`). */
+export function addEmail(
+  emails: readonly string[],
+  entered: string,
+): EmailEntry {
+  const email = InvitationEmail(entered);
+  if (email instanceof type.errors) return { kind: "invalid" };
+  if (emails.includes(email)) return { kind: "duplicate" };
+  return { kind: "added", emails: [...emails, email] };
 }
 
-export function removeEmail(draft: r<GroupDraft>, email: string): GroupDraft {
-  return {
-    ...draft,
-    emails: draft.emails.filter((kept: string) => kept !== email),
-  };
+/**
+ * The seats the Space needs for who was invited (C134 seats include the owner): the owner, each address, and at
+ * least one more person when the invite link was shared.
+ */
+export function seatsWanted(
+  draft: r<Pick<GroupDraft, "emails" | "linkToken">>,
+): number {
+  return 1 + Math.max(draft.emails.length, draft.linkToken === null ? 0 : 1);
 }
 
-/** A suggested person marked "Invited", or back again. */
-export function toggleContact(
-  draft: r<GroupDraft>,
-  contactKey: string,
-): GroupDraft {
-  const contacts = new Set(draft.contacts);
-  if (!contacts.delete(contactKey)) contacts.add(contactKey);
-  return { ...draft, contacts };
+/** The smallest plan with a seat for everyone invited; the largest when none has (Enterprise is by contact). */
+export function recommendedPlan(
+  draft: r<Pick<GroupDraft, "emails" | "linkToken">>,
+): StorePlanId {
+  const wanted = seatsWanted(draft);
+  return (
+    STORE_PLAN_IDS.find((id) => STORE_PLANS[id].seats >= wanted) ?? "company"
+  );
 }
 
-/** How many people the step 3 list says are invited. */
-export function invitedCount(draft: r<GroupDraft>): number {
-  return draft.emails.length + draft.contacts.size;
+/** The plan the plan page offers: the one chosen on All Plans, else the one that fits who was invited. */
+export function draftPlan(draft: r<GroupDraft>): StorePlanId {
+  return draft.plan ?? recommendedPlan(draft);
 }
 
 /** "All chats", or "3 chats": what the subscription step says the Space holds. */

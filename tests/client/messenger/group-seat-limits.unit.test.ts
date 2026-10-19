@@ -4,15 +4,20 @@ import {
   type ApiFetch,
 } from "../../../packages/client/messenger/src/api/client";
 import { createSessionCookies } from "../../../packages/client/messenger/src/auth/session";
-import { joinText } from "../../../packages/client/messenger/src/features/account/settings-text";
 import { linkAnswerText } from "../../../packages/client/messenger/src/features/groups/invite-links";
 import {
+  acceptInvitation,
+  inviteEmails,
+} from "../../../packages/client/messenger/src/features/groups/invitations";
+import {
   createInviteLink,
-  inviteMember,
   joinSpace,
   readGroupsPage,
 } from "../../../packages/client/messenger/src/features/groups/requests";
-import { inviteAnswerText } from "../../../packages/client/messenger/src/features/groups/text";
+import {
+  inviteAnswerText,
+  joinAnswerText,
+} from "../../../packages/client/messenger/src/features/groups/text";
 
 // Seat limits in the app (BP-02, C134): the Space list carries how many members a downgrade left beyond the
 // plan's seats, and a full Space's refusal reaches the app as `seat_limit` from each route that can give it.
@@ -81,18 +86,19 @@ test("the Space list carries how many members a downgrade left beyond the seats,
   ]);
 });
 
-test("a full Space's refusal reaches the app from an invitation, a link and a join, each said in words", async () => {
+test("a full Space's refusal reaches the app from an invite, a link, a join and an accept, each said in words", async () => {
   const refused = { status: 403, body: { kind: "seat_limit" } };
   const client = clientAnswering({
     "/v2/groups/group-a/invitations": refused,
     "/v2/groups/group-a/invite-links": refused,
     "/v2/groups/join": refused,
+    "/v2/groups/invitations/invite-1/accept": refused,
   });
-  const invited = await inviteMember(client, "group-a", {
-    email: "mei@example.com",
-    role: "member",
+  const invited = await inviteEmails(client, "group-a", ["mei@example.com"]);
+  expect(invited).toEqual({ kind: "seat_limit", emails: [] });
+  expect(await acceptInvitation(client, "invite-1")).toEqual({
+    kind: "seat_limit",
   });
-  expect(invited).toEqual({ kind: "seat_limit" });
   const link = await createInviteLink(client, "group-a");
   expect(link).toEqual({ kind: "seat_limit" });
   expect(await joinSpace(client, "T".repeat(43))).toEqual({
@@ -102,7 +108,7 @@ test("a full Space's refusal reaches the app from an invitation, a link and a jo
   for (const line of [
     inviteAnswerText("seat_limit"),
     linkAnswerText("seat_limit"),
-    joinText("seat_limit"),
+    joinAnswerText("seat_limit"),
   ]) {
     expect(line).toMatch(/seats|full/u);
     expect(line).not.toMatch(/paid group|this group|the group/iu);

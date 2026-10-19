@@ -199,6 +199,47 @@
       }
     ]
   },
+  "DeclineInvitationResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "declined"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "existing"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "invalid_invitation"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
   "DeleteGroupResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
@@ -336,6 +377,13 @@
     ],
     "additionalProperties": false
   },
+  "InvitationEmail": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "string",
+    "x-unjsonifiable": [
+      "morph"
+    ]
+  },
   "InvitationParams": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -361,14 +409,20 @@
     "type": "string",
     "pattern": "^[A-Za-z0-9_-]{43}$"
   },
-  "InviteMember": {
+  "InviteMembers": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {
-      "email": {
-        "type": "string",
-        "pattern": "^[\\w%+.-]+@[\\d.A-Za-z-]+\\.[A-Za-z]{2,}$",
-        "maxLength": 254
+      "emails": {
+        "type": "array",
+        "maxItems": 100,
+        "minItems": 1,
+        "items": {
+          "type": "string",
+          "x-unjsonifiable": [
+            "morph"
+          ]
+        }
       },
       "role": {
         "enum": [
@@ -378,40 +432,52 @@
       }
     },
     "required": [
-      "email",
+      "emails",
       "role"
     ],
     "additionalProperties": false
   },
-  "InviteMemberResult": {
+  "InviteMembersResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
       {
         "type": "object",
         "properties": {
-          "expiresAt": {
-            "type": "integer",
-            "maximum": 9007199254740991,
-            "minimum": 0
-          },
-          "invitationId": {
-            "type": "string",
-            "maxLength": 256,
-            "minLength": 1
+          "invitations": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "invitationId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "email",
+                "expiresAt",
+                "invitationId"
+              ],
+              "additionalProperties": false
+            }
           },
           "kind": {
             "const": "invited"
-          },
-          "token": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{43}$"
           }
         },
         "required": [
-          "expiresAt",
-          "invitationId",
-          "kind",
-          "token"
+          "invitations",
+          "kind"
         ],
         "additionalProperties": false
       },
@@ -505,6 +571,84 @@
         "properties": {
           "kind": {
             "const": "seat_limit"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "ListGroupInvitationsResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "type": "integer",
+                  "maximum": 9007199254740991,
+                  "minimum": 0
+                },
+                "invitationId": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "minLength": 1
+                },
+                "role": {
+                  "enum": [
+                    "admin",
+                    "member"
+                  ]
+                }
+              },
+              "required": [
+                "email",
+                "expiresAt",
+                "invitationId",
+                "role"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "kind": {
+            "const": "listed"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "kind",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "not_authorized"
           }
         },
         "required": [
@@ -992,6 +1136,101 @@
         "additionalProperties": false
       }
     ]
+  },
+  "ReceivedInvitationParams": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "invitationId": {
+        "type": "string",
+        "maxLength": 256,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "invitationId"
+    ],
+    "additionalProperties": false
+  },
+  "ReceivedInvitationsResult": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+          "type": "object",
+          "properties": {
+            "expiresAt": {
+              "type": "integer",
+              "maximum": 9007199254740991,
+              "minimum": 0
+            },
+            "groupId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "invitationId": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "invitedBy": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "role": {
+              "enum": [
+                "admin",
+                "member"
+              ]
+            },
+            "spaceName": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "expiresAt",
+            "groupId",
+            "invitationId",
+            "invitedBy",
+            "role",
+            "spaceName"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "kind": {
+        "const": "listed"
+      },
+      "next": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "items",
+      "kind",
+      "next"
+    ],
+    "additionalProperties": false
   },
   "ReplyablePage": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

@@ -5,8 +5,7 @@ import type { JoinCredential } from "./group-join";
 
 /**
  * The credential a Space invite link gives its holder, or why there is none:
- * `undefined` when no link has this token (so it may be an email invitation's
- * code), `invalid_invitation` when the link is revoked, expired or its Space is
+ * `undefined` when no link has this token, `invalid_invitation` when the link is revoked, expired or its Space is
  * gone, and `existing` when the holder is already a member (a link opened
  * twice, or by a member, spends nothing).
  *

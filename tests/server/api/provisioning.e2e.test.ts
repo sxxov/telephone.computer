@@ -1,6 +1,6 @@
 import {
   CreateGroupResult,
-  InviteMemberResult,
+  InviteMembersResult,
   JoinGroupResult,
 } from "@common/contracts/http/groups";
 import { parseResponse } from "@common/contracts/parse-response";
@@ -334,15 +334,16 @@ test("member provisioning does not pause an already active owner group", async (
     );
     const invitation = await owner(
       `/v2/groups/${created.groupId}/invitations`,
-      { email: fixture.users[1]!.email, role: "member" },
+      { emails: [fixture.users[1]!.email], role: "member" },
     );
-    const invited = parseResponse(InviteMemberResult, await invitation.json());
+    const invited = parseResponse(InviteMembersResult, await invitation.json());
     if (invited instanceof type.errors || invited.kind !== "invited")
       throw new Error("Expected invitation");
     const held = fixture.platform.fake.holdCreate();
-    const joinedResponse = await member("/v2/groups/join", {
-      token: invited.token,
-    });
+    const joinedResponse = await member(
+      `/v2/groups/invitations/${invited.invitations[0]!.invitationId}/accept`,
+      {},
+    );
     const joined = parseResponse(JoinGroupResult, await joinedResponse.json());
     expect(joined instanceof type.errors).toBe(false);
     await held;

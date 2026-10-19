@@ -10,9 +10,6 @@ import {
 import type { FixedReason } from "../billing/change-state";
 import type { PlanChangeDirection } from "../billing/direction";
 
-/** The plan the subscription step offers first: Personal (C134). */
-export const DEFAULT_PLAN: StorePlanId = "personal";
-
 /** The store billing is bought from, for the fine print and a restore. */
 function storeName(platform: "ios" | "android"): string {
   return platform === "ios" ? "App Store" : "Google Play";
@@ -24,10 +21,6 @@ export function restoreText(platform: "ios" | "android"): string {
     : "No earlier purchase found for this Google Account.";
 }
 
-export function billingNote(platform: "ios" | "android"): string {
-  return `Billed to you as the Space owner through the ${storeName(platform)}. Cancel anytime.`;
-}
-
 /** What one plan shows (C134): the catalogue's copy and the store's price. */
 export type PlanOffer = {
   id: StorePlanId;
@@ -35,7 +28,10 @@ export type PlanOffer = {
   seats: number;
   monthlyMessages: number;
   support: SupportLevel;
-  /** The lines under the name: seats, monthly messages, and the support level when it is more than standard. */
+  /**
+   * What the plan includes, one fact a bullet: its seats (who they are for), its monthly messages, the new Space's
+   * one-time import gift, and the support level when it is more than standard.
+   */
   features: readonly string[];
   /** The store's localised price for a month, or null while the store has not given it. */
   price: string | null;
@@ -55,6 +51,13 @@ const SUPPORT_LINES: Readonly<Record<SupportLevel, string | null>> = {
 
 const COUNT = new Intl.NumberFormat("en-US");
 
+/** Who a plan's seats are for, the owner included (C134): "1 seat, just you", "10 seats: you and 9 others". */
+function seatsFeature(seats: number): string {
+  return seats === 1
+    ? "1 seat, just you"
+    : `${COUNT.format(seats)} seats: you and ${COUNT.format(seats - 1)} others`;
+}
+
 /**
  * The plans to show, smallest first, from the catalogue: the app shows these limits and never decides them. `prices`
  * holds the store's localised monthly price of each plan it has given one for.
@@ -72,8 +75,9 @@ export function planOffers(
       monthlyMessages: spec.monthlyMessages,
       support: spec.support,
       features: [
-        spec.seats === 1 ? "1 seat" : `${COUNT.format(spec.seats)} seats`,
+        seatsFeature(spec.seats),
         `${COUNT.format(spec.monthlyMessages)} AI-memorised messages a month`,
+        `A one-time gift of ${COUNT.format(spec.seats * spec.giftPerSeat)} messages for your chat history`,
         ...(support === null ? [] : [support]),
       ],
       price: prices[id] ?? null,
@@ -98,22 +102,51 @@ export function priceLine(offer: r<Pick<PlanOffer, "price">>): string {
     : `${offer.price} / month`;
 }
 
+/** The plan page's button: the price on it, so the tap that buys says what it costs (C134 store prices). */
+export function subscribeLabel(offer: r<Pick<PlanOffer, "price">>): string {
+  return offer.price === null
+    ? "Subscribe"
+    : `Subscribe for ${offer.price}/month`;
+}
+
+/**
+ * The fine print under the plan (store guidelines for auto-renewing subscriptions): the price and its period, who
+ * pays and through which store, that it renews until cancelled, and where to cancel.
+ */
+export function renewalNote(
+  offer: r<Pick<PlanOffer, "price">>,
+  platform: "ios" | "android",
+): string {
+  const price = offer.price === null ? "The store's price" : offer.price;
+  return `${price} a month, billed to you as the Space owner through ${storeName(platform)}. It renews every month until you cancel; cancel anytime ${inStore(platform)}.`;
+}
+
+/**
+ * When the chosen plan has no seat for everyone invited: what the plan page says, and the plan that fits.
+ * Null when it fits.
+ */
+export function seatsNote(
+  offer: r<Pick<PlanOffer, "name" | "seats">>,
+  wanted: number,
+  fits: r<Pick<PlanOffer, "name">>,
+): string | null {
+  if (offer.seats >= wanted) return null;
+  const others = wanted - 1;
+  const people = `${String(others)} ${others === 1 ? "person" : "people"} you invited`;
+  return offer.seats === 1
+    ? `${offer.name} is just for you, so the ${people} can't join. ${fits.name} has room for them.`
+    : `${offer.name} has ${String(offer.seats)} seats, so not all of the ${people} can join. ${fits.name} has room for them.`;
+}
+
+/** What a plan includes, a bullet a line (C137: "multiline in point form"). */
+export function planBullets(offer: r<Pick<PlanOffer, "features">>): string {
+  return offer.features.map((feature: string) => `• ${feature}`).join("\n");
+}
+
 /** What a plan includes, on one line: its seats, its monthly messages and its support. */
 export function planDetails(offer: r<Pick<PlanOffer, "features">>): string {
   return offer.features.join(" · ");
 }
-
-/** "Continue with Team". */
-export function continueLabel(offer: r<Pick<PlanOffer, "name">>): string {
-  return `Continue with ${offer.name}`;
-}
-
-/** Enterprise has no store product (C134): an operator provisions it, so its row is a way to ask. */
-export const ENTERPRISE_OFFER = {
-  name: "Enterprise",
-  title: "Contact us",
-  details: "More seats, custom limits and an invoice, set up for you.",
-} as const;
 
 /** "in the App Store", "in Google Play". */
 function inStore(platform: "ios" | "android"): string {

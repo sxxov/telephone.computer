@@ -55,6 +55,12 @@ export type UsageStatus = {
   readonly figures: UsageFigures;
   readonly action: "continue" | "resume" | null;
   readonly upgrade: boolean;
+  /**
+   * Live messages are refused: the period's quota is used (`quotaLeft` 0), though the import gift may still keep
+   * the history going (C134; the owner's answer, 2026-10-19). Memorising new messages starts again at `resetsAt`
+   * or with an upgrade. True in `exhausted` too, where history has stopped as well.
+   */
+  readonly livePaused: boolean;
   /** Chats on this phone whose history waits on a pause or on the Space's messages. */
   readonly waiting: number;
 };
@@ -77,6 +83,8 @@ export function usageStatus(
     resetsAt: usage.resetsAt,
   };
   const waiting = device.historyPaused + device.quotaExhausted;
+  // The API's live reservation takes from the quota alone, so live messages stop when it has nothing left.
+  const livePaused = usage.quotaLeft <= 0;
   const held = (
     state: UsageStatus["state"],
     action: UsageStatus["action"],
@@ -84,7 +92,8 @@ export function usageStatus(
     state,
     figures,
     action,
-    upgrade: state === "exhausted",
+    upgrade: livePaused,
+    livePaused,
     waiting,
   });
   switch (usage.historyState) {

@@ -36,9 +36,9 @@ import { spaceSubtitle } from "../../../packages/client/messenger/src/features/a
 // the Space and on its Chats tab, and the seats banner after a downgrade. The
 // views are render-only; the sections' hooks feed them.
 
-const SyncStatusGroup = await feature(
-  "account/components/settings/SyncStatusGroup.tsx",
-  "SyncStatusGroup",
+const SpaceSyncView = await feature(
+  "groups/components/space/SpaceSyncView.tsx",
+  "SpaceSyncView",
 );
 const SpaceBannersView = await feature(
   "groups/components/space/SpaceBannersView.tsx",
@@ -48,13 +48,9 @@ const HistoryNotice = await feature(
   "sync/components/HistoryNotice.tsx",
   "HistoryNotice",
 );
-const InviteForm = await feature(
-  "groups/components/space/InviteForm.tsx",
-  "InviteForm",
-);
-const InviteLinkView = await feature(
-  "groups/components/space/InviteLinkView.tsx",
-  "InviteLinkView",
+const InviteSections = await feature(
+  "groups/components/invite/InviteSections.tsx",
+  "InviteSections",
 );
 
 const KINDS: ThemeKind[] = ["ios", "android"];
@@ -157,6 +153,55 @@ test("each of the five states says its own words, with the month's figures under
   );
 });
 
+test("with the month's quota used while the gift keeps history going, the status says live messages are paused, not up to date", () => {
+  // The owner's answer, 2026-10-19: live messages are refused once the quota is used, even with gift left.
+  const importing = usageStatus(
+    usage({ quotaLeft: 0, giftLeft: 4_000 }),
+    device({ working: 2, quotaExhausted: 1 }),
+  )!;
+  expect(importing).toMatchObject({
+    state: "analysing",
+    livePaused: true,
+    upgrade: true,
+  });
+  const row = syncRow(importing, true, "UTC");
+  expect(row).toMatchObject({
+    title: "Live messages paused",
+    icon: "pause",
+    livePaused: true,
+    upgrade: true,
+  });
+  expect(row.subtitle).toBe(
+    "Monthly quota used · Resets Nov 3. History is still importing with your gift. 1 chat waiting.",
+  );
+  const done = syncRow(
+    usageStatus(usage({ quotaLeft: 0, giftLeft: 4_000 }), device())!,
+    false,
+    "UTC",
+  );
+  expect(done.title).toBe("Live messages paused");
+  expect(done.subtitle).toBe(
+    "Monthly quota used · Resets Nov 3. History is up to date. Ask the Space's owner to upgrade.",
+  );
+  expect(done.upgrade).toBe(false);
+  // A paused history with the quota used says live messages wait for the reset too.
+  const paused = syncRow(
+    usageStatus(
+      usage({ historyState: "manual_paused", quotaLeft: 0, giftLeft: 10 }),
+      device(),
+    )!,
+    true,
+    "UTC",
+  );
+  expect(paused.title).toBe("Manually paused");
+  expect(paused.subtitle).toBe(
+    "You paused history. Live messages are paused until Nov 3: the monthly quota is used.",
+  );
+  // With quota left nothing is paused for live messages.
+  expect(STATES.up_to_date.livePaused).toBe(false);
+  expect(syncRow(STATES.up_to_date, true, "UTC").title).toBe("Up to date");
+});
+
 test("Resume is offered for a paused history and Upgrade for an exhausted month, and only the owner can upgrade", () => {
   const rows = ownerRows();
   // Resume continues a history the Space paused, or ends the person's own pause; nothing else is resumable.
@@ -198,7 +243,6 @@ test("Resume is offered for a paused history and Upgrade for an exhausted month,
 function group(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
-    space: "Family",
     row: syncRow(STATES.auto_paused, true, "UTC"),
     resuming: false,
     onResume: () => calls.push("resume"),
@@ -206,15 +250,16 @@ function group(extra: r<Record<string, unknown>> = {}) {
     failure: "",
     ...extra,
   };
-  return { calls, tree: draw(SyncStatusGroup, props) };
+  return { calls, tree: draw(SpaceSyncView, props) };
 }
 
-test("Settings shows a group for the Space: its state, the figures, and Resume that continues a paused history", () => {
+test("the Space shows its sync status: its state, the figures, and Resume that continues a paused history", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = group();
     const said_ = said(tree);
-    expect(said_).toContain("Sync status · Family");
+    expect(said_).toContain("Sync status");
+    expect(said_).not.toContain("Sync status ·");
     expect(said_).toContain("Automatically paused to save usage");
     expect(said_).toContain("History used 35,000 messages.");
     expect(symbols(tree, "pause")).toHaveLength(1);
@@ -486,45 +531,28 @@ test("the Chats banner's actions are the kit's native text buttons and sit in co
   }
 });
 
-test("the seat limit's refusal offers the owner Upgrade, on the invitation and on the invite link, and nobody else", () => {
+test("the seat limit's refusal offers the owner Upgrade on the invite page, and nobody else", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const invite = (onUpgrade: (() => void) | null) =>
-      draw(InviteForm, {
-        onAsk: noop,
-        busy: false,
-        issued: null,
-        onShare: noop,
-        onRevoke: noop,
+    const page = (onUpgrade: (() => void) | null) =>
+      draw(InviteSections, {
+        addresses: [],
+        onAdd: () => true,
+        onRemove: noop,
+        emailError: undefined,
+        adding: false,
+        footer: "",
+        onShareLink: noop,
+        linkBusy: false,
         status: "This Space has used all the seats on its plan.",
         onUpgrade,
       });
     const calls: string[] = [];
-    const refused = invite(() => calls.push("upgrade"));
+    const refused = page(() => calls.push("upgrade"));
     expect(said(refused)).toContain("used all the seats");
     pressRow(refused, "Upgrade");
     expect(calls).toEqual(["upgrade"]);
-    expect(formRows(invite(null)).map((row) => row.label)).not.toContain(
-      "Upgrade",
-    );
-    const link = (onUpgrade: (() => void) | null) =>
-      draw(InviteLinkView, {
-        state: "ready",
-        onRetry: noop,
-        shareable: false,
-        onShare: noop,
-        rows: [],
-        more: null,
-        busy: false,
-        onCreate: noop,
-        onRevoke: noop,
-        status: "This Space has used all the seats on its plan.",
-        onUpgrade,
-      });
-    const linked = link(() => calls.push("upgrade link"));
-    pressRow(linked, "Upgrade");
-    expect(calls).toEqual(["upgrade", "upgrade link"]);
-    expect(formRows(link(null)).map((row) => row.label)).not.toContain(
+    expect(formRows(page(null)).map((row) => row.label)).not.toContain(
       "Upgrade",
     );
   }
@@ -538,25 +566,21 @@ const source = (path: string) =>
     "utf8",
   );
 
-test("each screen that shows a status or a banner is wired where it belongs: Settings between Chat apps and Devices, the Space and the Space's Chats tab, and Upgrade opens the Plans route", () => {
+test("each screen that shows a status or a banner is wired where it belongs: the Space (not Settings, C137) and the Space's Chats tab, and Upgrade opens the Plans route", () => {
   const settings = source("src/features/account/screens/SettingsScreen.tsx");
-  const order = ["<ChatAppsSection", "<SyncStatusSection", "<DevicesSection"];
-  expect(order.map((tag) => settings.indexOf(tag))).toEqual(
-    [...order.map((tag) => settings.indexOf(tag))].sort((a, b) => a - b),
-  );
-  expect(order.every((tag) => settings.includes(tag))).toBe(true);
-  expect(source("src/features/groups/screens/SpaceScreen.tsx")).toContain(
-    "<SpaceBannersSection group={group} />",
-  );
+  expect(settings).not.toContain("SyncStatus");
+  const spaceScreen = source("src/features/groups/screens/SpaceScreen.tsx");
+  expect(spaceScreen).toContain("<SpaceBannersSection group={group} />");
+  expect(spaceScreen).toContain("<SpaceSyncSection group={group} />");
   const chats = source("src/features/chats/screens/ChatsScreen.tsx");
   expect(chats).toContain("<SpaceHistoryNotice");
   expect(chats).toContain('view.kind === "paid"');
   // Every Upgrade opens the Space's Plans route, which the root layout declares and a route file serves.
   for (const path of [
-    "src/features/account/components/settings/SyncStatusSection.tsx",
+    "src/features/groups/components/space/SpaceSyncSection.tsx",
     "src/features/groups/components/space/SpaceBannersSection.tsx",
-    "src/features/groups/components/space/InviteSection.tsx",
-    "src/features/groups/components/space/InviteLinkSection.tsx",
+    "src/features/groups/components/space/SpaceStatusSection.tsx",
+    "src/features/groups/hooks/useSpaceInvitePage.ts",
   ])
     expect(source(path)).toContain("changePlanHref(group.groupId)");
   expect(source("app/_layout.tsx")).toContain('<Stack.Screen name="plans"');

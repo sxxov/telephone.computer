@@ -26,13 +26,18 @@ import {
 import { changeRegisteredSelection } from "../../../packages/client/messenger/src/features/groups/registration";
 import {
   inviteMessage,
-  inviteToken,
+  newInviteToken,
 } from "../../../packages/client/messenger/src/features/groups/invite-link";
+import {
+  acceptInvitation,
+  declineInvitation,
+  inviteEmails,
+  readReceivedInvitations,
+  readSpaceInvitationsPage,
+} from "../../../packages/client/messenger/src/features/groups/invitations";
 import {
   changeSelection,
   createInviteLink,
-  inviteMember,
-  joinGroup,
   joinSpace,
   leaveGroup,
   readGroupsPage,
@@ -239,6 +244,21 @@ function creationRun(
 
 const budget = () => AbortSignal.timeout(30_000);
 
+/** The owner invites the member's sign-in address, and the member accepts the invite their app lists (C137). */
+async function inviteAndAccept(
+  owner: r<{ client: ApiClient; groupId: string }>,
+  member: r<{ client: ApiClient; user: { email: string } }>,
+) {
+  const invited = await inviteEmails(owner.client, owner.groupId, [
+    member.user.email,
+  ]);
+  if (invited.kind !== "invited") throw new Error("Expected an invitation");
+  const waiting = await readReceivedInvitations(member.client);
+  const mine = waiting.find((item) => item.groupId === owner.groupId);
+  if (mine === undefined) throw new Error("Expected the invite in the app");
+  return (await acceptInvitation(member.client, mine.invitationId)).kind;
+}
+
 test("a Space is made once, with its chats, when the create answer is lost and the app restarts", async () => {
   const session = await signIn(0);
   await seedGroupGrant(api.control, session.user.userId, "grant-restart");
@@ -258,7 +278,7 @@ test("a Space is made once, with its chats, when the create answer is lost and t
     chats: phoneChats.slice(0, 2),
     icon: null,
     emails: [],
-    link: false,
+    linkToken: null,
     created: null,
   };
   await expect(
@@ -413,38 +433,49 @@ test("a selection that changes while it is paged is read again from the start", 
   expect(read.selection.keys.has(keys[5]!)).toBe(false);
 });
 
-test("an invited person joins with the code; members leave, owners cannot", async () => {
+test("an invite shows in the invitee's app by their sign-in address; they accept or decline it; members leave, owners cannot", async () => {
   const owner = await newGroup(3, "Members");
   const member = await signIn(4);
   const other = await signIn(5);
-  const invited = await inviteMember(owner.client, owner.groupId, {
-    email: member.user.email,
-    role: "member",
-  });
-  if (invited.kind !== "invited") throw new Error("Expected an invitation");
-  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  expect(await inviteAndAccept(owner, member)).toBe("joined");
   const listed = await readGroupsPage(member.client, null);
   expect(listed.items).toMatchObject([
     { groupId: owner.groupId, name: "Members", role: "member" },
   ]);
+  expect(await readReceivedInvitations(member.client)).toEqual([]);
 
-  const revoked = await inviteMember(owner.client, owner.groupId, {
-    email: other.user.email,
-    role: "admin",
-  });
-  if (revoked.kind !== "invited") throw new Error("Expected an invitation");
+  // A revoked invite leaves the invitee's app; a declined one leaves it too, and the owner's list with it.
   expect(
-    await revokeInvitation(owner.client, owner.groupId, revoked.invitationId),
-  ).toBe("revoked");
-  expect(await joinGroup(other.client, revoked.token)).toBe(
-    "invalid_invitation",
+    (await inviteEmails(owner.client, owner.groupId, [other.user.email])).kind,
+  ).toBe("invited");
+  const pending = await readSpaceInvitationsPage(
+    owner.client,
+    owner.groupId,
+    null,
   );
+  if (pending.kind !== "listed") throw new Error("Expected the owner's list");
+  expect(pending.items.map((item) => item.email)).toEqual([
+    other.user.email.toLowerCase(),
+  ]);
   expect(
-    await inviteMember(member.client, owner.groupId, {
-      email: other.user.email,
-      role: "member",
-    }),
-  ).toEqual({ kind: "not_authorized" });
+    await revokeInvitation(
+      owner.client,
+      owner.groupId,
+      pending.items[0]!.invitationId,
+    ),
+  ).toBe("revoked");
+  expect(await readReceivedInvitations(other.client)).toEqual([]);
+  await inviteEmails(owner.client, owner.groupId, [other.user.email]);
+  const again = await readReceivedInvitations(other.client);
+  expect(again).toHaveLength(1);
+  expect(again[0]).toMatchObject({ spaceName: "Members", role: "member" });
+  expect(await declineInvitation(other.client, again[0]!.invitationId)).toBe(
+    "declined",
+  );
+  expect(await readReceivedInvitations(other.client)).toEqual([]);
+  expect(
+    await inviteEmails(member.client, owner.groupId, [other.user.email]),
+  ).toEqual({ kind: "not_authorized", emails: [] });
 
   expect(await leaveGroup(owner.client, owner.groupId)).toBe("not_authorized");
   expect(await leaveGroup(member.client, owner.groupId)).toBe("changed");
@@ -481,12 +512,7 @@ const phoneChats = (
 test("the group screen registers one chat, assigns it, removes it and lists members", async () => {
   const owner = await newGroup(6, "One chat");
   const member = await signIn(7);
-  const invited = await inviteMember(owner.client, owner.groupId, {
-    email: member.user.email,
-    role: "member",
-  });
-  if (invited.kind !== "invited") throw new Error("Expected an invitation");
-  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  expect(await inviteAndAccept(owner, member)).toBe("joined");
   // The sync hint: the selection the server holds when it runs.
   const hinted: Promise<Selection>[] = [];
   const hint = () => {
@@ -579,12 +605,7 @@ test("the group screen registers one chat, assigns it, removes it and lists memb
 test("a member's conversation reads the chat's replyable targets a page at a time (P2-06)", async () => {
   const owner = await newGroup(4, "Replyable");
   const member = await signIn(5);
-  const invited = await inviteMember(owner.client, owner.groupId, {
-    email: member.user.email,
-    role: "member",
-  });
-  if (invited.kind !== "invited") throw new Error("Expected an invitation");
-  expect(await joinGroup(member.client, invited.token)).toBe("joined");
+  expect(await inviteAndAccept(owner, member)).toBe("joined");
   const [chatKey] = await seedGroupChats(api.control, owner.user.userId, 1);
   expect(
     await changeSelection(owner.client, owner.groupId, {
@@ -685,7 +706,7 @@ test("the new Space flow makes the Space with every chat through Select All in o
       chats: phoneChats,
       icon: null,
       emails: [invitee.email],
-      link: false,
+      linkToken: null,
       created: null,
     },
     (now) =>
@@ -713,19 +734,26 @@ test("the new Space flow makes the Space with every chat through Select All in o
   );
   // The sync services hear the Space and its chats settled, once.
   expect(settled).toBe(1);
-  // The invited person joins with the code the flow issued.
-  expect(result.invitations).toHaveLength(1);
+  // The invite went out with the Space: the invited person's app lists it, and they join from it.
+  expect(result.seatsRefused).toBe(false);
   const member = await signIn(3);
-  expect(await joinGroup(member.client, result.invitations[0]!.token)).toBe(
-    "joined",
-  );
+  expect(
+    await inviteAndAccept(
+      { client: owner.client, groupId: result.groupId },
+      member,
+    ),
+  ).toBe("joined");
 });
 
-test("a Space made with an icon and an invite link: members read the icon, and a pasted link admits people until it is revoked (P3-21)", async () => {
+test("a Space made with an icon and the invite link the owner shared before it existed: members read the icon, and the link admits people until it is revoked (P3-21, C137)", async () => {
   const owner = await signIn(9);
   await seedGroupGrant(api.control, owner.user.userId, "grant-links");
   const db = await (await localDatabase()).open();
   const icon = { glyph: "trophy", color: "purple" } as const;
+  // The phone made the link's token when the owner shared it, before the Space existed.
+  const token = newInviteToken((count) =>
+    Uint8Array.from({ length: count }, (_, index) => (index * 7 + 3) % 256),
+  );
   const result = await startSpaceCreation(
     creationRun(db, owner.client, owner.user.userId),
     {
@@ -734,16 +762,18 @@ test("a Space made with an icon and an invite link: members read the icon, and a
       chats: phoneChats.slice(0, 1),
       icon,
       emails: [],
-      link: true,
+      linkToken: token,
       created: null,
     },
     () => undefined,
     budget(),
   );
-  if (result.kind !== "created" || result.link === null)
-    throw new Error(`Space ${result.kind}`);
+  if (result.kind !== "created") throw new Error(`Space ${result.kind}`);
   const { groupId } = result;
-  const { link } = result;
+  const links = await readInviteLinksPage(owner.client, groupId, null);
+  if (links.kind !== "listed" || links.items[0] === undefined)
+    throw new Error("Expected the shared link");
+  const link = { ...links.items[0], token };
   expect((await readGroupsPage(owner.client, null)).items[0]?.icon).toEqual(
     icon,
   );
@@ -755,13 +785,12 @@ test("a Space made with an icon and an invite link: members read the icon, and a
   });
   expect(JSON.stringify(listed)).not.toContain(link.token);
 
-  // A person pastes the message the share sheet sent; the token is found in it.
+  // The share sheet sent the link with the token in it; opening it joins.
   const message = inviteMessage("Links", link.token);
-  expect(message).toContain("Links");
-  expect(inviteToken(message)).toBe(link.token);
+  expect(message).toContain(`join/${token}`);
   const member = await signIn(10);
   // The answer names the Space, so the app can open it.
-  expect(await joinSpace(member.client, inviteToken(message))).toEqual({
+  expect(await joinSpace(member.client, token)).toEqual({
     kind: "joined",
     groupId,
     accessEpoch: expect.any(Number),
@@ -771,7 +800,7 @@ test("a Space made with an icon and an invite link: members read the icon, and a
     role: "member",
     icon,
   });
-  expect(await joinSpace(member.client, inviteToken(message))).toMatchObject({
+  expect(await joinSpace(member.client, token)).toMatchObject({
     kind: "existing",
     groupId,
   });
@@ -797,7 +826,7 @@ test("a Space made with an icon and an invite link: members read the icon, and a
     "revoked",
   );
   const outsider = await signIn(11);
-  expect(await joinGroup(outsider.client, inviteToken(message))).toBe(
+  expect((await joinSpace(outsider.client, token)).kind).toBe(
     "invalid_invitation",
   );
   expect(await readInviteLinksPage(owner.client, groupId, null)).toEqual({

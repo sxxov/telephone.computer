@@ -17,7 +17,7 @@ test("a full queue leaves a valid invitation, membership and tenant untouched un
     const invitation = await fixture.groups.invite(
       fixture.users[0]!.userId,
       group.groupId,
-      { email: member.email, role: "member" },
+      { emails: [member.email], role: "member" },
       fixture.signal,
     );
     if (invitation.kind !== "invited") throw new Error("Expected invitation");
@@ -36,18 +36,18 @@ test("a full queue leaves a valid invitation, membership and tenant untouched un
     );
     const recipient = { email: member.email, emailVerified: true };
     expect(
-      await fixture.groups.join(
+      await fixture.groups.acceptInvitation(
         member.userId,
         recipient,
-        { token: "invalid-token" },
+        "unknown-invitation",
         fixture.signal,
       ),
     ).toEqual({ kind: "invalid_invitation" });
     expect(
-      await fixture.groups.join(
+      await fixture.groups.acceptInvitation(
         member.userId,
         recipient,
-        { token: invitation.token },
+        invitation.invitations[0]!.invitationId,
         fixture.signal,
       ),
     ).toEqual({ kind: "capacity_exhausted" });
@@ -87,10 +87,10 @@ test("a full queue leaves a valid invitation, membership and tenant untouched un
     );
     expect(
       (
-        await fixture.groups.join(
+        await fixture.groups.acceptInvitation(
           member.userId,
           recipient,
-          { token: invitation.token },
+          invitation.invitations[0]!.invitationId,
           fixture.signal,
         )
       ).kind,

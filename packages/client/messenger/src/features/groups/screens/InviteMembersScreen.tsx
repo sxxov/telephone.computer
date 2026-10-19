@@ -1,68 +1,57 @@
-import { useMemo, useState } from "react";
-import {
-  SUGGESTED_CHATS_SCANNED,
-  SUGGESTED_CONTACTS_MAX,
-} from "../../../limits";
-import { useChatList } from "../../chats/api";
-import { useLinkedAccounts } from "../../connections/api";
+import * as Crypto from "expo-crypto";
+import { useState } from "react";
+import { nativeActions } from "../../../ui/form/native-actions";
 import { InviteView } from "../components/flow/InviteView";
-import { suggestedContacts } from "../contacts";
-import { addEmail, invitedCount, removeEmail, toggleContact } from "../draft";
+import type { InviteAddress } from "../components/invite/InviteSections";
+import { addEmail } from "../draft";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { updateDraft, useGroupDraft } from "../hooks/useGroupDraft";
+import { shareInvite } from "../components/space/share";
+import { newInviteToken } from "../invite-link";
+import { EMAIL_ERRORS } from "../text";
 
-const EMAIL_ERRORS = {
-  invalid: "Enter a valid email address.",
-  duplicate: "That address is already on the list.",
-} as const;
-
-/** Step 3 of the new Space flow: who to invite. */
+/**
+ * Step 3 of the new Space flow: who to invite (C137). The addresses wait in the draft and go out when the Space is
+ * made. The invite link opens the share sheet now: its token is made on the phone the first time, kept in the draft,
+ * and the Space's link is made with it.
+ */
 export function InviteMembersScreen() {
   const nav = useFlowNavigation("invite");
   const draft = useGroupDraft();
-  const linked = useLinkedAccounts();
-  const chats = useChatList(linked.accounts);
-  const newest = useMemo(
-    () => chats.rows.slice(0, SUGGESTED_CHATS_SCANNED),
-    [chats.rows],
-  );
-  const contacts = useMemo(
-    () => suggestedContacts(newest, SUGGESTED_CONTACTS_MAX),
-    [newest],
-  );
   const [emailError, setEmailError] = useState<string | undefined>(undefined);
-  // The address field empties when one is added, by starting it again.
-  const [emailResetKey, setEmailResetKey] = useState(0);
-  const [noteOpen, setNoteOpen] = useState(false);
-  const add = (typed: string) => {
-    const entry = addEmail(draft, typed);
+  const add = (typed: string): boolean => {
+    const entry = addEmail(draft.emails, typed);
     if (entry.kind !== "added") {
       setEmailError(EMAIL_ERRORS[entry.kind]);
-      return;
+      return false;
     }
-    updateDraft(() => entry.draft);
+    updateDraft((now) => ({ ...now, emails: entry.emails }));
     setEmailError(undefined);
-    setEmailResetKey((key: number) => key + 1);
+    return true;
+  };
+  const shareLink = () => {
+    const token = draft.linkToken ?? newInviteToken(Crypto.getRandomBytes);
+    if (draft.linkToken === null)
+      updateDraft((now) => ({ ...now, linkToken: token }));
+    const name = draft.name.trim();
+    shareInvite(nativeActions, name === "" ? "my Space" : name, token);
   };
   return (
     <InviteView
-      linkChosen={draft.link}
-      onLink={() => updateDraft((now) => ({ ...now, link: !now.link }))}
-      emails={draft.emails}
+      addresses={draft.emails.map((email: string): InviteAddress => ({
+        key: email,
+        email,
+        removing: false,
+      }))}
+      onAdd={add}
+      onRemove={(address: r<InviteAddress>) =>
+        updateDraft((now) => ({
+          ...now,
+          emails: now.emails.filter((kept: string) => kept !== address.email),
+        }))
+      }
       emailError={emailError}
-      emailResetKey={emailResetKey}
-      onAddEmail={add}
-      onRemoveEmail={(address: string) =>
-        updateDraft((now) => removeEmail(now, address))
-      }
-      contacts={contacts}
-      invited={draft.contacts}
-      onToggleContact={(contact) =>
-        updateDraft((now) => toggleContact(now, contact.chatKey))
-      }
-      invitedCount={invitedCount(draft)}
-      noteOpen={noteOpen}
-      onToggleNote={() => setNoteOpen((open: boolean) => !open)}
+      onShareLink={shareLink}
       onSkip={nav.next}
       onContinue={nav.next}
     />

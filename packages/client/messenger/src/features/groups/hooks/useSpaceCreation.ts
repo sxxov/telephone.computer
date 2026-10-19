@@ -15,7 +15,6 @@ import {
   type CreationRun,
   type SpaceRequest,
 } from "../space-creation";
-import { setIssuedInvitations, setIssuedLink } from "./useGroupDraft";
 
 async function creationRun(account: ReadyAccount): Promise<CreationRun> {
   return {
@@ -70,8 +69,8 @@ export function useCreateSpace(paid: PaidAccount) {
 
 /**
  * Carries on with a Space creation a killed app left, once per start and account: the Space already exists
- * or the same operation is sent again, and only what was not confirmed is done. Invitation codes or a link it
- * issues are shown on the Space, as the flow shows them, because their tokens are shown once.
+ * or the same operation is sent again, and only what was not confirmed is done. When the plan had no seat for
+ * the people invited, the Space opens, as after the flow.
  */
 export function useResumeSpaceCreation(paid: PaidAccount): void {
   const router = useRouter();
@@ -91,10 +90,7 @@ export function useResumeSpaceCreation(paid: PaidAccount): void {
       }
     },
     onSuccess: (result) => {
-      if (result?.kind !== "created") return;
-      if (result.invitations.length === 0 && result.link === null) return;
-      setIssuedInvitations(result.invitations);
-      setIssuedLink(result.link);
+      if (result?.kind !== "created" || !result.seatsRefused) return;
       router.push({ pathname: "/groups/[id]", params: { id: result.groupId } });
     },
     onSettled: () =>

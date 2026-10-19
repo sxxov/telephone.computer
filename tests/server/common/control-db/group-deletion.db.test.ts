@@ -94,18 +94,20 @@ async function seedGroupState(
       })),
     ),
   );
-  const tokens = [];
-  for (let index = 0; index < INVITATIONS; index++) {
-    const invitation = await groups.invite(
-      userIds[0]!,
-      groupId,
-      { email: `pending-${index}@example.test`, role: "member" },
-      SIGNAL,
-    );
-    if (invitation.kind !== "invited") throw new Error(invitation.kind);
-    tokens.push(invitation.token);
-  }
-  return tokens;
+  const invited = await groups.invite(
+    userIds[0]!,
+    groupId,
+    {
+      emails: Array.from(
+        { length: INVITATIONS },
+        (_, index) => `pending-${index}@example.test`,
+      ),
+      role: "member",
+    },
+    SIGNAL,
+  );
+  if (invited.kind !== "invited") throw new Error(invited.kind);
+  return invited.invitations.map((invitation) => invitation.invitationId);
 }
 
 async function rowsOf(control: ControlDb, groupId: string): Promise<Rows> {
@@ -127,7 +129,7 @@ async function expectGone(
   groups: r<GroupQueries>,
   people: People,
   groupId: string,
-  token: string,
+  invitationId: string,
 ) {
   const signal = SIGNAL;
   const [owner, member] = people.userIds;
@@ -146,7 +148,7 @@ async function expectGone(
       await groups.invite(
         owner!,
         groupId,
-        { email: "late@example.test", role: "member" },
+        { emails: ["late@example.test"], role: "member" },
         signal,
       )
     ).kind,
@@ -154,10 +156,10 @@ async function expectGone(
   const { outsider } = people;
   expect(
     (
-      await groups.join(
+      await groups.acceptInvitation(
         outsider.userId,
         { email: outsider.email, emailVerified: true },
-        { token },
+        invitationId,
         signal,
       )
     ).kind,
@@ -218,7 +220,12 @@ test("the owner deletes a 50-member group for every member in one batch, and dis
       chatKey: fixture.chatKeys[0]!,
       outsider: fixture.users.at(-1)!,
     };
-    const tokens = await seedGroupState(control, groups, people, groupId);
+    const invitationIds = await seedGroupState(
+      control,
+      groups,
+      people,
+      groupId,
+    );
     const otherRows = await rowsOf(control, other.groupId);
     expect(await rowsOf(control, groupId)).toEqual({
       members: MEMBERS + 1,
@@ -271,7 +278,7 @@ test("the owner deletes a 50-member group for every member in one batch, and dis
       disposed_at: null,
       active: 0,
     });
-    await expectGone(control, groups, people, groupId, tokens[0]!);
+    await expectGone(control, groups, people, groupId, invitationIds[0]!);
     // A repeat by the owner answers `existing` and writes nothing.
     const settled = await headsOf(control, userIds);
     expect(await groups.delete(owner!, groupId, signal)).toEqual({
@@ -338,7 +345,7 @@ test("the owner deletes a 50-member group for every member in one batch, and dis
     expect(await groups.delete(owner!, groupId, signal)).toEqual({
       kind: "existing",
     });
-    await expectGone(control, groups, people, groupId, tokens[1]!);
+    await expectGone(control, groups, people, groupId, invitationIds[1]!);
   } finally {
     await fixture.cleanup();
   }

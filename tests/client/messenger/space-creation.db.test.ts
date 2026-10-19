@@ -25,12 +25,12 @@ import { makeTempDir } from "../../support/tmp";
 import { fileSqliteDriver } from "./sqlite-driver";
 
 // Creating a Space: one request makes it with its chats (C131), then its icon,
-// invitations and link, each confirmed in the local database, over a scripted
-// API and the real saved-creation store.
+// its invites in one request and the invite link the owner already shared
+// (C137), each confirmed in the local database, over a scripted API and the
+// real saved-creation store.
 
 const ORIGIN = "https://api.example.test";
 const SCOPE = { origin: ORIGIN, ownerId: "user-a" };
-const TOKEN = "T".repeat(43);
 const LINK_TOKEN = "L".repeat(43);
 
 let directory: string;
@@ -118,9 +118,13 @@ function scriptedApi(answer: Answer = () => undefined) {
       return Response.json(
         {
           kind: "invited",
-          invitationId: "invitation-1",
-          token: TOKEN,
-          expiresAt: 9,
+          invitations: (request.body as { emails: string[] }).emails.map(
+            (email, index) => ({
+              invitationId: `invitation-${String(index)}`,
+              email,
+              expiresAt: 9,
+            }),
+          ),
         },
         { status: 201 },
       );
@@ -129,7 +133,7 @@ function scriptedApi(answer: Answer = () => undefined) {
         {
           kind: "created",
           linkId: "link-1",
-          token: LINK_TOKEN,
+          token: (request.body as { token: string }).token,
           expiresAt: 99,
           maxUses: 50,
         },
@@ -190,7 +194,7 @@ function request(extra: Partial<SpaceRequest> = {}): SpaceRequest {
     chats: [chat(1), chat(2)],
     icon: null,
     emails: [],
-    link: false,
+    linkToken: null,
     created: null,
     ...extra,
   };
@@ -233,8 +237,7 @@ test("Select All registers the loaded chats, then one request makes the Space wi
   expect(result).toEqual({
     kind: "created",
     groupId: "group-a",
-    invitations: [{ email: "mei@example.com", token: TOKEN }],
-    link: null,
+    seatsRefused: false,
   });
   // No epoch read and no mode change: the Space and its selection are one request.
   expect(lines(api.sent)).toEqual([
@@ -341,13 +344,11 @@ test("a pick longer than one request carries shares the rest after the Space exi
   expect(await stored(db)).toBeNull();
 });
 
-test("an invitation that fails is the only one tried again, and none is sent twice", async () => {
+test("the invites go out together in one request when the Space is made, and a refusal is tried again as a whole", async () => {
   const db = await open();
   let refuse = true;
   const api = scriptedApi((sent) =>
-    refuse &&
-    sent.path.endsWith("/invitations") &&
-    (sent.body as { email: string }).email === "late@example.com"
+    refuse && sent.path.endsWith("/invitations")
       ? Response.json({ kind: "not_authorized" }, { status: 403 })
       : undefined,
   );
@@ -355,22 +356,22 @@ test("an invitation that fails is the only one tried again, and none is sent twi
   const emails = ["early@example.com", "late@example.com"];
   expect(
     await startSpaceCreation(run, request({ emails }), () => undefined, never),
-  ).toEqual({ kind: "invite_failed", email: "late@example.com" });
-  expect((await stored(db))?.progress).toMatchObject({
-    invited: ["early@example.com"],
-  });
+  ).toEqual({ kind: "invite_failed" });
+  expect((await stored(db))?.progress).toMatchObject({ invited: [] });
   refuse = false;
   expect(await resumeSpaceCreation(run, () => undefined, never)).toEqual({
     kind: "created",
     groupId: "group-a",
-    invitations: [{ email: "late@example.com", token: TOKEN }],
-    link: null,
+    seatsRefused: false,
   });
   expect(
     api.sent
       .filter((sent) => sent.path.endsWith("/invitations"))
-      .map((sent) => (sent.body as { email: string }).email),
-  ).toEqual(["early@example.com", "late@example.com", "late@example.com"]);
+      .map((sent) => sent.body),
+  ).toEqual([
+    { emails, role: "member" },
+    { emails, role: "member" },
+  ]);
   expect(await stored(db)).toBeNull();
 });
 
@@ -445,7 +446,7 @@ test("killed before the create answer: the restart sends the same operation, and
   await expect(
     startSpaceCreation(
       first.run,
-      request({ emails: ["mei@example.com"], link: true }),
+      request({ emails: ["mei@example.com"], linkToken: LINK_TOKEN }),
       () => undefined,
       never,
     ),
@@ -454,14 +455,9 @@ test("killed before the create answer: the restart sends the same operation, and
 
   db = await restart(db);
   const second = runOver(db, api.client, api.sent);
-  expect(
-    await resumeSpaceCreation(second.run, () => undefined, never),
-  ).toMatchObject({
-    kind: "created",
-    groupId: "group-a",
-    invitations: [{ email: "mei@example.com", token: TOKEN }],
-    link: { linkId: "link-1" },
-  });
+  expect(await resumeSpaceCreation(second.run, () => undefined, never)).toEqual(
+    { kind: "created", groupId: "group-a", seatsRefused: false },
+  );
   expect(made).toBe(2);
   const bodies = api.sent
     .filter((sent) => sent.path === "/v2/groups")
@@ -481,7 +477,7 @@ test("killed after the create answer: the restart does the icon, invitations and
   const choices = {
     icon: { glyph: "heart", color: "teal" } as const,
     emails: ["mei@example.com", "li@example.com"],
-    link: true,
+    linkToken: LINK_TOKEN,
   };
   const first = runOver(db, api.client, api.sent);
   await expect(
@@ -502,35 +498,28 @@ test("killed after the create answer: the restart does the icon, invitations and
   const recorder = progressRecorder();
   expect(
     await resumeSpaceCreation(second.run, recorder.onProgress, never),
-  ).toMatchObject({
-    kind: "created",
-    groupId: "group-a",
-    invitations: [
-      { email: "mei@example.com", token: TOKEN },
-      { email: "li@example.com", token: TOKEN },
-    ],
-    link: { linkId: "link-1", token: LINK_TOKEN },
-  });
+  ).toEqual({ kind: "created", groupId: "group-a", seatsRefused: false });
   const sent = lines(api.sent);
   expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);
   expect(sent.filter((line) => line.endsWith("/icon"))).toHaveLength(2);
-  expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(2);
-  expect(sent.filter((line) => line.endsWith("/invite-links"))).toHaveLength(1);
+  expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(1);
+  // The link is made with the token the owner already shared.
+  const links = api.sent.filter((one) => one.path.endsWith("/invite-links"));
+  expect(links.map((one) => one.body)).toEqual([{ token: LINK_TOKEN }]);
   expect(
     recorder.seen.map((now) => [now.icon, now.invited.length, now.link]),
   ).toEqual([
     [true, 0, false],
-    [true, 1, false],
     [true, 2, false],
     [true, 2, true],
   ]);
   expect(await stored(db)).toBeNull();
 });
 
-test("a plan with no seat for an invitation says so, and records nothing as invited", async () => {
+test("a plan with no seat for the people invited or the shared link still makes the Space, says so on the result, and tries neither again", async () => {
   const db = await open();
   const api = scriptedApi((sent) =>
-    sent.path.endsWith("/invitations")
+    sent.path.endsWith("/invitations") || sent.path.endsWith("/invite-links")
       ? Response.json({ kind: "seat_limit" }, { status: 403 })
       : undefined,
   );
@@ -538,42 +527,15 @@ test("a plan with no seat for an invitation says so, and records nothing as invi
   expect(
     await startSpaceCreation(
       run,
-      request({ emails: ["mei@example.com"] }),
+      request({ emails: ["mei@example.com"], linkToken: LINK_TOKEN }),
       () => undefined,
       never,
     ),
-  ).toEqual({
-    kind: "invite_failed",
-    email: "mei@example.com",
-    reason: "seat_limit",
-  });
-  // The Space exists, so a later try carries on from it.
-  expect((await stored(db))?.progress).toMatchObject({
-    groupId: "group-a",
-    invited: [],
-  });
-});
-
-test("a plan with no seat for an invite link says so, once the people invited were sent", async () => {
-  const db = await open();
-  const api = scriptedApi((sent) =>
-    sent.path.endsWith("/invite-links")
-      ? Response.json({ kind: "seat_limit" }, { status: 403 })
-      : undefined,
-  );
-  const { run } = runOver(db, api.client, api.sent);
-  expect(
-    await startSpaceCreation(
-      run,
-      request({ emails: ["mei@example.com"], link: true }),
-      () => undefined,
-      never,
-    ),
-  ).toEqual({ kind: "link_failed", reason: "seat_limit" });
-  expect((await stored(db))?.progress).toMatchObject({
-    invited: ["mei@example.com"],
-    link: false,
-  });
+  ).toEqual({ kind: "created", groupId: "group-a", seatsRefused: true });
+  expect(await stored(db)).toBeNull();
+  const sent = lines(api.sent);
+  expect(sent.filter((line) => line.endsWith("/invitations"))).toHaveLength(1);
+  expect(sent.filter((line) => line.endsWith("/invite-links"))).toHaveLength(1);
 });
 
 test("a link that fails is the only stage tried again", async () => {
@@ -588,16 +550,16 @@ test("a link that fails is the only stage tried again", async () => {
   const first = request({
     emails: ["mei@example.com"],
     icon: { glyph: "home", color: "green" },
-    link: true,
+    linkToken: LINK_TOKEN,
   });
   expect(await startSpaceCreation(run, first, () => undefined, never)).toEqual({
     kind: "link_failed",
   });
   refuse = false;
-  expect(await resumeSpaceCreation(run, () => undefined, never)).toMatchObject({
+  expect(await resumeSpaceCreation(run, () => undefined, never)).toEqual({
     kind: "created",
-    invitations: [],
-    link: { linkId: "link-1", token: LINK_TOKEN },
+    groupId: "group-a",
+    seatsRefused: false,
   });
   const sent = lines(api.sent);
   expect(sent.filter((line) => line === "POST /v2/groups")).toHaveLength(1);

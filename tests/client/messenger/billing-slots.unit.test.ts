@@ -60,9 +60,23 @@ test("the plan cards come from the catalogue, and a price appears only once the 
     ["company", "Company", null],
   ]);
   expect(offers.map((one) => one.features)).toEqual([
-    ["1 seat", "50,000 AI-memorised messages a month"],
-    ["10 seats", "1,000,000 AI-memorised messages a month", "Priority support"],
-    ["100 seats", "5,000,000 AI-memorised messages a month", "On-call support"],
+    [
+      "1 seat, just you",
+      "50,000 AI-memorised messages a month",
+      "A one-time gift of 10,000 messages for your chat history",
+    ],
+    [
+      "10 seats: you and 9 others",
+      "1,000,000 AI-memorised messages a month",
+      "A one-time gift of 100,000 messages for your chat history",
+      "Priority support",
+    ],
+    [
+      "100 seats: you and 99 others",
+      "5,000,000 AI-memorised messages a month",
+      "A one-time gift of 1,000,000 messages for your chat history",
+      "On-call support",
+    ],
   ]);
   expect(offers.map((one) => [one.seats, one.monthlyMessages])).toEqual([
     [1, 50_000],

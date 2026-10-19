@@ -1,10 +1,17 @@
 import type { ReactElement, ReactNode } from "react";
 import { View } from "react-native";
+import { Text } from "../../../../ui/components/Text";
+import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
+import { SearchField } from "../../../../ui/components/SearchField";
 import { SelectedStrip } from "./SelectedStrip";
 import { StepFrame, StepHeading } from "./StepFrame";
 
 export type ChooseChatsViewProps = {
+  /** The search typed so far narrows the list. */
+  onSearch: (query: string) => void;
+  /** How many chats are picked one by one; null with Select All, which picks every chat. */
+  pickedCount: number | null;
   /** The chosen chats among those loaded, for the strip. */
   picked: readonly r<ChatListRow>[];
   /** Taking a chat out of the picks, from the strip. */
@@ -18,12 +25,45 @@ export type ChooseChatsViewProps = {
   onContinue: () => void;
 };
 
+/** What picking means (C137 asked for more than one line; C136's privacy wording). */
+const PICK_EXPLANATION =
+  "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.";
+
+/** "No chats picked yet", "3 chats picked", "Every chat picked". */
+function pickedText(count: number | null): string {
+  if (count === null) return "Every chat picked, including ones you link later";
+  if (count === 0) return "No chats picked yet. Pick at least one to continue.";
+  return `${String(count)} ${count === 1 ? "chat" : "chats"} picked`;
+}
+
+/** The words above the strip: what picking means, and how many are picked (out of the bar, C137). */
+function Explanation(props: r<{ pickedCount: number | null }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        paddingHorizontal: theme.space.lg,
+        gap: theme.space.sm,
+        marginBottom: theme.space.md,
+      }}
+    >
+      <Text role="body">{PICK_EXPLANATION}</Text>
+      <View accessibilityLiveRegion="polite">
+        <Text role="callout" color="mutedForeground">
+          {pickedText(props.pickedCount)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /**
- * Step 1: the chats to share, under the native bar's large title and search
- * bar. "Step 1 of 4", the strip of the chats chosen so far and Select All are
- * the list's header; Continue waits for one chat.
+ * Step 1: the chats to share. The list's header holds "Step 1 of 4", the inline search, what picking means with
+ * the count, the strip of picks (its row kept whether or not anything is picked, so the list never shifts) and
+ * Select All; Continue waits for one chat.
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
+  const theme = useTheme();
   return (
     <StepFrame
       primary={{
@@ -33,8 +73,17 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
       }}
     >
       {props.list(
-        <View>
+        <View style={{ paddingBottom: theme.space.md }}>
           <StepHeading step="chats" />
+          <SearchField
+            placeholder="Search chats"
+            onChange={props.onSearch}
+            layout={{
+              marginHorizontal: theme.space.lg,
+              marginBottom: theme.space.lg,
+            }}
+          />
+          <Explanation pickedCount={props.pickedCount} />
           <SelectedStrip rows={props.picked} onRemove={props.onRemove} />
           {props.selectAll}
         </View>,

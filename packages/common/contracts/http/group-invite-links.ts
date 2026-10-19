@@ -6,6 +6,17 @@ import { GroupParams, InvitationToken } from "./groups";
 export const InviteLinkParams = GroupParams.merge({ linkId: OpaqueId });
 
 /**
+ * The body of `POST /v2/groups/{groupId}/invite-links`. A new Space's flow shares its link through the share sheet
+ * before the Space exists (C137), so the app may name the token itself: 32 random bytes it made, as the server
+ * makes them. Sending the same token again answers the same link, so a retried creation makes no second one.
+ */
+export const CreateInviteLink = type({
+  "+": "reject",
+  "token?": InvitationToken,
+});
+export type CreateInviteLink = typeof CreateInviteLink.infer;
+
+/**
  * `POST /v2/groups/{groupId}/invite-links`, the owner or an admin: a Space
  * invite link. Anyone holding `token` can join as a member until the link
  * expires, is revoked, or has admitted `maxUses` people. The server keeps

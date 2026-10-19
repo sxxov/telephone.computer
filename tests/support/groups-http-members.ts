@@ -1,6 +1,6 @@
 import {
   CreateGroupResult,
-  InviteMemberResult,
+  InviteMembersResult,
   JoinGroupResult,
   MembershipChangeResult,
   RevokeInviteResult,
@@ -122,13 +122,14 @@ export async function exerciseGroupMembership(
     throw new Error("Invalid member leave response");
   expect(leaving.accessEpoch).toBe(beforeEpoch + 2);
   const response = await requests[0]!(`${base}/invitations`, {
-    email: users[2]!.email,
+    emails: [users[2]!.email],
     role: "member",
   });
-  const invitation = parseResponse(InviteMemberResult, await response.json());
+  const invited = parseResponse(InviteMembersResult, await response.json());
   expect(response.status).toBe(201);
-  if (invitation instanceof type.errors || invitation.kind !== "invited")
+  if (invited instanceof type.errors || invited.kind !== "invited")
     throw new Error("Invalid membership invitation response");
+  const invitation = invited.invitations[0]!;
   const revoked = await requests[0]!(
     `${base}/invitations/${invitation.invitationId}`,
     {},
@@ -139,9 +140,10 @@ export async function exerciseGroupMembership(
   expect(
     !(revocation instanceof type.errors) && revocation.kind === "revoked",
   ).toBe(true);
-  const rejected = await requests[2]!("/v2/groups/join", {
-    token: invitation.token,
-  });
+  const rejected = await requests[2]!(
+    `/v2/groups/invitations/${invitation.invitationId}/accept`,
+    {},
+  );
   const joining = parseResponse(JoinGroupResult, await rejected.json());
   expect(rejected.status).toBe(403);
   expect(

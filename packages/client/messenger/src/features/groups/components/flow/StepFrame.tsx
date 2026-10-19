@@ -8,6 +8,7 @@ import {
 } from "../../../../ui/components/BottomAction";
 import { StepProgress } from "../../../../ui/components/StepProgress";
 import { useBarButton } from "../../../../ui/shell/BarButton";
+import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../../../../ui/symbols";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { FormProgress } from "../../../../ui/form/FormProgress";
 import { FormSection } from "../../../../ui/form/FormSection";
@@ -20,6 +21,8 @@ export type StepFrameProps = {
   close?: Control;
   /** A word at the end of the bar: "Skip", "Not now". */
   trailing?: Control;
+  /** The overflow menu at the very end of the bar (kebab on Android, ellipsis on iOS): quiet actions. */
+  menu?: readonly Control[];
   /** The screen's one primary button; a screen with none (a Space) leaves it out. */
   primary?: BottomActionProps["primary"];
   secondary?: NonNullable<BottomActionProps["secondary"]>;
@@ -36,6 +39,23 @@ function CloseButton(props: r<Control>) {
   return <Stack.Toolbar placement="left">{button}</Stack.Toolbar>;
 }
 
+/** The bar's overflow menu: the system's menu of text items behind the platform's "more" symbol. */
+function OverflowMenu(props: r<{ items: readonly Control[] }>) {
+  const ios = useTheme().platform === "ios";
+  const symbol = useNativeSymbol("kebab", BAR_SYMBOL_SIZE, "foreground");
+  const icon = ios ? symbol.ios : symbol.android;
+  if (icon === null) return null;
+  return (
+    <Stack.Toolbar.Menu icon={icon} accessibilityLabel="More options">
+      {props.items.map((item: r<Control>) => (
+        <Stack.Toolbar.MenuAction key={item.label} onPress={item.onPress}>
+          {item.label}
+        </Stack.Toolbar.MenuAction>
+      ))}
+    </Stack.Toolbar.Menu>
+  );
+}
+
 /**
  * The frame of each screen of the new Space flow, under the native bar (the
  * title, the back button and the large title are the stack's): the page, the
@@ -47,11 +67,14 @@ export function StepFrame(props: r<StepFrameProps>) {
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens.backgroundList }}>
       {props.close !== undefined && <CloseButton {...props.close} />}
-      {props.trailing !== undefined && (
+      {(props.trailing !== undefined || props.menu !== undefined) && (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button onPress={props.trailing.onPress}>
-            {props.trailing.label}
-          </Stack.Toolbar.Button>
+          {props.trailing !== undefined && (
+            <Stack.Toolbar.Button onPress={props.trailing.onPress}>
+              {props.trailing.label}
+            </Stack.Toolbar.Button>
+          )}
+          {props.menu !== undefined && <OverflowMenu items={props.menu} />}
         </Stack.Toolbar>
       )}
       {props.children}

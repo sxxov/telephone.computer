@@ -7,15 +7,14 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { usePaidAccount, usePaidGroup, type ReadyAccount } from "../api";
 import { ConfirmHost } from "../../../ui/form/ConfirmHost";
 import { FormScreen } from "../../../ui/form/FormScreen";
-import { InviteLinkSection } from "../components/space/InviteLinkSection";
-import { InviteSection } from "../components/space/InviteSection";
-import { IssuedInvitations } from "../components/space/IssuedInvitations";
+import { SectionGap } from "../components/form/SectionGap";
 import { LeaveDeleteSection } from "../components/space/LeaveDeleteSection";
 import { MembersSection } from "../components/space/MembersSection";
 import { SharedChatsSection } from "../components/space/SharedChatsSection";
 import { SpaceBannersSection } from "../components/space/SpaceBannersSection";
 import { SpaceIconSection } from "../components/space/SpaceIconSection";
 import { SpaceStatusSection } from "../components/space/SpaceStatusSection";
+import { SpaceSyncSection } from "../components/space/SpaceSyncSection";
 import type { GroupItem } from "../requests";
 import { accountText } from "../text";
 
@@ -36,11 +35,13 @@ function SpaceNotice(props: r<{ text: string; waiting: boolean }>) {
 }
 
 /**
- * The Space as a native form below the bar (C132): its banners (seats over the
- * plan, history paused to save usage, C134), its status, invitations,
- * members and icon, then the chats it shares in a section of their own, and
- * the way out. Searching (the bar's search field) narrows the form to the
- * shared chats. Confirmations are one native dialog beside the form.
+ * The Space as a native form below the bar (C132, C137): first its plan row,
+ * with no heading; its banners (seats over the plan, history paused to save
+ * usage, C134); how far its memories have come; its members under the one
+ * "Invite people" row; its sync status (moved here from Settings); its icon,
+ * the chats it shares and the way out. Searching (the bar's search field)
+ * narrows the form to the shared chats. Confirmations are one native dialog
+ * beside the form.
  */
 function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   const { account, group } = props;
@@ -55,14 +56,13 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
         onChangeText={(event) => setQuery(event.nativeEvent.text)}
       />
       <FormScreen>
-        {!searching && <SpaceBannersSection group={group} />}
         {!searching && <SpaceStatusSection account={account} group={group} />}
-        {!searching && <InviteLinkSection account={account} group={group} />}
-        {!searching && <InviteSection account={account} group={group} />}
-        {!searching && <IssuedInvitations spaceName={group.name} />}
+        {!searching && <SpaceBannersSection group={group} />}
         {!searching && <MembersSection account={account} group={group} />}
+        {!searching && <SpaceSyncSection group={group} />}
         {!searching && <SpaceIconSection account={account} group={group} />}
         <SharedChatsSection account={account} group={group} query={query} />
+        {!searching && <SectionGap />}
         {!searching && <LeaveDeleteSection account={account} group={group} />}
       </FormScreen>
     </ConfirmHost>

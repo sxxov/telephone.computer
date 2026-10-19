@@ -1,3 +1,4 @@
+import { SectionGap } from "../form/SectionGap";
 import { IconTile } from "../../../../ui/components/IconTile";
 import type { HistoryBanner } from "../../../sync/usage-text";
 import type { SeatsBanner } from "../../seats";
@@ -56,6 +57,7 @@ function HistoryActions(
 export function SpaceBannersView(props: r<SpaceBannersViewProps>) {
   return (
     <>
+      {props.seats !== null && <SectionGap />}
       {props.seats !== null && (
         <FormSection>
           <FormRow
@@ -72,6 +74,7 @@ export function SpaceBannersView(props: r<SpaceBannersViewProps>) {
           )}
         </FormSection>
       )}
+      {props.history !== null && <SectionGap />}
       {props.history !== null && (
         <FormSection>
           <FormRow

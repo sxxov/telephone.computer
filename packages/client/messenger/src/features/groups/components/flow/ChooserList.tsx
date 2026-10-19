@@ -30,9 +30,10 @@ export type ChooserListProps = {
 /**
  * The chats under their letters, sorted by name, in one flat virtualized
  * list, the screen's first scroll view (so the large title collapses with it
- * and the system keeps the rows clear of the bar). iOS has the section index
- * down the edge, which can be dragged (`LetterIndex`); Android's letter
- * headers stick to the top as the list scrolls, and it has no index.
+ * and the system keeps the rows clear of the bar). Both platforms have the A–Z
+ * index down the trailing edge, which can be tapped or dragged (`LetterIndex`,
+ * C137: "where is the a..z scroll bar"), with the rows kept clear of it;
+ * Android's letter headers also stick to the top as the list scrolls.
  */
 export function ChooserList(props: r<ChooserListProps>) {
   const ios = useTheme().platform === "ios";
@@ -76,7 +77,7 @@ export function ChooserList(props: r<ChooserListProps>) {
         ListEmptyComponent={<>{props.empty}</>}
         ListFooterComponent={props.footer ?? null}
       />
-      {ios && (
+      {props.items.length > 0 && (
         <View
           pointerEvents="box-none"
           style={{

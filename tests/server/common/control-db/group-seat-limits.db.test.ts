@@ -35,13 +35,13 @@ function setSeats(control: ControlDb, groupId: string, seats: number) {
 
 const user = (fixture: Parts, index: number) => fixture.users[index]!;
 
-/** The owner invites the person at `index`; the answer is the invitation's token or the refusal. */
+/** The owner invites the person at `index`; the answer is the invitation or the refusal. */
 async function invite(fixture: Parts, groupId: string, index: number) {
   const person = user(fixture, index);
   return fixture.groups.invite(
     user(fixture, 0).userId,
     groupId,
-    { email: person.email, role: "member" },
+    { emails: [person.email], role: "member" },
     fixture.signal,
   );
 }
@@ -49,7 +49,7 @@ async function invite(fixture: Parts, groupId: string, index: number) {
 async function token(fixture: Parts, groupId: string, index: number) {
   const invitation = await invite(fixture, groupId, index);
   if (invitation.kind !== "invited") throw new Error(invitation.kind);
-  return invitation.token;
+  return `${INVITE}${invitation.invitations[0]!.invitationId}`;
 }
 
 async function makeLink(fixture: Parts, groupId: string) {
@@ -62,7 +62,10 @@ async function makeLink(fixture: Parts, groupId: string) {
   return link.token;
 }
 
-/** The person at `index` opens an invitation's code or a link's token. */
+/** What `token` answers: an invite's id behind this prefix, which `open` accepts, where a link's token is joined. */
+const INVITE = "invite:";
+
+/** The person at `index` accepts their invite (`token`) or opens a link's token. */
 function open(
   fixture: Parts,
   index: number,
@@ -70,12 +73,14 @@ function open(
   groups: Groups = fixture.groups,
 ) {
   const person = user(fixture, index);
-  return groups.join(
-    person.userId,
-    { email: person.email, emailVerified: true },
-    { token: code },
-    fixture.signal,
-  );
+  return code.startsWith(INVITE)
+    ? groups.acceptInvitation(
+        person.userId,
+        { email: person.email, emailVerified: true },
+        code.slice(INVITE.length),
+        fixture.signal,
+      )
+    : groups.join(person.userId, { token: code }, fixture.signal);
 }
 
 async function members(control: ControlDb, groupId: string) {

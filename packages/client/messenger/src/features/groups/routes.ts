@@ -3,6 +3,7 @@ import {
   SetGroupIconResult,
 } from "@common/contracts/http/group-icons";
 import {
+  CreateInviteLink,
   CreateInviteLinkResult,
   ListInviteLinksResult,
 } from "@common/contracts/http/group-invite-links";
@@ -12,8 +13,9 @@ import {
   CreateGroup,
   CreateGroupResult,
   DeleteGroupResult,
-  InviteMember,
-  InviteMemberResult,
+  DeclineInvitationResult,
+  InviteMembers,
+  InviteMembersResult,
   JoinGroup,
   JoinGroupResult,
   ListGroupsResult,
@@ -21,6 +23,8 @@ import {
   ListReplyableResult,
   MembershipChangeResult,
   ReadSelectionResult,
+  ListGroupInvitationsResult,
+  ReceivedInvitationsResult,
   RevokeInviteResult,
   SetSelectionMode,
 } from "@common/contracts/http/groups";
@@ -104,12 +108,49 @@ export const groupRoutes = {
       null,
       AssignmentChangeResult,
     ),
+  /** The owner or an admin invites addresses (C137); each invite shows in the app of whoever signs in with it. */
   invite: (groupId: string) =>
     route(
       "POST",
       `${groupPath(groupId)}/invitations`,
-      InviteMember,
-      InviteMemberResult,
+      InviteMembers,
+      InviteMembersResult,
+    ),
+  /** A Space's invites nobody has answered yet, for its owner or an admin. */
+  invitations: (groupId: string, after: string | null) =>
+    route(
+      "GET",
+      `${groupPath(groupId)}/invitations${searchParams({
+        limit: String(GROUP_PAGE_MAX),
+        after: after ?? undefined,
+      })}`,
+      null,
+      ListGroupInvitationsResult,
+    ),
+  /** The invites waiting for the signed-in person's address. */
+  received: (after: string | null) =>
+    route(
+      "GET",
+      `/v2/groups/invitations${searchParams({
+        limit: String(GROUP_PAGE_MAX),
+        after: after ?? undefined,
+      })}`,
+      null,
+      ReceivedInvitationsResult,
+    ),
+  accept: (invitationId: string) =>
+    route(
+      "POST",
+      `/v2/groups/invitations/${encodeURIComponent(OpaqueId.assert(invitationId))}/accept`,
+      null,
+      JoinGroupResult,
+    ),
+  decline: (invitationId: string) =>
+    route(
+      "POST",
+      `/v2/groups/invitations/${encodeURIComponent(OpaqueId.assert(invitationId))}/decline`,
+      null,
+      DeclineInvitationResult,
     ),
   revokeInvite: (groupId: string, invitationId: string) =>
     route(
@@ -118,12 +159,12 @@ export const groupRoutes = {
       null,
       RevokeInviteResult,
     ),
-  /** The owner or an admin makes a Space invite link; its token is in this answer only. */
+  /** The owner or an admin makes a Space invite link, with a token the app made or one the server makes. */
   createInviteLink: (groupId: string) =>
     route(
       "POST",
       `${groupPath(groupId)}/invite-links`,
-      null,
+      CreateInviteLink,
       CreateInviteLinkResult,
     ),
   /** A page of the Space's links that can still admit people, newest first. */

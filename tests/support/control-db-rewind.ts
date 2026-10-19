@@ -10,8 +10,48 @@ const TERMS = [
   "source",
 ] as const;
 
-/** Puts a migrated control database back as migration 0028 left it: the subscriptions lose their pending plan. */
+/**
+ * Puts a migrated control database back as migration 0029 left it: the invitations table as 0003 made it, with a
+ * token hash per row (random, as no code survives), no declines, and 0012's index by group.
+ */
+async function rewindEmailInvitations(
+  db: Kysely<ControlSchema>,
+): Promise<void> {
+  await sql`ALTER TABLE group_invitations RENAME TO group_invitations_new`.execute(
+    db,
+  );
+  await sql`CREATE TABLE group_invitations (
+    id TEXT NOT NULL PRIMARY KEY,
+    group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE CASCADE,
+    invited_by TEXT NOT NULL,
+    email TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+    token_hash TEXT NOT NULL UNIQUE CHECK (length(token_hash) = 64),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL CHECK (expires_at > created_at),
+    consumed_by TEXT,
+    consumed_at INTEGER,
+    revoked_at INTEGER,
+    CHECK ((consumed_by IS NULL) = (consumed_at IS NULL))
+  )`.execute(db);
+  await sql`INSERT INTO group_invitations (id, group_id, invited_by, email, role, token_hash, created_at,
+      expires_at, consumed_by, consumed_at, revoked_at)
+    SELECT id, group_id, invited_by, email, role, lower(hex(randomblob(32))), created_at, expires_at,
+      consumed_by, consumed_at, revoked_at FROM group_invitations_new`.execute(
+    db,
+  );
+  await sql`DROP TABLE group_invitations_new`.execute(db);
+  await sql`CREATE INDEX group_invitations_group ON group_invitations (group_id)`.execute(
+    db,
+  );
+  await sql`DELETE FROM control_migrations WHERE name = '0030-email-invitations'`.execute(
+    db,
+  );
+}
+
+/** Puts a migrated control database back as migration 0028 left it (after 0030, see above): the subscriptions lose their pending plan. */
 async function rewindPendingPlan(db: Kysely<ControlSchema>): Promise<void> {
+  await rewindEmailInvitations(db);
   await sql`ALTER TABLE store_subscriptions DROP COLUMN pending_plan`.execute(
     db,
   );

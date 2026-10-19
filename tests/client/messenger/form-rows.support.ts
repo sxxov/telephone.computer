@@ -51,7 +51,7 @@ export function formRows(tree: unknown): FormRowNode[] {
         },
       ];
     if (node.type === "ListItem" && find("semantics") !== undefined) {
-      const click = find("clickable");
+      const click = find("clickable") ?? find("selectable");
       return [
         {
           label: String(find("semantics")?.contentDescription),

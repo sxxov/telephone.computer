@@ -113,7 +113,7 @@ function choices(extra: Partial<SpaceChoices> = {}): SpaceChoices {
     chats: [chat(1), chat(2)],
     icon: { glyph: "heart", color: "teal" },
     emails: ["mei@example.com"],
-    link: true,
+    linkToken: "T".repeat(43),
     ...extra,
   };
 }

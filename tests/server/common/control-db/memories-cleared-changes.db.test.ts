@@ -233,7 +233,7 @@ test("migration 0027 keeps the entries a feed has, in order and under their keys
       sql`INSERT INTO change_entries (user_id, kind, subject_id, seq, created_at)
         VALUES (${user!}, 'group_chats', 'g-1', 1, 10), (${user!}, 'device_revoked', 'd-1', 2, 20)`,
     );
-    expect(await migrateControlDb(control.db)).toBe(3);
+    expect(await migrateControlDb(control.db)).toBe(4);
     expect(await entriesOf(control, user!)).toEqual([
       { kind: "group_chats", groupId: "g-1" },
       { kind: "device_revoked", deviceId: "d-1" },

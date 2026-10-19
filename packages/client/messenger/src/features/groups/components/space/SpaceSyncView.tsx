@@ -3,9 +3,7 @@ import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import type { SyncRow } from "../../../sync/usage-text";
 
-export type SyncStatusGroupProps = {
-  /** The Space's name. */
-  space: string;
+export type SpaceSyncViewProps = {
   row: r<SyncRow>;
   /** The call Resume is making (a history call is running): its row waits and is off. */
   resuming: boolean;
@@ -16,8 +14,9 @@ export type SyncStatusGroupProps = {
 };
 
 /** The tile of a state: red when memorising stopped, grey when it is paused, the accent otherwise. */
-function tone(state: SyncRow["state"]): "tint" | "muted" | "destructive" {
-  switch (state) {
+function tone(row: r<SyncRow>): "tint" | "muted" | "destructive" {
+  if (row.livePaused && row.state !== "exhausted") return "muted";
+  switch (row.state) {
     case "exhausted":
       return "destructive";
     case "auto_paused":
@@ -30,20 +29,21 @@ function tone(state: SyncRow["state"]): "tint" | "muted" | "destructive" {
 }
 
 /**
- * One Space's sync status in Settings (C134): its state in one of five words with the month's figures under
- * it, Resume when history is paused, and Upgrade, for the owner, when the month's messages are used up.
+ * The Space's sync status on its own screen (C134, moved from Settings by C137): its state with the month's figures
+ * under it (live messages paused when the month's quota is used, even while the gift keeps history going), Resume
+ * when history is paused, and Upgrade, for the owner, when the month's messages are used up.
  */
-export function SyncStatusGroup(props: r<SyncStatusGroupProps>) {
+export function SpaceSyncView(props: r<SpaceSyncViewProps>) {
   const { row } = props;
   return (
     <FormSection
-      title={`Sync status · ${props.space}`}
+      title="Sync status"
       {...(props.failure === "" ? {} : { footer: props.failure })}
     >
       <FormRow
         title={row.title}
         subtitle={row.subtitle}
-        leading={<IconTile icon={row.icon} tone={tone(row.state)} />}
+        leading={<IconTile icon={row.icon} tone={tone(row)} />}
       />
       {row.resume !== null && (
         <FormRow

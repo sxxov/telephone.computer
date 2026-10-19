@@ -1,5 +1,5 @@
 import {
-  InviteMemberResult,
+  InviteMembersResult,
   JoinGroupResult,
   ListGroupsResult,
   MembershipChangeResult,
@@ -25,15 +25,16 @@ const setSeats = (space: r<LinkSpace>, seats: number) =>
 
 const invite = (space: r<LinkSpace>, owner: number, person: number) =>
   space.requests[owner]!(`/v2/groups/${space.groupId}/invitations`, {
-    email: space.users[person]!.email,
+    emails: [space.users[person]!.email],
     role: "member",
-  }).then((response) => read(InviteMemberResult, response));
+  }).then((response) => read(InviteMembersResult, response));
 
-/** The person at `index` redeems an invitation's code. */
-const redeem = (space: r<LinkSpace>, index: number, code: string) =>
-  space.requests[index]!("/v2/groups/join", { token: code }).then((response) =>
-    read(JoinGroupResult, response),
-  );
+/** The person at `index` accepts the invite sent to their address. */
+const redeem = (space: r<LinkSpace>, index: number, invitationId: string) =>
+  space.requests[index]!(
+    `/v2/groups/invitations/${invitationId}/accept`,
+    {},
+  ).then((response) => read(JoinGroupResult, response));
 
 async function overSeats(space: r<LinkSpace>, index: number) {
   const listed = await read(
@@ -57,9 +58,10 @@ test("a Space at its plan's seats refuses invitations, links and joins, and the 
     const invited = await invite(space, 0, 1);
     if (invited.body.kind !== "invited") throw new Error("Expected an invite");
     expect(invited.status).toBe(201);
-    expect((await redeem(space, 1, invited.body.token)).body.kind).toBe(
-      "joined",
-    );
+    expect(
+      (await redeem(space, 1, invited.body.invitations[0]!.invitationId)).body
+        .kind,
+    ).toBe("joined");
     expect((await joinByLink(space, 2, token)).body.kind).toBe("joined");
 
     // Owner and two members fill the three seats.

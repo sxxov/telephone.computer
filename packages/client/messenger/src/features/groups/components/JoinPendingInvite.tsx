@@ -6,6 +6,7 @@ import { useAccountMutation, usePaidAccount, type ReadyAccount } from "../api";
 import { usePendingInvite } from "../hooks/usePendingInvite";
 import { readyToJoin, runHeldJoin } from "../pending-invite";
 import { joinSpace } from "../requests";
+import { ReceivedInvitations } from "./ReceivedInvitations";
 
 function JoinWhenReady(props: r<{ account: ReadyAccount }>) {
   const { account } = props;
@@ -32,11 +33,15 @@ function JoinWhenReady(props: r<{ account: ReadyAccount }>) {
 /**
  * Joins a Space whose invite link was opened, once the phone is signed in and
  * out of its first run: a signed-out person signs in first and the link waits.
- * It draws nothing.
+ * It also asks about the invites waiting for the address the person signed in
+ * with (C137), in the system's dialog; it draws nothing else.
  */
 export function JoinPendingInvite() {
   const paid = usePaidAccount();
   return paid.kind === "ready" ? (
-    <JoinWhenReady account={paid.account} />
+    <>
+      <JoinWhenReady account={paid.account} />
+      <ReceivedInvitations account={paid.account} />
+    </>
   ) : null;
 }

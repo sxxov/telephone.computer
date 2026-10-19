@@ -6,7 +6,10 @@ import {
 } from "@common/contracts/http/groups";
 import type { ControlDb } from "@server/common/control-db/client";
 import { createAssignmentQueries } from "@server/common/control-db/queries/assignments";
-import { createGroupQueries } from "@server/common/control-db/queries/groups";
+import {
+  createGroupQueries,
+  type InviteEmails,
+} from "@server/common/control-db/queries/groups";
 import type { Clock } from "@server/common/platform/clock";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
 import type { createLogger } from "@server/common/platform/logger";
@@ -15,6 +18,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import { createGroupRoute, type SpaceReadyWait } from "./groups-create";
 import { createGroupIconRoutes } from "./groups-icon";
+import { createGroupInvitationRoutes } from "./groups-invitations";
 import { createGroupLinkRoutes } from "./groups-links";
 import { createGroupMemberRoutes } from "./groups-members";
 import { createGroupReplyableRoutes } from "./groups-replyable";
@@ -58,6 +62,24 @@ function deleteGroup(
   };
 }
 
+/** The invite emails' jobs (C137): one `send_invite_email` per round of an invite, keyed by the round. */
+function inviteEmailJobs(
+  jobs: r<
+    Pick<ReturnType<typeof createJobLifecycle>, "prepare" | "notifyEnqueued">
+  >,
+): InviteEmails {
+  return {
+    prepare: (invitationId, sentAt) =>
+      jobs.prepare({
+        kind: "send_invite_email",
+        idempotencyKey: `send_invite_email:${invitationId}:${String(sentAt)}`,
+        priority: 0,
+        payload: { invitationId, sentAt },
+      }),
+    notify: (prepared, result) => jobs.notifyEnqueued(prepared, result),
+  };
+}
+
 export function createGroupsRoutes(
   control: ControlDb,
   clock: Clock,
@@ -73,18 +95,26 @@ export function createGroupsRoutes(
     Pick<ReturnType<typeof createJobLifecycle>, "prepare" | "notifyEnqueued">
   >,
   ready: r<SpaceReadyWait>,
+  /** An email provider is set: each invite also enqueues its email job (C137). */
+  inviteEmails = false,
 ) {
-  const groups = createGroupQueries(control, clock, policy, {
-    prepare: (tenantId) =>
-      jobs.prepare({
-        kind: "provision_tenant",
-        tenantId,
-        idempotencyKey: `provision:${tenantId}`,
-        priority: 0,
-        payload: { tenantId },
-      }),
-    notify: (prepared, result) => jobs.notifyEnqueued(prepared, result),
-  });
+  const groups = createGroupQueries(
+    control,
+    clock,
+    policy,
+    {
+      prepare: (tenantId) =>
+        jobs.prepare({
+          kind: "provision_tenant",
+          tenantId,
+          idempotencyKey: `provision:${tenantId}`,
+          priority: 0,
+          payload: { tenantId },
+        }),
+      notify: (prepared, result) => jobs.notifyEnqueued(prepared, result),
+    },
+    inviteEmails ? inviteEmailJobs(jobs) : null,
+  );
   const assignments = createAssignmentQueries(control, clock);
   const routes = new Hono<ApiEnvironment>();
   routes.use("*", async (context, next) => {
@@ -109,6 +139,14 @@ export function createGroupsRoutes(
     ),
   );
   routes.delete("/:groupId", deleteGroup(groups, logger));
+  routes.route(
+    "/",
+    createGroupInvitationRoutes(
+      groups,
+      logger,
+      policy.capacityRetryAfterSeconds,
+    ),
+  );
   routes.route(
     "/",
     createGroupMemberRoutes(groups, logger, policy.capacityRetryAfterSeconds),

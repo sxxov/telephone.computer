@@ -119,10 +119,10 @@ async function seedState(
       VALUES ('verification-1', ${EMAIL}, 'x', ${new Date(now).toISOString()}, ${new Date(now).toISOString()}, ${new Date(now).toISOString()}),
         ('verification-2', 'reset-password:token', ${user}, ${new Date(now).toISOString()}, ${new Date(now).toISOString()}, ${new Date(now).toISOString()}),
         ('verification-3', 'someone@example.test', 'x', ${new Date(now).toISOString()}, ${new Date(now).toISOString()}, ${new Date(now).toISOString()})`,
-    sql`INSERT INTO group_invitations (id, group_id, invited_by, email, role, token_hash, created_at, expires_at)
-      VALUES ('sent-by-user', 'second-group', ${user}, 'friend@example.test', 'member', ${"b".repeat(64)}, ${now}, ${now + 1000}),
-        ('sent-to-user', ${otherGroupId}, ${other}, ${EMAIL}, 'member', ${"c".repeat(64)}, ${now}, ${now + 1000}),
-        ('unrelated', ${otherGroupId}, ${other}, 'friend@example.test', 'member', ${"d".repeat(64)}, ${now}, ${now + 1000})`,
+    sql`INSERT INTO group_invitations (id, group_id, invited_by, email, role, created_at, expires_at)
+      VALUES ('sent-by-user', 'second-group', ${user}, 'friend@example.test', 'member', ${now}, ${now + 1000}),
+        ('sent-to-user', ${otherGroupId}, ${other}, ${EMAIL.toLowerCase()}, 'member', ${now}, ${now + 1000}),
+        ('unrelated', ${otherGroupId}, ${other}, 'friend@example.test', 'member', ${now}, ${now + 1000})`,
   ]);
   // Two caches in the other group: one cites the deleted user's memory, one only the other owner's.
   const epoch = await control.db

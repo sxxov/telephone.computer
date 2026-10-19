@@ -1,4 +1,3 @@
-import { Stack } from "expo-router";
 import { useMemo, useState } from "react";
 import { ChooseChatsView } from "../components/flow/ChooseChatsView";
 import { ChooserList } from "../components/flow/ChooserList";
@@ -20,7 +19,10 @@ import { useEveryChat } from "../hooks/useEveryChat";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { updateDraft, useGroupDraft } from "../hooks/useGroupDraft";
 
-/** Step 1 of the new Space flow: choose the chats to share. */
+/**
+ * Step 1 of the new Space flow: choose the chats to share. The search is inline above the list (C137), where it is
+ * found and where it covers nothing; the list narrows as the person types.
+ */
 export function ChooseChatsScreen() {
   const nav = useFlowNavigation("chats");
   const bottom = useFrameBottom();
@@ -39,14 +41,9 @@ export function ChooseChatsScreen() {
     updateDraft((now) => togglePick(now, row.chatKey, loaded));
   return (
     <>
-      {/* The list narrows as the person types, so nothing waits for Search. */}
-      <Stack.SearchBar
-        placeholder="Search chats"
-        autoCapitalize="none"
-        hideWhenScrolling={false}
-        onChangeText={(event) => setQuery(event.nativeEvent.text)}
-      />
       <ChooseChatsView
+        onSearch={setQuery}
+        pickedCount={draft.all ? null : draft.keys.size}
         picked={pickedRows(draft, chats.rows)}
         onRemove={toggle}
         selectAll={

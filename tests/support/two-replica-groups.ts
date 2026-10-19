@@ -1,7 +1,7 @@
 import {
   AssignmentChangeResult,
   CreateGroupResult,
-  InviteMemberResult,
+  InviteMembersResult,
   JoinGroupResult,
   ListGroupsResult,
   ReadSelectionResult,
@@ -135,20 +135,19 @@ async function invite(
     name: "invite",
     send: () =>
       group.owner.request(`/v2/groups/${group.groupId}/invitations`, {
-        body: { email: member.email, role: "member" },
+        body: { emails: [member.email], role: "member" },
       }),
     accept: async (response) => {
       const result = await readContract(
         response,
         201,
         "invite",
-        InviteMemberResult,
+        InviteMembersResult,
       );
       if (result.kind !== "invited") throw new Error("Invitation refused");
-      return result.token;
+      return result.invitations[0]!.invitationId;
     },
-    // The token exists only in the lost response, so the owner issues a new invitation;
-    // an earlier one stays unconsumed until it expires.
+    // The id exists only in the lost response, so the owner invites the address again, which renews its invite.
     probe: () => Promise.resolve({ kind: "not_happened" }),
   });
 }
@@ -162,13 +161,13 @@ export async function addMembers(
     group.members.map((member) => ({ group, member })),
   );
   await driver.phase(items, kill, async ({ group, member }, killAt) => {
-    const token = await invite(driver, group, member);
+    const invitationId = await invite(driver, group, member);
     await driver.write(
       {
         name: "join",
         send: (point) =>
-          member.request("/v2/groups/join", {
-            body: { token },
+          member.request(`/v2/groups/invitations/${invitationId}/accept`, {
+            body: {},
             ...(point === undefined ? {} : { killAt: point }),
           }),
         accept: async (response) => {

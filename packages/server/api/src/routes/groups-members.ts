@@ -3,11 +3,11 @@ import {
   EmptyGroupAction,
   GroupParams,
   InvitationParams,
-  InviteMember,
+  InviteMembers,
   JoinGroup,
   MemberParams,
   MembersPage,
-  type InviteMemberResult,
+  type InviteMembersResult,
   type JoinGroupResult,
   type ListMembersResult,
   type MembershipChangeResult,
@@ -45,8 +45,8 @@ const inviteStatus = {
   invited: 201,
   not_authorized: 403,
   seat_limit: 403,
-} satisfies Record<InviteMemberResult["kind"], ContentfulStatusCode>;
-const joinStatus = {
+} satisfies Record<InviteMembersResult["kind"], ContentfulStatusCode>;
+export const joinStatus = {
   joined: 200,
   existing: 200,
   invalid_invitation: 403,
@@ -87,7 +87,7 @@ class GroupMembers {
       context.req.param(),
     );
     if (path instanceof Response) return path;
-    const input = await groupBody(context, this.#logger, InviteMember);
+    const input = await groupBody(context, this.#logger, InviteMembers);
     if (input instanceof Response) return input;
     const result = await this.#queries.invite(
       context.get("actor").userId,
@@ -108,7 +108,6 @@ class GroupMembers {
     if (input instanceof Response) return input;
     const result = await this.#queries.join(
       context.get("actor").userId,
-      context.get("actorUser"),
       input,
       context.req.raw.signal,
     );

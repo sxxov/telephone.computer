@@ -13,16 +13,14 @@ import {
 } from "../../../packages/client/messenger/src/features/groups/icon";
 import {
   inviteMessage,
-  inviteToken,
+  newInviteToken,
 } from "../../../packages/client/messenger/src/features/groups/invite-link";
+import { InvitationToken } from "@common/contracts/http/groups";
 import {
   linkAnswerText,
   linkRows,
 } from "../../../packages/client/messenger/src/features/groups/invite-links";
-import {
-  emptyDraft,
-  toggleContact,
-} from "../../../packages/client/messenger/src/features/groups/draft";
+import { emptyDraft } from "../../../packages/client/messenger/src/features/groups/draft";
 import { spaceResultText } from "../../../packages/client/messenger/src/features/groups/text";
 import { SPACE_ICON_TINTS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
@@ -37,7 +35,7 @@ const { ICONS } =
 
 const TOKEN = "Ab1_-".repeat(8) + "xyz";
 
-test("the invite link names the app's own scheme, and the token is found in a link, a message that holds one, or a bare code", () => {
+test("the invite link names the app's own scheme, and a token made on the phone is 32 random bytes as base64url", () => {
   expect(TOKEN).toHaveLength(43);
   const config = readFileSync(
     fileURLToPath(
@@ -55,14 +53,23 @@ test("the invite link names the app's own scheme, and the token is found in a li
   expect(message).toBe(
     `Join “Family” on telephone.computer: ${scheme}://join/${TOKEN}`,
   );
-  expect(inviteToken(link)).toBe(TOKEN);
-  expect(inviteToken(message)).toBe(TOKEN);
-  expect(inviteToken(`  ${message}\n`)).toBe(TOKEN);
-  // An email invitation's code is a token as it is; the server judges what is not one.
-  expect(inviteToken(`  ${TOKEN} `)).toBe(TOKEN);
-  expect(inviteToken("not a code")).toBe("not a code");
-  // A token that runs on past 43 characters is not a link's token.
-  expect(inviteToken(`${link}extra`)).toBe(`${link}extra`);
+  expect(message).toContain(link);
+  // The phone makes a new link's token from 32 secure random bytes, as the server would (C137).
+  const asked: number[] = [];
+  const zeros = newInviteToken((count) => {
+    asked.push(count);
+    return new Uint8Array(count);
+  });
+  expect(asked).toEqual([32]);
+  expect(zeros).toBe("A".repeat(43));
+  const ones = newInviteToken((count) => new Uint8Array(count).fill(255));
+  expect(ones).toBe(`${"_".repeat(42)}8`);
+  const counting = newInviteToken((count) =>
+    Uint8Array.from({ length: count }, (_, index) => index),
+  );
+  expect(counting).toBe("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8");
+  for (const token of [zeros, ones, counting])
+    expect(InvitationToken.allows(token)).toBe(true);
 });
 
 test("links are listed with how many people they let in and the day they lapse, newest first as the server sent them", () => {
@@ -153,24 +160,15 @@ test("the picker's choice reaches the Space only as an icon the contract offers"
 test("a new Space starts with no icon, and a result that says what failed after the Space was made says to try again", () => {
   const draft = emptyDraft();
   expect(draft.icon).toBeNull();
-  expect(draft.link).toBe(false);
-  expect(toggleContact(draft, "mum").contacts.has("mum")).toBe(true);
+  expect(draft.linkToken).toBeNull();
+  expect(draft.plan).toBeNull();
   expect(spaceResultText({ kind: "icon_failed" })).toBe(
     "Could not set the Space's icon. Your Space was made: try again to finish.",
   );
   expect(spaceResultText({ kind: "link_failed" })).toBe(
     "Could not make the invite link. Your Space was made: try again to finish.",
   );
-  // A plan with no seat left is not cured by trying again, and the words do not say it is.
-  const full = spaceResultText({ kind: "link_failed", reason: "seat_limit" });
-  expect(full).toContain("no seat");
-  expect(full).not.toContain("try again");
   expect(
-    spaceResultText({
-      kind: "created",
-      groupId: "g",
-      invitations: [],
-      link: null,
-    }),
+    spaceResultText({ kind: "created", groupId: "g", seatsRefused: true }),
   ).toBe("");
 });

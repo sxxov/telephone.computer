@@ -6,6 +6,7 @@ import type {
 } from "@common/contracts/plans";
 import type { SourceNetwork as Network } from "@common/contracts/source";
 import type { Generated } from "kysely";
+import type { InvitationTables } from "./invitations-schema";
 import type { SpaceUsageTables } from "./space-usage-schema";
 
 /**
@@ -22,7 +23,7 @@ type Terms = {
   source: Generated<FundingSource>;
 };
 
-export interface ControlSchema extends SpaceUsageTables {
+export interface ControlSchema extends SpaceUsageTables, InvitationTables {
   user: {
     id: string;
     name: string;
@@ -160,19 +161,6 @@ export interface ControlSchema extends SpaceUsageTables {
     name: string;
     group_id: string;
   };
-  group_invitations: {
-    id: string;
-    group_id: string;
-    invited_by: string;
-    email: string;
-    role: "admin" | "member";
-    token_hash: string;
-    created_at: number;
-    expires_at: number;
-    consumed_by: string | null;
-    consumed_at: number | null;
-    revoked_at: number | null;
-  };
   group_invite_links: {
     id: string;
     group_id: string;
@@ -251,6 +239,7 @@ export interface ControlSchema extends SpaceUsageTables {
       | "source_delete"
       | "embed_backfill"
       | "clear_chat_memories"
+      | "send_invite_email"
       | "window"
       | "history"
       | "source_change"

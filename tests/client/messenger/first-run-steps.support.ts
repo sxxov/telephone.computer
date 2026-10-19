@@ -140,7 +140,7 @@ export function spaceCreated(
         chats: chats.map(chatIdentity),
         icon: null,
         emails: [],
-        link: false,
+        linkToken: null,
         created: null,
       },
       userId,

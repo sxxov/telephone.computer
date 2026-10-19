@@ -1,5 +1,5 @@
 import { GroupIcon } from "@common/contracts/http/group-icons";
-import { CreateGroup } from "@common/contracts/http/groups";
+import { CreateGroup, InvitationToken } from "@common/contracts/http/groups";
 import { GROUP_CREATE_CHATS_MAX } from "@common/contracts/limits";
 import { ChatKey } from "@common/contracts/primitives";
 import { CanonicalChatRef, OpaqueId } from "@common/contracts/source";
@@ -21,14 +21,23 @@ export type SavedCreation = {
   readonly progress: r<CreatedProgress> | null;
 };
 
+// `linkToken` replaced `link` (C137); a creation saved by an older build carries no link token.
 const StoredChoices = type({
   name: "string",
   all: "boolean",
   chats: type({ chatKey: ChatKey, chat: CanonicalChatRef }).array(),
   icon: GroupIcon.or("null"),
   emails: "string[]",
-  link: "boolean",
-});
+  "linkToken?": InvitationToken.or("null"),
+  "link?": "boolean",
+}).pipe((stored) => ({
+  name: stored.name,
+  all: stored.all,
+  chats: stored.chats,
+  icon: stored.icon,
+  emails: stored.emails,
+  linkToken: stored.linkToken ?? null,
+}));
 const StoredProgress = type({
   groupId: OpaqueId,
   selected: "boolean",

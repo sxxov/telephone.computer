@@ -32,6 +32,25 @@ export function prepareEnqueue(
   );
 }
 
+/**
+ * The statements that enqueue several prepared jobs inside a caller's batch, when `eligible` holds there; read
+ * their results with `readEnqueueResults` over the two results these statements give, at the offset they were put.
+ */
+export function prepareEnqueueMany(
+  control: ControlDb,
+  inputs: readonly r<EnqueueInput>[],
+  eligible: r<RawBuilder<boolean>>,
+) {
+  return enqueueStatements(
+    control,
+    {
+      jobs: inputs.map((input) => input.job),
+      maxQueuedJobs: inputs[0]?.maxQueuedJobs ?? 0,
+    },
+    eligible,
+  );
+}
+
 function enqueueStatements(
   control: ControlDb,
   input: r<EnqueueManyInput>,
@@ -82,7 +101,7 @@ export function readEnqueueResult(
   )[0]!;
 }
 
-function readEnqueueResults(
+export function readEnqueueResults(
   input: r<EnqueueManyInput>,
   results: r<readonly { rows: readonly Record<string, unknown>[] }[]>,
 ): readonly EnqueueResult[] {

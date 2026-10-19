@@ -2,7 +2,10 @@ import type {
   CreateInviteLinkResult,
   ListInviteLinksResult,
 } from "@common/contracts/http/group-invite-links";
-import { InviteLinkParams } from "@common/contracts/http/group-invite-links";
+import {
+  CreateInviteLink,
+  InviteLinkParams,
+} from "@common/contracts/http/group-invite-links";
 import {
   EmptyGroupAction,
   GroupParams,
@@ -53,12 +56,13 @@ export function createGroupLinkRoutes(
   routes.post("/:groupId/invite-links", async (context) => {
     const path = groupInput(context, logger, GroupParams, context.req.param());
     if (path instanceof Response) return path;
-    const body = await groupBody(context, logger, EmptyGroupAction);
+    const body = await groupBody(context, logger, CreateInviteLink);
     if (body instanceof Response) return body;
     const result = await queries.createInviteLink(
       context.get("actor").userId,
       path.groupId,
       context.req.raw.signal,
+      body.token,
     );
     return groupResult(
       context,

@@ -44,16 +44,6 @@ export function revokeLinkQuestion(run: () => void): Confirmation {
   };
 }
 
-/** The question before an email invitation's code stops working. */
-export function revokeInvitationQuestion(run: () => void): Confirmation {
-  return {
-    title: "Revoke this invitation?",
-    message:
-      "Its code stops working, so the person can no longer join with it.",
-    actions: [{ label: "Revoke", tone: "destructive", run }],
-  };
-}
-
 /** The question before the viewer leaves a Space: its memories leave this phone. */
 export function leaveQuestion(name: string, run: () => void): Confirmation {
   return {
@@ -72,29 +62,5 @@ export function deleteSpaceQuestion(
     title: `Delete ${name}?`,
     message: deleteQuestion(name),
     actions: [{ label: "Delete for everyone", tone: "destructive", run }],
-  };
-}
-
-/**
- * The prompt that asks for an address to invite. The owner chooses the role
- * with the button; an admin can only invite members, so has one.
- */
-export function inviteByEmailPrompt(
-  owner: boolean,
-  invite: (email: string, role: "admin" | "member") => void,
-): Confirmation {
-  const send = (role: "admin" | "member") => (text: string) => {
-    if (text.trim() !== "") invite(text.trim(), role);
-  };
-  return {
-    title: "Invite by email",
-    message: "They join with the code you send them.",
-    field: { label: "Email to invite", autoCapitalize: "none" },
-    actions: owner
-      ? [
-          { label: "Invite as member", run: send("member") },
-          { label: "Invite as admin", run: send("admin") },
-        ]
-      : [{ label: "Invite", run: send("member") }],
   };
 }

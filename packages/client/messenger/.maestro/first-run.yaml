@@ -121,7 +121,9 @@ tags:
 - extendedWaitUntil:
     visible: "Choose Chats"
     timeout: 15000
-- assertVisible: "No chats selected yet. Pick at least one to continue."
+- assertVisible: "No chats picked yet. Pick at least one to continue."
+- assertVisible: "Search chats"
+- assertVisible: "Chats you pick show here."
 - takeScreenshot: new-space-chats--none-picked
 # Select All shares every chat, the ones linked later too; each one shows in the strip above. An iOS switch row
 # toggles from its switch, not its label, as in Settings.
@@ -159,9 +161,12 @@ tags:
 - extendedWaitUntil:
     visible: "Your Space"
     timeout: 10000
-- assertVisible: "Falcon team, Your new Space · All chats"
+# The plan page: no one invited, so Personal, its price on the button and Restore purchase in the menu.
+- assertVisible: "Personal"
+- assertVisible: "Falcon team, All chats"
+- assertVisible: "Compare plans"
 - takeScreenshot: new-space-plan--your-space
-- tapOn: "Subscribe"
+- tapOn: "Subscribe.*"
 # The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space: the count
 # over "credits", and the owner's notice in its paragraphs.
 - extendedWaitUntil:
@@ -196,7 +201,10 @@ tags:
     direction: DOWN
 - tapOn: "Falcon team, Owner · 1 member"
 - extendedWaitUntil:
-    visible: "Active\\."
+    visible: "Plan.*Manage plan"
+    timeout: 30000
+- extendedWaitUntil:
+    notVisible: ".*Getting ready.*"
     timeout: 120000
 - takeScreenshot: space--active
 - runFlow: common/back.yaml

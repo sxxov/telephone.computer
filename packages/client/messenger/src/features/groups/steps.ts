@@ -30,7 +30,7 @@ export const FLOW_ROUTES = {
 
 /**
  * The link to the import gift once the Space was made (C134), in the flow's own stack: the Space it is for, and
- * `share` when the Space made invitations or an invite link, so it opens after Chats, where the owner sends them.
+ * `share` when its plan had no seat for the people invited, so it opens after Chats, where the owner upgrades.
  */
 export function giftHref(groupId: string, share: boolean) {
   return {
@@ -55,6 +55,11 @@ export const FLOW_SCREENS = [
   { name: "plans", title: "All Plans", form: true },
   { name: "gift", title: "Welcome Gift", form: false },
 ] as const;
+
+/** A Space's invite page (`app/groups/invite.tsx`), the flow's invite page for an existing Space (C137). */
+export function spaceInviteHref(groupId: string) {
+  return { pathname: "/groups/invite", params: { groupId } } as const;
+}
 
 /** The step's number on the progress bar; the welcome is step 0. */
 export function stepNumber(step: FlowStep): number {

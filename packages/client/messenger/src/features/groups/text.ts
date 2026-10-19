@@ -76,6 +76,47 @@ export function deleteText(
 
 const UPGRADE_FOR_SEATS = "Upgrade the plan or remove a member to add people.";
 
+/** The dialog that asks about an invite waiting for this person (C137). */
+export function invitationQuestion(
+  invitation: r<{ spaceName: string; invitedBy: string | null }>,
+): { title: string; message: string } {
+  const who = invitation.invitedBy ?? "Someone";
+  return {
+    title: `Join “${invitation.spaceName}”?`,
+    message: `${who} invited you to share memories in this Space. Members see memories from its shared chats, never the messages.`,
+  };
+}
+
+/** What answering an invite came to, in words; "" when it joined or was declined. */
+export function joinAnswerText(
+  kind:
+    | "joined"
+    | "existing"
+    | "declined"
+    | "invalid_invitation"
+    | "capacity_exhausted"
+    | "seat_limit",
+): string {
+  switch (kind) {
+    case "joined":
+    case "existing":
+    case "declined":
+      return "";
+    case "invalid_invitation":
+      return "This invite is no longer open. Ask the owner to invite you again.";
+    case "capacity_exhausted":
+      return "The Space service is busy. Open the app again shortly to join.";
+    case "seat_limit":
+      return "This Space is full. Ask its owner to make room or upgrade its plan, then open the app again.";
+  }
+}
+
+/** Why an address typed on the invite page was not added. */
+export const EMAIL_ERRORS = {
+  invalid: "Enter a valid email address.",
+  duplicate: "That address is already on the list.",
+} as const;
+
 /** The answer to inviting someone by email, in words; "" when the invitation was made. */
 export function inviteAnswerText(
   kind: "invited" | "not_authorized" | "seat_limit" | undefined,
@@ -128,12 +169,8 @@ export function spaceResultText(result: r<CreateSpaceResult>): string {
     case "icon_failed":
       return "Could not set the Space's icon. Your Space was made: try again to finish.";
     case "invite_failed":
-      return result.reason === "seat_limit"
-        ? `Your Space was made, but its plan has no seat for ${result.email}. ${UPGRADE_FOR_SEATS}`
-        : `Could not invite ${result.email}. Your Space was made: try again to finish.`;
+      return "Could not send the invites. Your Space was made: try again to finish.";
     case "link_failed":
-      return result.reason === "seat_limit"
-        ? `Your Space was made, but its plan has no seat for an invite link. ${UPGRADE_FOR_SEATS}`
-        : "Could not make the invite link. Your Space was made: try again to finish.";
+      return "Could not make the invite link. Your Space was made: try again to finish.";
   }
 }

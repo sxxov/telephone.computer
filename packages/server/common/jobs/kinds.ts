@@ -12,6 +12,7 @@ export const JOB_CLASSES = {
   source_delete: "control",
   embed_backfill: "control",
   clear_chat_memories: "control",
+  send_invite_email: "control",
   window: "worker",
   history: "worker",
   source_change: "worker",
@@ -20,7 +21,7 @@ export const JOB_CLASSES = {
 } as const;
 
 export const JobKind = type(
-  "'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'clear_chat_memories' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
+  "'provision_tenant' | 'migrate_tenant' | 'apply_outbox' | 'source_delete' | 'embed_backfill' | 'clear_chat_memories' | 'send_invite_email' | 'window' | 'history' | 'source_change' | 'suggest' | 'refine'",
 );
 export type JobKind = typeof JobKind.infer;
 export type ControlKind = {
@@ -45,6 +46,7 @@ const Policies = type({
   source_delete: Policy,
   embed_backfill: Policy,
   clear_chat_memories: Policy,
+  send_invite_email: Policy,
   window: Policy,
   history: Policy,
   source_change: Policy,
@@ -159,6 +161,16 @@ export const ClearChatMemoriesPayload = type({
   chatKey: ChatKey,
 });
 export type ClearChatMemoriesPayload = typeof ClearChatMemoriesPayload.infer;
+/**
+ * A send_invite_email job's payload (C137): the invite to email, by id, and the round of it (when it was sent; a
+ * renewed invite is a new round). The address and the names are read from the invite when the job runs, so the
+ * jobs table holds no address. Runs inside the API.
+ */
+export const SendInviteEmailPayload = type({
+  "+": "reject",
+  invitationId: JobToken,
+  sentAt: Count,
+});
 /** A history job's payload: its run and the window index range it covers (at most 64 windows). */
 export const HistoryPayload = type({
   "+": "reject",
@@ -257,6 +269,7 @@ const Payloads = {
   source_delete: SourceDeletePayload,
   embed_backfill: EmbedBackfillPayload,
   clear_chat_memories: ClearChatMemoriesPayload,
+  send_invite_email: SendInviteEmailPayload,
   window: WindowPayload,
   history: HistoryPayload,
   source_change: SourceChangePayload,
@@ -305,6 +318,7 @@ export function createKindRegistry(
     ["source_delete", entry("source_delete")],
     ["embed_backfill", entry("embed_backfill")],
     ["clear_chat_memories", entry("clear_chat_memories")],
+    ["send_invite_email", entry("send_invite_email")],
     ["window", entry("window")],
     ["history", entry("history")],
     ["source_change", entry("source_change")],

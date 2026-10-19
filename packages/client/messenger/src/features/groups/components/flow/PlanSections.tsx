@@ -7,13 +7,14 @@ import { IconTile } from "../../../../ui/components/IconTile";
 import {
   changeActionDetail,
   changeActionLabel,
-  ENTERPRISE_OFFER,
   pendingNote,
   pendingTitle,
+  planBullets,
   planDetails,
   priceLine,
   type PlanOffer,
 } from "../../plans";
+import { ChoiceRow } from "../form/ChoiceRow";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 
@@ -38,8 +39,6 @@ export type PlanSectionsProps = {
   onChoose: ((plan: StorePlanId) => void) | null;
   /** Upgrade and Downgrade on the plans other than the current one; null where the plan cannot be changed here. */
   changes?: r<PlanChanges> | null;
-  /** Enterprise's Contact us. */
-  onContact: () => void;
 };
 
 /** What a screen reader says of a plan: its name, its price and what it includes, and whether it is the choice. */
@@ -84,13 +83,11 @@ function ChangeRow(
 }
 
 /**
- * One plan (C134): its name as the section's title, then one row with the
- * store's price over what it includes. In the flow the row is the choice, a
- * check on iOS and a checkbox on Android; on a Space's own screen the plan it
- * has now carries the check and is named in the title, and every other plan
- * has a row to upgrade or downgrade to it (BP-07). While a downgrade waits for
- * the renewal, the plan it goes to is titled with the day, and the plan the
- * Space has says what it changes to.
+ * One plan (C134): its name as the section's title, then one row with the store's price over what it includes,
+ * a bullet a line (C137). In the flow the row is a single choice (`ChoiceRow`: a radio on Android, a check on iOS);
+ * on a Space's own screen the plan it has now carries the check and is named in the title, and every other plan
+ * has a row to upgrade or downgrade to it (BP-07). While a downgrade waits for the renewal, the plan it goes to is
+ * titled with the day, and the plan the Space has says what it changes to.
  */
 function PlanSection(
   props: r<
@@ -102,9 +99,6 @@ function PlanSection(
 ) {
   const { offer, onChoose, changes } = props;
   const isCurrent = props.current === offer.id;
-  const marked = props.chosen === null ? isCurrent : props.chosen === offer.id;
-  // A plan that can only be looked at has no mark but the one its Space has now.
-  const marks = onChoose !== null || isCurrent;
   const direction =
     props.current === null || isCurrent
       ? null
@@ -117,13 +111,22 @@ function PlanSection(
         ? { footer: pendingNote(changes.pending, changes.renews) }
         : {})}
     >
-      <FormRow
-        title={priceLine(offer)}
-        subtitle={planDetails(offer)}
-        {...(marks ? { selected: marked } : {})}
-        accessibilityLabel={planLabel(offer, marked)}
-        {...(onChoose === null ? {} : { onPress: () => onChoose(offer.id) })}
-      />
+      {onChoose === null ? (
+        <FormRow
+          title={priceLine(offer)}
+          subtitle={planBullets(offer)}
+          {...(isCurrent ? { selected: true } : {})}
+          accessibilityLabel={planLabel(offer, isCurrent)}
+        />
+      ) : (
+        <ChoiceRow
+          title={priceLine(offer)}
+          subtitle={planBullets(offer)}
+          selected={props.chosen === offer.id}
+          accessibilityLabel={planLabel(offer, props.chosen === offer.id)}
+          onPress={() => onChoose(offer.id)}
+        />
+      )}
       {changes != null && direction !== null && !waiting && (
         <ChangeRow offer={offer} direction={direction} changes={changes} />
       )}
@@ -132,9 +135,9 @@ function PlanSection(
 }
 
 /**
- * The plans as native form sections (C134): Personal, Team and Company with
- * the store's prices, seats, monthly messages and support, then Enterprise,
- * which has no store product and so is a way to ask (a mail link).
+ * The plans as native form sections (C134): Personal, Team and Company with the store's prices, seats, monthly
+ * messages, the import gift and support. Enterprise, which has no store product, is a link under them
+ * (`EnterpriseLink`).
  */
 export function PlanSections(props: r<PlanSectionsProps>) {
   return (
@@ -149,15 +152,6 @@ export function PlanSections(props: r<PlanSectionsProps>) {
           changes={props.changes ?? null}
         />
       ))}
-      <FormSection title={ENTERPRISE_OFFER.name}>
-        <FormRow
-          tone="tint"
-          title={ENTERPRISE_OFFER.title}
-          subtitle={ENTERPRISE_OFFER.details}
-          leading={<IconTile icon="mail" tone="tint" />}
-          onPress={props.onContact}
-        />
-      </FormSection>
     </>
   );
 }

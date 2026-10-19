@@ -1,4 +1,15 @@
 {
+  "CreateInviteLink": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "token": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{43}$"
+      }
+    },
+    "additionalProperties": false
+  },
   "CreateInviteLinkResult": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [

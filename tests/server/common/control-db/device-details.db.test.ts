@@ -178,7 +178,7 @@ test("migration 0020 starts each existing device's last-active time at its regis
     );
     await sql`INSERT INTO devices (id, user_id, installation_id, created_at)
       VALUES ('d1', 'u1', 'i1', 4321), ('d2', 'u1', 'i2', 9)`.execute(db);
-    expect(await migrateControlDb(db)).toBe(10);
+    expect(await migrateControlDb(db)).toBe(11);
     expect(
       (
         await sql<{ id: string; model: string | null; last_active_at: number }>`

@@ -564,7 +564,6 @@ test("a Space row says the role and members and opens the Space; the group says 
       onRetry: noop,
       more: null,
       onNew: () => added.push("new"),
-      onJoin: () => added.push("join"),
       children: [
         createElement(SpaceRowView, {
           name: "Work",
@@ -573,14 +572,10 @@ test("a Space row says the role and members and opens the Space; the group says 
         }),
       ],
     });
-    expect(labels(group)).toEqual([
-      "Work, Member",
-      "New Space",
-      "Join a Space",
-    ]);
+    // Invites show in the app by themselves (C137): there is no code to enter, so no Join a Space row.
+    expect(labels(group)).toEqual(["Work, Member", "New Space"]);
     pressRow(group, "New Space");
-    pressRow(group, "Join a Space");
-    expect(added).toEqual(["new", "join"]);
+    expect(added).toEqual(["new"]);
     expect(said(group)).toContain("Spaces");
     expect(said(group)).toContain(
       "Leaving a Space removes its shared memories from this phone.",
@@ -591,7 +586,6 @@ test("a Space row says the role and members and opens the Space; the group says 
       onRetry: () => retried.push("retry"),
       more: { loading: false, onLoad: () => retried.push("more") },
       onNew: noop,
-      onJoin: noop,
       children: [],
     });
     pressRow(failed, "Try again");

@@ -279,6 +279,29 @@ export const API_SECRETS: readonly ManifestRow[] = [
       "The relay's private origin, `http://telephone-computer-relay.internal:8080`; the API asks it to revoke a revoked device's registrations. Required with the signing key.",
   },
   {
+    key: "EMAIL_API_KEY",
+    where: "fly-secret-optional",
+    secret: true,
+    source: "owner",
+    purpose:
+      "The email provider's API key (Resend), for invite emails (C137). Without it invites still show in the invitee's app and no email is sent. The owner creates the account and verifies the sending domain first.",
+  },
+  {
+    key: "EMAIL_FROM",
+    where: "fly-secret-optional",
+    secret: false,
+    source: "owner",
+    purpose:
+      "The From line of invite emails, on the verified sending domain. Required with EMAIL_API_KEY.",
+  },
+  {
+    key: "EMAIL_REPLY_TO",
+    where: "fly-secret-optional",
+    secret: false,
+    source: "owner",
+    purpose: "An optional reply-to address for invite emails.",
+  },
+  {
     key: "APP_STORE_BUNDLE_ID",
     where: "fly-secret-optional",
     secret: false,

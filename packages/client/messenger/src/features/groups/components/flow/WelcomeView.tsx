@@ -28,7 +28,7 @@ function Benefit(props: r<{ icon: IconName; text: string }>) {
     >
       <IconTile round icon={props.icon} size={theme.size.hit} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text role="headline">{props.text}</Text>
+        <Text role="body">{props.text}</Text>
       </View>
     </View>
   );
@@ -42,7 +42,9 @@ export type WelcomeViewProps = {
 /**
  * Step 0: what a Space is, before the four steps that make one. The title is
  * the native large title ("Create a Space"); Close is the system's button in
- * the bar, and Continue the bottom action.
+ * the bar, and Continue the kit's bottom action (its one rule for the area,
+ * DR-01). The benefits are body text, none of it bold (C137), on the 4 pt
+ * grid: the picture, then the benefits 16 apart.
  */
 export function WelcomeView(props: r<WelcomeViewProps>) {
   const theme = useTheme();
@@ -55,16 +57,14 @@ export function WelcomeView(props: r<WelcomeViewProps>) {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{
-          paddingTop: theme.space.lg,
+          paddingTop: theme.space.xl,
           paddingBottom: bottom,
           paddingHorizontal: theme.space.lg,
           gap: theme.space.xxl,
         }}
       >
         <SpaceIllustration />
-        <View
-          style={{ gap: theme.space.xl, paddingHorizontal: theme.space.sm }}
-        >
+        <View style={{ gap: theme.space.lg }}>
           {BENEFITS.map((benefit: r<(typeof BENEFITS)[number]>) => (
             <Benefit key={benefit.text} {...benefit} />
           ))}

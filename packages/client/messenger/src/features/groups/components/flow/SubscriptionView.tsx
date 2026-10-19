@@ -1,16 +1,17 @@
 import { SpaceIcon } from "../../../../ui/components/SpaceIcon";
-import { useTheme } from "../../../../ui/theme/useTheme";
-import type { SpaceIconLook } from "../../icon";
-import {
-  billingNote,
-  planDetails,
-  priceLine,
-  type PlanOffer,
-} from "../../plans";
-import type { SubscribeStuck } from "../../hooks/createHandlers";
+import { IconTile } from "../../../../ui/components/IconTile";
+import { FormPlain } from "../../../../ui/form/FormPlain";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormScreen } from "../../../../ui/form/FormScreen";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { useTheme } from "../../../../ui/theme/useTheme";
+import type { SpaceIconLook } from "../../icon";
+import { renewalNote, subscribeLabel, type PlanOffer } from "../../plans";
+import type { SubscribeStuck } from "../../hooks/createHandlers";
+import { NavRow } from "../form/NavRow";
+import { SectionGap } from "../form/SectionGap";
+import { LegalLinks, type LegalPage } from "./LegalLinks";
+import { PlanHero } from "./PlanHero";
 import { PurchaseStatusSection } from "./PurchaseStatusSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
 
@@ -18,13 +19,15 @@ export type SubscriptionViewProps = {
   name: string;
   /** The Space's chosen icon, or null for none: its name's first letter is drawn instead. */
   icon: SpaceIconLook | null;
-  /** "3 chats", or "All chats" with Select All. */
-  chats: string;
+  /** "3 chats · 2 invited", or "All chats" with Select All. */
+  summary: string;
   /** The plan Subscribe buys, with the store's price. */
   plan: r<PlanOffer>;
+  /** The chosen plan has no seat for everyone invited: what to say and the plan to switch to; null when it fits. */
+  seats: { note: string; fits: r<PlanOffer>; onSwitch: () => void } | null;
   /** Not now: leaves the flow without a Space. */
   onNotNow: () => void;
-  /** See all plans. */
+  /** Compare plans: All Plans, where another can be chosen. */
   onPlans: () => void;
   onSubscribe: () => void;
   subscribing: boolean;
@@ -34,64 +37,76 @@ export type SubscriptionViewProps = {
   canSubscribe: boolean;
   /** The last try's answer, or "". */
   status: string;
+  /** Restore purchase, in the bar's overflow menu (C137). */
   onRestore: () => void;
   /** What the person is waiting on, or what a restore found, or "". */
   note: string;
+  legal: LegalPage | null;
+  onLegal: (page: LegalPage) => void;
 };
 
-/** The bottom action's label: the try that is running, the way on after a stuck one, or Subscribe. */
-function subscribeLabel(props: r<SubscriptionViewProps>): string {
+/** The bottom action's label: the try that is running, the way on after a stuck one, or Subscribe with the price. */
+function actionLabel(props: r<SubscriptionViewProps>): string {
   if (props.subscribing) return "Subscribing…";
-  return props.stuck === null ? "Subscribe" : "Try again";
+  return props.stuck === null ? subscribeLabel(props.plan) : "Try again";
+}
+
+/** When the chosen plan is too small for who was invited: the reason, and the plan that fits as one tap. */
+function SeatsSection(props: r<{ seats: SubscriptionViewProps["seats"] }>) {
+  if (props.seats === null) return null;
+  return (
+    <FormSection>
+      <FormRow
+        title={props.seats.note}
+        leading={<IconTile icon="people" tone="tint" />}
+      />
+      <FormRow
+        tone="tint"
+        title={`Choose ${props.seats.fits.name}`}
+        onPress={props.seats.onSwitch}
+      />
+    </FormSection>
+  );
 }
 
 /**
- * Step 4 as a native form: the Space's header with its chosen icon, its plan
- * with the store's price and what it includes (C134), the way to see all plans,
- * and what is happening under them. Subscribe buys through the store, Restore
- * purchase is the button above it, and Not now is the bar's button and
- * dismisses the flow.
+ * Step 4, the plan page (C137, the business's most important page): the plan's icon, name and store price, what
+ * it includes as bullets, a warning when it has no seat for who was invited, the Space it is for, Compare plans,
+ * the renewal terms and the legal links. Subscribe, with the price on it, is the bottom action; Not now and the
+ * overflow menu (Restore purchase) are the bar's. Nothing is preselected that the person did not choose but the
+ * plan that fits who they invited, and the price is the store's own.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   const theme = useTheme();
-  const bottom = useFrameBottom("text");
+  const bottom = useFrameBottom();
   return (
     <StepFrame
       trailing={{ label: "Not now", onPress: props.onNotNow }}
+      menu={[{ label: "Restore purchase", onPress: props.onRestore }]}
       primary={{
-        label: subscribeLabel(props),
+        label: actionLabel(props),
         onPress: props.onSubscribe,
         disabled: props.subscribing || !props.canSubscribe,
-      }}
-      secondary={{
-        label: "Restore purchase",
-        variant: "text",
-        onPress: props.onRestore,
       }}
     >
       <FormScreen bottomInset={bottom}>
         <StepProgressSection step="plan" />
-        <FormSection>
+        <SectionGap />
+        <FormPlain>
+          <PlanHero offer={props.plan} spaceName={props.name} />
+        </FormPlain>
+        {props.seats !== null && <SectionGap />}
+        <SeatsSection seats={props.seats} />
+        <SectionGap />
+        <FormSection footer={renewalNote(props.plan, theme.platform)}>
           <FormRow
             title={props.name}
-            subtitle={`Your new Space · ${props.chats}`}
+            subtitle={props.summary}
             leading={
               <SpaceIcon look={props.icon} name={props.name} size={40} />
             }
           />
-        </FormSection>
-        <FormSection title="Plan" footer={billingNote(theme.platform)}>
-          <FormRow
-            title={props.plan.name}
-            value={priceLine(props.plan)}
-            subtitle={planDetails(props.plan)}
-          />
-          <FormRow
-            tone="tint"
-            title="See all plans"
-            chevron
-            onPress={props.onPlans}
-          />
+          <NavRow tint title="Compare plans" onPress={props.onPlans} />
         </FormSection>
         <PurchaseStatusSection
           subscribing={props.subscribing}
@@ -99,6 +114,10 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
           note={props.note}
           status={props.status}
         />
+        <SectionGap />
+        <FormPlain>
+          <LegalLinks legal={props.legal} onLegal={props.onLegal} />
+        </FormPlain>
       </FormScreen>
     </StepFrame>
   );

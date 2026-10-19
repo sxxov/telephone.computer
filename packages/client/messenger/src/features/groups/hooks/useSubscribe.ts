@@ -11,7 +11,6 @@ import {
   type GroupDraft,
 } from "../draft";
 import type { ChatIdentity } from "../registration";
-import { DEFAULT_PLAN } from "../plans";
 import { giftHref } from "../steps";
 import { accountText, errorText } from "../text";
 import { createHandlers, type SubscribeStuck } from "./createHandlers";
@@ -31,8 +30,7 @@ function createInput(
       chats: pickedRows(draft, rows),
       icon: draft.icon,
       emails: draft.emails,
-      // People marked "Invited" get the link too: the server knows no contact's address.
-      link: draft.link || draft.contacts.size > 0,
+      linkToken: draft.linkToken,
       created: draft.created,
     },
     onProgress: (created: r<CreatedProgress>) =>
@@ -50,7 +48,7 @@ function createInput(
  * stack. On success the flow goes on to the import gift (C134). `status` is what went wrong; `note` is what the
  * person is waiting on, or what a restore found; `plans` the catalogue with the store's prices.
  */
-export function useSubscribe(plan: StorePlanId = DEFAULT_PLAN) {
+export function useSubscribe(plan: StorePlanId) {
   const router = useRouter();
   const paid = usePaidAccount();
   const draft = useGroupDraft();

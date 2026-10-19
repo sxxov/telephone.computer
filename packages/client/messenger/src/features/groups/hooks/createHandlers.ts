@@ -1,11 +1,7 @@
 import { CreationTimeout } from "../creation";
 import type { CreateSpaceResult } from "../space-creation";
 import { errorText, spaceResultText } from "../text";
-import {
-  resetDraft,
-  setIssuedInvitations,
-  setIssuedLink,
-} from "./useGroupDraft";
+import { resetDraft } from "./useGroupDraft";
 
 /**
  * Why creating the Space stopped waiting (C131): it went on past its budget. The progress is saved, so
@@ -15,8 +11,8 @@ export type SubscribeStuck = "creation_timeout";
 
 /**
  * What happens when creating the Space answers: the flow goes on to the import gift (C134), whose Continue ends it
- * at Chats; when the server issued invitation codes or the invite link, the new Space opens after that, where the
- * owner sends them.
+ * at Chats; when the plan had no seat for the people invited (C134), the new Space opens after that, where its
+ * owner sees its seats and upgrades.
  */
 export function createHandlers(
   go: r<{ toGift: (groupId: string, share: boolean) => void }>,
@@ -29,12 +25,7 @@ export function createHandlers(
       setStuck(null);
       if (result.kind !== "created") return;
       resetDraft();
-      setIssuedInvitations(result.invitations);
-      setIssuedLink(result.link);
-      go.toGift(
-        result.groupId,
-        result.invitations.length > 0 || result.link !== null,
-      );
+      go.toGift(result.groupId, result.seatsRefused);
     },
     onError: (error: unknown) => {
       setStatus(errorText(error));

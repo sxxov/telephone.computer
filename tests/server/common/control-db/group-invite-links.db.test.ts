@@ -11,7 +11,7 @@ import { makeGroupProvisioning } from "../../../support/group-provisioning";
 import { makeGroupsFixture } from "../../../support/groups-fixture";
 
 // Space invite links (P3-21): a link is made by the owner or an admin, and anyone holding its token joins as a
-// member through the join path an email invitation uses, until the link expires, is revoked or reaches its cap.
+// member through the join path an invite uses, until the link expires, is revoked or reaches its cap.
 // The fixture's links last 10 ms and admit 2 people.
 
 type Fixture = Awaited<ReturnType<typeof makeGroupsFixture>>;
@@ -28,21 +28,15 @@ async function makeLink(fixture: Parts, groupId: string, actorIndex = 0) {
   return link;
 }
 
-/** A person opening a link; the address is never needed, so it need not be verified. */
+/** A person opening a link; a link needs no address at all. */
 function joinWith(
   fixture: Parts,
   userIndex: number,
   token: string,
   groups: Parts["groups"] = fixture.groups,
-  emailVerified = true,
 ) {
   const user = fixture.users[userIndex]!;
-  return groups.join(
-    user.userId,
-    { email: user.email, emailVerified },
-    { token },
-    fixture.signal,
-  );
+  return groups.join(user.userId, { token }, fixture.signal);
 }
 
 async function listed(fixture: Parts, groupId: string, userIndex = 0) {
@@ -146,9 +140,7 @@ test("a link admits at most its cap whatever the person's address, and a new lin
     const link = await makeLink(fixture, group.groupId);
     expect((await joinWith(fixture, 1, link.token)).kind).toBe("joined");
     // An address that is not verified does not matter to a link.
-    expect(
-      (await joinWith(fixture, 2, link.token, fixture.groups, false)).kind,
-    ).toBe("joined");
+    expect((await joinWith(fixture, 2, link.token)).kind).toBe("joined");
     expect(await listed(fixture, group.groupId)).toMatchObject([
       { linkId: link.linkId, uses: 2, maxUses: 2 },
     ]);
@@ -481,6 +473,36 @@ test("deleting an account removes the links its user made and the record that a 
     expect((await joinWith(fixture, 2, adminLink.token)).kind).toBe(
       "invalid_invitation",
     );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test("a link with a token the app made joins by that token, and the same token again answers the same link", async () => {
+  const fixture = await makeGroupsFixture();
+  try {
+    const group = await fixture.createGroup();
+    const owner = fixture.users[0]!.userId;
+    const token = "A".repeat(43);
+    const make = () =>
+      fixture.groups.createInviteLink(
+        owner,
+        group.groupId,
+        fixture.signal,
+        token,
+      );
+    const first = await make();
+    if (first.kind !== "created") throw new Error(first.kind);
+    expect(first.token).toBe(token);
+    // A retried creation sends the token again: one link, the same answer.
+    expect(await make()).toEqual(first);
+    expect(
+      await fixture.control.db
+        .selectFrom("group_invite_links")
+        .select("id")
+        .execute(),
+    ).toHaveLength(1);
+    expect((await joinWith(fixture, 1, token)).kind).toBe("joined");
   } finally {
     await fixture.cleanup();
   }

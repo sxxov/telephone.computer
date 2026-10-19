@@ -29,12 +29,37 @@ function mayManageLinks(
   );
 }
 
+/** The link an earlier try made with this token in this Space, answered again as made. */
+async function madeBefore(
+  control: ControlDb,
+  groupId: string,
+  token: string,
+): Promise<CreateInviteLinkResult | undefined> {
+  const link = await control.db
+    .selectFrom("group_invite_links")
+    .select(["id", "expires_at", "max_uses"])
+    .where("group_id", "=", groupId)
+    .where("token_hash", "=", hashInviteToken(token))
+    .where("revoked_at", "is", null)
+    .executeTakeFirst();
+  return link === undefined
+    ? undefined
+    : {
+        kind: "created",
+        linkId: link.id,
+        token,
+        expiresAt: link.expires_at,
+        maxUses: link.max_uses,
+      };
+}
+
 /**
  * Makes a Space invite link for the owner or an admin. The token is shown in
  * this answer only: the row keeps its hash. Joining by it always makes a member.
  * A Space whose members already fill its plan's seats (C134) makes none, as the
  * link could admit nobody; one with a seat left makes it, and each join checks
- * the seats again.
+ * the seats again. The app may name the token (`CreateInviteLink`): the same
+ * token again answers the link it made.
  */
 function createInviteLink(
   control: ControlDb,
@@ -43,15 +68,20 @@ function createInviteLink(
   now: number,
   policy: r<LinkPolicy>,
   signal: AbortSignal,
+  named?: string,
 ): Promise<CreateInviteLinkResult> {
   const linkId = uuidv7();
-  const token = newInviteToken();
+  const token = named ?? newInviteToken();
   const tokenHash = hashInviteToken(token);
   const expiresAt = now + policy.ttlMs;
   return control.withWriteRetry(async () => {
     const scope = await readGroupScope(control, actor, groupId);
     if (scope === undefined || !mayManageLinks(scope))
       return { kind: "not_authorized" };
+    if (named !== undefined) {
+      const made = await madeBefore(control, groupId, named);
+      if (made !== undefined) return made;
+    }
     const result = await sql`INSERT INTO group_invite_links
       (id, group_id, created_by, token_hash, created_at, expires_at, max_uses)
       SELECT ${linkId}, ${groupId}, ${actor}, ${tokenHash}, ${now}, ${expiresAt}, ${policy.maxUses}
@@ -154,8 +184,21 @@ export function createInviteLinkQueries(
   policy: r<LinkPolicy>,
 ) {
   return {
-    createInviteLink: (actor: string, groupId: string, signal: AbortSignal) =>
-      createInviteLink(control, actor, groupId, clock.now(), policy, signal),
+    createInviteLink: (
+      actor: string,
+      groupId: string,
+      signal: AbortSignal,
+      token?: string,
+    ) =>
+      createInviteLink(
+        control,
+        actor,
+        groupId,
+        clock.now(),
+        policy,
+        signal,
+        token,
+      ),
     listInviteLinks: (actor: string, groupId: string, page: r<GroupsPage>) =>
       listInviteLinks(control, actor, groupId, page, clock.now()),
     revokeInviteLink: (

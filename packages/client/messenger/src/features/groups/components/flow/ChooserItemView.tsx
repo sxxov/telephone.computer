@@ -6,7 +6,12 @@ import { SelectMark } from "../../../../ui/components/SelectMark";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
-import { chatSubtitle, chatTitle, type ChooserItem } from "../../chooser";
+import {
+  chatSubtitle,
+  chatTitle,
+  INDEX_ROOM,
+  type ChooserItem,
+} from "../../chooser";
 
 /** The avatar's size in a chooser row. */
 const AVATAR = 40;
@@ -69,7 +74,8 @@ function ChatRow(props: r<ChatRowProps>) {
           flexDirection: "row",
           alignItems: "center",
           gap: theme.space.lg,
-          paddingHorizontal: theme.space.lg,
+          paddingLeft: theme.space.lg,
+          paddingRight: theme.space.sm + INDEX_ROOM,
           paddingVertical: theme.space.sm,
         },
         { row: true },

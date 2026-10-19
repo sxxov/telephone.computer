@@ -8,7 +8,6 @@ import { confirmDialogProps } from "../../../packages/client/messenger/src/ui/fo
 import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
 import {
   deletionQuestion,
-  joinPrompt,
   revokeQuestion,
   signOutQuestion,
   unlinkQuestion,
@@ -22,15 +21,6 @@ import {
   openSystemSettings,
   systemRow,
 } from "../../../packages/client/messenger/src/features/account/components/settings/system-notifications";
-import {
-  JOIN_FAILED_TITLE,
-  joinFailure,
-} from "../../../packages/client/messenger/src/features/account/components/settings/join";
-import { ApiError } from "../../../packages/client/messenger/src/api/client";
-import {
-  tellOutcome,
-  type ActionPresenter,
-} from "../../../packages/client/messenger/src/ui/form/actions";
 import {
   draw,
   nodes,
@@ -94,26 +84,6 @@ test("revoking a phone asks first: the title names that phone, and Revoke is des
   ]);
   props.actions[0]?.onPress();
   expect(revoked).toEqual(["iphone"]);
-});
-
-test("joining a Space asks for the invitation code in an alert with a field, and joins with the code as typed, trimmed; an empty code joins nothing", () => {
-  const joined: string[] = [];
-  const question = joinPrompt((code: string) => joined.push(code));
-  const empty = asked(question, "");
-  expect(empty.props).toMatchObject({
-    title: "Join a Space",
-    message: "Enter the invitation code a member sent you.",
-    field: { label: "Invitation code", value: "", autoCapitalize: "none" },
-  });
-  expect(empty.props.actions.map((action) => action.label)).toEqual(["Join"]);
-  empty.props.actions[0]?.onPress();
-  expect(joined).toEqual([]);
-  const typed = asked(question, "  K7Q2 ");
-  expect(typed.props.field?.value).toBe("  K7Q2 ");
-  typed.props.field?.onChangeText("K7Q3");
-  expect(typed.calls).toEqual(["text K7Q3"]);
-  typed.props.actions[0]?.onPress();
-  expect(joined).toEqual(["K7Q2"]);
 });
 
 test("deleting the account asks with the message that was just read: what is erased, then what the person's store subscription needs, and confirms with each provider", async () => {
@@ -205,49 +175,6 @@ test("signing out asks first: the sheet says the chats stay on this phone, and S
   props.actions[0]?.onPress();
   expect(calls).toEqual(["close", "close"]);
   expect(signedOut).toEqual(["out"]);
-});
-
-test("a code that did not work is told in an alert of its own, with the reason, and a join that worked says nothing", () => {
-  const alerts: { title: string; message: string | undefined }[] = [];
-  const presenter: ActionPresenter = {
-    sheet: () => undefined,
-    alert: (title, _buttons, message) => alerts.push({ title, message }),
-    share: () => undefined,
-  };
-  const tell = (reason: string | null) => {
-    if (reason !== null) tellOutcome(presenter, JOIN_FAILED_TITLE, reason);
-  };
-  expect(JOIN_FAILED_TITLE).toBe("Couldn't join this Space");
-  expect(joinFailure({ kind: "joined" })).toBeNull();
-  expect(joinFailure({ kind: "existing" })).toBeNull();
-  tell(joinFailure({ kind: "joined" }));
-  expect(alerts).toEqual([]);
-  // The server's refusals, each in its own words.
-  expect(joinFailure({ kind: "invalid_invitation" })).toBe(
-    "This code is not for your account, or it has expired.",
-  );
-  expect(joinFailure({ kind: "capacity_exhausted" })).toBe(
-    "The Space service is busy. Try again shortly.",
-  );
-  expect(joinFailure({ kind: "seat_limit" })).toContain("This Space is full");
-  tell(joinFailure({ kind: "invalid_invitation" }));
-  // A request that failed outright is a reason too.
-  tell(joinFailure({ error: new ApiError("invalid_request", 400) }));
-  tell(joinFailure({ error: new Error("offline") }));
-  expect(alerts).toEqual([
-    {
-      title: "Couldn't join this Space",
-      message: "This code is not for your account, or it has expired.",
-    },
-    {
-      title: "Couldn't join this Space",
-      message: "Check what you entered and try again.",
-    },
-    {
-      title: "Couldn't join this Space",
-      message: "Could not reach the Space service. Try again.",
-    },
-  ]);
 });
 
 test("the row opens this app's page in the system's settings, and reports a page that would not open", async () => {

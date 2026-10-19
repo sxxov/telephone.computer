@@ -201,6 +201,17 @@ const WorkerMachines = type({ "WORKER_MACHINES?": "never" })
     JOB_CAPABILITY_SECRET: CapabilitySecret,
   });
 
+// Invite emails (C137) go through the email provider (Resend first): a key needs the sender's address too, and
+// neither turns the email off, which the API logs once at boot (invites still show in the invitee's app).
+const EmailAddress = type("string.email").atMostLength(254);
+const EmailSender = type({
+  "EMAIL_API_KEY?": "never",
+  "EMAIL_FROM?": "never",
+}).or({
+  EMAIL_API_KEY: Credential,
+  EMAIL_FROM: SingleLine.atLeastLength(3),
+});
+
 // Push capabilities go to the notification relay, so a signing key needs the relay's origin too: the API
 // tells the relay when it revokes a device, and the relay revokes that device's registrations (M4b).
 const PushRelay = type({
@@ -273,8 +284,13 @@ export const Env = type(
     "PUSH_CAPABILITY_SIGNING_KEY?": Ed25519PrivateKey,
     // The relay's origin the API reaches (its private network address on Fly, or a tunnel locally).
     "NOTIFICATION_RELAY_URL?": PrivateOrigin,
+    // The email provider's API key and the From line ("telephone.computer <invites@example.com>") of invite
+    // emails, and an optional reply-to address; owner inputs once the sending domain is verified.
+    "EMAIL_API_KEY?": Credential,
+    "EMAIL_FROM?": SingleLine.atLeastLength(3),
+    "EMAIL_REPLY_TO?": EmailAddress,
   },
   "&",
-  TenantProvider.and(WorkerMachines).and(PushRelay),
+  TenantProvider.and(WorkerMachines).and(PushRelay).and(EmailSender),
 );
 export type Env = typeof Env.infer;

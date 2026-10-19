@@ -35,27 +35,6 @@ export function revokeQuestion(title: string, run: () => void): Confirmation {
   };
 }
 
-/**
- * The prompt that asks for the invitation code a member sent. An empty code
- * joins nothing: the prompt cannot switch its button off while the field is
- * empty, so the action ignores it.
- */
-export function joinPrompt(join: (code: string) => void): Confirmation {
-  return {
-    title: "Join a Space",
-    message: "Enter the invitation code a member sent you.",
-    field: { label: "Invitation code", autoCapitalize: "none" },
-    actions: [
-      {
-        label: "Join",
-        run: (code: string) => {
-          if (code.trim() !== "") join(code.trim());
-        },
-      },
-    ],
-  };
-}
-
 type DeletionAsk = {
   /** The providers this phone can confirm with. */
   providers: readonly AuthProvider[];

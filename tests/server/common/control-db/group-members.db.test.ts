@@ -17,7 +17,7 @@ test("owners manage admins while admins manage ordinary members without removing
         await fixture.groups.invite(
           member!.userId,
           group.groupId,
-          { email: outsider!.email, role: "member" },
+          { emails: [outsider!.email], role: "member" },
           fixture.signal,
         )
       ).kind,
@@ -27,7 +27,7 @@ test("owners manage admins while admins manage ordinary members without removing
         await fixture.groups.invite(
           admin!.userId,
           group.groupId,
-          { email: outsider!.email, role: "admin" },
+          { emails: [outsider!.email], role: "admin" },
           fixture.signal,
         )
       ).kind,
@@ -174,7 +174,7 @@ test("paused and revoked groups reject new memberships without changing their ep
     const invitation = await fixture.groups.invite(
       fixture.users[0]!.userId,
       group.groupId,
-      { email: recipient.email, role: "member" },
+      { emails: [recipient.email], role: "member" },
       fixture.signal,
     );
     if (invitation.kind !== "invited")
@@ -187,10 +187,10 @@ test("paused and revoked groups reject new memberships without changing their ep
     );
     expect(
       (
-        await fixture.groups.join(
+        await fixture.groups.acceptInvitation(
           recipient.userId,
           { email: recipient.email, emailVerified: true },
-          { token: invitation.token },
+          invitation.invitations[0]!.invitationId,
           fixture.signal,
         )
       ).kind,
@@ -207,10 +207,10 @@ test("paused and revoked groups reject new memberships without changing their ep
     ]);
     expect(
       (
-        await fixture.groups.join(
+        await fixture.groups.acceptInvitation(
           recipient.userId,
           { email: recipient.email, emailVerified: true },
-          { token: invitation.token },
+          invitation.invitations[0]!.invitationId,
           fixture.signal,
         )
       ).kind,

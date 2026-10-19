@@ -3,9 +3,9 @@ name: settings
 tags:
   - e2e
 ---
-# Settings, a native form: the account, the linked chat app, the sync status of the Space, this phone,
-# notifications, the Spaces, storage and privacy; then Sign out, and signing in again, which a phone with a
-# linked chat app takes straight to Chats.
+# Settings, a native form: the account, the linked chat app, this phone, notifications, the Spaces, storage
+# and privacy (a Space's sync status is on its own screen, C137); then Sign out, and signing in again, which a
+# phone with a linked chat app takes straight to Chats.
 - runFlow: common/open-chats.yaml
 - tapOn: "Settings"
 - extendedWaitUntil:
@@ -16,9 +16,7 @@ tags:
 # The name typed in About You, and the number linked, show on their rows (M13).
 - assertVisible: "Test Person, Signed in with Google"
 - assertVisible: "WhatsApp, \\+60 12-345 6789, Linked.*"
-# The sync status of the Space: how many of its messages the month has used.
-- assertVisible: "Sync status · Falcon team"
-- assertVisible: "Up to date, .* of .* messages used this month.*"
+- assertNotVisible: "Sync status.*"
 - assertVisible: "This phone .*, This device"
 # The preview switch is this phone's, and on by default.
 - scrollUntilVisible:
@@ -36,16 +34,28 @@ tags:
 - takeScreenshot: link-apps--linked
 - runFlow: common/back.yaml
 - assertVisible: "Sign out"
-# A Space opens its screen: its status, members, the invitation link and the shared chats.
+# A Space opens its screen: its plan first, its members under Invite people, its sync status (moved here from
+# Settings), the shared chats; Invite people opens the same invite page as the new Space flow.
 - scrollUntilVisible:
     element: "Falcon team, Owner · 1 member"
     direction: DOWN
 - tapOn: "Falcon team, Owner · 1 member"
 - extendedWaitUntil:
-    visible: "Active\\."
+    visible: "Plan.*Manage plan"
     timeout: 30000
-- assertVisible: "Create invite link"
 - assertVisible: "You, Owner"
+- tapOn: "Invite people"
+- extendedWaitUntil:
+    visible: "Invite People"
+    timeout: 10000
+- assertVisible: "Email"
+- assertVisible: "Share invite link"
+- takeScreenshot: space--invite
+- runFlow: common/back.yaml
+- scrollUntilVisible:
+    element: "Up to date, .* of .* messages used this month.*"
+    direction: DOWN
+- assertVisible: "Sync status"
 - scrollUntilVisible:
     element: "Delete this Space"
     direction: DOWN

@@ -27,7 +27,7 @@ test("migration 0025 makes existing store rows Personal with a monthly period, a
     // The database as 0024 left it: no terms anywhere.
     await rewindPlanTerms(control.db);
     // 0026 and 0027 run again too: rewinding 0025 puts the ledger back before them.
-    expect(await migrateControlDb(control.db)).toBe(5);
+    expect(await migrateControlDb(control.db)).toBe(6);
     const end = 1000 + 30 * DAY_MS;
     const terms = (group: string) =>
       sql`SELECT plan, seats, monthly_messages AS messages, period_start AS start, period_end AS end, source

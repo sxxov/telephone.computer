@@ -15,8 +15,8 @@ import { seatRoom } from "./group-seats";
 import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 
 /**
- * What lets one person into a group, found by one of the two ways in: an email
- * invitation (`group-invites.ts`) or a Space invite link (`group-link-join.ts`).
+ * What lets one person into a group, found by one of the two ways in: an invite
+ * to their sign-in email (`group-invite-answers.ts`) or a Space invite link (`group-link-join.ts`).
  * Joining is the same either way: spend the credential, add the member, advance
  * the access epoch, tell every member, and reserve the member's tenant.
  */

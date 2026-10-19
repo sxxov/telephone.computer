@@ -9,8 +9,8 @@ import { useCountUp } from "../hooks/useCountUp";
 
 /**
  * `groups/new/gift`: the import gift of the Space just made (C134), one page for every Space (C137). In the first
- * run Got it also marks the owner's notice seen; it ends the flow at Chats, and when the Space made invitations or a
- * link (`share`) the Space opens after Chats, where the owner sends them.
+ * run Got it also marks the owner's notice seen; it ends the flow at Chats, and when the Space made invites its
+ * plan had no seat for (`share`) the Space opens after Chats, where the owner upgrades.
  */
 export function GiftScreen() {
   const router = useRouter();

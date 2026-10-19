@@ -23,6 +23,9 @@ export const groupKeys = {
     ["groups", userId, "members", groupId] as const,
   inviteLinks: (userId: string, groupId: string) =>
     ["groups", userId, "invite-links", groupId] as const,
+  invitations: (userId: string, groupId: string) =>
+    ["groups", userId, "invitations", groupId] as const,
+  received: (userId: string) => ["groups", userId, "received"] as const,
   subscriptions: (userId: string) =>
     ["groups", userId, "subscriptions"] as const,
 };

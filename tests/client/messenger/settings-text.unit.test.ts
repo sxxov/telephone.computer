@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import {
   availableProviders,
   confirmWithText,
-  joinText,
   linkedCaption,
   previewCaption,
   signedInText,
@@ -86,20 +85,5 @@ test("a Space row says the role, the members read so far and any state that is n
   );
   expect(spaceSubtitle({ role: "owner", status: "expired" }, null)).toBe(
     "Owner · Expired",
-  );
-});
-
-test("joining says nothing when it worked, and why when it did not", () => {
-  expect(joinText(undefined)).toBe("");
-  expect(joinText("joined")).toBe("");
-  expect(joinText("existing")).toBe("");
-  expect(joinText("invalid_invitation")).toBe(
-    "This code is not for your account, or it has expired.",
-  );
-  expect(joinText("capacity_exhausted")).toBe(
-    "The Space service is busy. Try again shortly.",
-  );
-  expect(joinText("seat_limit")).toBe(
-    "This Space is full. Ask its owner to make room or upgrade the plan.",
   );
 });

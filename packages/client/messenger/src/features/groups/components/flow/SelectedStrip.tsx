@@ -26,27 +26,30 @@ function stripHeight(theme: r<Theme>, fontScale: number): number {
 }
 
 /**
- * The chats chosen so far, as a row of avatars: tapping one takes it out.
- * With none chosen it says what to do instead.
+ * The chats chosen so far, as a row of avatars: tapping one takes it out. The row keeps its height with nothing
+ * chosen (C137: "reserve space for the contact bubbles so layout doesn't shift"), where a quiet line says where
+ * the picks will show.
  */
 export function SelectedStrip(props: r<SelectedStripProps>) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
+  const height = stripHeight(theme, fontScale);
   if (props.rows.length === 0)
     return (
       <View
         style={{
-          paddingHorizontal: theme.space.xl,
-          paddingVertical: theme.space.lg,
+          height,
+          justifyContent: "center",
+          paddingHorizontal: theme.space.lg,
         }}
       >
-        <Text role="callout" color="mutedForeground">
-          No chats selected yet. Pick at least one to continue.
+        <Text role="caption" color="mutedForeground">
+          Chats you pick show here.
         </Text>
       </View>
     );
   return (
-    <View style={{ height: stripHeight(theme, fontScale) }}>
+    <View style={{ height }}>
       <FlashList
         horizontal
         showsHorizontalScrollIndicator={false}

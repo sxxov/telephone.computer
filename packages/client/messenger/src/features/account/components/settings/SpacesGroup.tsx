@@ -10,15 +10,14 @@ export type SpacesViewProps = {
   onRetry: () => void;
   more: { loading: boolean; onLoad: () => void } | null;
   onNew: () => void;
-  /** Asks for the invitation code. */
-  onJoin: () => void;
   /** The Space rows. */
   children: ReactNode;
 };
 
 /**
- * The Spaces the person belongs to, with the rows that start or join one,
- * under a caption about leaving one.
+ * The Spaces the person belongs to, with the row that starts one, under a
+ * caption about leaving one. Invites to join one show in the app by themselves
+ * (C137), so there is no code to enter.
  */
 export function SpacesGroup(props: r<SpacesViewProps>) {
   return (
@@ -51,12 +50,6 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
         title="New Space"
         leading={<IconTile icon="add" tone="tint" />}
         onPress={props.onNew}
-      />
-      <FormRow
-        tone="tint"
-        title="Join a Space"
-        leading={<IconTile icon="invite" tone="tint" />}
-        onPress={props.onJoin}
       />
     </FormSection>
   );

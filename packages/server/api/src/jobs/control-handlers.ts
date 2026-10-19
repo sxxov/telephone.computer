@@ -19,6 +19,7 @@ import { createClearChatMemoriesHandler } from "./clear-chat-memories";
 import { createEmbedBackfillHandler } from "./embed-backfill";
 import { createMigrateTenantHandler } from "./migrate-tenant";
 import { createProvisionTenantHandler } from "./provision-tenant";
+import { createSendInviteEmailHandler } from "./send-invite-email";
 import { createSourceDeleteHandler } from "./source-delete";
 
 /** What the handlers use of the API's job options. */
@@ -30,6 +31,7 @@ type HandlerOptions = Pick<
   | "embedder"
   | "budget"
   | "tenantMigrationWaitMs"
+  | "email"
 >;
 
 /** The control-job handlers the API replicas run, by kind. */
@@ -100,5 +102,17 @@ export function controlHandlers(
     ["source_delete", sourceDelete],
     ["embed_backfill", embedBackfill],
     ["clear_chat_memories", clearChatMemories],
+    // Invite emails run only with a provider set; without one no such job is enqueued (C137).
+    ...(options.email === undefined
+      ? []
+      : [
+          [
+            "send_invite_email",
+            createSendInviteEmailHandler(
+              { sender: options.email, clock, logger: options.logger },
+              db,
+            ),
+          ] as const,
+        ]),
   ]);
 }

@@ -131,6 +131,17 @@ export const PUSH_CAPABILITY_TTL_MS = 10 * 60_000;
 export const PUSH_REVOCATION_TTL_MS = 60_000;
 // One call to the relay; a slow relay fails the attempt and a later sweep tries again.
 export const RELAY_REQUEST_TIMEOUT_MS = 5000;
+// One call to the email provider (C137 invite emails); a slow provider fails the attempt and the send is retried.
+export const EMAIL_REQUEST_TIMEOUT_MS = 10_000;
+// A rate limit or server error from the provider is retried this many times inside one job attempt, with backoff
+// from 1 s to 30 s (or its Retry-After); past that the job's own retries take over, and the idempotency key keeps
+// every retry to one email.
+export const EMAIL_RETRY_ATTEMPTS = 3;
+export const EMAIL_RETRY_BASE_MS = 1000;
+export const EMAIL_RETRY_MAX_MS = 30_000;
+// The app's link an invite email carries: it opens the app on a phone that has it, where the invite waits for the
+// person once they sign in with the invited address (C137).
+export const INVITE_EMAIL_APP_URL = "telephone-computer://chats";
 // Revoked devices whose relay registrations one sweep revokes, one call each, so a sweep stays short.
 export const PUSH_REVOCATION_BATCH_SIZE = 10;
 // After the relay fails, this replica waits this long before its next attempt instead of calling every sweep.

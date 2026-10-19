@@ -22,6 +22,7 @@
     "./control-db/limits": "./control-db/limits.ts",
     "./control-db/queries/jobs": "./control-db/queries/jobs.ts",
     "./control-db/queries/groups": "./control-db/queries/groups.ts",
+    "./control-db/queries/group-invite-emails": "./control-db/queries/group-invite-emails.ts",
     "./control-db/queries/assignments": "./control-db/queries/assignments.ts",
     "./control-db/queries/tenant-fleet": "./control-db/queries/tenant-fleet.ts",
     "./control-db/queries/tenants": "./control-db/queries/tenants.ts",

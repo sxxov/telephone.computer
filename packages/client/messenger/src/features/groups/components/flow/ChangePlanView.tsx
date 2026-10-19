@@ -11,6 +11,8 @@ import type { FixedReason } from "../../../billing/change-state";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormScreen } from "../../../../ui/form/FormScreen";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { FormPlain } from "../../../../ui/form/FormPlain";
+import { EnterpriseLink } from "./LegalLinks";
 import { PlanSections, type PlanChanges } from "./PlanSections";
 
 /** What the Space's plan can do from here: nothing yet, nothing at all (and why), or change inside the store. */
@@ -52,8 +54,10 @@ export function ChangePlanView(props: r<ChangePlanViewProps>) {
         current={props.current}
         onChoose={null}
         changes={mode.kind === "store" ? mode.changes : null}
-        onContact={props.onContact}
       />
+      <FormPlain>
+        <EnterpriseLink onContact={props.onContact} />
+      </FormPlain>
       {(props.note !== "" || props.status !== "") && (
         <FormSection>
           {props.note !== "" && <FormRow title={props.note} />}

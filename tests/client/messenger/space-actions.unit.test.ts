@@ -7,10 +7,8 @@ import {
 import {
   changeRoleQuestion,
   deleteSpaceQuestion,
-  inviteByEmailPrompt,
   leaveQuestion,
   removeMemberQuestion,
-  revokeInvitationQuestion,
   revokeLinkQuestion,
 } from "../../../packages/client/messenger/src/features/groups/components/space/confirmations";
 import { shareInvite } from "../../../packages/client/messenger/src/features/groups/components/space/share";
@@ -195,15 +193,8 @@ test("every change to a member asks first, in words that say what is lost or giv
     tone: "destructive",
   });
   confirmRun(link, "Revoke");
-  const invitation = revokeInvitationQuestion(() => ran.push("invitation"));
-  expect(invitation.title).toBe("Revoke this invitation?");
-  expect(invitation.actions[0]).toMatchObject({
-    label: "Revoke",
-    tone: "destructive",
-  });
-  confirmRun(invitation, "Revoke");
-  expect(ran).toEqual(["remove", "admin", "member", "link", "invitation"]);
-  for (const asked of [remove, admin, member, link, invitation])
+  expect(ran).toEqual(["remove", "admin", "member", "link"]);
+  for (const asked of [remove, admin, member, link])
     expect(`${asked.title} ${asked.message ?? ""}`).not.toMatch(/paid group/iu);
 });
 
@@ -283,33 +274,6 @@ test("a tap on a member lists the changes the viewer may make, none run before i
   expect(memberActions(expired, changes)).toEqual([]);
 });
 
-test("the owner chooses the role with the invite button, an admin has only members to invite, and an empty address invites no one", () => {
-  const invited: string[] = [];
-  const invite = (email: string, role: string) =>
-    invited.push(`${email} ${role}`);
-  const owner = inviteByEmailPrompt(true, invite as never);
-  expect(owner).toMatchObject({ title: "Invite by email" });
-  expect(owner.field).toEqual({
-    label: "Email to invite",
-    autoCapitalize: "none",
-  });
-  expect(owner.actions.map((action) => action.label)).toEqual([
-    "Invite as member",
-    "Invite as admin",
-  ]);
-  confirmRun(owner, "Invite as member", " mei@example.com ");
-  confirmRun(owner, "Invite as admin", "ada@example.com");
-  const admin = inviteByEmailPrompt(false, invite as never);
-  expect(admin.actions.map((action) => action.label)).toEqual(["Invite"]);
-  confirmRun(admin, "Invite", "ben@example.com");
-  confirmRun(admin, "Invite", "   ");
-  expect(invited).toEqual([
-    "mei@example.com member",
-    "ada@example.com admin",
-    "ben@example.com member",
-  ]);
-});
-
 test("the caption says what the selection means or why it is not known, and an empty list says why", () => {
   const selection = (
     mode: "all" | "explicit",
@@ -369,12 +333,11 @@ test("every way to share an invitation sends the same message: who invites to wh
     `Join “Family” on telephone.computer: telephone-computer://join/${token}`,
   ]);
   expect(sent[0]).toBe(inviteMessage("Family", token));
-  // The invite link's, the email invitation's and the codes issued with the Space all go through it,
-  // never as a bare code and never through a message of their own.
+  // The invite page's link, on a Space and in the new Space flow, goes through it, never through a message of
+  // its own.
   for (const file of [
-    "InviteLinkSection.tsx",
-    "InviteSection.tsx",
-    "IssuedInvitations.tsx",
+    "../../hooks/useSpaceInvitePage.ts",
+    "../../screens/InviteMembersScreen.tsx",
   ]) {
     const source = section(file);
     expect(source).toContain("shareInvite(nativeActions,");

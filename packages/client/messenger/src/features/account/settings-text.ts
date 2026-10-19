@@ -1,5 +1,4 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
-import type { JoinGroupResult } from "@common/contracts/http/groups";
 import type { GroupItem } from "../groups/requests";
 import { overPlanText } from "../groups/seats";
 
@@ -65,22 +64,6 @@ export function previewCaption(
   return state.previews === false
     ? `${NOTIFICATIONS_CAPTION} Notifications say only how many messages came.`
     : NOTIFICATIONS_CAPTION;
-}
-
-/** The answer to joining a Space with an invitation code; "" when it worked. */
-export function joinText(kind: JoinGroupResult["kind"] | undefined): string {
-  switch (kind) {
-    case undefined:
-    case "joined":
-    case "existing":
-      return "";
-    case "invalid_invitation":
-      return "This code is not for your account, or it has expired.";
-    case "capacity_exhausted":
-      return "The Space service is busy. Try again shortly.";
-    case "seat_limit":
-      return "This Space is full. Ask its owner to make room or upgrade the plan.";
-  }
 }
 
 export const SPACES_CAPTION =

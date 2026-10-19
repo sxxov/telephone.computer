@@ -11,8 +11,6 @@ import type {
   CreateGroup,
   CreateGroupResult,
   DeleteGroupResult,
-  InviteMember,
-  InviteMemberResult,
   JoinGroupResult,
   ListGroupsResult,
   MembershipChangeResult,
@@ -146,10 +144,7 @@ export async function requestGroup(
     : { kind: body.kind };
 }
 
-/**
- * Joins with an invitation code or a Space invite link's token. The answer says
- * which Space it was, so the app can open it.
- */
+/** Joins with a Space invite link's token. The answer says which Space it was, so the app can open it. */
 export async function joinSpace(
   client: ApiClient,
   token: string,
@@ -160,45 +155,23 @@ export async function joinSpace(
     : { kind: body.kind };
 }
 
-export async function joinGroup(
-  client: ApiClient,
-  token: string,
-): Promise<JoinGroupResult["kind"]> {
-  return (await joinSpace(client, token)).kind;
-}
-
-export type Invitation = Extract<InviteMemberResult, { kind: "invited" }>;
-
-/** Invites one person by email; they join with the returned code. A Space whose plan has no seat left answers `seat_limit`. */
-export async function inviteMember(
-  client: ApiClient,
-  groupId: string,
-  input: r<InviteMember>,
-  signal?: AbortSignal,
-): Promise<Invitation | { kind: "not_authorized" | "seat_limit" }> {
-  const body = await call(client, groupRoutes.invite(groupId), input, signal);
-  return body.kind === "invited"
-    ? {
-        kind: "invited",
-        invitationId: body.invitationId,
-        token: body.token,
-        expiresAt: body.expiresAt,
-      }
-    : { kind: body.kind };
-}
-
 export type InviteLink = Extract<CreateInviteLinkResult, { kind: "created" }>;
 
-/** Makes a Space invite link; the token it carries is shown once and is never listed again. A full Space answers `seat_limit`. */
+/**
+ * Makes a Space invite link; the token it carries is shown once and is never listed again. `token` is one the app
+ * made and already shared (a new Space's flow); the same token again answers the same link. A full Space answers
+ * `seat_limit`.
+ */
 export async function createInviteLink(
   client: ApiClient,
   groupId: string,
   signal?: AbortSignal,
+  token?: string,
 ): Promise<InviteLink | { kind: "not_authorized" | "seat_limit" }> {
   const body = await call(
     client,
     groupRoutes.createInviteLink(groupId),
-    undefined,
+    token === undefined ? {} : { token },
     signal,
   );
   return body.kind === "created"

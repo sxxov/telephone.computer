@@ -1,4 +1,3 @@
-import type { InviteMember } from "@common/contracts/http/groups";
 import {
   useInfiniteQuery,
   useMutation,
@@ -12,7 +11,6 @@ import { localDatabase } from "../../db/local";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
 import { creationStore } from "./creation-store";
-import { inviteToken } from "./invite-link";
 import { readMembers } from "./members";
 import {
   groupKeys,
@@ -23,11 +21,8 @@ import {
 import { changeRegisteredSelection, type ChatIdentity } from "./registration";
 import {
   deleteGroup,
-  inviteMember,
-  joinGroup,
   leaveGroup,
   removeMember,
-  revokeInvitation,
   setMemberRole,
   type GroupItem,
   type GroupsPage,
@@ -288,25 +283,6 @@ export function usePendingCreation(account: ReadyAccount | null) {
         : { name: saved.choices.name };
     },
   });
-}
-
-/** Joins with an invitation code or a Space invite link, as pasted: the token is taken from it. */
-export function useJoinGroup(account: ReadyAccount) {
-  return useAccountMutation(account, (pasted: string) =>
-    joinGroup(account.api.client, inviteToken(pasted)),
-  );
-}
-
-export function useInvite(account: ReadyAccount, groupId: string) {
-  return useAccountMutation(account, (input: r<InviteMember>) =>
-    inviteMember(account.api.client, groupId, input),
-  );
-}
-
-export function useRevokeInvite(account: ReadyAccount, groupId: string) {
-  return useAccountMutation(account, (invitationId: string) =>
-    revokeInvitation(account.api.client, groupId, invitationId),
-  );
 }
 
 export function useDeleteGroup(account: ReadyAccount, groupId: string) {

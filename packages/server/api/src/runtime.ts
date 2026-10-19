@@ -22,10 +22,9 @@ import type { TenantMigration } from "@server/common/tenant-db/migrate";
 import { createTenantPool } from "@server/common/tenant-db/pool";
 import type { TenantDbProvider } from "@server/common/tenant-db/provider";
 import { sql } from "kysely";
-import {
-  notificationRelay,
-  type NotificationRelay,
-} from "./adapters/notification-relay";
+import type { NotificationRelay } from "./adapters/notification-relay";
+import type { EmailSender } from "./adapters/email";
+import { inviteEmailsOn, outboundServices } from "./adapters/outbound";
 import { createTenantEraser } from "./adapters/tenant-eraser";
 import { ApiRuntime } from "./api-runtime";
 import { createApp } from "./app";
@@ -195,6 +194,7 @@ function createAuthenticatedApp(
       { ...GROUP_INVITE_POLICY, ...groupPolicy },
       jobs,
       ready,
+      inviteEmailsOn(env),
     ),
   );
   app.public.route(
@@ -237,6 +237,8 @@ export type ApiJobOptions = {
   eraser: ReturnType<typeof createTenantEraser>;
   /** Store billing: its sweep lapses and expires store-funded Spaces (P3-19). */
   billing: BillingService;
+  /** The email provider for invite emails (C137); undefined keeps email off. */
+  email: EmailSender | undefined;
 };
 const tenantPoolLimits = {
   capacity: TENANT_POOL_CAPACITY,
@@ -391,7 +393,7 @@ export async function startApi(
       embedder: llm.embedder,
       budget: llm.budget,
       tenantMigrationWaitMs,
-      relay: notificationRelay(env, fetch, clock, logger),
+      ...outboundServices(env, fetch, clock, logger),
       eraser: createTenantEraser(env, provisioning, db),
       billing,
     });

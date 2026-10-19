@@ -1,4 +1,6 @@
 import { Avatar } from "../../../../ui/components/Avatar";
+import { IconTile } from "../../../../ui/components/IconTile";
+import { NavRow } from "../form/NavRow";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { MemberRow } from "../../members";
 import { FormRow } from "../../../../ui/form/FormRow";
@@ -17,6 +19,8 @@ export type MembersViewProps = {
   onRemove: (member: r<MemberRow>) => void;
   /** The answer to the last change, or "". */
   status: string;
+  /** Opens the invite page (C137), for the owner or an admin of a Space that can admit people; null otherwise. */
+  onInvite: (() => void) | null;
 };
 
 /** Whether the viewer may do anything with this member. */
@@ -25,7 +29,8 @@ function actionable(member: r<MemberRow>): boolean {
 }
 
 /**
- * The Space's members, newest first, as rows the platform draws. A member the
+ * The Space's members, newest first, as rows the platform draws, under the one
+ * "Invite people" row that opens the invite page (C137). A member the
  * viewer can change opens the list of what they may do (and iOS swipes to
  * Remove). The list is read a page at a time: on iOS the last row reading the
  * next page as it scrolls into view, and on Android, whose list reports no
@@ -37,6 +42,14 @@ export function MembersView(props: r<MembersViewProps>) {
   const last = props.rows.length - 1;
   return (
     <FormSection title="Members">
+      {props.onInvite !== null && (
+        <NavRow
+          tint
+          title="Invite people"
+          leading={<IconTile icon="invite" tone="tint" />}
+          onPress={props.onInvite}
+        />
+      )}
       {props.state === "loading" && <FormRow title="Reading members…" busy />}
       {props.state === "failed" && (
         <FormRow title="Could not read the members." tone="destructive" />

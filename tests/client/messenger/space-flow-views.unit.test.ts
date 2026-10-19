@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import "./ui.support";
 import { barButton, call, primary, progress } from "./space-native.support";
 import { chatWith, feature, rowsOf } from "./chats.support";
+import { INDEX_ROOM } from "../../../packages/client/messenger/src/features/groups/chooser";
 import {
   createElement,
   decorations,
@@ -213,6 +214,8 @@ const ROWS = rowsOf([
 function chooseView(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
+    onSearch: (query: string) => calls.push(`search ${query}`),
+    pickedCount: 0,
     picked: [],
     onRemove: (row: r<{ chatKey: string }>) =>
       calls.push(`remove ${row.chatKey}`),
@@ -226,16 +229,36 @@ function chooseView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(ChooseChatsView, props) };
 }
 
-test("Choose Chats: step 1 of 4 above the list, a strip of the picks, Select All, and Continue that waits for a chat", () => {
+test("Choose Chats: step 1 of 4, the search inline above the list, what picking means with the count, a reserved strip, Select All, and Continue that waits for a chat", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const none = chooseView();
     expect(progress(none.tree, "Step 1 of 4")).toBeDefined();
     expect(text(none.tree)).not.toContain("Choose Chats");
+    // No search in the bar (it covered Continue on iOS, DR-02): the field is inline, in the list's header.
+    expect(nodes(none.tree, "Stack.SearchBar")).toHaveLength(0);
+    // The kit's search field: iOS's capsule with a text field, Material's docked search bar on Android.
+    if (kind === "ios") {
+      const [search] = nodes(none.tree, "TextInput");
+      expect(search?.props.placeholder).toBe("Search chats");
+      call(search!, "onChangeText", "mum");
+    } else call(nodes(none.tree, "DockedSearchBar")[0]!, "onQueryChange", "mum");
+    expect(none.calls).toEqual(["search mum"]);
     expect(text(none.tree)).toContain(
-      "No chats selected yet. Pick at least one to continue.",
+      "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.",
     );
+    expect(text(none.tree)).toContain(
+      "No chats picked yet. Pick at least one to continue.",
+    );
+    // The strip's row is kept with nothing picked, so the list does not move when the first chat is picked.
+    expect(text(none.tree)).toContain("Chats you pick show here.");
     expect(nodes(none.tree, "FlashList")).toHaveLength(0);
+    expect(text(chooseView({ pickedCount: 3 }).tree)).toContain(
+      "3 chats picked",
+    );
+    expect(text(chooseView({ pickedCount: null }).tree)).toContain(
+      "Every chat picked, including ones you link later",
+    );
     expect(primary(none.tree).props).toMatchObject({
       accessibilityLabel: "Continue",
       disabled: true,
@@ -251,7 +274,7 @@ test("Choose Chats: step 1 of 4 above the list, a strip of the picks, Select All
       picked: [ROWS[0]!, ROWS[1]!],
       canContinue: true,
     });
-    expect(text(some.tree)).not.toContain("No chats selected yet");
+    expect(text(some.tree)).not.toContain("Chats you pick show here.");
     const [strip] = nodes(some.tree, "FlashList");
     expect(strip?.props.horizontal).toBe(true);
     const items = strip!.props.data as readonly { chatKey: string }[];
@@ -327,7 +350,9 @@ test("Select All is a native switch that says it includes chats linked later", (
       (modifierOf(row!, "toggleable").eventListener as () => void)();
     }
     expect(calls).toEqual([false]);
-    expect(text(tree)).toContain("Includes chats you link later");
+    expect(text(tree)).toContain(
+      "Includes every chat on this phone, and chats you link later",
+    );
   }
 });
 
@@ -370,6 +395,8 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
     // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
     expect(logos(family)).toEqual(["whatsapp"]);
     expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
+    // The mark at the end keeps clear of the A–Z index down the trailing edge (DR-02 found them overlapping).
+    expect(styleOf(row).paddingRight).toBe(env.theme.space.sm + INDEX_ROOM);
     // Press feedback: the highlight behind the row on iOS, the ripple on Android.
     if (ios)
       expect(pressedStyle(row).backgroundColor).toBe(env.theme.tokens.pressed);
@@ -400,7 +427,7 @@ test("a letter is a header, and a chat is a row with the platform's mark: a chec
   }
 });
 
-test("the chooser's list starts below the bar; iOS has a draggable index and Android sticks its letters to the top", () => {
+test("the chooser's list starts below the bar; both platforms have the draggable A–Z index (Android also sticks its letters), and rows keep clear of it", () => {
   const items = [
     { kind: "letter", key: "letter:B", letter: "B" },
     { kind: "row", key: "r1", row: ROWS[2]! },
@@ -441,6 +468,13 @@ test("the chooser's list starts below the bar; iOS has a draggable index and And
   expect(androidList()?.props.stickyHeaderIndices).toEqual([0, 2]);
   expect(
     nodes(android.tree, "View").find(
+      (node) => node.props.accessibilityLabel === "Jump to letter",
+    ),
+  ).toBeDefined();
+  // With no chats there are no letters to jump to, so no index.
+  useThemeKind("ios");
+  expect(
+    nodes(draw(ChooserList, { ...props, items: [] }), "View").find(
       (node) => node.props.accessibilityLabel === "Jump to letter",
     ),
   ).toBeUndefined();

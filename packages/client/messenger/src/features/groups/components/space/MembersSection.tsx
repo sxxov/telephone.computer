@@ -4,9 +4,12 @@ import {
   useSetMemberRole,
   type ReadyAccount,
 } from "../../api";
+import { canInvite } from "../../hooks/useSpaceInvitePage";
+import { spaceInviteHref } from "../../steps";
 import { memberRow, type Member, type MemberRow } from "../../members";
 import type { GroupItem } from "../../requests";
 import { errorText, memberChangeText } from "../../text";
+import { useRouter } from "expo-router";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { presentActions } from "../../../../ui/form/actions";
 import { useConfirm } from "../../../../ui/form/ConfirmHost";
@@ -23,6 +26,7 @@ export function MembersSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const { account, group } = props;
+  const router = useRouter();
   const platform = useTheme().platform;
   const ask = useConfirm();
   const members = useMembers(account, group.groupId);
@@ -79,6 +83,11 @@ export function MembersSection(
           : answer === undefined
             ? ""
             : memberChangeText(answer)
+      }
+      onInvite={
+        canInvite(group)
+          ? () => router.push(spaceInviteHref(group.groupId))
+          : null
       }
     />
   );

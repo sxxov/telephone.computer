@@ -43,7 +43,7 @@ test("an enterprise Space made from a grant is given more seats in place: invita
       groups.invite(
         owner,
         groupId,
-        { email: users[index]!.email, role: "member" },
+        { emails: [users[index]!.email], role: "member" },
         fixture.signal,
       );
     const given = await changeSpacePlan(
@@ -188,7 +188,7 @@ test("a move to a store plan gives the catalogue's terms, and a downgrade below 
       await groups.invite(
         owner,
         groupId,
-        { email: users[3]!.email, role: "member" },
+        { emails: [users[3]!.email], role: "member" },
         fixture.signal,
       ),
     ).toEqual({ kind: "seat_limit" });

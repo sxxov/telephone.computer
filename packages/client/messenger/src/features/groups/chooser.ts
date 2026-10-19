@@ -16,6 +16,12 @@ export function chatSubtitle(row: r<ChatListRow>): string {
 }
 
 /** The letters of the index, top to bottom: A to Z, then # for any other start. */
+/**
+ * The room the A–Z index takes at the list's trailing edge (`LetterIndex` is 28 pt wide, 2 from the edge), so a
+ * row's check mark or checkbox never sits under it (found on iOS in DR-02).
+ */
+export const INDEX_ROOM = 30;
+
 export const INDEX_LETTERS: readonly string[] = [
   ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
   "#",

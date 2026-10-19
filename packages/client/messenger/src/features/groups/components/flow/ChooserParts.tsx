@@ -15,7 +15,9 @@ export type SelectAllRowProps = {
 export function SelectAllRow(props: r<SelectAllRowProps>) {
   const theme = useTheme();
   return (
-    <View style={{ marginHorizontal: theme.space.lg }}>
+    <View
+      style={{ marginHorizontal: theme.space.lg, marginTop: theme.space.md }}
+    >
       <View
         style={{
           backgroundColor: theme.tokens.card,
@@ -35,7 +37,7 @@ export function SelectAllRow(props: r<SelectAllRowProps>) {
         }}
       >
         <Text role="caption" color="mutedForeground">
-          Includes chats you link later
+          Includes every chat on this phone, and chats you link later
         </Text>
       </View>
     </View>

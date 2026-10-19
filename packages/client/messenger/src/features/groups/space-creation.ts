@@ -17,13 +17,8 @@ import {
   type ChatIdentity,
   type DeviceRefusal,
 } from "./registration";
-import {
-  createInviteLink,
-  inviteMember,
-  setGroupIcon,
-  type Invitation,
-  type InviteLink,
-} from "./requests";
+import { inviteEmails, type InviteOutcome } from "./invitations";
+import { createInviteLink, setGroupIcon, type InviteLink } from "./requests";
 
 /** Why choosing the chats did not finish: the server's answer, or this phone's refusal. */
 type SelectFailure = Exclude<
@@ -53,14 +48,16 @@ export type CreationSteps = {
     icon: r<GroupIcon>,
     signal: AbortSignal,
   ) => Promise<"changed" | "existing" | "not_authorized">;
+  /** Invites the addresses (C137): each invite shows in the app of whoever signs in with it. */
   invite: (
     groupId: string,
-    email: string,
+    emails: readonly string[],
     signal: AbortSignal,
-  ) => Promise<Invitation | { kind: "not_authorized" | "seat_limit" }>;
-  /** Makes the Space's invite link. */
+  ) => Promise<InviteOutcome>;
+  /** Makes the Space's invite link with the token the owner already shared. */
   link: (
     groupId: string,
+    token: string,
     signal: AbortSignal,
   ) => Promise<InviteLink | { kind: "not_authorized" | "seat_limit" }>;
 };
@@ -131,7 +128,7 @@ async function assignRest(
   return outcome;
 }
 
-/** The real calls: the registration and creation request, the assignment route, the icon, email invitations and the invite link. */
+/** The real calls: the registration and creation request, the assignment route, the icon, the invites and the invite link. */
 export function liveCreationSteps(deps: LiveDeps): CreationSteps {
   return {
     create: (saved, register, signal) =>
@@ -140,9 +137,10 @@ export function liveCreationSteps(deps: LiveDeps): CreationSteps {
       assignRest(deps, groupId, chats, signal),
     setIcon: (groupId, icon, signal) =>
       setGroupIcon(deps.client, groupId, icon, signal),
-    invite: (groupId, email, signal) =>
-      inviteMember(deps.client, groupId, { email, role: "member" }, signal),
-    link: (groupId, signal) => createInviteLink(deps.client, groupId, signal),
+    invite: (groupId, emails, signal) =>
+      inviteEmails(deps.client, groupId, emails, signal),
+    link: (groupId, token, signal) =>
+      createInviteLink(deps.client, groupId, signal, token),
   };
 }
 
@@ -152,10 +150,7 @@ export type SpaceRequest = SpaceChoices & {
   created: r<CreatedProgress> | null;
 };
 
-/** An invitation the server issued, for the owner to pass on. */
-export type IssuedInvitation = { email: string; token: string };
-
-/** The invite link made with the Space: its token is shown once, so it is kept in memory for the owner to share. */
+/** The invite link made on the Space's invite page: its token is shown once, so it is kept in memory to share again. */
 export type IssuedLink = {
   groupId: string;
   linkId: string;
@@ -168,8 +163,11 @@ export type CreateSpaceResult =
   | {
       kind: "created";
       groupId: string;
-      invitations: readonly IssuedInvitation[];
-      link: IssuedLink | null;
+      /**
+       * The Space's plan had no seat for the people invited or the shared link (C134): the Space is made, and
+       * its owner upgrades it to let them in. Pending invites hold no seat, so only a one-seat plan refuses.
+       */
+      seatsRefused: boolean;
     }
   | {
       kind: "create_failed";
@@ -177,9 +175,8 @@ export type CreateSpaceResult =
     }
   | { kind: "select_failed"; outcome: SelectFailure }
   | { kind: "icon_failed" }
-  // `reason` is set when the Space's plan has no seat for the person (C134): trying again cannot help.
-  | { kind: "invite_failed"; email: string; reason?: "seat_limit" }
-  | { kind: "link_failed"; reason?: "seat_limit" };
+  | { kind: "invite_failed" }
+  | { kind: "link_failed" };
 
 type Progress = (progress: r<CreatedProgress>) => Promise<void>;
 
@@ -241,46 +238,51 @@ async function configure(
   return progress;
 }
 
-/** Invites the people named by email, skipping those an earlier try invited. */
-async function inviteAll(
+type Shared = { progress: CreatedProgress; seatsRefused: boolean };
+
+/**
+ * Sends the invites the owner added, in one request, then makes the invite link with the token they shared, each
+ * once (C137: everyone invited receives the invite when the Space is made). A plan with no seat for them refuses
+ * (`seat_limit`, C134): that is told on the result, and not tried again.
+ */
+async function share(
   steps: r<CreationSteps>,
   choices: r<SpaceChoices>,
   start: r<CreatedProgress>,
   onProgress: Progress,
   signal: AbortSignal,
-): Promise<
-  | { invitations: readonly IssuedInvitation[]; progress: CreatedProgress }
-  | CreateSpaceResult
-> {
+): Promise<Shared | CreateSpaceResult> {
   let progress = copy(start);
-  const invitations: IssuedInvitation[] = [];
-  for (const email of choices.emails) {
-    if (progress.invited.includes(email)) continue;
+  let seatsRefused = false;
+  const remaining = choices.emails.filter(
+    (email: string) => !progress.invited.includes(email),
+  );
+  if (remaining.length > 0) {
     checkBudget(signal);
-    const invited = await steps.invite(progress.groupId, email, signal);
-    if (invited.kind !== "invited")
-      return {
-        kind: "invite_failed",
-        email,
-        ...(invited.kind === "seat_limit"
-          ? { reason: "seat_limit" as const }
-          : {}),
-      };
-    invitations.push({ email, token: invited.token });
-    progress = { ...progress, invited: [...progress.invited, email] };
+    const outcome = await steps.invite(progress.groupId, remaining, signal);
+    if (outcome.kind === "not_authorized") return { kind: "invite_failed" };
+    seatsRefused = outcome.kind === "seat_limit";
+    progress = { ...progress, invited: [...choices.emails] };
     await onProgress(progress);
   }
-  return { invitations, progress };
+  if (choices.linkToken !== null && !progress.link) {
+    checkBudget(signal);
+    const link = await steps.link(progress.groupId, choices.linkToken, signal);
+    if (link.kind === "not_authorized") return { kind: "link_failed" };
+    seatsRefused ||= link.kind === "seat_limit";
+    progress = { ...progress, link: true };
+    await onProgress(progress);
+  }
+  return { progress, seatsRefused };
 }
 
 /**
- * Makes the Space with its chats in one request, then stores its icon, invites the people named by email
- * and makes its invite link, in that order (C46: always a new group). Each stage reports its progress once
- * it is confirmed, and a retry with that progress (the saved creation) carries on from it, so a failure or a
- * kill after the Space exists never makes a second Space or repeats an invitation. The link comes last:
- * its token is shown once, and a try that made it has nothing left to repeat. Calls that fail outright
- * throw: the caller reports them and retries the same creation. `register` lists the chats to register
- * ahead of the request, which with Select All need not be kept.
+ * Makes the Space with its chats in one request, then stores its icon, sends its invites and makes the invite link
+ * the owner shared, in that order (C46: always a new group). Each stage reports its progress once it is confirmed,
+ * and a retry with that progress (the saved creation) carries on from it, so a failure or a kill after the Space
+ * exists never makes a second Space or repeats a stage. Calls that fail outright throw: the caller reports them and
+ * retries the same creation. `register` lists the chats to register ahead of the request, which with Select All
+ * need not be kept.
  */
 async function createSpace(
   steps: r<CreationSteps>,
@@ -294,41 +296,12 @@ async function createSpace(
   if ("kind" in begun) return begun;
   const configured = await configure(steps, choices, begun, onProgress, signal);
   if ("kind" in configured) return configured;
-  const invited = await inviteAll(
-    steps,
-    choices,
-    configured,
-    onProgress,
-    signal,
-  );
-  if ("kind" in invited) return invited;
-  const { groupId } = configured;
-  if (!choices.link || invited.progress.link)
-    return {
-      kind: "created",
-      groupId,
-      invitations: invited.invitations,
-      link: null,
-    };
-  checkBudget(signal);
-  const link = await steps.link(groupId, signal);
-  if (link.kind !== "created")
-    return {
-      kind: "link_failed",
-      ...(link.kind === "seat_limit" ? { reason: "seat_limit" as const } : {}),
-    };
-  await onProgress({ ...invited.progress, link: true });
+  const shared = await share(steps, choices, configured, onProgress, signal);
+  if ("kind" in shared) return shared;
   return {
     kind: "created",
-    groupId,
-    invitations: invited.invitations,
-    link: {
-      groupId,
-      linkId: link.linkId,
-      token: link.token,
-      expiresAt: link.expiresAt,
-      maxUses: link.maxUses,
-    },
+    groupId: configured.groupId,
+    seatsRefused: shared.seatsRefused,
   };
 }
 

@@ -15,7 +15,6 @@ import {
   decorations,
   draw,
   nodes,
-  pressable,
   symbols,
   text,
   useThemeKind,
@@ -25,17 +24,18 @@ import {
 import { STORE_PLANS } from "@common/contracts/plans";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
-  billingNote,
   changePlanNote,
-  continueLabel,
-  ENTERPRISE_OFFER,
   fixedPlanNote,
   manageLabel,
   offerFor,
+  planBullets,
   planDetails,
   planOffers,
   priceLine,
+  renewalNote,
   restoreText,
+  seatsNote,
+  subscribeLabel,
 } from "../../../packages/client/messenger/src/features/groups/plans";
 import { createHandlers } from "../../../packages/client/messenger/src/features/groups/hooks/createHandlers";
 import { CreationTimeout } from "../../../packages/client/messenger/src/features/groups/creation";
@@ -65,20 +65,6 @@ const KINDS: ThemeKind[] = ["ios", "android"];
 const PRICES = { personal: "$20.00", team: "$200.00", company: "$999.99" };
 const OFFERS = planOffers(PRICES);
 
-/** The rows of the form: the bottom action's buttons are native buttons too, and are not rows of the list. */
-function rowLabels(tree: unknown): string[] {
-  return formRows(tree)
-    .map((row) => row.label)
-    .filter(
-      (label) =>
-        label !== "Restore purchase" &&
-        !label.startsWith("Continue with ") &&
-        label !== "Subscribe" &&
-        label !== "Subscribing…" &&
-        label !== "Try again",
-    );
-}
-
 /** The marks on chosen rows: the check on iOS, a ticked checkbox on Android. */
 function ticked(tree: unknown, kind: ThemeKind): Node[] {
   return kind.startsWith("ios")
@@ -88,73 +74,92 @@ function ticked(tree: unknown, kind: ThemeKind): Node[] {
     : nodes(tree, "Checkbox").filter((node) => node.props.value === true);
 }
 
-test("the plans are the catalogue's: the app shows its seats, messages and support, and the store's price, and decides none of them", () => {
+/** The bar's overflow menu items, by their words. */
+function menuItems(tree: unknown): Node[] {
+  return nodes(tree, "Stack.Toolbar.MenuAction");
+}
+
+/** The links under the plans (Terms, Privacy, Contact us): React Native links, not rows. */
+function links(tree: unknown): string[] {
+  return nodes(tree, "Pressable")
+    .filter((node) => node.props.accessibilityRole === "link")
+    .map((node) => String(node.props.accessibilityLabel ?? text(node)));
+}
+
+function pressLink(tree: unknown, label: string): void {
+  const found = nodes(tree, "Pressable").find(
+    (node) =>
+      node.props.accessibilityRole === "link" &&
+      (node.props.accessibilityLabel === label || text(node) === label),
+  );
+  if (found === undefined) throw new Error(`No link ${label}`);
+  call(found);
+}
+
+test("the plans are the catalogue's: seats for whom, messages, the import gift and support as bullets, and the store's price", () => {
   expect(OFFERS.map((offer) => offer.id)).toEqual([
     "personal",
     "team",
     "company",
-  ]);
-  expect(OFFERS.map((offer) => offer.name)).toEqual([
-    "Personal",
-    "Team",
-    "Company",
   ]);
   for (const offer of OFFERS) {
     expect(offer.seats).toBe(STORE_PLANS[offer.id].seats);
     expect(offer.monthlyMessages).toBe(STORE_PLANS[offer.id].monthlyMessages);
     expect(offer.support).toBe(STORE_PLANS[offer.id].support);
   }
-  expect(OFFERS.map(planDetails)).toEqual([
-    "1 seat · 50,000 AI-memorised messages a month",
-    "10 seats · 1,000,000 AI-memorised messages a month · Priority support",
-    "100 seats · 5,000,000 AI-memorised messages a month · On-call support",
+  expect(OFFERS.map((offer) => offer.features)).toEqual([
+    [
+      "1 seat, just you",
+      "50,000 AI-memorised messages a month",
+      "A one-time gift of 10,000 messages for your chat history",
+    ],
+    [
+      "10 seats: you and 9 others",
+      "1,000,000 AI-memorised messages a month",
+      "A one-time gift of 100,000 messages for your chat history",
+      "Priority support",
+    ],
+    [
+      "100 seats: you and 99 others",
+      "5,000,000 AI-memorised messages a month",
+      "A one-time gift of 1,000,000 messages for your chat history",
+      "On-call support",
+    ],
   ]);
+  expect(planBullets(offerFor(OFFERS, "personal"))).toBe(
+    "• 1 seat, just you\n• 50,000 AI-memorised messages a month\n• A one-time gift of 10,000 messages for your chat history",
+  );
   expect(OFFERS.map(priceLine)).toEqual([
     "$20.00 / month",
     "$200.00 / month",
     "$999.99 / month",
   ]);
-  // Until the store has given a price the row says so, never a made-up one.
-  expect(priceLine(planOffers({})[0]!)).toBe("Price shown by the store");
-  expect(planOffers({ team: "RM 900" })[1]!.price).toBe("RM 900");
-  expect(continueLabel(offerFor(OFFERS, "team"))).toBe("Continue with Team");
+  // Until the store has given a price the page says so, never a made-up one, and the button carries no price.
+  const unpriced = planOffers({})[0]!;
+  expect(priceLine(unpriced)).toBe("Price shown by the store");
+  expect(subscribeLabel(unpriced)).toBe("Subscribe");
+  expect(subscribeLabel(offerFor(OFFERS, "team"))).toBe(
+    "Subscribe for $200.00/month",
+  );
+  expect(renewalNote(offerFor(OFFERS, "team"), "android")).toBe(
+    "$200.00 a month, billed to you as the Space owner through Google Play. It renews every month until you cancel; cancel anytime in Google Play.",
+  );
+  expect(renewalNote(unpriced, "ios")).toContain("through App Store");
   expect(() => offerFor([], "team")).toThrow("No plan team");
   // No yearly plan: the stores sell months only.
   expect(JSON.stringify(OFFERS)).not.toMatch(/year/iu);
 });
 
-test("All Plans lists Personal, Team and Company with prices, seats, messages and support, then Enterprise, with no yearly choice", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const { tree } = plansView();
-    const said_ = said(tree);
-    for (const line of [
-      "Personal",
-      "Team",
-      "Company",
-      "Enterprise",
-      "$20.00 / month",
-      "$200.00 / month",
-      "$999.99 / month",
-      "1 seat · 50,000 AI-memorised messages a month",
-      "10 seats · 1,000,000 AI-memorised messages a month · Priority support",
-      "100 seats · 5,000,000 AI-memorised messages a month · On-call support",
-      "Contact us",
-    ])
-      expect(said_).toContain(line);
-    expect(said_).not.toMatch(/yearly|billing period|\[PRICE\]|\[N\]/iu);
-    expect(nodes(tree, "Picker")).toHaveLength(0);
-    expect(nodes(tree, "SegmentedButtonRow")).toHaveLength(0);
-    expect(rowLabels(tree)).toEqual([
-      "Personal, chosen: $20.00 / month. 1 seat · 50,000 AI-memorised messages a month",
-      "Team: $200.00 / month. 10 seats · 1,000,000 AI-memorised messages a month · Priority support",
-      "Company: $999.99 / month. 100 seats · 5,000,000 AI-memorised messages a month · On-call support",
-      `Contact us, ${ENTERPRISE_OFFER.details}`,
-      "Terms of Service",
-      "Privacy Policy",
-    ]);
-    expect(decorations(tree)).toEqual([]);
-  }
+test("a plan too small for who was invited says so and names the plan that fits", () => {
+  const personal = offerFor(OFFERS, "personal");
+  const team = offerFor(OFFERS, "team");
+  expect(seatsNote(team, 3, team)).toBeNull();
+  expect(seatsNote(personal, 3, team)).toBe(
+    "Personal is just for you, so the 2 people you invited can't join. Team has room for them.",
+  );
+  expect(seatsNote(team, 12, offerFor(OFFERS, "company"))).toBe(
+    "Team has 10 seats, so not all of the 11 people you invited can join. Company has room for them.",
+  );
 });
 
 function plansView(extra: r<Record<string, unknown>> = {}) {
@@ -163,13 +168,10 @@ function plansView(extra: r<Record<string, unknown>> = {}) {
     plans: OFFERS,
     plan: "personal",
     onPlan: (plan: string) => calls.push(`plan ${plan}`),
-    onContinue: () => calls.push("continue"),
-    subscribing: false,
-    stuck: null,
-    canContinue: true,
-    status: "",
+    onChoose: () => calls.push("choose"),
     onRestore: () => calls.push("restore"),
     note: "",
+    status: "",
     legal: null,
     onLegal: (page: string) => calls.push(`legal ${page}`),
     onContact: () => calls.push("contact"),
@@ -178,102 +180,84 @@ function plansView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(PlansView, props) };
 }
 
-test("one plan is chosen, shown by the platform's own mark, and tapping another takes the choice and changes the button", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const { calls, tree } = plansView({ plan: "team" });
-    expect(ticked(tree, kind)).toHaveLength(1);
-    // Android marks every plan with a box that is ticked only on the chosen one; iOS draws nothing on the others.
-    if (kind === "android") expect(nodes(tree, "Checkbox")).toHaveLength(3);
-    expect(rowOf(tree, OFFER_LABELS.team.chosen)).toBeDefined();
-    pressRow(tree, OFFER_LABELS.company.idle);
-    expect(calls).toEqual(["plan company"]);
-    expect(primary(tree).props.accessibilityLabel).toBe("Continue with Team");
-    call(primary(tree));
-    expect(calls.at(-1)).toBe("continue");
-    expect(
-      primary(plansView({ plan: "company" }).tree).props.accessibilityLabel,
-    ).toBe("Continue with Company");
-  }
-});
-
-const OFFER_LABELS = {
-  team: {
-    idle: `Team: $200.00 / month. ${planDetails(offerFor(OFFERS, "team"))}`,
-    chosen: `Team, chosen: $200.00 / month. ${planDetails(offerFor(OFFERS, "team"))}`,
-  },
-  company: {
-    idle: `Company: $999.99 / month. ${planDetails(offerFor(OFFERS, "company"))}`,
-  },
+const LABELS = {
+  personal: `Personal, chosen: $20.00 / month. ${planDetails(offerFor(OFFERS, "personal"))}`,
+  team: `Team: $200.00 / month. ${planDetails(offerFor(OFFERS, "team"))}`,
+  teamChosen: `Team, chosen: $200.00 / month. ${planDetails(offerFor(OFFERS, "team"))}`,
+  company: `Company: $999.99 / month. ${planDetails(offerFor(OFFERS, "company"))}`,
 };
 
-test("Enterprise has no store product: its row is Contact us, which asks the way to reach us", () => {
+test("All Plans lists the three plans with bullets and one chosen as a radio, then Enterprise and the legal pages as links", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = plansView();
-    pressRow(tree, `Contact us, ${ENTERPRISE_OFFER.details}`);
-    expect(calls).toEqual(["contact"]);
-    // It is no plan to choose: Continue is never "Continue with Enterprise".
-    expect(OFFERS.map((offer) => offer.id)).not.toContain("enterprise");
+    const said_ = said(tree);
+    for (const line of ["Personal", "Team", "Company", "$200.00 / month"])
+      expect(said_).toContain(line);
+    expect(said_).toContain("• 10 seats: you and 9 others");
+    expect(said_).toContain("Enterprise: more seats, custom limits");
+    // The bottom action's button is a native button too, and no row of the list.
+    expect(
+      formRows(tree)
+        .map((row) => row.label)
+        .filter((label) => !label.startsWith("Choose ")),
+    ).toEqual([LABELS.personal, LABELS.team, LABELS.company]);
+    // Android draws Material's radio buttons, the chosen one selected; iOS the system's check on the chosen row.
+    if (kind === "android") {
+      expect(
+        nodes(tree, "RadioButton").map((node) => node.props.selected),
+      ).toEqual([true, false, false]);
+      expect(nodes(tree, "Checkbox")).toHaveLength(0);
+    } else expect(ticked(tree, kind)).toHaveLength(1);
+    // No plan row carries an icon.
+    expect(
+      nodes(tree, "SwiftImage").filter(
+        (n) => n.props.systemName === ICONS.mail.ios,
+      ),
+    ).toHaveLength(0);
+    pressRow(tree, LABELS.company);
+    expect(links(tree)).toEqual([
+      "Contact us about Enterprise",
+      "Terms of Service",
+      "Privacy Policy",
+    ]);
+    pressLink(tree, "Contact us about Enterprise");
+    pressLink(tree, "Terms of Service");
+    pressLink(tree, "Privacy Policy");
+    expect(calls).toEqual([
+      "plan company",
+      "contact",
+      "legal terms",
+      "legal privacy",
+    ]);
+    expect(primary(tree).props.accessibilityLabel).toBe("Choose Personal");
+    call(primary(tree));
+    expect(calls.at(-1)).toBe("choose");
+    expect(
+      primary(plansView({ plan: "team" }).tree).props.accessibilityLabel,
+    ).toBe("Choose Team");
+    expect(
+      rowOf(plansView({ plan: "team" }).tree, LABELS.teamChosen),
+    ).toBeDefined();
   }
 });
 
-test("Continue waits while creating or without an account, past its budget it says why and offers Try again, and Restore purchase sits above it", () => {
+test("Restore purchase is in the bar's overflow menu on All Plans, and what it found shows under the plans", () => {
+  // The menu's symbol is the SF Symbol on iOS at once; Android draws its Material Symbol first (`useNativeSymbol`).
   useThemeKind("ios");
-  const busy = plansView({ subscribing: true });
-  expect(primary(busy.tree).props).toMatchObject({
-    accessibilityLabel: "Subscribing…",
-    disabled: true,
-  });
-  expect(said(busy.tree)).toContain("Creating your Space…");
-  expect(nodes(busy.tree, "ProgressView").length).toBeGreaterThan(0);
-  const stuck = plansView({
-    stuck: "creation_timeout",
-    subscribing: true,
-    status: "Creating your Space is taking longer than it should.",
-  });
-  expect(said(stuck.tree)).not.toContain("Creating your Space…");
-  expect(said(stuck.tree)).toContain(
-    "Creating your Space is taking longer than it should.",
+  const { calls, tree } = plansView({ note: restoreText("android") });
+  expect(menuItems(tree).map((node) => text(node))).toEqual([
+    "Restore purchase",
+  ]);
+  call(menuItems(tree)[0]!);
+  expect(calls).toEqual(["restore"]);
+  expect(said(tree)).toContain("Google Account");
+  expect(
+    nodes(tree, "Pressable").some((node) => text(node) === "Restore purchase"),
+  ).toBe(false);
+  expect(said(plansView({ legal: "terms" }).tree)).toContain(
+    "The Terms of Service will be available at launch.",
   );
-  const retry = plansView({ stuck: "creation_timeout" });
-  expect(primary(retry.tree).props).toMatchObject({
-    accessibilityLabel: "Try again",
-    disabled: false,
-  });
-  expect(primary(plansView({ canContinue: false }).tree).props.disabled).toBe(
-    true,
-  );
-  const restored = plansView({ note: restoreText("ios") });
-  expect(said(restored.tree)).toContain(
-    "No earlier purchase found for this Apple Account.",
-  );
-  call(pressable(restored.tree, "Restore purchase"));
-  expect(restored.calls).toEqual(["restore"]);
-  expect(said(plansView({ status: "Sign in to use Spaces." }).tree)).toContain(
-    "Sign in to use Spaces.",
-  );
-  // With nothing to say there is no status section at all.
-  expect(rowLabels(plansView().tree)).toHaveLength(6);
-});
-
-test("Terms and Privacy are the last rows, and a legal link says its page is not published yet", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const { calls, tree } = plansView();
-    const labels = rowLabels(tree);
-    expect(labels.slice(-2)).toEqual(["Terms of Service", "Privacy Policy"]);
-    pressRow(tree, "Terms of Service");
-    pressRow(tree, "Privacy Policy");
-    expect(calls).toEqual(["legal terms", "legal privacy"]);
-    expect(said(plansView({ legal: "terms" }).tree)).toContain(
-      "The Terms of Service will be available at launch.",
-    );
-    expect(said(plansView({ legal: "privacy" }).tree)).toContain(
-      "The Privacy Policy will be available at launch.",
-    );
-    expect(said(tree)).not.toContain("will be available at launch");
-  }
 });
 
 function subscriptionView(extra: r<Record<string, unknown>> = {}) {
@@ -281,8 +265,9 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
   const props = {
     name: "Family",
     icon: null,
-    chats: "3 chats",
-    plan: offerFor(OFFERS, "personal"),
+    summary: "3 chats · 2 invited",
+    plan: offerFor(OFFERS, "team"),
+    seats: null,
     onNotNow: () => calls.push("not now"),
     onPlans: () => calls.push("plans"),
     onSubscribe: () => calls.push("subscribe"),
@@ -292,12 +277,14 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
     status: "",
     onRestore: () => calls.push("restore"),
     note: "",
+    legal: null,
+    onLegal: (page: string) => calls.push(`legal ${page}`),
     ...extra,
   };
   return { calls, tree: draw(SubscriptionView, props) };
 }
 
-test("Your Space: the header with its chosen icon, the Personal plan with the store's price, See all plans, Not now in the bar, and Subscribe", () => {
+test("the plan page: the plan's icon over its name, the store's price, the features as bullets, and Subscribe with the price on it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = subscriptionView({
@@ -305,42 +292,76 @@ test("Your Space: the header with its chosen icon, the Personal plan with the st
     });
     const said_ = said(tree);
     expect(said_).toContain("Step 4 of 4");
-    expect(said_).toContain("Family");
-    expect(said_).toContain("Your new Space · 3 chats");
-    expect(symbols(tree, "heart")).toHaveLength(1);
+    // The plan icon (Team: people) sits above the plan's name.
+    expect(symbols(tree, "people").length).toBeGreaterThan(0);
     for (const line of [
-      "Personal",
-      "$20.00 / month",
-      "1 seat · 50,000 AI-memorised messages a month",
+      "Team",
+      "$200.00",
+      " / month",
+      "For “Family”",
+      "10 seats: you and 9 others",
+      "1,000,000 AI-memorised messages a month",
+      "A one-time gift of 100,000 messages for your chat history",
+      "Priority support",
+      "Family",
+      "3 chats · 2 invited",
     ])
       expect(said_).toContain(line);
-    expect(said_).not.toMatch(/\[PRICE\]|\[N\]|Shared memories across/u);
     expect(said_).toContain(
-      "through the " +
-        (kind === "android" ? "Google Play" : "App Store") +
-        ". Cancel anytime.",
+      `It renews every month until you cancel; cancel anytime in ${kind === "android" ? "Google Play" : "the App Store"}.`,
     );
-    // Not now dismisses; it does not push All Plans, which only See all plans does.
+    expect(symbols(tree, "heart")).toHaveLength(1);
+    expect(said_).not.toMatch(/free trial|\[PRICE\]|limited time/iu);
+    // Not now dismisses; Compare plans opens All Plans; Restore purchase is in the overflow menu only (its
+    // symbol is at once on iOS, and drawn first on Android).
     call(barButton(tree, "Not now"));
-    pressRow(tree, "See all plans");
-    call(pressable(tree, "Restore purchase"));
-    expect(calls).toEqual(["not now", "plans", "restore"]);
+    pressRow(tree, "Compare plans");
+    if (kind === "ios") call(menuItems(tree)[0]!);
+    expect(calls).toEqual(
+      kind === "ios" ? ["not now", "plans", "restore"] : ["not now", "plans"],
+    );
+    expect(
+      nodes(tree, "Pressable").some(
+        (node) => text(node) === "Restore purchase",
+      ),
+    ).toBe(false);
+    expect(links(tree)).toEqual(["Terms of Service", "Privacy Policy"]);
     expect(primary(tree).props).toMatchObject({
-      accessibilityLabel: "Subscribe",
+      accessibilityLabel: "Subscribe for $200.00/month",
       disabled: false,
     });
     call(primary(tree));
     expect(calls.at(-1)).toBe("subscribe");
-    expect(billingNote(kind === "android" ? "android" : "ios")).toContain(
-      kind === "android" ? "Google Play" : "App Store",
-    );
     expect(decorations(tree)).toEqual([]);
   }
-  // With no icon chosen the first letter of the name is drawn.
+  // With no icon chosen the first letter of the name is drawn, and an unpriced plan says so.
   useThemeKind("ios");
-  expect(
-    nodes(subscriptionView().tree, "Text").some((node) => text(node) === "F"),
-  ).toBe(true);
+  const plain = subscriptionView({ plan: planOffers({})[1] });
+  expect(nodes(plain.tree, "Text").some((node) => text(node) === "F")).toBe(
+    true,
+  );
+  expect(said(plain.tree)).toContain("Price shown by the store");
+  expect(primary(plain.tree).props.accessibilityLabel).toBe("Subscribe");
+});
+
+test("a plan too small for who was invited warns on the plan page and offers the plan that fits in one tap", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const note =
+      "Personal is just for you, so the 2 people you invited can't join. Team has room for them.";
+    const { calls, tree } = subscriptionView({
+      plan: offerFor(OFFERS, "personal"),
+      seats: {
+        note,
+        fits: offerFor(OFFERS, "team"),
+        onSwitch: () => calls.push("switch"),
+      },
+    });
+    expect(said(tree)).toContain(note);
+    pressRow(tree, "Choose Team");
+    expect(calls).toEqual(["switch"]);
+    expect(said(subscriptionView().tree)).not.toContain("is just for you");
+  }
 });
 
 test("Subscribe waits behind the system spinner while it runs, and past its budget the reason and the way on replace the spinner", () => {
@@ -363,11 +384,6 @@ test("Subscribe waits behind the system spinner while it runs, and past its budg
   });
   call(primary(stuck.tree));
   expect(stuck.calls).toEqual(["subscribe"]);
-  const retrying = subscriptionView({
-    stuck: "creation_timeout",
-    subscribing: true,
-  });
-  expect(primary(retrying.tree).props.accessibilityLabel).toBe("Subscribing…");
   const missing = subscriptionView({
     canSubscribe: false,
     status: "Sign in to use Spaces.",
@@ -377,10 +393,10 @@ test("Subscribe waits behind the system spinner while it runs, and past its budg
   expect(said(subscriptionView({ note: restoreText("ios") }).tree)).toContain(
     "No earlier purchase found for this Apple Account.",
   );
-  useThemeKind("android");
-  expect(
-    said(subscriptionView({ note: restoreText("android") }).tree),
-  ).toContain("Google Account");
+  const legal = subscriptionView({ legal: "privacy" });
+  expect(said(legal.tree)).toContain(
+    "The Privacy Policy will be available at launch.",
+  );
 });
 
 /** The Space's own Plans screen on a team Space paying through the store, with the plans' changes live. */
@@ -429,7 +445,7 @@ test("a Space's own Plans screen shows every plan with the one it has marked, no
     expect(planRows).toHaveLength(3);
     for (const row of planRows) expect(row.press).toBeUndefined();
     pressRow(tree, manageLabel(platform));
-    pressRow(tree, `Contact us, ${ENTERPRISE_OFFER.details}`);
+    pressLink(tree, "Contact us about Enterprise");
     expect(calls).toEqual(["manage", "contact"]);
     expect(said_).toContain(changePlanNote(platform));
     expect(manageLabel(platform)).toBe(
@@ -566,38 +582,22 @@ function created() {
   return { seen, handlers };
 }
 
-test("a Space that was made goes on to the import gift, and carries whether the owner has codes or a link to send afterwards", () => {
+test("a Space that was made goes on to the import gift, and opens after it when its plan had no seat for the people invited", () => {
   const plain = created();
   plain.handlers.onSuccess({
     kind: "created",
     groupId: "group-1",
-    invitations: [],
-    link: null,
+    seatsRefused: false,
   });
   expect(plain.seen.gifts).toEqual([{ groupId: "group-1", share: false }]);
   expect(plain.seen.status).toEqual([""]);
-  const invited = created();
-  invited.handlers.onSuccess({
+  const full = created();
+  full.handlers.onSuccess({
     kind: "created",
     groupId: "group-2",
-    invitations: [{ email: "mei@example.com", token: "code" }],
-    link: null,
+    seatsRefused: true,
   });
-  expect(invited.seen.gifts).toEqual([{ groupId: "group-2", share: true }]);
-  const linked = created();
-  linked.handlers.onSuccess({
-    kind: "created",
-    groupId: "group-3",
-    invitations: [],
-    link: {
-      groupId: "group-3",
-      linkId: "link-1",
-      token: "token",
-      expiresAt: 1,
-      maxUses: 50,
-    },
-  });
-  expect(linked.seen.gifts).toEqual([{ groupId: "group-3", share: true }]);
+  expect(full.seen.gifts).toEqual([{ groupId: "group-2", share: true }]);
 });
 
 test("a try that did not make the Space stays on the step with what went wrong, and a creation past its budget offers the way on", () => {

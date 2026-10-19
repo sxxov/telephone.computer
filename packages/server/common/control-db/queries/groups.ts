@@ -3,8 +3,6 @@ import type {
   CreateGroup,
   CreateGroupResult,
   GroupsPage,
-  InviteMember,
-  JoinGroup,
   ListGroupsResult,
   MembersPage,
 } from "@common/contracts/http/groups";
@@ -15,7 +13,8 @@ import type { ControlDb } from "../client";
 import { CHANGED, changeStatements, groupRecipients } from "./changes";
 import { deleteGroup } from "./group-deletion";
 import { setGroupIcon } from "./group-icons";
-import { inviteMember, joinGroup, revokeInvite } from "./group-invites";
+import { createInvitationQueries } from "./group-invitation-queries";
+import type { InviteEmails } from "./group-invites";
 import { initialSelection } from "./group-initial-selection";
 import { createInviteLinkQueries } from "./group-links";
 import { createMembershipQueries, listGroupMembers } from "./group-members";
@@ -32,19 +31,20 @@ import { prepareEnqueue, readEnqueueResult } from "./jobs-enqueue";
 import { creditGift } from "./space-usage";
 
 export type { GroupProvisioning } from "./group-provisioning";
-type GroupPolicy = {
+export type { InviteEmails } from "./group-invites";
+export type GroupPolicy = {
   invitationTtlMs: number;
   inviteLinkTtlMs: number;
   inviteLinkMaxUses: number;
   requiredSchemaVersion: number;
 };
-type InvitationRecipient = { email: string; emailVerified: boolean };
 
 export function createGroupQueries(
   control: ControlDb,
   clock: Clock,
   policy: r<GroupPolicy>,
   provisioning: r<GroupProvisioning>,
+  inviteEmails: r<InviteEmails> | null = null,
 ) {
   return {
     list: (actor: string, input: r<GroupsPage>) =>
@@ -59,44 +59,13 @@ export function createGroupQueries(
         provisioning,
         signal,
       ),
-    invite: (
-      actor: string,
-      groupId: string,
-      input: r<InviteMember>,
-      signal: AbortSignal,
-    ) =>
-      inviteMember(
-        control,
-        actor,
-        groupId,
-        input,
-        clock.now(),
-        policy.invitationTtlMs,
-        signal,
-      ),
-    join: (
-      actor: string,
-      recipient: r<InvitationRecipient>,
-      input: r<JoinGroup>,
-      signal: AbortSignal,
-    ) =>
-      joinGroup(
-        control,
-        actor,
-        recipient,
-        input,
-        clock,
-        policy.requiredSchemaVersion,
-        provisioning,
-        signal,
-      ),
-    revokeInvite: (
-      actor: string,
-      groupId: string,
-      invitationId: string,
-      signal: AbortSignal,
-    ) =>
-      revokeInvite(control, actor, groupId, invitationId, clock.now(), signal),
+    ...createInvitationQueries(
+      control,
+      clock,
+      policy,
+      provisioning,
+      inviteEmails,
+    ),
     ...createInviteLinkQueries(control, clock, {
       ttlMs: policy.inviteLinkTtlMs,
       maxUses: policy.inviteLinkMaxUses,

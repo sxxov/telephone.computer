@@ -40,6 +40,10 @@ export const GROUP_CREATE_CHATS_MAX = 500;
 export const SPACE_READY_WAIT_MS = 8_000;
 // Keep invitation recipients within the existing durable authentication-email bound.
 export const GROUP_INVITATION_EMAIL_MAX_LENGTH = 254;
+// One invite request names at most this many addresses (C137: a new Space's invites go out together when it is
+// made). The largest store plan has 100 seats (C134), so a full list fits one request; a longer one is sent in more
+// requests, never refused. Each address is three variables in one statement, far below SQLite's variable limit.
+export const GROUP_INVITE_BATCH_MAX = 100;
 // Alternative replies generated together for one target in one group (C104); 3 is the planner's default.
 export const SUGGESTION_OPTIONS = 3;
 // One native read returns at most one screen-sized page of rows; callers page with the cursor.
