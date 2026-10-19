@@ -14,6 +14,7 @@ import {
   draw,
   env,
   loadSource,
+  modifierOf,
   modifiersOf,
   mount,
   nodes,
@@ -530,6 +531,24 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     expect(titleOf(tree)).toBe("Get a Nudge");
     expect(pressable(tree, "Turn on notifications")).toBeDefined();
     expect(pressable(tree, "Not now")).toBeDefined();
+    // Both answers are drawn alike (DR-17, `157769ee`): two system glass buttons on iOS, two Material text
+    // buttons on Android, "Not now" on top.
+    if (kind === "ios") {
+      const buttons = nodes(tree, "SwiftButton");
+      expect(buttons.map((button) => text(button))).toEqual([
+        "Not now",
+        "Turn on notifications",
+      ]);
+      expect(
+        buttons.map((button) => modifierOf(button, "buttonStyle").style),
+      ).toEqual(["glass", "glass"]);
+    } else {
+      expect(nodes(tree, "TextButton").map((button) => text(button))).toEqual([
+        "Not now",
+        "Turn on notifications",
+      ]);
+      expect(nodes(tree, "Button")).toHaveLength(0);
+    }
     // The art is rings and a bell: no sender, no message, no banner, and no sparkle (C137).
     expect(nodes(tree, "Text").map(text).join(" ")).not.toMatch(
       /Needs a reply|Wei Jie/u,
