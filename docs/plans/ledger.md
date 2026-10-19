@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-08 part B merged — 2026-10-19
+
+- **Change:** `fb182091`: on Android the chat list has 56 dp avatars with group chats in the 4-sided cookie, grey bodyMedium previews, tab counts beside their labels (the clipped All badge), and M3's loading indicator and empty hero; Forward To and both searches use the grouped look, Sort is the kit `SelectMenu`; the inline group, reply sheet and memories sheet are segmented with the kit handle; the selection bar uses the cloud for Remember. Kit: new `ListSegment` and `FadeOut`, `SelectMenu inContent`, `remember` and `chats` symbols, an Android `TabCarousel` layout fix; DR-05's `DragHandle` and glyph files and DR-07's `ResultSegment` folded. iOS paths unchanged.
+- **Evidence:** CI after rebase over part A: all 217 messenger, contracts and snapshot files one by one (new `ui-expressive-lists`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Part C and the emulator review remain.
+
 ## DR-08 part A merged — 2026-10-19
 
 - **Change:** `7be8416b`: settings-style screens (settings, chat settings, Starred, Media) take Google's grouped look on Android (`backgroundGrouped` page, `cardGrouped` segments, the bar in the page colour; tokens equal the old ones on iOS); `FirstRunPage` holds the first-run spacing (text 32 under the bar, picture 32 below, groups 24 below, 16 dp margins) and DR-03's `FirstRunIntro` is gone; the Gift count uses a 36 sp display style; one `LinkedArt` centres the kit `BrandLogo` in rings for every app (DR-04's WhatsApp art folded); a `pictureInPicture` symbol; the Google button is 56 dp on Android.
