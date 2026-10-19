@@ -18,14 +18,11 @@ tags:
     below:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
 - extendedWaitUntil:
-    visible:
-      id: "reply-ask"
+    visible: "Ask for a reply.*"
     timeout: 10000
-# A scroll of the timeline of about 300 points shrinks the sheet back into its strip above the composer (C137).
-- swipe:
-    start: 50%, 15%
-    end: 50%, 55%
-    duration: 600
+# The sheet's handle (Hide reply suggestions) shrinks the sheet back into its strip above the composer; a
+# scroll of the timeline hands the list back to the reader and leaves the sheet up.
+- tapOn: "Hide reply suggestions"
 - extendedWaitUntil:
     visible: "Show 3 reply suggestions for .*"
     timeout: 10000

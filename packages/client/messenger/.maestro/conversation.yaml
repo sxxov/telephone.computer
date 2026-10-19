@@ -90,8 +90,8 @@ tags:
     text: "Show more reply suggestions"
     below:
       text: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
-- assertVisible:
-    id: "reply-ask"
+# The Ask field is named for what it does; it has no test id.
+- assertVisible: "Ask for a reply.*"
 - assertVisible: "Replying to \\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
 - assertVisible: "Let me check and get back to you"
 - assertVisible:
@@ -107,8 +107,7 @@ tags:
 # Asking for a reply: the strip brings the sheet up again, and typing in Ask brings an answer in as the first
 # suggestion once the typing pauses (no button); it fills the composer, still unsent.
 - tapOn: "Show 3 reply suggestions for \\+1 555-010-0006's message"
-- tapOn:
-    id: "reply-ask"
+- tapOn: "Ask for a reply.*"
 - inputText: "shorter"
 - takeScreenshot: reply-sheet--ask
 - extendedWaitUntil:

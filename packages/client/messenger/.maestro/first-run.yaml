@@ -262,8 +262,9 @@ tags:
     element: "Falcon team, Owner · 1 member"
     direction: DOWN
 - tapOn: "Falcon team, Owner · 1 member"
+# The plan row names the plan (a pilot grant here: "Personal · pilot") and opens it: "Manage plan".
 - extendedWaitUntil:
-    visible: "Plan.*Manage plan"
+    visible: ".*Manage plan"
     timeout: 30000
 - extendedWaitUntil:
     notVisible: ".*Getting ready.*"
