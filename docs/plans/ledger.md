@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-19 done — 2026-10-20
+
+- **Change:** `7333f800`, `69fa21e5`: the reply sheet's lift lands the real message on the sheet's edge. Three shared causes: `scrollToIndex` fixed its target from the layout and padding at call time, FlashList's autoscroll-to-bottom then moved the list as the content shrank, and a padding change never re-held. New `conversation/hold.ts` computes the offset from FlashList's current layout, re-holds after each commit (`onCommitLayoutEffect`), padding change or stray scroll (only when the target moved more than 1 pt, at most 3 times a hold), and never scrolls above a chat's start. Maestro: Select All by its label on both platforms, the Space plan row check, the Ask field by its label, "Hide reply suggestions" to collapse.
+- **Evidence:** iOS 27.0 Simulator (DR-18's dev build on Metro): the Mei message sits on the sheet edge, also with the keyboard up; frames pushed to the board. Android checked by unit tests only (a device check follows). CI: all 227 messenger, contracts and snapshot files each in its own process (parallel gate, 95 s; `groups.e2e` passed on its alone-retry); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## DR-18 done — 2026-10-19
 
 - **Change:** `19bfe8fa`: the iOS bubble's SwiftUI context-menu host respected the safe area, so a bubble under the transparent bar had its content pushed 58 pt down inside its row and overlapped the next (`f8ae4b83`); the host now ignores the safe area, takes its size from the bubble's React Native layout (kept per message id, so a recycled row measures again), and wraps the bubble and its sparkle as one native view.
