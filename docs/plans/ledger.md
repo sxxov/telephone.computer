@@ -2,6 +2,11 @@
 
 ## DR-17 merged — 2026-10-19
 
+- **Change (part 2):** `02d354cb`: the reply sheet's "Ask…" is the platform's native text field (SwiftUI `TextField` on iOS, the M3 filled `TextField` on Android) in a pill with the wand leading and a clear button; while it has focus or holds text, the composer row hides, so only one input shows.
+- **Evidence:** CI in a separate tree at the branch tip, rebased on main (parallel gate, 108 s): all 225 messenger, contracts and snapshot files each in its own process; guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
+## DR-17 merged — 2026-10-19
+
 - **Change (part 1 of the second review's shared fixes):** `80f0c1c0`…`59369125`: New Space → Choose Chats uses each platform's native checkbox for every row and for Select All (M3 Checkbox at the row's end on Android, the multi-select circle at the leading edge on iOS); the gift page's first sentence is bold; the Space screen's bar reads "Space" (so Invite People's back button reads "Space"), not the Space's name; Get a Nudge's two answers share one style (two glass buttons on iOS, two M3 text buttons on Android).
 - **Evidence:** CI in a separate tree at the branch tip (parallel gate): all messenger, contracts and snapshot files each in its own process; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The reply sheet's lift and the native Ask field follow in part 2.
 
