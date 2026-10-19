@@ -7,8 +7,17 @@ tags:
 # memories with their Space and source count, the scopes, and Sources, the sheet that lists the messages a
 # memory cites and opens the chat at one.
 - runFlow: common/open-chats.yaml
-- tapOn:
-    id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Search messages and memories"
 - assertVisible: "Newest memories"
 - takeScreenshot: search--empty-query
 - inputText: "lychee"
@@ -21,10 +30,11 @@ tags:
 # its Space and how many messages it cites.
 - assertVisible: "Memories"
 - assertVisible: ".* said: .*"
-- assertVisible: "Falcon team Space"
+- assertVisible: ".*Falcon team Space.*"
 - takeScreenshot: search--results
+# iOS reads the source count inside the memory row's one element.
 - tapOn:
-    text: "1 source"
+    text: "1 source|.*\\. 1 source"
     index: 0
 - extendedWaitUntil:
     visible: "Cited from 1 message"
@@ -42,13 +52,22 @@ tags:
 - extendedWaitUntil:
     visible: "Project Falcon, 4 members. Open chat settings|Aisha Rahman.*|Mum.*"
     timeout: 30000
-- assertVisible: "Navigate up"
-- assertVisible: "Message"
+- assertVisible:
+    id: "composer-input"
 - takeScreenshot: conversation--opened-from-sources
 # Scopes: Memories alone.
 - runFlow: common/open-chats.yaml
-- tapOn:
-    id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Search messages and memories"
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:

@@ -41,7 +41,17 @@ tags:
     visible: "About You"
     timeout: 10000
 # The e2e sign-in has no provider name, so the field starts empty and Continue waits for a name.
-- tapOn: "Name"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Name"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          id: "Name"
 - inputText: "Test Person"
 - hideKeyboard
 - takeScreenshot: about-you--name-typed
@@ -57,7 +67,17 @@ tags:
     timeout: 10000
 # The fake source takes any international number; the default country (Malaysia, +60) is kept.
 - assertVisible: "Country code, Malaysia \\+60"
-- tapOn: "Phone number"
+# iOS: a tap on a labelled row's label does not focus its field, so the field is found by its placeholder.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Phone number"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "12-345 6789"
 - inputText: "123456789"
 - hideKeyboard
 - takeScreenshot: link-whatsapp--number-typed
@@ -107,7 +127,10 @@ tags:
           visible: ".*Would Like to Send You Notifications"
           timeout: 10000
       - takeScreenshot: notifications--system-prompt
-      - tapOn: "Allow"
+      # Maestro grants a launched app its permissions, so the prompt can close by itself before the tap.
+      - tapOn:
+          text: "Allow"
+          optional: true
 - extendedWaitUntil:
     visible: "First Space"
     timeout: 15000
@@ -148,9 +171,22 @@ tags:
 - extendedWaitUntil:
     visible: "Space Details"
     timeout: 10000
-- tapOn: "Space name"
-- inputText: "Falcon team"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Space name"
+      - inputText: "Falcon team"
+      - hideKeyboard
+# iOS: the field's placeholder focuses it, and the keyboard's Done key closes the keyboard, which Maestro cannot
+# hide for this field.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "e.g. Family"
+      - inputText: "Falcon team"
+      - pressKey: Enter
 - takeScreenshot: new-space-details--named
 - tapOn: "Continue"
 - extendedWaitUntil:
@@ -166,16 +202,19 @@ tags:
 - assertVisible: "Falcon team, All chats"
 - takeScreenshot: new-space-plan--your-space
 # At the largest text, Compare plans is below the fold.
+# Centred, so the link is clear of the floating buttons the content runs under on iOS.
 - scrollUntilVisible:
     element: "Compare plans"
     direction: DOWN
+    centerElement: true
 - tapOn: "Subscribe.*"
 # The pilot grant pays and the owner's tenant database is provisioned; the gift opens the first Space: the count
 # over "credits", and the owner's notice in its paragraphs.
 - extendedWaitUntil:
     visible: "Memorising your account counts against your monthly usage\\."
     timeout: 240000
-- assertVisible: "credits"
+# iOS reads the count and "credits" as one element.
+- assertVisible: ".*credits"
 # The count rises to the gift: the picture waits for it to settle.
 - waitForAnimationToEnd:
     timeout: 5000
@@ -223,7 +262,7 @@ tags:
 - tapOn: "Falcon team, .*"
 - tapOn: "Project Falcon, WhatsApp.*"
 - extendedWaitUntil:
-    visible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+    visible: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
     timeout: 30000
 - repeat:
     while:
@@ -234,7 +273,7 @@ tags:
       - runFlow: common/back.yaml
       - tapOn: "Project Falcon, WhatsApp.*"
       - extendedWaitUntil:
-          visible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+          visible: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
           timeout: 30000
 - assertVisible:
     id: "inline-suggestions"

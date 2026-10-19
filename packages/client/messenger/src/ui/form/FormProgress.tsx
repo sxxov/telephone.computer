@@ -51,7 +51,10 @@ export function FormProgress(props: r<FormProgressProps>) {
       <VStack
         alignment="leading"
         spacing={6}
-        modifiers={[accessibilityLabel(label)]}
+        // VoiceOver reads the row as one element, so the line under the bar (the import's counts) is in its label too (DR-09).
+        modifiers={[
+          accessibilityLabel(note === undefined ? label : `${label}, ${note}`),
+        ]}
       >
         <Text>{props.title}</Text>
         <ProgressView

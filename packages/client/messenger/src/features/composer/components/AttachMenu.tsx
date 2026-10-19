@@ -15,6 +15,7 @@ import {
   disabled as disabledModifier,
   font,
   foregroundStyle,
+  frame,
 } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
 import { ICON_SIZE } from "../../../ui/components/Icon";
@@ -24,6 +25,7 @@ import { ICONS, type IconName } from "../../../ui/icons";
 import { useNativeSymbol } from "../../../ui/symbols";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { AttachChoice } from "../attachment";
+import { ROUND_GLYPH_BOX } from "./ComposerRowIos";
 
 /** The words and symbol of each thing the person can attach. */
 const CHOICES: readonly {
@@ -65,6 +67,7 @@ function IosAttach(props: r<AttachMenuProps>) {
           modifiers={[
             font({ size: ICON_SIZE, weight: "semibold" }),
             foregroundStyle(props.disabled ? tokens.subtle : tokens.foreground),
+            frame({ width: ROUND_GLYPH_BOX, height: ROUND_GLYPH_BOX }),
           ]}
         />
       }

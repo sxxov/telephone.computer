@@ -1,6 +1,12 @@
 import { LazyColumn } from "@expo/ui/jetpack-compose";
 import { background, fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
-import { Form } from "@expo/ui/swift-ui";
+import { Form, Section, Spacer } from "@expo/ui/swift-ui";
+import {
+  frame,
+  listRowBackground,
+  listRowInsets,
+  listRowSeparator,
+} from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeHost } from "../components/NativeHost";
@@ -24,6 +30,28 @@ export type FormScreenProps = {
 };
 
 /**
+ * iOS: the room at the end of a form under floating buttons, so its last row
+ * scrolls clear of them: an empty section with no card and no separator.
+ */
+function FormEndRoom(props: r<{ height: number }>) {
+  return (
+    <Section>
+      <Spacer
+        modifiers={[
+          frame({ height: props.height }),
+          listRowBackground("clear"),
+          listRowSeparator("hidden"),
+          listRowInsets(NO_INSETS),
+        ]}
+      />
+    </Section>
+  );
+}
+
+/** The room's row takes no insets. */
+const NO_INSETS = { top: 0, leading: 0, bottom: 0, trailing: 0 } as const;
+
+/**
  * The body of a native form screen (C132): SwiftUI's `Form` in a host on iOS,
  * Jetpack Compose's `LazyColumn` of Material 3 list items on Android. The form
  * is its own scroll view and draws its rows lazily, so a long list costs only
@@ -32,6 +60,7 @@ export type FormScreenProps = {
 export function FormScreen(props: r<FormScreenProps>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const ios = theme.platform === "ios";
   const look = props.grouped === true ? "grouped" : "page";
   // Android draws edge to edge: a form with no bottom action under it ends
   // its last row and footer above the navigation bar, not behind it. A
@@ -39,7 +68,13 @@ export function FormScreen(props: r<FormScreenProps>) {
   const navigationBar = props.bottomInset === undefined ? insets.bottom : 0;
   return (
     <ListLookProvider look={look}>
-      <NativeHost layout={{ flex: 1, marginBottom: props.bottomInset ?? 0 }}>
+      <NativeHost
+        layout={{
+          flex: 1,
+          // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with room for them; Android's ends above its action area.
+          marginBottom: ios ? 0 : (props.bottomInset ?? 0),
+        }}
+      >
         {theme.platform === "android" ? (
           <LazyColumn
             verticalArrangement={{ spacedBy: LIST.gap }}
@@ -60,7 +95,12 @@ export function FormScreen(props: r<FormScreenProps>) {
             {props.children}
           </LazyColumn>
         ) : (
-          <Form>{props.children}</Form>
+          <Form>
+            {props.children}
+            {props.bottomInset !== undefined && (
+              <FormEndRoom height={props.bottomInset} />
+            )}
+          </Form>
         )}
       </NativeHost>
     </ListLookProvider>

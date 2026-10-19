@@ -12,7 +12,17 @@ const FIELD_MAX_HEIGHT = 140;
  * surface is the composer's (glass on iOS, a tonal surface on Android), which
  * wraps it.
  */
-export function MessageInput(props: r<{ model: ComposerModel }>) {
+export function MessageInput(
+  props: r<{
+    model: ComposerModel;
+    /**
+     * iOS: the field's own width. Its SwiftUI host lays a React Native view
+     * out at the view's own width, so a field that only flexes stays as wide
+     * as its placeholder and wraps every word (DR-09).
+     */
+    width?: number;
+  }>,
+) {
   const theme = useTheme();
   const { model } = props;
   const type = theme.type.body;
@@ -28,7 +38,7 @@ export function MessageInput(props: r<{ model: ComposerModel }>) {
       {...caretProps(theme)}
       value={model.text}
       style={{
-        flex: 1,
+        ...(props.width === undefined ? { flex: 1 } : { width: props.width }),
         minHeight: theme.size.hit,
         maxHeight: FIELD_MAX_HEIGHT,
         paddingLeft: theme.space.lg,

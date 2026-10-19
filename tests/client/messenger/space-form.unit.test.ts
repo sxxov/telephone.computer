@@ -396,8 +396,9 @@ test("a progress row is the system progress view over its words, waiting while n
   const bar = one(half, "ProgressView");
   expect(bar.props.value).toBe(0.5);
   expect(modifierOf(bar, "progressViewStyle").style).toBe("linear");
+  // VoiceOver reads the row as one element, the line under the bar included (DR-09).
   expect(modifierOf(one(half, "VStack"), "accessibilityLabel").label).toBe(
-    "1,240 of 18,000 messages read, 50 percent",
+    "1,240 of 18,000 messages read, 50 percent, 12 messages could not be read",
   );
   expect(nodes(half, "SwiftText").map((node) => text(node))).toEqual([
     "1,240 of 18,000 messages read",
@@ -427,15 +428,19 @@ test("a progress row is the system progress view over its words, waiting while n
   ).toBeUndefined();
 });
 
-test("a form fills its screen in a host, ends above the bottom action, and hosts a React Native view at its width", () => {
+test("a form fills its screen in a host, ends above the bottom action (iOS: runs under it with room to scroll clear), and hosts a React Native view at its width", () => {
   useThemeKind("ios");
   const ios = draw(FormScreen, {
     bottomInset: 90,
     children: createElement(FormSection, { children: [] }),
   });
   const host = one(ios, "SwiftHost");
-  expect(host.props.style).toEqual([{ flex: 1, marginBottom: 90 }, undefined]);
-  expect(nodes(host, "Form")).toHaveLength(1);
+  // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with an empty section of their height.
+  expect(host.props.style).toEqual([{ flex: 1, marginBottom: 0 }, undefined]);
+  const form = one(host, "Form");
+  const room = nodes(form, "Spacer").at(-1);
+  expect(modifierOf(room!, "frame")).toMatchObject({ height: 90 });
+  expect(modifierOf(room!, "listRowBackground").color).toBe("clear");
   useThemeKind("android");
   const android = draw(FormScreen, {
     children: createElement(FormSection, { children: [] }),
@@ -465,7 +470,9 @@ test("a form fills its screen in a host, ends above the bottom action, and hosts
     ),
   ).toBe(true);
   // Compose lays the hosted view out at the view's own width, so on Android it sits in a root of the form's
-  // width, the screen less the list's side padding; iOS's host needs no such root.
+  // width, the screen less the list's side padding. iOS's host does the same (DR-09), so there the root is the
+  // row's width: the window less the form's margins and the row's insets (16 each at this width), or less the
+  // margins only for a row with no insets (`bare`), or the window for a full-width one.
   const widths = (kind: "ios" | "android") => {
     useThemeKind(kind);
     return everyNode(draw(FormCustom, { children: custom }))
@@ -475,7 +482,15 @@ test("a form fills its screen in a host, ends above the bottom action, and hosts
       .filter((width) => width !== undefined);
   };
   expect(widths("android")).toEqual([env.window.width - 32]);
-  expect(widths("ios")).toEqual([]);
+  expect(widths("ios")).toEqual([env.window.width - 64]);
+  const iosWidth = (props: r<Record<string, unknown>>) =>
+    everyNode(draw(FormCustom, { children: custom, ...props }))
+      .map(
+        (node) => (node.props.style as { width?: number } | undefined)?.width,
+      )
+      .filter((width) => width !== undefined);
+  expect(iosWidth({ bare: true })).toEqual([env.window.width - 32]);
+  expect(iosWidth({ bare: true, full: true })).toEqual([env.window.width]);
 });
 
 test("a confirmation becomes a dialog whose every action closes it first and runs with the text typed", () => {

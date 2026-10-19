@@ -33,9 +33,14 @@ tags:
 - assertVisible: "Remove Mum"
 - takeScreenshot: new-space-chats--searching
 # The field now holds "Mum" in place of its placeholder: under the strip's "Mum", it is the second "Mum" on screen.
-- tapOn:
-    text: "Mum"
-    index: 1
+# On iOS the field keeps the keyboard after the row is picked, so its text is erased straight away.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          text: "Mum"
+          index: 1
 - eraseText: 20
 - hideKeyboard
 - assertVisible: "Select all chats"
@@ -51,9 +56,21 @@ tags:
 - tapOn: "Green colour"
 - assertVisible: "Remove icon"
 - takeScreenshot: new-space-details--icon
-- tapOn: "Space name"
-- inputText: "Lunch plans"
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Space name"
+      - inputText: "Lunch plans"
+      - hideKeyboard
+# iOS: the field's placeholder focuses it and the keyboard's Done key closes the keyboard (see first-run).
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "e.g. Family"
+      - inputText: "Lunch plans"
+      - pressKey: Enter
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Invite Members"
@@ -63,8 +80,18 @@ tags:
 - tapOn: "Add address"
 - assertVisible: "Remove teammate@example.test"
 - takeScreenshot: new-space-invite--email-added
-# The keyboard is still up from the address and covers Continue.
-- hideKeyboard
+# The keyboard is still up from the address and covers Continue. iOS: Maestro cannot hide this field's keyboard,
+# so its return key closes it.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - pressKey: Enter
 - tapOn: "Continue"
 - extendedWaitUntil:
     visible: "Your Space"
@@ -75,9 +102,11 @@ tags:
 - takeScreenshot: new-space-plan--your-space-second
 # All Plans lists the plans with their features as bullets, Team chosen as a radio; Personal warns on the plan page.
 # Team's longer list puts Compare plans below the fold.
+# Centred, so the link is clear of the floating buttons the content runs under on iOS.
 - scrollUntilVisible:
     element: "Compare plans"
     direction: DOWN
+    centerElement: true
 - tapOn: "Compare plans"
 - extendedWaitUntil:
     visible: "All Plans"

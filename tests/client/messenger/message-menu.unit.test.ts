@@ -35,6 +35,7 @@ import {
   modifierOf,
   modifiersOf,
   pressable,
+  styleOf,
 } from "./ui.support";
 import { message } from "./read-model.support";
 
@@ -293,8 +294,16 @@ test("on iOS the bubble is the trigger of the system's context menu, and the bub
   const hosted = (slot: r<Node>) =>
     nodes(slot, "View").map((node) => node.props.testID);
   expect(nodes(trigger, "RNHostView")).toHaveLength(1);
-  expect(hosted(trigger!)).toEqual(["bubble"]);
+  // The bubble sits in a view that reports its drawn height: the row keeps at least that much room for it,
+  // since the host can keep a size the bubble has outgrown (DR-09).
+  const [measured] = nodes(trigger, "View");
+  expect(hosted(trigger!)).toEqual([undefined, "bubble"]);
   expect(hosted(preview!)).toEqual(["preview"]);
+  const room = nodes(tree, "View").find(
+    (node) => nodes(node, "SwiftHost").length === 1,
+  );
+  expect(styleOf(room!).minHeight).toBe(0);
+  expect(typeof measured?.props.onLayout).toBe("function");
   // The system draws the lift, the blur and the haptic: no modal, backdrop or placed overlay of ours.
   expect(nodes(tree, "Modal")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);

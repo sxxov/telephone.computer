@@ -106,6 +106,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   shapes: { rectangle: () => ({ shape: "rectangle" }) },
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
+  accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
+  listRowBackground: modifier("listRowBackground", "color"),
+  listRowInsets: modifier("listRowInsets"),
+  listRowSeparator: modifier("listRowSeparator", "visibility"),
+  listSectionMargins: modifier("listSectionMargins"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),
@@ -222,6 +227,11 @@ await mock.module(resolved("expo-router"), () => ({
       env.native.routes.push(`dismissTo ${href(target)}`),
   }),
   useLocalSearchParams: () => env.native.params,
+  // A screen in the middle of its stack (FirstRunPage asks).
+  useNavigation: () => ({
+    getState: () => ({ index: 1 }),
+    canGoBack: () => true,
+  }),
 }));
 
 /** Makes the platform Android, as `message-menu.support` does: the theme follows `useThemeKind`, and symbols draw for this platform. */

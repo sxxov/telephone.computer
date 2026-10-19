@@ -89,6 +89,11 @@ await mock.module(resolved("expo-router"), () => ({
   Stack: {},
   useRouter: () => router,
   useLocalSearchParams: () => env.native.params,
+  // A screen in the middle of its stack (FirstRunPage asks).
+  useNavigation: () => ({
+    getState: () => ({ index: 1 }),
+    canGoBack: () => true,
+  }),
 }));
 
 const ReplyStrip = await loadSource(

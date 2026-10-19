@@ -16,7 +16,7 @@ tags:
 - tapOn:
     text: "Show more reply suggestions"
     below:
-      text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+      text: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
 - extendedWaitUntil:
     visible:
       id: "reply-ask"
@@ -37,17 +37,38 @@ tags:
     element: "~Mei, OK, I will update the project timeline today, .*"
     direction: UP
 - longPressOn: "~Mei, OK, I will update the project timeline today, .*"
-- extendedWaitUntil:
-    visible: "Cancel selection"
-    timeout: 10000
+# Android selects the message and offers Forward in the bar; iOS offers it in the context menu.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - extendedWaitUntil:
+          visible: "Cancel selection"
+          timeout: 10000
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - extendedWaitUntil:
+          visible: "Remember this"
+          timeout: 10000
 - tapOn: "Forward"
 - extendedWaitUntil:
     visible: "Forward To"
     timeout: 10000
 - takeScreenshot: forward--chat-list
 - runFlow: ../common/open-chats.yaml
-- tapOn:
-    id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Search messages and memories"
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:

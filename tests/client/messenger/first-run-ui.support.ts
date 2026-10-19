@@ -51,6 +51,11 @@ const routerModule = {
 await mock.module(resolved("expo-router"), () => ({
   ...routerModule,
   useRouter: () => router,
+  // A screen in the middle of its stack (FirstRunPage asks).
+  useNavigation: () => ({
+    getState: () => ({ index: 1 }),
+    canGoBack: () => true,
+  }),
 }));
 
 // The first run's import model, built from setup checklists as the screens read it.

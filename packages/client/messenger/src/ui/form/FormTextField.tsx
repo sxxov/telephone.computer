@@ -7,6 +7,7 @@ import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { LabeledContent, Text, TextField, VStack } from "@expo/ui/swift-ui";
 import {
   accessibilityHint,
+  accessibilityIdentifier,
   disabled as disabledModifier,
   font,
   foregroundStyle,
@@ -104,6 +105,8 @@ function IosField(props: r<FormTextFieldProps>) {
   const { text, report } = useFieldText(props);
   const kind = KINDS[props.kind].ios;
   const modifiers: ModifierConfig[] = [
+    // The field itself is found by its label: a tap on the row's label text does not focus it.
+    accessibilityIdentifier(props.label),
     keyboardType(kind.keyboard),
     textContentType(kind.content),
     textInputAutocapitalization(kind.capitalization),

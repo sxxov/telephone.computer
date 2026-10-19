@@ -3,6 +3,7 @@ import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import { Badge, badgeCount } from "./Badge";
 import { GlassIconButton } from "./GlassIconButton";
+import { Icon } from "./Icon";
 import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
@@ -148,6 +149,43 @@ function AndroidTab(props: r<TabItemProps>) {
 }
 
 /**
+ * iOS: the round button after the tabs, a capsule's height in the tabs' quiet
+ * fill with the plus in it. The row is content under the large title, so the
+ * button is not glass (ui.md 6.2, 6.5; DR-09: it was a glass circle); its
+ * touch target is the full hit size.
+ */
+function IosAddTab(props: r<{ label: string; onPress: () => void }>) {
+  const theme = useTheme();
+  const circle = theme.size.hit - IOS_CAPSULE_INSET;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      {...pressFeedback(theme, {
+        width: theme.size.hit,
+        height: theme.size.hit,
+        alignItems: "center",
+        justifyContent: "center",
+      })}
+    >
+      <View
+        style={{
+          width: circle,
+          height: circle,
+          borderRadius: circle / 2,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: theme.tokens.secondary,
+        }}
+      >
+        <Icon name="add" size={18} color="foreground" />
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * The tabs that switch a list: capsule tabs on iOS (the selected one filled),
  * Material scrollable tabs with an indicator on Android. The row scrolls
  * sideways edge to edge, and ends with the optional round button.
@@ -184,14 +222,20 @@ export function TabCarousel(props: r<TabCarouselProps>) {
           onSelect={props.onSelect}
         />
       ))}
-      {props.trailing !== undefined && (
-        <GlassIconButton
-          icon={ios ? "add" : "newGroup"}
-          size="small"
-          label={props.trailing.label}
-          onPress={props.trailing.onPress}
-        />
-      )}
+      {props.trailing !== undefined &&
+        (ios ? (
+          <IosAddTab
+            label={props.trailing.label}
+            onPress={props.trailing.onPress}
+          />
+        ) : (
+          <GlassIconButton
+            icon="newGroup"
+            size="small"
+            label={props.trailing.label}
+            onPress={props.trailing.onPress}
+          />
+        ))}
     </ScrollView>
   );
 }

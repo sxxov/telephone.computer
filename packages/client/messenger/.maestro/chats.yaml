@@ -9,15 +9,24 @@ tags:
 - assertVisible: "Chats"
 - assertVisible: "Settings"
 - assertVisible: "Compose"
-- assertVisible:
-    id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible:
+          id: "computer.telephone.messenger:id/search_button"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible: "Search messages and memories"
 - assertVisible: "All, .*"
 - assertVisible: "Falcon team, .*"
 - assertVisible: "New Space"
 - takeScreenshot: chats--all
 # Group chats show who spoke last by the name WhatsApp gives them (C122); a direct chat is titled by the
 # other person: a saved name, else the number with "~" and their own name.
-- assertVisible: "\\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
+- assertVisible: ".*\\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?.*"
 - assertVisible:
     text: "Aisha Rahman, WhatsApp.*"
     below:

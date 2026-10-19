@@ -38,14 +38,25 @@ tags:
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: chat-settings--bottom
-- scrollUntilVisible:
-    element: "Open in app"
-    direction: UP
+# Search is in the header's actions on Android and a bar button on iOS, always on screen.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: "Open in app"
+          direction: UP
 - tapOn: "Search"
+# iOS does not expose the scope control's name, and its search field (in the bottom toolbar) waits for a tap.
 - extendedWaitUntil:
-    visible: "Search scope"
+    visible: "Search scope|Search Project Falcon"
     timeout: 10000
 - takeScreenshot: search-in-chat--empty-query
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Search Project Falcon"
 - inputText: "lychee"
 - pressKey: Enter
 - extendedWaitUntil:

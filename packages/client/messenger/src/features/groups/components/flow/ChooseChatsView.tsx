@@ -37,10 +37,13 @@ function pickedText(count: number | null): string {
   return `${String(count)} ${count === 1 ? "chat" : "chats"} picked`;
 }
 
-/** The margin at the trailing edge of the header: Android leaves the A–Z index its gutter there. */
+/**
+ * The margin at the trailing edge of the header: it leaves the A–Z index its
+ * gutter, which runs down the whole page beside the header too (DR-09: on iOS
+ * the index lay over the search field and the Select All switch).
+ */
 function useTrailing(): number {
-  const theme = useTheme();
-  return theme.platform === "android" ? INDEX_GUTTER : theme.space.lg;
+  return INDEX_GUTTER;
 }
 
 /** The words above the strip: what picking means, and how many are picked (out of the bar, C137). */

@@ -12,6 +12,7 @@ import {
 import {
   accessibilityElement,
   accessibilityLabel,
+  buttonBorderShape,
   buttonStyle,
   contentShape,
   disabled as disabledModifier,
@@ -20,6 +21,7 @@ import {
   onAppear,
   progressViewStyle,
   shapes,
+  tint,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
@@ -41,19 +43,26 @@ function titleColor(
 }
 
 /**
- * The row's own button: a borderless text button, red when it loses something,
- * with the 44 pt touch area the text alone would not give.
+ * The row's own button (Link, Revoke, Clear): the system's bordered capsule,
+ * so it reads as a button and not as the row's value (the owner's "where's
+ * the Link button", d87c8da6). It is neutral, in the accent with the system's
+ * tinted fill, and red when it loses something; it keeps the 44 pt touch area
+ * the capsule alone would not give.
  */
 function EndButton(props: r<{ button: RowButton }>) {
   const { button } = props;
-  const hit = useTheme().size.hit;
+  const { size, tokens } = useTheme();
+  const hit = size.hit;
+  const destructive = button.destructive === true;
   return (
     <Button
       label={button.label}
-      {...(button.destructive === true ? { role: "destructive" as const } : {})}
+      {...(destructive ? { role: "destructive" as const } : {})}
       onPress={button.onPress}
       modifiers={[
-        buttonStyle("borderless"),
+        buttonStyle("bordered"),
+        buttonBorderShape("capsule"),
+        ...(destructive ? [] : [tint(tokens.primary)]),
         disabledModifier(button.disabled === true),
         accessibilityLabel(button.accessibilityLabel ?? button.label),
         ...iosHitArea(hit, button.onPress, button.disabled !== true),

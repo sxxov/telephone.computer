@@ -124,17 +124,18 @@ test("Send is disabled until there is something to send, and sends only on a tap
 });
 
 test("every control is a full touch target: 44 pt on iOS, 48 dp on Android", () => {
-  // iOS: the wand and Send are native buttons whose symbols stand in a frame of at least 44.
+  // iOS: the wand is a borderless button whose symbol stands in a frame of at least 44; Send is a round glass
+  // button whose symbol's 30 pt box the system pads to the 44 pt circle, as tall as the field beside it.
   const { tree } = view({ text: "x", canSend: true });
-  for (const label of ["Refine with a prompt", "Send"]) {
-    const native = button(tree, label).props.native as Node;
-    const frames = nodes(native, "SwiftImage").flatMap((image) =>
-      modifiersOf(image).filter((modifier) => modifier.$type === "frame"),
+  const framesOf = (label: string) =>
+    nodes(button(tree, label).props.native as Node, "SwiftImage").flatMap(
+      (image) =>
+        modifiersOf(image).filter((modifier) => modifier.$type === "frame"),
     );
-    expect(frames, label).toEqual([
-      { $type: "frame", minWidth: 44, minHeight: 44 },
-    ]);
-  }
+  expect(framesOf("Refine with a prompt")).toEqual([
+    { $type: "frame", minWidth: 44, minHeight: 44 },
+  ]);
+  expect(framesOf("Send")).toEqual([{ $type: "frame", width: 30, height: 30 }]);
   // The text field is at least 44 high and grows with what is typed.
   expect(styleOf(nodes(tree, "TextInput")[0]!).minHeight).toBe(44);
   // Android: 48 dp.
@@ -145,6 +146,17 @@ test("every control is a full touch target: 44 pt on iOS, 48 dp on Android", () 
       height: 48,
     });
   expect(styleOf(nodes(android.tree, "TextInput")[0]!).minHeight).toBe(48);
+});
+
+test("on iOS the field takes its own width: the row's less Attach, the wand, Send and the gaps, so its words wrap at the capsule", () => {
+  const { tree } = view({ text: "Ok", canSend: true });
+  // Before the row has laid out: the window less the composer's 12 pt margins.
+  const field = () => styleOf(nodes(tree, "TextInput")[0]!);
+  expect(field().width).toBe(env.window.width - 24 - 3 * 44 - 2 * 8);
+  expect(field().flex).toBeUndefined();
+  // Android's field flexes in its row.
+  const android = view({ text: "Ok", canSend: true }, {}, "android");
+  expect(styleOf(nodes(android.tree, "TextInput")[0]!).flex).toBe(1);
 });
 
 test("on iOS the attach button, the field with the wand and Send are one glass group in one SwiftUI host", () => {

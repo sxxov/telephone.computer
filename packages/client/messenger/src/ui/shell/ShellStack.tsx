@@ -66,22 +66,34 @@ const SCROLL_EDGE = { top: "automatic" } as const;
  * `sheet` is a form sheet route's look on Android (ui.md 1.10, DR-13):
  * surfaceContainerLow with M3's extra large top corners (the screen's own
  * background is `sheetColor`); iOS keeps the system's sheet.
+ * `form` is the route of a native form (`FormScreen`): `grouped` on Android,
+ * and on iOS the transparent bar of `standard`, since the form insets its
+ * rows under the bar itself and scrolls under it with the edge effect (ui.md
+ * 6.3; DR-09: these bars were opaque with a hairline).
  */
 export function useBar(): {
   standard: BarOptions;
   largeTitle: BarOptions;
   grouped: BarOptions;
   sheet: BarOptions;
+  form: BarOptions;
 } {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const page = theme.tokens.backgroundGrouped;
   const sheet = theme.tokens.popover;
-  return useMemo(
-    () => ({
-      standard: ios
-        ? { headerTransparent: true, scrollEdgeEffects: SCROLL_EDGE }
-        : {},
+  return useMemo(() => {
+    const grouped: BarOptions = ios
+      ? {}
+      : {
+          contentStyle: { backgroundColor: page },
+          headerStyle: { backgroundColor: page },
+        };
+    const standard: BarOptions = ios
+      ? { headerTransparent: true, scrollEdgeEffects: SCROLL_EDGE }
+      : {};
+    return {
+      standard,
       largeTitle: ios
         ? {
             headerTransparent: true,
@@ -90,19 +102,14 @@ export function useBar(): {
             scrollEdgeEffects: SCROLL_EDGE,
           }
         : {},
-      grouped: ios
-        ? {}
-        : {
-            contentStyle: { backgroundColor: page },
-            headerStyle: { backgroundColor: page },
-          },
+      grouped,
+      form: ios ? standard : grouped,
       sheet: ios
         ? {}
         : {
             contentStyle: { backgroundColor: sheet },
             sheetCornerRadius: CORNER.extraLarge,
           },
-    }),
-    [ios, page, sheet],
-  );
+    };
+  }, [ios, page, sheet]);
 }

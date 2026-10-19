@@ -21,13 +21,23 @@ tags:
 - takeScreenshot: conversation--timeline
 # The bar names the chat, its network and its members; Back and Search are bar items.
 - assertVisible: "Project Falcon, 4 members. Open chat settings"
-- assertVisible: "Navigate up"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Navigate up"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "BackButton"
 - assertVisible: "Search this chat"
 # Senders are named the way WhatsApp names them (C122); never by their source id.
-- assertVisible: "明天的会议几点开始？"
-- assertVisible: "Jom makan tengah hari lepas mesyuarat esok\\?"
-- assertVisible: "~Mei"
-- assertVisible: "\\+1 555-010-0006"
+- assertVisible: "明天的会议几点开始？|~Mei, 明天的会议几点开始？.*"
+- assertVisible: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
+- assertVisible: "~Mei|~Mei, .*"
+- assertVisible: "\\+1 555-010-0006|\\+1 555-010-0006 ~Ben, .*"
 - assertNotVisible: "lid-.*"
 - assertNotVisible: ".*@lid.*"
 # The lychee question has an actual reply (a connector reply link), shown before its suggestions.
@@ -63,12 +73,12 @@ tags:
     text: ""
 # The first suggestion's send button sends it as a reply to its message, in one tap.
 - scrollUntilVisible:
-    element: "明天的会议几点开始？"
+    element: "明天的会议几点开始？|~Mei, 明天的会议几点开始？.*"
     direction: UP
 - tapOn:
     id: "suggestion-send"
     below:
-      text: "明天的会议几点开始？"
+      text: "明天的会议几点开始？|~Mei, 明天的会议几点开始？.*"
 - scrollUntilVisible:
     element: "Yes: 明天的会议几点开始？, .*, Sent"
     direction: DOWN
@@ -79,7 +89,7 @@ tags:
 - tapOn:
     text: "Show more reply suggestions"
     below:
-      text: "Jom makan tengah hari lepas mesyuarat esok\\?"
+      text: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
 - assertVisible:
     id: "reply-ask"
 - assertVisible: "Replying to \\+1 555-010-0006: Jom makan tengah hari lepas mesyuarat esok\\?"
@@ -124,33 +134,59 @@ tags:
     element: "1 memory from this message"
     direction: UP
 - tapOn: "1 memory from this message"
-- assertVisible: "Ben said: Morning all, the client moved the review to Friday"
+- extendedWaitUntil:
+    visible: "Ben said: Morning all, the client moved the review to Friday.*"
+    timeout: 10000
 - takeScreenshot: conversation--memory-sheet
-- tapOn: "Ben said: Morning all, the client moved the review to Friday"
+- tapOn: "Ben said: Morning all, the client moved the review to Friday.*"
 - extendedWaitUntil:
     visible: "Cited from 1 message"
     timeout: 30000
-- assertVisible: "Morning all, the client moved the review to Friday"
+- assertVisible: ".*Morning all, the client moved the review to Friday.*"
 - assertVisible: "Open in chat"
 - takeScreenshot: sources--own-memory
-- back
-# A long press selects the message, and the bar above offers its actions: Copy, Forward and Remember this, with
-# Reply and Select text in the overflow menu. Remember this makes a memory of that message and says where it went;
-# the memory is then marked on the message, and opens its sources.
-- scrollUntilVisible:
-    element: "~Mei, OK, I will update the project timeline today, .*"
-    direction: UP
-- longPressOn: "~Mei, OK, I will update the project timeline today, .*"
-- assertVisible: "Cancel selection"
-- assertVisible: "Copy"
-- assertVisible: "Forward"
-- assertVisible: "Remember this"
-- takeScreenshot: conversation--selection-mode
-- tapOn: "More actions"
-- assertVisible: "Reply"
-- assertVisible: "Select text"
-- takeScreenshot: selection--overflow-menu
-- back
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+      # A long press selects the message, and the bar above offers its actions: Copy, Forward and Remember this,
+      # with Reply and Select text in the overflow menu.
+      - scrollUntilVisible:
+          element: "~Mei, OK, I will update the project timeline today, .*"
+          direction: UP
+      - longPressOn: "~Mei, OK, I will update the project timeline today, .*"
+      - assertVisible: "Cancel selection"
+      - assertVisible: "Copy"
+      - assertVisible: "Forward"
+      - assertVisible: "Remember this"
+      - takeScreenshot: conversation--selection-mode
+      - tapOn: "More actions"
+      - assertVisible: "Reply"
+      - assertVisible: "Select text"
+      - takeScreenshot: selection--overflow-menu
+      - back
+# iOS: the sheet closes with its Close button; a long press opens the system context menu on the bubble (C132),
+# with the reactions, the actions and the message's memories.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Close"
+      - scrollUntilVisible:
+          element: "~Mei, OK, I will update the project timeline today, .*"
+          direction: UP
+      - longPressOn: "~Mei, OK, I will update the project timeline today, .*"
+      - extendedWaitUntil:
+          visible: "Remember this"
+          timeout: 10000
+      - assertVisible: "Forward"
+      - assertVisible: "Copy"
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: conversation--context-menu
+# Remember this makes a memory of that message and says where it went; the memory is then marked on the message,
+# and opens its sources.
 - tapOn: "Remember this"
 - extendedWaitUntil:
     visible: "Saved to Falcon team memories"
@@ -163,8 +199,17 @@ tags:
 - extendedWaitUntil:
     visible: "Cited from 1 message"
     timeout: 30000
-- assertVisible: "OK, I will update the project timeline today"
-- back
+- assertVisible: ".*OK, I will update the project timeline today.*"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - back
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Close"
 # Swipe to reply: a swipe right on a message starts a reply to it, shown in the one strip above the composer.
 - swipe:
     from: "~Mei, OK, I will update the project timeline today, .*"

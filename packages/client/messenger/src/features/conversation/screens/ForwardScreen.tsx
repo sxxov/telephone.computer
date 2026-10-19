@@ -77,6 +77,8 @@ function ChatChoices(props: r<ChatChoicesProps>) {
   return (
     <FlashList
       data={rows}
+      // iOS: the list starts under the transparent bar and its search field, and scrolls under them.
+      contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       keyExtractor={(row) => row.chatKey}
       renderItem={({ item, index }) => (

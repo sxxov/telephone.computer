@@ -267,6 +267,12 @@ await mock.module(resolved("expo-router"), () => ({
   // Navigation: what a screen asked the router for is recorded in `env.native.routes`, and its params are `env.native.params`.
   useRouter: () => ({
     replace: (href: string) => env.native.routes.push(`replace ${href}`),
+    back: () => env.native.routes.push("back"),
+  }),
+  // The screen's own stack: `env.native.stack` says where in it the screen is and whether it can go back.
+  useNavigation: () => ({
+    getState: () => ({ index: env.native.stack.index }),
+    canGoBack: () => env.native.stack.canGoBack,
   }),
   useLocalSearchParams: () => env.native.params,
 }));
@@ -327,6 +333,8 @@ export const env = {
     /** The routes a screen sent the router to, in order, and the params of the screen under test. */
     routes: [] as string[],
     params: {} as Record<string, string | undefined>,
+    /** Where the screen under test is in its own stack, and whether the app can go back from it. */
+    stack: { index: 1, canGoBack: true },
     /** The keyboard listeners the app is listening with, by event name. */
     keyboard: new Map<string, () => void>(),
     /** The Back listeners the app is listening with, newest last. */

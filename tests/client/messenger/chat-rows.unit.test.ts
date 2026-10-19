@@ -58,6 +58,18 @@ function row(
   });
 }
 
+/**
+ * The row's button by the start of its label. VoiceOver reads an iOS row as
+ * one element, so its label goes on with the newest message and its time.
+ */
+function rowButton(tree: unknown, start: string): Node {
+  const found = nodes(tree, "Pressable").find((node) =>
+    String(node.props.accessibilityLabel).startsWith(`${start}, `),
+  );
+  if (found === undefined) throw new Error(`No row labelled ${start}`);
+  return found;
+}
+
 /** The row's text, after the avatar's initials: the name, the time and the preview. */
 function lines(tree: unknown): Node[] {
   return nodes(tree, "Text").slice(1);
@@ -66,7 +78,10 @@ function lines(tree: unknown): Node[] {
 test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the time, the preview and the unread count, divided by a hairline from the text", () => {
   useThemeKind("ios-glass");
   const tree = row(tans);
-  const button = pressable(tree, "Tan family, WhatsApp, 5 unread");
+  const button = rowButton(tree, "Tan family, WhatsApp, 5 unread");
+  expect(String(button.props.accessibilityLabel)).toContain(
+    "Wei Jie: 明天几点到？",
+  );
   expect(styleOf(button)).toMatchObject({
     minHeight: 76,
     flexDirection: "row",
@@ -112,7 +127,7 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
 
 test("a pressed row shows the highlight token behind it on iOS, as a table cell does, and ripples on Android", () => {
   useThemeKind("ios-glass");
-  const ios = pressable(row(mum), "Mum, WhatsApp, 2 unread");
+  const ios = rowButton(row(mum), "Mum, WhatsApp, 2 unread");
   expect(pressedStyle(ios)).toMatchObject({
     backgroundColor: env.theme.tokens.pressed,
   });
@@ -220,7 +235,7 @@ test("the row names the account when a network has several, and keeps a direct c
   const labelled = { ...chosen!, accountLabel: "+60 12-345 6789" };
   const tree = row(labelled);
   expect(
-    pressable(tree, "+1 555-010-0006 ~Ben, WhatsApp, +60 12-345 6789"),
+    rowButton(tree, "+1 555-010-0006 ~Ben, WhatsApp, +60 12-345 6789"),
   ).toBeDefined();
   const name = lines(tree)[0];
   expect(text(name)).toBe("+1 555-010-0006 ~Ben · +60 12-345 6789");
@@ -251,7 +266,7 @@ test("the row opens its chat, takes its avatar with a photo from the list, and s
     avatar: { type: "View", props: { testID: "photo-avatar" } },
     accessory: { type: "View", props: { testID: "toggle" } },
   });
-  (pressable(tree, "Mum, WhatsApp, 2 unread").props.onPress as () => void)();
+  (rowButton(tree, "Mum, WhatsApp, 2 unread").props.onPress as () => void)();
   expect(opened).toEqual([mum]);
   const ids = nodes(tree, "View").map((node) => node.props.testID);
   expect(ids).toContain("photo-avatar");
@@ -259,7 +274,7 @@ test("the row opens its chat, takes its avatar with a photo from the list, and s
   // Without a photo avatar the row draws the initials itself.
   expect(text(row(mum))).toContain("M");
   // A disabled row (a paid group's chat chooser) opens nothing.
-  const disabled = pressable(
+  const disabled = rowButton(
     row(mum, { disabled: true }),
     "Mum, WhatsApp, 2 unread",
   );

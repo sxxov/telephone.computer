@@ -6,5 +6,5 @@ appId: ${APP_ID}
 - tapOn: "Falcon team, .*"
 - tapOn: "Project Falcon, WhatsApp.*"
 - extendedWaitUntil:
-    visible: "Jom makan tengah hari lepas mesyuarat esok\\?"
+    visible: "Jom makan tengah hari lepas mesyuarat esok\\?|.*~Ben, Jom makan tengah hari lepas mesyuarat esok\\?.*"
     timeout: 30000

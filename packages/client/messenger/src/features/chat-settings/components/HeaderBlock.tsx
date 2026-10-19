@@ -44,7 +44,7 @@ export function HeaderBlock(
           listRowInsets(NO_INSETS),
         ]}
       >
-        <FormCustom>{props.children}</FormCustom>
+        <FormCustom bare>{props.children}</FormCustom>
       </VStack>
       {props.actions}
     </Section>

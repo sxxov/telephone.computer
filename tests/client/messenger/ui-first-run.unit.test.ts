@@ -363,8 +363,9 @@ test("a first-run page gives the title to the system's bar and draws none; the s
   const [scroll] = nodes(tree, "ScrollView");
   // The system starts the content below the large title; no offset of ours is added to the status bar's inset.
   expect(scroll?.props.contentInsetAdjustmentBehavior).toBe("automatic");
+  // The words line up with the large title, at the system's layout margin (16 on this phone; DR-09).
   expect(scroll?.props.contentContainerStyle).toEqual({
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 20,
   });
@@ -432,6 +433,32 @@ test("a page keeps the system's back unless it steps back through stages of its 
   });
   (back?.props.onPress as () => void)();
   expect(backed).toEqual(["stage"]);
+});
+
+test("a page opened on its own from another screen is its stack's first: on iOS it shows a Back to that screen, nowhere else", () => {
+  useThemeKind("ios-glass");
+  env.native.routes.length = 0;
+  const backOf = (tree: unknown) =>
+    nodes(toolbar(tree, "left"), "Stack.Toolbar.Button")[0];
+  // Opened from Settings: the first of its stack, with Settings to go back to.
+  env.native.stack = { index: 0, canGoBack: true };
+  const opened = draw(FirstRunPage, { ...PAGE, opened: true });
+  expect(backOf(opened)?.props).toMatchObject({
+    icon: ICONS.back.ios,
+    accessibilityLabel: "Back",
+  });
+  (backOf(opened)?.props.onPress as () => void)();
+  expect(env.native.routes).toEqual(["back"]);
+  // In the first run the page is further down the stack: the system's own back button.
+  env.native.stack = { index: 2, canGoBack: true };
+  expect(backOf(draw(FirstRunPage, { ...PAGE, opened: true }))).toBeUndefined();
+  // A page that is not opened that way never adds one, even at the root.
+  env.native.stack = { index: 0, canGoBack: true };
+  expect(backOf(draw(FirstRunPage, PAGE))).toBeUndefined();
+  // Android's top app bar has its own Navigate up.
+  useThemeKind("android");
+  expect(backOf(draw(FirstRunPage, { ...PAGE, opened: true }))).toBeUndefined();
+  env.native.stack = { index: 1, canGoBack: true };
 });
 
 test("the app's name leads the bar as a view, on the first page that has no back", () => {

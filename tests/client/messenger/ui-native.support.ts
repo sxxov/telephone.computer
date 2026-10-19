@@ -143,6 +143,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowBackground: modifier("listRowBackground", "color"),
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
+  listSectionMargins: modifier("listSectionMargins"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onAppear: (handler: () => void) => ({
     $type: "onAppear",
@@ -175,6 +176,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "autocapitalization",
   ),
   tint: modifier("tint", "tint"),
+  accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

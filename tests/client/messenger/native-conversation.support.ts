@@ -110,6 +110,10 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "presentationDragIndicator",
     "visibility",
   ),
+  listRowBackground: modifier("listRowBackground", "color"),
+  listRowInsets: modifier("listRowInsets"),
+  listRowSeparator: modifier("listRowSeparator", "visibility"),
+  listSectionMargins: modifier("listSectionMargins"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

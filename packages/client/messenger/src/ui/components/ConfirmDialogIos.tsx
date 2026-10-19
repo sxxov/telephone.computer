@@ -1,7 +1,6 @@
 import {
   Alert,
   Button as SwiftButton,
-  ConfirmationDialog,
   Host,
   Spacer,
   Text as SwiftText,
@@ -20,17 +19,13 @@ import type { ConfirmDialogAction, ConfirmDialogProps } from "./ConfirmDialog";
  */
 const DIALOG_HOST = { position: "absolute", width: 1, height: 1 } as const;
 
-/** An action sheet when something is lost, the plain alert otherwise. */
-function loses(actions: readonly r<ConfirmDialogAction>[]): boolean {
-  return actions.some(
-    (action: r<ConfirmDialogAction>) => action.tone === "destructive",
-  );
-}
-
 /**
- * The system confirmation on iOS: `ConfirmationDialog` (an action sheet) when
- * an action is destructive, `Alert` otherwise, both from `@expo/ui`. They are
- * declarative: `isPresented` follows `visible`. Cancel is the system's cancel
+ * The system confirmation on iOS: the system alert from `@expo/ui`, centred on
+ * the screen, with a destructive action in the destructive role and Cancel
+ * (ui.md 6.7). iOS 26 draws a confirmation dialog as a popover anchored to its
+ * trigger, which here is the dialog's one-point host, so it pointed at the
+ * bar's back button instead of the row that asked (DR-09); an alert needs no
+ * anchor. It is declarative: `isPresented` follows `visible`. Cancel is the system's cancel
  * button, which also answers a tap outside the sheet. A closing that no button
  * caused is a cancel too, and the guard reports it once (`DismissGuard`),
  * which waits on `timers`: the system's, unless a test passes its own clock.
@@ -88,31 +83,17 @@ export function IosConfirm(props: r<ConfirmDialogProps & { timers?: Timers }>) {
       pointerEvents="none"
       style={DIALOG_HOST}
     >
-      {loses(props.actions) ? (
-        <ConfirmationDialog {...common} titleVisibility="visible">
-          <ConfirmationDialog.Trigger>
-            <Spacer />
-          </ConfirmationDialog.Trigger>
-          <ConfirmationDialog.Actions>{buttons}</ConfirmationDialog.Actions>
-          {message !== undefined && (
-            <ConfirmationDialog.Message>
-              <SwiftText>{message}</SwiftText>
-            </ConfirmationDialog.Message>
-          )}
-        </ConfirmationDialog>
-      ) : (
-        <Alert {...common}>
-          <Alert.Trigger>
-            <Spacer />
-          </Alert.Trigger>
-          <Alert.Actions>{buttons}</Alert.Actions>
-          {message !== undefined && (
-            <Alert.Message>
-              <SwiftText>{message}</SwiftText>
-            </Alert.Message>
-          )}
-        </Alert>
-      )}
+      <Alert {...common}>
+        <Alert.Trigger>
+          <Spacer />
+        </Alert.Trigger>
+        <Alert.Actions>{buttons}</Alert.Actions>
+        {message !== undefined && (
+          <Alert.Message>
+            <SwiftText>{message}</SwiftText>
+          </Alert.Message>
+        )}
+      </Alert>
     </Host>
   );
 }

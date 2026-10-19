@@ -71,15 +71,15 @@ const HEADER_SCREENS = [
   {
     name: "chat-gallery/[chatKey]",
     title: "Media, Links and Docs",
-    grouped: true,
+    form: true,
   },
-  { name: "message-info", title: "Message Info", grouped: false },
-  { name: "forward", title: "Forward To", grouped: true },
-  { name: "chat-starred/[chatKey]", title: "Starred Messages", grouped: true },
+  { name: "message-info", title: "Message Info", form: false },
+  { name: "forward", title: "Forward To", form: true },
+  { name: "chat-starred/[chatKey]", title: "Starred Messages", form: true },
 ] as const;
 
-/** The route of each, as an element, for the stack to list. */
-function headerScreens(grouped: r<BarOptions>) {
+/** The route of each, as an element, for the stack to list: the lists that scroll under the iOS bar take `form` (`grouped` on Android). */
+function headerScreens(form: r<BarOptions>) {
   return HEADER_SCREENS.map((screen) => (
     <Stack.Screen
       key={screen.name}
@@ -87,7 +87,7 @@ function headerScreens(grouped: r<BarOptions>) {
       options={{
         title: screen.title,
         // The stack's options type is mutable but expo-router only reads it.
-        ...(screen.grouped ? (grouped as BarOptions) : {}),
+        ...(screen.form ? (form as BarOptions) : {}),
       }}
     />
   ));
@@ -200,9 +200,9 @@ function Routes() {
       {/* Chat settings are a native form below the platform's bar, in Google's Settings look on Android; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
-        options={{ title: "Chat Settings", ...bar.grouped }}
+        options={{ title: "Chat Settings", ...bar.form }}
       />
-      {headerScreens(bar.grouped)}
+      {headerScreens(bar.form)}
       {/* The photo viewer is the whole screen over the conversation, with the platform's bar over the photo. */}
       <Stack.Screen
         name="media/photo"
@@ -227,10 +227,10 @@ function Routes() {
       {/* The Space screen is a native form below the bar, in Google's Settings look on Android; the Space's name is the bar's title, which the screen sets. */}
       <Stack.Screen
         name="groups/[id]"
-        options={{ title: "Space", ...bar.grouped }}
+        options={{ title: "Space", ...bar.form }}
       />
       {/* A Space's plans, opened by Upgrade: the same plans with the store's prices, and the way to change the plan. */}
-      <Stack.Screen name="plans" options={{ title: "Plans", ...bar.grouped }} />
+      <Stack.Screen name="plans" options={{ title: "Plans", ...bar.form }} />
       {/* A Space invite link opens here, with Close in the bar, and hands on to the Space. */}
       <Stack.Screen name="join/[token]" options={{ title: "Join a Space" }} />
       {/* Settings is a native list below the bar, whose large title names it, in Google's Settings look on Android; signing in from it is a sheet over it. */}

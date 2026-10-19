@@ -326,7 +326,10 @@ test("on iOS Revoke is a destructive text button and a swipe, both asking first;
     modifiersOf(node).some((modifier) => modifier.$type === "buttonStyle"),
   )!;
   expect(button.props).toMatchObject({ label: "Revoke", role: "destructive" });
-  expect(modifierOf(button, "buttonStyle").style).toBe("borderless");
+  // The system's bordered capsule, so it reads as a button and not as the row's value; red, so no neutral tint.
+  expect(modifierOf(button, "buttonStyle").style).toBe("bordered");
+  expect(modifierOf(button, "buttonBorderShape").shape).toBe("capsule");
+  expect(modifiersOf(button).some((m) => m.$type === "tint")).toBe(false);
   expect(modifierOf(button, "accessibilityLabel").label).toBe(
     "Revoke iPhone 17",
   );

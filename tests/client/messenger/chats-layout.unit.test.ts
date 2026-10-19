@@ -558,11 +558,14 @@ test("the carousel ends with the New Space button", () => {
   const add = nodes(header, "Pressable").find(
     (node) => node.props.accessibilityLabel === "New Space",
   )!;
-  // The small circle sits in a 44 pt frame that takes the tap.
-  expect(modifierOf(add.props.native as Node, "frame")).toMatchObject({
-    minWidth: 44,
-    minHeight: 44,
-  });
+  // The tab row is content under the large title, so the button is no glass:
+  // a circle in the tabs' quiet fill, in a 44 pt touch target.
+  expect(styleOf(add)).toMatchObject({ width: 44, height: 44 });
+  const circle = nodes(add, "View").find(
+    (node) => styleOf(node).backgroundColor === env.theme.tokens.secondary,
+  );
+  expect(styleOf(circle!)).toMatchObject({ width: 36, borderRadius: 18 });
+  expect(add.props.native).toBeUndefined();
   (add.props.onPress as () => void)();
   expect(pressed).toEqual(["new group"]);
 });

@@ -11,13 +11,21 @@ import {
   padding as composePadding,
   Shapes,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { BottomSheet, Button, Group, Text, VStack } from "@expo/ui/swift-ui";
+import {
+  BottomSheet,
+  Button,
+  Form,
+  Group,
+  Section,
+  Text,
+  VStack,
+} from "@expo/ui/swift-ui";
 import {
   font,
   foregroundStyle,
   frame,
   lineLimit,
-  padding,
+  multilineTextAlignment,
   presentationDetents,
   presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
@@ -45,7 +53,13 @@ export type MemoriesSheetViewProps = {
   onViewAll: () => void;
 };
 
-/** iOS: the system sheet at half the screen (it can be pulled to full), with its drag indicator, listing the memories. */
+/**
+ * iOS: the system sheet at half the screen (it can be pulled to full), with
+ * its drag indicator, listing the memories as an inset grouped list under the
+ * section's title, from the top of the sheet. Each memory is a row that opens
+ * its sources, its words leading-aligned (DR-09: the list floated in the
+ * middle of the sheet with its words centred).
+ */
 function IosSheet(props: r<MemoriesSheetViewProps>) {
   const { tokens } = useTheme();
   const entries = props.entries ?? [];
@@ -63,50 +77,61 @@ function IosSheet(props: r<MemoriesSheetViewProps>) {
             presentationDragIndicator("visible"),
           ]}
         >
-          <VStack
-            alignment="leading"
-            spacing={16}
-            modifiers={[padding({ all: 20 }), frame({ maxWidth: Infinity })]}
-          >
-            <Text
-              modifiers={[font({ textStyle: "title2", weight: "semibold" })]}
+          <Form>
+            <Section
+              header={
+                <Text
+                  modifiers={[
+                    font({ textStyle: "title2", weight: "semibold" }),
+                    foregroundStyle(tokens.foreground),
+                  ]}
+                >
+                  {TITLE}
+                </Text>
+              }
             >
-              {TITLE}
-            </Text>
-            {entries.map((entry: r<MemoryEntry>) => (
-              <Button
-                key={entry.id}
-                onPress={() => props.onOpenMemory(entry.id)}
-              >
-                <VStack alignment="leading" spacing={2}>
-                  <Text
+              {entries.map((entry: r<MemoryEntry>) => (
+                <Button
+                  key={entry.id}
+                  onPress={() => props.onOpenMemory(entry.id)}
+                >
+                  <VStack
+                    alignment="leading"
+                    spacing={2}
                     modifiers={[
-                      font({ textStyle: "body" }),
-                      foregroundStyle(tokens.foreground),
-                      lineLimit(LINES),
+                      frame({ maxWidth: Infinity, alignment: "leading" }),
                     ]}
                   >
-                    {entry.text}
-                  </Text>
-                  <Text
-                    modifiers={[
-                      font({ textStyle: "footnote" }),
-                      foregroundStyle(tokens.mutedForeground),
-                    ]}
-                  >
-                    {ownerChip(entry).label}
-                  </Text>
-                </VStack>
-              </Button>
-            ))}
-            {props.count > entries.length && (
-              <Button
-                label={VIEW_ALL}
-                systemImage={ICONS.forward.ios}
-                onPress={props.onViewAll}
-              />
-            )}
-          </VStack>
+                    <Text
+                      modifiers={[
+                        font({ textStyle: "body" }),
+                        foregroundStyle(tokens.foreground),
+                        multilineTextAlignment("leading"),
+                        lineLimit(LINES),
+                      ]}
+                    >
+                      {entry.text}
+                    </Text>
+                    <Text
+                      modifiers={[
+                        font({ textStyle: "footnote" }),
+                        foregroundStyle(tokens.mutedForeground),
+                      ]}
+                    >
+                      {ownerChip(entry).label}
+                    </Text>
+                  </VStack>
+                </Button>
+              ))}
+              {props.count > entries.length && (
+                <Button
+                  label={VIEW_ALL}
+                  systemImage={ICONS.forward.ios}
+                  onPress={props.onViewAll}
+                />
+              )}
+            </Section>
+          </Form>
         </Group>
       </BottomSheet>
     </NativeHost>

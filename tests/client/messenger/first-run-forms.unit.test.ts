@@ -122,7 +122,8 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     expect(text(intro)).toBe(
       `${kind === "android" ? "About You" : ""}Add your name and, if you like, a photo.`,
     );
-    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 16 : 12);
+    // iOS: the words sit just under the large title, as its subtitle; their section has no top margin (DR-09).
+    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 16 : 0);
     expect(styleOf(intro).paddingBottom).toBeUndefined();
     // No callout row: the photo is added from the (+) button on its bottom right corner.
     expect(

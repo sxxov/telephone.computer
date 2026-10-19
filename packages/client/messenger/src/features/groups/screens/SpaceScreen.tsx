@@ -49,8 +49,10 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   return (
     <ConfirmHost>
       <Stack.Screen options={{ title: group.name }} />
+      {/* iOS: the search filters this Space's chats, so it sits under the title rather than in the bottom toolbar (ui.md 6.9). */}
       <Stack.SearchBar
         placeholder="Search chats"
+        placement="stacked"
         autoCapitalize="none"
         onChangeText={(event) => setQuery(event.nativeEvent.text)}
       />

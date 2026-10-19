@@ -164,20 +164,22 @@ const source = (path: string) =>
 
 test("Settings, chat settings and the lists opened from it take the look: their routes and their forms", () => {
   const layout = source("app/_layout.tsx");
-  for (const name of ["settings/index", "chat-settings/[chatKey]"]) {
+  // Settings is grouped; chat settings and the lists opened from it are native forms, `form`: grouped on
+  // Android, and on iOS the transparent bar the form scrolls under (DR-09).
+  const routeOf = (name: string) => {
     const start = layout.indexOf(`name="${name}"`);
-    expect(layout.slice(start, layout.indexOf("/>", start))).toContain(
-      "...bar.grouped",
-    );
-  }
+    return layout.slice(start, layout.indexOf("/>", start));
+  };
+  expect(routeOf("settings/index")).toContain("...bar.grouped");
+  expect(routeOf("chat-settings/[chatKey]")).toContain("...bar.form");
   for (const name of ["chat-gallery/[chatKey]", "chat-starred/[chatKey]"])
     expect(layout).toMatch(
       new RegExp(
-        `name: "${name.replace(/[[\]]/gu, "\\$&")}",[^}]*grouped: true`,
+        `name: "${name.replace(/[[\]]/gu, "\\$&")}",[^}]*form: true`,
         "u",
       ),
     );
-  expect(layout).toContain("{headerScreens(bar.grouped)}");
+  expect(layout).toContain("{headerScreens(bar.form)}");
   for (const screen of [
     "src/features/account/screens/SettingsScreen.tsx",
     "src/features/chat-settings/screens/ChatSettingsScreen.tsx",

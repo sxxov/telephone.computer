@@ -11,17 +11,40 @@ tags:
 - extendedWaitUntil:
     visible: "Sign out"
     timeout: 15000
-- assertVisible: "Navigate up"
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - assertVisible: "Navigate up"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - assertVisible:
+          id: "BackButton"
 - takeScreenshot: settings--top
-# The name typed in About You, and the number linked, show on their rows (M13).
-- assertVisible: "Test Person, Signed in with Google"
+# The name typed in About You, and the number linked, show on their rows (M13). An iPhone can sign in with Apple
+# or Google, so its line says only "Signed in".
+- assertVisible: "Test Person, Signed in with Google|Test Person, Signed in"
 - assertVisible: "WhatsApp, \\+60 12-345 6789, Linked.*"
 - assertNotVisible: "Sync status.*"
-- assertVisible: "This phone .*, This device"
+- assertVisible: "This phone.*, This device"
 # The preview switch is this phone's, and on by default.
-- scrollUntilVisible:
-    element: "Show sender and message preview"
-    direction: DOWN
+# The preview switch is Android's; iOS shows the system's permission, which the row opens.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - scrollUntilVisible:
+          element: "Show sender and message preview"
+          direction: DOWN
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - scrollUntilVisible:
+          element: "Allow notifications.*"
+          direction: DOWN
 - assertVisible: "Muted chats, 0"
 - takeScreenshot: settings--notifications
 # Link a chat app opens the same screen as the first run; the bar's Back returns.
@@ -32,7 +55,17 @@ tags:
 - assertVisible: "Link Your Chat Apps"
 - assertVisible: "WhatsApp, Phone number and a pairing code, Linked"
 - takeScreenshot: link-apps--linked
-- runFlow: common/back.yaml
+# The page is the first of the first run's stack: Android's top app bar has Navigate up, iOS a Back button of its own.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: "Navigate up"
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: "Back"
 - assertVisible: "Sign out"
 # A Space opens its screen: its plan first, its members under Invite people, its sync status (moved here from
 # Settings), the shared chats; Invite people opens the same invite page as the new Space flow.
@@ -64,7 +97,7 @@ tags:
 - scrollUntilVisible:
     element: "Delete account. Asks you to confirm"
     direction: DOWN
-- assertVisible: "Cached photos and media, .*"
+- assertVisible: "Cached photos and media, .*|Cached photos and media"
 - tapOn: "Clear cached photos and media"
 - takeScreenshot: settings--storage
 # Delete account asks first, and cancelling leaves the account as it was.

@@ -63,8 +63,12 @@ test("a tile is a linked app's real logo, a Space icon colour, or a state's wash
   // The Space icon colours are not the avatar's grey.
   for (const kind of [0, 1, 2, 3, 4, 5])
     expect(fill({ kind })).not.toEqual(env.theme.avatar.background);
-  // A wash is a token of its own.
+  // iOS: a loss's tile is the neutral tile with the red glyph, no coloured tile (ui.md 6.8; DR-09); Android keeps
+  // the wash, a token of its own.
+  expect(fill("destructive")).toBe(env.theme.tokens.accent);
+  useThemeKind("android");
   expect(fill("destructive")).toBe(env.theme.tokens.destructiveWash);
+  useThemeKind("ios-glass");
   expect(fill("muted")).toBe(env.theme.tokens.muted);
   // Neutral is the avatar's grey, for a colour there is nothing to say with.
   expect(fill("neutral")).toBe(env.theme.avatar.background);

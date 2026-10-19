@@ -14,6 +14,8 @@ export function ForwardSearchBar(
   return (
     <Stack.SearchBar
       placeholder="Search chats"
+      // iOS: it filters this one list, so it sits under the title, not in the bottom toolbar (ui.md 6.9).
+      placement="stacked"
       {...searchBarColors(theme)}
       autoCapitalize="none"
       hideWhenScrolling={false}

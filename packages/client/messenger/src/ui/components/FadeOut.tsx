@@ -1,5 +1,6 @@
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import type { TokenName } from "../theme/theme";
+import { TOKENS } from "../theme/tokens";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 
@@ -16,7 +17,14 @@ const FADE = "fade";
  * sets how tall the fade is (the inline group's second suggestion).
  */
 export function FadeOut(props: r<{ to: TokenName }>) {
-  const color = useTheme().tokens[props.to];
+  const theme = useTheme();
+  // iOS tokens are dynamic or system colours, which the vector renderer
+  // cannot draw (the fade was missing on iOS, DR-09), so it takes the
+  // plain value the system draws in this appearance.
+  const color =
+    theme.platform === "ios"
+      ? TOKENS[props.to].ios[theme.scheme]
+      : theme.tokens[props.to];
   return (
     <Svg
       {...HIDDEN}

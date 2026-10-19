@@ -123,8 +123,23 @@ function PreviewLine(props: r<{ row: ChatListRow }>) {
   );
 }
 
-/** What a screen reader says: the name, the network, the account if named, the unread count. */
-function rowLabel(row: r<ChatListRow>): string {
+/** The newest message as the preview line shows it, and its time: what VoiceOver adds to a row. */
+function newestLabel(row: r<ChatListRow>, now: number): string[] {
+  const { summary } = row;
+  if (summary.lastEvent === null) return [];
+  const sender = summary.lastSender === null ? "" : `${summary.lastSender}: `;
+  return [
+    `${sender}${previewText(summary.lastEvent)}`,
+    timeLabel(summary.lastEvent.sentAt, now),
+  ];
+}
+
+/**
+ * What a screen reader says: the name, the network, the account if named, the
+ * unread count. VoiceOver reads the row as one element, so on iOS the newest
+ * message and its time follow (DR-09: the row said nothing of them).
+ */
+function rowLabel(row: r<ChatListRow>, now: number, ios: boolean): string {
   const { summary, accountLabel } = row;
   return [
     summary.title ?? summary.conversationId,
@@ -133,6 +148,7 @@ function rowLabel(row: r<ChatListRow>): string {
     ...(summary.unreadCount > 0
       ? [`${unreadLabel(summary.unreadCount)} unread`]
       : []),
+    ...(ios ? newestLabel(row, now) : []),
   ].join(", ");
 }
 
@@ -165,7 +181,7 @@ export function ChatRow(props: r<ChatRowProps>) {
     <View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={rowLabel(props.row)}
+        accessibilityLabel={rowLabel(props.row, props.now, ios)}
         disabled={props.disabled}
         onPress={() => props.onOpen(props.row)}
         {...pressFeedback(theme, rowBox(theme), { row: true })}

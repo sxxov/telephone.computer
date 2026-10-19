@@ -503,7 +503,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - iOS 27 keeps Liquid Glass and refines it: glass diffuses busy content behind it more, has a darker edge and brighter highlights, and people choose how clear or tinted it is with a transparency setting. When content scrolls under floating bars, the system draws a uniform toolbar band at the top. Apps that use the system bars and glass get all of this without code. This is why the app draws no glass, blur or bar background of its own where a system component exists.
 - An app built with the iOS 27 SDK must use the UIScene life cycle, or it does not launch. The app does this through `plugins/ios-scene-life-cycle.cjs`.
-- Not confirmed for iOS 27 at the time of writing: changes to the default back button title, to grouped-list section headers, and to where the system puts a search field on iPhone. DR-09 checks these on the Simulator and corrects this section.
+- Checked on the iOS 27 Simulator in DR-09: the back button keeps the previous screen's title beside the chevron, in a glass capsule; grouped-list section headers are drawn as written, in sentence case, never in capitals; and a search field with the automatic placement goes into the bottom toolbar on iPhone. So a search that filters one list asks for the stacked placement under the title (section 6.9).
 
 ### 6.2 Layers: where glass goes
 

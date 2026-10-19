@@ -91,6 +91,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   lineLimit: modifier("lineLimit", "limit"),
+  accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
+  listRowBackground: modifier("listRowBackground", "color"),
+  listRowInsets: modifier("listRowInsets"),
+  listRowSeparator: modifier("listRowSeparator", "visibility"),
+  listSectionMargins: modifier("listSectionMargins"),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

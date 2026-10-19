@@ -1,6 +1,6 @@
-import { Stack } from "expo-router";
+import { Stack, useNavigation, useRouter } from "expo-router";
 import type { ReactElement, ReactNode } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { FormPlain } from "../form/FormPlain";
 import { FormScreen } from "../form/FormScreen";
 import {
@@ -10,6 +10,7 @@ import {
 import { BottomDock } from "../components/BottomDock";
 import { HIDDEN } from "../components/a11y";
 import { Text } from "../components/Text";
+import { iosLayoutMargin } from "../theme/iosLayout";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { useBarButton, useBarTextButton } from "./BarButton";
@@ -32,6 +33,11 @@ type FirstRunPageBase = {
   actions?: BottomActionProps;
   /** In place of the buttons: a different stack at the bottom (see BottomDock). */
   dock?: ReactNode;
+  /**
+   * The page can also be opened on its own from another screen (Link Your
+   * Chat Apps from Settings): opened that way on iOS, it shows a back button.
+   */
+  opened?: boolean;
   /** In the bar's leading side: the first page has no back button, so it shows the app's name. */
   topLeft?: ReactElement;
   /** The page indicator, above the buttons. */
@@ -60,24 +66,45 @@ export type FirstRunPageProps = FirstRunPageBase & FirstRunPageBody;
 const NOTHING = () => undefined;
 
 /**
+ * iOS: the way back from a page that opens the first run's stack from
+ * elsewhere (Link Your Chat Apps from Settings or Chats). The page is that
+ * stack's first, so the system draws no back button, though the screen it was
+ * opened from is there to go back to (DR-09: the page had no way back but
+ * Done). Null elsewhere, and on Android, whose top app bar has its own.
+ */
+function useLeaveFromRoot(enabled: boolean): (() => void) | null {
+  const navigation = useNavigation();
+  const router = useRouter();
+  const ios = useTheme().platform === "ios";
+  const root = navigation.getState()?.index === 0;
+  return enabled && ios && root && navigation.canGoBack()
+    ? () => router.back()
+    : null;
+}
+
+/**
  * What the page asks of the native bar (C132): its title, a back that steps
  * through the page's own stages when it has them, the app's name on the first
  * page, and Skip. The route says what is the same every time (large titles,
  * the page colour: `app/onboarding/_layout.tsx`).
  */
 function PageBar(
-  props: r<Pick<FirstRunPageProps, "title" | "onBack" | "skip" | "topLeft">>,
+  props: r<
+    Pick<FirstRunPageProps, "title" | "onBack" | "skip" | "topLeft" | "opened">
+  >,
 ) {
+  const leave = useLeaveFromRoot(props.opened === true);
+  const onBack = props.onBack ?? leave ?? undefined;
   const back = useBarButton({
     label: "Back",
     icon: "back",
-    onPress: props.onBack ?? NOTHING,
+    onPress: onBack ?? NOTHING,
   });
   const skip = useBarTextButton({
     label: props.skip?.label ?? "Skip",
     onPress: props.skip?.onPress ?? NOTHING,
   });
-  const leading = props.onBack !== undefined || props.topLeft !== undefined;
+  const leading = onBack !== undefined || props.topLeft !== undefined;
   return (
     <>
       <Stack.Screen
@@ -90,7 +117,7 @@ function PageBar(
       />
       {leading && (
         <Stack.Toolbar placement="left">
-          {props.onBack !== undefined && back}
+          {onBack !== undefined && back}
           {props.topLeft !== undefined && (
             <Stack.Toolbar.View>{props.topLeft}</Stack.Toolbar.View>
           )}
@@ -120,22 +147,25 @@ function Actions(props: r<BottomActionProps>) {
  *   ui.md 1.10), drawn at the top of the content 24 dp under the bar's row,
  *   and the words 8 dp under it; a plain page's content starts `space.sm`
  *   under the bar and a form's list does too, so the title adds the rest;
- * - iOS: a plain page's content starts `space.sm` under the system's large
- *   title, and its words a block further (32 in all); a form's intro adds the
- *   form's own margin;
+ * - iOS: the words sit just under the system's large title, as its subtitle
+ *   (`space.sm` under the bar), and line up with the title at the system's
+ *   layout margin, on a plain page and on a form alike (DR-09: they were 32
+ *   under the bar and 4 pt in from the title);
  * - the picture sits 32 under the words, and every other block (the list or
  *   a note after the intro) a block (24) under what comes before it. On
  *   Android a form's next group brings its own 24 dp gap (M3 Expressive's
  *   gap between groups), so the intro adds none under itself.
  * - plain content sits inside the platform's margins: M3's 16 dp on Android.
  */
-function firstRunSpace(theme: r<Theme>) {
+function firstRunSpace(theme: r<Theme>, windowWidth: number) {
   const android = theme.platform === "android";
   return {
-    side: android ? theme.space.lg : theme.space.xl,
+    side: android ? theme.space.lg : iosLayoutMargin(windowWidth),
     plainTop: theme.space.sm,
     plainBottom: theme.space.xl,
-    formIntroTop: android ? theme.space.lg : theme.space.md,
+    formIntroTop: android ? theme.space.lg : 0,
+    /** iOS: from the top of the content to the words. */
+    words: android ? theme.space.xxl : 0,
     /** Android: from the top of the content to the large title, and from the title to the words. */
     titleTop: theme.space.lg,
     titleGap: theme.space.sm,
@@ -171,7 +201,7 @@ type IntroProps = {
  * the body of each page of a pager, whose pages carry their own words.
  */
 export function FirstRunIntro(props: r<IntroProps>) {
-  const space = firstRunSpace(useTheme());
+  const space = firstRunSpace(useTheme(), useWindowDimensions().width);
   return (
     <View>
       {props.subtitle !== undefined && (
@@ -207,7 +237,7 @@ const hasIntro = (props: r<IntroProps>) =>
 /** A page of plain content: the intro, the children and the note in one scroll view. */
 function PlainBody(props: r<FirstRunPageProps>) {
   const theme = useTheme();
-  const space = firstRunSpace(theme);
+  const space = firstRunSpace(theme, useWindowDimensions().width);
   const android = theme.platform === "android";
   return (
     <ScrollView
@@ -227,7 +257,7 @@ function PlainBody(props: r<FirstRunPageProps>) {
         </View>
       )}
       {hasIntro(props) && (
-        <View style={{ marginTop: android ? space.titleGap : space.block }}>
+        <View style={{ marginTop: android ? space.titleGap : space.words }}>
           <FirstRunIntro
             subtitle={props.subtitle}
             illustration={props.illustration}
@@ -239,8 +269,11 @@ function PlainBody(props: r<FirstRunPageProps>) {
           style={{
             // On Android a page whose words are its own content (a pager's
             // pages) puts them where the intro's would be, under the title.
-            marginTop:
-              android && !hasIntro(props) ? space.titleGap : space.block,
+            marginTop: hasIntro(props)
+              ? space.block
+              : android
+                ? space.titleGap
+                : space.words,
           }}
         >
           {props.children}
@@ -258,12 +291,12 @@ function PlainBody(props: r<FirstRunPageProps>) {
 /** A page of a native form: the intro is its first block, then the sections, then the note. */
 function FormBody(props: r<FirstRunPageProps>) {
   const theme = useTheme();
-  const space = firstRunSpace(theme);
+  const space = firstRunSpace(theme, useWindowDimensions().width);
   const android = theme.platform === "android";
   return (
     <FormScreen>
       {(android || hasIntro(props)) && (
-        <FormPlain>
+        <FormPlain lead>
           <View style={{ paddingTop: space.formIntroTop }}>
             {android && <LargeTitle title={props.title} />}
             {hasIntro(props) && (
@@ -306,6 +339,7 @@ export function FirstRunPage(props: r<FirstRunPageProps>) {
         {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
         {...(props.skip === undefined ? {} : { skip: props.skip })}
         {...(props.topLeft === undefined ? {} : { topLeft: props.topLeft })}
+        {...(props.opened === undefined ? {} : { opened: props.opened })}
       />
       {props.form === undefined ? (
         <PlainBody {...props} />

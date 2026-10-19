@@ -7,7 +7,8 @@ import {
   Text,
 } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import { ICONS } from "../../../ui/icons";
 import { NativeHost } from "../../../ui/components/NativeHost";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
@@ -129,27 +130,44 @@ function Items(props: r<{ menu: MessageMenu }>) {
  * bubble is its preview. The items are the reactions as a palette, then the
  * actions the chat allows, then a "Memories" section with the message's
  * memories. A message with nothing to offer is the bubble alone.
+ *
+ * The host takes its size from the bubble, but can keep a size the bubble has
+ * outgrown (the bubble's words wrap again at a larger text size, or after the
+ * row's first draw), and the next row then covered the bottom of the bubble
+ * (DR-09). The bubble's own height, as React Native lays it out and draws it,
+ * is the least room the row keeps for it.
  */
 export function MessageMenuView(props: r<MessageMenuViewProps>) {
   const { menu } = props;
+  const [drawn, setDrawn] = useState(0);
   const empty =
     menu.actions.length === 0 &&
     menu.palette === null &&
     menu.memories === null;
   if (empty) return props.children;
   return (
-    <NativeHost matchContents>
-      <ContextMenu>
-        <ContextMenu.Trigger>
-          <RNHostView matchContents>{props.children}</RNHostView>
-        </ContextMenu.Trigger>
-        <ContextMenu.Preview>
-          <RNHostView matchContents>{props.preview}</RNHostView>
-        </ContextMenu.Preview>
-        <ContextMenu.Items>
-          <Items menu={menu} />
-        </ContextMenu.Items>
-      </ContextMenu>
-    </NativeHost>
+    <View style={{ minHeight: drawn }}>
+      <NativeHost matchContents>
+        <ContextMenu>
+          <ContextMenu.Trigger>
+            <RNHostView matchContents>
+              <View
+                onLayout={(event: r<LayoutChangeEvent>) =>
+                  setDrawn(event.nativeEvent.layout.height)
+                }
+              >
+                {props.children}
+              </View>
+            </RNHostView>
+          </ContextMenu.Trigger>
+          <ContextMenu.Preview>
+            <RNHostView matchContents>{props.preview}</RNHostView>
+          </ContextMenu.Preview>
+          <ContextMenu.Items>
+            <Items menu={menu} />
+          </ContextMenu.Items>
+        </ContextMenu>
+      </NativeHost>
+    </View>
   );
 }

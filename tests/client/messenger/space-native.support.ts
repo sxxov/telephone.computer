@@ -57,4 +57,9 @@ await mock.module(resolved("expo-router"), () => ({
     canGoBack: () => router.canGoBack,
   }),
   useLocalSearchParams: () => env.native.params,
+  // A screen in the middle of its stack (FirstRunPage asks).
+  useNavigation: () => ({
+    getState: () => ({ index: 1 }),
+    canGoBack: () => true,
+  }),
 }));

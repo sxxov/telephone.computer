@@ -48,27 +48,27 @@ function props(
   };
 }
 
-test("an iOS confirmation of a loss is the system action sheet: the question, the action in red and Cancel", () => {
+test("an iOS confirmation of a loss is the system alert, centred: the question, the action in red and Cancel", () => {
   useThemeKind("ios-glass");
   const calls: string[] = [];
   const tree = draw(ConfirmDialog, props(calls));
-  const [sheet] = nodes(tree, "ConfirmationDialog");
-  expect(sheet?.props).toMatchObject({
+  // iOS 26 draws a confirmation dialog as a popover at its one-point host, so a loss asks in the alert (DR-09).
+  expect(nodes(tree, "ConfirmationDialog")).toHaveLength(0);
+  const [alert] = nodes(tree, "SwiftAlert");
+  expect(alert?.props).toMatchObject({
     title: "Revoke iPhone 17?",
     isPresented: true,
-    titleVisibility: "visible",
   });
-  expect(nodes(tree, "SwiftAlert")).toHaveLength(0);
-  expect(text(nodes(tree, "ConfirmationDialog.Message"))).toBe(
+  expect(text(nodes(tree, "SwiftAlert.Message"))).toBe(
     "It will be signed out of your account.",
   );
-  // The host is a point that takes no touch: the system presents the sheet over the screen.
+  // The host is a point that takes no touch: the system presents the alert over the screen.
   expect(nodes(tree, "SwiftHost")[0]?.props).toMatchObject({
     pointerEvents: "none",
     colorScheme: "light",
     style: { position: "absolute", width: 1, height: 1 },
   });
-  expect(nodes(tree, "ConfirmationDialog.Trigger")).toHaveLength(1);
+  expect(nodes(tree, "SwiftAlert.Trigger")).toHaveLength(1);
   const buttons = nodes(tree, "SwiftButton");
   expect(buttons.map((button) => button.props.label)).toEqual([
     "Revoke",
@@ -106,7 +106,7 @@ test("an iOS confirmation with nothing lost is the system alert, shown only whil
   );
   // No message, no message slot.
   const bare = draw(ConfirmDialog, props([], { message: undefined }));
-  expect(nodes(bare, "ConfirmationDialog.Message")).toHaveLength(0);
+  expect(nodes(bare, "SwiftAlert.Message")).toHaveLength(0);
 });
 
 test("an action that is disabled is disabled in the dialog, and a provider action is an ordinary button", () => {
@@ -135,13 +135,13 @@ test("an action that is disabled is disabled in the dialog, and a provider actio
   expect(modifierOf(apple!, "disabled")).toMatchObject({ disabled: true });
   expect(modifierOf(google!, "disabled")).toMatchObject({ disabled: false });
   expect(apple?.props.role).toBeUndefined();
-  // Nothing is lost by a provider's own sign-in, so it is the alert, not the sheet.
+  // A provider's own sign-in is an ordinary button in the alert.
   expect(nodes(tree, "SwiftAlert")).toHaveLength(1);
   call(google!);
   expect(calls).toEqual(["google"]);
 });
 
-test("the sheet's own closing is a cancel unless a button was chosen, and is told once", () => {
+test("the alert's own closing is a cancel unless a button was chosen, and is told once", () => {
   useThemeKind("ios-glass");
   const calls: string[] = [];
   const timers = fakeTimers();
@@ -149,7 +149,7 @@ test("the sheet's own closing is a cancel unless a button was chosen, and is tol
   shown.flush();
   const send = (open: boolean) =>
     (
-      nodes(shown.tree, "ConfirmationDialog")[0]?.props.onIsPresentedChange as (
+      nodes(shown.tree, "SwiftAlert")[0]?.props.onIsPresentedChange as (
         open: boolean,
       ) => void
     )(open);

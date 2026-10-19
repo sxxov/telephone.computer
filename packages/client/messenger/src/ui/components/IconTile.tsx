@@ -69,8 +69,9 @@ function stateLook(
         glyph: ios ? "primary" : "accentForeground",
       } satisfies Look;
     case "destructive":
+      // iOS: the neutral tile with the red glyph, as every other row's (ui.md 6.8, no coloured tile; DR-09).
       return {
-        fill: tokens.destructiveWash,
+        fill: ios ? tokens.accent : tokens.destructiveWash,
         glyph: "destructive",
       } satisfies Look;
     case "muted":

@@ -16,6 +16,7 @@ import {
 import { onAndroid, onIos } from "./native-conversation.support";
 import { createElement, modifiersOf, pressedStyle } from "./ui.support";
 import { option } from "./suggestion-options.support";
+import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 const InlineGroup = await loadSource(
   "features/conversation/components/InlineGroup.tsx",
@@ -141,10 +142,12 @@ test("the second suggestion is the same item as the first, fading out under a na
     accessibilityElementsHidden: true,
     preserveAspectRatio: "none",
   });
+  // iOS: the token's plain value in this appearance, which the vector renderer can draw (a dynamic colour it cannot).
+  const surface = TOKENS.bubbleIn.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
-    { offset: "0", stopColor: env.theme.tokens.bubbleIn, stopOpacity: 0 },
-    { offset: "0.85", stopColor: env.theme.tokens.bubbleIn, stopOpacity: 1 },
+    { offset: "0", stopColor: surface, stopOpacity: 0 },
+    { offset: "0.85", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
   // Only the second item fades.
@@ -244,7 +247,10 @@ test("on iOS a message's memories open in the system sheet at half height with i
     { $type: "presentationDetents", detents: ["medium", "large"] },
     { $type: "presentationDragIndicator", visibility: "visible" },
   ]);
-  expect(text(presented)).toContain("Memories");
+  // The memories are an inset grouped list under the section's title, from the top of the sheet.
+  const [section] = nodes(presented, "Section");
+  expect(nodes(presented, "Form")).toHaveLength(1);
+  expect(text(section!.props.header)).toBe("Memories");
   call(bottom!, "onIsPresentedChange", false);
   expect(calls).toEqual(["close"]);
   // Closed, it is not presented.
