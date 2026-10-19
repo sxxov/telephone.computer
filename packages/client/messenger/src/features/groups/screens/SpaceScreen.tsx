@@ -15,7 +15,7 @@ import { SpaceIconSection } from "../components/space/SpaceIconSection";
 import { SpaceStatusSection } from "../components/space/SpaceStatusSection";
 import { SpaceSyncSection } from "../components/space/SpaceSyncSection";
 import type { GroupItem } from "../requests";
-import { accountText } from "../text";
+import { accountText, SPACE_TITLE } from "../text";
 
 /** A Space that cannot be shown: why, under the bar (which has the back button). */
 function SpaceNotice(props: r<{ text: string; waiting: boolean }>) {
@@ -48,7 +48,6 @@ function SpaceBody(props: r<{ account: ReadyAccount; group: GroupItem }>) {
   const searching = query.trim() !== "";
   return (
     <ConfirmHost>
-      <Stack.Screen options={{ title: group.name }} />
       {/* iOS: the search filters this Space's chats, so it sits under the title rather than in the bottom toolbar (ui.md 6.9). */}
       <Stack.SearchBar
         placeholder="Search chats"
@@ -85,9 +84,17 @@ function ReadySpace(props: r<{ account: ReadyAccount; groupId: string }>) {
 export function SpaceScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const paid = usePaidAccount();
-  return paid.kind === "ready" ? (
-    <ReadySpace account={paid.account} groupId={params.id} />
-  ) : (
-    <SpaceNotice text={accountText(paid.kind)} waiting={false} />
+  return (
+    <>
+      {/* Fixed words in every state, never the Space's own name (DR-17, `e3d058ef`): the name is what the owner
+          typed, and the page after this one (Invite People) shows this title in its back button on iOS
+          (`4d5ef060`). */}
+      <Stack.Screen options={{ title: SPACE_TITLE }} />
+      {paid.kind === "ready" ? (
+        <ReadySpace account={paid.account} groupId={params.id} />
+      ) : (
+        <SpaceNotice text={accountText(paid.kind)} waiting={false} />
+      )}
+    </>
   );
 }

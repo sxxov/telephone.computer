@@ -11,7 +11,7 @@ import { ActiveLinksView } from "../components/invite/ActiveLinksView";
 import { InviteSections } from "../components/invite/InviteSections";
 import { useSpaceInvitePage } from "../hooks/useSpaceInvitePage";
 import type { GroupItem } from "../requests";
-import { accountText } from "../text";
+import { accountText, INVITE_TITLE } from "../text";
 
 /** When a Space's invites go out (C137), said under the addresses. */
 const SPACE_INVITE_FOOTER =
@@ -83,7 +83,7 @@ export function SpaceInviteScreen() {
   const bar = useBar();
   return (
     <ConfirmHost>
-      <Stack.Screen options={{ title: "Invite People", ...bar.grouped }} />
+      <Stack.Screen options={{ title: INVITE_TITLE, ...bar.grouped }} />
       {paid.kind === "ready" ? (
         <ReadyInvite account={paid.account} groupId={params.groupId ?? ""} />
       ) : (

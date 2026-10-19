@@ -4,6 +4,14 @@ import { CreationTimeout, type CreationOutcome } from "./creation";
 import { GroupSessionError } from "./requests";
 import type { CreateSpaceResult } from "./space-creation";
 
+/**
+ * The bars of a Space's own pages: fixed words, never the Space's name, which
+ * is what its owner typed (DR-17). iOS shows the Space screen's title in the
+ * invite page's back button.
+ */
+export const SPACE_TITLE = "Space";
+export const INVITE_TITLE = "Invite People";
+
 /** Why Spaces cannot be shown, in words. */
 export function accountText(kind: Exclude<PaidAccount["kind"], "ready">) {
   switch (kind) {
