@@ -193,6 +193,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | done | fe900a7e |
 | DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | done | 9ca36ae2 |
 | DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | todo | |
+| DR-19 | The reply sheet lift lands on the sheet edge on iOS | DR-17, DR-18 | orch | todo | |
+| DR-20 | "Some memories could not be read" in search | — | orch | todo | |
 
 ## Blockers
 
@@ -3398,6 +3400,18 @@ Commits: `Apply the second review on iOS`, `Apply the second review on Android`,
 Added by the orchestrator, 2026-10-19, from DR-15: at the largest text an incoming bubble's iOS context-menu host is shorter than its content, so bubbles overlap (`f8ae4b83`); and DR-15's stack account never imported history, so the reply sheet, the memory sheet and memory sources could not be shown on iOS. Steps: size the native host from the bubble's measured React Native height; complete first run with the fake WhatsApp link so chats import; push the reply sheet (expanded, ask, collapsed strip), the memory sheet and search results with sources to the live board in light, dark and the largest text.
 
 Commit: `Fix the iOS bubble overlap at the largest text`
+
+### DR-19 The reply sheet lift lands on the sheet edge on iOS
+
+Added by the orchestrator, 2026-10-19, from DR-18: on iOS at default text the first lift scroll misses the sheet edge by the height of the inline suggestions that vanish when the sheet opens (about 176 pt with the Mei message; opened from the top it scrolls to blank), and with the keyboard up the message slides under the sheet. `anchor.ts`'s `lifter.hold` scrolls with the row's layout from before the suggestions were removed. Steps: re-hold once after FlashList commits the new layout (guarded so it cannot loop) and keep the message on the edge through keyboard changes; check on the iOS Simulator and the Android emulator; fix `first-run.yaml`'s Select All step for the iOS selection circle.
+
+Commit: `Land the reply sheet lift on the sheet edge`
+
+### DR-20 "Some memories could not be read" in search
+
+Added by the orchestrator, 2026-10-19, from DR-18: on the e2e stack, search shows "Some memories could not be read" while the API logs `memory.searched` returning 5 results with status 200, and no bubble shows a memory sparkle. Steps: reproduce headless against the e2e stack, find why the client marks the memory search failed (a response the client's contract refuses, a second Space's request failing, or a read of memory bodies), fix the cause, and add the regression test.
+
+Commit: `Read memories in search again`
 
 ### DR-10 Both platforms captured for the next review
 
