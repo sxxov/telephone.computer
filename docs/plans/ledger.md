@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-11 done — 2026-10-19
+
+- **Change:** `86bbf20b`: under `fakeconnector`, `Open("whatsapp")` returns the scripted fake, so about 80 real-connector tests never passed under the tag; they now open the real source through a test helper (`openSource`), with no assertion changed. Product bug fixed: since `bb0407e9` the upstream default `mute_only_on_create: true` ignored a mute synced after a chat existed, so muted chats still notified on WhatsApp, Messenger and Instagram; `MuteOnlyOnCreate = false` is now a reviewed override, with a new untagged `chat_mute_test.go`. `scripts/test-go.ts` runs `./...` under both `sqlite_fts5` and `sqlite_fts5 fakeconnector`, and `build-mobile.sh` runs the whole suite under the build's tags.
+- **Evidence:** `go test -count=1 ./...` passes under both tag sets (6 packages each); `go vet` and `gofmt` clean; `test-runner.e2e` (6 pass); CI: all 222 messenger, contracts and snapshot files one by one, guard, format:check, lint, typecheck, typecheck:mobile and knip pass. `-tags fakeconnector` without `sqlite_fts5` stays unsupported (FTS5 is required, C105).
+
 ## DR-13 done — 2026-10-19
 
 - **Change:** `6f1c525e`: on Android, Chats has a large title under the toolbar that hands over to the bar title on scroll (kit `LargeTitle`); Sources and Sign In sheets take surfaceContainerLow with 28 dp corners (`sheetColor`, `useBar().sheet`); the selection overflow, sort and flow menus draw the M3 Expressive container (kit `ExpressiveMenu`, `OverflowMenu`); Compare plans sits above the terms; the group list returns `plan` (contract and query) so a pilot grant reads "Team · pilot"; the fake source holds the pairing link for `FAKE_SOURCE_PAIRING_DELAY` (fakeconnector tag only) so the PiP slides can be captured.
