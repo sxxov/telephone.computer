@@ -192,6 +192,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
 | DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | todo | |
 | DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | done | 9ca36ae2 |
+| DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | todo | |
 
 ## Blockers
 
@@ -3391,6 +3392,12 @@ Commit: `Finish the Android polish from the emulator review`
 Added by the orchestrator, 2026-10-19, from the owner's 37 comments on the two-platform review page (list and owners in `docs/scratch/design-review/2026-10-19-round2-comments.md`). DR-15 is the iOS art director's (the Simulator; glass that follows dark mode, native Space tabs, the welcome buttons, search, sheets, the New Space flow as pushed pages); DR-16 is the Android art director's (the emulator; native M3 tabs, a richer M3 Expressive chats page modelled on M3 Expressive messaging apps, Forward, menus, the welcome button, importing spacing); DR-17 is shared structure without a device (the reply sheet with the message floating above it and a native Ask input that hides the composer, native checkboxes in the chats picker, gift, notifications, Space titles). Each recaptures only the screens it changed, into `docs/scratch/design-review/captures/`.
 
 Commits: `Apply the second review on iOS`, `Apply the second review on Android`, `Apply the second review to shared screens`
+
+### DR-18 iOS follow-up: bubble overlap and the reply sheet captures
+
+Added by the orchestrator, 2026-10-19, from DR-15: at the largest text an incoming bubble's iOS context-menu host is shorter than its content, so bubbles overlap (`f8ae4b83`); and DR-15's stack account never imported history, so the reply sheet, the memory sheet and memory sources could not be shown on iOS. Steps: size the native host from the bubble's measured React Native height; complete first run with the fake WhatsApp link so chats import; push the reply sheet (expanded, ask, collapsed strip), the memory sheet and search results with sources to the live board in light, dark and the largest text.
+
+Commit: `Fix the iOS bubble overlap at the largest text`
 
 ### DR-10 Both platforms captured for the next review
 
