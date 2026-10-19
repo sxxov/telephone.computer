@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-08 done — 2026-10-19
+
+- **Change:** `d96c67f3`: the emulator review fixed every Android bar's missing text buttons (Skip, Not now, Done: new kit `useBarTextButton`), first-run M3 large titles and no bar shadow, the composer's page backdrop, a neutral caret in every field, sender initials, the native search bar's icon colours, forms clear of the navigation bar, M3 dialog type, Choose Chats' subtitle and search order, an Android accent config plugin (the search caret, next native build), and the Maestro flows (welcome, Sources, gift, chooser, Invite, Compare plans, 60 s launches).
+- **Evidence (emulator-5554, release APK with JS repacked to the final tree, 82 + 87 min):** 169 Maestro captures (64 light, 65 dark, 40 largest text) in `scratchpad/dr08d/captures/android/`, each owner comment mapped to a capture. Not captured: All Plans and the second gift (the space flow failed before them; fixed), the PiP slides (the fake links in 1.4 s; logcat shows PiP with Back|Next). CI after rebase: all 219 messenger, contracts and snapshot files one by one; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Leftovers in DR-13.
+
 ## DR-08 part C merged — 2026-10-19
 
 - **Change:** `dfa0496c`: on Android, Invite Members, the plan page, All Plans, the Space screen and its invite and plans pages take the grouped look (flow steps declare it); the plan page has a 12-sided cookie mark, the price as the largest text, check bullets on a card, and the terms above "Subscribe for $X/month"; All Plans is one radio group with prices at the ends; Choose Chats keeps the plain page so M3's docked search bar shows, with a 34 dp index gutter; the doubled section gap is gone. Kit: `BottomAction page|terms`, `ToggleRow subtitle`, `IconPicker`/`SpaceIcon shape`, new `FormNavRow` and `FormChoiceRow`. iOS paths unchanged.

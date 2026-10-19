@@ -182,11 +182,12 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-05 | Inline suggestions, reply sheet and selection | — | orch | done | 090460e2 |
 | DR-06 | New Space, plans, the Space screen and invites | — | orch | done | 15007e27 |
 | DR-07 | Search, chat settings and settings | — | orch | done | d267537f |
-| DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | doing | dfa0496c |
+| DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | done | d96c67f3 |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | todo | |
-| DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-11 | orch, user | todo | |
+| DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-13 | orch, user | todo | |
 | DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
+| DR-13 | Android polish left by the emulator review | DR-08 | orch | todo | |
 
 ## Blockers
 
@@ -3325,7 +3326,7 @@ Commit: `Apply Material 3 Expressive to every Android screen`
 
 ### DR-09 iOS: Liquid Glass on every screen
 
-Deps: DR-02, and DR-03…DR-08 all merged: the owner wants the iOS run to start only once the review's changes are implemented (C138).
+Deps: DR-02, and DR-03…DR-08 all merged: the owner wants the iOS run to start only once the review's changes are implemented (C138). DR-08 is done (main d96c67f3), so the iOS run starts now.
 
 Steps:
 1. Capture every screen on the iOS 27 Simulator and audit each one against the DR-02 spec.
@@ -3354,6 +3355,22 @@ Steps: the refine job returns three options for the target message under the use
 Acceptance: unit and e2e tests for the three options and the cancel; eval thresholds pass.
 
 Commit: `Return three options from Ask`
+
+### DR-13 Android polish left by the emulator review
+
+Added by the orchestrator, 2026-10-19, from DR-08's emulator review: what it found short of ui.md §1.10 but could not fix inside its time box.
+
+Steps:
+1. Chats takes the large title of ui.md §3.12 on Android.
+2. Sheets use surfaceContainerLow (#F4F4F4 light) instead of white or the page colour.
+3. The selection overflow menu uses M3 Expressive corners (16 outside), drawn by the kit menu instead of the router's.
+4. The plan page shows Compare plans above the terms at first view.
+5. A Space on a pilot grant names its plan in the plan row instead of "Plan" (`ac76e4e4`).
+6. The fake source (fakeconnector build tag only) can hold the WhatsApp link for a configurable delay, so the pairing PiP window and its slides can be captured (`2bfc1eec`, `781ec1bc`).
+
+Acceptance: unit tests for each; the window and the screens checked in DR-10's capture run.
+
+Commit: `Finish the Android polish from the emulator review`
 
 ### DR-10 Both platforms captured for the next review
 
