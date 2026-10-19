@@ -195,7 +195,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-18 | iOS follow-up: bubble overlap and the reply sheet captures | DR-15, DR-17 | orch | done | 19bfe8fa |
 | DR-19 | The reply sheet lift lands on the sheet edge on iOS | DR-17, DR-18 | orch | done | 69fa21e5 |
 | DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
-| DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | todo | |
+| DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
 
 ## Blockers
 

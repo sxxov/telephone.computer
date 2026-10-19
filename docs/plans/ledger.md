@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-21 done — 2026-10-20
+
+- **Change:** `de4da670`, `21ae28e6`: the client's `routeOutcome` now maps a 5xx whose body is one of the route's declared kinds to that outcome (memory search and reads show "unavailable" on a transient 503 instead of staying failed; `readGroupMemories` throws to offer Retry); the access log names the endpoint that ran, not the last matched route. Root cause of the iOS missing sparkle and failed memory reads in debug builds: Fast Refresh names predicates `_c`, `_c2`… and ArkType numbers repeats by name, so a later `_c` replaced `MemoryContent`'s and every memory answer failed to parse; `babel.config.cjs` turns Fast Refresh off for `packages/common` and `packages/server`.
+- **Evidence:** iOS 27.0 Simulator (debug build): the sparkle shows and opens the memory sheet, search lists memories; frames pushed. CI: all 228 messenger, contracts and snapshot files each in its own process (parallel gate, 39 s), the server's app, memory and sentry e2e files; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Follow-ups: FT-12 (ArkType names in release bundles), FT-13 (a stale session gives 500, not 401).
+
 ## DR-20 done — 2026-10-20
 
 - **Change:** `ce7bcfb2`: search sent the typed text unbounded, and the server's `MemorySearchQuery` caps `q` at 256 UTF-16 units and answers 400 `invalid_request`, which the client read as `unsupported`, showing "Some memories could not be read" that "Try again" never cleared (AP-03). `boundedSearchText` now searches by the first 256 units, cut before a split surrogate pair; the server and contract were right and are unchanged.
