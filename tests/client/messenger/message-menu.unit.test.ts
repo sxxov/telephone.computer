@@ -34,6 +34,7 @@ import {
   createElement,
   modifierOf,
   modifiersOf,
+  mount,
   pressable,
   styleOf,
 } from "./ui.support";
@@ -277,6 +278,7 @@ function iosMenu(over: r<Record<string, unknown>> = {}) {
   const made = menuOf(over);
   const tree = draw(MessageMenuView, {
     menu: made.menu,
+    id: "m1",
     preview: createElement("View", { testID: "preview" }),
     children: createElement("View", { testID: "bubble" }),
   });
@@ -294,19 +296,45 @@ test("on iOS the bubble is the trigger of the system's context menu, and the bub
   const hosted = (slot: r<Node>) =>
     nodes(slot, "View").map((node) => node.props.testID);
   expect(nodes(trigger, "RNHostView")).toHaveLength(1);
-  // The bubble sits in a view that reports its drawn height: the row keeps at least that much room for it,
-  // since the host can keep a size the bubble has outgrown (DR-09).
+  // The bubble is one native view that reports its size, inside the host.
   const [measured] = nodes(trigger, "View");
   expect(hosted(trigger!)).toEqual([undefined, "bubble"]);
   expect(hosted(preview!)).toEqual(["preview"]);
-  const room = nodes(tree, "View").find(
-    (node) => nodes(node, "SwiftHost").length === 1,
-  );
-  expect(styleOf(room!).minHeight).toBe(0);
+  expect(measured?.props.collapsable).toBe(false);
   expect(typeof measured?.props.onLayout).toBe("function");
   // The system draws the lift, the blur and the haptic: no modal, backdrop or placed overlay of ours.
   expect(nodes(tree, "Modal")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
+});
+
+test("on iOS the menu's host is the bubble's laid-out size, outside the safe area, for its own message only (DR-18)", () => {
+  useThemeKind("ios");
+  onIos();
+  const { menu } = menuOf();
+  const props = (id: string) => ({
+    menu,
+    id,
+    preview: createElement("View", { testID: "preview" }),
+    children: createElement("View", { testID: "bubble" }),
+  });
+  const rig = mount(MessageMenuView, props("m1"));
+  const host = () => nodes(rig.tree, "SwiftHost")[0]!;
+  // A bubble under the bar or the composer is not pushed down by the safe area's inset (f8ae4b83).
+  expect(host().props.ignoreSafeArea).toBe("all");
+  // Before the bubble is laid out the host takes no size of its own.
+  expect(host().props.style).toBeUndefined();
+  const measured = nodes(
+    nodes(rig.tree, "ContextMenu.Trigger")[0]!,
+    "View",
+  )[0]!;
+  call(measured, "onLayout", {
+    nativeEvent: { layout: { x: 0, y: 0, width: 254, height: 129 } },
+  });
+  rig.update(props("m1"));
+  expect(styleOf(host())).toMatchObject({ width: 254, height: 129 });
+  // A row the list reuses for another message measures that message afresh.
+  rig.update(props("m2"));
+  expect(host().props.style).toBeUndefined();
 });
 
 test("the items are the reactions, then each action with its symbol, in the order the chat allows them", () => {

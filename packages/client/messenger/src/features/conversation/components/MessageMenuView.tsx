@@ -2,6 +2,7 @@ import {
   Button,
   ContextMenu,
   Group,
+  Host,
   Picker,
   RNHostView,
   Section,
@@ -16,7 +17,6 @@ import {
 import { useState, type ReactElement } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { ICONS } from "../../../ui/icons";
-import { NativeHost } from "../../../ui/components/NativeHost";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
 import {
@@ -30,6 +30,8 @@ import type { ReactionChoice } from "../reactions";
 
 export type MessageMenuViewProps = {
   menu: MessageMenu;
+  /** The message's id: the bubble's measured size holds for this message only. */
+  id: string;
   /** The bubble, drawn in the timeline's row; a long press on it opens the menu. */
   children: ReactElement;
   /** The bubble as the menu shows it above the items. */
@@ -131,6 +133,9 @@ function Items(props: r<{ menu: MessageMenu }>) {
   );
 }
 
+/** The bubble's size as React Native laid it out, and the message it was laid out for. */
+type Drawn = { id: string; width: number; height: number };
+
 /**
  * The iOS long-press menu (ui.md 3.3): the system's context menu on the
  * bubble. The system draws the lift, the blur, the dim and the haptic; the
@@ -138,11 +143,14 @@ function Items(props: r<{ menu: MessageMenu }>) {
  * actions the chat allows, then a "Memories" section with the message's
  * memories. A message with nothing to offer is the bubble alone.
  *
- * The host takes its size from the bubble, but can keep a size the bubble has
- * outgrown (the bubble's words wrap again at a larger text size, or after the
- * row's first draw), and the next row then covered the bottom of the bubble
- * (DR-09). The bubble's own height, as React Native lays it out and draws it,
- * is the least room the row keeps for it.
+ * The host ignores the safe area and is the bubble's size as React Native
+ * lays it out (DR-18, `f8ae4b83`). A bubble under the transparent bar or the
+ * composer is inside the safe area's inset, and a host that kept to it drew
+ * the bubble that much further down, over the next one; a host sized from its
+ * SwiftUI content could keep a size the bubble had outgrown (DR-09). The
+ * hosted bubble is one native view, its sparkle included. Its size holds for
+ * the message it was measured for: a row the list reuses for another message
+ * is measured afresh.
  */
 export function MessageMenuView(props: r<MessageMenuViewProps>) {
   const { menu } = props;
@@ -155,39 +163,52 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
     }),
     "contextMenuPreview",
   );
-  const [drawn, setDrawn] = useState(0);
+  const [drawn, setDrawn] = useState<Drawn | null>(null);
   const empty =
     menu.actions.length === 0 &&
     menu.palette === null &&
     menu.memories === null;
   if (empty) return props.children;
+  const size =
+    drawn !== null && drawn.id === props.id
+      ? { width: drawn.width, height: drawn.height }
+      : undefined;
   return (
-    <View style={{ minHeight: drawn }}>
-      <NativeHost matchContents>
-        <ContextMenu>
-          <ContextMenu.Trigger>
-            <Group modifiers={[bubbleShape]}>
-              <RNHostView matchContents>
-                <View
-                  onLayout={(event: r<LayoutChangeEvent>) =>
-                    setDrawn(event.nativeEvent.layout.height)
-                  }
-                >
-                  {props.children}
-                </View>
-              </RNHostView>
-            </Group>
-          </ContextMenu.Trigger>
-          <ContextMenu.Preview>
-            <Group modifiers={[bubbleShape]}>
-              <RNHostView matchContents>{props.preview}</RNHostView>
-            </Group>
-          </ContextMenu.Preview>
-          <ContextMenu.Items>
-            <Items menu={menu} />
-          </ContextMenu.Items>
-        </ContextMenu>
-      </NativeHost>
-    </View>
+    <Host
+      colorScheme={theme.scheme}
+      ignoreSafeArea="all"
+      {...(size === undefined ? {} : { style: size })}
+    >
+      <ContextMenu>
+        <ContextMenu.Trigger>
+          <Group modifiers={[bubbleShape]}>
+            <RNHostView matchContents>
+              <View
+                collapsable={false}
+                onLayout={(event: r<LayoutChangeEvent>) => {
+                  const { width, height } = event.nativeEvent.layout;
+                  if (
+                    drawn?.id !== props.id ||
+                    drawn.width !== width ||
+                    drawn.height !== height
+                  )
+                    setDrawn({ id: props.id, width, height });
+                }}
+              >
+                {props.children}
+              </View>
+            </RNHostView>
+          </Group>
+        </ContextMenu.Trigger>
+        <ContextMenu.Preview>
+          <Group modifiers={[bubbleShape]}>
+            <RNHostView matchContents>{props.preview}</RNHostView>
+          </Group>
+        </ContextMenu.Preview>
+        <ContextMenu.Items>
+          <Items menu={menu} />
+        </ContextMenu.Items>
+      </ContextMenu>
+    </Host>
   );
 }

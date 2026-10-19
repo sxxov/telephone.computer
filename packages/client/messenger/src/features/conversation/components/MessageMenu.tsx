@@ -38,7 +38,11 @@ export function MessageContextMenu(
     onDone: NOTHING,
   });
   return (
-    <MessageMenuView menu={menu} preview={props.preview}>
+    <MessageMenuView
+      menu={menu}
+      id={props.press.event.messageId}
+      preview={props.preview}
+    >
       {props.children}
     </MessageMenuView>
   );
