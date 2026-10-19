@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-17 merged — 2026-10-19
+
+- **Change (part 1 of the second review's shared fixes):** `80f0c1c0`…`59369125`: New Space → Choose Chats uses each platform's native checkbox for every row and for Select All (M3 Checkbox at the row's end on Android, the multi-select circle at the leading edge on iOS); the gift page's first sentence is bold; the Space screen's bar reads "Space" (so Invite People's back button reads "Space"), not the Space's name; Get a Nudge's two answers share one style (two glass buttons on iOS, two M3 text buttons on Android).
+- **Evidence:** CI in a separate tree at the branch tip (parallel gate): all messenger, contracts and snapshot files each in its own process; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The reply sheet's lift and the native Ask field follow in part 2.
+
 ## DR-09 done — 2026-10-19
 
 - **Change:** `cd50f36c`: on iOS, hosted views take their form row's width (first-run subtitles, plan hero, code card, chat settings header no longer run off screen); first-run words sit under the large title; forms run under the floating buttons with transparent bars (no white band); the composer field takes its own width with 44 pt buttons; the second suggestion's fade draws; confirmations are the system alert; the memories sheet is an inset grouped list; row buttons are bordered capsules; Choose Chats' index clears the search and Select All; Restore purchase shows in the plan page's toolbar menu (a direct toolbar child); text fields keep every character; VoiceOver reads chat rows and import counts; ui.md §6.1 records what the iOS 27 Simulator shows. Rebased over DR-13 (the bar's `sheet` and `form` styles, and one overflow-menu hook that returns the system menu on iOS and the kit menu on Android).

@@ -191,7 +191,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 | DR-15 | iOS fixes from the second review | DR-09 | orch | todo | |
 | DR-16 | Android fixes from the second review | DR-08, DR-13 | orch | todo | |
-| DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | todo | |
+| DR-17 | Shared fixes from the second review | DR-05, DR-06 | orch | doing | 59369125 |
 
 ## Blockers
 
