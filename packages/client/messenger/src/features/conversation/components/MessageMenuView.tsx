@@ -1,16 +1,23 @@
 import {
   Button,
   ContextMenu,
+  Group,
   Picker,
   RNHostView,
   Section,
   Text,
 } from "@expo/ui/swift-ui";
-import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import {
+  contentShape,
+  pickerStyle,
+  shapes,
+  tag,
+} from "@expo/ui/swift-ui/modifiers";
 import { useState, type ReactElement } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import { ICONS } from "../../../ui/icons";
 import { NativeHost } from "../../../ui/components/NativeHost";
+import { useTheme } from "../../../ui/theme/useTheme";
 import { ownerChip, type MemoryEntry } from "../memory-marks";
 import {
   ACTION_ITEMS,
@@ -139,6 +146,15 @@ function Items(props: r<{ menu: MessageMenu }>) {
  */
 export function MessageMenuView(props: r<MessageMenuViewProps>) {
   const { menu } = props;
+  const theme = useTheme();
+  // The lifted preview keeps the bubble's own corners, and the system's shadow follows them (DR-15, `635d7d97`).
+  const bubbleShape = contentShape(
+    shapes.roundedRectangle({
+      cornerRadius: theme.radius.bubble,
+      roundedCornerStyle: "continuous",
+    }),
+    "contextMenuPreview",
+  );
   const [drawn, setDrawn] = useState(0);
   const empty =
     menu.actions.length === 0 &&
@@ -150,18 +166,22 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
       <NativeHost matchContents>
         <ContextMenu>
           <ContextMenu.Trigger>
-            <RNHostView matchContents>
-              <View
-                onLayout={(event: r<LayoutChangeEvent>) =>
-                  setDrawn(event.nativeEvent.layout.height)
-                }
-              >
-                {props.children}
-              </View>
-            </RNHostView>
+            <Group modifiers={[bubbleShape]}>
+              <RNHostView matchContents>
+                <View
+                  onLayout={(event: r<LayoutChangeEvent>) =>
+                    setDrawn(event.nativeEvent.layout.height)
+                  }
+                >
+                  {props.children}
+                </View>
+              </RNHostView>
+            </Group>
           </ContextMenu.Trigger>
           <ContextMenu.Preview>
-            <RNHostView matchContents>{props.preview}</RNHostView>
+            <Group modifiers={[bubbleShape]}>
+              <RNHostView matchContents>{props.preview}</RNHostView>
+            </Group>
           </ContextMenu.Preview>
           <ContextMenu.Items>
             <Items menu={menu} />

@@ -100,29 +100,38 @@ function toolbar(tree: unknown, placement: "left" | "right"): Node {
   return found;
 }
 
-test("on iOS the bar is the system's: the avatar leads, Compose trails, and the page draws no header of its own", () => {
+test("on iOS the bar is the system's: the avatar leads as a circle, New Space and Compose trail apart, and the page draws no header of its own", () => {
   useThemeKind("ios-glass");
   env.insets.top = 54;
   const { tree, pressed } = frame();
-  // The avatar is a custom bar item: a 44 pt button, labelled, holding the 34 pt avatar.
+  // The avatar is a custom bar item with no glass capsule around it: a 44 pt button, labelled, that the 44 pt avatar fills.
   const [view] = nodes(toolbar(tree, "left"), "Stack.Toolbar.View");
+  expect(view?.props.hidesSharedBackground).toBe(true);
   const settings = pressable(view, "Settings");
   expect(styleOf(settings)).toMatchObject({ width: 44, height: 44 });
   expect(nodes(settings, "Text").map(text)).toEqual(["AR"]);
   expect(
     nodes(settings, "View").some(
-      (node) => styleOf(node).width === 34 && styleOf(node).height === 34,
+      (node) => styleOf(node).width === 44 && styleOf(node).height === 44,
     ),
   ).toBe(true);
-  // Compose is a bar button with its SF Symbol and its label.
-  const [compose] = nodes(toolbar(tree, "right"), "Stack.Toolbar.Button");
+  // New Space and Compose are bar buttons with their SF Symbols and labels, each on a glass circle of its own.
+  const right = toolbar(tree, "right");
+  const [newSpace, compose] = nodes(right, "Stack.Toolbar.Button");
+  expect(newSpace?.props).toMatchObject({
+    icon: ICONS.add.ios,
+    accessibilityLabel: "New Space",
+  });
   expect(compose?.props).toMatchObject({
     icon: ICONS.compose.ios,
     accessibilityLabel: "Compose",
   });
+  expect(newSpace?.props.separateBackground).toBe(true);
+  expect(compose?.props.separateBackground).toBe(true);
   (settings.props.onPress as () => void)();
+  (newSpace?.props.onPress as () => void)();
   (compose?.props.onPress as () => void)();
-  expect(pressed).toEqual(["settings", "compose"]);
+  expect(pressed).toEqual(["settings", "new group", "compose"]);
   // Nothing of the old drawn header is left: no glass controls, no fade, no spacer.
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   expect(nodes(tree, "SwiftButton")).toHaveLength(0);
@@ -136,16 +145,26 @@ test("on iOS the bar is the system's: the avatar leads, Compose trails, and the 
   expect(decorations(tree)).toEqual([]);
 });
 
-test("on iOS the list carries the Space tabs and the notices as its header, under the large title, and the search bar is the system's", () => {
+test("on iOS the list carries the Space switcher and the notices as its header, under the large title, and the search bar is the system's", () => {
   useThemeKind("ios-glass");
-  const { header, tree } = frame();
-  expect(
-    nodes(header, "Pressable").map((node) => node.props.accessibilityLabel),
-  ).toEqual([
-    "All, 9 unread",
-    "Family, 7 unread",
-    "Work, 1 unread",
-    "New Space",
+  const { header, tree, pressed } = frame();
+  // The views are the system's segmented picker, each with its unread count; New Space is in the bar, not here.
+  const [picker] = nodes(header, "Picker");
+  expect(picker?.props).toMatchObject({
+    label: "Chat views",
+    selection: "all",
+  });
+  expect(modifierOf(picker!, "pickerStyle").style).toBe("segmented");
+  expect(nodes(picker?.props.children, "SwiftText").map(text)).toEqual([
+    "All · 9",
+    "Family · 7",
+    "Work · 1",
+  ]);
+  (picker?.props.onSelectionChange as (key: string) => void)(
+    tabKey({ kind: "paid", groupId: "g-work" }),
+  );
+  expect(pressed).toEqual([
+    `select ${tabKey({ kind: "paid", groupId: "g-work" })}`,
   ]);
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
@@ -154,8 +173,7 @@ test("on iOS the list carries the Space tabs and the notices as its header, unde
   expect(
     nodes(header, "View").filter((node) => styleOf(node).height === 110),
   ).toHaveLength(0);
-  // Nothing of it is drawn beside the list, and the bar's items come before the list, so the list is the first scroll view.
-  expect(position(tree, "All, 9 unread")).toBe(-1);
+  // The bar's items come before the list, so the list is the first scroll view.
   // The search bar is declared in the navigation bar, and the page draws no capsule of its own.
   expect(position(tree, "search-bar")).toBeGreaterThanOrEqual(0);
   expect(position(tree, "Search messages and memories")).toBe(-1);
@@ -164,6 +182,23 @@ test("on iOS the list carries the Space tabs and the notices as its header, unde
   );
   expect(bar).toBeGreaterThanOrEqual(0);
   expect(bar).toBeLessThan(position(tree, "list"));
+});
+
+test("on iOS more Spaces than the segments can hold switch through the system's menu picker, and with no Space there is nothing to switch", () => {
+  useThemeKind("ios-glass");
+  const spaces = ["a", "b", "c", "d"].map((id) => group(`g-${id}`, id));
+  const many = frame({ tabs: chatTabs(0, spaces, {}) });
+  const [picker] = nodes(many.header, "Picker");
+  expect(modifierOf(picker!, "pickerStyle").style).toBe("menu");
+  expect(nodes(picker?.props.children, "SwiftText").map(text)).toEqual([
+    "All",
+    "a",
+    "b",
+    "c",
+    "d",
+  ]);
+  const none = frame({ tabs: chatTabs(3, [], {}) });
+  expect(nodes(none.header, "Picker")).toHaveLength(0);
 });
 
 test("on Android the tab row stays over the top of a list that scrolls beneath the top app bar, and the search bar is the app bar's", () => {
@@ -190,7 +225,6 @@ test("on Android the tab row stays over the top of a list that scrolls beneath t
   );
   expect(row).toBeDefined();
   // What scrolls with the rows is only the notices.
-  expect(nodes(header, "Pressable")).toHaveLength(0);
   expect(
     nodes(header, "View").some((node) => node.props.testID === "notices"),
   ).toBe(true);
@@ -502,27 +536,16 @@ test("tapping a tab switches the list to that paid group's chats; All Chats is t
   );
 });
 
-test("exactly the chosen tab is selected", () => {
+test("exactly the chosen view is selected", () => {
   useThemeKind("ios-glass");
-  for (const [selected, label] of [
-    ["all", "All, 9 unread"],
-    ["group:g-family", "Family, 7 unread"],
-    ["group:g-work", "Work, 1 unread"],
-  ] as const) {
+  for (const selected of ["all", "group:g-family", "group:g-work"]) {
     const { header } = frame({ selected });
-    const chosen = nodes(header, "Pressable")
-      .filter((node) => node.props.accessibilityRole === "tab")
-      .filter(
-        (node) =>
-          (node.props.accessibilityState as { selected: boolean }).selected,
-      );
-    expect(chosen.map((node) => node.props.accessibilityLabel)).toEqual([
-      label,
-    ]);
+    const [picker] = nodes(header, "Picker");
+    expect(picker?.props.selection).toBe(selected);
   }
 });
 
-test("each tab's badge is its unread count; a group still being read has none, and the count caps at 99+", () => {
+test("each view's unread count follows its name; a group still being read has none, and the count caps at 99+", () => {
   useThemeKind("ios-glass");
   const tabs = chatTabs(120, [FAMILY, WORK, group("g-new", "Friends")], {
     "g-family": 7,
@@ -536,38 +559,18 @@ test("each tab's badge is its unread count; a group still being read has none, a
     { key: "group:g-new", label: "Friends" },
   ]);
   const { header } = frame({ tabs });
-  const labels = nodes(header, "Pressable")
-    .filter((node) => node.props.accessibilityRole === "tab")
-    .map((node) => node.props.accessibilityLabel);
-  expect(labels).toEqual([
-    "All, 99+ unread",
-    "Family, 7 unread",
+  const [picker] = nodes(header, "Picker");
+  expect(nodes(picker?.props.children, "SwiftText").map(text)).toEqual([
+    "All · 99+",
+    "Family · 7",
     "Work",
     "Friends",
   ]);
-  // The badges drawn are the counts, in the tint pill.
-  const counts = nodes(header, "Text")
-    .map(text)
-    .filter((value) => /^(\d+|99\+)$/u.test(value));
-  expect(counts).toEqual(["99+", "7"]);
-});
-
-test("the carousel ends with the New Space button", () => {
-  useThemeKind("ios-glass");
-  const { header, pressed } = frame();
-  const add = nodes(header, "Pressable").find(
-    (node) => node.props.accessibilityLabel === "New Space",
-  )!;
-  // The tab row is content under the large title, so the button is no glass:
-  // a circle in the tabs' quiet fill, in a 44 pt touch target.
-  expect(styleOf(add)).toMatchObject({ width: 44, height: 44 });
-  const circle = nodes(add, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.secondary,
-  );
-  expect(styleOf(circle!)).toMatchObject({ width: 36, borderRadius: 18 });
-  expect(add.props.native).toBeUndefined();
-  (add.props.onPress as () => void)();
-  expect(pressed).toEqual(["new group"]);
+  expect(
+    nodes(picker?.props.children, "SwiftText").map(
+      (node) => modifierOf(node, "tag").tag,
+    ),
+  ).toEqual(["all", "group:g-family", "group:g-work", "group:g-new"]);
 });
 
 test("while the search bar is open its results are the page: no Space tabs, notices or chats, and the bar stays declared", () => {
@@ -579,7 +582,9 @@ test("while the search bar is open its results are the page: no Space tabs, noti
     expect(position(tree, "list")).toBe(-1);
     expect(position(tree, "notices")).toBe(-1);
     expect(position(tree, "All, 9 unread")).toBe(-1);
-    expect(position(tree, "New Space")).toBe(-1);
+    expect(nodes(tree, "Picker")).toHaveLength(0);
+    // Android's New Space is the tab row's button; iOS keeps it in the bar.
+    if (kind === "android") expect(position(tree, "New Space")).toBe(-1);
     // The bar's own items stay: Settings leads and Compose trails (Android draws Compose once its symbol is drawn).
     expect(toolbar(tree, "left")).toBeDefined();
     expect(toolbar(tree, "right")).toBeDefined();

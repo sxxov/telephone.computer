@@ -1,11 +1,12 @@
 import { Stack } from "expo-router";
-import type { ReactElement, ReactNode } from "react";
+import { cloneElement, type ReactElement, type ReactNode } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { pressFeedback } from "../../../ui/components/press";
 import { TabCarousel, type Tab } from "../../../ui/components/TabCarousel";
 import { useTabSwipe } from "../../../ui/components/tabSwipe";
 import { useBarButton } from "../../../ui/shell/BarButton";
+import { SpaceSwitcherIos } from "./SpaceSwitcherIos";
 import {
   LargeTitleHeader,
   largeTitleBar,
@@ -40,8 +41,8 @@ export type ChatsLayoutProps = {
 /** The title, the system's large title on iOS (the route's) and the kit's on Android. */
 const TITLE = "Chats";
 
-/** The avatar in the bar: 34 pt inside the glass circle iOS draws around a bar item, 36 dp on Android. */
-const IOS_AVATAR = 34;
+/** The avatar in the bar: on iOS it is the 44 pt circle itself, as large as a glass bar button beside it (DR-15); 36 dp on Android. */
+const IOS_AVATAR = 44;
 const ANDROID_AVATAR = 36;
 
 /** The person's avatar as a bar item that opens Settings, in a touch target of the platform's size. */
@@ -76,15 +77,36 @@ function AvatarButton(
   );
 }
 
+/** iOS: a bar button on a glass circle of its own, not merged into one capsule with its neighbour. */
+function apart(button: r<ReactElement> | null): ReactElement | null {
+  if (button === null) return null;
+  // The router's toolbar button reads `separateBackground` from its own props (iOS 26 and later); cloning only reads it.
+  const item = button as ReactElement<{ separateBackground?: boolean }>;
+  return cloneElement(item, { separateBackground: true });
+}
+
 /**
  * The Chats screen's native bar items (ui.md 3.1): the person's avatar at the
  * leading side, which opens Settings (a person symbol while signed out), and
- * Compose at the trailing side. The bar and its large title are the system's;
- * this draws nothing in the page.
+ * Compose at the trailing side. On iOS New Space is a bar button of its own
+ * before Compose, apart from it, so each is a glass circle (DR-15), and the
+ * avatar fills its circle with no glass capsule around it (`0c5e9061`). The
+ * bar and its large title are the system's; this draws nothing in the page.
  */
 function ChatsBar(
-  props: r<Pick<ChatsLayoutProps, "account" | "onSettings" | "onCompose">>,
+  props: r<
+    Pick<
+      ChatsLayoutProps,
+      "account" | "onSettings" | "onCompose" | "onNewGroup"
+    >
+  >,
 ) {
+  const ios = useTheme().platform === "ios";
+  const newSpace = useBarButton({
+    label: "New Space",
+    icon: "add",
+    onPress: props.onNewGroup,
+  });
   const settings = useBarButton({
     label: "Settings",
     icon: "person",
@@ -101,12 +123,15 @@ function ChatsBar(
         {props.account === null ? (
           settings
         ) : (
-          <Stack.Toolbar.View>
+          <Stack.Toolbar.View hidesSharedBackground={ios}>
             <AvatarButton account={props.account} onPress={props.onSettings} />
           </Stack.Toolbar.View>
         )}
       </Stack.Toolbar>
-      <Stack.Toolbar placement="right">{compose}</Stack.Toolbar>
+      <Stack.Toolbar placement="right">
+        {ios && apart(newSpace)}
+        {ios ? apart(compose) : compose}
+      </Stack.Toolbar>
     </>
   );
 }
@@ -152,7 +177,13 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
   const swipe = useTabSwipe(props.tabs, props.selected, props.onSelect);
   // Android: the list is drawn anew at its top when the search opens or closes, so the title opens again.
   const large = useLargeTitle(ios ? null : props.searching);
-  const tabs = (
+  const tabs = ios ? (
+    <SpaceSwitcherIos
+      tabs={props.tabs}
+      selected={props.selected}
+      onSelect={props.onSelect}
+    />
+  ) : (
     <TabCarousel
       label="Chat views"
       tabs={props.tabs}
@@ -175,6 +206,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
         account={props.account}
         onSettings={props.onSettings}
         onCompose={props.onCompose}
+        onNewGroup={props.onNewGroup}
       />
       {!ios && (
         <AndroidBar searching={props.searching} collapsed={large.collapsed} />

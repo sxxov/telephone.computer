@@ -80,20 +80,18 @@ export function nextRoute(step: FlowStep): string | null {
 }
 
 /**
- * How the flow is presented over Chats (ui.md 3.9): a sheet on iOS, which the
- * person can drag down, and a full-screen modal on Android. The flow's own
- * stack draws the bar, so the route hides the outer one.
+ * How the flow is presented over Chats (ui.md 3.9): a page flow that covers
+ * the screen on both platforms, never a sheet (DR-15, `ea20d673`), its steps
+ * pushed one after another with the system's back, and Close on the first.
+ * On iOS it rises over Chats as the system's full-screen presentation; on
+ * Android it slides up. The flow's own stack draws the bar, so the route
+ * hides the outer one.
  */
 export function flowPresentation(
   platform: "ios" | "android",
 ): NativeStackNavigationOptions {
   return platform === "ios"
-    ? {
-        headerShown: false,
-        presentation: "formSheet",
-        sheetAllowedDetents: [1],
-        sheetGrabberVisible: true,
-      }
+    ? { headerShown: false, presentation: "fullScreenModal" }
     : {
         headerShown: false,
         presentation: "fullScreenModal",

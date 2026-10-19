@@ -78,8 +78,14 @@ export function InboxArt() {
   );
 }
 
-/** "Memories That Help": a message, the memory drawn from it, and a reply that uses it. */
+/**
+ * "Memories That Help": a message, the memory drawn from it, and a reply that
+ * uses it. On iOS the reply is the person's own message in the app's own
+ * palette, an outgoing bubble's (C135): near-black with light lines in light
+ * mode, near-white with dark lines in dark mode (DR-15, `a866f79d`).
+ */
 export function MemoryArt() {
+  const ios = useTheme().platform === "ios";
   return (
     <ArtFrame>
       <Bubble place={{ left: 0, top: 0, width: 300 }} lines={[90, 200]} />
@@ -110,9 +116,20 @@ export function MemoryArt() {
         <Column indent={6}>
           <Bar width={60} />
         </Column>
-        <Panel fill="accent" radius={12} padding={12} gap={8}>
-          <Bar width={210} tone="accentForeground" />
-          <Bar width={140} tone="accentForeground" />
+        <Panel
+          fill={ios ? "bubbleOut" : "accent"}
+          radius={12}
+          padding={12}
+          gap={8}
+        >
+          <Bar
+            width={210}
+            tone={ios ? "bubbleOutForeground" : "accentForeground"}
+          />
+          <Bar
+            width={140}
+            tone={ios ? "bubbleOutForeground" : "accentForeground"}
+          />
         </Panel>
       </Panel>
     </ArtFrame>

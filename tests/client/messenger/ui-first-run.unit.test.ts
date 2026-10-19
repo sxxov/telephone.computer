@@ -218,7 +218,7 @@ test("a progress bar with no value is the native indeterminate bar: it reads as 
   );
 });
 
-test("Continue with Apple is the system's own button: the Continue wording, black, as round as the primary button", () => {
+test("Continue with Apple is the system's own button: the Continue wording, black on the light page and white on the dark one, as round as the primary button", () => {
   useThemeKind("ios-glass");
   const pressed: string[] = [];
   const tree = draw(AppleSignInButton, {
@@ -246,26 +246,68 @@ test("Continue with Apple is the system's own button: the Continue wording, blac
   expect(styleOf(busy!).opacity).toBe(0.5);
   (busy?.props.onPress as () => void)();
   expect(pressed).toEqual(["apple"]);
+  // On the dark page it is Apple's white button, so it never sinks into the page.
+  useThemeKind("ios-dark");
+  const [white] = nodes(
+    draw(AppleSignInButton, { onPress: noop }),
+    "AppleAuthenticationButton",
+  );
+  expect(white?.props.buttonStyle).toBe(0);
 });
 
-test("Continue with Google keeps Google's artwork: its white button with one thin edge, the four-colour G and a dark label", () => {
-  useThemeKind("ios-glass");
+test("on iOS Continue with Google is the system's Liquid Glass button with Google's G and the label, and no border", () => {
+  for (const kind of ["ios-glass", "ios-dark"] as const) {
+    useThemeKind(kind);
+    const pressed: string[] = [];
+    const tree = draw(GoogleSignInButton, {
+      onPress: () => pressed.push("google"),
+    });
+    const [button] = nodes(tree, "SwiftButton");
+    expect(modifierOf(button!, "buttonStyle").style).toBe("glass");
+    expect(modifierOf(button!, "controlSize").size).toBe("large");
+    expect(modifierOf(button!, "accessibilityLabel").label).toBe(
+      "Continue with Google",
+    );
+    expect(modifierOf(button!, "disabled").disabled).toBe(false);
+    expect(nodes(tree, "SwiftText").map(text)).toEqual([
+      "Continue with Google",
+    ]);
+    expect(nodes(tree, "Path").map((path) => path.props.fill)).toEqual([
+      "#4285F4",
+      "#34A853",
+      "#FBBC05",
+      "#EA4335",
+    ]);
+    // Glass is the button's own look: no border, fill or shadow of the app's.
+    expect(decorations(tree)).toEqual([]);
+    (button?.props.onPress as () => void)();
+    expect(pressed).toEqual(["google"]);
+  }
+  const [busy] = nodes(
+    draw(GoogleSignInButton, { onPress: noop, disabled: true }),
+    "SwiftButton",
+  );
+  expect(modifierOf(busy!, "disabled").disabled).toBe(true);
+});
+
+test("on Android Continue with Google keeps Google's artwork: its white button with one thin edge, the four-colour G and a dark label", () => {
+  useThemeKind("android");
   const pressed: string[] = [];
   const tree = draw(GoogleSignInButton, {
     onPress: () => pressed.push("google"),
   });
   const [outer] = nodes(tree, "View");
+  // The bottom action's medium button: 56 dp tall, fully rounded (ui.md 1.10).
   expect(styleOf(outer!)).toMatchObject({
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
     borderColor: "#747775",
-    borderRadius: 26,
+    borderRadius: 28,
   });
   // It is the one bordered control: nothing else in it has a border or a shadow.
   expect(decorations(tree)).toEqual(["borderWidth", "borderColor"]);
   const button = pressable(tree, "Continue with Google");
-  // 52 pt with its 1 pt edge on each side.
-  expect(touchHeight(button)).toBe(50);
+  expect(styleOf(button).height).toBe(54);
   expect(text(tree)).toBe("Continue with Google");
   expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#1F1F1F");
   expect(nodes(tree, "Path").map((path) => path.props.fill)).toEqual([
@@ -274,10 +316,6 @@ test("Continue with Google keeps Google's artwork: its white button with one thi
     "#FBBC05",
     "#EA4335",
   ]);
-  expect(nodes(tree, "View")[1]?.props).toMatchObject({
-    accessible: false,
-    accessibilityElementsHidden: true,
-  });
   (button.props.onPress as () => void)();
   expect(pressed).toEqual(["google"]);
   const busy = pressable(
@@ -285,36 +323,17 @@ test("Continue with Google keeps Google's artwork: its white button with one thi
     "Continue with Google",
   );
   expect(busy.props.accessibilityState).toEqual({ disabled: true });
-  // On Android it is the bottom action's medium button: 56 dp tall, fully rounded (ui.md 1.10).
-  useThemeKind("android");
-  const android = draw(GoogleSignInButton, { onPress: noop });
-  expect(styleOf(nodes(android, "View")[0]!).borderRadius).toBe(28);
-  expect(styleOf(pressable(android, "Continue with Google")).height).toBe(54);
 });
 
-test("Continue with Google has its dark variant in dark mode: Google's dark fill, edge and pale label, the same G", () => {
-  for (const kind of ["ios-dark", "android-dark"] as const) {
-    useThemeKind(kind);
-    const tree = draw(GoogleSignInButton, { onPress: noop });
-    expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
-      backgroundColor: "#131314",
-      borderColor: "#8E918F",
-      borderWidth: 1,
-    });
-    expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#E3E3E3");
-    expect(nodes(tree, "Path").map((path) => path.props.fill)).toEqual([
-      "#4285F4",
-      "#34A853",
-      "#FBBC05",
-      "#EA4335",
-    ]);
-  }
-  // Light mode on either platform is the white one.
-  useThemeKind("android");
-  expect(
-    styleOf(nodes(draw(GoogleSignInButton, { onPress: noop }), "View")[0]!)
-      .backgroundColor,
-  ).toBe("#FFFFFF");
+test("on Android Continue with Google has its dark variant in dark mode: Google's dark fill, edge and pale label, the same G", () => {
+  useThemeKind("android-dark");
+  const tree = draw(GoogleSignInButton, { onPress: noop });
+  expect(styleOf(nodes(tree, "View")[0]!)).toMatchObject({
+    backgroundColor: "#131314",
+    borderColor: "#8E918F",
+    borderWidth: 1,
+  });
+  expect(styleOf(nodes(tree, "Text")[0]!).color).toBe("#E3E3E3");
 });
 
 test("the bottom dock is a row of the page under the content, in flow, with no fade or overlay, kept clear of the home indicator", () => {

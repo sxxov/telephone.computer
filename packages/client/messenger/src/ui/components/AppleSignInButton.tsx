@@ -17,18 +17,26 @@ export type AppleSignInButtonProps = {
 const BUSY_OPACITY = 0.5;
 
 /**
- * "Continue with Apple", in Apple's own artwork (the system's sign-in button:
- * black, with the Apple mark), as Apple's guidelines ask. It reads the same
+ * "Continue with Apple", in Apple's own artwork (the system's sign-in button
+ * with the Apple mark), as Apple's guidelines ask: black on the light page and
+ * white on the dark one, so it never disappears into the page (DR-15,
+ * `bfa627b1`). The system draws the style once, so a change of appearance
+ * draws a new button. It reads the same
  * for people who are new and for those coming back (C126). iOS only: Android
  * has no Sign in with Apple, so a screen shows it only where the phone has it.
  */
 export function AppleSignInButton(props: r<AppleSignInButtonProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;
+  const style =
+    theme.scheme === "dark"
+      ? AppleAuthenticationButtonStyle.WHITE
+      : AppleAuthenticationButtonStyle.BLACK;
   return (
     <AppleAuthenticationButton
+      key={theme.scheme}
       buttonType={AppleAuthenticationButtonType.CONTINUE}
-      buttonStyle={AppleAuthenticationButtonStyle.BLACK}
+      buttonStyle={style}
       cornerRadius={theme.size.button / 2}
       onPress={disabled ? () => undefined : props.onPress}
       style={[

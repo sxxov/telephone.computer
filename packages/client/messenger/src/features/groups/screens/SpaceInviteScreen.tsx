@@ -79,11 +79,12 @@ function ReadyInvite(props: r<{ account: ReadyAccount; groupId: string }>) {
 export function SpaceInviteScreen() {
   const params = useLocalSearchParams<{ groupId?: string }>();
   const paid = usePaidAccount();
-  // The route is declared nowhere else, so its bar is set here: Google's Settings look on Android, as the Space's.
+  // The route is declared nowhere else, so its bar is set here, a form's as the Space's: Google's Settings look on
+  // Android, and on iOS the transparent bar the form scrolls under, never an opaque white one (DR-15, `d3063726`).
   const bar = useBar();
   return (
     <ConfirmHost>
-      <Stack.Screen options={{ title: INVITE_TITLE, ...bar.grouped }} />
+      <Stack.Screen options={{ title: INVITE_TITLE, ...bar.form }} />
       {paid.kind === "ready" ? (
         <ReadyInvite account={paid.account} groupId={params.groupId ?? ""} />
       ) : (

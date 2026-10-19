@@ -264,6 +264,13 @@ const Stack = Object.assign(stackPart("Stack"), {
 });
 await mock.module(resolved("expo-router"), () => ({
   Stack,
+  // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
+  ThemeProvider: (props: r<{ value: unknown; children?: unknown }>) => {
+    env.native.navigationThemes.push(props.value);
+    return props.children;
+  },
+  DarkTheme: { dark: true },
+  DefaultTheme: { dark: false },
   // Navigation: what a screen asked the router for is recorded in `env.native.routes`, and its params are `env.native.params`.
   useRouter: () => ({
     replace: (href: string) => env.native.routes.push(`replace ${href}`),
@@ -330,6 +337,8 @@ export const env = {
     /** Whether the system asks for less motion, and the settings listeners the app is listening with. */
     reduceMotion: false,
     accessibility: new Map<string, (on: boolean) => void>(),
+    /** The navigator themes the stacks were given, in order. */
+    navigationThemes: [] as unknown[],
     /** The routes a screen sent the router to, in order, and the params of the screen under test. */
     routes: [] as string[],
     params: {} as Record<string, string | undefined>,

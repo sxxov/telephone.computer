@@ -66,6 +66,10 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Menu: host("SwiftMenu"),
   Form: host("Form"),
   LabeledContent: host("LabeledContent"),
+  Group: host("SwiftGroup"),
+  NavigationStack: host("NavigationStack"),
+  Toolbar: compound("SwiftToolbar", ["Content"]),
+  ToolbarItem: host("ToolbarItem"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityLabel: modifier("accessibilityLabel", "label"),
@@ -87,7 +91,13 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
   progressViewStyle: modifier("progressViewStyle", "style"),
-  shapes: { rectangle: () => ({ shape: "rectangle" }) },
+  shapes: {
+    rectangle: () => ({ shape: "rectangle" }),
+    roundedRectangle: (params: unknown) => ({
+      shape: "roundedRectangle",
+      params,
+    }),
+  },
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   lineLimit: modifier("lineLimit", "limit"),
@@ -96,6 +106,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
   listSectionMargins: modifier("listSectionMargins"),
+  navigationTitle: modifier("navigationTitle", "title"),
+  navigationBarTitleDisplayMode: modifier(
+    "navigationBarTitleDisplayMode",
+    "displayMode",
+  ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

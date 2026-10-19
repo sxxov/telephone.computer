@@ -1,5 +1,6 @@
 import { useRouter } from "expo-router";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { useTheme } from "../../../ui/theme/useTheme";
 import { FirstSpaceArt } from "../components/Illustrations";
 import { firstRun, pathAfter } from "../first-run";
 
@@ -13,12 +14,17 @@ const NEW_SPACE_PATH = "/groups/new";
  */
 export function FirstSpaceScreen() {
   const router = useRouter();
+  // Where Plus is: a bar button at the top of Chats on iOS (DR-15), after the chat tabs on Android.
+  const plus =
+    useTheme().platform === "ios"
+      ? "the Plus button at the top of Chats"
+      : "the Plus icon after your chat tabs";
   return (
     <FirstRunPage
       title="First Space"
       subtitle="A Space shares memories from chats you choose with family or teammates."
       illustration={<FirstSpaceArt />}
-      note="Not ready? Add a Space any time with the Plus icon after your chat tabs."
+      note={`Not ready? Add a Space any time with ${plus}.`}
       actions={{
         primary: {
           label: "Create Space",

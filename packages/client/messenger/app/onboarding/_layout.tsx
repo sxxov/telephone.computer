@@ -40,7 +40,10 @@ export default function OnboardingLayout() {
         ...bar.largeTitle,
         contentStyle: { backgroundColor: theme.tokens.background },
         headerBackButtonMenuEnabled: true,
-        statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
+        // iOS's status bar follows the appearance by itself (ShellStack).
+        ...(theme.platform === "ios"
+          ? {}
+          : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
         headerTitleStyle: { color: theme.tokens.foreground },
         headerLargeTitleStyle: { color: theme.tokens.foreground },
         // iOS draws its own bar material and tint; the top app bar is the page

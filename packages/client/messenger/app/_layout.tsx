@@ -222,7 +222,7 @@ function Routes() {
         name="memories/group"
         options={{ title: "Shared memories" }}
       />
-      {/* The new Space flow is a stack of its own, a sheet on iOS and a full-screen modal on Android; its steps declare their bars. */}
+      {/* The new Space flow is a stack of its own, a full-screen page flow on both platforms; its steps declare their bars. */}
       <Stack.Screen name="groups/new" options={flowPresentation(platform)} />
       {/* The Space screen is a native form below the bar, in Google's Settings look on Android; the Space's name is the bar's title, which the screen sets. */}
       <Stack.Screen

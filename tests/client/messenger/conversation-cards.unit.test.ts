@@ -238,7 +238,7 @@ function sheet(
   return { tree, calls };
 }
 
-test("on iOS a message's memories open in the system sheet at half height with its drag indicator, and the system closing it is reported", () => {
+test("on iOS a message's memories open in the standard system sheet: half height with its grabber, the title centred in its bar, Close at the leading side, and the system closing it is reported", () => {
   const { tree, calls } = sheet(1, entries.slice(0, 1));
   const [bottom] = nodes(tree, "SwiftBottomSheet");
   expect(bottom?.props.isPresented).toBe(true);
@@ -247,12 +247,21 @@ test("on iOS a message's memories open in the system sheet at half height with i
     { $type: "presentationDetents", detents: ["medium", "large"] },
     { $type: "presentationDragIndicator", visibility: "visible" },
   ]);
-  // The memories are an inset grouped list under the section's title, from the top of the sheet.
-  const [section] = nodes(presented, "Section");
-  expect(nodes(presented, "Form")).toHaveLength(1);
-  expect(text(section!.props.header)).toBe("Memories");
+  // The sheet's own bar: the inline title, which the system centres, over the inset grouped list.
+  const [bar] = nodes(nodes(presented, "NavigationStack")[0], "SwiftToolbar");
+  expect(modifiersOf(bar!)).toEqual([
+    { $type: "navigationTitle", title: "Memories" },
+    { $type: "navigationBarTitleDisplayMode", displayMode: "inline" },
+  ]);
+  expect(nodes(bar, "Form")).toHaveLength(1);
+  expect(nodes(bar, "Section")[0]?.props.header).toBeUndefined();
+  const [item] = nodes(bar, "ToolbarItem");
+  expect(item?.props.placement).toBe("topBarLeading");
+  const [close] = nodes(item, "SwiftButton");
+  expect(close?.props.role).toBe("close");
+  call(close!, "onPress");
   call(bottom!, "onIsPresentedChange", false);
-  expect(calls).toEqual(["close"]);
+  expect(calls).toEqual(["close", "close"]);
   // Closed, it is not presented.
   expect(
     nodes(sheet(1, null).tree, "SwiftBottomSheet")[0]?.props.isPresented,
@@ -261,7 +270,7 @@ test("on iOS a message's memories open in the system sheet at half height with i
 
 test("the sheet lists each memory with its owner, to three lines, and a View all row when the message has more", () => {
   const { tree, calls } = sheet(5);
-  const rows = nodes(tree, "SwiftButton");
+  const rows = nodes(nodes(tree, "Section")[0], "SwiftButton");
   expect(rows).toHaveLength(3);
   expect(text(rows[0])).toBe("Clinic visit for Ah Ma at 11Yours");
   expect(text(rows[1])).toBe("Mei likes tea" + "Shared");
@@ -276,7 +285,9 @@ test("the sheet lists each memory with its owner, to three lines, and a View all
   call(rows[1]!, "onPress");
   call(rows[2]!, "onPress");
   expect(calls).toEqual(["memory:b", "all"]);
-  expect(nodes(sheet(2).tree, "SwiftButton")).toHaveLength(2);
+  expect(nodes(nodes(sheet(2).tree, "Section")[0], "SwiftButton")).toHaveLength(
+    2,
+  );
 });
 
 test("on Android the memories open in Material 3's modal bottom sheet, with its drag handle, as one M3 Expressive segmented list group", () => {

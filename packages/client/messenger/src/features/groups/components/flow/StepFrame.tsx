@@ -108,7 +108,7 @@ function useTrailingBar(props: r<Pick<StepFrameProps, "trailing" | "menu">>) {
   return (
     <Stack.Toolbar placement="right">
       {text && trailing}
-      {ios && text && menu !== null && <Stack.Toolbar.Spacer />}
+      {ios && text && menu !== null && <Stack.Toolbar.Spacer width={8} />}
       {menu}
     </Stack.Toolbar>
   );

@@ -74,7 +74,8 @@ function Chips(props: r<{ memory: MemoryResult; now: number }>) {
       <Chip
         label={ownerLabel(memory.owner)}
         tone={memory.owner.kind === "own" ? "tint" : "neutral"}
-        strong
+        // iOS: a chip's words are a fact like the source chip's, in the regular weight (DR-15, `9b72fd09`).
+        strong={theme.platform !== "ios"}
       />
       <Chip
         label={
@@ -94,9 +95,14 @@ function Chips(props: r<{ memory: MemoryResult; now: number }>) {
   );
 }
 
-/** The Space the memory is shared in, and how many messages it cites. */
+/**
+ * The Space the memory is shared in, and how many messages it cites. On iOS
+ * the count reads like a row's trailing value, in the secondary label colour
+ * with the disclosure chevron, not black (DR-15, `9b72fd09`, `1a845b29`).
+ */
 function Footer(props: r<{ memory: MemoryResult }>) {
   const theme = useTheme();
+  const ios = theme.platform === "ios";
   const { memory } = props;
   return (
     <View
@@ -128,10 +134,18 @@ function Footer(props: r<{ memory: MemoryResult }>) {
         )}
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
-        <Text role="callout" strong color="primary">
+        <Text
+          role="callout"
+          strong={!ios}
+          color={ios ? "mutedForeground" : "primary"}
+        >
           {sourceCountLabel(memory.citations.length)}
         </Text>
-        <Icon name="forward" size={16} color="primary" />
+        <Icon
+          name="forward"
+          size={ios ? 13 : 16}
+          color={ios ? "subtle" : "primary"}
+        />
       </View>
     </View>
   );

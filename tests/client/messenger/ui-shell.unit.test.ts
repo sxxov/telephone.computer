@@ -153,9 +153,22 @@ test("every screen gets the system's back button with its menu, the system's bar
   });
 });
 
-test("the status bar follows the appearance on both platforms, not a fixed style", () => {
-  expect(stackOptions("ios").statusBarStyle).toBe("dark");
-  expect(stackOptions("ios-dark").statusBarStyle).toBe("light");
+test("the navigator's theme follows the appearance, so the system bars are never forced light in dark mode", () => {
+  for (const [kind, dark] of [
+    ["ios", false],
+    ["ios-dark", true],
+    ["android", false],
+    ["android-dark", true],
+  ] as const) {
+    env.native.navigationThemes.length = 0;
+    stackOptions(kind);
+    expect(env.native.navigationThemes).toEqual([{ dark }]);
+  }
+});
+
+test("the status bar follows the appearance on both platforms, not a fixed style: Android's is set, iOS's follows by itself", () => {
+  expect(stackOptions("ios")).not.toHaveProperty("statusBarStyle");
+  expect(stackOptions("ios-dark")).not.toHaveProperty("statusBarStyle");
   expect(stackOptions("android").statusBarStyle).toBe("dark");
   expect(stackOptions("android-dark").statusBarStyle).toBe("light");
   // The root layout sets none of its own.

@@ -92,15 +92,21 @@ test("on iOS the scope is a segmented picker under the bar, All, Messages and Me
   ).toBe(true);
 });
 
-test("on iOS Sort is the system menu on a bordered button in the content (glass is for the control layer), its choices an inline picker that marks the chosen order", () => {
+test("on iOS Sort is the system menu on a Liquid Glass circle beside the scope, its symbol a bar button's size, its choices an inline picker that marks the chosen order", () => {
   useThemeKind("ios");
   const { shown, calls } = header();
   const [menu] = nodes(shown.tree, "SwiftMenu");
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
     "Sort results, Relevance",
   );
-  expect(modifierOf(menu!, "buttonStyle").style).toBe("bordered");
+  expect(modifierOf(menu!, "buttonStyle").style).toBe("glass");
   expect(modifierOf(menu!, "buttonBorderShape").shape).toBe("circle");
+  // The symbol is the menu's label element.
+  const symbol = menu?.props.label as Parameters<typeof modifierOf>[0];
+  expect(modifierOf(symbol, "font")).toMatchObject({
+    textStyle: "body",
+    weight: "medium",
+  });
   const [picker] = nodes(menu, "Picker");
   expect(picker?.props.selection).toBe("relevance");
   expect(modifierOf(picker!, "pickerStyle").style).toBe("inline");

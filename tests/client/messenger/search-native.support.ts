@@ -72,6 +72,10 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   Menu: host("SwiftMenu"),
   ContentUnavailableView: host("ContentUnavailableView"),
   BottomSheet: host("BottomSheet"),
+  Group: host("SwiftGroup"),
+  NavigationStack: host("NavigationStack"),
+  Toolbar: compound("SwiftToolbar", ["Content"]),
+  ToolbarItem: host("ToolbarItem"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityElement: modifier("accessibilityElement", "children"),
@@ -103,7 +107,13 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "visibility",
   ),
   progressViewStyle: modifier("progressViewStyle", "style"),
-  shapes: { rectangle: () => ({ shape: "rectangle" }) },
+  shapes: {
+    rectangle: () => ({ shape: "rectangle" }),
+    roundedRectangle: (params: unknown) => ({
+      shape: "roundedRectangle",
+      params,
+    }),
+  },
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
@@ -111,6 +121,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
   listSectionMargins: modifier("listSectionMargins"),
+  navigationTitle: modifier("navigationTitle", "title"),
+  navigationBarTitleDisplayMode: modifier(
+    "navigationBarTitleDisplayMode",
+    "displayMode",
+  ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),
@@ -216,6 +231,10 @@ const Stack = Object.assign(stackPart("Stack"), {
 });
 await mock.module(resolved("expo-router"), () => ({
   Stack,
+  // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
+  ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
+  DarkTheme: { dark: true },
+  DefaultTheme: { dark: false },
   Redirect: host("Redirect"),
   // Each call is recorded in `env.native.routes`, as "push /memories/sources {...}".
   useRouter: () => ({

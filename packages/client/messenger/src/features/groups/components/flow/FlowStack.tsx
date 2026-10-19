@@ -26,8 +26,8 @@ function formOptions(
 /**
  * The new Space flow's own stack (`app/groups/new`): each step's native bar
  * with its large title, declared here once. A screen sets only what depends
- * on its data (its bar buttons). The outer route presents the stack as a sheet
- * on iOS and a full-screen modal on Android (`flowPresentation`). On Android
+ * on its data (its bar buttons). The outer route presents the stack as a
+ * full-screen page flow on both platforms (`flowPresentation`). On Android
  * the steps whose page is a grouped list (Invite Members, Your Space, All
  * Plans) take Google's Settings look, with `FormScreen grouped` and
  * `StepFrame grouped` (DR-08).

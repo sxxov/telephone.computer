@@ -46,6 +46,10 @@ const Stack = Object.assign(stackPart("Stack"), {
 });
 await mock.module(resolved("expo-router"), () => ({
   Stack,
+  // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
+  ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
+  DarkTheme: { dark: true },
+  DefaultTheme: { dark: false },
   // Each call is recorded in `env.native.routes`, as "push /groups/new/chats".
   useRouter: () => ({
     push: (target: unknown) => env.native.routes.push(`push ${href(target)}`),

@@ -72,6 +72,9 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   BottomSheet: host("SwiftBottomSheet"),
   Group: host("SwiftGroup"),
   TextField: host("SwiftTextField"),
+  NavigationStack: host("NavigationStack"),
+  Toolbar: compound("SwiftToolbar", ["Content"]),
+  ToolbarItem: host("ToolbarItem"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   accessibilityHint: modifier("accessibilityHint", "hint"),
@@ -107,6 +110,10 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
+    roundedRectangle: (params: unknown) => ({
+      shape: "roundedRectangle",
+      params,
+    }),
     capsule: () => ({ shape: "capsule" }),
   },
   tag: modifier("tag", "tag"),
@@ -121,6 +128,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
   listSectionMargins: modifier("listSectionMargins"),
+  navigationTitle: modifier("navigationTitle", "title"),
+  navigationBarTitleDisplayMode: modifier(
+    "navigationBarTitleDisplayMode",
+    "displayMode",
+  ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

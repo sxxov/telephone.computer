@@ -1,3 +1,18 @@
+import {
+  Button as SwiftButton,
+  HStack,
+  RNHostView,
+  Text as SwiftText,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonStyle,
+  controlSize,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+} from "@expo/ui/swift-ui/modifiers";
 import { Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { BOTTOM_ACTION } from "../theme/expressive";
@@ -7,6 +22,7 @@ import { HIDDEN } from "./a11y";
 import { hitSlopFor } from "./hit";
 import type { Layout } from "./layout";
 import { pressFeedback } from "./press";
+import { NativeHost } from "./NativeHost";
 import { Text } from "./Text";
 
 // Google's sign-in button artwork: its four-colour "G", a thin edge and a
@@ -49,12 +65,52 @@ function GoogleLogo() {
 }
 
 /**
- * "Continue with Google", in Google's own button styling. On Android it is as
+ * iOS: the system Liquid Glass button (`glass`, large, a capsule) with
+ * Google's "G" and the label, and no border: glass reads on the page in
+ * both appearances and follows them itself (DR-15, `16acda6d`). Google's
+ * guidelines allow the "G" on a neutral button of the platform's own style.
+ */
+function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
+  const theme = useTheme();
+  const disabled = props.disabled === true;
+  return (
+    <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
+      <SwiftButton
+        onPress={props.onPress}
+        modifiers={[
+          buttonStyle("glass"),
+          controlSize("large"),
+          disabledModifier(disabled),
+          accessibilityLabel("Continue with Google"),
+        ]}
+      >
+        <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity })]}>
+          <RNHostView matchContents>
+            <GoogleLogo />
+          </RNHostView>
+          <SwiftText
+            modifiers={[
+              font({ textStyle: "headline" }),
+              foregroundStyle(theme.tokens.foreground),
+            ]}
+          >
+            Continue with Google
+          </SwiftText>
+        </HStack>
+      </SwiftButton>
+    </NativeHost>
+  );
+}
+
+/**
+ * "Continue with Google", in Google's own button styling. On iOS it is the
+ * system glass button (`IosGoogleButton`). On Android it is as
  * tall as the bottom action's medium button (56 dp, ui.md 1.10), so the
  * welcome's sign-in reads as the page's one main action, fully rounded.
  */
 export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
   const theme = useTheme();
+  if (theme.platform === "ios") return <IosGoogleButton {...props} />;
   const disabled = props.disabled === true;
   const height =
     theme.platform === "android" ? BOTTOM_ACTION.button : theme.size.button;

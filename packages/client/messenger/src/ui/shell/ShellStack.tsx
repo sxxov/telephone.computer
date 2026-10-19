@@ -1,5 +1,8 @@
 import {
+  DarkTheme,
+  DefaultTheme,
   Stack,
+  ThemeProvider,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import { useMemo, type ReactNode } from "react";
@@ -11,8 +14,10 @@ import { useTheme } from "../theme/useTheme";
  * The options every screen of the stack shares (C132):
  * - the page colour behind the screen;
  * - a status bar whose icons follow the appearance (dark icons on the light
- *   page, light ones on the dark page), the same on both platforms because
- *   Android's `auto` is always light;
+ *   page, light ones on the dark page): set on Android, whose `auto` is always
+ *   light; iOS's follows the appearance by itself, and the app's status bar is
+ *   not per screen there (Info.plist), so a screen's style would only raise
+ *   an error in a debug build;
  * - the system's own back button, with the menu a long press on it opens;
  * - the bar's items: on iOS no tint is set, so bar buttons and the back chevron
  *   are the system's own monochrome glass (C135); on Android the Material top
@@ -23,7 +28,9 @@ function shellOptions(theme: r<Theme>): BarOptions {
   const ios = theme.platform === "ios";
   return {
     contentStyle: { backgroundColor: theme.tokens.backgroundList },
-    statusBarStyle: theme.scheme === "dark" ? "light" : "dark",
+    ...(ios
+      ? {}
+      : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
     headerBackButtonMenuEnabled: true,
     headerTitleStyle: { color: theme.tokens.foreground },
     headerLargeTitleStyle: { color: theme.tokens.foreground },
@@ -40,13 +47,29 @@ function shellOptions(theme: r<Theme>): BarOptions {
 }
 
 /**
+ * The navigator's theme in the system appearance. The native stack gives its
+ * `dark` to every iOS navigation bar as the bar's interface style, so without
+ * it each bar is forced light: in dark mode the glass of the bar buttons, the
+ * back button and the search field was light, with dark text, and a large
+ * title was black on the black page (DR-15).
+ */
+function navigationTheme(scheme: Theme["scheme"]) {
+  return scheme === "dark" ? DarkTheme : DefaultTheme;
+}
+
+/**
  * The app's navigation: one expo-router stack, no tabs. Every screen shares
  * `shellOptions`; a screen converted to the native bar declares its own
- * header through `useBar` and `Stack.Toolbar`.
+ * header through `useBar` and `Stack.Toolbar`. The navigator's theme follows
+ * the appearance, so the system bars do too.
  */
 export function ShellStack(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
-  return <Stack screenOptions={shellOptions(theme)}>{props.children}</Stack>;
+  return (
+    <ThemeProvider value={navigationTheme(theme.scheme)}>
+      <Stack screenOptions={shellOptions(theme)}>{props.children}</Stack>
+    </ThemeProvider>
+  );
 }
 
 /** iOS 26 draws a scroll edge effect under a bar, only where content scrolls beneath it. */

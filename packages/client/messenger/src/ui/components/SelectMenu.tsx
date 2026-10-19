@@ -30,7 +30,6 @@ import {
   ExpressiveMenuItems,
   expressiveItem,
 } from "./ExpressiveMenu";
-import { ICON_SIZE } from "./Icon";
 import { androidColor } from "./nativeModifiers";
 import { NativeHost } from "./NativeHost";
 import type { SegmentOption } from "./SegmentedControl";
@@ -74,7 +73,8 @@ function IosSelectMenu(props: r<SelectMenuProps>) {
           <Image
             systemName={ICONS[props.icon].ios}
             modifiers={[
-              font({ size: ICON_SIZE, weight: "semibold" }),
+              // The size of a bar button's symbol, scaling with the text (DR-15, `b36c50f0`).
+              font({ textStyle: "body", weight: "medium" }),
               foregroundStyle(tokens.foreground),
             ]}
           />

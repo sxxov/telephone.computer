@@ -7,7 +7,6 @@ import {
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
-import { Icon } from "../../../ui/components/Icon";
 import { RowAction } from "../../../ui/components/RowAction";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -45,7 +44,7 @@ function outcome(row: r<RememberRow>): boolean {
   );
 }
 
-/** iOS: a short notice above the composer, a glass capsule with a mark, the words, and Undo once a memory exists. */
+/** iOS: a short notice above the composer, a glass capsule with the words and Undo once a memory exists; no mark, as on Android (DR-15, `9551ee44`). */
 function IosNotice(props: r<RememberRowViewProps>) {
   const theme = useTheme();
   const { row } = props;
@@ -80,11 +79,6 @@ function IosNotice(props: r<RememberRowViewProps>) {
             paddingRight: action === null ? theme.space.lg : theme.space.xs,
           }}
         >
-          <Icon
-            name={row.kind === "saved" ? "check" : "clock"}
-            size={18}
-            color={bad ? "failure" : "primary"}
-          />
           <View style={{ flexShrink: 1 }}>
             <Text
               role="callout"

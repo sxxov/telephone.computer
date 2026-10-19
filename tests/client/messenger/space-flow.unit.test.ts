@@ -95,12 +95,10 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
   ]);
 });
 
-test("the flow is a sheet on iOS that can be dragged down and a full-screen modal on Android, and the outer route draws no bar", () => {
+test("the flow is a full-screen page flow on both platforms, never a sheet, and the outer route draws no bar", () => {
   expect(flowPresentation("ios")).toEqual({
     headerShown: false,
-    presentation: "formSheet",
-    sheetAllowedDetents: [1],
-    sheetGrabberVisible: true,
+    presentation: "fullScreenModal",
   });
   expect(flowPresentation("android")).toEqual({
     headerShown: false,

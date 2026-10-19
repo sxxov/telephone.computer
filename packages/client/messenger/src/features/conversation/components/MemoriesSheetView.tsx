@@ -16,8 +16,11 @@ import {
   Button,
   Form,
   Group,
+  NavigationStack,
   Section,
   Text,
+  Toolbar,
+  ToolbarItem,
   VStack,
 } from "@expo/ui/swift-ui";
 import {
@@ -26,6 +29,8 @@ import {
   frame,
   lineLimit,
   multilineTextAlignment,
+  navigationBarTitleDisplayMode,
+  navigationTitle,
   presentationDetents,
   presentationDragIndicator,
 } from "@expo/ui/swift-ui/modifiers";
@@ -53,15 +58,50 @@ export type MemoriesSheetViewProps = {
   onViewAll: () => void;
 };
 
+/** iOS: one memory as a row of the sheet's list: its words, then whose it is, in the secondary label colour. */
+function IosMemoryRow(
+  props: r<{ entry: MemoryEntry; onOpen: (id: string) => void }>,
+) {
+  const { tokens } = useTheme();
+  const { entry } = props;
+  return (
+    <Button onPress={() => props.onOpen(entry.id)}>
+      <VStack
+        alignment="leading"
+        spacing={4}
+        modifiers={[frame({ maxWidth: Infinity, alignment: "leading" })]}
+      >
+        <Text
+          modifiers={[
+            font({ textStyle: "body" }),
+            foregroundStyle(tokens.foreground),
+            multilineTextAlignment("leading"),
+            lineLimit(LINES),
+          ]}
+        >
+          {entry.text}
+        </Text>
+        <Text
+          modifiers={[
+            font({ textStyle: "subheadline" }),
+            foregroundStyle(tokens.mutedForeground),
+          ]}
+        >
+          {ownerChip(entry).label}
+        </Text>
+      </VStack>
+    </Button>
+  );
+}
+
 /**
- * iOS: the system sheet at half the screen (it can be pulled to full), with
- * its drag indicator, listing the memories as an inset grouped list under the
- * section's title, from the top of the sheet. Each memory is a row that opens
- * its sources, its words leading-aligned (DR-09: the list floated in the
- * middle of the sheet with its words centred).
+ * iOS: the standard system sheet (DR-15, `7e960bc3`): at half the screen (it
+ * can be pulled to full), with its grabber, the system Close button at the
+ * leading side and the title centred in the sheet's own bar, over the
+ * memories as an inset grouped list. Each memory is a row that opens its
+ * sources, its words leading-aligned.
  */
 function IosSheet(props: r<MemoriesSheetViewProps>) {
-  const { tokens } = useTheme();
   const entries = props.entries ?? [];
   return (
     <NativeHost matchContents>
@@ -77,61 +117,38 @@ function IosSheet(props: r<MemoriesSheetViewProps>) {
             presentationDragIndicator("visible"),
           ]}
         >
-          <Form>
-            <Section
-              header={
-                <Text
-                  modifiers={[
-                    font({ textStyle: "title2", weight: "semibold" }),
-                    foregroundStyle(tokens.foreground),
-                  ]}
-                >
-                  {TITLE}
-                </Text>
-              }
+          <NavigationStack>
+            <Toolbar
+              modifiers={[
+                navigationTitle(TITLE),
+                navigationBarTitleDisplayMode("inline"),
+              ]}
             >
-              {entries.map((entry: r<MemoryEntry>) => (
-                <Button
-                  key={entry.id}
-                  onPress={() => props.onOpenMemory(entry.id)}
-                >
-                  <VStack
-                    alignment="leading"
-                    spacing={2}
-                    modifiers={[
-                      frame({ maxWidth: Infinity, alignment: "leading" }),
-                    ]}
-                  >
-                    <Text
-                      modifiers={[
-                        font({ textStyle: "body" }),
-                        foregroundStyle(tokens.foreground),
-                        multilineTextAlignment("leading"),
-                        lineLimit(LINES),
-                      ]}
-                    >
-                      {entry.text}
-                    </Text>
-                    <Text
-                      modifiers={[
-                        font({ textStyle: "footnote" }),
-                        foregroundStyle(tokens.mutedForeground),
-                      ]}
-                    >
-                      {ownerChip(entry).label}
-                    </Text>
-                  </VStack>
-                </Button>
-              ))}
-              {props.count > entries.length && (
-                <Button
-                  label={VIEW_ALL}
-                  systemImage={ICONS.forward.ios}
-                  onPress={props.onViewAll}
-                />
-              )}
-            </Section>
-          </Form>
+              <Form>
+                <Section>
+                  {entries.map((entry: r<MemoryEntry>) => (
+                    <IosMemoryRow
+                      key={entry.id}
+                      entry={entry}
+                      onOpen={props.onOpenMemory}
+                    />
+                  ))}
+                  {props.count > entries.length && (
+                    <Button
+                      label={VIEW_ALL}
+                      systemImage={ICONS.forward.ios}
+                      onPress={props.onViewAll}
+                    />
+                  )}
+                </Section>
+              </Form>
+              <Toolbar.Content>
+                <ToolbarItem placement="topBarLeading">
+                  <Button role="close" onPress={props.onClose} />
+                </ToolbarItem>
+              </Toolbar.Content>
+            </Toolbar>
+          </NavigationStack>
         </Group>
       </BottomSheet>
     </NativeHost>

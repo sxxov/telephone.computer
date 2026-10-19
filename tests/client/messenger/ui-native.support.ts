@@ -113,6 +113,10 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   }),
   // The kit's select menu (DR-01).
   Menu: host("SwiftMenu"),
+  Group: host("SwiftGroup"),
+  NavigationStack: host("NavigationStack"),
+  Toolbar: compound("SwiftToolbar", ["Content"]),
+  ToolbarItem: host("ToolbarItem"),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -167,6 +171,10 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   progressViewStyle: modifier("progressViewStyle", "style"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
+    roundedRectangle: (params: unknown) => ({
+      shape: "roundedRectangle",
+      params,
+    }),
   },
   submitLabel: modifier("submitLabel", "submitLabel"),
   tag: modifier("tag", "tag"),
@@ -177,6 +185,11 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   ),
   tint: modifier("tint", "tint"),
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
+  navigationTitle: modifier("navigationTitle", "title"),
+  navigationBarTitleDisplayMode: modifier(
+    "navigationBarTitleDisplayMode",
+    "displayMode",
+  ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),

@@ -254,14 +254,14 @@ function notice(
   return { props, calls, tree: draw(RememberRowView, props) };
 }
 
-test("on iOS a saved memory is a short notice above the composer with a Check and Undo, which takes that memory back", () => {
+test("on iOS a saved memory is a short notice above the composer, its words and Undo with no mark (as on Android), and Undo takes that memory back", () => {
   const { tree, calls } = notice({
     kind: "saved",
     memoryId: "memory-1",
     undoFailed: false,
   });
   expect(text(tree)).toContain("Saved to Family memories");
-  expect(glyphs(tree)).toContain("check");
+  expect(glyphs(tree)).toEqual([]);
   expect(nodes(tree, "GlassView")).toHaveLength(1);
   // It rests just above the composer, centred, over the timeline.
   const [place] = nodes(tree, "View");
