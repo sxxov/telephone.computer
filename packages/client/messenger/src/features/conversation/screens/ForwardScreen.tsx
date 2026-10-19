@@ -9,6 +9,7 @@ import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
 import { RowGap } from "../../../ui/components/PlainRow";
 import { Text } from "../../../ui/components/Text";
+import { ListLookProvider } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useChatList } from "../../chats/api";
 import type { ChatListRow } from "../../chats/merge";
@@ -187,19 +188,23 @@ export function ForwardScreen() {
   }>();
   const linked = useLinkedAccounts();
   const source = useConversationTarget(params, linked.accounts);
+  // Android: Google's Settings look (the route's grouped bar and page), its segments lighter than the page.
+  const look = useTheme().platform === "ios" ? "page" : "grouped";
   return (
-    <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: "Forward To" }} />
-      <ForwardSearchBar onChange={setQuery} />
-      {source === null || typeof params.messageId !== "string" ? (
-        <Status text="This message isn't on this phone." />
-      ) : (
-        <Forwarding
-          source={source}
-          messageId={params.messageId}
-          query={query}
-        />
-      )}
-    </SafeAreaView>
+    <ListLookProvider look={look}>
+      <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
+        <Stack.Screen options={{ title: "Forward To" }} />
+        <ForwardSearchBar onChange={setQuery} />
+        {source === null || typeof params.messageId !== "string" ? (
+          <Status text="This message isn't on this phone." />
+        ) : (
+          <Forwarding
+            source={source}
+            messageId={params.messageId}
+            query={query}
+          />
+        )}
+      </SafeAreaView>
+    </ListLookProvider>
   );
 }

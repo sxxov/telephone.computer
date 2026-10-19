@@ -661,3 +661,24 @@ test("the notices say what failed and offer the way forward, as plain text and t
   ).toMatchObject({ minHeight: 44 });
   expect(decorations(tree)).toEqual([]);
 });
+
+test("on Android the top app bar takes the grouped page colour while the search results show, so the bar and the results are one surface; iOS sets nothing", () => {
+  useThemeKind("android");
+  const headerOf = (tree: unknown) =>
+    nodes(tree, "Stack.Screen")
+      .map(
+        (node) =>
+          (
+            node.props.options as {
+              headerStyle?: { backgroundColor?: unknown };
+            }
+          )?.headerStyle?.backgroundColor,
+      )
+      .filter((colour) => colour !== undefined);
+  expect(headerOf(frame({ searching: true }).tree)).toEqual([
+    env.theme.tokens.backgroundGrouped,
+  ]);
+  expect(headerOf(frame().tree)).toEqual([env.theme.tokens.backgroundList]);
+  useThemeKind("ios-glass");
+  expect(headerOf(frame({ searching: true }).tree)).toEqual([]);
+});

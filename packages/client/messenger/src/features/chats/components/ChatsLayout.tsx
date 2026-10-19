@@ -103,6 +103,27 @@ function ChatsBar(
 }
 
 /**
+ * Android: while the search is open its results take Google's Settings look
+ * (`SearchResults`), so the top app bar takes the same grouped page colour and
+ * the bar and the results are one surface; otherwise the bar is the chat
+ * list's own colour. iOS's bar is the system's glass either way.
+ */
+function SearchingBar(props: r<{ searching: boolean }>) {
+  const { tokens } = useTheme();
+  return (
+    <Stack.Screen
+      options={{
+        headerStyle: {
+          backgroundColor: props.searching
+            ? tokens.backgroundGrouped
+            : tokens.backgroundList,
+        },
+      }}
+    />
+  );
+}
+
+/**
  * The Chats screen's page, under the system bar and its large title. The
  * search bar is the system's, declared here and drawn in the bar; while it is
  * open the page is its results. Otherwise, on iOS the Space tabs and the
@@ -135,6 +156,7 @@ export function ChatsLayout(props: r<ChatsLayoutProps>) {
         onSettings={props.onSettings}
         onCompose={props.onCompose}
       />
+      {!ios && <SearchingBar searching={props.searching} />}
       {props.searchBar}
       {props.searching ? (
         props.results

@@ -1,6 +1,7 @@
 import { Avatar } from "../../../ui/components/Avatar";
 import { PlainRow } from "../../../ui/components/PlainRow";
 import type { Segment } from "../../../ui/theme/expressive";
+import { useListSurface } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../chats/merge";
 import { chatTitle } from "../forward-search";
@@ -28,6 +29,7 @@ export function ChatChoice(
   const title = chatTitle(props.row);
   // Android: the badge's ring and a shaped photo's corners are the segment's colour.
   const android = useTheme().platform === "android";
+  const ring = useListSurface().look === "grouped" ? "cardGrouped" : "card";
   return (
     <PlainRow
       title={title}
@@ -41,7 +43,7 @@ export function ChatChoice(
           size={AVATAR}
           network={summary.network}
           shape={{ role: summary.kind === "group" ? "group" : "person" }}
-          {...(android ? { ring: "card" as const } : {})}
+          {...(android ? { ring } : {})}
         />
       }
       disabled={props.disabled}

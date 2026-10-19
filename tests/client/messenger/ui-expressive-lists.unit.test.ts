@@ -18,6 +18,7 @@ import {
 const ListSegment = await load("components/ListSegment.tsx", "ListSegment");
 const FadeOut = await load("components/FadeOut.tsx", "FadeOut");
 const SelectMenu = await load("components/SelectMenu.tsx", "SelectMenu");
+const ListLookProvider = await load("theme/surface.tsx", "ListLookProvider");
 const { ICONS } =
   await import("../../../packages/client/messenger/src/ui/icons");
 const { BAR_SYMBOLS } =
@@ -136,4 +137,31 @@ test("Remember this's cloud and the chats glyph are in the icon table, and the c
     android: "forum",
   });
   expect(BAR_SYMBOLS).toContain("remember");
+});
+
+test("an Android list segment takes its fill from the page under it: lighter segments in Google's Settings look; iOS keeps its cells", () => {
+  const grouped = () =>
+    nodes(
+      draw(
+        () =>
+          createElement(ListLookProvider, {
+            look: "grouped",
+            children: createElement(ListSegment, {
+              first: true,
+              last: true,
+              divider: "none",
+              children: row,
+            }),
+          }) as never,
+        {},
+      ),
+      "View",
+    )[0]!;
+  useThemeKind("android");
+  expect(styleOf(grouped()).backgroundColor).toBe(env.theme.tokens.cardGrouped);
+  expect(styleOf(segment(true, true)).backgroundColor).toBe(
+    env.theme.tokens.card,
+  );
+  useThemeKind("ios");
+  expect(styleOf(grouped()).backgroundColor).toBe(env.theme.tokens.card);
 });

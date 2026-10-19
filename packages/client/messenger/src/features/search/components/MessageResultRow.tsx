@@ -2,6 +2,7 @@ import { Pressable, View } from "react-native";
 import { Avatar } from "../../../ui/components/Avatar";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
+import { useListSurface } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { messageText, networkLabel, timeLabel } from "../../chats/format";
 import type { SearchRow } from "../merge";
@@ -23,6 +24,7 @@ export type MessageResultRowProps = {
  */
 export function MessageResultRow(props: r<MessageResultRowProps>) {
   const theme = useTheme();
+  const ring = useListSurface().look === "grouped" ? "cardGrouped" : "card";
   const { match, network } = props.row;
   const chat = match.title ?? match.conversationId;
   const sent = timeLabel(match.event.sentAt, props.now);
@@ -51,7 +53,7 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
         seed={match.chatKey}
         network={network}
         // Android: the badge's ring is the segment's colour, so it reads as cut out of it.
-        {...(theme.platform === "android" ? { ring: "card" as const } : {})}
+        {...(theme.platform === "android" ? { ring } : {})}
       />
       <View style={{ flex: 1, minWidth: 0 }}>
         <View

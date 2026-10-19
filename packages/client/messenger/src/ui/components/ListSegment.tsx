@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { LIST, segmentCorners, type Segment } from "../theme/expressive";
+import { useListSurface } from "../theme/surface";
 import { useTheme } from "../theme/useTheme";
 import { RowDivider, type DividerInset } from "./PlainRow";
 
@@ -28,13 +29,15 @@ export type ListSegmentProps = Placement & {
  * One row of a grouped list that is not a native form (a virtualized list
  * read page by page, a sheet the app draws), framed as a segment of its group
  * so the group reads as one block. Android: the frame `PlainRow segment` draws
- * (M3 Expressive's segmented list, ui.md 1.10): surfaceContainer, the large
- * outer and extra small inner corners, 2 dp to the next segment, for any row,
- * not only a `PlainRow`. iOS: the inset grouped list's card, its rows divided
- * by a hairline inset to the text.
+ * (M3 Expressive's segmented list, ui.md 1.10): the segment colour of the page
+ * under it (`ListLookProvider`: surfaceContainer on the plain page, lighter in
+ * Google's Settings look), the large outer and extra small inner corners, 2 dp
+ * to the next segment, for any row, not only a `PlainRow`. iOS: the inset
+ * grouped list's card, its rows divided by a hairline inset to the text.
  */
 export function ListSegment(props: r<ListSegmentProps>) {
   const theme = useTheme();
+  const { segment } = useListSurface();
   const ios = theme.platform === "ios";
   const outer = theme.radius.card;
   const top = props.first ? outer : 0;
@@ -45,7 +48,7 @@ export function ListSegment(props: r<ListSegmentProps>) {
         {
           marginHorizontal: props.bleed === true ? 0 : theme.space.lg,
           marginBottom: ios || props.last ? 0 : LIST.gap,
-          backgroundColor: theme.tokens.card,
+          backgroundColor: ios ? theme.tokens.card : segment,
           overflow: "hidden",
         },
         ios

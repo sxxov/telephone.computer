@@ -64,7 +64,8 @@ void holdSplashUntil(loadSymbolFont(), (error: unknown) =>
 /**
  * The screens that use the platform's own header, by route and title (M14).
  * The lists opened from chat settings keep its look (`grouped`: Google's
- * Settings look on Android, DR-08).
+ * Settings look on Android, DR-08), and so does Forward To, a list of chats
+ * whose grey avatars read on its lighter segments.
  */
 const HEADER_SCREENS = [
   {
@@ -73,7 +74,7 @@ const HEADER_SCREENS = [
     grouped: true,
   },
   { name: "message-info", title: "Message Info", grouped: false },
-  { name: "forward", title: "Forward To", grouped: false },
+  { name: "forward", title: "Forward To", grouped: true },
   { name: "chat-starred/[chatKey]", title: "Starred Messages", grouped: true },
 ] as const;
 
@@ -207,10 +208,10 @@ function Routes() {
         name="media/photo"
         options={{ ...MEDIA_VIEWER, ...bar.standard }}
       />
-      {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own. */}
+      {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own, its results in Google's Settings look on Android. */}
       <Stack.Screen
         name="search/index"
-        options={{ title: "Search", ...bar.standard }}
+        options={{ title: "Search", ...bar.standard, ...bar.grouped }}
       />
       {/* The sources of a memory are the platform's sheet over Search, half height or full. */}
       <Stack.Screen name="memories/sources" options={SOURCES_SHEET} />

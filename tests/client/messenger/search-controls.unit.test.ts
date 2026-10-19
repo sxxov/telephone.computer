@@ -1,7 +1,10 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   createElement,
   env,
+  everyNode,
   loadSource,
   modifierOf,
   modifiersOf,
@@ -25,6 +28,25 @@ const { warmNativeSymbols } =
 const SearchHeader = await loadSource(
   "features/search/components/SearchHeader.tsx",
   "SearchHeader",
+);
+// FlashList does not load outside the app; the results' list is a host element here.
+await mock.module(
+  realpathSync(
+    Bun.resolveSync(
+      "@shopify/flash-list",
+      fileURLToPath(
+        new URL(
+          "../../../packages/client/messenger/src/features/search/components/SearchList.tsx",
+          import.meta.url,
+        ),
+      ),
+    ),
+  ),
+  () => ({ FlashList: "FlashList" }),
+);
+const searchResults = await loadSource(
+  "features/search/components/SearchResults.tsx",
+  "SearchResults",
 );
 const SortMenu = await loadSource(
   "features/search/components/SortMenu.tsx",
@@ -188,4 +210,49 @@ test("the sort menu is the platform's: no overlay measured by hand and no custom
   );
   expect(nodes(tree, "Modal")).toHaveLength(0);
   expect(nodes(tree, "SwiftMenu")).toHaveLength(1);
+});
+
+test("on Android the results take Google's Settings look: the grouped page under lighter segments; iOS keeps its grouped background", () => {
+  const SearchResults = searchResults;
+  const props = {
+    search: {
+      state: STATE,
+      items: [],
+      tab: () => undefined,
+      sort: () => undefined,
+      restore: () => undefined,
+      showAllRecents: () => undefined,
+      viewAll: () => undefined,
+      note: () => undefined,
+      onEndReached: undefined,
+    },
+    bar: { setText: () => undefined },
+    go: { openMessage: () => undefined, openSources: () => undefined },
+  };
+  const pageOf = () => {
+    const tree = render(createElement(SearchResults, props));
+    const [provider] = everyNode(tree).filter(
+      (node) =>
+        typeof node.type === "object" &&
+        node.type !== null &&
+        "_currentValue" in (node.type as object),
+    );
+    const [page] = nodes(tree, "View");
+    return {
+      look: provider?.props.value,
+      colour: styleOf(page!).backgroundColor,
+    };
+  };
+  useThemeKind("android");
+  onAndroid();
+  expect(pageOf()).toEqual({
+    look: "grouped",
+    colour: env.theme.tokens.backgroundGrouped,
+  });
+  onIos();
+  useThemeKind("ios");
+  expect(pageOf()).toEqual({
+    look: "page",
+    colour: env.theme.tokens.background,
+  });
 });

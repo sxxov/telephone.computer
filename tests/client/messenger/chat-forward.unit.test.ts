@@ -18,7 +18,7 @@ import {
   useThemeKind,
 } from "./conversation.support";
 import "./message-menu.support";
-import { createElement, pressable } from "./ui.support";
+import { createElement, env, pressable } from "./ui.support";
 import { nodes } from "./conversation.support";
 import {
   FakeDevice,
@@ -42,6 +42,10 @@ const ChatChoice = await loadSource(
 const ForwardSearchBar = await loadSource(
   "features/conversation/components/ForwardSearchBar.tsx",
   "ForwardSearchBar",
+);
+const ListLookProvider = await loadSource(
+  "ui/theme/surface.tsx",
+  "ListLookProvider",
 );
 const { SHAPE_PATHS } =
   await import("../../../packages/client/messenger/src/ui/components/shapeArt");
@@ -395,4 +399,40 @@ test("a message is read once by its source id, and null when the phone lacks it"
       messageQuery(readModel, connection("whatsapp"), key, "message-9"),
     );
   expect(none).toBeNull();
+});
+
+test("on Android Forward To is in Google's Settings look: its segments lighter than the page, and the network badge ringed in the segment's colour", () => {
+  useThemeKind("android");
+  const row = {
+    chatKey: "key-1",
+    summary: {
+      title: "Family",
+      conversationId: "a",
+      chatKey: "key-1",
+      network: "whatsapp",
+      kind: "group",
+    },
+  };
+  const tree = draw(
+    () =>
+      createElement(ListLookProvider, {
+        look: "grouped",
+        children: createElement(ChatChoice, {
+          row,
+          segment: { index: 0, count: 1 },
+          disabled: false,
+          onPick: () => undefined,
+        }),
+      }) as never,
+    {},
+  );
+  const fills = nodes(tree, "View").map(
+    (node) => styleOf(node).backgroundColor,
+  );
+  // The segment, then the badge's ring, both the grouped segment colour (white in light).
+  expect(
+    fills.filter((fill) => fill === env.theme.tokens.cardGrouped),
+  ).toHaveLength(2);
+  expect(fills).not.toContain(env.theme.tokens.card);
+  useThemeKind("ios");
 });
