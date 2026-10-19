@@ -12,6 +12,8 @@
  * that as the content grows.
  */
 
+import { lifter, type HoldTarget } from "./hold";
+
 /** A list's scroll offset from the top, its visible height, its content's height and the inset below it. */
 type ListGeometry = {
   offset: number;
@@ -77,26 +79,8 @@ function anchoredOffset(
   };
 }
 
-/** The part of FlashList's handle the anchor scrolls with. */
-type ScrollTarget = {
-  scrollToOffset(params: r<{ offset: number; animated: boolean }>): void;
-  /**
-   * Puts a row where `viewPosition` and `viewOffset` say: with `viewPosition`
-   * 1, the row's bottom sits `viewOffset` above the list's bottom edge.
-   */
-  scrollToIndex(
-    params: r<{
-      index: number;
-      animated: boolean;
-      viewPosition: number;
-      viewOffset: number;
-    }>,
-  ): unknown;
-  /** The native scroll view, which scrolls to its end as it is when it runs. */
-  getNativeScrollRef(): {
-    scrollToEnd(params: r<{ animated: boolean }>): void;
-  } | null;
-};
+/** The part of FlashList's handle the anchor scrolls with and the hold measures from. */
+type ScrollTarget = HoldTarget;
 
 type ScrollEvent = {
   nativeEvent: {
@@ -136,10 +120,15 @@ export type BottomAnchor = {
    * (and the keyboard's padding over that), in place of following the
    * newest rows: the reply sheet's message, floating over the sheet (DR-17).
    * The first hold scrolls there with an animation; a later one, and every
-   * change of the list's height or content while it holds, puts the row back
-   * at once.
+   * change of the list's height, content or padding while it holds, puts the
+   * row back at once (hold.ts).
    */
   lift(at: r<{ index: number; above: number }>): void;
+  /**
+   * FlashList committed a layout (`onCommitLayoutEffect`): a held row it has
+   * just measured goes back on the sheet's edge.
+   */
+  onCommit(): void;
   /** The reader scrolled the list while it held a row: it lets the row go, and goes back nowhere. */
   letGo(): void;
   /**
@@ -148,9 +137,6 @@ export type BottomAnchor = {
    */
   release(): void;
 };
-
-/** Where the list was before it held a row: the reader's place, which it goes back to. */
-type Place = { offset: number; atEnd: boolean };
 
 /** The adjusted bottom inset for a padding: the padding and the system's automatic room. */
 function insetOf(geometry: r<ListGeometry>, padding: number): number {
@@ -235,49 +221,6 @@ function settled(
 }
 
 /**
- * The hold of one list (`BottomAnchor.lift`): the row it holds, where the
- * list was before, and the scrolls that put the row back or go back.
- */
-function lifter(geometry: r<ListGeometry>, list: () => r<ScrollTarget> | null) {
-  let held: r<{ index: number; above: number }> | null = null;
-  let before: Place | null = null;
-  const hold = (animated: boolean) => {
-    const target = list();
-    if (held === null || target === null) return;
-    void target.scrollToIndex({
-      index: held.index,
-      animated,
-      viewPosition: 1,
-      viewOffset: held.above + geometry.padding,
-    });
-  };
-  return {
-    holding: () => held !== null,
-    hold,
-    lift: (at: r<{ index: number; above: number }>) => {
-      const first = held === null;
-      if (first) before = { offset: geometry.offset, atEnd: geometry.atEnd };
-      held = { index: at.index, above: at.above };
-      hold(first);
-    },
-    letGo: () => {
-      held = null;
-      before = null;
-    },
-    release: () => {
-      const place = before;
-      const target = list();
-      held = null;
-      before = null;
-      if (place === null || target === null) return;
-      const native = place.atEnd ? target.getNativeScrollRef() : null;
-      if (native !== null) native.scrollToEnd({ animated: true });
-      else target.scrollToOffset({ offset: place.offset, animated: true });
-    },
-  };
-}
-
-/**
  * One timeline list's anchor. It follows the list's geometry from the
  * list's own events and scrolls it at once (no animation) when a change of
  * height or content calls for it (anchoredOffset). Events reach it late and
@@ -319,7 +262,10 @@ export function bottomAnchor(): BottomAnchor {
     attach: (target) => {
       list = target;
     },
-    onScroll: (event) => scrolled(geometry, event),
+    onScroll: (event) => {
+      scrolled(geometry, event);
+      lifted.scrolled();
+    },
     onLayout: (event) =>
       settle(event.nativeEvent.layout.height, geometry.contentHeight),
     onContentSizeChange: (_width, height) => settle(geometry.height, height),
@@ -329,14 +275,18 @@ export function bottomAnchor(): BottomAnchor {
           0,
           geometry.offset + bottom - geometry.padding,
         );
+      const changed = bottom !== geometry.padding;
       geometry.padding = bottom;
       recheck(geometry);
+      // The keyboard moved under a held row: it stays on the sheet's edge.
+      if (changed && lifted.holding()) lifted.hold(false);
     },
     setAutomatic: (bottom) => {
       geometry.automatic = bottom;
       recheck(geometry);
     },
     lift: lifted.lift,
+    onCommit: lifted.committed,
     letGo: lifted.letGo,
     release: lifted.release,
   };

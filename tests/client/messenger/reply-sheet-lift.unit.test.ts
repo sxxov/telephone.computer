@@ -70,10 +70,18 @@ test("the timeline holds the sheet's message once the sheet has laid out, and no
   expect(sheetLift(rows, { ...up, target: old }, "key-old", 320)).toBeNull();
 });
 
-/** An anchor on a list that records what it is told to do. */
-function heldList() {
+/**
+ * An anchor on a list 700 tall over 2,000 of content that records what it is
+ * told to do. Its rows are 100 apart and 80 tall below a 50 point header, as
+ * FlashList has measured them; a test changes a row as FlashList would
+ * measure it again.
+ */
+function heldList(start = { offset: 1_300, content: 2_000 }) {
   const anchor = bottomAnchor();
   const log: string[] = [];
+  const rows = new Map<number, { y: number; height: number }>();
+  for (let index = 0; index < 20; index += 1)
+    rows.set(index, { y: index * 100, height: 80 });
   anchor.attach({
     scrollToOffset: (params) =>
       log.push(`offset ${params.offset}${params.animated ? " animated" : ""}`),
@@ -85,8 +93,10 @@ function heldList() {
       scrollToEnd: (params) =>
         log.push(`end${params.animated ? " animated" : ""}`),
     }),
+    getLayout: (index) => rows.get(index),
+    getFirstItemOffset: () => 50,
   });
-  const at = (y: number, content = 2_000) =>
+  const at = (y: number, content = start.content) =>
     anchor.onScroll({
       nativeEvent: {
         contentOffset: { y },
@@ -96,35 +106,101 @@ function heldList() {
       },
     });
   anchor.onLayout({ nativeEvent: { layout: { height: 700 } } });
-  anchor.onContentSizeChange(0, 2_000);
-  return { anchor, log, at };
+  anchor.onContentSizeChange(0, start.content);
+  at(start.offset);
+  return { anchor, log, at, rows };
 }
 
 test("held, the message's bottom sits the floating area's height (and the keyboard's padding) above the list's bottom, scrolled to with an animation", () => {
-  const { anchor, log, at } = heldList();
+  const { anchor, log } = heldList();
+  // Row 7 ends at 50 + 700 + 80 = 830; its bottom 320 over the list's bottom edge: 830 - (700 - 320).
+  anchor.lift({ index: 7, above: 320 });
+  expect(log).toEqual(["offset 450 animated"]);
+  // The keyboard comes up under the Ask field: the row rises with it, at once.
+  anchor.setPadding(280);
+  expect(log.at(-1)).toBe("offset 730");
+  // The sheet's height changes with the keyboard up.
+  anchor.lift({ index: 7, above: 300 });
+  expect(log.at(-1)).toBe("offset 710");
+  // The keyboard goes: back to the edge with no padding.
+  anchor.setPadding(0);
+  expect(log.at(-1)).toBe("offset 430");
+});
+
+test("a held row FlashList measures again after the hold (its inline suggestions gone as the sheet opens) goes back on the sheet's edge at the next commit", () => {
+  const { anchor, log, rows } = heldList();
+  rows.set(7, { y: 700, height: 256 });
+  anchor.lift({ index: 7, above: 320 });
+  expect(log).toEqual(["offset 626 animated"]);
+  // The commit the hold ran in has not measured the row yet: nothing moves.
+  anchor.onCommit();
+  expect(log).toHaveLength(1);
+  // The next one has it 176 shorter.
+  rows.set(7, { y: 700, height: 80 });
+  anchor.onCommit();
+  expect(log.at(-1)).toBe("offset 450 animated");
+  // The row where the list put it: later commits move nothing.
+  anchor.onCommit();
+  anchor.onCommit();
+  expect(log).toHaveLength(2);
+});
+
+test("FlashList scrolling a held list to its end as the content shrinks puts the row back on the edge; the hold's own scroll passing by does not", () => {
+  const { anchor, log, at } = heldList({ offset: 300, content: 2_000 });
+  anchor.lift({ index: 7, above: 320 });
+  // The animated scroll from 300 to 450 passes through.
+  at(380);
+  at(450);
+  expect(log).toEqual(["offset 450 animated"]);
+  // FlashList's own scroll to its end (the content shrank as the sheet opened).
   at(1_300);
+  expect(log.at(-1)).toBe("offset 450");
+  at(450);
+  expect(log).toHaveLength(2);
+});
+
+test("commits put a held row back a few times at most, so a row that measures differently on every draw cannot scroll the list for ever", () => {
+  const { anchor, log, rows } = heldList();
+  anchor.lift({ index: 7, above: 320 });
+  for (let draw = 1; draw <= 10; draw += 1) {
+    rows.set(7, { y: 700, height: 80 + draw * 10 });
+    anchor.onCommit();
+  }
+  expect(log).toHaveLength(1 + 3);
+  // A new hold (a change of content) may put it back again.
+  anchor.onContentSizeChange(0, 2_100);
+  expect(log).toHaveLength(5);
+});
+
+test("a message near the top of a short chat stays where it is: the hold never pulls blank space down above the chat's start", () => {
+  // iOS shows a short chat's start below the bar: its offset is above the content's top.
+  const { anchor, log } = heldList({ offset: -116, content: 600 });
+  anchor.lift({ index: 1, above: 320 });
+  expect(log).toEqual(["offset -116 animated"]);
+  // A long chat scrolled near its top stops at the content's top.
+  const long = heldList({ offset: 40, content: 2_000 });
+  long.anchor.lift({ index: 0, above: 320 });
+  expect(long.log).toEqual(["offset 0 animated"]);
+});
+
+test("a row FlashList has no layout for is scrolled to by its index, the floating area's height and the padding above the list's bottom", () => {
+  const { anchor, log, rows } = heldList();
+  rows.delete(7);
   anchor.lift({ index: 7, above: 320 });
   expect(log).toEqual(["index 7 at 320 from the bottom animated (position 1)"]);
-  // The keyboard comes up under the Ask field: its padding adds to the room under the message.
-  anchor.setPadding(280);
-  anchor.lift({ index: 7, above: 300 });
-  expect(log.at(-1)).toBe("index 7 at 580 from the bottom (position 1)");
+  anchor.onCommit();
+  expect(log).toHaveLength(1);
 });
 
 test("while it holds a row, the list puts the row back when its content or height changes, instead of following the newest rows", () => {
-  const { anchor, log, at } = heldList();
-  at(1_300);
+  const { anchor, log } = heldList();
   anchor.lift({ index: 7, above: 320 });
   log.length = 0;
-  // The sheet's padding grows the content; a message arrives.
+  // The sheet's padding grows the content; a message arrives; the list's height changes.
   anchor.onContentSizeChange(0, 2_300);
   anchor.onContentSizeChange(0, 2_380);
   anchor.onLayout({ nativeEvent: { layout: { height: 650 } } });
-  expect(log).toEqual([
-    "index 7 at 320 from the bottom (position 1)",
-    "index 7 at 320 from the bottom (position 1)",
-    "index 7 at 320 from the bottom (position 1)",
-  ]);
+  expect(log).toEqual(["offset 450", "offset 450", "offset 500"]);
   // The same numbers again move nothing.
   anchor.onContentSizeChange(0, 2_380);
   expect(log).toHaveLength(3);
@@ -132,7 +208,6 @@ test("while it holds a row, the list puts the row back when its content or heigh
 
 test("when the sheet goes the list goes back: to its end if it showed it, else to where the reader was", () => {
   const atEnd = heldList();
-  atEnd.at(1_300);
   atEnd.anchor.lift({ index: 7, above: 320 });
   atEnd.anchor.release();
   expect(atEnd.log.at(-1)).toBe("end animated");
@@ -140,16 +215,14 @@ test("when the sheet goes the list goes back: to its end if it showed it, else t
   atEnd.anchor.release();
   expect(atEnd.log.at(-1)).toBe("end animated");
 
-  const up = heldList();
-  up.at(400);
+  const up = heldList({ offset: 400, content: 2_000 });
   up.anchor.lift({ index: 2, above: 320 });
   up.anchor.release();
   expect(up.log.at(-1)).toBe("offset 400 animated");
 });
 
 test("a drag hands the list back to the reader: the row is let go, and the sheet going moves nothing", () => {
-  const { anchor, log, at } = heldList();
-  at(400);
+  const { anchor, log } = heldList({ offset: 400, content: 2_000 });
   anchor.lift({ index: 2, above: 320 });
   anchor.letGo();
   log.length = 0;

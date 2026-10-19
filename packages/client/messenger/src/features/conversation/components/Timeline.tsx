@@ -214,8 +214,7 @@ export function Timeline(props: r<TimelineProps>) {
   const theme = useTheme();
   const { anchor } = props;
   const scroll = useChatScroll(anchor, props.keyboardOffset);
-  const lifted = useLift(anchor, props.lift);
-  const { hideAfter } = lifted;
+  const { hideAfter, letGo } = useLift(anchor, props.lift);
   // The rows draw again when the sheet's hold changes which of them are hidden.
   const extraData = useMemo(
     () => ({ env: props.extraData, hideAfter }),
@@ -226,7 +225,7 @@ export function Timeline(props: r<TimelineProps>) {
       <FlashList
         {...props.scroll}
         onScrollBeginDrag={(event) => {
-          lifted.letGo();
+          letGo();
           props.scroll?.onScrollBeginDrag(event);
         }}
         renderScrollComponent={ChatScrollView}
@@ -238,6 +237,7 @@ export function Timeline(props: r<TimelineProps>) {
         onScroll={anchor.onScroll}
         onLayout={anchor.onLayout}
         onContentSizeChange={anchor.onContentSizeChange}
+        onCommitLayoutEffect={anchor.onCommit}
         data={props.rows}
         keyExtractor={(row) => row.key}
         getItemType={itemType}

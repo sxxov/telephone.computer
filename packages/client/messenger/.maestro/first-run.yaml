@@ -176,20 +176,9 @@ tags:
 - assertVisible: "Search chats"
 - assertVisible: "Chats you pick show here."
 - takeScreenshot: new-space-chats--none-picked
-# Select All shares every chat, the ones linked later too; each one shows in the strip above. An iOS switch row
-# toggles from its switch, not its label, as in Settings.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - tapOn: "Select all chats"
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn:
-          text: "0"
-          rightOf: "Select all chats"
+# Select All shares every chat, the ones linked later too; each one shows in the strip above. On both platforms
+# the whole row is the checkbox (iOS: the selection circle leads it), so a tap on its label toggles it.
+- tapOn: "Select all chats"
 - assertVisible: "Remove Project Falcon"
 - assertVisible: "Remove Aisha Rahman"
 - assertVisible: "Remove Mum"

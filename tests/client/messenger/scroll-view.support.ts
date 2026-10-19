@@ -81,6 +81,9 @@ export class ScrollViewModel {
           this.command("end", params.animated, Number.POSITIVE_INFINITY);
         },
       }),
+      // No row layouts: a hold falls back to `scrollToIndex`, recorded above.
+      getLayout: () => undefined,
+      getFirstItemOffset: () => 0,
     });
     // The list's first layout, as it reaches the anchor before anything moves.
     this.deliver({ kind: "layout", height: this.view.height });
