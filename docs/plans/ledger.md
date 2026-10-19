@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-13 done — 2026-10-19
+
+- **Change:** `6f1c525e`: on Android, Chats has a large title under the toolbar that hands over to the bar title on scroll (kit `LargeTitle`); Sources and Sign In sheets take surfaceContainerLow with 28 dp corners (`sheetColor`, `useBar().sheet`); the selection overflow, sort and flow menus draw the M3 Expressive container (kit `ExpressiveMenu`, `OverflowMenu`); Compare plans sits above the terms; the group list returns `plan` (contract and query) so a pilot grant reads "Team · pilot"; the fake source holds the pairing link for `FAKE_SOURCE_PAIRING_DELAY` (fakeconnector tag only) so the PiP slides can be captured.
+- **Evidence:** CI after rebase: all 222 messenger, contracts and snapshot files one by one; 43 server files (group routes and queries) one by one; guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Tagged Go tests: the same six fail on main once they compile (FT-11); DR-13 adds none (`source_fake_delay_test.go` passes).
+
 ## DR-08 done — 2026-10-19
 
 - **Change:** `d96c67f3`: the emulator review fixed every Android bar's missing text buttons (Skip, Not now, Done: new kit `useBarTextButton`), first-run M3 large titles and no bar shadow, the composer's page backdrop, a neutral caret in every field, sender initials, the native search bar's icon colours, forms clear of the navigation bar, M3 dialog type, Choose Chats' subtitle and search order, an Android accent config plugin (the search caret, next native build), and the Maestro flows (welcome, Sources, gift, chooser, Invite, Compare plans, 60 s launches).

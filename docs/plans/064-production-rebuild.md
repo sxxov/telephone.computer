@@ -156,6 +156,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-08 | Setup summary on the server | FT-03 | orch | done | ccb644af |
 | FT-09 | First-run milestone flow | FT-04…FT-07, NU-11, NU-12 | orch | done | fbc3db03 |
 | FT-10 | Per-Space memory progress | FT-06 | orch | done | e82ce03e |
+| FT-11 | Repair the connector runtime's tagged Go tests | — | orch | todo | |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | done | 178ac9d6 |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | done | 1ca84a05 |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | done | 0f883879 |
@@ -187,7 +188,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-13 | orch, user | todo | |
 | DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
-| DR-13 | Android polish left by the emulator review | DR-08 | orch | todo | |
+| DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 
 ## Blockers
 
@@ -2726,6 +2727,16 @@ Steps:
 Acceptance: the flow passes twice in a row on the emulator; the owner's run.
 
 Commit: `Add the first-run milestone flow`
+
+### FT-11 Repair the connector runtime's tagged Go tests
+
+Added by the orchestrator, 2026-10-19, from DR-13: since `e9d74e05` the `fakeconnector`-tagged tests in `modules/connector-runtime/go/mobile` did not compile (a duplicate `nextLoginStep`), so their failures were hidden. With the duplicate removed (DR-13), six fail on main with tags `sqlite_fts5 fakeconnector`: TestGalleryShelvesOfAWhatsAppChatCountPhotosLinksAndFiles, TestInviteLinkComesFromTheSourceForAnAdminAndNeverForAMemberOrADirectChat, TestLeaveGroupGoesToTheSourceUnderThePolicyAndTheGate, TestMembersOfAGroupComeFromTheBridgesRoomWithAdminsFirst, TestWhatsAppConfigDiffersFromUpstreamOnlyByReviewedOverrides, TestWhatsAppGroupFeaturesFollowWhatTheBridgeSavedOfTheGroup; with `fakeconnector` alone, TestFakeConnectorMutesAChatAndLogsOutOnTaggedSends also fails (a muted chat still notifies).
+
+Steps: for each failure, decide whether the test or the code is wrong (a muted chat that notifies, or a WhatsApp config override that was never reviewed, is a product bug, not a test to loosen), fix it, and keep the tagged tests compiling in CI (`bun run test:go` or the Go gate runs them with the tags). Never loosen an assertion to pass.
+
+Acceptance: `go test -tags "sqlite_fts5 fakeconnector" ./mobile` and `go test -tags fakeconnector ./mobile` pass; `build-mobile.sh --fake-connector` runs without `--skip-tests`.
+
+Commit: `Repair the connector runtime's tagged tests`
 
 ## Native UI track (C132)
 
