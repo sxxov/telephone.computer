@@ -19,7 +19,7 @@ func openEmptyWhatsAppRuntime(t *testing.T) *Runtime {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}

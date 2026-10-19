@@ -109,6 +109,12 @@ func newBridgeConfig(network string) (*bridgeconfig.BridgeConfig, error) {
 	config.PersonalFilteringSpaces = false
 	config.BridgeStatusNotices = "none"
 	config.KickMatrixUsers = false
+	// A chat's mute comes only from the source (WhatsApp syncs the owner's mute
+	// from another device at any time), and nothing on this side mutes, so
+	// there is no Matrix-side mute for a later sync to overwrite. Upstream's
+	// true applies a mute only when the portal is created, which left a chat
+	// muted later still notifying.
+	config.MuteOnlyOnCreate = false
 	// Events apply one at a time on the caller's goroutine. Upstream's buffer
 	// of 64 gives every portal its own goroutine, so the history sync would
 	// start every chat's backfill (up to a thousand messages each, in memory)

@@ -354,6 +354,7 @@ var (
 		"bridge_status_notices":     "local Matrix: no management room to post to; the app reads the bridge status itself",
 		"portal_event_buffer":       "local Matrix: one chat backfills at a time on the history sync's goroutine; upstream's 64 starts a backfill goroutine per chat, all at once, over one database writer",
 		"kick_matrix_users":         "local Matrix: the one Matrix user is the owner, who must never be removed from a chat",
+		"mute_only_on_create":       "local Matrix: a mute only ever comes from the source, at any time (WhatsApp syncs the owner's other device); upstream's true applies it only when the portal is created, so a chat muted later kept notifying",
 	}
 	whatsAppBackfillOverrides = map[string]string{
 		"backfill.enabled":              "C130 policy: a new WhatsApp chat gets its history, one local event per message (the hotfix 9b1ad216)",

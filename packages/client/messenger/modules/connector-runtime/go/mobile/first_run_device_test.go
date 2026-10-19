@@ -228,7 +228,7 @@ func (host *deviceHost) open(raw json.RawMessage) (any, error) {
 			return nil, err
 		}
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		return nil, err
 	}

@@ -96,7 +96,7 @@ func TestUpgrade017RenamesEveryIdentifierAndReopensThePairedWhatsAppSession(t *t
 	if err := before.Close(); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatalf("open pre-017 WhatsApp store: %v", err)
 	}

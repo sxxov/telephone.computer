@@ -100,7 +100,7 @@ func BenchmarkReadModel100kEvents(b *testing.B) {
 			if err := os.WriteFile(path, nil, 0600); err != nil {
 				b.Fatal(err)
 			}
-			runtime, err := Open("whatsapp", path)
+			runtime, err := openSource("whatsapp", path)
 			if err != nil {
 				b.Fatal(err)
 			}

@@ -194,7 +194,7 @@ func TestUnlinkingWhatsAppDeletesTheSessionKeysWithTheAccount(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestUnlinkingWhatsAppDeletesTheSessionKeysWithTheAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	callNative[unlinkAccountResponse](t, runtime, "unlinkAccount", unlinkRequest(t, runtime, accountID))
-	next, err := Open("whatsapp", path)
+	next, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}

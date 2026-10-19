@@ -9,8 +9,8 @@ set -euo pipefail
 # --fake-connector builds an end-to-end binary: WhatsApp is replaced by the
 # scripted fake source (go/fakeconnector, M5). Never ship it; a release build
 # runs this script without the flag, which overwrites the same outputs.
-# --skip-tests leaves out the Go tests that otherwise run first (a build of a tree whose Go packages are
-# unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
+# --skip-tests leaves out the Go tests that otherwise run first, under the build's own tags (a build of a
+# tree whose Go packages are unchanged, for example the owner's run APK, scripts/build-owner-apk.sh).
 #
 # FAKE_SOURCE_PAIRING_DELAY (a Go duration such as 120s, with --fake-connector only) is how long the fake phone
 # holds the WhatsApp link before it accepts the code (10s when unset): a capture run sets it so the pairing window
@@ -75,11 +75,13 @@ tags="sqlite_fts5"
 
 mkdir -p "$output"
 cd "$go_dir"
-[[ -z "$run_tests" ]] || go test -tags "$tags" ./...
 ldflags=""
+[[ -z "$fake" ]] || tags="$tags $fake"
+# The whole Go suite runs under the tags the binary is built with, so an
+# end-to-end build tests the fake source it links and every real source (every
+# test but the fake source's own opens the real ones, whichever tags are set).
+[[ -z "$run_tests" ]] || go test -tags "$tags" ./...
 if [[ -n "$fake" ]]; then
-  tags="$tags $fake"
-  [[ -z "$run_tests" ]] || go test -tags "$tags" -run '^TestFakeConnector' ./fakeconnector ./mobile
   echo "Building the end-to-end connector runtime: WhatsApp is the fake source" >&2
   if [[ -n "$pairing_delay" ]]; then
     ldflags="-X telephone.computer/connector-runtime/mobile.fakePairingDelay=$pairing_delay"

@@ -159,7 +159,7 @@ func openMetaRuntime(t *testing.T, network string) (*Runtime, *mediaHints) {
 	if err := os.WriteFile(protected, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open(network, protected)
+	runtime, err := openSource(network, protected)
 	if err != nil {
 		t.Fatal(err)
 	}

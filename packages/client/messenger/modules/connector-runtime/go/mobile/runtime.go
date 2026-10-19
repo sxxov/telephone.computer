@@ -231,6 +231,14 @@ func openReaders(protectedPath string) (*sql.DB, error) {
 // Open accepts only a file that the native platform created in protected storage.
 // The file path must never originate in JavaScript.
 func Open(network, protectedPath string) (*Runtime, error) {
+	return openRuntime(network, protectedPath, endToEndSource)
+}
+
+// openRuntime is Open with the end-to-end source passed in: nil from it means
+// the real source. An end-to-end build's Open pairs WhatsApp with the scripted
+// source, so a test of the real WhatsApp source passes a function that
+// returns nil and runs under either build.
+func openRuntime(network, protectedPath string, endToEnd func() bridgev2.NetworkConnector) (*Runtime, error) {
 	if !filepath.IsAbs(protectedPath) {
 		return nil, errors.New("protected connector database path must be absolute")
 	}
@@ -248,7 +256,7 @@ func Open(network, protectedPath string) (*Runtime, error) {
 	case "whatsapp":
 		// End-to-end builds pair with a scripted source instead (M5);
 		// release builds have none.
-		if source = endToEndSource(); source != nil {
+		if source = endToEnd(); source != nil {
 			break
 		}
 		whatsAppSource = newNativeWhatsAppConnector()

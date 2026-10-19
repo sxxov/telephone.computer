@@ -17,7 +17,8 @@ import (
 	"telephone.computer/connector-runtime/fakeconnector"
 )
 
-// These run only in end-to-end builds: go test -tags "sqlite_fts5 fakeconnector" -run TestFakeConnector ./mobile
+// These run only in end-to-end builds, where Open pairs WhatsApp with the scripted source; every other test in the
+// package runs under that build too, on the real sources (openSource): go test -tags "sqlite_fts5 fakeconnector" ./mobile
 
 func openFakeRuntime(t *testing.T, path string) (*Runtime, *fakeconnector.Network) {
 	t.Helper()

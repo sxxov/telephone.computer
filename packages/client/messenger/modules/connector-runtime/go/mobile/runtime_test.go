@@ -53,7 +53,7 @@ func TestWhatsAppPhoneLoginRequestsInputBeforeSourceConnection(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 			if err := file.Close(); err != nil {
 				t.Fatal(err)
 			}
-			runtime, err := Open(network, path)
+			runtime, err := openSource(network, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -151,7 +151,7 @@ func TestPinnedConnectorsStartWithoutSourceSessions(t *testing.T) {
 			if err := runtime.Close(); err != nil {
 				t.Fatal(err)
 			}
-			restarted, err := Open(network, path)
+			restarted, err := openSource(network, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -435,7 +435,7 @@ func TestReadRecentEventsRejectsStaleForeignUnlinkedAndInvalidCursor(t *testing.
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +486,7 @@ func TestRuntimeRejectsAStoredLoginForAnotherLocalOwner(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open("whatsapp", path)
+	runtime, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +506,7 @@ func TestRuntimeRejectsAStoredLoginForAnotherLocalOwner(t *testing.T) {
 	if err := runtime.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open("whatsapp", path); err == nil {
+	if _, err := openSource("whatsapp", path); err == nil {
 		t.Fatal("foreign local owner login restored")
 	}
 }

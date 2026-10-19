@@ -266,7 +266,7 @@ test("runner discovers mirrored tests and package-local tests under the new layo
 }, 30_000);
 
 // spawns the runner with a fake GO_BIN; the real suite runs in `bun run ci`
-test("runner go selection runs the connector runtime suite offline through GO_BIN", async () => {
+test("runner go selection runs the connector runtime suite offline, once per tag set, through GO_BIN", async () => {
   await repository(async (directory: string) => {
     const module = join(
       directory,
@@ -275,9 +275,12 @@ test("runner go selection runs the connector runtime suite offline through GO_BI
     await mkdir(module, { recursive: true });
     const record = join(directory, "go-record.txt");
     const fakeGo = join(directory, "fake-go");
+    // One block of six lines per run: directory, arguments, toolchain, proxy,
+    // flags and the dotenv canary. FAKE_GO_EXIT is the exit of the tag set that
+    // matches FAKE_GO_FAIL_TAGS (every set when that is empty).
     await writeFile(
       fakeGo,
-      '#!/bin/sh\nprintf \'%s\\n\' "$(pwd -P)" "$*" "$GOTOOLCHAIN" "$GOPROXY" "$GOFLAGS" "${ENV_CANARY-unset}" > "$FAKE_GO_RECORD"\nexit "$FAKE_GO_EXIT"\n',
+      '#!/bin/sh\nprintf \'%s\\n\' "$(pwd -P)" "$*" "$GOTOOLCHAIN" "$GOPROXY" "$GOFLAGS" "${ENV_CANARY-unset}" >> "$FAKE_GO_RECORD"\ncase "$*" in *"$FAKE_GO_FAIL_TAGS"*) exit "$FAKE_GO_EXIT";; esac\nexit 0\n',
     );
     await chmod(fakeGo, 0o755);
     await writeFile(join(directory, ".env"), "ENV_CANARY=fabricated\n");
@@ -289,20 +292,46 @@ test("runner go selection runs the connector runtime suite offline through GO_BI
       ENV_CANARY: "fabricated",
       FAKE_GO_RECORD: record,
     };
-    const passed = await run(directory, "go", { ...env, FAKE_GO_EXIT: "0" });
-    expect(passed.exit).toBe(0);
-    expect((await readFile(record, "utf8")).split("\n")).toEqual([
+    const block = (tags: string) => [
       realpathSync(module),
-      "test -tags sqlite_fts5 ./...",
+      `test -tags ${tags} ./...`,
       "local",
       "off",
       "-mod=readonly",
       "unset",
+    ];
+    const expected = [
+      ...block("sqlite_fts5"),
+      ...block("sqlite_fts5 fakeconnector"),
       "",
-    ]);
+    ];
+    const passed = await run(directory, "go", {
+      ...env,
+      FAKE_GO_EXIT: "0",
+      FAKE_GO_FAIL_TAGS: "no set",
+    });
+    expect(passed.exit).toBe(0);
+    expect((await readFile(record, "utf8")).split("\n")).toEqual(expected);
     expect(passed.stdout).toContain('"event":"go_test"');
-    const failed = await run(directory, "go", { ...env, FAKE_GO_EXIT: "3" });
-    expect(failed.exit).toBe(3);
-    expect(failed.stdout).toContain('"exit":3');
+    expect(passed.stdout).toContain('"tags":"sqlite_fts5 fakeconnector"');
+    // The fake-source set fails alone: both sets still ran, and the exit is its.
+    await rm(record);
+    const taggedFailed = await run(directory, "go", {
+      ...env,
+      FAKE_GO_EXIT: "3",
+      FAKE_GO_FAIL_TAGS: "fakeconnector",
+    });
+    expect(taggedFailed.exit).toBe(3);
+    expect((await readFile(record, "utf8")).split("\n")).toEqual(expected);
+    expect(taggedFailed.stdout).toContain('"exit":3');
+    // The first set failing does not stop the second, and the first exit wins.
+    await rm(record);
+    const bothFailed = await run(directory, "go", {
+      ...env,
+      FAKE_GO_EXIT: "4",
+      FAKE_GO_FAIL_TAGS: "sqlite_fts5",
+    });
+    expect(bothFailed.exit).toBe(4);
+    expect((await readFile(record, "utf8")).split("\n")).toEqual(expected);
   });
 }, 30_000);

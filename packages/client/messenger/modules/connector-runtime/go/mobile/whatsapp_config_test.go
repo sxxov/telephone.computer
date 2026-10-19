@@ -89,7 +89,7 @@ func TestWhatsAppSavedLoginReopensOfflineWithReconnectAndFreshPairingGuard(t *te
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	first, err := Open("whatsapp", path)
+	first, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestWhatsAppSavedLoginReopensOfflineWithReconnectAndFreshPairingGuard(t *te
 		t.Fatal(err)
 	}
 
-	reopened, err := Open("whatsapp", path)
+	reopened, err := openSource("whatsapp", path)
 	if err != nil {
 		t.Fatal(err)
 	}

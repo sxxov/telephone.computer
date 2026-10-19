@@ -20,7 +20,7 @@ func openPushRuntime(t *testing.T, network string) *Runtime {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	runtime, err := Open(network, path)
+	runtime, err := openSource(network, path)
 	if err != nil {
 		t.Fatal(err)
 	}
