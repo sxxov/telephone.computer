@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-08 part A merged — 2026-10-19
+
+- **Change:** `7be8416b`: settings-style screens (settings, chat settings, Starred, Media) take Google's grouped look on Android (`backgroundGrouped` page, `cardGrouped` segments, the bar in the page colour; tokens equal the old ones on iOS); `FirstRunPage` holds the first-run spacing (text 32 under the bar, picture 32 below, groups 24 below, 16 dp margins) and DR-03's `FirstRunIntro` is gone; the Gift count uses a 36 sp display style; one `LinkedArt` centres the kit `BrandLogo` in rings for every app (DR-04's WhatsApp art folded); a `pictureInPicture` symbol; the Google button is 56 dp on Android.
+- **Evidence:** CI after rebase over DR-06: all 216 messenger, contracts and snapshot files one by one (new `ui-grouped`); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Parts B and C and the emulator review remain.
+
 ## DR-06 done — 2026-10-19
 
 - **Change:** `15007e27`, `667cd644`: invitation codes are gone (C138). Control migration 0030 rebuilds `group_invitations` (one row per Space and normalised address, `declined_at`, `emailed_at`) and the jobs table for `send_invite_email`; routes add, list, accept (the link join path, seat-limited) and decline invites matched to the invitee's verified email, and the app asks Join / Decline / Not now. Invite emails go through an `EmailSender` port with a Resend adapter (timeout, 429/5xx retry, idempotency key), enqueued with the invites; no key means email off, logged once. The plan page has a plan hero, bulleted features, the price on the button, Compare plans and Restore in the overflow; All Plans uses radios and links; the Space screen leads with the plan row and one Invite people row, and carries the sync status (moved from Settings) with "live messages paused" when the quota is used up. Choose Chats has inline search, an A–Z index clear of the row checks and a reserved picks row.

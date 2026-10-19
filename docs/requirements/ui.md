@@ -195,6 +195,7 @@ The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` f
 | outline / outlineVariant | #737373 / #CACACA | #8A8A8A / #333333 | subtle / border |
 | primary / onPrimary | #171717 / #FFFFFF | #EDEDED / #0A0A0A | primary / primaryForeground |
 | error | #BA1A1A | #FFB4AB | destructive |
+| surfaceContainer (grouped page) / surfaceContainerLowest | #EEEEEE / #FFFFFF | #0A0A0A / #1C1C1C | backgroundGrouped / cardGrouped: settings-style screens (`FormScreen grouped`, `useBar().grouped`) put lighter segments on a grey page, as Google's apps do, so grey avatars and tiles read on them; dark keeps the darker page |
 
 Compose controls compute the same roles from the seed through the patched `SchemeMonochrome`. Brand colours appear only in the linked apps' logos.
 
