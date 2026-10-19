@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-18 done — 2026-10-19
+
+- **Change:** `19bfe8fa`: the iOS bubble's SwiftUI context-menu host respected the safe area, so a bubble under the transparent bar had its content pushed 58 pt down inside its row and overlapped the next (`f8ae4b83`); the host now ignores the safe area, takes its size from the bubble's React Native layout (kept per message id, so a recycled row measures again), and wraps the bubble and its sparkle as one native view.
+- **Evidence (iOS 27.0 Simulator, dev build):** no overlap at default or the largest text, light and dark; 16 frames pushed to the live board (timeline, suggestion, reply sheet expanded and ask). Found and carded: the lift misses the sheet edge at default text (DR-19); "Some memories could not be read" on the stack (DR-20). CI: all 227 messenger, contracts and snapshot files each in its own process (parallel gate, 71 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## DR-16 done — 2026-10-19
 
 - **Change:** `14b25848`…`fe900a7e`: Android Space tabs are Compose's real `PrimaryScrollableTabRow` with M3 badges, from a new local module `modules/material-expressive`, which also hosts the expressive `DropdownMenuPopup` behind the kit `OverflowMenu`; the add-Space action is a plus button at the end of the tabs; the chats page follows Google Messages' M3 Expressive home (bar, large title, search bar and tabs in the page tone; chats in one lighter container with 28 dp top corners; 56 dp expressive avatars; emphasized unread); Forward is a two-line M3 list in one container; the Google button is borderless primary; Importing's counts sit as on iOS; search results' source count is grey. Rebased over DR-15 (the memory illustration and search row merged for both platforms; stale Google button and source-count tests rewritten).
