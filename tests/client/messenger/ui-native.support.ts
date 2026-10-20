@@ -274,6 +274,9 @@ await mock.module(
   () => ({
     TabRowView: host("TabRowView"),
     MenuButtonView: host("MenuButtonView"),
+    ButtonView: host("ButtonView"),
+    IconButtonView: host("IconButtonView"),
+    SearchFieldView: host("SearchFieldView"),
   }),
 );
 
