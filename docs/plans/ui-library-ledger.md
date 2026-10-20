@@ -35,7 +35,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | open |
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | open |
 | DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | open |
-| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | open |
+| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
 | DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | open |
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | open |
 | DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | open |
@@ -43,8 +43,8 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | doing: ChipBar `2cb72b7c`; Chats UL-20 |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | open |
-| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | open |
-| DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | open |
+| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading in UL-16/UL-25 |
+| DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
 | DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | open |
 | DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | open |
 | DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | open |
@@ -58,7 +58,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | open |
 | DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: `copyText` `35f122be`; CodeDisplay UL-17 |
 | DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
-| DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | open |
+| DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | doing: one ring rule `78f2750d`; SurfaceContext read with UL-10 |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
@@ -69,7 +69,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DL-03 | Mutations and reporting | hand-written settle, 36 report closures | useAccountMutation, reportError | UL-40 | open |
 | DL-04 | Session errors | 3 classes, 6 mappers | callRoute, SessionError | UL-40 | open |
 | DL-05 | Ready account | 18 copies | readyAccountOf | UL-40 | open |
-| DL-06 | Network fan-out and merge | 2 merges, 3 label tables | mergeStreams, network | UL-05, UL-15, UL-40 | doing: labels in features `35f122be`; `ui/networks` labels left (UL-15); merge UL-40 |
+| DL-06 | Network fan-out and merge | 2 merges, 3 label tables | mergeStreams, network | UL-05, UL-15, UL-40 | doing: `ui/networks` gone `78f2750d`; merge UL-40 |
 | DL-07 | Names for ids | 5 hooks | useNames | UL-40 | open |
 | DL-08 | Native scope objects | 32 spellings | connectionScope, chatScope | UL-40 | open |
 | DL-09 | Observable stores | 16 | createStore | UL-40 | open |
@@ -77,7 +77,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DL-11 | Step flows | 2 | defineFlow | UL-40 | open |
 | DL-12 | Routes, titles, params | 4 tables, 19 parsers, 84 literal paths | routes | UL-40 | open |
 | DL-13 | Dates | 7 formatters | format/date | UL-05 | done `35f122be` |
-| DL-14 | Counts, plurals, bytes | 21 plurals, 2 sizeText, 2 badge caps | format | UL-05, UL-15 | doing: done in features `35f122be`; `Badge.badgeCount` left |
+| DL-14 | Counts, plurals, bytes | 21 plurals, 2 sizeText, 2 badge caps | format | UL-05, UL-15 | done `35f122be`, `78f2750d` |
 | DL-15 | Chat titles and names | 2 chatTitle, 11 inline fallbacks | names | UL-05 | done `35f122be` |
 | DL-16 | Platform helpers | haptics in a feature, 3 share paths, 2 clipboard, 2 reduced-motion hooks | lib/platform, ui/hooks | UL-05, UL-10, UL-14 | doing: done in features `35f122be`; `native-actions` share and two reduced-motion hooks left |
 | DL-17 | Foreground and timers | 6 AppState listeners, 3 raw timers | foreground, timers | UL-40 | open |
@@ -136,17 +136,17 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | open |
 | R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | open |
 | R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | open |
-| R3-39 | The green dot: explain or remove | not a sync status: the WhatsApp network badge drawn inline beside the subtitle; removed there, the avatar keeps its corner badge | UL-23 | open |
-| R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | open |
+| R3-39 | The green dot: explain or remove | not a sync status: the WhatsApp network badge drawn inline beside the subtitle; removed there, the avatar keeps its corner badge | UL-23 | doing: kit `78f2750d`; screens follow |
+| R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-41 | Callout on Choose Chats | Callout | UL-25 | open |
 | R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | open |
 | R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | open |
 | R3-44 | One search bar | SearchField | UL-13 | open |
 | R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | open |
 | R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | open |
-| R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | open |
+| R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-48 | Callout on Details | Callout | UL-25 | open |
-| R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | open |
+| R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | open |
 | R3-51 | "Your space" row at the end of the page | screen order | UL-25 | open |
 | R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | open |
