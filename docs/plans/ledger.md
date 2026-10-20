@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-22 merged — 2026-10-20
+
+- **Change (device proof pending):** `8fd2bf41`: on Android the first hold ran before the sheet's padding reached the list's content, so its target was clamped to the old end; when the content grew the hold jumped, and FlashList put the list back within about 10 ms to an offset between the jump's start and end, which `strayed()` took for the hold's own scroll. `hold.ts` now counts a jump, or an animated scroll once it has arrived, as off course anywhere but its target; leaves a scroll past the known end to the coming content-size re-hold; and counts only real scrolls toward the cap. iOS-shaped animated scrolls behave as before.
+- **Evidence:** per-frame logs from an Android debug build show the mechanism (4 runs on the old code); 2 new unit cases fail on the old `hold.ts` and pass on the new. CI: all 229 messenger, contracts and snapshot files each in its own process (parallel gate, 41 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. The 20-opens-in-a-row device proof follows on a build of main.
+
 ## FT-12 done — 2026-10-20
 
 - **Change:** `a48a536c`: ArkType registers each compiled callback by its own function name and numbered repeats (`@ark/util` 0.56.4 `registry.js` `register`), so a function really named `a1` replaced the second `a` and a check ran another's predicate (the DR-21 `_c6` case). A patch (`patches/@ark%2Futil@0.56.4.patch`, beside the existing `@ark/schema` one) makes `register` skip every name the registry already holds.
