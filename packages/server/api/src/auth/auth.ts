@@ -7,6 +7,7 @@ import { errorFields } from "@server/common/platform/errors";
 import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import { betterAuth } from "better-auth";
+import { isAPIError } from "better-auth/api";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { AuthDatabase } from "./database";
 import type { IdTokenAudiences, IdTokenVerifier } from "./id-token";
@@ -150,20 +151,32 @@ class ControlAuthBoundary {
 
   readonly getSession = (headers: Headers, signal: AbortSignal) =>
     this.#scopes.run({ signal }, async () => {
-      const result = await this.#auth.api.getSession({
-        headers,
-        returnHeaders: true,
-      });
-      const session: AuthSession | null =
-        result.response === null
-          ? null
-          : {
-              userId: result.response.user.id,
-              sessionId: result.response.session.id,
-              email: result.response.user.email,
-              emailVerified: result.response.user.emailVerified,
-            };
-      return { session, headers: result.headers };
+      try {
+        const result = await this.#auth.api.getSession({
+          headers,
+          returnHeaders: true,
+        });
+        const session: AuthSession | null =
+          result.response === null
+            ? null
+            : {
+                userId: result.response.user.id,
+                sessionId: result.response.session.id,
+                email: result.response.user.email,
+                emailVerified: result.response.user.emailVerified,
+              };
+        return { session, headers: result.headers };
+      } catch (error) {
+        // A cookie whose session the library cannot keep answers 401: it found the session, then the row was gone
+        // when it refreshed it (revoked, or deleted by another request). The person is signed out. Anything else
+        // the library throws, including its 500 for an unexpected failure, stays an error.
+        if (!isAPIError(error) || error.statusCode !== 401) throw error;
+        this.#logger.warn("auth.session_rejected", {
+          code: "session_gone",
+          status: 401,
+        });
+        return { session: null, headers: new Headers() };
+      }
     });
 
   /**

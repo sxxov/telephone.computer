@@ -32,7 +32,9 @@ export async function spawnAuthApi(extraEnv: r<Record<string, string>> = {}) {
       ...process,
       origin,
       request: createAuthRequest(origin, http.request),
-      newSession: () => createAuthRequest(origin, http.request),
+      /** Another phone: a fresh cookie jar, optionally holding cookies it already has. */
+      newSession: (cookies?: r<Record<string, string>>) =>
+        createAuthRequest(origin, http.request, cookies),
       cleanup: async () => {
         try {
           http.close();
@@ -56,8 +58,9 @@ export async function spawnAuthApi(extraEnv: r<Record<string, string>> = {}) {
 export function createAuthRequest(
   origin: string,
   send: r<ReturnType<typeof createAuthHttpClient>["request"]>,
+  initialCookies: r<Record<string, string>> = {},
 ) {
-  const cookies = new Map<string, string>();
+  const cookies = new Map<string, string>(Object.entries(initialCookies));
   return async (
     path: string,
     body?: r<Record<string, unknown>>,
