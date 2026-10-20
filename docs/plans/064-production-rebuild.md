@@ -3608,7 +3608,7 @@ Commit: `Add the native pieces the UI library needs`
 
 Split from UL-07 by the orchestrator, 2026-10-21: free disk fell to about 3 GiB (14 GiB of swap under memory pressure), and the iOS build needs 4–5 GiB. Runs when free disk is at least 5 GiB, with no other native build.
 
-Steps: UL-07 steps 3 and 5 for iOS: the long-press preview shadow spike (a small local module, yes or no with a screenshot) and one iOS development client built for the Simulator (arm64 only) and installed; the native-lab page captured on iOS; build outputs deleted after.
+Steps: UL-07 steps 3 and 5 for iOS: the long-press preview shadow spike (a small local module, yes or no with a screenshot) and one iOS development client built for the Simulator (arm64 only) and installed; the native-lab page captured on iOS; build outputs deleted after. Added after UL-11 (2026-10-21), so one build per platform covers them: Android pill-shaped (full) chips for ChipBar (R-7), ButtonView full width, busy spinner and a spoken label, IconButtonView spoken label, and disabled items in MenuButtonView; then UL-11's Compose fallbacks move onto them.
 
 Acceptance: the iOS dev client running on the Simulator; the spike's answer recorded.
 

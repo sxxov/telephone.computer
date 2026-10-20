@@ -26,9 +26,9 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 
 | ID | Job | Today | Owner | Card | Status |
 | --- | --- | --- | --- | --- | --- |
-| DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | open |
-| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | open |
-| DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | open |
+| DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
+| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit `2cb72b7c`; SendButtons, AvatarButtons, AttachMenu in UL-20/UL-21 |
+| DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
 | DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | open |
 | DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | open |
 | DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | open |
@@ -40,8 +40,8 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | open |
 | DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | open |
 | DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | open |
-| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | open |
-| DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | open |
+| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | doing: ChipBar `2cb72b7c`; Chats UL-20 |
+| DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | open |
 | DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | open |
 | DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | open |
@@ -61,7 +61,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | open |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
-| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | open |
+| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
 | DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | open |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | open |
 | DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
@@ -99,20 +99,20 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | ID | Point | Owner | Cards | Status |
 | --- | --- | --- | --- | --- |
 | R3-01 | Back is a chevron only on large-title pages; correct icon sizes | R-8, ScreenHeader, Icon roles | UL-16, UL-24 | open |
-| R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | open |
-| R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | open |
-| R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | open |
+| R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | done in the kit `2cb72b7c` (Link Apps); UL-24 finishes |
+| R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | doing: iOS glass in code `2cb72b7c`; not device-checked (no iOS dev client) |
+| R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | done in the kit `2cb72b7c`; UL-24 finishes |
 | R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | open |
 | R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | open |
 | R3-07 | iOS PiP | Live Activity captured, PiP prototyped, both shown (owner, RFC §11) | DR-11 | open |
-| R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | open |
+| R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | doing: ActionArea `2cb72b7c`; Notifications UL-24 |
 | R3-09 | Gift title "Welcome" | copy | UL-25 | open |
 | R3-10 | Gift body copy | copy | UL-25 | open |
 | R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | open |
 | R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | open |
 | R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | open |
 | R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | open |
-| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | open |
+| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: ChipBar `2cb72b7c` (Android corners 8 dp until UL-07b); Chats UL-20 |
 | R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | open |
 | R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | open |
 | R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | open |
@@ -124,7 +124,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | open |
 | R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: spike yes `759172a4` |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | open |
-| R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | open |
+| R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | doing: icon and quiet IconButton `2cb72b7c`; InlineSuggestions UL-21 |
 | R3-28 | One search bar look | R-6, SearchField | UL-13 | open |
 | R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | open |
 | R3-30 | Messages heading in search | search sections | UL-22 | open |
@@ -155,5 +155,5 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | open |
 | R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | open |
 | R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | open |
-| R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | open |
+| R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | doing: destructive Chip `2cb72b7c`; Storage UL-23 |
 | R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | doing: the dialog offers only the account's providers `1a179436`; UL-23 restyles it |
