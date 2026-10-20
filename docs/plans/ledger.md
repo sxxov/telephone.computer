@@ -1,5 +1,10 @@
 # Planning ledger
 
+## UL-26 done — 2026-10-21
+
+- **Change:** `1a179436`: `GET` and `PATCH /v2/me` carry `providers`, the account's linked sign-in providers (Apple, Google) from the auth accounts table in one distinct query, optional in the contract (`AUTH_PROVIDERS_MAX = 2`) so an older server still parses. The app's delete-account dialog and the signed-in line offer only those providers, falling back to the build's list when the answer has none (R3-59, data part; UL-23 restyles the dialog). Glossary row "sign-in providers".
+- **Evidence:** auth e2e with real Better Auth sign-ins for one and two providers, duplicate and `credential` rows, and another user; client tests for one, two and no providers. Gate: all 241 messenger, contracts and snapshot files each in its own process (178 s) plus 7 server auth and account files (45 pass); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-07 done — 2026-10-21
 
 - **Change:** `b2977b0d`: `modules/material-expressive` gains sized M3 Expressive buttons (filled, tonal, outlined, text; XS 32, S 40, M 56 dp from alpha17's `ButtonDefaults` sizes, round or square, icon, colours from props) and icon buttons (four looks, three sizes and widths, 48 dp target); the Expressive menu's items gain icon, checked, destructive and groups; a 48 dp search field (the `@expo/ui` docked bar loses its placeholder at 48). A dev-only `app/native-lab` page shows each part; a test keeps the TypeScript and Kotlin views in step.
