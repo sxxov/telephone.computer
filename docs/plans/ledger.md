@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-07 done — 2026-10-21
+
+- **Change:** `b2977b0d`: `modules/material-expressive` gains sized M3 Expressive buttons (filled, tonal, outlined, text; XS 32, S 40, M 56 dp from alpha17's `ButtonDefaults` sizes, round or square, icon, colours from props) and icon buttons (four looks, three sizes and widths, 48 dp target); the Expressive menu's items gain icon, checked, destructive and groups; a 48 dp search field (the `@expo/ui` docked bar loses its placeholder at 48). A dev-only `app/native-lab` page shows each part; a test keeps the TypeScript and Kotlin views in step.
+- **Device:** Android dev client built and installed on emulator-5554; the lab captured light and dark (`board/android-*-native-lab--*.jpg`). iOS header measured on the Simulator: title baseline to search 16 pt, search 44 pt, search to content 10 pt. material3 1.5.0-beta01 would need Kotlin 2.2.20 and breaks six `@expo/ui` files: stay on alpha17 until SDK 58. The iOS dev client and the long-press shadow spike moved to UL-07b (disk).
+- **Evidence:** gate: all 241 messenger, contracts and snapshot files each in its own process (parallel gate, 63 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. One menu colour change is not yet compiled; UL-07b's Android rebuild confirms it.
+
 ## UL-02 done — 2026-10-21
 
 - **Change:** `7f825b07`: theme v2. A private reference palette (pure greyscale on both platforms) behind semantic roles: the surface ladder in screen and modal contexts (a raised surface lighter than its container, both schemes), text, accent, status, lines, state and scrim; 12 type styles carrying React Native, Dynamic Type, SwiftUI and Compose forms (`nativeFont`); spacing and layout roles; radius roles with one corner helper; size roles for icons, avatars, tiles and controls; motion. Old token names are deprecated aliases; FormSection moved onto the new helpers.
