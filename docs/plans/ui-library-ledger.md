@@ -156,4 +156,4 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | open |
 | R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | open |
 | R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | open |
-| R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | open |
+| R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | doing: the dialog offers only the account's providers `1a179436`; UL-23 restyles it |
