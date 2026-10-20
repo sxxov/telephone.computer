@@ -119,7 +119,8 @@ export function AndroidBarMenu(props: r<{ menu: BarMenu; symbols: Symbols }>) {
       destructiveColor={color.status.destructive}
       selectedContainerColor={color.state.selected}
       selectedContentColor={color.text.primary}
-      {...(check === "" ? {} : { checkIcon: check })}
+      // Always a string: the view's check is not nullable, and "" draws none.
+      checkIcon={check}
       onItemChosen={(event) => {
         const { key } = event.nativeEvent;
         if (!disabled.has(key)) menu.onSelect(key);

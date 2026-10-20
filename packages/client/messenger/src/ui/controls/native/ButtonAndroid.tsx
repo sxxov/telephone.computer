@@ -145,7 +145,8 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
       label={look.label}
       variant={VARIANT[look.emphasis]}
       size={EXPRESSIVE[look.size]}
-      {...(icon === "" ? {} : { icon })}
+      // Always a string: the view's icon is not nullable, and "" draws none (a prop left out would be set to null).
+      icon={icon}
       disabled={look.disabled}
       {...materialColors(theme, look)}
       onButtonPress={look.onPress}
