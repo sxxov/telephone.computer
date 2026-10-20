@@ -246,10 +246,14 @@ function Routes() {
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />
       {/* The one title is the bar's; the screen draws none. */}
       <Stack.Screen name="update" options={{ title: "Update" }} />
-      {/* The UI primitives, for developers; the page scrolls under the platform's bar. */}
+      {/* The UI kit's pages, for developers: an index, and one page per component, which sets its own title and scrolls under the platform's bar. */}
       <Stack.Screen
-        name="ui-catalogue"
+        name="ui-catalogue/index"
         options={{ title: "UI Catalogue", ...bar.standard }}
+      />
+      <Stack.Screen
+        name="ui-catalogue/[component]"
+        options={{ title: "Component", ...bar.standard }}
       />
     </ShellStack>
   );

@@ -1,0 +1,86 @@
+import { useRef, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text } from "../components/Text";
+import { useTheme } from "../theme/useTheme";
+
+/** What a demo passes to a press it does not act on. */
+export const NOTHING = () => undefined;
+
+/** One variant or state of a component, named above its drawing, so a capture says what each one is. */
+export function Variant(props: r<{ name: string; children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.space.xs }}>
+      <Text role="caption" color="mutedForeground">
+        {props.name}
+      </Text>
+      {props.children}
+    </View>
+  );
+}
+
+/** A page's variants, one under another. */
+export function Variants(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return <View style={{ gap: theme.space.lg }}>{props.children}</View>;
+}
+
+/** Drawings side by side, wrapping onto the next line. */
+export function Cluster(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: theme.space.md,
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** A line under a variant that says what the platform does with it, for a component one platform leaves out. */
+export function Note(props: r<{ children: string }>) {
+  return (
+    <Text role="caption" color="mutedForeground">
+      {props.children}
+    </Text>
+  );
+}
+
+/**
+ * The scroll view a page's content sits in: it starts below the bar, scrolls
+ * under it, and leaves room at the end for what a page floats over its content.
+ * `offset` starts it that far down, for a capture of a long page's second part.
+ */
+export function PageScroll(
+  props: r<{ children: ReactNode; floating?: number; offset?: number }>,
+) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ScrollView>(null);
+  const placed = useRef(false);
+  const offset = props.offset ?? 0;
+  return (
+    <ScrollView
+      ref={scroll}
+      contentInsetAdjustmentBehavior="automatic"
+      onContentSizeChange={() => {
+        // Content has a height only once laid out, so the first size change places it.
+        if (placed.current || offset === 0) return;
+        placed.current = true;
+        scroll.current?.scrollTo({ y: offset, animated: false });
+      }}
+      contentContainerStyle={{
+        padding: theme.space.lg,
+        paddingBottom: theme.space.xxxl + insets.bottom + (props.floating ?? 0),
+      }}
+    >
+      {props.children}
+    </ScrollView>
+  );
+}

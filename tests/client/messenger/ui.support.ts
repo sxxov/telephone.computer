@@ -282,6 +282,20 @@ await mock.module(resolved("expo-router"), () => ({
   // Navigation: what a screen asked the router for is recorded in `env.native.routes`, and its params are `env.native.params`.
   useRouter: () => ({
     replace: (href: string) => env.native.routes.push(`replace ${href}`),
+    // A typed href (`{ pathname: "/a/[id]", params: { id } }`) is recorded as the path it opens ("push /a/7").
+    push: (
+      href: string | r<{ pathname: string; params: Record<string, string> }>,
+    ) =>
+      env.native.routes.push(
+        `push ${
+          typeof href === "string"
+            ? href
+            : href.pathname.replace(
+                /\[(\w+)\]/g,
+                (_, key: string) => href.params[key] ?? "",
+              )
+        }`,
+      ),
     back: () => env.native.routes.push("back"),
   }),
   // The screen's own stack: `env.native.stack` says where in it the screen is and whether it can go back.

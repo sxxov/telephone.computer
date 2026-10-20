@@ -15,7 +15,6 @@ import {
   pressable,
   styleOf,
   text,
-  touchHeight,
   useThemeKind,
   type Node,
   type ThemeKind,
@@ -35,7 +34,6 @@ const useBarTextButton = (await load(
   "useBarTextButton",
 )) as unknown as (item: object) => unknown;
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
-const Catalogue = await load("catalogue/Catalogue.tsx", "Catalogue");
 
 const noop = () => undefined;
 test("the bottom action floats on iOS: a stacked glass capsule above the primary glass button, with nothing around them", () => {
@@ -340,51 +338,4 @@ test("a word as a bar button is the system's text bar button on iOS and an M3 te
     {},
   ) as Node;
   expect(off.props.enabled).toBe(false);
-});
-
-const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
-const CATALOGUE = {
-  tab: "family",
-  onTab: noop,
-  toggled: true,
-  onToggle: noop,
-};
-
-test("the catalogue draws every primitive on each platform, and every control in it is labelled, a button or tab, and reachable", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const tree = draw(Catalogue, CATALOGUE);
-    const controls = nodes(tree, "Pressable");
-    expect(controls.length).toBeGreaterThan(15);
-    for (const control of controls) {
-      expect(["button", "tab", "checkbox", "radio"]).toContain(
-        control.props.accessibilityRole as string,
-      );
-      expect(String(control.props.accessibilityLabel).length).toBeGreaterThan(
-        0,
-      );
-      const style = styleOf(control);
-      if (style.height !== undefined || style.minHeight !== undefined)
-        expect(touchHeight(control)).toBeGreaterThanOrEqual(env.theme.size.hit);
-    }
-    // Both platforms show the same screens' primitives: tabs, rows, action.
-    const labels = controls.map((control) => control.props.accessibilityLabel);
-    expect(labels).toContain("New Space");
-    expect(labels).toContain("Continue");
-    expect(nodes(tree, "ScrollView").length).toBeGreaterThanOrEqual(1);
-    // The switch is SwiftUI's on iOS and Compose's on Android.
-    expect(
-      nodes(tree, kind.startsWith("ios") ? "Switch" : "ComposeSwitch"),
-    ).toHaveLength(1);
-    // The hand-drawn popover is gone: the system's own is drawn where a screen needs one.
-    expect(text(tree)).not.toContain("Popover");
-    expect(nodes(tree, "GlassView").length > 0).toBe(kind.startsWith("ios"));
-    expect(decorations(tree)).toEqual([]);
-  }
-});
-
-test("no screen of the catalogue sets a shadow, so none of the primitives did", () => {
-  useThemeKind("ios-glass");
-  env.window.fontScale = 1;
-  expect(decorations(draw(Catalogue, CATALOGUE))).toEqual([]);
 });
