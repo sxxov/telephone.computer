@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-13 done — 2026-10-20
+
+- **Change:** `7092b980`: Better Auth's `getSession` throws a 401 `APIError` (`FAILED_TO_GET_SESSION`) when it finds a session whose row is gone by its refresh (revoked or deleted by another request); `actorContext` let it escape, so the API answered 500. `auth.ts` now maps only that 401 to no session, so the existing 401 `unauthenticated` body follows, and logs `auth.session_rejected` (`session_gone`) without the cookie; every other error still throws.
+- **Evidence:** new `auth-stale-session.e2e` (4): a missing session row and a foreign-secret cookie give 401, a session revoked mid-refresh gives 401 (500 before the fix), and a database failure at refresh stays 500. CI: all 228 messenger, contracts and snapshot files each in its own process (parallel gate, 104 s); 11 server files (auth, app, devices, memory search, account deletion) one by one; guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## DR-21 done — 2026-10-20
 
 - **Change:** `de4da670`, `21ae28e6`: the client's `routeOutcome` now maps a 5xx whose body is one of the route's declared kinds to that outcome (memory search and reads show "unavailable" on a transient 503 instead of staying failed; `readGroupMemories` throws to offer Retry); the access log names the endpoint that ran, not the last matched route. Root cause of the iOS missing sparkle and failed memory reads in debug builds: Fast Refresh names predicates `_c`, `_c2`… and ArkType numbers repeats by name, so a later `_c` replaced `MemoryContent`'s and every memory answer failed to parse; `babel.config.cjs` turns Fast Refresh off for `packages/common` and `packages/server`.

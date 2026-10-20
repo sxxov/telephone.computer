@@ -158,7 +158,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | FT-10 | Per-Space memory progress | FT-06 | orch | done | e82ce03e |
 | FT-11 | Repair the connector runtime's tagged Go tests | — | orch | done | 86bbf20b |
 | FT-12 | ArkType predicate names stay unique in release bundles | DR-21 | orch | todo | |
-| FT-13 | A stale session answers 401, not 500 | — | orch | todo | |
+| FT-13 | A stale session answers 401, not 500 | — | orch | done | 7092b980 |
 | NU-01 | Design system: tokens, dark mode and text styles | — | orch | done | 178ac9d6 |
 | NU-02 | SF Symbols and Material Symbols | NU-01 | orch | done | 1ca84a05 |
 | NU-03 | Native controls behind the kit's props | NU-02 | orch | done | 0f883879 |
