@@ -198,6 +198,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-19 | The reply sheet lift lands on the sheet edge on iOS | DR-17, DR-18 | orch | done | 69fa21e5 |
 | DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
 | DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
+| DR-22 | The reply sheet lift on Android lands on every open | DR-19 | orch | todo | |
 
 ## Blockers
 
@@ -3433,6 +3434,12 @@ Commit: `Read memories in search again`
 Added by the orchestrator, 2026-10-20, from DR-20's findings. (1) The server answers `tenant_unavailable` and `search_unavailable` with 503, but the client's `routeOutcome` throws on every status of 500 or more, so the typed `unavailable` branch of `searchMemories` and `readMemory` is dead for real answers and a transient 503 leaves search in its error state; client tests scripted those kinds at 200 and missed it. Map a 503 that carries a known body to its typed outcome, and test with real statuses. (2) On the iOS stack no bubble showed its memory sparkle although `by-sources` answered `sources` 16 times; check whether DR-18's context-menu host change hides the sparkle, fix it, and push the timeline and the memory sheet to the board. (3) Log memory search under its own route name, not `/v2/memories/:memoryId`.
 
 Commit: `Show unavailable memories as unavailable`
+
+### DR-22 The reply sheet lift on Android lands on every open
+
+Added by the orchestrator, 2026-10-20, from the Android check of DR-19: on the emulator (release build of a27d6bce) the lift missed on the sheet's first open in 4 of 11 runs (the message under the sheet, an older one at the edge), while Ask with the keyboard up hit every time. A timing race in `conversation/hold.ts` on Android (FlashList's commit order, the 3-hold cap, or the sheet's own layout arriving after the last hold). Steps: reproduce on an Android dev build, log the hold's inputs per frame, make the first open land every time (20 runs in a row), and keep iOS correct.
+
+Commit: `Land the reply sheet lift on every open on Android`
 
 ### DR-10 Both platforms captured for the next review
 
