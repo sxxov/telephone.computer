@@ -56,32 +56,32 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | open |
 | DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | open |
 | DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none) | Touchable state layers | UL-10 | open |
-| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | open |
-| DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | open |
+| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: `copyText` `35f122be`; CodeDisplay UL-17 |
+| DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | open |
-| DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | open |
+| DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | open |
 | DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | open |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | open |
-| DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | open |
+| DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
 | DL-02 | Query keys and defaults | 6 factories, 9 raw arrays, per-hook staleTime | qk, makeQueryClient | UL-40 | open |
 | DL-03 | Mutations and reporting | hand-written settle, 36 report closures | useAccountMutation, reportError | UL-40 | open |
 | DL-04 | Session errors | 3 classes, 6 mappers | callRoute, SessionError | UL-40 | open |
 | DL-05 | Ready account | 18 copies | readyAccountOf | UL-40 | open |
-| DL-06 | Network fan-out and merge | 2 merges, 3 label tables | mergeStreams, network | UL-05 (network labels); UL-40 (merge) | open |
+| DL-06 | Network fan-out and merge | 2 merges, 3 label tables | mergeStreams, network | UL-05, UL-15, UL-40 | doing: labels in features `35f122be`; `ui/networks` labels left (UL-15); merge UL-40 |
 | DL-07 | Names for ids | 5 hooks | useNames | UL-40 | open |
 | DL-08 | Native scope objects | 32 spellings | connectionScope, chatScope | UL-40 | open |
 | DL-09 | Observable stores | 16 | createStore | UL-40 | open |
 | DL-10 | Select All models | 2 | pickset | UL-40 | open |
 | DL-11 | Step flows | 2 | defineFlow | UL-40 | open |
 | DL-12 | Routes, titles, params | 4 tables, 19 parsers, 84 literal paths | routes | UL-40 | open |
-| DL-13 | Dates | 7 formatters | format/date | UL-05 | open |
-| DL-14 | Counts, plurals, bytes | 21 plurals, 2 sizeText, 2 badge caps | format | UL-05 | open |
-| DL-15 | Chat titles and names | 2 chatTitle, 11 inline fallbacks | names | UL-05 | open |
-| DL-16 | Platform helpers | haptics in a feature, 3 share paths, 2 clipboard, 2 reduced-motion hooks | lib/platform, ui/hooks | UL-05 | open |
+| DL-13 | Dates | 7 formatters | format/date | UL-05 | done `35f122be` |
+| DL-14 | Counts, plurals, bytes | 21 plurals, 2 sizeText, 2 badge caps | format | UL-05, UL-15 | doing: done in features `35f122be`; `Badge.badgeCount` left |
+| DL-15 | Chat titles and names | 2 chatTitle, 11 inline fallbacks | names | UL-05 | done `35f122be` |
+| DL-16 | Platform helpers | haptics in a feature, 3 share paths, 2 clipboard, 2 reduced-motion hooks | lib/platform, ui/hooks | UL-05, UL-10, UL-14 | doing: done in features `35f122be`; `native-actions` share and two reduced-motion hooks left |
 | DL-17 | Foreground and timers | 6 AppState listeners, 3 raw timers | foreground, timers | UL-40 | open |
-| DL-18 | Shared copy | 18 "Try again", repeated error sentences | copy | UL-05 | open |
+| DL-18 | Shared copy | 18 "Try again", repeated error sentences | copy | UL-05 | done `35f122be` |
 
 ## Rule breaks found by the audit
 
