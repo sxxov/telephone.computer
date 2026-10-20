@@ -16,7 +16,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | RC6 | Kit frozen, features forked | No freeze; variants go into the kit | UL-01 (plan rules) | open |
 | P1 | Cards cut per screen and per platform | Cards per primitive, both platforms | UL track | open |
 | P2 | One comment, one card, one screen | Triage table below | UL-01 | open |
-| P3 | No UI lint or guard | ESLint rules, guard ratchet | UL-03 | open |
+| P3 | No UI lint or guard | ESLint rules, guard ratchet | UL-03 | done `2471100b` |
 | P4 | Self-review of changed screens only | Kit board, usage capture, both platforms before merge, device lock | UL-01, UL-04, UL-07 | open |
 | P5 | Tests pinned per-screen looks | Rewritten when their screen migrates | UL-20…UL-25 | open |
 | P6 | Time boxes rewarded patches | Primitive-sized cards with check-ins | UL track | open |
