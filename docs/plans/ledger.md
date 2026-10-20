@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-15 done — 2026-10-21
+
+- **Change:** `68deab1b`, `78f2750d`: `src/ui/identity` and `src/ui/feedback`: Avatar (size roles, one neutral monogram, photo with fallback, network logo at the corner, add badge (+), remove mark; rings from the surface behind), IconTile (Android 40 dp circle; iOS rows draw the bare symbol), HeroIcon (the 12-sided cookie at 56 on both platforms, R3-40, R3-49), Badge (counts, `badgeCap`), NetworkBadge and BrandLogo (labels from `lib/network`; `ui/networks.ts` deleted), SpaceIcon; Callout (tone, glyph, action, an image demo, one live region), Progress, StepProgress ("Step n of N" over one bar), Spinner, PageDots. New `theme/marks.ts`. Old components stay, deprecated.
+- **Open:** the avatar ring reads the screen's raised colour until UL-10's SurfaceContext; glyphs use the old numeric Icon until the Icon primitive gains a tone (UL-10); group avatar shape (UL-20), SpaceIcon add badge (UL-25), `seed` dropped at UL-30, video demos later.
+- **Evidence:** ui-identity (11), ui-feedback (8), ui-marks (13); Android Kit captures in light, dark and large (36, not on the live board). Gate: all 258 files each in its own process (39 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-11 done — 2026-10-21
 
 - **Change:** `965b7912`…`2cb72b7c`: `src/ui/controls`: Button (iOS: the one primary `glassProminent` in the accent, every other button `glass`, system control sizes, icon on both platforms; Android: filled, tonal, text at 32/40/56 dp through the module, the @expo/ui Button family where full width, busy or a spoken label is needed), IconButton (glass circle; Material filled, tonal, standard; 44/48 targets), LinkText, `useBarActions` (close preset, trailing, menus; R-8 chevron-only back on every large-title page), ActionArea (one prominent primary; inset for UL-16), Chip and ChipBar (one native host each; counts in the label; the add as the last pill; destructive tone), Switch, SegmentedControl. The form row's end button is now the kit's small Button: R3-02/R3-04 visible on Link Apps.
