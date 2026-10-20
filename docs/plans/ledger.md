@@ -1,5 +1,10 @@
 # Planning ledger
 
+## FT-12 done — 2026-10-20
+
+- **Change:** `a48a536c`: ArkType registers each compiled callback by its own function name and numbered repeats (`@ark/util` 0.56.4 `registry.js` `register`), so a function really named `a1` replaced the second `a` and a check ran another's predicate (the DR-21 `_c6` case). A patch (`patches/@ark%2Futil@0.56.4.patch`, beside the existing `@ark/schema` one) makes `register` skip every name the registry already holds.
+- **Evidence:** the minified release bundle (`expo export:embed`, android) registers 131 functions with no duplicate today, but the names come from the minifier, so a collision was possible. New `predicate-names.unit.test.ts` fails on the unpatched registry and passes with the patch. CI: all 229 messenger, contracts and snapshot files each in its own process (parallel gate, 65 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. DR-21's Fast Refresh override is now redundant; removing it waits for a device check.
+
 ## FT-13 done — 2026-10-20
 
 - **Change:** `7092b980`: Better Auth's `getSession` throws a 401 `APIError` (`FAILED_TO_GET_SESSION`) when it finds a session whose row is gone by its refresh (revoked or deleted by another request); `actorContext` let it escape, so the API answered 500. `auth.ts` now maps only that 401 to no session, so the existing 401 `unauthenticated` body follows, and logs `auth.session_rejected` (`session_gone`) without the cookie; every other error still throws.
