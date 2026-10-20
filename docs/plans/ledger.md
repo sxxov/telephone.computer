@@ -1,5 +1,10 @@
 # Planning ledger
 
+## DR-23 done — 2026-10-21
+
+- **Change:** `9f46ed44`, `7460e1e6`: the conversation took its group from the Chats tab, so a chat opened from All had no suggestions; it now derives the chat's Space from the chat (`useChatGroupId`, the first active Space that holds it, as chat settings does), and falls back to the tab's group only when that tab's own selection was cut short at `SPACE_SELECTION_PAGES_MAX`. The draft store no longer restores a reply target on load, so no stale reply strip shows after a restart (text, attachment and a waiting send's reply are kept).
+- **Evidence (emulator, release e2e APK, Go tests run):** Project Falcon from the All tab shows its suggestions; after a force-stop and relaunch no reply strip shows; frame pushed to the live board. CI: all 230 messenger, contracts and snapshot files each in its own process (parallel gate, 45 s; new `conversation-space`, updated draft restore tests); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Owner's answer quoted in the card.
+
 ## DR-22 done — 2026-10-21
 
 - **Device proof (Android emulator, release e2e APK from main `83071107`, Go tests run):** 20 reply-sheet opens in a row on the Falcon team chat's newest suggestion, each re-entered from the Space tab with the timeline at its end; all 20 landed the message 21 px above the sheet's top edge, nothing under the sheet (uiautomator bounds, and every screenshot checked by eye). Frames pushed to the live board ("lift on the sheet edge (20/20)"). Evidence in `docs/scratch/design-review/dr22p-out/`.

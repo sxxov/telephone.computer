@@ -199,7 +199,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
 | DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
 | DR-22 | The reply sheet lift on Android lands on every open | DR-19 | orch | done | 8fd2bf41 |
-| DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | todo | |
+| DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | done | 7460e1e6 |
 
 ## Blockers
 
