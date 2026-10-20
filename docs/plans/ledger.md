@@ -1,5 +1,9 @@
 # Planning ledger
 
+## DR-22 done — 2026-10-21
+
+- **Device proof (Android emulator, release e2e APK from main `83071107`, Go tests run):** 20 reply-sheet opens in a row on the Falcon team chat's newest suggestion, each re-entered from the Space tab with the timeline at its end; all 20 landed the message 21 px above the sheet's top edge, nothing under the sheet (uiautomator bounds, and every screenshot checked by eye). Frames pushed to the live board ("lift on the sheet edge (20/20)"). Evidence in `docs/scratch/design-review/dr22p-out/`.
+
 ## DR-22 merged — 2026-10-20
 
 - **Change (device proof pending):** `8fd2bf41`: on Android the first hold ran before the sheet's padding reached the list's content, so its target was clamped to the old end; when the content grew the hold jumped, and FlashList put the list back within about 10 ms to an offset between the jump's start and end, which `strayed()` took for the hold's own scroll. `hold.ts` now counts a jump, or an animated scroll once it has arrived, as off course anywhere but its target; leaves a scroll past the known end to the coming content-size re-hold; and counts only real scrolls toward the cap. iOS-shaped animated scrolls behave as before.
