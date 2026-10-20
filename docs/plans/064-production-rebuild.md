@@ -208,11 +208,11 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | doing | 759172a4 |
 | UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | done | 95800013 |
 | UL-03 | Lint rules and the suppressions ratchet | UL-08 | orch | todo | |
-| UL-10 | Primitives | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
-| UL-11 | Buttons, links, bar actions and pills | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
-| UL-12 | Rows, lists and choice | UL-03, UL-04, UL-05, UL-08 | orch | todo | |
-| UL-13 | Fields and search | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
-| UL-15 | Identity and feedback | UL-03, UL-04, UL-08 | orch | todo | |
+| UL-10 | Primitives | UL-04, UL-07, UL-08 | orch | todo | |
+| UL-11 | Buttons, links, bar actions and pills | UL-04, UL-07, UL-08 | orch | todo | |
+| UL-12 | Rows, lists and choice | UL-04, UL-05, UL-08 | orch | todo | |
+| UL-13 | Fields and search | UL-04, UL-07, UL-08 | orch | todo | |
+| UL-15 | Identity and feedback | UL-04, UL-08 | orch | todo | |
 | UL-16 | Screen templates and the header stack | UL-10…UL-13, UL-15 | orch | todo | |
 | UL-20 | Chats on the kit (the pilot) | UL-16 | orch | todo | |
 | UL-14 | Menus, sheets and the dialog service | UL-10, UL-11 | orch | todo | |
