@@ -10,6 +10,10 @@ import {
   type ExpressiveSize,
   type NativeMenuItem,
 } from "../modules/material-expressive";
+import {
+  ContextPreviewView,
+  type ContextAction,
+} from "../modules/context-preview";
 import { NativeHost } from "../src/ui/components/NativeHost";
 import type { IconName } from "../src/ui/icons";
 import { useBar } from "../src/ui/shell/ShellStack";
@@ -18,9 +22,9 @@ import { useTheme } from "../src/ui/theme/useTheme";
 
 // A developer's page for the native pieces UL-07 added (sized Expressive
 // buttons and icon buttons, the menu's items, the 48 dp search field), one
-// part per link (`native-lab?part=menu`), and on iOS the system header with
-// the stacked search; development builds only. The UI library's catalogue
-// pages replace it.
+// part per link (`native-lab?part=menu`), and on iOS the system header, the
+// stacked search and the long-press menu without a shadow (UL-07b);
+// development builds only. The UI library's catalogue pages replace it.
 
 const SIZES: readonly ExpressiveSize[] = ["xsmall", "small", "medium"];
 const ignore = () => undefined;
@@ -235,18 +239,59 @@ function AndroidLab(props: r<{ part: string }>) {
   );
 }
 
-/** iOS: a large-title page with the stacked header search over a list, for measuring the system header. */
-function IosLab() {
+const BUBBLE_ACTIONS: readonly ContextAction[] = [
+  { key: "reply", title: "Reply", systemImage: "arrowshape.turn.up.left" },
+  { key: "copy", title: "Copy", systemImage: "doc.on.doc" },
+  { key: "delete", title: "Delete", systemImage: "trash", destructive: true },
+];
+
+/** A message bubble under the system's long-press menu, lifted without a shadow (UL-07b). */
+function ContextMenu() {
+  const theme = useTheme();
+  const { tokens } = theme;
+  return (
+    <View style={{ padding: 16, alignItems: "flex-start" }}>
+      <ContextPreviewView
+        actions={BUBBLE_ACTIONS}
+        cornerRadius={theme.radius.bubble}
+        onActionChosen={ignore}
+      >
+        <View
+          style={{
+            backgroundColor: tokens.bubbleIn,
+            borderRadius: theme.radius.bubble,
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            maxWidth: 280,
+          }}
+        >
+          <Text style={{ color: tokens.bubbleInForeground }}>
+            Long-press this bubble: the lifted preview has no shadow.
+          </Text>
+        </View>
+      </ContextPreviewView>
+    </View>
+  );
+}
+
+/**
+ * iOS: a large-title page (`header`), with the stacked header search
+ * (`search`), for measuring the system header; or a bubble under the
+ * long-press menu (`context-menu`).
+ */
+function IosLab(props: r<{ part: string }>) {
   const { tokens } = useTheme();
   const bar = useBar();
   return (
     <>
       <Stack.Screen options={{ title: "Native Lab", ...bar.largeTitle }} />
-      <Stack.SearchBar
-        placeholder="Search"
-        placement="stacked"
-        hideWhenScrolling={false}
-      />
+      {props.part === "search" ? (
+        <Stack.SearchBar
+          placeholder="Search"
+          placement="stacked"
+          hideWhenScrolling={false}
+        />
+      ) : null}
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         style={{ backgroundColor: tokens.background }}
@@ -255,6 +300,7 @@ function IosLab() {
         <View style={{ padding: 16 }}>
           <Label text="The red rule marks where the content starts." />
         </View>
+        {props.part === "context-menu" ? <ContextMenu /> : null}
       </ScrollView>
     </>
   );
@@ -263,7 +309,11 @@ function IosLab() {
 function Lab() {
   const { part } = useLocalSearchParams<{ part?: string }>();
   const chosen = typeof part === "string" ? part : "";
-  return Platform.OS === "ios" ? <IosLab /> : <AndroidLab part={chosen} />;
+  return Platform.OS === "ios" ? (
+    <IosLab part={chosen} />
+  ) : (
+    <AndroidLab part={chosen} />
+  );
 }
 
 export default function NativeLab() {
