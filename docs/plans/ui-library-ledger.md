@@ -104,20 +104,20 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | open |
 | R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | open |
 | R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | open |
-| R3-07 | iOS PiP | owner question (RFC §11.2) | DR-11 | open |
+| R3-07 | iOS PiP | Live Activity captured, PiP prototyped, both shown (owner, RFC §11) | DR-11 | open |
 | R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | open |
 | R3-09 | Gift title "Welcome" | copy | UL-25 | open |
 | R3-10 | Gift body copy | copy | UL-25 | open |
 | R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | open |
 | R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | open |
-| R3-13 | Chats on Android against WhatsApp | ScreenHeader, one flat surface (decided, RFC §11) | UL-16, UL-20 | open |
+| R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | open |
 | R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | open |
 | R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | open |
 | R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | open |
 | R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | open |
 | R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | open |
 | R3-19 | Forward search is a field, not an icon | SelectableList | UL-17, UL-21 | open |
-| R3-20 | Forward like WhatsApp's or Choose Chats | SelectableList (owner choice 1) | UL-17, UL-21 | open |
+| R3-20 | Forward like WhatsApp's or Choose Chats | SelectableList, one pick (owner: C130 stands) | UL-17, UL-21 | open |
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
 | R3-23 | At the bottom, messages sit above the collapsed strip | conversation list inset | UL-21 | open |

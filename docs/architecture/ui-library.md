@@ -196,8 +196,8 @@ the container it is in. There are two contexts with explicit pairs, pinned by a 
 | Modal, dark | #1C1C1C | #2C2C2C | #363636 |
 
 So a sheet that holds groups has the page tone with white groups in light mode, and lifts a step in dark mode, as
-iOS's elevated system colours do. A full-bleed list page (the chat list, on both platforms) uses `plain` (light #FFFFFF; dark
-#000000 on iOS, #0A0A0A on Android) with no raised level under it. The `page` / `grouped` list looks disappear. Final values are set in UL-02 against the
+iOS's elevated system colours do. A full-bleed list page (the iOS chat list) uses `plain` (#FFFFFF / #000000) with no raised level under it. The
+Android chat list keeps its rounded container: the page level with one raised container holding the chats (§11). The `page` / `grouped` list looks disappear. Final values are set in UL-02 against the
 contrast tests.
 
 Greys are pure greyscale on both platforms (§6 R-2): iOS loses the system's blue-tinted greys wherever the app picks
@@ -493,20 +493,22 @@ deadline timer), not for one screen.
 ## 11. Owner choices
 
 Taken as stated in round 3 (§6) unless the owner objects: R-1 to R-13. Shown on the Kit board for an explicit yes
-before screens migrate: R-3 (glass buttons in content) and R-5 (every single choice a radio on iOS). Decided here:
-the Android chats page is flat like WhatsApp (R3-13), dropping DR-16's rounded container. Open:
+before screens migrate: R-3 (glass buttons in content) and R-5 (every single choice a radio on iOS).
 
-1. **Forward: one chat or several?** R3-20 asks for WhatsApp's selectable forward page. Several chats changes C130
-   (one chat at a time). SelectableList supports both; until answered, Forward gets the new look with a single pick.
-2. **iOS pairing guide.** Does R3-07 ("i want to see ios PiP") choose the video picture-in-picture for DR-11, or only
-   ask to see it? DR-11 waits for the answer and for the first-run migration.
-3. **Only if UL-07 cannot remove the iOS long-press shadow:** keep the system context menu with its shadow, or draw
-   the menu ourselves (losing the system's lift and blur).
+The owner's answers, 2026-10-21:
+1. **Forward stays one chat at a time** ("keep one for now"): C130 stands; Forward gets SelectableList's look with a
+   single pick.
+2. **iOS pairing guide:** "i just want to see live activities & pip shown in the artefact/screenshots". DR-11 captures
+   the existing pairing-code Live Activity on the Simulator and builds a working iOS picture-in-picture prototype of
+   the guide (iOS has none today), both pushed to the board; the owner chooses after seeing them.
+3. **iOS long-press shadow:** if UL-07 cannot remove it, the system context menu stays, shadow included.
+4. **Android chats page keeps its rounded container** ("i like the rounded container… focus on the details"): R3-13
+   is answered in the details (header spacing, search height, pills, row density), not by flattening the page.
 
 ## 12. Plan
 
 The UI library track (C139) in plan064. Screen work outside it is paused until its screen card lands (DR-10 is
-replaced by UL-31; DR-11 and DR-12 wait).
+replaced by UL-31; DR-11 runs after UL-07 as a serialised native change; DR-12 waits).
 
 | Phase | Cards | Order |
 | --- | --- | --- |

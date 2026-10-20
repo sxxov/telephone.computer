@@ -188,7 +188,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | done | d96c67f3 |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | done | cd50f36c |
 | DR-10 | Both platforms captured for the next review (replaced by UL-31) | DR-08, DR-09, DR-13, UL-31 | orch, user | todo | |
-| DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09, UL-24 | orch, user | todo | |
+| DR-11 | iOS: pairing guidance shown (Live Activity captured, PiP prototyped) | DR-02, DR-04, DR-09, UL-07 | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 | DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
@@ -3395,13 +3395,13 @@ Acceptance: the art director's checklist per screen.
 
 Commit: `Apply Liquid Glass to every iOS screen`
 
-### DR-11 iOS: pairing guidance (Live Activity or video PiP)
+### DR-11 iOS: pairing guidance shown (Live Activity captured, PiP prototyped)
 
-Deps: DR-02's research, DR-04 and DR-09; the owner picks the direction from DR-02's options (C138).
+Changed by the orchestrator, 2026-10-21 (C139): the owner wants to see both directions before choosing: "i just want to see live activities & pip shown in the artefact/screenshots". Runs after UL-07, as a serialised native change (one dev client per platform).
 
-Steps: build the chosen iOS pairing guidance for the same six steps as DR-04. Either a Live Activity with Back and Next App Intent buttons and step images, or a picture-in-picture window with one short video per step, where next and previous skip steps and the last step shows the code. The steps' graphics are the owner's (placeholders until then).
+Steps: capture the existing pairing-code Live Activity on the iOS 27 Simulator (lock screen, Dynamic Island compact and expanded, light and dark); build a working prototype of an iOS picture-in-picture guide for DR-04's six steps (one short video per step, generated from the step placeholders; next and previous skip steps; the last step shows the code), started from the pairing page; capture it in light and dark; push every frame to the board beside Android's PiP. Do not remove or change Android's guide.
 
-Acceptance: unit tests for the step state; the guidance checked on the Simulator (and on a device where the Simulator cannot show it, as an owner step).
+Acceptance: unit tests for the step state; the frames on the board; the owner chooses a direction after seeing them.
 
 Commit: `Guide WhatsApp pairing on iOS`
 
@@ -3717,8 +3717,8 @@ Commit: `Build the shared screen patterns`
 
 Files: `src/features/chats/**`, the chats search hooks, `src/ui/domain/chats/**`, their routes and tests.
 
-Steps: the chats page on ListScreen with search at the top, the Space pills and one flat surface on both platforms
-(R-6, R-7; RFC §11), the duplicate Android search icon gone, ChatRow in `src/ui/domain/chats` on Row with the chat
+Steps: the chats page on ListScreen with search at the top and the Space pills (R-6, R-7); iOS on the plain page,
+Android keeping its rounded container with the details fixed (RFC §11), the duplicate Android search icon gone, ChatRow in `src/ui/domain/chats` on Row with the chat
 density; suppressions for these files pruned. The first screen on the kit: report every API change it needed.
 Ledger rows: R3-12…R3-18, DC-07 (chats part), DC-35 (chats part).
 
