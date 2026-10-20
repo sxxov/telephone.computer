@@ -70,3 +70,33 @@ export function assertionBaseline(
   }
   return entries;
 }
+
+type Suppressions = Map<string, Map<string, number>>;
+
+// ESLint's bulk suppressions: `{ file: { ruleId: { count } } }`.
+export function suppressions(
+  text: string | undefined,
+  renames: ReadonlyMap<string, string> = new Map(),
+): Suppressions | undefined {
+  const files: Suppressions = new Map();
+  if (text === undefined) return files;
+  const value = metadata(text);
+  if (!record(value)) return undefined;
+  for (const [file, rules] of Object.entries(value)) {
+    if (!record(rules)) return undefined;
+    const target = renames.get(file) ?? file;
+    const counts = files.get(target) ?? new Map<string, number>();
+    for (const [rule, entry] of Object.entries(rules)) {
+      if (
+        !record(entry) ||
+        typeof entry.count !== "number" ||
+        !Number.isSafeInteger(entry.count) ||
+        entry.count < 1
+      )
+        return undefined;
+      counts.set(rule, (counts.get(rule) ?? 0) + entry.count);
+    }
+    files.set(target, counts);
+  }
+  return files;
+}

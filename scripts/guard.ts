@@ -13,6 +13,7 @@ export {
   checkEnvironmentKeys,
   checkQuarantine,
   checkResponseAssertions,
+  checkSuppressions,
 } from "./guard-checks.js";
 export type { GuardSnapshot, GuardIssue } from "./guard-checks.js";
 
@@ -47,6 +48,7 @@ function snapshotFile(path: string): boolean {
       ".env.example",
       "tooling/legacy-files.json",
       "tooling/response-assert-baseline.json",
+      "eslint-suppressions.json",
       "tests/quarantine.json",
     ].includes(path)
   )
@@ -81,6 +83,11 @@ export function loadGuardSnapshot(
     base,
     "tooling/response-assert-baseline.json",
   );
+  const suppressionsBase = committedFile(
+    root,
+    base,
+    "eslint-suppressions.json",
+  );
   const changes = git(root, ["diff", "-M", "--name-status", "-z", base]).split(
     "\0",
   );
@@ -101,6 +108,7 @@ export function loadGuardSnapshot(
     ratchetBase,
     renames,
     responseBase,
+    suppressionsBase,
     runtimeVersion,
     today,
   };
@@ -117,6 +125,6 @@ if (import.meta.main) {
   for (const { check, path, reason } of issues)
     process.stderr.write(`guard ${check}: ${path}: ${reason}\n`);
   if (issues.length === 0)
-    process.stdout.write("Repository guard: 9 checks passed\n");
+    process.stdout.write("Repository guard: 10 checks passed\n");
   process.exitCode = issues.length === 0 ? 0 : 1;
 }

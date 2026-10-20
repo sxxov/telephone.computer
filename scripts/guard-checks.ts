@@ -3,6 +3,7 @@ import {
   metadata,
   ratchet,
   assertionBaseline,
+  suppressions,
 } from "./guard-metadata.js";
 import { checkPackageBoundaries } from "./guard-packages.js";
 export { checkPackageBoundaries } from "./guard-packages.js";
@@ -19,6 +20,7 @@ export type GuardSnapshot = {
   ratchetBase: string;
   renames: ReadonlyMap<string, string>;
   responseBase: string | undefined;
+  suppressionsBase: string | undefined;
   runtimeVersion: string;
   today: string;
 };
@@ -275,6 +277,29 @@ export function checkResponseAssertions(input: r<GuardSnapshot>): GuardIssue[] {
   return issues;
 }
 
+export function checkSuppressions(input: r<GuardSnapshot>): GuardIssue[] {
+  const path = "eslint-suppressions.json";
+  const current = suppressions(input.files[path]);
+  const base = suppressions(input.suppressionsBase, input.renames);
+  if (!current || !base) return [issue(10, path, "invalid suppressions file")];
+  // A tree whose base has no suppressions file is the one that introduces it.
+  if (input.suppressionsBase === undefined) return [];
+  const issues: GuardIssue[] = [];
+  for (const [file, rules] of current)
+    for (const [rule, count] of rules) {
+      const before = base.get(file)?.get(rule) ?? 0;
+      if (count > before)
+        issues.push(
+          issue(
+            10,
+            file,
+            `${rule} suppressions may not grow: ${before} in the base, ${count} now; fix the violations instead`,
+          ),
+        );
+    }
+  return issues;
+}
+
 export const guardChecks = [
   checkBunVersion,
   checkRatchet,
@@ -285,4 +310,5 @@ export const guardChecks = [
   checkEnvironmentKeys,
   checkQuarantine,
   checkResponseAssertions,
+  checkSuppressions,
 ];

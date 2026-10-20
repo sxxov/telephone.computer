@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
 import wrMustWrite from "./tooling/eslint/wr-must-write.mjs";
 import tursoPlatformImports from "./tooling/eslint/turso-platform-imports.mjs";
+import * as uiLibrary from "./tooling/eslint/ui-library.mjs";
 
 const ratchet = JSON.parse(
   readFileSync(new URL("./tooling/legacy-files.json", import.meta.url), "utf8"),
@@ -211,7 +212,11 @@ export default [
     files: codeFiles,
     plugins: {
       "telephone.computer": {
-        rules: { "wr-must-write": wrMustWrite, ...tursoPlatformImports.rules },
+        rules: {
+          "wr-must-write": wrMustWrite,
+          ...tursoPlatformImports.rules,
+          ...uiLibrary.rules,
+        },
       },
     },
   },
@@ -248,6 +253,7 @@ export default [
     files: typedFiles,
     rules: { "telephone.computer/wr-must-write": "error" },
   },
+  uiLibrary.block,
   ...[
     "no-floating-promises",
     "no-misused-promises",

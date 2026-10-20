@@ -681,7 +681,7 @@ test("guard public CLI accepts a tracked tree and fails with a numeric exit for 
       });
     const good = run();
     expect(good.exitCode).toBe(0);
-    expect(good.stdout.toString()).toContain("9 checks passed");
+    expect(good.stdout.toString()).toContain("10 checks passed");
     mkdirSync(resolve(root, "tests"), { recursive: true });
     writeFileSync(resolve(root, "tests/bad.test.ts"), "export {};");
     execFileSync("git", ["add", "tests/bad.test.ts"], {
