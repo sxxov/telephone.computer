@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-04 done — 2026-10-21
+
+- **Change:** `e35cddb3`, `6b1ccdce`: the catalogue is one dev-only route per kit component (`ui-catalogue/<slug>`, 64 pages from one registry per kit folder: components 49, form 12, shell 3), each showing every variant and state; an index grouped by folder. `ui-catalogue.unit.test.ts` checks every exported kit component has a page (only NativeHost and ShellStack excepted), slugs, and that each page draws on both platforms in both schemes. The router stand-ins moved to `ui-router.support.ts` (size limit).
+- **Device:** Android "before" Kit pages captured in light (66 JPEGs, `board/android-light-kit--*.jpg`), not yet on the live board (the upload was refused; owner's call). Scripts `kit-shots.sh` and `kit-usages.sh` in `docs/scratch/agents/bin/`. Found: the Android snackbar's native handler is missing (UL-14), disabled controls look inconsistent (UL-10).
+- **Evidence:** gate: all 243 messenger, contracts and snapshot files each in its own process (57 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-07b merged — 2026-10-21
 
 - **Change (dev clients pending):** `759172a4`: `modules/context-preview`, an iOS-only Expo module wrapping a view in a UIContextMenuInteraction whose highlight and dismissal previews have an empty `shadowPath`, a clear background and a rounded visible path; `native-lab` gains the iOS header, search and context-menu parts.

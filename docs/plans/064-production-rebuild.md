@@ -202,7 +202,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | done | 7460e1e6 |
 | UL-01 | App rules written through ui.md | — | orch | done | 5ed8d7c5 |
 | UL-02 | Theme v2: roles | — | orch | done | 7f825b07 |
-| UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
+| UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | done | 6b1ccdce |
 | UL-05 | Shared helpers (`src/lib`) | — | orch | done | 35f122be |
 | UL-07 | Native groundwork and the dev clients | — | orch | done | b2977b0d |
 | UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | doing | 759172a4 |
