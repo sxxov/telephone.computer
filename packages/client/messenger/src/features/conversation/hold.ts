@@ -9,6 +9,13 @@
  * scroll is on its way. FlashList measures a changed row a commit later
  * still, so after each hold the list's next commits put the row back on the
  * edge, a few times at most, and only when the row has moved.
+ *
+ * On Android (DR-22) the sheet's own height reaches the list's content after
+ * the hold: the first hold stops at the content's end as it was, and the
+ * content's growth holds again, with a jump. FlashList then sets the list
+ * back to the offset it last knew, and the scroll events of the jump and of
+ * that return may arrive as one, so a list that jumped is off its way
+ * anywhere but where the jump went.
  */
 
 /** The part of FlashList's handle the hold scrolls with and measures from. */
@@ -53,11 +60,13 @@ type Place = { offset: number; atEnd: boolean };
 type Held = { index: number; above: number };
 
 /**
- * How many times the commits after one hold may put the row back. A row
- * changed in the commit the hold ran in is measured in the next one, and an
- * estimated row on its first draw; each later commit finds the row where the
- * last correction put it. The bound keeps a list whose rows measure
- * differently on every draw from scrolling without end.
+ * How many times the list may be scrolled to put the row back after one hold.
+ * A row changed in the commit the hold ran in is measured in the next one,
+ * and an estimated row on its first draw; each later commit finds the row
+ * where the last correction put it. Only a scroll counts: a list already
+ * where the row wants it takes the new place without one. The bound keeps a
+ * list whose rows measure differently on every draw from scrolling without
+ * end.
  */
 const REHOLDS = 3;
 
@@ -79,16 +88,52 @@ function edgeOffset(
 ): number {
   const bottom = firstItem + row.y + row.height;
   const want = bottom - (room.height - held.above - room.padding);
-  const end = room.contentHeight + room.padding + room.automatic - room.height;
-  return Math.max(floor, Math.min(want, end));
+  return Math.max(floor, Math.min(want, endOf(room)));
 }
 
-/** Whether the list is off the way of the hold's last scroll, from `from` to `last`. */
-function strayed(offset: number, from: number, last: number): boolean {
-  return (
-    offset < Math.min(from, last) - SLACK ||
-    offset > Math.max(from, last) + SLACK
-  );
+/**
+ * The hold's last scroll: where it started and went (null for a scroll by
+ * index), and whether it is still gliding there (animated, and not yet seen
+ * to arrive).
+ */
+type Way = { from: number; last: number | null; gliding: boolean };
+
+/** Where the list's content ends, as the hold knows it. */
+function endOf(room: r<Room>): number {
+  return room.contentHeight + room.padding + room.automatic - room.height;
+}
+
+/** Records a scroll of the hold's: from where the list is, to `last`. */
+function aim(
+  way: wr<Way>,
+  from: number,
+  last: number | null,
+  gliding: boolean,
+): void {
+  way.from = from;
+  way.last = last;
+  way.gliding = gliding;
+}
+
+/**
+ * Whether the list is off the way of the hold's last scroll, and the row
+ * goes back. A gliding scroll passes everything between `from` and `last`; a
+ * jump, or a glide that has arrived, is only ever at `last`. Past the
+ * content's end as the hold knows it, the content has grown (the sheet's
+ * height), and its size change, on its way, holds again.
+ */
+function offWay(room: r<Room>, way: wr<Way>): boolean {
+  const { from, last } = way;
+  if (last === null) return false;
+  if (Math.abs(room.offset - last) <= SLACK) {
+    way.gliding = false;
+    return false;
+  }
+  const passing =
+    way.gliding &&
+    room.offset >= Math.min(from, last) - SLACK &&
+    room.offset <= Math.max(from, last) + SLACK;
+  return !passing && room.offset <= endOf(room) + SLACK;
 }
 
 /** Goes back to where the list was before the hold: its end, if it showed it. */
@@ -102,17 +147,23 @@ function goBack(to: r<HoldTarget>, place: r<Place>): void {
  * The hold of one list (`BottomAnchor.lift`): the row it holds, where the
  * list was before, and the scrolls that put the row on the sheet's edge or go
  * back. `floor` is the list's start (0, or iOS's offset under its bar when the
- * hold began); `from` and `last` are where the last scroll started and went;
- * `owed` is the corrections left.
+ * hold began); `way` is the last scroll; `owed` is the corrections left.
  */
 export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
   let held: r<Held> | null = null;
   let before: Place | null = null;
   let floor = 0;
-  let last: number | null = null;
-  let from = 0;
+  const way: Way = { from: 0, last: null, gliding: false };
   let owed = 0;
   let animated = false;
+  /** Puts the row back at `offset`: a scroll, unless the list is there already. */
+  const steer = (to: r<HoldTarget>, offset: number, animate: boolean) => {
+    const there = Math.abs(room.offset - offset) <= SLACK;
+    aim(way, room.offset, offset, animate && !there);
+    if (there) return;
+    owed -= 1;
+    to.scrollToOffset({ offset, animated: animate });
+  };
   const target = (to: r<HoldTarget>, at: r<Held>): number | null => {
     const row = to.getLayout(at.index);
     if (row === undefined) return null;
@@ -124,8 +175,7 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
     animated = animate;
     owed = REHOLDS;
     const offset = target(to, held);
-    from = room.offset;
-    last = offset;
+    aim(way, room.offset, offset, animate);
     if (offset !== null) {
       to.scrollToOffset({ offset, animated: animate });
       return;
@@ -155,22 +205,18 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
       if (held === null || to === null || owed === 0) return;
       const offset = target(to, held);
       if (offset === null) return;
-      if (last !== null && Math.abs(offset - last) <= SLACK) return;
-      owed -= 1;
-      from = room.offset;
-      last = offset;
-      to.scrollToOffset({ offset, animated });
+      if (way.last !== null && Math.abs(offset - way.last) <= SLACK) return;
+      steer(to, offset, animated);
     },
-    /** Scrolled off its own scroll's way (FlashList going to its end): the row goes back at once. */
+    /**
+     * Scrolled off its own scroll's way (FlashList going to its end, or back
+     * to the offset it knew): the row goes back at once.
+     */
     scrolled: () => {
       const to = list();
-      if (held === null || to === null || owed === 0 || last === null) return;
-      if (!strayed(room.offset, from, last)) return;
-      const offset = target(to, held) ?? last;
-      owed -= 1;
-      from = offset;
-      last = offset;
-      to.scrollToOffset({ offset, animated: false });
+      const back = way.last;
+      if (held === null || to === null || owed === 0 || back === null) return;
+      if (offWay(room, way)) steer(to, target(to, held) ?? back, false);
     },
     letGo: () => {
       held = null;

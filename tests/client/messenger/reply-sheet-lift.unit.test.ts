@@ -159,6 +159,52 @@ test("FlashList scrolling a held list to its end as the content shrinks puts the
   expect(log).toHaveLength(2);
 });
 
+test("on Android the sheet's height reaches the content after the hold: the row goes on the edge as the content grows, and back there when FlashList returns the list to the offset it knew", () => {
+  // The newest row, with the list at its end: its place (2,030 - 380) is past the content's end (1,300).
+  const { anchor, log, at } = heldList();
+  anchor.lift({ index: 19, above: 320 });
+  expect(log).toEqual(["offset 1300 animated"]);
+  // FlashList follows the content as it grows by the sheet's height, before the size change reaches the anchor.
+  at(1_700, 2_400);
+  expect(log).toHaveLength(1);
+  anchor.onContentSizeChange(0, 2_400);
+  expect(log.at(-1)).toBe("offset 1650");
+  at(1_650, 2_400);
+  // FlashList sets the list back to the offset it last knew.
+  at(1_300, 2_400);
+  expect(log.at(-1)).toBe("offset 1650");
+  at(1_650, 2_400);
+  expect(log).toHaveLength(3);
+
+  // The jump's events and the return's arrive as one: the list is back where it started, off the jump's way.
+  const once = heldList();
+  once.anchor.lift({ index: 19, above: 320 });
+  once.anchor.onContentSizeChange(0, 2_400);
+  once.at(1_300, 2_400);
+  expect(once.log).toEqual([
+    "offset 1300 animated",
+    "offset 1650",
+    "offset 1650",
+  ]);
+});
+
+test("only a scroll counts against the corrections: a list already where the row wants it takes the place without one", () => {
+  const { anchor, log, rows, at } = heldList();
+  anchor.lift({ index: 7, above: 320 });
+  at(450);
+  // The row grows a little on each draw, and the list is there before the commit.
+  for (let draw = 1; draw <= 5; draw += 1) {
+    rows.set(7, { y: 700, height: 80 + draw * 10 });
+    at(450 + draw * 10);
+    anchor.onCommit();
+  }
+  expect(log).toEqual(["offset 450 animated"]);
+  // A real move still has every correction left.
+  rows.set(7, { y: 700, height: 200 });
+  anchor.onCommit();
+  expect(log.at(-1)).toBe("offset 570 animated");
+});
+
 test("commits put a held row back a few times at most, so a row that measures differently on every draw cannot scroll the list for ever", () => {
   const { anchor, log, rows } = heldList();
   anchor.lift({ index: 7, above: 320 });
