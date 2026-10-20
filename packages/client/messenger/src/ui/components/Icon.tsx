@@ -3,12 +3,16 @@ import { useWindowDimensions, View } from "react-native";
 import { FONT_SCALE_MAX_COMPACT } from "../../limits";
 import { ICONS, type IconName } from "../icons";
 import { spForDp } from "../theme/fontScale";
+import { IOS_SIZES } from "../theme/sizes";
 import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 
-/** The size of a glyph in a 44 pt button, at the default text size. */
-export const ICON_SIZE = 22;
+/**
+ * @deprecated The size of a glyph in a 44 pt button, at the default text
+ * size: iOS's `button` icon role. The kit's `Icon` takes a size role.
+ */
+export const ICON_SIZE = IOS_SIZES.icon.button.glyph;
 
 export type IconProps = {
   name: IconName;
@@ -20,6 +24,9 @@ export type IconProps = {
 };
 
 /**
+ * @deprecated Draw the kit's `Icon` (src/ui primitives), which takes a size
+ * role and a tone; this numeric one stays until the screen cards move off it.
+ *
  * A symbol in the theme's colour, from a semantic name: an SF Symbol on iOS
  * and a Material Symbol on Android, centred in a square box of its size.
  *

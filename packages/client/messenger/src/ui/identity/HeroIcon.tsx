@@ -1,6 +1,6 @@
 import { ExpressiveShape, shapeName } from "../components/ExpressiveShape";
-import { Icon as Glyph } from "../components/Icon";
 import type { IconName } from "../icons";
+import { Icon } from "../primitives/Icon";
 import { useTheme } from "../theme/useTheme";
 import type { TileTone } from "./IconTile";
 import { tileLook } from "./tones";
@@ -25,11 +25,7 @@ export function HeroIcon(props: r<HeroIconProps>) {
       size={theme.size.tile.hero}
       fill={look.fill}
     >
-      <Glyph
-        name={props.icon}
-        size={theme.size.icon.hero.glyph}
-        color={look.glyph}
-      />
+      <Icon name={props.icon} size="hero" tone={look.glyph} />
     </ExpressiveShape>
   );
 }

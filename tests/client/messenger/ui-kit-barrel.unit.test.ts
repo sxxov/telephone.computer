@@ -28,9 +28,10 @@ const SERVICES = ["dialogs", "snackbar"];
 
 test("the barrel exports every folder's components and hooks and the services, and nothing else", async () => {
   const barrel = await kitModule("index.ts");
+  // `hooks` owns no job, so it is not one of jobs.ts's folders, but its hooks are public.
   const fromFolders = (
     await Promise.all(
-      FOLDERS.map(async (folder) =>
+      [...FOLDERS, "hooks"].map(async (folder) =>
         functionsOf(await kitModule(`${folder}/index.ts`)),
       ),
     )
@@ -64,6 +65,11 @@ test("jobs.ts groups every job by the kit folders, and no component owns two fol
     for (const job of jobs) expect(job.job.length).toBeGreaterThan(0);
 });
 
-test("the hooks folder is in place and exports nothing public yet", async () => {
-  expect(Object.keys(await kitModule("hooks/index.ts"))).toEqual([]);
+// RFC §5.1's hooks that exist today; useBottomInset and useListDefaults land with UL-16 and UL-12.
+test("the hooks folder exports the kit's hooks that have landed", async () => {
+  expect(functionsOf(await kitModule("hooks/index.ts"))).toEqual([
+    "useAnnounce",
+    "useNow",
+    "useReducedMotion",
+  ]);
 });

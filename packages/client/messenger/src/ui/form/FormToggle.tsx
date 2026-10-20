@@ -5,11 +5,8 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { Text, Toggle } from "@expo/ui/swift-ui";
-import {
-  disabled as disabledModifier,
-  font,
-  foregroundStyle,
-} from "@expo/ui/swift-ui/modifiers";
+import { disabled as disabledModifier } from "@expo/ui/swift-ui/modifiers";
+import { NativeText } from "../primitives/NativeText";
 import { useTheme } from "../theme/useTheme";
 
 export type FormToggleProps = {
@@ -35,14 +32,9 @@ export function FormToggle(props: r<FormToggleProps>) {
       >
         <Text>{props.label}</Text>
         {props.subtitle !== undefined && (
-          <Text
-            modifiers={[
-              font({ textStyle: "footnote" }),
-              foregroundStyle(tokens.mutedForeground),
-            ]}
-          >
+          <NativeText textStyle="caption" tone="secondary">
             {props.subtitle}
-          </Text>
+          </NativeText>
         )}
       </Toggle>
     );

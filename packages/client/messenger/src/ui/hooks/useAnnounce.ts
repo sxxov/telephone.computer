@@ -7,11 +7,11 @@ function announceToScreenReader(message: string): void {
 }
 
 /**
- * Tells a screen reader a failure when it appears. A line of text that
- * changes is not read by itself on iOS (`accessibilityLiveRegion` is
- * Android-only), so the screen announces it: once for each new message, and
- * nothing when the message clears or there is none. `announce` is the system's
- * unless a test passes its own.
+ * Tells a screen reader a message when it appears: a failure, a status that
+ * changed. A line of text that changes is not read by itself on iOS
+ * (`accessibilityLiveRegion` is Android-only), so the screen announces it:
+ * once for each new message, and nothing when the message clears or there is
+ * none. `announce` is the system's unless a test passes its own.
  */
 export function useAnnounce(
   message: string | null | undefined,

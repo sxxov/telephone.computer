@@ -1,11 +1,6 @@
 import type { ColorValue, PressableStateCallbackType } from "react-native";
+import { STATE_ROLES } from "../theme/states";
 import type { Theme } from "../theme/theme";
-
-/**
- * How far a pressed iOS control dims. A plain text button has no fill, so
- * dimming it dims its label and nothing else.
- */
-const PRESSED_OPACITY = 0.6;
 
 /** The box of a pressable: what the primitives need and no more. */
 export type PressBox = {
@@ -41,6 +36,9 @@ export type PressOptions = {
 };
 
 /**
+ * @deprecated The kit's `Touchable` owns press feedback (ui-library.md §7.1);
+ * this stays for today's components until their cards move them onto it.
+ *
  * The press feedback of the platform. iOS: a row shows the highlight token
  * behind it, any other control dims. Android: a ripple in the foreground
  * colour at Material's pressed state layer (the `pressed` token). Spread
@@ -58,7 +56,7 @@ export function pressFeedback(
       if (!ios || !pressed) return [box];
       return options.row === true
         ? [box, highlight]
-        : [box, { opacity: PRESSED_OPACITY }];
+        : [box, { opacity: STATE_ROLES.pressedOpacity }];
     },
     android_ripple: ios
       ? undefined

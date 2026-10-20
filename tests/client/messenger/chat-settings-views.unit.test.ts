@@ -51,7 +51,7 @@ const LeaveView = await feature(`${dir}/SourceViews.tsx`, "LeaveView");
 const CaptionView = await feature(`${dir}/SourceViews.tsx`, "CaptionView");
 
 const useAnnounce = (await loadSource(
-  "features/chat-settings/announce.ts",
+  "ui/hooks/useAnnounce.ts",
   "useAnnounce",
 )) as unknown as (
   message: string | null | undefined,

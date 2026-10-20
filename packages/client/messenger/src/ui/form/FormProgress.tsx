@@ -12,13 +12,13 @@ import {
 import { ProgressView, Text, VStack } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  font,
-  foregroundStyle,
   progressViewStyle,
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { androidColor } from "../components/nativeModifiers";
 import { percentOf } from "../components/ProgressBar";
+import { NativeText } from "../primitives/NativeText";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 
 /** Android: the room, in dp, between the words and the bar under them. */
@@ -64,14 +64,9 @@ export function FormProgress(props: r<FormProgressProps>) {
           modifiers={[progressViewStyle("linear"), tint(tokens.primary)]}
         />
         {note !== undefined && (
-          <Text
-            modifiers={[
-              font({ textStyle: "footnote" }),
-              foregroundStyle(tokens.mutedForeground),
-            ]}
-          >
+          <NativeText textStyle="caption" tone="secondary">
             {note}
-          </Text>
+          </NativeText>
         )}
       </VStack>
     );
@@ -97,7 +92,7 @@ export function FormProgress(props: r<FormProgressProps>) {
           {/* The counts sit apart from the bar, in bodySmall, as iOS spaces its footnote (DR-16, `fd669a8f`). */}
           {note !== undefined && (
             <ComposeText
-              style={{ typography: "bodySmall" }}
+              style={nativeFont("caption", "android")}
               modifiers={[padding(0, BAR_GAP, 0, 0)]}
             >
               {note}

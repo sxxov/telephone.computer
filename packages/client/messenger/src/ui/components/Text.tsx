@@ -24,7 +24,12 @@ export type TextProps = {
   children: ReactNode;
 };
 
-/** Text in one of the theme's type roles and colour tokens. */
+/**
+ * @deprecated Draw the kit's `Text` (src/ui primitives), which takes a type
+ * style and a tone; this one stays until the screen cards move off it.
+ *
+ * Text in one of the theme's type roles and colour tokens.
+ */
 export function Text(props: r<TextProps>) {
   const theme = useTheme();
   const { maxFontSizeMultiplier, ...type } = theme.type[props.role];

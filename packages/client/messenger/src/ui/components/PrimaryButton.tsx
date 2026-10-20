@@ -18,6 +18,7 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { BOTTOM_ACTION } from "../theme/expressive";
+import { disabledColors } from "../theme/states";
 import { useTheme } from "../theme/useTheme";
 import type { Layout } from "./layout";
 import { NativeHost } from "./NativeHost";
@@ -104,8 +105,7 @@ export function PrimaryButton(props: r<PrimaryButtonProps>) {
           colors={{
             containerColor: tokens.primary,
             contentColor: tokens.primaryForeground,
-            disabledContainerColor: tokens.disabled,
-            disabledContentColor: tokens.disabledForeground,
+            ...disabledColors(theme.color, "filled"),
           }}
           {...(medium
             ? {

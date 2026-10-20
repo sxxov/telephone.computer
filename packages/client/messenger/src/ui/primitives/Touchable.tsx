@@ -1,8 +1,13 @@
 import type { ReactNode } from "react";
-import { Pressable, type PressableStateCallbackType } from "react-native";
-import { pressFeedback } from "../components/press";
+import {
+  Pressable,
+  type ColorValue,
+  type PressableStateCallbackType,
+} from "react-native";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { useLayout } from "./layout";
+import { ControlStateContext } from "./tone";
 import type { Layout } from "./vocabulary";
 
 export type TouchableProps = {
@@ -24,43 +29,71 @@ export type TouchableProps = {
   children: ReactNode;
 };
 
+const DISABLED = { disabled: true };
+const ENABLED = { disabled: false };
+
 /**
- * Anything the person can press: the one owner of the pressed, disabled and
- * busy states of every kit control. UL-10 adds the disabled and busy layers:
- * today each control dims a disabled state its own way, and Touchable's one
- * disabled look replaces them.
+ * The state layer over a control, from `color.state` (DC-30). Pressed: on
+ * iOS a row shows the highlight behind it and any other control dims, as the
+ * system's do; on Android the ripple draws it. Busy holds the pressed layer
+ * for as long as the action runs (on Android as the ripple's colour, which a
+ * ripple cannot hold), so the control reads as taken, not as disabled.
+ */
+function stateLayer(
+  theme: r<Theme>,
+  row: boolean,
+  held: boolean,
+): r<{ backgroundColor: ColorValue }> | { opacity: number } | false {
+  if (!held) return false;
+  if (theme.platform === "android" || row)
+    return { backgroundColor: theme.color.state.pressed };
+  return { opacity: theme.state.pressedOpacity };
+}
+
+/**
+ * Anything the person can press: the one owner of the pressed, busy and
+ * disabled states of every control the kit draws in React Native. A disabled
+ * one takes no press, and its content draws the one disabled look: text and
+ * glyphs in the disabled label colour, raised and inset fills in the
+ * disabled fill (`Text`, `Icon`, `Surface` read it), never a dimmed copy of
+ * the enabled control. Native controls take the same colours
+ * (`disabledColors` in the theme).
  */
 export function Touchable(props: r<TouchableProps>) {
   const theme = useTheme();
   const placement = useLayout(props.layout);
-  const blocked = props.disabled === true || props.busy === true;
-  const feedback = pressFeedback(theme, {}, { row: props.feedback === "row" });
+  const disabled = props.disabled === true;
+  const busy = props.busy === true;
+  const row = props.feedback === "row";
+  const ios = theme.platform === "ios";
   return (
-    <Pressable
-      style={(state: r<PressableStateCallbackType>) => [
-        feedback.style(state),
-        placement,
-      ]}
-      android_ripple={feedback.android_ripple}
-      onPress={props.onPress}
-      {...(props.onLongPress === undefined
-        ? {}
-        : { onLongPress: props.onLongPress })}
-      disabled={blocked}
-      accessibilityRole={props.accessibilityRole ?? "button"}
-      accessibilityState={{
-        disabled: props.disabled === true,
-        busy: props.busy === true,
-        ...(props.checked === undefined ? {} : { checked: props.checked }),
-      }}
-      {...(props.accessibilityLabel === undefined
-        ? {}
-        : { accessibilityLabel: props.accessibilityLabel })}
-      {...(props.accessibilityHint === undefined
-        ? {}
-        : { accessibilityHint: props.accessibilityHint })}
-    >
-      {props.children}
-    </Pressable>
+    <ControlStateContext value={disabled ? DISABLED : ENABLED}>
+      <Pressable
+        style={(state: r<PressableStateCallbackType>) => [
+          stateLayer(theme, row, busy || (ios && state.pressed)),
+          placement,
+        ]}
+        android_ripple={ios ? undefined : { color: theme.color.state.pressed }}
+        onPress={props.onPress}
+        {...(props.onLongPress === undefined
+          ? {}
+          : { onLongPress: props.onLongPress })}
+        disabled={disabled || busy}
+        accessibilityRole={props.accessibilityRole ?? "button"}
+        accessibilityState={{
+          disabled,
+          busy,
+          ...(props.checked === undefined ? {} : { checked: props.checked }),
+        }}
+        {...(props.accessibilityLabel === undefined
+          ? {}
+          : { accessibilityLabel: props.accessibilityLabel })}
+        {...(props.accessibilityHint === undefined
+          ? {}
+          : { accessibilityHint: props.accessibilityHint })}
+      >
+        {props.children}
+      </Pressable>
+    </ControlStateContext>
   );
 }

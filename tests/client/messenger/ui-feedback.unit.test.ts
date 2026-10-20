@@ -52,7 +52,8 @@ test("a callout is a raised surface whose words are one live element, its tone i
       title: "Keep this page open",
       body: "Your chats arrive while it is open.",
     }) as Node;
-    expect(styleOf(tree).backgroundColor).toBe(
+    // The kit's Surface: its first view, under the SurfaceContext it publishes.
+    expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(
       env.theme.color.surface.screen.raised,
     );
     expect(spokenWords(tree)?.props).toMatchObject({

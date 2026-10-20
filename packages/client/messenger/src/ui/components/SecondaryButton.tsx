@@ -17,6 +17,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
 import type { Theme } from "../theme/theme";
+import { disabledColors } from "../theme/states";
 import { useTheme } from "../theme/useTheme";
 import type { Layout } from "./layout";
 import { NativeHost } from "./NativeHost";
@@ -55,8 +56,8 @@ function AndroidSecondary(props: r<SecondaryButtonProps>) {
     // A text button has no container (M3); the tonal button is the secondary fill.
     containerColor: text ? "transparent" : tokens.secondary,
     contentColor: color,
-    disabledContainerColor: tokens.disabled,
-    disabledContentColor: tokens.disabledForeground,
+    // One disabled look (DC-30): a text button keeps no container when disabled.
+    ...disabledColors(theme.color, text ? "none" : "filled"),
   };
   const label = (
     <ComposeText maxLines={1} overflow="ellipsis">

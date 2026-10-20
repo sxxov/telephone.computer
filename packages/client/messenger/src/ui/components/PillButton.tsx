@@ -26,6 +26,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { IconName } from "../icons";
 import type { TokenName } from "../theme/theme";
+import { disabledColors } from "../theme/states";
 import { useTheme } from "../theme/useTheme";
 import type { Layout } from "./layout";
 import { iosHitArea } from "./nativeModifiers";
@@ -69,8 +70,8 @@ function AndroidPill(props: r<PillButtonProps>) {
   const colors = {
     containerColor: variant === "filled" ? tokens.primary : tokens.accent,
     contentColor: tokens[ink],
-    disabledContainerColor: tokens.disabled,
-    disabledContentColor: tokens.disabledForeground,
+    // One disabled look (DC-30): a text pill keeps no container when disabled.
+    ...disabledColors(theme.color, variant === "text" ? "none" : "filled"),
   };
   const content = (
     <>

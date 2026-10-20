@@ -27,7 +27,9 @@ import {
 import type { ColorValue } from "react-native";
 import { iosHitArea } from "../components/nativeModifiers";
 import { ICONS } from "../icons";
+import { NativeText } from "../primitives/NativeText";
 import type { Theme } from "../theme/theme";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { SwiftButtonPart } from "../controls/native/ButtonIos";
 import type { RowAction } from "./actions";
@@ -102,21 +104,16 @@ function Content(props: r<FormRowProps>) {
       <VStack alignment="leading" spacing={2}>
         <Text
           modifiers={[
-            font({ textStyle: "body" }),
+            font(nativeFont("rowTitle", "ios")),
             ...(color === null ? [] : [foregroundStyle(color)]),
           ]}
         >
           {props.title}
         </Text>
         {props.subtitle !== undefined && (
-          <Text
-            modifiers={[
-              font({ textStyle: "footnote" }),
-              foregroundStyle(theme.tokens.mutedForeground),
-            ]}
-          >
+          <NativeText textStyle="caption" tone="secondary">
             {props.subtitle}
-          </Text>
+          </NativeText>
         )}
       </VStack>
       <Spacer />

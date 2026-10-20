@@ -1,7 +1,7 @@
 import { View } from "react-native";
 import { HIDDEN } from "../components/a11y";
-import { Icon as Glyph } from "../components/Icon";
 import type { IconName } from "../icons";
+import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -33,9 +33,7 @@ function filled(theme: r<Theme>, props: r<IconTileProps>): boolean {
 }
 
 /** The glyph, or a step's number, centred on the tile. */
-function Content(
-  props: r<IconTileProps & { look: TileLook; glyph: number; bare: boolean }>,
-) {
+function Content(props: r<IconTileProps & { look: TileLook; bare: boolean }>) {
   if (props.label !== undefined)
     return (
       <Text textStyle="supporting" strong>
@@ -43,12 +41,10 @@ function Content(
       </Text>
     );
   return (
-    <Glyph
+    <Icon
       name={props.icon}
-      size={props.glyph}
-      color={
-        props.bare ? BARE_GLYPH[props.tone ?? "neutral"] : props.look.glyph
-      }
+      size={props.size}
+      tone={props.bare ? BARE_GLYPH[props.tone ?? "neutral"] : props.look.glyph}
     />
   );
 }
@@ -65,7 +61,6 @@ export function IconTile(props: r<IconTileProps>) {
   const tone = props.tone ?? "neutral";
   const look = tileLook(theme, tone);
   const box = theme.size.tile[props.size];
-  const glyph = theme.size.icon[props.size].glyph;
   const fill = filled(theme, props);
   return (
     <View
@@ -79,7 +74,7 @@ export function IconTile(props: r<IconTileProps>) {
         ...(fill ? { backgroundColor: look.fill } : {}),
       }}
     >
-      <Content {...props} look={look} glyph={glyph} bare={!fill} />
+      <Content {...props} look={look} bare={!fill} />
     </View>
   );
 }

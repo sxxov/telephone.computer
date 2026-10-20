@@ -1,13 +1,13 @@
 import { useEffect, useRef } from "react";
 import { AccessibilityInfo, View } from "react-native";
-import { Icon as Glyph } from "../components/Icon";
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons";
+import { Icon } from "../primitives/Icon";
 import { Surface } from "../primitives/Surface";
 import { Text } from "../primitives/Text";
+import type { IconTone } from "../primitives/tone";
 import type { Action, Layout } from "../primitives/vocabulary";
 import { marks } from "../theme/marks";
-import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { CalloutPicture, type CalloutMedia } from "./media";
 
@@ -26,10 +26,10 @@ export type CalloutProps = {
 };
 
 /** Each tone's glyph and its colour. Warning takes the amber of a status that waits. */
-const TONES: Record<CalloutTone, { icon?: IconName; ink: TokenName }> = {
-  default: { ink: "mutedForeground" },
-  info: { icon: "info", ink: "foreground" },
-  warning: { icon: "warning", ink: "offline" },
+const TONES: Record<CalloutTone, { icon?: IconName; ink: IconTone }> = {
+  default: { ink: "secondary" },
+  info: { icon: "info", ink: "default" },
+  warning: { icon: "warning", ink: "warning" },
   destructive: { icon: "warning", ink: "destructive" },
 };
 
@@ -104,11 +104,7 @@ export function Callout(props: r<CalloutProps>) {
         }}
       >
         {icon === undefined ? null : (
-          <Glyph
-            name={icon}
-            size={theme.size.icon.row.glyph}
-            color={tone.ink}
-          />
+          <Icon name={icon} size="row" tone={tone.ink} />
         )}
         <View style={{ flex: 1, gap: roles.gap, alignItems: "flex-start" }}>
           <Words {...props} spoken={spoken} />

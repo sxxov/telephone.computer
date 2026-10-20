@@ -38,8 +38,9 @@ function spoken(props: r<AvatarProps>): string | undefined {
 }
 
 /** The mark at the bottom corner: the (+) when a photo can be set, else the network's logo. */
-function bottomMark(props: r<AvatarProps>, glyph: number, logo: number) {
-  if (props.addBadge === true) return { kind: "add" as const, glyph };
+function bottomMark(props: r<AvatarProps>, logo: number) {
+  if (props.addBadge === true)
+    return { kind: "add" as const, avatar: props.size };
   if (props.badge === undefined) return null;
   return { kind: "network" as const, network: props.badge, logo };
 }
@@ -59,7 +60,7 @@ export function Avatar(props: r<AvatarProps>) {
   const role = marks(theme).avatar[props.size];
   const label = spoken(props);
   const corner = { size: role.corner, offset: role.cornerOffset };
-  const bottom = bottomMark(props, role.cornerGlyph, role.cornerLogo);
+  const bottom = bottomMark(props, role.cornerLogo);
   const drawn = (
     <View
       {...(label === undefined
@@ -86,7 +87,7 @@ export function Avatar(props: r<AvatarProps>) {
         <CornerMark
           {...corner}
           at="top"
-          mark={{ kind: "remove", glyph: role.cornerGlyph }}
+          mark={{ kind: "remove", avatar: props.size }}
         />
       )}
     </View>

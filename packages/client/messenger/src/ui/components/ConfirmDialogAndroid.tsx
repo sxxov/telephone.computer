@@ -9,6 +9,7 @@ import {
   useNativeState,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { androidColor } from "./nativeModifiers";
 import type {
@@ -80,7 +81,7 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
               {props.message !== undefined && (
                 <ComposeText
                   color={androidColor(tokens.mutedForeground)}
-                  style={{ typography: "bodyMedium" }}
+                  style={nativeFont("supporting", "android")}
                 >
                   {props.message}
                 </ComposeText>

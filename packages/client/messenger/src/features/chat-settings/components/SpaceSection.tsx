@@ -10,7 +10,7 @@ import {
 } from "../../groups/api";
 import { useConfirm } from "../../../ui/form/ConfirmHost";
 import { changeText, errorText } from "../../groups/text";
-import { useAnnounce } from "../announce";
+import { useAnnounce } from "../../../ui";
 import { removeFromSpaceQuestion } from "../confirmations";
 import { useChatSpace } from "../api";
 import { removeRequest, type ChatSpace } from "../space";

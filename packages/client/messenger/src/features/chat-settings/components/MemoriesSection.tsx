@@ -6,7 +6,7 @@ import {
   useClearChatMemories,
   useClearMemoriesProgress,
 } from "../../memories/api";
-import { useAnnounce } from "../announce";
+import { useAnnounce } from "../../../ui";
 import { useChatMemoryCount } from "../api";
 import { clearCaption, clearStep } from "../clear";
 import { clearMemoriesQuestion } from "../confirmations";

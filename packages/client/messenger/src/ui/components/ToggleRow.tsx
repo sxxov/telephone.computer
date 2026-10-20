@@ -17,6 +17,7 @@ import {
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { LIST } from "../theme/expressive";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { androidColor } from "./nativeModifiers";
 
@@ -73,7 +74,7 @@ function AndroidSwitch(props: r<ToggleRowProps & { minHeight: number }>) {
             <ComposeText color={androidColor(ink)}>{props.label}</ComposeText>
             <ComposeText
               color={androidColor(theme.tokens.mutedForeground)}
-              style={{ typography: "bodyMedium" }}
+              style={nativeFont("supporting", "android")}
             >
               {props.subtitle}
             </ComposeText>

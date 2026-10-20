@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { useEffect, useReducer } from "react";
-import { useTick } from "./clock";
+import { useNow } from "../../ui/hooks";
 import {
   codeView,
   e164,
@@ -44,7 +44,7 @@ export function useWhatsAppStages(): WhatsAppStages {
   const [state, dispatch] = useReducer(reduceStage, initialStage);
   const login = useWhatsAppLogin();
   const phone = e164(state.country, state.national);
-  const now = useTick(state.stage === "code");
+  const now = useNow(state.stage === "code");
   const settle = () => dispatch({ type: "settled" });
   // Leaving the screen ends an attempt still waiting for its code, so the code
   // does not stay in the Live Activity or the window.

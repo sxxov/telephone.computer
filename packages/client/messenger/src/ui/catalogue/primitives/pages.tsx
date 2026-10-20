@@ -1,19 +1,20 @@
+import { Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
+import { Image as SwiftUIImage } from "@expo/ui/swift-ui";
+import type { ReactNode } from "react";
+import { View } from "react-native";
 import { NativeHost } from "../../components/NativeHost";
 import {
-  Box,
   Icon,
   Stack,
-  Surface,
   Text,
   Touchable,
-  type BoxProps,
   type IconProps,
-  type StackProps,
-  type SurfaceProps,
   type TextProps,
-  type TouchableProps,
 } from "../../index";
 import { NativeText } from "../../primitives";
+import { useNativeIcon } from "../../symbols";
+import type { TypeStyleName } from "../../theme/typeStyles";
+import { useTheme } from "../../theme/useTheme";
 import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
 
 const STYLES: readonly TextProps["textStyle"][] = [
@@ -31,21 +32,45 @@ const STYLES: readonly TextProps["textStyle"][] = [
   "tabLabel",
 ];
 
-const TONES: readonly NonNullable<TextProps["tone"]>[] = [
-  "default",
-  "secondary",
-  "tertiary",
-  "destructive",
-];
+const TONES = ["default", "secondary", "tertiary", "destructive"] as const;
+
+const LONG =
+  "A long line that is cut short at the end of its last line, as a row title or a preview is when the words run on";
+
+/** The accent fill, which `onAccent` text and glyphs sit on. */
+function OnAccent(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        backgroundColor: theme.color.accent.fill,
+        borderRadius: theme.radius.card,
+        padding: theme.spacing[3],
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** A control that is disabled, so its content draws the one disabled look. */
+export function Disabled(props: r<{ children: ReactNode }>) {
+  return (
+    <Touchable onPress={NOTHING} disabled accessibilityLabel="Disabled">
+      {props.children}
+    </Touchable>
+  );
+}
 
 export function TextPage() {
   return (
     <Variants>
       {STYLES.map((style) => (
-        <Variant key={style} name={style}>
+        <Variant key={style} name={`${style}, regular and strong`}>
           <Text textStyle={style}>Dinner on Friday</Text>
           <Text textStyle={style} strong>
-            Dinner on Friday (strong)
+            Aisha Rahman
           </Text>
         </Variant>
       ))}
@@ -55,14 +80,44 @@ export function TextPage() {
             {tone}
           </Text>
         ))}
+        <OnAccent>
+          <Text textStyle="body" tone="onAccent">
+            onAccent
+          </Text>
+        </OnAccent>
       </Variant>
-      <Variant name="Mono, selectable, centred, one line">
-        <Text textStyle="body" mono selectable align="center">
+      <Variant name="Disabled (in a disabled control, every tone)">
+        <Disabled>
+          <Stack gap="item">
+            {TONES.map((tone) => (
+              <Text key={tone} textStyle="body" tone={tone}>
+                {tone}
+              </Text>
+            ))}
+          </Stack>
+        </Disabled>
+      </Variant>
+      <Variant name="Align start, center, end">
+        {(["start", "center", "end"] as const).map((align) => (
+          <Text key={align} textStyle="supporting" align={align}>
+            {align}
+          </Text>
+        ))}
+      </Variant>
+      <Variant name="One line, two lines">
+        <Text textStyle="rowTitle" lines={1}>
+          {LONG}
+        </Text>
+        <Text textStyle="supporting" tone="secondary" lines={2}>
+          {LONG}
+        </Text>
+      </Variant>
+      <Variant name="Mono and selectable; a heading">
+        <Text textStyle="body" mono selectable>
           ABCD-1234
         </Text>
-        <Text textStyle="body" lines={1}>
-          A long line that is cut short at the end of its one line, as a row
-          title is
+        <Text textStyle="sectionHeader" heading>
+          Announced as a heading
         </Text>
       </Variant>
     </Variants>
@@ -73,15 +128,44 @@ export function NativeTextPage() {
   return (
     <Variants>
       <Note>
-        Text inside a SwiftUI or Compose host, in the same styles (kit only).
+        Text inside a SwiftUI or Compose host, in the same styles and tones (kit
+        only).
       </Note>
       {STYLES.map((style) => (
         <Variant key={style} name={style}>
           <NativeHost matchContents>
             <NativeText textStyle={style}>Dinner on Friday</NativeText>
           </NativeHost>
+          <NativeHost matchContents>
+            <NativeText textStyle={style} strong>
+              Aisha Rahman
+            </NativeText>
+          </NativeHost>
         </Variant>
       ))}
+      <Variant name="Tones">
+        {TONES.map((tone) => (
+          <NativeHost key={tone} matchContents>
+            <NativeText textStyle="body" tone={tone}>
+              {tone}
+            </NativeText>
+          </NativeHost>
+        ))}
+      </Variant>
+      <Variant name="Disabled">
+        <Disabled>
+          <NativeHost matchContents>
+            <NativeText textStyle="body">In a disabled control</NativeText>
+          </NativeHost>
+        </Disabled>
+      </Variant>
+      <Variant name="One line">
+        <NativeHost matchContents={{ vertical: true }}>
+          <NativeText textStyle="rowTitle" lines={1}>
+            {LONG}
+          </NativeText>
+        </NativeHost>
+      </Variant>
     </Variants>
   );
 }
@@ -95,137 +179,81 @@ const SIZES: readonly IconProps["size"][] = [
   "hero",
 ];
 
+/** The text style an icon role sits beside, to show the glyph against it. */
+const BESIDE: Record<IconProps["size"], TypeStyleName> = {
+  inline: "body",
+  row: "rowTitle",
+  button: "button",
+  buttonSmall: "smallButton",
+  chip: "smallButton",
+  hero: "heading",
+};
+
+/** One role drawn in a native host, as a Compose or SwiftUI control draws its glyph. */
+function NativeGlyph(props: r<{ size: IconProps["size"] }>) {
+  const theme = useTheme();
+  const symbol = useNativeIcon("memory", props.size);
+  if (theme.platform === "ios")
+    return (
+      <NativeHost matchContents>
+        <SwiftUIImage
+          systemName={symbol.ios}
+          size={symbol.size}
+          color={symbol.color}
+        />
+      </NativeHost>
+    );
+  if (symbol.android === null) return null;
+  return (
+    <NativeHost matchContents>
+      <ComposeIcon
+        source={symbol.android}
+        size={symbol.size}
+        tint={symbol.color}
+      />
+    </NativeHost>
+  );
+}
+
 export function IconPage() {
   return (
     <Variants>
       {SIZES.map((size) => (
-        <Variant key={size} name={size}>
+        <Variant key={size} name={`${size}: tones, beside its text`}>
           <Cluster>
             <Icon name="memory" size={size} />
             <Icon name="search" size={size} tone="secondary" />
+            <Icon name="forward" size={size} tone="tertiary" />
             <Icon name="trash" size={size} tone="destructive" />
+            <Stack direction="horizontal" gap="item" align="center">
+              <Icon name="people" size={size} />
+              <Text textStyle={BESIDE[size]}>Members</Text>
+            </Stack>
           </Cluster>
         </Variant>
       ))}
-    </Variants>
-  );
-}
-
-const LEVELS: readonly SurfaceProps["level"][] = ["base", "raised", "inset"];
-
-export function SurfacePage() {
-  return (
-    <Variants>
-      {LEVELS.map((level) => (
-        <Variant key={level} name={level}>
-          <Surface level={level} padding="item">
-            <Text textStyle="body">On the {level} level</Text>
-          </Surface>
-        </Variant>
-      ))}
-      <Variant name="Raised, square">
-        <Surface level="raised" shape="none" padding="section">
-          <Text textStyle="body">Section padding, no corners</Text>
-        </Surface>
+      <Variant name="onAccent, and disabled">
+        <Cluster>
+          <OnAccent>
+            <Icon name="send" size="button" tone="onAccent" />
+          </OnAccent>
+          <Disabled>
+            <Stack direction="horizontal" gap="item" align="center">
+              <Icon name="trash" size="button" tone="destructive" />
+              <Text textStyle="button" tone="destructive">
+                Delete
+              </Text>
+            </Stack>
+          </Disabled>
+        </Cluster>
       </Variant>
-    </Variants>
-  );
-}
-
-const PADDINGS: readonly NonNullable<BoxProps["padding"]>[] = [
-  "item",
-  "section",
-  { horizontal: "screenMargin" },
-];
-
-export function BoxPage() {
-  return (
-    <Variants>
-      {PADDINGS.map((padding) => (
-        <Variant
-          key={JSON.stringify(padding)}
-          name={`Padding ${JSON.stringify(padding)}`}
-        >
-          <Surface level="inset">
-            <Box padding={padding}>
-              <Text textStyle="body">Inside the box</Text>
-            </Box>
-          </Surface>
-        </Variant>
-      ))}
-    </Variants>
-  );
-}
-
-const STACKS: readonly (StackProps & { name: string })[] = [
-  { name: "Vertical, item gap", gap: "item" },
-  {
-    name: "Horizontal, item gap, centred",
-    direction: "horizontal",
-    gap: "item",
-    align: "center",
-  },
-  { name: "Horizontal, spread", direction: "horizontal", justify: "between" },
-  {
-    name: "Horizontal, wrapping, section gap",
-    direction: "horizontal",
-    gap: "section",
-    wrap: true,
-  },
-];
-
-export function StackPage() {
-  return (
-    <Variants>
-      {STACKS.map(({ name, ...stack }) => (
-        <Variant key={name} name={name}>
-          <Stack {...stack}>
-            <Text textStyle="body">One</Text>
-            <Text textStyle="body">Two</Text>
-            <Text textStyle="body">Three</Text>
-          </Stack>
-        </Variant>
-      ))}
-    </Variants>
-  );
-}
-
-const TOUCHABLES: readonly (Omit<TouchableProps, "children"> & {
-  name: string;
-})[] = [
-  { name: "Control", onPress: NOTHING, accessibilityLabel: "Open" },
-  {
-    name: "Row",
-    onPress: NOTHING,
-    feedback: "row",
-    accessibilityLabel: "Open the row",
-  },
-  {
-    name: "Disabled",
-    onPress: NOTHING,
-    disabled: true,
-    accessibilityLabel: "Open, disabled",
-  },
-  {
-    name: "Busy",
-    onPress: NOTHING,
-    busy: true,
-    accessibilityLabel: "Open, busy",
-  },
-];
-
-export function TouchablePage() {
-  return (
-    <Variants>
-      {TOUCHABLES.map(({ name, ...touchable }) => (
-        <Variant key={name} name={name}>
-          <Touchable {...touchable}>
-            <Box padding="item">
-              <Text textStyle="body">Press me</Text>
-            </Box>
-          </Touchable>
-        </Variant>
-      ))}
+      <Variant name="In a native host (useNativeIcon), each role">
+        <Cluster>
+          {SIZES.map((size) => (
+            <NativeGlyph key={size} size={size} />
+          ))}
+        </Cluster>
+      </Variant>
     </Variants>
   );
 }

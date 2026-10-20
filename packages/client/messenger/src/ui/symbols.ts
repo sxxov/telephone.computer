@@ -12,6 +12,9 @@ import {
   type ImageSourcePropType,
 } from "react-native";
 import { ICONS, type IconName } from "./icons";
+import type { IconRole } from "./primitives/iconSize";
+import { toneColor, useControlState, type IconTone } from "./primitives/tone";
+import { ANDROID_SIZES } from "./theme/sizes";
 import type { TokenName } from "./theme/theme";
 import { useTheme } from "./theme/useTheme";
 
@@ -49,8 +52,11 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "share",
 ];
 
-/** The size Material 3 draws an icon in a bar at, in dp. */
-export const BAR_SYMBOL_SIZE = 24;
+/**
+ * @deprecated The size Material 3 draws an icon in a bar at, in dp: the
+ * `button` icon role. Native hosts take a role through `useNativeIcon`.
+ */
+export const BAR_SYMBOL_SIZE = ANDROID_SIZES.icon.button.glyph;
 
 /** A symbol as a native component takes it, on each platform. */
 type NativeSymbol = { ios: SFSymbol; android: ImageSourcePropType | null };
@@ -153,7 +159,35 @@ export function useNativeSymbol(
   size: number,
   token: TokenName,
 ): NativeSymbol {
-  const color = useTheme().tokens[token];
+  return useDrawnSymbol(name, size, useTheme().tokens[token]);
+}
+
+/**
+ * A symbol at an icon's size role and tone, for a native control (a Compose
+ * `Icon`, a SwiftUI `Image`): the kit's way to draw a glyph in a native host,
+ * so it matches the React Native `Icon` of the same role (ui-library.md §5.4).
+ * `size` is the role's dp on Android, the size a Compose `Icon` takes; on iOS
+ * the symbol takes its size from the SwiftUI text style around it. `color` is
+ * the tone's, the one disabled colour inside a disabled control.
+ */
+export function useNativeIcon(
+  name: IconName,
+  role: IconRole,
+  tone?: IconTone,
+): NativeSymbol & { size: number; color: ColorValue } {
+  const theme = useTheme();
+  const { disabled } = useControlState();
+  const size = theme.size.icon[role].glyph;
+  const color = toneColor(theme, tone, disabled);
+  return { ...useDrawnSymbol(name, size, color), size, color };
+}
+
+/** A symbol drawn to an image in a colour, drawn again when the image is ready. */
+function useDrawnSymbol(
+  name: IconName,
+  size: number,
+  color: r<ColorValue>,
+): NativeSymbol {
   const [, redraw] = useState(0);
   useEffect(() => {
     if (

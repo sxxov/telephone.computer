@@ -1,3 +1,5 @@
-// The kit's hooks (ui-library.md §5.1): useReducedMotion, useAnnounce, useNow, useBottomInset and
-// useListDefaults land here with the kit card that first needs each; none is public yet.
-export {};
+// The kit's hooks (ui-library.md §5.1). useBottomInset and useListDefaults land with the screen and
+// list cards that first need them (UL-16, UL-12).
+export { useAnnounce } from "./useAnnounce";
+export { useNow } from "./useNow";
+export { useReducedMotion } from "./useReducedMotion";

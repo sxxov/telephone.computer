@@ -3,11 +3,8 @@ import { Text as NativeTextView } from "react-native";
 import type { TypeStyleName } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useLayout } from "./layout";
+import { toneColor, useControlState, type Tone } from "./tone";
 import type { Layout } from "./vocabulary";
-
-/** The colour roles text takes: `secondary` for supporting text, `tertiary` for decoration only. */
-type TextTone =
-  "default" | "secondary" | "tertiary" | "destructive" | "onAccent";
 
 export type TextProps = {
   /**
@@ -16,7 +13,8 @@ export type TextProps = {
    * features (§9.2) never meets a legitimate use.
    */
   textStyle: TypeStyleName;
-  tone?: TextTone;
+  /** The colour role: `secondary` for supporting text, `tertiary` for decoration only. */
+  tone?: Tone;
   /** The style's heavier weight, never a different size: a person's or a chat's name. */
   strong?: boolean;
   align?: "start" | "center" | "end";
@@ -35,20 +33,19 @@ export type TextProps = {
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
-/** Text in a type style and a colour role (UL-10 fills in the rest of the primitive). */
+/**
+ * Text in a type style and a colour role, on both platforms. On iOS it grows
+ * with Dynamic Type along its style's own ramp (Body text as Body does, a
+ * large title as Large Title does), up to the style's cap; on Android it
+ * grows with the font size in sp. Inside a disabled control it takes the one
+ * disabled colour (DC-30).
+ */
 export function Text(props: r<TextProps>) {
   const theme = useTheme();
+  const { disabled } = useControlState();
   const placement = useLayout(props.layout);
   const style = theme.textStyle[props.textStyle];
   const { maxFontSizeMultiplier, ...type } = style.rn;
-  const { text, status } = theme.color;
-  const tone = props.tone ?? "default";
-  const color =
-    tone === "default"
-      ? text.primary
-      : tone === "destructive"
-        ? status.destructive
-        : text[tone];
   return (
     <NativeTextView
       accessibilityRole={props.heading === true ? "header" : undefined}
@@ -58,12 +55,10 @@ export function Text(props: r<TextProps>) {
       selectable={props.selectable}
       style={[
         type,
-        { color },
+        { color: toneColor(theme, props.tone, disabled) },
         props.strong === true && { fontWeight: style.strong },
         props.align !== undefined && { textAlign: ALIGN[props.align] },
-        props.mono === true && {
-          fontFamily: theme.platform === "ios" ? "Menlo" : "monospace",
-        },
+        props.mono === true && { fontFamily: theme.font.mono },
         placement,
       ]}
     >

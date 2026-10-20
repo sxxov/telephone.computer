@@ -5,7 +5,7 @@ import type { ConversationTarget } from "../../conversation/api";
 import { chatSearchRoute } from "../../conversation/routes";
 import { networkLabel } from "../../../lib/network";
 import { useMediaImage } from "../../media/api";
-import { useAnnounce } from "../announce";
+import { useAnnounce } from "../../../ui";
 import { useOpenSourceApp } from "../api";
 import { openFailureText, openStatusText } from "../open-app";
 import { HeaderActions, type HeaderActionsProps } from "./HeaderActions";

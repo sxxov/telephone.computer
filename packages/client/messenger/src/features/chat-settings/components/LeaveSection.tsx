@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import { useMutation } from "@tanstack/react-query";
 import { useConfirm } from "../../../ui/form/ConfirmHost";
-import { useAnnounce } from "../announce";
+import { useAnnounce } from "../../../ui";
 import { exitQuestion, reportQuestion } from "../confirmations";
 import {
   hasLeaveOptions,

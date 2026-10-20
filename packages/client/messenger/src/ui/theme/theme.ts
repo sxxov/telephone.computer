@@ -31,6 +31,7 @@ import {
   type TypeStyle,
 } from "./scale";
 import type { Scheme } from "./spec";
+import { MONO_FONT, STATE_ROLES, type StateRoles } from "./states";
 import { NETWORK_TOKEN, type TokenName } from "./tokens";
 import {
   ANDROID_TYPE_STYLES,
@@ -64,6 +65,10 @@ export type Theme = {
   /** The size roles: icons, avatars, tiles, controls and the touch target (and theme v1's sizes). */
   size: Sizes;
   motion: typeof MOTION_ROLES;
+  /** The state layers' values that are not colours (the colours are `color.state`). */
+  state: StateRoles;
+  /** The fixed-width face, for a code the person reads out. */
+  font: { mono: string };
   /**
    * What a `@expo/ui` host seeds its native palette from: the accent (C135).
    * On iOS it is the SwiftUI tint, so a host that must keep the system's own
@@ -108,6 +113,8 @@ function build(
     radius: ios ? IOS_RADII : ANDROID_RADII,
     size: ios ? IOS_SIZES : ANDROID_SIZES,
     motion: MOTION_ROLES,
+    state: STATE_ROLES,
+    font: { mono: MONO_FONT[platform] },
     seed: colors.color.accent.fill,
     avatar: sibling?.avatar ?? avatarOf(platform, scheme),
     spaceIconTints:

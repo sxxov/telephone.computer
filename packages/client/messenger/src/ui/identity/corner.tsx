@@ -2,8 +2,9 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { HIDDEN } from "../components/a11y";
 import { BrandLogo as Art } from "../components/BrandLogo";
-import { Icon as Glyph } from "../components/Icon";
+import { Icon } from "../primitives/Icon";
 import { marks } from "../theme/marks";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { useRing } from "./ring";
 
@@ -43,7 +44,7 @@ export function CornerMark(
       at: "top" | "bottom";
       mark:
         | { kind: "network"; network: SourceNetwork; logo: number }
-        | { kind: "add" | "remove"; glyph: number };
+        | { kind: "add" | "remove"; avatar: keyof Theme["size"]["avatar"] };
     }
   >,
 ) {
@@ -86,10 +87,10 @@ export function CornerMark(
               justifyContent: "center",
             }}
           >
-            <Glyph
+            <Icon
               name={mark.kind === "add" ? "add" : "close"}
-              size={mark.glyph}
-              color="primaryForeground"
+              size={{ avatar: mark.avatar, part: "corner" }}
+              tone="onAccent"
             />
           </View>
         </View>

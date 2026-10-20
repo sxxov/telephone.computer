@@ -24,6 +24,7 @@ import {
 import { useState } from "react";
 import { ICONS, type IconName } from "../icons";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../symbols";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import {
   EXPRESSIVE_MENU,
@@ -160,7 +161,7 @@ function AndroidSelectMenu(props: r<SelectMenuProps>) {
                     color={androidColor(
                       chosen ? tokens.accentForeground : tokens.foreground,
                     )}
-                    style={{ typography: "bodyLarge" }}
+                    style={nativeFont("body", "android")}
                   >
                     {option.label}
                   </ComposeText>

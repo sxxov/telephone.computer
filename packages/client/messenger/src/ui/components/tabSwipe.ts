@@ -1,10 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  PanResponder,
-  useWindowDimensions,
-} from "react-native";
+import { useRef, useState } from "react";
+import { Animated, PanResponder, useWindowDimensions } from "react-native";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { Tab } from "./TabCarousel";
 import { MOTION, physics } from "../theme/expressive";
 
@@ -61,28 +57,6 @@ function swipeTarget(
   if (Math.abs(drag.dx) < SWIPE_DISTANCE && Math.abs(drag.vx) < SWIPE_SPEED)
     return null;
   return neighbour(tabs, selected, drag.dx);
-}
-
-/** Whether the person has asked the system to reduce motion; read at start and kept current. */
-function useReduceMotion(): { current: boolean } {
-  const reduced = useRef(false);
-  useEffect(() => {
-    let live = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on: boolean) => {
-      if (live) reduced.current = on;
-    });
-    const watch = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      (on: boolean) => {
-        reduced.current = on;
-      },
-    );
-    return () => {
-      live = false;
-      watch.remove();
-    };
-  }, []);
-  return reduced;
 }
 
 /**
@@ -161,7 +135,7 @@ export function useTabSwipe(
   // The responder is made once; it reads the latest tabs and width through this ref.
   const latest = useRef({ tabs, selected, onSelect, width });
   latest.current = { tabs, selected, onSelect, width };
-  const reduced = useReduceMotion();
+  const reduced = useReducedMotion();
   const slide = useSlide();
   // Where the finger came down: the drag is measured from it, not from where the responder was granted.
   const touch = useRef<Touch | null>(null);
@@ -189,7 +163,7 @@ export function useTabSwipe(
           event.nativeEvent.pageY,
           0,
         );
-        if (drag === null || reduced.current) return;
+        if (drag === null || reduced.current === true) return;
         const now = latest.current;
         const held = neighbour(now.tabs, now.selected, drag.dx) === null;
         slide.follow(held ? drag.dx * RESISTANCE : drag.dx);
@@ -203,7 +177,7 @@ export function useTabSwipe(
         if (drag === null) return;
         const now = latest.current;
         const to = swipeTarget(now.tabs, now.selected, drag);
-        if (reduced.current) {
+        if (reduced.current === true) {
           if (to !== null) now.onSelect(to);
         } else if (to === null) slide.springBack();
         else
@@ -213,7 +187,7 @@ export function useTabSwipe(
       },
       // The system took the gesture (a call, a notification): nothing is chosen.
       onPanResponderTerminate: () => {
-        if (!reduced.current) slide.springBack();
+        if (reduced.current !== true) slide.springBack();
       },
     });
     return {

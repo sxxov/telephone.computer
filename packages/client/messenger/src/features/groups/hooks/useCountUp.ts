@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useReducedMotion } from "../../../ui/hooks";
 import { countAt } from "../gift";
 
 /**
@@ -8,7 +8,14 @@ import { countAt } from "../gift";
  */
 export function useCountUp(total: number): number {
   const [value, setValue] = useState(0);
+  // Null until the system answers: the count waits for it, so it never starts a rise it would stop.
+  const reduced = useReducedMotion().current;
   useEffect(() => {
+    if (reduced === null) return undefined;
+    if (reduced) {
+      setValue(total);
+      return undefined;
+    }
     let live = true;
     let frame: number | undefined;
     const rise = () => {
@@ -21,15 +28,11 @@ export function useCountUp(total: number): number {
       };
       step();
     };
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduced: boolean) => {
-      if (!live) return;
-      if (reduced) setValue(total);
-      else rise();
-    });
+    rise();
     return () => {
       live = false;
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [total]);
+  }, [total, reduced]);
   return value;
 }

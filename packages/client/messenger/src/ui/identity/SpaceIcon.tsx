@@ -1,6 +1,6 @@
 import { shapeName } from "../components/ExpressiveShape";
-import { Icon as Glyph } from "../components/Icon";
 import type { IconName } from "../icons";
+import { Icon } from "../primitives/Icon";
 import { marks } from "../theme/marks";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -44,7 +44,10 @@ export function SpaceIcon(props: r<SpaceIconProps>) {
       }
       glyph={
         props.look === null ? undefined : (
-          <Glyph name={props.look.icon} size={role.glyph} color="foreground" />
+          <Icon
+            name={props.look.icon}
+            size={{ avatar: props.size, part: "glyph" }}
+          />
         )
       }
     />

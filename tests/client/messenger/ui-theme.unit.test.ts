@@ -136,6 +136,8 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
       "radius",
       "size",
       "motion",
+      "state",
+      "font",
       "seed",
       "avatar",
       "spaceIconTints",

@@ -19,6 +19,7 @@ import {
 import type { IconName } from "../icons";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
+import { disabledColors } from "../theme/states";
 import { useTheme } from "../theme/useTheme";
 import { ICON_SIZE } from "./Icon";
 import type { Layout } from "./layout";
@@ -62,7 +63,7 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
   const symbol = useNativeSymbol(
     props.icon ?? "more",
     glyph,
-    disabled ? "subtle" : "foreground",
+    disabled ? "disabledForeground" : "foreground",
   );
   return (
     <NativeHost
@@ -79,8 +80,7 @@ function AndroidIconButton(props: r<GlassIconButtonProps>) {
         colors={{
           containerColor: tokens.secondary,
           contentColor: tokens.foreground,
-          disabledContainerColor: tokens.disabled,
-          disabledContentColor: tokens.subtle,
+          ...disabledColors(theme.color, "filled"),
         }}
         modifiers={[
           // The regular button is Material's own 40 dp container, and a size here would stop its touch target from growing.
@@ -105,7 +105,7 @@ function IosIconButton(props: r<GlassIconButtonProps>) {
   const symbol = useNativeSymbol(
     props.icon ?? "more",
     glyph,
-    disabled ? "subtle" : "foreground",
+    disabled ? "disabledForeground" : "foreground",
   );
   return (
     <NativeHost layout={spaceOf(theme, diameter, props.layout)} matchContents>
@@ -129,7 +129,9 @@ function IosIconButton(props: r<GlassIconButtonProps>) {
             // The glyph's weight matches the semibold labels of the buttons beside it.
             font({ size: glyph, weight: "semibold" }),
             foregroundStyle(
-              disabled ? theme.tokens.subtle : theme.tokens.foreground,
+              disabled
+                ? theme.tokens.disabledForeground
+                : theme.tokens.foreground,
             ),
           ]}
         />

@@ -510,7 +510,7 @@ test("an icon button is the system glass circle on iOS: regular, or small in a 4
   ]);
 });
 
-test("a disabled icon button takes no tap on its margin and dims its glyph", () => {
+test("a disabled icon button takes no tap on its margin and draws its glyph in the one disabled colour (DC-30)", () => {
   useThemeKind("ios");
   const off = draw(GlassIconButton, {
     label: "Send",
@@ -528,7 +528,7 @@ test("a disabled icon button takes no tap on its margin and dims its glyph", () 
   ).toBe(false);
   expect(
     modifierOf(nodes(off, "SwiftImage")[0]!, "foregroundStyle").style,
-  ).toBe(env.theme.tokens.subtle);
+  ).toBe(env.theme.color.text.disabled);
   expect(pressable(off, "Send").props.disabled).toBe(true);
 });
 

@@ -168,7 +168,11 @@ test("on Android the counts sit 8 dp under the bar in bodySmall, as iOS spaces i
   const note = nodes(tree, "ComposeText").find((node) =>
     text(node).includes("4,300 messages"),
   );
-  expect(note?.props.style).toEqual({ typography: "bodySmall" });
+  // The caption style's Compose form (nativeFont).
+  expect(note?.props.style).toEqual({
+    typography: "bodySmall",
+    fontWeight: "400",
+  });
   expect(note?.props.modifiers).toEqual([
     expect.objectContaining({ $type: "padding", top: 8 }),
   ]);

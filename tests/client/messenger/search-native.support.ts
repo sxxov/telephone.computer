@@ -90,6 +90,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  lineLimit: modifier("lineLimit", "limit"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onAppear: (handler: () => void) => ({
     $type: "onAppear",

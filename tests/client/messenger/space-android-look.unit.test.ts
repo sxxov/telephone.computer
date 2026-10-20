@@ -174,8 +174,10 @@ test("a switch row with supporting text is M3's two-line item on Android; withou
     "Select all chats",
     "Includes chats you link later",
   ]);
+  // The supporting style's Compose form (nativeFont).
   expect(nodes(two, "ComposeText")[1]?.props.style).toEqual({
     typography: "bodyMedium",
+    fontWeight: "400",
   });
   const one = draw(ToggleRow, {
     label: "Select all chats",
