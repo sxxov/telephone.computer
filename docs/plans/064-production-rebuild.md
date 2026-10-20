@@ -200,7 +200,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
 | DR-22 | The reply sheet lift on Android lands on every open | DR-19 | orch | done | 8fd2bf41 |
 | DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | done | 7460e1e6 |
-| UL-01 | App rules written through ui.md | — | orch | todo | |
+| UL-01 | App rules written through ui.md | — | orch | done | 5ed8d7c5 |
 | UL-02 | Theme v2: roles | — | orch | todo | |
 | UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
 | UL-05 | Shared helpers (`src/lib`) | — | orch | todo | |

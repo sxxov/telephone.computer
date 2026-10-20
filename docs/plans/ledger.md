@@ -1,5 +1,10 @@
 # Planning ledger
 
+## UL-01 done — 2026-10-21
+
+- **Change:** `5ed8d7c5`: every ui.md sentence that contradicted §0 (R-1…R-13) now follows it and cites its rule: raised surfaces lighter (sheets included), pure greyscale, glass buttons on iOS in content, one prominent primary, radios and round checks, search at the top (48 dp Android), Space pills with the add as the last pill, chevron-only back on large-title pages, no app-drawn shadows with dimming overlays, callouts for flow notes, the flat Android chat list. The value tables are left to UL-02, with a note under each.
+- **Evidence:** docs only; guard and format:check pass.
+
 ## UI library track queued (C139) — 2026-10-21
 
 - **Why:** the owner called a maintenance break after round 3 (59 comments, 44 re-raising earlier ones). Nine read-only audits (`docs/scratch/maintenance/audit/`) found the root causes: the kit hands out values, not decisions; one job has several builds (7 search looks, 6 selection marks, 4 Android menus, 10 button components); platform branches live in 82 feature files; comments were fixed per screen; ui.md contradicted the owner; the kit was frozen during the DR cards. Problems fixed once in a shared owner never came back.
