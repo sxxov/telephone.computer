@@ -23,6 +23,8 @@ export type RemovableAvatarProps = {
 };
 
 /**
+ * @deprecated Use the kit's `Avatar` with `onRemove` (`src/ui/identity`, UL-15); the strip with names is SelectableList's (UL-17). Kept until the screen cards move its users.
+ *
  * A chosen chat in the strip of picks: its avatar with a small Close badge and
  * its short name below. Tapping it takes the chat out of the picks.
  */

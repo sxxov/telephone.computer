@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { plural } from "../../lib/format/plural";
 import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { hitSlopFor } from "./hit";
@@ -34,7 +35,7 @@ export function Sparkle(props: r<SparkleProps>) {
   const theme = useTheme();
   if (props.count <= 0) return null;
   const color: TokenName = TONE_COLOR[props.tone ?? "tint"];
-  const label = `${String(props.count)} ${props.count === 1 ? "memory" : "memories"} from this message`;
+  const label = `${String(props.count)} ${plural(props.count, "memory", "memories")} from this message`;
   const glyphs = (
     <View style={{ flexDirection: "row" }}>
       <Icon name="memory" size={SIZE} color={color} />

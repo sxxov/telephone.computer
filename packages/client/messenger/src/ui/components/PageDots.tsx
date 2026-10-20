@@ -17,6 +17,8 @@ export type PageDotsProps = {
 };
 
 /**
+ * @deprecated Use the kit's `PageDots` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * The page indicator of a short pager, drawn as the platform draws its own:
  * a row of round dots, the current page's in the tint colour and the rest
  * quiet. A dot goes to its page, is a touch target named by it, and dims (iOS)

@@ -8,7 +8,7 @@ import Svg, {
   Rect,
   Stop,
 } from "react-native-svg";
-import { NETWORKS } from "../networks";
+import { networkLabel } from "../../lib/network";
 import { HIDDEN } from "./a11y";
 import { BRAND_ART, type BrandArt, type BrandLayer } from "./brandArt";
 import type { Layout } from "./layout";
@@ -68,7 +68,7 @@ export function BrandLogo(props: r<BrandLogoProps>) {
         ? {
             accessible: true,
             accessibilityRole: "image",
-            accessibilityLabel: NETWORKS[props.network].label,
+            accessibilityLabel: networkLabel(props.network),
           }
         : HIDDEN)}
       style={[{ width: props.size, height: props.size }, props.layout]}

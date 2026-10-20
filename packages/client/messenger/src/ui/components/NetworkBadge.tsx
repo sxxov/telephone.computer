@@ -1,6 +1,6 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
-import { NETWORKS } from "../networks";
+import { networkLabel } from "../../lib/network";
 import type { TokenName } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
@@ -17,10 +17,16 @@ export type NetworkBadgeProps = {
   decorative?: boolean;
 };
 
-/** The source app's real logo (C137), small, in a ring of the colour behind it, at an avatar's corner. */
+/**
+ * @deprecated The kit's `NetworkBadge` (`src/ui/identity`, UL-15), or
+ * `Avatar badge` at an avatar's corner. Kept until the screen cards move its
+ * users.
+ *
+ * The source app's real logo (C137), small, in a ring of the colour behind
+ * it, at an avatar's corner.
+ */
 export function NetworkBadge(props: r<NetworkBadgeProps>) {
   const theme = useTheme();
-  const meta = NETWORKS[props.network];
   const size = theme.size.networkBadge;
   return (
     <View
@@ -29,7 +35,7 @@ export function NetworkBadge(props: r<NetworkBadgeProps>) {
         : {
             accessible: true,
             accessibilityRole: "image",
-            accessibilityLabel: meta.label,
+            accessibilityLabel: networkLabel(props.network),
           })}
       style={{
         width: size,

@@ -10,9 +10,14 @@ import {
   SpaceIconPage,
 } from "./pages";
 
-/** The pages of `src/ui/identity` (UL-08's stub facades; UL-15 fills them). */
+/** The pages of `src/ui/identity`, with the private renderers each facade draws through. */
 export const IDENTITY_PAGES: readonly CataloguePage[] = [
-  entry("avatar", "Avatar", ["Avatar"], AvatarPage),
+  entry(
+    "avatar",
+    "Avatar",
+    ["Avatar", "Face", "CornerMark", "NetworkMark"],
+    AvatarPage,
+  ),
   entry("icon-tile", "Icon tile", ["IconTile"], IconTilePage),
   entry("hero-icon", "Hero icon", ["HeroIcon"], HeroIconPage),
   entry("badge", "Badge", ["Badge"], BadgePage),

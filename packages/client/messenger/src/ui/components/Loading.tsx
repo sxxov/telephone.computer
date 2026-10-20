@@ -22,6 +22,8 @@ export type LoadingProps = {
 };
 
 /**
+ * @deprecated Use the kit's `Spinner` with `size="large"` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * A short indeterminate wait, such as a page loading. Android: M3
  * Expressive's loading indicator, the polygon that morphs through Material's
  * shapes, in the primary colour (on its container when `contained`). iOS: the

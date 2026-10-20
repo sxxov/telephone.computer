@@ -1,6 +1,7 @@
-import { ProgressBar } from "../components/ProgressBar";
+import { View } from "react-native";
 import { useLayout } from "../primitives/layout";
 import type { Layout } from "../primitives/vocabulary";
+import { Bar } from "./bar";
 
 export type ProgressProps = {
   /** How much is done, from 0 to 1; null while it cannot be told. */
@@ -10,14 +11,30 @@ export type ProgressProps = {
   layout?: Layout;
 };
 
-/** A linear progress bar. Stub: today's bar; UL-15 owns it. */
+/** A share of 0..1, clamped, as a whole percentage. */
+function percentOf(value: number): number {
+  return Math.round(Math.min(1, Math.max(0, value)) * 100);
+}
+
+/**
+ * A linear progress bar, determinate for a number and indeterminate for null.
+ * One element for a screen reader: the label with the percentage, or busy
+ * while it cannot be told.
+ */
 export function Progress(props: r<ProgressProps>) {
-  const layout = useLayout(props.layout);
+  const placement = useLayout(props.layout);
+  const percent = props.value === null ? null : percentOf(props.value);
   return (
-    <ProgressBar
-      value={props.value}
-      label={props.accessibilityLabel}
-      layout={layout}
-    />
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={props.accessibilityLabel}
+      {...(percent === null
+        ? { accessibilityState: { busy: true } }
+        : { accessibilityValue: { min: 0, max: 100, now: percent } })}
+      style={placement}
+    >
+      <Bar share={percent === null ? null : percent / 100} />
+    </View>
   );
 }

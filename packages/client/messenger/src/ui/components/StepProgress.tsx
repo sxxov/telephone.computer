@@ -13,6 +13,8 @@ export type StepProgressProps = {
 };
 
 /**
+ * @deprecated Use the kit's `StepProgress` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * Where the person is in a flow: one native progress bar, filled to the
  * current step's share of the steps, and "Step 2 of 4" beside it. A screen
  * reader hears one element, "Step 2 of 4", never the bar.

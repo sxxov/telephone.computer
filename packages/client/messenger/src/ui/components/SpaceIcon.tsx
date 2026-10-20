@@ -22,6 +22,8 @@ export type SpaceIconProps = {
 };
 
 /**
+ * @deprecated Use the kit's `SpaceIcon` (`src/ui/identity`, UL-15), at an avatar's size role. Kept until the screen cards move its users.
+ *
  * A Space's round icon: its chosen glyph on a tint, or the first letter of its
  * name until it has one. It is decoration: the name beside it says which Space.
  */

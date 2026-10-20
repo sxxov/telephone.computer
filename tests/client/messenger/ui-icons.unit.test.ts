@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GROUP_ICON_GLYPHS } from "@common/contracts/http/group-icons";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import { NETWORKS } from "../../../packages/client/messenger/src/ui/networks";
 import {
   draw,
   env,
@@ -129,13 +128,12 @@ test("every semantic name has an SF Symbol and a Material Symbol that exist, and
 
 test("the table covers every Space glyph the contract offers and the network badge marks", () => {
   for (const glyph of GROUP_ICON_GLYPHS) expect(names).toContain(glyph);
-  expect(Object.values(NETWORKS).map((network) => ICONS[network.icon])).toEqual(
-    [
-      { ios: "bubble.left.fill", android: "chat_bubble" },
-      { ios: "camera.fill", android: "photo_camera" },
-      { ios: "bolt.fill", android: "bolt" },
-    ],
-  );
+  // A network's generic symbol, for a symbol's slot; badges and tiles draw the real logo.
+  expect([ICONS.whatsapp, ICONS.instagram, ICONS.messenger]).toEqual([
+    { ios: "bubble.left.fill", android: "chat_bubble" },
+    { ios: "camera.fill", android: "photo_camera" },
+    { ios: "bolt.fill", android: "bolt" },
+  ]);
 });
 
 function sourceFiles(dir: string): string[] {

@@ -1,7 +1,11 @@
+import { shapeName } from "../components/ExpressiveShape";
+import { Icon as Glyph } from "../components/Icon";
 import type { IconName } from "../icons";
-import { SpaceIcon as Glyph } from "../components/SpaceIcon";
+import { marks } from "../theme/marks";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import type { AvatarSize } from "./Avatar";
+import { Face } from "./Face";
 
 export type SpaceIconProps = {
   /** The Space's chosen glyph and colour (an index into the Space colours), or none: its initial. */
@@ -10,14 +14,39 @@ export type SpaceIconProps = {
   size: AvatarSize;
 };
 
-/** A Space's glyph on its colour, or its initial. Stub: today's Space icon at the size role. */
+/** The fill and ink of a Space's look: its colour, or the monogram's grey when it has none or one this app does not know. */
+function colours(theme: r<Theme>, tone: number | null) {
+  const tints = theme.spaceIconTints;
+  const tint = tone === null ? undefined : tints[tone % tints.length];
+  return tint ?? theme.avatar;
+}
+
+/**
+ * A Space's glyph on its colour, or its initials on the monogram's grey until
+ * it has a glyph, at an avatar's size role. Android draws it in Material 3
+ * Expressive's 9-sided cookie (ui.md 1.10); iOS in a circle. It is
+ * decoration: the name beside it says which Space.
+ */
 export function SpaceIcon(props: r<SpaceIconProps>) {
   const theme = useTheme();
+  const role = marks(theme).avatar[props.size];
+  const name = props.name.trim() === "" ? "Space" : props.name.trim();
+  const tint = colours(theme, props.look?.tone ?? null);
   return (
-    <Glyph
-      look={props.look}
-      name={props.name}
-      size={theme.size.avatar[props.size]}
+    <Face
+      name={name}
+      size={role.size}
+      initials={role.initials}
+      fill={tint.background}
+      ink={tint.text}
+      shape={
+        theme.platform === "android" ? shapeName({ role: "space" }) : undefined
+      }
+      glyph={
+        props.look === null ? undefined : (
+          <Glyph name={props.look.icon} size={role.glyph} color="foreground" />
+        )
+      }
     />
   );
 }

@@ -1,5 +1,8 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { BrandLogo as Logo } from "../components/BrandLogo";
+import { View } from "react-native";
+import { networkLabel } from "../../lib/network";
+import { HIDDEN } from "../components/a11y";
+import { BrandLogo as Art } from "../components/BrandLogo";
 import { useTheme } from "../theme/useTheme";
 
 export type BrandLogoProps = {
@@ -10,7 +13,11 @@ export type BrandLogoProps = {
   decorative?: boolean;
 };
 
-/** A linked app's own logo in its own colours. Stub: today's logo at the size role. */
+/**
+ * A linked app's own logo in its own colours (C137), at a size role: beside
+ * text at the inline icon's size, leading a row at the row tile's size (the
+ * place a symbol's tile takes), heading a page at the hero tile's size.
+ */
 export function BrandLogo(props: r<BrandLogoProps>) {
   const theme = useTheme();
   const size =
@@ -18,10 +25,16 @@ export function BrandLogo(props: r<BrandLogoProps>) {
       ? theme.size.icon.inline.glyph
       : theme.size.tile[props.size];
   return (
-    <Logo
-      network={props.network}
-      size={size}
-      label={props.decorative !== true}
-    />
+    <View
+      {...(props.decorative === true
+        ? HIDDEN
+        : {
+            accessible: true,
+            accessibilityRole: "image",
+            accessibilityLabel: networkLabel(props.network),
+          })}
+    >
+      <Art network={props.network} size={size} />
+    </View>
   );
 }

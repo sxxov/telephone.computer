@@ -1,6 +1,6 @@
-import { NATIVE_UNREAD_COUNT_MAX } from "@common/contracts/limits";
 import { StyleSheet, View, type ColorValue } from "react-native";
 import type { TokenName, Theme } from "../theme/theme";
+import { badgeCap } from "../../lib/format/badge";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
 import type { Layout } from "./layout";
@@ -15,13 +15,6 @@ export type BadgeProps = BadgeContent & {
   accessibilityLabel?: string;
   layout?: Layout | undefined;
 };
-
-/** A count past the native cap reads "99+" rather than growing the badge. */
-export function badgeCount(count: number): string {
-  return count >= NATIVE_UNREAD_COUNT_MAX
-    ? `${String(NATIVE_UNREAD_COUNT_MAX - 1)}+`
-    : String(count);
-}
 
 type Look = {
   box: {
@@ -63,6 +56,9 @@ function lookOf(theme: r<Theme>, counted: boolean, compact: boolean): Look {
 }
 
 /**
+ * @deprecated A count is the kit's `Badge` (`src/ui/identity`, UL-15); a word
+ * in a pill is `Chip`. Kept until the screen cards move its users.
+ *
  * An unread count (a tint pill) or a short tinted label such as "This
  * device". A count of zero draws nothing. The parent usually carries the
  * meaning, so the badge is hidden from screen readers unless it is given a
@@ -96,7 +92,7 @@ export function Badge(props: r<BadgeProps>) {
         color={look.color}
         numberOfLines={1}
       >
-        {counted ? badgeCount(props.count) : props.label}
+        {counted ? badgeCap(props.count) : props.label}
       </Text>
     </View>
   );

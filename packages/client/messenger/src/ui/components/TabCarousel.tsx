@@ -1,7 +1,8 @@
 import { Pressable, ScrollView, View } from "react-native";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
-import { Badge, badgeCount } from "./Badge";
+import { badgeCap } from "../../lib/format/badge";
+import { Badge } from "./Badge";
 import { GlassIconButton } from "./GlassIconButton";
 import { Icon } from "./Icon";
 import { pressFeedback } from "./press";
@@ -39,7 +40,7 @@ const BADGE_AFTER = 2;
 /** What a screen reader says for a tab: its name, and its unread count when it has one. */
 function tabLabel(tab: r<Tab>): string {
   const count = tab.count ?? 0;
-  return count > 0 ? `${tab.label}, ${badgeCount(count)} unread` : tab.label;
+  return count > 0 ? `${tab.label}, ${badgeCap(count)} unread` : tab.label;
 }
 
 type TabItemProps = {

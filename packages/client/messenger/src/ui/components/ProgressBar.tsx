@@ -21,6 +21,8 @@ export function percentOf(value: number): number {
 }
 
 /**
+ * @deprecated Use the kit's `Progress` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * A bar: the system linear progress view on iOS, Material 3's linear progress
  * indicator on Android, in the tint. It is determinate for a number and
  * indeterminate for null, which the native view animates by itself. The bar

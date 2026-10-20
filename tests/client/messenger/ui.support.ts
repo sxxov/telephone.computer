@@ -72,6 +72,9 @@ const animated = {
 /** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, and a change is fired through `env.native.accessibility`. */
 const accessibilityInfo = {
   isReduceMotionEnabled: () => Promise.resolve(env.native.reduceMotion),
+  announceForAccessibility: (words: string) => {
+    env.native.announced.push(words);
+  },
   addEventListener: (event: string, listener: (on: boolean) => void) => {
     env.native.accessibility.set(event, listener);
     return { remove: () => env.native.accessibility.delete(event) };
@@ -346,6 +349,8 @@ export const env = {
     open: (_url: string): Promise<unknown> => Promise.resolve(true),
     /** The texts the app handed to the share sheet, in order. */
     shared: [] as string[],
+    /** What the app asked a screen reader to announce, in order. */
+    announced: [] as string[],
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {

@@ -113,7 +113,11 @@ function ShapedFace(props: r<AvatarProps & { shape: ShapeChoice }>) {
   );
 }
 
-/** A round avatar: initials on a neutral grey, a photo once there is one; on Android, optionally an expressive shape. */
+/**
+ * @deprecated Use the kit's `Avatar` (`src/ui/identity`, UL-15), with size roles and its marks at the corners. Kept until the screen cards move its users.
+ *
+ * A round avatar: initials on a neutral grey, a photo once there is one; on Android, optionally an expressive shape.
+ */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
   const tint = theme.avatar;

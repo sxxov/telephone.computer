@@ -113,6 +113,8 @@ function Content(props: r<IconTileProps & { glyph: number; ink: TokenName }>) {
 }
 
 /**
+ * @deprecated Use the kit's `IconTile` and `HeroIcon` (`src/ui/identity`, UL-15), or `BrandLogo` for a network. Kept until the screen cards move its users.
+ *
  * The small tile that leads a list row: a glyph on a tinted fill, 30 pt with
  * an 8 pt radius on iOS, and on Android Material's 40 dp icon container, a
  * circle holding a 24 dp glyph (or one of the expressive shapes, `shape`).

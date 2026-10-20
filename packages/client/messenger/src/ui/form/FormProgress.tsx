@@ -34,6 +34,8 @@ export type FormProgressProps = {
 };
 
 /**
+ * @deprecated Use the kit's `Progress` or `StepProgress` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * A progress row: the system `ProgressView` on iOS and Material 3's linear
  * progress indicator on Android, under the words that say what is measured,
  * as one element for a screen reader with the percentage.

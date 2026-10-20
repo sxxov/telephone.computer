@@ -22,6 +22,8 @@ export type ActivityLabelProps = {
 };
 
 /**
+ * @deprecated Use the kit's `Spinner` (`src/ui/feedback`, UL-15). Kept until the screen cards move its users.
+ *
  * An indeterminate activity indicator with its words: the system spinner
  * (`ProgressView`) on iOS, Material 3's circular progress indicator on Android,
  * in the tint, then the label. The two are one element for a screen reader, a

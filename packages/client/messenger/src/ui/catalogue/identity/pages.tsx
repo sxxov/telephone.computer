@@ -15,6 +15,7 @@ import {
   type SpaceIconProps,
 } from "../../index";
 import { Cluster, NOTHING, Variant, Variants } from "../Demo";
+import { SAMPLE_PICTURE } from "../sampleImage";
 
 const AVATAR_SIZES: readonly AvatarProps["size"][] = [
   "inline",
@@ -26,16 +27,36 @@ const AVATAR_SIZES: readonly AvatarProps["size"][] = [
 
 const MARKED: readonly (AvatarProps & { variant: string })[] = [
   {
-    variant: "Removable",
+    variant: "Photo, with its network",
+    name: "Aisha Rahman",
+    size: "chatRow",
+    photo: SAMPLE_PICTURE,
+    badge: "whatsapp",
+  },
+  {
+    variant: "Removable (the picked strip)",
     name: "Aisha Rahman",
     size: "strip",
     onRemove: NOTHING,
   },
   {
-    variant: "Add badge",
+    variant: "Removable, with its network",
+    name: "Ben Ong",
+    size: "strip",
+    badge: "facebook_messenger",
+    onRemove: NOTHING,
+  },
+  {
+    variant: "Add badge (R3-47)",
     name: "Aisha Rahman",
     size: "header",
     addBadge: true,
+  },
+  {
+    variant: "Photo that does not load: the monogram",
+    name: "Chen Wei",
+    size: "list",
+    photo: "file:///nothing-here.jpg",
   },
 ];
 
@@ -47,6 +68,13 @@ export function AvatarPage() {
           <Cluster>
             <Avatar name="Aisha Rahman" size={size} />
             <Avatar name="Ben" size={size} seed="ben" badge="instagram" />
+            <Avatar name="Mum" size={size} badge="whatsapp" />
+            <Avatar
+              name="Study group"
+              size={size}
+              photo={SAMPLE_PICTURE}
+              badge="facebook_messenger"
+            />
           </Cluster>
         </Variant>
       ))}
@@ -59,17 +87,30 @@ export function AvatarPage() {
   );
 }
 
+const TONES: readonly NonNullable<IconTileProps["tone"]>[] = [
+  "neutral",
+  "accent",
+  "destructive",
+];
+
 const TILES: readonly (IconTileProps & { name: string })[] = [
-  { name: "Row, neutral", icon: "bell", size: "row" },
-  { name: "Row, accent", icon: "invite", size: "row", tone: "accent" },
-  { name: "Row, destructive", icon: "trash", size: "row", tone: "destructive" },
   { name: "Row, a step's number", label: "2", size: "row" },
-  { name: "Hero", icon: "space", size: "hero", tone: "accent" },
+  { name: "Hero, neutral", icon: "space", size: "hero", tone: "neutral" },
+  { name: "Hero, accent", icon: "space", size: "hero", tone: "accent" },
 ];
 
 export function IconTilePage() {
   return (
     <Variants>
+      {TONES.map((tone) => (
+        <Variant key={tone} name={`Row, ${tone}`}>
+          <Cluster>
+            <IconTile icon="bell" size="row" tone={tone} />
+            <IconTile icon="invite" size="row" tone={tone} />
+            <IconTile icon="trash" size="row" tone={tone} />
+          </Cluster>
+        </Variant>
+      ))}
       {TILES.map(({ name, ...tile }) => (
         <Variant key={name} name={name}>
           <IconTile {...tile} />
@@ -83,6 +124,8 @@ const HEROES: readonly (HeroIconProps & { name: string })[] = [
   { name: "Accent (default)", icon: "space" },
   { name: "Neutral", icon: "memory", tone: "neutral" },
   { name: "Destructive", icon: "warning", tone: "destructive" },
+  { name: "A plan", icon: "people" },
+  { name: "A gift", icon: "gift" },
 ];
 
 export function HeroIconPage() {
@@ -101,18 +144,17 @@ const BADGES: readonly (BadgeProps & { name: string })[] = [
   { name: "One", count: 1 },
   { name: "Many", count: 42, accessibilityLabel: "42 unread" },
   { name: "Capped", count: 1200 },
+  { name: "None: nothing drawn", count: 0 },
 ];
 
 export function BadgePage() {
   return (
     <Variants>
-      <Cluster>
-        {BADGES.map(({ name, ...badge }) => (
-          <Variant key={name} name={name}>
-            <Badge {...badge} />
-          </Variant>
-        ))}
-      </Cluster>
+      {BADGES.map(({ name, ...badge }) => (
+        <Variant key={name} name={name}>
+          <Badge {...badge} />
+        </Variant>
+      ))}
     </Variants>
   );
 }
@@ -126,11 +168,20 @@ const NETWORKS: readonly NetworkBadgeProps["network"][] = [
 export function NetworkBadgePage() {
   return (
     <Variants>
-      <Cluster>
-        {NETWORKS.map((network) => (
-          <NetworkBadge key={network} network={network} />
-        ))}
-      </Cluster>
+      <Variant name="On its own">
+        <Cluster>
+          {NETWORKS.map((network) => (
+            <NetworkBadge key={network} network={network} />
+          ))}
+        </Cluster>
+      </Variant>
+      <Variant name="At an avatar's corner (Avatar badge)">
+        <Cluster>
+          {NETWORKS.map((network) => (
+            <Avatar key={network} name="Aisha" size="list" badge={network} />
+          ))}
+        </Cluster>
+      </Variant>
     </Variants>
   );
 }
@@ -166,7 +217,13 @@ const SPACES: readonly (SpaceIconProps & { variant: string })[] = [
     name: "Family",
     size: "list",
   },
-  { variant: "Initial", look: null, name: "School", size: "list" },
+  { variant: "Initials", look: null, name: "School friends", size: "list" },
+  {
+    variant: "Chat row size",
+    look: { icon: "school", tone: 0 },
+    name: "School",
+    size: "chatRow",
+  },
   {
     variant: "Header size",
     look: { icon: "travel", tone: 4 },
