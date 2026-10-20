@@ -29,7 +29,7 @@ right and that sentence is out of date.
 
 ### 1.1 Platforms
 
-- Each platform's own components come first ([C132](decisions.md)). On iOS 26 and later these are the system navigation bar, toolbars, search bar, sheets, alerts, menus, context menus, popovers, lists and buttons (UIKit, and SwiftUI through `@expo/ui`), which draw Liquid Glass themselves. Custom views use glass only for floating controls the system has no component for, such as the composer.
+- Each platform's own components come first ([C132](decisions.md)). On iOS 26 and later these are the system navigation bar, toolbars, search bar, sheets, alerts, menus, context menus, popovers, lists and buttons (UIKit, and SwiftUI through `@expo/ui`), which draw Liquid Glass themselves. Custom views use glass for floating controls the system has no component for, such as the composer, and for every button the app draws (§0 R-3), but never for content such as rows and cards.
 - Android phones use Material 3 components (Jetpack Compose through `@expo/ui`) with a monochrome palette: neutral greys and no wallpaper colour ([C135](decisions.md)). Android has no glass.
 - Every screen has an Android version (section 3.12).
 - The UI is in English only. Chat content can be English, Malay or Chinese.
@@ -40,7 +40,7 @@ right and that sentence is out of date.
 
 ### 1.2 Colours
 
-Colours come from one design system of semantic tokens in the style of shadcn and Tailwind: each token has a name, a light value and a dark value ([C132](decisions.md)). On iOS a token resolves to a system colour (`PlatformColor`) where one fits. Where the app picks a colour itself, it is the neutral accent: near-black #171717 in light mode and near-white #EDEDED in dark mode, with the opposite neutral for text on it ([C135](decisions.md)). On Android a token resolves to a monochrome Material 3 light and dark scheme, with no hue. Components and screens name tokens, never colour values. The tables below give the light values. Dark values come from the system's dark colours and the M3 dark scheme, and every pair meets section 1.9.
+Colours come from one design system of semantic tokens in the style of shadcn and Tailwind: each token has a name, a light value and a dark value ([C132](decisions.md)). On iOS a token resolves to a system colour (`PlatformColor`) where one fits, except greys: wherever the app picks a grey itself it is pure greyscale, never the system's tinted grey (§0 R-2). Where the app picks a colour itself, it is the neutral accent: near-black #171717 in light mode and near-white #EDEDED in dark mode, with the opposite neutral for text on it ([C135](decisions.md)). On Android a token resolves to a monochrome Material 3 light and dark scheme, with no hue. Components and screens name tokens, never colour values. The tables below give the light values. Dark values come from the system's dark colours and the M3 dark scheme, and every pair meets section 1.9.
 
 | Token | iOS | Android (M3 role) |
 | --- | --- | --- |
@@ -53,6 +53,8 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | destructive | systemRed | error |
 | border | separator | outlineVariant |
 | ring | the accent | primary |
+
+The card token is a raised surface on both platforms, lighter than its page in light and dark (§0 R-1), and the iOS greys named here are pure greyscale rather than the system's tinted values (§0 R-2). §0 wins where this table differs, and UL-02 updates the values.
 
 App tokens beyond these: bubble-in, bubble-out, failure, offline, the network colours, the avatar fill and the photo placeholder.
 
@@ -74,6 +76,8 @@ iOS, light:
 | Offline | #9A5B00 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus and the composer |
 
+§0 wins where this table differs, and UL-02 updates the values: the tinted greys (#F2F2F7, rgba(60,60,67,…), rgba(120,120,128,…)) become pure greyscale (§0 R-2), the grouped background and fills follow the lighter-is-raised ladder (§0 R-1), "selected tabs" means the selected Space pill (§0 R-7), and the Glass row also covers every button the app draws (§0 R-3).
+
 Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens and their contrast tests):
 
 | Role | Value |
@@ -86,11 +90,15 @@ Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens a
 | On surface / on surface variant | #171717 / #4A4A4A |
 | Outline variant | about #CACACA, dividers only |
 
+In light mode the container greys here are darker than the surface, so a list segment would sit darker than its page: §0 R-1 wins, and UL-02 updates the values.
+
 Both platforms:
 
 - Network badges keep their identifying colours, because they tell the source apart: WhatsApp #168A4A, Instagram #C1356F, Messenger #0A6CF0.
 - Avatar initials are weight 600 on a neutral grey, as the system's monograms are: dark grey initials on a light grey (about #E5E5EA / #3C3C43) in light mode, light on dark grey (about #3A3A3C / #EBEBF5) in dark mode. There is no per-person colour.
 - Photo placeholders use a neutral grey (about #E5E5EA; dark #2C2C2E).
+
+The avatar and photo greys above are pure greyscale too (§0 R-2); UL-02 sets their values.
 
 ### 1.3 Type scale
 
@@ -110,6 +118,8 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | Caption | Footnote | 13 / 18 | Regular, secondary | Captions, footers, menu section titles |
 | Micro | Caption 2 | 11 / 13 | Semibold | Badge numerals, times inside bubbles |
 
+A person's or chat's name in a row is Body 17 / 22 semibold on iOS, not the Callout 16 of the Row title line (the UI library's `strong` weight on Body, ui-library.md §5.5), and the text buttons of the Small button line are glass buttons on iOS (§0 R-3). UL-02 updates the values.
+
 - No small all-caps labels, anywhere.
 - First-run screens use only the Large Title, Title 2, Body, Subheadline and Footnote styles.
 - No text sits in a box of fixed height. A view that holds text grows with it.
@@ -124,7 +134,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 - Touch targets are at least 44pt on iOS and 48dp on Android. A smaller visual control keeps that hit area.
 - Floating controls (the composer, the primary button) sit over scrolled content, which runs under them with the platform's scroll edge effect.
 - The reply sheet has two heights: a strip above the composer and about half the screen (section 3.4). Search uses the platform's search bar (section 3.6).
-- First-run pages use the platform's bar (back at the leading side, Skip at the trailing side) and its large title. Under the title come a subtitle (Body, secondary, at most three lines), an optional illustration that scales with the width, and any list or form. A page indicator sits above the button. The mock's pixel offsets are reference only.
+- First-run pages use the platform's bar (back at the leading side as a chevron only (§0 R-8), Skip at the trailing side) and its large title. Under the title come a subtitle (Body, secondary, at most three lines), an optional illustration that scales with the width, and any list or form. A page indicator sits above the button. The mock's pixel offsets are reference only.
 
 ### 1.5 Shape and corners
 
@@ -136,17 +146,18 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 
 ### 1.6 Surfaces and shadows
 
-- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass.
-- Grouped lists are the platform's: inset grouped on iOS, M3 Expressive segmented list groups on Android (section 1.10).
-- Shadows and elevation follow the platform ([C132](decisions.md)). System menus, popovers, sheets and M3 components keep theirs, and custom views add none. The 2px rings on avatars and network badges are rings, not shadows.
+- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Every button the app draws on iOS is glass too, in content as well (§0 R-3). Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass, except for the buttons of §0 R-3.
+- Grouped lists are the platform's: inset grouped on iOS, M3 Expressive segmented list groups on Android (section 1.10). A group is lighter than the page it sits on, in light and dark, on both platforms, and inside sheets too (§0 R-1).
+- The app draws no shadows, on custom views, cards or sheets (§0 R-9). System menus keep their own look ([C132](decisions.md)), and the iOS long-press preview drops its shadow where the system allows it. A modal overlay (a sheet, the reply sheet) dims what is behind it. The 2px rings on avatars and network badges are rings, not shadows.
 - No plain white box with a hairline border. One exception: the Google sign-in button keeps a white fill and a 1px hairline, because that is Google's official artwork. It is a button, not a card, option, list or sheet.
-- Android uses Material 3 surfaces with tonal elevation, and no glass (section 1.10).
+- Android uses Material 3 surfaces with tonal elevation, where a raised surface is lighter than what it sits on (§0 R-1), and no glass (section 1.10).
 
 ### 1.7 Primary buttons
 
 - On iOS, the primary button is the system prominent glass button (`glassProminent`) in the accent. It spans the layout margins and sits just above the home indicator safe area. No bar or card sits around it.
 - Content scrolls under it with the platform's scroll edge effect.
-- Each screen has one primary button. A secondary action is the system glass button stacked above the primary, or a bar button.
+- Each screen has one primary button, always drawn prominent (§0 R-4). A secondary action is the system glass button stacked above the primary, or a bar button.
+- On iOS every other button the app draws is a glass button too, in content as well: a row's Retry, Invite, Revoke or Clear, and any "text button" or "link control" that section 3 names in content (bar buttons are the system's own) (§0 R-3).
 - A disabled button uses the system's disabled style.
 - Close buttons in sheets and modal flows are the system close button (the Close symbol) in the sheet's bar, never a "Cancel" text button. System confirmations keep text buttons such as Cancel and Delete.
 - On Android, the primary button is an M3 Expressive filled button in the primary colour, fully rounded, in the medium size, under the bottom action rule of section 1.10.
@@ -186,7 +197,7 @@ Android is Material 3 Expressive at Google's best practice, in the monochrome pa
 | caption | bodySmall | 12 / 16 | 400 | Captions, group footers |
 | micro | labelSmall | 11 / 16 | 500 | Badge numerals, trailing times |
 
-Emphasis is the same size at weight 500 to 600 (M3's emphasized styles), never a larger size. A list's trailing text (a time, a count) is labelSmall or bodyMedium in onSurfaceVariant.
+Emphasis is the same size at weight 500 to 600 (M3's emphasized styles), never a larger size. A list's trailing text (a time, a count) is labelSmall or bodyMedium in onSurfaceVariant. The tab role labels pills and segments: Space filters are pills, not tabs (§0 R-7).
 
 **Shape.** The M3 Expressive corner scale: extra small 4, small 8, medium 12, large 16, large increased 20, extra large 28, extra large increased 32, extra extra large 48, and full.
 
@@ -220,13 +231,15 @@ The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` f
 | error | #BA1A1A | #FFB4AB | destructive |
 | surfaceContainer (grouped page) / surfaceContainerLowest | #EEEEEE / #FFFFFF | #0A0A0A / #1C1C1C | backgroundGrouped / cardGrouped: settings-style screens (`FormScreen grouped`, `useBar().grouped`) put lighter segments on a grey page, as Google's apps do, so grey avatars and tiles read on them; dark keeps the darker page |
 
+In light mode the container roles above are darker than surface, so groups and cards on them would sit darker than their page. §0 R-1 wins (a raised surface is lighter than what it sits on), and UL-02 updates the values, as the last row already does for settings-style screens.
+
 Compose controls compute the same roles from the seed through the patched `SchemeMonochrome`. Brand colours appear only in the linked apps' logos.
 
-**Surfaces.** Tonal, not shadowed: content sits on surface, groups on surfaceContainer. The top app bar is surface and flat, with no shadow line; it takes surfaceContainer when content scrolls under it. Menus are surfaceContainerLow with M3's level 2 shadow, the FAB keeps its level 3 shadow, and sheets are surfaceContainerLow with the extra large top corners and the scrim at 32%. Nothing else draws a shadow or a hairline border.
+**Surfaces.** Tonal, not shadowed: a raised surface (a group, a card, an incoming bubble) is lighter than what it sits on, in light and dark (§0 R-1). The top app bar is surface and flat, with no shadow line; it takes surfaceContainer when content scrolls under it. Menus keep M3's own look, with its level 2 shadow (§0 R-9). Sheets take the page tone with the extra large top corners, their groups lighter than them (§0 R-1), and the scrim at 32% dims what is behind them (§0 R-9). Nothing else draws a shadow or a hairline border, the FAB included.
 
 **Motion.** The M3 Expressive motion scheme, which `MaterialExpressiveTheme` gives Compose controls. Movement of position or size uses spatial springs (default damping 0.8, stiffness 380; fast 0.6 / 800; slow 0.8 / 200), and colour and opacity use effects springs with no bounce (default 1.0 / 1600; fast 1.0 / 3800; slow 1.0 / 800). Views the kit animates itself use the same springs (`theme/expressive.ts`). Reduce motion swaps springs for a short fade.
 
-**Lists.** Every list of rows is an M3 Expressive segmented list group: rows on surfaceContainer, 2 dp apart, with the large outer and extra small inner corners, inside the screen margins, and no dividers. A row has a leading element (a 24 dp icon in a 40 dp circle, or a 40 dp avatar; 56 dp for the chat list), one to three lines (headline bodyLarge, or titleMedium for a person or chat; supporting text bodyMedium in onSurfaceVariant, one or two lines), and a trailing element (text in onSurfaceVariant, a chevron, a switch, a checkbox or a radio button). Heights are 56, 72 and 88 dp for one, two and three lines and grow with the text. A section header is titleSmall in onSurfaceVariant above its group, and a footer is bodySmall below it. The chat list follows Google Messages' M3 Expressive home (DR-16): the top app bar, large title, search bar and Space tabs sit on the page tone, and the chats sit in one lighter container with 28 dp top corners running to the bottom edge; rows are 72 dp or taller with 56 dp expressive avatars, separated by space.
+**Lists.** Every list of rows is an M3 Expressive segmented list group: rows on a surface lighter than the page (§0 R-1), 2 dp apart, with the large outer and extra small inner corners, inside the screen margins, and no dividers. A row has a leading element (a 24 dp icon in a 40 dp circle, or a 40 dp avatar; 56 dp for the chat list), one to three lines (headline bodyLarge, or titleMedium for a person or chat; supporting text bodyMedium in onSurfaceVariant, one or two lines), and a trailing element (text in onSurfaceVariant, a chevron, a switch, a checkbox or a radio button). Heights are 56, 72 and 88 dp for one, two and three lines and grow with the text. A section header is titleSmall in onSurfaceVariant above its group, and a footer is bodySmall below it. The chat list is one flat surface, like WhatsApp's Android home (C139, which drops DR-16's rounded container): the top app bar, large title, search bar (§0 R-6), Space pills (§0 R-7) and the chats all sit on it, running to the bottom edge, with no lighter container and no rounded top corners; rows are 72 dp or taller with 56 dp expressive avatars, separated by space.
 
 **Bottom actions.** One rule for every screen with a bottom action (first run, flows, sheets): the action sits on the page's own colour, with no band, no tonal shading, no shadow and no divider. It is an M3 Expressive filled button in the medium size (56 dp, label titleMedium), full width inside the 16 dp margins, 16 dp above the navigation bar; a secondary action is a text button stacked above it. Content scrolls behind the action area, which is opaque in the page colour, and the last content ends 16 dp above the button. Page dots and a terms line sit above the buttons in the same area.
 
@@ -259,22 +272,22 @@ Each section lists what the screen shows, what each control does, its states, an
 
 Screens: `Main.dc.html`. Android is in 3.12.
 
-- Shows: the system bar with the person's avatar as the leading bar button and Compose as the trailing one, and the large title "Chats" ([C132](decisions.md)). Under the title, the Spaces as tabs: All, Family, Work. Then the platform's search bar and the chat list, full width.
-- There is no sidebar and no drawer. Spaces switch through the tabs, by tapping a tab or by swiping the list sideways.
-- Tabs: on iOS a scrollable row of capsule tabs under the large title, with the selected tab filled; on Android M3 scrollable tabs (section 3.12). The row scrolls sideways to the screen edge.
-- Each tab has an unread badge: an accent circle, at least 16px, with numerals in the opposite neutral, in the Micro style. The add button, with the New Space icon and the accessibility label "New Space", sits at the end of the row.
-- The search bar is the platform's (section 3.6). It shows the placeholder "Search messages and memories".
+- Shows: the system bar with the person's avatar as the leading bar button and Compose as the trailing one, and the large title "Chats" ([C132](decisions.md)). Under the title, the platform's search bar (§0 R-6), then the Spaces as pills: All, Family, Work (§0 R-7). Then the chat list, full width.
+- There is no sidebar and no drawer. Spaces switch through the pills, by tapping a pill or by swiping the list sideways.
+- Pills (§0 R-7): on both platforms a horizontally scrolling row of capsule pills under the search bar, with the selected pill filled in the accent; on Android the pills are M3 chips (section 3.12). There are no tabs and no segmented control. The row scrolls sideways to the screen edge.
+- Each pill has an unread badge: an accent circle, at least 16px, with numerals in the opposite neutral, in the Micro style. The add button, with the New Space icon and the accessibility label "New Space", is the last pill of the row (§0 R-7).
+- The search bar is the platform's one search look (§0 R-6; section 3.6), 48 dp tall on Android. It shows the placeholder "Search messages and memories".
 - Chat row: the avatar is 52px, with the network badge at its bottom-right. The name uses row-title style and the preview uses row-preview style. A group preview starts with the sender's name. The time is a caption at the top-right. The unread badge is an accent pill of at least 22px with 13px semibold numerals in the opposite neutral, at the bottom-right.
 - When two accounts of one network are linked, the row names the account. The mock does not draw this.
-- Controls: the avatar opens Settings (`Settings.dc.html`). Compose has no target in the mock. A tab tap or swipe switches the list. The add button opens `NewWorkspace0.dc.html`. The search bar opens search (`Search.dc.html`) in place. A chat row opens `Conversation.dc.html`.
-- States: tab selected or not. Each badge is the unread count of the chats in that view. All shows 9 chats, newest first. Family (badge 7) shows Mum, Tan family and Wei Jie Tan. Work (badge 1) shows Office — Q4 launch and Hafiz.
+- Controls: the avatar opens Settings (`Settings.dc.html`). Compose has no target in the mock. A pill tap or swipe switches the list. The add button opens `NewWorkspace0.dc.html`. The search bar opens search (`Search.dc.html`) in place. A chat row opens `Conversation.dc.html`.
+- States: pill selected or not. Each badge is the unread count of the chats in that view. All shows 9 chats, newest first. Family (badge 7) shows Mum, Tan family and Wei Jie Tan. Work (badge 1) shows Office — Q4 launch and Hafiz.
 
 ### 3.2 Conversation
 
 Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc.html`, `LongPress.dc.html`, `Suggestions.dc.html`, `SuggestionsCollapsed.dc.html`, `Sources.dc.html`.
 
 - Header: the system bar. Its back button goes to Chats. Its title is a custom title view: the 36 group avatar beside the chat name, with "6 members" and the network badge under the name, so it fits the native bar's height. Tapping the title opens Chat settings. A Search bar button at the trailing side opens Search in chat. There is no kebab menu.
-- Timeline: a date separator ("Today"). Incoming bubbles are white with no border. Outgoing bubbles are the accent with text in the opposite neutral (near-black with white text in light mode, near-white with black text in dark mode), on the right. Bubbles are at most 78% of the screen wide, with padding 9px 13px. Time and status sit inside the bubble, bottom-right, at 11px.
+- Timeline: a date separator ("Today"). Incoming bubbles are a raised surface, white in light mode and lighter than the page behind them in both schemes (§0 R-1), with no border. Outgoing bubbles are the accent with text in the opposite neutral (near-black with white text in light mode, near-white with black text in dark mode), on the right. Bubbles are at most 78% of the screen wide, with padding 9px 13px. Time and status sit inside the bubble, bottom-right, at 11px.
 - In a group, the sender's name sits above the first incoming bubble of a run, at 13px semibold in the secondary label, with the 36px avatar beside the run.
 - A reply quote has a 3px bar in the secondary label and an accent-fill box with the quoted sender and a line of text.
 - Photo: fills the message width (about 300px) with a 3px inset and a 4:3 frame on the neutral photo placeholder, with the Image icon. The time sits in a small translucent dark pill at the bottom-right.
@@ -304,7 +317,7 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 
 Screens: `LongPress.dc.html` (content reference).
 
-- **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The menu reads, top to bottom:
+- **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The preview drops its shadow where the system allows it (§0 R-9). The menu reads, top to bottom:
   1. **Reactions,** where the chat's source takes them: a palette row of WhatsApp's six reaction emoji (👍 ❤️ 😂 😮 😢 🙏) on every network, with the account's own reaction shown picked. A reaction someone sends shows the emoji they used. When the account has reacted, a "Remove Reaction" item follows the palette.
   2. **Actions:** the ones the chat's source can carry out, each with its symbol. These are Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar.
   3. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
@@ -325,7 +338,7 @@ Screens: `LongPress.dc.html` (content reference).
 
 Screens: `Suggestions.dc.html` (expanded) and `SuggestionsCollapsed.dc.html` (collapsed).
 
-- The reply sheet has two states ([C137](decisions.md)). Expanded, it takes over from the inline group: a panel in the composer's layer with a drag handle and no dim, above the composer, which stays visible, and it follows the keyboard. It is drawn by the app, since the platform sheets open in their own window over the composer (DR-05). Collapsed, it is a strip: an ordinary row above the composer.
+- The reply sheet has two states ([C137](decisions.md)). Expanded, it takes over from the inline group: a panel in the composer's layer with a drag handle, above the composer, which stays visible, and it follows the keyboard. It dims what is behind it and draws no shadow (§0 R-9). It is drawn by the app, since the platform sheets open in their own window over the composer (DR-05). Collapsed, it is a strip: an ordinary row above the composer.
 - Expanded content, top to bottom:
   1. The target message, attached at the top of the sheet.
   2. A real reply row, when one exists: the Reply icon, "Daniel already replied", and Daniel's reply in a small quote. There is no caption.
@@ -364,7 +377,7 @@ Screens: `ChatSettings.dc.html`.
 
 Screens: `Search.dc.html`.
 
-- Shows: the platform's search ([C132](decisions.md)). On iOS, the Chats search bar activates in place and the results replace the list; cancelling returns to Chats. On Android, search opens in the top app bar (the platform's toolbar search), and the results replace the list; back returns to Chats. The sort menu sits at the top of the results on both platforms, because iOS hides bar buttons while search is active.
+- Shows: the platform's search ([C132](decisions.md)). On iOS, the Chats search bar activates in place and the results replace the list; cancelling returns to Chats. On Android, the same 48 dp search field activates in place, with a back arrow in the field, and the results replace the list; back returns to Chats (§0 R-6). The sort menu sits at the top of the results on both platforms, because iOS hides bar buttons while search is active.
 - Field: the platform's field, with the placeholder "Search messages and memories" and its own clear button.
 - Scopes: All, Messages, Memories, in the platform's scope control (a segmented control under the search bar on iOS, segmented buttons on Android).
 - Sort: a Sort button that opens the platform's menu: Relevance, Newest first, Oldest first. The menu marks the choice with a checkmark.
@@ -381,7 +394,7 @@ Screens: `Search.dc.html`.
 Screens: `ChatSearch.dc.html`.
 
 - The same search as section 3.6, scoped to one chat and shown over the conversation. On iOS the field holds a non-removable search token, "Tan family", before the query "clinic", where the search bar supports tokens; otherwise the placeholder names the chat ("Search Tan family").
-- Scope tabs and sort behave as in Search. Results come only from that chat: two messages and three memories.
+- Scopes and sort behave as in Search. Results come only from that chat: two messages and three memories.
 - Entry points: the search button in Conversation, the Search action in Chat settings, and the Memories row in Chat settings, which opens on the Memories scope.
 - Controls: cancelling the search and message results go to Conversation. A memory row or "2 sources" goes to Sources.
 
@@ -404,23 +417,23 @@ Screens: `Sources.dc.html`.
 
 Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`.
 
-- The flow is its own stack, presented as a sheet on iOS and a full-screen modal on Android, so it can be dismissed the platform's way. Steps 1 to 4 share these rules: the system back button goes to the previous step, the title is the platform's large title, and a "Step n of 4" caption sits under it. Each step has the primary Continue (section 1.7).
+- The flow is its own stack, presented as a sheet on iOS and a full-screen modal on Android, so it can be dismissed the platform's way. Steps 1 to 4 share these rules: the system back button, a chevron only (§0 R-8), goes to the previous step, the title is the platform's large title, and a "Step n of 4" caption sits under it. Each step has the primary Continue (section 1.7).
 - Step 0, "Create a Space": the system close button goes to Chats. An illustration built from overlapping chat bubbles and a Memory icon. Three benefit rows: "Share memories with family or teammates", "Better reply suggestions from what your Space knows", and "Only memories are kept, never your messages". Continue goes to step 1.
 - Step 1, "Choose Chats":
-  - "Search chats" is the platform's search bar for the list.
-  - A strip of selected avatars sits above the list. Tapping one removes that chat.
+  - "Search chats" is the platform's search bar for the list. It sits under the help text and above the "Select all chats" row (§0 R-6).
+  - A strip of selected avatars sits under the step title, above the help text, the search bar and the list (§0 R-6). Tapping one removes that chat.
   - A "Select all chats" row with the caption "Includes chats you link later". Select all includes chats linked later.
-  - Rows have round checkboxes, and each row's subtitle gives its source and type ("WhatsApp group", "Instagram").
+  - Choosing chats is a multiple choice, so each row has a leading round check on iOS and a checkbox on Android (§0 R-5), and each row's subtitle gives its source and type ("WhatsApp group", "Instagram").
   - Rows are sorted by name under sentence-case letter headers. On iOS the list shows the system section index (A to Z and #), which can be dragged; on Android the letter headers stick to the top as the list scrolls.
-  - Continue is disabled until one chat is picked. The text reads "No chats selected yet. Pick at least one to continue." An empty search reads "No chats match your search."
+  - Continue is disabled until one chat is picked. A callout (§0 R-10) reads "No chats selected yet. Pick at least one to continue." An empty search reads "No chats match your search."
 - Step 2, "Space Details":
   - A large round icon picker with the Camera icon ("Add icon" and "Remove icon"). With no icon, the circle shows the first letter of the name.
   - A field labelled "Space name", with the helper "Members see this name. You can change it any time."
-  - A note under the field: "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite."
+  - A callout under the field (§0 R-10): "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite."
 - Step 3, "Invite Members":
   - "Skip" is a text button at the top right and goes to step 4.
   - A "Share invite link" row with the caption "Anyone with the link can ask to join". Its state reads "Ready to share once your Space is made". An "Invite by email" field.
-  - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps." A "Don't see your contact?" row opens a note: "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
+  - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps." A "Don't see your contact?" row opens a callout (§0 R-10): "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
   - Each person has an avatar, a name, "From WhatsApp" (or Instagram or Messenger) and an Invite button, which shows "Invited" when pressed.
 - Step 4, "Your Space":
   - A header with the Space icon, its name ("Family") and "Your new Space · 3 chats".
@@ -431,7 +444,7 @@ Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`
   - "Restore purchase" is a text button. Its result reads "No earlier purchase found for this Apple Account."
 - All Plans (`Plans.dc.html`):
   - The platform's segmented control, "Monthly" or "Yearly · Save [X]%". It is state only.
-  - Two cards, "Space" and "Space Plus", each with [PRICE] per period. Each lists up to [N] members, up to [N] memories and suggestions from shared memories. Space Plus adds "Refine any suggestion with a prompt". The selected card has an accent ring.
+  - Two cards, "Space" and "Space Plus", each with [PRICE] per period. Each lists up to [N] members, up to [N] memories and suggestions from shared memories. Space Plus adds "Refine any suggestion with a prompt". Choosing a plan is a single choice, so each card carries a radio (§0 R-5). The selected card has an accent ring.
   - The primary button reads "Continue with" and the plan name. "Restore purchase" sits above it as a plain text button. "Terms of Service" and "Privacy Policy" sit at the very bottom of the scrolling content.
   - Back goes to step 4. Continue goes to Chats.
 - States: step validity; plan selected; period; restore result.
@@ -485,7 +498,7 @@ Screens: `FTUE01.dc.html` to `FTUE11.dc.html`, including the link sub-screens FT
 - FTUE06 and FTUE07: "Link Instagram" or "Link Messenger". The sign-in is the provider's own login page in a window inside the app, and the session stays on the phone ([C132](decisions.md)); the app never draws its own username and password form. The subtitle says the user signs in on the provider's own page, in a secure window, and comes back. Three facts: the sign-in opens in a secure window on this phone; only a sign-in token stays on this phone; "Memories come only from chats you choose", with the detail "Those chats are processed to make memories, then discarded." The primary button, "Continue with Instagram" (or Facebook), opens the secure sign-in. The consent sheet reads "telephone.computer is asking to link this account." It lists what the app can do: "Read your messages, on this phone" and "Send a message only when you tap Send". The button reads "Continue as aisha.r". Success reads "Instagram linked".
 - FTUE08: "Importing Chats", with the subtitle "Newest chats first. You can start using the app while this runs." One native progress bar per app for the import onto the phone (C131), indeterminate until the total is known: conversations WhatsApp has sent, chats ready and messages loaded, with the phase (waiting for your phone, receiving, creating chats). It never waits on a Space or the server. When done, the title reads "History Imported", with a Done button. The footnote reads "Your chats are read on this phone. Memories appear as they are found." Continue is available during the import.
 - FTUE09: "Get a Nudge". The body reads "We tell you when a message needs a reply, so nothing gets missed. Nothing else." An illustration shows the idea of a nudge. It does not imitate a system notification. The footnote reads "Sender names and message previews show on this phone only. You can turn them off in Settings." "Turn on notifications" shows the system permission prompt on both platforms, never a stand-in; iOS notifications work at release ([C132](decisions.md)). After a refusal, the page reads "Notifications are off for telephone.computer" and "Turn them on in Settings, or carry on without them. You can change this any time.", with a way to the system settings. "Not now" is the secondary button. Both go to FTUE10.
-- FTUE10: "First Space", with the subtitle "A Space shares memories from chats you choose with family or teammates." A preview card for "Family" (3 chats, 4 members, two sample memories). The footnote reads "Not ready? Add a Space any time with the Plus icon after your chat tabs." "Create Space" goes to `NewWorkspace0.dc.html`. "Maybe later" goes to FTUE11.
+- FTUE10: "First Space", with the subtitle "A Space shares memories from chats you choose with family or teammates." A preview card for "Family" (3 chats, 4 members, two sample memories). The footnote reads "Not ready? Add a Space any time with the Plus icon after your Space pills." "Create Space" goes to `NewWorkspace0.dc.html`. "Maybe later" goes to FTUE11.
 - FTUE11: "You're All Set", with three summary rows, each with the Check icon: "3 chat apps linked", "185 chats imported" and "Memories appear as we find them". "Open my chats" goes to Chats.
 - Memory reading progress (C131): once a Space exists, its screen (under the status line) and FTUE11 show how many of the Space's messages have been read for memories ("1,240 of 18,000 messages read"). FTUE11 shows it only when a Space was created.
 - Every first-run wait has a budget (C131). Past it, the screen replaces its spinner with the reason and the fix (Retry, Get a new code, "Keep WhatsApp open on your phone"), never an endless spinner.
@@ -494,13 +507,13 @@ Screens: `FTUE01.dc.html` to `FTUE11.dc.html`, including the link sub-screens FT
 
 Screens: `AndroidChats.dc.html`.
 
-- Every screen has an M3 version built from Material 3 components (Jetpack Compose through `@expo/ui`) wherever one exists: the top app bar, buttons, sheets, menus, dialogs, list items, the search bar, tabs, segmented buttons, checkboxes, progress indicators and snackbars ([C132](decisions.md)). The mock draws only the chat list. The other Android screens follow the content of the iOS screens, laid out the Material way.
+- Every screen has an M3 version built from Material 3 components (Jetpack Compose through `@expo/ui`) wherever one exists: the top app bar, buttons, sheets, menus, dialogs, list items, the search bar, chips, segmented buttons, checkboxes, progress indicators and snackbars ([C132](decisions.md)). The mock draws only the chat list. The other Android screens have the same structure as the iOS screens (§0 R-12); the Material conventions live inside the kit's components.
 - Top app bar: the large title "Chats", an avatar icon button at the leading side, which opens Settings, and a Compose action (Compose icon) at the trailing side. On scroll it changes colour as M3 top app bars do.
-- Tabs: M3 scrollable tabs (All, Family, Work) under the app bar, switched by tap or by swiping the list (a pager). Each has the same badge as iOS. The add button sits at the end of the row, as an M3 icon button with the New Space icon and the accessibility label "New Space", and goes to `NewWorkspace0.dc.html`.
-- Search bar: the M3 search bar with the placeholder "Search messages and memories". It expands into the M3 search view (section 3.6).
+- Search bar (§0 R-6): the same search field as on iOS, in its M3 form, 48 dp tall rather than M3's 56, under the large title and above the pills, with the placeholder "Search messages and memories". It becomes active in place (section 3.6).
+- Space pills (§0 R-7): the same scrolling pills as iOS (All, Family, Work), as M3 chips under the search bar, switched by tap or by swiping the list (a pager). Each has the same badge as iOS. The add button is the last pill of the row, with the New Space icon and the accessibility label "New Space", and goes to `NewWorkspace0.dc.html`.
 - List: M3 list items with no dividers and no disclosure chevrons, grouped as section 1.10 says. Avatars and badges match iOS in content; their shapes follow section 1.10.
 - Memory popover on Android: the M3 menu or popup of section 3.2. Long-press: selection mode (section 3.3).
-- Not on Android: no glass, no floating action button and no bottom navigation bar. Elevation follows M3.
+- Not on Android: no glass, no floating action button and no bottom navigation bar. Elevation is tone, not shadow (§0 R-1, R-9).
 
 ## 4. New features the design introduces
 
@@ -526,13 +539,13 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - iOS 27 keeps Liquid Glass and refines it: glass diffuses busy content behind it more, has a darker edge and brighter highlights, and people choose how clear or tinted it is with a transparency setting. When content scrolls under floating bars, the system draws a uniform toolbar band at the top. Apps that use the system bars and glass get all of this without code. This is why the app draws no glass, blur or bar background of its own where a system component exists.
 - An app built with the iOS 27 SDK must use the UIScene life cycle, or it does not launch. The app does this through `plugins/ios-scene-life-cycle.cjs`.
-- Checked on the iOS 27 Simulator in DR-09: the back button keeps the previous screen's title beside the chevron, in a glass capsule; grouped-list section headers are drawn as written, in sentence case, never in capitals; and a search field with the automatic placement goes into the bottom toolbar on iPhone. So a search that filters one list asks for the stacked placement under the title (section 6.9).
+- Checked on the iOS 27 Simulator in DR-09: the back button keeps the previous screen's title beside the chevron, in a glass capsule (on large-title pages the app shows the chevron only, §0 R-8); grouped-list section headers are drawn as written, in sentence case, never in capitals; and a search field with the automatic placement goes into the bottom toolbar on iPhone. So every search on a list screen asks for the stacked placement under the title (section 6.9, §0 R-6).
 
 ### 6.2 Layers: where glass goes
 
-- Glass is the control layer that floats over content: navigation bars, toolbars and their buttons, the search field, sheets, menus, popovers, alerts, the composer and the floating primary button. The system draws it for system components.
-- Content never uses glass: list rows, cards, message bubbles, the timeline, settings headers, empty states and illustrations. Content uses the page colours of section 1.2 and, where a quiet fill is needed, the system fills or the standard materials.
-- Custom glass only where no system component exists: the composer and the floating primary and secondary buttons. Draw it with SwiftUI through `@expo/ui` (`glassEffect` with `interactive`, or the `glass` and `glassProminent` button styles), so it reacts to touch and follows the transparency, Reduce Transparency and Increase Contrast settings. Neighbouring glass pieces sit in one `GlassEffectContainer`, so they merge and morph together. Never glass inside glass, and never a second glass layer on a sheet's own glass.
+- Glass is the control layer that floats over content: navigation bars, toolbars and their buttons, the search field, sheets, menus, popovers, alerts, the composer and the floating primary button. The system draws it for system components. Every button the app draws is glass too (§0 R-3).
+- Content never uses glass: list rows, cards, message bubbles, the timeline, settings headers, empty states and illustrations. A button in content is not content in this sense: it is glass (§0 R-3). Content uses the page colours of section 1.2 and, where a quiet fill is needed, the app's greyscale fills (§0 R-2) or the standard materials.
+- Custom glass is the composer and every button the app draws, floating or in content (§0 R-3, a deliberate departure from Apple's guideline that glass is only for the control layer). Draw it with SwiftUI through `@expo/ui` (`glassEffect` with `interactive`, or the `glass` and `glassProminent` button styles), so it reacts to touch and follows the transparency, Reduce Transparency and Increase Contrast settings. Neighbouring glass pieces sit in one `GlassEffectContainer`, so they merge and morph together. Never glass inside glass, and never a second glass layer on a sheet's own glass, except for the buttons of §0 R-3.
 - Use the regular glass variant. The clear variant is only for controls over photos or video, such as the photo viewer.
 - No custom shadows, borders or gradients on glass. The one gradient the owner asked for is the faded second suggestion ([C137](decisions.md)), drawn natively.
 
@@ -540,7 +553,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - Every pushed screen uses the system navigation bar: transparent, with content scrolling under it and the system's scroll edge effect. No bar background colour, no hairline and no tint.
 - Top-level and long screens (Chats, Settings, Search results, a Space, first-run pages, the New Space steps) use the large title, which collapses into the inline title on scroll. Detail screens and sheets with short content use the inline title. Titles are Title Case and short (under about 15 characters where possible).
-- The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. Whether it shows the previous title is left to the system.
+- The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. On a page with a large title it is a chevron only, without the previous title, at the system size; a page with a centred title keeps the system back (§0 R-8).
 - A custom title view (the conversation's avatar, name and members) must fit the inline bar height at every text size and stay one tappable element with one accessibility label.
 
 ### 6.4 Toolbars and bar buttons
@@ -554,15 +567,15 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.5 Buttons
 
 - The floating primary button is `glassProminent` in the accent (section 1.7), capsule, the large control size, inset to the layout margins, above the home indicator, with content scrolling under it. A secondary is `glass`, stacked above it in the same glass container, or a bar button.
-- Buttons inside content (a row's Link, Retry, Invite, Revoke) are the borderless or bordered system styles, never glass.
+- Buttons inside content (a row's Link, Retry, Invite, Revoke) are glass too: `glass`, with `glassProminent` only for the screen's one primary (§0 R-3, R-4).
 - Disabled buttons use the system's disabled style; a button never hides its label to show it is disabled.
 - A floating button always receives touches over a list: nothing (the search field, a toolbar, the list) may cover it or sit above it in hit testing.
 
 ### 6.6 Sheets
 
 - Every resizable sheet shows the grabber and rests at system detents: medium (about half) and large. A sheet that holds a task to finish (New Space, sign-in) uses only the large detent and still shows the grabber when it can be swiped away.
-- At the medium detent the system draws the sheet as inset floating glass with corners concentric to the screen; at the large detent it becomes opaque. The app adds no background, border or corner radius of its own.
-- A sheet that keeps the screen behind it usable (the reply sheet, a message's memories) undims the content behind its medium detent.
+- At the medium detent the system draws the sheet as inset floating glass with corners concentric to the screen; at the large detent it becomes opaque. The app adds no border or corner radius of its own, and no background except the page tone a sheet that holds groups takes so that its groups are lighter (§0 R-1).
+- Every modal overlay dims what is behind it, the reply sheet and a message's memories included, and the app draws no shadow on it (§0 R-9).
 - A sheet opened from a button may grow out of that button (the zoom transition from its source), where the library supports it.
 - One sheet at a time. Opening something from a sheet replaces it or pushes inside it.
 
@@ -576,7 +589,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.8 Lists and forms
 
 - Grouped screens (Settings, Chat settings, a Space, New Space steps) use the system inset grouped list on the grouped background, with section headers and footers from the list itself. Headers are sentence case, never small capitals.
-- Rows use the system row layouts: a leading symbol or avatar, a title, an optional subtitle, and a trailing value, chevron, switch or checkmark. A row that navigates has the chevron; a row that toggles has the system switch (system green, [C135](decisions.md)), which toggles from the switch itself, not the row; a row that picks shows the system checkmark.
+- Rows use the system row layouts: a leading symbol or avatar, a title, an optional subtitle, and a trailing value, chevron, switch, radio or check. A row that navigates has the chevron; a row that toggles has the system switch (system green, [C135](decisions.md)), which toggles from the switch itself, not the row; a row that picks one option shows a radio, and a row that picks several shows a leading round check (§0 R-5).
 - Leading symbols in a row sit in one fixed-width column so titles align, drawn in the label colour (hierarchical rendering) at the row title's text style, with no coloured tile ([C135](decisions.md)). Linked apps show their real brand logos ([C137](decisions.md)).
 - Separators are the list's own, inset to the text. Swipe actions are the list's own.
 - A long alphabetical list (Choose Chats) uses the system section index at the trailing edge, and trailing row accessories stay clear of it.
@@ -585,8 +598,8 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.9 Search
 
 - Search uses the system search field and its own Cancel and Clear.
-- The Chats screen's search, the app's main search, goes where the system puts it on iPhone (the bottom toolbar when there is room, as Mail, Notes and Settings do), with the placeholder "Search messages and memories". Scopes are the search field's scope bar.
-- Search that filters one list (Choose Chats, Forward To) is inline above that list (the stacked placement under the title), because it belongs to that list. It never goes into a bottom toolbar on a screen that has a floating primary button.
+- The Chats screen's search, the app's main search, sits at the top under the large title and above the Space pills (§0 R-6), not in the bottom toolbar, with the placeholder "Search messages and memories". Scopes are the search field's scope bar.
+- Search that filters one list (Choose Chats, Forward To) is inline above that list (the stacked placement under the title), because it belongs to that list. In a picker it follows the picker's order (title, picked chats, help text, search, Select All, list), and it never goes into a bottom toolbar (§0 R-6).
 - Search in one chat uses a search token for the chat where the field supports tokens (section 3.7).
 
 ### 6.10 SF Symbols
