@@ -205,7 +205,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
 | UL-05 | Shared helpers (`src/lib`) | — | orch | done | 35f122be |
 | UL-07 | Native groundwork and the dev clients | — | orch | done | b2977b0d |
-| UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | todo | |
+| UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | doing | 759172a4 |
 | UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | todo | |
 | UL-03 | Lint rules and the suppressions ratchet | UL-08 | orch | todo | |
 | UL-10 | Primitives | UL-03, UL-04, UL-07, UL-08 | orch | todo | |

@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-07b merged — 2026-10-21
+
+- **Change (dev clients pending):** `759172a4`: `modules/context-preview`, an iOS-only Expo module wrapping a view in a UIContextMenuInteraction whose highlight and dismissal previews have an empty `shadowPath`, a clear background and a rounded visible path; `native-lab` gains the iOS header, search and context-menu parts.
+- **Spike: yes.** On the iOS 27 Simulator a UIKit probe with the same preview parameters shows the pressed bubble with no shadow (`board/ios-{light,dark}-shadow-probe--{noshadow,default}-pressed.jpg`); the system menu card keeps its own. The module's Expo Swift is not yet compiled in the app.
+- **Open:** the iOS dev client and the Android rebuild (UL-07's uncompiled menu colour) were killed by the disk watchdog: free disk fell from 8.9 to 2.5 GiB, mostly another project's iOS build and the shared emulator's growing image. They need about 7.5 GiB (iOS) and 6.5 GiB (Android) free. Gate: all 242 files (41 s); static checks pass.
+
 ## UL-26 done — 2026-10-21
 
 - **Change:** `1a179436`: `GET` and `PATCH /v2/me` carry `providers`, the account's linked sign-in providers (Apple, Google) from the auth accounts table in one distinct query, optional in the contract (`AUTH_PROVIDERS_MAX = 2`) so an older server still parses. The app's delete-account dialog and the signed-in line offer only those providers, falling back to the build's list when the answer has none (R3-59, data part; UL-23 restyles the dialog). Glossary row "sign-in providers".
