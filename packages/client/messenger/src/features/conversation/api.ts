@@ -28,9 +28,10 @@ import {
   revalidateTimelinePage,
   staleOnScreen,
 } from "../../native/timeline-refresh";
-import { useChatSpace } from "../chat-settings/api";
+import { useSpaceReads } from "../chat-settings/api";
 import { useChatSummary } from "../chats/api";
 import { usePaidAccount } from "../groups/api";
+import { useGroupView } from "../groups/hooks/useGroupView";
 import { useSearchedChat } from "../search/api";
 import { indexReplies, type Replies } from "./replies";
 import {
@@ -295,8 +296,21 @@ export function useReplyableTargets(
  * The open chat's group, for its suggestions, replyable targets and wand
  * (`suggestionGroupOf`): the Space the chat is assigned to. A chat in several
  * Spaces takes the first active one that holds it, the rule chat settings name
- * its Space by.
+ * its Space by. The Chats tab matters only for a Space too long to look up.
  */
 export function useChatGroupId(chatKey: string): string | null {
-  return suggestionGroupOf(useChatSpace(usePaidAccount(), chatKey));
+  const view = useGroupView();
+  const { spaces, reads, pending } = useSpaceReads(usePaidAccount());
+  const tab = view.kind === "paid" ? view.groupId : null;
+  return useMemo(
+    () =>
+      suggestionGroupOf({
+        chatKey,
+        spaces,
+        reads,
+        spacesPending: pending,
+        tab,
+      }),
+    [chatKey, spaces, reads, pending, tab],
+  );
 }

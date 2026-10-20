@@ -68,16 +68,11 @@ function combineSpaceReads(results: readonly r<SelectionRead>[]): SpaceReads {
   };
 }
 
-/**
- * The Space this chat is in: the person's active Spaces' chat selections are
- * read (they are kept with the group's own data, so a change reads them
- * again) and the first that holds the chat names it. Without a signed-in
- * account there are no Spaces, so the chat is in none.
- */
-export function useChatSpace(paid: PaidAccount, chatKey: string): ChatSpace {
+/** The person's active Spaces and their chat selections as the reads left them. */
+export function useSpaceReads(paid: PaidAccount) {
   const account = paid.kind === "ready" ? paid.account : null;
   const groups = usePaidGroups(paid);
-  const active = useMemo(
+  const spaces = useMemo(
     () =>
       groups.items.filter((group: r<GroupItem>) => group.status === "active"),
     [groups.items],
@@ -86,14 +81,25 @@ export function useChatSpace(paid: PaidAccount, chatKey: string): ChatSpace {
     queries:
       account === null
         ? []
-        : active.map((group: r<GroupItem>) =>
+        : spaces.map((group: r<GroupItem>) =>
             spaceChatsQuery(account.api.client, account.userId, group.groupId),
           ),
     combine: combineSpaceReads,
   });
+  return { spaces, reads, pending: groups.pending };
+}
+
+/**
+ * The Space this chat is in: the person's active Spaces' chat selections are
+ * read (they are kept with the group's own data, so a change reads them
+ * again) and the first that holds the chat names it. Without a signed-in
+ * account there are no Spaces, so the chat is in none.
+ */
+export function useChatSpace(paid: PaidAccount, chatKey: string): ChatSpace {
+  const { spaces, reads, pending } = useSpaceReads(paid);
   return useMemo(
-    () => chatSpaceOf(chatKey, active, reads, groups.pending),
-    [chatKey, active, reads, groups.pending],
+    () => chatSpaceOf(chatKey, spaces, reads, pending),
+    [chatKey, spaces, reads, pending],
   );
 }
 

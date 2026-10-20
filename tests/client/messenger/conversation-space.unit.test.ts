@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { chatSpaceOf } from "../../../packages/client/messenger/src/features/chat-settings/space";
 import { suggestionGroupOf } from "../../../packages/client/messenger/src/features/conversation/space";
 import { chooseGroupView } from "../../../packages/client/messenger/src/features/groups/hooks/useGroupView";
 import type { GroupItem } from "../../../packages/client/messenger/src/features/groups/requests";
+import { SPACE_SELECTION_PAGES_MAX } from "../../../packages/client/messenger/src/limits";
 import { spaceChatsQuery } from "../../../packages/client/messenger/src/features/memories/search-queries";
 import { readSuggestion } from "../../../packages/client/messenger/src/features/suggestions/requests";
 import { scriptedClient } from "./api.support";
@@ -47,18 +47,29 @@ function server(url: URL): Response {
   });
 }
 
+/** The tab a view names: null for All Chats. */
+const tabOf = (view: r<{ kind: string; groupId?: string }>) =>
+  view.kind === "paid" ? (view.groupId ?? null) : null;
+
 /** What the open chat takes as its group, read the way the app reads the Spaces' selections. */
 async function groupOfChat(
   client: Parameters<typeof spaceChatsQuery>[0],
   chat: string,
+  tab: string | null = null,
+  among: readonly GroupItem[] = spaces,
 ) {
   const selections = await Promise.all(
-    spaces.map((group) =>
+    among.map((group) =>
       harness.client().fetchQuery(spaceChatsQuery(client, USER, group.groupId)),
     ),
   );
-  const reads = { selections: selections as never, pending: false };
-  return suggestionGroupOf(chatSpaceOf(chat, spaces, reads, false));
+  return suggestionGroupOf({
+    chatKey: chat,
+    spaces: among,
+    reads: { selections: selections as never, pending: false },
+    spacesPending: false,
+    tab,
+  });
 }
 
 test("a chat's suggestions are read from its own Space whether it is opened from All or from that Space's tab", async () => {
@@ -70,7 +81,7 @@ test("a chat's suggestions are read from its own Space whether it is opened from
     { kind: "paid", groupId: BOOK_CLUB },
   ] as const) {
     chooseGroupView(tab);
-    opened.push(await groupOfChat(client, chatKey));
+    opened.push(await groupOfChat(client, chatKey, tabOf(tab)));
   }
   expect(opened).toEqual([FALCON, FALCON, FALCON]);
   // The suggestion read goes to that group's route, with the tab out of it.
@@ -84,35 +95,78 @@ test("a chat's suggestions are read from its own Space whether it is opened from
   );
 });
 
+const input = (selections: readonly unknown[], pending = false) => ({
+  chatKey,
+  spaces,
+  reads: { selections: selections as never, pending },
+  spacesPending: false,
+  tab: null,
+});
+
 test("a chat in no Space, or whose Spaces are not yet read, has no group; a chat in several takes the first holding it", async () => {
   const { client } = scriptedClient(server);
-  chooseGroupView({ kind: "paid", groupId: FALCON });
   expect(await groupOfChat(client, "e".repeat(64))).toBeNull();
-  expect(
-    suggestionGroupOf(
-      chatSpaceOf(chatKey, spaces, { selections: [], pending: true }, false),
-    ),
-  ).toBeNull();
-  const both = { selections: [null, null], pending: false };
-  expect(
-    suggestionGroupOf(chatSpaceOf(chatKey, spaces, both, false)),
-  ).toBeNull();
+  // Even from a Space's own tab, a chat that Space fully read does not hold is in none.
+  expect(await groupOfChat(client, "e".repeat(64), FALCON)).toBeNull();
+  expect(suggestionGroupOf(input([], true))).toBeNull();
+  expect(suggestionGroupOf(input([null, null]))).toBeNull();
   const everything = {
     mode: "all",
     accessEpoch: 1,
     keys: new Set<string>(),
     complete: true,
   } as const;
+  expect(suggestionGroupOf(input([everything, everything]))).toBe(BOOK_CLUB);
+});
+
+const BIG = "group-big";
+const big = [space(BIG, "Big club")];
+
+/** The server's Big club: a list of chats longer than the lookup reads, none of them this chat. */
+function bigServer(url: URL): Response {
+  const page = Number(url.searchParams.get("after")?.slice(-8) ?? "0") + 1;
+  const key = String(page).padStart(64, "0");
+  return Response.json({
+    kind: "selection",
+    mode: "explicit",
+    accessEpoch: 1,
+    items: [{ chatKey: key }],
+    next: key,
+  });
+}
+
+test("a Space whose chat list is longer than the lookup reads gives its chat to its own tab, and to no other", async () => {
+  const { client, sent } = scriptedClient((url: URL) =>
+    url.pathname.includes(BIG) ? bigServer(url) : server(url),
+  );
+  // The lookup stops at its page limit, keeping what it reached as unfinished.
+  expect(await groupOfChat(client, chatKey, null, big)).toBeNull();
+  expect(sent).toHaveLength(SPACE_SELECTION_PAGES_MAX);
+  // Opened from that Space's tab, the chat it did not reach is taken to be in it.
+  expect(await groupOfChat(client, chatKey, BIG, big)).toBe(BIG);
+  // From All, from another Space's tab, or while the Spaces load, there is nothing to go on.
+  expect(await groupOfChat(client, chatKey, null, big)).toBeNull();
+  const both = [...spaces, ...big];
+  expect(await groupOfChat(client, chatKey, BOOK_CLUB, [...both])).toBe(FALCON);
+  expect(await groupOfChat(client, "e".repeat(64), BOOK_CLUB, both)).toBeNull();
+  expect(await groupOfChat(client, "e".repeat(64), BIG, both)).toBe(BIG);
+  const unfinished = { ...input([null]), spaces: big, tab: BIG };
+  expect(suggestionGroupOf({ ...unfinished, spacesPending: true })).toBeNull();
+  // A chat the lookup did reach is in the Space whatever the tab.
+  const reached = scriptedClient(() =>
+    Response.json({
+      kind: "selection",
+      mode: "explicit",
+      accessEpoch: 1,
+      items: [{ chatKey }],
+      next: "f".repeat(64),
+    }),
+  );
   expect(
-    suggestionGroupOf(
-      chatSpaceOf(
-        chatKey,
-        spaces,
-        { selections: [everything, everything], pending: false },
-        false,
-      ),
-    ),
-  ).toBe(BOOK_CLUB);
+    await groupOfChat(reached.client, chatKey, null, [
+      space("group-reached", "Reached"),
+    ]),
+  ).toBe("group-reached");
 });
 
 test("the conversation screen takes its group from the chat, not from the Chats tab", () => {
