@@ -2,6 +2,29 @@
 
 Approved by the owner on 2026-10-17 as mock-up v5 ([C127](decisions.md)). Canvas: https://claude.ai/artifact/5c3kpDTXB33HvHbRNtXcze. The screens are in `docs/requirements/ui-mockup/screens/`. The screens are a reference for content, copy and flow, not a pixel spec: platform guidelines and responsive layout win, and the app uses each platform's own components wherever one exists ([C132](decisions.md)). This file holds the rules. Where a screen and a rule disagree, this file wins. The owner's answers of 2026-10-17 on the open points are written in as rules ([C128](decisions.md), [C132](decisions.md)).
 
+## 0. App rules (C139)
+
+The owner's preferences that override a platform default. They win over every later section of this file, and each
+is implemented once, by the theme or the one component named, as described in the
+[UI library](../architecture/ui-library.md) (§6 there). Where a later section still says otherwise, this section is
+right and that sentence is out of date.
+
+| Rule | What |
+| --- | --- |
+| R-1 | A raised surface (list group, card, incoming bubble) is lighter than what it sits on, in light and dark, on both platforms, inside sheets too: a sheet that holds groups takes the page tone, and its groups are lighter. |
+| R-2 | Greys are pure greyscale wherever the app picks a colour, on both platforms (iOS included). System bars, menus, alerts and the keyboard keep their own materials. |
+| R-3 | Every button the app draws on iOS is Liquid Glass: the one primary `glassProminent`, the others `glass`, in content too. |
+| R-4 | Each screen has one primary action, always drawn prominent. |
+| R-5 | Single choice is a radio on both platforms. Multiple choice is a leading round check on iOS and a checkbox on Android. |
+| R-6 | One search field look per platform. On list screens it sits at the top under the title and above any filter pills; pickers follow the picker's order (title, picked chats, help text, search, Select All, list). Android's is 48 dp. |
+| R-7 | Filters such as Spaces are horizontally scrolling pills with the add button as the last pill. No tabs or segmented control. A selected pill takes the accent fill. |
+| R-8 | On pages with a large title, back is a chevron only, without the previous title, at the system size. Pages with a centred title keep the system back. |
+| R-9 | No app-drawn shadows. Modal overlays (sheets, the reply sheet) dim what is behind them. System menus keep their own look; the iOS long-press preview drops its shadow if the system allows it. |
+| R-10 | Explanations in flows sit in callouts. |
+| R-11 | Icons are sized by role, per platform convention, never per screen. |
+| R-12 | Both platforms share each screen's structure; they differ only in platform conventions inside the kit. |
+| R-13 | A profile header carries its actions as buttons under the photo, on both platforms. |
+
 ## 1. Platform and look
 
 ### 1.1 Platforms

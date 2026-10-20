@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UI library track queued (C139) — 2026-10-21
+
+- **Why:** the owner called a maintenance break after round 3 (59 comments, 44 re-raising earlier ones). Nine read-only audits (`docs/scratch/maintenance/audit/`) found the root causes: the kit hands out values, not decisions; one job has several builds (7 search looks, 6 selection marks, 4 Android menus, 10 button components); platform branches live in 82 feature files; comments were fixed per screen; ui.md contradicted the owner; the kit was frozen during the DR cards. Problems fixed once in a shared owner never came back.
+- **Change:** the RFC [ui-library.md](../architecture/ui-library.md) (revised after an adversarial review), C139, ui.md §0 app rules R-1…R-13, AP-24, agents.md rule 13 and the C124 exception for UL cards, the [UI library ledger](ui-library-ledger.md) (root causes, 47 clusters, 4 rule breaks, all 59 round-3 comments with owner and card) and 25 UL cards. DR-10 is replaced by UL-31; DR-11 waits for UL-24 and the owner.
+- **Evidence:** docs only; guard passes.
+
 ## DR-23 done — 2026-10-21
 
 - **Change:** `9f46ed44`, `7460e1e6`: the conversation took its group from the Chats tab, so a chat opened from All had no suggestions; it now derives the chat's Space from the chat (`useChatGroupId`, the first active Space that holds it, as chat settings does), and falls back to the tab's group only when that tab's own selection was cut short at `SPACE_SELECTION_PAGES_MAX`. The draft store no longer restores a reply target on load, so no stale reply strip shows after a restart (text, attachment and a waiting send's reply are kept).

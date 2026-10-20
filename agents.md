@@ -8,7 +8,8 @@ This file is named `agents.md` at the owner's request. If your tool does not loa
 | --- | --- |
 | What to do next | [Plan064](docs/plans/064-production-rebuild.md): the only work queue |
 | How the system must be built | [Target architecture](docs/architecture/target.md) |
-| What you must not do | [Banned patterns](docs/architecture/anti-patterns.md) (AP-01…AP-23) |
+| What you must not do | [Banned patterns](docs/architecture/anti-patterns.md) (AP-01…AP-24) |
+| How the messenger UI is built | [UI library](docs/architecture/ui-library.md) and [ui.md](docs/requirements/ui.md) §0 app rules |
 | Product requirements and decision status | [Decisions](docs/requirements/decisions.md), [requirements index](docs/requirements/index.md) |
 | Progress | [Ledger](docs/plans/ledger.md) (newest first) |
 
@@ -31,7 +32,7 @@ The rebuild (C94) has cut over: plan064 P3-08 deleted the v1 implementation (`le
 
    Do not run `bun run ci`, `bun run test` or a whole tier (`test:unit`, `test:db`, `test:e2e`, `test:go`); the full suite runs only when the owner asks.
 
-   Owner instruction, 2026-10-16 (C124): until the final UI lands, a card does not run the emulator, the simulator or Maestro flows, and does not rebuild an APK just to check its own work. The Maestro flows are rewritten once, against the final UI, and then run once per milestone.
+   Owner instruction, 2026-10-16 (C124): until the final UI lands, a card does not run the emulator, the simulator or Maestro flows, and does not rebuild an APK just to check its own work. The Maestro flows are rewritten once, against the final UI, and then run once per milestone. Exception (C139): UI library (UL) cards run the emulator and the Simulator for the catalogue pages and screens they change, through `docs/scratch/agents/bin/device.sh`, one slot per platform.
 
    The gate must pass. Do not commit a red gate. Do not disable, skip or loosen a check to make it pass. List the test files you ran, with counts, in the ledger entry. After an edit, rerun the checks that cover the changed files. After committing, show `git status --porcelain` is empty instead of rerunning an unchanged tree.
 8. **Record.** Commit the change with the card's commit subject. Then set the task to `done` with that commit's hash, add at most 5 lines to the ledger saying what changed and the evidence (gate and scenario), and commit that as `Record <task id> done`.
@@ -63,6 +64,7 @@ Each rule references the banned pattern it prevents.
 10. **Policy and naming.** Limits live in `limits.ts` with a rationale for each. The source network is the `Network` enum. Use the names in target §3; add a glossary row before adding a term (AP-12, AP-17).
 11. **Infrastructure.** Use the standard pieces: Hono, `packages/server/common/jobs`, `packages/server/common/llm`, `platform/retry`, `AbortSignal.timeout`/`any`. No polling (AP-13).
 12. **AI.** Prompt and model changes pass `bun run eval` thresholds. Extract per window with relevant context (AP-18).
+13. **UI.** Screens compose kit components from `src/ui` and helpers from `src/lib`, and pass data. No sizes, colours, spacing, shadows or platform branches in feature code; a missing variant goes into the kit with a catalogue entry (AP-24, [ui-library.md](docs/architecture/ui-library.md)).
 
 `noInlineConfig` is on: you cannot disable lint in a file. If a rule is wrong for a case, stop and ask. Never edit lint configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to get past a failure unless your card says to.
 

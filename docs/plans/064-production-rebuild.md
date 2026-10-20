@@ -187,8 +187,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-07 | Search, chat settings and settings | — | orch | done | d267537f |
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | done | d96c67f3 |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | done | cd50f36c |
-| DR-10 | Both platforms captured for the next review | DR-08, DR-09, DR-13 | orch, user | todo | |
-| DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09 | orch, user | todo | |
+| DR-10 | Both platforms captured for the next review (replaced by UL-31) | DR-08, DR-09, DR-13, UL-31 | orch, user | todo | |
+| DR-11 | iOS: pairing guidance (Live Activity or video PiP) | DR-02, DR-04, DR-09, UL-24 | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 | DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
@@ -200,6 +200,31 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
 | DR-22 | The reply sheet lift on Android lands on every open | DR-19 | orch | done | 8fd2bf41 |
 | DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | done | 7460e1e6 |
+| UL-01 | App rules written through ui.md | — | orch | todo | |
+| UL-02 | Theme v2: roles | — | orch | todo | |
+| UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
+| UL-05 | Shared helpers (`src/lib`) | — | orch | todo | |
+| UL-07 | Native groundwork and the dev clients | — | orch | todo | |
+| UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | todo | |
+| UL-03 | Lint rules and the suppressions ratchet | UL-08 | orch | todo | |
+| UL-10 | Primitives | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
+| UL-11 | Buttons, links, bar actions and pills | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
+| UL-12 | Rows, lists and choice | UL-03, UL-04, UL-05, UL-08 | orch | todo | |
+| UL-13 | Fields and search | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
+| UL-15 | Identity and feedback | UL-03, UL-04, UL-08 | orch | todo | |
+| UL-16 | Screen templates and the header stack | UL-10…UL-13, UL-15 | orch | todo | |
+| UL-20 | Chats on the kit (the pilot) | UL-16 | orch | todo | |
+| UL-14 | Menus, sheets and the dialog service | UL-10, UL-11 | orch | todo | |
+| UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | todo | |
+| UL-21 | The conversation and Forward on the kit | UL-14, UL-17, UL-20 | orch | todo | |
+| UL-22 | Search, Sources and the memory sheet on the kit | UL-14, UL-16, UL-20 | orch | todo | |
+| UL-23 | Chat settings and Settings on the kit | UL-17, UL-20, UL-26 | orch | todo | |
+| UL-24 | First run, linking and pairing on the kit | UL-17, UL-20 | orch | todo | |
+| UL-25 | New Space, plans, invite and the Space screen on the kit | UL-14, UL-17, UL-20 | orch | todo | |
+| UL-26 | The account says how it signs in | — | orch | todo | |
+| UL-30 | Remove the old kit | UL-21…UL-25 | orch | todo | |
+| UL-31 | Both platforms captured for the fourth review | UL-30 | orch, user | todo | |
+| UL-40 | The logic track | UL-31 | orch | todo | |
 
 ## Blockers
 
@@ -3455,6 +3480,360 @@ Steps: update the Maestro flows for the new flows; capture every screen on Andro
 Acceptance: the review page published and shared with the owner.
 
 Commit: `Capture both platforms for design review`
+
+## UI library track (C139)
+
+Added by the orchestrator, 2026-10-21, from the owner's maintenance-break message and the 59 round-3 comments.
+**Read [ui-library.md](../architecture/ui-library.md) (the RFC), ui.md §0, the [UI library ledger](ui-library-ledger.md)
+and AP-24 before any UL card.** The ledger names, for every duplicate cluster and round-3 comment, the owner that fixes
+it and the cards that finish it.
+
+Rules for every UL card:
+- **Kit cards** build one family of components for iOS and Android together, each with a catalogue page and contract
+  tests, in the kit folder the card names (RFC §5.1). One card writes a kit folder at a time. Old exports stay as
+  deprecated aliases until UL-30.
+- **Screen cards** move their screens onto the kit and the screen templates, on both platforms. They add no styling,
+  no platform branch and no local copy of a kit job; a missing variant goes into the kit in the same change, in the
+  folder the orchestrator assigns. They delete the feature-local copies the ledger lists, remove their files from the
+  UI ratchet, and rewrite tests that pin a screen's look.
+- **Native code** lands only in UL-07. After it, each platform has one dev client and every other card is JavaScript
+  only; a card that finds it needs native code stops and asks the orchestrator.
+- **Captures.** A kit card's gate is its own catalogue pages on both platforms in light; a screen card's gate is its
+  screens on both platforms in light. Dark, the largest text and every screen using a changed component are captured
+  in one batch at the end of each phase. Device use goes through `docs/scratch/agents/bin/device.sh` (one slot per
+  platform), under the owner's 2-minute loop instruction (C139, agents.md step 7).
+- **Briefing:** `docs/scratch/agents/ul-briefing.md`.
+- **Gate** as C116 (related tests and static checks); the UI ratchet may only shrink.
+- **Paused:** DR-10 is replaced by UL-31; DR-11 waits for UL-24 and the owner's answer (RFC §11.2); DR-12 is
+  unchanged (owner step for paid evals).
+
+### UL-01 App rules written through ui.md
+
+Files: `docs/requirements/ui.md`, `docs/architecture/ui-library.md`.
+
+Steps: bring every ui.md sentence that contradicts §0 in line with it (card and segment tones in §1.2 and §1.10, the
+shadow rules in §1.6 and §1.10, search placement in §3 and §6.9, glass in content in §6.2 and §6.5, single choice on
+iOS, Space tabs, back titles, the row-title style in §1.3), each pointing to its rule. No code.
+
+Acceptance: a reviewer reading ui.md alone finds no instruction that §0 overrides.
+
+Commit: `Write the app rules through ui.md`
+
+### UL-02 Theme v2: roles
+
+Files: `src/ui/theme/**`, theme tests under `tests/client/messenger/`, `docs/requirements/ui.md` §1.2, §1.3, §1.10
+tables.
+
+Steps:
+1. A private reference palette per platform; public semantic roles (RFC §5.5): the surface ladder with its screen and
+   modal contexts (R-1), pure greyscale greys on both platforms (R-2), text, accent, status, lines, state and scrim.
+2. Type styles with their React Native style, Dynamic Type ramp, SwiftUI text style and Compose typography, and
+   `nativeFont(style)`; `strong` as a weight variant.
+3. Spacing scale and layout roles; radius roles (one corner helper); size roles for icons, avatars, tiles and
+   controls; motion roles; no elevation beyond `none` and the scrim (R-9).
+4. Today's token names become deprecated aliases resolving to roles, so every screen keeps building.
+
+Acceptance: theme tests for contrast pairs, the ladder order in both contexts and both schemes on both platforms,
+greyscale on both platforms, touch targets and Dynamic Type.
+
+Commit: `Give the theme semantic roles`
+
+### UL-03 Lint rules and the suppressions ratchet
+
+Files: `tooling/eslint/ui-*.mjs` (new), `eslint.config.mjs` (this card may edit it: one import and one block),
+`eslint-suppressions.json` (new), `scripts/guard.ts`, `scripts/guard-checks.ts`, rule and guard tests.
+
+Steps:
+1. The rules of RFC §9.2 (`ui/allowed-imports`, `ui/no-style`, `ui/no-platform-branch`, `ui/no-native-ui`,
+   `ui/no-styling-constants`), each its own rule id, for `app/**` and the `.tsx` files in
+   `src/features/*/{screens,components}`, kept in their own module so the config stays under 400 lines and the
+   existing `no-restricted-syntax` block is untouched.
+2. Today's violations go into ESLint's bulk suppressions; the guard's ratchet check fails when a suppression count
+   grows.
+
+Acceptance: lint and guard green on today's tree; a test file with each banned pattern fails its rule; a grown
+suppression count fails the guard.
+
+Commit: `Hold feature code to the UI library`
+
+### UL-04 Catalogue pages, the Kit board and the usage script
+
+Files: `app/ui-catalogue/**`, `src/ui/catalogue/**`, a catalogue coverage test, the scripts in
+`docs/scratch/agents/bin/`.
+
+Steps: one route per kit component (`ui-catalogue/<component>`) showing every variant and state, from one registry per
+kit folder; a test that every export of `src/ui/index.ts` has a page (today's gaps on a shrinking allowlist);
+`kit-shots.sh` captures every page on a platform and pushes it to a Kit section of the board; `kit-usages.sh
+<Component>` lists the screens that render a component, from imports.
+
+Acceptance: today's kit on the Kit board for both platforms (the "before").
+
+Commit: `Give every kit component a catalogue page`
+
+### UL-05 Shared helpers (`src/lib`)
+
+Files: `src/lib/**` (new), the feature helpers it replaces, their tests.
+
+Steps: the modules of RFC §8.1: `usePagedRead`, `format`, `names` and `network` (with `matchesQuery`), `copy`,
+`platform` (haptics, clipboard, share, `PLATFORM`, `store`, `platformText`, opening system settings); move every call
+site. Existing modules (`src/api/query.ts`, `src/api/routes.ts`, `src/timers.ts`, `src/api/foreground.ts`) stay.
+
+Acceptance: ledger rows DL-01, DL-13…DL-16, DL-18, DC-31, DC-32, DC-34 closed with their `rg` counts at one owner;
+unit tests for each module; related tests green.
+
+Commit: `Add the shared helper library`
+
+### UL-07 Native groundwork and the dev clients
+
+Files: `modules/material-expressive/**`, a new iOS module under `modules/` only if step 3 needs it, `app.config.ts`
+plugins if needed, their tests.
+
+Steps:
+1. Android: sized M3 Expressive buttons and icon buttons; the Expressive menu's items with icon, checked, destructive
+   and groups; a 48 dp search field (the `@expo/ui` search bar if it can be sized, else a field in the module).
+2. Measure the iOS system header (large title, stacked search, the gap to content) on the Simulator, and record the
+   numbers for UL-02's header roles.
+3. iOS: try removing the long-press preview's shadow through UIKit's preview parameters in a small module; record
+   yes or no with a screenshot.
+4. Record whether `material3` 1.5.0-beta01 would be compatible with `@expo/ui` 57.0.23; do not upgrade.
+5. Build one dev client per platform and install it on the emulator and the Simulator.
+
+Acceptance: module tests; screenshots of each native addition on its platform; both dev clients running.
+
+Commit: `Add the native pieces the UI library needs`
+
+### UL-08 Kit skeleton: types and stub facades
+
+Files: `src/ui/{primitives,controls,lists,fields,overlays,identity,feedback,screens,patterns,domain,hooks}/` (new),
+`src/ui/index.ts`, `src/ui/jobs.ts`, `src/lib/index.ts`, catalogue registries.
+
+Steps: every public component of RFC §7 gets its prop types and a facade that renders today's nearest kit component
+(or nothing, for new ones), exported from `src/ui/index.ts`, which exports no theme, platform or scale; one catalogue
+registry per folder; `jobs.ts`. Phase 1 cards then fill the facades in parallel.
+
+Acceptance: typecheck, knip and the catalogue coverage test green; the barrel's exports match RFC §7.
+
+Commit: `Lay out the UI library's public API`
+
+### UL-10 Primitives
+
+Files: `src/ui/primitives/**`, `src/ui/icons.ts`, `src/ui/symbols.ts`, their catalogue pages, contract tests.
+
+Steps: Text and NativeText (styles, tones, `strong`), Icon (size roles), Surface with SurfaceContext (levels, the
+modal context, scrim), Box and Stack (role-only layout), Touchable (pressed, disabled and busy state layers; one
+disabled look) (RFC §7.1); kit components move onto them.
+
+Acceptance: contract tests; Kit board pages for each on both platforms; DC-22 (kit part), DC-23, DC-24, DC-30 closed.
+
+Commit: `Build the kit's primitives`
+
+### UL-11 Buttons, links, bar actions and pills
+
+Files: `src/ui/controls/**`, the button, chip and tab components they replace, `src/ui/shell/BarButton.tsx`, their
+catalogue pages, contract tests.
+
+Steps: Button, IconButton, LinkText, bar actions with the back rule, ActionArea, Chip and ChipBar (RFC §7.2; R-3,
+R-4, R-7, R-8); the form row's end button becomes a Button; glass chips in one GlassEffectContainer.
+
+Acceptance: contract tests; Kit board; DC-01, DC-02, DC-03 (kit part), DC-15, DC-16, DC-36 closed in the kit.
+
+Commit: `Build one button family and the pill bar`
+
+### UL-12 Rows, lists and choice
+
+Files: `src/ui/lists/**`, `src/ui/form/**` (the native renderer), the row and mark components they replace, their
+catalogue pages, contract tests.
+
+Steps: RowContent, Row (virtualised, with densities), FormRow and FormSection (native), ListSection, SelectionMark
+(R-5), PagedSection on `usePagedRead`, ListStatus, EmptyState (RFC §7.3); no `custom` slot; the iOS Form background
+follows R-2.
+
+Acceptance: contract tests for each renderer; Kit board; DC-05, DC-06, DC-08, DC-09 closed in the kit.
+
+Commit: `Build one row for every list`
+
+### UL-13 Fields and search
+
+Files: `src/ui/fields/**`, the field and search components they replace, their catalogue pages, contract tests.
+
+Steps: TextField, MessageInput, SearchField with its placements and active state (R-6; RFC §7.4), AddressField,
+PhoneNumberField.
+
+Acceptance: contract tests; Kit board, including the active search state on both platforms; DC-04 (kit part), DC-17
+closed in the kit.
+
+Commit: `Build one text field and one search field`
+
+### UL-14 Menus, sheets and the dialog service
+
+Files: `src/ui/overlays/**`, the menu, sheet, dialog and snackbar components they replace, the app root, their
+catalogue pages, contract tests.
+
+Steps: Menu (and IconButton's menu form), ContextMenu (with UL-07's shadow answer), InfoPopover, Sheet (title on both
+platforms, modal surface context, scrim, no shadow; R-9), `dialogs` and `snackbar` mounted once (RFC §7.5).
+
+Acceptance: contract tests; Kit board; DC-11, DC-12, DC-13, DC-14, DC-38 closed in the kit.
+
+Commit: `Build one menu, one sheet and the dialog service`
+
+### UL-15 Identity and feedback
+
+Files: `src/ui/identity/**`, `src/ui/feedback/**`, the components they replace, their catalogue pages, contract tests.
+
+Steps: Avatar (size roles, network badge at the corner, removable, add badge, ring from SurfaceContext), IconTile and
+HeroIcon (size roles, hero shape on both platforms), Badge, Callout (with a media slot), Progress, Spinner,
+StepProgress (RFC §7.6, §7.7).
+
+Acceptance: contract tests; Kit board; DC-10, DC-18, DC-19, DC-33 closed in the kit.
+
+Commit: `Build the identity and feedback components`
+
+### UL-16 Screen templates and the header stack
+
+Files: `src/ui/screens/**`, `src/ui/shell/**`, `src/ui/form/FormScreen.tsx`, `app/**` layouts, their catalogue pages,
+contract tests.
+
+Steps: ScreenHeader (bar, large title, search, pill bar, layout roles; R-6, R-8; Android's large title drawn in
+content and collapsing into the toolbar), ListScreen, FormScreen, SheetScreen, FlowPage (replacing FirstRunPage and
+StepFrame), SelectionBar, ActionArea placement (RFC §7.9).
+
+Acceptance: contract tests; Kit board pages of each template on both platforms; DC-20 (kit part), DC-21 closed.
+
+Commit: `Build the screen templates`
+
+### UL-17 Shared patterns
+
+Files: `src/ui/patterns/**`, the illustration parts moved from `src/features/auth`, their catalogue pages, contract
+tests.
+
+Steps: ProfileHeader and ActionTiles (R-13), SelectableList with its order and pinned strip, ChoiceCard, CodeDisplay,
+IconList, SearchablePickerSheet, illustration parts (RFC §7.8).
+
+Acceptance: contract tests; Kit board; DC-26, DC-27, DC-28, DC-37 closed in the kit.
+
+Commit: `Build the shared screen patterns`
+
+### UL-20 Chats on the kit (the pilot)
+
+Files: `src/features/chats/**`, the chats search hooks, `src/ui/domain/chats/**`, their routes and tests.
+
+Steps: the chats page on ListScreen with search at the top, the Space pills and one flat surface on both platforms
+(R-6, R-7; RFC §11), the duplicate Android search icon gone, ChatRow in `src/ui/domain/chats` on Row with the chat
+density; suppressions for these files pruned. The first screen on the kit: report every API change it needed.
+Ledger rows: R3-12…R3-18, DC-07 (chats part), DC-35 (chats part).
+
+Acceptance: screen tests; the chats page in every state on both platforms on the board.
+
+Commit: `Move chats onto the kit`
+
+### UL-21 The conversation and Forward on the kit
+
+Files: `src/features/{conversation,composer,suggestions,media}/**` except the memory sheet, `src/ui/domain/conversation/**`,
+their tests.
+
+Steps: the Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions and MediaViewer move to
+`src/ui/domain/conversation` under kit rules; surfaces from the ladder; the suggestion's fill button as a quiet
+IconButton with an "into the input" icon; the reply sheet on Sheet's surface and scrim; the long-press menu on
+ContextMenu; the list inset so the last message sits above the collapsed strip; Forward on SelectableList (single
+pick until the owner answers RFC §11.1). Ledger rows: R3-19…R3-23, R3-25…R3-27, DC-07 (forward part), DC-35.
+
+Acceptance: screen tests; every conversation and forward state on both platforms on the board.
+
+Commit: `Move the conversation onto the kit`
+
+### UL-22 Search, Sources and the memory sheet on the kit
+
+Files: `src/features/{search,memories}/**`, the memory sheet in `src/features/conversation`, `src/ui/domain/memories/**`,
+their tests.
+
+Steps: search on ListScreen with search at the top, the Messages heading shown, the sort Menu; Sources on
+SheetScreen with its title on both platforms and no gap; one MemoryRow for search, sources and the memory sheet; the
+memory sheet on Sheet. Ledger rows: R3-24, R3-28…R3-35, DC-25.
+
+Acceptance: screen tests; every search, sources and memory sheet state on both platforms on the board.
+
+Commit: `Move search and sources onto the kit`
+
+### UL-23 Chat settings and Settings on the kit
+
+Files: `src/features/{chat-settings,account}/**`, their tests.
+
+Steps: ProfileHeader with ActionTiles on both platforms; the inline WhatsApp badge beside the subtitle removed (it is
+the network badge, not a sync status; the avatar keeps its corner badge); paged sections; Clear as a destructive
+Chip; the delete dialog offering only the providers that sign the account in (UL-26). Ledger rows: R3-36…R3-39,
+R3-58, R3-59.
+
+Acceptance: screen tests; every settings screen and dialog on both platforms on the board.
+
+Commit: `Move chat settings and settings onto the kit`
+
+### UL-24 First run, linking and pairing on the kit
+
+Files: `src/features/{auth,connections,sync,push}/**`, `app/onboarding/**`, their tests.
+
+Steps: every page on FlowPage; Link as a Button with its icon; the pairing code on CodeDisplay with a Callout (media
+slot ready for DR-11's demo); Notifications' primary prominent; back chevron only; the sign-in providers as one
+pattern. Ledger rows: R3-01…R3-06, R3-08, DC-29.
+
+Acceptance: screen tests; every first-run page on both platforms on the board.
+
+Commit: `Move first run onto the kit`
+
+### UL-25 New Space, plans, invite and the Space screen on the kit
+
+Files: `src/features/{groups,billing}/**`, `app/groups/**`, their tests.
+
+Steps: every step on FlowPage; Choose Chats on SelectableList with callouts; details with the add badge and a callout;
+plans as ChoiceCards with icons and radios; the invite page with AddressField and kit rows; the Space screen's shared
+chats with round checks on iOS; Gift with the standard title and the new copy. Ledger rows: R3-09…R3-11,
+R3-40…R3-57.
+
+Acceptance: screen tests; every step and state captured on both platforms.
+
+Commit: `Move Spaces onto the kit`
+
+### UL-26 The account says how it signs in
+
+Files: the account route and its contract in `packages/server/api` and `packages/common/contracts`, the client's
+account API, tests.
+
+Steps: the account response carries the providers linked to it (from the auth accounts table); the client keeps it.
+Ledger row: R3-59 (data part).
+
+Acceptance: an API test for one and two linked providers; client test.
+
+Commit: `Tell the app which providers sign the account in`
+
+### UL-30 Remove the old kit
+
+Steps: delete the deprecated aliases and dead kit components, empty the suppressions file, apply the value rules
+(no numbers, colours or token arithmetic) inside `src/ui` outside the theme, close the last ledger rows of phases 0–2.
+
+Acceptance: suppressions file empty; lint and guard green; related tests green.
+
+Commit: `Remove the old kit`
+
+### UL-31 Both platforms captured for the fourth review
+
+Replaces DR-10. Steps: update the Maestro flows for the new structure; capture every screen and every kit page on
+Android and iOS in light, dark and the largest text; publish the board with the Kit section for the owner.
+
+Acceptance: the board published and shared with the owner.
+
+Commit: `Capture both platforms for the fourth review`
+
+### UL-40 The logic track
+
+Runs after the owner's round-4 review. Files: `src/lib/**`, every feature `api.ts` and data hook, `app/**` layouts,
+their tests.
+
+Steps: RFC §8.2: query keys and client defaults, `useAccountMutation`, `readyAccountOf`, `callRoute` and one
+`SessionError`, `reportError`, `useNames`, `createStore`, `pickset`, `defineFlow`, `mergeStreams`, native scope
+helpers, one navigation route table; the rule breaks RB-1…RB-3.
+
+Acceptance: the remaining DL rows and RB-1…RB-3 closed; related tests green.
+
+Commit: `Give features one query and API layer`
 
 ## Billing plans track (C134)
 

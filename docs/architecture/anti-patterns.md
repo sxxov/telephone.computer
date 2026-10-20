@@ -234,3 +234,9 @@ New code means everything outside the files listed in `tooling/legacy-files.json
 - **Seen:** features were narrowed to whatever the current single-flow proof needed (cross-member sharing refused, WhatsApp only) without a decision row.
 - **Rule:** if a task cannot meet its card, stop. Write the blocker in the plan and ask. Never deliver a narrower behaviour silently.
 - **Enforced by:** SOP.
+
+### AP-24 One-off UI
+
+- **Seen:** three design reviews (2026-10-18…21): six search bars, six selection marks, eight hand-built icon buttons, eleven callout shapes, icon sizes from thirteen values, 164 platform branches in 82 feature files. 44 of the 59 round-3 comments re-raised earlier ones, because each was fixed on the one screen it was left on.
+- **Rule:** a feature screen composes kit components from `src/ui` and passes data. It does not choose sizes, colours, spacing, emphasis or shadows, branch on the platform, use React Native or native UI primitives directly, or define a component that does a kit job. A missing variant is added to the kit, with a catalogue entry, in the same change ([ui-library.md](ui-library.md)).
+- **Enforced by:** lint and the UI ratchet in `guard` (plan064 UL-03), kit contract tests, review.
