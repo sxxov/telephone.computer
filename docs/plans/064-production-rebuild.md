@@ -3670,7 +3670,7 @@ Files: `src/ui/overlays/**`, the menu, sheet, dialog and snackbar components the
 catalogue pages, contract tests.
 
 Steps: Menu (and IconButton's menu form), ContextMenu (with UL-07's shadow answer), InfoPopover, Sheet (title on both
-platforms, modal surface context, scrim, no shadow; R-9), `dialogs` and `snackbar` mounted once (RFC §7.5).
+platforms, modal surface context, scrim, no shadow; on iOS the form sheet dims at every detent, R-9), `dialogs` and `snackbar` mounted once (RFC §7.5).
 
 Acceptance: contract tests; Kit board; DC-11, DC-12, DC-13, DC-14, DC-38 closed in the kit.
 

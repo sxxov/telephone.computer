@@ -196,8 +196,8 @@ the container it is in. There are two contexts with explicit pairs, pinned by a 
 | Modal, dark | #1C1C1C | #2C2C2C | #363636 |
 
 So a sheet that holds groups has the page tone with white groups in light mode, and lifts a step in dark mode, as
-iOS's elevated system colours do. A full-bleed list page (the iOS chat list) uses `plain` (#FFFFFF / #000000) with no
-raised level under it. The `page` / `grouped` list looks disappear. Final values are set in UL-02 against the
+iOS's elevated system colours do. A full-bleed list page (the chat list, on both platforms) uses `plain` (light #FFFFFF; dark
+#000000 on iOS, #0A0A0A on Android) with no raised level under it. The `page` / `grouped` list looks disappear. Final values are set in UL-02 against the
 contrast tests.
 
 Greys are pure greyscale on both platforms (§6 R-2): iOS loses the system's blue-tinted greys wherever the app picks
@@ -235,7 +235,8 @@ button heights per size, icon button 44 pt / 40 dp, field, search, chip 32. The 
 a visual size. The avatar ring takes its colour from `SurfaceContext`.
 
 **Spacing and layout.** One scale (0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40) that only the kit reads, and named layout
-roles that screens use through `layout` and `Stack gap`: `screenMargin` (16; 20 on wide iPhones; 24 dp from 600 dp),
+roles that screens use through `layout` and `Stack gap`: `screenMargin` (the platform layout margin: on iPhone 16
+for lists and 20 for titles at the default size, ui.md §1.4; Android 16, 24 dp from 600 dp),
 `headerTitleToControl`, `headerControlGap`, `headerToList`, `rowPaddingV`, `rowLeadingGap`, `segmentGap`, `section`
 (between groups), `item` (inside a group), `actionArea`, `fieldToList` (0: a field and the list it feeds are joined,
 R3-53). The header roles are measured from the iOS system header on the Simulator in UL-07 and Android takes the same
@@ -262,9 +263,9 @@ the whole app, so the Kit board shows them to the owner before screens migrate (
 | R-2 | Pure greyscale greys wherever the app picks a colour, both platforms | "ensure this is a greyscale grey, not a tinted one, for the whole app design system" (R3-22) | theme palette |
 | R-3 | Every button the app draws on iOS is Liquid Glass: the one primary `glassProminent`, the rest `glass`, in content too (a deliberate departure from the HIG's "glass only in the control layer") | "can we standardise all buttons on ios to be liquid glass elements?" (R3-03); round 1 "i thought a liquid glass button on white works?" | Button |
 | R-4 | Each screen has one primary action, always drawn prominent | "why is this not a highlighted button anymore? it should be." (R3-08) | ActionArea |
-| R-5 | Single choice is a radio on both platforms; multiple choice is a leading round check on iOS and a checkbox on Android | "can we make this a radio instead of random checkmark?" (R3-54); "ios has that round check" (R3-57) | SelectionMark |
+| R-5 | Single choice is a radio on both platforms; multiple choice is a leading round check on iOS and a checkbox on Android. Rows and cards only: a menu's picked item keeps the system checkmark | "can we make this a radio instead of random checkmark?" (R3-54); "ios has that round check" (R3-57) | SelectionMark |
 | R-6 | One search look per platform. On list screens it sits at the top under the title and above any filter pills; pickers follow SelectableList's order. Android's field is 48 dp (M3 says 56) | "can we unify all search bars to look the same" (R3-28, R3-44); "too tall" (R3-16); "above the tab bar" (R3-18, R3-29) | SearchField, ScreenHeader |
-| R-7 | Filters such as Spaces are horizontally scrolling pills, with the add button as the last pill; no tabs or segmented control. A selected pill takes the accent fill (C135), not the prominent glass of R-4 | R3-15 | ChipBar |
+| R-7 | Filters such as Spaces are horizontally scrolling pills, with the add button as the last pill; no tabs or segmented control (swiping the list still switches Spaces; Monthly/Yearly stays a segmented control, it is not a filter). A selected pill takes the accent fill (C135), not the prominent glass of R-4 | R3-15 | ChipBar |
 | R-8 | On pages with a large title, back is a chevron only, without the previous title, at the system size; pages with a centred title keep the system back | "make this just a "<" icon everywhere we do large titles… no need previous page title" (R3-01) | ScreenHeader |
 | R-9 | No app-drawn shadows; modal overlays dim what is behind them. System menus keep their own look; the iOS long-press preview loses its shadow if UIKit allows it (UL-07), otherwise the owner chooses (§11) | "can we try no shadow" (R3-25); "remove the shadow… introduce the backdrop shading" (R3-26); R3-32 | Surface, Sheet, Menu, ContextMenu |
 | R-10 | Explanations in flows sit in callouts | R3-06, R3-41, R3-48 | Callout |
