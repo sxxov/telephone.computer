@@ -117,6 +117,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   NavigationStack: host("NavigationStack"),
   Toolbar: compound("SwiftToolbar", ["Content"]),
   ToolbarItem: host("ToolbarItem"),
+  // The chip bar's sideways scroll.
+  ScrollView: host("SwiftScrollView"),
 }));
 // A modifier is what `createModifier` makes: its type and its parameters.
 const modifier =
@@ -128,6 +130,7 @@ const modifier =
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
   accessibilityElement: modifier("accessibilityElement", "children"),
   accessibilityHidden: modifier("accessibilityHidden", "hidden"),
   accessibilityHint: modifier("accessibilityHint", "hint"),
@@ -144,6 +147,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
   keyboardType: modifier("keyboardType", "keyboardType"),
+  labelsHidden: modifier("labelsHidden"),
   listRowBackground: modifier("listRowBackground", "color"),
   listRowInsets: modifier("listRowInsets"),
   listRowSeparator: modifier("listRowSeparator", "visibility"),
@@ -169,6 +173,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "visibility",
   ),
   progressViewStyle: modifier("progressViewStyle", "style"),
+  scrollClipDisabled: modifier("scrollClipDisabled", "disabled"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
     roundedRectangle: (params: unknown) => ({
@@ -260,6 +265,10 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   ContainedLoadingIndicator: host("ContainedLoadingIndicator"),
   SnackbarHost: host("SnackbarHost"),
   Snackbar: host("ComposeSnackbar"),
+  // Material's chips (the kit's Chip and ChipBar), with their slots.
+  FilterChip: compound("FilterChip", ["Label", "LeadingIcon", "TrailingIcon"]),
+  AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
+  InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
 }));
 // The app's own Material 3 Expressive module (DR-16): Compose's tab row and expressive menu.
 await mock.module(
@@ -297,6 +306,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   defaultMinSize: modifier("defaultMinSize"),
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
+  horizontalScroll: modifier("horizontalScroll"),
   menuAnchor: modifier("menuAnchor"),
   IntrinsicSize: { Min: "min", Max: "max" },
   padding: (start: number, top: number, end: number, bottom: number) => ({

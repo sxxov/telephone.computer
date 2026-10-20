@@ -16,6 +16,8 @@ export type BottomDockProps = {
  * begin and nothing is faded or measured around it: the same look as
  * `BottomAction` on Android, with no band or shading (ui.md 1.10). It grows with its
  * content and keeps clear of the home indicator and the navigation bar.
+ *
+ * @deprecated Replaced by the kit's `ActionArea` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function BottomDock(props: r<BottomDockProps>) {
   const theme = useTheme();

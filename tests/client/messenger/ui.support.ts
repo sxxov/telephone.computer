@@ -85,7 +85,10 @@ const shareSheet = {
     return Promise.resolve({ action: "sharedAction" });
   },
 };
+/** Whether a component renders inside a Text, as React Native's text ancestor context says; a test sets it. */
+export const textAncestor = { _currentValue: false };
 await mock.module(resolved("react-native"), () => ({
+  unstable_TextAncestorContext: textAncestor,
   View: "View",
   Image: "Image",
   Text: "Text",

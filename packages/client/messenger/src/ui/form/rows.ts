@@ -1,4 +1,6 @@
 import type { ReactElement } from "react";
+import { buttonLook } from "../controls/Button";
+import type { ButtonLook } from "../controls/look";
 import type { IconName } from "../icons";
 import type { RowAction } from "./actions";
 
@@ -7,15 +9,15 @@ type RowTone = "default" | "tint" | "destructive";
 
 /**
  * The row's own button at its end, for a row that is not a button itself: a
- * device's Revoke, the cache's Clear. Both platforms draw its words, as a text
- * button.
+ * device's Revoke, the cache's Clear. It is the kit's small `Button` (glass on
+ * iOS, tonal on Android), with its words and its glyph on both platforms.
  */
 export type RowButton = {
   /** What it says. */
   label: string;
   /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
   accessibilityLabel?: string;
-  /** A glyph Android draws before the label; iOS draws the label alone. */
+  /** A glyph before the label ("+ Link", R3-04). */
   icon?: IconName;
   /** Drawn red: the button loses something. */
   destructive?: boolean;
@@ -63,4 +65,19 @@ export function rowLabel(props: r<FormRowProps>): string {
       .filter((part: string | undefined) => part !== undefined)
       .join(", ")
   );
+}
+
+/** The look of a row's own button: the kit's small secondary button, red when it loses something. */
+export function endButtonLook(button: r<RowButton>): ButtonLook {
+  return buttonLook({
+    label: button.label,
+    onPress: button.onPress,
+    size: "small",
+    ...(button.destructive === true ? { tone: "destructive" as const } : {}),
+    ...(button.icon === undefined ? {} : { icon: button.icon }),
+    ...(button.disabled === undefined ? {} : { disabled: button.disabled }),
+    ...(button.accessibilityLabel === undefined
+      ? {}
+      : { accessibilityLabel: button.accessibilityLabel }),
+  });
 }

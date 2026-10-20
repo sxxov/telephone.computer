@@ -42,6 +42,8 @@ const MEDIUM_PADDING = 24;
  * The SwiftUI part of the iOS primary button, for a host of its own
  * (`PrimaryButton`) or the host of a stack of buttons that share one glass
  * container (`ActionStack`).
+ *
+ * @deprecated Replaced by the kit's `Button` (or `ActionArea`, which draws the glass container) (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function PrimarySwiftButton(
   props: r<Pick<PrimaryButtonProps, "label" | "onPress" | "disabled">>,
@@ -82,6 +84,8 @@ export function PrimarySwiftButton(
  * state, and sizes the button (a large control on iOS; on Android M3
  * Expressive's medium button, 56 dp, or the small one, 40 dp; both growing
  * with the text), so no height is fixed around the text.
+ *
+ * @deprecated Replaced by the kit's `Button` with `emphasis="primary"` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function PrimaryButton(props: r<PrimaryButtonProps>) {
   const theme = useTheme();

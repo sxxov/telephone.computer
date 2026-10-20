@@ -16,7 +16,13 @@ import { androidColor } from "../components/nativeModifiers";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { rowLabel, type FormRowProps, type RowButton } from "./rows";
+import { ComposeButtonPart } from "../controls/native/ButtonAndroid";
+import {
+  endButtonLook,
+  rowLabel,
+  type FormRowProps,
+  type RowButton,
+} from "./rows";
 
 /** The glyph before a text button's label, as Material draws it. */
 const GLYPH = 18;
@@ -32,48 +38,13 @@ function headlineColor(theme: r<Theme>, props: r<FormRowProps>): string {
 }
 
 /**
- * The row's own button: Material's text button with its words (and its glyph
- * before them when it has one), in the primary colour or red when it loses
- * something. Material grows its touch target to 48 dp, and a screen reader
- * says `accessibilityLabel` when the words are not enough.
+ * The row's own button (Link, Revoke, Clear): the kit's small button, M3
+ * Expressive's tonal button, so it has a visible fill (R3-02), its glyph
+ * before its words, red when it loses something; Material grows its touch
+ * target to 48 dp.
  */
 function EndButton(props: r<{ button: RowButton }>) {
-  const { button } = props;
-  const { tokens, space } = useTheme();
-  const off = button.disabled === true;
-  const ink = off
-    ? "disabledForeground"
-    : button.destructive === true
-      ? "destructive"
-      : "primary";
-  const symbol = useNativeSymbol(button.icon ?? "add", GLYPH, ink);
-  return (
-    <TextButton
-      onClick={button.onPress}
-      enabled={!off}
-      colors={{
-        contentColor:
-          button.destructive === true ? tokens.destructive : tokens.primary,
-        disabledContentColor: tokens.disabledForeground,
-      }}
-      modifiers={[
-        semantics({
-          contentDescription: button.accessibilityLabel ?? button.label,
-        }),
-      ]}
-    >
-      {button.icon !== undefined && symbol.android !== null && (
-        <ComposeIcon
-          source={symbol.android}
-          size={GLYPH}
-          modifiers={[padding(0, 0, space.xs, 0)]}
-        />
-      )}
-      <ComposeText maxLines={1} overflow="ellipsis">
-        {button.label}
-      </ComposeText>
-    </TextButton>
-  );
+  return <ComposeButtonPart look={endButtonLook(props.button)} />;
 }
 
 /** What sits at the end of the row: its button, its value, a spinner or the checkbox of a pick. */

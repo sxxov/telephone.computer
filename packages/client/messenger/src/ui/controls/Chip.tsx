@@ -1,16 +1,21 @@
-import { Chip as Pill } from "../components/Chip";
+import { View } from "react-native";
+import type { Layout as Placement } from "../components/layout";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";
-import { Stack } from "../primitives/Stack";
-import { Touchable } from "../primitives/Touchable";
+import { Text } from "../primitives/Text";
 import type { ActionTone, Layout } from "../primitives/vocabulary";
+import { useTheme } from "../theme/useTheme";
+import { AndroidChip } from "./native/ChipAndroid";
+import { IosChip } from "./native/ChipIos";
+import { pressable, type ChipLook } from "./chipLook";
 
 export type ChipProps = {
   label: string;
   icon?: IconName;
-  /** A chosen filter: the accent fill (§0 R-7). */
+  /** A filter's state: the chosen one takes the accent fill (§0 R-7). Left out for a pill that is not a filter. */
   selected?: boolean;
+  /** `destructive` for an action that loses something: a red "Clear" (R3-58). */
   tone?: ActionTone;
   onPress?: () => void;
   /** Draws a remove mark; a screen reader says "Remove" and the label. */
@@ -19,46 +24,78 @@ export type ChipProps = {
   layout?: Layout;
 };
 
+/** A pill's look from its props. */
+function chipLook(props: r<ChipProps>): ChipLook {
+  return {
+    label: props.label,
+    icon: props.icon,
+    selected: props.selected,
+    tone: props.tone ?? "default",
+    onPress: props.onPress,
+    onRemove: props.onRemove,
+    accessibilityLabel: props.accessibilityLabel ?? props.label,
+  };
+}
+
 /**
- * A pill: a filter, a removable entry or a small action. Stub: today's chip,
- * pressable; UL-11 draws the glass and M3 chips with icons and tones.
+ * A pill that states a fact ("Yours", a source): no press, so no native
+ * control; a quiet capsule drawn from the roles on both platforms, at the
+ * chip height, as a list row can hold many of them.
+ */
+function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
+  const theme = useTheme();
+  const { look } = props;
+  return (
+    <View
+      accessible
+      accessibilityLabel={look.accessibilityLabel}
+      style={[
+        {
+          alignSelf: "flex-start",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: theme.spacing[1],
+          minHeight: theme.size.control.chip,
+          paddingHorizontal: theme.spacing[3],
+          borderRadius: theme.radius.chip,
+          backgroundColor: theme.color.surface.screen.inset,
+        },
+        props.layout,
+      ]}
+    >
+      {look.icon === undefined ? null : (
+        <Icon
+          name={look.icon}
+          size="chip"
+          {...(look.tone === "destructive" ? { tone: "destructive" } : {})}
+        />
+      )}
+      <Text
+        textStyle="smallButton"
+        {...(look.tone === "destructive" ? { tone: "destructive" } : {})}
+        lines={1}
+      >
+        {look.label}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * A pill: a filter, a removable entry, a small action, or a fact. iOS: a
+ * small Liquid Glass capsule, the chosen filter in the accent's prominent
+ * glass (§0 R-3, R-7). Android: Material's filter, input and assist chips,
+ * the chosen filter in the accent. A fact takes no press and is drawn
+ * without a native host.
  */
 export function Chip(props: r<ChipProps>) {
+  const theme = useTheme();
   const layout = useLayout(props.layout);
-  const pill = (
-    <Pill
-      label={props.label}
-      tone={props.selected === true ? "tint" : "neutral"}
-      layout={layout}
-      {...(props.icon === undefined
-        ? {}
-        : { leading: <Icon name={props.icon} size="chip" /> })}
-      {...(props.accessibilityLabel === undefined
-        ? {}
-        : { accessibilityLabel: props.accessibilityLabel })}
-    />
-  );
-  const body =
-    props.onPress === undefined ? (
-      pill
-    ) : (
-      <Touchable
-        onPress={props.onPress}
-        accessibilityLabel={props.accessibilityLabel ?? props.label}
-      >
-        {pill}
-      </Touchable>
-    );
-  if (props.onRemove === undefined) return body;
-  return (
-    <Stack direction="horizontal" align="center">
-      {body}
-      <Touchable
-        onPress={props.onRemove}
-        accessibilityLabel={`Remove ${props.label}`}
-      >
-        <Icon name="clear" size="chip" tone="secondary" />
-      </Touchable>
-    </Stack>
+  const look = chipLook(props);
+  if (!pressable(look)) return <FactChip look={look} layout={layout} />;
+  return theme.platform === "android" ? (
+    <AndroidChip look={look} layout={layout} />
+  ) : (
+    <IosChip look={look} layout={layout} />
   );
 }

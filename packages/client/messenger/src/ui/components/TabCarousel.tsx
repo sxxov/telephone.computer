@@ -189,6 +189,8 @@ function IosAddTab(props: r<{ label: string; onPress: () => void }>) {
  * The tabs that switch a list: capsule tabs on iOS (the selected one filled),
  * Material scrollable tabs with an indicator on Android. The row scrolls
  * sideways edge to edge, and ends with the optional round button.
+ *
+ * @deprecated Replaced by the kit's `ChipBar` (Spaces are pills, §0 R-7) (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function TabCarousel(props: r<TabCarouselProps>) {
   const theme = useTheme();

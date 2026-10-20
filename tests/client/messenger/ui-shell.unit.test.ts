@@ -191,12 +191,13 @@ test("a route whose list scrolls under the bar asks for a transparent bar with t
     headerTransparent: true,
     scrollEdgeEffects: { top: "automatic" },
   });
-  // The large title is also asked for, collapsing as the list scrolls.
+  // The large title is also asked for, collapsing as the list scrolls, with the chevron alone for back (§0 R-8).
   expect(ios.largeTitle).toEqual({
     headerTransparent: true,
     headerLargeTitleEnabled: true,
     headerLargeTitleShadowVisible: false,
     scrollEdgeEffects: { top: "automatic" },
+    headerBackButtonDisplayMode: "minimal",
   });
   // Android's top app bar takes its own row above the content.
   useThemeKind("android");

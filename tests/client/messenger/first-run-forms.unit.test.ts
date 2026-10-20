@@ -258,23 +258,13 @@ const appRow = (tree: unknown, name: string) =>
 
 /** The Link button of an app's row, on either platform: what it says, its glyph, and its press. */
 function linkButton(tree: unknown, label: string) {
-  const ios = nodes(tree, "SwiftButton").find((node) =>
-    modifiersOf(node).some(
-      (modifier) =>
-        modifier.$type === "accessibilityLabel" && modifier.label === label,
-    ),
-  );
-  if (ios !== undefined)
-    return {
-      words: String(ios.props.label),
-      press: ios.props.onPress as () => void,
-    };
-  const android = nodes(tree, "TextButton").find(
-    (node) => modifierOf(node, "semantics").contentDescription === label,
-  )!;
+  const button = pressable(tree, label);
   return {
-    words: text(android),
-    press: android.props.onClick as () => void,
+    words: text(button.props.native),
+    glyph:
+      nodes(button.props.native, "SwiftImage").length > 0 ||
+      nodes(button.props.native, "ComposeIcon").length > 0,
+    press: button.props.onPress as () => void,
   };
 }
 
@@ -308,16 +298,17 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
       "Link WhatsApp, Phone number and a pairing code",
     );
     expect(link.words).toBe("Link");
+    // "+ Link" (R3-04): iOS draws the symbol at once; Android once its image is drawn (ui-kit-buttons).
+    if (kind === "ios") expect(link.glyph).toBe(true);
     link.press();
     expect(env.native.routes.at(-1)).toBe("push /onboarding/whatsapp");
     // Messenger's sign-in is not available: its row only says so, with no button.
     expect(said(tree)).toContain("Temporarily unavailable");
     expect(
-      kind === "ios"
-        ? nodes(tree, "SwiftButton").filter(
-            (node) => node.props.label === "Link",
-          )
-        : nodes(tree, "TextButton"),
+      [
+        ...nodes(tree, "SwiftButton"),
+        ...nodes(tree, "FilledTonalButton"),
+      ].filter((node) => text(node) === "Link"),
     ).toHaveLength(1);
   }
 });

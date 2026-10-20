@@ -18,6 +18,8 @@ export type RowActionProps = {
  * A text button at the end of a list row (small button, 15 pt semibold): it
  * takes its own touches, so the row around it is not pressable. It is a full
  * touch target high and at least as wide, and its width follows a longer word.
+ *
+ * @deprecated Replaced by the kit's `Button` with `size="small"` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function RowAction(props: r<RowActionProps>) {
   const theme = useTheme();

@@ -66,6 +66,12 @@ const NATIVE_BUTTONS = [
   "IconButton",
   "FilledTonalIconButton",
   "SegmentedButton",
+  // The Material module's sized buttons, and Material's chips.
+  "ButtonView",
+  "IconButtonView",
+  "FilterChip",
+  "AssistChip",
+  "InputChip",
 ];
 
 /** What a screen reader calls a native control: its label, or its text. */
@@ -77,6 +83,8 @@ function nativeLabel(node: r<Node>): string {
   );
   const given = named?.label ?? named?.contentDescription;
   if (typeof given === "string") return given;
+  // The Material module's icon button says its `description`.
+  if (typeof node.props.description === "string") return node.props.description;
   return typeof node.props.label === "string"
     ? node.props.label
     : text(node.props.children);
@@ -86,6 +94,11 @@ function nativeLabel(node: r<Node>): string {
 export function accessibilityLabelOf(node: r<Node>): string | undefined {
   if (typeof node.props.accessibilityLabel === "string")
     return node.props.accessibilityLabel;
+  if (
+    String(node.type) === "IconButtonView" &&
+    typeof node.props.description === "string"
+  )
+    return node.props.description;
   const native =
     NATIVE_BUTTONS.includes(String(node.type)) &&
     modifiersOf(node).some(
@@ -103,6 +116,8 @@ function pressableOf(node: r<Node>): Node {
   );
   const disabled =
     node.props.enabled === false ||
+    // The Material module's views take `disabled`.
+    node.props.disabled === true ||
     // A Compose tile is pressed by its `clickable` modifier, which a disabled one leaves out.
     (node.type === "Column" && click === undefined) ||
     modifiersOf(node).some(
@@ -120,7 +135,11 @@ function pressableOf(node: r<Node>): Node {
         ? { checked: node.props.selected === true }
         : { disabled },
       disabled,
-      onPress: node.props.onPress ?? node.props.onClick ?? click?.eventListener,
+      onPress:
+        node.props.onPress ??
+        node.props.onClick ??
+        node.props.onButtonPress ??
+        click?.eventListener,
       children: node.props.children ?? node.props.label,
       native: node,
     },

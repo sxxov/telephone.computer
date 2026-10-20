@@ -91,6 +91,8 @@ function AndroidSecondary(props: r<SecondaryButtonProps>) {
  * The SwiftUI part of the iOS secondary button, for a host of its own
  * (`SecondaryButton`) or the host of a stack of buttons that share one glass
  * container (`ActionStack`).
+ *
+ * @deprecated Replaced by the kit's `Button` (or `ActionArea`, which draws the glass container) (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function SecondarySwiftButton(
   props: r<
@@ -152,6 +154,8 @@ function IosSecondary(props: r<SecondaryButtonProps>) {
  * glass or tonal button spans its layout; a text button takes the width of
  * its label and sits in the middle of its parent unless the layout says
  * otherwise.
+ *
+ * @deprecated Replaced by the kit's `Button` (`secondary` or `tertiary`) (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function SecondaryButton(props: r<SecondaryButtonProps>) {
   const theme = useTheme();

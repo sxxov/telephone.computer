@@ -184,6 +184,8 @@ function IosPill(props: r<PillButtonProps>) {
  * borderless for `text`), Material 3's tonal, filled and text buttons on
  * Android. Both keep the platform minimum touch area (44 pt, 48 dp). It takes
  * the width of its label.
+ *
+ * @deprecated Replaced by the kit's `Button` with `size="small"` and its `icon` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function PillButton(props: r<PillButtonProps>) {
   const theme = useTheme();

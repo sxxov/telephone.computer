@@ -52,6 +52,7 @@ folderContract("controls", RFC, {
       accessibilityLabel: "Spaces",
     },
     shows: "New Space",
+    symbols: ["add"],
   },
   IconButton: {
     props: {
@@ -61,6 +62,7 @@ folderContract("controls", RFC, {
       onPress: noop,
     },
     shows: "Send",
+    symbols: ["send"],
   },
   LinkText: { props: { label: "Terms", onPress: noop }, shows: "Terms" },
   SegmentedControl: {

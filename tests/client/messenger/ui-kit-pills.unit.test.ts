@@ -1,0 +1,342 @@
+import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import {
+  draw,
+  env,
+  load,
+  modifierOf,
+  modifiersOf,
+  nodes,
+  text,
+  useThemeKind,
+  type Component,
+  type Node,
+  type ThemeKind,
+} from "./ui.support";
+
+// The kit's pills, switch and bar actions (ui-library.md §7.2): Chip and
+// ChipBar (§0 R-7; R3-15, R3-58), Switch, and useBarActions with the back
+// rule (§0 R-8).
+
+const Chip = await load("controls/index.ts", "Chip");
+const ChipBar = await load("controls/index.ts", "ChipBar");
+const Switch = await load("controls/index.ts", "Switch");
+const useBarActions = await load("controls/index.ts", "useBarActions");
+const warmNativeSymbols = (await load(
+  "symbols.ts",
+  "warmNativeSymbols",
+)) as unknown as (
+  names: readonly string[],
+  size: number,
+  color: unknown,
+) => Promise<void>;
+const useBar = (await load(
+  "shell/ShellStack.tsx",
+  "useBar",
+)) as unknown as () => Record<string, Record<string, unknown>>;
+
+const noop = () => undefined;
+
+/** Draws on a platform, with the Android symbols already drawn. */
+async function drawOn(
+  kind: ThemeKind,
+  component: Component,
+  props: r<Record<string, unknown>>,
+): Promise<unknown> {
+  useThemeKind(kind);
+  env.system.os = kind.startsWith("android") ? "android" : "ios";
+  if (env.system.os === "android") {
+    const names = [
+      "add",
+      "close",
+      "trash",
+      "home",
+      "kebab",
+      "check",
+      "share",
+      "search",
+    ];
+    await warmNativeSymbols(names, 24, env.theme.tokens.foreground);
+    await warmNativeSymbols(names, 18, env.theme.tokens.foreground);
+  }
+  const tree = draw(component, props);
+  env.system.os = "ios";
+  return tree;
+}
+
+const style = (node: r<Node> | undefined) =>
+  node === undefined ? undefined : modifierOf(node, "buttonStyle").style;
+
+test("Chip: a fact is drawn without a native host on both platforms", async () => {
+  for (const kind of ["ios", "android"] as const) {
+    const tree = await drawOn(kind, Chip, { label: "Yours", icon: "person" });
+    expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+    expect(nodes(tree, "ComposeHost")).toHaveLength(0);
+    expect(text(tree)).toBe("Yours");
+  }
+});
+
+test("Chip: the chosen filter takes the accent, the others are quiet (R-7)", async () => {
+  const chosen = { label: "Work", selected: true, onPress: noop };
+  const [ios] = nodes(await drawOn("ios", Chip, chosen), "SwiftButton");
+  expect(style(ios)).toBe("glassProminent");
+  expect(modifierOf(ios!, "tint").tint).toBe(env.theme.color.accent.fill);
+  expect(modifierOf(ios!, "accessibilityAddTraits").traits).toEqual([
+    "isSelected",
+  ]);
+  const [quiet] = nodes(
+    await drawOn("ios", Chip, { ...chosen, selected: false }),
+    "SwiftButton",
+  );
+  expect(style(quiet)).toBe("glass");
+  const [filter] = nodes(await drawOn("android", Chip, chosen), "FilterChip");
+  expect(filter?.props.selected).toBe(true);
+  expect(filter?.props.colors).toMatchObject({
+    selectedContainerColor: env.theme.color.accent.fill,
+    selectedLabelColor: env.theme.color.text.onAccent,
+  });
+});
+
+test("Chip: Clear is a destructive pill with its glyph, red on both platforms (R3-58)", async () => {
+  const clear = {
+    label: "Clear",
+    icon: "trash",
+    tone: "destructive",
+    onPress: noop,
+  };
+  const ios = await drawOn("ios", Chip, clear);
+  const [button] = nodes(ios, "SwiftButton");
+  expect(button?.props.role).toBe("destructive");
+  expect(nodes(ios, "SwiftImage")[0]?.props.systemName).toBe(ICONS.trash.ios);
+  expect(modifierOf(nodes(ios, "SwiftText")[0]!, "foregroundStyle").style).toBe(
+    env.theme.color.status.destructive,
+  );
+  const [assist] = nodes(await drawOn("android", Chip, clear), "AssistChip");
+  expect(assist?.props.colors).toEqual({
+    labelColor: env.theme.color.status.destructive,
+    leadingIconContentColor: env.theme.color.status.destructive,
+  });
+});
+
+test("Chip: an entry's remove mark is its own button, named for what it removes", async () => {
+  const removed: string[] = [];
+  const entry = {
+    label: "Mei",
+    onPress: noop,
+    onRemove: () => removed.push("Mei"),
+  };
+  const ios = nodes(await drawOn("ios", Chip, entry), "SwiftButton");
+  expect(ios).toHaveLength(2);
+  expect(modifierOf(ios[1]!, "accessibilityLabel").label).toBe("Remove Mei");
+  (ios[1]?.props.onPress as () => void)();
+  const android = await drawOn("android", Chip, entry);
+  const [mark] = nodes(nodes(android, "InputChip.TrailingIcon"), "IconButton");
+  expect(modifierOf(mark!, "semantics").contentDescription).toBe("Remove Mei");
+  (mark?.props.onClick as () => void)();
+  expect(removed).toEqual(["Mei", "Mei"]);
+});
+
+const SPACES = [
+  { key: "all", label: "All", count: 12 },
+  { key: "work", label: "Work", count: 0 },
+  { key: "family", label: "Family", icon: "home" },
+];
+
+test("ChipBar on iOS: one host, a sideways scroll of glass pills in one glass container, unclipped, the add pill last", async () => {
+  const chosen: string[] = [];
+  const tree = await drawOn("ios", ChipBar, {
+    items: SPACES,
+    selected: "work",
+    onChange: (key: string) => chosen.push(key),
+    add: { label: "New Space", onPress: noop },
+    accessibilityLabel: "Spaces",
+  });
+  expect(nodes(tree, "SwiftHost")).toHaveLength(1);
+  const [scroll] = nodes(tree, "SwiftScrollView");
+  expect(scroll?.props).toMatchObject({
+    axes: "horizontal",
+    showsIndicators: false,
+  });
+  expect(modifiersOf(scroll!).map((m) => m.$type)).toContain(
+    "scrollClipDisabled",
+  );
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
+  const buttons = nodes(tree, "SwiftButton");
+  // Counts sit inside the label; the chosen one is the accent's.
+  expect(buttons.map((b) => modifierOf(b, "accessibilityLabel").label)).toEqual(
+    ["All, 12 unread", "Work", "Family", "New Space"],
+  );
+  expect(text(buttons[0])).toBe("All 12");
+  expect(buttons.map(style)).toEqual([
+    "glass",
+    "glassProminent",
+    "glass",
+    "glass",
+  ]);
+  expect(modifierOf(buttons[3]!, "buttonBorderShape").shape).toBe("circle");
+  (buttons[2]?.props.onPress as () => void)();
+  expect(chosen).toEqual(["family"]);
+});
+
+test("ChipBar on Android: one Compose row of filter chips that scrolls sideways, the add button last", async () => {
+  const chosen: string[] = [];
+  const tree = await drawOn("android", ChipBar, {
+    items: SPACES,
+    selected: "all",
+    onChange: (key: string) => chosen.push(key),
+    add: { label: "New Space", onPress: noop },
+    accessibilityLabel: "Spaces",
+  });
+  expect(nodes(tree, "ComposeHost")).toHaveLength(1);
+  const [row] = nodes(tree, "Row");
+  expect(modifiersOf(row!).map((m) => m.$type)).toContain("horizontalScroll");
+  const chips = nodes(tree, "FilterChip");
+  expect(chips.map((chip) => chip.props.selected)).toEqual([
+    true,
+    false,
+    false,
+  ]);
+  const [add] = nodes(tree, "IconButtonView");
+  expect(add?.props).toMatchObject({
+    description: "New Space",
+    variant: "outlined",
+    size: "xsmall",
+  });
+  (chips[1]?.props.onClick as () => void)();
+  expect(chosen).toEqual(["work"]);
+});
+
+test("ChipBar claims a sideways drag, so it is never the page's swipe between Spaces", async () => {
+  const tree = (await drawOn("ios", ChipBar, {
+    items: SPACES,
+    selected: "all",
+    onChange: noop,
+    accessibilityLabel: "Spaces",
+  })) as Node;
+  expect((tree.props.onMoveShouldSetResponder as () => boolean)()).toBe(true);
+  expect(tree.props.accessibilityLabel).toBe("Spaces");
+});
+
+test("Switch: the system toggle on iOS, label read but not drawn; Material's switch on Android in a seeded host", async () => {
+  const changed: boolean[] = [];
+  const props = {
+    value: true,
+    onChange: (on: boolean) => changed.push(on),
+    accessibilityLabel: "Sync",
+  };
+  const ios = await drawOn("ios", Switch, props);
+  const [toggle] = nodes(ios, "Toggle");
+  expect(toggle?.props).toMatchObject({ isOn: true, label: "Sync" });
+  expect(modifiersOf(toggle!).map((m) => m.$type)).toContain("labelsHidden");
+  // No tint: the system's own green (C135).
+  expect(modifiersOf(toggle!).map((m) => m.$type)).not.toContain("tint");
+  (toggle?.props.onIsOnChange as (on: boolean) => void)(false);
+  const android = await drawOn("android", Switch, { ...props, disabled: true });
+  expect(nodes(android, "ComposeHost")[0]?.props.seedColor).toBe(
+    env.theme.seed,
+  );
+  const [material] = nodes(android, "ComposeSwitch");
+  expect(material?.props.enabled).toBe(false);
+  expect(modifierOf(material!, "semantics").contentDescription).toBe("Sync");
+  (material?.props.onCheckedChange as (on: boolean) => void)(true);
+  expect(changed).toEqual([false, true]);
+});
+
+const Bar: Component = (props) => useBarActions(props);
+
+const MENU = {
+  accessibilityLabel: "More options",
+  items: [
+    { key: "newest", label: "Newest first", selected: true, group: "sort" },
+    { key: "oldest", label: "Oldest first", selected: false, group: "sort" },
+    { key: "share", label: "Share", icon: "share" },
+    { key: "off", label: "Restore", disabled: true },
+    { key: "leave", label: "Leave Space", tone: "destructive" },
+  ],
+};
+
+test("bar actions on iOS: the close preset, a word kept apart from a glyph, one prominent Done, the menu's items as its direct children", async () => {
+  const chosen: string[] = [];
+  const tree = await drawOn("ios", Bar, {
+    close: noop,
+    trailing: [
+      { label: "Search", icon: "search", onPress: noop },
+      { label: "Done", emphasis: "primary", onPress: noop },
+    ],
+    menu: { ...MENU, onSelect: (key: string) => chosen.push(key) },
+  });
+  const [left, right] = nodes(tree, "Stack.Toolbar");
+  expect(left?.props.placement).toBe("left");
+  expect(nodes(left, "Stack.Toolbar.Button")[0]?.props).toMatchObject({
+    icon: ICONS.close.ios,
+    accessibilityLabel: "Close",
+  });
+  const items = (right?.props.children as unknown[])
+    .flat()
+    .filter(Boolean) as Node[];
+  expect(items.map((item) => item.type)).toEqual([
+    "Stack.Toolbar.Button",
+    "Stack.Toolbar.Spacer",
+    "Stack.Toolbar.Button",
+    "Stack.Toolbar.Menu",
+  ]);
+  expect(items[2]?.props).toMatchObject({
+    variant: "prominent",
+    children: "Done",
+  });
+  const menu = items[3]!;
+  const children = menu.props.children as Node[];
+  // The picked group is one inline section; every item is a direct child the toolbar reads.
+  expect(children.map((child) => child.type)).toEqual([
+    "Stack.Toolbar.Menu",
+    "Stack.Toolbar.MenuAction",
+    "Stack.Toolbar.MenuAction",
+    "Stack.Toolbar.MenuAction",
+  ]);
+  const group = children[0]!;
+  expect(group.props.inline).toBe(true);
+  expect(
+    (group.props.children as Node[]).map((item) => item.props.isOn),
+  ).toEqual([true, false]);
+  expect(children[1]?.props.icon).toBe(ICONS.share.ios);
+  expect(children[2]?.props.disabled).toBe(true);
+  expect(children[3]?.props.destructive).toBe(true);
+  (children[3]?.props.onPress as () => void)();
+  expect(chosen).toEqual(["leave"]);
+});
+
+test("bar actions on Android: M3's menu with glyphs, checks, red items and groups; a disabled item's choice is ignored", async () => {
+  const chosen: string[] = [];
+  const tree = await drawOn("android", Bar, {
+    leading: { label: "Edit", onPress: noop },
+    menu: { ...MENU, onSelect: (key: string) => chosen.push(key) },
+  });
+  expect(nodes(nodes(tree, "Stack.Toolbar")[0], "TextButton")).toHaveLength(1);
+  const [menu] = nodes(tree, "MenuButtonView");
+  const items = menu?.props.items as Record<string, unknown>[];
+  expect(
+    items.map((item) => [item.key, item.checked, item.destructive, item.group]),
+  ).toEqual([
+    ["newest", true, undefined, "sort"],
+    ["oldest", false, undefined, "sort"],
+    ["share", undefined, undefined, undefined],
+    ["off", undefined, undefined, undefined],
+    ["leave", undefined, true, undefined],
+  ]);
+  expect(String(items[2]?.icon)).toContain(ICONS.share.android);
+  const choose = menu?.props.onItemChosen as (event: unknown) => void;
+  choose({ nativeEvent: { key: "off" } });
+  choose({ nativeEvent: { key: "share" } });
+  expect(chosen).toEqual(["share"]);
+});
+
+test("the back rule: a page with a large title has the chevron alone on iOS (R-8)", () => {
+  useThemeKind("ios");
+  const Options: Component = () => useBar();
+  const ios = draw(Options, {}) as Record<string, Record<string, unknown>>;
+  expect(ios.largeTitle?.headerBackButtonDisplayMode).toBe("minimal");
+  expect(ios.standard?.headerBackButtonDisplayMode).toBeUndefined();
+  useThemeKind("android");
+  const android = draw(Options, {}) as Record<string, Record<string, unknown>>;
+  expect(android.largeTitle).toEqual({});
+});

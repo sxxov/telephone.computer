@@ -48,6 +48,8 @@ const GAP = 8;
  * inside one glass container; they are 8 pt apart and stay apart (the
  * container's spacing is smaller). A text secondary has no glass, and Android
  * has none, so those are the two controls in their parent's column.
+ *
+ * @deprecated Replaced by the kit's `ActionArea` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function ActionStack(props: r<BottomActionProps>) {
   const theme = useTheme();
@@ -108,6 +110,8 @@ function actionHeight(
 /**
  * The bottom padding scrolled content needs to clear a `BottomAction`: pass
  * the secondary's variant when it has one.
+ *
+ * @deprecated Replaced by the kit's `ActionAreaScope` and `useActionAreaInset` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function useActionInset(
   secondary: SecondaryVariant | null = null,
@@ -126,6 +130,8 @@ export function useActionInset(
  * bar, with a secondary text button stacked above it. The area is opaque, so
  * content scrolled behind it does not show through. Scrolled content needs
  * the bottom padding `useActionInset` gives.
+ *
+ * @deprecated Replaced by the kit's `ActionArea` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function BottomAction(props: r<BottomActionProps>) {
   const theme = useTheme();

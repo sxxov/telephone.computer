@@ -9,6 +9,7 @@ import { useMemo, type ReactNode } from "react";
 import { CORNER } from "../theme/expressive";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { LARGE_TITLE_BACK } from "./BarButton";
 
 /**
  * The options every screen of the stack shares (C132):
@@ -123,8 +124,9 @@ export function useBar(): {
             headerLargeTitleEnabled: true,
             headerLargeTitleShadowVisible: false,
             scrollEdgeEffects: SCROLL_EDGE,
+            ...LARGE_TITLE_BACK.ios,
           }
-        : {},
+        : LARGE_TITLE_BACK.android,
       grouped,
       form: ios ? standard : grouped,
       sheet: ios

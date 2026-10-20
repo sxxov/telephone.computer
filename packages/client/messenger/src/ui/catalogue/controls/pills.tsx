@@ -1,0 +1,146 @@
+import { useState } from "react";
+import {
+  Chip,
+  ChipBar,
+  SegmentedControl,
+  Switch,
+  type ChipBarProps,
+  type ChipProps,
+  type SegmentedControlProps,
+  type SwitchProps,
+} from "../../index";
+import { Cluster, NOTHING, Variant, Variants } from "../Demo";
+
+type ChipRow = { name: string; chips: readonly ChipProps[] };
+
+const CHIP_ROWS: readonly ChipRow[] = [
+  {
+    name: "A fact (no press): plain, with an icon",
+    chips: [{ label: "Yours" }, { label: "Shared by Mei", icon: "person" }],
+  },
+  {
+    name: "Filters: chosen, not chosen, with an icon",
+    chips: [
+      { label: "All", selected: true, onPress: NOTHING },
+      { label: "Work", selected: false, onPress: NOTHING },
+      { label: "Family", icon: "home", selected: false, onPress: NOTHING },
+    ],
+  },
+  {
+    name: "Actions: plain, with an icon, destructive (Clear, R3-58)",
+    chips: [
+      { label: "Sources", onPress: NOTHING },
+      { label: "Add", icon: "add", onPress: NOTHING },
+      { label: "Clear", icon: "trash", tone: "destructive", onPress: NOTHING },
+    ],
+  },
+  {
+    name: "Removable entries: remove only, press and remove",
+    chips: [
+      { label: "aisha@example.com", onRemove: NOTHING },
+      { label: "Mei", onPress: NOTHING, onRemove: NOTHING },
+    ],
+  },
+];
+
+export function ChipPage() {
+  return (
+    <Variants>
+      {CHIP_ROWS.map((row: r<ChipRow>) => (
+        <Variant key={row.name} name={row.name}>
+          <Cluster>
+            {row.chips.map((chip: r<ChipProps>) => (
+              <Chip key={chip.label} {...chip} />
+            ))}
+          </Cluster>
+        </Variant>
+      ))}
+    </Variants>
+  );
+}
+
+const SPACES: ChipBarProps["items"] = [
+  { key: "all", label: "All", count: 12 },
+  { key: "work", label: "Work", icon: "work", count: 3 },
+  { key: "family", label: "Family", icon: "home" },
+  { key: "school", label: "School", icon: "school", count: 120 },
+  { key: "travel", label: "Travel", icon: "travel" },
+  { key: "club", label: "Book club" },
+];
+
+export function ChipBarPage() {
+  const [selected, setSelected] = useState("all");
+  const [few, setFew] = useState("work");
+  return (
+    <Variants>
+      <Variant name="Spaces with counts, the add pill last (scrolls sideways)">
+        <ChipBar
+          items={SPACES}
+          selected={selected}
+          onChange={setSelected}
+          add={{ label: "New Space", onPress: NOTHING }}
+          accessibilityLabel="Spaces"
+        />
+      </Variant>
+      <Variant name="Two filters, no add pill">
+        <ChipBar
+          items={SPACES.slice(0, 2)}
+          selected={few}
+          onChange={setFew}
+          accessibilityLabel="Spaces"
+        />
+      </Variant>
+    </Variants>
+  );
+}
+
+export function SwitchPage() {
+  const [on, setOn] = useState(true);
+  const [off, setOff] = useState(false);
+  const switches: readonly (SwitchProps & { name: string })[] = [
+    { name: "On", value: on, onChange: setOn, accessibilityLabel: "Sync" },
+    {
+      name: "Off",
+      value: off,
+      onChange: setOff,
+      accessibilityLabel: "Notifications",
+    },
+    {
+      name: "Disabled, on",
+      value: true,
+      onChange: NOTHING,
+      disabled: true,
+      accessibilityLabel: "Backups",
+    },
+  ];
+  return (
+    <Variants>
+      {switches.map(({ name, ...one }) => (
+        <Variant key={name} name={name}>
+          <Switch {...one} />
+        </Variant>
+      ))}
+    </Variants>
+  );
+}
+
+const PERIODS: SegmentedControlProps["items"] = [
+  { key: "month", label: "Monthly" },
+  { key: "year", label: "Yearly" },
+];
+
+export function SegmentedControlPage() {
+  const [period, setPeriod] = useState("month");
+  return (
+    <Variants>
+      <Variant name="Two choices that are not filters (Monthly or Yearly, §0 R-7)">
+        <SegmentedControl
+          items={PERIODS}
+          selected={period}
+          onChange={setPeriod}
+          accessibilityLabel="Billing period"
+        />
+      </Variant>
+    </Variants>
+  );
+}

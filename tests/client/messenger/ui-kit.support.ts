@@ -5,6 +5,7 @@ import {
   draw,
   env,
   everyNode,
+  modifiersOf,
   nodes,
   text,
   useThemeKind,
@@ -51,6 +52,10 @@ export function words(tree: unknown): string {
       .map((prop: string) => node.props[prop])
       .filter((value: unknown): value is string => typeof value === "string"),
     accessibilityLabelOf(node) ?? "",
+    // What TalkBack says for a Compose control that names itself (a switch).
+    ...modifiersOf(node)
+      .filter((modifier) => modifier.$type === "semantics")
+      .map((modifier) => String(modifier.contentDescription ?? "")),
   ]);
   const pressed = nodes(tree, "Pressable").map(
     (node: r<Node>) => accessibilityLabelOf(node) ?? "",

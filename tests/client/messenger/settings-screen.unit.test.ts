@@ -318,16 +318,17 @@ test("this phone says it is this device and has no revoke; another phone shows i
   }
 });
 
-test("on iOS Revoke is a destructive text button and a swipe, both asking first; on Android a text button with its words, named for a screen reader", () => {
+test("on iOS Revoke is a destructive glass button and a swipe, both asking first; on Android a tonal button with its words, named for a screen reader", () => {
   useThemeKind("ios");
   const calls: string[] = [];
   const ios = devices({}, calls);
   const button = nodes(ios, "SwiftButton").find((node) =>
     modifiersOf(node).some((modifier) => modifier.$type === "buttonStyle"),
   )!;
-  expect(button.props).toMatchObject({ label: "Revoke", role: "destructive" });
-  // The system's bordered capsule, so it reads as a button and not as the row's value; red, so no neutral tint.
-  expect(modifierOf(button, "buttonStyle").style).toBe("bordered");
+  expect(button.props).toMatchObject({ role: "destructive" });
+  expect(text(button)).toBe("Revoke");
+  // The kit's small button: Liquid Glass like every button (§0 R-3), so it reads as a button and not as the row's value; red, so no tint.
+  expect(modifierOf(button, "buttonStyle").style).toBe("glass");
   expect(modifierOf(button, "buttonBorderShape").shape).toBe("capsule");
   expect(modifiersOf(button).some((m) => m.$type === "tint")).toBe(false);
   expect(modifierOf(button, "accessibilityLabel").label).toBe(
@@ -349,7 +350,8 @@ test("on iOS Revoke is a destructive text button and a swipe, both asking first;
   useThemeKind("android");
   const android = devices({}, calls);
   expect(nodes(android, "SwipeActions")).toHaveLength(0);
-  const buttons = nodes(android, "TextButton");
+  // The kit's tonal button, with a visible fill (R3-02).
+  const buttons = nodes(android, "FilledTonalButton");
   expect(buttons).toHaveLength(1);
   // The button says Revoke in words, and names the phone for a screen reader.
   expect(text(buttons[0])).toContain("Revoke");
@@ -738,7 +740,7 @@ test("the groups sit in one native list: SwiftUI's Form of sections on iOS, a Co
   expect(all.indexOf("Devices")).toBeLessThan(all.indexOf("Storage"));
 });
 
-test("a row's own button: iOS draws a borderless text button without combining the row, Android a text button in the trailing slot", () => {
+test("a row's own button is the kit's small button with its glyph: glass on iOS without combining the row, tonal on Android in the trailing slot", () => {
   const props = {
     title: "Cache",
     subtitle: "84 MB",
@@ -753,7 +755,11 @@ test("a row's own button: iOS draws a borderless text button without combining t
   useThemeKind("ios");
   const row = draw(FormRow, props);
   const [button] = nodes(row, "SwiftButton");
-  expect(button?.props).toMatchObject({ label: "Clear", role: "destructive" });
+  expect(button?.props).toMatchObject({ role: "destructive" });
+  expect(text(button)).toBe("Clear");
+  // Glass (§0 R-3), with its glyph on iOS too (R3-04).
+  expect(modifierOf(button!, "buttonStyle").style).toBe("glass");
+  expect(nodes(button, "SwiftImage")[0]?.props.systemName).toBe("trash");
   expect(modifierOf(button!, "accessibilityLabel").label).toBe(
     "Clear the cache",
   );
@@ -785,18 +791,18 @@ test("a row's own button: iOS draws a borderless text button without combining t
   ).not.toContain("onTapGesture");
   useThemeKind("android");
   const item = draw(FormRow, props);
-  const [clear] = nodes(item, "TextButton");
+  const [clear] = nodes(item, "FilledTonalButton");
   expect(modifierOf(clear!, "semantics").contentDescription).toBe(
     "Clear the cache",
   );
   expect(text(clear)).toContain("Clear");
   expect(
-    nodes(nodes(item, "ListItem.TrailingContent")[0], "TextButton"),
+    nodes(nodes(item, "ListItem.TrailingContent")[0], "FilledTonalButton"),
   ).toHaveLength(1);
   expect(nodes(item, "IconButton")).toHaveLength(0);
   const off = draw(FormRow, {
     ...props,
     button: { ...props.button, disabled: true },
   });
-  expect(nodes(off, "TextButton")[0]?.props.enabled).toBe(false);
+  expect(nodes(off, "FilledTonalButton")[0]?.props.enabled).toBe(false);
 });

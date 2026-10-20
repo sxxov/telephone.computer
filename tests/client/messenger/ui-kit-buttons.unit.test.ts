@@ -1,0 +1,441 @@
+import { expect, test } from "bun:test";
+import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import {
+  draw,
+  env,
+  everyNode,
+  load,
+  modifierOf,
+  modifiersOf,
+  nodes,
+  text,
+  textAncestor,
+  useThemeKind,
+  type Component,
+  type Node,
+  type ThemeKind,
+} from "./ui.support";
+
+// The kit's button family (ui-library.md §7.2): Button, IconButton, LinkText
+// and ActionArea. The tests pin the rules (§0 R-3, R-4; R3-02, R3-04, R3-27),
+// not a screen's look.
+
+const Button = await load("controls/index.ts", "Button");
+const IconButton = await load("controls/index.ts", "IconButton");
+const LinkText = await load("controls/index.ts", "LinkText");
+const ActionArea = await load("controls/index.ts", "ActionArea");
+const warmNativeSymbols = (await load(
+  "symbols.ts",
+  "warmNativeSymbols",
+)) as unknown as (
+  names: readonly string[],
+  size: number,
+  color: unknown,
+) => Promise<void>;
+
+const noop = () => undefined;
+const IOS: ThemeKind[] = ["ios", "ios-dark"];
+const ANDROID: ThemeKind[] = ["android", "android-dark"];
+
+/** Draws on a platform, with the Android symbols the module's views take already drawn. */
+async function drawOn(
+  kind: ThemeKind,
+  component: Component,
+  props: r<Record<string, unknown>>,
+): Promise<unknown> {
+  useThemeKind(kind);
+  env.system.os = kind.startsWith("android") ? "android" : "ios";
+  if (env.system.os === "android")
+    await warmNativeSymbols(
+      ["add", "send", "trash", "insert", "close", "more"],
+      24,
+      env.theme.tokens.foreground,
+    );
+  const tree = draw(component, props);
+  env.system.os = "ios";
+  return tree;
+}
+
+/** The system button of a SwiftUI tree: the one with a button style. */
+function swiftButton(tree: unknown): Node {
+  const found = nodes(tree, "SwiftButton").find((node: r<Node>) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "buttonStyle"),
+  );
+  if (found === undefined) throw new Error("No system button");
+  return found;
+}
+
+/** The drawn tree as text, without functions, so two drawings can be compared. */
+const shape = (tree: unknown): string => JSON.stringify(tree);
+
+test("iOS: every button is Liquid Glass, the primary prominent glass in the accent, the rest glass (R-3)", async () => {
+  for (const kind of IOS) {
+    const primary = swiftButton(
+      await drawOn(kind, Button, {
+        label: "Continue",
+        emphasis: "primary",
+        onPress: noop,
+      }),
+    );
+    expect(modifierOf(primary, "buttonStyle").style).toBe("glassProminent");
+    expect(modifierOf(primary, "tint").tint).toBe(env.theme.color.accent.fill);
+    for (const emphasis of ["secondary", "tertiary", undefined]) {
+      const other = swiftButton(
+        await drawOn(kind, Button, {
+          label: "Retry",
+          onPress: noop,
+          ...(emphasis === undefined ? {} : { emphasis }),
+        }),
+      );
+      expect({
+        emphasis,
+        style: modifierOf(other, "buttonStyle").style,
+      }).toEqual({ emphasis, style: "glass" });
+      expect(modifiersOf(other).some((m) => m.$type === "tint")).toBe(false);
+    }
+  }
+});
+
+test("iOS: sizes are the system's control sizes; the bottom action spans its layout, the rest keep a 44 pt target", async () => {
+  const sizes = { small: "small", medium: "regular", large: "large" };
+  for (const [size, control] of Object.entries(sizes)) {
+    const tree = await drawOn("ios", Button, {
+      label: "Go",
+      size,
+      onPress: noop,
+    });
+    const button = swiftButton(tree);
+    expect(modifierOf(button, "controlSize").size).toBe(control);
+    const hit = modifiersOf(button).find((m) => m.$type === "frame");
+    if (size === "large") {
+      expect(hit).toBeUndefined();
+      expect(nodes(tree, "SwiftHost")[0]?.props.matchContents).toEqual({
+        vertical: true,
+      });
+    } else expect(hit).toMatchObject({ minWidth: 44, minHeight: 44 });
+  }
+});
+
+test("Android: filled, tonal and text at M3 Expressive's XS, S and M sizes; the bottom action is full width and 56 dp", async () => {
+  const variants = {
+    primary: "filled",
+    secondary: "tonal",
+    tertiary: "text",
+  } as const;
+  for (const [emphasis, variant] of Object.entries(variants)) {
+    const [view] = nodes(
+      await drawOn("android", Button, { label: "Go", emphasis, onPress: noop }),
+      "ButtonView",
+    );
+    expect(view?.props).toMatchObject({ variant, size: "small" });
+  }
+  const [small] = nodes(
+    await drawOn("android", Button, {
+      label: "Link",
+      size: "small",
+      onPress: noop,
+    }),
+    "ButtonView",
+  );
+  expect(small?.props.size).toBe("xsmall");
+  // A row-end button is tonal with Material's own fill, so it always has a visible background (R3-02).
+  expect(small?.props.variant).toBe("tonal");
+  expect(small?.props.containerColor).toBeUndefined();
+  const wide = await drawOn("android", Button, {
+    label: "Continue",
+    emphasis: "primary",
+    size: "large",
+    onPress: noop,
+  });
+  const [filled] = nodes(wide, "ComposeButton");
+  expect(modifiersOf(filled!).map((m) => m.$type)).toContain("fillMaxWidth");
+  expect(modifierOf(filled!, "defaultMinSize").minHeight).toBe(56);
+  expect(filled?.props.colors).toMatchObject({
+    containerColor: env.theme.color.accent.fill,
+    contentColor: env.theme.color.text.onAccent,
+  });
+  expect(nodes(wide, "ComposeHost")[0]?.props.seedColor).toBe(env.theme.seed);
+});
+
+test("an icon is drawn before the label on both platforms (+ Link, R3-04)", async () => {
+  const props = { label: "Link", icon: "add", size: "small", onPress: noop };
+  const ios = await drawOn("ios", Button, props);
+  expect(
+    nodes(ios, "SwiftImage").map((image) => image.props.systemName),
+  ).toEqual([ICONS.add.ios]);
+  expect(text(ios)).toBe("Link");
+  const [view] = nodes(await drawOn("android", Button, props), "ButtonView");
+  expect(String(view?.props.icon)).toContain(ICONS.add.android);
+});
+
+test("destructive is red on both platforms, and the system's destructive role on iOS", async () => {
+  const props = { label: "Revoke", tone: "destructive", onPress: noop };
+  const ios = swiftButton(await drawOn("ios", Button, props));
+  expect(ios.props.role).toBe("destructive");
+  const label = nodes(ios, "SwiftText")[0]!;
+  expect(modifierOf(label, "foregroundStyle").style).toBe(
+    env.theme.color.status.destructive,
+  );
+  const [view] = nodes(await drawOn("android", Button, props), "ButtonView");
+  expect(view?.props.contentColor).toBe(env.theme.color.status.destructive);
+});
+
+test("busy shows a spinner in place of the label and takes no press; disabled takes the system's disabled style", async () => {
+  const pressed: string[] = [];
+  const busy = {
+    label: "Saving",
+    emphasis: "primary",
+    busy: true,
+    onPress: () => pressed.push("pressed"),
+  };
+  const ios = await drawOn("ios", Button, busy);
+  expect(nodes(ios, "ProgressView")).toHaveLength(1);
+  expect(text(ios)).toBe("");
+  expect(modifierOf(swiftButton(ios), "disabled").disabled).toBe(true);
+  expect(modifiersOf(swiftButton(ios)).map((m) => m.$type)).not.toContain(
+    "onTapGesture",
+  );
+  const android = await drawOn("android", Button, busy);
+  expect(nodes(android, "CircularProgress")).toHaveLength(1);
+  expect(nodes(android, "ComposeButton")[0]?.props.enabled).toBe(false);
+  const off = await drawOn("android", Button, {
+    label: "Go",
+    disabled: true,
+    onPress: noop,
+  });
+  expect(nodes(off, "ButtonView")[0]?.props.disabled).toBe(true);
+  const offIos = swiftButton(
+    await drawOn("ios", Button, { label: "Go", disabled: true, onPress: noop }),
+  );
+  expect(
+    modifierOf(nodes(offIos, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.color.text.disabled);
+  expect(pressed).toEqual([]);
+});
+
+test("a spoken label that differs from the words reaches the screen reader on both platforms", async () => {
+  const props = {
+    label: "Revoke",
+    accessibilityLabel: "Revoke iPhone 17",
+    size: "small",
+    onPress: noop,
+  };
+  const ios = swiftButton(await drawOn("ios", Button, props));
+  expect(modifierOf(ios, "accessibilityLabel").label).toBe("Revoke iPhone 17");
+  const [tonal] = nodes(
+    await drawOn("android", Button, props),
+    "FilledTonalButton",
+  );
+  expect(modifierOf(tonal!, "semantics").contentDescription).toBe(
+    "Revoke iPhone 17",
+  );
+});
+
+test("every visual prop of Button changes what it draws, on both platforms (§9.4)", async () => {
+  const base = { label: "Go", onPress: noop };
+  const changes: Record<string, unknown>[] = [
+    { emphasis: "primary" },
+    { emphasis: "tertiary" },
+    { tone: "destructive" },
+    { size: "small" },
+    { size: "large" },
+    { icon: "add" },
+    { busy: true },
+    { disabled: true },
+  ];
+  for (const kind of [...IOS, ...ANDROID]) {
+    const plain = shape(await drawOn(kind, Button, base));
+    for (const change of changes)
+      expect({
+        kind,
+        change,
+        same:
+          shape(await drawOn(kind, Button, { ...base, ...change })) === plain,
+      }).toEqual({ kind, change, same: false });
+  }
+});
+
+test("IconButton: a glass circle on iOS, prominent for the primary, the glyph alone for the tertiary; Material's icon buttons on Android", async () => {
+  const styles = {
+    primary: "glassProminent",
+    secondary: "glass",
+    tertiary: "borderless",
+  };
+  for (const [emphasis, style] of Object.entries(styles)) {
+    const button = swiftButton(
+      await drawOn("ios", IconButton, {
+        icon: "send",
+        accessibilityLabel: "Send",
+        emphasis,
+        onPress: noop,
+      }),
+    );
+    expect(modifierOf(button, "buttonStyle").style).toBe(style);
+    expect(modifierOf(button, "buttonBorderShape").shape).toBe("circle");
+    // Whatever it draws, its touch target is 44 pt.
+    expect(modifierOf(button, "frame")).toMatchObject({
+      minWidth: 44,
+      minHeight: 44,
+    });
+  }
+  const variants = {
+    primary: "filled",
+    secondary: "tonal",
+    tertiary: "standard",
+  };
+  for (const [emphasis, variant] of Object.entries(variants)) {
+    const tree = await drawOn("android", IconButton, {
+      icon: "send",
+      accessibilityLabel: "Send",
+      emphasis,
+      onPress: noop,
+    });
+    const [view] = nodes(tree, "IconButtonView");
+    expect(view?.props).toMatchObject({
+      variant,
+      size: "small",
+      description: "Send",
+    });
+    // The host is the 48 dp touch target.
+    expect(nodes(tree, "ComposeHost")[0]?.props.style).toContainEqual({
+      width: 48,
+      height: 48,
+    });
+  }
+});
+
+test("the suggestion's Fill is a quiet icon button with a visible fill, its glyph meaning into the input (R3-27)", async () => {
+  expect(ICONS.insert).toEqual({
+    ios: "arrow.down.to.line",
+    android: "vertical_align_bottom",
+  });
+  const props = { icon: "insert", accessibilityLabel: "Fill", onPress: noop };
+  const ios = swiftButton(await drawOn("ios", IconButton, props));
+  expect(modifierOf(ios, "buttonStyle").style).toBe("glass");
+  const image = nodes(ios, "SwiftImage")[0]!;
+  expect(modifierOf(image, "foregroundStyle").style).toBe(
+    env.theme.color.text.primary,
+  );
+  const [view] = nodes(
+    await drawOn("android", IconButton, props),
+    "IconButtonView",
+  );
+  expect(view?.props.variant).toBe("tonal");
+  expect(view?.props.containerColor).toBeUndefined();
+});
+
+test("every visual prop of IconButton changes what it draws, on both platforms", async () => {
+  const base = { icon: "add", accessibilityLabel: "Add", onPress: noop };
+  const changes: Record<string, unknown>[] = [
+    { emphasis: "primary" },
+    { emphasis: "tertiary" },
+    { tone: "destructive" },
+    { size: "small" },
+    { busy: true },
+    { disabled: true },
+    { icon: "send" },
+  ];
+  for (const kind of [...IOS, ...ANDROID]) {
+    const plain = shape(await drawOn(kind, IconButton, base));
+    for (const change of changes)
+      expect({
+        kind,
+        change,
+        same:
+          shape(await drawOn(kind, IconButton, { ...base, ...change })) ===
+          plain,
+      }).toEqual({ kind, change, same: false });
+  }
+});
+
+test("LinkText: a span of the text around it inside prose; on its own, a whole touch target", async () => {
+  const pressed: string[] = [];
+  const props = { label: "Terms", onPress: () => pressed.push("terms") };
+  textAncestor._currentValue = true;
+  const inline = await drawOn("ios", LinkText, props);
+  textAncestor._currentValue = false;
+  const [span] = nodes(inline, "Text");
+  expect(span?.props).toMatchObject({ accessibilityRole: "link" });
+  expect(nodes(inline, "Pressable")).toHaveLength(0);
+  (span?.props.onPress as () => void)();
+  for (const kind of ["ios", "android"] as const) {
+    const alone = await drawOn(kind, LinkText, props);
+    const [target] = nodes(alone, "Pressable");
+    expect(target?.props.accessibilityRole).toBe("link");
+    const style = (target?.props.style as (state: unknown) => unknown[])({
+      pressed: false,
+    });
+    expect(style).toContainEqual(
+      expect.objectContaining({
+        minHeight: env.theme.size.hit,
+        minWidth: env.theme.size.hit,
+      }),
+    );
+    (target?.props.onPress as () => void)();
+  }
+  expect(pressed).toEqual(["terms", "terms", "terms"]);
+});
+
+test("ActionArea: one primary, always prominent and full width, the secondary above it (R-4)", async () => {
+  const props = {
+    primary: { label: "Subscribe", onPress: noop },
+    secondary: { label: "See all plans", onPress: noop },
+  };
+  const ios = await drawOn("ios", ActionArea, props);
+  // Both in one host, inside one glass container, the secondary first.
+  expect(nodes(ios, "SwiftHost")).toHaveLength(1);
+  expect(nodes(ios, "GlassEffectContainer")).toHaveLength(1);
+  const buttons = nodes(ios, "SwiftButton");
+  expect(buttons.map((b) => modifierOf(b, "buttonStyle").style)).toEqual([
+    "glass",
+    "glassProminent",
+  ]);
+  expect(buttons.map((b) => modifierOf(b, "controlSize").size)).toEqual([
+    "large",
+    "large",
+  ]);
+  expect(text(ios)).toBe("See all plansSubscribe");
+  const android = await drawOn("android", ActionArea, props);
+  expect(text(nodes(android, "FilledTonalButton")[0])).toBe("See all plans");
+  const [primary] = nodes(android, "ComposeButton");
+  expect(text(primary)).toBe("Subscribe");
+  expect(modifierOf(primary!, "defaultMinSize").minHeight).toBe(56);
+  // The area is the page's own colour: no band, no shadow, no divider.
+  const area = everyNode(android)[0]!;
+  expect(area.props.style).toMatchObject({
+    backgroundColor: env.theme.color.surface.screen.base,
+    position: "absolute",
+  });
+  // A text secondary is the tertiary emphasis: a text button on Android, quieter glass on iOS.
+  const quiet = {
+    ...props,
+    secondary: { ...props.secondary, emphasis: "tertiary" },
+  };
+  expect(
+    nodes(await drawOn("android", ActionArea, quiet), "ButtonView")[0]?.props
+      .variant,
+  ).toBe("text");
+  const quietIos = nodes(await drawOn("ios", ActionArea, quiet), "SwiftButton");
+  expect(modifierOf(quietIos[0]!, "controlSize").size).toBe("regular");
+  expect(modifierOf(quietIos[1]!, "buttonStyle").style).toBe("glassProminent");
+});
+
+test("ActionArea: a destructive primary is still the prominent one, in red; busy shows its spinner", async () => {
+  const props = {
+    primary: {
+      label: "Delete account",
+      tone: "destructive",
+      busy: true,
+      onPress: noop,
+    },
+  };
+  const ios = swiftButton(await drawOn("ios", ActionArea, props));
+  expect(modifierOf(ios, "buttonStyle").style).toBe("glassProminent");
+  expect(modifierOf(ios, "tint").tint).toBe(env.theme.color.status.destructive);
+  expect(nodes(ios, "ProgressView")).toHaveLength(1);
+  const android = await drawOn("android", ActionArea, props);
+  expect(nodes(android, "ComposeButton")[0]?.props.colors).toMatchObject({
+    containerColor: env.theme.color.status.destructive,
+  });
+  expect(nodes(android, "CircularProgress")).toHaveLength(1);
+});

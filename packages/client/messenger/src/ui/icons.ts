@@ -45,7 +45,7 @@ export const ICONS = {
   remember: { ios: "cloud", android: "cloud" },
   wand: { ios: "wand.and.sparkles", android: "auto_fix_high" },
   send: { ios: "arrow.up", android: "send" },
-  insert: { ios: "text.insert", android: "input" },
+  insert: { ios: "arrow.down.to.line", android: "vertical_align_bottom" },
   replacedBy: {
     ios: "arrow.turn.down.right",
     android: "subdirectory_arrow_right",

@@ -26,6 +26,8 @@ export type ButtonGroupProps = {
  * toggle buttons, whose shape morphs from round to square as one is pressed or
  * turned on, in equal widths 12 dp apart; on iOS the system segmented picker,
  * the platform's control for the same choice.
+ *
+ * @deprecated Replaced by the kit's `SegmentedControl` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function ButtonGroup(props: r<ButtonGroupProps>) {
   const theme = useTheme();

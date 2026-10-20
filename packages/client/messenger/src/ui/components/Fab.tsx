@@ -32,6 +32,8 @@ export type FabProps = {
  * M3's level 3 shadow. ui.md 3.12 keeps the FAB off today's screens; it is in
  * the kit for a screen whose main action is creation. iOS has no FAB, so it
  * draws nothing there: an iOS screen puts the action in its toolbar.
+ *
+ * @deprecated Replaced by the kit's `IconButton` with `emphasis="primary"`, or a bar action (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function Fab(props: r<FabProps>) {
   const theme = useTheme();

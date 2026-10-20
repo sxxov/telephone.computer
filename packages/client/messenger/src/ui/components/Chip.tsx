@@ -24,6 +24,8 @@ export type ChipProps = {
  * A 24 pt capsule with a short label: an owner chip ("Yours", "Shared by
  * Mei") or a source chip (network badge, chat and date). The text is always
  * in the label or tint colour, never the secondary label on a tinted fill.
+ *
+ * @deprecated Replaced by the kit's `Chip` (`src/ui/controls`) (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function Chip(props: r<ChipProps>) {
   const theme = useTheme();

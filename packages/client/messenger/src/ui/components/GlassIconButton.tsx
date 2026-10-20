@@ -142,6 +142,8 @@ function IosIconButton(props: r<GlassIconButtonProps>) {
  * A round icon button: the system glass button on iOS, a tonal icon button on
  * Android. It is a 44 pt circle (48 dp touch area), or small
  * with the same touch area. The glyph is a symbol of the app's table.
+ *
+ * @deprecated Replaced by the kit's `IconButton` (UL-11); features move with their screen cards, and UL-30 removes it.
  */
 export function GlassIconButton(props: r<GlassIconButtonProps>) {
   const theme = useTheme();

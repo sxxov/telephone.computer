@@ -29,8 +29,14 @@ import { iosHitArea } from "../components/nativeModifiers";
 import { ICONS } from "../icons";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { SwiftButtonPart } from "../controls/native/ButtonIos";
 import type { RowAction } from "./actions";
-import { rowLabel, type FormRowProps, type RowButton } from "./rows";
+import {
+  endButtonLook,
+  rowLabel,
+  type FormRowProps,
+  type RowButton,
+} from "./rows";
 
 /** The title's colour: the system label unless the row is an action, a loss or switched off. */
 function titleColor(
@@ -43,32 +49,12 @@ function titleColor(
 }
 
 /**
- * The row's own button (Link, Revoke, Clear): the system's bordered capsule,
- * so it reads as a button and not as the row's value (the owner's "where's
- * the Link button", d87c8da6). It is neutral, in the accent with the system's
- * tinted fill, and red when it loses something; it keeps the 44 pt touch area
- * the capsule alone would not give.
+ * The row's own button (Link, Revoke, Clear): the kit's small button, Liquid
+ * Glass like every button the app draws (§0 R-3), its glyph before its words
+ * (R3-04), red when it loses something, in a 44 pt touch area.
  */
 function EndButton(props: r<{ button: RowButton }>) {
-  const { button } = props;
-  const { size, tokens } = useTheme();
-  const hit = size.hit;
-  const destructive = button.destructive === true;
-  return (
-    <Button
-      label={button.label}
-      {...(destructive ? { role: "destructive" as const } : {})}
-      onPress={button.onPress}
-      modifiers={[
-        buttonStyle("bordered"),
-        buttonBorderShape("capsule"),
-        ...(destructive ? [] : [tint(tokens.primary)]),
-        disabledModifier(button.disabled === true),
-        accessibilityLabel(button.accessibilityLabel ?? button.label),
-        ...iosHitArea(hit, button.onPress, button.disabled !== true),
-      ]}
-    />
-  );
+  return <SwiftButtonPart look={endButtonLook(props.button)} />;
 }
 
 /** The marks at the end of the row, after its value. */

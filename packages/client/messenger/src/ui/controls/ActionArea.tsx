@@ -1,5 +1,20 @@
-import { BottomAction } from "../components/BottomAction";
+import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
+import {
+  View,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { NativeHost } from "../components/NativeHost";
+import { spaceOf } from "../primitives/layout";
 import type { Action, ActionTone } from "../primitives/vocabulary";
+import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
+import { buttonLook } from "./Button";
+import { AndroidButton } from "./native/ButtonAndroid";
+import { SwiftButtonPart } from "./native/ButtonIos";
+import { useInsetReport } from "./actionInset";
+import type { ButtonLook } from "./look";
 
 /** An action of the area: its words, its press, and whether it loses something. */
 type ActionAreaAction = Action & { tone?: ActionTone };
@@ -11,30 +26,122 @@ export type ActionAreaProps = {
   secondary?: ActionAreaAction & { emphasis?: "secondary" | "tertiary" };
 };
 
+/** The two buttons' looks: the primary always prominent and as wide as the margins, the secondary above it. */
+function looksOf(props: r<ActionAreaProps>): {
+  primary: ButtonLook;
+  secondary: ButtonLook | null;
+} {
+  const { primary, secondary } = props;
+  const emphasis = secondary?.emphasis ?? "secondary";
+  return {
+    primary: buttonLook({ ...primary, emphasis: "primary", size: "large" }),
+    secondary:
+      secondary === undefined
+        ? null
+        : buttonLook({
+            ...secondary,
+            emphasis,
+            // A text secondary takes its words' width, centred over the primary.
+            size: emphasis === "tertiary" ? "medium" : "large",
+          }),
+  };
+}
+
 /**
- * The bottom of a screen: one primary and an optional secondary, floating
- * on iOS and in a bar on Android; it gives the list above it its inset.
- * Stub: today's BottomAction; UL-11 draws icons, busy and the destructive
- * tone, and owns the inset through context.
+ * iOS: the glass floats over the content with nothing around it, inside the
+ * layout margins just above the home indicator (ui.md 1.7); both buttons are
+ * drawn in one SwiftUI host inside one glass container, so neighbouring glass
+ * is drawn together.
+ */
+function IosArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
+  const theme = useTheme();
+  const { primary, secondary } = props.looks;
+  return (
+    <NativeHost matchContents={{ vertical: true }}>
+      <GlassEffectContainer spacing={theme.spacing[1]}>
+        <VStack spacing={theme.spacing[2]}>
+          {secondary === null ? null : <SwiftButtonPart look={secondary} />}
+          <SwiftButtonPart look={primary} />
+        </VStack>
+      </GlassEffectContainer>
+    </NativeHost>
+  );
+}
+
+/** Android: the secondary over the primary, M3 Expressive's medium (56 dp) filled button (ui.md 1.10). */
+function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
+  const { primary, secondary } = props.looks;
+  return (
+    <>
+      {secondary === null ? null : (
+        <AndroidButton
+          look={secondary}
+          layout={secondary.size === "large" ? {} : { alignSelf: "center" }}
+        />
+      )}
+      <AndroidButton look={primary} layout={{}} />
+    </>
+  );
+}
+
+/** Where the area sits: floating over the content on iOS, an opaque band of the page's own colour on Android. */
+function areaStyle(theme: r<Theme>, bottom: number, margin: number) {
+  const edge = theme.layout.actionArea;
+  const common = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: theme.spacing[2],
+  } as const;
+  if (theme.platform === "ios")
+    return {
+      ...common,
+      paddingHorizontal: margin,
+      paddingBottom: bottom + theme.spacing[2],
+    };
+  return {
+    ...common,
+    paddingHorizontal: edge,
+    paddingTop: edge,
+    paddingBottom: bottom + edge,
+    backgroundColor: theme.color.surface.screen.base,
+  };
+}
+
+/**
+ * The bottom of a screen: one primary action, always prominent (§0 R-4), and
+ * an optional secondary above it. iOS: `glassProminent` in the accent and a
+ * `glass` secondary (or a quieter glass text action), floating over the
+ * content, which scrolls under it. Android: M3 Expressive's medium filled
+ * button, full width inside the margins, 16 dp above the navigation bar, a
+ * tonal or text secondary above it, on the page's own colour with no band,
+ * shadow or divider (ui.md 1.10). It reports the room it takes to its
+ * `ActionAreaScope`, so the content above it ends clear of it.
  */
 export function ActionArea(props: r<ActionAreaProps>) {
-  const { primary, secondary } = props;
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const report = useInsetReport();
+  const looks = looksOf(props);
+  const margin = spaceOf(theme, "screenMargin", width) ?? 0;
   return (
-    <BottomAction
-      primary={{
-        label: primary.label,
-        onPress: primary.onPress,
-        disabled: primary.disabled === true || primary.busy === true,
-      }}
-      {...(secondary === undefined
-        ? {}
-        : {
-            secondary: {
-              label: secondary.label,
-              onPress: secondary.onPress,
-              variant: secondary.emphasis === "tertiary" ? "text" : "glass",
-            },
-          })}
-    />
+    <View
+      style={areaStyle(theme, insets.bottom, margin)}
+      onLayout={(event: r<LayoutChangeEvent>) =>
+        // The content's end sits a step above the area's top on iOS, where the area has no top padding.
+        report(
+          event.nativeEvent.layout.height +
+            (theme.platform === "ios" ? theme.layout.actionArea : 0),
+        )
+      }
+    >
+      {theme.platform === "android" ? (
+        <AndroidArea looks={looks} />
+      ) : (
+        <IosArea looks={looks} />
+      )}
+    </View>
   );
 }
