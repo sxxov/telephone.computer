@@ -130,9 +130,10 @@ test("Chip: an entry's remove mark is its own button, named for what it removes"
   expect(modifierOf(ios[1]!, "accessibilityLabel").label).toBe("Remove Mei");
   (ios[1]?.props.onPress as () => void)();
   const android = await drawOn("android", Chip, entry);
-  const [mark] = nodes(nodes(android, "InputChip.TrailingIcon"), "IconButton");
+  // The mark is the chip's height, not a 48 dp icon button that would grow the chip.
+  const [mark] = nodes(nodes(android, "InputChip.TrailingIcon"), "ComposeIcon");
   expect(modifierOf(mark!, "semantics").contentDescription).toBe("Remove Mei");
-  (mark?.props.onClick as () => void)();
+  (modifierOf(mark!, "clickable").eventListener as () => void)();
   expect(removed).toEqual(["Mei", "Mei"]);
 });
 

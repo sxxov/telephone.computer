@@ -2,11 +2,10 @@ import {
   AssistChip,
   FilterChip,
   Icon as ComposeIcon,
-  IconButton as ComposeIconButton,
   InputChip,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
-import { semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import type { ImageSourcePropType } from "react-native";
 import { NativeHost } from "../../components/NativeHost";
 import type { Layout } from "../../components/layout";
@@ -73,7 +72,10 @@ function Filter(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
   );
 }
 
-/** An entry with its remove mark: Material's input chip, whose trailing mark removes it. */
+/**
+ * An entry with its remove mark: Material's input chip, whose trailing mark
+ * removes it; the chip itself removes it too when it has no press of its own.
+ */
 function Entry(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
   const { look, theme } = props;
   const onRemove = look.onRemove ?? (() => undefined);
@@ -85,14 +87,19 @@ function Entry(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
       <InputChip.Label>
         <Words label={look.label} />
       </InputChip.Label>
-      <InputChip.TrailingIcon>
-        <ComposeIconButton
-          onClick={onRemove}
-          modifiers={[semantics({ contentDescription: removeLabel(look) })]}
-        >
-          <Glyph source={props.glyphs.close} theme={theme} />
-        </ComposeIconButton>
-      </InputChip.TrailingIcon>
+      {props.glyphs.close === null ? null : (
+        <InputChip.TrailingIcon>
+          {/* A mark the chip's height, not an icon button, which would grow the chip to its 48 dp target. */}
+          <ComposeIcon
+            source={props.glyphs.close as ImageSourcePropType}
+            size={theme.size.icon.chip.glyph}
+            modifiers={[
+              clickable(onRemove),
+              semantics({ contentDescription: removeLabel(look) }),
+            ]}
+          />
+        </InputChip.TrailingIcon>
+      )}
     </InputChip>
   );
 }

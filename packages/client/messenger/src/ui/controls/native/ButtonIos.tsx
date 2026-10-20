@@ -86,7 +86,7 @@ function buttonModifiers(
     buttonBorderShape("capsule"),
     controlSize(CONTROL_SIZE[look.size]),
     ...(primary ? [tint(prominentFill(theme, look.tone))] : []),
-    disabledModifier(look.blocked),
+    disabledModifier(look.disabled),
     accessibilityLabel(look.accessibilityLabel),
     // A small or content button is shorter than 44 pt: it sits in a frame of the touch target, which presses it.
     ...(look.size === "large"

@@ -108,7 +108,7 @@ function WideOrBusyButton(props: r<{ look: ButtonLook }>) {
   return (
     <Variant
       onClick={look.onPress}
-      enabled={!look.blocked}
+      enabled={!look.disabled}
       colors={materialColors(theme, look)}
       contentPadding={{ start: side, end: side }}
       modifiers={[
@@ -146,7 +146,7 @@ export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
       variant={VARIANT[look.emphasis]}
       size={EXPRESSIVE[look.size]}
       {...(icon === "" ? {} : { icon })}
-      disabled={look.blocked}
+      disabled={look.disabled}
       {...materialColors(theme, look)}
       onButtonPress={look.onPress}
     />

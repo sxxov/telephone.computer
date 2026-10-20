@@ -180,7 +180,7 @@ test("destructive is red on both platforms, and the system's destructive role on
   expect(view?.props.contentColor).toBe(env.theme.color.status.destructive);
 });
 
-test("busy shows a spinner in place of the label and takes no press; disabled takes the system's disabled style", async () => {
+test("busy shows a spinner in place of the label, keeps its colours and ignores a press; disabled takes the system's disabled style", async () => {
   const pressed: string[] = [];
   const busy = {
     label: "Saving",
@@ -191,13 +191,20 @@ test("busy shows a spinner in place of the label and takes no press; disabled ta
   const ios = await drawOn("ios", Button, busy);
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
   expect(text(ios)).toBe("");
-  expect(modifierOf(swiftButton(ios), "disabled").disabled).toBe(true);
-  expect(modifiersOf(swiftButton(ios)).map((m) => m.$type)).not.toContain(
-    "onTapGesture",
-  );
+  const button = swiftButton(ios);
+  // Not the dimmed disabled style: the prominent glass stays, and a press does nothing.
+  expect(modifierOf(button, "disabled").disabled).toBe(false);
+  expect(modifierOf(button, "buttonStyle").style).toBe("glassProminent");
+  expect(modifiersOf(button).map((m) => m.$type)).not.toContain("onTapGesture");
+  (button.props.onPress as () => void)();
   const android = await drawOn("android", Button, busy);
   expect(nodes(android, "CircularProgress")).toHaveLength(1);
-  expect(nodes(android, "ComposeButton")[0]?.props.enabled).toBe(false);
+  const [filled] = nodes(android, "ComposeButton");
+  expect(filled?.props.enabled).toBe(true);
+  expect(filled?.props.colors).toMatchObject({
+    containerColor: env.theme.color.accent.fill,
+  });
+  (filled?.props.onClick as () => void)();
   const off = await drawOn("android", Button, {
     label: "Go",
     disabled: true,

@@ -1,5 +1,6 @@
 import { Row } from "@expo/ui/jetpack-compose";
 import {
+  fillMaxWidth,
   horizontalScroll,
   padding as composePadding,
   semantics,
@@ -158,6 +159,8 @@ function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
         horizontalArrangement={{ spacedBy: theme.spacing[2] }}
         verticalAlignment="center"
         modifiers={[
+          // The row is as wide as the bar, so its pills start at its start and scroll inside it.
+          fillMaxWidth(),
           horizontalScroll(),
           composePadding(props.margin, 0, props.margin, 0),
           semantics({ contentDescription: props.accessibilityLabel }),

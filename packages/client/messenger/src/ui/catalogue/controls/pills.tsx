@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { useTheme } from "../../theme/useTheme";
 import {
   Chip,
   ChipBar,
@@ -59,6 +61,14 @@ export function ChipPage() {
   );
 }
 
+/** A bar runs edge to edge on a screen: the demo undoes the page's side padding around it. */
+function Bleed(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <View style={{ marginHorizontal: -theme.space.lg }}>{props.children}</View>
+  );
+}
+
 const SPACES: ChipBarProps["items"] = [
   { key: "all", label: "All", count: 12 },
   { key: "work", label: "Work", icon: "work", count: 3 },
@@ -74,21 +84,36 @@ export function ChipBarPage() {
   return (
     <Variants>
       <Variant name="Spaces with counts, the add pill last (scrolls sideways)">
-        <ChipBar
-          items={SPACES}
-          selected={selected}
-          onChange={setSelected}
-          add={{ label: "New Space", onPress: NOTHING }}
-          accessibilityLabel="Spaces"
-        />
+        <Bleed>
+          <ChipBar
+            items={SPACES}
+            selected={selected}
+            onChange={setSelected}
+            add={{ label: "New Space", onPress: NOTHING }}
+            accessibilityLabel="Spaces"
+          />
+        </Bleed>
+      </Variant>
+      <Variant name="Two filters and the add pill">
+        <Bleed>
+          <ChipBar
+            items={SPACES.slice(0, 2)}
+            selected={few}
+            onChange={setFew}
+            add={{ label: "New Space", onPress: NOTHING }}
+            accessibilityLabel="Spaces"
+          />
+        </Bleed>
       </Variant>
       <Variant name="Two filters, no add pill">
-        <ChipBar
-          items={SPACES.slice(0, 2)}
-          selected={few}
-          onChange={setFew}
-          accessibilityLabel="Spaces"
-        />
+        <Bleed>
+          <ChipBar
+            items={SPACES.slice(1, 3)}
+            selected="family"
+            onChange={NOTHING}
+            accessibilityLabel="Spaces"
+          />
+        </Bleed>
       </Variant>
     </Variants>
   );

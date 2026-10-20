@@ -22,7 +22,7 @@ export type ControlLook = {
   busy: boolean;
   /** It takes no press: disabled, or busy. */
   blocked: boolean;
-  /** Drawn in the disabled style (busy is not: it keeps its colours). */
+  /** Drawn in the system's disabled style. A busy control is not: it keeps its colours, and ignores a press. */
   disabled: boolean;
   /** What a screen reader says. */
   accessibilityLabel: string;
@@ -42,13 +42,16 @@ type LookProps = {
   accessibilityLabel?: string | undefined;
 };
 
+const IGNORE = () => undefined;
+
 /** A control's look from its props: `secondary` and `default` unless it says otherwise. */
 export function controlLook(props: r<LookProps>): ControlLook {
   const busy = props.busy === true;
   const disabled = props.disabled === true;
   return {
     label: props.label,
-    onPress: props.onPress,
+    // A busy control keeps its look, with its spinner, and its press does nothing.
+    onPress: busy ? IGNORE : props.onPress,
     emphasis: props.emphasis ?? "secondary",
     tone: props.tone ?? "default",
     icon: props.icon,

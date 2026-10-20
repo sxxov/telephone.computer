@@ -79,7 +79,7 @@ function IosIconButton(props: r<{ look: IconLook; layout: Placement }>) {
           ...(look.emphasis === "primary"
             ? [tint(prominentFill(theme, look.tone))]
             : []),
-          disabledModifier(look.blocked),
+          disabledModifier(look.disabled),
           accessibilityLabel(look.accessibilityLabel),
           ...iosHitArea(theme.size.hit, look.onPress, !look.blocked),
         ]}
@@ -140,7 +140,7 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
           description={look.accessibilityLabel}
           variant={VARIANT[look.emphasis]}
           size={look.small ? "xsmall" : "small"}
-          disabled={look.blocked}
+          disabled={look.disabled}
           {...androidColors(theme, look)}
           onButtonPress={look.onPress}
         />
