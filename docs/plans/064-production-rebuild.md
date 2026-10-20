@@ -188,7 +188,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-08 | Android: Material 3 Expressive on every screen | DR-01, DR-03…DR-07 | orch | done | d96c67f3 |
 | DR-09 | iOS: Liquid Glass on every screen | DR-02, DR-03…DR-08 | orch | done | cd50f36c |
 | DR-10 | Both platforms captured for the next review (replaced by UL-31) | DR-08, DR-09, DR-13, UL-31 | orch, user | todo | |
-| DR-11 | iOS: pairing guidance shown (Live Activity captured, PiP prototyped) | DR-02, DR-04, DR-09, UL-07 | orch, user | todo | |
+| DR-11 | iOS: pairing guidance shown (Live Activity captured, PiP prototyped) | DR-02, DR-04, DR-09, UL-07b | orch, user | todo | |
 | DR-12 | Ask refreshes all three suggestions | DR-05 | orch | todo | |
 | DR-13 | Android polish left by the emulator review | DR-08 | orch | done | 6f1c525e |
 | DR-15 | iOS fixes from the second review | DR-09 | orch | done | 96551f37 |
@@ -3398,7 +3398,7 @@ Commit: `Apply Liquid Glass to every iOS screen`
 
 ### DR-11 iOS: pairing guidance shown (Live Activity captured, PiP prototyped)
 
-Changed by the orchestrator, 2026-10-21 (C139): the owner wants to see both directions before choosing: "i just want to see live activities & pip shown in the artefact/screenshots". Runs after UL-07, as a serialised native change (one dev client per platform).
+Changed by the orchestrator, 2026-10-21 (C139): the owner wants to see both directions before choosing: "i just want to see live activities & pip shown in the artefact/screenshots". Runs after UL-07b (the iOS dev client), as a serialised native change.
 
 Steps: capture the existing pairing-code Live Activity on the iOS 27 Simulator (lock screen, Dynamic Island compact and expanded, light and dark); build a working prototype of an iOS picture-in-picture guide for DR-04's six steps (one short video per step, generated from the step placeholders; next and previous skip steps; the last step shows the code), started from the pairing page; capture it in light and dark; push every frame to the board beside Android's PiP. Do not remove or change Android's guide.
 
