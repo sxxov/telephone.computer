@@ -5,6 +5,7 @@ import type { Theme } from "../../../packages/client/messenger/src/ui/theme/them
 import { inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
 import { render } from "./ui-nodes.support";
+import { type Href, Stack, hrefPath } from "./ui-router.support";
 // Loaded for what they put in place: the hooks, and the native controls.
 import "./ui-native.support";
 
@@ -249,27 +250,6 @@ await mock.module(resolved("expo-apple-authentication"), () => ({
   AppleAuthenticationButtonType: { SIGN_IN: 0, CONTINUE: 1, SIGN_UP: 2 },
   AppleAuthenticationButtonStyle: { WHITE: 0, WHITE_OUTLINE: 1, BLACK: 2 },
 }));
-// expo-router's stack: each part draws one host element named for it
-// ("Stack.Screen", "Stack.Toolbar.Button"), so a test reads the options a
-// screen sets and the bar items it declares. Both are only data for the
-// navigator, which draws the real bar.
-const stackPart = (type: string) => (props: r<Record<string, unknown>>) => ({
-  type,
-  props,
-});
-const Stack = Object.assign(stackPart("Stack"), {
-  Screen: stackPart("Stack.Screen"),
-  Title: stackPart("Stack.Title"),
-  SearchBar: stackPart("Stack.SearchBar"),
-  Toolbar: Object.assign(stackPart("Stack.Toolbar"), {
-    Button: stackPart("Stack.Toolbar.Button"),
-    Menu: stackPart("Stack.Toolbar.Menu"),
-    MenuAction: stackPart("Stack.Toolbar.MenuAction"),
-    View: stackPart("Stack.Toolbar.View"),
-    Badge: stackPart("Stack.Toolbar.Badge"),
-    Spacer: stackPart("Stack.Toolbar.Spacer"),
-  }),
-});
 await mock.module(resolved("expo-router"), () => ({
   Stack,
   // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
@@ -283,19 +263,7 @@ await mock.module(resolved("expo-router"), () => ({
   useRouter: () => ({
     replace: (href: string) => env.native.routes.push(`replace ${href}`),
     // A typed href (`{ pathname: "/a/[id]", params: { id } }`) is recorded as the path it opens ("push /a/7").
-    push: (
-      href: string | r<{ pathname: string; params: Record<string, string> }>,
-    ) =>
-      env.native.routes.push(
-        `push ${
-          typeof href === "string"
-            ? href
-            : href.pathname.replace(
-                /\[(\w+)\]/g,
-                (_, key: string) => href.params[key] ?? "",
-              )
-        }`,
-      ),
+    push: (href: Href) => env.native.routes.push(`push ${hrefPath(href)}`),
     back: () => env.native.routes.push("back"),
   }),
   // The screen's own stack: `env.native.stack` says where in it the screen is and whether it can go back.
