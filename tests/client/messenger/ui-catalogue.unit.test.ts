@@ -56,12 +56,31 @@ const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
  * must never join it. UL-08 and the kit cards (UL-10…UL-17) empty it.
  */
 const NO_PAGE_YET: Record<string, readonly string[]> = {
+  primitives: [],
+  controls: [],
+  lists: [],
+  fields: [],
+  overlays: [],
+  identity: [],
+  feedback: [],
+  screens: [],
+  patterns: [],
+  "domain/chats": [],
+  "domain/conversation": [],
+  "domain/memories": [],
   // The host every native control sits in: it draws nothing of its own.
   components: ["NativeHost"],
   form: [],
   // The navigator every page runs in.
   shell: ["ShellStack"],
 };
+
+/**
+ * Today's kit folders, which the UI library's folders replace (UL-30 removes
+ * them). Where a library folder exports the same name, the old component's
+ * page is `<folder>-<name>`, so `ui-catalogue/<name>` is the library's page.
+ */
+const DEPRECATED = ["components", "form", "shell"];
 
 const kitFile = (folder: string, file: string) =>
   fileURLToPath(
@@ -132,15 +151,20 @@ test("a page covers only what its folder exports, and no two pages share a slug"
 });
 
 test("a page's route is the kebab-case of its first component, and a component's own name finds it", () => {
+  const library = new Set(
+    FOLDERS.filter((folder) => !DEPRECATED.includes(folder.folder)).flatMap(
+      (folder) => exportsOf(folder.folder).components,
+    ),
+  );
   for (const folder of FOLDERS)
     for (const page of folder.pages) {
       const [first] = page.covers;
       // A page of hooks (`useBarButton`) names its own route.
       if (first === undefined || !/^[A-Z]/.test(first)) continue;
-      expect(page.slug).toBe(
-        first.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase(),
-      );
-      expect(pageFor(first)).toBe(page);
+      const kebab = first.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
+      const replaced = DEPRECATED.includes(folder.folder) && library.has(first);
+      expect(page.slug).toBe(replaced ? `${folder.folder}-${kebab}` : kebab);
+      if (!replaced) expect(pageFor(first)).toBe(page);
       expect(pageFor(page.slug)).toBe(page);
     }
   expect(pageFor("NoSuchComponent")).toBeUndefined();

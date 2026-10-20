@@ -15,18 +15,29 @@ import {
   FormTogglePage,
 } from "./rows";
 
-/** The pages of `src/ui/form`: each is a native form of its own, since a row draws only inside one. */
+/**
+ * The pages of `src/ui/form`: each is a native form of its own, since a row
+ * draws only inside one. `FormRow`, `FormSection` and `FormScreen` keep their
+ * pages under `form-<name>` until UL-30, since `src/ui/lists` and
+ * `src/ui/screens` own those names now.
+ */
 export const FORM_PAGES: readonly CataloguePage[] = [
-  entry("form-screen", "Form screen", ["FormScreen"], FormScreenPage, "form"),
   entry(
-    "form-section",
+    "form-form-screen",
+    "Form screen",
+    ["FormScreen"],
+    FormScreenPage,
+    "form",
+  ),
+  entry(
+    "form-form-section",
     "Form section",
     ["FormSection"],
     FormSectionPage,
     "form",
   ),
   entry(
-    "form-row",
+    "form-form-row",
     "Form row",
     ["FormRow", "AndroidRow", "IosRow"],
     FormRowPage,

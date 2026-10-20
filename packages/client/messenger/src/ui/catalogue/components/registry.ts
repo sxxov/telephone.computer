@@ -68,7 +68,9 @@ import {
  * The pages of `src/ui/components`. `covers` names the exports a page draws,
  * the renderers a facade chooses between included. `NativeHost` has no page:
  * it is the host every native control sits in, and the coverage test's
- * allowlist says so.
+ * allowlist says so. A component whose name a UI library folder now owns
+ * (`Text`, `Chip`) keeps its page under `components-<name>` until UL-30
+ * removes it, so `ui-catalogue/<name>` is the library's page.
  */
 export const COMPONENT_PAGES: readonly CataloguePage[] = [
   entry(
@@ -94,7 +96,7 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
   entry("row-action", "Row action", ["RowAction"], RowActionPage),
   entry("button-group", "Button group", ["ButtonGroup"], ButtonGroupPage),
   entry(
-    "segmented-control",
+    "components-segmented-control",
     "Segmented control",
     ["SegmentedControl"],
     SegmentedControlPage,
@@ -110,24 +112,44 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
     OverflowMenuPage,
   ),
   entry("tab-carousel", "Tab carousel", ["TabCarousel"], TabCarouselPage),
-  entry("page-dots", "Page dots", ["PageDots"], PageDotsPage),
-  entry("step-progress", "Step progress", ["StepProgress"], StepProgressPage),
-  entry("search-field", "Search field", ["SearchField"], SearchFieldPage),
-  entry("letter-index", "Letter index", ["LetterIndex"], LetterIndexPage),
-  entry("avatar", "Avatar", ["Avatar", "ShapeCutout"], AvatarPage),
+  entry("components-page-dots", "Page dots", ["PageDots"], PageDotsPage),
+  entry(
+    "components-step-progress",
+    "Step progress",
+    ["StepProgress"],
+    StepProgressPage,
+  ),
+  entry(
+    "components-search-field",
+    "Search field",
+    ["SearchField"],
+    SearchFieldPage,
+  ),
+  entry(
+    "components-letter-index",
+    "Letter index",
+    ["LetterIndex"],
+    LetterIndexPage,
+  ),
+  entry("components-avatar", "Avatar", ["Avatar", "ShapeCutout"], AvatarPage),
   entry(
     "removable-avatar",
     "Removable avatar",
     ["RemovableAvatar"],
     RemovableAvatarPage,
   ),
-  entry("badge", "Badge", ["Badge"], BadgePage),
-  entry("network-badge", "Network badge", ["NetworkBadge"], NetworkBadgePage),
-  entry("brand-logo", "Brand logo", ["BrandLogo"], BrandLogoPage),
+  entry("components-badge", "Badge", ["Badge"], BadgePage),
+  entry(
+    "components-network-badge",
+    "Network badge",
+    ["NetworkBadge"],
+    NetworkBadgePage,
+  ),
+  entry("components-brand-logo", "Brand logo", ["BrandLogo"], BrandLogoPage),
   entry("logo", "Logo", ["Logo"], LogoPage),
-  entry("icon", "Icon", ["Icon"], IconPage),
-  entry("icon-tile", "Icon tile", ["IconTile"], IconTilePage),
-  entry("space-icon", "Space icon", ["SpaceIcon"], SpaceIconPage),
+  entry("components-icon", "Icon", ["Icon"], IconPage),
+  entry("components-icon-tile", "Icon tile", ["IconTile"], IconTilePage),
+  entry("components-space-icon", "Space icon", ["SpaceIcon"], SpaceIconPage),
   entry(
     "expressive-shape",
     "Expressive shape",
@@ -135,7 +157,7 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
     ExpressiveShapePage,
   ),
   entry("sparkle", "Sparkle", ["Sparkle"], SparklePage),
-  entry("chip", "Chip", ["Chip"], ChipPage),
+  entry("components-chip", "Chip", ["Chip"], ChipPage),
   entry("icon-picker", "Icon picker", ["IconPicker"], IconPickerPage),
   entry(
     "plain-row",
@@ -151,7 +173,7 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
     ["SectionHeader"],
     SectionHeaderPage,
   ),
-  entry("text", "Text", ["Text"], TextPage),
+  entry("components-text", "Text", ["Text"], TextPage),
   entry("loading", "Loading", ["Loading"], LoadingPage),
   entry(
     "activity-label",

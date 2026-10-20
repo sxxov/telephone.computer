@@ -1,0 +1,77 @@
+import type { SourceNetwork } from "@common/contracts/source";
+import type { IconName } from "../icons";
+import type { ActionTone } from "../primitives/vocabulary";
+import type { TileTone } from "../identity/IconTile";
+
+/**
+ * The typed core both row renderers share (ui-library.md §7.3): `Row`, the
+ * virtualised one, and `FormRow`, the native one. Every slot is a named kind;
+ * there is no `custom` slot, so a new kind is added here by name.
+ */
+
+/** What leads a row. */
+export type RowLeading =
+  | {
+      kind: "avatar";
+      name: string;
+      /** What picks the monogram's look when two names match: the chat's or the person's id. */
+      seed?: string;
+      /** The photo's file; the monogram until it is there. */
+      photo?: string;
+      /** The network the person or chat is on, at the avatar's corner. */
+      badge?: SourceNetwork;
+    }
+  /** A symbol in the row's fixed leading column. */
+  | { kind: "icon"; icon: IconName }
+  /** A symbol on a tile. */
+  | { kind: "tile"; icon: IconName; tone?: TileTone }
+  /** A network's own logo: a source to link or a chat app. */
+  | { kind: "logo"; network: SourceNetwork };
+
+/**
+ * A row that is chosen or not. The kit places and draws the mark by the
+ * platform (§0 R-5): a radio for a single choice; a leading round check on
+ * iOS and a checkbox on Android for a multiple one. A screen never places it.
+ */
+export type RowSelection = { kind: "single" | "multi"; selected: boolean };
+
+export type TrailingValue = { kind: "value"; value: string };
+/** The row opens a page. */
+export type TrailingChevron = { kind: "chevron" };
+type TrailingSwitch = {
+  kind: "switch";
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+};
+/** The row's own button, for a row that is not itself pressed: a device's Revoke. */
+export type TrailingButton = {
+  kind: "button";
+  label: string;
+  onPress: () => void;
+  tone?: ActionTone;
+  /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  busy?: boolean;
+};
+/** A count of new things. */
+type TrailingBadge = { kind: "badge"; count: number };
+
+export type RowTrailing =
+  | TrailingValue
+  | TrailingChevron
+  | TrailingSwitch
+  | TrailingButton
+  | TrailingBadge;
+
+export type RowContent = {
+  title: string;
+  /** A second line under the title, in the secondary tone. */
+  subtitle?: string;
+  leading?: RowLeading;
+  selection?: RowSelection;
+  trailing?: RowTrailing;
+  /** `destructive` draws the title red: the row's action loses something. */
+  tone?: "default" | "destructive";
+};

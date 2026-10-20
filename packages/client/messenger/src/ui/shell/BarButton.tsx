@@ -3,6 +3,7 @@ import { Stack } from "expo-router";
 import type { ReactElement } from "react";
 import type { IconName } from "../icons";
 import { BAR_SYMBOL_SIZE, useNativeSymbol } from "../symbols";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
 type BarItem = {
@@ -52,7 +53,15 @@ type BarTextItem = {
  * only an icon and leaves a text button out (DR-08).
  */
 export function useBarTextButton(item: r<BarTextItem>): ReactElement {
-  const { platform, tokens } = useTheme();
+  return barTextButton(useTheme(), item);
+}
+
+/** The same text bar button, for a caller that draws several from one theme (`useBarActions`). */
+export function barTextButton(
+  theme: r<Pick<Theme, "platform" | "tokens">>,
+  item: r<BarTextItem>,
+): ReactElement {
+  const { platform, tokens } = theme;
   const disabled = item.disabled === true;
   if (platform === "ios")
     return (

@@ -1,0 +1,141 @@
+import { expect, test } from "bun:test";
+import { fileURLToPath } from "node:url";
+import {
+  accessibilityLabelOf,
+  draw,
+  env,
+  everyNode,
+  nodes,
+  text,
+  useThemeKind,
+  type Component,
+  type Node,
+  type ThemeKind,
+} from "./ui.support";
+
+// The kit's contract tests (ui-library.md §9.4), one file per kit folder: the
+// folder exports exactly the components RFC §7 names for it, each owns a job
+// in `jobs.ts`, and each renders through its facade on both platforms.
+
+const kitPath = (path: string) =>
+  fileURLToPath(
+    new URL(
+      `../../../packages/client/messenger/src/ui/${path}`,
+      import.meta.url,
+    ),
+  );
+
+/** A kit module's exports, loaded by path. */
+export async function kitModule(
+  path: string,
+): Promise<Record<string, unknown>> {
+  return (await import(kitPath(path))) as Record<string, unknown>;
+}
+
+/** The functions a module exports (components and hooks), sorted. */
+export function functionsOf(module: r<Record<string, unknown>>): string[] {
+  return Object.keys(module)
+    .filter((name: string) => typeof module[name] === "function")
+    .sort();
+}
+
+type Jobs = Record<string, readonly { job: string; owner: string }[]>;
+
+/** `jobs.ts`'s table: job owners by kit folder. */
+export const JOBS = (await kitModule("jobs.ts")).JOBS as Jobs;
+
+/** Every string a rendered tree shows or names: its text, its nodes' labels and titles, and what a screen reader calls its controls. */
+export function words(tree: unknown): string {
+  const named = everyNode(tree).flatMap((node: r<Node>) => [
+    ...["label", "title", "placeholder", "message"]
+      .map((prop: string) => node.props[prop])
+      .filter((value: unknown): value is string => typeof value === "string"),
+    accessibilityLabelOf(node) ?? "",
+  ]);
+  const pressed = nodes(tree, "Pressable").map(
+    (node: r<Node>) => accessibilityLabelOf(node) ?? "",
+  );
+  return [text(tree), ...named, ...pressed].join(" | ");
+}
+
+const PLATFORMS: readonly ThemeKind[] = ["ios", "android"];
+
+/** One facade's sample: its props, and a word it must show on both platforms. */
+export type Sample = {
+  props: Record<string, unknown>;
+  shows?: string;
+  /** A hook (`useBarActions`): rendered from a component that calls it. */
+  hook?: boolean;
+  /** A host at rest draws nothing until it is asked to show something. */
+  quiet?: boolean;
+  /** Material Symbols an Android control draws to images before it shows (at the bar's 24 dp). */
+  symbols?: readonly string[];
+};
+
+const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
+  warmNativeSymbols: (
+    names: readonly string[],
+    size: number,
+    color: unknown,
+  ) => Promise<void>;
+};
+
+const asComponent = (exported: unknown, hook: boolean): Component => {
+  const run = exported as Component;
+  return hook ? (props: r<Record<string, unknown>>) => run(props) : run;
+};
+
+/**
+ * The contract of a kit folder: it exports the RFC's components and hooks
+ * (`rfc`, a constant in each test file) and nothing else that is a function,
+ * `jobs.ts` names each as a job's owner, and each one draws on iOS and on
+ * Android from its sample.
+ */
+export function folderContract(
+  folder: string,
+  rfc: readonly string[],
+  samples: r<Record<string, Sample>>,
+): void {
+  test(`${folder}: the folder exports the components RFC §7 names for it, and jobs.ts names each as an owner`, async () => {
+    const module = await kitModule(`${folder}/index.ts`);
+    expect(functionsOf(module)).toEqual([...rfc].sort());
+    expect((JOBS[folder] ?? []).map((job) => job.owner).sort()).toEqual(
+      [...rfc].sort(),
+    );
+    expect(Object.keys(samples).sort()).toEqual([...rfc].sort());
+  });
+  for (const name of rfc)
+    test(`${folder}: ${name} draws through its facade on iOS and on Android`, async () => {
+      const module = await kitModule(`${folder}/index.ts`);
+      const sample = samples[name];
+      if (sample === undefined) throw new Error(`No sample for ${name}`);
+      const component = asComponent(module[name], sample.hook === true);
+      for (const kind of PLATFORMS) {
+        useThemeKind(kind);
+        env.system.os = kind === "android" ? "android" : "ios";
+        if (kind === "android" && sample.symbols !== undefined)
+          await warmNativeSymbols(
+            sample.symbols,
+            24,
+            env.theme.tokens.foreground,
+          );
+        const tree = draw(component, sample.props);
+        env.system.os = "ios";
+        if (sample.quiet !== true)
+          expect({ name, kind, drawn: everyNode(tree).length > 0 }).toEqual({
+            name,
+            kind,
+            drawn: true,
+          });
+        if (sample.shows !== undefined)
+          expect({ name, kind, words: words(tree) }).toMatchObject({
+            name,
+            kind,
+            words: expect.stringContaining(sample.shows) as unknown,
+          });
+      }
+    });
+}
+
+/** What a press or a change does in a sample: nothing. */
+export const noop = () => undefined;
