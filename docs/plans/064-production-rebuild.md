@@ -199,6 +199,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | DR-20 | "Some memories could not be read" in search | — | orch | done | ce7bcfb2 |
 | DR-21 | Memory reads: 503 answers and the iOS memory sparkle | DR-20 | orch | done | 21ae28e6 |
 | DR-22 | The reply sheet lift on Android lands on every open | DR-19 | orch | done | 8fd2bf41 |
+| DR-23 | Suggestions from any tab; no stale reply strip after a restart | DR-22 | orch | todo | |
 
 ## Blockers
 
@@ -3440,6 +3441,12 @@ Commit: `Show unavailable memories as unavailable`
 Added by the orchestrator, 2026-10-20, from the Android check of DR-19: on the emulator (release build of a27d6bce) the lift missed on the sheet's first open in 4 of 11 runs (the message under the sheet, an older one at the edge), while Ask with the keyboard up hit every time. A timing race in `conversation/hold.ts` on Android (FlashList's commit order, the 3-hold cap, or the sheet's own layout arriving after the last hold). Steps: reproduce on an Android dev build, log the hold's inputs per frame, make the first open land every time (20 runs in a row), and keep iOS correct.
 
 Commit: `Land the reply sheet lift on every open on Android`
+
+### DR-23 Suggestions from any tab; no stale reply strip after a restart
+
+Added by the orchestrator, 2026-10-21, from the DR-22 proof run, with the owner's answer: "a chat in a Space shows its suggestions whichever tab it's opened from, and a reply strip shouldn't linger after a restart. Fix both." Found: the same chat opened from the All tab shows no inline suggestions (they appear only when opened from its Space's tab), and a reply strip from an earlier session survives an app restart (DR-18a saw it too). Steps: derive the chat's Space from the chat itself, not from the tab it was opened from, wherever suggestions and the reply sheet are fetched; clear the reply target on restart (a draft's text may persist, its reply strip may not), or reconcile it with the live sheet state; unit tests for both; a device check on Android.
+
+Commit: `Show a chat's suggestions from any tab`
 
 ### DR-10 Both platforms captured for the next review
 
