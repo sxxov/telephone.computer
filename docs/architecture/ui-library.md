@@ -279,7 +279,8 @@ the whole app, so the Kit board shows them to the owner before screens migrate (
 answers at the root; the screen cards (§12) finish the rest, and the ledger maps all 59.
 
 ### 7.1 Primitives
-- **Text** `style`, `tone` (`default`, `secondary`, `tertiary`, `destructive`, `onAccent`), `strong`, `align`, `lines`,
+- **Text** `textStyle` (named so, not `style`, which lint bans in screens), `tone` (`default`, `secondary`, `tertiary`,
+  `destructive`, `onAccent`), `strong`, `align`, `lines`,
   `selectable`, `mono`. **NativeText** and `nativeFont(style)` for SwiftUI and Compose hosts. Replaces `tint`, 29
   hand-typed native text styles. (R3-11, R3-24, R3-37)
 - **Icon** `name`, `size` (role), `tone`. Replaces numeric sizes, `ICON_SIZE`, `BAR_SYMBOL_SIZE`, `GLYPH` constants.
@@ -307,16 +308,16 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
   Chip's label-only form, SourcesChip, AttachmentChip, TimePill. (R3-15, R3-58)
 
 ### 7.3 Lists
-- **RowContent** the typed core both row renderers share: `leading` (`avatar`, `icon`, `tile`, `selection`), `title`,
-  `subtitle`, `meta` (time, badge), `trailing` (`value`, `chevron`, `switch`, `button`, `selection`, `badge`), `tone`.
-  No `custom` slot: a new trailing kind is added to the kit by name.
+- **RowContent** the typed core both row renderers share: `leading` (`avatar`, `icon`, `tile`, `logo`), `title`,
+  `subtitle`, `selection` (one slot the kit places per R-5, never chosen by a screen), `trailing` (`value`, `chevron`,
+  `switch`, `button`, `badge`), `tone`. No `custom` slot: a new trailing kind is added to the kit by name.
 - **Row** the virtualised renderer for FlashList, with `density` (`chat`, `contact`, `setting`), `lines`, `swipe` and
   `onPress`. **FormRow** and **FormSection** the native renderer for short groups and settings. Each is typed with
   only the slots it renders and has its own contract test. Replaces PlainRow, ListSegment, ToggleRow, FormNavRow,
   FormChoiceRow, FormToggle, and feature rows (ChatChoice, ForwardChoice, ChooserItemView's rows, MessageResultRow,
   SourceRow's box, SpaceRow ×2, AddressRow, OptionRow, SelectedRow, FilledRow).
 - **ListSection** `title`, `footer`, one look in both renderers; one segment model.
-- **SelectionMark** `kind` (`single`, `multi`), `selected`, `placement`; drawn per R-5. Replaces SelectMark, PickMark,
+- **SelectionMark** `kind` (`single`, `multi`), `selected`; drawn and placed per R-5. Replaces SelectMark, PickMark,
   SelectAllCheck, FormRow's `selected`, FormChoiceRow, Checkbox and Radio. (R3-54, R3-57)
 - **PagedSection** loading, failed with retry, empty, and more (iOS on appear, Android a row) from `usePagedRead`.
   Replaces PagedRows, the paged groups in account (×4) and members lists (×2).
@@ -336,7 +337,7 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
   **PhoneNumberField** on TextField with the country picker (SearchablePickerSheet).
 
 ### 7.5 Overlays and services
-- **Menu** `trigger`, `items { key, label, icon, selected, destructive, group }`, `selection` (`none`, `single`).
+- **Menu** `trigger`, `items { key, label, icon, selected, tone, group }`, `selection` (`none`, `single`).
   OverflowMenu and SelectMenu become presets; IconButton gains its menu form here. Replaces ExpressiveMenuItems,
   AttachMenu's and SourcesMenu's raw menus. (R3-31, R3-32)
 - **ContextMenu** the iOS message long-press menu (Android uses selection mode). (R3-25)
