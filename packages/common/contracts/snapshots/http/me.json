@@ -40,6 +40,16 @@
         "type": "string",
         "maxLength": 256,
         "minLength": 1
+      },
+      "providers": {
+        "type": "array",
+        "maxItems": 2,
+        "items": {
+          "enum": [
+            "apple",
+            "google"
+          ]
+        }
       }
     },
     "required": [
@@ -95,6 +105,16 @@
             "type": "string",
             "maxLength": 256,
             "minLength": 1
+          },
+          "providers": {
+            "type": "array",
+            "maxItems": 2,
+            "items": {
+              "enum": [
+                "apple",
+                "google"
+              ]
+            }
           }
         },
         "required": [

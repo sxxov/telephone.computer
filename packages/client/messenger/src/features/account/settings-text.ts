@@ -10,7 +10,7 @@ const PROVIDER_NAMES: Record<AuthProvider, string> = {
   google: "Google",
 };
 
-/** The providers this phone can sign in with, and so can confirm a deletion with. */
+/** The providers this phone can sign in with: what the screens offer when the account does not say. */
 export function availableProviders(
   available: r<Record<AuthProvider, boolean>>,
 ): AuthProvider[] {
@@ -20,9 +20,20 @@ export function availableProviders(
 }
 
 /**
- * "Signed in with Apple". The account does not say which provider signed it
- * in; where this phone can use only one, that is the one. With two possible,
- * the line says only "Signed in".
+ * The providers that sign the account in and so can confirm its deletion: the
+ * ones the account says, or, when the API did not say (an older API, so none
+ * came), the ones this phone can use.
+ */
+export function signInProviders(
+  linked: readonly AuthProvider[],
+  available: readonly AuthProvider[],
+): readonly AuthProvider[] {
+  return linked.length > 0 ? linked : available;
+}
+
+/**
+ * "Signed in with Apple". Where the account is signed in with one provider,
+ * that is the one; with two linked, the line says only "Signed in".
  */
 export function signedInText(providers: readonly AuthProvider[]): string {
   const [only, other] = providers;

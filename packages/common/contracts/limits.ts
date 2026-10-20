@@ -154,6 +154,9 @@ export const AUTH_ID_TOKEN_MAX_LENGTH = 8192;
 // and 128 bounds what the server hashes and stores.
 export const AUTH_NONCE_MIN_LENGTH = 16;
 export const AUTH_NONCE_MAX_LENGTH = 128;
+// An account lists each sign-in provider the API accepts (Apple, Google) at most once: two. Raise it with the
+// providers.
+export const AUTH_PROVIDERS_MAX = 2;
 
 // Worker commits (P2-04, target §5.4): one window's derived results, sent once to the API.
 // A window's extraction returns at most 128 memories; 128 × 8 KiB of content stays well inside the 4 MiB commit body.

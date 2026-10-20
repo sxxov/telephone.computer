@@ -62,6 +62,11 @@ export type Account =
       email: string;
       /** The name the person goes by; null when they have none yet. */
       name: string | null;
+      /**
+       * The sign-in providers linked to the account; empty when the API did not
+       * say (an older API), and the screens then offer this build's providers.
+       */
+      providers: readonly AuthProvider[];
     }
   | { kind: "signed_out" }
   | { kind: "upgrade_required"; minVersion: string };
@@ -81,6 +86,7 @@ async function readAccount(
         userId: result.body.userId,
         email: result.body.email,
         name: result.body.name,
+        providers: result.body.providers ?? [],
       };
     case "unsupported":
       throw new ApiError("invalid_response", result.status);

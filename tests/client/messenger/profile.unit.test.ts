@@ -30,6 +30,31 @@ test("the account carries the name, or none", async () => {
   });
 });
 
+test("the account carries the providers that sign it in, and an older API's answer without them still reads", async () => {
+  const linked = scriptedClient(() =>
+    Response.json({ ...me, name: null, providers: ["apple", "google"] }),
+  );
+  expect(await linked.client.call(routes.me, undefined)).toMatchObject({
+    kind: "response",
+    status: 200,
+    body: { providers: ["apple", "google"] },
+  });
+  // An API from before the providers were added says nothing; the response is the same account.
+  const older = scriptedClient(() => Response.json({ ...me, name: "Aisha" }));
+  const result = await older.client.call(routes.me, undefined);
+  expect(result).toMatchObject({ kind: "response", status: 200 });
+  expect(result.kind === "response" && "providers" in result.body).toBe(false);
+  // The set is closed: a provider this app does not know is not a valid answer.
+  const unknown = scriptedClient(() =>
+    Response.json({ ...me, name: null, providers: ["facebook"] }),
+  );
+  expect(
+    await unknown.client
+      .call(routes.me, undefined)
+      .catch((error: unknown) => error),
+  ).toMatchObject({ code: "invalid_response" });
+});
+
 test("saving sends the trimmed name once, and answers the name the account now has", async () => {
   const { client, sent } = scriptedClient(() =>
     Response.json({ ...me, name: "Aisha Rahman" }),

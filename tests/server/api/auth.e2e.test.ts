@@ -116,6 +116,69 @@ test("signing in with Google reuses its user, and its verified email links the o
   }
 });
 
+test("the account says which providers sign it in: one, then two once the other provider links, and never another person's", async () => {
+  const api = await spawnAuthApi();
+  try {
+    expect(await status(await signInAs(api.request, apple))).toBe(200);
+    const one = await readMe(await api.request("/v2/me"));
+    expect(one.providers).toEqual(["apple"]);
+    // The same verified email at Google links Google to the same user; either phone then reads both.
+    const other = api.newSession();
+    expect(await status(await signInAs(other, google))).toBe(200);
+    const two = await readMe(await other("/v2/me"));
+    expect(two.userId).toBe(one.userId);
+    expect(two.providers).toEqual(["apple", "google"]);
+    expect((await readMe(await api.request("/v2/me"))).providers).toEqual([
+      "apple",
+      "google",
+    ]);
+    // Renaming answers the account as it reads now, providers included.
+    const renamed = await api.request("/v2/me", { name: "Aisha" }, "PATCH");
+    expect(renamed.status).toBe(200);
+    expect((await readMe(renamed)).providers).toEqual(["apple", "google"]);
+    // A second account of one provider is listed once, and a provider the API does not sign in with is not listed.
+    const stamp = new Date().toISOString();
+    await api.control.db
+      .insertInto("account")
+      .values(
+        [
+          ["apple-subject-2", "apple"],
+          ["person@example.test", "credential"],
+        ].map(([accountId, providerId], index) => ({
+          id: `extra-account-${String(index)}`,
+          accountId: accountId!,
+          providerId: providerId!,
+          userId: one.userId,
+          accessToken: null,
+          refreshToken: null,
+          idToken: null,
+          accessTokenExpiresAt: null,
+          refreshTokenExpiresAt: null,
+          scope: null,
+          password: null,
+          createdAt: stamp,
+          updatedAt: stamp,
+        })),
+      )
+      .execute();
+    expect((await readMe(await api.request("/v2/me"))).providers).toEqual([
+      "apple",
+      "google",
+    ]);
+    // Another person reads only their own.
+    const stranger: FakeUser = {
+      provider: "google",
+      subject: "google-subject-2",
+      email: "stranger@example.test",
+    };
+    const third = api.newSession();
+    expect(await status(await signInAs(third, stranger))).toBe(200);
+    expect((await readMe(await third("/v2/me"))).providers).toEqual(["google"]);
+  } finally {
+    await api.cleanup();
+  }
+});
+
 const refusals: readonly [string, MintOptions, string][] = [
   ["a wrong audience", { audience: "someone-else.example" }, "wrong_claims"],
   ["a wrong issuer", { issuer: "https://evil.example" }, "wrong_claims"],

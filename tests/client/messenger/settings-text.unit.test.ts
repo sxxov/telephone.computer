@@ -5,12 +5,13 @@ import {
   linkedCaption,
   previewCaption,
   signedInText,
+  signInProviders,
   spaceSubtitle,
 } from "../../../packages/client/messenger/src/features/account/settings-text";
 
 // The words of the Settings screen (UI-09, ui.md 3.10).
 
-test("the profile line names the provider only where this phone can use just one", () => {
+test("the profile line names the provider that signs the account in, and says only that when two are linked", () => {
   expect(availableProviders({ apple: true, google: false })).toEqual(["apple"]);
   expect(availableProviders({ apple: false, google: true })).toEqual([
     "google",
@@ -25,6 +26,34 @@ test("the profile line names the provider only where this phone can use just one
   expect(signedInText([])).toBe("Signed in");
   expect(confirmWithText("apple")).toBe("Confirm with Apple");
   expect(confirmWithText("google")).toBe("Confirm with Google");
+});
+
+test("the providers that sign the account in are the ones the account says, and this phone's only while it says none", () => {
+  const phone = availableProviders({ apple: true, google: true });
+  expect(signInProviders(["apple"], phone)).toEqual(["apple"]);
+  expect(signInProviders(["google"], phone)).toEqual(["google"]);
+  expect(signInProviders(["apple", "google"], phone)).toEqual([
+    "apple",
+    "google",
+  ]);
+  // A provider the account uses is offered even where this phone has no way to use it: the answer says so.
+  expect(
+    signInProviders(
+      ["apple"],
+      availableProviders({ apple: false, google: true }),
+    ),
+  ).toEqual(["apple"]);
+  // An older API says nothing: the phone's own list stands, as it did before.
+  expect(signInProviders([], phone)).toEqual(["apple", "google"]);
+  expect(
+    signInProviders([], availableProviders({ apple: false, google: true })),
+  ).toEqual(["google"]);
+  expect(signInProviders([], [])).toEqual([]);
+  // The line under the name follows the same list.
+  expect(signedInText(signInProviders(["google"], phone))).toBe(
+    "Signed in with Google",
+  );
+  expect(signedInText(signInProviders([], phone))).toBe("Signed in");
 });
 
 test("the caption under the apps counts them", () => {

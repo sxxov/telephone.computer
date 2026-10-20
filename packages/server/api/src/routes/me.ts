@@ -22,16 +22,27 @@ export function createMeRoutes(
 ) {
   const profile = createProfileQueries(control, clock);
   const routes = new Hono<ApiEnvironment>();
+  // The name and the linked providers are read together, not one after the other.
+  const read = async (
+    userId: string,
+    user: r<{ email: string; emailVerified: boolean }>,
+  ): Promise<Me> => {
+    const [name, providers] = await Promise.all([
+      profile.name(userId),
+      profile.providers(userId),
+    ]);
+    return {
+      userId,
+      email: user.email,
+      emailVerified: user.emailVerified,
+      name,
+      providers,
+    };
+  };
   routes.get("/me", async (context) => {
     const actor = context.get("actor");
     const user = context.get("actorUser");
-    const response: Me = {
-      userId: actor.userId,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      name: await profile.name(actor.userId),
-    };
-    return context.json(response);
+    return context.json(await read(actor.userId, user));
   });
   routes.patch("/me", async (context) => {
     const actor = context.get("actor");
@@ -66,13 +77,7 @@ export function createMeRoutes(
       requestId: context.get("requestId"),
       kind: "updated",
     });
-    const response: Me = {
-      userId: actor.userId,
-      email: user.email,
-      emailVerified: user.emailVerified,
-      name: await profile.name(actor.userId),
-    };
-    return context.json(response);
+    return context.json(await read(actor.userId, user));
   });
   return routes;
 }

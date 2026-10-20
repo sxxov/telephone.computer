@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import "./ui.support";
 import { call } from "./space-native.support";
 import { feature } from "./chats.support";
+import { signInProviders } from "../../../packages/client/messenger/src/features/account/settings-text";
 import { loadConfirmationMessage } from "../../../packages/client/messenger/src/features/billing/deletion-note";
 import { DELETION_MESSAGE } from "../../../packages/client/messenger/src/features/account/deletion";
 import { confirmDialogProps } from "../../../packages/client/messenger/src/ui/form/confirm";
@@ -133,6 +134,42 @@ test("deleting the account asks with the message that was just read: what is era
     confirm: noop,
   });
   expect(asked(plain).props.message).toBe(DELETION_MESSAGE);
+});
+
+test("deleting the account offers a confirmation for each provider that signs it in, and no other", async () => {
+  const phone = ["apple", "google"] as const;
+  const confirmed: string[] = [];
+  const question = (linked: readonly ("apple" | "google")[]) =>
+    deletionQuestion({
+      providers: signInProviders(linked, phone),
+      loadMessage: () => Promise.resolve(DELETION_MESSAGE),
+      confirm: (provider: string) => confirmed.push(provider),
+    });
+  const labels = (props: r<ReturnType<typeof asked>["props"]>) =>
+    props.actions.map((action) => [action.label, action.tone]);
+  // Signed in with one provider: one action, even though the phone could use both.
+  const apple = asked(await question(["apple"]));
+  expect(labels(apple.props)).toEqual([["Confirm with Apple", "destructive"]]);
+  apple.props.actions[0]?.onPress();
+  const google = asked(await question(["google"]));
+  expect(labels(google.props)).toEqual([
+    ["Confirm with Google", "destructive"],
+  ]);
+  google.props.actions[0]?.onPress();
+  expect(confirmed).toEqual(["apple", "google"]);
+  // Linked to both: both, and each runs its own provider's prompt.
+  const both = asked(await question(["apple", "google"]));
+  expect(labels(both.props)).toEqual([
+    ["Confirm with Apple", "destructive"],
+    ["Confirm with Google", "destructive"],
+  ]);
+  both.props.actions[1]?.onPress();
+  expect(confirmed).toEqual(["apple", "google", "google"]);
+  // An older API that does not say: the phone's providers, as before.
+  expect(labels(asked(await question([])).props)).toEqual([
+    ["Confirm with Apple", "destructive"],
+    ["Confirm with Google", "destructive"],
+  ]);
 });
 
 test("a build that can confirm with no provider says so and offers only Cancel, without reading anything", async () => {

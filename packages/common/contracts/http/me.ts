@@ -1,6 +1,7 @@
 import { type } from "arktype";
-import { AUTH_NAME_MAX_LENGTH } from "../limits";
+import { AUTH_NAME_MAX_LENGTH, AUTH_PROVIDERS_MAX } from "../limits";
 import { OpaqueId } from "../source";
+import { AuthProvider } from "./auth";
 
 /** A person's display name: one line, never blank. */
 const DisplayName = type("string")
@@ -9,7 +10,9 @@ const DisplayName = type("string")
 
 /**
  * `GET /v2/me`: who is signed in. `name` is the display name the person gave
- * on About You or the identity provider's, null when there is none (M13).
+ * on About You or the identity provider's, null when there is none (M13). `providers` are the sign-in providers
+ * linked to the account, in alphabetical order; an API that does not say leaves it out, and the app then offers
+ * the providers its own build supports.
  */
 export const Me = type({
   "+": "reject",
@@ -17,6 +20,7 @@ export const Me = type({
   email: "string.email",
   emailVerified: "boolean",
   name: DisplayName.or("null"),
+  "providers?": AuthProvider.array().atMostLength(AUTH_PROVIDERS_MAX),
 });
 export type Me = typeof Me.infer;
 

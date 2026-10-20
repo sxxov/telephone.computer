@@ -33,14 +33,19 @@ import {
   revokeTitle,
   type Device,
 } from "../../devices";
-import { availableProviders, signedInText } from "../../settings-text";
+import {
+  availableProviders,
+  signedInText,
+  signInProviders,
+} from "../../settings-text";
 import { DevicesGroup, type DeviceView } from "./DevicesGroup";
 import { PrivacyGroup } from "./PrivacyGroup";
 import { ProfileGroup, type ProfileView } from "./ProfileGroup";
 import { deletionQuestion, revokeQuestion, signOutQuestion } from "./questions";
 import { SIGN_IN_ROUTE } from "./sign-in-sheet";
 
-const providers = availableProviders({
+// What this build can sign in with: offered only while the account does not say how it signs in.
+const buildProviders = availableProviders({
   apple: appleSignInAvailable,
   google: googleSignInAvailable,
 });
@@ -65,7 +70,9 @@ export function ProfileSection() {
         return {
           kind: "signed_in",
           name: state.name,
-          signedIn: signedInText(providers),
+          signedIn: signedInText(
+            signInProviders(state.providers, buildProviders),
+          ),
           seed: state.userId,
           signingOut: signOut.isPending,
           signOutFailed: signOut.isError,
@@ -154,6 +161,7 @@ function SignedInPrivacy(
   props: r<PrivacyState & { account: SignedInAccount }>,
 ) {
   const remove = useDeleteAccount(props.account, props.onOutcome);
+  const account = useAccount();
   const ask = useConfirm();
   const [reading, setReading] = useState(false);
   const question = async () => {
@@ -161,7 +169,10 @@ function SignedInPrivacy(
     try {
       ask(
         await deletionQuestion({
-          providers,
+          providers: signInProviders(
+            account.data?.kind === "signed_in" ? account.data.providers : [],
+            buildProviders,
+          ),
           loadMessage: remove.loadConfirmationMessage,
           confirm: (provider: AuthProvider) => remove.mutate(provider),
         }),
