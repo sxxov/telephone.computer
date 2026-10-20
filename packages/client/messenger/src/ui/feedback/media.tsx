@@ -1,12 +1,11 @@
 import { useState } from "react";
-import {
-  Image,
-  type ImageLoadEventData,
-  type NativeSyntheticEvent,
-} from "react-native";
+import { Image, type ImageProps } from "react-native";
 import { concentric } from "../theme/radius";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
+
+/** The event Image's onLoad hands over (its own type, so its name is never spelled here). */
+type LoadEvent = Parameters<NonNullable<ImageProps["onLoad"]>>[0];
 
 /** A picture that shows what the words explain: a demo of the next step (R3-06). */
 export type CalloutMedia = {
@@ -32,7 +31,7 @@ export function CalloutPicture(props: r<{ media: CalloutMedia }>) {
       accessibilityRole="image"
       accessibilityLabel={props.media.accessibilityLabel}
       resizeMode="contain"
-      onLoad={(event: r<NativeSyntheticEvent<ImageLoadEventData>>) => {
+      onLoad={(event: r<LoadEvent>) => {
         const { width, height } = event.nativeEvent.source;
         if (width > 0 && height > 0) setLoaded(width / height);
       }}
