@@ -205,6 +205,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
 | UL-05 | Shared helpers (`src/lib`) | — | orch | todo | |
 | UL-07 | Native groundwork and the dev clients | — | orch | todo | |
+| UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | todo | |
 | UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | todo | |
 | UL-03 | Lint rules and the suppressions ratchet | UL-08 | orch | todo | |
 | UL-10 | Primitives | UL-03, UL-04, UL-07, UL-08 | orch | todo | |
@@ -3601,6 +3602,16 @@ Steps:
 Acceptance: module tests; screenshots of each native addition on its platform; both dev clients running.
 
 Commit: `Add the native pieces the UI library needs`
+
+### UL-07b iOS dev client and the long-press shadow spike
+
+Split from UL-07 by the orchestrator, 2026-10-21: free disk fell to about 3 GiB (14 GiB of swap under memory pressure), and the iOS build needs 4–5 GiB. Runs when free disk is at least 5 GiB, with no other native build.
+
+Steps: UL-07 steps 3 and 5 for iOS: the long-press preview shadow spike (a small local module, yes or no with a screenshot) and one iOS development client built for the Simulator (arm64 only) and installed; the native-lab page captured on iOS; build outputs deleted after.
+
+Acceptance: the iOS dev client running on the Simulator; the spike's answer recorded.
+
+Commit: `Add the iOS dev client pieces the UI library needs`
 
 ### UL-08 Kit skeleton: types and stub facades
 

@@ -122,7 +122,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
 | R3-23 | At the bottom, messages sit above the collapsed strip | conversation list inset | UL-21 | open |
 | R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | open |
-| R3-25 | Long-press menu without shadow | R-9, ContextMenu | UL-07 (spike), UL-14, UL-21 | open |
+| R3-25 | Long-press menu without shadow | R-9, ContextMenu | UL-07b (spike), UL-14, UL-21 | open |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | open |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | open |
 | R3-28 | One search bar look | R-6, SearchField | UL-13 | open |
