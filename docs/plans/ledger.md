@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-08 done — 2026-10-21
+
+- **Change:** `95800013`: the UI library's public API. Twelve kit folders with an `index.ts` each (primitives, controls, lists, fields, overlays, identity, feedback, screens, patterns, domain/{chats,conversation,memories}, hooks); every RFC §7 component's prop types (one vocabulary: emphasis, tone, size roles, title/subtitle, label, value/onChange, selected, busy, disabled, role-only layout, segment; no colour or numeric size props) and a facade rendering today's nearest component, each naming the card that fills it. `src/ui/index.ts` exports components, prop types, `useBarActions` and the `dialogs`/`snackbar` services, and no theme, platform or scale; `jobs.ts` maps jobs to owners.
+- **Decisions:** Text's style prop is `textStyle` (no clash with `ui/no-style`); selection is one row slot the kit places (R-5, R-12); menu items take `tone`; FormRow has no swipe; colliding old catalogue pages are prefixed (`components-<name>`).
+- **Evidence:** 11 `ui-kit-*` contract test files plus ui-catalogue and ui-shell (13 files, 108 pass). Gate: all 254 messenger, contracts and snapshot files each in its own process (39 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass with no knip ignores.
+
 ## UL-04 done — 2026-10-21
 
 - **Change:** `e35cddb3`, `6b1ccdce`: the catalogue is one dev-only route per kit component (`ui-catalogue/<slug>`, 64 pages from one registry per kit folder: components 49, form 12, shell 3), each showing every variant and state; an index grouped by folder. `ui-catalogue.unit.test.ts` checks every exported kit component has a page (only NativeHost and ShellStack excepted), slugs, and that each page draws on both platforms in both schemes. The router stand-ins moved to `ui-router.support.ts` (size limit).
