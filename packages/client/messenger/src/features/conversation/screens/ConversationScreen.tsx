@@ -5,10 +5,13 @@ import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
-import { useGroupView } from "../../groups/hooks/useGroupView";
 import { useMediaImage, type MediaImage } from "../../media/api";
 import { useNotificationFocus } from "../../push/api";
-import { useConversationTarget, type ConversationTarget } from "../api";
+import {
+  useChatGroupId,
+  useConversationTarget,
+  type ConversationTarget,
+} from "../api";
 import { Conversation } from "../components/Conversation";
 import {
   ConversationHeader,
@@ -86,8 +89,8 @@ export function ConversationScreen() {
   const chat = target?.chat ?? null;
   // This chat gets no notification while it is on screen (M4b).
   useNotificationFocus(target?.chatKey ?? null);
-  // A paid group's view binds suggestions and the wand to that group.
-  const view = useGroupView();
+  // The chat's own Space binds suggestions and the wand, whichever tab opened it.
+  const groupId = useChatGroupId(params.chatKey);
   return (
     <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
       <Header target={target} />
@@ -111,7 +114,7 @@ export function ConversationScreen() {
           chat={chat.ref}
           chatKey={target.chatKey}
           drafts={stores.data.drafts}
-          groupId={view.kind === "paid" ? view.groupId : null}
+          groupId={groupId}
           group={target.group}
         />
       )}

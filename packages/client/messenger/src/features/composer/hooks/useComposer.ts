@@ -66,7 +66,7 @@ type ComposerInput = {
   drafts: DraftStore;
   connection: LocalConnection;
   chat: CanonicalChatRef;
-  /** The group view the chat is open in; null in All Chats or a filter. */
+  /** The Space the chat is assigned to; null when it is in none. */
   groupId: string | null;
 };
 
@@ -137,7 +137,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     [connection, chat.accountId],
   );
   const [account] = useAccountStatuses(accounts);
-  // A group view binds suggestions; the draft text and revision stay.
+  // The chat's Space binds suggestions; the draft text and revision stay.
   useLayoutEffect(() => {
     drafts.selectGroup(owner, chat, groupId);
   }, [drafts, owner, chatKey, groupId]);

@@ -71,13 +71,11 @@ function combineSpaceReads(results: readonly r<SelectionRead>[]): SpaceReads {
 /**
  * The Space this chat is in: the person's active Spaces' chat selections are
  * read (they are kept with the group's own data, so a change reads them
- * again) and the first that holds the chat names it.
+ * again) and the first that holds the chat names it. Without a signed-in
+ * account there are no Spaces, so the chat is in none.
  */
-export function useChatSpace(
-  paid: Extract<PaidAccount, { kind: "ready" }>,
-  chatKey: string,
-): ChatSpace {
-  const { account } = paid;
+export function useChatSpace(paid: PaidAccount, chatKey: string): ChatSpace {
+  const account = paid.kind === "ready" ? paid.account : null;
   const groups = usePaidGroups(paid);
   const active = useMemo(
     () =>
@@ -85,9 +83,12 @@ export function useChatSpace(
     [groups.items],
   );
   const reads = useQueries({
-    queries: active.map((group: r<GroupItem>) =>
-      spaceChatsQuery(account.api.client, account.userId, group.groupId),
-    ),
+    queries:
+      account === null
+        ? []
+        : active.map((group: r<GroupItem>) =>
+            spaceChatsQuery(account.api.client, account.userId, group.groupId),
+          ),
     combine: combineSpaceReads,
   });
   return useMemo(

@@ -64,7 +64,7 @@ test("suggestion acceptance rejects typing and an A-to-B-to-A view switch", () =
   expect(drafts.read("owner-a", chat).revision).toBe(2);
 });
 
-test("persisted owner-chat drafts restore text, reply, group revisions and the waiting send", async () => {
+test("persisted owner-chat drafts restore text, group revisions and the waiting send, but not the reply target", async () => {
   const rows = new Map<string, string>();
   const persistence = {
     async load() {
@@ -96,8 +96,12 @@ test("persisted owner-chat drafts restore text, reply, group revisions and the w
   const restored = await DraftStore.open(persistence, (error: unknown) =>
     errors.push(error),
   );
-  expect(restored.read("owner-a", chat)).toEqual(snapshot);
+  // The reply strip belongs to the session that chose it; the waiting send keeps its own reply.
+  expect(snapshot.replyTo).toEqual({ chat, messageId: "message-a" });
+  const { replyTo: _strip, ...withoutStrip } = snapshot;
+  expect(restored.read("owner-a", chat)).toEqual(withoutStrip);
   expect(restored.read("owner-a", chat).send).toEqual(command);
+  expect(restored.read("owner-a", chat).send?.replyTo).toEqual(command.replyTo);
   expect(restored.canSend("owner-a", chat)).toBe(false);
   expect(restored.read("owner-b", chat).text).toBe("");
   expect(
@@ -106,6 +110,67 @@ test("persisted owner-chat drafts restore text, reply, group revisions and the w
   restored.selectGroup("owner-a", chat, "group-b");
   expect(restored.read("owner-a", chat).text).toBe("Private draft");
   expect(errors).toEqual([]);
+});
+
+/** An in-memory stand-in for the database's draft rows, which a second store opens as the next process. */
+function rowsOf(rows: Map<string, string>) {
+  return {
+    async load() {
+      return [...rows].map(([key, body]: readonly [string, string]) => ({
+        key,
+        body,
+      }));
+    },
+    async save(key: string, draft: r<ComposerDraft>) {
+      rows.set(key, JSON.stringify(draft));
+    },
+    async remove(key: string) {
+      rows.delete(key);
+    },
+  };
+}
+
+test("a restored draft keeps its text and has no reply target, and a settled waiting send still clears it", async () => {
+  const rows = new Map<string, string>();
+  const failures: unknown[] = [];
+  const onError = (error: unknown) => failures.push(error);
+  const first = await DraftStore.open(rowsOf(rows), onError);
+  const other = { ...chat, conversationId: "chat-b" };
+  const reply = { chat, messageId: "message-a" };
+  first.setText("owner-a", chat, "Half-typed answer");
+  first.setReply("owner-a", chat, reply);
+  first.setText("owner-a", other, "Waiting to send");
+  first.setReply("owner-a", other, { chat: other, messageId: "message-b" });
+  const command = await first.beginSend("owner-a", other, "command-b");
+  if (command === null) throw new Error("Send command missing");
+  await first.drain();
+  expect(first.read("owner-a", chat).replyTo).toEqual(reply);
+
+  // The app restarts: a new store reads the rows the first one wrote.
+  const restarted = await DraftStore.open(rowsOf(rows), onError);
+  expect(restarted.read("owner-a", chat)).toMatchObject({
+    text: "Half-typed answer",
+  });
+  expect(restarted.read("owner-a", chat).replyTo).toBeUndefined();
+  expect(restarted.read("owner-a", other).replyTo).toBeUndefined();
+  expect(
+    restarted.waiting().map((entry) => entry.draft.send?.commandId),
+  ).toEqual(["command-b"]);
+  // A reply chosen in this session shows, and the next restart drops it again.
+  restarted.setReply("owner-a", chat, reply);
+  expect(restarted.read("owner-a", chat).replyTo).toEqual(reply);
+  await restarted.drain();
+  const again = await DraftStore.open(rowsOf(rows), onError);
+  expect(again.read("owner-a", chat).replyTo).toBeUndefined();
+
+  // The restored draft's revision is unchanged, so its send's settling still clears the text.
+  restarted.settleSend("owner-a", other, "command-b", {
+    kind: "saved",
+    status: "source_confirmed",
+    dispatchStarted: true,
+  });
+  expect(restarted.read("owner-a", other).text).toBe("");
+  expect(failures).toEqual([]);
 });
 
 test("draft writes serialize per key, allow another chat to progress and recover after storage failure", async () => {

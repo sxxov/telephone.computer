@@ -27,7 +27,7 @@ export type ConversationProps = {
   /** The read model's key for this chat. */
   chatKey: string;
   drafts: DraftStore;
-  /** The group view the chat is open in; null in All Chats. */
+  /** The Space the chat is assigned to; null when it is in none. */
   groupId: string | null;
   /** Whether the chat is a group, from its list row; null when no row has it yet. */
   group: boolean | null;

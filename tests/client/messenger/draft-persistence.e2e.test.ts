@@ -89,7 +89,10 @@ test("SQLite-backed drafts reopen from device rows and preserve one owner-chat d
   const restored = await DraftStore.open(reopened, (error: unknown) =>
     errors.push(error),
   );
-  expect(restored.read("owner-a", chat)).toEqual(snapshot);
+  // The reply strip lasts one session: the text and group view come back, the reply target does not.
+  expect(snapshot.replyTo).toEqual({ chat, messageId: "message-a" });
+  const { replyTo: _strip, ...withoutStrip } = snapshot;
+  expect(restored.read("owner-a", chat)).toEqual(withoutStrip);
   restored.selectGroup("owner-a", chat, "group-b");
   expect(restored.read("owner-a", chat).text).toBe(snapshot.text);
   expect(restored.read("owner-b", chat).text).toBe("");

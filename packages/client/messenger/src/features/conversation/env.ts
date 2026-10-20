@@ -15,7 +15,7 @@ type ChatProps = {
   chat: CanonicalChatRef;
   /** The read model's key for this chat. */
   chatKey: string;
-  /** The group view the chat is open in; null in All Chats. */
+  /** The Space the chat is assigned to; null when it is in none. */
   groupId: string | null;
 };
 

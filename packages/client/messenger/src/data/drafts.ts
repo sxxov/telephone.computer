@@ -102,6 +102,17 @@ function dispatched(outcome: r<SendOutcome>): boolean {
 }
 
 /**
+ * A reply target lasts as long as the session that chose it. A draft read
+ * from the database keeps its text, attachment and waiting send but not its
+ * reply strip. The revision stays, so a send that was waiting still clears
+ * the draft when it settles.
+ */
+function withoutReplyTarget(entry: r<DraftEntry>): r<DraftEntry> {
+  const { replyTo: _chosenEarlier, ...draft } = entry.draft;
+  return { ...entry, draft };
+}
+
+/**
  * One composer draft per owner and chat across group views (C56), kept in
  * the local database. A draft also keeps its latest send command, so a send
  * that was waiting when the app stopped resumes under the same command id.
@@ -121,7 +132,8 @@ export class DraftStore {
       const store = new DraftStore();
       for (const row of await persistence.load()) {
         const saved = parseStoredDraft(row);
-        if (saved !== null) store.#entries.set(saved.key, saved.entry);
+        if (saved !== null)
+          store.#entries.set(saved.key, withoutReplyTarget(saved.entry));
       }
       store.#persistence = persistence;
       store.#onPersistError = onPersistError;

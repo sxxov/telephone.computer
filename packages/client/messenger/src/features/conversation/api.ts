@@ -28,6 +28,7 @@ import {
   revalidateTimelinePage,
   staleOnScreen,
 } from "../../native/timeline-refresh";
+import { useChatSpace } from "../chat-settings/api";
 import { useChatSummary } from "../chats/api";
 import { usePaidAccount } from "../groups/api";
 import { useSearchedChat } from "../search/api";
@@ -40,6 +41,7 @@ import {
   type ReplyableTarget,
 } from "./replyable";
 import { profilesBySender, senderRefs } from "./senders";
+import { suggestionGroupOf } from "./space";
 import { timelineEvents } from "./timeline";
 
 export type Timeline = {
@@ -287,4 +289,14 @@ export function useReplyableTargets(
     () => (pages === undefined ? NO_TARGETS : replyableTargets(pages)),
     [pages],
   );
+}
+
+/**
+ * The open chat's group, for its suggestions, replyable targets and wand
+ * (`suggestionGroupOf`): the Space the chat is assigned to. A chat in several
+ * Spaces takes the first active one that holds it, the rule chat settings name
+ * its Space by.
+ */
+export function useChatGroupId(chatKey: string): string | null {
+  return suggestionGroupOf(useChatSpace(usePaidAccount(), chatKey));
 }
