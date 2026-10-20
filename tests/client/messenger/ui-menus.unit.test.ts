@@ -105,7 +105,10 @@ test("the select menu on Android draws M3 Expressive's container inside a Compos
     type: "roundedCorner",
     corners: 16,
   });
-  expect(find(box, "background")).toMatchObject({ color: "#F4F4F4" });
+  // A menu is a modal surface (ui-library.md §5.5).
+  expect(find(box, "background")).toMatchObject({
+    color: env.theme.color.surface.modal.base,
+  });
   expect(find(box, "padding")).toMatchObject({
     start: 4,
     top: 4,

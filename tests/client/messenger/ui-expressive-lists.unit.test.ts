@@ -37,7 +37,7 @@ function segment(first: boolean, last: boolean, bleed = false) {
   return nodes(tree, "View")[0]!;
 }
 
-test("on Android a list segment is M3 Expressive's: surfaceContainer, large outside the group, extra small between, 2 dp to the next, inside the margins unless it bleeds", () => {
+test("on Android a list segment is M3 Expressive's: raised on its page (§0 R-1), large outside the group, extra small between, 2 dp to the next, inside the margins unless it bleeds", () => {
   useThemeKind("android");
   const corners = (first: boolean, last: boolean) => {
     const style = styleOf(segment(first, last));
@@ -50,7 +50,7 @@ test("on Android a list segment is M3 Expressive's: surfaceContainer, large outs
   expect(styleOf(segment(true, false))).toMatchObject({
     marginHorizontal: 16,
     marginBottom: 2,
-    backgroundColor: "#EEEEEE",
+    backgroundColor: env.theme.color.surface.screen.raised,
     overflow: "hidden",
   });
   expect(styleOf(segment(false, true)).marginBottom).toBe(0);

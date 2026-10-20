@@ -74,21 +74,21 @@ test("every avatar is the one neutral monogram: the same grey and initials colou
   }
 });
 
-test("the monogram follows the appearance: dark grey initials on light grey in light, light on dark grey in dark", () => {
+test("the monogram follows the appearance: dark grey initials on light grey in light, light on dark grey in dark, all pure greys (R-2)", () => {
   useThemeKind("android");
   expect(tintOf({ name: "Mum", seed: "chat-1" })).toMatchObject({
-    background: "#E5E5EA",
-    color: "#3C3C43",
+    background: "#E5E5E5",
+    color: "#3C3C3C",
   });
   useThemeKind("android-dark");
   expect(tintOf({ name: "Mum", seed: "chat-1" })).toMatchObject({
-    background: "#3A3A3C",
-    color: "#EBEBF5",
+    background: "#3A3A3A",
+    color: "#EBEBEB",
   });
   // iOS draws the pair dynamically, so one value serves both appearances.
   useThemeKind("ios-dark");
   expect(tintOf({ name: "Mum", seed: "chat-1" }).background).toEqual({
-    dynamic: { light: "#E5E5EA", dark: "#3A3A3C" },
+    dynamic: { light: "#E5E5E5", dark: "#3A3A3A" },
   });
 });
 
@@ -264,7 +264,7 @@ test("a label badge is a tinted chip, and a badge is silent to screen readers un
   useThemeKind("android");
   expect(
     styleOf(nodes(draw(Badge, { label: "Yours" }), "View")[0]!).backgroundColor,
-  ).toBe("#E5E5E5");
+  ).toBe(env.theme.color.surface.screen.inset);
 });
 
 test("memory sparkles: none, one for one memory, two overlapping for several", () => {

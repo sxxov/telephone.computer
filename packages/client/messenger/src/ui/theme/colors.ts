@@ -1,0 +1,117 @@
+import {
+  ACCENT,
+  ANDROID_TONES,
+  IOS_HIGH_CONTRAST,
+  IOS_TONES,
+  MEDIA_SCRIM,
+  MONOGRAM,
+  NETWORK,
+  ON_ACCENT,
+  ON_MEDIA,
+  PRESSED_ON_ACCENT,
+  SCRIM,
+  STATUS,
+  type Tone,
+} from "./reference";
+import { both, dynamic, each, system, type Pair, type TokenSpec } from "./spec";
+
+/**
+ * The semantic colour roles (ui-library.md §5.5): one name, resolved per
+ * platform and appearance. Components name a role; the values are the
+ * reference palette's (`reference.ts`). On iOS every grey the app picks is a
+ * pure grey drawn with `DynamicColorIOS`, never the system's tinted greys
+ * (§0 R-2); system bars, menus, alerts and the keyboard keep their own.
+ */
+
+/** A tone of the reference palette, on both platforms. */
+function tone(name: Tone): TokenSpec {
+  return each(
+    dynamic(IOS_TONES[name], IOS_HIGH_CONTRAST[name]),
+    ANDROID_TONES[name],
+  );
+}
+
+/** A colour that carries meaning: its own iOS pair, with Increase Contrast, and Android's. */
+function status(name: keyof typeof STATUS): TokenSpec {
+  const spec: r<{ ios: Pair; iosHigh?: Pair; android: Pair }> = STATUS[name];
+  return each(dynamic(spec.ios, spec.iosHigh), spec.android);
+}
+
+export const COLOR_ROLES = {
+  /**
+   * The surface ladder, relative to its container (§0 R-1). `screen` is a
+   * page and what sits on it; `modal` is a sheet, a dialog or a menu and what
+   * sits on it: the page tone in light, a step up in dark, as iOS's elevated
+   * colours are. `raised` (groups, cards, bubbles) is lighter than `base` in
+   * both appearances; `inset` (fields, quiet fills) is set apart from both.
+   * `plain` is the iOS chat list's white or black page, with nothing raised on
+   * it; Android has no plain page, so it is the page there.
+   */
+  surface: {
+    plain: tone("plain"),
+    screen: {
+      base: tone("page"),
+      raised: tone("raised"),
+      inset: tone("fill"),
+    },
+    modal: {
+      base: tone("sheet"),
+      raised: tone("sheetRaised"),
+      inset: tone("sheetFill"),
+    },
+  },
+  /** Text and glyphs. `tertiary` is decoration only (chevrons), never meaning. */
+  text: {
+    primary: each(
+      system("label", IOS_TONES.label.light, IOS_TONES.label.dark),
+      ANDROID_TONES.label,
+    ),
+    secondary: tone("secondaryLabel"),
+    tertiary: tone("tertiaryLabel"),
+    disabled: tone("disabledLabel"),
+    onAccent: both(ON_ACCENT),
+    /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
+    onMedia: both(ON_MEDIA),
+  },
+  /**
+   * The colour the app picks where it needs one (C135): primary buttons,
+   * selected pills, unread badges, outgoing bubbles, selection marks, links.
+   */
+  accent: { fill: both(ACCENT) },
+  status: {
+    destructive: status("destructive"),
+    destructiveWash: status("destructiveWash"),
+    failure: status("failure"),
+    offline: status("offline"),
+  },
+  line: {
+    /** Inset hairlines inside a list and dividers: decoration only. */
+    separator: tone("separator"),
+  },
+  /** State layers: pressed, chosen and disabled, one look each. */
+  state: {
+    pressed: tone("pressed"),
+    pressedOnAccent: each(
+      dynamic(PRESSED_ON_ACCENT.ios),
+      PRESSED_ON_ACCENT.android,
+    ),
+    /** A chosen item on a surface: a menu's picked item, an icon container. */
+    selected: tone("selected"),
+    disabledFill: tone("disabledFill"),
+  },
+  scrim: {
+    /** Behind a modal sheet or dialog (§0 R-9): the only elevation the app draws. */
+    modal: both(SCRIM),
+    /** The pill behind the time on a photo. */
+    media: both(MEDIA_SCRIM),
+  },
+  /** Colours the content owns. */
+  content: {
+    photoPlaceholder: tone("placeholder"),
+    avatarFill: both(MONOGRAM.fill),
+    avatarInitials: both(MONOGRAM.initials),
+    networkWhatsapp: both(NETWORK.whatsapp),
+    networkInstagram: both(NETWORK.instagram),
+    networkMessenger: both(NETWORK.messenger),
+  },
+} as const;

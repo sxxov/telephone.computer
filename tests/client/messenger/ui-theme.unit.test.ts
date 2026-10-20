@@ -1,37 +1,36 @@
 import { expect, test } from "bun:test";
-import {
-  concentric,
-  cornerStyle,
-  corners,
-  innerCorners,
-} from "../../../packages/client/messenger/src/ui/theme/radius";
-import {
-  ANDROID_TYPE,
-  IOS_RAMP,
-  IOS_TYPE,
-} from "../../../packages/client/messenger/src/ui/theme/scale";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
+import type {
+  IosSource,
+  Scheme,
+  TokenSpec,
+} from "../../../packages/client/messenger/src/ui/theme/spec";
 import {
   AVATAR,
   NETWORK_TOKEN,
   SPACE_ICON_TINTS,
   TOKENS,
-  type IosSource,
-  type Scheme,
   type TokenName,
 } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import {
+  at,
   contrast,
-  drawn,
+  drawnSpec,
   GRAPHIC_MIN,
+  laid,
   over,
   parse,
   PLATFORMS,
+  roleLeaves,
   SCHEMES,
-  surface,
   TEXT_MIN,
   type Platform,
 } from "./ui-colour.support";
 import { env, load, realUseTheme, themeOf, type ThemeKind } from "./ui.support";
+
+// Theme v2 (ui-library.md §5.5): semantic colour roles resolved per platform
+// and appearance, theme v1's tokens as aliases of them, and every pair of text
+// and surface meeting ui.md 1.9's contrast.
 
 const networkFill = (await load(
   "theme/theme.ts",
@@ -43,42 +42,68 @@ const networkFill = (await load(
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const NAMES = Object.keys(TOKENS) as TokenName[];
+const LEAVES = roleLeaves();
+const { surface, text, accent, status, state, scrim, content } = COLOR_ROLES;
 
-/** Every surface text sits on. */
-const SURFACES: TokenName[] = [
-  "background",
-  "backgroundList",
-  "backgroundGrouped",
-  "card",
-  "cardGrouped",
-  "popover",
-  "floating",
-  "muted",
+/** The ladder's surfaces, in both contexts: every surface text sits on. */
+const SURFACES: readonly [string, TokenSpec][] = [
+  ["plain", surface.plain],
+  ["screen.base", surface.screen.base],
+  ["screen.raised", surface.screen.raised],
+  ["screen.inset", surface.screen.inset],
+  ["modal.base", surface.modal.base],
+  ["modal.raised", surface.modal.raised],
+  ["modal.inset", surface.modal.inset],
 ];
-/** Surfaces a control or a bubble sits on: its outline or fill has to tell it apart (3:1). */
-const PAGES: TokenName[] = ["background", "backgroundList"];
-const PAIRS: [TokenName, TokenName[], number][] = [
-  ["foreground", SURFACES, TEXT_MIN],
-  ["mutedForeground", SURFACES, TEXT_MIN],
-  ["primary", [...SURFACES, "accent", "bubbleIn"], TEXT_MIN],
-  ["destructive", [...SURFACES, "bubbleIn"], TEXT_MIN],
-  ["failure", [...SURFACES, "bubbleIn"], TEXT_MIN],
-  ["offline", [...SURFACES, "bubbleIn"], TEXT_MIN],
-  ["primaryForeground", ["primary"], TEXT_MIN],
-  ["accentForeground", ["accent"], TEXT_MIN],
-  ["secondaryForeground", ["secondary"], TEXT_MIN],
-  ["bubbleInForeground", ["bubbleIn"], TEXT_MIN],
-  ["bubbleOutForeground", ["bubbleOut"], TEXT_MIN],
+
+/** A role read at its drawn value, laid over the screen's raised surface when it is translucent. */
+const opaque = (platform: Platform, scheme: Scheme, spec: r<TokenSpec>) =>
+  laid(platform, scheme, spec, surface.screen.raised);
+
+/** Text on every surface (4.5:1), and the pairs a control or a bubble draws. */
+const PAIRS: readonly (readonly [
+  string,
+  TokenSpec,
+  readonly (readonly [string, TokenSpec])[],
+  number,
+])[] = [
+  ["text.primary", text.primary, SURFACES, TEXT_MIN],
+  ["text.secondary", text.secondary, SURFACES, TEXT_MIN],
+  // The accent as a link or a selection mark.
+  ["accent.fill", accent.fill, SURFACES, TEXT_MIN],
+  ["status.destructive", status.destructive, SURFACES, TEXT_MIN],
+  ["status.failure", status.failure, SURFACES, TEXT_MIN],
+  ["status.offline", status.offline, SURFACES, TEXT_MIN],
+  ["text.onAccent", text.onAccent, [["accent.fill", accent.fill]], TEXT_MIN],
+  // A chosen item and a pressed row keep their text readable.
+  [
+    "text.primary",
+    text.primary,
+    [
+      ["state.selected", state.selected],
+      ["state.pressed", state.pressed],
+    ],
+    TEXT_MIN,
+  ],
+  [
+    "text.secondary",
+    text.secondary,
+    [["state.selected", state.selected]],
+    TEXT_MIN,
+  ],
   // A glyph is graphics, held to 3:1.
-  ["destructive", ["destructiveWash"], GRAPHIC_MIN],
-  ["mutedForeground", ["photoPlaceholder"], GRAPHIC_MIN],
-  // Selection rings, an outgoing bubble and the accent's own marks are not text, and tell
-  // themselves apart from the page at 3:1 (non-text contrast).
-  ["ring", [...SURFACES, "bubbleIn"], GRAPHIC_MIN],
-  ["bubbleOut", PAGES, GRAPHIC_MIN],
-  ["primary", PAGES, GRAPHIC_MIN],
-  // An unchecked switch or checkbox draws its outline in the muted foreground.
-  ["mutedForeground", ["muted", "accent"], GRAPHIC_MIN],
+  [
+    "status.destructive",
+    status.destructive,
+    [["status.destructiveWash", status.destructiveWash]],
+    GRAPHIC_MIN,
+  ],
+  [
+    "text.secondary",
+    text.secondary,
+    [["content.photoPlaceholder", content.photoPlaceholder]],
+    GRAPHIC_MIN,
+  ],
 ];
 
 test("each platform and appearance picks its own theme, and iOS colours are one set for both appearances", () => {
@@ -95,25 +120,29 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
   // A theme is made once, so a component can depend on it.
   expect(themeOf("ios")).toBe(themeOf("ios"));
   // An iOS colour adapts to the appearance itself: both appearances share it.
+  expect(themeOf("ios-dark").color).toBe(themeOf("ios").color);
   expect(themeOf("ios-dark").tokens).toBe(themeOf("ios").tokens);
   // An Android colour is picked with the scheme.
-  expect(themeOf("android-dark").tokens).not.toBe(themeOf("android").tokens);
-  expect(themeOf("android").tokens.background).toBe("#FAFAFA");
-  expect(themeOf("android-dark").tokens.background).toBe("#0A0A0A");
-  // Nothing about transparency, glass, colour roles or the old flags is left on the theme: colours are tokens.
+  expect(themeOf("android-dark").color).not.toBe(themeOf("android").color);
+  // The roles, then theme v1's names, which stay until UL-30.
   expect(Object.keys(themeOf("ios")).sort()).toEqual(
     [
-      "avatar",
       "platform",
-      "radius",
-      "ramp",
       "scheme",
-      "seed",
+      "color",
+      "textStyle",
+      "spacing",
+      "layout",
+      "radius",
       "size",
-      "space",
+      "motion",
+      "seed",
+      "avatar",
       "spaceIconTints",
       "tokens",
       "type",
+      "ramp",
+      "space",
     ].sort(),
   );
 });
@@ -139,159 +168,101 @@ test("the theme follows the system appearance: light until the system says dark,
   env.system.os = "ios";
 });
 
-test("the design system has the shadcn tokens and the app's, each with a light and a dark value on both platforms", () => {
-  for (const name of [
-    "background",
-    "foreground",
-    "card",
-    "muted",
-    "mutedForeground",
-    "primary",
-    "primaryForeground",
-    "accent",
-    "accentForeground",
-    "destructive",
-    "border",
-    "ring",
-    "bubbleIn",
-    "bubbleInForeground",
-    "bubbleOut",
-    "bubbleOutForeground",
-    "failure",
-    "offline",
-    "networkWhatsapp",
-    "networkInstagram",
-    "networkMessenger",
-    "photoPlaceholder",
-    "mediaScrim",
-  ] as const)
-    expect(NAMES).toContain(name);
-  for (const name of NAMES)
+test("the colour roles are the RFC's groups, each with a light and a dark value on both platforms", () => {
+  expect(Object.keys(COLOR_ROLES).sort()).toEqual(
+    [
+      "surface",
+      "text",
+      "accent",
+      "status",
+      "line",
+      "state",
+      "scrim",
+      "content",
+    ].sort(),
+  );
+  expect(Object.keys(surface).sort()).toEqual(["modal", "plain", "screen"]);
+  for (const context of [surface.screen, surface.modal])
+    expect(Object.keys(context).sort()).toEqual(["base", "inset", "raised"]);
+  expect(Object.keys(scrim).sort()).toEqual(["media", "modal"]);
+  for (const [, spec] of LEAVES)
     for (const platform of PLATFORMS)
       for (const scheme of SCHEMES)
-        expect(typeof TOKENS[name][platform][scheme]).toBe("string");
-  // The monogram is one pair, the same on both platforms; the Space icon palette is six.
-  expect(SPACE_ICON_TINTS).toHaveLength(6);
-  for (const tint of [AVATAR, ...SPACE_ICON_TINTS])
-    for (const scheme of SCHEMES) {
-      expect(tint.background.ios[scheme]).toBe(tint.background.android[scheme]);
-      expect(tint.text.ios[scheme]).toBe(tint.text.android[scheme]);
-    }
+        expect(typeof spec[platform][scheme]).toBe("string");
 });
 
-test("iOS resolves a token to its system colour, and the neutral accent to a light and a dark value", () => {
+test("every deprecated token is a role, by the same object, so a token and its role draw the same colour", () => {
+  const specs = new Set(LEAVES.map(([, spec]) => spec));
+  for (const name of NAMES) expect(specs.has(TOKENS[name])).toBe(true);
+  // A few by name: the ladder (§0 R-1) answers what v1 decided per screen.
+  expect(TOKENS.background).toBe(surface.screen.base);
+  expect(TOKENS.card).toBe(surface.screen.raised);
+  expect(TOKENS.bubbleIn).toBe(surface.screen.raised);
+  expect(TOKENS.backgroundGrouped).toBe(TOKENS.background);
+  expect(TOKENS.cardGrouped).toBe(TOKENS.card);
+  expect(TOKENS.backgroundList).toBe(surface.plain);
+  expect(TOKENS.popover).toBe(surface.modal.base);
+  expect(TOKENS.muted).toBe(surface.screen.inset);
+  expect(TOKENS.mutedForeground).toBe(text.secondary);
+  expect(TOKENS.primary).toBe(accent.fill);
+  for (const kind of KINDS) {
+    const { color, tokens } = themeOf(kind);
+    // Resolved once: the token is the role's own value, not an equal copy.
+    expect(tokens.card).toBe(color.surface.screen.raised);
+    expect(tokens.popover).toBe(color.surface.modal.base);
+    expect(tokens.foreground).toBe(color.text.primary);
+    expect(tokens.primary).toBe(color.accent.fill);
+    expect(tokens.scrim).toBe(color.scrim.modal);
+    expect(themeOf(kind).seed).toBe(color.accent.fill);
+  }
+  expect(AVATAR.background).toBe(content.avatarFill);
+  expect(AVATAR.text).toBe(content.avatarInitials);
+});
+
+test("iOS draws its label as the system colour and every other role as its own pair, with Increase Contrast where it has one", () => {
   // Compared as what they are, opaque values, not as colour strings.
-  const tokens: Record<string, unknown> = themeOf("ios").tokens;
-  expect(tokens.foreground).toEqual({ semantic: ["label"] });
-  expect(tokens.background).toEqual({ semantic: ["systemGroupedBackground"] });
-  expect(tokens.backgroundList).toEqual({ semantic: ["systemBackground"] });
-  expect(tokens.card).toEqual({
-    semantic: ["secondarySystemGroupedBackground"],
+  const { color } = themeOf("ios");
+  expect<unknown>(color.text.primary).toEqual({ semantic: ["label"] });
+  expect<unknown>(color.surface.screen.base).toEqual({
+    dynamic: { light: "#F2F2F2", dark: "#000000" },
   });
-  expect(tokens.muted).toEqual({ semantic: ["tertiarySystemFill"] });
-  expect(tokens.border).toEqual({ semantic: ["separator"] });
-  // The accent is near-black on white and near-white on black, with no Increase Contrast pair: it is
-  // already past 7:1 on every surface.
-  expect(tokens.primary).toEqual({
+  expect<unknown>(color.accent.fill).toEqual({
     dynamic: { light: "#171717", dark: "#EDEDED" },
   });
-  expect(tokens.primaryForeground).toEqual({
-    dynamic: { light: "#FFFFFF", dark: "#0A0A0A" },
-  });
-  // The accent and secondary fills are the system's quiet fill, as the search capsule is.
-  expect(tokens.accent).toEqual({ semantic: ["tertiarySystemFill"] });
-  expect(tokens.secondary).toEqual({ semantic: ["tertiarySystemFill"] });
   // A colour that is the same in both appearances is a plain colour.
-  expect(tokens.networkWhatsapp).toBe("#168A4A");
-  expect(tokens.bubbleOut).toEqual(tokens.primary);
-  for (const name of NAMES) {
-    const spec: IosSource = TOKENS[name].ios;
-    const value = tokens[name];
-    if (spec.system !== undefined)
-      expect(value).toEqual({ semantic: [spec.system] });
-    else if (spec.light === spec.dark) expect(value).toBe(spec.light);
+  expect(color.content.networkWhatsapp).toBe("#168A4A");
+  for (const [path, spec] of LEAVES) {
+    const source: IosSource = spec.ios;
+    const value = at(color, path);
+    if (source.system !== undefined)
+      expect(value).toEqual({ semantic: [source.system] });
+    else if (source.light === source.dark) expect(value).toBe(source.light);
     else
       expect(value).toEqual({
         dynamic: {
-          light: spec.light,
-          dark: spec.dark,
-          ...(spec.highContrast === undefined
+          light: source.light,
+          dark: source.dark,
+          ...(source.highContrast === undefined
             ? {}
             : {
-                highContrastLight: spec.highContrast.light,
-                highContrastDark: spec.highContrast.dark,
+                highContrastLight: source.highContrast.light,
+                highContrastDark: source.highContrast.dark,
               }),
         },
       });
   }
 });
 
-/** The text colours that have an Increase Contrast value; a system colour adapts by itself. */
-const INCREASED = [
-  "mutedForeground",
-  "destructive",
-  "failure",
-  "offline",
-] as const;
-
-test("Increase Contrast darkens (in light) or lightens (in dark) the text colours that are not system colours, to 7:1 on the main surfaces and 4.5:1 on all", () => {
-  const MAIN: TokenName[] = [
-    "background",
-    "backgroundList",
-    "card",
-    "popover",
-    "bubbleIn",
-  ];
-  // The accent needs none: it is the highest-contrast colour on the page already.
-  expect(TOKENS.primary.ios.highContrast).toBeUndefined();
-  expect(TOKENS.ring.ios.highContrast).toBeUndefined();
-  for (const name of INCREASED) {
-    const spec: IosSource = TOKENS[name].ios;
-    expect(spec.highContrast).toBeDefined();
-    for (const scheme of SCHEMES) {
-      const increased = parse(spec.highContrast![scheme]);
-      const normal = drawn("ios", scheme, name);
-      for (const background of [...SURFACES, "bubbleIn" as const]) {
-        const surfaceColour = surface("ios", scheme, background);
-        expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(
-          TEXT_MIN,
-        );
-        // It never reads worse than the colour it replaces.
-        expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(
-          contrast(normal, surfaceColour),
-        );
-        if (MAIN.includes(background))
-          expect(contrast(increased, surfaceColour)).toBeGreaterThanOrEqual(7);
-      }
-    }
+test("Android resolves a role to its monochrome Material 3 light or dark value", () => {
+  for (const [path, spec] of LEAVES) {
+    expect(at(themeOf("android").color, path)).toBe(spec.android.light);
+    expect(at(themeOf("android-dark").color, path)).toBe(spec.android.dark);
   }
-});
-
-test("Android resolves a token to its monochrome Material 3 light or dark value", () => {
-  const light = themeOf("android").tokens;
-  const dark = themeOf("android-dark").tokens;
-  expect([light.primary, dark.primary]).toEqual(["#171717", "#EDEDED"]);
-  expect([light.primaryForeground, dark.primaryForeground]).toEqual([
-    "#FFFFFF",
-    "#0A0A0A",
-  ]);
-  expect([light.foreground, dark.foreground]).toEqual(["#171717", "#EDEDED"]);
-  // List segments are surfaceContainer, set apart from the surface page (ui.md 1.10).
-  expect([light.card, dark.card]).toEqual(["#EEEEEE", "#1C1C1C"]);
-  expect([light.accent, dark.accent]).toEqual(["#E5E5E5", "#2E2E2E"]);
-  // Icon containers and chosen menu items are a step darker than the segments they sit on.
-  expect([light.container, dark.container]).toEqual(["#DCDCDC", "#333333"]);
-  for (const name of NAMES) {
-    expect(light[name]).toBe(TOKENS[name].android.light);
-    expect(dark[name]).toBe(TOKENS[name].android.dark);
-  }
-  // A Host seeds its palette from the neutral accent on both platforms.
   expect(themeOf("android").seed).toBe("#171717");
   expect(themeOf("android-dark").seed).toBe("#EDEDED");
-  expect(themeOf("ios").seed).toBe(themeOf("ios").tokens.primary);
 });
 
-test("a source network's badge fill is a token, in every platform and appearance", () => {
+test("a source network's badge fill is a role, in every platform and appearance", () => {
   for (const kind of KINDS) {
     const theme = themeOf(kind);
     for (const [network, token] of Object.entries(NETWORK_TOKEN))
@@ -299,28 +270,26 @@ test("a source network's badge fill is a token, in every platform and appearance
         theme.tokens[token],
       );
   }
-  // A wash is a token of its own, not a colour mixed with alpha.
-  expect(NAMES).toContain("destructiveWash");
 });
 
 /** The pairs that miss their minimum on a platform and appearance, as text. */
 function failures(platform: Platform, scheme: Scheme): string[] {
   const missed: string[] = [];
-  for (const [foreground, backgrounds, minimum] of PAIRS)
-    for (const background of backgrounds) {
+  for (const [name, foreground, backgrounds, minimum] of PAIRS)
+    for (const [backgroundName, background] of backgrounds) {
       const ratio = contrast(
-        drawn(platform, scheme, foreground),
-        surface(platform, scheme, background),
+        drawnSpec(platform, scheme, foreground),
+        opaque(platform, scheme, background),
       );
       if (ratio < minimum)
         missed.push(
-          `${foreground} on ${background} is ${ratio.toFixed(2)}:1, under ${String(minimum)}:1`,
+          `${name} on ${backgroundName} is ${ratio.toFixed(2)}:1, under ${String(minimum)}:1`,
         );
     }
   return missed;
 }
 
-test("every text and glyph pair meets 4.5:1 and 3:1 on Android and on what iOS draws, in light and in dark", () => {
+test("every text and glyph pair meets 4.5:1 and 3:1 on every surface of the ladder, in both contexts, on both platforms, light and dark", () => {
   for (const platform of PLATFORMS)
     for (const scheme of SCHEMES)
       expect({ platform, scheme, missed: failures(platform, scheme) }).toEqual({
@@ -330,134 +299,78 @@ test("every text and glyph pair meets 4.5:1 and 3:1 on Android and on what iOS d
       });
 });
 
-test("what a bubble holds reads on it: a sender's name on the incoming bubble, the quote's name on its tint, the time on a photo", () => {
+/** The iOS text roles that are not system colours, which Increase Contrast strengthens. */
+const INCREASED = [
+  text.secondary,
+  status.destructive,
+  status.failure,
+  status.offline,
+] as const;
+
+test("Increase Contrast darkens (in light) or lightens (in dark) the text roles that are not system colours, to 7:1 on the pages and their raised content and 4.5:1 on all", () => {
+  const MAIN = [
+    surface.plain,
+    surface.screen.base,
+    surface.screen.raised,
+    surface.modal.base,
+  ];
+  // The accent needs none: it is the highest-contrast colour on the page already.
+  expect(accent.fill.ios.highContrast).toBeUndefined();
+  for (const spec of INCREASED) {
+    const source: IosSource = spec.ios;
+    expect(source.highContrast).toBeDefined();
+    for (const scheme of SCHEMES) {
+      const increased = parse(source.highContrast![scheme]);
+      const normal = drawnSpec("ios", scheme, spec);
+      for (const [, background] of SURFACES) {
+        const under = opaque("ios", scheme, background);
+        expect(contrast(increased, under)).toBeGreaterThanOrEqual(TEXT_MIN);
+        // It never reads worse than the colour it replaces.
+        expect(contrast(increased, under)).toBeGreaterThanOrEqual(
+          contrast(normal, under),
+        );
+        if (MAIN.includes(background))
+          expect(contrast(increased, under)).toBeGreaterThanOrEqual(7);
+      }
+    }
+  }
+});
+
+test("what a bubble and an avatar hold reads on them: a sender's name on the incoming bubble, initials on their grey, the time on a photo, a network glyph", () => {
   for (const platform of PLATFORMS)
     for (const scheme of SCHEMES) {
-      const bubble = surface(platform, scheme, "bubbleIn");
+      const bubble = drawnSpec(platform, scheme, surface.screen.raised);
+      const initials = parse(AVATAR.text[platform][scheme]);
+      expect(contrast(initials, bubble)).toBeGreaterThanOrEqual(TEXT_MIN);
       expect(
-        contrast(parse(AVATAR.text[platform][scheme]), bubble),
-      ).toBeGreaterThanOrEqual(TEXT_MIN);
-      // The initials on their grey.
-      expect(
-        contrast(
-          parse(AVATAR.text[platform][scheme]),
-          parse(AVATAR.background[platform][scheme]),
-        ),
+        contrast(initials, parse(AVATAR.background[platform][scheme])),
       ).toBeGreaterThanOrEqual(TEXT_MIN);
       // The time on a photo is white on the dark pill laid over the placeholder.
       const pill = over(
-        drawn(platform, scheme, "mediaScrim"),
-        surface(platform, scheme, "photoPlaceholder"),
+        drawnSpec(platform, scheme, scrim.media),
+        drawnSpec(platform, scheme, content.photoPlaceholder),
       );
-      expect(contrast([255, 255, 255, 1], pill)).toBeGreaterThanOrEqual(
-        TEXT_MIN,
-      );
+      expect(
+        contrast(drawnSpec(platform, scheme, text.onMedia), pill),
+      ).toBeGreaterThanOrEqual(TEXT_MIN);
       // A network glyph is graphics: white on the badge fill.
-      for (const token of Object.values(NETWORK_TOKEN))
+      for (const fill of [
+        content.networkWhatsapp,
+        content.networkInstagram,
+        content.networkMessenger,
+      ])
         expect(
-          contrast([255, 255, 255, 1], surface(platform, scheme, token)),
+          contrast(
+            drawnSpec(platform, scheme, text.onMedia),
+            drawnSpec(platform, scheme, fill),
+          ),
         ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
     }
-});
-
-test("the neutral accent reads on every dark surface, and the text on it reads on the accent", () => {
-  for (const background of [
-    "background",
-    "backgroundList",
-    "card",
-    "popover",
-  ] as const)
-    for (const platform of PLATFORMS)
-      expect(
-        contrast(
-          drawn(platform, "dark", "primary"),
-          surface(platform, "dark", background),
-        ),
-      ).toBeGreaterThanOrEqual(TEXT_MIN);
-  for (const platform of PLATFORMS)
-    for (const scheme of SCHEMES)
-      expect(
-        contrast(
-          drawn(platform, scheme, "primaryForeground"),
-          drawn(platform, scheme, "primary"),
-        ),
-      ).toBeGreaterThanOrEqual(TEXT_MIN);
-});
-
-test("iOS text follows a Dynamic Type style per role, Android keeps the Material sizes, and compact roles stop growing sooner", () => {
-  const scale = new Set([34, 28, 22, 17, 15, 13, 11]);
-  for (const role of Object.values(IOS_TYPE)) {
-    expect(scale.has(role.fontSize)).toBe(true);
-    expect(role.lineHeight).toBeGreaterThan(role.fontSize);
-  }
-  expect(IOS_TYPE.largeTitle).toMatchObject({ fontSize: 34, lineHeight: 41 });
-  expect(IOS_TYPE.body).toMatchObject({ fontSize: 17, lineHeight: 22 });
-  expect(IOS_RAMP).toEqual({
-    display: "largeTitle",
-    largeTitle: "largeTitle",
-    tab: "title1",
-    title: "title2",
-    headline: "headline",
-    body: "body",
-    callout: "subheadline",
-    caption: "footnote",
-    micro: "caption2",
-  });
-  expect(themeOf("ios").ramp).toBe(IOS_RAMP);
-  expect(themeOf("android").ramp).toEqual({});
-  expect(ANDROID_TYPE.body).toMatchObject({ fontSize: 16, lineHeight: 24 });
-  for (const type of [IOS_TYPE, ANDROID_TYPE]) {
-    expect(type.tab.maxFontSizeMultiplier).toBeLessThan(
-      type.body.maxFontSizeMultiplier,
-    );
-    expect(type.micro.maxFontSizeMultiplier).toBeLessThan(
-      type.body.maxFontSizeMultiplier,
-    );
-  }
-});
-
-test("the touch target is 44 pt on iOS and 48 dp on Android", () => {
-  expect(themeOf("ios").size.hit).toBe(44);
-  expect(themeOf("android").size.hit).toBe(48);
-  expect(themeOf("android-dark").size.hit).toBe(48);
-});
-
-test("an inset shape's radius is the outer radius minus the inset, never below square", () => {
-  expect(concentric(18, 3)).toBe(15);
-  expect(concentric(6, 3)).toBe(3);
-  expect(concentric(2, 6)).toBe(0);
-  expect(themeOf("ios").radius.sheetInner).toBe(18);
-  expect(themeOf("ios").radius.inlineCardInner).toBe(14);
-  expect(themeOf("android").radius.sheetInner).toBe(16);
-});
-
-test("a photo in a bubble keeps concentric corners, and elsewhere stays small", () => {
-  const bubble = corners({
-    topLeft: 18,
-    topRight: 18,
-    bottomRight: 18,
-    bottomLeft: 6,
-  });
-  const all = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
-  expect(innerCorners(bubble, 3, all, 8)).toEqual({
-    topLeft: 15,
-    topRight: 15,
-    bottomRight: 15,
-    bottomLeft: 3,
-  });
-  // A time pill shares only the photo's bottom-right corner; the others take
-  // the small radius, but never more than the photo's own corner.
-  const photo = innerCorners(bubble, 3, all, 8);
-  expect(innerCorners(photo, 6, ["bottomRight"], 8)).toEqual({
-    topLeft: 8,
-    topRight: 8,
-    bottomRight: 9,
-    bottomLeft: 3,
-  });
-  expect(cornerStyle(corners({ topLeft: 4 }))).toEqual({
-    borderTopLeftRadius: 4,
-    borderTopRightRadius: 0,
-    borderBottomRightRadius: 0,
-    borderBottomLeftRadius: 0,
-  });
+  // The monogram and the Space icon colours are one pair on both platforms.
+  expect(SPACE_ICON_TINTS).toHaveLength(6);
+  for (const tint of [AVATAR, ...SPACE_ICON_TINTS])
+    for (const scheme of SCHEMES) {
+      expect(tint.background.ios[scheme]).toBe(tint.background.android[scheme]);
+      expect(tint.text.ios[scheme]).toBe(tint.text.android[scheme]);
+    }
 });

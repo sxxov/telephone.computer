@@ -15,6 +15,10 @@ import {
   type Node,
 } from "./ui.support";
 
+/** The page under the chats, and the raised colour of their container (§0 R-1). */
+const page = () => env.theme.color.surface.screen.base;
+const raised = () => env.theme.color.surface.screen.raised;
+
 // Chats takes M3's large top app bar on Android (ui.md 3.12, DR-13): the large
 // title under the toolbar's row collapses into the toolbar as the chats
 // scroll, the Space tabs stay pinned under it, and the bar turns
@@ -103,10 +107,10 @@ test("on Android Chats opens with the large title under the top app bar, the too
   expect(
     everyNode(top).some((node) => node.props.accessibilityRole === "tablist"),
   ).toBe(true);
-  expect(styleOf(top).backgroundColor).toBe("#FAFAFA");
+  expect(styleOf(top).backgroundColor).toBe(page());
   expect(bar(shown.tree)).toMatchObject({
     headerTitle: "",
-    headerStyle: { backgroundColor: "#FAFAFA" },
+    headerStyle: { backgroundColor: page() },
   });
   // The list starts below the header and hands its scroll events to the title.
   layOut(top, 112);
@@ -114,7 +118,7 @@ test("on Android Chats opens with the large title under the top app bar, the too
   expect(seen.title?.inset).toBe(112);
 });
 
-test("on Android the large title moves up with the chats and collapses into the toolbar, which turns surfaceContainer as the chats run under it", () => {
+test("on Android the large title moves up with the chats and collapses into the toolbar, which turns the raised colour of the chats' container as they run under it", () => {
   useThemeKind("android");
   const { shown, seen, update } = chats();
   const top = header(shown.tree);
@@ -138,15 +142,15 @@ test("on Android the large title moves up with the chats and collapses into the 
   update({});
   expect(translate(shown.tree).current).toBe(-30);
   expect(bar(shown.tree).headerTitle).toBe("");
-  // Past the title's height the small title is the toolbar's, and the bar and header are surfaceContainer.
+  // Past the title's height the small title is the toolbar's, and the bar and header are raised (§0 R-1).
   seen.title?.onScroll(scrolled(200));
   update({});
   expect(translate(shown.tree).current).toBe(-56);
   expect(bar(shown.tree)).toMatchObject({
     headerTitle: "Chats",
-    headerStyle: { backgroundColor: "#EEEEEE" },
+    headerStyle: { backgroundColor: raised() },
   });
-  expect(styleOf(header(shown.tree)).backgroundColor).toBe("#EEEEEE");
+  expect(styleOf(header(shown.tree)).backgroundColor).toBe(raised());
   // The collapsed large title is hidden from a screen reader: the toolbar says it.
   expect(nodes(header(shown.tree), "View")[0]?.props.accessible).toBe(false);
   // Scrolling back opens it again.
@@ -154,7 +158,7 @@ test("on Android the large title moves up with the chats and collapses into the 
   update({});
   expect(bar(shown.tree)).toMatchObject({
     headerTitle: "",
-    headerStyle: { backgroundColor: "#FAFAFA" },
+    headerStyle: { backgroundColor: page() },
   });
 });
 
@@ -166,16 +170,16 @@ test("on Android the title collapses at its laid-out height, which grows with th
   seen.title?.onScroll(scrolled(80));
   update({});
   expect(bar(shown.tree).headerTitle).toBe("");
-  expect(styleOf(header(shown.tree)).backgroundColor).toBe("#0A0A0A");
+  expect(styleOf(header(shown.tree)).backgroundColor).toBe(page());
   seen.title?.onScroll(scrolled(92));
   update({});
   expect(bar(shown.tree)).toMatchObject({
     headerTitle: "Chats",
-    headerStyle: { backgroundColor: "#1C1C1C" },
+    headerStyle: { backgroundColor: raised() },
   });
 });
 
-test("on Android a search that opens over a collapsed title brings it back open when it closes, and its results take the grouped colour", () => {
+test("on Android a search that opens over a collapsed title brings it back open when it closes, and its results take the page colour", () => {
   useThemeKind("android");
   const { shown, seen, update } = chats();
   seen.title?.onScroll(scrolled(400));
@@ -184,14 +188,14 @@ test("on Android a search that opens over a collapsed title brings it back open 
   env.native.motion.length = 0;
   update({ searching: true });
   expect(bar(shown.tree)).toMatchObject({
-    headerStyle: { backgroundColor: "#EEEEEE" },
+    headerStyle: { backgroundColor: page() },
   });
   expect(nodes(shown.tree, "Animated.View")).toHaveLength(0);
   update({ searching: false });
   expect(env.native.motion).toContain("set 0");
   expect(bar(shown.tree)).toMatchObject({
     headerTitle: "",
-    headerStyle: { backgroundColor: "#FAFAFA" },
+    headerStyle: { backgroundColor: page() },
   });
 });
 

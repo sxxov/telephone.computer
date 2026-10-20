@@ -10,7 +10,9 @@ import { Section, Text } from "@expo/ui/swift-ui";
 import { Children, isValidElement, type ReactNode } from "react";
 import { androidColor } from "../components/nativeModifiers";
 import { LIST } from "../theme/expressive";
+import { composeCorners, segmentRadii } from "../theme/radius";
 import { useListSurface } from "../theme/surface";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 
 export type FormSectionProps = {
@@ -26,16 +28,6 @@ export type FormSectionProps = {
   /** Rows: `FormRow`, `FormToggle`, `FormField` and `FormCustom` elements, or arrays of them. */
   children: ReactNode;
 };
-
-/**
- * The corners of the segment at `index` of `count` (M3's `segmentedShapes`):
- * large outside the group, extra small between segments.
- */
-function segmentCorners(index: number, count: number) {
-  const top = index === 0 ? LIST.outer : LIST.inner;
-  const bottom = index === count - 1 ? LIST.outer : LIST.inner;
-  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
-}
 
 /** The list's own spacing between items, which every gap here sits on top of. */
 const ITEM_GAP = LIST.gap;
@@ -63,7 +55,7 @@ function AndroidSection(props: r<FormSectionProps>) {
         {props.title !== undefined && (
           <ComposeText
             color={androidColor(tokens.mutedForeground)}
-            style={{ typography: "titleSmall" }}
+            style={nativeFont("sectionHeader", "android")}
           >
             {props.title}
           </ComposeText>
@@ -77,8 +69,17 @@ function AndroidSection(props: r<FormSectionProps>) {
               ? [fillMaxWidth(), padding(0, theme.space.xs, 0, theme.space.xs)]
               : [
                   fillMaxWidth(),
+                  // M3's segmentedShapes: large outside the group, extra small between segments.
                   clip(
-                    Shapes.RoundedCorner(segmentCorners(index, rows.length)),
+                    Shapes.RoundedCorner(
+                      composeCorners(
+                        segmentRadii(
+                          { index, count: rows.length },
+                          theme.radius.segmentOuter,
+                          theme.radius.segmentInner,
+                        ),
+                      ),
+                    ),
                   ),
                   background(segment),
                 ]
@@ -101,7 +102,7 @@ function AndroidSection(props: r<FormSectionProps>) {
         >
           <ComposeText
             color={androidColor(tokens.mutedForeground)}
-            style={{ typography: "bodySmall" }}
+            style={nativeFont("caption", "android")}
           >
             {props.footer}
           </ComposeText>

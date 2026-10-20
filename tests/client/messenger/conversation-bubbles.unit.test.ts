@@ -79,7 +79,11 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(android)).backgroundColor).toBe("#EEEEEE");
+  // Raised on the conversation's page, lighter than it, on Android too (§0 R-1).
+  expect(styleOf(surface(android)).backgroundColor).toBe(
+    env.theme.color.surface.screen.raised,
+  );
+  expect(styleOf(surface(android)).backgroundColor).toBe("#FFFFFF");
 });
 
 test("a bubble's corners come from its place in the run", () => {

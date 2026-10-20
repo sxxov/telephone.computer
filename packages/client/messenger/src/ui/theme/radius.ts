@@ -1,3 +1,123 @@
+/**
+ * Corners (ui-library.md §5.5): radius roles per platform, one corner helper
+ * for a shape in a group (`segmentRadii`), and `concentric` as the only way to
+ * derive an inner radius. Android's values are M3 Expressive's corner scale.
+ */
+
+/** The M3 Expressive corner scale, in dp (`material3` 1.5). */
+export const M3_CORNER = {
+  none: 0,
+  extraSmall: 4,
+  small: 8,
+  medium: 12,
+  large: 16,
+  largeIncreased: 20,
+  extraLarge: 28,
+  extraLargeIncreased: 32,
+  extraExtraLarge: 48,
+} as const;
+
+/**
+ * A capsule: half the shape's height. React Native and Compose both cap a
+ * corner at half the shorter side, so a radius this large draws a capsule at
+ * any height.
+ */
+const FULL = 1000;
+
+type RadiusRoles = {
+  /** Buttons, icon buttons, search fields and pills: a capsule. */
+  control: number;
+  /** A text field. */
+  field: number;
+  /** A chip or a pill (§0 R-7). */
+  chip: number;
+  /** A card or an explanation panel. */
+  card: number;
+  /** A list group's outside corners and the corners between its segments. */
+  segmentOuter: number;
+  segmentInner: number;
+  /** A sheet or a dialog. */
+  sheet: number;
+  /** A menu's container, its items, and an item at the container's edge or picked. */
+  menu: number;
+  menuItem: number;
+  menuItemOuter: number;
+  /** A bubble's outer corner, and one that touches a neighbouring bubble or is its tail. */
+  bubble: number;
+  bubbleJoined: number;
+};
+
+/** iOS: cards 18, capsules for controls; the system draws its own menus and sheets. */
+const IOS_ROLES: RadiusRoles = {
+  control: FULL,
+  field: 12,
+  chip: FULL,
+  card: 18,
+  segmentOuter: 18,
+  segmentInner: 0,
+  sheet: 30,
+  menu: M3_CORNER.large,
+  menuItem: M3_CORNER.extraSmall,
+  menuItemOuter: M3_CORNER.medium,
+  bubble: 18,
+  bubbleJoined: 6,
+};
+
+/** Android: M3 Expressive (ui.md 1.10). */
+const ANDROID_ROLES: RadiusRoles = {
+  control: FULL,
+  field: M3_CORNER.extraSmall,
+  chip: FULL,
+  card: M3_CORNER.large,
+  segmentOuter: M3_CORNER.large,
+  segmentInner: M3_CORNER.extraSmall,
+  sheet: M3_CORNER.extraLarge,
+  menu: M3_CORNER.large,
+  menuItem: M3_CORNER.extraSmall,
+  menuItemOuter: M3_CORNER.medium,
+  bubble: 18,
+  bubbleJoined: 6,
+};
+
+/** How far content sits inside a sheet's edge, and a row inside a timeline card. */
+const SHEET_INSET = 12;
+const CARD_INSET = 6;
+
+/**
+ * The radius of a shape inset into a rounded outer shape, at the corner they
+ * share: outer minus inset, so both curves keep one centre (concentric).
+ */
+export function concentric(outer: number, inset: number): number {
+  return Math.max(0, outer - inset);
+}
+
+/** The theme's radii: the roles, and theme v1's names, which resolve to them. */
+export type Radii = RadiusRoles & {
+  /** @deprecated A 44 pt capsule; read `control`. */
+  capsule: number;
+  /** @deprecated Read `bubbleJoined`. */
+  bubbleTight: number;
+  /** @deprecated An element inside a sheet, inset by 12 points; derive it with `concentric`. */
+  sheetInner: number;
+  /** @deprecated A card in the timeline, beside the bubbles, and its rows inset by 6. */
+  inlineCard: number;
+  inlineCardInner: number;
+};
+
+function radii(roles: r<RadiusRoles>, inlineCard: number): Radii {
+  return {
+    ...roles,
+    capsule: 22,
+    bubbleTight: roles.bubbleJoined,
+    sheetInner: concentric(roles.sheet, SHEET_INSET),
+    inlineCard,
+    inlineCardInner: concentric(inlineCard, CARD_INSET),
+  };
+}
+
+export const IOS_RADII: Radii = radii(IOS_ROLES, 20);
+export const ANDROID_RADII: Radii = radii(ANDROID_ROLES, M3_CORNER.large);
+
 /** The four corners of a rounded shape, as React Native names them. */
 export type Corner = "topLeft" | "topRight" | "bottomRight" | "bottomLeft";
 export type CornerRadii = Record<Corner, number>;
@@ -10,13 +130,16 @@ export type CornerStyle = {
   borderBottomLeftRadius: number;
 };
 
-/**
- * The radius of a shape inset into a rounded outer shape, at the corner they
- * share: outer minus inset, so both curves keep one centre (concentric).
- */
-export function concentric(outer: number, inset: number): number {
-  return Math.max(0, outer - inset);
-}
+/** One corner set as Compose's rounded shape takes it. */
+export type ComposeCorners = {
+  topStart: number;
+  topEnd: number;
+  bottomStart: number;
+  bottomEnd: number;
+};
+
+/** Where a segment sits in its group: its index and the group's length. */
+export type Segment = { index: number; count: number };
 
 /** Every corner the same, or the listed corners with the rest square. */
 export function corners(radius: number | r<Partial<CornerRadii>>): CornerRadii {
@@ -33,6 +156,26 @@ export function corners(radius: number | r<Partial<CornerRadii>>): CornerRadii {
     bottomRight: radius.bottomRight ?? 0,
     bottomLeft: radius.bottomLeft ?? 0,
   };
+}
+
+/**
+ * The one corner helper for a shape in a group (a list's segments, a menu's
+ * items, a button group): `outer` where the segment meets the group's edge,
+ * `inner` between segments.
+ */
+export function segmentRadii(
+  segment: r<Segment>,
+  outer: number,
+  inner: number,
+): CornerRadii {
+  const top = segment.index === 0 ? outer : inner;
+  const bottom = segment.index === segment.count - 1 ? outer : inner;
+  return corners({
+    topLeft: top,
+    topRight: top,
+    bottomRight: bottom,
+    bottomLeft: bottom,
+  });
 }
 
 /**
@@ -65,5 +208,15 @@ export function cornerStyle(radii: r<CornerRadii>): CornerStyle {
     borderTopRightRadius: radii.topRight,
     borderBottomRightRadius: radii.bottomRight,
     borderBottomLeftRadius: radii.bottomLeft,
+  };
+}
+
+/** Corners as Compose's rounded shape takes them (start is left, as the app is left to right). */
+export function composeCorners(radii: r<CornerRadii>): ComposeCorners {
+  return {
+    topStart: radii.topLeft,
+    topEnd: radii.topRight,
+    bottomStart: radii.bottomLeft,
+    bottomEnd: radii.bottomRight,
   };
 }

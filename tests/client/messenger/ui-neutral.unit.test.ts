@@ -5,10 +5,12 @@ import { fileURLToPath } from "node:url";
 import {
   contrast,
   drawn,
+  drawnSpec,
   GRAPHIC_MIN,
   OLD_TEAL,
   parse,
   PLATFORMS,
+  roleLeaves,
   SCHEMES,
   spread,
   surface,
@@ -25,12 +27,15 @@ import {
   useThemeKind,
   type ThemeKind,
 } from "./ui.support";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
+import type {
+  IosSource,
+  TokenSpec,
+} from "../../../packages/client/messenger/src/ui/theme/spec";
 import {
   AVATAR,
   SPACE_ICON_TINTS,
   TOKENS,
-  type IosSource,
-  type TokenName,
 } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import { COLOR_OPTIONS } from "../../../packages/client/messenger/src/features/groups/icon";
 
@@ -41,28 +46,25 @@ import { COLOR_OPTIONS } from "../../../packages/client/messenger/src/features/g
 const NativeHost = await load("components/NativeHost.tsx", "NativeHost");
 const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 
-const NAMES = Object.keys(TOKENS) as TokenName[];
-/** The tokens whose colour is the point: what failed, what is lost, what is offline, and each network. */
-const MEANING: TokenName[] = [
-  "destructive",
-  "destructiveWash",
-  "failure",
-  "offline",
-  "networkWhatsapp",
-  "networkInstagram",
-  "networkMessenger",
+const { status, content } = COLOR_ROLES;
+/** The roles whose colour is the point: what failed, what is lost, what is offline, and each network. */
+const MEANING: readonly TokenSpec[] = [
+  ...Object.values(status),
+  content.networkWhatsapp,
+  content.networkInstagram,
+  content.networkMessenger,
 ];
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 
-/** Every colour a token is drawn from: both platforms, both appearances, and an iOS Increase Contrast value. */
-function valuesOf(name: TokenName): { platform: Platform; value: string }[] {
+/** Every colour a role is drawn from: both platforms, both appearances, and an iOS Increase Contrast value. */
+function valuesOf(spec: r<TokenSpec>): { platform: Platform; value: string }[] {
   const values = PLATFORMS.flatMap((platform) =>
     SCHEMES.map((scheme) => ({
       platform,
-      value: TOKENS[name][platform][scheme],
+      value: spec[platform][scheme],
     })),
   );
-  const high = (TOKENS[name].ios as IosSource).highContrast;
+  const high = (spec.ios as IosSource).highContrast;
   return high === undefined
     ? values
     : [
@@ -73,43 +75,50 @@ function valuesOf(name: TokenName): { platform: Platform; value: string }[] {
 }
 
 test("no token, avatar or Space icon colour is the old teal or a wash of it", () => {
-  const written = JSON.stringify({ TOKENS, AVATAR, SPACE_ICON_TINTS })
+  const written = JSON.stringify({ COLOR_ROLES, AVATAR, SPACE_ICON_TINTS })
     .toUpperCase()
     .replaceAll(" ", "");
   for (const teal of OLD_TEAL) expect(written).not.toContain(teal);
 });
 
-test("every colour the app picks is a grey: the tokens have no hue except destructive, failure, offline and the networks", () => {
-  for (const name of NAMES) {
-    if (MEANING.includes(name)) continue;
-    for (const { platform, value } of valuesOf(name)) {
-      const channels = spread(parse(value));
-      // Android's scheme is exactly grey. An iOS system colour is the system's own, whose greys
-      // lean a few steps blue (its secondary label is 60,60,67); the teal was over 100 apart.
-      expect(channels, `${name} on ${platform}: ${value}`).toBeLessThanOrEqual(
-        platform === "android" ? 0 : 12,
-      );
-    }
+test("every grey the app picks is a pure grey on both platforms (R-2): the roles have no hue except the status colours and the networks", () => {
+  for (const [path, spec] of roleLeaves()) {
+    if (MEANING.includes(spec)) continue;
+    // iOS too: its system greys lean blue (60,60,67; 118,118,128), so the app draws its own.
+    for (const { platform, value } of valuesOf(spec))
+      expect(spread(parse(value)), `${path} on ${platform}: ${value}`).toBe(0);
   }
-  // The monogram is grey too.
+  // The monogram and the deprecated tokens are roles, so they are grey too.
   for (const pair of [AVATAR.background, AVATAR.text])
-    for (const scheme of SCHEMES)
-      expect(spread(parse(pair.ios[scheme]))).toBeLessThanOrEqual(12);
-  // And what carries meaning keeps its hue.
-  for (const name of [
-    "destructive",
-    "failure",
-    "offline",
-    "networkWhatsapp",
-    "networkInstagram",
-    "networkMessenger",
-  ] as const)
     for (const platform of PLATFORMS)
       for (const scheme of SCHEMES)
-        expect(spread(drawn(platform, scheme, name))).toBeGreaterThan(40);
-  expect(TOKENS.networkWhatsapp.ios.light).toBe("#168A4A");
-  expect(TOKENS.networkInstagram.ios.light).toBe("#C1356F");
-  expect(TOKENS.networkMessenger.ios.light).toBe("#0A6CF0");
+        expect(spread(parse(pair[platform][scheme]))).toBe(0);
+  // And what carries meaning keeps its hue.
+  for (const spec of [
+    status.destructive,
+    status.failure,
+    status.offline,
+    content.networkWhatsapp,
+    content.networkInstagram,
+    content.networkMessenger,
+  ])
+    for (const platform of PLATFORMS)
+      for (const scheme of SCHEMES)
+        expect(spread(drawnSpec(platform, scheme, spec))).toBeGreaterThan(40);
+  expect(content.networkWhatsapp.ios.light).toBe("#168A4A");
+  expect(content.networkInstagram.ios.light).toBe("#C1356F");
+  expect(content.networkMessenger.ios.light).toBe("#0A6CF0");
+});
+
+test("iOS keeps none of the system's tinted greys: the label, already black and white, is the only system colour the app names", () => {
+  const system = roleLeaves()
+    .filter(([, spec]) => (spec.ios as IosSource).system !== undefined)
+    .map(([path, spec]) => [path, (spec.ios as IosSource).system]);
+  expect(system).toEqual([["text.primary", "label"]]);
+  expect(COLOR_ROLES.text.primary.ios).toMatchObject({
+    light: "#000000",
+    dark: "#FFFFFF",
+  });
 });
 
 test("the accent is near-black on white and near-white on black, and primary, ring and the outgoing bubble are all it", () => {
@@ -125,21 +134,22 @@ test("the accent is near-black on white and near-white on black, and primary, ri
     ] as const)
       expect(TOKENS[token][platform]).toEqual(TOKENS[base][platform]);
   }
-  // The accent and secondary fills are neutral fills: the system's quiet fill on iOS, neutral
-  // containers on Android, never the accent itself.
-  expect((TOKENS.accent.ios as IosSource).system).toBe("tertiarySystemFill");
-  expect((TOKENS.secondary.ios as IosSource).system).toBe("tertiarySystemFill");
-  for (const scheme of SCHEMES) {
-    expect(TOKENS.accent.android[scheme]).not.toBe(
-      TOKENS.primary.android[scheme],
-    );
-    expect(TOKENS.secondary.android[scheme]).not.toBe(
-      TOKENS.primary.android[scheme],
-    );
-  }
+  // v1's accent and secondary fills are the ladder's quiet inset fill on both platforms,
+  // never the accent itself.
+  expect(TOKENS.accent).toBe(COLOR_ROLES.surface.screen.inset);
+  expect(TOKENS.secondary).toBe(COLOR_ROLES.surface.screen.inset);
+  for (const platform of PLATFORMS)
+    for (const scheme of SCHEMES)
+      expect(TOKENS.accent[platform][scheme]).not.toBe(
+        TOKENS.primary[platform][scheme],
+      );
   // Android has no wallpaper colour: its scheme is the fixed greys, both appearances.
-  expect(themeOf("android").tokens.background).toBe("#FAFAFA");
-  expect(themeOf("android-dark").tokens.background).toBe("#0A0A0A");
+  expect(themeOf("android").color.surface.screen.base).toBe(
+    COLOR_ROLES.surface.screen.base.android.light,
+  );
+  expect(themeOf("android-dark").color.surface.screen.base).toBe(
+    COLOR_ROLES.surface.screen.base.android.dark,
+  );
 });
 
 test("a native host sets no tint on iOS, so system controls keep their own colours, and seeds Android's palette from the accent, not the wallpaper", () => {

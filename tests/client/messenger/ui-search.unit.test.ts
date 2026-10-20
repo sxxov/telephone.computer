@@ -53,7 +53,9 @@ test("a chip is a 24 pt capsule: tint for the person's own, a quiet fill otherwi
   ).toBe(true);
   useThemeKind("android");
   const android = draw(Chip, { label: "Yours", tone: "tint" });
-  expect(styleOf(nodes(android, "View")[0]!).backgroundColor).toBe("#E5E5E5");
+  expect(styleOf(nodes(android, "View")[0]!).backgroundColor).toBe(
+    env.theme.color.surface.screen.inset,
+  );
   expect(styleOf(nodes(android, "Text")[0]!).color).toBe("#171717");
 });
 

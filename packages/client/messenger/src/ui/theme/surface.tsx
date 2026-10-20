@@ -4,18 +4,17 @@ import type { Theme } from "./theme";
 import { useTheme } from "./useTheme";
 
 /**
- * The page a list sits on (DR-08). `page` is the ordinary page: on Android
- * M3's surface, with segments on surfaceContainer (a first-run page, a flow).
- * `grouped` is Google's Settings look on Android: the page in surfaceContainer
- * and the segments lighter than it, so grey avatars and icon containers read
- * on them (Settings, chat settings). iOS draws its inset grouped lists the
- * same way in both: its grouped background under its cells.
+ * @deprecated The page a list sits on (DR-08), kept until UL-30 so every
+ * screen builds. Theme v2 has one surface ladder (ui-library.md §5.5, §0
+ * R-1): a list's segments are raised on its page, lighter than it in light
+ * and dark, so `page` and `grouped` are the same colours. The kit's Surface
+ * (UL-10) takes the ladder's context instead.
  */
 export type ListLook = "page" | "grouped";
 
 const ListLookContext = createContext<ListLook>("page");
 
-/** Gives every list group under it the look of the page it sits on. */
+/** @deprecated Gives every list group under it the look of the page it sits on. */
 export function ListLookProvider(
   props: r<{ look: ListLook; children: ReactNode }>,
 ) {
@@ -29,15 +28,13 @@ export type ListSurface = {
   segment: ColorValue;
 };
 
-/** The colours of a look, for a screen that draws its page itself. */
+/** @deprecated The colours of a look: the screen's base and its raised segments. */
 export function listSurfaceOf(theme: r<Theme>, look: ListLook): ListSurface {
-  const { tokens } = theme;
-  return look === "grouped"
-    ? { look, page: tokens.backgroundGrouped, segment: tokens.cardGrouped }
-    : { look, page: tokens.background, segment: tokens.card };
+  const { screen } = theme.color.surface;
+  return { look, page: screen.base, segment: screen.raised };
 }
 
-/** The colours of the page the list under it sits on (`ListLookProvider`). */
+/** @deprecated The colours of the page the list under it sits on (`ListLookProvider`). */
 export function useListSurface(): ListSurface {
   const theme = useTheme();
   return listSurfaceOf(theme, useContext(ListLookContext));

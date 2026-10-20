@@ -33,17 +33,17 @@ const IOS_DEPLOYMENT_TARGET = "26.0";
 
 // The brand icon, adaptive icon and splash image (UI-11). The PNGs are made from
 // assets/brand/mark.svg by `bun run brand:icons`. The backgrounds are the
-// platforms' page colours (src/ui/theme/tokens.ts), so the splash hands over
+// platforms' page colours (src/ui/theme/colors.ts), so the splash hands over
 // to the first screen without a flash, in light and in dark (C132): the values
-// are the `background` token's, and a test holds them equal.
+// are the screen's base surface, and a test holds them equal.
 const ICON = "./assets/brand/icon.png";
 // The mark is black on transparency, which a dark page would hide, so the dark
 // splash has its own image in the light grey of the dark app icon.
 const SPLASH_DARK = "./assets/brand/splash-dark.png";
-const IOS_PAGE = "#F2F2F7";
+const IOS_PAGE = "#F2F2F2";
 const IOS_PAGE_DARK = "#000000";
-const ANDROID_PAGE = "#FAFAFA";
-const ANDROID_PAGE_DARK = "#0A0A0A";
+const ANDROID_PAGE = "#EEEEEE";
+const ANDROID_PAGE_DARK = "#000000";
 
 const config = {
   name: "telephone.computer",

@@ -35,8 +35,8 @@ const holding = (pattern: r<RegExp>) =>
     (source) => source.path,
   );
 
-/** The one file that writes colours down: the design-system tokens. */
-const TOKEN_FILE = "src/ui/theme/tokens.ts";
+/** The one file that writes colours down: the theme's reference palette (theme v2). */
+const TOKEN_FILE = "src/ui/theme/reference.ts";
 
 /** A file generated from artwork says so on its first line, and is not written by hand. */
 const generated = (source: r<Source>) =>
@@ -59,7 +59,7 @@ test("no overlay is placed by measuring a view in the window", () => {
   expect(holding(/\bmeasureInWindow\b/u)).toEqual([]);
 });
 
-test("no hex colour is written outside the token file, except in artwork generated from an image", () => {
+test("no hex colour is written outside the reference palette, except in artwork generated from an image", () => {
   const written = SOURCES.filter(
     (source) => source.path !== TOKEN_FILE && !generated(source),
   )

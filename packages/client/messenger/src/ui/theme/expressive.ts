@@ -1,108 +1,62 @@
 import type { ShapeName } from "../components/shapeArt";
+import { ANDROID_LAYOUT } from "./layout";
+import { MOTION_ROLES } from "./motion";
+import {
+  ANDROID_RADII,
+  M3_CORNER,
+  composeCorners,
+  cornerStyle,
+  segmentRadii,
+  type ComposeCorners,
+  type CornerStyle,
+  type Segment,
+} from "./radius";
+import { ANDROID_SIZES } from "./sizes";
 
 /**
  * Material 3 Expressive, as the kit draws it on Android (ui.md section 1.10,
- * C137): the values of `material3` 1.5, the version `@expo/ui` 57 ships, read
- * from its tokens. Compose controls take them from `MaterialExpressiveTheme`
- * themselves; the views the kit draws in React Native take them from here.
+ * C137). The values are the theme's roles (`radius.ts`, `layout.ts`,
+ * `sizes.ts`, `motion.ts`); the names here are theme v1's and stay until
+ * UL-30. Compose controls take M3 from `MaterialExpressiveTheme` themselves.
  */
 
-/** The M3 Expressive corner scale, in dp. */
-export const CORNER = {
-  none: 0,
-  extraSmall: 4,
-  small: 8,
-  medium: 12,
-  large: 16,
-  largeIncreased: 20,
-  extraLarge: 28,
-  extraLargeIncreased: 32,
-  extraExtraLarge: 48,
-} as const;
+export type { Segment };
+export { physics } from "./motion";
+
+/** @deprecated The M3 Expressive corner scale; read the radius roles (`theme.radius`). */
+export const CORNER = M3_CORNER;
 
 /**
- * A segmented list group (`ListItemDefaults.segmentedShapes`): segments 2 dp
- * apart, the group's outside corners large and the corners between segments
- * extra small. Rows are 56, 72 and 88 dp tall for one, two and three lines,
- * and grow with the text.
+ * @deprecated A segmented list group (`ListItemDefaults.segmentedShapes`),
+ * read the layout and radius roles: segments 2 dp apart, the group's outside
+ * corners large and the corners between segments extra small. Rows are 56,
+ * 72 and 88 dp tall for one, two and three lines, and grow with the text.
  */
 export const LIST = {
-  gap: 2,
-  outer: CORNER.large,
-  inner: CORNER.extraSmall,
+  gap: ANDROID_LAYOUT.segmentGap,
+  outer: ANDROID_RADII.segmentOuter,
+  inner: ANDROID_RADII.segmentInner,
   /** Between the leading element and the text. */
-  between: 12,
+  between: ANDROID_LAYOUT.rowLeadingGap,
   /** Above and below the text. */
-  vertical: 10,
-  oneLine: 56,
-  twoLine: 72,
+  vertical: ANDROID_LAYOUT.rowPaddingV,
+  oneLine: ANDROID_SIZES.row,
+  twoLine: ANDROID_SIZES.rowTall,
   threeLine: 88,
   /** The space between two groups. */
-  groupGap: 24,
+  groupGap: ANDROID_LAYOUT.section,
 } as const;
 
-/** Where a segment sits in its group: its index and the group's length. */
-export type Segment = { index: number; count: number };
-
-export type SegmentCorners = {
-  borderTopLeftRadius: number;
-  borderTopRightRadius: number;
-  borderBottomLeftRadius: number;
-  borderBottomRightRadius: number;
-};
-
-/** The corners of the segment at `index` of `count`: large outside the group, extra small between segments. */
-export function segmentCorners(segment: r<Segment>): SegmentCorners {
-  const top = segment.index === 0 ? LIST.outer : LIST.inner;
-  const bottom = segment.index === segment.count - 1 ? LIST.outer : LIST.inner;
-  return {
-    borderTopLeftRadius: top,
-    borderTopRightRadius: top,
-    borderBottomLeftRadius: bottom,
-    borderBottomRightRadius: bottom,
-  };
+/** @deprecated The corners of the segment at `index` of `count`; use `segmentRadii`. */
+export function segmentCorners(segment: r<Segment>): CornerStyle {
+  return cornerStyle(segmentRadii(segment, LIST.outer, LIST.inner));
 }
 
-/**
- * A spring, as Compose's `spring(dampingRatio, stiffness)` takes it, for the
- * views the kit animates itself. Reanimated's `withSpring` takes the same two
- * numbers as `dampingRatio` and `stiffness`.
- */
-export type Spring = { dampingRatio: number; stiffness: number };
-
-/**
- * The M3 Expressive motion scheme (`ExpressiveMotionTokens`): spatial springs
- * move position and size, with a little bounce; effects springs fade colour
- * and opacity, with none.
- */
+/** @deprecated The M3 Expressive motion scheme; read `theme.motion`. */
 export const MOTION = {
-  spatial: {
-    fast: { dampingRatio: 0.6, stiffness: 800 },
-    default: { dampingRatio: 0.8, stiffness: 380 },
-    slow: { dampingRatio: 0.8, stiffness: 200 },
-  },
-  effects: {
-    fast: { dampingRatio: 1, stiffness: 3800 },
-    default: { dampingRatio: 1, stiffness: 1600 },
-    slow: { dampingRatio: 1, stiffness: 800 },
-  },
-} as const satisfies Record<string, Record<string, Spring>>;
-
-/**
- * A spring as React Native's `Animated.spring` takes it: its stiffness and its
- * damping for a mass of 1 (damping = 2 x ratio x sqrt(stiffness)).
- */
-export function physics(spring: r<Spring>): {
-  stiffness: number;
-  damping: number;
-  mass: number;
-} {
-  return {
-    stiffness: spring.stiffness,
-    damping: 2 * spring.dampingRatio * Math.sqrt(spring.stiffness),
-    mass: 1,
-  };
-}
+  spatial: MOTION_ROLES.spatial,
+  effects: MOTION_ROLES.effects,
+} as const;
 
 /**
  * What an avatar or an icon container shows, and so which expressive shape it
@@ -121,52 +75,40 @@ export const SHAPE_OF: Record<ShapeRole, ShapeName> = {
   icon: "circle",
 };
 
-/** The bottom action (ui.md 1.10): the medium filled button, 16 dp from the margins and the navigation bar. */
+/** @deprecated The bottom action: read `theme.size.control.button.large` and `theme.layout.actionArea`. */
 export const BOTTOM_ACTION = {
-  button: 56,
-  margin: 16,
+  button: ANDROID_SIZES.control.button.large,
+  margin: ANDROID_LAYOUT.actionArea,
 } as const;
 
 /**
- * An M3 Expressive menu (`SegmentedMenuTokens` in material3 1.5, ui.md 1.10):
- * the container large (16) around the items with the group's 4 dp padding,
- * at elevation level 2; items extra small (4), the first and last medium (12)
- * at the container's outside, and the selected item medium (12) all round.
- * Items are 44 dp or taller (Compose's are 48). Compose's `DropdownMenu`
- * still draws the older extra small container, so the kit draws this one
- * inside it.
+ * @deprecated An M3 Expressive menu (`SegmentedMenuTokens`); read the radius
+ * roles. The container large around the items with the group's 4 dp padding;
+ * items extra small, the first and last medium at the container's outside,
+ * and the selected item medium all round.
  */
 export const MENU = {
-  container: CORNER.large,
+  container: ANDROID_RADII.menu,
   padding: 4,
-  item: CORNER.extraSmall,
-  outer: CORNER.medium,
-  selected: CORNER.medium,
+  item: ANDROID_RADII.menuItem,
+  outer: ANDROID_RADII.menuItemOuter,
+  selected: ANDROID_RADII.menuItemOuter,
 } as const;
-
-/** One corner set as Compose's rounded shape takes it. */
-export type ComposeCorners = {
-  topStart: number;
-  topEnd: number;
-  bottomStart: number;
-  bottomEnd: number;
-};
 
 /** The corners of a menu item at `index` of `count`: medium at the container's outside and when selected, extra small elsewhere. */
 export function menuItemCorners(
   segment: r<Segment>,
   selected: boolean,
 ): ComposeCorners {
-  const outer = (edge: boolean) => (selected || edge ? MENU.outer : MENU.item);
-  const top = outer(segment.index === 0);
-  const bottom = outer(segment.index === segment.count - 1);
-  return { topStart: top, topEnd: top, bottomStart: bottom, bottomEnd: bottom };
+  return composeCorners(
+    segmentRadii(segment, MENU.outer, selected ? MENU.outer : MENU.item),
+  );
 }
 
 /**
- * M3's elevation level 2 as two shadows (a key light and an ambient one, the
- * values Material gives for the web): 1 dp down with a 2 dp blur at 30%, and
- * 2 dp down with a 6 dp blur spread by 2 dp at 15%.
+ * @deprecated M3's elevation level 2 as two shadows, for the one menu the kit
+ * still draws itself until UL-14 moves it onto the Expressive module's menu.
+ * The app draws no other shadow (§0 R-9).
  */
 export const LEVEL_2_SHADOWS = [
   { radius: 2, offsetY: 1, alpha: 0.3 },
@@ -174,4 +116,8 @@ export const LEVEL_2_SHADOWS = [
 ] as const;
 
 /** M3's drag handle on a bottom sheet: a 32 x 4 dp pill, centred in a 48 dp tall area. */
-export const DRAG_HANDLE = { width: 32, height: 4, area: 48 } as const;
+export const DRAG_HANDLE = {
+  width: 32,
+  height: 4,
+  area: ANDROID_SIZES.hit,
+} as const;

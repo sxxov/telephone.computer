@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The pairing window's dark scheme: the same roles from the app's monochrome scheme at the dark
-     tones. Each is the dark Android value of a design token (src/ui/theme/tokens.ts, NU-01), and a
+     tones. Each is the dark Android value of a colour role (src/ui/theme/colors.ts, UL-02), and a
      test holds them equal, so change a colour there first. -->
 <resources>
-    <color name="pairing_surface">#1F1F1F</color>
-    <color name="pairing_code_container">#2E2E2E</color>
+    <color name="pairing_surface">#1C1C1C</color>
+    <color name="pairing_code_container">#292929</color>
     <color name="pairing_on_code_container">#EDEDED</color>
     <color name="pairing_on_surface">#EDEDED</color>
     <color name="pairing_on_surface_variant">#A3A3A3</color>

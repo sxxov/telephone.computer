@@ -392,8 +392,9 @@ test("on Android a confirmation is a Material 3 alert dialog with Cancel on the 
   expect(nodes(hidden, "AlertDialog")).toHaveLength(0);
   const tree = draw(ConfirmDialog, props(calls));
   const [dialog] = nodes(tree, "AlertDialog");
+  // A dialog is a modal surface: the page tone in light (§0 R-1).
   expect(dialog?.props.colors).toEqual({
-    containerColor: "#F4F4F4",
+    containerColor: env.theme.color.surface.modal.base,
     titleContentColor: "#171717",
     textContentColor: "#4A4A4A",
   });
@@ -467,7 +468,9 @@ test("an Android dialog lists several actions, disables one that is disabled, an
   expect(typed).toEqual(["ABC"]);
   // The dialog's colours follow the appearance.
   expect(nodes(tree, "AlertDialog")[0]?.props.colors).toMatchObject({
-    containerColor: "#141414",
+    containerColor: env.theme.color.surface.modal.base,
   });
+  // In dark it lifts a step above the page.
+  expect(env.theme.color.surface.modal.base).toBe("#1C1C1C");
   expect(nodes(tree, "ComposeHost")[0]?.props.colorScheme).toBe("dark");
 });

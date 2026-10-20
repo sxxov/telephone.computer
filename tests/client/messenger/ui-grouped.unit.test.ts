@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import {
   createElement,
@@ -17,12 +18,12 @@ import {
   type Node,
 } from "./ui.support";
 
-// Google's Settings look on Android (DR-08, the DR-01 answer to question 1):
-// a list of settings sits on a surfaceContainer page with segments lighter
-// than it, so grey avatars and icon containers read on them. A screen asks for
-// it with `FormScreen grouped` and its route with `useBar().grouped`; every
-// other list keeps the ordinary page and its surfaceContainer segments. iOS
-// draws its inset grouped lists the same way either way.
+// Google's Settings look on Android (DR-08), which theme v2 makes every list's
+// (§0 R-1): segments lighter than the page they sit on, so grey avatars and
+// icon containers read on them. `FormScreen grouped` and `useBar().grouped`
+// still paint the page themselves until UL-30 removes them; an ordinary form's
+// page is the route's, the same colour. iOS draws its inset grouped lists the
+// same way either way.
 
 const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
 const FormSection = await load("form/FormSection.tsx", "FormSection");
@@ -63,28 +64,18 @@ const segmentFills = (tree: unknown) =>
     )
     .map((column: r<Node>) => modifierOf(column, "background").color);
 
-test("the grouped page and its segments are tokens: on Android surfaceContainer under white segments in light, the darkest surface under a lighter step in dark; iOS keeps its grouped colours", () => {
-  expect(TOKENS.backgroundGrouped.android).toEqual({
-    light: "#EEEEEE",
-    dark: "#0A0A0A",
-  });
-  expect(TOKENS.cardGrouped.android).toEqual({
-    light: "#FFFFFF",
-    dark: "#1C1C1C",
-  });
-  // The segments are lighter than the page in both appearances, as Google's Settings draws them.
-  expect(
-    TOKENS.cardGrouped.android.light > TOKENS.backgroundGrouped.android.light,
-  ).toBe(true);
-  expect(
-    TOKENS.cardGrouped.android.dark > TOKENS.backgroundGrouped.android.dark,
-  ).toBe(true);
-  // iOS: the same system colours as its grouped background and its cells.
-  expect(TOKENS.backgroundGrouped.ios).toEqual(TOKENS.background.ios);
-  expect(TOKENS.cardGrouped.ios).toEqual(TOKENS.card.ios);
+test("the grouped page and its segments are the ladder's page and raised surface, the same as every list's, on both platforms (§0 R-1)", () => {
+  // Theme v1's grouped look is one ladder now: the page under white segments in light, the
+  // darkest page under a lighter step in dark (ui-ladder holds the order).
+  expect(TOKENS.backgroundGrouped).toBe(TOKENS.background);
+  expect(TOKENS.cardGrouped).toBe(TOKENS.card);
+  expect(TOKENS.background).toBe(COLOR_ROLES.surface.screen.base);
+  expect(TOKENS.card).toBe(COLOR_ROLES.surface.screen.raised);
+  for (const platform of ["ios", "android"] as const)
+    expect(TOKENS.cardGrouped[platform].light).toBe("#FFFFFF");
 });
 
-test("a grouped form on Android draws the grouped page and lighter segments; an ordinary form keeps surfaceContainer segments on the route's page", () => {
+test("a grouped form on Android paints the page under its segments; an ordinary form leaves the page to its route, and both draw raised segments", () => {
   useThemeKind("android");
   const { tokens } = env.theme;
   const grouped = form(true);

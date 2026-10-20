@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { makeTempDir } from "../../support/tmp";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 import { OLD_TEAL } from "./ui-colour.support";
 
 const messenger = fileURLToPath(
@@ -501,19 +501,21 @@ test("the window takes its colours from theme resources: the app's fixed monochr
       expect(Math.max(...channels) - Math.min(...channels)).toBe(0);
     }
   for (const name of used) expect(dark[name]).not.toBe(light[name]);
-  // Each is the design system's Android value of a token (src/ui/theme/tokens.ts), light
-  // and dark, so the window cannot drift from the app.
-  const tokenOf = {
-    pairing_surface: "floating",
-    pairing_code_container: "accent",
-    pairing_on_code_container: "accentForeground",
-    pairing_on_surface: "foreground",
-    pairing_on_surface_variant: "mutedForeground",
+  // Each is the design system's Android value of a colour role (src/ui/theme/colors.ts),
+  // light and dark, so the window cannot drift from the app: a floating window is a modal
+  // surface, and the code's chip is raised on it (R-1).
+  const { surface, text } = COLOR_ROLES;
+  const roleOf = {
+    pairing_surface: surface.modal.base,
+    pairing_code_container: surface.modal.raised,
+    pairing_on_code_container: text.primary,
+    pairing_on_surface: text.primary,
+    pairing_on_surface_variant: text.secondary,
   } as const;
-  expect(Object.keys(tokenOf).sort()).toEqual([...used].sort());
-  for (const [name, token] of Object.entries(tokenOf)) {
-    expect(light[name]).toBe(TOKENS[token].android.light);
-    expect(dark[name]).toBe(TOKENS[token].android.dark);
+  expect(Object.keys(roleOf).sort()).toEqual([...used].sort());
+  for (const [name, role] of Object.entries(roleOf)) {
+    expect(light[name]).toBe(role.android.light);
+    expect(dark[name]).toBe(role.android.dark);
   }
   // Text reads on its background in both static appearances (4.5:1).
   for (const set of [light, dark]) {

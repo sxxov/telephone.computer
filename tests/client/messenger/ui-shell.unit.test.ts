@@ -127,10 +127,11 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   );
   expect(stack.props.children).toBe("screens");
   useThemeKind("android");
+  // Android has no plain page: every route sits on the page, under raised groups (§0 R-1).
   expect(
     (draw(ShellStack, { children: null }) as typeof stack).props.screenOptions
       .contentStyle.backgroundColor,
-  ).toBe("#FAFAFA");
+  ).toBe(env.theme.color.surface.screen.base);
 });
 
 test("every screen gets the system's back button with its menu, the system's bar items on iOS, and a title in the label colour", () => {

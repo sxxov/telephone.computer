@@ -1,10 +1,22 @@
-import { FONT_SCALE_MAX, FONT_SCALE_MAX_COMPACT } from "../../limits";
-import { concentric } from "./radius";
+import { SPACING } from "./layout";
+import {
+  ANDROID_TYPE_STYLES,
+  IOS_TYPE_STYLES,
+  type DynamicTypeRamp,
+  type FontWeight,
+  type TextStyleRole,
+  type TypeStyle,
+  type TypeStyleName,
+} from "./typeStyles";
+
+export type { DynamicTypeRamp, FontWeight, TypeStyle };
+export { ANDROID_RADII, IOS_RADII, type Radii } from "./radius";
+export { ANDROID_SIZES, IOS_SIZES, type Sizes } from "./sizes";
 
 /**
- * The text roles. The sizes come from the design's type scale (34, 28, 22,
- * 17, 15, 13, 11), with `display` for one large number; Android keeps
- * Material 3's own sizes at the same roles.
+ * @deprecated Theme v1's text roles, kept until UL-30 so every screen builds.
+ * Each resolves to a type style (`typeStyles.ts`), so it draws what the style
+ * draws; kit components name the styles (`theme.textStyle`).
  */
 export type TextRole =
   | "display"
@@ -17,203 +29,66 @@ export type TextRole =
   | "caption"
   | "micro";
 
-export type FontWeight = "400" | "500" | "600" | "700";
-
-/** The iOS text style a role scales with (`Text`'s `dynamicTypeRamp`). */
-export type DynamicTypeRamp =
-  | "caption2"
-  | "caption1"
-  | "footnote"
-  | "subheadline"
-  | "callout"
-  | "body"
-  | "headline"
-  | "title3"
-  | "title2"
-  | "title1"
-  | "largeTitle";
-
-export type TypeStyle = {
-  fontSize: number;
-  lineHeight: number;
-  fontWeight: FontWeight;
-  letterSpacing: number;
-  /** How far large text may grow this role (see limits.ts). */
-  maxFontSizeMultiplier: number;
+/**
+ * The style each role resolves to. `headline` was a name in a row (Headline
+ * on iOS, titleMedium on Android): the row title in its strong weight, which
+ * is the same size and weight on both platforms.
+ */
+const STYLE_OF: Record<TextRole, TypeStyleName> = {
+  display: "display",
+  largeTitle: "screenTitle",
+  tab: "tabLabel",
+  title: "heading",
+  headline: "rowTitle",
+  body: "body",
+  callout: "supporting",
+  caption: "caption",
+  micro: "micro",
 };
 
-/** The weight a role takes when a screen asks for `strong`. */
+function styleOf(
+  styles: r<Record<TypeStyleName, TextStyleRole>>,
+  role: TextRole,
+): TypeStyle {
+  const style = styles[STYLE_OF[role]];
+  return role === "headline"
+    ? { ...style.rn, fontWeight: style.strong }
+    : { ...style.rn };
+}
+
+function typeOf(
+  styles: r<Record<TypeStyleName, TextStyleRole>>,
+): Record<TextRole, TypeStyle> {
+  const roles = Object.keys(STYLE_OF) as TextRole[];
+  return Object.fromEntries(
+    roles.map((role: TextRole) => [role, styleOf(styles, role)]),
+  ) as Record<TextRole, TypeStyle>;
+}
+
+/** @deprecated The weight a role takes when a screen asks for `strong`; a style carries its own. */
 export const STRONG_WEIGHT: FontWeight = "600";
 
-function style(
-  fontSize: number,
-  lineHeight: number,
-  fontWeight: FontWeight,
-  options: r<{ letterSpacing?: number; compact?: boolean }> = {},
-): TypeStyle {
-  return {
-    fontSize,
-    lineHeight,
-    fontWeight,
-    letterSpacing: options.letterSpacing ?? 0,
-    maxFontSizeMultiplier:
-      options.compact === true ? FONT_SCALE_MAX_COMPACT : FONT_SCALE_MAX,
-  };
-}
+/** @deprecated Read `theme.textStyle`. */
+export const IOS_TYPE: Record<TextRole, TypeStyle> = typeOf(IOS_TYPE_STYLES);
+/** @deprecated Read `theme.textStyle`. */
+export const ANDROID_TYPE: Record<TextRole, TypeStyle> =
+  typeOf(ANDROID_TYPE_STYLES);
 
-export const IOS_TYPE: Record<TextRole, TypeStyle> = {
-  display: style(34, 41, "700", { compact: true }),
-  largeTitle: style(34, 41, "700", { letterSpacing: 0.2 }),
-  tab: style(28, 34, "700", { compact: true }),
-  title: style(22, 28, "600"),
-  headline: style(17, 22, "600"),
-  body: style(17, 22, "400"),
-  callout: style(15, 20, "400"),
-  caption: style(13, 18, "400"),
-  micro: style(11, 13, "600", { letterSpacing: 0.3, compact: true }),
-};
+/** @deprecated The iOS text style each role grows with; read `theme.textStyle[style].ramp`. */
+export const IOS_RAMP: Record<TextRole, DynamicTypeRamp> = Object.fromEntries(
+  (Object.keys(STYLE_OF) as TextRole[]).map((role: TextRole) => [
+    role,
+    IOS_TYPE_STYLES[STYLE_OF[role]].ramp,
+  ]),
+) as Record<TextRole, DynamicTypeRamp>;
 
-/**
- * The iOS text style each role follows as the person changes the text size
- * (ui.md section 1.3), so Dynamic Type grows it along that style's own curve.
- * The sizes above are those styles at the default text size. Android has no
- * ramp: React Native scales its sp sizes by the system font size.
- */
-export const IOS_RAMP: Record<TextRole, DynamicTypeRamp> = {
-  display: "largeTitle",
-  largeTitle: "largeTitle",
-  tab: "title1",
-  title: "title2",
-  headline: "headline",
-  body: "body",
-  callout: "subheadline",
-  caption: "footnote",
-  micro: "caption2",
-};
-
-/** Material 3's type scale at the same roles (ui.md 1.10): display is displaySmall, tab is titleSmall. */
-export const ANDROID_TYPE: Record<TextRole, TypeStyle> = {
-  display: style(36, 44, "400", { compact: true }),
-  largeTitle: style(28, 36, "400"),
-  tab: style(14, 20, "500", { compact: true }),
-  title: style(22, 28, "400"),
-  headline: style(16, 24, "500"),
-  body: style(16, 24, "400"),
-  callout: style(14, 20, "400"),
-  caption: style(12, 16, "400"),
-  micro: style(11, 16, "600", { compact: true }),
-};
-
-/** Spacing steps; screen sides are `lg` (lists) or `xl` (titles). */
+/** @deprecated Spacing steps of theme v1, each a step of the scale (`SPACING`); kit components read the layout roles. */
 export const SPACE = {
-  xs: 4,
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  xxxl: 32,
+  xs: SPACING[1],
+  sm: SPACING[2],
+  md: SPACING[3],
+  lg: SPACING[4],
+  xl: SPACING[5],
+  xxl: SPACING[6],
+  xxxl: SPACING[8],
 } as const;
-
-export type Radii = {
-  /** Cards, grouped cells and explanation panels. */
-  card: number;
-  /** Capsule fields and buttons are half their height; this is the 44 pt one. */
-  capsule: number;
-  /** An outer bubble corner. */
-  bubble: number;
-  /** A corner touching a neighbouring bubble, or the bubble's tail. */
-  bubbleTight: number;
-  sheet: number;
-  /** An element inside a sheet, inset by 12 points. */
-  sheetInner: number;
-  /** A card in the timeline, beside the bubbles, and its rows inset by 6. */
-  inlineCard: number;
-  inlineCardInner: number;
-};
-
-/** How far content sits inside a sheet's edge, and a row inside a card. */
-const SHEET_INSET = 12;
-const CARD_INSET = 6;
-
-function radii(card: number, sheet: number, inlineCard: number): Radii {
-  return {
-    card,
-    capsule: 22,
-    bubble: 18,
-    bubbleTight: 6,
-    sheet,
-    sheetInner: concentric(sheet, SHEET_INSET),
-    inlineCard,
-    inlineCardInner: concentric(inlineCard, CARD_INSET),
-  };
-}
-
-export const IOS_RADII: Radii = radii(18, 30, 20);
-export const ANDROID_RADII: Radii = radii(16, 28, 16);
-
-export type Sizes = {
-  /** The smallest touch target: 44 pt on iOS, 48 dp on Android. */
-  hit: number;
-  /** Round icon buttons, regular and small (small keeps the touch target). */
-  iconButton: number;
-  iconButtonSmall: number;
-  /** The primary and secondary button heights. */
-  button: number;
-  /** A search field: the capsule on iOS, Material's search bar on Android. */
-  field: number;
-  /** One-line and two-line list rows. */
-  row: number;
-  rowTall: number;
-  /** A row that leads with a person or a profile: the chat row's height. */
-  rowProminent: number;
-  /** The icon tile that leads a row, and the glyph inside it. */
-  iconTile: number;
-  iconTileGlyph: number;
-  /** Where a list's separator starts, by what leads the row. */
-  inset: { none: number; icon: number; app: number; avatar: number };
-  /** Network badge and its offset past the avatar's corner. */
-  networkBadge: number;
-  networkBadgeOffset: number;
-  /** The room scrolled content leaves above the bottom action's button on iOS, which floats over it. */
-  actionInset: number;
-  /** The bottom action area on Android, in the page colour, above the navigation bar. */
-  actionBar: number;
-};
-
-export const IOS_SIZES: Sizes = {
-  hit: 44,
-  iconButton: 44,
-  iconButtonSmall: 32,
-  button: 52,
-  field: 44,
-  row: 60,
-  rowTall: 64,
-  rowProminent: 76,
-  iconTile: 30,
-  iconTileGlyph: 18,
-  inset: { none: 16, icon: 60, app: 74, avatar: 80 },
-  networkBadge: 16,
-  networkBadgeOffset: -4,
-  actionInset: 90,
-  actionBar: 0,
-};
-
-export const ANDROID_SIZES: Sizes = {
-  hit: 48,
-  iconButton: 40,
-  iconButtonSmall: 28,
-  button: 40,
-  field: 56,
-  row: 56,
-  rowTall: 72,
-  rowProminent: 80,
-  iconTile: 40,
-  iconTileGlyph: 24,
-  inset: { none: 16, icon: 16, app: 16, avatar: 16 },
-  networkBadge: 16,
-  networkBadgeOffset: -2,
-  actionInset: 0,
-  // The medium button (56) with 16 dp above and below it (ui.md 1.10).
-  actionBar: 88,
-};

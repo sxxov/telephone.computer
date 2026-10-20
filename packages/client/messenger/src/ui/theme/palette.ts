@@ -1,22 +1,31 @@
 import { DynamicColorIOS, PlatformColor, type ColorValue } from "react-native";
+import { COLOR_ROLES } from "./colors";
+import type { IosSource, Scheme, TokenSpec } from "./spec";
 import {
   AVATAR,
   SPACE_ICON_TINTS,
   TOKENS,
   type AvatarTintSpec,
-  type IosSource,
-  type Scheme,
   type TokenName,
-  type TokenSpec,
 } from "./tokens";
 
 type PlatformName = "ios" | "android";
 
+/** A tree of colour specs, resolved: every spec becomes the colour a view draws. */
+type Resolved<Tree> = {
+  readonly [Key in keyof Tree]: Tree[Key] extends TokenSpec
+    ? ColorValue
+    : Resolved<Tree[Key]>;
+};
+
 /**
- * Every design-system token, resolved for one platform and appearance. On iOS a
- * colour is a system colour or a dynamic colour, so it is an opaque value, never
- * a string: draw it, never parse or mix it.
+ * The semantic colour roles of a platform and appearance (`colors.ts`). On
+ * iOS a colour is a system colour or a dynamic colour, so it is an opaque
+ * value, never a string: draw it, never parse or mix it.
  */
+export type ColorRoles = Resolved<typeof COLOR_ROLES>;
+
+/** @deprecated Theme v1's tokens, by name (`tokens.ts`); read `ColorRoles`. */
 export type Tokens = Record<TokenName, ColorValue>;
 
 export type AvatarTint = { background: ColorValue; text: ColorValue };
@@ -49,18 +58,56 @@ function valueOf(
   return platform === "ios" ? iosValue(spec.ios) : spec.android[scheme];
 }
 
-/**
- * The tokens of a platform and appearance. iOS tokens adapt to the system
- * appearance themselves, so both of its schemes give the same values.
- */
-export function resolveTokens(platform: PlatformName, scheme: Scheme): Tokens {
-  const entries = Object.entries(TOKENS) as [TokenName, TokenSpec][];
+function isSpec(node: object): node is TokenSpec {
+  return "ios" in node && "android" in node;
+}
+
+/** Each spec of a tree, once, with the colour it resolves to. */
+function resolveLeaves(
+  tree: object,
+  resolve: (spec: r<TokenSpec>) => ColorValue,
+): [object, ColorValue][] {
+  return Object.values(tree).flatMap((node: object) =>
+    isSpec(node)
+      ? [[node, resolve(node)] as [object, ColorValue]]
+      : resolveLeaves(node, resolve),
+  );
+}
+
+/** The tree with each spec replaced by its colour. */
+function mapTree(
+  tree: object,
+  colours: ReadonlyMap<object, ColorValue>,
+): object {
   return Object.fromEntries(
+    Object.entries(tree).map(([name, node]: readonly [string, object]) => [
+      name,
+      isSpec(node) ? colours.get(node) : mapTree(node, colours),
+    ]),
+  );
+}
+
+/**
+ * The roles of a platform and appearance, and the deprecated tokens. A token
+ * is a role's own spec, so it resolves to the very same colour value.
+ */
+export function resolveColors(
+  platform: PlatformName,
+  scheme: Scheme,
+): { color: ColorRoles; tokens: Tokens } {
+  const colours = new Map<object, ColorValue>(
+    resolveLeaves(COLOR_ROLES, (spec: r<TokenSpec>) =>
+      valueOf(platform, scheme, spec),
+    ),
+  );
+  const entries = Object.entries(TOKENS) as [TokenName, TokenSpec][];
+  const tokens = Object.fromEntries(
     entries.map(([name, spec]: readonly [TokenName, TokenSpec]) => [
       name,
-      valueOf(platform, scheme, spec),
+      colours.get(spec) ?? valueOf(platform, scheme, spec),
     ]),
   ) as Tokens;
+  return { color: mapTree(COLOR_ROLES, colours) as ColorRoles, tokens };
 }
 
 function tintOf(

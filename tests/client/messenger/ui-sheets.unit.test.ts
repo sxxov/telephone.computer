@@ -45,24 +45,32 @@ function routeOf(name: string): string {
   return layout.slice(start, layout.indexOf("/>", start));
 }
 
-test("the sheet colour is surfaceContainerLow on Android, in light and dark, and the system background on iOS", () => {
-  expect(sheetColor(themeOf("android"))).toBe("#F4F4F4");
-  expect(sheetColor(themeOf("android-dark"))).toBe("#141414");
-  // The reply sheet and the memories sheet draw `popover`, the same token.
-  expect(themeOf("android").tokens.popover).toBe("#F4F4F4");
-  expect(themeOf("android-dark").tokens.popover).toBe("#141414");
+/** The modal surface: the page tone in light, a step above the page in dark (§0 R-1). */
+const MODAL = { light: "#EEEEEE", dark: "#1C1C1C" } as const;
+
+test("the sheet colour is the modal surface on Android, in light and dark, and the system background on iOS", () => {
+  for (const [kind, scheme] of [
+    ["android", "light"],
+    ["android-dark", "dark"],
+  ] as const) {
+    const theme = themeOf(kind);
+    expect(sheetColor(theme)).toBe(theme.color.surface.modal.base);
+    expect(sheetColor(theme)).toBe(MODAL[scheme]);
+    // The reply sheet and the memories sheet draw `popover`, the same role.
+    expect(theme.tokens.popover).toBe(theme.color.surface.modal.base);
+  }
   expect(sheetColor(themeOf("ios"))).toBe(themeOf("ios").tokens.backgroundList);
 });
 
-test("a sheet route on Android is surfaceContainerLow with M3's 28 dp top corners; iOS asks nothing of the system's sheet", () => {
+test("a sheet route on Android is the modal surface with M3's 28 dp top corners; iOS asks nothing of the system's sheet", () => {
   useThemeKind("android");
   expect(useBar().sheet).toEqual({
-    contentStyle: { backgroundColor: "#F4F4F4" },
+    contentStyle: { backgroundColor: MODAL.light },
     sheetCornerRadius: 28,
   });
   useThemeKind("android-dark");
   expect(useBar().sheet).toMatchObject({
-    contentStyle: { backgroundColor: "#141414" },
+    contentStyle: { backgroundColor: MODAL.dark },
   });
   useThemeKind("ios");
   expect(useBar().sheet).toEqual({});
@@ -71,11 +79,11 @@ test("a sheet route on Android is surfaceContainerLow with M3's 28 dp top corner
   expect(routeOf("settings/sign-in")).toContain("...bar.sheet");
 });
 
-test("the kit's bottom sheet is #F4F4F4 on Android, and #141414 in dark", () => {
+test("the kit's bottom sheet is the modal surface on Android, in light and dark", () => {
   const child = { type: "Content", props: {} };
   for (const [kind, colour] of [
-    ["android", "#F4F4F4"],
-    ["android-dark", "#141414"],
+    ["android", MODAL.light],
+    ["android-dark", MODAL.dark],
   ] as const) {
     useThemeKind(kind);
     const open = draw(BottomSheet, {
@@ -99,7 +107,7 @@ test("the sign-in sheet's body is the sheet colour, not the page colour", () => 
     });
     return styleOf(nodes(tree, "View")[0]!).backgroundColor;
   };
-  expect(body("android")).toBe("#F4F4F4");
-  expect(body("android-dark")).toBe("#141414");
+  expect(body("android")).toBe(MODAL.light);
+  expect(body("android-dark")).toBe(MODAL.dark);
   expect(body("ios")).toBe(env.theme.tokens.backgroundList);
 });

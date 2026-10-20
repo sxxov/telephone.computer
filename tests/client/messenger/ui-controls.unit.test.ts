@@ -97,12 +97,13 @@ test("text names a design-system colour token, and follows the appearance", () =
   expect(colour("mutedForeground")).toBe("#A3A3A3");
   useThemeKind("ios-dark");
   expect(colour("mutedForeground")).toBe(env.theme.tokens.mutedForeground);
+  // A pure grey, never the system's blue-leaning secondary label (§0 R-2).
   expect(colour("mutedForeground")).toEqual({
     dynamic: {
-      light: "rgba(60,60,67,0.78)",
-      dark: "rgba(235,235,245,0.60)",
-      highContrastLight: "rgba(60,60,67,0.92)",
-      highContrastDark: "rgba(235,235,245,0.85)",
+      light: "rgba(60,60,60,0.78)",
+      dark: "rgba(235,235,235,0.60)",
+      highContrastLight: "rgba(60,60,60,0.92)",
+      highContrastDark: "rgba(235,235,235,0.85)",
     },
   });
 });
@@ -175,15 +176,14 @@ test("iOS draws glass in light and in dark, and leaves Reduce Transparency to th
   }
 });
 
-test("on Android a glass surface is a Material tonal surface, in light and in dark", () => {
-  for (const [kind, fill] of [
-    ["android", "#E8E8E8"],
-    ["android-dark", "#1F1F1F"],
-  ] as const) {
+test("on Android a glass surface is a Material tonal surface, the ladder's quiet fill, in light and in dark", () => {
+  for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const tree = draw(GlassSurface, {});
     expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(fill);
+    expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(
+      env.theme.color.surface.screen.inset,
+    );
   }
 });
 
@@ -426,7 +426,7 @@ test("on Android the secondary button is a tonal button or a text button, in a h
   const tonal = draw(SecondaryButton, { label: "Skip", onPress: noop });
   const [button] = nodes(tonal, "FilledTonalButton");
   expect(button?.props.colors).toMatchObject({
-    containerColor: "#E8E8E8",
+    containerColor: env.theme.color.surface.screen.inset,
     contentColor: "#171717",
   });
   // The tonal button spans its layout; only a text button is centred by default.
@@ -541,7 +541,9 @@ test("on Android an icon button is a tonal circle in a 48 dp touch area", () => 
   });
   expect(nodes(tonal, "FilledTonalIconButton")).toHaveLength(1);
   const [button] = nodes(tonal, "FilledTonalIconButton");
-  expect(button?.props.colors).toMatchObject({ containerColor: "#E8E8E8" });
+  expect(button?.props.colors).toMatchObject({
+    containerColor: env.theme.color.surface.screen.inset,
+  });
   // Material's own 40 dp container, which grows its touch target to 48 dp (a size here would stop it), in a 48 dp host that hands the 4 dp back to the row.
   expect(modifiersOf(button!).map((modifier) => modifier.$type)).toEqual([
     "semantics",
@@ -702,9 +704,9 @@ test("press feedback: iOS highlights a pressed row and dims anything else, Andro
   expect(
     pressFeedback(env.theme, box, { row: true }).style({ pressed: true }),
   ).toEqual([box, { backgroundColor: env.theme.tokens.pressed }]);
-  // The highlight is a system colour, so it adapts to dark by itself.
+  // The highlight is the app's own pure grey pair, so it adapts to dark by itself.
   expect<unknown>(env.theme.tokens.pressed).toEqual({
-    semantic: ["systemGray5"],
+    dynamic: { light: "#E5E5E5", dark: "#3A3A3A" },
   });
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);

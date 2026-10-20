@@ -2,13 +2,13 @@
 <!-- The pairing window's colours (plan064 NU-14, neutral since C135): the app's monochrome Material 3
      roles, light, the same fixed scheme as the app (ui.md sections 1.1 and 1.2), not the wallpaper's
      colours. values-night has the dark scheme; both files define the same names. Each is the light
-     Android value of a design token (src/ui/theme/tokens.ts, NU-01), and a test holds them equal, so
+     Android value of a colour role (src/ui/theme/colors.ts, UL-02), and a test holds them equal, so
      change a colour there first. -->
 <resources>
-    <!-- Surface container: the window's background. -->
-    <color name="pairing_surface">#E8E8E8</color>
-    <!-- Primary container and its content: the code's chip. -->
-    <color name="pairing_code_container">#E5E5E5</color>
+    <!-- The modal surface: the window's background. -->
+    <color name="pairing_surface">#EEEEEE</color>
+    <!-- The raised surface on it and its text: the code's chip, lighter than the window (R-1). -->
+    <color name="pairing_code_container">#FFFFFF</color>
     <color name="pairing_on_code_container">#171717</color>
     <!-- On surface and on surface variant: the title and the step line. -->
     <color name="pairing_on_surface">#171717</color>

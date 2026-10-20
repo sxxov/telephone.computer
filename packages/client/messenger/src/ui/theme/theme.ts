@@ -1,10 +1,18 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ColorValue } from "react-native";
 import {
+  ANDROID_LAYOUT,
+  IOS_LAYOUT,
+  SPACING,
+  type LayoutRoles,
+} from "./layout";
+import { MOTION_ROLES } from "./motion";
+import {
   avatarOf,
-  resolveTokens,
+  resolveColors,
   spaceIconTintsOf,
   type AvatarTint,
+  type ColorRoles,
   type Tokens,
 } from "./palette";
 import {
@@ -22,26 +30,46 @@ import {
   type TextRole,
   type TypeStyle,
 } from "./scale";
-import { NETWORK_TOKEN, type Scheme, type TokenName } from "./tokens";
+import type { Scheme } from "./spec";
+import { NETWORK_TOKEN, type TokenName } from "./tokens";
+import {
+  ANDROID_TYPE_STYLES,
+  IOS_TYPE_STYLES,
+  type TextStyleRole,
+  type TypeStyleName,
+} from "./typeStyles";
 
 export type { Scheme, TokenName };
 
 type Platform = "ios" | "android";
 
-/** Everything a component reads to draw itself on this platform and appearance. */
+/**
+ * Everything a kit component reads to draw itself on this platform and
+ * appearance (ui-library.md §5.5): the roles, and theme v1's names, which
+ * resolve to them until UL-30 removes them.
+ */
 export type Theme = {
   platform: Platform;
   /** The system appearance; `@expo/ui` hosts take it. iOS colours adapt to it by themselves. */
   scheme: Scheme;
-  /** The design-system tokens, by name: the only colours a view draws with. */
-  tokens: Tokens;
+  /** The semantic colour roles: the surface ladder, text, accent, status, lines, state, scrims and content. */
+  color: ColorRoles;
+  /** The type styles, each with its React Native style, Dynamic Type ramp and `strong` weight. */
+  textStyle: Record<TypeStyleName, TextStyleRole>;
+  /** The spacing scale, for the kit only; screens use the layout roles. */
+  spacing: typeof SPACING;
+  layout: LayoutRoles;
+  /** The radius roles (and theme v1's radii). */
+  radius: Radii;
+  /** The size roles: icons, avatars, tiles, controls and the touch target (and theme v1's sizes). */
+  size: Sizes;
+  motion: typeof MOTION_ROLES;
   /**
-   * What a `@expo/ui` host seeds its native palette from: the neutral accent
-   * (C135). On iOS it is the SwiftUI tint, so a host that must keep the system's
-   * own colours (a switch) takes no seed. On Android it makes the Material 3
-   * palette of a Compose host, in place of the wallpaper's: monochrome, because
-   * the `@expo/ui` patch (patches/, C135) seeds `SchemeMonochrome`, where the
-   * upstream `SchemeTonalSpot` would give any grey seed a blue-teal hue. A
+   * What a `@expo/ui` host seeds its native palette from: the accent (C135).
+   * On iOS it is the SwiftUI tint, so a host that must keep the system's own
+   * colours (a switch) takes no seed. On Android it makes the Material 3
+   * palette of a Compose host, in place of the wallpaper's: monochrome,
+   * because the `@expo/ui` patch (patches/, C135) seeds `SchemeMonochrome`. A
    * Compose host must always pass it, or Android 12 and later follow the wallpaper.
    */
   seed: ColorValue;
@@ -49,12 +77,14 @@ export type Theme = {
   avatar: AvatarTint;
   /** The colours a Space icon can take, in the contract's order: a person's own choice, not the brand. */
   spaceIconTints: readonly AvatarTint[];
+  /** @deprecated Theme v1's colour tokens; each is a role of `color`. */
+  tokens: Tokens;
+  /** @deprecated Theme v1's text roles; read `textStyle`. */
   type: Record<TextRole, TypeStyle>;
-  /** The iOS text style of each role; Android has none. */
+  /** @deprecated The iOS text style of each v1 role; Android has none. */
   ramp: Partial<Record<TextRole, DynamicTypeRamp>>;
+  /** @deprecated Theme v1's spacing steps; read `layout` (or `spacing` in the kit). */
   space: typeof SPACE;
-  radius: Radii;
-  size: Sizes;
 };
 
 function build(
@@ -64,20 +94,28 @@ function build(
 ): Theme {
   const ios = platform === "ios";
   // An iOS colour adapts to the appearance itself, so both schemes share one set.
-  const tokens = sibling?.tokens ?? resolveTokens(platform, scheme);
+  const colors =
+    sibling === undefined
+      ? resolveColors(platform, scheme)
+      : { color: sibling.color, tokens: sibling.tokens };
   return {
     platform,
     scheme,
-    tokens,
-    seed: tokens.primary,
+    color: colors.color,
+    textStyle: ios ? IOS_TYPE_STYLES : ANDROID_TYPE_STYLES,
+    spacing: SPACING,
+    layout: ios ? IOS_LAYOUT : ANDROID_LAYOUT,
+    radius: ios ? IOS_RADII : ANDROID_RADII,
+    size: ios ? IOS_SIZES : ANDROID_SIZES,
+    motion: MOTION_ROLES,
+    seed: colors.color.accent.fill,
     avatar: sibling?.avatar ?? avatarOf(platform, scheme),
     spaceIconTints:
       sibling?.spaceIconTints ?? spaceIconTintsOf(platform, scheme),
+    tokens: colors.tokens,
     type: ios ? IOS_TYPE : ANDROID_TYPE,
     ramp: ios ? IOS_RAMP : {},
     space: SPACE,
-    radius: ios ? IOS_RADII : ANDROID_RADII,
-    size: ios ? IOS_SIZES : ANDROID_SIZES,
   };
 }
 

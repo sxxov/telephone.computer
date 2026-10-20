@@ -42,19 +42,31 @@ right and that sentence is out of date.
 
 Colours come from one design system of semantic tokens in the style of shadcn and Tailwind: each token has a name, a light value and a dark value ([C132](decisions.md)). On iOS a token resolves to a system colour (`PlatformColor`) where one fits, except greys: wherever the app picks a grey itself it is pure greyscale, never the system's tinted grey (§0 R-2). Where the app picks a colour itself, it is the neutral accent: near-black #171717 in light mode and near-white #EDEDED in dark mode, with the opposite neutral for text on it ([C135](decisions.md)). On Android a token resolves to a monochrome Material 3 light and dark scheme, with no hue. Components and screens name tokens, never colour values. The tables below give the light values. Dark values come from the system's dark colours and the M3 dark scheme, and every pair meets section 1.9.
 
-| Token | iOS | Android (M3 role) |
-| --- | --- | --- |
-| background | systemBackground (chat list), systemGroupedBackground (grouped screens) | surface |
-| foreground | label | onSurface |
-| card | secondarySystemGroupedBackground | surfaceContainerLow |
-| muted / muted-foreground | tertiarySystemFill / secondaryLabel | surfaceContainerHigh / onSurfaceVariant |
-| primary / primary-foreground | the accent: #171717 / white (dark: #EDEDED / #0A0A0A) | primary / onPrimary |
-| accent / accent-foreground | a neutral fill (tertiarySystemFill) / label | primaryContainer / onPrimaryContainer (neutral greys) |
-| destructive | systemRed | error |
-| border | separator | outlineVariant |
-| ring | the accent | primary |
+| Role (theme v1 token) | iOS light / dark | Android light / dark | Use |
+| --- | --- | --- | --- |
+| `surface.plain` (backgroundList) | #FFFFFF / #000000 | the page: #EEEEEE / #000000 | The iOS chat list, with nothing raised on it. Android has no plain page |
+| `surface.screen.base` (background, backgroundGrouped) | #F2F2F2 / #000000 | #EEEEEE / #000000 | Every page, the conversation's included |
+| `surface.screen.raised` (card, cardGrouped, bubbleIn) | #FFFFFF / #1C1C1C | #FFFFFF / #1C1C1C | Groups, cards, incoming bubbles, the Android chats container |
+| `surface.screen.inset` (muted, secondary, accent, floating) | #E2E2E2 / #262626 | #E2E2E2 / #262626 | Fields, the search field, chips and quiet fills |
+| `surface.modal.base` (popover) | #F2F2F2 / #1C1C1C | #EEEEEE / #1C1C1C | Sheets, dialogs and menus: the page tone in light, a step up in dark |
+| `surface.modal.raised` | #FFFFFF / #292929 | #FFFFFF / #292929 | Groups and cards in a sheet |
+| `surface.modal.inset` | #E2E2E2 / #313131 | #E2E2E2 / #313131 | Fields in a sheet |
+| `text.primary` (foreground) | label: #000000 / #FFFFFF | #171717 / #EDEDED | Titles, row titles, body text |
+| `text.secondary` (mutedForeground) | rgba(60,60,60,0.78) / rgba(235,235,235,0.60) | #4A4A4A / #A3A3A3 | Previews, captions, supporting text |
+| `text.tertiary` (subtle) | rgba(60,60,60,0.30) / rgba(235,235,235,0.30) | #737373 / #8A8A8A | Decoration only: chevrons, disabled glyphs |
+| `text.disabled` (disabledForeground) | rgba(60,60,60,0.60) / rgba(235,235,235,0.30) | rgba(23,23,23,0.38) / rgba(237,237,237,0.38) | Disabled labels |
+| `text.onAccent` (primaryForeground) | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | Text on the accent |
+| `text.onMedia` (fixedForeground) | #FFFFFF | #FFFFFF | Text on a network badge or a photo |
+| `accent.fill` (primary, ring, bubbleOut) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, outgoing bubbles, selection marks, links |
+| `status.destructive` | #CC0014 / #FF6961 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
+| `status.failure`, `status.offline` | #B42318 / #FF8A80; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
+| `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
+| `state.pressed` | #E5E5E5 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
+| `state.selected` (container) | #DCDCDC / #333333 | #DCDCDC / #333333 | A menu's picked item, an icon container |
+| `state.disabledFill` (disabled) | rgba(120,120,120,0.16) / rgba(120,120,120,0.32) | rgba(23,23,23,0.12) / rgba(237,237,237,0.12) | A disabled control's fill |
+| `scrim.modal`, `scrim.media` | rgba(0,0,0,0.32) / rgba(0,0,0,0.50); rgba(0,0,0,0.55) | the same | Behind a modal sheet or dialog (§0 R-9); the pill behind a photo's time |
 
-The card token is a raised surface on both platforms, lighter than its page in light and dark (§0 R-1), and the iOS greys named here are pure greyscale rather than the system's tinted values (§0 R-2). §0 wins where this table differs, and UL-02 updates the values.
+The values are theme v2's (`src/ui/theme/reference.ts`, roles in `colors.ts`, UL-02). The ladder is pinned by a test: a raised surface is lighter than its base in both contexts, light and dark (§0 R-1), and every grey the app picks is pure greyscale on both platforms (§0 R-2); system bars, menus, alerts and the keyboard keep their own colours.
 
 App tokens beyond these: bubble-in, bubble-out, failure, offline, the network colours, the avatar fill and the photo placeholder.
 
@@ -62,35 +74,31 @@ iOS, light:
 
 | Role | Value | Use |
 | --- | --- | --- |
-| Chat list background | #FFFFFF | The full-width chat list |
-| Grouped background | #F2F2F7 | Every other screen |
-| Label | #000000 | Titles, row titles, body text |
-| Secondary label | rgba(60,60,67,0.78); dark: the system's secondaryLabel | Previews, captions, menu section titles. The system's light value (0.60) is 3.4:1 on white, short of section 1.9's 4.5:1 |
-| Tertiary label | rgba(60,60,67,0.30) | Decoration only, never meaning |
-| Separator | rgba(60,60,67,0.18) | Inset hairlines inside lists |
-| Fill | rgba(120,120,128,0.12) | Search capsule, disabled buttons |
-| Accent | #171717 (dark: #EDEDED) | Primary buttons, selected tabs and segments, unread badges, outgoing bubbles, selection checks and rings, links in content. System switches and bar items keep their system colours |
-| Accent fill | tertiarySystemFill | Quote boxes, chips and other quiet fills |
+| Chat list background | #FFFFFF | The full-width chat list (`surface.plain`) |
+| Page | #F2F2F2 | Every other screen (`surface.screen.base`), and a sheet (`surface.modal.base`) |
+| Groups and cards | #FFFFFF | Raised on the page (`surface.screen.raised`) |
+| Label | #000000 | Titles, row titles, body text (the system's label) |
+| Secondary label | rgba(60,60,60,0.78); dark rgba(235,235,235,0.60) | Previews, captions, menu section titles. 0.78 keeps 4.5:1 on every fill, where the system's 0.60 is 3.4:1 on white |
+| Tertiary label | rgba(60,60,60,0.30) | Decoration only, never meaning |
+| Separator | rgba(60,60,60,0.29) | Inset hairlines inside lists |
+| Fill | #E2E2E2 (dark #262626) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
+| Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles, selection checks and rings, links in content. System switches and bar items keep their system colours |
 | Destructive | #CC0014 in app-drawn text; dark #FF6961 | Destructive text and glyphs the app draws. System alerts and menus draw systemRed (#FF3B30) themselves, which is 3.4:1 on white |
 | Failure | #B42318 | "Not sent · Retry", "Couldn't send", Retry |
-| Offline | #9A5B00 | "Waiting for network" |
-| Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus and the composer |
-
-§0 wins where this table differs, and UL-02 updates the values: the tinted greys (#F2F2F7, rgba(60,60,67,…), rgba(120,120,128,…)) become pure greyscale (§0 R-2), the grouped background and fills follow the lighter-is-raised ladder (§0 R-1), "selected tabs" means the selected Space pill (§0 R-7), and the Glass row also covers every button the app draws (§0 R-3).
+| Offline | #8F5400 | "Waiting for network" |
+| Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus, the composer and every button the app draws (§0 R-3) |
 
 Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens and their contrast tests):
 
 | Role | Value |
 | --- | --- |
-| Surface | a neutral near-white, about #FAFAFA (screen background) |
-| Surface container low / container / high | neutral greys, about #F4F4F4 / #EEEEEE (list segments) / #E8E8E8 (search bar) |
+| Page | #EEEEEE, M3's surfaceContainer (`surface.screen.base`); a sheet, a dialog and a menu take it too (`surface.modal.base`) |
+| Groups, cards and the chats container | #FFFFFF, M3's surfaceContainerLowest (`surface.screen.raised`), lighter than the page (§0 R-1) |
+| Fields and quiet fills | #E2E2E2 (`surface.screen.inset`) |
 | Primary / on primary | #171717 / #FFFFFF (dark: #EDEDED / #0A0A0A) |
-| Primary container / on it | a neutral grey, about #E5E5E5 / #171717 |
-| Secondary container | a neutral grey, about #E8E8E8 |
+| Selected item, icon container | #DCDCDC (`state.selected`) |
 | On surface / on surface variant | #171717 / #4A4A4A |
-| Outline variant | about #CACACA, dividers only |
-
-In light mode the container greys here are darker than the surface, so a list segment would sit darker than its page: §0 R-1 wins, and UL-02 updates the values.
+| Outline variant | #CACACA, dividers only |
 
 Both platforms:
 
@@ -98,7 +106,7 @@ Both platforms:
 - Avatar initials are weight 600 on a neutral grey, as the system's monograms are: dark grey initials on a light grey (about #E5E5EA / #3C3C43) in light mode, light on dark grey (about #3A3A3C / #EBEBF5) in dark mode. There is no per-person colour.
 - Photo placeholders use a neutral grey (about #E5E5EA; dark #2C2C2E).
 
-The avatar and photo greys above are pure greyscale too (§0 R-2); UL-02 sets their values.
+The avatar and photo greys are pure greyscale (§0 R-2): the monogram is #E5E5E5 with #3C3C3C initials (dark #3A3A3A with #EBEBEB), and the photo placeholder #E5E5E5 (dark #2C2C2C), on both platforms.
 
 ### 1.3 Type scale
 
@@ -106,19 +114,21 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 
 | Style | iOS text style | Size / line at default | Weight | Used for |
 | --- | --- | --- | --- | --- |
-| Large title | Large Title | 34 / 41 | Bold | Screen and first-run titles; the system large title wherever there is a bar |
-| Headline | Title 2 | 22 / 28 | Semibold | Headings in sheets and first-run feature pages |
-| Nav title | Headline | 17 / 22 | Semibold | The bar title, drawn by the system |
-| Body | Body | 17 / 22 | Regular | Body text and first-run subtitles |
-| Section header | Headline | 17 / 22 | Semibold | Sentence-case headers on screens |
-| Button label | Headline | 17 / 22 | Semibold | Primary buttons; system buttons set their own |
-| Row title | Callout | 16 / 21 | Semibold | Chat names, memory text |
-| Small button | Subheadline | 15 / 20 | Semibold | Link controls and text buttons in lists |
-| Row preview | Subheadline | 15 / 20 | Regular | Chat previews |
-| Caption | Footnote | 13 / 18 | Regular, secondary | Captions, footers, menu section titles |
-| Micro | Caption 2 | 11 / 13 | Semibold | Badge numerals, times inside bubbles |
+| `screenTitle` | Large Title | 34 / 41 | Bold | Every large title, first-run and flow steps included; the system large title wherever there is a bar |
+| `heading` | Title 2 | 22 / 28 | Semibold | Headings in sheets, dialogs and first-run feature pages |
+| `display` | Large Title | 34 / 41 | Bold | One big number (the gift) |
+| (nav title) | Headline | 17 / 22 | Semibold | The bar title, drawn by the system |
+| `sectionHeader` | Headline | 17 / 22 | Semibold | Sentence-case list section headers |
+| `rowTitle` | Body | 17 / 22 | Regular; strong Semibold | A list item's headline; a person's or chat's name is `rowTitle` strong |
+| `body` | Body | 17 / 22 | Regular | Body text and first-run subtitles |
+| `supporting` | Subheadline | 15 / 20 | Regular | Chat previews and supporting text |
+| `button` | Headline | 17 / 22 | Semibold | Labels of the buttons the kit draws; system buttons set their own |
+| `smallButton` | Subheadline | 15 / 20 | Semibold | Small buttons and chips |
+| `caption` | Footnote | 13 / 18 | Regular | Captions, footers, times in rows, menu section titles |
+| `micro` | Caption 2 | 11 / 13 | Semibold | Badge numerals, times inside bubbles |
+| `tabLabel` | Subheadline (the system draws its own segments) | 15 / 20 | Semibold | Segment labels |
 
-A person's or chat's name in a row is Body 17 / 22 semibold on iOS, not the Callout 16 of the Row title line (the UI library's `strong` weight on Body, ui-library.md §5.5), and the text buttons of the Small button line are glass buttons on iOS (§0 R-3). UL-02 updates the values.
+Each style also names its SwiftUI text style and weight and its Compose typography, so text in a native host matches (`src/ui/theme/typeStyles.ts`, `nativeFont`). `strong` is the same style one weight heavier, never another size: semibold on a regular style, bold on a semibold one. The text buttons of the `smallButton` line are glass buttons on iOS (§0 R-3).
 
 - No small all-caps labels, anywhere.
 - First-run screens use only the Large Title, Title 2, Body, Subheadline and Footnote styles.
@@ -185,30 +195,33 @@ Android is Material 3 Expressive at Google's best practice, in the monochrome pa
 
 **Type.** The M3 type scale, in sp, so it follows the font size setting (Android scales sp non-linearly above 100%):
 
-| Role | M3 style | Size / line | Weight | Used for |
+| Style | M3 style | Size / line | Weight | Used for |
 | --- | --- | --- | --- | --- |
-| largeTitle | headlineMedium | 28 / 36 | 400 | The large top app bar title, first-run titles |
-| display | displaySmall | 36 / 44 | 400 | One large number, such as the gift amount |
-| title | titleLarge | 22 / 28 | 400 | The small top app bar title, sheet and dialog headlines |
-| headline | titleMedium | 16 / 24 | 500 | Row titles that name a person or chat, section headers in sheets, button labels in the medium size |
-| body | bodyLarge | 16 / 24 | 400 | List item headlines, body text |
-| callout | bodyMedium | 14 / 20 | 400 | Supporting text in list items, chat previews (onSurfaceVariant) |
-| tab | titleSmall | 14 / 20 | 500 | Tabs, list section headers |
-| caption | bodySmall | 12 / 16 | 400 | Captions, group footers |
-| micro | labelSmall | 11 / 16 | 500 | Badge numerals, trailing times |
+| `screenTitle` | headlineMedium | 28 / 36 | 400 | Every large title: the large top app bar, first-run and flow steps |
+| `heading` | titleLarge | 22 / 28 | 400 | The small top app bar title, sheet and dialog headlines |
+| `display` | displaySmall | 36 / 44 | 400 | One large number, such as the gift amount |
+| `sectionHeader` | titleSmall | 14 / 20 | 500 | List section headers |
+| `rowTitle` | bodyLarge | 16 / 24 | 400; strong 500 | List item headlines; a person's or chat's name is strong |
+| `body` | bodyLarge | 16 / 24 | 400 | Body text |
+| `supporting` | bodyMedium | 14 / 20 | 400 | Supporting text in list items, chat previews (onSurfaceVariant) |
+| `button` | titleMedium | 16 / 24 | 500 | The medium (56 dp) button's label, the size of every bottom action |
+| `smallButton` | labelLarge | 14 / 20 | 500 | Small buttons and chips |
+| `caption` | bodySmall | 12 / 16 | 400 | Captions, group footers |
+| `micro` | labelSmall | 11 / 16 | 500 | Badge numerals, trailing times |
+| `tabLabel` | titleSmall | 14 / 20 | 500 | Segment labels |
 
 Emphasis is the same size at weight 500 to 600 (M3's emphasized styles), never a larger size. A list's trailing text (a time, a count) is labelSmall or bodyMedium in onSurfaceVariant. The tab role labels pills and segments: Space filters are pills, not tabs (§0 R-7).
 
 **Shape.** The M3 Expressive corner scale: extra small 4, small 8, medium 12, large 16, large increased 20, extra large 28, extra large increased 32, extra extra large 48, and full.
 
-| Element | Shape |
+| Element | Shape (radius role) |
 | --- | --- |
-| Segmented list group | large (16) outside, extra small (4) between segments |
-| Card, bubble group, inline group | medium (12) to large (16) |
-| Bottom sheet, dialog | extra large (28) at the top / all round |
-| Menu | large (16) container; items extra small (4), the first and last medium (12) at the outside, the selected item medium (12) |
-| Buttons, FAB, search bar, chips | buttons and the search bar full; the FAB large (16); chips small (8) |
-| Text field | extra small (4) |
+| Segmented list group | large (16) outside, extra small (4) between segments (`segmentOuter`, `segmentInner`) |
+| Card, bubble group, inline group | large (16) (`card`) |
+| Bottom sheet, dialog | extra large (28) at the top / all round (`sheet`) |
+| Menu | large (16) container; items extra small (4), the first and last medium (12) at the outside, the selected item medium (12) (`menu`, `menuItem`, `menuItemOuter`) |
+| Buttons, icon buttons, the search field, chips and pills | full (`control`, `chip`); the FAB large (16) |
+| Text field | extra small (4) (`field`) |
 
 The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` from the official geometry) give the app character where M3 Expressive uses them: a person's avatar stays a circle; a group chat's avatar is a 4-sided cookie; a Space's icon is a 9-sided cookie; a selected avatar in selection mode is the soft burst with a check; a hero icon (empty states, the first-run benefit list, the gift) sits in a 12-sided cookie or sunny shape. List leading icons sit in a circle. Shapes are never stretched, and a glyph inside one is centred on the shape's box.
 
@@ -216,22 +229,21 @@ The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` f
 
 **Colour roles.** Monochrome, no hue, no wallpaper colour:
 
-| M3 role | Light | Dark | Kit token |
-| --- | --- | --- | --- |
-| surface | #FAFAFA | #0A0A0A | background, backgroundList |
-| surfaceContainerLow | #F4F4F4 | #141414 | popover (menus, sheets) |
-| surfaceContainer | #EEEEEE | #1C1C1C | card (list segments, cards) |
-| surfaceContainerHigh | #E8E8E8 | #262626 | muted (search bar, quiet fills) |
-| secondaryContainer | #E5E5E5 | #2E2E2E | accent (chips, quiet fills) |
-| tertiaryContainer | #DCDCDC | #333333 | container (icon containers, the selected menu item), a step darker than the segments so it reads on them |
-| onSurface | #171717 | #EDEDED | foreground |
-| onSurfaceVariant | #4A4A4A | #A3A3A3 | mutedForeground (supporting text, icons in lists) |
-| outline / outlineVariant | #737373 / #CACACA | #8A8A8A / #333333 | subtle / border |
-| primary / onPrimary | #171717 / #FFFFFF | #EDEDED / #0A0A0A | primary / primaryForeground |
-| error | #BA1A1A | #FFB4AB | destructive |
-| surfaceContainer (grouped page) / surfaceContainerLowest | #EEEEEE / #FFFFFF | #0A0A0A / #1C1C1C | backgroundGrouped / cardGrouped: settings-style screens (`FormScreen grouped`, `useBar().grouped`) put lighter segments on a grey page, as Google's apps do, so grey avatars and tiles read on them; dark keeps the darker page |
+| Role | Light | Dark | M3 role it stands for | Theme v1 token |
+| --- | --- | --- | --- | --- |
+| `surface.screen.base` | #EEEEEE | #000000 | surfaceContainer (light) | background, backgroundGrouped, backgroundList |
+| `surface.screen.raised` | #FFFFFF | #1C1C1C | surfaceContainerLowest (light), surfaceContainer (dark) | card, cardGrouped, bubbleIn |
+| `surface.screen.inset` | #E2E2E2 | #262626 | surfaceContainerHigh | muted, secondary, accent, floating |
+| `surface.modal.base` | #EEEEEE | #1C1C1C | the sheet, dialog and menu container | popover |
+| `surface.modal.raised` / `surface.modal.inset` | #FFFFFF / #E2E2E2 | #292929 / #313131 | groups and fields in a sheet | |
+| `state.selected` | #DCDCDC | #333333 | tertiaryContainer | container |
+| `text.primary` | #171717 | #EDEDED | onSurface | foreground |
+| `text.secondary` | #4A4A4A | #A3A3A3 | onSurfaceVariant | mutedForeground |
+| `text.tertiary` / `line.separator` | #737373 / #CACACA | #8A8A8A / #333333 | outline / outlineVariant | subtle / border |
+| `accent.fill` / `text.onAccent` | #171717 / #FFFFFF | #EDEDED / #0A0A0A | primary / onPrimary | primary / primaryForeground |
+| `status.destructive` | #BA1A1A | #FFB4AB | error | destructive |
 
-In light mode the container roles above are darker than surface, so groups and cards on them would sit darker than their page. §0 R-1 wins (a raised surface is lighter than what it sits on), and UL-02 updates the values, as the last row already does for settings-style screens.
+A raised surface is lighter than what it sits on in light and dark, so in light the page is surfaceContainer and raised content surfaceContainerLowest, as Google's Settings draws it (§0 R-1); theme v1's grouped look is every page's now.
 
 Compose controls compute the same roles from the seed through the patched `SchemeMonochrome`. Brand colours appear only in the linked apps' logos.
 
