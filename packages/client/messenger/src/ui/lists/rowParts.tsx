@@ -104,6 +104,7 @@ export function trailingView(
           emphasis="secondary"
           size="small"
           {...(trailing.tone === undefined ? {} : { tone: trailing.tone })}
+          {...(trailing.icon === undefined ? {} : { icon: trailing.icon })}
           {...(trailing.accessibilityLabel === undefined
             ? {}
             : { accessibilityLabel: trailing.accessibilityLabel })}

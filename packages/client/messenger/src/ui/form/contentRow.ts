@@ -1,5 +1,8 @@
 import type { ColorValue } from "react-native";
+import { buttonLook } from "../controls/Button";
+import type { ButtonLook } from "../controls/look";
 import type { FormRowProps } from "../lists/FormRow";
+import type { TrailingButton } from "../lists/RowContent";
 import type { Theme } from "../theme/theme";
 
 /**
@@ -46,4 +49,20 @@ export function markColor(
 ): ColorValue {
   if (disabled) return theme.color.text.disabled;
   return selected ? theme.color.accent.fill : theme.color.text.secondary;
+}
+
+/** The look of a row's own button: the kit's small secondary button (UL-11), red when it loses something. */
+export function rowButtonLook(button: r<TrailingButton>): ButtonLook {
+  return buttonLook({
+    label: button.label,
+    onPress: button.onPress,
+    size: "small",
+    ...(button.tone === undefined ? {} : { tone: button.tone }),
+    ...(button.icon === undefined ? {} : { icon: button.icon }),
+    ...(button.disabled === undefined ? {} : { disabled: button.disabled }),
+    ...(button.busy === undefined ? {} : { busy: button.busy }),
+    ...(button.accessibilityLabel === undefined
+      ? {}
+      : { accessibilityLabel: button.accessibilityLabel }),
+  });
 }

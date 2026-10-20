@@ -50,6 +50,8 @@ export type TrailingButton = {
   label: string;
   onPress: () => void;
   tone?: ActionTone;
+  /** A glyph before the label (R3-04). */
+  icon?: IconName;
   /** What a screen reader says when the label is not enough: "Revoke iPhone 17". */
   accessibilityLabel?: string;
   disabled?: boolean;

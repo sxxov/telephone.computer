@@ -8,7 +8,6 @@ import {
   Row,
   Switch,
   Text as ComposeText,
-  TextButton,
 } from "@expo/ui/jetpack-compose";
 import {
   clickable,
@@ -19,14 +18,15 @@ import {
 import type { ReactElement } from "react";
 import { androidColor } from "../components/nativeModifiers";
 import { Badge } from "../identity/Badge";
-import type { TrailingButton } from "../lists/RowContent";
 import { leadingView } from "../lists/rowParts";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
+import { ComposeButtonPart } from "../controls/native/ButtonAndroid";
 import {
   markColor,
+  rowButtonLook,
   rowSpoken,
   titleColor,
   type NativeRowProps,
@@ -64,35 +64,6 @@ function radioOf(row: r<NativeRowProps>, theme: r<Theme>): ReactElement | null {
         unselectedColor: colors.unselected,
       }}
     />
-  );
-}
-
-/** The row's own button: Material's text button, red when it loses something. */
-function EndButton(props: r<{ button: TrailingButton; theme: Theme }>) {
-  const { button, theme } = props;
-  const off = button.disabled === true || button.busy === true;
-  return (
-    <TextButton
-      onClick={button.onPress}
-      enabled={!off}
-      colors={{
-        contentColor: androidColor(
-          button.tone === "destructive"
-            ? theme.color.status.destructive
-            : theme.color.text.primary,
-        ),
-        disabledContentColor: androidColor(theme.color.text.disabled),
-      }}
-      modifiers={[
-        semantics({
-          contentDescription: button.accessibilityLabel ?? button.label,
-        }),
-      ]}
-    >
-      <ComposeText maxLines={1} overflow="ellipsis">
-        {button.label}
-      </ComposeText>
-    </TextButton>
   );
 }
 
@@ -136,7 +107,8 @@ function trailingOf(
     case "chevron":
       return chevron;
     case "button":
-      return <EndButton button={trailing} theme={theme} />;
+      // The kit's small button (UL-11): M3 Expressive's tonal button, its glyph before its words, red for a loss.
+      return <ComposeButtonPart look={rowButtonLook(trailing)} />;
     case "switch":
       return (
         <Switch

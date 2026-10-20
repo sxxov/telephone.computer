@@ -136,8 +136,9 @@ test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the
       onPress: noop,
     },
   });
-  const button = nodes(revoke, "SwiftButton").find(
-    (node) => node.props.label === "Revoke",
+  // The kit's small button (UL-11): Liquid Glass, red for a loss.
+  const button = nodes(revoke, "SwiftButton").find((node) =>
+    text(node).includes("Revoke"),
   )!;
   expect(modifierOf(button, "buttonStyle")).toMatchObject({ style: "glass" });
   expect(button.props.role).toBe("destructive");
@@ -197,7 +198,7 @@ test("Android §0 R-5: a single choice leads with Material's RadioButton and a m
   expect(nodes(multi, "RadioButton").length).toBe(0);
 });
 
-test("Android: a switch row toggles from anywhere on it, a button is M3's text button, busy shows the spinner, and an off row takes no press", () => {
+test("Android: a switch row toggles from anywhere on it, a button is the kit's small tonal button, busy shows the spinner, and an off row takes no press", () => {
   onPlatform("android");
   const changes: boolean[] = [];
   const switched = draw(FormRow, {
@@ -225,7 +226,8 @@ test("Android: a switch row toggles from anywhere on it, a button is M3's text b
       onPress: noop,
     },
   });
-  expect(text(nodes(revoke, "TextButton")[0]!)).toBe("Revoke");
+  // The kit's small button (UL-11): M3 Expressive's tonal button.
+  expect(nodes(revoke, "ButtonView")[0]!.props.label).toBe("Revoke");
   expect(
     nodes(draw(FormRow, { title: "Exporting", busy: true }), "CircularProgress")
       .length,
@@ -377,13 +379,13 @@ test("PagedSection says what the read is doing in its own row: reading, could no
     expect(text(failed)).toContain("Could not read members.");
     const again =
       kind === "ios"
-        ? nodes(failed, "SwiftButton").find(
-            (node) => node.props.label === "Try again",
+        ? nodes(failed, "SwiftButton").find((node) =>
+            text(node).includes("Try again"),
           )!
-        : nodes(failed, "TextButton").find(
-            (node) => text(node) === "Try again",
+        : nodes(failed, "ButtonView").find(
+            (node) => node.props.label === "Try again",
           )!;
-    (again.props[kind === "ios" ? "onPress" : "onClick"] as () => void)();
+    (again.props[kind === "ios" ? "onPress" : "onButtonPress"] as () => void)();
     expect(retried).toBe(1);
     expect(text(paged(kind, { state: "empty" }))).toContain("No members yet");
     const later = paged(kind, { items: MEMBERS, failed: true, hasMore: true });

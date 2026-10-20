@@ -16,7 +16,6 @@ import {
   badge,
   buttonStyle,
   contentShape,
-  controlSize,
   disabled as disabledModifier,
   font,
   foregroundStyle,
@@ -28,47 +27,21 @@ import {
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
-import { iosHitArea } from "../components/nativeModifiers";
 import { ICONS } from "../icons";
 import { markSymbol } from "../lists/SelectionMark";
-import type { TrailingButton } from "../lists/RowContent";
 import { leadingView } from "../lists/rowParts";
 import type { Theme } from "../theme/theme";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
+import { SwiftButtonPart } from "../controls/native/ButtonIos";
 import {
   markColor,
+  rowButtonLook,
   rowSpoken,
   titleColor,
   type NativeRowProps,
 } from "./contentRow";
 import { useFormSurface } from "./level";
-
-/**
- * The row's own button (Revoke, Clear): Liquid Glass like every button the
- * app draws on iOS (§0 R-3), small, red when it loses something, with the
- * 44 pt touch area the capsule alone would not give.
- */
-function EndButton(props: r<{ button: TrailingButton; theme: Theme }>) {
-  const { button, theme } = props;
-  const off = button.disabled === true || button.busy === true;
-  return (
-    <Button
-      label={button.label}
-      {...(button.tone === "destructive"
-        ? { role: "destructive" as const }
-        : {})}
-      onPress={button.onPress}
-      modifiers={[
-        buttonStyle("glass"),
-        controlSize("small"),
-        disabledModifier(off),
-        accessibilityLabel(button.accessibilityLabel ?? button.label),
-        ...iosHitArea(theme.size.hit, button.onPress, !off),
-      ]}
-    />
-  );
-}
 
 /** What leads the row: a symbol in the fixed column, at the title's style, in the label colour; else the hosted avatar, tile or logo. */
 function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
@@ -161,7 +134,8 @@ function Trailing(props: r<{ row: NativeRowProps; theme: Theme }>) {
         />
       )}
       {trailing?.kind === "button" && (
-        <EndButton button={trailing} theme={theme} />
+        // The kit's small button (UL-11): Liquid Glass (§0 R-3), its glyph before its words, red for a loss.
+        <SwiftButtonPart look={rowButtonLook(trailing)} />
       )}
     </>
   );
