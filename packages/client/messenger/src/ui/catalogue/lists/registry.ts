@@ -5,16 +5,15 @@ import {
   FormRowPage,
   FormSectionPage,
   LetterIndexPage,
-  ListSectionPage,
   ListStatusPage,
   PagedSectionPage,
-  RowPage,
-  SelectionMarkPage,
 } from "./pages";
+import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
 
-/** The pages of `src/ui/lists` (UL-08's stub facades; UL-12 fills them). */
+/** The pages of `src/ui/lists`: every component, density and state (UL-12). */
 export const LIST_PAGES: readonly CataloguePage[] = [
-  entry("row", "Row", ["Row"], RowPage),
+  // The row's private parts (its group frame and its swipe) are drawn on its page.
+  entry("row", "Row", ["Row", "RowFrame", "SwipeRow"], RowPage, "form"),
   entry("form-row", "Form row", ["FormRow"], FormRowPage, "form"),
   entry(
     "form-section",
@@ -23,12 +22,19 @@ export const LIST_PAGES: readonly CataloguePage[] = [
     FormSectionPage,
     "form",
   ),
-  entry("list-section", "List section", ["ListSection"], ListSectionPage),
+  entry(
+    "list-section",
+    "List section",
+    ["ListSection"],
+    ListSectionPage,
+    "form",
+  ),
   entry(
     "selection-mark",
     "Selection mark",
     ["SelectionMark"],
     SelectionMarkPage,
+    "form",
   ),
   entry(
     "paged-section",

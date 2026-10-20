@@ -103,6 +103,7 @@ function AndroidSwitch(props: r<ToggleRowProps & { minHeight: number }>) {
  * on the label flips it. The switch inside is only drawn: it takes no change
  * handler of its own. A disabled row is not toggleable, and its switch is
  * dimmed.
+ * @deprecated Use `FormRow` with a `switch` trailing. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function ToggleRow(props: r<ToggleRowProps>) {
   const theme = useTheme();

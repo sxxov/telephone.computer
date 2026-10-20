@@ -5,48 +5,39 @@ import {
   FormScreen,
   FormSection,
   LetterIndex,
-  ListSection,
   ListStatus,
   PagedSection,
-  Row,
-  SelectionMark,
   type EmptyStateProps,
   type FormRowProps,
   type FormSectionProps,
   type LetterIndexProps,
-  type ListSectionProps,
   type ListStatusProps,
   type PagedSectionProps,
   type RowContent,
-  type RowProps,
-  type SelectionMarkProps,
 } from "../../index";
-import { Cluster, NOTHING, Variant, Variants } from "../Demo";
+import { NOTHING, Variant, Variants } from "../Demo";
 
-/** The content both renderers share, shown on each. */
-const CONTENTS: readonly (RowContent & { name: string })[] = [
-  { name: "Title", title: "Notifications" },
+/** Every slot of the shared content, in the native renderer's groups. */
+const LEADING: readonly (RowContent &
+  Pick<FormRowProps, "onPress"> & { name: string })[] = [
   {
-    name: "Subtitle and chevron",
-    title: "Account",
-    subtitle: "aisha@example.com",
+    name: "icon",
+    title: "Notifications",
+    leading: { kind: "icon", icon: "bell" },
     trailing: { kind: "chevron" },
+    onPress: NOTHING,
   },
   {
-    name: "Icon and value",
-    title: "Storage",
-    leading: { kind: "icon", icon: "document" },
-    trailing: { kind: "value", value: "1.2 GB" },
-  },
-  {
-    name: "Tile and badge",
+    name: "tile",
     title: "Requests",
     leading: { kind: "tile", icon: "invite", tone: "accent" },
     trailing: { kind: "badge", count: 3 },
+    onPress: NOTHING,
   },
   {
-    name: "Avatar and button",
+    name: "avatar",
     title: "Ben",
+    subtitle: "Member",
     leading: { kind: "avatar", name: "Ben", badge: "whatsapp" },
     trailing: {
       kind: "button",
@@ -56,87 +47,74 @@ const CONTENTS: readonly (RowContent & { name: string })[] = [
     },
   },
   {
-    name: "Logo",
+    name: "logo",
     title: "Instagram",
     subtitle: "Linked",
     leading: { kind: "logo", network: "instagram" },
+    trailing: { kind: "value", value: "2 chats" },
   },
-  {
-    name: "Single choice",
-    title: "Newest first",
-    selection: { kind: "single", selected: true },
-  },
-  {
-    name: "Multiple choice",
-    title: "Family",
-    selection: { kind: "multi", selected: false },
-  },
-  { name: "Destructive", title: "Delete account", tone: "destructive" },
 ];
 
-const ROWS: readonly (RowProps & { name: string })[] = [
+const STATES: readonly (FormRowProps & { name: string })[] = [
+  { name: "busy", title: "Exporting", busy: true },
+  { name: "disabled", title: "Sign out", disabled: true, onPress: NOTHING },
   {
-    name: "Chat density, meta",
-    density: "chat",
-    title: "Family",
-    subtitle: "Aisha: see you at 8, and bring the cake",
-    lines: 2,
-    leading: { kind: "avatar", name: "Family", badge: "whatsapp" },
-    meta: { time: "09:41", badge: 2 },
+    name: "destructive",
+    title: "Delete account",
+    tone: "destructive",
     onPress: NOTHING,
   },
-  {
-    name: "Contact density, multiple choice",
-    density: "contact",
-    title: "Ben",
-    subtitle: "Instagram",
-    leading: { kind: "avatar", name: "Ben", badge: "instagram" },
-    selection: { kind: "multi", selected: true },
-    onPress: NOTHING,
-  },
-  ...CONTENTS.flatMap(({ trailing, ...content }) =>
-    trailing?.kind === "badge" || trailing?.kind === "switch"
-      ? []
-      : [
-          {
-            ...content,
-            ...(trailing === undefined ? {} : { trailing }),
-            density: "setting" as const,
-            onPress: NOTHING,
-          },
-        ],
-  ),
 ];
 
-export function RowPage() {
-  return (
-    <Variants>
-      {ROWS.map(({ name, ...row }) => (
-        <Variant key={name} name={name}>
-          <Row {...row} />
-        </Variant>
-      ))}
-    </Variants>
-  );
-}
+const PLANS = ["Monthly", "Yearly", "Family"];
 
 export function FormRowPage() {
   const [on, setOn] = useState(true);
-  const rows: readonly (FormRowProps & { name: string })[] = [
-    ...CONTENTS,
-    {
-      name: "Switch",
-      title: "Notifications",
-      subtitle: "New messages",
-      trailing: { kind: "switch", value: on, onChange: setOn },
-    },
-    { name: "Busy", title: "Exporting", busy: true },
-    { name: "Disabled", title: "Sign out", disabled: true, onPress: NOTHING },
-  ];
+  const [plan, setPlan] = useState("Yearly");
+  const [picked, setPicked] = useState<readonly string[]>(["Monthly"]);
+  const toggle = (name: string) =>
+    setPicked((before: readonly string[]) =>
+      before.includes(name)
+        ? before.filter((other: string) => other !== name)
+        : [...before, name],
+    );
   return (
     <FormScreen>
-      <FormSection title="Every slot">
-        {rows.map(({ name, ...row }) => (
+      <FormSection title="Leading and trailing">
+        {LEADING.map(({ name, ...row }) => (
+          <FormRow key={name} {...row} />
+        ))}
+        <FormRow
+          title="Notifications"
+          subtitle="New messages"
+          trailing={{ kind: "switch", value: on, onChange: setOn }}
+        />
+      </FormSection>
+      <FormSection title="Single choice" footer="A radio on both platforms.">
+        {PLANS.map((name: string) => (
+          <FormRow
+            key={name}
+            title={name}
+            selection={{ kind: "single", selected: plan === name }}
+            onPress={() => setPlan(name)}
+          />
+        ))}
+      </FormSection>
+      <FormSection
+        title="Multiple choice"
+        footer="A round check on iOS, a checkbox on Android."
+      >
+        {PLANS.map((name: string) => (
+          <FormRow
+            key={name}
+            title={name}
+            selection={{ kind: "multi", selected: picked.includes(name) }}
+            onPress={() => toggle(name)}
+          />
+        ))}
+      </FormSection>
+      <FormSection title="States">
+        {STATES.map(({ name, ...row }) => (
           <FormRow key={name} {...row} />
         ))}
       </FormSection>
@@ -171,54 +149,6 @@ export function FormSectionPage() {
   );
 }
 
-const LIST_SECTION: Omit<ListSectionProps, "children"> = {
-  title: "Recent",
-  footer: "Chats from the last week.",
-};
-
-export function ListSectionPage() {
-  return (
-    <Variants>
-      <ListSection {...LIST_SECTION}>
-        <Row
-          density="contact"
-          title="Aisha"
-          leading={{ kind: "avatar", name: "Aisha" }}
-          onPress={NOTHING}
-        />
-        <Row
-          density="contact"
-          title="Ben"
-          leading={{ kind: "avatar", name: "Ben" }}
-          onPress={NOTHING}
-        />
-      </ListSection>
-    </Variants>
-  );
-}
-
-const MARKS: readonly (SelectionMarkProps & { name: string })[] = [
-  { name: "Single, chosen", kind: "single", selected: true },
-  { name: "Single", kind: "single", selected: false },
-  { name: "Multiple, chosen", kind: "multi", selected: true },
-  { name: "Multiple", kind: "multi", selected: false },
-  { name: "Disabled", kind: "multi", selected: true, disabled: true },
-];
-
-export function SelectionMarkPage() {
-  return (
-    <Variants>
-      <Cluster>
-        {MARKS.map(({ name, ...mark }) => (
-          <Variant key={name} name={name}>
-            <SelectionMark {...mark} />
-          </Variant>
-        ))}
-      </Cluster>
-    </Variants>
-  );
-}
-
 type Member = { id: string; name: string };
 
 const MEMBERS: readonly Member[] = [
@@ -230,6 +160,7 @@ const READS: Readonly<Record<string, PagedSectionProps<Member>["read"]>> = {
   "Rows and more": {
     items: MEMBERS,
     state: "ready",
+    failed: false,
     hasMore: true,
     loadingMore: false,
     loadMore: NOTHING,
@@ -238,6 +169,7 @@ const READS: Readonly<Record<string, PagedSectionProps<Member>["read"]>> = {
   Reading: {
     items: [],
     state: "pending",
+    failed: false,
     hasMore: false,
     loadingMore: false,
     loadMore: NOTHING,
@@ -246,7 +178,26 @@ const READS: Readonly<Record<string, PagedSectionProps<Member>["read"]>> = {
   Failed: {
     items: [],
     state: "failed",
+    failed: true,
     hasMore: false,
+    loadingMore: false,
+    loadMore: NOTHING,
+    retry: NOTHING,
+  },
+  "Reading more": {
+    items: MEMBERS,
+    state: "ready",
+    failed: false,
+    hasMore: true,
+    loadingMore: true,
+    loadMore: NOTHING,
+    retry: NOTHING,
+  },
+  "A later page failed": {
+    items: MEMBERS,
+    state: "ready",
+    failed: true,
+    hasMore: true,
     loadingMore: false,
     loadMore: NOTHING,
     retry: NOTHING,
@@ -254,6 +205,7 @@ const READS: Readonly<Record<string, PagedSectionProps<Member>["read"]>> = {
   Empty: {
     items: [],
     state: "empty",
+    failed: false,
     hasMore: false,
     loadingMore: false,
     loadMore: NOTHING,

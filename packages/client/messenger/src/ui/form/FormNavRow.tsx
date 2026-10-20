@@ -76,6 +76,7 @@ function AndroidNavRow(props: r<FormNavRowProps>) {
  * M3's trailing chevron on a list item on Android (ui.md 1.10), where
  * `FormRow` draws none. The owner asked for ">" on the rows that open a plan
  * (C137). Folded from the groups feature (DR-08).
+ * @deprecated Use `FormRow` with a `chevron` trailing. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function FormNavRow(props: r<FormNavRowProps>) {
   if (useTheme().platform === "android") return <AndroidNavRow {...props} />;

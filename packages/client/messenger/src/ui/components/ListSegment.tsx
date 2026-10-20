@@ -34,6 +34,7 @@ export type ListSegmentProps = Placement & {
  * Google's Settings look), the large outer and extra small inner corners, 2 dp
  * to the next segment, for any row, not only a `PlainRow`. iOS: the inset
  * grouped list's card, its rows divided by a hairline inset to the text.
+ * @deprecated Use `Row` with `segment`, or `ListSection`. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function ListSegment(props: r<ListSegmentProps>) {
   const theme = useTheme();

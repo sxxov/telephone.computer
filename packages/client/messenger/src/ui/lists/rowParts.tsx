@@ -1,29 +1,46 @@
 import type { ReactElement } from "react";
+import { View } from "react-native";
 import { Button } from "../controls/Button";
 import { Switch } from "../controls/Switch";
-import { Avatar } from "../identity/Avatar";
+import { Avatar, type AvatarSize } from "../identity/Avatar";
 import { Badge } from "../identity/Badge";
 import { BrandLogo } from "../identity/BrandLogo";
 import { IconTile } from "../identity/IconTile";
 import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
+import type { Theme } from "../theme/theme";
 import type { RowLeading, RowTrailing } from "./RowContent";
 
-/** The element a row's leading slot draws. */
-export function leadingView(leading: r<RowLeading>): ReactElement {
+/**
+ * The element a row's leading slot draws, at the density's avatar size. A
+ * symbol sits centred in the row's fixed leading column (`width`), so titles
+ * line up whatever leads them (ui.md 6.8); `circled` puts it in its 40 dp
+ * circle instead, as Android's list items draw it (ui.md 1.10).
+ */
+export function leadingView(
+  leading: r<RowLeading>,
+  avatar: AvatarSize = "list",
+  options: r<{ width?: number; circled?: boolean }> = {},
+): ReactElement {
+  if (leading.kind === "icon" && options.circled === true)
+    return <IconTile icon={leading.icon} size="row" />;
   switch (leading.kind) {
     case "avatar":
       return (
         <Avatar
           name={leading.name}
-          size="list"
+          size={avatar}
           {...(leading.seed === undefined ? {} : { seed: leading.seed })}
           {...(leading.photo === undefined ? {} : { photo: leading.photo })}
           {...(leading.badge === undefined ? {} : { badge: leading.badge })}
         />
       );
     case "icon":
-      return <Icon name={leading.icon} size="row" tone="secondary" />;
+      return (
+        <View style={{ width: options.width, alignItems: "center" }}>
+          <Icon name={leading.icon} size="row" tone="secondary" />
+        </View>
+      );
     case "tile":
       return (
         <IconTile
@@ -37,20 +54,37 @@ export function leadingView(leading: r<RowLeading>): ReactElement {
   }
 }
 
-/** The element a row's trailing slot draws; a switch is named by the row's title. */
+/**
+ * The element a row's trailing slot draws; a switch is named by the row's
+ * title. A value is the platform's trailing text: Body on iOS, M3's
+ * bodyMedium on Android, in the secondary tone. A chevron is the iOS
+ * disclosure indicator, or M3's 24 dp trailing icon.
+ */
 export function trailingView(
+  theme: r<Theme>,
   trailing: r<RowTrailing>,
   title: string,
 ): ReactElement {
+  const ios = theme.platform === "ios";
   switch (trailing.kind) {
     case "value":
       return (
-        <Text textStyle="body" tone="secondary">
+        <Text
+          textStyle={ios ? "body" : "supporting"}
+          tone="secondary"
+          lines={1}
+        >
           {trailing.value}
         </Text>
       );
     case "chevron":
-      return <Icon name="forward" size="inline" tone="tertiary" />;
+      return (
+        <Icon
+          name="forward"
+          size={ios ? "inline" : "row"}
+          tone={ios ? "tertiary" : "secondary"}
+        />
+      );
     case "switch":
       return (
         <Switch
@@ -67,7 +101,7 @@ export function trailingView(
         <Button
           label={trailing.label}
           onPress={trailing.onPress}
-          emphasis="tertiary"
+          emphasis="secondary"
           size="small"
           {...(trailing.tone === undefined ? {} : { tone: trailing.tone })}
           {...(trailing.accessibilityLabel === undefined

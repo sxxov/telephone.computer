@@ -22,6 +22,7 @@ export type SectionHeaderProps = {
  * header, titleSmall in onSurfaceVariant, 24 dp below the group before it and
  * 16 dp in from where it is placed: a screen that places it at its group's
  * edge (inside the 16 dp margin) lines it up with the rows' text (ui.md 1.10).
+ * @deprecated Use `ListSection`'s `title`. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function SectionHeader(props: r<SectionHeaderProps>) {
   const theme = useTheme();

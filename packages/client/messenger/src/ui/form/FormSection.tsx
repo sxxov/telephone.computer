@@ -7,13 +7,17 @@ import {
   Shapes,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Section, Text } from "@expo/ui/swift-ui";
+import {
+  headerProminence,
+  listRowBackground,
+} from "@expo/ui/swift-ui/modifiers";
 import { Children, isValidElement, type ReactNode } from "react";
 import { androidColor } from "../components/nativeModifiers";
 import { LIST } from "../theme/expressive";
 import { composeCorners, segmentRadii } from "../theme/radius";
-import { useListSurface } from "../theme/surface";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
+import { useFormSurface } from "./level";
 
 export type FormSectionProps = {
   title?: string;
@@ -35,8 +39,8 @@ const ITEM_GAP = LIST.gap;
 function AndroidSection(props: r<FormSectionProps>) {
   const theme = useTheme();
   const { tokens } = theme;
-  // The segments' fill follows the page under them: Google's Settings look on a grouped page.
-  const { segment } = useListSurface();
+  // The segments are raised on the form's page (§0 R-1): Google's Settings look.
+  const { raised: segment } = useFormSurface();
   const rows = Children.toArray(props.children);
   return (
     <>
@@ -115,12 +119,22 @@ function AndroidSection(props: r<FormSectionProps>) {
 /**
  * A group of rows in a native form: SwiftUI's `Section` (inset grouped, with
  * its own header and footer) on iOS, a titled segmented list of Material 3 rows
- * on Android.
+ * on Android. Its rows are raised on the form's page (§0 R-1) in a pure grey
+ * (§0 R-2): on iOS the section gives every row the ladder's raised fill in
+ * place of the system's tinted cell colour, and its header the increased
+ * prominence, so it reads as `ListSection`'s header does.
  */
 export function FormSection(props: r<FormSectionProps>) {
-  if (useTheme().platform === "android") return <AndroidSection {...props} />;
+  const android = useTheme().platform === "android";
+  const { raised } = useFormSurface();
+  if (android) return <AndroidSection {...props} />;
   return (
     <Section
+      modifiers={[
+        listRowBackground(raised),
+        // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
+        ...(props.title === undefined ? [] : [headerProminence("increased")]),
+      ]}
       {...(props.title === undefined ? {} : { title: props.title })}
       {...(props.footer === undefined
         ? {}

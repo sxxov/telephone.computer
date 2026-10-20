@@ -1,0 +1,149 @@
+import { screenMargin } from "./layout";
+import type { Theme } from "./theme";
+
+/**
+ * The list row's component roles (ui-library.md §5.5, §7.3): what the kit's
+ * two row renderers read to draw a row at a density. Every number a row is
+ * drawn with is decided here, from the size and layout roles, so the rows
+ * themselves do no arithmetic on tokens.
+ */
+
+/** How dense a list is: a chat (a large avatar, the time and a count), a person, or a setting. */
+export type RowDensity = "chat" | "contact" | "setting";
+
+/** What leads a row, as far as its size goes. */
+type LeadingKind = "avatar" | "icon" | "tile" | "logo";
+
+type DensityRole = {
+  /** The avatar's size role at this density. */
+  avatar: "chatRow" | "list";
+  /** The row's least height with one line of text and with two; it grows with the text. */
+  oneLine: number;
+  twoLines: number;
+  /** A person's or a chat's name is the title's strong weight (ui.md 1.10, §5.5 emphasis). */
+  strong: boolean;
+};
+
+/**
+ * iOS: WhatsApp's and Messages' chat row (76 pt with a 52 pt avatar), a
+ * people row at 56 pt (60 with a second line) with a 40 pt avatar, and the
+ * system's 44 pt settings row (whatsapp-reference §1, §2).
+ */
+const IOS_DENSITY: Readonly<Record<RowDensity, DensityRole>> = {
+  chat: { avatar: "chatRow", oneLine: 76, twoLines: 76, strong: true },
+  contact: { avatar: "list", oneLine: 56, twoLines: 60, strong: true },
+  setting: { avatar: "list", oneLine: 44, twoLines: 60, strong: false },
+};
+
+/** Android: M3 list items, 56 and 72 dp by lines; the chat list's rows are 72 dp with 56 dp avatars (ui.md 1.10). */
+const ANDROID_DENSITY: Readonly<Record<RowDensity, DensityRole>> = {
+  chat: { avatar: "chatRow", oneLine: 72, twoLines: 72, strong: true },
+  contact: { avatar: "list", oneLine: 56, twoLines: 72, strong: true },
+  setting: { avatar: "list", oneLine: 56, twoLines: 72, strong: false },
+};
+
+/** A row's numbers at a density, on this platform, at this window width. */
+export type RowMetrics = {
+  avatar: "chatRow" | "list";
+  strong: boolean;
+  minHeight: number;
+  /** Start and end padding inside the row: the platform's list margin. */
+  paddingH: number;
+  paddingV: number;
+  /** Between the leading element (and a leading mark) and the text. */
+  gap: number;
+  /** The width of the leading column, so titles line up whatever leads them (ui.md 6.8). */
+  leadingWidth: number;
+  /** Where an iOS separator starts: under the text. Android sets rows apart by space instead. */
+  separatorInset: number;
+  /** The space between the segments of a group: none on iOS (joined, divided by hairlines), 2 dp on Android. */
+  segmentGap: number;
+  /** A group's side margins inside the screen. */
+  groupMargin: number;
+};
+
+function densityOf(theme: r<Theme>, density: RowDensity): r<DensityRole> {
+  return (theme.platform === "ios" ? IOS_DENSITY : ANDROID_DENSITY)[density];
+}
+
+/** The width of what leads a row: an avatar at its size, else the row's fixed icon column. */
+function leadingWidthOf(
+  theme: r<Theme>,
+  role: r<DensityRole>,
+  leading: LeadingKind | undefined,
+): number {
+  if (leading === undefined) return 0;
+  return leading === "avatar"
+    ? theme.size.avatar[role.avatar]
+    : theme.size.tile.row;
+}
+
+/** The numbers a row at `density` with `lines` lines of text and this leading element is drawn with. */
+export function rowMetrics(
+  theme: r<Theme>,
+  density: RowDensity,
+  options: r<{ lines: number; leading: LeadingKind | undefined }>,
+  windowWidth: number,
+): RowMetrics {
+  const role = densityOf(theme, density);
+  const margin = screenMargin(theme.layout.screenMargins, windowWidth).list;
+  const gap = theme.layout.rowLeadingGap;
+  const leadingWidth = leadingWidthOf(theme, role, options.leading);
+  return {
+    avatar: role.avatar,
+    strong: role.strong,
+    minHeight: options.lines > 1 ? role.twoLines : role.oneLine,
+    paddingH: margin,
+    paddingV: theme.layout.rowPaddingV,
+    gap,
+    leadingWidth,
+    separatorInset: margin + (leadingWidth === 0 ? 0 : leadingWidth + gap),
+    segmentGap: theme.layout.segmentGap,
+    groupMargin: margin,
+  };
+}
+
+/** A group's numbers: the space above it, and where its header and footer sit. */
+type SectionMetrics = {
+  /** Above the group (and its header): the section role. */
+  above: number;
+  /** The header's and the footer's start: lined up with the rows' text in the group's padding. */
+  textInset: number;
+  /** Between the header and the group: M3's 8 dp, iOS's 8 pt. */
+  headerBelow: number;
+  /** Between the group and its footer. */
+  footerAbove: number;
+};
+
+/** The numbers of a group of rows on this platform at this window width (ui.md 1.10, 6.8). */
+export function sectionMetrics(
+  theme: r<Theme>,
+  windowWidth: number,
+): SectionMetrics {
+  const margin = screenMargin(theme.layout.screenMargins, windowWidth).list;
+  return {
+    above: theme.layout.section,
+    textInset: 2 * margin,
+    headerBelow: theme.layout.item,
+    footerAbove: theme.layout.item,
+  };
+}
+
+/**
+ * Where a choice's mark sits in a row (§0 R-5): a radio leads the row on both
+ * platforms; a multiple choice is a leading round check on iOS and a trailing
+ * checkbox on Android, as Material's list items place it.
+ */
+export function markPlacement(
+  theme: r<Theme>,
+  kind: "single" | "multi",
+): "leading" | "trailing" {
+  return kind === "multi" && theme.platform === "android"
+    ? "trailing"
+    : "leading";
+}
+
+/** The size of a swipe action's button: as tall as the row, this wide. */
+export function swipeActionWidth(theme: r<Theme>): number {
+  return theme.size.avatar.chatRow + theme.spacing[6];
+}

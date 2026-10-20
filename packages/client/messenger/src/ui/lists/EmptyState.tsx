@@ -1,10 +1,11 @@
+import { View } from "react-native";
 import { Button } from "../controls/Button";
 import { Spinner } from "../feedback/Spinner";
 import type { IconName } from "../icons";
-import { Icon } from "../primitives/Icon";
-import { Stack } from "../primitives/Stack";
+import { HeroIcon } from "../identity/HeroIcon";
 import { Text } from "../primitives/Text";
 import type { Action } from "../primitives/vocabulary";
+import { useTheme } from "../theme/useTheme";
 
 export type EmptyStateProps = {
   /** `empty` (the default): nothing here yet; `loading`: the first read; `failed`: it could not be read. */
@@ -16,15 +17,48 @@ export type EmptyStateProps = {
   action?: Action;
 };
 
-/** A whole page's or list's "nothing here". Stub: the parts in a column; UL-12 owns the look. */
+/** The symbol a failed read shows when the screen names none. */
+const FAILED_ICON: IconName = "warning";
+
+/**
+ * A whole page's or list's "nothing here", centred in the room it is given:
+ * the hero icon, the title (Heading), the body (Body, secondary) and one
+ * action. `empty` invites the person to start something, so its action is
+ * the prominent one; `failed` shows the warning symbol unless the screen
+ * names another, and its action (try again) is a secondary button; `loading`
+ * is the large spinner with the title as its words. One line of a list's end
+ * is a `ListStatus`.
+ */
 export function EmptyState(props: r<EmptyStateProps>) {
-  if (props.state === "loading")
-    return <Spinner size="large" label={props.title} />;
+  const theme = useTheme();
+  const state = props.state ?? "empty";
+  if (state === "loading")
+    return (
+      <View
+        style={{
+          flexGrow: 1,
+          alignItems: "center",
+          justifyContent: "center",
+          padding: theme.layout.section,
+        }}
+      >
+        <Spinner size="large" label={props.title} />
+      </View>
+    );
+  const icon = props.icon ?? (state === "failed" ? FAILED_ICON : undefined);
+  const { action } = props;
   return (
-    <Stack gap="item" align="center" padding="section">
-      {props.icon === undefined ? null : (
-        <Icon name={props.icon} size="hero" tone="secondary" />
-      )}
+    <View
+      accessibilityLiveRegion={state === "failed" ? "polite" : "none"}
+      style={{
+        flexGrow: 1,
+        alignItems: "center",
+        justifyContent: "center",
+        gap: theme.layout.item,
+        padding: theme.layout.section,
+      }}
+    >
+      {icon === undefined ? null : <HeroIcon icon={icon} />}
       <Text textStyle="heading" align="center" heading>
         {props.title}
       </Text>
@@ -33,21 +67,23 @@ export function EmptyState(props: r<EmptyStateProps>) {
           {props.body}
         </Text>
       )}
-      {props.action === undefined ? null : (
-        <Button
-          label={props.action.label}
-          onPress={props.action.onPress}
-          {...(props.action.icon === undefined
-            ? {}
-            : { icon: props.action.icon })}
-          {...(props.action.disabled === undefined
-            ? {}
-            : { disabled: props.action.disabled })}
-          {...(props.action.busy === undefined
-            ? {}
-            : { busy: props.action.busy })}
-        />
+      {action === undefined ? null : (
+        <View style={{ marginTop: theme.layout.item }}>
+          <Button
+            label={action.label}
+            onPress={action.onPress}
+            emphasis={state === "failed" ? "secondary" : "primary"}
+            {...(action.icon === undefined ? {} : { icon: action.icon })}
+            {...(action.accessibilityLabel === undefined
+              ? {}
+              : { accessibilityLabel: action.accessibilityLabel })}
+            {...(action.disabled === undefined
+              ? {}
+              : { disabled: action.disabled })}
+            {...(action.busy === undefined ? {} : { busy: action.busy })}
+          />
+        </View>
       )}
-    </Stack>
+    </View>
   );
 }

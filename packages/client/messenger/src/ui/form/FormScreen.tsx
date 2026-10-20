@@ -2,17 +2,20 @@ import { LazyColumn } from "@expo/ui/jetpack-compose";
 import { background, fillMaxSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Form, Section, Spacer } from "@expo/ui/swift-ui";
 import {
+  background as swiftBackground,
   frame,
   listRowBackground,
   listRowInsets,
   listRowSeparator,
+  scrollContentBackground,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeHost } from "../components/NativeHost";
 import { LIST } from "../theme/expressive";
-import { ListLookProvider, listSurfaceOf } from "../theme/surface";
+import { ListLookProvider } from "../theme/surface";
 import { useTheme } from "../theme/useTheme";
+import { FormLevelContext, type FormLevel } from "./level";
 
 export type FormScreenProps = {
   /** `FormSection`s: the form's own scroll view lays them out. */
@@ -27,6 +30,11 @@ export type FormScreenProps = {
    * iOS keeps its inset grouped form either way.
    */
   grouped?: boolean;
+  /**
+   * The surface ladder's context the form sits in (§0 R-1): a screen, or a
+   * modal sheet, whose page is a step up in dark mode. A screen by default.
+   */
+  level?: FormLevel;
 };
 
 /**
@@ -62,47 +70,61 @@ export function FormScreen(props: r<FormScreenProps>) {
   const insets = useSafeAreaInsets();
   const ios = theme.platform === "ios";
   const look = props.grouped === true ? "grouped" : "page";
+  const level = props.level ?? "screen";
+  // The page under the groups (§0 R-1, R-2): the ladder's pure grey, not the system's tinted grouped background.
+  const page =
+    level === "modal"
+      ? theme.color.surface.modal.base
+      : theme.color.surface.screen.base;
   // Android draws edge to edge: a form with no bottom action under it ends
   // its last row and footer above the navigation bar, not behind it. A
   // bottom action's room (`bottomInset`) already holds the bar's height.
   const navigationBar = props.bottomInset === undefined ? insets.bottom : 0;
   return (
     <ListLookProvider look={look}>
-      <NativeHost
-        layout={{
-          flex: 1,
-          // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with room for them; Android's ends above its action area.
-          marginBottom: ios ? 0 : (props.bottomInset ?? 0),
-        }}
-      >
-        {theme.platform === "android" ? (
-          <LazyColumn
-            verticalArrangement={{ spacedBy: LIST.gap }}
-            contentPadding={{
-              start: theme.space.lg,
-              end: theme.space.lg,
-              // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
-              top: theme.space.sm,
-              bottom: theme.space.xxl + navigationBar,
-            }}
-            modifiers={[
-              fillMaxSize(),
-              ...(look === "grouped"
-                ? [background(listSurfaceOf(theme, look).page)]
-                : []),
-            ]}
-          >
-            {props.children}
-          </LazyColumn>
-        ) : (
-          <Form>
-            {props.children}
-            {props.bottomInset !== undefined && (
-              <FormEndRoom height={props.bottomInset} />
-            )}
-          </Form>
-        )}
-      </NativeHost>
+      <FormLevelContext value={level}>
+        <NativeHost
+          layout={{
+            flex: 1,
+            // iOS: the form runs under the floating buttons (ui.md 6.5) and ends with room for them; Android's ends above its action area.
+            marginBottom: ios ? 0 : (props.bottomInset ?? 0),
+          }}
+        >
+          {theme.platform === "android" ? (
+            <LazyColumn
+              verticalArrangement={{ spacedBy: LIST.gap }}
+              contentPadding={{
+                start: theme.space.lg,
+                end: theme.space.lg,
+                // Each section also opens with its own group gap; a first-run intro counts on these 8 dp.
+                top: theme.space.sm,
+                bottom: theme.space.xxl + navigationBar,
+              }}
+              modifiers={[
+                fillMaxSize(),
+                // A grouped screen's route leaves its page to the form; an ordinary one paints it itself, the same base.
+                ...(look === "grouped" || level === "modal"
+                  ? [background(page)]
+                  : []),
+              ]}
+            >
+              {props.children}
+            </LazyColumn>
+          ) : (
+            <Form
+              modifiers={[
+                scrollContentBackground("hidden"),
+                swiftBackground(page),
+              ]}
+            >
+              {props.children}
+              {props.bottomInset !== undefined && (
+                <FormEndRoom height={props.bottomInset} />
+              )}
+            </Form>
+          )}
+        </NativeHost>
+      </FormLevelContext>
     </ListLookProvider>
   );
 }

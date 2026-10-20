@@ -63,6 +63,7 @@ function IosMark(
  * A standalone checkbox: Material 3's `Checkbox` on Android (its own 48 dp
  * touch target, the primary colour when ticked); the SF Symbol mark on iOS. A
  * row that is picked uses `FormRow selected` or `SelectMark` instead.
+ * @deprecated Use a row's `selection` (§0 R-5). Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function Checkbox(props: r<CheckboxProps>) {
   const theme = useTheme();
@@ -94,7 +95,10 @@ export function Checkbox(props: r<CheckboxProps>) {
   );
 }
 
-/** A standalone radio button: Material 3's `RadioButton` on Android; the SF Symbol mark on iOS. */
+/**
+ * A standalone radio button: Material 3's `RadioButton` on Android; the SF Symbol mark on iOS.
+ * @deprecated Use a row's `selection` (§0 R-5). Kept for the features that import it until their screen card moves them (UL-30).
+ */
 export function Radio(props: r<RadioProps>) {
   const theme = useTheme();
   const disabled = props.disabled === true;

@@ -71,6 +71,7 @@ function AndroidChoice(props: r<FormChoiceRowProps>) {
  * item, the whole row selectable as a radio for TalkBack (ui.md 1.10). iOS has
  * no radio button: the system's single choice in a list, a check mark at the
  * end of the picked row. Folded from the groups feature (DR-08).
+ * @deprecated Use `FormRow` with a `single` selection. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function FormChoiceRow(props: r<FormChoiceRowProps>) {
   if (useTheme().platform === "android") return <AndroidChoice {...props} />;

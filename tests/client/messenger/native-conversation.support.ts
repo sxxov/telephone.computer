@@ -77,6 +77,10 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   ToolbarItem: host("ToolbarItem"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  headerProminence: modifier("headerProminence", "prominence"),
+  accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
+  badge: modifier("badge", "value"),
+  scrollContentBackground: modifier("scrollContentBackground", "visibility"),
   accessibilityHint: modifier("accessibilityHint", "hint"),
   accessibilityIdentifier: modifier("accessibilityIdentifier", "identifier"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),

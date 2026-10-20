@@ -1,5 +1,6 @@
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
 export type SelectionMarkProps = {
@@ -9,26 +10,44 @@ export type SelectionMarkProps = {
   disabled?: boolean;
 };
 
-/** A choice's mark, drawn per §0 R-5. Stub: the mark's symbols; UL-12 draws the native controls. */
+/**
+ * The symbol of a choice per §0 R-5: a radio for a single choice on both
+ * platforms; for a multiple one, iOS's round check (an empty circle, then a
+ * filled check circle, as Mail and Photos draw it) and Material's checkbox.
+ */
+export function markSymbol(
+  theme: r<Theme>,
+  kind: "single" | "multi",
+  selected: boolean,
+): IconName {
+  if (kind === "single") return selected ? "radioOn" : "radioOff";
+  if (theme.platform === "ios") return selected ? "checkCircle" : "radioOff";
+  return selected ? "checkboxOn" : "checkboxOff";
+}
+
+/**
+ * A choice's mark, drawn per §0 R-5. The kit places it (a row's `selection`):
+ * a radio leads the row on both platforms, a multiple choice leads it on iOS
+ * and trails it on Android (`markPlacement`). A chosen mark is in the label
+ * colour; an empty one is quiet, and a disabled one quieter. It is decoration:
+ * the row says what it is and whether it is chosen. A native form row draws
+ * the platform's own control instead (`FormRow`).
+ */
 export function SelectionMark(props: r<SelectionMarkProps>) {
   const theme = useTheme();
-  const name: IconName =
-    props.kind === "single"
-      ? props.selected
-        ? "radioOn"
-        : "radioOff"
-      : theme.platform === "ios"
-        ? props.selected
-          ? "checkCircle"
-          : "radioOff"
-        : props.selected
-          ? "checkboxOn"
-          : "checkboxOff";
+  const tone =
+    props.disabled === true
+      ? "tertiary"
+      : props.selected
+        ? "default"
+        : theme.platform === "ios"
+          ? "tertiary"
+          : "secondary";
   return (
     <Icon
-      name={name}
+      name={markSymbol(theme, props.kind, props.selected)}
       size="row"
-      tone={props.disabled === true ? "tertiary" : "default"}
+      tone={tone}
     />
   );
 }

@@ -18,7 +18,10 @@ export type FormToggleProps = {
   disabled?: boolean;
 };
 
-/** A switch row: SwiftUI's `Toggle` on iOS, a Material 3 list item with `Switch` on Android. */
+/**
+ * A switch row: SwiftUI's `Toggle` on iOS, a Material 3 list item with `Switch` on Android.
+ * @deprecated Use `FormRow` with a `switch` trailing. Kept for the features that import it until their screen card moves them (UL-30).
+ */
 export function FormToggle(props: r<FormToggleProps>) {
   const theme = useTheme();
   const { tokens } = theme;

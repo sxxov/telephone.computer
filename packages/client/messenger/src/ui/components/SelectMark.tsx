@@ -30,6 +30,7 @@ export type SelectMarkProps = {
  * symbols, so a long list of rows holds no host. A `standalone` mark on
  * Android is Material's `Checkbox`. It is decoration: the row says whether it
  * is selected.
+ * @deprecated Use a row's `selection`, drawn by `SelectionMark` (§0 R-5). Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function SelectMark(props: r<SelectMarkProps>) {
   const theme = useTheme();

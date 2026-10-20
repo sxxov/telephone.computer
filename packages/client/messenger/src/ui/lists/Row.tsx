@@ -1,41 +1,40 @@
-import { Stack } from "../primitives/Stack";
+import type { ReactNode } from "react";
+import {
+  View,
+  useWindowDimensions,
+  type AccessibilityActionEvent,
+} from "react-native";
+import { Badge } from "../identity/Badge";
 import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
-import type { ActionTone, Segment } from "../primitives/vocabulary";
-import type { IconName } from "../icons";
-import { Badge } from "../identity/Badge";
+import type { Segment } from "../primitives/vocabulary";
+import { markPlacement, rowMetrics, type RowDensity } from "../theme/rows";
+import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 import type {
   RowContent,
   TrailingButton,
   TrailingChevron,
   TrailingValue,
 } from "./RowContent";
+import { RowFrame } from "./rowFrame";
+import { rowFill, useSegment } from "./segment";
 import { leadingView, trailingView } from "./rowParts";
 import { SelectionMark } from "./SelectionMark";
-
-/** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
-type RowDensity = "chat" | "contact" | "setting";
+import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
 
 /** What sits at the row's top end and under it, in a chat or a person's row. */
 type RowMeta = { time?: string; badge?: number };
 
-/** An action a swipe across the row shows. */
-type SwipeAction = {
-  key: string;
-  label: string;
-  icon: IconName;
-  tone?: ActionTone;
-  onPress: () => void;
-};
-
 export type RowProps = Omit<RowContent, "trailing"> & {
+  /** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
   density: RowDensity;
   trailing?: TrailingValue | TrailingChevron | TrailingButton;
   meta?: RowMeta;
   /** The subtitle's lines at most. */
   lines?: 1 | 2;
   swipe?: readonly SwipeAction[];
-  /** Its place in a group, for the group's corners and dividers. */
+  /** Its place in a group, for the group's corners and dividers; a `ListSection` gives it to its rows. */
   segment?: Segment;
   onPress?: () => void;
   disabled?: boolean;
@@ -50,72 +49,199 @@ function spoken(props: r<RowProps>): string {
     .join(", ");
 }
 
-/**
- * A row of a long, virtualised list. Stub: the slots in a line; UL-12 draws
- * the densities from the list tokens, the segments and the swipe actions.
- */
-export function Row(props: r<RowProps>) {
-  const body = (
-    <Stack direction="horizontal" gap="item" align="center" padding="item">
-      {props.selection === undefined ? null : (
-        <SelectionMark
-          kind={props.selection.kind}
-          selected={props.selection.selected}
-        />
-      )}
-      {props.leading === undefined ? null : leadingView(props.leading)}
-      <Stack layout={{ flex: "fill" }}>
+/** The title's tone: quiet when the row is off, red when it loses something. */
+function titleTone(row: r<RowProps>): "tertiary" | "destructive" | "default" {
+  if (row.disabled === true) return "tertiary";
+  return row.tone === "destructive" ? "destructive" : "default";
+}
+
+/** The title's line, with the time at its end in a chat or a person's row. */
+function TitleLine(props: r<{ row: RowProps; strong: boolean; gap: number }>) {
+  const { row } = props;
+  const time = row.meta?.time;
+  const badge = row.subtitle === undefined ? row.meta?.badge : undefined;
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: props.gap }}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
         <Text
           textStyle="rowTitle"
           lines={1}
-          strong={props.density === "chat"}
-          tone={props.tone === "destructive" ? "destructive" : "default"}
+          strong={props.strong}
+          tone={titleTone(row)}
         >
-          {props.title}
+          {row.title}
         </Text>
-        {props.subtitle === undefined ? null : (
-          <Text
-            textStyle="supporting"
-            tone="secondary"
-            lines={props.lines ?? 1}
-          >
-            {props.subtitle}
-          </Text>
-        )}
-      </Stack>
-      {props.meta === undefined ? null : (
-        <Stack align="end">
-          {props.meta.time === undefined ? null : (
-            <Text textStyle="caption" tone="secondary">
-              {props.meta.time}
-            </Text>
-          )}
-          {props.meta.badge === undefined ? null : (
-            <Badge count={props.meta.badge} />
-          )}
-        </Stack>
+      </View>
+      {time === undefined ? null : (
+        <Text textStyle="caption" tone="secondary">
+          {time}
+        </Text>
       )}
-      {props.trailing === undefined
-        ? null
-        : trailingView(props.trailing, props.title)}
-    </Stack>
+      {badge === undefined ? null : <Badge count={badge} />}
+    </View>
   );
-  if (props.onPress === undefined) return body;
+}
+
+/** The subtitle's line, with the count at its end. */
+function SubtitleLine(props: r<{ row: RowProps; gap: number }>) {
+  const { row } = props;
+  if (row.subtitle === undefined) return null;
+  return (
+    <View
+      style={{ flexDirection: "row", alignItems: "center", gap: props.gap }}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text textStyle="supporting" tone="secondary" lines={row.lines ?? 1}>
+          {row.subtitle}
+        </Text>
+      </View>
+      {row.meta?.badge === undefined ? null : <Badge count={row.meta.badge} />}
+    </View>
+  );
+}
+
+/** The row's content in a line: its mark, what leads it, its two lines, and what trails it. */
+function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
+  const { theme, row } = props;
+  const metrics = rowMetrics(
+    theme,
+    row.density,
+    { lines: row.subtitle === undefined ? 1 : 2, leading: row.leading?.kind },
+    props.width,
+  );
+  const selection = row.selection;
+  const mark =
+    selection === undefined ? null : (
+      <SelectionMark
+        kind={selection.kind}
+        selected={selection.selected}
+        {...(row.disabled === undefined ? {} : { disabled: row.disabled })}
+      />
+    );
+  const leads =
+    selection !== undefined &&
+    markPlacement(theme, selection.kind) === "leading";
+  return (
+    <View
+      style={{
+        minHeight: metrics.minHeight,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: metrics.gap,
+        paddingHorizontal: metrics.paddingH,
+        paddingVertical: metrics.paddingV,
+      }}
+    >
+      {leads ? mark : null}
+      {row.leading === undefined
+        ? null
+        : leadingView(row.leading, metrics.avatar, {
+            width: metrics.leadingWidth,
+            circled: theme.platform === "android",
+          })}
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <TitleLine row={row} strong={metrics.strong} gap={theme.layout.item} />
+        <SubtitleLine row={row} gap={theme.layout.item} />
+      </View>
+      {row.trailing === undefined
+        ? null
+        : trailingView(theme, row.trailing, row.title)}
+      {leads ? null : mark}
+    </View>
+  );
+}
+
+/** The row's press, with its role and state for a screen reader: a choice reads as a radio or a checkbox. */
+function Pressed(props: r<{ row: RowProps; children: ReactNode }>) {
+  const { row } = props;
+  if (row.onPress === undefined) return <>{props.children}</>;
   return (
     <Touchable
-      onPress={props.onPress}
+      onPress={row.onPress}
       feedback="row"
-      {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
-      accessibilityLabel={props.accessibilityLabel ?? spoken(props)}
-      {...(props.selection === undefined
+      {...(row.disabled === undefined ? {} : { disabled: row.disabled })}
+      accessibilityLabel={row.accessibilityLabel ?? spoken(row)}
+      {...(row.selection === undefined
         ? {}
         : {
             accessibilityRole:
-              props.selection.kind === "single" ? "radio" : "checkbox",
-            checked: props.selection.selected,
+              row.selection.kind === "single" ? "radio" : "checkbox",
+            checked: row.selection.selected,
           })}
     >
-      {body}
+      {props.children}
     </Touchable>
+  );
+}
+
+/**
+ * The swipe actions as a screen reader's custom actions, since it cannot
+ * swipe: the same actions, in the same order.
+ */
+function Spoken(
+  props: r<{ actions: readonly SwipeAction[]; children: ReactNode }>,
+) {
+  const ordered = swipeOrder(props.actions);
+  return (
+    <View
+      accessibilityActions={ordered.map((action: r<SwipeAction>) => ({
+        name: action.key,
+        label: action.label,
+      }))}
+      onAccessibilityAction={(event: r<AccessibilityActionEvent>) =>
+        ordered
+          .find(
+            (action: r<SwipeAction>) =>
+              action.key === event.nativeEvent.actionName,
+          )
+          ?.onPress()
+      }
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
+ * A row of a long, virtualised list (FlashList), drawn from the list roles at
+ * its density (`theme/rows.ts`): a chat (the chat-row avatar, the time on the
+ * title's line and the count on the preview's), a person, or a setting. Its
+ * choice mark sits where §0 R-5 puts it. In a group it is a segment of the
+ * group (`segment`, or its `ListSection`'s), else a full-bleed row with the
+ * iOS hairline under its text. A swipe from its end shows its `swipe` actions.
+ */
+export function Row(props: r<RowProps>) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const segment = useSegment(props.segment);
+  const metrics = rowMetrics(
+    theme,
+    props.density,
+    { lines: 1, leading: props.leading?.kind },
+    width,
+  );
+  const pressed = (
+    <Pressed row={props}>
+      <RowBody theme={theme} row={props} width={width} />
+    </Pressed>
+  );
+  const swipe = props.swipe ?? [];
+  return (
+    <RowFrame theme={theme} metrics={metrics} segment={segment}>
+      {swipe.length === 0 ? (
+        pressed
+      ) : (
+        <Spoken actions={swipe}>
+          <SwipeRow
+            actions={swipe}
+            fill={rowFill(theme, segment !== undefined)}
+          >
+            {pressed}
+          </SwipeRow>
+        </Spoken>
+      )}
+    </RowFrame>
   );
 }

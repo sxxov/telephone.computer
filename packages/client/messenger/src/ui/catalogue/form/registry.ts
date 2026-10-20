@@ -7,6 +7,7 @@ import {
   FormScreenPage,
   FormSectionPage,
 } from "./containers";
+import { FormRowPage as ContentRowPage } from "../lists/pages";
 import { FormFieldPage, FormProgressPage, FormTextFieldPage } from "./fields";
 import {
   FormChoiceRowPage,
@@ -41,6 +42,14 @@ export const FORM_PAGES: readonly CataloguePage[] = [
     "Form row",
     ["FormRow", "AndroidRow", "IosRow"],
     FormRowPage,
+    "form",
+  ),
+  // The kit's native row renderer (UL-12): the lists `FormRow` page draws it on each platform.
+  entry(
+    "native-row",
+    "Native row",
+    ["NativeRow", "IosContentRow", "AndroidContentRow"],
+    ContentRowPage,
     "form",
   ),
   entry("form-nav-row", "Form nav row", ["FormNavRow"], FormNavRowPage, "form"),

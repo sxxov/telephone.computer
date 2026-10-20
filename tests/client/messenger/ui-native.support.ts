@@ -130,12 +130,15 @@ const modifier =
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  headerProminence: modifier("headerProminence", "prominence"),
   accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
   accessibilityElement: modifier("accessibilityElement", "children"),
   accessibilityHidden: modifier("accessibilityHidden", "hidden"),
   accessibilityHint: modifier("accessibilityHint", "hint"),
   accessibilityLabel: modifier("accessibilityLabel", "label"),
   autocorrectionDisabled: modifier("autocorrectionDisabled", "disabled"),
+  background: modifier("background", "style"),
+  badge: modifier("badge", "value"),
   buttonBorderShape: modifier("buttonBorderShape", "shape"),
   buttonStyle: modifier("buttonStyle", "style"),
   contentShape: modifier("contentShape"),
@@ -169,6 +172,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
   presentationDetents: modifier("presentationDetents", "detents"),
+  scrollContentBackground: modifier("scrollContentBackground", "visibility"),
   presentationDragIndicator: modifier(
     "presentationDragIndicator",
     "visibility",

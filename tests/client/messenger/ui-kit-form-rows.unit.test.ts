@@ -1,0 +1,430 @@
+import { expect, test } from "bun:test";
+import {
+  createElement,
+  draw,
+  env,
+  everyNode,
+  load,
+  modifierOf,
+  modifiersOf,
+  nodes,
+  text,
+  useThemeKind,
+  type Node,
+} from "./ui.support";
+
+// The native row renderer's contract (ui-library.md §5.4, §7.3, §9.4):
+// `FormRow` draws the shared row content as a SwiftUI row on iOS and a
+// Material 3 ListItem on Android, with the platform's own controls for each
+// slot and the choice per §0 R-5; `FormSection` and the form's page keep the
+// surface ladder in pure greys (§0 R-1, R-2); `PagedSection` reads a page at
+// a time. Rules, not looks.
+
+const FormRow = await load("lists/FormRow.tsx", "FormRow");
+const FormSection = await load("lists/FormSection.tsx", "FormSection");
+const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
+const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
+const { ICONS } =
+  await import("../../../packages/client/messenger/src/ui/icons");
+const { warmNativeSymbols } =
+  (await import("../../../packages/client/messenger/src/ui/symbols")) as {
+    warmNativeSymbols: (
+      names: readonly string[],
+      size: number,
+      color: unknown,
+    ) => Promise<void>;
+  };
+
+const noop = () => undefined;
+
+function onPlatform(kind: "ios" | "android") {
+  useThemeKind(kind);
+  env.system.os = kind;
+}
+
+/** The SF Symbols a SwiftUI row draws, in order. */
+function swiftSymbols(tree: unknown): unknown[] {
+  return nodes(tree, "SwiftImage").map(
+    (node: r<Node>) => node.props.systemName,
+  );
+}
+
+test("iOS: a pressable row is a plain SwiftUI button over its content, on the group's raised pure grey (R-1, R-2)", () => {
+  onPlatform("ios");
+  let pressed = 0;
+  const tree = draw(FormRow, {
+    title: "Account",
+    subtitle: "aisha@example.com",
+    leading: { kind: "icon", icon: "person" },
+    trailing: { kind: "chevron" },
+    onPress: () => (pressed += 1),
+  });
+  const button = nodes(tree, "SwiftButton")[0]!;
+  expect(modifierOf(button, "buttonStyle")).toMatchObject({ style: "plain" });
+  expect(modifierOf(button, "listRowBackground")).toMatchObject({
+    color: env.theme.color.surface.screen.raised,
+  });
+  expect(modifierOf(button, "accessibilityLabel")).toMatchObject({
+    label: "Account, aisha@example.com",
+  });
+  (button.props.onPress as () => void)();
+  expect(pressed).toBe(1);
+  expect(swiftSymbols(tree)).toEqual([ICONS.person.ios, ICONS.forward.ios]);
+  expect(text(tree)).toContain("aisha@example.com");
+});
+
+test("iOS §0 R-5: a single choice leads with the SF Symbol radio, a multiple one with the round check, and a chosen row is selected for VoiceOver", () => {
+  onPlatform("ios");
+  const marks = (kind: "single" | "multi", selected: boolean) =>
+    draw(FormRow, {
+      title: "Monthly",
+      selection: { kind, selected },
+      trailing: { kind: "value", value: "RM 9" },
+      onPress: noop,
+    });
+  expect(swiftSymbols(marks("single", true))).toEqual([ICONS.radioOn.ios]);
+  expect(swiftSymbols(marks("single", false))).toEqual([ICONS.radioOff.ios]);
+  expect(swiftSymbols(marks("multi", true))).toEqual([ICONS.checkCircle.ios]);
+  expect(swiftSymbols(marks("multi", false))).toEqual([ICONS.radioOff.ios]);
+  const chosen = nodes(marks("single", true), "SwiftButton")[0]!;
+  expect(modifierOf(chosen, "accessibilityAddTraits")).toMatchObject({
+    traits: ["isSelected"],
+  });
+  expect(
+    modifiersOf(nodes(marks("single", false), "SwiftButton")[0]!).some(
+      (m) => m.$type === "accessibilityAddTraits",
+    ),
+  ).toBe(false);
+});
+
+test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the list's badge; a button is Liquid Glass (R-3); busy shows a spinner", () => {
+  onPlatform("ios");
+  const changes: boolean[] = [];
+  const toggle = nodes(
+    draw(FormRow, {
+      title: "Notifications",
+      trailing: {
+        kind: "switch",
+        value: true,
+        onChange: (on: boolean) => changes.push(on),
+      },
+    }),
+    "Toggle",
+  )[0]!;
+  expect(toggle.props.isOn).toBe(true);
+  (toggle.props.onIsOnChange as (on: boolean) => void)(false);
+  expect(changes).toEqual([false]);
+  expect(modifiersOf(toggle).some((m) => m.$type === "tint")).toBe(false);
+  const counted = draw(FormRow, {
+    title: "Requests",
+    trailing: { kind: "badge", count: 3 },
+  });
+  expect(
+    modifierOf(
+      nodes(counted, "HStack").find((node) =>
+        modifiersOf(node).some((m) => m.$type === "badge"),
+      )!,
+      "badge",
+    ),
+  ).toMatchObject({ value: "3" });
+  const revoke = draw(FormRow, {
+    title: "Pixel 8",
+    trailing: {
+      kind: "button",
+      label: "Revoke",
+      tone: "destructive",
+      onPress: noop,
+    },
+  });
+  const button = nodes(revoke, "SwiftButton").find(
+    (node) => node.props.label === "Revoke",
+  )!;
+  expect(modifierOf(button, "buttonStyle")).toMatchObject({ style: "glass" });
+  expect(button.props.role).toBe("destructive");
+  expect(
+    nodes(draw(FormRow, { title: "Exporting", busy: true }), "ProgressView")
+      .length,
+  ).toBe(1);
+});
+
+test("Android: a row is Material's ListItem on its segment; a press is a click and says its words", async () => {
+  onPlatform("android");
+  await warmNativeSymbols(
+    ["forward"],
+    env.theme.size.icon.row.glyph,
+    env.theme.tokens.mutedForeground,
+  );
+  let pressed = 0;
+  const tree = draw(FormRow, {
+    title: "Account",
+    subtitle: "aisha@example.com",
+    trailing: { kind: "chevron" },
+    onPress: () => (pressed += 1),
+  });
+  const item = nodes(tree, "ListItem")[0]!;
+  expect(item.props.colors).toMatchObject({ containerColor: "transparent" });
+  const click = modifierOf(item, "clickable") as unknown as {
+    eventListener: () => void;
+  };
+  click.eventListener();
+  expect(pressed).toBe(1);
+  expect(modifierOf(item, "semantics")).toMatchObject({
+    contentDescription: "Account, aisha@example.com",
+  });
+  expect(nodes(tree, "ComposeIcon").length).toBe(1);
+});
+
+test("Android §0 R-5: a single choice leads with Material's RadioButton and a multiple one trails with its Checkbox; the row is the control", () => {
+  onPlatform("android");
+  const choice = (kind: "single" | "multi") =>
+    draw(FormRow, {
+      title: "Monthly",
+      selection: { kind, selected: true },
+      onPress: noop,
+    });
+  const single = choice("single");
+  const leading = nodes(single, "ListItem.LeadingContent")[0]!;
+  expect(nodes(leading, "RadioButton")[0]!.props.selected).toBe(true);
+  expect(modifierOf(nodes(single, "ListItem")[0]!, "selectable")).toMatchObject(
+    { selected: true, role: "radioButton" },
+  );
+  const multi = choice("multi");
+  const trailing = nodes(multi, "ListItem.TrailingContent")[0]!;
+  expect(nodes(trailing, "Checkbox")[0]!.props.value).toBe(true);
+  expect(modifierOf(nodes(multi, "ListItem")[0]!, "selectable")).toMatchObject({
+    role: "checkbox",
+  });
+  expect(nodes(multi, "RadioButton").length).toBe(0);
+});
+
+test("Android: a switch row toggles from anywhere on it, a button is M3's text button, busy shows the spinner, and an off row takes no press", () => {
+  onPlatform("android");
+  const changes: boolean[] = [];
+  const switched = draw(FormRow, {
+    title: "Notifications",
+    trailing: {
+      kind: "switch",
+      value: false,
+      onChange: (on: boolean) => changes.push(on),
+    },
+  });
+  const toggle = modifierOf(
+    nodes(switched, "ListItem")[0]!,
+    "toggleable",
+  ) as unknown as { eventListener: () => void; role: string };
+  expect(toggle.role).toBe("switch");
+  toggle.eventListener();
+  expect(changes).toEqual([true]);
+  expect(nodes(switched, "ComposeSwitch")[0]!.props.value).toBe(false);
+  const revoke = draw(FormRow, {
+    title: "Pixel 8",
+    trailing: {
+      kind: "button",
+      label: "Revoke",
+      tone: "destructive",
+      onPress: noop,
+    },
+  });
+  expect(text(nodes(revoke, "TextButton")[0]!)).toBe("Revoke");
+  expect(
+    nodes(draw(FormRow, { title: "Exporting", busy: true }), "CircularProgress")
+      .length,
+  ).toBe(1);
+  const off = nodes(
+    draw(FormRow, { title: "Sign out", disabled: true, onPress: noop }),
+    "ListItem",
+  )[0]!;
+  expect(modifiersOf(off).some((m) => m.$type === "clickable")).toBe(false);
+});
+
+test("the leading avatar, tile and logo are hosted on both platforms; an Android symbol sits in its row tile", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    for (const leading of [
+      { kind: "avatar", name: "Ben" },
+      { kind: "tile", icon: "invite" },
+      { kind: "logo", network: "instagram" },
+    ]) {
+      const tree = draw(FormRow, { title: "Row", leading });
+      expect({
+        kind,
+        leading: leading.kind,
+        hosted: nodes(
+          tree,
+          kind === "ios" ? "SwiftRNHostView" : "ComposeRNHostView",
+        ).length,
+      }).toEqual({
+        kind,
+        leading: leading.kind,
+        hosted: 1,
+      });
+    }
+  }
+  onPlatform("android");
+  expect(
+    nodes(
+      draw(FormRow, { title: "Bell", leading: { kind: "icon", icon: "bell" } }),
+      "ComposeRNHostView",
+    ).length,
+  ).toBe(1);
+  onPlatform("ios");
+});
+
+test("R-1, R-2: the iOS form paints the ladder's page under its sections, which give their rows the raised pure grey; a modal form takes the modal pair", () => {
+  onPlatform("ios");
+  for (const [level, ladder] of [
+    [undefined, env.theme.color.surface.screen],
+    ["modal", env.theme.color.surface.modal],
+  ] as const) {
+    const tree = draw(FormScreen, {
+      ...(level === undefined ? {} : { level }),
+      children: createElement(FormSection, {
+        title: "Devices",
+        children: createElement(FormRow, { title: "iPhone" }),
+      }),
+    });
+    const form = nodes(tree, "Form")[0]!;
+    expect(modifierOf(form, "scrollContentBackground")).toMatchObject({
+      visibility: "hidden",
+    });
+    expect(modifierOf(form, "background")).toMatchObject({
+      style: ladder.base,
+    });
+    const section = nodes(tree, "Section")[0]!;
+    expect(modifierOf(section, "listRowBackground")).toMatchObject({
+      color: ladder.raised,
+    });
+    expect(modifierOf(section, "headerProminence")).toMatchObject({
+      prominence: "increased",
+    });
+  }
+});
+
+test("Android: a grouped form's page is the ladder's base and the section's segments are raised on it", () => {
+  onPlatform("android");
+  const tree = draw(FormScreen, {
+    grouped: true,
+    children: createElement(FormSection, {
+      title: "Devices",
+      children: [createElement(FormRow, { key: "a", title: "Pixel" })],
+    }),
+  });
+  expect(modifierOf(nodes(tree, "LazyColumn")[0]!, "background")).toMatchObject(
+    { color: env.theme.color.surface.screen.base },
+  );
+  const segment = nodes(tree, "Column").find((node) =>
+    modifiersOf(node).some((m) => m.$type === "background"),
+  )!;
+  expect(modifierOf(segment, "background")).toMatchObject({
+    color: env.theme.color.surface.screen.raised,
+  });
+  onPlatform("ios");
+});
+
+type Read = {
+  items: readonly { id: string; name: string }[];
+  state: "pending" | "failed" | "empty" | "ready";
+  failed: boolean;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMore: () => void;
+  retry: () => void;
+};
+
+function read(overrides: r<Partial<Read>>): Read {
+  return {
+    items: [],
+    state: "ready",
+    failed: false,
+    hasMore: false,
+    loadingMore: false,
+    loadMore: noop,
+    retry: noop,
+    ...overrides,
+  };
+}
+
+const MEMBERS = [
+  { id: "a", name: "Aisha" },
+  { id: "b", name: "Ben" },
+];
+
+function paged(kind: "ios" | "android", overrides: r<Partial<Read>>) {
+  onPlatform(kind);
+  return draw(PagedSection, {
+    title: "Members",
+    read: read(overrides),
+    row: (item: r<{ id: string; name: string }>) => ({
+      key: item.id,
+      title: item.name,
+    }),
+    noun: "members",
+    empty: "No members yet",
+  });
+}
+
+test("PagedSection says what the read is doing in its own row: reading, could not read with Try again, or empty", () => {
+  for (const kind of ["ios", "android"] as const) {
+    expect(text(paged(kind, { state: "pending" }))).toContain(
+      "Reading members…",
+    );
+    let retried = 0;
+    const failed = paged(kind, {
+      state: "failed",
+      failed: true,
+      retry: () => (retried += 1),
+    });
+    expect(text(failed)).toContain("Could not read members.");
+    const again =
+      kind === "ios"
+        ? nodes(failed, "SwiftButton").find(
+            (node) => node.props.label === "Try again",
+          )!
+        : nodes(failed, "TextButton").find(
+            (node) => text(node) === "Try again",
+          )!;
+    (again.props[kind === "ios" ? "onPress" : "onClick"] as () => void)();
+    expect(retried).toBe(1);
+    expect(text(paged(kind, { state: "empty" }))).toContain("No members yet");
+    const later = paged(kind, { items: MEMBERS, failed: true, hasMore: true });
+    expect(text(later)).toContain("Aisha");
+    expect(text(later)).toContain("Could not read members.");
+  }
+  onPlatform("ios");
+});
+
+test("PagedSection reads on as the last row appears on iOS, and from a Show more row on Android", () => {
+  let more = 0;
+  const loadMore = () => (more += 1);
+  const ios = paged("ios", { items: MEMBERS, hasMore: true, loadMore });
+  const appear = everyNode(ios)
+    .flatMap((node) => modifiersOf(node))
+    .filter((m) => m.$type === "onAppear");
+  expect(appear.length).toBe(1);
+  (appear[0] as unknown as { eventListener: () => void }).eventListener();
+  expect(more).toBe(1);
+  expect(text(ios)).not.toContain("Show more");
+  expect(
+    text(paged("ios", { items: MEMBERS, hasMore: true, loadingMore: true })),
+  ).toContain("Reading members…");
+  const android = paged("android", { items: MEMBERS, hasMore: true, loadMore });
+  expect(text(android)).toContain("Show more members");
+  const showMore = nodes(android, "ListItem").find((node) =>
+    text(node).includes("Show more members"),
+  )!;
+  (
+    modifierOf(showMore, "clickable") as unknown as {
+      eventListener: () => void;
+    }
+  ).eventListener();
+  expect(more).toBe(2);
+  expect(
+    everyNode(android)
+      .flatMap((node) => modifiersOf(node))
+      .some((m) => m.$type === "onAppear"),
+  ).toBe(false);
+  expect(
+    text(paged("android", { items: MEMBERS, hasMore: false })),
+  ).not.toContain("Show more");
+  onPlatform("ios");
+});

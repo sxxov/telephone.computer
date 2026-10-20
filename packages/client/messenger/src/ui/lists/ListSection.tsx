@@ -1,6 +1,9 @@
-import type { ReactNode } from "react";
-import { Stack } from "../primitives/Stack";
+import { Children, isValidElement, type ReactNode } from "react";
+import { View, useWindowDimensions } from "react-native";
 import { Text } from "../primitives/Text";
+import { sectionMetrics } from "../theme/rows";
+import { useTheme } from "../theme/useTheme";
+import { SegmentContext } from "./segment";
 
 export type ListSectionProps = {
   title?: string;
@@ -12,22 +15,54 @@ export type ListSectionProps = {
 
 /**
  * A group of virtualised rows under a title, with the look `FormSection`
- * has. Stub: a title, the rows and the note; UL-12 draws the one segment model.
+ * has on each platform: the header in sentence case (Headline in the label
+ * colour on iOS, M3's titleSmall in onSurfaceVariant on Android) lined up
+ * with the rows' text, the rows as the group's segments (each row learns its
+ * place from the section), and the footer in Caption under the group.
  */
 export function ListSection(props: r<ListSectionProps>) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const metrics = sectionMetrics(theme, width);
+  const rows = Children.toArray(props.children);
   return (
-    <Stack gap="item">
+    <View style={{ marginTop: metrics.above }}>
       {props.title === undefined ? null : (
-        <Text textStyle="sectionHeader" heading>
-          {props.title}
-        </Text>
+        <View
+          style={{
+            paddingHorizontal: metrics.textInset,
+            paddingBottom: metrics.headerBelow,
+          }}
+        >
+          <Text
+            textStyle="sectionHeader"
+            tone={theme.platform === "ios" ? "default" : "secondary"}
+            heading
+          >
+            {props.title}
+          </Text>
+        </View>
       )}
-      {props.children}
+      {rows.map((row: r<ReactNode>, index: number) => (
+        <SegmentContext
+          key={isValidElement(row) && row.key !== null ? row.key : index}
+          value={{ index, count: rows.length }}
+        >
+          {row}
+        </SegmentContext>
+      ))}
       {props.footer === undefined ? null : (
-        <Text textStyle="caption" tone="secondary">
-          {props.footer}
-        </Text>
+        <View
+          style={{
+            paddingHorizontal: metrics.textInset,
+            paddingTop: metrics.footerAbove,
+          }}
+        >
+          <Text textStyle="caption" tone="secondary">
+            {props.footer}
+          </Text>
+        </View>
       )}
-    </Stack>
+    </View>
   );
 }

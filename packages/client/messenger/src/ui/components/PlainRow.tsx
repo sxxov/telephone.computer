@@ -20,6 +20,7 @@ export type DividerInset = keyof Sizes["inset"];
  * The hairline under a row of a virtualized list on iOS, inset to the text, as
  * the chat list draws it. Android sets its rows apart by space, so it draws
  * none. It sits at the bottom of the row that holds it.
+ * @deprecated Use `Row`, whose frame draws the hairline. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function RowDivider(props: r<{ inset: DividerInset }>) {
   const theme = useTheme();
@@ -43,6 +44,7 @@ export function RowDivider(props: r<{ inset: DividerInset }>) {
  * The space that sets the rows of a plain list apart on Android, the list's
  * `ItemSeparatorComponent`: 4 dp in a full-bleed list, M3's 2 dp between the
  * segments of a list group (`segmented`).
+ * @deprecated Use `Row` with `segment`, or `ListSection`. Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function RowGap(props: r<{ segmented?: boolean }> = {}) {
   return (
@@ -124,6 +126,7 @@ function SegmentFrame(
  * forward), the plain list the chat list is: full width on the page, the
  * platform's press feedback, a divider on iOS and no card around it. A short
  * static list is a native form instead, drawn by the platform.
+ * @deprecated Use `Row` (`src/ui/lists`). Kept for the features that import it until their screen card moves them (UL-30).
  */
 export function PlainRow(props: r<PlainRowProps>) {
   const theme = useTheme();
