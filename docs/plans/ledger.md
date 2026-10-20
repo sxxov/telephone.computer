@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-02 done — 2026-10-21
+
+- **Change:** `7f825b07`: theme v2. A private reference palette (pure greyscale on both platforms) behind semantic roles: the surface ladder in screen and modal contexts (a raised surface lighter than its container, both schemes), text, accent, status, lines, state and scrim; 12 type styles carrying React Native, Dynamic Type, SwiftUI and Compose forms (`nativeFont`); spacing and layout roles; radius roles with one corner helper; size roles for icons, avatars, tiles and controls; motion. Old token names are deprecated aliases; FormSection moved onto the new helpers.
+- **Visible:** Android pages #EEEEEE with white groups, cards and incoming bubbles (R3-21, R3-35 in light); iOS greys neutral (#F2F2F2 page; R3-22); quiet fills #E2E2E2; sheets take the page tone. The pairing window's colour files follow the roles. ui.md §1.2, §1.3 and §1.10 tables carry the new values.
+- **Evidence:** new ui-theme-scales and ui-ladder tests; 10 tests that hard-coded colours now read roles. Gate: all 240 messenger, contracts and snapshot files each in its own process (parallel gate, 70 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-05 done — 2026-10-21
 
 - **Change:** `35f122be`: `src/lib` (pure barrel) with `usePagedRead` (13 paged reads, resets and 4 drains moved onto it), `format` (one date module keyed by the zone at call time; plurals, counts, bytes, badge cap), `names`, `network`, `copy` and `platform` (pure text and store values; React Native helpers for haptics, clipboard, share and settings imported by path). Removed 7 date formatters, 2 `sizeText`, 2 `chatTitle`, 3 network tables, 18 "Try again" literals and every `Platform.OS` outside `src/ui`; `Avatar` no longer imports a feature.
