@@ -246,13 +246,16 @@ test("Choose Chats: step 1 of 4, the search inline above the list, what picking 
     expect(text(none.tree)).not.toContain("Choose Chats");
     // No search in the bar (it covered Continue on iOS, DR-02): the field is inline, in the list's header.
     expect(nodes(none.tree, "Stack.SearchBar")).toHaveLength(0);
-    // The kit's search field: iOS's capsule with a text field, Material's docked search bar on Android.
+    // The kit's search field above a picker: iOS's capsule with a text field, the 48 dp Material field on Android.
     if (kind === "ios") {
       const [search] = nodes(none.tree, "TextInput");
       expect(search?.props.placeholder).toBe("Search chats");
       call(search!, "onChangeText", "mum");
-    } else
-      call(nodes(none.tree, "DockedSearchBar")[0]!, "onQueryChange", "mum");
+    } else {
+      const [search] = nodes(none.tree, "SearchFieldView");
+      expect(search?.props.placeholder).toBe("Search chats");
+      call(search!, "onQueryChange", { nativeEvent: { query: "mum" } });
+    }
     expect(none.calls).toEqual(["search mum"]);
     expect(text(none.tree)).toContain(
       "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.",
@@ -264,9 +267,7 @@ test("Choose Chats: step 1 of 4, the search inline above the list, what picking 
     expect(text(none.tree)).toContain("Chats you pick show here.");
     // The search sits right above Select All and the chats, under the words and the strip (c9547f40).
     const order = JSON.stringify(none.tree);
-    const searchAt = order.indexOf(
-      kind === "ios" ? '"placeholder":"Search chats"' : '"DockedSearchBar"',
-    );
+    const searchAt = order.indexOf('"placeholder":"Search chats"');
     expect(searchAt).toBeGreaterThan(
       order.indexOf("Chats you pick show here."),
     );

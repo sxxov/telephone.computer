@@ -190,7 +190,11 @@ test("the FAB, the loading indicator, the search bar and the snackbar are Materi
     placeholder: "Search chats",
     onChange: noop,
   });
-  expect(text(nodes(search, "DockedSearchBar")[0])).toBe("Search chats");
+  // The search field is the module's 48 dp Material field (§0 R-6), not the 56 dp docked bar.
+  expect(nodes(search, "SearchFieldView")[0]?.props.placeholder).toBe(
+    "Search chats",
+  );
+  expect(nodes(search, "DockedSearchBar")).toHaveLength(0);
   const snack = draw(Snackbar, { message: "Saved" });
   expect(nodes(snack, "SnackbarHost")).toHaveLength(1);
   expect(nodes(snack, "ComposeSnackbar")[0]?.props.containerColor).toBe(

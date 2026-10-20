@@ -1,97 +1,132 @@
 import { useState } from "react";
+import { FormSection } from "../../form/FormSection";
 import {
   AddressField,
+  DialogHost,
+  FormScreen,
   MessageInput,
   PhoneNumberField,
-  SearchField,
   TextField,
   type AddressFieldProps,
   type MessageInputProps,
   type PhoneNumberFieldProps,
-  type SearchFieldProps,
   type TextFieldProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
 
-const FIELDS: readonly (Omit<TextFieldProps, "value" | "onChange"> & {
-  name: string;
-})[] = [
-  { name: "Name", label: "Name", kind: "name", placeholder: "Your name" },
+// The fields are rows of a native form, so their pages are forms: one section
+// per state, its title naming the state. The sections are of fields, so
+// Android draws them on the page, as the screens that use them do.
+
+type Sample = Omit<TextFieldProps, "onChange"> & { state: string };
+
+const STATES: readonly Sample[] = [
   {
-    name: "Email, supporting",
+    state: "Empty",
+    label: "Name",
+    kind: "name",
+    value: "",
+    placeholder: "Your name",
+  },
+  {
+    state: "Typed",
+    label: "Name",
+    kind: "name",
+    value: "Aisha Rahman",
+    maxLength: 40,
+  },
+  {
+    state: "Supporting",
     label: "Email",
     kind: "email",
+    value: "",
+    placeholder: "name@example.com",
     supporting: "We send the receipt here.",
   },
   {
-    name: "Code, error",
+    state: "Error",
     label: "Invitation code",
     kind: "code",
+    value: "48213",
     error: "That code has expired.",
   },
   {
-    name: "Prefix and an action",
-    label: "Phone",
-    kind: "phone",
-    prefix: "+60",
-    trailingAction: { label: "Add", onPress: NOTHING },
+    state: "Disabled",
+    label: "Space name",
+    kind: "name",
+    value: "Family",
+    disabled: true,
   },
-  { name: "Disabled", label: "Name", kind: "name", disabled: true },
+  {
+    state: "Prefix",
+    label: "Phone number",
+    kind: "phone",
+    value: "12 345 6789",
+    prefix: "+60",
+  },
+  {
+    state: "Trailing action",
+    label: "Email",
+    kind: "email",
+    value: "aisha@",
+    trailingAction: { label: "Add address", icon: "add", onPress: NOTHING },
+  },
+  {
+    state: "Trailing word",
+    label: "Code",
+    kind: "code",
+    value: "",
+    placeholder: "6 digits",
+    trailingAction: { label: "Paste", onPress: NOTHING },
+  },
 ];
 
-function Field(props: r<Omit<TextFieldProps, "value" | "onChange">>) {
-  const [value, setValue] = useState("");
-  return <TextField {...props} value={value} onChange={setValue} />;
+function Field(props: r<Sample>) {
+  const { state, ...field } = props;
+  const [value, setValue] = useState(field.value);
+  return (
+    <FormSection title={state} fields>
+      <TextField {...field} value={value} onChange={setValue} />
+    </FormSection>
+  );
 }
 
 export function TextFieldPage() {
   return (
-    <Variants>
-      {FIELDS.map(({ name, ...field }) => (
-        <Variant key={name} name={name}>
-          <Field {...field} />
-        </Variant>
+    <FormScreen>
+      {STATES.map((sample: r<Sample>) => (
+        <Field key={sample.state} {...sample} />
       ))}
-    </Variants>
+    </FormScreen>
   );
+}
+
+const LONG =
+  "Ben said the client moved the review to Friday, so the slides are due Thursday and the rest of the schedule slides a day with them. Can you take the budget part?";
+
+function Input(props: r<Omit<MessageInputProps, "onChange">>) {
+  const [value, setValue] = useState(props.value);
+  return <MessageInput {...props} value={value} onChange={setValue} />;
 }
 
 export function MessageInputPage() {
-  const [value, setValue] = useState("");
-  const input: MessageInputProps = {
-    value,
-    onChange: setValue,
-    placeholder: "Message",
-  };
   return (
     <Variants>
-      <Variant name="Growing, multi-line">
-        <MessageInput {...input} />
+      <Variant name="Empty">
+        <Input value="" placeholder="Message" />
       </Variant>
-    </Variants>
-  );
-}
-
-const PLACEMENTS: readonly SearchFieldProps["placement"][] = [
-  "header",
-  "inSheet",
-  "inPicker",
-];
-
-export function SearchFieldPage() {
-  const [query, setQuery] = useState("");
-  return (
-    <Variants>
-      {PLACEMENTS.map((placement) => (
-        <Variant key={placement} name={placement}>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            placeholder="Search"
-            placement={placement}
-          />
-        </Variant>
-      ))}
+      <Variant name="Typed, one line">
+        <Input value="On my way" placeholder="Message" />
+      </Variant>
+      <Variant name="Long: grows to six lines, then scrolls">
+        <Input value={`${LONG} ${LONG}`} placeholder="Message" />
+      </Variant>
+      <Variant name="Up to three lines (Ask)">
+        <Input value={LONG} placeholder="Ask anything" lines={{ max: 3 }} />
+      </Variant>
+      <Variant name="Disabled">
+        <Input value="" placeholder="Sending is not available here" disabled />
+      </Variant>
     </Variants>
   );
 }
@@ -99,52 +134,95 @@ export function SearchFieldPage() {
 const COUNTRIES: PhoneNumberFieldProps["countries"] = [
   { code: "MY", name: "Malaysia", dial: "+60" },
   { code: "SG", name: "Singapore", dial: "+65" },
+  { code: "ID", name: "Indonesia", dial: "+62" },
 ];
 
-export function PhoneNumberFieldPage() {
+function Phone(props: r<{ state: string; number: string; error?: string }>) {
   const [phone, setPhone] = useState<PhoneNumberFieldProps["value"]>({
     country: "MY",
-    number: "",
+    number: props.number,
   });
   return (
-    <Variants>
-      <Variant name="Malaysia">
-        <PhoneNumberField
-          label="Phone number"
-          value={phone}
-          onChange={setPhone}
-          countries={COUNTRIES}
-        />
-      </Variant>
-    </Variants>
+    <FormSection title={props.state} fields>
+      <PhoneNumberField
+        label="Phone number"
+        value={phone}
+        onChange={setPhone}
+        countries={COUNTRIES}
+        supporting="WhatsApp sends a code to this number."
+        {...(props.error === undefined ? {} : { error: props.error })}
+      />
+    </FormSection>
+  );
+}
+
+export function PhoneNumberFieldPage() {
+  return (
+    <>
+      <FormScreen>
+        <Phone state="Empty" number="" />
+        <Phone state="Typed" number="12 345 6789" />
+        <Phone state="Error" number="12" error="That number is too short." />
+      </FormScreen>
+      {/* The country picker is a placeholder on the dialog service until UL-17's picker sheet. */}
+      <DialogHost />
+    </>
+  );
+}
+
+type AddressSample = {
+  state: string;
+  entries: AddressFieldProps["entries"];
+  error?: string;
+};
+
+function Addresses(props: r<AddressSample>) {
+  const [draft, setDraft] = useState("");
+  const [entries, setEntries] = useState(props.entries);
+  return (
+    <FormSection
+      title={props.state}
+      footer="Invites go out as you add them."
+      fields
+    >
+      <AddressField
+        label="Email"
+        kind="email"
+        placeholder="name@example.com"
+        value={draft}
+        onChange={setDraft}
+        addLabel="Add address"
+        onAdd={() => {
+          if (draft.trim() === "") return;
+          setEntries([...entries, { key: draft, label: draft }]);
+          setDraft("");
+        }}
+        entries={entries}
+        onRemove={(key: string) =>
+          setEntries(entries.filter((entry) => entry.key !== key))
+        }
+        {...(props.error === undefined ? {} : { error: props.error })}
+      />
+    </FormSection>
   );
 }
 
 export function AddressFieldPage() {
-  const [draft, setDraft] = useState("");
-  const [entries, setEntries] = useState<AddressFieldProps["entries"]>([
-    { key: "aisha@example.com", label: "aisha@example.com" },
-  ]);
   return (
-    <Variants>
-      <Variant name="Emails, joined to the list">
-        <AddressField
-          label="Invite by email"
-          kind="email"
-          value={draft}
-          onChange={setDraft}
-          addLabel="Add"
-          onAdd={() => {
-            if (draft === "") return;
-            setEntries([...entries, { key: draft, label: draft }]);
-            setDraft("");
-          }}
-          entries={entries}
-          onRemove={(key) =>
-            setEntries(entries.filter((entry) => entry.key !== key))
-          }
-        />
-      </Variant>
-    </Variants>
+    <FormScreen>
+      <Addresses
+        state="Two added, joined to the field"
+        entries={[
+          { key: "aisha@example.com", label: "aisha@example.com" },
+          { key: "ben@example.com", label: "ben@example.com" },
+        ]}
+      />
+      <Addresses state="Empty" entries={[]} />
+      <Addresses
+        state="Error"
+        entries={[]}
+        error="That address is already invited."
+      />
+    </FormScreen>
   );
 }

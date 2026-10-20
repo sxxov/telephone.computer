@@ -1,9 +1,5 @@
-import { Chip } from "../controls/Chip";
-import { Stack } from "../primitives/Stack";
+import { AddressEntryRow, type AddressEntry } from "./AddressEntry";
 import { TextField } from "./TextField";
-
-/** An address already added: its key and the words drawn for it. */
-type AddressEntry = { key: string; label: string };
 
 export type AddressFieldProps = {
   label: string;
@@ -23,19 +19,27 @@ export type AddressFieldProps = {
 };
 
 /**
- * A field that adds addresses to the list under it, each one removable.
- * Stub: a text field with its add action over removable chips; UL-13 joins
- * the field to a list of kit rows.
+ * A field that adds addresses to the list under it, each one removable: rows
+ * of one native form group, so the field and its list are joined with no gap
+ * (`fieldToList`, R3-53): on iOS the field's row and one row per address in
+ * the same section; on Android the outlined field and the addresses' list
+ * items in the same segment. The add action is the field's trailing glyph,
+ * named by `addLabel`, and the keyboard's return adds too.
  */
 export function AddressField(props: r<AddressFieldProps>) {
   return (
-    <Stack>
+    <>
       <TextField
         label={props.label}
         kind={props.kind}
         value={props.value}
         onChange={props.onChange}
-        trailingAction={{ label: props.addLabel, onPress: props.onAdd }}
+        trailingAction={{
+          label: props.addLabel,
+          icon: "add",
+          onPress: props.onAdd,
+          disabled: props.value.trim() === "",
+        }}
         onSubmit={props.onAdd}
         {...(props.placeholder === undefined
           ? {}
@@ -45,15 +49,13 @@ export function AddressField(props: r<AddressFieldProps>) {
           : { supporting: props.supporting })}
         {...(props.error === undefined ? {} : { error: props.error })}
       />
-      <Stack direction="horizontal" gap="item" wrap>
-        {props.entries.map((entry: r<AddressEntry>) => (
-          <Chip
-            key={entry.key}
-            label={entry.label}
-            onRemove={() => props.onRemove(entry.key)}
-          />
-        ))}
-      </Stack>
-    </Stack>
+      {props.entries.map((entry: r<AddressEntry>) => (
+        <AddressEntryRow
+          key={entry.key}
+          entry={entry}
+          onRemove={props.onRemove}
+        />
+      ))}
+    </>
   );
 }

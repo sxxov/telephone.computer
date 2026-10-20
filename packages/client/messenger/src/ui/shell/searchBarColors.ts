@@ -9,6 +9,12 @@ export type SearchBarColors = {
 };
 
 /**
+ * @deprecated The kit's `SearchField` (`src/ui/fields`) owns the search look
+ * on both platforms (§0 R-6): the system's own colours on iOS, the 48 dp field
+ * on Android, never the app bar's search view. This stays for the Chats,
+ * in-chat and Forward search bars until their screens move to it (UL-20,
+ * UL-21, UL-22).
+ *
  * The native search bar's colours. Android: the top app bar's search icon in
  * the bar's icon colour, like the actions beside it (the view's own default
  * is a lighter grey), the typed text in the label colour and the hint in the

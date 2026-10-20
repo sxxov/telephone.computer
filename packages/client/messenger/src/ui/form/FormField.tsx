@@ -1,9 +1,5 @@
-import { ListItem, Text as ComposeText } from "@expo/ui/jetpack-compose";
-import { semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { TextInput } from "@expo/ui";
-import { HStack, Text } from "@expo/ui/swift-ui";
-import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
-import { useTheme } from "../theme/useTheme";
+import { useEffect, useRef, useState } from "react";
+import { TextField } from "../fields/TextField";
 
 export type FormFieldProps = {
   /** The visible label, spoken as the field's name. */
@@ -22,54 +18,39 @@ export type FormFieldProps = {
   resetKey?: number;
 };
 
-function Input(props: r<FormFieldProps>) {
-  const email = props.kind === "email";
-  const ios = useTheme().platform === "ios";
-  return (
-    <TextInput
-      key={props.resetKey ?? 0}
-      defaultValue={props.initial}
-      placeholder={props.placeholder ?? props.label}
-      onChangeText={props.onChange}
-      editable={props.disabled !== true}
-      autoCapitalize={email ? "none" : "words"}
-      autoCorrect={false}
-      keyboardType={email ? "email-address" : "default"}
-      returnKeyType={props.onSubmit === undefined ? "done" : "send"}
-      textAlign={ios ? "right" : "left"}
-      {...(props.onSubmit === undefined
-        ? {}
-        : { onSubmitEditing: props.onSubmit })}
-      {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
-    />
-  );
-}
-
 /**
- * A text field row, labelled: the label at the start and SwiftUI's `TextField`
- * after it on iOS; Material 3's list item with the label over the field on
- * Android. The universal `TextInput` maps the keyboard, the capitals and the
- * action key on both.
+ * A text field row that keeps its own text, from `initial`.
+ *
+ * @deprecated The kit's `TextField` (`src/ui/fields`), controlled; this alias
+ * draws it, holding the text, until Space Details moves to it (UL-25).
  */
 export function FormField(props: r<FormFieldProps>) {
-  if (useTheme().platform === "ios")
-    return (
-      <HStack spacing={12} modifiers={[accessibilityLabel(props.label)]}>
-        <Text>{props.label}</Text>
-        <Input {...props} />
-      </HStack>
-    );
+  const [text, setText] = useState(props.initial);
+  const initial = useRef(props.initial);
+  initial.current = props.initial;
+  const reset = props.resetKey ?? 0;
+  const shownReset = useRef(reset);
+  useEffect(() => {
+    if (shownReset.current === reset) return;
+    shownReset.current = reset;
+    setText(initial.current);
+  }, [reset]);
+  const { onSubmit } = props;
   return (
-    <ListItem
-      colors={{ containerColor: "transparent" }}
-      modifiers={[semantics({ contentDescription: props.label })]}
-    >
-      <ListItem.OverlineContent>
-        <ComposeText>{props.label}</ComposeText>
-      </ListItem.OverlineContent>
-      <ListItem.HeadlineContent>
-        <Input {...props} />
-      </ListItem.HeadlineContent>
-    </ListItem>
+    <TextField
+      label={props.label}
+      kind={props.kind ?? "name"}
+      value={text}
+      onChange={(next: string) => {
+        setText(next);
+        props.onChange(next);
+      }}
+      {...(props.placeholder === undefined
+        ? {}
+        : { placeholder: props.placeholder })}
+      {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
+      {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
+      {...(onSubmit === undefined ? {} : { onSubmit: () => onSubmit(text) })}
+    />
   );
 }

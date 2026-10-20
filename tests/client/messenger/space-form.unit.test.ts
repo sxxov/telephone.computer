@@ -19,6 +19,7 @@ import {
   load,
   modifierOf,
   modifiersOf,
+  mount,
   nodes,
   text,
   useThemeKind,
@@ -326,36 +327,32 @@ test("a switch row is SwiftUI's Toggle on iOS and a list item that flips its swi
   expect(one(off, "ComposeSwitch").props.enabled).toBe(false);
 });
 
-test("a field row labels its text field, and the universal text field maps the keyboard, the capitals and the action key", () => {
+test("a field row that keeps its own text is the kit's text field: labelled, the keyboard, capitals and action key of its kind, and it starts again from its first text on a new reset key", () => {
+  const submitted: string[] = [];
   const props = {
     label: "Email",
     placeholder: "name@example.com",
     initial: "",
     onChange: noop,
-    onSubmit: noop,
+    onSubmit: (typed: string) => submitted.push(typed),
     kind: "email",
     maxLength: 80,
     resetKey: 2,
   };
   useThemeKind("ios");
   const ios = draw(FormField, props);
-  expect(modifierOf(one(ios, "HStack"), "accessibilityLabel").label).toBe(
-    "Email",
-  );
-  expect(text(nodes(ios, "SwiftText")[0])).toBe("Email");
-  const input = one(ios, "TextInput");
+  expect(one(ios, "LabeledContent").props.label).toBe("Email");
+  const input = one(ios, "SwiftTextField");
   expect(input.props).toMatchObject({
-    defaultValue: "",
     placeholder: "name@example.com",
-    editable: true,
-    autoCapitalize: "none",
-    autoCorrect: false,
-    keyboardType: "email-address",
-    returnKeyType: "send",
-    textAlign: "right",
     maxLength: 80,
   });
-  expect(input.props.onSubmitEditing).toBe(noop);
+  expect(modifierOf(input, "keyboardType").keyboardType).toBe("email-address");
+  expect(
+    modifierOf(input, "textInputAutocapitalization").autocapitalization,
+  ).toBe("never");
+  (modifierOf(input, "onSubmit").eventListener as () => void)();
+  expect(submitted).toEqual([""]);
   const name = one(
     draw(FormField, {
       label: "Space name",
@@ -363,27 +360,29 @@ test("a field row labels its text field, and the universal text field maps the k
       onChange: noop,
       disabled: true,
     }),
-    "TextInput",
+    "SwiftTextField",
   );
-  expect(name.props).toMatchObject({
-    defaultValue: "Fam",
-    placeholder: "Space name",
-    editable: false,
-    autoCapitalize: "words",
-    keyboardType: "default",
-    returnKeyType: "done",
-  });
-  expect(name.props.onSubmitEditing).toBeUndefined();
+  expect((name.props.text as { get: () => string }).get()).toBe("Fam");
+  expect(modifierOf(name, "disabled").disabled).toBe(true);
+  expect(modifierOf(name, "keyboardType").keyboardType).toBe("default");
   expect(name.props.maxLength).toBeUndefined();
   useThemeKind("android");
   const android = draw(FormField, props);
-  expect(text(one(android, "ListItem.OverlineContent"))).toBe("Email");
-  expect(
-    one(one(android, "ListItem.HeadlineContent"), "TextInput").props.textAlign,
-  ).toBe("left");
-  expect(
-    modifierOf(one(android, "ListItem"), "semantics").contentDescription,
-  ).toBe("Email");
+  expect(text(one(android, "OutlinedTextField.Label"))).toBe("Email");
+  expect(one(android, "OutlinedTextField").props.keyboardOptions).toMatchObject(
+    { capitalization: "none", keyboardType: "email" },
+  );
+  // A new reset key empties what was typed: the field starts again from its first text.
+  useThemeKind("ios");
+  const shown = mount(FormField, { ...props, initial: "" });
+  call(one(shown.tree, "SwiftTextField"), "onTextChange", "aisha@");
+  shown.flush();
+  shown.update({ ...props, initial: "", resetKey: 3 });
+  shown.flush();
+  const box = one(shown.tree, "SwiftTextField").props.text as {
+    get: () => string;
+  };
+  expect(box.get()).toBe("");
 });
 
 test("a progress row is the system progress view over its words, waiting while nothing is known, and says its percentage", () => {

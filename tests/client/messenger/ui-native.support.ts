@@ -221,6 +221,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "SupportingText",
     "LeadingIcon",
     "TrailingIcon",
+    "Prefix",
   ]),
   // Material's modal bottom sheet, drawn while the screen keeps it in the tree, with its drag handle slot.
   ModalBottomSheet: compound("ModalBottomSheet", ["DragHandle"]),

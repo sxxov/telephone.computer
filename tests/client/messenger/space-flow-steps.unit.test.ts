@@ -21,6 +21,7 @@ import {
   symbols,
   text,
   useThemeKind,
+  type Node,
   type ThemeKind,
 } from "./ui.support";
 
@@ -33,6 +34,12 @@ const DetailsView = await feature(`${flow}/DetailsView.tsx`, "DetailsView");
 const InviteView = await feature(`${flow}/InviteView.tsx`, "InviteView");
 
 const noop = () => undefined;
+/** The text a native field holds, and whether it takes typing (the kit's text field). */
+const typed = (field: r<Node>) =>
+  (field.props.text as { get: () => string }).get();
+const disabled = (field: r<Node>) =>
+  modifiersOf(field).find((modifier) => modifier.$type === "disabled")
+    ?.disabled;
 const KINDS: ThemeKind[] = ["ios", "android"];
 const SHARING_NOTE =
   "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite.";
@@ -75,20 +82,20 @@ test("Space Details on iOS: step 2 of 4 in a native form with the icon picker, a
   expect(text(tree)).not.toContain("Space Details");
   // Back is the native stack's: the step draws no bar buttons of its own.
   expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
-  // The name field: labelled, with the helper under it.
-  const [field] = nodes(tree, "TextInput");
+  // The name field: the kit's text field, labelled, with the helper under it.
+  const [field] = nodes(tree, "SwiftTextField");
   expect(field?.props).toMatchObject({
-    defaultValue: "Family",
     placeholder: "e.g. Family",
     maxLength: 120,
-    editable: true,
   });
-  expect(said(tree)).toContain("Space name");
+  expect(typed(field!)).toBe("Family");
+  expect(disabled(field!)).toBe(false);
+  expect(nodes(tree, "LabeledContent")[0]?.props.label).toBe("Space name");
   expect(said(tree)).toContain(
     "Members see this name. You can change it any time.",
   );
   expect(said(tree)).toContain(SHARING_NOTE);
-  call(field!, "onChangeText", "Fam");
+  call(field!, "onTextChange", "Fam");
   call(pressable(tree, "Choose Space icon"));
   call(pressable(tree, "Add icon"));
   // Choosing starts from the first glyph on the first colour.
@@ -141,14 +148,13 @@ test("Continue waits for a name, and an unconfirmed creation fixes the name it w
   const blank = detailsView({ name: "", canContinue: false });
   expect(primary(blank.tree).props.disabled).toBe(true);
   const waiting = detailsView({ pendingName: "Family" });
-  expect(nodes(waiting.tree, "TextInput")[0]?.props.editable).toBe(false);
+  const [held] = nodes(waiting.tree, "SwiftTextField");
+  expect(disabled(held!)).toBe(true);
   expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
   expect(said(waiting.tree)).toContain("only one Space is made");
   expect(said(waiting.tree)).not.toContain("You can change it any time");
   // The field starts again from the name the creation will send.
-  expect(nodes(waiting.tree, "TextInput")[0]?.props.defaultValue).toBe(
-    "Family",
-  );
+  expect(typed(held!)).toBe("Family");
   const withIcon = detailsView({ icon: { glyph: "heart", color: "teal" } });
   expect(text(withIcon.tree)).toContain("Remove icon");
   expect(symbols(withIcon.tree, "camera")).toHaveLength(0);

@@ -90,6 +90,17 @@ const shareSheet = {
 };
 /** Whether a component renders inside a Text, as React Native's text ancestor context says; a test sets it. */
 export const textAncestor = { _currentValue: false };
+// The keyboard's events: a test fires one by calling the listener recorded in
+// `env.native.keyboard`; closing it from the app is recorded with the other system events.
+const keyboard = {
+  addListener: (event: string, listener: () => void) => {
+    env.native.keyboard.set(event, listener);
+    return { remove: () => env.native.keyboard.delete(event) };
+  },
+  dismiss: () => {
+    env.native.events.push("keyboard dismissed");
+  },
+};
 await mock.module(resolved("react-native"), () => ({
   unstable_TextAncestorContext: textAncestor,
   View: "View",
@@ -157,13 +168,7 @@ await mock.module(resolved("react-native"), () => ({
       };
     },
   },
-  // The keyboard's events: a test fires one by calling the listener recorded in `env.native.keyboard`.
-  Keyboard: {
-    addListener: (event: string, listener: () => void) => {
-      env.native.keyboard.set(event, listener);
-      return { remove: () => env.native.keyboard.delete(event) };
-    },
-  },
+  Keyboard: keyboard,
   useWindowDimensions: () => env.window,
   // The system appearance and platform, for the real `useTheme` (see `realUseTheme`).
   useColorScheme: () => env.system.scheme,
