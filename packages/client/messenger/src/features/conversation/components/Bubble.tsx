@@ -1,12 +1,12 @@
 import { useMemo, type ReactNode } from "react";
 import { Pressable, View, type AccessibilityActionEvent } from "react-native";
+import { haptic } from "../../../lib/platform/haptic";
 import type { Theme, TokenName } from "../../../ui/theme/theme";
 import { cornerStyle } from "../../../ui/theme/radius";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { PhotoFrame } from "../../media/components/MessageMedia";
 import { sparkleRoom, type BubbleView, type Room } from "../bubble-view";
 import { BUBBLE_WIDTH, PHOTO_INSET, photoCorners } from "../bubbles";
-import { longPressHaptic } from "../haptics";
 import {
   linkLabel,
   linksOf,
@@ -249,7 +249,7 @@ function longPressOf(
 ): (() => void) | undefined {
   if (onLongPress === undefined) return undefined;
   return () => {
-    if (platform === "android") void longPressHaptic();
+    if (platform === "android") void haptic.longPress();
     onLongPress();
   };
 }

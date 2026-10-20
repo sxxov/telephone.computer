@@ -2,6 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { reading, showMore } from "../../../../lib/copy";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {
@@ -73,7 +74,7 @@ export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
       {props.more !== null && (
         <FormRow
           tone="tint"
-          title={props.more.loading ? "Reading apps…" : "Show more apps"}
+          title={props.more.loading ? reading("apps") : showMore("apps")}
           busy={props.more.loading}
           disabled={props.more.loading}
           leading={<IconTile icon="more" tone="tint" />}

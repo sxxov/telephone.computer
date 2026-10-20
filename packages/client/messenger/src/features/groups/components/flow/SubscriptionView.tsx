@@ -15,6 +15,7 @@ import { PlanHero } from "./PlanHero";
 import { PlanTerms } from "./PlanTerms";
 import { PurchaseStatusSection } from "./PurchaseStatusSection";
 import { StepFrame, StepProgressSection, useFrameBottom } from "./StepFrame";
+import { TRY_AGAIN } from "../../../../lib/copy";
 
 export type SubscriptionViewProps = {
   name: string;
@@ -49,7 +50,7 @@ export type SubscriptionViewProps = {
 /** The bottom action's label: the try that is running, the way on after a stuck one, or Subscribe with the price. */
 function actionLabel(props: r<SubscriptionViewProps>): string {
   if (props.subscribing) return "Subscribing…";
-  return props.stuck === null ? subscribeLabel(props.plan) : "Try again";
+  return props.stuck === null ? subscribeLabel(props.plan) : TRY_AGAIN;
 }
 
 /** When the chosen plan is too small for who was invited: the reason, and the plan that fits as one tap. */

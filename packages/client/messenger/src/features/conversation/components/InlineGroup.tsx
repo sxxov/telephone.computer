@@ -11,6 +11,7 @@ import { slotStatusText, type SlotView } from "../../suggestions/slot";
 import { BUBBLE_WIDTH } from "../bubbles";
 import type { RepliedRow } from "../replied";
 import { RepliedQuote } from "./RepliedQuote";
+import { TRY_AGAIN, showMore } from "../../../lib/copy";
 
 export type InlineGroupProps = {
   /** The message's own bubble, the top of the group. */
@@ -165,7 +166,7 @@ function FadedItem(props: r<{ text: string; onMore: () => void }>) {
     <View style={[item, { maxHeight: FADED_HEIGHT }]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Show more reply suggestions"
+        accessibilityLabel={showMore("reply suggestions")}
         accessibilityHint="Opens the reply sheet"
         onPress={props.onMore}
         {...pressFeedback(
@@ -208,7 +209,7 @@ function Status(props: r<InlineGroupProps>) {
         </Text>
       </View>
       {retry && (
-        <PillButton variant="text" label="Try again" onPress={props.onRetry} />
+        <PillButton variant="text" label={TRY_AGAIN} onPress={props.onRetry} />
       )}
     </View>
   );

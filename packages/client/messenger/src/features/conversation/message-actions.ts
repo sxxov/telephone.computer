@@ -5,6 +5,7 @@ import { Alert } from "react-native";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { useReadModel } from "../../native/context";
 import { readModelKeys } from "../../native/read-model";
+import { CHAT_APP_UNREACHABLE, SOMETHING_WENT_WRONG } from "../../lib/copy";
 
 /** One reaction tap: the message and its part, and the emoji, or null to take the account's reaction back. */
 export type Reaction = {
@@ -42,13 +43,13 @@ export function useReactToMessage(
         Alert.alert(
           "Couldn't react",
           answer.outcome === "unavailable"
-            ? "The chat app isn't reachable right now. Try again in a moment."
+            ? CHAT_APP_UNREACHABLE
             : "This chat can't take that reaction.",
         );
     },
     onError: (error: unknown) => {
       Sentry.captureException(error);
-      Alert.alert("Couldn't react", "Something went wrong. Try again.");
+      Alert.alert("Couldn't react", SOMETHING_WENT_WRONG);
     },
     onSettled: () =>
       cache.invalidateQueries({
@@ -94,16 +95,13 @@ export function useStarMessage(
             ? "Couldn't star the message"
             : "Couldn't unstar the message",
           answer.outcome === "unavailable"
-            ? "The chat app isn't reachable right now. Try again in a moment."
+            ? CHAT_APP_UNREACHABLE
             : "This chat can't take that.",
         );
     },
     onError: (error: unknown) => {
       Sentry.captureException(error);
-      Alert.alert(
-        "Couldn't change the star",
-        "Something went wrong. Try again.",
-      );
+      Alert.alert("Couldn't change the star", SOMETHING_WENT_WRONG);
     },
     onSettled: () =>
       cache.invalidateQueries({

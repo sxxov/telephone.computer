@@ -5,6 +5,7 @@ import type {
 } from "@common/contracts/native/read-model";
 import { useContext, type ReactElement, type ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { senderLabel } from "../../../lib/names";
 import { Avatar } from "../../../ui/components/Avatar";
 import { Sparkle } from "../../../ui/components/Sparkle";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -21,7 +22,6 @@ import type { MenuPress } from "../message-menu";
 import { MessageStateContext } from "../message-state";
 import type { SheetOpener } from "../reply-sheet";
 import type { ChatRoute } from "../routes";
-import { senderLabel } from "../senders";
 import { suggestionTarget } from "../targets";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";

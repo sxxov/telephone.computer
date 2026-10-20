@@ -1,6 +1,6 @@
 import type { SendRecord } from "@common/contracts/native/send";
+import { formatClock } from "../../lib/format";
 import type { Radii } from "../../ui/theme/scale";
-import { clockLabel } from "../chats/format";
 import { attachmentLabel } from "../composer/attachment";
 import type { BubbleView } from "./bubble-view";
 import { bubbleCorners, type StackPosition } from "./bubbles";
@@ -84,7 +84,7 @@ export function sendRows(
       record.attachment === undefined
         ? null
         : attachmentLabel(record.attachment);
-    const time = clockLabel(record.submittedAt);
+    const time = formatClock(record.submittedAt);
     const bubble = {
       mine: true,
       corners: bubbleCorners(positionAt(index, records.length), true, radius),

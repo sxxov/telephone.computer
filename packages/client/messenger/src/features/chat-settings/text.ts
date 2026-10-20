@@ -1,10 +1,11 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { networkLabel } from "../chats/format";
+import { countText } from "../../lib/format";
+import { networkLabel } from "../../lib/network";
 
 /** "6 members" or "1 member"; null while the member count is not known. */
 function membersText(count: number | null): string | null {
   if (count === null) return null;
-  return `${String(count)} ${count === 1 ? "member" : "members"}`;
+  return countText(count, "member");
 }
 
 /** The header's second line: the member count when known, else the source app's name. */

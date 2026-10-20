@@ -1,17 +1,13 @@
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import type { AppApi } from "../../api/app";
 import { useApi } from "../../api/context";
 import { localDatabase } from "../../db/local";
+import { usePagedRead, type Drain } from "../../lib/query/usePagedRead";
 import { useAccount } from "../account/api";
 import { selectionHints } from "../sync/resume";
 import { creationStore } from "./creation-store";
-import { readMembers } from "./members";
+import { readMembers, type MembersPage } from "./members";
 import {
   groupKeys,
   groupsQuery,
@@ -27,7 +23,11 @@ import {
   type GroupItem,
   type GroupsPage,
 } from "./requests";
-import { readSelection, type SelectionChange } from "./selection";
+import {
+  readSelection,
+  type SelectionChange,
+  type SelectionPage,
+} from "./selection";
 import { useResumeSpaceCreation } from "./hooks/useSpaceCreation";
 import { isUsableGroup } from "./view";
 
@@ -61,26 +61,18 @@ export function usePaidAccount(): PaidAccount {
     : { kind: data.kind };
 }
 
-/** The paid groups of a signed-in account; more pages load on request. */
-export function usePaidGroups(paid: PaidAccount) {
+/** The paid groups of a signed-in account; more pages load on request, or by themselves with a `drain`. */
+export function usePaidGroups(paid: PaidAccount, drain?: Drain<GroupItem>) {
   const account = paid.kind === "ready" ? paid.account : null;
-  const query = useInfiniteQuery({
-    ...groupsQuery(account?.api.client ?? null, account?.userId ?? ""),
-    enabled: account !== null,
-  });
-  const items = useMemo(
-    () => query.data?.pages.flatMap((page: r<GroupsPage>) => page.items) ?? [],
-    [query.data],
+  const read = usePagedRead(
+    {
+      ...groupsQuery(account?.api.client ?? null, account?.userId ?? ""),
+      enabled: account !== null,
+    },
+    { pick: (page: r<GroupsPage>) => page.items, drain },
   );
-  return {
-    items: items as readonly GroupItem[],
-    pending: account !== null && query.isPending,
-    failed: query.isError,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
-    retry: () => void query.refetch(),
-  };
+  // Without an account nothing is read, so nothing is pending either.
+  return { ...read, pending: account !== null && read.state === "pending" };
 }
 
 /**
@@ -93,11 +85,8 @@ export function usePaidGroups(paid: PaidAccount) {
 export function useUsableGroups(paid: PaidAccount) {
   // The Chats screen is where a start lands: a Space creation a killed app left carries on from here (C131).
   useResumeSpaceCreation(paid);
-  const groups = usePaidGroups(paid);
-  const { hasMore, loadingMore, failed, loadMore } = groups;
-  useEffect(() => {
-    if (hasMore && !loadingMore && !failed) loadMore();
-  }, [hasMore, loadingMore, failed]);
+  const groups = usePaidGroups(paid, "all");
+  const { hasMore, failed } = groups;
   const items = useMemo(
     () => groups.items.filter(isUsableGroup),
     [groups.items],
@@ -125,15 +114,15 @@ export function usePaidGroup(account: ReadyAccount, groupId: string) {
  * is settled.
  */
 export function usePaidGroupOf(paid: PaidAccount, groupId: string) {
-  const groups = usePaidGroups(paid);
+  const groups = usePaidGroups(paid, {
+    until: (items: readonly GroupItem[]) =>
+      items.some((item: r<GroupItem>) => item.groupId === groupId),
+  });
   const group = groups.items.find(
     (item: r<GroupItem>) => item.groupId === groupId,
   );
   const missing = group === undefined && !groups.pending;
-  const { hasMore, loadingMore, failed, loadMore } = groups;
-  useEffect(() => {
-    if (missing && hasMore && !loadingMore && !failed) loadMore();
-  }, [missing, hasMore, loadingMore, failed]);
+  const { hasMore, failed } = groups;
   return {
     group: group ?? null,
     settled: group !== undefined || failed || (missing && !hasMore),
@@ -150,33 +139,29 @@ export function useSelection(
   account: ReadyAccount | null,
   groupId: string | null,
 ) {
-  const queryClient = useQueryClient();
-  const options = selectionQuery(
-    account?.api.client ?? null,
-    account?.userId ?? "",
-    groupId ?? "",
-  );
   // Without an account and a group the read stays idle: the chat list keeps
   // one component across tabs, so the hook cannot be skipped for All Chats.
-  const query = useInfiniteQuery({
-    ...options,
-    enabled: account !== null && groupId !== null,
-  });
+  const reading = usePagedRead(
+    {
+      ...selectionQuery(
+        account?.api.client ?? null,
+        account?.userId ?? "",
+        groupId ?? "",
+      ),
+      enabled: account !== null && groupId !== null,
+    },
+    {
+      pick: (page: r<SelectionPage>) =>
+        page.kind === "selection" ? page.keys : [],
+      drain: "all",
+      resetOn: (pages: readonly r<SelectionPage>[]) =>
+        readSelection(pages).kind === "changed",
+    },
+  );
   // One read per change of the pages, so a group with many chats is not
   // folded again on every render.
-  const read = useMemo(() => readSelection(query.data?.pages), [query.data]);
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
-  useEffect(() => {
-    if (isError || isFetching) return;
-    if (read.kind === "changed")
-      void queryClient.resetQueries({ queryKey: options.queryKey });
-    else if (hasNextPage) void fetchNextPage();
-  }, [query.data, read.kind, isError, isFetching, hasNextPage]);
-  return {
-    read,
-    failed: isError,
-    retry: () => void query.refetch(),
-  };
+  const read = useMemo(() => readSelection(reading.pages), [reading.pages]);
+  return { read, failed: reading.failed, retry: reading.retry };
 }
 
 /** A call for a signed-in account; the account's cached group reads are read again once it settles. */
@@ -222,22 +207,23 @@ export function useChangeSelection(account: ReadyAccount, groupId: string) {
  * starts the list again from the newest member.
  */
 export function useMembers(account: ReadyAccount, groupId: string) {
-  const queryClient = useQueryClient();
-  const options = membersQuery(account.api.client, account.userId, groupId);
-  const query = useInfiniteQuery(options);
-  const read = readMembers(query.data?.pages);
-  const { isFetching } = query;
-  useEffect(() => {
-    if (read.kind === "changed" && !isFetching)
-      void queryClient.resetQueries({ queryKey: options.queryKey });
-  }, [read.kind, isFetching]);
+  const reading = usePagedRead(
+    membersQuery(account.api.client, account.userId, groupId),
+    {
+      pick: (page: r<MembersPage>) =>
+        page.kind === "members" ? page.items : [],
+      resetOn: (pages: readonly r<MembersPage>[]) =>
+        readMembers(pages).kind === "changed",
+    },
+  );
+  const read = useMemo(() => readMembers(reading.pages), [reading.pages]);
   return {
     read,
-    failed: query.isError,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
-    retry: () => void query.refetch(),
+    failed: reading.failed,
+    hasMore: reading.hasMore,
+    loadingMore: reading.loadingMore,
+    loadMore: reading.loadMore,
+    retry: reading.retry,
   };
 }
 

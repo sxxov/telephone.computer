@@ -5,6 +5,7 @@ import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import { useTheme } from "../../../../ui/theme/useTheme";
+import { TRY_AGAIN, couldNotRead } from "../../../../lib/copy";
 
 /** What the top of Settings shows, by the state of the account. */
 export type ProfileView =
@@ -96,10 +97,10 @@ export function ProfileGroup(props: r<{ view: ProfileView }>) {
     case "failed":
       return (
         <FormSection>
-          <FormRow title="Could not load your account." />
+          <FormRow title={couldNotRead("your account")} />
           <FormRow
             tone="tint"
-            title="Try again"
+            title={TRY_AGAIN}
             leading={<IconTile icon="warning" tone="tint" />}
             onPress={view.onRetry}
           />

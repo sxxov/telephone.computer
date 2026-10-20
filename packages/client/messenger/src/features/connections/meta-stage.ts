@@ -1,5 +1,5 @@
 import type { MetaLoginStatus } from "@common/contracts/connector";
-import { NETWORKS } from "../../ui/networks";
+import { networkLabel } from "../../lib/network";
 import { settled, type MetaLoginState, type MetaNetwork } from "./meta-login";
 
 // What the Instagram and Messenger link screen shows (FTUE06, FTUE07), read
@@ -26,7 +26,7 @@ function failureText(
   network: MetaNetwork,
   code: Extract<MetaLoginStatus, { status: "failed" }>["code"],
 ): string {
-  const name = NETWORKS[network].label;
+  const name = networkLabel(network);
   switch (code) {
     case "source_login_failed":
       return `${name} did not accept this sign-in. Try again.`;

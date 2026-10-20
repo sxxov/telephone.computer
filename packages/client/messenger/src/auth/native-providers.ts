@@ -1,6 +1,6 @@
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
-import { Platform } from "react-native";
+import { PLATFORM } from "../lib/platform/platform";
 import {
   createNativeSignIn,
   type AppleLibrary,
@@ -17,7 +17,7 @@ const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
 
 /** The Google client ids this build carries; null when it is not set up for Google on this phone. */
 const googleClientIds: GoogleClientIds | null =
-  webClientId !== "" && (Platform.OS !== "ios" || iosClientId !== "")
+  webClientId !== "" && (PLATFORM !== "ios" || iosClientId !== "")
     ? { webClientId, iosClientId }
     : null;
 
@@ -25,7 +25,7 @@ const googleClientIds: GoogleClientIds | null =
 // EXPO_PUBLIC_E2E_SIGN_IN stays a literal comparison, so Metro folds it away in any other build and the
 // e2e-sign-in module is not bundled.
 /** Sign in with Apple is an iOS feature (C126). */
-export const appleSignInAvailable = Platform.OS === "ios";
+export const appleSignInAvailable = PLATFORM === "ios";
 export const googleSignInAvailable =
   googleClientIds !== null || process.env.EXPO_PUBLIC_E2E_SIGN_IN === "1";
 

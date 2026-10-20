@@ -11,6 +11,7 @@ import { useConversationTarget, type ConversationTarget } from "../api";
 import { MessageInfoForm } from "../components/MessageInfoForm";
 import { infoRefs, infoSections, type InfoSections } from "../message-info";
 import { profilesBySender } from "../senders";
+import { couldNotRead, notOnThisPhone } from "../../../lib/copy";
 
 function Info(props: r<{ target: ConversationTarget; messageId: string }>) {
   const readModel = useReadModel();
@@ -24,9 +25,10 @@ function Info(props: r<{ target: ConversationTarget; messageId: string }>) {
     enabled: refs.length > 0,
   });
   if (info.isPending) return <Status text="Reading…" />;
-  if (info.isError) return <Status text="Couldn't read this message's info." />;
+  if (info.isError)
+    return <Status text={couldNotRead("this message's info")} />;
   if (info.data.kind === "unavailable")
-    return <Status text="This message is not on this phone." />;
+    return <Status text={notOnThisPhone("message")} />;
   if (!info.data.mine)
     return <Status text="Message info is for messages you sent." />;
   const sections: InfoSections = infoSections(
@@ -81,7 +83,7 @@ export function MessageInfoScreen() {
     <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
       <Stack.Screen options={{ title: "Message Info" }} />
       {target === null || typeof params.messageId !== "string" ? (
-        <Status text="This message is not on this phone." />
+        <Status text={notOnThisPhone("message")} />
       ) : (
         <Info target={target} messageId={params.messageId} />
       )}

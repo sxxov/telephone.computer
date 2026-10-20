@@ -183,7 +183,15 @@ test("who read a message comes first and who it reached without being read follo
     "+60 12-345 6789 ~Ann",
   ]);
   expect(sections.deliveredMore).toBe(2);
-  expect(sections.read[0]?.time).toMatch(/^\d{2}:\d{2}$|^\d+ \w+/u);
+  // The time is the phone's own: its clock for a receipt from today, else its day.
+  const readAt = Date.parse("2026-10-01T00:20:00.000Z");
+  const phone = (options: r<Intl.DateTimeFormatOptions>) =>
+    new Intl.DateTimeFormat(undefined, options).format(readAt);
+  expect(sections.read[0]?.time).toBe(
+    new Date(readAt).toDateString() === new Date(NOW).toDateString()
+      ? phone({ timeStyle: "short" })
+      : phone({ day: "numeric", month: "short" }),
+  );
   const none = infoSections(
     {
       ...info,

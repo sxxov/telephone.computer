@@ -57,6 +57,10 @@ const DAY = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
   month: "short",
 }).format(new Date("2026-10-12T09:00:00"));
+// The time of the message result, on the phone's own clock.
+const CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(
+  new Date("2026-10-17T09:12:00"),
+);
 const noop = () => undefined;
 
 function memory(over: r<Partial<MemoryResult>> = {}): MemoryResult {
@@ -207,14 +211,14 @@ test("a message result shows the chat, when it was sent, the snippet with the se
   });
   const texts = nodes(tree, "Text");
   expect(texts.map(text)).toContain("Tan family");
-  expect(texts.map(text)).toContain("09:12");
+  expect(texts.map(text)).toContain(CLOCK);
   const bold = texts.filter(
     (node) => styleOf(node).fontWeight === "600" && text(node) === "clinic",
   );
   expect(bold).toHaveLength(1);
   const press = pressable(
     tree,
-    "Tan family, WhatsApp, 09:12. Can someone pick up Ah Ma from the clinic at 11?",
+    `Tan family, WhatsApp, ${CLOCK}. Can someone pick up Ah Ma from the clinic at 11?`,
   );
   expect(press.props.accessibilityHint).toBe("Opens the chat");
   (press.props.onPress as () => void)();

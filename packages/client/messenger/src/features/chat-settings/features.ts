@@ -2,15 +2,12 @@ import type {
   ChatPermissions,
   ReadChatFeaturesResponse,
 } from "@common/contracts/native/chat-features";
+import { countText } from "../../lib/format";
 import type { SourceFeatures } from "./source-features";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-function plural(count: number, unit: string): string {
-  return `${String(count)} ${unit}${count === 1 ? "" : "s"}`;
-}
 
 /**
  * The disappearing-messages timer in the words the sources use: "Off", then
@@ -20,9 +17,9 @@ function plural(count: number, unit: string): string {
 function disappearingText(timerMs: number): string {
   if (timerMs <= 0) return "Off";
   if (timerMs === DAY) return "24 hours";
-  if (timerMs % DAY === 0) return plural(timerMs / DAY, "day");
-  if (timerMs % HOUR === 0) return plural(timerMs / HOUR, "hour");
-  return plural(Math.max(1, Math.round(timerMs / MINUTE)), "minute");
+  if (timerMs % DAY === 0) return countText(timerMs / DAY, "day");
+  if (timerMs % HOUR === 0) return countText(timerMs / HOUR, "hour");
+  return countText(Math.max(1, Math.round(timerMs / MINUTE)), "minute");
 }
 
 /** What the group's permissions say, in a sentence or two. */

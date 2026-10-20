@@ -1,7 +1,6 @@
-import * as Sentry from "@sentry/react-native";
-import { setStringAsync } from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useContext } from "react";
+import { copyText } from "../../lib/platform/clipboard";
 import { MemoriesContext } from "./memories";
 import type { MemoryEntry } from "./memory-marks";
 import {
@@ -106,9 +105,7 @@ export function useMessageMenu(input: r<MenuInput>): MessageMenu {
           state.reply(event);
           break;
         case "copy":
-          void setStringAsync(event.text).then(undefined, (error: unknown) =>
-            Sentry.captureException(error),
-          );
+          void copyText(event.text);
           break;
         case "remember":
           remember?.start(event.messageId);

@@ -1,7 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { type ColorValue, Image, StyleSheet, Text, View } from "react-native";
-import { initials } from "../../features/media/labels";
+import { initials } from "../../lib/names";
 import type { TokenName, Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";

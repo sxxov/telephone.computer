@@ -8,6 +8,7 @@ import { creditsText, GIFT_CAPTION, giftLabel, giftNotice } from "../../gift";
 import type { SpaceGift } from "../../../sync/usage-status";
 import { GiftArt } from "./GiftArt";
 import { StepFrame, useFrameBottom } from "./StepFrame";
+import { reading } from "../../../../lib/copy";
 
 export type GiftViewProps = {
   gift: r<SpaceGift>;
@@ -122,7 +123,7 @@ export function GiftView(props: r<GiftViewProps>) {
         )}
         {gift.kind === "reading" && (
           <ActivityLabel
-            label="Reading your gift…"
+            label={reading("your gift")}
             layout={{ marginTop: theme.space.xl }}
           />
         )}

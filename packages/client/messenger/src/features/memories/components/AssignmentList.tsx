@@ -1,13 +1,14 @@
 import { FlashList } from "@shopify/flash-list";
 import type { ReactElement } from "react";
 import { View } from "react-native";
+import { formatDay } from "../../../lib/format";
 import { ActivityLabel } from "../../../ui/components/ActivityLabel";
 import { PlainRow, RowGap } from "../../../ui/components/PlainRow";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { BrowserList } from "../api";
 import type { SharedAssignment } from "../requests";
-import { dayLabel } from "../results";
 import { ListState, type ListStateProps } from "./ListState";
+import { reading } from "../../../lib/copy";
 
 export type AssignmentListProps = {
   assignments: BrowserList<SharedAssignment>;
@@ -33,7 +34,7 @@ function stateOf(
     return { state: "failed", text: "Shared chats could not be read." };
   switch (list.kind) {
     case "loading":
-      return { state: "loading", text: "Reading shared chats…" };
+      return { state: "loading", text: reading("shared chats") };
     case "changed":
       return { state: "loading", text: "Access changed. Reading again…" };
     case "unavailable":
@@ -67,7 +68,7 @@ export function AssignmentList(props: r<AssignmentListProps>) {
       }: r<{ item: SharedAssignment; index: number }>) => (
         <PlainRow
           title={`${sharer(props, item.memberTenantId)}: ${item.mode === "select_all" ? "all chats" : "one chat"}`}
-          subtitle={`Shared ${dayLabel(item.assignedAt, props.now)}`}
+          subtitle={`Shared ${formatDay(item.assignedAt, { now: props.now })}`}
           chevron
           {...(index < rows.length - 1 ? { divider: "none" as const } : {})}
           onPress={() => props.onOpen(item)}
@@ -99,7 +100,10 @@ export function AssignmentList(props: r<AssignmentListProps>) {
       ListFooterComponent={
         assignments.loadingMore ? (
           <View style={{ paddingVertical: theme.space.lg }}>
-            <ActivityLabel role="caption" label="Reading more shared chats…" />
+            <ActivityLabel
+              role="caption"
+              label={reading("more shared chats")}
+            />
           </View>
         ) : null
       }

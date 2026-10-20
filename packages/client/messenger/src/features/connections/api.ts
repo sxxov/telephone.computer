@@ -6,11 +6,9 @@ import {
 import type { SourceNetwork } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import {
-  useInfiniteQuery,
+  infiniteQueryOptions,
   useMutation,
   useQueryClient,
-  type InfiniteData,
-  type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
@@ -19,6 +17,8 @@ import {
   openConnector,
   type LinkedLocalAccount,
 } from "../../connectors/runtime";
+import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
+import type { PagedState } from "../../lib/query/paged-read";
 import { useReadModel } from "../../native/context";
 import { removeRelayRegistration } from "../push/api";
 import { connectionKeys } from "./keys";
@@ -30,9 +30,6 @@ type AccountPage = {
   accounts: LinkedLocalAccount[];
   next: string | null;
 };
-type AccountsQuery = UseInfiniteQueryResult<
-  InfiniteData<AccountPage, string | null>
->;
 
 async function readAccountPage(
   network: SourceNetwork,
@@ -57,16 +54,25 @@ async function readAccountPage(
 // Connectors open one at a time, in this order, as they did before routing.
 function useNetworkAccounts(
   network: SourceNetwork,
-  afterStatus: AccountsQuery["status"] | null,
-): AccountsQuery {
-  return useInfiniteQuery({
-    queryKey: [...connectionKeys.accounts, network],
-    queryFn: ({ pageParam }) => readAccountPage(network, pageParam),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last: r<AccountPage>) => last.next,
-    enabled: afterStatus !== "pending",
-  });
+  after: PagedState | null,
+): NetworkAccounts {
+  const read = usePagedRead(
+    infiniteQueryOptions({
+      queryKey: [...connectionKeys.accounts, network],
+      queryFn: ({ pageParam }) => readAccountPage(network, pageParam),
+      initialPageParam: null as string | null,
+      getNextPageParam: (last: r<AccountPage>) => last.next,
+      enabled: after !== "pending",
+    }),
+    { pick: (page: r<AccountPage>) => page.accounts },
+  );
+  return { network, read };
 }
+
+type NetworkAccounts = {
+  readonly network: SourceNetwork;
+  readonly read: PagedRead<AccountPage, LinkedLocalAccount>;
+};
 
 type NetworkState = {
   network: SourceNetwork;
@@ -77,23 +83,14 @@ type NetworkState = {
   load: () => void;
 };
 
-function networkState(
-  network: SourceNetwork,
-  query: r<
-    Pick<
-      AccountsQuery,
-      "status" | "isError" | "hasNextPage" | "isFetchingNextPage"
-    >
-  >,
-  fetchNextPage: AccountsQuery["fetchNextPage"],
-): NetworkState {
+function networkState(one: r<NetworkAccounts>): NetworkState {
   return {
-    network,
-    pending: query.status === "pending",
-    failed: query.isError,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    load: () => void fetchNextPage(),
+    network: one.network,
+    pending: one.read.state === "pending",
+    failed: one.read.failed,
+    hasMore: one.read.hasMore,
+    loadingMore: one.read.loadingMore,
+    load: one.read.loadMore,
   };
 }
 
@@ -141,32 +138,28 @@ function inventoryStatus(networks: readonly r<NetworkState>[]): string {
 /** Accounts linked on this phone, per network, one page at a time. */
 export function useLinkedAccounts(): LinkedAccounts {
   const whatsapp = useNetworkAccounts("whatsapp", null);
-  const messenger = useNetworkAccounts("facebook_messenger", whatsapp.status);
-  const instagram = useNetworkAccounts("instagram", messenger.status);
+  const messenger = useNetworkAccounts(
+    "facebook_messenger",
+    whatsapp.read.state,
+  );
+  const instagram = useNetworkAccounts("instagram", messenger.read.state);
   const accounts = useMemo(
     () =>
-      [whatsapp.data, messenger.data, instagram.data].flatMap(
-        (data: r<InfiniteData<AccountPage, string | null>> | undefined) =>
-          data?.pages.flatMap((page: r<AccountPage>) => page.accounts) ?? [],
+      [whatsapp, messenger, instagram].flatMap(
+        (one: r<NetworkAccounts>) => one.read.items,
       ),
-    [whatsapp.data, messenger.data, instagram.data],
+    [whatsapp.read.items, messenger.read.items, instagram.read.items],
   ) as LinkedLocalAccount[];
   // A connector opened again (after an unlink, say) has a new generation.
   const connections = useMemo(
     () =>
-      [whatsapp.data, messenger.data, instagram.data].flatMap(
-        (data: r<InfiniteData<AccountPage, string | null>> | undefined) => {
-          const first = data?.pages[0]?.connection;
-          return first === undefined ? [] : [first];
-        },
-      ),
-    [whatsapp.data, messenger.data, instagram.data],
+      [whatsapp, messenger, instagram].flatMap((one: r<NetworkAccounts>) => {
+        const first = one.read.pages[0]?.connection;
+        return first === undefined ? [] : [first];
+      }),
+    [whatsapp.read.pages, messenger.read.pages, instagram.read.pages],
   );
-  const networks = [
-    networkState("whatsapp", whatsapp, whatsapp.fetchNextPage),
-    networkState("facebook_messenger", messenger, messenger.fetchNextPage),
-    networkState("instagram", instagram, instagram.fetchNextPage),
-  ];
+  const networks = [whatsapp, messenger, instagram].map(networkState);
   const [whatsappState] = networks;
   return {
     accounts,

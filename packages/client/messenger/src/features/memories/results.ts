@@ -1,5 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { networkLabel } from "../chats/format";
+import { countText, networkLabel } from "../../lib";
 import type { FoundMemory } from "./found";
 import type { Citation } from "./requests";
 
@@ -99,79 +99,17 @@ export function memoryResultOf(
 
 /** "1 source" or "2 sources": what the memory's button says. */
 export function sourceCountLabel(count: number): string {
-  return count === 1 ? "1 source" : `${String(count)} sources`;
+  return countText(count, "source");
 }
 
 /** "Cited from 1 message" or "Cited from 2 messages". */
 export function citedFromLabel(count: number): string {
-  return `Cited from ${count === 1 ? "1 message" : `${String(count)} messages`}`;
+  return `Cited from ${countText(count, "message")}`;
 }
 
 /** "Yours" or "Shared by Mei". */
 export function ownerLabel(owner: r<MemoryOwner>): string {
   return owner.kind === "own" ? "Yours" : `Shared by ${owner.name}`;
-}
-
-/** How a date is read: the phone's own locale and time zone unless a caller names them (tests do). */
-export type DateFormat = {
-  readonly locale?: string;
-  readonly timeZone?: string;
-};
-
-function zoned(format: r<DateFormat>, options: r<Intl.DateTimeFormatOptions>) {
-  return new Intl.DateTimeFormat(format.locale, {
-    ...options,
-    ...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
-  });
-}
-
-/** A time as milliseconds since the epoch: an ISO string is read, a number is one already; NaN when unreadable. */
-function instantOf(time: string | number): number {
-  return typeof time === "number" ? time : Date.parse(time);
-}
-
-/** The calendar year of an instant on the phone's clock, as a number whatever the locale's digits. */
-function yearOf(time: number, format: r<DateFormat>): number {
-  const parts = new Intl.DateTimeFormat("en-u-nu-latn", {
-    year: "numeric",
-    ...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
-  }).formatToParts(time);
-  return Number(parts.find((part) => part.type === "year")?.value);
-}
-
-/**
- * The day a message or memory is from, on the phone's own calendar: the day,
- * and the month in the phone's language ("12 Oct"), with the year when it is
- * not this year ("12 Oct 2025"); "" when the time is unreadable.
- */
-export function dayLabel(
-  sentAt: string | number,
-  now: number,
-  format: r<DateFormat> = {},
-): string {
-  const sent = instantOf(sentAt);
-  if (Number.isNaN(sent)) return "";
-  const withYear = yearOf(sent, format) !== yearOf(now, format);
-  return zoned(format, {
-    day: "numeric",
-    month: "short",
-    ...(withYear ? { year: "numeric" } : {}),
-  }).format(sent);
-}
-
-/**
- * A cited message's day and its time on the phone's clock ("12 Oct, 9:03 am"
- * or "12 Oct, 09:03", as the phone's region writes it).
- */
-export function dayTimeLabel(
-  sentAt: string | number,
-  now: number,
-  format: r<DateFormat> = {},
-): string {
-  const day = dayLabel(sentAt, now, format);
-  if (day === "") return "";
-  const time = zoned(format, { timeStyle: "short" }).format(instantOf(sentAt));
-  return `${day}, ${time}`;
 }
 
 /** "Family Space": a Space's name as a memory names where it is shared. */

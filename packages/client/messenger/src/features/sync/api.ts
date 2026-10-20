@@ -14,11 +14,12 @@ import {
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { useEffect, useMemo } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState } from "react-native";
 import { ConnectorRuntime } from "../../../modules/connector-runtime";
 import { appApi } from "../../api/app";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { getInstallationId } from "../../data/installation";
+import { PLATFORM } from "../../lib/platform/platform";
 import { appPlatform } from "../../native/app";
 import { subscribeSyncStatusChange } from "../../native/bridge";
 import { useLinkedAccounts } from "../connections/api";
@@ -114,7 +115,7 @@ export function useDeviceSync(
   );
   // Work left when the app goes to the background drains in a background job (Android, M4b).
   useEffect(() => {
-    if (Platform.OS !== "android" || userId === null) return;
+    if (PLATFORM !== "android" || userId === null) return;
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "background") return;
       void scheduleBackgroundSync(appPlatform, connections, (error: unknown) =>

@@ -1,5 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { networkLabel } from "../chats/format";
+import { networkLabel } from "../../lib/network";
 
 /**
  * How this phone opens each source app, and nothing deeper. A chat has no

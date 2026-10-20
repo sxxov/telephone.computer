@@ -2,18 +2,13 @@ import type { LocalConnection } from "@common/contracts/connector";
 import { NATIVE_ACCOUNT_QUIET_DAYS } from "@common/contracts/limits";
 import type { ReadAccountStatusResponse } from "@common/contracts/native/account";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { networkLabel } from "../../lib/network";
 import type { NativeBridge } from "../../native/read-model";
 
 // What the connector runtime says about one account's source (C130, M12):
 // slowed down by a rate limit, restricted by a ban or a checkpoint, or quiet
 // long enough that the phone that owns the account should be opened. The
 // runtime decides; this is how the app reads and words it.
-
-const networkNames: Record<LocalConnection["network"], string> = {
-  whatsapp: "WhatsApp",
-  instagram: "Instagram",
-  facebook_messenger: "Messenger",
-};
 
 /** One account's state, read through the generated bridge. */
 export function readAccountStatus(
@@ -79,7 +74,7 @@ export function accountNotice(
   now: number,
 ): AccountNotice | null {
   if (status === undefined) return null;
-  const name = networkNames[network];
+  const name = networkLabel(network);
   switch (status.state) {
     case "ok":
       return null;

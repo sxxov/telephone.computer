@@ -25,20 +25,3 @@ export function systemRow(
   if (status === "not_determined") return { ask: true, value: null };
   return { ask: false, value: notificationsAllowed(status) ? "On" : "Off" };
 }
-
-/** The part of React Native's `Linking` that opens the system's settings for this app. */
-interface SettingsLinking {
-  readonly openSettings: () => Promise<void>;
-}
-
-/**
- * Opens this app's page in the system's settings, where iOS keeps the
- * notification permission once it was answered. A settings page that would not
- * open is reported; there is nothing else to do about it.
- */
-export function openSystemSettings(
-  linking: SettingsLinking,
-  report: (error: unknown) => void,
-): void {
-  linking.openSettings().catch(report);
-}

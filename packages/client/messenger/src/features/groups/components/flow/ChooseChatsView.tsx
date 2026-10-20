@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from "react";
 import { View } from "react-native";
+import { countText } from "../../../../lib/format";
 import { Text } from "../../../../ui/components/Text";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
@@ -34,7 +35,7 @@ const PICK_EXPLANATION =
 function pickedText(count: number | null): string {
   if (count === null) return "Every chat picked, including ones you link later";
   if (count === 0) return "No chats picked yet. Pick at least one to continue.";
-  return `${String(count)} ${count === 1 ? "chat" : "chats"} picked`;
+  return `${countText(count, "chat")} picked`;
 }
 
 /**

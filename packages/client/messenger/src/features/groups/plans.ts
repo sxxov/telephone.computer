@@ -7,18 +7,20 @@ import {
   type StorePlanId,
   type SupportLevel,
 } from "@common/contracts/plans";
+import { countText, formatMonthDay, grouped } from "../../lib/format";
+import { storeLabel } from "../../lib/platform/store";
+import { platformText } from "../../lib/platform/text";
 import type { FixedReason } from "../billing/change-state";
 import type { PlanChangeDirection } from "../billing/direction";
 
-/** The store billing is bought from, for the fine print and a restore. */
-function storeName(platform: "ios" | "android"): string {
-  return platform === "ios" ? "App Store" : "Google Play";
-}
-
 export function restoreText(platform: "ios" | "android"): string {
-  return platform === "ios"
-    ? "No earlier purchase found for this Apple Account."
-    : "No earlier purchase found for this Google Account.";
+  return platformText(
+    {
+      ios: "No earlier purchase found for this Apple Account.",
+      android: "No earlier purchase found for this Google Account.",
+    },
+    platform,
+  );
 }
 
 /** What one plan shows (C134): the catalogue's copy and the store's price. */
@@ -49,13 +51,11 @@ const SUPPORT_LINES: Readonly<Record<SupportLevel, string | null>> = {
   on_call: "On-call support",
 };
 
-const COUNT = new Intl.NumberFormat("en-US");
-
 /** Who a plan's seats are for, the owner included (C134): "1 seat, just you", "10 seats: you and 9 others". */
 function seatsFeature(seats: number): string {
   return seats === 1
     ? "1 seat, just you"
-    : `${COUNT.format(seats)} seats: you and ${COUNT.format(seats - 1)} others`;
+    : `${countText(seats, "seat")}: you and ${countText(seats - 1, "other")}`;
 }
 
 /**
@@ -76,8 +76,8 @@ export function planOffers(
       support: spec.support,
       features: [
         seatsFeature(spec.seats),
-        `${COUNT.format(spec.monthlyMessages)} AI-memorised messages a month`,
-        `A one-time gift of ${COUNT.format(spec.seats * spec.giftPerSeat)} messages for your chat history`,
+        `${grouped(spec.monthlyMessages)} AI-memorised messages a month`,
+        `A one-time gift of ${grouped(spec.seats * spec.giftPerSeat)} messages for your chat history`,
         ...(support === null ? [] : [support]),
       ],
       price: prices[id] ?? null,
@@ -118,7 +118,7 @@ export function renewalNote(
   platform: "ios" | "android",
 ): string {
   const price = offer.price === null ? "The store's price" : offer.price;
-  return `${price} a month, billed to you as the Space owner through ${storeName(platform)}. It renews every month until you cancel; cancel anytime ${inStore(platform)}.`;
+  return `${price} a month, billed to you as the Space owner through ${storeLabel(platform)}. It renews every month until you cancel; cancel anytime ${inStore(platform)}.`;
 }
 
 /**
@@ -132,7 +132,7 @@ export function seatsNote(
 ): string | null {
   if (offer.seats >= wanted) return null;
   const others = wanted - 1;
-  const people = `${String(others)} ${others === 1 ? "person" : "people"} you invited`;
+  const people = `${countText(others, "person", "people")} you invited`;
   return offer.seats === 1
     ? `${offer.name} is just for you, so the ${people} can't join. ${fits.name} has room for them.`
     : `${offer.name} has ${String(offer.seats)} seats, so not all of the ${people} can join. ${fits.name} has room for them.`;
@@ -150,7 +150,10 @@ export function planDetails(offer: r<Pick<PlanOffer, "features">>): string {
 
 /** "in the App Store", "in Google Play". */
 function inStore(platform: "ios" | "android"): string {
-  return platform === "ios" ? "in the App Store" : "in Google Play";
+  return platformText(
+    { ios: "in the App Store", android: "in Google Play" },
+    platform,
+  );
 }
 
 /** The row that opens the store's own page for the subscription, where it is cancelled or its payment is updated. */
@@ -170,11 +173,7 @@ export function planName(id: StorePlanId): string {
 
 /** The day a plan renews, in the phone's time zone unless one is given ("Nov 3"). */
 export function renewalDay(at: number, timeZone?: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  }).format(new Date(at));
+  return formatMonthDay(at, timeZone === undefined ? {} : { timeZone });
 }
 
 /** A plan's row to change to it: "Upgrade to Team", "Downgrade to Personal". */
@@ -212,7 +211,7 @@ export function fixedPlanNote(
     case "granted":
       return "This plan was set up for you, so it can't be changed in the app.";
     case "other_store":
-      return `This plan is billed through ${platform === "ios" ? "Google Play" : "the App Store"}, so it can only be changed there.`;
+      return `This plan is billed through ${platformText({ ios: "Google Play", android: "the App Store" }, platform)}, so it can only be changed there.`;
     case "inactive":
       return "This Space's subscription has ended, so its plan can't be changed.";
   }

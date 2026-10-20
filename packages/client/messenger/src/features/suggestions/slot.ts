@@ -1,5 +1,7 @@
 import type { JobStreamState } from "@common/contracts/native/jobs";
+import { countText } from "../../lib/format";
 import type { SuggestionOption, SuggestionRead } from "./requests";
+import { reading } from "../../lib/copy";
 
 /** What a target's suggestion slot shows; its geometry is the same in every state. */
 export type SlotView =
@@ -137,7 +139,7 @@ export function slotView(input: r<SlotInput>): SlotView {
 export function slotStatusText(view: r<SlotView>): string {
   switch (view.kind) {
     case "loading":
-      return "Reading suggestions…";
+      return reading("suggestions");
     case "generating":
       return "Preparing suggestions…";
     case "note":
@@ -161,5 +163,5 @@ export function slotWait(view: r<SlotView>): "read" | "prepare" | null {
  */
 export function sourcesText(total: number): string | null {
   if (total <= 0) return null;
-  return `From ${String(total)} ${total === 1 ? "memory" : "memories"}`;
+  return `From ${countText(total, "memory", "memories")}`;
 }

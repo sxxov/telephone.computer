@@ -1,17 +1,16 @@
+import type { PagedRead } from "../../lib/query/usePagedRead";
+
 /** More of a list than its first page: asking for it, and whether that is under way. */
 export type More = { readonly loading: boolean; readonly onLoad: () => void };
 
-/** The parts of an infinite query that decide whether there is more to ask for. */
-type Pages = {
-  readonly hasNextPage: boolean;
-  readonly isFetching: boolean;
-  readonly fetchNextPage: () => Promise<unknown>;
-};
-
 /** The way to the next page of a read, or null when the last page is in. */
-export function moreOf(pages: r<Pages>): More | null {
-  return pages.hasNextPage
-    ? { loading: pages.isFetching, onLoad: () => void pages.fetchNextPage() }
+export function moreOf(
+  read: r<Pick<PagedRead<never, never>, "hasMore" | "loadingMore">> & {
+    loadMore(): void;
+  },
+): More | null {
+  return read.hasMore
+    ? { loading: read.loadingMore, onLoad: read.loadMore }
     : null;
 }
 

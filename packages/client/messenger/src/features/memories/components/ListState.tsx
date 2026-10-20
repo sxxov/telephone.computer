@@ -7,6 +7,7 @@ import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { ICONS } from "../../../ui/icons";
 import { useTheme } from "../../../ui/theme/useTheme";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 export type ListStateProps = {
   /** `loading` waits for a read, `empty` says there is nothing to list, `failed` says a read did not work. */
@@ -62,7 +63,7 @@ export function ListState(props: r<ListStateProps>) {
       {props.state === "failed" && props.onRetry !== undefined && (
         <SecondaryButton
           variant="text"
-          label="Try again"
+          label={TRY_AGAIN}
           onPress={props.onRetry}
         />
       )}

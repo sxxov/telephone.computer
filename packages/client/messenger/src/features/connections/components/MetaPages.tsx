@@ -6,6 +6,7 @@ import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import type { MetaCopy } from "../meta-copy";
 import { LinkedArt } from "./LinkedArt";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 type Back = { onBack?: () => void };
 
@@ -140,7 +141,7 @@ export function MetaEndedPage(
       title="Sign-In Stopped"
       subtitle={`${props.copy.name} was not linked.`}
       {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-      actions={{ primary: { label: "Try again", onPress: props.onRetry } }}
+      actions={{ primary: { label: TRY_AGAIN, onPress: props.onRetry } }}
       form={
         <FormSection>
           <Fact icon="info" title={props.message} />

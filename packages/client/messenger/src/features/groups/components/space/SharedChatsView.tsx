@@ -1,10 +1,12 @@
+import { chatTitle } from "../../../../lib/names";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
-import { chatSubtitle, chatTitle } from "../../chooser";
+import { chatSubtitle } from "../../chooser";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import { FormToggle } from "../../../../ui/form/FormToggle";
+import { showMore } from "../../../../lib/copy";
 
 export type SharedChatsViewProps = {
   /** What the selection means, or why it is not known: "3 chats shared." */
@@ -51,11 +53,11 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       {props.rows.map((row: r<ChatListRow>, index: number) => (
         <FormRow
           key={`${row.summary.network}:${row.chatKey}`}
-          title={chatTitle(row)}
+          title={chatTitle(row.summary)}
           subtitle={chatSubtitle(row)}
           leading={
             <Avatar
-              name={chatTitle(row)}
+              name={chatTitle(row.summary)}
               seed={row.chatKey}
               size={40}
               network={row.summary.network}
@@ -72,7 +74,7 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       ))}
       {props.rows.length === 0 && <FormRow title={props.empty} />}
       {!ios && props.more !== null && (
-        <FormRow tone="tint" title="Show more chats" onPress={props.more} />
+        <FormRow tone="tint" title={showMore("chats")} onPress={props.more} />
       )}
       {props.status !== "" && (
         <FormRow title={props.status} tone="destructive" />

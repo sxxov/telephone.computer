@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { grouped } from "../../../lib/format";
 import { IconTile } from "../../../ui/components/IconTile";
 import { FormProgress } from "../../../ui/form/FormProgress";
 import { FormRow } from "../../../ui/form/FormRow";
@@ -42,7 +43,7 @@ export type PrivacyViewProps = {
 function clearedNote(cleared: number | null): string | null {
   return cleared === null || cleared === 0
     ? null
-    : `${cleared.toLocaleString("en-US")} cleared`;
+    : `${grouped(cleared)} cleared`;
 }
 
 /** The caption under the section: how the last clear went, then what removing from the Space does or why it did not. */

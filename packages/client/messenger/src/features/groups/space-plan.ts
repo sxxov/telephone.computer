@@ -1,11 +1,10 @@
 import { STORE_PLANS, StorePlanId, type PlanId } from "@common/contracts/plans";
+import { countText, grouped } from "../../lib/format";
 import type { SpaceSubscription } from "../billing/useSpaceSubscription";
 import { planName, renewalDay } from "./plans";
 import type { GroupItem } from "./requests";
 
 // The plan row at the top of a Space (C137): the whole plan in a few lines, not a status word.
-
-const COUNT = new Intl.NumberFormat("en-US");
 
 /** The glyph of each plan: one person, a team, a company (the plan page and the Space's plan row). */
 export const PLAN_ICONS = {
@@ -94,9 +93,8 @@ function storePlanOf(facts: r<SpacePlanFacts>): StorePlanId | null {
 
 /** "3 of 10 seats used", or the members alone when the plan's seats are not known here. */
 function seatsLine(plan: StorePlanId | null, members: number): string {
-  if (plan === null)
-    return `${String(members)} ${members === 1 ? "member" : "members"}`;
-  return `${String(members)} of ${COUNT.format(STORE_PLANS[plan].seats)} seats used`;
+  if (plan === null) return countText(members, "member");
+  return `${String(members)} of ${grouped(STORE_PLANS[plan].seats)} seats used`;
 }
 
 /**
@@ -114,7 +112,7 @@ export function spacePlanRow(
     facts.members === null ? undefined : seatsLine(plan, facts.members),
     facts.messages === null
       ? undefined
-      : `${COUNT.format(facts.messages.used)} of ${COUNT.format(facts.messages.quota)} messages used this month`,
+      : `${grouped(facts.messages.used)} of ${grouped(facts.messages.quota)} messages used this month`,
     facts.subscription === null
       ? undefined
       : renewalLine(facts.subscription, timeZone),

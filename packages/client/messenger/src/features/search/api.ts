@@ -1,9 +1,14 @@
 import type { LocalConnection } from "@common/contracts/connector";
-import type { SearchMessagesResponse } from "@common/contracts/native/search";
+import type {
+  SearchMatch,
+  SearchMessagesResponse,
+} from "@common/contracts/native/search";
 import type { SourceNetwork } from "@common/contracts/source";
-import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { NETWORKS } from "../../lib/network";
+import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
 import { useReadModel } from "../../native/context";
 import { messageSearchQuery } from "../../native/queries";
 import { unopenedConnection, type ReadModel } from "../../native/read-model";
@@ -11,19 +16,10 @@ import { mergeMatches, type ConnectionMatches, type SearchRow } from "./merge";
 import { connectionFor, type SearchScope } from "./scope";
 import { findSearchedChat, type SearchedChat } from "./searched-chat";
 
-// TanStack types the page params of a spread options object as unknown.
-type LoadedPages = { pages: readonly SearchMessagesResponse[] };
-
 type Feed = {
   network: SourceNetwork;
   connection: r<LocalConnection>;
-  data: r<LoadedPages> | undefined;
-  isError: boolean;
-  isPending: boolean;
-  isFetching: boolean;
-  hasNextPage: boolean;
-  fetchNextPage: () => void;
-  refetch: () => void;
+  read: PagedRead<SearchMessagesResponse, SearchMatch>;
 };
 
 function useFeed(
@@ -34,38 +30,28 @@ function useFeed(
   text: string,
 ): Feed | null {
   const active = connection !== null && text !== "";
-  const query = useInfiniteQuery({
-    ...messageSearchQuery(
-      readModel,
-      connection ?? unopenedConnection(network),
-      scope?.chatKey ?? null,
-      text,
-    ),
-    enabled: active,
-  });
-  if (!active) return null;
-  return {
-    network,
-    connection,
-    data: query.data,
-    isError: query.isError,
-    isPending: query.isPending,
-    isFetching: query.isFetching,
-    hasNextPage: query.hasNextPage,
-    fetchNextPage: () => void query.fetchNextPage(),
-    refetch: () => void query.refetch(),
-  };
+  const read = usePagedRead(
+    {
+      ...messageSearchQuery(
+        readModel,
+        connection ?? unopenedConnection(network),
+        scope?.chatKey ?? null,
+        text,
+      ),
+      enabled: active,
+    },
+    { pick: (page: r<SearchMessagesResponse>) => page.matches },
+  );
+  return active ? { network, connection, read } : null;
 }
 
 function stream(feed: r<Feed>): ConnectionMatches {
   return {
     connection: feed.connection,
-    matches:
-      feed.data?.pages.flatMap(
-        (page: r<SearchMessagesResponse>) => page.matches,
-      ) ?? [],
+    matches: feed.read.items,
     // A failed read stops holding the results back; it is reported instead.
-    more: !feed.isError && (feed.data === undefined || feed.hasNextPage),
+    more:
+      !feed.read.failed && (feed.read.state === "pending" || feed.read.hasMore),
   };
 }
 
@@ -81,8 +67,6 @@ export type MessageSearch = {
   loadMore(): void;
   retry(): void;
 };
-
-const NETWORKS = ["whatsapp", "facebook_messenger", "instagram"] as const;
 
 /**
  * The messages on this phone whose text matches, in one chat or across every
@@ -114,38 +98,32 @@ export function useMessageSearch(
     () => mergeMatches(feeds.map(stream)),
     [
       a?.connection,
-      a?.data,
-      a?.isError,
+      a?.read.items,
+      a?.read.failed,
       b?.connection,
-      b?.data,
-      b?.isError,
+      b?.read.items,
+      b?.read.failed,
       c?.connection,
-      c?.data,
-      c?.isError,
+      c?.read.items,
+      c?.read.failed,
     ],
   );
   const search: MessageSearch = {
     rows: merged.rows,
-    searching: feeds.some((feed: r<Feed>) => feed.isPending),
+    searching: feeds.some((feed: r<Feed>) => feed.read.state === "pending"),
     hasMore: merged.waiting.length > 0,
-    loadingMore: feeds.some((feed: r<Feed>) => feed.isFetching),
+    loadingMore: feeds.some((feed: r<Feed>) => feed.read.loadingMore),
     failed: feeds
-      .filter((feed: r<Feed>) => feed.isError)
+      .filter((feed: r<Feed>) => feed.read.failed)
       .map((feed: r<Feed>) => feed.network),
     indexing: feeds.some(
-      (feed: r<Feed>) => feed.data?.pages.at(-1)?.indexing === true,
+      (feed: r<Feed>) => feed.read.pages.at(-1)?.indexing === true,
     ),
     loadMore: () => {
-      for (const index of merged.waiting) {
-        const feed = feeds[index];
-        if (feed !== undefined && !feed.isFetching) feed.fetchNextPage();
-      }
+      for (const index of merged.waiting) feeds[index]?.read.loadMore();
     },
     retry: () => {
-      for (const feed of feeds)
-        if (feed.isError)
-          if (feed.data === undefined) feed.refetch();
-          else feed.fetchNextPage();
+      for (const feed of feeds) if (feed.read.failed) feed.read.retry();
     },
   };
   // A bounded native read can return a short page while more remain; the

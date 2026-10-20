@@ -1,10 +1,11 @@
 import {
-  useInfiniteQuery,
+  infiniteQueryOptions,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { AppState } from "react-native";
+import { usePagedRead } from "../../../lib/query/usePagedRead";
 import { useAccountMutation, type ReadyAccount } from "../api";
 import {
   acceptInvitation,
@@ -12,7 +13,6 @@ import {
   inviteEmails,
   readReceivedInvitations,
   readSpaceInvitationsPage,
-  type SpaceInvitation,
   type SpaceInvitationsPage,
 } from "../invitations";
 import { groupKeys } from "../queries";
@@ -27,31 +27,29 @@ export function useSpaceInvitations(
   groupId: string,
   enabled: boolean,
 ) {
-  const query = useInfiniteQuery({
-    queryKey: groupKeys.invitations(account.userId, groupId),
-    queryFn: ({ pageParam, signal }) =>
-      readSpaceInvitationsPage(account.api.client, groupId, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last: r<SpaceInvitationsPage>) =>
-      last.kind === "listed" ? last.next : null,
-    enabled,
-  });
-  const items = useMemo(
-    () =>
-      query.data?.pages.flatMap((page: r<SpaceInvitationsPage>) =>
+  const read = usePagedRead(
+    {
+      ...infiniteQueryOptions({
+        queryKey: groupKeys.invitations(account.userId, groupId),
+        queryFn: ({ pageParam, signal }) =>
+          readSpaceInvitationsPage(
+            account.api.client,
+            groupId,
+            pageParam,
+            signal,
+          ),
+        initialPageParam: null as string | null,
+        getNextPageParam: (last: r<SpaceInvitationsPage>) =>
+          last.kind === "listed" ? last.next : null,
+      }),
+      enabled,
+    },
+    {
+      pick: (page: r<SpaceInvitationsPage>) =>
         page.kind === "listed" ? page.items : [],
-      ) ?? [],
-    [query.data],
+    },
   );
-  return {
-    items: items as readonly SpaceInvitation[],
-    pending: enabled && query.isPending,
-    failed: query.isError,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
-    retry: () => void query.refetch(),
-  };
+  return { ...read, pending: enabled && read.state === "pending" };
 }
 
 /** Invites addresses to an existing Space: they receive the invite at once (C137). */

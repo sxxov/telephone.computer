@@ -14,6 +14,8 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { chatTitle } from "../../lib/names";
+import { usePagedRead } from "../../lib/query/usePagedRead";
 import { useReadModel } from "../../native/context";
 import {
   profilesQuery,
@@ -203,7 +205,7 @@ function routeChat(
 }
 
 function titleOf(summary: r<ChatRef> | null): string {
-  return summary?.title ?? summary?.conversationId ?? "Chat";
+  return summary === null ? "Chat" : chatTitle(summary);
 }
 
 /**
@@ -263,32 +265,32 @@ export function useReplyableTargets(
 ): ReadonlyMap<string, ReplyableTarget> {
   const paid = usePaidAccount();
   const account = paid.kind === "ready" ? paid.account : null;
-  const cache = useQueryClient();
   const range = useMemo(
     () => timelineRange(chatKey, events),
     [chatKey, events],
   );
-  const options = replyableQuery(
-    account?.api.client ?? null,
-    { userId: account?.userId ?? "", groupId: groupId ?? "" },
-    range ?? NO_RANGE,
+  const reading = usePagedRead(
+    {
+      ...replyableQuery(
+        account?.api.client ?? null,
+        { userId: account?.userId ?? "", groupId: groupId ?? "" },
+        range ?? NO_RANGE,
+      ),
+      enabled: account !== null && groupId !== null && range !== null,
+      placeholderData: keepPreviousData,
+    },
+    {
+      pick: (page: r<ReplyablePage>) =>
+        page.kind === "replyable" ? page.targets : [],
+      drain: "all",
+      resetOn: (pages: readonly r<ReplyablePage>[]) =>
+        pages.some((page: r<ReplyablePage>) => page.kind === "access_changed"),
+    },
   );
-  const query = useInfiniteQuery({
-    ...options,
-    enabled: account !== null && groupId !== null && range !== null,
-    placeholderData: keepPreviousData,
-  });
-  const pages = query.data?.pages;
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
-  useEffect(() => {
-    if (pages === undefined || isError || isFetching) return;
-    if (pages.some((page: r<ReplyablePage>) => page.kind === "access_changed"))
-      void cache.resetQueries({ queryKey: options.queryKey });
-    else if (hasNextPage) void fetchNextPage();
-  }, [pages, isError, isFetching, hasNextPage]);
   return useMemo(
-    () => (pages === undefined ? NO_TARGETS : replyableTargets(pages)),
-    [pages],
+    () =>
+      reading.pages.length === 0 ? NO_TARGETS : replyableTargets(reading.pages),
+    [reading.pages],
   );
 }
 

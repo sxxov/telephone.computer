@@ -9,8 +9,11 @@ import {
   INDEX_LETTERS,
   jumpTarget,
   letterIndices,
-  shortName,
 } from "../../../packages/client/messenger/src/features/groups/chooser";
+import {
+  chatTitle,
+  shortName,
+} from "../../../packages/client/messenger/src/lib/names";
 import {
   addEmail,
   canContinueFromChats,
@@ -261,7 +264,7 @@ test("a search keeps the chats whose name or source matches, in any case", () =>
   expect(titles("zzz")).toEqual([]);
   expect(chatSections([], "")).toEqual([]);
   expect(chatSubtitle(rows[0]!)).toBe("WhatsApp");
-  expect(shortName(rows[0]!)).toBe("Tan");
+  expect(shortName(chatTitle(rows[0]!.summary))).toBe("Tan");
 });
 
 test("the list is flat, a letter then its chats, and the letters' places are where Android's headers stick", () => {

@@ -8,6 +8,7 @@ import { useListSurface } from "../../../../ui/theme/surface";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import { INDEX_GUTTER } from "../../chooser";
 import { PickMark } from "./PickMark";
+import { reading } from "../../../../lib/copy";
 
 export type SelectAllRowProps = {
   /** Select All is on: every chat, including chats linked later. */
@@ -125,7 +126,7 @@ export function ReadingFooter(
   if (props.reading === "done") return null;
   return props.reading === "reading" ? (
     <ActivityLabel
-      label="Reading more chats…"
+      label={reading("more chats")}
       role="caption"
       layout={{ margin: theme.space.lg }}
     />
@@ -146,7 +147,7 @@ export function ChooserEmpty(
   if (props.reading === "reading")
     return (
       <ActivityLabel
-        label="Reading your chats…"
+        label={reading("your chats")}
         layout={{ margin: theme.space.xl }}
       />
     );

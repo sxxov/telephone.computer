@@ -1,6 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { SourceNetwork } from "@common/contracts/source";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { chatTitle } from "../../lib/names";
 import type { ChatListRow } from "../chats/merge";
 import type { MemoryChat } from "../memories/results";
 
@@ -21,7 +22,7 @@ export function chatOf(row: r<ChatListRow>): MemoryChat {
   return {
     chatKey: row.chatKey,
     network: row.summary.network,
-    title: row.summary.title ?? row.summary.conversationId,
+    title: chatTitle(row.summary),
   };
 }
 

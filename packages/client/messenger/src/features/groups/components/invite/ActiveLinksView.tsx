@@ -2,6 +2,7 @@ import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import type { LinkRow } from "../../invite-links";
+import { reading, showMore } from "../../../../lib/copy";
 
 export type ActiveLinksViewProps = {
   /** The links that can still admit people, newest first. */
@@ -46,7 +47,7 @@ export function ActiveLinksView(props: r<ActiveLinksViewProps>) {
       {props.more !== null && (
         <FormRow
           tone="tint"
-          title={props.more.loading ? "Reading links…" : "Show more links"}
+          title={props.more.loading ? reading("links") : showMore("links")}
           disabled={props.more.loading}
           onPress={props.more.onLoad}
         />

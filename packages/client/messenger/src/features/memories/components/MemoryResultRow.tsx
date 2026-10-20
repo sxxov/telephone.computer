@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { formatDay } from "../../../lib/format";
 import { Chip } from "../../../ui/components/Chip";
 import { Icon } from "../../../ui/components/Icon";
 import { NetworkBadge } from "../../../ui/components/NetworkBadge";
@@ -6,7 +7,6 @@ import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import {
-  dayLabel,
   ownerLabel,
   sourceCountLabel,
   spaceLabel,
@@ -33,7 +33,7 @@ function rowLabel(memory: r<MemoryResult>, now: number): string {
   return [
     memory.replacedBy === null ? memory.text : `${memory.text}, replaced`,
     ownerLabel(memory.owner),
-    `${memory.chat.title}, ${dayLabel(memory.at, now)}`,
+    `${memory.chat.title}, ${formatDay(memory.at, { now })}`,
     memory.spaceName === null ? null : spaceLabel(memory.spaceName),
     sourceCountLabel(memory.citations.length),
   ]
@@ -66,7 +66,7 @@ function Replacement(props: r<{ memory: MemoryResult }>) {
 function Chips(props: r<{ memory: MemoryResult; now: number }>) {
   const theme = useTheme();
   const { memory } = props;
-  const date = dayLabel(memory.at, props.now);
+  const date = formatDay(memory.at, { now: props.now });
   return (
     <View
       style={{ flexDirection: "row", flexWrap: "wrap", gap: theme.space.sm }}

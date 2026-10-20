@@ -15,9 +15,8 @@ import { MembersView } from "./MembersView";
 export function MembersSection(props: r<{ target: ConversationTarget }>) {
   const [all, setAll] = useState(false);
   const { members, profiles } = useChatMembers(props.target);
-  const pages = members.data?.pages ?? [];
-  const rows = memberRows(pages, profilesBySender(profiles));
-  const total = memberTotal(members.data?.pages);
+  const rows = memberRows(members.pages, profilesBySender(profiles));
+  const total = memberTotal(members.pages);
   if (props.target.group !== true || total === null || total === 0) return null;
   return (
     <MembersView

@@ -1,7 +1,7 @@
 import type { ReadImportCoverageResponse } from "@common/contracts/native/sync";
+import { countText, grouped } from "../../lib/format";
 import type { GroupItem } from "../groups/requests";
 import type { Selection } from "../groups/selection";
-import { countWord, groupedCount } from "./count-text";
 import { findFact, type SetupFact } from "./setup-status";
 
 // How far the reading of a Space's messages for memories has come (C131): the
@@ -96,11 +96,9 @@ function memoryProgress(
     text:
       state === "waiting"
         ? "Looking for messages to read"
-        : `${groupedCount(read)} of ${countWord(found, "message", "messages")} read`,
+        : `${grouped(read)} of ${countText(found, "message")} read`,
     note:
-      unread > 0
-        ? `${countWord(unread, "message", "messages")} could not be read`
-        : null,
+      unread > 0 ? `${countText(unread, "message")} could not be read` : null,
   };
 }
 

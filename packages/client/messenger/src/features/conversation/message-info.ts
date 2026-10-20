@@ -3,8 +3,8 @@ import type {
   ReadMessageInfoResponse,
 } from "@common/contracts/native/message-actions";
 import type { Profile } from "@common/contracts/native/read-model";
-import { timeLabel } from "../chats/format";
-import { senderLabel } from "./senders";
+import { formatTimeOrDay } from "../../lib/format";
+import { senderLabel } from "../../lib/names";
 
 /** One person of a receipt list: their name, the way the app names people (C122), and when. */
 export type ReceiptRow = {
@@ -31,7 +31,7 @@ function rows(
   return people.map((person: r<MessageReceipt>): ReceiptRow => ({
     userId: person.userId,
     name: senderLabel(person.userId, profiles.get(person.userId)).text,
-    time: timeLabel(person.at, now),
+    time: formatTimeOrDay(person.at, { now }),
   }));
 }
 

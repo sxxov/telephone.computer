@@ -1,23 +1,8 @@
+import { countText, formatMonthDay, grouped } from "../../lib/format";
 import type { UsageStatus } from "./usage-status";
 
 // The words of a Space's sync status (BP-05, C134): the five states, the figures under them, and the banner
 // that asks what to do when history pauses itself. The numbers are the API's usage counts; nothing here is a limit.
-
-const COUNT = new Intl.NumberFormat("en-US");
-
-/** A count of messages as the screens write it: "37,700". */
-function messageCount(count: number): string {
-  return COUNT.format(count);
-}
-
-/** The day a period ends, in the phone's time zone unless one is given ("Nov 3"). */
-function resetDay(iso: string, timeZone?: string): string {
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    ...(timeZone === undefined ? {} : { timeZone }),
-  }).format(new Date(iso));
-}
 
 /** The status of a Space's sync, in the five states of C134. */
 const SYNC_STATE_TEXT: Readonly<Record<UsageStatus["state"], string>> = {
@@ -50,8 +35,11 @@ function historyLine(status: r<UsageStatus>): string {
 function figuresLine(status: r<UsageStatus>, timeZone?: string): string {
   const { figures } = status;
   const used = Math.max(0, figures.quota - figures.quotaLeft);
-  const month = `${messageCount(used)} of ${messageCount(figures.quota)} messages used this month`;
-  const resets = resetDay(figures.resetsAt, timeZone);
+  const month = `${grouped(used)} of ${grouped(figures.quota)} messages used this month`;
+  const resets = formatMonthDay(
+    figures.resetsAt,
+    timeZone === undefined ? {} : { timeZone },
+  );
   if (livePausedOnly(status))
     return `Monthly quota used · Resets ${resets}. ${historyLine(status)}`;
   switch (status.state) {
@@ -61,9 +49,9 @@ function figuresLine(status: r<UsageStatus>, timeZone?: string): string {
     case "manually_paused":
       return `You paused history. ${leftLine(status, resets)}`;
     case "auto_paused":
-      return `History used ${messageCount(figures.historyUsed)} messages. ${leftLine(status, resets)}`;
+      return `History used ${grouped(figures.historyUsed)} messages. ${leftLine(status, resets)}`;
     case "exhausted":
-      return `All ${messageCount(figures.quota)} messages are used. Memorising starts again on ${resets}.`;
+      return `All ${grouped(figures.quota)} messages are used. Memorising starts again on ${resets}.`;
   }
 }
 
@@ -72,13 +60,13 @@ function leftLine(status: r<UsageStatus>, resets: string): string {
   const { figures } = status;
   return status.livePaused
     ? `Live messages are paused until ${resets}: the monthly quota is used.`
-    : `${messageCount(figures.quotaLeft)} of ${messageCount(figures.quota)} are left this month.`;
+    : `${grouped(figures.quotaLeft)} of ${grouped(figures.quota)} are left this month.`;
 }
 
 /** "3 chats waiting." for the chats on this phone whose history waits; "" when none do. */
 function waitingText(waiting: number): string {
   if (waiting === 0) return "";
-  return `${String(waiting)} ${waiting === 1 ? "chat" : "chats"} waiting.`;
+  return `${countText(waiting, "chat")} waiting.`;
 }
 
 /** The glyph of each state, in the Settings row. */
@@ -151,7 +139,7 @@ export function historyBanner(
 ): HistoryBanner | null {
   if (status === null || status.state !== "auto_paused") return null;
   const { figures } = status;
-  const used = `History has used ${messageCount(figures.historyUsed)} messages. ${messageCount(figures.quotaLeft)} of this month's ${messageCount(figures.quota)} are kept for new messages.`;
+  const used = `History has used ${grouped(figures.historyUsed)} messages. ${grouped(figures.quotaLeft)} of this month's ${grouped(figures.quota)} are kept for new messages.`;
   const choice = status.action === "continue";
   return {
     title: "History paused to save usage",

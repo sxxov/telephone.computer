@@ -2,12 +2,13 @@ import type {
   Profile,
   TimelineEvent,
 } from "@common/contracts/native/read-model";
+import { formatClock } from "../../lib/format";
+import { labelMain, senderLabel } from "../../lib/names";
 import type { CornerRadii } from "../../ui/theme/radius";
 import type { Radii } from "../../ui/theme/scale";
-import { clockLabel, messageText } from "../chats/format";
+import { messageText } from "../chats/format";
 import { bubbleCorners, type MessageRow } from "./bubbles";
 import type { Replies } from "./replies";
-import { labelMain, senderLabel } from "./senders";
 
 /** The quoted message of a reply: who said it and a line of it, or that it is out of reach. */
 export type Quote =
@@ -101,7 +102,7 @@ export function bubbleView(
     quote: quoteOf(event, context),
     text: caption(event),
     removed: event.removed,
-    time: clockLabel(event.sentAt),
+    time: formatClock(event.sentAt),
     sentAt: Date.parse(event.sentAt),
     edited: event.edited,
     status: row.mine ? ("sent" as const) : null,

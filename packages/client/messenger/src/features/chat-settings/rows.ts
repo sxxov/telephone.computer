@@ -17,15 +17,3 @@ export type TextRow = {
 export function joined(parts: readonly (string | undefined)[], by: string) {
   return parts.filter((part) => part !== undefined && part !== "").join(by);
 }
-
-/** What a paged list is doing, from its read and how many rows are in: rows in hand are kept while a later page fails. */
-export type ListState = "ready" | "reading" | "failed" | "empty";
-
-export function listState(
-  read: r<{ isPending: boolean; isError: boolean }>,
-  rows: number,
-): ListState {
-  if (read.isPending) return "reading";
-  if (read.isError && rows === 0) return "failed";
-  return rows === 0 ? "empty" : "ready";
-}

@@ -6,6 +6,7 @@ import {
 } from "@common/contracts/plans";
 import { InvitationEmail } from "@common/contracts/http/groups";
 import { type } from "arktype";
+import { countText } from "../../lib/format";
 import type { ChatIdentity } from "./registration";
 
 /** How far the creation has got once the server made the Space (C46). */
@@ -181,7 +182,7 @@ export function draftPlan(draft: r<GroupDraft>): StorePlanId {
 export function chatsSummary(draft: r<GroupDraft>): string {
   if (draft.all) return "All chats";
   const count = draft.keys.size;
-  return `${String(count)} ${count === 1 ? "chat" : "chats"}`;
+  return countText(count, "chat");
 }
 
 /**

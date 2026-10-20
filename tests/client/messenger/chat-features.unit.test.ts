@@ -218,11 +218,11 @@ test("the gallery pages one shelf and carries the size of all three on every pag
     []) as ReadGalleryResponse[];
   expect(pages).toHaveLength(2);
   const read = {
-    isPending: false,
-    isPlaceholderData: false,
-    isError: false,
-    data: { pages },
-  };
+    state: "ready",
+    placeholder: false,
+    failed: false,
+    pages,
+  } as const;
   expect(shelfOf(read).items.map((item) => item.event.sequence)).toEqual([
     "6",
     "4",

@@ -1,9 +1,10 @@
 import { ApiError } from "../../api/client";
+import { updateTheApp } from "../../lib/copy";
 
 const messages: Record<string, string> = {
   unavailable: "Signing in with that provider is not available on this phone.",
   INVALID_TOKEN: "That sign-in could not be verified. Try again.",
-  upgrade_required: "Update the app to use your account.",
+  upgrade_required: updateTheApp("use your account"),
 };
 
 /** A sign-in failure in words; codes come from Better Auth or the client. */

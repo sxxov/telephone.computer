@@ -1,11 +1,11 @@
 import { FlashList } from "@shopify/flash-list";
 import { View, useWindowDimensions } from "react-native";
+import { chatTitle, shortName } from "../../../../lib/names";
 import { RemovableAvatar } from "../../../../ui/components/RemovableAvatar";
 import { Text } from "../../../../ui/components/Text";
 import type { Theme } from "../../../../ui/theme/theme";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
-import { chatTitle, shortName } from "../../chooser";
 import { AVATAR_SIZE } from "../../../../ui/components/RemovableAvatar";
 
 export type SelectedStripProps = {
@@ -58,10 +58,10 @@ export function SelectedStrip(props: r<SelectedStripProps>) {
         renderItem={({ item }) => (
           <View style={{ marginRight: theme.space.sm }}>
             <RemovableAvatar
-              name={chatTitle(item)}
+              name={chatTitle(item.summary)}
               seed={item.chatKey}
               network={item.summary.network}
-              shortName={shortName(item)}
+              shortName={shortName(chatTitle(item.summary))}
               onRemove={() => props.onRemove(item)}
             />
           </View>

@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { platformText } from "../../../lib/platform/text";
 import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { FirstSpaceArt } from "../components/Illustrations";
@@ -15,10 +16,13 @@ const NEW_SPACE_PATH = "/groups/new";
 export function FirstSpaceScreen() {
   const router = useRouter();
   // Where Plus is: a bar button at the top of Chats on iOS (DR-15), after the chat tabs on Android.
-  const plus =
-    useTheme().platform === "ios"
-      ? "the Plus button at the top of Chats"
-      : "the Plus icon after your chat tabs";
+  const plus = platformText(
+    {
+      ios: "the Plus button at the top of Chats",
+      android: "the Plus icon after your chat tabs",
+    },
+    useTheme().platform,
+  );
   return (
     <FirstRunPage
       title="First Space"

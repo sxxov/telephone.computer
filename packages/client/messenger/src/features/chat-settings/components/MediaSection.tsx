@@ -19,9 +19,9 @@ export function MediaSection(props: r<{ target: ConversationTarget }>) {
   const theme = useTheme();
   const { target } = props;
   const gallery = useGallery(target, "media", GALLERY_STRIP);
-  const counts = galleryCounts(gallery.data?.pages);
+  const counts = galleryCounts(gallery.pages);
   if (counts === null || galleryTotal(counts) === 0) return null;
-  const first = gallery.data?.pages[0]?.items ?? [];
+  const first = gallery.pages[0]?.items ?? [];
   const open = () =>
     router.push(
       galleryRoute({

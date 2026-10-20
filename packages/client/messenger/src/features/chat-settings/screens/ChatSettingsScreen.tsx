@@ -25,6 +25,7 @@ import {
 } from "../components/SourceViews";
 import { StarredSection } from "../components/StarredSection";
 import { hasSettings } from "../source-features";
+import { notOnThisPhone } from "../../../lib/copy";
 
 /**
  * The chat's settings as one native form, in Google's Settings look on
@@ -72,7 +73,7 @@ function status(
   opening: boolean,
 ): string {
   if (target === null)
-    return opening ? "Opening connections…" : "This chat is not on this phone.";
+    return opening ? "Opening connections…" : notOnThisPhone("chat");
   return "Open this chat from Chats.";
 }
 

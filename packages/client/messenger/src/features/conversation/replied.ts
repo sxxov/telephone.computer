@@ -3,10 +3,10 @@ import type {
   TimelineEvent,
 } from "@common/contracts/native/read-model";
 import type { SourceMessageRef } from "@common/contracts/source";
+import { labelMain, senderLabel } from "../../lib/names";
 import { messageText } from "../chats/format";
 import type { ReplyContext } from "../composer/reply-context";
 import type { Replies } from "./replies";
-import { labelMain, senderLabel } from "./senders";
 
 /** A real reply, by an explicit reply link: who sent it and what it says. */
 export type RepliedRow = { name: string; text: string };

@@ -1,11 +1,7 @@
+import { chatTitle, matchesQuery } from "../../lib/names";
+import { networkLabel } from "../../lib/network";
 import type { Segment } from "../../ui/theme/expressive";
-import { networkLabel } from "../chats/format";
 import type { ChatListRow } from "../chats/merge";
-
-/** A chat's title as the list shows it. */
-export function chatTitle(row: r<ChatListRow>): string {
-  return row.summary.title ?? row.summary.conversationId;
-}
 
 /**
  * What a row says under a chat's name: its source. The chat list does not say
@@ -55,15 +51,11 @@ export type ChooserSection = {
 
 /** Whether a chat matches what was typed: its name or its source, in any case. */
 function matches(row: r<ChatListRow>, query: string): boolean {
-  if (query === "") return true;
-  const needle = query.trim().toLowerCase();
-  return `${chatTitle(row)} ${chatSubtitle(row)}`
-    .toLowerCase()
-    .includes(needle);
+  return matchesQuery(query, chatTitle(row.summary), chatSubtitle(row));
 }
 
 function byTitle(a: r<ChatListRow>, b: r<ChatListRow>): number {
-  return chatTitle(a).localeCompare(chatTitle(b), undefined, {
+  return chatTitle(a.summary).localeCompare(chatTitle(b.summary), undefined, {
     sensitivity: "base",
   });
 }
@@ -79,7 +71,7 @@ export function chatSections(
 ): readonly ChooserSection[] {
   const byLetter = new Map<string, r<ChatListRow>[]>();
   for (const row of rows.filter((one: r<ChatListRow>) => matches(one, query))) {
-    const letter = sectionLetter(chatTitle(row));
+    const letter = sectionLetter(chatTitle(row.summary));
     byLetter.set(letter, [...(byLetter.get(letter) ?? []), row]);
   }
   return INDEX_LETTERS.flatMap((letter: string) => {
@@ -179,10 +171,4 @@ export function jumpTarget(
       one.letter !== "#" && one.letter >= letter,
   );
   return (found ?? last).index;
-}
-
-/** What the strip of picks calls a chat: its first word, as short as the badge allows. */
-export function shortName(row: r<ChatListRow>): string {
-  const title = chatTitle(row).trim();
-  return title.split(/\s+/u)[0] ?? title;
 }

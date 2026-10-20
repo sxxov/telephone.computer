@@ -22,6 +22,7 @@ import {
 import { SourcesChip } from "./SourcesChip";
 import { sheetOptions } from "../sheet-options";
 import { SourcesMenu } from "./SourcesMenu";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 /**
  * The memories a suggestion came from, as the chip with the Memory symbol.
@@ -141,7 +142,7 @@ function Status(props: r<{ view: SlotView; onRetry: () => void }>) {
         {retry && (
           <PillButton
             variant="text"
-            label="Try again"
+            label={TRY_AGAIN}
             onPress={props.onRetry}
           />
         )}

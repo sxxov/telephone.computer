@@ -8,6 +8,7 @@ import { SheetHandle, sheetColor } from "../../../ui/components/Sheet";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { LinkedLocalAccount } from "../../../connectors/runtime";
+import { chatTitle } from "../../../lib/names";
 import { useChatSummary } from "../../chats/api";
 import { useLinkedAccounts } from "../../connections/api";
 import {
@@ -25,6 +26,7 @@ import { chatOfFound, memoryResultOf, type MemoryResult } from "../results";
 import { sourceEntries } from "../sources";
 import { useMemoryById, useSourceMessages } from "../sources-api";
 import { memoriesUnavailableText } from "../text";
+import { reading } from "../../../lib/copy";
 
 type RouteParams = {
   memoryId?: string | string[];
@@ -92,8 +94,7 @@ function useSourcesChat(found: FoundMemory | null) {
   const chatKey = found?.chat.key ?? "";
   const listed = useChatSummary(connection, chatKey).summary;
   const searched = useSearchedChat(connection, chatKey);
-  const title =
-    listed?.title ?? listed?.conversationId ?? searched?.title ?? null;
+  const title = listed === null ? (searched?.title ?? null) : chatTitle(listed);
   const memory: MemoryResult | null = useMemo(() => {
     if (found === null) return null;
     const { key } = found.chat;
@@ -148,7 +149,7 @@ function missingText(model: r<ReturnType<typeof useSourcesModel>>): {
       waiting: false,
     };
   if (model.read === null)
-    return { text: "Reading this memory…", waiting: true };
+    return { text: reading("this memory"), waiting: true };
   return {
     text: "This memory is no longer available. Close this and search again.",
     waiting: false,

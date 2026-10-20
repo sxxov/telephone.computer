@@ -2,13 +2,14 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { Stack } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
+import { countText } from "../../../lib/format";
 import { Avatar } from "../../../ui/components/Avatar";
 import { NetworkBadge } from "../../../ui/components/NetworkBadge";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import { useBarButton } from "../../../ui/shell/BarButton";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { networkLabel } from "../../chats/format";
+import { networkLabel } from "../../../lib/network";
 import type { MediaImage } from "../../media/api";
 
 /** The chat's avatar in the bar's title: 36 pt (ui.md 1.4), inside the bar's own height. */
@@ -40,7 +41,7 @@ export type ConversationHeaderProps = {
 
 function membersText(count: number | null): string | null {
   if (count === null) return null;
-  return `${String(count)} ${count === 1 ? "member" : "members"}`;
+  return countText(count, "member");
 }
 
 /** What a screen reader says for the title: the chat, its size, and what it opens. */

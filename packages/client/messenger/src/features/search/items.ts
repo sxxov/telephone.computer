@@ -5,11 +5,12 @@ import {
   SEARCH_ALL_MESSAGES,
   SEARCH_SORTED_ROWS_MAX,
 } from "../../limits";
-import { networkLabel } from "../chats/format";
+import { networkLabel } from "../../lib/network";
 import type { MemoryResult } from "../memories/results";
 import type { SearchRow } from "./merge";
 import { sortMemories, sortRows } from "./results";
 import type { SearchState } from "./state";
+import { reading } from "../../lib/copy";
 
 /** What tapping a note does. */
 export type NoteAction =
@@ -223,7 +224,7 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
     notes.push(
       note(
         "note:memories-pending",
-        state.query === "" ? "Reading memories…" : "Searching memories…",
+        state.query === "" ? reading("memories") : "Searching memories…",
         { busy: true },
       ),
     );
@@ -244,7 +245,7 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
   if (state.tab === "memories" && found > 0) {
     if (memories.loadingMore)
       notes.push(
-        note("note:memories-more", "Reading more memories…", { busy: true }),
+        note("note:memories-more", reading("more memories"), { busy: true }),
       );
     else if (memories.hasMore)
       notes.push(

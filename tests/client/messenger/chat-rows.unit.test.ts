@@ -91,7 +91,13 @@ test("an iOS row is 76 pt: a 52 pt avatar with its network, a bold name, the tim
   const [name, time, preview] = lines(tree);
   expect(text(name)).toBe("Tan family");
   expect(styleOf(name!)).toMatchObject({ fontSize: 17, fontWeight: "600" });
-  expect(text(time)).toBe("1 Oct");
+  // The day is written as the phone writes it (its own locale and calendar).
+  expect(text(time)).toBe(
+    new Intl.DateTimeFormat(undefined, {
+      day: "numeric",
+      month: "short",
+    }).format(Date.parse(tans?.summary.lastEvent?.sentAt ?? "")),
+  );
   expect(styleOf(time!).color).toBe(env.theme.tokens.primary);
   expect(text(preview)).toContain("明天几点到？");
   expect(styleOf(preview!)).toMatchObject({

@@ -7,6 +7,7 @@ import {
   appleSignInAvailable,
   googleSignInAvailable,
 } from "../../../../auth/native-providers";
+import { formatDay } from "../../../../lib/format";
 import { useConfirm } from "../../../../ui/form/ConfirmHost";
 import { useDeviceSecurity } from "../../../security/api";
 import { passcodeNotice } from "../../../security/notice";
@@ -44,12 +45,7 @@ const providers = availableProviders({
   google: googleSignInAvailable,
 });
 
-const addedOn = (ms: number) =>
-  new Date(ms).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+const addedOn = (ms: number) => formatDay(ms, { now: Date.now() });
 
 /** Who is signed in, or why nobody is, with the way to sign out. */
 export function ProfileSection() {
@@ -118,7 +114,7 @@ function Devices(props: r<{ account: SignedInAccount }>) {
       state={
         devices.error !== null
           ? "failed"
-          : devices.pending
+          : devices.state === "pending"
             ? "loading"
             : "ready"
       }

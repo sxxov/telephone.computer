@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
+import { senderLabel } from "../../../lib/names";
 import { useReadModel } from "../../../native/context";
 import { profilesQuery } from "../../../native/queries";
 import { Text } from "../../../ui/components/Text";
@@ -10,17 +11,17 @@ import {
   useConversationTarget,
   type ConversationTarget,
 } from "../../conversation/api";
-import { profilesBySender, senderLabel } from "../../conversation/senders";
+import { profilesBySender } from "../../conversation/senders";
 import { FormScreen } from "../../../ui/form/FormScreen";
 import { useStarred } from "../api";
 import { PagedRows } from "../components/PagedRows";
 import { moreOf } from "../paging";
-import { listState } from "../rows";
 import { starredEvents, starredRowOf, starredSenders } from "../starred";
+import { couldNotRead, notOnThisPhone } from "../../../lib/copy";
 
 const TEXTS = {
   reading: "Reading…",
-  failed: "Couldn't read this chat's starred messages.",
+  failed: couldNotRead("this chat's starred messages"),
   empty: "No starred messages yet.",
 };
 
@@ -29,7 +30,7 @@ function Starred(props: r<{ target: ConversationTarget }>) {
   const readModel = useReadModel();
   const { target } = props;
   const starred = useStarred(target);
-  const events = starredEvents(starred.data?.pages ?? []);
+  const events = starredEvents(starred.pages);
   const ownId = target.chat?.account.accountId ?? "";
   const senders = starredSenders(events, ownId);
   const profiles = useQuery({
@@ -47,9 +48,9 @@ function Starred(props: r<{ target: ConversationTarget }>) {
   return (
     <FormScreen grouped>
       <PagedRows
-        state={listState(starred, events.length)}
+        state={starred.state}
         texts={TEXTS}
-        onRetry={() => void starred.refetch()}
+        onRetry={starred.retry}
         rows={events.map((event) =>
           starredRowOf(event, name(event.senderId), now),
         )}
@@ -73,7 +74,7 @@ export function StarredScreen() {
     return (
       <View style={{ padding: theme.space.xl }}>
         <Text role="body" color="mutedForeground" center>
-          This chat is not on this phone.
+          {notOnThisPhone("chat")}
         </Text>
       </View>
     );

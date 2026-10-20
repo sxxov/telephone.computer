@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from "react-native";
+import { chatTitle } from "../../../../lib/names";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { pressFeedback } from "../../../../ui/components/press";
@@ -13,7 +14,6 @@ import { useTheme } from "../../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../../chats/merge";
 import {
   chatSubtitle,
-  chatTitle,
   INDEX_GUTTER,
   INDEX_ROOM,
   type ChooserItem,
@@ -78,7 +78,7 @@ function AndroidChatRow(props: r<ChatRowProps>) {
   // The segment's fill follows the page under the list (surfaceContainer on the flow's plain page).
   const { segment } = useListSurface();
   const { summary } = props.row;
-  const title = chatTitle(props.row);
+  const title = chatTitle(summary);
   const subtitle = chatSubtitle(props.row);
   const last = props.segment.index === props.segment.count - 1;
   return (
@@ -152,7 +152,7 @@ function ChatRow(props: r<ChatRowProps>) {
   const theme = useTheme();
   if (theme.platform === "android") return <AndroidChatRow {...props} />;
   const { summary } = props.row;
-  const title = chatTitle(props.row);
+  const title = chatTitle(summary);
   const subtitle = chatSubtitle(props.row);
   return (
     <Pressable

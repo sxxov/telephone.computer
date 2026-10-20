@@ -1,6 +1,8 @@
+import { bytesText, formatRelativeDay } from "../../lib/format";
 import { ROW_PREVIEW_CHARS } from "../../limits";
-import { dayLabel } from "../chats/format";
-import { joined, listState, type ListState, type TextRow } from "./rows";
+import { pagedState, type PagedState } from "../../lib/query/paged-read";
+import type { PagedRead } from "../../lib/query/usePagedRead";
+import { joined, type TextRow } from "./rows";
 import { previewOf } from "./text";
 import type {
   GalleryCounts,
@@ -35,14 +37,11 @@ function galleryItems(
   return pages.flatMap((page: r<ReadGalleryResponse>) => page.items);
 }
 
-/** What a shelf's read has, as far as it goes: the parts of an infinite query `shelfOf` reads. */
-type ShelfRead = {
-  readonly isPending: boolean;
-  readonly isPlaceholderData: boolean;
-  readonly isError: boolean;
-  readonly data:
-    { readonly pages: readonly r<ReadGalleryResponse>[] } | undefined;
-};
+/** What a shelf's read has, as far as it goes: the parts of a paged read `shelfOf` reads. */
+type ShelfRead = Pick<
+  PagedRead<ReadGalleryResponse, unknown>,
+  "pages" | "placeholder" | "failed" | "state"
+>;
 
 /**
  * The messages of a shelf and what it is doing. The shelf read a moment ago is
@@ -51,17 +50,15 @@ type ShelfRead = {
  */
 export function shelfOf(read: r<ShelfRead>): {
   items: readonly r<GalleryItem>[];
-  state: ListState;
+  state: PagedState;
 } {
-  const items = read.isPlaceholderData
-    ? []
-    : galleryItems(read.data?.pages ?? []);
+  const items = read.placeholder ? [] : galleryItems(read.pages);
   return {
     items,
-    state: listState(
+    state: pagedState(
       {
-        isPending: read.isPending || read.isPlaceholderData,
-        isError: read.isError,
+        isPending: read.state === "pending" || read.placeholder,
+        isError: read.failed,
       },
       items.length,
     ),
@@ -80,20 +77,10 @@ export function galleryTotal(counts: r<GalleryCounts>): number {
   return counts.media + counts.links + counts.docs;
 }
 
-const KILOBYTE = 1024;
-const MEGABYTE = 1024 * KILOBYTE;
-
-/** A file's size the way a file list writes it: "12 KB", "3.4 MB". */
-function sizeText(bytes: number): string {
-  if (bytes < KILOBYTE) return `${String(bytes)} B`;
-  if (bytes < MEGABYTE) return `${String(Math.round(bytes / KILOBYTE))} KB`;
-  return `${(bytes / MEGABYTE).toFixed(1)} MB`;
-}
-
 /** A file row's second line: its size when the source said it, else nothing. */
 function fileSizeLine(item: r<GalleryItem>): string | undefined {
   const size = item.event.mediaSize;
-  return size === null ? undefined : sizeText(size);
+  return size === null ? undefined : bytesText(size);
 }
 
 /** A file row's title: its name as the source gave it, else "File". */
@@ -123,7 +110,7 @@ export function fileRowOf(item: r<GalleryItem>, now: number): TextRow {
   const title = fileTitle(item);
   const detail = [
     fileSizeLine(item),
-    dayLabel(item.event.sentAt, now),
+    formatRelativeDay(item.event.sentAt, { now }),
   ] as const;
   return {
     key: keyOf(item),
@@ -141,7 +128,7 @@ export function fileRowOf(item: r<GalleryItem>, now: number): TextRow {
  */
 export function linkRowOf(item: r<GalleryItem>, now: number): TextRow {
   const link = item.links[0];
-  const day = dayLabel(item.event.sentAt, now);
+  const day = formatRelativeDay(item.event.sentAt, { now });
   const words = previewOf(item.event.text.trim(), ROW_PREVIEW_CHARS);
   if (link === undefined)
     return {

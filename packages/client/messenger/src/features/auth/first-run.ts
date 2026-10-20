@@ -1,3 +1,4 @@
+import { countText } from "../../lib/format";
 import type { InventoryState } from "../connections/api";
 import type { RecordedStep } from "./first-run-record";
 import type { FirstRunSnapshot } from "./first-run-store";
@@ -282,5 +283,5 @@ export const firstRun = new FirstRunProgress();
 
 /** The first page's recap of what the person set up: "3 chat apps linked". */
 export function linkedChatAppsText(count: number): string {
-  return `${String(count)} chat ${count === 1 ? "app" : "apps"} linked`;
+  return `${countText(count, "chat app")} linked`;
 }

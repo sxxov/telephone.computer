@@ -1,10 +1,10 @@
+import { chatTitle } from "../../../lib/names";
 import { Avatar } from "../../../ui/components/Avatar";
 import { PlainRow } from "../../../ui/components/PlainRow";
 import type { Segment } from "../../../ui/theme/expressive";
 import { useListSurface } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ChatListRow } from "../../chats/merge";
-import { chatTitle } from "../forward-search";
 
 /** A chat's avatar in the list of chats to forward to: M3's 40 dp leading avatar. */
 const AVATAR = 40;
@@ -26,7 +26,7 @@ export function ChatChoice(
   }>,
 ) {
   const { summary } = props.row;
-  const title = chatTitle(props.row);
+  const title = chatTitle(summary);
   // Android: the badge's ring and a shaped photo's corners are the segment's colour.
   const android = useTheme().platform === "android";
   const ring = useListSurface().look === "grouped" ? "cardGrouped" : "card";

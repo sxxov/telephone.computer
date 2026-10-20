@@ -1,7 +1,7 @@
 import type { SetupCount } from "@common/contracts/native/setup";
 import type { SourceNetwork } from "@common/contracts/source";
-import { NETWORKS } from "../../ui/networks";
-import { countWord, groupedCount } from "./count-text";
+import { countText, grouped } from "../../lib/format";
+import { networkLabel } from "../../lib/network";
 import { findFact, type SetupFact, type SetupStatus } from "./setup-status";
 
 // The import of each linked chat app onto the phone (FTUE08, C131), from the
@@ -102,7 +102,7 @@ function phaseLabel(network: SourceNetwork, phase: PhoneImportPhase): string {
     case "waiting_for_phone":
       return network === "whatsapp"
         ? "Waiting for your phone"
-        : `Waiting for ${NETWORKS[network].label}`;
+        : `Waiting for ${networkLabel(network)}`;
     case "receiving":
       return "Receiving chats";
     case "creating_chats":
@@ -130,7 +130,7 @@ function reasonOf(
   if (phase === "receiving") return "Your chats have stopped arriving";
   return network === "whatsapp"
     ? "Your phone has not sent your chats yet"
-    : `${NETWORKS[network].label} has not sent your chats yet`;
+    : `${networkLabel(network)} has not sent your chats yet`;
 }
 
 function stuckOf(
@@ -140,7 +140,7 @@ function stuckOf(
 ): PhoneImportStuck | null {
   if (fact === undefined || fact.state === "done") return null;
   const code = fact.code;
-  const name = NETWORKS[network].label;
+  const name = networkLabel(network);
   // Only the person can fix this one, so it shows at once, not past a budget.
   if (fact.state === "needs_user")
     return {
@@ -171,9 +171,9 @@ function countsOf(
   if (conversations + chats + messages === 0) return [];
   const ready =
     conversations > 0 && chats <= conversations
-      ? `${groupedCount(chats)}/${countWord(conversations, "chat", "chats")}`
-      : countWord(chats, "chat", "chats");
-  return [countWord(messages, "message", "messages"), ready];
+      ? `${grouped(chats)}/${countText(conversations, "chat")}`
+      : countText(chats, "chat");
+  return [countText(messages, "message"), ready];
 }
 
 /** One linked app's import from its connection's `history_received` fact (undefined: the service has not said yet). */
@@ -181,7 +181,7 @@ function phoneImport(
   network: SourceNetwork,
   fact: r<SetupFact> | undefined,
 ): PhoneImport {
-  const name = NETWORKS[network].label;
+  const name = networkLabel(network);
   const phase = phaseOf(fact);
   const conversations = countOf(fact, "conversations");
   const chats = countOf(fact, "chats");

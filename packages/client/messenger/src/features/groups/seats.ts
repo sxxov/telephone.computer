@@ -1,3 +1,4 @@
+import { countText } from "../../lib/format";
 import type { GroupItem } from "./requests";
 
 /** What the Space says when it has more members than its plan's seats: its words, and whether Upgrade is offered. */
@@ -5,7 +6,7 @@ export type SeatsBanner = { text: string; upgrade: boolean };
 
 /** "2 members over this plan": how far over its seats a Space is, for its Settings row. */
 export function overPlanText(overSeats: number): string {
-  return `${String(overSeats)} ${overSeats === 1 ? "member" : "members"} over this plan`;
+  return `${countText(overSeats, "member")} over this plan`;
 }
 
 /**

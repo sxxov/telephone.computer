@@ -1,9 +1,5 @@
+import { chatTitle, matchesQuery } from "../../lib/names";
 import type { ChatListRow } from "../chats/merge";
-
-/** What a chat is called in the picker: its title, or its id when the chat has none. */
-export function chatTitle(row: r<ChatListRow>): string {
-  return row.summary.title ?? row.summary.conversationId;
-}
 
 /**
  * The chats whose title contains what the person typed in the search bar,
@@ -14,9 +10,9 @@ export function chatsMatching(
   rows: readonly r<ChatListRow>[],
   query: string,
 ): readonly r<ChatListRow>[] {
-  const wanted = query.trim().toLowerCase();
-  if (wanted === "") return rows;
+  // With no fields a query matches only when it is empty: the list stays as it is, not copied.
+  if (matchesQuery(query)) return rows;
   return rows.filter((row: r<ChatListRow>) =>
-    chatTitle(row).toLowerCase().includes(wanted),
+    matchesQuery(query, chatTitle(row.summary)),
   );
 }

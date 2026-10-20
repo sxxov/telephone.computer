@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
 import type { TimelineEvent } from "@common/contracts/native/read-model";
-import {
-  clockLabel,
-  dayLabel,
-} from "../../../packages/client/messenger/src/features/chats/format";
 import { bubbleView } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
 import {
   bubbleCorners,
@@ -176,18 +172,18 @@ test("a day label opens each day, and a new day breaks a run", () => {
   ];
   const now = Date.parse("2026-10-01T09:30:00.000Z");
   const rows = timelineRows(events, OWN, now, null);
+  const phone = new Intl.DateTimeFormat(undefined, {
+    day: "numeric",
+    month: "short",
+  });
   expect(rows.map((row) => (row.kind === "day" ? row.label : row.key))).toEqual(
-    ["29 Sep", "1", "2", "Today", "3"],
+    [phone.format(Date.parse(events[0]!.sentAt)), "1", "2", "Today", "3"],
   );
   expect(messages(rows).map((row) => row.position)).toEqual([
     "first",
     "last",
     "single",
   ]);
-  expect(dayLabel("2026-09-30T09:00:00.000Z", now)).toBe("Yesterday");
-  expect(dayLabel("2025-01-02T09:00:00.000Z", now)).toBe("2 Jan 2025");
-  expect(dayLabel("not a time", now)).toBe("");
-  expect(clockLabel("not a time")).toBe("");
   expect(timelineRows([], OWN, now, null)).toEqual([]);
 });
 
@@ -228,8 +224,13 @@ test("a bubble reads as one element: sender, text, time and, for the user's own,
     at(2, "ben"),
     at(3, OWN, { text: "On my way" }),
   ];
-  expect(viewOf(events, 1).label).toMatch(/^ben, text 2, \d\d:\d\d$/u);
-  expect(viewOf(events, 2).label).toMatch(/^On my way, \d\d:\d\d, Sent$/u);
+  // The time is the phone's own clock, so the expected text is made the way the phone makes it.
+  const clock = (index: number) =>
+    new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(
+      Date.parse(events[index]?.sentAt ?? ""),
+    );
+  expect(viewOf(events, 1).label).toBe(`ben, text 2, ${clock(1)}`);
+  expect(viewOf(events, 2).label).toBe(`On my way, ${clock(2)}, Sent`);
   expect(viewOf(events, 2)).toMatchObject({ mine: true, status: "sent" });
   expect(viewOf(events, 1)).toMatchObject({ mine: false, status: null });
   // The send time is kept in milliseconds: it fixes the year of a date in the text that has none.

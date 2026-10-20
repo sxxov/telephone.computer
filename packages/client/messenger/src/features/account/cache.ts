@@ -1,5 +1,6 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { SourceNetwork } from "@common/contracts/source";
+import { bytesText, countText } from "../../lib/format";
 import { readModelKeys, type NativeBridge } from "../../native/read-model";
 
 /** What clearing the media cache freed across the connections, and the networks it could not clear. */
@@ -65,22 +66,13 @@ export async function refreshMediaReads(
   );
 }
 
-const MEGABYTE = 1024 * 1024;
-
-/** A size a person reads: bytes up to a kilobyte, then kilobytes, then megabytes. */
-export function sizeText(bytes: number): string {
-  if (bytes < 1024) return `${String(bytes)} bytes`;
-  if (bytes < MEGABYTE) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / MEGABYTE).toFixed(1)} MB`;
-}
-
 /** The answer to a clear, in words; "" before one ran. */
 export function clearedText(cleared: r<ClearedCache> | undefined): string {
   if (cleared === undefined) return "";
   const parts = [
     cleared.files === 0
       ? "Nothing to clear. Photos and files load again when you open them."
-      : `Cleared ${String(cleared.files)} files, ${sizeText(cleared.freedBytes)}. They load again when you open them.`,
+      : `Cleared ${countText(cleared.files, "file")}, ${bytesText(cleared.freedBytes)}. They load again when you open them.`,
   ];
   if (cleared.failed.length > 0)
     parts.push(`Could not clear ${cleared.failed.join(", ")}.`);

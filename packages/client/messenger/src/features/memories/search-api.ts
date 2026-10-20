@@ -1,5 +1,6 @@
-import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { useQueries } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { usePagedRead } from "../../lib/query/usePagedRead";
 import {
   usePaidGroups,
   type PaidAccount,
@@ -100,43 +101,41 @@ export function useMemoryResults(
   listed: ReadonlyMap<string, r<MemoryChat>>,
 ): MemoryResults {
   const account = paid.kind === "ready" ? paid.account : null;
-  const query = useInfiniteQuery({
-    ...foundMemoriesQuery(
-      account === null ? null : account.api.client,
-      account === null ? "" : account.userId,
-      { chatKey },
-      text,
-    ),
-    enabled: enabled && account !== null,
-  });
-  const pages = query.data?.pages;
+  const read = usePagedRead(
+    {
+      ...foundMemoriesQuery(
+        account === null ? null : account.api.client,
+        account === null ? "" : account.userId,
+        { chatKey },
+        text,
+      ),
+      enabled: enabled && account !== null,
+    },
+    {
+      pick: (page: r<FoundPage>) =>
+        page.kind === "memories" ? page.items : [],
+    },
+  );
+  // The chats the phone lists change without the pages doing so: the rows are placed again then.
   const results = useMemo(
     () =>
-      (pages ?? []).flatMap((page: r<FoundPage>) =>
-        page.kind === "memories"
-          ? page.items.flatMap((found): MemoryResult[] => {
-              const result = memoryResultOf(found, chatOfFound(found, listed));
-              return result === null ? [] : [result];
-            })
-          : [],
-      ),
-    [pages, listed],
+      read.items.flatMap((found): MemoryResult[] => {
+        const result = memoryResultOf(found, chatOfFound(found, listed));
+        return result === null ? [] : [result];
+      }),
+    [read.items, listed],
   );
-  const lastKind = pages?.at(-1)?.kind;
+  const lastKind = read.pages.at(-1)?.kind;
   return {
     results,
-    pending: enabled && account !== null && query.isPending,
-    failed:
-      query.isError || (lastKind !== undefined && lastKind !== "memories"),
-    partial:
-      pages?.some(
-        (page: r<FoundPage>) => page.kind === "memories" && page.partial,
-      ) === true,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => {
-      if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
-    },
-    retry: () => void query.refetch(),
+    pending: enabled && account !== null && read.state === "pending",
+    failed: read.failed || (lastKind !== undefined && lastKind !== "memories"),
+    partial: read.pages.some(
+      (page: r<FoundPage>) => page.kind === "memories" && page.partial,
+    ),
+    hasMore: read.hasMore,
+    loadingMore: read.loadingMore,
+    loadMore: read.loadMore,
+    retry: read.retry,
   };
 }

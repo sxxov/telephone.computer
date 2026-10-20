@@ -9,6 +9,7 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
 import { SelectableText } from "../components/SelectableText";
+import { couldNotRead, notOnThisPhone } from "../../../lib/copy";
 
 function Status(props: r<{ text: string }>) {
   const theme = useTheme();
@@ -28,7 +29,7 @@ function Words(props: r<{ target: ConversationTarget; messageId: string }>) {
     messageQuery(readModel, target.connection, target.chatKey, messageId),
   );
   if (message.isPending) return <Status text="Reading…" />;
-  if (message.isError) return <Status text="Couldn't read this message." />;
+  if (message.isError) return <Status text={couldNotRead("this message")} />;
   const event = message.data;
   if (event === null || event.removed || event.text.trim() === "")
     return <Status text="This message has no text on this phone." />;
@@ -52,7 +53,7 @@ export function SelectTextScreen() {
     <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
       <Stack.Screen options={{ title: "Select Text" }} />
       {target === null || typeof params.messageId !== "string" ? (
-        <Status text="This message is not on this phone." />
+        <Status text={notOnThisPhone("message")} />
       ) : (
         <Words target={target} messageId={params.messageId} />
       )}

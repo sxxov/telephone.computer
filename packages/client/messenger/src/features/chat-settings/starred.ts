@@ -1,5 +1,6 @@
+import { formatRelativeDay } from "../../lib/format";
 import { ROW_PREVIEW_CHARS } from "../../limits";
-import { dayLabel, messageText } from "../chats/format";
+import { messageText } from "../chats/format";
 import { joined, type TextRow } from "./rows";
 import { previewOf } from "./text";
 import type { ReadStarredResponse } from "@common/contracts/native/message-actions";
@@ -54,7 +55,7 @@ export function starredRowOf(
   now: number,
 ): TextRow {
   const words = previewOf(messageText(event), ROW_PREVIEW_CHARS);
-  const day = dayLabel(event.sentAt, now);
+  const day = formatRelativeDay(event.sentAt, { now });
   return {
     key: `${event.messageId}:${event.partId}`,
     title: words,

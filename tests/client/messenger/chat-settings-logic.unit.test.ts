@@ -23,7 +23,6 @@ import {
   readsMoreOnAppear,
 } from "../../../packages/client/messenger/src/features/chat-settings/paging";
 import { shelfOf } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
-import { listState } from "../../../packages/client/messenger/src/features/chat-settings/rows";
 import {
   hasLeaveOptions,
   hasSettings,
@@ -475,55 +474,43 @@ test("a message in a row shows its whole text up to the limit, else its first wo
   expect(previewOf("x".repeat(40), 10)).toBe(`${"x".repeat(10)}…`);
 });
 
-test("a paged list is reading, failed, empty or ready, and rows already in hand survive a later failure", () => {
-  const read = (isPending: boolean, isError: boolean) => ({
-    isPending,
-    isError,
-  });
-  expect(listState(read(true, false), 0)).toBe("reading");
-  expect(listState(read(false, true), 0)).toBe("failed");
-  expect(listState(read(false, true), 5)).toBe("ready");
-  expect(listState(read(false, false), 0)).toBe("empty");
-  expect(listState(read(false, false), 5)).toBe("ready");
-});
-
 test("a shelf waiting on its own read has no messages, though the read of another shelf is kept for the counts", () => {
   const item = (id: string) =>
     ({ event: { messageId: id, partId: "" }, links: [] }) as never;
   const page = { counts: { media: 1, links: 0, docs: 0 }, items: [item("a")] };
   const read = (extra: r<Record<string, unknown>>) =>
     shelfOf({
-      isPending: false,
-      isPlaceholderData: false,
-      isError: false,
-      data: { pages: [page] },
+      state: "ready",
+      placeholder: false,
+      failed: false,
+      pages: [page],
       ...extra,
     } as never);
   expect(read({})).toMatchObject({ state: "ready" });
   expect(read({}).items).toHaveLength(1);
   // A shelf read in place of another shows that other shelf's messages as placeholder: none of them are its own.
-  expect(read({ isPlaceholderData: true })).toEqual({
+  expect(read({ placeholder: true })).toEqual({
     items: [],
-    state: "reading",
+    state: "pending",
   });
-  expect(read({ isPending: true, data: undefined })).toEqual({
+  expect(read({ state: "pending", pages: [] })).toEqual({
     items: [],
-    state: "reading",
+    state: "pending",
   });
-  expect(read({ isError: true, data: undefined }).state).toBe("failed");
-  // A later page that failed leaves the messages already read.
-  expect(read({ isError: true }).state).toBe("ready");
-  expect(read({ data: { pages: [{ ...page, items: [] }] } }).state).toBe(
-    "empty",
+  expect(read({ failed: true, state: "failed", pages: [] }).state).toBe(
+    "failed",
   );
+  // A later page that failed leaves the messages already read.
+  expect(read({ failed: true }).state).toBe("ready");
+  expect(read({ pages: [{ ...page, items: [] }] }).state).toBe("empty");
 });
 
 test("the next page is there while the read has one, and the last row of a list asks for it only on iOS and only when none is coming", async () => {
   const fetched: string[] = [];
-  const pages = (hasNextPage: boolean, isFetching: boolean) => ({
-    hasNextPage,
-    isFetching,
-    fetchNextPage: async () => {
+  const pages = (hasMore: boolean, loadingMore: boolean) => ({
+    hasMore,
+    loadingMore,
+    loadMore: () => {
       fetched.push("page");
     },
   });

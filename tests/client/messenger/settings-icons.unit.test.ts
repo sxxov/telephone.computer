@@ -152,7 +152,7 @@ test("information rows lead with one neutral grey tile, never a hue", () => {
       revoking: false,
     });
     const storage = draw(StorageGroup, {
-      size: "0 bytes",
+      size: "0 B",
       result: "",
       disabled: false,
       onClear: noop,

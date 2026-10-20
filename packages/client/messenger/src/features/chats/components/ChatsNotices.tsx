@@ -4,7 +4,8 @@ import { SecondaryButton } from "../../../ui/components/SecondaryButton";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { AccountNotice } from "../../connections/account-status";
-import { networkLabel } from "../format";
+import { networkLabel } from "../../../lib/network";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 export type ChatsNoticesProps = {
   /** A draft could not be written to this phone. */
@@ -73,7 +74,7 @@ export function ChatsNotices(props: r<ChatsNoticesProps>) {
           </Text>
           <SecondaryButton
             variant="text"
-            label="Try again"
+            label={TRY_AGAIN}
             onPress={props.onRetry}
             layout={{ alignSelf: "flex-start" }}
           />

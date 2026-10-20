@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { formatDayTime } from "../../../lib/format";
 import { Avatar } from "../../../ui/components/Avatar";
 import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
@@ -8,7 +9,7 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { FormCustom } from "../../../ui/form/FormCustom";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { dayTimeLabel, type MemoryChat } from "../results";
+import type { MemoryChat } from "../results";
 import type { SourceDisplay } from "../sources";
 
 export type SourceRowProps = {
@@ -99,7 +100,7 @@ function Absent(props: r<{ icon: IconName; text: string }>) {
 export function SourceRow(props: r<SourceRowProps>) {
   const theme = useTheme();
   const { chat, display } = props;
-  const when = dayTimeLabel(props.sentAt, props.now);
+  const when = formatDayTime(props.sentAt, { now: props.now });
   const who = [props.sender, when].filter(
     (part: string | null) => part !== null && part !== "",
   );

@@ -19,9 +19,7 @@ export function StarredSection(props: r<{ target: ConversationTarget }>) {
     target.chatKey,
     target.chat?.ref ?? null,
   );
-  const count = starredCount(
-    useStarred(target, STARRED_COUNT_PAGE).data?.pages,
-  );
+  const count = starredCount(useStarred(target, STARRED_COUNT_PAGE).pages);
   if (!showsStarred(features?.star === true, count) || count === null)
     return null;
   return (

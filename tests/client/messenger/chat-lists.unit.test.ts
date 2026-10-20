@@ -1,10 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ChatSummary } from "@common/contracts/native/read-model";
-import {
-  messageText,
-  timeLabel,
-  unreadLabel,
-} from "../../../packages/client/messenger/src/features/chats/format";
+import { messageText } from "../../../packages/client/messenger/src/features/chats/format";
 import {
   mergeChats,
   type ChatListRow,
@@ -137,7 +133,7 @@ test("explicit reply links resolve within loaded messages and are never inferred
   expect(index.repliesTo.get("3")).toEqual([toPart]);
 });
 
-test("rows label removed messages, attachments, unread caps and send times", () => {
+test("rows label removed messages, attachments and media-only messages", () => {
   expect(messageText(message(1, { removed: true, text: "" }))).toBe(
     "Message removed",
   );
@@ -156,15 +152,4 @@ test("rows label removed messages, attachments, unread caps and send times", () 
       messageText(message(1, { text: "", media: "mxc://m", mediaKind: kind })),
     ).toBe(label);
   expect(messageText(message(1, { text: "hi 你好" }))).toBe("hi 你好");
-  expect(unreadLabel(3)).toBe("3");
-  expect(unreadLabel(100)).toBe("99+");
-  const now = new Date(2026, 9, 13, 18, 0).getTime();
-  expect(timeLabel(new Date(2026, 9, 13, 9, 5).toISOString(), now)).toBe(
-    "09:05",
-  );
-  expect(timeLabel(new Date(2026, 9, 3, 9, 5).toISOString(), now)).toBe(
-    "3 Oct",
-  );
-  expect(timeLabel(new Date(2025, 0, 2).toISOString(), now)).toBe("2 Jan 2025");
-  expect(timeLabel("not a time", now)).toBe("");
 });

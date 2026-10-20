@@ -1,4 +1,5 @@
 import { Pressable, View } from "react-native";
+import { countText } from "../../../lib/format";
 import { BarButton } from "../../composer/components/ComposerView";
 import { GlassSurface } from "../../../ui/components/GlassSurface";
 import { Icon } from "../../../ui/components/Icon";
@@ -47,9 +48,7 @@ function Count(props: r<{ count: number }>) {
 /** What a screen reader says the strip's press does. */
 function expandLabel(name: string, count: number): string {
   if (count <= 0) return `Show reply suggestions for ${name}'s message`;
-  const noun =
-    count === 1 ? "1 reply suggestion" : `${String(count)} reply suggestions`;
-  return `Show ${noun} for ${name}'s message`;
+  return `Show ${countText(count, "reply suggestion")} for ${name}'s message`;
 }
 
 /** The strip's row: the Reply icon, the message's clone, and, with a sheet, the count and the chevron. */

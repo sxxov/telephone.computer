@@ -1,7 +1,7 @@
 import { ATTACHMENT_COPIES_FOLDER } from "@common/contracts/native/attachment";
 import { Directory, File, Paths } from "expo-file-system";
-import { shareAsync } from "expo-sharing";
 import { appPlatform } from "../../native/app";
+import { shareFile as shareWithSystem } from "../../lib/platform/share";
 import { typeIdentifierOf } from "./attachment";
 
 // An attachment handed to the system (NU-08): Quick Look on iOS, the system
@@ -62,9 +62,9 @@ export async function openFile(file: r<SystemFile>): Promise<HandOver> {
 export async function shareFile(file: r<SystemFile>): Promise<void> {
   const uri = await copyForSystem(file);
   try {
-    await shareAsync(uri, {
+    await shareWithSystem(uri, {
       ...(file.mime === null ? {} : { mimeType: file.mime }),
-      UTI: typeIdentifierOf(file.name),
+      uti: typeIdentifierOf(file.name),
     });
   } finally {
     await clearCopies();

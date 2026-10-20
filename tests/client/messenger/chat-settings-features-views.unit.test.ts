@@ -381,7 +381,7 @@ test("a file row names the file with its size and day, and is information that o
 test("a list that is reading, failed or empty says so in place of rows, and a failed one can try again", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const reading = shelf({ state: "reading" });
+    const reading = shelf({ state: "pending" });
     expect(formRows(reading.tree).map((row) => row.label)).toEqual([
       "Reading…",
     ]);

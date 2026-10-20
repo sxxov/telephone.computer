@@ -1,4 +1,5 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
+import { formatRelativeDay } from "../../lib/format";
 import { BUBBLE_STACK_GAP_MS } from "../../limits";
 import {
   corners,
@@ -7,7 +8,6 @@ import {
   type CornerRadii,
 } from "../../ui/theme/radius";
 import type { Radii } from "../../ui/theme/scale";
-import { dayLabel } from "../chats/format";
 
 /** A bubble, a photo and the suggestion card are at most this wide: 78% of the row. */
 export const BUBBLE_WIDTH = "78%";
@@ -157,7 +157,7 @@ export function timelineRows(
   events.forEach((event: r<TimelineEvent>, index: number) => {
     const before = events[index - 1];
     const after = events[index + 1];
-    const label = dayLabel(event.sentAt, now);
+    const label = formatRelativeDay(event.sentAt, { now });
     const newDay =
       before === undefined ||
       new Date(before.sentAt).toDateString() !==

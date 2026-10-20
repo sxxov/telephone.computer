@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { ConversationTarget } from "../../conversation/api";
 import { chatSearchRoute } from "../../conversation/routes";
-import { networkLabel } from "../../chats/format";
+import { networkLabel } from "../../../lib/network";
 import { useMediaImage } from "../../media/api";
 import { useAnnounce } from "../announce";
 import { useOpenSourceApp } from "../api";

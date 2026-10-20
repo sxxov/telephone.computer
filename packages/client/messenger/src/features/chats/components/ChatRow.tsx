@@ -8,8 +8,10 @@ import { Text } from "../../../ui/components/Text";
 import { LIST } from "../../../ui/theme/expressive";
 import type { Theme } from "../../../ui/theme/theme";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { labelMain } from "../../conversation/senders";
-import { networkLabel, previewText, timeLabel, unreadLabel } from "../format";
+import { badgeCap, formatTimeOrDay } from "../../../lib/format";
+import { chatTitle, labelMain } from "../../../lib/names";
+import { networkLabel } from "../../../lib/network";
+import { previewText } from "../format";
 import type { ChatListRow } from "../merge";
 
 /**
@@ -29,7 +31,7 @@ const IOS_ROW = 76;
 export function avatarProps(row: r<ChatListRow>, platform: Theme["platform"]) {
   const { summary } = row;
   return {
-    name: summary.title ?? summary.conversationId,
+    name: chatTitle(summary),
     seed: summary.chatKey,
     size: AVATAR_SIZE[platform],
     network: summary.network,
@@ -61,11 +63,11 @@ function NameLine(props: r<{ row: ChatListRow; now: number }>) {
   const ios = useTheme().platform === "ios";
   const { summary, accountLabel } = props.row;
   const unread = summary.unreadCount > 0;
-  const title = summary.title ?? summary.conversationId;
+  const title = chatTitle(summary);
   const time =
     summary.lastEvent === null
       ? ""
-      : timeLabel(summary.lastEvent.sentAt, props.now);
+      : formatTimeOrDay(summary.lastEvent.sentAt, { now: props.now });
   return (
     <View style={styles.line}>
       <View style={styles.grow}>
@@ -130,7 +132,7 @@ function newestLabel(row: r<ChatListRow>, now: number): string[] {
   const sender = summary.lastSender === null ? "" : `${summary.lastSender}: `;
   return [
     `${sender}${previewText(summary.lastEvent)}`,
-    timeLabel(summary.lastEvent.sentAt, now),
+    formatTimeOrDay(summary.lastEvent.sentAt, { now }),
   ];
 }
 
@@ -142,11 +144,11 @@ function newestLabel(row: r<ChatListRow>, now: number): string[] {
 function rowLabel(row: r<ChatListRow>, now: number, ios: boolean): string {
   const { summary, accountLabel } = row;
   return [
-    summary.title ?? summary.conversationId,
+    chatTitle(summary),
     networkLabel(summary.network),
     ...(accountLabel === null ? [] : [accountLabel]),
     ...(summary.unreadCount > 0
-      ? [`${unreadLabel(summary.unreadCount)} unread`]
+      ? [`${badgeCap(summary.unreadCount)} unread`]
       : []),
     ...(ios ? newestLabel(row, now) : []),
   ].join(", ");

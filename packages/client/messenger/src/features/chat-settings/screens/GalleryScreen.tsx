@@ -24,6 +24,7 @@ import {
   shelfOf,
 } from "../gallery";
 import { moreOf } from "../paging";
+import { couldNotRead, notOnThisPhone } from "../../../lib/copy";
 
 const EMPTY: Record<GalleryTab, string> = {
   media: "No photos or videos yet.",
@@ -35,7 +36,7 @@ const EMPTY: Record<GalleryTab, string> = {
 function textsOf(tab: GalleryTab) {
   return {
     reading: "Reading…",
-    failed: "Couldn't read this chat's gallery.",
+    failed: couldNotRead("this chat's gallery"),
     empty: EMPTY[tab],
   };
 }
@@ -52,7 +53,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
   const gallery = useGallery(target, tab);
   const open = useGalleryOpen(target.connection);
   const { items, state } = shelfOf(gallery);
-  const more = gallery.isPlaceholderData ? null : moreOf(gallery);
+  const more = gallery.placeholder ? null : moreOf(gallery);
   if (tab === "media" && state === "ready")
     return (
       <MediaGrid
@@ -69,7 +70,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
       <PagedRows
         state={state}
         texts={textsOf(tab)}
-        onRetry={() => void gallery.refetch()}
+        onRetry={gallery.retry}
         rows={tab === "media" ? [] : items.map((item) => rowOf(item, now))}
         more={more}
         onOpenLink={openLink}
@@ -80,7 +81,7 @@ function Shelf(props: r<{ target: ConversationTarget; tab: GalleryTab }>) {
 
 function Gallery(props: r<{ target: ConversationTarget }>) {
   const [tab, setTab] = useState<GalleryTab>("media");
-  const counts = galleryCounts(useGallery(props.target, tab).data?.pages);
+  const counts = galleryCounts(useGallery(props.target, tab).pages);
   return (
     <View style={{ flex: 1 }}>
       <GalleryScopes tab={tab} counts={counts} onSelect={setTab} />
@@ -105,7 +106,7 @@ export function GalleryScreen() {
     return (
       <View style={{ padding: theme.space.xl }}>
         <Text role="body" color="mutedForeground" center>
-          This chat is not on this phone.
+          {notOnThisPhone("chat")}
         </Text>
       </View>
     );

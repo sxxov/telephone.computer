@@ -1,3 +1,4 @@
+import { platformText } from "../../lib/platform/text";
 import { planName, renewalDay, restoreText } from "../groups/plans";
 import type { ChangeOutcome } from "./change";
 import type { CreditOutcome, RestoreOutcome } from "./credit";
@@ -14,9 +15,14 @@ export function creditText(
     case "cancelled":
       return "";
     case "pending":
-      return platform === "ios"
-        ? "Your purchase is waiting for approval. Your Space is created once the App Store confirms it."
-        : "Your purchase is waiting for Google Play. Your Space is created once it is confirmed.";
+      return platformText(
+        {
+          ios: "Your purchase is waiting for approval. Your Space is created once the App Store confirms it.",
+          android:
+            "Your purchase is waiting for Google Play. Your Space is created once it is confirmed.",
+        },
+        platform,
+      );
     case "refused":
       return outcome.reason === "wrong_account"
         ? "This purchase belongs to another account."
@@ -62,9 +68,14 @@ export function resubscribeText(
     case "cancelled":
       return "";
     case "pending":
-      return platform === "ios"
-        ? "Your purchase is waiting for approval. Your Space resumes once the App Store confirms it."
-        : "Your purchase is waiting for Google Play. Your Space resumes once it is confirmed.";
+      return platformText(
+        {
+          ios: "Your purchase is waiting for approval. Your Space resumes once the App Store confirms it.",
+          android:
+            "Your purchase is waiting for Google Play. Your Space resumes once it is confirmed.",
+        },
+        platform,
+      );
     case "not_billable":
       return "This Space can't be paid again: it may have expired, or it is already paid. Your purchase is kept and can start a new Space.";
     case "refused":
@@ -93,9 +104,14 @@ export function changeText(
       return note("");
     case "pending":
       return note(
-        platform === "ios"
-          ? "Your change is waiting for approval. Your plan changes once the App Store confirms it."
-          : "Your change is waiting for Google Play. Your plan changes once it is confirmed.",
+        platformText(
+          {
+            ios: "Your change is waiting for approval. Your plan changes once the App Store confirms it.",
+            android:
+              "Your change is waiting for Google Play. Your plan changes once it is confirmed.",
+          },
+          platform,
+        ),
       );
     case "refused":
       return status("The change could not be verified. Try again in a moment.");
@@ -129,7 +145,8 @@ export function deletionSubscriptionNote(
   subscriptions: readonly r<Pick<Subscription, "store" | "state">>[] | null,
   platform: "ios" | "android",
 ): string {
-  if (subscriptions === null) return platform === "ios" ? APP_STORE_NOTE : "";
+  if (subscriptions === null)
+    return platformText({ ios: APP_STORE_NOTE, android: "" }, platform);
   const paying = subscriptions.filter(
     (one) => one.state === "active" || one.state === "grace",
   );

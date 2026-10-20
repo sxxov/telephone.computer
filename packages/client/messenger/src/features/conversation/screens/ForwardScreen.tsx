@@ -8,6 +8,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { chatTitle } from "../../../lib/names";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
 import { Text } from "../../../ui/components/Text";
@@ -21,13 +22,14 @@ import { useConversationTarget, type ConversationTarget } from "../api";
 import { ForwardChoice } from "../components/android/ForwardChoice";
 import { ChatChoice } from "../components/ChatChoice";
 import { ForwardSearchBar } from "../components/ForwardSearchBar";
-import { chatsMatching, chatTitle } from "../forward-search";
+import { chatsMatching } from "../forward-search";
 import {
   planForward,
   sendForward,
   type ForwardPlan,
   type ForwardSend,
 } from "../forward";
+import { CHAT_APP_UNREACHABLE, notOnThisPhone } from "../../../lib/copy";
 
 function Status(props: r<{ text: string }>) {
   const theme = useTheme();
@@ -174,13 +176,13 @@ function Forwarding(
       Alert.alert(
         "Couldn't forward",
         outcome === "unavailable"
-          ? "The chat app isn't reachable right now. Try again in a moment."
+          ? CHAT_APP_UNREACHABLE
           : "This chat can't take that message.",
       );
   };
   const pick = (row: r<ChatListRow>) => {
     if (plan.kind !== "ready") return;
-    const title = chatTitle(row);
+    const title = chatTitle(row.summary);
     Alert.alert(`Forward to ${title}?`, undefined, [
       { text: "Cancel", style: "cancel" },
       { text: "Forward", onPress: () => void forward(row, plan.send) },
@@ -230,7 +232,7 @@ export function ForwardScreen() {
         <Stack.Screen options={{ title: "Forward To" }} />
         <ForwardSearchBar onChange={setQuery} />
         {source === null || typeof params.messageId !== "string" ? (
-          <Status text="This message isn't on this phone." />
+          <Status text={notOnThisPhone("message")} />
         ) : (
           <Forwarding
             source={source}

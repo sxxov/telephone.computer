@@ -4,6 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useSyncExternalStore } from "react";
 import { PermissionsAndroid, Platform } from "react-native";
 import { useApi } from "../../api/context";
+import { PLATFORM } from "../../lib/platform/platform";
 import { appPlatform } from "../../native/app";
 import { accountKeys, useAccount } from "../account/api";
 import { firstRun } from "./first-run";
@@ -86,7 +87,7 @@ export function usePickProfilePhoto() {
 
 /** The platform calls behind the notification question: the system's own prompt on each platform. */
 const systemPermission: PermissionPlatform = {
-  os: Platform.OS,
+  os: PLATFORM,
   version: Platform.Version,
   readIos: async () =>
     (await appPlatform.readNotificationAuthorization({})).status,

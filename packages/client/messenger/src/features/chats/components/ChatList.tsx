@@ -14,6 +14,7 @@ import type { ScrollHandlers } from "../../media/api";
 import type { ChatList as ChatListState } from "../api";
 import type { ChatListRow } from "../merge";
 import { ChatRow } from "./ChatRow";
+import { TRY_AGAIN, reading } from "../../../lib/copy";
 
 export type ChatListProps = {
   rows: readonly ChatListRow[];
@@ -79,7 +80,7 @@ function Footer(
 }
 
 /** What the list says, with the system's activity indicator, while it has no rows and a read is still going: the first read, or pages held back. */
-const READING = "Reading chats…";
+const READING = reading("chats");
 
 /** What it says when the first read is past its budget; the person can ask again. */
 const OVERDUE =
@@ -172,7 +173,7 @@ function Empty(props: r<EmptyProps>) {
         </Text>
         <SecondaryButton
           variant="text"
-          label="Try again"
+          label={TRY_AGAIN}
           onPress={props.onRetry}
         />
       </View>

@@ -6,6 +6,7 @@ import { DEVICE_PAGE_MAX } from "@common/contracts/limits";
 import { OpaqueId } from "@common/contracts/source";
 import { ApiError, type ApiClient } from "../../api/client";
 import { route } from "../../api/routes";
+import { SESSION_ENDED, couldNotReach, updateTheApp } from "../../lib/copy";
 
 /** One of the account's devices that is not revoked. */
 export type Device = {
@@ -196,7 +197,7 @@ export function revokeText(outcome: RevokeOutcome | undefined): string {
     case "unknown_device":
       return "This device is not on your account any more.";
     case "signed_out":
-      return "Your session ended. Sign in again.";
+      return SESSION_ENDED;
   }
 }
 
@@ -204,7 +205,7 @@ export function revokeText(outcome: RevokeOutcome | undefined): string {
 export function deviceErrorText(error: unknown): string {
   if (error instanceof DeviceSessionError)
     return error.kind === "unauthenticated"
-      ? "Your session ended. Sign in again."
-      : "Update the app to manage devices.";
-  return "Could not reach the account service. Try again.";
+      ? SESSION_ENDED
+      : updateTheApp("manage devices");
+  return couldNotReach("the account service");
 }

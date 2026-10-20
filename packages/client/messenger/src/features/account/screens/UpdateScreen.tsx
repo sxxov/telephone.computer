@@ -2,14 +2,15 @@ import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, Platform } from "react-native";
+import { Linking } from "react-native";
+import { PLATFORM } from "../../../lib/platform/platform";
 import { Text } from "../../../ui/components/Text";
 import { Action, FormScreen, Status } from "../components/Form";
 import { storeListingUrl } from "../store-listing";
 
 /** This build's store listing; the settings are read by name so the bundler can embed them. */
 const STORE_URL = storeListingUrl(
-  Platform.OS === "ios"
+  PLATFORM === "ios"
     ? process.env.EXPO_PUBLIC_STORE_URL_IOS
     : process.env.EXPO_PUBLIC_STORE_URL_ANDROID,
 );

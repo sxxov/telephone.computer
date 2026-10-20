@@ -2,18 +2,22 @@ import type {
   ReadChatFeaturesResponse,
   ReadInviteLinkResponse,
 } from "@common/contracts/native/chat-features";
-import type { GalleryTab } from "@common/contracts/native/gallery";
+import type {
+  GalleryTab,
+  ReadGalleryResponse,
+} from "@common/contracts/native/gallery";
+import type { ReadMembersResponse } from "@common/contracts/native/members";
+import type { ReadStarredResponse } from "@common/contracts/native/message-actions";
 import type { SourceNetwork } from "@common/contracts/source";
 import * as Sentry from "@sentry/react-native";
 import {
   keepPreviousData,
-  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
 } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { Alert, Linking, Share } from "react-native";
+import { Alert, Linking } from "react-native";
 import { appPlatform } from "../../native/app";
 import { useReadModel } from "../../native/context";
 import {
@@ -24,6 +28,8 @@ import {
 } from "../../native/queries";
 import { unopenedConnection } from "../../native/read-model";
 import { GALLERY_PAGE, STARRED_PAGE } from "../../limits";
+import { shareText } from "../../lib/platform/share";
+import { usePagedRead } from "../../lib/query/usePagedRead";
 import type { ConversationTarget } from "../conversation/api";
 import { useChatFeatureRead } from "../chats/chat-features";
 import { memberRefs } from "./members";
@@ -125,7 +131,7 @@ async function shareInviteLink(
     Alert.alert("Couldn't get the invite link", "Try again in a moment.");
     return;
   }
-  await Share.share({ message: answer.url });
+  await shareText(answer.url);
 }
 
 /** The chat as the native reads name it, or null until a chat list page has it. */
@@ -198,20 +204,26 @@ export function useGallery(
   limit: number = GALLERY_PAGE,
 ) {
   const readModel = useReadModel();
-  return useInfiniteQuery({
-    ...galleryQuery(readModel, target.connection, target.chatKey, tab, limit),
-    placeholderData: keepPreviousData,
-  });
+  return usePagedRead(
+    {
+      ...galleryQuery(readModel, target.connection, target.chatKey, tab, limit),
+      placeholderData: keepPreviousData,
+    },
+    { pick: (page: r<ReadGalleryResponse>) => page.items },
+  );
 }
 
 /** A group chat's members, a native page at a time, and the profiles that name the loaded ones. */
 export function useChatMembers(target: r<ConversationTarget>) {
   const readModel = useReadModel();
-  const query = useInfiniteQuery({
-    ...membersQuery(readModel, target.connection, target.chatKey),
-    enabled: target.group === true,
-  });
-  const refs = useMemo(() => memberRefs(query.data?.pages ?? []), [query.data]);
+  const members = usePagedRead(
+    {
+      ...membersQuery(readModel, target.connection, target.chatKey),
+      enabled: target.group === true,
+    },
+    { pick: (page: r<ReadMembersResponse>) => page.members },
+  );
+  const refs = useMemo(() => memberRefs(members.pages), [members.pages]);
   const profiles = useQuery({
     ...profilesQuery(
       readModel,
@@ -223,7 +235,7 @@ export function useChatMembers(target: r<ConversationTarget>) {
     enabled: target.group === true && refs.length > 0,
     placeholderData: keepPreviousData,
   });
-  return { members: query, profiles: profiles.data ?? [] };
+  return { members, profiles: profiles.data ?? [] };
 }
 
 /**
@@ -235,8 +247,11 @@ export function useStarred(
   limit: number = STARRED_PAGE,
 ) {
   const readModel = useReadModel();
-  return useInfiniteQuery({
-    ...starredQuery(readModel, target.connection, target.chatKey, limit),
-    placeholderData: keepPreviousData,
-  });
+  return usePagedRead(
+    {
+      ...starredQuery(readModel, target.connection, target.chatKey, limit),
+      placeholderData: keepPreviousData,
+    },
+    { pick: (page: r<ReadStarredResponse>) => page.events },
+  );
 }

@@ -4,6 +4,7 @@ import {
 } from "@common/contracts/limits";
 import type { SendAttachmentSummary } from "@common/contracts/native/send";
 import type { DraftAttachment } from "../../data/drafts";
+import { bytesText } from "../../lib/format";
 
 /** What the person can attach (M8). */
 export type AttachChoice = "photo" | "file" | "location";
@@ -31,7 +32,6 @@ export type Attached =
   | { kind: "cancelled" }
   | { kind: "problem"; problem: string };
 
-const MEGABYTE = 1024 * 1024;
 const MEDIA_TYPE = /^[a-z]{1,32}\/[a-z0-9][a-z0-9.+-]{0,95}$/;
 const MICRODEGREES = 1_000_000;
 
@@ -54,7 +54,7 @@ function nameFromUri(uri: string): string {
 function fileAttachment(file: r<PickedFile>): Attached {
   if (file.size !== undefined && file.size > NATIVE_SEND_ATTACHMENT_MAX_BYTES)
     return problem(
-      `That file is too large to send. The limit is ${String(NATIVE_SEND_ATTACHMENT_MAX_BYTES / MEGABYTE)} MB.`,
+      `That file is too large to send. The limit is ${bytesText(NATIVE_SEND_ATTACHMENT_MAX_BYTES)}.`,
     );
   if (!file.uri.startsWith("file:///"))
     return problem("That file cannot be read from this phone.");

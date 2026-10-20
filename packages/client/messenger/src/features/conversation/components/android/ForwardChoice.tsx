@@ -1,13 +1,13 @@
 import { Pressable, View } from "react-native";
+import { chatTitle } from "../../../../lib/names";
+import { networkLabel } from "../../../../lib/network";
 import { HIDDEN } from "../../../../ui/components/a11y";
 import { Avatar } from "../../../../ui/components/Avatar";
 import { pressFeedback } from "../../../../ui/components/press";
 import { Text } from "../../../../ui/components/Text";
 import { LIST } from "../../../../ui/theme/expressive";
 import { useTheme } from "../../../../ui/theme/useTheme";
-import { networkLabel } from "../../../chats/format";
 import type { ChatListRow } from "../../../chats/merge";
-import { chatTitle } from "../../forward-search";
 
 /** M3's 40 dp leading avatar of a list item. */
 const AVATAR = 40;
@@ -40,7 +40,7 @@ export function ForwardChoice(
 ) {
   const theme = useTheme();
   const { summary } = props.row;
-  const title = chatTitle(props.row);
+  const title = chatTitle(summary);
   return (
     <View style={{ opacity: props.source ? DISABLED : 1 }}>
       <Pressable

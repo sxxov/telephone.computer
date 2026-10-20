@@ -2,7 +2,7 @@ import type { AuthProvider } from "@common/contracts/http/auth";
 import type { LocalConnection } from "@common/contracts/connector";
 import * as Sentry from "@sentry/react-native";
 import {
-  useInfiniteQuery,
+  infiniteQueryOptions,
   useMutation,
   useQueries,
   useQuery,
@@ -15,6 +15,7 @@ import type { AppApi } from "../../api/app";
 import { ApiError, type ApiClient } from "../../api/client";
 import { useApi } from "../../api/context";
 import { routes } from "../../api/routes";
+import { usePagedRead } from "../../lib/query/usePagedRead";
 import { nativeSignIn } from "../../auth/native-providers";
 import { closeConnector, openConnector } from "../../connectors/runtime";
 import { forgetInstallationId } from "../../data/installation";
@@ -170,26 +171,16 @@ export function useSignInWithProvider() {
 
 /** The account's devices that are not revoked, a page at a time. */
 export function useDevices(account: r<SignedInAccount>) {
-  const query = useInfiniteQuery({
-    queryKey: accountKeys.devices(account.userId),
-    queryFn: ({ pageParam, signal }) =>
-      readDevicesPage(account.api.client, pageParam, signal),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last: r<DevicesPage>) => last.next,
-  });
-  const items = useMemo(
-    () => query.data?.pages.flatMap((page: r<DevicesPage>) => page.items) ?? [],
-    [query.data],
+  return usePagedRead(
+    infiniteQueryOptions({
+      queryKey: accountKeys.devices(account.userId),
+      queryFn: ({ pageParam, signal }) =>
+        readDevicesPage(account.api.client, pageParam, signal),
+      initialPageParam: null as string | null,
+      getNextPageParam: (last: r<DevicesPage>) => last.next,
+    }),
+    { pick: (page: r<DevicesPage>) => page.items },
   );
-  return {
-    items: items as readonly Device[],
-    pending: query.isPending,
-    error: query.error,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
-    retry: () => void query.refetch(),
-  };
 }
 
 /**

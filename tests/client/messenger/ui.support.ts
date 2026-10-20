@@ -77,6 +77,13 @@ const accessibilityInfo = {
   },
 };
 
+// The system share sheet for a text: each message is recorded in `env.native.shared`.
+const shareSheet = {
+  share: (content: r<{ message: string }>) => {
+    env.native.shared.push(content.message);
+    return Promise.resolve({ action: "sharedAction" });
+  },
+};
 await mock.module(resolved("react-native"), () => ({
   View: "View",
   Image: "Image",
@@ -131,6 +138,7 @@ await mock.module(resolved("react-native"), () => ({
       return env.native.open(url);
     },
   },
+  Share: shareSheet,
   // Android's Back: a test presses it by calling the listener recorded in `env.native.back`.
   BackHandler: {
     addEventListener: (_event: string, listener: () => boolean) => {
@@ -351,6 +359,8 @@ export const env = {
     /** The links the app opened, in order, and what opening one answers (a test replaces it to fail). */
     opened: [] as string[],
     open: (_url: string): Promise<unknown> => Promise.resolve(true),
+    /** The texts the app handed to the share sheet, in order. */
+    shared: [] as string[],
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {

@@ -5,6 +5,7 @@ import {
   storeProductIds,
   type StorePlanId,
 } from "@common/contracts/plans";
+import { storeOf } from "../../lib/platform/store";
 
 /** A subscription of a store: its product id, and for Play the base plan of the product that is the plan. */
 export type StoreProduct = {
@@ -44,11 +45,6 @@ export function liveBillingConfig(): BillingConfig {
     pilot: process.env.EXPO_PUBLIC_PILOT_GRANTS,
     slots: process.env.EXPO_PUBLIC_STORE_SLOTS,
   });
-}
-
-/** The store a phone buys from. */
-export function storeOf(platform: "ios" | "android"): StoreName {
-  return platform === "ios" ? "app_store" : "google_play";
 }
 
 /** What a store build buys, for one platform: the store, its slots, and the product of a plan in a slot. */

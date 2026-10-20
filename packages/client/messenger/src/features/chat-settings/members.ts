@@ -1,6 +1,6 @@
 import type { ReadMembersResponse } from "@common/contracts/native/members";
 import type { Profile } from "@common/contracts/native/read-model";
-import { senderLabel } from "../conversation/senders";
+import { senderLabel } from "../../lib/names";
 
 /** One person of a group as the settings list shows them. */
 export type MemberRow = {

@@ -1,6 +1,5 @@
 import {
   keepPreviousData,
-  useInfiniteQuery,
   useMutation,
   useQueries,
   useQuery,
@@ -9,6 +8,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useMemo } from "react";
 import { AppState } from "react-native";
+import { usePagedRead } from "../../lib/query/usePagedRead";
 import type { ReadyAccount } from "../groups/api";
 import {
   combineSources,
@@ -35,7 +35,7 @@ import {
   deleteMemoryAndRefresh,
   refreshMemories,
 } from "./refresh";
-import type { SharedAssignment } from "./requests";
+import type { AssignmentsPage, MemoryPage, SharedAssignment } from "./requests";
 
 /** What a browser list screen needs: its rows or state, and how to read on. */
 export type BrowserList<T> = {
@@ -47,40 +47,22 @@ export type BrowserList<T> = {
   retry(): void;
 };
 
-/** The parts of an infinite query a browser list reads. */
-type InfiniteRead = {
-  isError: boolean;
-  hasNextPage: boolean;
-  isFetching: boolean;
-  isFetchingNextPage: boolean;
-  fetchNextPage(): Promise<unknown>;
-  refetch(): Promise<unknown>;
-};
-
 /**
- * A list read a page at a time as it scrolls. An access change while paging
- * starts it again from its first page (P3-05), so pages of two epochs never mix.
+ * A browser list's paging, from its read and its pages folded into `list`. An
+ * access change while paging starts it again from its first page (P3-05), so
+ * pages of two epochs never mix.
  */
-function useBrowserList<T>(
-  query: r<InfiniteRead>,
+function browserList<T>(
+  reading: Omit<BrowserList<T>, "list">,
   list: r<PagedList<T>>,
-  queryKey: readonly unknown[],
 ): BrowserList<T> {
-  const cache = useQueryClient();
-  const { isFetching } = query;
-  useEffect(() => {
-    if (list.kind === "changed" && !isFetching)
-      void cache.resetQueries({ queryKey });
-  }, [list.kind, isFetching]);
   return {
     list: list as PagedList<T>,
-    failed: query.isError,
-    hasMore: query.hasNextPage && list.kind === "ready",
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => {
-      if (query.hasNextPage && !query.isFetching) void query.fetchNextPage();
-    },
-    retry: () => void query.refetch(),
+    failed: reading.failed,
+    hasMore: reading.hasMore && list.kind === "ready",
+    loadingMore: reading.loadingMore,
+    loadMore: reading.loadMore,
+    retry: reading.retry,
   };
 }
 
@@ -88,22 +70,34 @@ export function useAssignments(
   account: ReadyAccount,
   groupId: string,
 ): BrowserList<SharedAssignment> {
-  const options = assignmentsQuery(account.api.client, account.userId, groupId);
-  const query = useInfiniteQuery(options);
-  const pages = query.data?.pages;
-  const list = useMemo(() => assignmentList(pages), [pages]);
-  return useBrowserList(query, list, options.queryKey);
+  const reading = usePagedRead(
+    assignmentsQuery(account.api.client, account.userId, groupId),
+    {
+      pick: (page: r<AssignmentsPage>) =>
+        page.kind === "assignments" ? page.items : [],
+      resetOn: (pages: readonly r<AssignmentsPage>[]) =>
+        assignmentList(pages).kind === "changed",
+    },
+  );
+  const list = useMemo(() => assignmentList(reading.pages), [reading.pages]);
+  return browserList(reading, list);
 }
 
 export function useGroupMemories(
   account: ReadyAccount,
   scope: r<{ groupId: string; assignmentId: string }>,
 ): BrowserList<MemoryRow> {
-  const options = groupMemoriesQuery(account.api.client, account.userId, scope);
-  const query = useInfiniteQuery(options);
-  const pages = query.data?.pages;
-  const list = useMemo(() => memoryList(pages), [pages]);
-  return useBrowserList(query, list, options.queryKey);
+  const reading = usePagedRead(
+    groupMemoriesQuery(account.api.client, account.userId, scope),
+    {
+      pick: (page: r<MemoryPage>) =>
+        page.kind === "memories" ? page.items : [],
+      resetOn: (pages: readonly r<MemoryPage>[]) =>
+        memoryList(pages).kind === "changed",
+    },
+  );
+  const list = useMemo(() => memoryList(reading.pages), [reading.pages]);
+  return browserList(reading, list);
 }
 
 /**

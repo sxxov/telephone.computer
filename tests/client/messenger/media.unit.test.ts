@@ -14,11 +14,11 @@ import {
   unopenableText,
 } from "../../../packages/client/messenger/src/features/media/attachment";
 import {
-  initials,
   mediaLabel,
   mediaState,
   unavailableText,
 } from "../../../packages/client/messenger/src/features/media/labels";
+import { initials } from "../../../packages/client/messenger/src/lib/names";
 import {
   MEDIA_VIEWER,
   mediaViewerRoute,

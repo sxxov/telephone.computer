@@ -5,6 +5,12 @@ import { useTheme } from "../../../../ui/theme/useTheme";
 import type { MemberRow } from "../../members";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import {
+  TRY_AGAIN,
+  couldNotRead,
+  reading,
+  showMore,
+} from "../../../../lib/copy";
 
 export type MembersViewProps = {
   /** Why the list is not shown yet, and the way to try again. */
@@ -50,12 +56,12 @@ export function MembersView(props: r<MembersViewProps>) {
           onPress={props.onInvite}
         />
       )}
-      {props.state === "loading" && <FormRow title="Reading members…" busy />}
+      {props.state === "loading" && <FormRow title={reading("members")} busy />}
       {props.state === "failed" && (
-        <FormRow title="Could not read the members." tone="destructive" />
+        <FormRow title={couldNotRead("the members")} tone="destructive" />
       )}
       {props.state === "failed" && (
-        <FormRow tone="tint" title="Try again" onPress={props.onRetry} />
+        <FormRow tone="tint" title={TRY_AGAIN} onPress={props.onRetry} />
       )}
       {props.rows.map((row: r<MemberRow>, index: number) => (
         <FormRow
@@ -90,7 +96,7 @@ export function MembersView(props: r<MembersViewProps>) {
       {!ios && more !== null && (
         <FormRow
           tone="tint"
-          title={more.loading ? "Reading members…" : "Show more members"}
+          title={more.loading ? reading("members") : showMore("members")}
           busy={more.loading}
           disabled={more.loading}
           onPress={more.onLoad}

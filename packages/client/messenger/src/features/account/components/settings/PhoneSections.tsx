@@ -1,9 +1,9 @@
-import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { Linking } from "react-native";
 import type { LinkedLocalAccount } from "../../../../connectors/runtime";
-import { NETWORKS } from "../../../../ui/networks";
+import { bytesText } from "../../../../lib/format";
+import { openSystemSettings } from "../../../../lib/platform/settings";
+import { networkLabel } from "../../../../lib/network";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import {
   accountNotice,
@@ -25,21 +25,21 @@ import {
   useMediaCacheSize,
   useMutedChats,
 } from "../../api";
-import { clearedText, sizeText } from "../../cache";
+import { clearedText } from "../../cache";
 import { mutedText } from "../../storage";
 import { linkedCaption, previewCaption } from "../../settings-text";
 import { ChatAppsGroup, type LinkedAppView } from "./ChatAppsGroup";
 import { NotificationsGroup } from "./NotificationsGroup";
 import { unlinkQuestion } from "./questions";
 import { StorageGroup } from "./StorageGroup";
-import { openSystemSettings, systemRow } from "./system-notifications";
+import { systemRow } from "./system-notifications";
 import { useSystemNotifications } from "./useSystemNotifications";
 
 /** The route of the first-run step that links chat apps. */
 const LINK_APPS_ROUTE = "/onboarding/link-apps";
 
 const nameOf = (account: r<LinkedLocalAccount>): string =>
-  NETWORKS[account.connection.network].label;
+  networkLabel(account.connection.network);
 
 /** The apps linked on this phone, unlinked behind a confirmation. */
 export function ChatAppsSection(props: r<{ linked: LinkedAccounts }>) {
@@ -122,10 +122,7 @@ export function NotificationsSection(props: r<{ linked: LinkedAccounts }>) {
               ...systemRow(system.status),
               asking: system.asking,
               onAsk: system.ask,
-              onOpen: () =>
-                openSystemSettings(Linking, (error: unknown) =>
-                  Sentry.captureException(error),
-                ),
+              onOpen: () => openSystemSettings(),
             }
       }
       preview={
@@ -168,7 +165,7 @@ export function StorageSection(props: r<{ linked: LinkedAccounts }>) {
       size={
         size === undefined
           ? ""
-          : `${sizeText(size.bytes)}${size.failed.length > 0 ? "+" : ""}`
+          : `${bytesText(size.bytes)}${size.failed.length > 0 ? "+" : ""}`
       }
       result={
         clear.isError

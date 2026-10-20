@@ -8,6 +8,7 @@ import type { IconName } from "../../../../ui/icons";
 import { useTheme } from "../../../../ui/theme/useTheme";
 import type { JoinViewState } from "../../pending-invite";
 import { StepFrame } from "../flow/StepFrame";
+import { SPACE_SERVICE_BUSY, TRY_AGAIN } from "../../../../lib/copy";
 
 export type JoinLinkViewProps = {
   state: JoinViewState;
@@ -23,7 +24,7 @@ const SAYS: Record<JoinViewState, string> = {
   invalid:
     "This invite link no longer works. Ask the person who sent it for a new one.",
   full: "This Space is full. Ask its owner to make room or upgrade the plan, then try again.",
-  busy: "The Space service is busy. Try again shortly.",
+  busy: SPACE_SERVICE_BUSY,
   error: "Could not join the Space. Check your connection and try again.",
 };
 
@@ -89,7 +90,7 @@ export function JoinLinkView(props: r<JoinLinkViewProps>) {
   const retry =
     props.state === "busy" || props.state === "error" || props.state === "full";
   const action = retry
-    ? { label: "Try again", onPress: props.onRetry }
+    ? { label: TRY_AGAIN, onPress: props.onRetry }
     : { label: "Go to Chats", onPress: props.onChats };
   return (
     <StepFrame

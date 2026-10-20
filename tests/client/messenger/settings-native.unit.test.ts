@@ -17,10 +17,7 @@ import {
   SIGN_IN_ROUTE,
   SIGN_IN_SHEET,
 } from "../../../packages/client/messenger/src/features/account/components/settings/sign-in-sheet";
-import {
-  openSystemSettings,
-  systemRow,
-} from "../../../packages/client/messenger/src/features/account/components/settings/system-notifications";
+import { systemRow } from "../../../packages/client/messenger/src/features/account/components/settings/system-notifications";
 import {
   draw,
   nodes,
@@ -35,6 +32,9 @@ import {
 // and the sign-in sheet. Each question is shown by `ConfirmHost` through
 // `confirmDialogProps`, which every test here reads as the dialog's props.
 
+// Loaded here, after the mocked native modules are in place (it needs React Native's `Linking` and Sentry).
+const { openSystemSettings } =
+  await import("../../../packages/client/messenger/src/lib/platform/settings");
 const noop = () => undefined;
 const SignInSheet = await feature(
   "account/components/settings/SignInSheet.tsx",

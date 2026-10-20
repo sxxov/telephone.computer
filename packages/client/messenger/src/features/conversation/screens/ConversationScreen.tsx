@@ -18,6 +18,7 @@ import {
   type ChatTitle,
 } from "../components/ConversationHeader";
 import { chatSearchRoute, chatSettingsRoute } from "../routes";
+import { notOnThisPhone } from "../../../lib/copy";
 
 function status(
   target: r<ConversationTarget> | null,
@@ -25,7 +26,7 @@ function status(
   draftsFailed: boolean,
 ): string {
   if (target === null)
-    return opening ? "Opening connections…" : "This chat is not on this phone.";
+    return opening ? "Opening connections…" : notOnThisPhone("chat");
   if (target.unlisted) return "Open this chat from Chats.";
   return draftsFailed
     ? "Drafts could not be opened on this device."

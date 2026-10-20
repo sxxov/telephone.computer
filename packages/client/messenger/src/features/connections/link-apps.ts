@@ -1,5 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { NETWORKS } from "../../ui/networks";
+import { networkLabel } from "../../lib/network";
 import { linkingAvailable } from "./meta-availability";
 
 // The "Link Your Chat Apps" list (FTUE04): one row per app, in the design's
@@ -50,7 +50,7 @@ export function appRows(
         : "unavailable";
     return {
       network,
-      name: NETWORKS[network].label,
+      name: networkLabel(network),
       detail:
         state === "unavailable" ? "Temporarily unavailable" : METHODS[network],
       state,

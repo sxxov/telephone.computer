@@ -1,10 +1,10 @@
 import { View } from "react-native";
+import { formatDay } from "../../../lib/format";
 import { Icon } from "../../../ui/components/Icon";
 import { PlainRow, RowDivider } from "../../../ui/components/PlainRow";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { invalidationText, type MemoryRow } from "../history";
-import { dayLabel } from "../results";
 
 export type MemoryRowProps = {
   memory: MemoryRow;
@@ -20,8 +20,8 @@ export type MemoryRowProps = {
  * local day are one day, wherever the server's UTC day would cut them.
  */
 function dateLabel(memory: r<MemoryRow>, now: number): string {
-  const start = dayLabel(memory.sourceStartAt, now);
-  const end = dayLabel(memory.sourceEndAt, now);
+  const start = formatDay(memory.sourceStartAt, { now });
+  const end = formatDay(memory.sourceEndAt, { now });
   return start === end || end === "" ? start : `${start} to ${end}`;
 }
 

@@ -1,15 +1,9 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { SourceNetwork } from "@common/contracts/source";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { NETWORKS } from "../../lib/network";
 import { readModelKeys, type NativeBridge } from "../../native/read-model";
 import { connectionKeys } from "./keys";
-
-/** The source networks the connector runtime holds a connector for, in the order they open. */
-const SOURCE_NETWORKS = [
-  "whatsapp",
-  "facebook_messenger",
-  "instagram",
-] as const satisfies readonly SourceNetwork[];
 
 /** What an unlink leaves of the network's relay push registration. */
 export type PushRegistrationOutcome = "removed" | "none" | "kept";
@@ -88,7 +82,7 @@ export type EraseDeps = {
  */
 export async function eraseConnectors(
   deps: r<EraseDeps>,
-  networks: readonly SourceNetwork[] = SOURCE_NETWORKS,
+  networks: readonly SourceNetwork[] = NETWORKS,
 ): Promise<SourceNetwork[]> {
   const failed: SourceNetwork[] = [];
   for (const network of networks) {

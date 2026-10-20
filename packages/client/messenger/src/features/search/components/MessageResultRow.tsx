@@ -1,10 +1,13 @@
 import { Pressable, View } from "react-native";
+import { chatTitle } from "../../../lib/names";
+import { networkLabel } from "../../../lib/network";
 import { Avatar } from "../../../ui/components/Avatar";
 import { pressFeedback } from "../../../ui/components/press";
 import { Text } from "../../../ui/components/Text";
 import { useListSurface } from "../../../ui/theme/surface";
 import { useTheme } from "../../../ui/theme/useTheme";
-import { messageText, networkLabel, timeLabel } from "../../chats/format";
+import { formatTimeOrDay } from "../../../lib/format";
+import { messageText } from "../../chats/format";
 import type { SearchRow } from "../merge";
 import { snippetParts } from "../snippet";
 
@@ -26,8 +29,8 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
   const theme = useTheme();
   const ring = useListSurface().look === "grouped" ? "cardGrouped" : "card";
   const { match, network } = props.row;
-  const chat = match.title ?? match.conversationId;
-  const sent = timeLabel(match.event.sentAt, props.now);
+  const chat = chatTitle(match);
+  const sent = formatTimeOrDay(match.event.sentAt, { now: props.now });
   const text = messageText(match.event);
   return (
     <Pressable

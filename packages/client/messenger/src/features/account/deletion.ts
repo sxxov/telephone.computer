@@ -7,6 +7,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { ApiError, type ApiClient } from "../../api/client";
 import { route } from "../../api/routes";
 import type { NativeSignIn } from "../../auth/providers";
+import { updateTheApp } from "../../lib/copy";
 
 /**
  * DELETE /v2/me: the account's deletion (P3-15), confirmed with a fresh
@@ -189,7 +190,7 @@ export function deletionText(outcome: DeleteOutcome | undefined): string {
 /** A failed deletion request, in words. */
 export function deletionErrorText(error: unknown): string {
   if (error instanceof DeletionUpgradeError)
-    return "Update the app to delete your account.";
+    return updateTheApp("delete your account");
   if (error instanceof ApiError && error.code === "invalid_request")
     return "That sign-in could not be used to confirm. Nothing was deleted. Try again.";
   return "Could not reach the account service. Nothing was deleted. Try again.";

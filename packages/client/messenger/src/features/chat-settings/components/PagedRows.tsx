@@ -2,11 +2,13 @@ import { useTheme } from "../../../ui/theme/useTheme";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import { readsMoreOnAppear, type More } from "../paging";
-import type { ListState, TextRow } from "../rows";
+import type { PagedState } from "../../../lib/query/paged-read";
+import type { TextRow } from "../rows";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 export type PagedRowsProps = {
   /** What the list is doing: its rows are in, it is being read, the read failed, or it is empty. */
-  state: ListState;
+  state: PagedState;
   /** What each state says in place of rows. */
   texts: { reading: string; failed: string; empty: string };
   onRetry: () => void;
@@ -38,14 +40,14 @@ export function PagedRows(props: r<PagedRowsProps>) {
   const { more } = props;
   return (
     <FormSection>
-      {props.state === "reading" && (
+      {props.state === "pending" && (
         <FormRow title={props.texts.reading} busy />
       )}
       {props.state === "failed" && (
         <FormRow title={props.texts.failed} tone="destructive" />
       )}
       {props.state === "failed" && (
-        <FormRow tone="tint" title="Try again" onPress={props.onRetry} />
+        <FormRow tone="tint" title={TRY_AGAIN} onPress={props.onRetry} />
       )}
       {props.state === "empty" && <FormRow title={props.texts.empty} />}
       {props.rows.map((row: r<TextRow>, index: number) => (

@@ -17,6 +17,7 @@ import {
 import { CopyCodeButton } from "./CopyCodeButton";
 import { PairingCode } from "./PairingCode";
 import { LinkedArt } from "./LinkedArt";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 /** What the main button says: the window, or the Live Activity, goes with the person into WhatsApp. */
 const CONTINUE = "Continue in WhatsApp";
@@ -186,7 +187,7 @@ function actionsOf(props: r<CodeStageProps>) {
   if (view.kind === "failed" && view.code === RELINK_CODE)
     return {
       primary: { label: "Open Settings", onPress: props.onOpenSettings },
-      secondary: { label: "Try again", onPress: props.onNewCode },
+      secondary: { label: TRY_AGAIN, onPress: props.onNewCode },
     };
   return { primary: { label: "Get a new code", onPress: props.onNewCode } };
 }

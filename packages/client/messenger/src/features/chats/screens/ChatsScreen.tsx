@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Platform } from "react-native";
 import { useDraftWriteFailed } from "../../../db/stores";
+import { PLATFORM } from "../../../lib/platform/platform";
 import { useAccount } from "../../account/api";
 import { useAccountNoticeList } from "../../connections/account-status-api";
 import {
@@ -50,7 +50,7 @@ function statusLine(connections: string, moreAccounts: boolean): string {
 }
 
 /** Android draws its own page (DR-16): Google Messages' two tones, Compose's tab row and the M3 search bar. */
-const Layout = Platform.OS === "android" ? ChatsLayoutAndroid : ChatsLayout;
+const Layout = PLATFORM === "android" ? ChatsLayoutAndroid : ChatsLayout;
 
 /** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
 export function ChatsScreen() {

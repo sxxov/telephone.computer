@@ -2,10 +2,11 @@ import type { LocalConnection } from "@common/contracts/connector";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import type { ReadyAccount } from "../groups/api";
+import { senderLabel } from "../../lib/names";
 import { useReadModel } from "../../native/context";
 import { profilesQuery } from "../../native/queries";
 import { unopenedConnection } from "../../native/read-model";
-import { profilesBySender, senderLabel } from "../conversation/senders";
+import { profilesBySender } from "../conversation/senders";
 import { memoryByIdQuery } from "./queries";
 import { sourceLookupQuery, type SourceLookup } from "./sources";
 

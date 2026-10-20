@@ -3,6 +3,12 @@ import type { PaidAccount } from "./api";
 import { CreationTimeout, type CreationOutcome } from "./creation";
 import { GroupSessionError } from "./requests";
 import type { CreateSpaceResult } from "./space-creation";
+import {
+  SESSION_ENDED,
+  SPACE_SERVICE_BUSY,
+  couldNotReach,
+  updateTheApp,
+} from "../../lib/copy";
 
 /**
  * The bars of a Space's own pages: fixed words, never the Space's name, which
@@ -22,9 +28,9 @@ export function accountText(kind: Exclude<PaidAccount["kind"], "ready">) {
     case "signed_out":
       return "Sign in to use Spaces.";
     case "upgrade_required":
-      return "Update the app to use Spaces.";
+      return updateTheApp("use Spaces");
     case "failed":
-      return "Could not reach your account. Try again.";
+      return couldNotReach("your account");
   }
 }
 
@@ -34,13 +40,13 @@ export function errorText(error: unknown): string {
     return "Creating your Space is taking longer than it should. Check your connection and try again: nothing is repeated.";
   if (error instanceof GroupSessionError)
     return error.kind === "unauthenticated"
-      ? "Your session ended. Sign in again."
-      : "Update the app to use Spaces.";
+      ? SESSION_ENDED
+      : updateTheApp("use Spaces");
   if (error instanceof ApiError && error.code === "invalid_request")
     return "Check what you entered and try again.";
   if (error instanceof ApiError && error.status === 503)
-    return "The Space service is busy. Try again shortly.";
-  return "Could not reach the Space service. Try again.";
+    return SPACE_SERVICE_BUSY;
+  return couldNotReach("the Space service");
 }
 
 /** The answer to a selection change, in words; "" when it was applied. */
@@ -158,7 +164,7 @@ function creationText(outcome: r<CreationOutcome>): string {
     case "operation_conflict":
       return "This Space could not be created. Choose a name and try again.";
     case "capacity_exhausted":
-      return "The Space service is busy. Try again shortly.";
+      return SPACE_SERVICE_BUSY;
     case "unknown_chat":
     case "device_not_registered":
       return changeText(outcome.kind);

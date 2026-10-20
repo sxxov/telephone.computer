@@ -6,11 +6,13 @@ import type {
   TimelineEvent,
 } from "@common/contracts/native/read-model";
 import {
-  labelMain,
   profilesBySender,
-  senderLabel,
   senderRefs,
 } from "../../../packages/client/messenger/src/features/conversation/senders";
+import {
+  labelMain,
+  senderLabel,
+} from "../../../packages/client/messenger/src/lib/names";
 import { applyChange } from "../../../packages/client/messenger/src/native/changes";
 import { profilesQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";

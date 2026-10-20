@@ -8,6 +8,7 @@ import type { BrowserList } from "../api";
 import type { MemoryRow, PagedList } from "../history";
 import { ListState, type ListStateProps } from "./ListState";
 import { MemoryRowView } from "./MemoryRowView";
+import { reading } from "../../../lib/copy";
 
 export type MemoryListProps = {
   memories: BrowserList<MemoryRow>;
@@ -26,7 +27,7 @@ function stateOf<T>(
   if (failed) return { state: "failed", text: "Memories could not be read." };
   switch (list.kind) {
     case "loading":
-      return { state: "loading", text: "Reading memories…" };
+      return { state: "loading", text: reading("memories") };
     case "changed":
       return { state: "loading", text: "Access changed. Reading again…" };
     case "unavailable":
@@ -86,7 +87,7 @@ export function MemoryList(props: r<MemoryListProps>) {
       ListFooterComponent={
         memories.loadingMore ? (
           <View style={{ paddingVertical: theme.space.lg }}>
-            <ActivityLabel role="caption" label="Reading older memories…" />
+            <ActivityLabel role="caption" label={reading("older memories")} />
           </View>
         ) : null
       }

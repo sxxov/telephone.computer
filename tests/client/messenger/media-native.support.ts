@@ -64,6 +64,11 @@ await mock.module(resolved("expo-image"), () => ({ Image: "Image" }));
 await mock.module(resolved("expo-haptics"), () => ({
   AndroidHaptics: { Long_Press: "long-press", Segment_Tick: "segment-tick" },
   ImpactFeedbackStyle: { Light: "light" },
+  // A step of a selection, recorded as "selection".
+  selectionAsync: () => {
+    media.haptics.push("selection");
+    return Promise.resolve();
+  },
   performAndroidHapticsAsync: (type: string) => {
     media.haptics.push(type);
     return Promise.resolve();

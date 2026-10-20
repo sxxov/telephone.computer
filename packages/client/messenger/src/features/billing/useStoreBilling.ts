@@ -1,11 +1,12 @@
 import type { StorePlanId } from "@common/contracts/plans";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { storeOf } from "../../lib/platform/store";
 import { useTheme } from "../../ui/theme/useTheme";
 import type { PaidAccount } from "../groups/api";
 import { planOffers } from "../groups/plans";
 import { billingApi } from "./api";
-import { liveBillingConfig, storeChoice, storeOf } from "./config";
+import { liveBillingConfig, storeChoice } from "./config";
 import {
   ensureCredit,
   restoreCredit,

@@ -1,7 +1,7 @@
 import { Picker, Text as SwiftText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { View } from "react-native";
-import { badgeCount } from "../../../ui/components/Badge";
+import { badgeCap } from "../../../lib/format";
 import { NativeHost } from "../../../ui/components/NativeHost";
 import type { Tab } from "../../../ui/components/TabCarousel";
 import { useTheme } from "../../../ui/theme/useTheme";
@@ -22,7 +22,7 @@ export type SpaceSwitcherIosProps = {
 /** A view's name with its unread count: "Family · 7". */
 function segmentLabel(tab: r<Tab>): string {
   const count = tab.count ?? 0;
-  return count > 0 ? `${tab.label} · ${badgeCount(count)}` : tab.label;
+  return count > 0 ? `${tab.label} · ${badgeCap(count)}` : tab.label;
 }
 
 /**

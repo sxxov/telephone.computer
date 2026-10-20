@@ -14,6 +14,7 @@ import type { MetaCopy } from "../meta-copy";
 import type { WebStep } from "../meta-stage";
 import { blockedNotice, type Scheduler } from "../meta-web";
 import { useSignInWindow } from "../meta-window";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 const NOT_SIGNED_IN =
   "You're not signed in yet. Finish signing in on the page, then tap Done.";
@@ -72,7 +73,7 @@ function LoadFailed(props: r<{ onRetry: () => void }>) {
         </FormSection>
       </FormScreen>
       <BottomDock>
-        <ActionStack primary={{ label: "Try again", onPress: props.onRetry }} />
+        <ActionStack primary={{ label: TRY_AGAIN, onPress: props.onRetry }} />
       </BottomDock>
     </View>
   );

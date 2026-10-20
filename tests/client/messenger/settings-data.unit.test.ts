@@ -15,7 +15,7 @@ import {
   mutedText,
   readCacheSize,
 } from "../../../packages/client/messenger/src/features/account/storage";
-import { sizeText } from "../../../packages/client/messenger/src/features/account/cache";
+import { bytesText } from "../../../packages/client/messenger/src/lib/format";
 import { connection } from "./read-model.support";
 // What Settings and Chats show of the data M13 fills in: who each linked
 // account is, what a source holds back, the muted chats and the cache's size.
@@ -150,7 +150,7 @@ test("the cache's size and the muted chats add up over the connections, naming a
   // A count that could not be whole says "at least".
   expect(mutedText(muted)).toBe("3+");
   expect(mutedText({ muted: 2, failed: [] })).toBe("2");
-  expect(sizeText(size.bytes)).toBe("84.0 MB");
+  expect(bytesText(size.bytes)).toBe("84 MB");
   expect(await readCacheSize({ bridge, report }, [])).toEqual({
     bytes: 0,
     files: 0,

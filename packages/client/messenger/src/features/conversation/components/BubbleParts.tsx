@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import { labelMain } from "../../../lib/names";
 import { Icon } from "../../../ui/components/Icon";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import type { BubbleName, BubbleView, Quote } from "../bubble-view";
-import { labelMain } from "../senders";
 
 /** The sender's name above a bubble, in the secondary label (avatars are neutral, C135); a note such as "~Ben" is lighter. */
 export function NameLine(props: r<{ name: BubbleName }>) {

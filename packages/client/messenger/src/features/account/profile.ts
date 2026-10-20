@@ -1,5 +1,6 @@
 import { ApiError, type ApiClient } from "../../api/client";
 import { routes } from "../../api/routes";
+import { SESSION_ENDED, updateTheApp } from "../../lib/copy";
 
 /** A profile call this phone's session could not make; the API events handle it. */
 class ProfileSessionError extends Error {
@@ -51,8 +52,8 @@ export async function saveProfileName(
 export function profileErrorText(error: unknown): string {
   if (error instanceof ProfileSessionError)
     return error.kind === "unauthenticated"
-      ? "Your session ended. Sign in again."
-      : "Update the app to save your name.";
+      ? SESSION_ENDED
+      : updateTheApp("save your name");
   if (error instanceof ApiError && error.code === "invalid_request")
     return "That name cannot be used. Try another.";
   return "Could not save your name. Check your connection and try again.";

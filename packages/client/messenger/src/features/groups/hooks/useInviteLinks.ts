@@ -1,11 +1,9 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { usePagedRead } from "../../../lib/query/usePagedRead";
 import { useAccountMutation, type ReadyAccount } from "../api";
 import { inviteLinksQuery } from "../queries";
 import {
   createInviteLink,
   revokeInviteLink,
-  type ActiveLink,
   type InviteLinksPage,
 } from "../requests";
 
@@ -18,26 +16,18 @@ export function useInviteLinks(
   groupId: string,
   enabled: boolean,
 ) {
-  const query = useInfiniteQuery({
-    ...inviteLinksQuery(account.api.client, account.userId, groupId),
-    enabled,
-  });
-  const items = useMemo(
-    () =>
-      query.data?.pages.flatMap((page: r<InviteLinksPage>) =>
+  const read = usePagedRead(
+    {
+      ...inviteLinksQuery(account.api.client, account.userId, groupId),
+      enabled,
+    },
+    {
+      pick: (page: r<InviteLinksPage>) =>
         page.kind === "listed" ? page.items : [],
-      ) ?? [],
-    [query.data],
+    },
   );
-  return {
-    items: items as readonly ActiveLink[],
-    pending: enabled && query.isPending,
-    failed: query.isError,
-    hasMore: query.hasNextPage,
-    loadingMore: query.isFetchingNextPage,
-    loadMore: () => void query.fetchNextPage(),
-    retry: () => void query.refetch(),
-  };
+  // A read that is not enabled has nothing pending: nobody waits for it.
+  return { ...read, pending: enabled && read.state === "pending" };
 }
 
 /** Makes an invite link for the Space; the answer holds its token, shown once. */

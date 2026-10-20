@@ -5,7 +5,7 @@ import {
   TabRowView,
   type NativeTab,
 } from "../../../../../modules/material-expressive";
-import { badgeCount } from "../../../../ui/components/Badge";
+import { badgeCap } from "../../../../lib/format";
 import { androidColor } from "../../../../ui/components/nativeModifiers";
 import { NativeHost } from "../../../../ui/components/NativeHost";
 import type { Tab } from "../../../../ui/components/TabCarousel";
@@ -18,7 +18,7 @@ const ROW = 48;
 /** What TalkBack says for a tab: its name, and its unread count when it has one. */
 function tabDescription(tab: r<Tab>): string {
   const count = tab.count ?? 0;
-  return count > 0 ? `${tab.label}, ${badgeCount(count)} unread` : tab.label;
+  return count > 0 ? `${tab.label}, ${badgeCap(count)} unread` : tab.label;
 }
 
 /** The tabs as the native row takes them: the count drawn as a badge, "" for none. */
@@ -26,7 +26,7 @@ function nativeTabs(tabs: readonly r<Tab>[]): NativeTab[] {
   return tabs.map((tab: r<Tab>) => ({
     key: tab.key,
     label: tab.label,
-    badge: (tab.count ?? 0) > 0 ? badgeCount(tab.count ?? 0) : "",
+    badge: (tab.count ?? 0) > 0 ? badgeCap(tab.count ?? 0) : "",
     description: tabDescription(tab),
   }));
 }

@@ -1,4 +1,4 @@
-import { countWord } from "./count-text";
+import { countText } from "../../lib/format";
 import type { PhoneImport } from "./phone-import";
 
 // What the first run says about the import onto the phone (FTUE08, FTUE11),
@@ -25,5 +25,5 @@ export function chatsMade(apps: readonly r<PhoneImport>[]): number {
 /** "185 chats imported", or the line that says the first of them are still arriving. */
 export function importedChatsText(chats: number): string {
   if (chats === 0) return "Your chats are still arriving";
-  return `${countWord(chats, "chat", "chats")} imported`;
+  return `${countText(chats, "chat")} imported`;
 }

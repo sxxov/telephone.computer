@@ -7,16 +7,22 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
+import { haptic } from "../../../lib/platform/haptic";
+import type { PlatformName } from "../../../lib/platform/text";
 import { HIDDEN } from "../../../ui/components/a11y";
 import { Icon } from "../../../ui/components/Icon";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { SWIPE_REPLY_AT } from "../../../limits";
 import { swipeOffset, swipeProgress, swipeReplies } from "../gestures";
-import { swipeHaptic } from "../haptics";
 
 /** A drag starts to swipe once it has moved this far right, and fails once it has moved this far up or down (a scroll). */
 const START_X = 12;
 const FAIL_Y = 10;
+
+/** The tick, as a plain function the gesture's worklet hands to the JavaScript thread. */
+function tick(platform: PlatformName): void {
+  void haptic.swipeTick(platform);
+}
 
 export type SwipeToReplyProps = {
   /** The message can be replied to; otherwise the row does not move. */
@@ -47,7 +53,7 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
       "worklet";
       x.set(swipeOffset(event.translationX));
       const reaches = swipeReplies(event.translationX);
-      if (reaches && !crossed.get()) scheduleOnRN(swipeHaptic, platform);
+      if (reaches && !crossed.get()) scheduleOnRN(tick, platform);
       crossed.set(reaches);
     },
     onDeactivate: (event) => {

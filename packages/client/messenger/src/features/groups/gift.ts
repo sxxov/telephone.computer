@@ -1,12 +1,11 @@
+import { grouped } from "../../lib/format";
 import type { SpaceGift } from "../sync/usage-status";
 
 // The import gift's words (C134): what a new Space is given, in the owner's notice.
 
-const COUNT = new Intl.NumberFormat("en-US");
-
 /** A credit count as the screens write it: "10,000". */
 export function creditsText(credits: number): string {
-  return COUNT.format(credits);
+  return grouped(credits);
 }
 
 /** How long the count takes to rise to the gift, in milliseconds: long enough to notice, short enough not to wait for. */

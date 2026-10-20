@@ -4,6 +4,7 @@ import { Alert } from "react-native";
 import { copyName, unopenableText } from "./attachment";
 import { openFile, shareFile, type SystemFile } from "./device-file";
 import type { MediaState } from "./labels";
+import { SOMETHING_WENT_WRONG } from "../../lib/copy";
 
 // What happens when the person asks to open or share an attachment (NU-08):
 // the file is handed to the system (device-file.ts), and when it cannot be,
@@ -27,7 +28,7 @@ function systemFile(ready: r<Ready>, attachment: Attachment): SystemFile {
 
 function failed(error: unknown, what: string): void {
   Sentry.captureException(error);
-  Alert.alert(`Couldn't ${what}`, "Something went wrong. Try again.");
+  Alert.alert(`Couldn't ${what}`, SOMETHING_WENT_WRONG);
 }
 
 /** Opens an attachment's file in the system's viewer; a file that is not available says why. */

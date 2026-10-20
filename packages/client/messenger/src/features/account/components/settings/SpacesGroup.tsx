@@ -3,6 +3,12 @@ import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
 import { SPACES_CAPTION } from "../../settings-text";
+import {
+  TRY_AGAIN,
+  couldNotRead,
+  reading,
+  showMore,
+} from "../../../../lib/copy";
 
 export type SpacesViewProps = {
   /** Why the list is not shown yet, and the way to try again. */
@@ -22,14 +28,14 @@ export type SpacesViewProps = {
 export function SpacesGroup(props: r<SpacesViewProps>) {
   return (
     <FormSection title="Spaces" footer={SPACES_CAPTION}>
-      {props.state === "loading" && <FormRow title="Reading Spaces…" busy />}
+      {props.state === "loading" && <FormRow title={reading("Spaces")} busy />}
       {props.state === "failed" && (
-        <FormRow title="Could not load Spaces." tone="destructive" />
+        <FormRow title={couldNotRead("Spaces")} tone="destructive" />
       )}
       {props.state === "failed" && (
         <FormRow
           tone="tint"
-          title="Try again"
+          title={TRY_AGAIN}
           leading={<IconTile icon="warning" tone="tint" />}
           onPress={props.onRetry}
         />
@@ -38,7 +44,7 @@ export function SpacesGroup(props: r<SpacesViewProps>) {
       {props.more !== null && (
         <FormRow
           tone="tint"
-          title={props.more.loading ? "Reading Spaces…" : "Show more Spaces"}
+          title={props.more.loading ? reading("Spaces") : showMore("Spaces")}
           busy={props.more.loading}
           disabled={props.more.loading}
           leading={<IconTile icon="more" tone="tint" />}

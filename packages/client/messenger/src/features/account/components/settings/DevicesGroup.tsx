@@ -1,6 +1,7 @@
 import { IconTile } from "../../../../ui/components/IconTile";
 import { FormRow } from "../../../../ui/form/FormRow";
 import { FormSection } from "../../../../ui/form/FormSection";
+import { TRY_AGAIN, reading, showMore } from "../../../../lib/copy";
 
 /** One of the account's devices. This phone has no revoke: signing out ends it. */
 export type DeviceView = {
@@ -65,7 +66,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
       title="Devices"
       {...(props.footer === "" ? {} : { footer: props.footer })}
     >
-      {props.state === "loading" && <FormRow title="Reading devices…" busy />}
+      {props.state === "loading" && <FormRow title={reading("devices")} busy />}
       {props.state === "ready" && props.devices.length === 0 && (
         <FormRow title="No devices yet." />
       )}
@@ -75,7 +76,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
       {props.state === "failed" && (
         <FormRow
           tone="tint"
-          title="Try again"
+          title={TRY_AGAIN}
           leading={<IconTile icon="warning" tone="tint" />}
           onPress={props.onRetry}
         />
@@ -86,7 +87,7 @@ export function DevicesGroup(props: r<DevicesViewProps>) {
       {props.more !== null && (
         <FormRow
           tone="tint"
-          title={props.more.loading ? "Reading devices…" : "Show more devices"}
+          title={props.more.loading ? reading("devices") : showMore("devices")}
           busy={props.more.loading}
           disabled={props.more.loading}
           leading={<IconTile icon="more" tone="tint" />}

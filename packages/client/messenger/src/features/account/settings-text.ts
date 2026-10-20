@@ -1,4 +1,5 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
+import { countText, grouped } from "../../lib/format";
 import type { GroupItem } from "../groups/requests";
 import { overPlanText } from "../groups/seats";
 
@@ -42,9 +43,7 @@ export const NO_CONFIRMATION_TEXT =
 /** The line under the apps: how many are linked, and where the logins are. */
 export function linkedCaption(count: number): string {
   const apps =
-    count === 0
-      ? "No apps linked"
-      : `${String(count)} ${count === 1 ? "app" : "apps"} linked`;
+    count === 0 ? "No apps linked" : `${countText(count, "app")} linked`;
   return `${apps}. Your logins stay on this phone.`;
 }
 
@@ -94,9 +93,10 @@ export function spaceSubtitle(
 ): string {
   const parts: string[] = [ROLE_NAMES[group.role]];
   if (members !== null) {
-    const count = `${String(members.count)}${members.more ? "+" : ""}`;
     parts.push(
-      `${count} ${members.count === 1 && !members.more ? "member" : "members"}`,
+      members.more
+        ? `${grouped(members.count)}+ members`
+        : countText(members.count, "member"),
     );
   }
   const status = STATUS_NAMES[group.status];

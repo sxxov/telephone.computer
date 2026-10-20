@@ -4,6 +4,7 @@ import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
 import type { MemberRow } from "../members";
 import { readsMoreOnAppear, type More } from "../paging";
+import { reading, showMore } from "../../../lib/copy";
 
 export type MembersViewProps = {
   rows: readonly r<MemberRow>[];
@@ -50,7 +51,7 @@ export function MembersView(props: r<MembersViewProps>) {
       )}
       {!ios && more !== null && (
         <FormRow
-          title={more.loading ? "Reading members…" : "Show more members"}
+          title={more.loading ? reading("members") : showMore("members")}
           tone="tint"
           busy={more.loading}
           disabled={more.loading}

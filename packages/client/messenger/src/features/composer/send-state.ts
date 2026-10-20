@@ -4,7 +4,7 @@ import type {
 } from "@common/contracts/native/send";
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ComposerDraft } from "../../data/drafts";
-import { networkLabel } from "../chats/format";
+import { networkLabel } from "../../lib/network";
 import type { AccountState } from "../connections/account-status";
 import type { DeliveryNote } from "./outbox";
 

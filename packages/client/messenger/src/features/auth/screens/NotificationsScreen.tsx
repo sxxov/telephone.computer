@@ -1,7 +1,6 @@
-import * as Sentry from "@sentry/react-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
+import { openSystemSettings } from "../../../lib/platform/settings";
 import { useAskForNotifications } from "../api";
 import { NotificationsPage } from "../components/NotificationsPage";
 import { pathAfter } from "../first-run";
@@ -25,11 +24,7 @@ export function NotificationsScreen() {
       asking={ask.isPending}
       blocked={blocked}
       onTurnOn={() => ask.mutate()}
-      onOpenSettings={() => {
-        Linking.openSettings().catch((error: unknown) =>
-          Sentry.captureException(error),
-        );
-      }}
+      onOpenSettings={() => openSystemSettings()}
       onSkip={goOn}
     />
   );

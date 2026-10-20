@@ -3,11 +3,11 @@ import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect } from "react";
-import { Platform } from "react-native";
 import { appApi, secureStore } from "../../api/app";
 import type { ApiClient } from "../../api/client";
 import { routes } from "../../api/routes";
 import type { LinkedLocalAccount } from "../../connectors/runtime";
+import { PLATFORM } from "../../lib/platform/platform";
 import { appPlatform } from "../../native/app";
 import type { NativeBridge } from "../../native/read-model";
 import { useReadModel } from "../../native/context";
@@ -63,7 +63,7 @@ export async function removeRelayRegistration(
   const clearRegistration = (
     request: r<{ network: LocalConnection["network"] }>,
   ) =>
-    Platform.OS === "android"
+    PLATFORM === "android"
       ? appPlatform.clearPushRegistration(request)
       : Promise.resolve({ cleared: 0 });
   if (relayOrigin === null) {
@@ -101,7 +101,7 @@ export function usePushRegistration(
       appApi === null ||
       relayOrigin === null ||
       userId === null ||
-      Platform.OS !== "android" ||
+      PLATFORM !== "android" ||
       connections.length === 0
     )
       return;
@@ -123,7 +123,7 @@ export function usePushRegistration(
 export function useNotificationFocus(chatKey: string | null): void {
   useFocusEffect(
     useCallback(() => {
-      if (chatKey === null || Platform.OS !== "android") return undefined;
+      if (chatKey === null || PLATFORM !== "android") return undefined;
       return focusChat(appPlatform, chatKey, (error: unknown) =>
         Sentry.captureException(error),
       );
@@ -135,7 +135,7 @@ export function useNotificationFocus(chatKey: string | null): void {
 export function useNotificationSettings() {
   return useQuery({
     ...notificationSettingsQuery(appPlatform),
-    enabled: Platform.OS === "android",
+    enabled: PLATFORM === "android",
   });
 }
 

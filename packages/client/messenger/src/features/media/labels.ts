@@ -45,14 +45,3 @@ export function unavailableText(code: string): string {
     ? "Photo too large to show here"
     : "Photo not available";
 }
-
-/** Up to two initials of a name, for a chat or person with no photo. */
-export function initials(name: string): string {
-  const firsts = name
-    .split(/\s+/u)
-    .map((word: string) => /\p{L}/u.exec(word)?.[0] ?? "")
-    .filter((letter: string) => letter !== "");
-  const picked =
-    firsts.length > 1 ? `${firsts[0] ?? ""}${firsts.at(-1) ?? ""}` : firsts[0];
-  return (picked ?? name.trim().slice(0, 1)).toUpperCase();
-}

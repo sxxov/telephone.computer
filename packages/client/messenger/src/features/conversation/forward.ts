@@ -8,6 +8,7 @@ import type {
 } from "@common/contracts/native/send";
 import { NATIVE_FILE_NAME_MAX_LENGTH } from "@common/contracts/limits";
 import { mediaLabel } from "../media/labels";
+import { notOnThisPhone } from "../../lib/copy";
 
 // Forwarding one message to one chat (M14), on the person's word. A forward is
 // an ordinary send: the message's words as a text, or its file, which the
@@ -78,7 +79,7 @@ export function planForward(
   media: r<ReadMediaResponse> | undefined,
 ): ForwardPlan {
   if (event === null)
-    return { kind: "unavailable", text: "This message isn't on this phone." };
+    return { kind: "unavailable", text: notOnThisPhone("message") };
   if (event.removed)
     return { kind: "unavailable", text: "This message was removed." };
   if (event.media === null)

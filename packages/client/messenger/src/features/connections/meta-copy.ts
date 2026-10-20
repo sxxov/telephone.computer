@@ -1,4 +1,4 @@
-import { NETWORKS } from "../../ui/networks";
+import { networkLabel } from "../../lib/network";
 import type { IconName } from "../../ui/icons";
 import type { MetaNetwork } from "./meta-login";
 
@@ -21,7 +21,7 @@ export type MetaCopy = {
 
 /** The words for one network's link screens. */
 export function metaCopy(network: MetaNetwork): MetaCopy {
-  const name = NETWORKS[network].label;
+  const name = networkLabel(network);
   const provider = network === "instagram" ? "Instagram" : "Facebook";
   return {
     name,

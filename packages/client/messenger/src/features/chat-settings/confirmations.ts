@@ -1,5 +1,5 @@
 import type { Confirmation } from "../../ui/form/confirm";
-import { networkLabel } from "../chats/format";
+import { networkLabel } from "../../lib/network";
 import type { SourceNetwork } from "@common/contracts/source";
 import { clearMessage, type MemoryCount } from "./memory-count";
 import { removeFromSpaceText } from "./text";

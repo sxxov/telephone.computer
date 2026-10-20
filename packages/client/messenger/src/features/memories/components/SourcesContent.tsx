@@ -1,4 +1,5 @@
 import { View } from "react-native";
+import { formatDay } from "../../../lib/format";
 import { Chip } from "../../../ui/components/Chip";
 import { Icon } from "../../../ui/components/Icon";
 import { SecondaryButton } from "../../../ui/components/SecondaryButton";
@@ -11,7 +12,6 @@ import { FormSection } from "../../../ui/form/FormSection";
 import type { DeleteStep } from "../deletion";
 import {
   citedFromLabel,
-  dayLabel,
   ownerLabel,
   spaceLabel,
   type MemoryResult,
@@ -68,7 +68,7 @@ function Heading(props: r<{ memory: MemoryResult; now: number }>) {
   const { memory } = props;
   const where = [
     memory.spaceName === null ? "" : spaceLabel(memory.spaceName),
-    dayLabel(memory.at, props.now),
+    formatDay(memory.at, { now: props.now }),
   ].filter((part: string) => part !== "");
   return (
     <FormSection>

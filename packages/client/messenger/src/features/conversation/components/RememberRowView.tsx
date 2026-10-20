@@ -11,6 +11,7 @@ import { RowAction } from "../../../ui/components/RowAction";
 import { Text } from "../../../ui/components/Text";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { rememberText, type RememberRow } from "../remember-row";
+import { TRY_AGAIN } from "../../../lib/copy";
 
 export type RememberRowViewProps = {
   row: RememberRow;
@@ -31,9 +32,8 @@ function actionOf(
   if (row.kind === "saved" && !row.undoFailed)
     return { label: "Undo", run: () => props.onUndo(row.memoryId) };
   if (row.kind === "saved")
-    return { label: "Try again", run: () => props.onUndo(row.memoryId) };
-  if (row.kind === "failed")
-    return { label: "Try again", run: props.onRemember };
+    return { label: TRY_AGAIN, run: () => props.onUndo(row.memoryId) };
+  if (row.kind === "failed") return { label: TRY_AGAIN, run: props.onRemember };
   return null;
 }
 

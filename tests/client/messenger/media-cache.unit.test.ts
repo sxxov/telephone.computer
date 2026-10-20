@@ -82,21 +82,14 @@ test("an empty cache says so, and nothing is said before a clear ran", () => {
   expect(clearedText({ freedBytes: 0, files: 0, failed: [] })).toBe(
     "Nothing to clear. Photos and files load again when you open them.",
   );
-  // Sizes read in bytes up to a kilobyte, then kilobytes, then megabytes.
+  // Sizes read in bytes up to a kilobyte, then kilobytes, then megabytes, without a ".0".
   const sizes = [1, 1023, 1024, 1536, 1024 * 1024, 5.5 * 1024 * 1024].map(
     (freedBytes) =>
       clearedText({ freedBytes, files: 1, failed: [] }).match(
-        /Cleared 1 files, (.*?)\. /,
+        /Cleared 1 file, (.*?)\. /,
       )?.[1],
   );
-  expect(sizes).toEqual([
-    "1 bytes",
-    "1023 bytes",
-    "1.0 KB",
-    "1.5 KB",
-    "1.0 MB",
-    "5.5 MB",
-  ]);
+  expect(sizes).toEqual(["1 B", "1023 B", "1 KB", "1.5 KB", "1 MB", "5.5 MB"]);
 });
 
 test("every media read of a cleared connection is read again, and no other", async () => {

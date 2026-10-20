@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { IconTile } from "../../../ui/components/IconTile";
 import { FormRow } from "../../../ui/form/FormRow";
 import { FormSection } from "../../../ui/form/FormSection";
-import { networkLabel } from "../../chats/format";
+import { networkLabel } from "../../../lib/network";
 import type {
   LeaveAction,
   LeaveState,
