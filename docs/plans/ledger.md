@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-03 done — 2026-10-21
+
+- **Change:** `2471100b`: five lint rules for screens and routes (`app/**` and feature `screens`/`components` `.tsx`), `telephone.computer/ui/{allowed-imports,no-style,no-platform-branch,no-native-ui,no-styling-constants}`, in `tooling/eslint/ui-*.mjs`: only the kit's front door, `src/lib`, logic modules, React, expo-router, TanStack and contracts may be imported (another feature's screens and components may not; cross-feature logic waits for UL-40); no `style`/`StyleSheet`; no platform branches; no `Stack.SearchBar`/`Stack.Toolbar`/`Alert`; no styling constants. Not applied inside `src/ui` or `src/lib`.
+- **Ratchet:** today's 1,476 violations in 189 files are ESLint bulk suppressions (`eslint-suppressions.json`: allowed-imports 890, no-style 326, no-platform-branch 176, no-styling-constants 49, no-native-ui 35); guard check 10 fails when any file's count for a rule grows against `RATCHET_BASE`, following renames. A card that fixes violations runs `eslint --prune-suppressions` in the same change.
+- **Evidence:** `tests/lint/ui-library.e2e.test.mjs` (10, one valid and invalid sample per rule, scopes), `guard-suppressions.unit.test.ts` (7). Gate: all 254 messenger, contracts and snapshot files each in its own process (44 s); guard (10 checks), format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-08 done — 2026-10-21
 
 - **Change:** `95800013`: the UI library's public API. Twelve kit folders with an `index.ts` each (primitives, controls, lists, fields, overlays, identity, feedback, screens, patterns, domain/{chats,conversation,memories}, hooks); every RFC §7 component's prop types (one vocabulary: emphasis, tone, size roles, title/subtitle, label, value/onChange, selected, busy, disabled, role-only layout, segment; no colour or numeric size props) and a facade rendering today's nearest component, each naming the card that fills it. `src/ui/index.ts` exports components, prop types, `useBarActions` and the `dialogs`/`snackbar` services, and no theme, platform or scale; `jobs.ts` maps jobs to owners.
