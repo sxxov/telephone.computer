@@ -203,7 +203,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-01 | App rules written through ui.md | — | orch | done | 5ed8d7c5 |
 | UL-02 | Theme v2: roles | — | orch | todo | |
 | UL-04 | Catalogue pages, the Kit board and the usage script | — | orch | todo | |
-| UL-05 | Shared helpers (`src/lib`) | — | orch | todo | |
+| UL-05 | Shared helpers (`src/lib`) | — | orch | done | 35f122be |
 | UL-07 | Native groundwork and the dev clients | — | orch | todo | |
 | UL-07b | iOS dev client and the long-press shadow spike | UL-07 | orch | todo | |
 | UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | todo | |

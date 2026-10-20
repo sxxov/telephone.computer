@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-05 done — 2026-10-21
+
+- **Change:** `35f122be`: `src/lib` (pure barrel) with `usePagedRead` (13 paged reads, resets and 4 drains moved onto it), `format` (one date module keyed by the zone at call time; plurals, counts, bytes, badge cap), `names`, `network`, `copy` and `platform` (pure text and store values; React Native helpers for haptics, clipboard, share and settings imported by path). Removed 7 date formatters, 2 `sizeText`, 2 `chatTitle`, 3 network tables, 18 "Try again" literals and every `Platform.OS` outside `src/ui`; `Avatar` no longer imports a feature.
+- **Visible:** dates follow the phone's locale; counts over 999 are grouped; "Couldn't read/load" became "Could not read". Left for the kit cards: `Badge.badgeCount` and `ui/networks` labels (UL-15), the share in `native-actions` (UL-14), two reduced-motion hooks (UL-10); `useEveryChat` and search's drain wait for UL-40's merge.
+- **Evidence:** 8 new `lib-*` test files (41 tests). Gate: all 238 messenger, contracts and snapshot files each in its own process (parallel gate, 114 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-01 done — 2026-10-21
 
 - **Change:** `5ed8d7c5`: every ui.md sentence that contradicted §0 (R-1…R-13) now follows it and cites its rule: raised surfaces lighter (sheets included), pure greyscale, glass buttons on iOS in content, one prominent primary, radios and round checks, search at the top (48 dp Android), Space pills with the add as the last pill, chevron-only back on large-title pages, no app-drawn shadows with dimming overlays, callouts for flow notes, the flat Android chat list. The value tables are left to UL-02, with a note under each.
