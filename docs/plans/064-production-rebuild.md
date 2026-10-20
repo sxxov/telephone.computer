@@ -229,6 +229,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 
 ## Blockers
 
+- UL-07b (2026-10-21): the iOS dev client and an Android rebuild need about 7.5 GiB and 6.5 GiB free disk to finish; free disk is about 2.5 GiB, taken by another project's builds and the shared emulator's image (not ours to clear). Owner step: free about 5 GiB or pause the other project's builds. Until then kit cards check Android only; iOS captures and DR-11 wait.
 
 - NU-16 (2026-10-18): the flows are rewritten (`f7a88553`) and pass three times in a row on the Android emulator in light at default text. Still open: dark and largest text, and the device checks, wait for a quiet emulator (another project's app, `io.backemote.babe`, was launched on `emulator-5554` over adb during the dark runs and interrupted them); iOS waits for the iOS Simulator (not installed, disk).
 - DR-06 (2026-10-19): invite emails are built (C138) and off until the owner creates a Resend account, verifies the sending domain (DNS records) and supplies `EMAIL_API_KEY` and `EMAIL_FROM`; the links in them use the app scheme until the invite-link domain exists.
