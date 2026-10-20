@@ -3706,7 +3706,7 @@ contract tests.
 
 Steps: ScreenHeader (bar, large title, search, pill bar, layout roles; R-6, R-8; Android's large title drawn in
 content and collapsing into the toolbar), ListScreen, FormScreen, SheetScreen, FlowPage (replacing FirstRunPage and
-StepFrame), SelectionBar, ActionArea placement (RFC §7.9).
+StepFrame), SelectionBar, ActionArea placement (RFC §7.9). Header roles from UL-07's Simulator measurement (iOS 27, default text): title baseline to the search field's top 16 pt, search field 44 pt, search field to content 10 pt, title baseline to content 16 pt without search; Android uses the same gaps around its 48 dp field. The stacked iOS search stays visible at rest only with `hideWhenScrolling={false}`.
 
 Acceptance: contract tests; Kit board pages of each template on both platforms; DC-20 (kit part), DC-21 closed.
 
