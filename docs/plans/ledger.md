@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-11 done — 2026-10-21
+
+- **Change:** `21f1619a`…`2cb72b7c`: `src/ui/controls`: Button (iOS: the one primary `glassProminent` in the accent, every other button `glass`, system control sizes, icon on both platforms; Android: filled, tonal, text at 32/40/56 dp through the module, the @expo/ui Button family where full width, busy or a spoken label is needed), IconButton (glass circle; Material filled, tonal, standard; 44/48 targets), LinkText, `useBarActions` (close preset, trailing, menus; R-8 chevron-only back on every large-title page), ActionArea (one prominent primary; inset for UL-16), Chip and ChipBar (one native host each; counts in the label; the add as the last pill; destructive tone), Switch, SegmentedControl. The form row's end button is now the kit's small Button: R3-02/R3-04 visible on Link Apps.
+- **Open:** Android chips keep M3's 8 dp corners until a native pill shape lands (UL-07b's build); `InlineSuggestions` still passes `tertiary` (UL-21); Chip gains a network-badge slot when a screen card needs it.
+- **Evidence:** ui-kit-buttons (14), ui-kit-pills (11), updated ui-kit-controls; tests pinning the old row button rewritten. Android Kit captures in light, dark and large (`board/android-*-kit--*.jpg`, not on the live board). Gate: all 256 files each in its own process (40 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass.
+
 ## UL-03 done — 2026-10-21
 
 - **Change:** `2471100b`: five lint rules for screens and routes (`app/**` and feature `screens`/`components` `.tsx`), `telephone.computer/ui/{allowed-imports,no-style,no-platform-branch,no-native-ui,no-styling-constants}`, in `tooling/eslint/ui-*.mjs`: only the kit's front door, `src/lib`, logic modules, React, expo-router, TanStack and contracts may be imported (another feature's screens and components may not; cross-feature logic waits for UL-40); no `style`/`StyleSheet`; no platform branches; no `Stack.SearchBar`/`Stack.Toolbar`/`Alert`; no styling constants. Not applied inside `src/ui` or `src/lib`.

@@ -209,7 +209,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-08 | Kit skeleton: types and stub facades | UL-02 | orch | done | 95800013 |
 | UL-03 | Lint rules and the suppressions ratchet | UL-08 | orch | done | 2471100b |
 | UL-10 | Primitives | UL-04, UL-07, UL-08 | orch | todo | |
-| UL-11 | Buttons, links, bar actions and pills | UL-04, UL-07, UL-08 | orch | todo | |
+| UL-11 | Buttons, links, bar actions and pills | UL-04, UL-07, UL-08 | orch | done | 2cb72b7c |
 | UL-12 | Rows, lists and choice | UL-04, UL-05, UL-08 | orch | todo | |
 | UL-13 | Fields and search | UL-04, UL-07, UL-08 | orch | todo | |
 | UL-15 | Identity and feedback | UL-04, UL-08 | orch | todo | |
