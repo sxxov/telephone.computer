@@ -36,10 +36,10 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
-| DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | open |
-| DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | open |
-| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | open |
-| DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | open |
+| DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | doing: Menu `cfa72747`; AttachMenu UL-21, SourcesMenu UL-22 |
+| DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | doing: Sheet `cfa72747`; ReplySheet UL-21, memory sheet UL-22, CountrySheet UL-17, SignInSheet UL-24 |
+| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | doing: dialogs mounted once `cfa72747`; 13 Alert.alert in screen cards |
+| DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | doing: snackbar works on Android `cfa72747`; RememberRowView UL-21 |
 | DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | doing: ChipBar `2cb72b7c`; Chats UL-20 |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
@@ -63,7 +63,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
 | DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | open |
-| DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | open |
+| DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | done `cfa72747` |
 | DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
 | DL-02 | Query keys and defaults | 6 factories, 9 raw arrays, per-hook staleTime | qk, makeQueryClient | UL-40 | open |
 | DL-03 | Mutations and reporting | hand-written settle, 36 report closures | useAccountMutation, reportError | UL-40 | open |
@@ -121,17 +121,17 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
 | R3-23 | At the bottom, messages sit above the collapsed strip | conversation list inset | UL-21 | open |
-| R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | open |
-| R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: spike yes `759172a4` |
-| R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | open |
+| R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | doing: Sheet roles `cfa72747`; memory sheet UL-22 |
+| R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: ContextMenu on context-preview `cfa72747`; iOS check waits for UL-07b |
+| R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | doing: scrim at every detent `cfa72747`; reply sheet UL-21 (drop `scrim: none`) |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | doing: icon and quiet IconButton `2cb72b7c`; InlineSuggestions UL-21 |
 | R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: one look per platform `97386b9c`; screens move later |
 | R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | open |
 | R3-30 | Messages heading in search | search sections | UL-22 | open |
-| R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | open |
-| R3-32 | Native M3 menu, no clipped shadow | Menu on the Expressive module | UL-14 | open |
+| R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | doing: IconButton menu form `cfa72747`; search UL-22 |
+| R3-32 | Native M3 menu, no clipped shadow | Menu on the Expressive module | UL-14 | done in the kit `cfa72747` (no hand-drawn menu); search UL-22 |
 | R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | open |
-| R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | open |
+| R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | doing: Sheet title on both platforms `cfa72747`; Sources UL-22 |
 | R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | open |
 | R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | open |
 | R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | open |
