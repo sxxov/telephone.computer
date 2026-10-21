@@ -1,7 +1,4 @@
-import { View } from "react-native";
-import { SecondaryButton } from "../../../ui/components/SecondaryButton";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { Callout, Stack } from "../../../ui";
 import type { HistoryBanner } from "../usage-text";
 
 export type HistoryNoticeProps = {
@@ -15,58 +12,43 @@ export type HistoryNoticeProps = {
 };
 
 /**
- * The history banner on a Space's Chats tab (C134), above its chats: that history paused itself to save usage,
- * with the figures, and for the owner or an admin Continue or Keep paused. It is one alert for a screen reader.
+ * The history banner on a Space's Chats tab (C134), above its chats: a
+ * callout (§0 R-10) saying that history paused itself to save usage, with
+ * the figures, and for the owner or an admin Continue or Keep paused as its
+ * two quiet actions. A call that failed says why in a callout under it.
  */
 export function HistoryNotice(props: r<HistoryNoticeProps>) {
-  const theme = useTheme();
   const running = props.busy !== null;
+  const choice = props.banner.choice
+    ? {
+        action: {
+          label: props.busy === "continue" ? "Continuing…" : "Continue",
+          disabled: running,
+          busy: props.busy === "continue",
+          onPress: props.onContinue,
+        },
+        secondaryAction: {
+          label: props.busy === "pause" ? "Pausing…" : "Keep paused",
+          disabled: running,
+          busy: props.busy === "pause",
+          onPress: props.onKeepPaused,
+        },
+      }
+    : {};
   return (
-    <View
-      style={{
-        marginHorizontal: theme.space.lg,
-        marginBottom: theme.space.sm,
-        padding: theme.space.lg,
-        borderRadius: theme.radius.card,
-        backgroundColor: theme.tokens.card,
-        gap: theme.space.xs,
-      }}
+    <Stack
+      gap="item"
+      layout={{ margin: { horizontal: "screenMargin", bottom: "item" } }}
     >
-      <View
-        accessible
-        accessibilityRole="alert"
-        style={{ gap: theme.space.xs }}
-      >
-        <Text role="callout" strong>
-          {props.banner.title}
-        </Text>
-        <Text role="caption" color="mutedForeground">
-          {props.banner.body}
-        </Text>
-      </View>
-      {props.banner.choice && (
-        <View style={{ flexDirection: "row", gap: theme.space.sm }}>
-          <SecondaryButton
-            variant="text"
-            label={props.busy === "continue" ? "Continuing…" : "Continue"}
-            disabled={running}
-            onPress={props.onContinue}
-            layout={{ alignSelf: "flex-start" }}
-          />
-          <SecondaryButton
-            variant="text"
-            label={props.busy === "pause" ? "Pausing…" : "Keep paused"}
-            disabled={running}
-            onPress={props.onKeepPaused}
-            layout={{ alignSelf: "flex-start" }}
-          />
-        </View>
+      <Callout
+        tone="info"
+        title={props.banner.title}
+        body={props.banner.body}
+        {...choice}
+      />
+      {props.failure === "" ? null : (
+        <Callout tone="destructive" body={props.failure} />
       )}
-      {props.failure !== "" && (
-        <Text role="callout" color="failure">
-          {props.failure}
-        </Text>
-      )}
-    </View>
+    </Stack>
   );
 }

@@ -18,3 +18,13 @@ export function spelled(code: string): string {
     .map((group: string) => [...group].join(" "))
     .join(", ");
 }
+
+/** The words of the sign-in buttons' block. */
+export const SIGN_IN_WORDS = {
+  signingIn: "Signing in…",
+  googleUnavailable: "Google is not available in this build.",
+  agree: "By continuing you agree to the",
+  terms: "Terms of Service",
+  and: "and",
+  privacy: "Privacy Policy",
+} as const;

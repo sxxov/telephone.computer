@@ -7,6 +7,7 @@ import {
   nodes,
   pressable,
   styleOf,
+  symbols,
   text,
   useThemeKind,
   env,
@@ -188,24 +189,24 @@ test("the bar has Cancel and Done, labelled, and Done waits while a finish runs"
   ).toMatchObject({ accessibilityLabel: "Done", disabled: true });
 });
 
-test("on Android, Done is an M3 text button in the top app bar, which waits while a finish runs", () => {
-  // The router's Android toolbar button draws only an icon, so a word is a Compose text button in the bar's row.
+test("on Android, Done is a word in the top app bar, which waits while a finish runs", () => {
   useThemeKind("android");
   const { mounted, calls } = window();
   const right = nodes(mounted.tree, "Stack.Toolbar").find(
     (node) => node.props.placement === "right",
   );
-  expect(nodes(right, "Stack.Toolbar.Button")).toHaveLength(0);
-  const [done] = nodes(right, "TextButton");
-  expect(done?.props.enabled).toBe(true);
-  expect(text(done)).toBe("Done");
-  (done?.props.onClick as () => void)();
+  const done = pressable(right, "Done");
+  expect(done.props.accessibilityState).toEqual({ disabled: false });
+  (done.props.onPress as () => void)();
   expect(calls).toEqual(["finish"]);
 
   const busy = window({ busy: true });
-  expect(nodes(busy.mounted.tree, "TextButton").at(-1)?.props.enabled).toBe(
-    false,
+  const waiting = nodes(busy.mounted.tree, "Stack.Toolbar").find(
+    (node) => node.props.placement === "right",
   );
+  expect(pressable(waiting, "Done").props.accessibilityState).toEqual({
+    disabled: true,
+  });
 });
 
 test("only the sign-in's own pages open: https on the page's domains, and a frame inside the page is its own business", () => {
@@ -331,10 +332,11 @@ test("an error of ours shows in the error colour, before any other notice", () =
   );
   expect(text(mounted.tree)).toContain("Could not finish this sign-in");
   expect(text(mounted.tree)).not.toContain("You're not signed in yet.");
-  const note = nodes(mounted.tree, "Text").find((node) =>
-    text(node).includes("Could not finish"),
-  );
-  expect(styleOf(note!).color).toBe(env.theme.tokens.failure);
+  // It is a destructive callout, with its warning glyph; a notice of the page's is not.
+  expect(symbols(mounted.tree, "warning")).toHaveLength(1);
+  const quiet = window({}, { ...instagramStep, notice: "not_signed_in" });
+  expect(text(quiet.mounted.tree)).toContain("You're not signed in yet.");
+  expect(symbols(quiet.mounted.tree, "warning")).toHaveLength(0);
 });
 
 test("a page that does not load says so and loads afresh on Try again; leaving takes back a finish that was waiting", () => {
@@ -345,8 +347,10 @@ test("a page that does not load says so and loads afresh on Try again; leaving t
   mounted.flush();
   expect(nodes(mounted.tree, "WebView")).toHaveLength(0);
   expect(text(mounted.tree)).toContain("The page did not load");
-  // The reason is a row of a native form, and Try again is the button under it.
-  expect(nodes(nodes(mounted.tree, "Form")[0], "Section")).toHaveLength(1);
+  // The reason and its fix take the page's place, with Try again under them.
+  expect(text(mounted.tree)).toContain(
+    "Check your connection, then try again.",
+  );
   (pressable(mounted.tree, "Try again").props.onPress as () => void)();
   mounted.flush();
   expect(nodes(mounted.tree, "WebView")).toHaveLength(1);

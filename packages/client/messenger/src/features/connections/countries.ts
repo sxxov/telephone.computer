@@ -51,11 +51,6 @@ export const DEFAULT_COUNTRY: Country = COUNTRIES[0] ?? {
   dial: "60",
 };
 
-/** "Malaysia +60": a country as a screen reader hears the field's code. */
-export function optionText(country: r<Country>): string {
-  return `${country.name} +${country.dial}`;
-}
-
 /** "+60": the calling code as the number field shows it. */
 export function dialText(country: r<Country>): string {
   return `+${country.dial}`;

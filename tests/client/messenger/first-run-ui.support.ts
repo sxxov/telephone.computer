@@ -32,6 +32,34 @@ native.Alert.alert = (title: string, message: string | undefined) => {
   alerts.push({ title, message });
 };
 
+/**
+ * The app's dialogs shown (`dialogs.tell`, `confirm`, …), in order, as the kit's dialog host would
+ * draw them: their title and message.
+ */
+export const told: { title: string; message: string | undefined }[] = [];
+const { dialogSlot } = (await import(
+  realpathSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/src/ui/overlays/dialogs.ts",
+        import.meta.url,
+      ),
+    ),
+  )
+)) as {
+  dialogSlot: {
+    subscribe: (
+      listener: (
+        request: r<{ title: string; message?: string }> | null,
+      ) => void,
+    ) => () => void;
+  };
+};
+dialogSlot.subscribe((request) => {
+  if (request !== null)
+    told.push({ title: request.title, message: request.message });
+});
+
 /** How many times the system's settings for the app were opened. */
 export const settings = { opened: 0 };
 native.Linking.openSettings = () => {

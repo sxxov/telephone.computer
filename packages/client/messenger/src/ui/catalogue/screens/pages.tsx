@@ -1,17 +1,13 @@
 import { Fragment } from "react";
 import { ScrollView } from "react-native";
 import {
-  Callout,
-  FlowPage,
   FormRow,
   FormScreen,
   FormSection,
-  HeroIcon,
   ListScreen,
   ScreenHeader,
   SelectionBar,
   SheetScreen,
-  type FlowPageProps,
   type FormScreenProps,
   type ListScreenProps,
   type SelectionBarProps,
@@ -171,28 +167,6 @@ export function FormScreenPage() {
     <FormScreen {...page}>
       <SettingsSections />
     </FormScreen>
-  );
-}
-
-/** A new-Space step: title, subtitle, illustration, step progress, content and the action. */
-export function FlowPagePage() {
-  const page: Omit<FlowPageProps, "children"> = {
-    title: "Name Your Space",
-    subtitle: "A Space shares memories from chats you choose.",
-    illustration: <HeroIcon icon="people" />,
-    step: { step: 2, count: 4 },
-    action: {
-      primary: { label: "Continue", onPress: NOTHING },
-      secondary: { label: "Not now", emphasis: "tertiary", onPress: NOTHING },
-    },
-  };
-  return (
-    <FlowPage {...page}>
-      <Callout
-        tone="info"
-        body="Members see memories only from the chats you add."
-      />
-    </FlowPage>
   );
 }
 

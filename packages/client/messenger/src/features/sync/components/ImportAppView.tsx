@@ -1,47 +1,57 @@
-import { FormProgress } from "../../../ui/form/FormProgress";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
+import { BrandLogo, Callout, Progress, Stack, Text } from "../../../ui";
 import { countsText, shareText } from "../import-progress";
 import type { PhoneImport } from "../phone-import";
-import { BrandLogo } from "../../../ui/components/BrandLogo";
 
-/** The app's logo at the start of its row: the size Link Apps draws it at. */
-const LOGO = 40;
-
-/**
- * One linked app's import onto the phone (FTUE08, C131) as a section of the
- * native form: its own logo (C137) and name, then the system's progress view
- * under the phase and the share ("Receiving chats · 38%"), which is
- * indeterminate until chats start to arrive, with the counts under the bar
- * ("4,300 messages · 120/312 chats"). An import that is
- * stuck past its budget says why and what to do, in place of a bar that would
- * only go on spinning.
- */
-export function ImportAppView(props: r<{ app: PhoneImport }>) {
+/** The import's progress: the phase and share over the bar, the counts under it. */
+function Bar(props: r<{ app: PhoneImport }>) {
   const { app } = props;
   const share = shareText(app);
   const counts = countsText(app);
+  const phase =
+    share === null ? app.phaseLabel : `${app.phaseLabel} · ${share}`;
   return (
-    <FormSection>
-      <FormRow
-        leading={<BrandLogo network={app.network} size={LOGO} />}
-        title={app.name}
+    <Stack gap="item">
+      <Text textStyle="supporting">{phase}</Text>
+      <Progress
+        value={app.fraction}
+        accessibilityLabel={`${app.name}: ${phase}`}
       />
+      {counts === "" ? null : (
+        <Text textStyle="supporting" tone="secondary">
+          {counts}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+/**
+ * One linked app's import onto the phone (FTUE08, C131): its own logo (C137)
+ * and name, then the native progress bar under the phase and the share
+ * ("Receiving chats · 38%"), which is indeterminate until chats start to
+ * arrive, with the counts under the bar ("4,300 messages · 120/312 chats").
+ * An import that is stuck past its budget says why and what to do in a
+ * callout, in place of a bar that would only go on spinning.
+ */
+export function ImportAppView(props: r<{ app: PhoneImport }>) {
+  const { app } = props;
+  return (
+    <Stack gap="item">
+      <Stack direction="horizontal" gap="item" align="center">
+        <BrandLogo network={app.network} size="row" decorative />
+        <Text textStyle="body" strong>
+          {app.name}
+        </Text>
+      </Stack>
       {app.stuck === null ? (
-        <FormProgress
-          title={
-            share === null ? app.phaseLabel : `${app.phaseLabel} · ${share}`
-          }
-          fraction={app.fraction}
-          note={counts === "" ? null : counts}
-        />
+        <Bar app={app} />
       ) : (
-        <FormRow
+        <Callout
           tone="destructive"
           title={app.stuck.reason}
-          subtitle={app.stuck.fix}
+          body={app.stuck.fix}
         />
       )}
-    </FormSection>
+    </Stack>
   );
 }

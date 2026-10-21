@@ -149,13 +149,15 @@ export function Disc(props: r<Omit<DiscProps, "layout"> & { place: Place }>) {
   );
 }
 
-/** A linked app's own logo at a place (C137), the size an app's mark is drawn at. */
-export function AppLogo(props: r<{ place: Place; network: SourceNetwork }>) {
+/** A linked app's own logo at a place (C137), at the size an app's mark is drawn at unless it says. */
+export function AppLogo(
+  props: r<{ place: Place; network: SourceNetwork; size?: number }>,
+) {
   const scale = useArtScale();
   return (
     <BrandLogo
       network={props.network}
-      size={44 * scale}
+      size={(props.size ?? 44) * scale}
       layout={placed(props.place, scale)}
     />
   );

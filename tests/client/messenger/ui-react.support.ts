@@ -63,16 +63,16 @@ const fakeHooks = {
     const cell = cellOf(() =>
       typeof initial === "function" ? (initial as () => T)() : initial,
     );
-    return [
-      cell.value,
-      (next: T | ((previous: T) => T)) => {
-        cell.value =
-          typeof next === "function"
-            ? (next as (previous: T) => T)(cell.value)
-            : next;
-        owner.dirty = true;
-      },
-    ] as const;
+    // React keeps a state's setter the same function for the component's life, so an effect that
+    // depends on it runs once; the rig keeps it in the next cell.
+    const setter = cellOf(() => (next: T | ((previous: T) => T)) => {
+      cell.value =
+        typeof next === "function"
+          ? (next as (previous: T) => T)(cell.value)
+          : next;
+      owner.dirty = true;
+    });
+    return [cell.value, setter.value] as const;
   },
   useEffect: (run: () => void | (() => void), deps?: readonly unknown[]) => {
     const slot = (rig.slots[rig.effectCursor++] ??= {});

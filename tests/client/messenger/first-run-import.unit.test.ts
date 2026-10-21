@@ -3,6 +3,8 @@ import { expect, test } from "bun:test";
 import { counts, fact, importsOf } from "./first-run-ui.support";
 import {
   draw,
+  env,
+  everyNode,
   loadSource,
   nodes,
   pressable,
@@ -65,10 +67,8 @@ test("each phase of the import is drawn with its words and counts, in a native b
   expect(text(receiving)).toContain("Receiving chats · 38%");
   // The counts as the owner asked for them (C137): n messages · n/n chats.
   expect(text(receiving)).toContain("4,300 messages · 120/312 chats");
-  expect(nodes(receiving, "ProgressView")[0]?.props.value).toBeCloseTo(
-    120 / 312,
-    6,
-  );
+  // The native bar holds the share in whole percent, as its words say it.
+  expect(nodes(receiving, "ProgressView")[0]?.props.value).toBeCloseTo(0.38, 6);
   const creating = importPage(importing(CREATING));
   expect(text(creating)).toContain("Creating chats · 96%");
   const done = importPage(importing(DONE));
@@ -89,24 +89,17 @@ test("the app is drawn with its own logo, and the words sit where the earlier pa
   // WhatsApp's logo is vector art (C137), not a generic glyph in a tile.
   expect(nodes(tree, "Svg").length).toBeGreaterThan(0);
   expect(symbols(tree, "whatsapp")).toHaveLength(0);
-  // The intro is the form's first block, spaced from the bar like every first-run page: the large title, then the words.
-  const intro = nodes(tree, "View").find(
-    (node) => styleOf(node).paddingTop === 16,
+  // The page's own words come first, under its large title; each app follows with its bar, then the footnote.
+  const page = text(tree);
+  expect(page.indexOf("Importing Chats")).toBeLessThan(
+    page.indexOf("Newest chats first."),
   );
-  expect(text(intro)).toContain("Importing Chats");
-  expect(text(intro)).toContain("Newest chats first.");
-  // The note is a form footer, in the footers' own text style, not a caption of its own.
-  const footer = nodes(tree, "Column").find((node) =>
-    text(node).includes("Your chats are read on this phone."),
+  expect(page.indexOf("Newest chats first.")).toBeLessThan(
+    page.indexOf("WhatsApp"),
   );
-  expect(footer).toBeDefined();
-  expect(
-    nodes(tree, "Text").some(
-      (node) =>
-        node.props.children ===
-        "Your chats are read on this phone. Memories appear as they are found.",
-    ),
-  ).toBe(false);
+  expect(page.indexOf("4,300 messages")).toBeLessThan(
+    page.indexOf("Your chats are read on this phone."),
+  );
 });
 
 test("an import stuck past its budget replaces its bar with the reason and the fix, and one app's trouble leaves the others' bars alone", () => {
@@ -162,18 +155,20 @@ test("before the checklists are read the page waits on the system spinner; with 
   ).toThrow();
 });
 
-test("on Android the counts sit 8 dp under the bar in bodySmall, as iOS spaces its footnote (fd669a8f)", () => {
-  useThemeKind("android");
-  const tree = importPage(importing(RECEIVING));
-  const note = nodes(tree, "ComposeText").find((node) =>
-    text(node).includes("4,300 messages"),
-  );
-  // The caption style's Compose form (nativeFont).
-  expect(note?.props.style).toEqual({
-    typography: "bodySmall",
-    fontWeight: "400",
-  });
-  expect(note?.props.modifiers).toEqual([
-    expect.objectContaining({ $type: "padding", top: 8 }),
-  ]);
+test("on both platforms each app's counts sit under its bar in the supporting style, in the secondary tone", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const tree = importPage(importing(RECEIVING));
+    const note = nodes(tree, "Text").find((node) =>
+      text(node).includes("4,300 messages"),
+    )!;
+    expect(styleOf(note).fontSize).toBe(
+      env.theme.textStyle.supporting.rn.fontSize,
+    );
+    const bar = nodes(tree, "View").find(
+      (node) => node.props.accessibilityRole === "progressbar",
+    )!;
+    const order = everyNode(tree);
+    expect(order.indexOf(bar)).toBeLessThan(order.indexOf(note));
+  }
 });

@@ -1,11 +1,9 @@
-import { expect, mock, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { WhatsAppLoginStatus } from "@common/contracts/connector";
 import { WHATSAPP_PAIRING_CODE_DISPLAY_MS } from "@common/contracts/limits";
-import { fileURLToPath } from "node:url";
 import { PAIRING_CODE_REQUEST_BUDGET_MS } from "../../../packages/client/messenger/src/limits";
 import {
   codeView,
-  countdownText,
   requestWhatsAppCode,
 } from "../../../packages/client/messenger/src/features/connections/whatsapp-stages";
 import "./first-run-ui.support";
@@ -31,17 +29,6 @@ import {
 // (C131, NU-12). Each state here is made by the real login, on timers the test
 // moves, and then drawn: the screen shows what FT-07's budgets decided.
 
-const source = (path: string) =>
-  fileURLToPath(
-    new URL(`../../../packages/client/messenger/src/${path}`, import.meta.url),
-  );
-// The copy icon reads the clipboard through a mutation; here it copies nothing.
-await mock.module(
-  source("features/connections/components/copy-code.ts"),
-  () => ({
-    useCopyCode: () => ({ copied: false, pending: false, copy: noop }),
-  }),
-);
 const WhatsAppCodeStage = await loadSource(
   "features/connections/components/WhatsAppCodeStage.tsx",
   "WhatsAppCodeStage",
@@ -140,10 +127,13 @@ test("the countdown follows the deadline the login settled, and at zero the page
     kind: "waiting",
     remainingMs: WHATSAPP_PAIRING_CODE_DISPLAY_MS - 19_000,
   });
+  // The page counts down to the login's own deadline, on the phone's clock, which the login's is in the app.
+  expect(early).toMatchObject({ expiresAt: login.getState().codeExpiresAt });
+  const realNow = Date.now;
+  Date.now = () => timers.now();
   const waiting = stage(early);
-  expect(text(waiting)).toContain(
-    countdownText(WHATSAPP_PAIRING_CODE_DISPLAY_MS - 19_000),
-  );
+  Date.now = realNow;
+  expect(text(waiting)).toContain("Expires in 2:41");
   expect(text(waiting)).toContain("Waiting for WhatsApp…");
   expect(nodes(waiting, "ProgressView")).toHaveLength(1);
   // The deadline arrives: the attempt ends there, with the countdown at zero.

@@ -6,12 +6,14 @@ import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   draw,
+  env,
   modifiersOf,
   nodes,
   pressable,
   symbols,
   text,
   useThemeKind,
+  type Node,
   type ThemeKind,
 } from "./ui.support";
 import type { SpaceUsage } from "@common/contracts/http/usage";
@@ -491,15 +493,19 @@ test("a Chats tab's banner has the figures and the same two buttons, and the per
         .map((node) => text(node))
         .join(" "),
     ).toContain("Could not reach the server.");
+    // The banner is the kit's callout: its words are one element, and a change of them is announced.
     expect(
       nodes(tree, "View").some(
-        (node) => node.props.accessibilityRole === "alert",
+        (node) =>
+          node.props.accessible === true &&
+          node.props.accessibilityLiveRegion === "polite" &&
+          text(node).includes("History paused to save usage"),
       ),
     ).toBe(true);
   }
 });
 
-test("the Chats banner's actions are the kit's native text buttons and sit in content, so none is glass", () => {
+test("the Chats banner's actions are the callout's quiet buttons: plain glass on iOS (§0 R-3), never the prominent one, and Material text buttons on Android", () => {
   const banner = historyBanner(STATES.auto_paused)!;
   const props = {
     banner,
@@ -509,26 +515,25 @@ test("the Chats banner's actions are the kit's native text buttons and sit in co
     failure: "",
   };
   useThemeKind("ios");
+  env.system.os = "ios";
   const ios = draw(HistoryNotice, props);
   const buttons = nodes(ios, "SwiftButton");
   expect(buttons).toHaveLength(2);
-  for (const button of buttons) {
-    const types = modifiersOf(button).map((modifier) => modifier.$type);
-    // A borderless text button: the system's own, with no glass style or effect.
+  for (const button of buttons)
     expect(
       modifiersOf(button).find((modifier) => modifier.$type === "buttonStyle")
         ?.style,
-    ).toBe("borderless");
-    expect(types).not.toContain("glassEffect");
-  }
+    ).toBe("glass");
   useThemeKind("android");
+  env.system.os = "android";
   const android = draw(HistoryNotice, props);
-  expect(nodes(android, "TextButton")).toHaveLength(2);
+  const quiet = ["Continue", "Keep paused"].map(
+    (label) => pressable(android, label).props.native as Node,
+  );
+  expect(quiet.map((node) => node.props.variant)).toEqual(["text", "text"]);
   expect(nodes(android, "FilledTonalButton")).toHaveLength(0);
-  for (const tree of [ios, android]) {
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
-  }
+  expect(nodes(android, "GlassView")).toHaveLength(0);
+  env.system.os = "ios";
 });
 
 test("the seat limit's refusal offers the owner Upgrade on the invite page, and nobody else", () => {

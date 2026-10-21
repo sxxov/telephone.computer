@@ -10,6 +10,7 @@ import {
   SearchablePickerSheetPage,
 } from "./pages";
 import { ArtPage, SelectableListPage, SelectedStripPage } from "./picker";
+import { SignInProvidersPage } from "./signin";
 
 /** The pages of `src/ui/patterns`: every pattern, each variant and state. */
 export const PATTERN_PAGES: readonly CataloguePage[] = [
@@ -44,4 +45,10 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
     SearchablePickerSheetPage,
   ),
   entry("art", "Illustration parts", ["Art"], ArtPage),
+  entry(
+    "sign-in-providers",
+    "Sign-in providers",
+    ["SignInProviders"],
+    SignInProvidersPage,
+  ),
 ];

@@ -1,4 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
+import type { LinkedLocalAccount } from "../../connectors/runtime";
 import { networkLabel } from "../../lib/network";
 import { linkingAvailable } from "./meta-availability";
 
@@ -11,6 +12,17 @@ const ORDER: readonly SourceNetwork[] = [
   "instagram",
   "facebook_messenger",
 ];
+
+/** The apps that have a linked account on this phone. */
+export function linkedNetworks(
+  accounts: readonly r<LinkedLocalAccount>[],
+): ReadonlySet<SourceNetwork> {
+  return new Set(
+    accounts.map(
+      (account: r<LinkedLocalAccount>) => account.connection.network,
+    ),
+  );
+}
 
 /** How each app is linked, under its name. */
 const METHODS: Record<SourceNetwork, string> = {

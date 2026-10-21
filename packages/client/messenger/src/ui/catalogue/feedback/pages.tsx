@@ -32,6 +32,14 @@ const CALLOUTS: readonly (CalloutProps & { name: string })[] = [
     action: { label: "Learn more", onPress: NOTHING },
   },
   {
+    name: "Info, asking a choice with two quiet actions",
+    tone: "info",
+    title: "History paused to save usage",
+    body: "18,000 of 40,000 messages read this month.",
+    action: { label: "Continue", onPress: NOTHING },
+    secondaryAction: { label: "Keep paused", onPress: NOTHING },
+  },
+  {
     name: "Warning",
     tone: "warning",
     body: "Your phone is offline. New messages wait.",

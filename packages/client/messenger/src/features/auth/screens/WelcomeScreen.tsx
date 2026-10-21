@@ -1,23 +1,26 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
-import { Alert } from "react-native";
-import {
-  appleSignInAvailable,
-  googleSignInAvailable,
-} from "../../../auth/native-providers";
+import { dialogs } from "../../../ui";
 import { useSignInWithProvider } from "../../account/api";
 import { errorText } from "../../account/messages";
 import type { SignInOutcome } from "../../account/sign-in";
 import { useLinkedAccounts } from "../../connections/api";
 import { WelcomePage } from "../components/WelcomePage";
 import { firstRun } from "../first-run";
+import { LEGAL_NOT_YET, type LegalPage } from "../legal";
 import { profileDraft } from "../profile";
+import { signInProviders } from "../providers";
 import { afterSignIn } from "../sign-in-step";
 
-/** A sign-in that failed, in the system's own alert: the reason, and what to do about it. */
+/** A sign-in that failed, in the app's dialog: the reason, and what to do about it. */
 function showFailure(message: string): void {
-  Alert.alert("Couldn't Sign In", message);
+  void dialogs.tell({ title: "Couldn't Sign In", message });
+}
+
+/** A legal page the person asked for, which is not published yet: says when it will be. */
+function showLegal(page: LegalPage): void {
+  void dialogs.tell(LEGAL_NOT_YET[page]);
 }
 
 /** FTUE01's screen: signs in with the provider chosen, and goes on to the first run. */
@@ -52,12 +55,10 @@ export function WelcomeScreen() {
   };
   return (
     <WelcomePage
-      providers={{
-        apple: appleSignInAvailable,
-        google: googleSignInAvailable,
-      }}
+      providers={signInProviders()}
       signingIn={signIn.isPending}
       onChoose={choose}
+      onLegal={showLegal}
     />
   );
 }

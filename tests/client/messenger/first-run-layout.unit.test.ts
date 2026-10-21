@@ -12,11 +12,11 @@ import {
   type Node,
 } from "./ui.support";
 
-// One layout for the first run's pages (DR-03, from the owner's review, folded
-// into the kit's FirstRunPage by DR-08): the words start the same distance
-// under the bar on a plain page and on a form page, notes are left aligned
-// like the page's words (on Android at a group footer's size, on iOS the
-// callout size), and First Space is no longer centred.
+// One layout for the first run's pages: each is the kit's FlowPage (UL-24), so
+// the words start the same distance under the bar on a plain page and on a
+// form page (the kit's rule, pinned in ui-kit-templates and ui-kit-flow),
+// notes are footnotes left aligned like the page's words, and nothing is
+// centred. These pin what the pages give the template, not its look.
 
 const FirstSpaceScreen = await loadSource(
   "features/auth/screens/FirstSpaceScreen.tsx",
@@ -33,49 +33,27 @@ const AllSetPage = await loadSource(
 
 const noop = () => undefined;
 
-/** How far under the bar a plain page's content starts: the scroll view's padding and the content's margin. */
-function plainTop(tree: unknown): number {
-  const [scroll] = nodes(tree, "ScrollView");
-  const padding = (
-    scroll?.props.contentContainerStyle as { paddingTop: number }
-  ).paddingTop;
-  const content = nodes(scroll, "View").find(
-    (node) => styleOf(node).marginTop !== undefined,
-  )!;
-  return padding + (styleOf(content).marginTop as number);
-}
-
-/** How far under the bar a form page's intro starts on Android: the list's padding and the intro's own. */
-function formTop(tree: unknown): number {
-  const [list] = nodes(tree, "LazyColumn");
-  const padding = (list?.props.contentPadding as { top: number }).top;
-  const intro = nodes(list, "View").find(
-    (node) => styleOf(node).paddingTop !== undefined,
-  )!;
-  return padding + (styleOf(intro).paddingTop as number);
-}
-
-test("First Space is left aligned like the other pages: its words, its picture, then the note at a footer's size on Android and the callout size on iOS, with room between", () => {
+test("First Space is left aligned like the other pages: its words, its picture, then the note as a footnote, with the same words on both platforms", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
+    env.system.os = kind;
     const tree = draw(FirstSpaceScreen, {});
     const words = nodes(tree, "Text").map((node: r<Node>) => text(node));
-    // Android draws the title first, as the large top app bar's title; iOS's is the system bar's.
+    // Android draws the title first, as the large title in content; iOS's is the system bar's.
     expect(words[kind === "android" ? 1 : 0]).toBe(
       "A Space shares memories from chats you choose with family or teammates.",
     );
     const note = nodes(tree, "Text").find((node) =>
       text(node).startsWith("Not ready?"),
     )!;
+    // Both platforms put the add as the last Space pill (§0 R-7), so the note says the same.
+    expect(text(note)).toBe(
+      "Not ready? Add a Space any time with the Plus icon after your Space pills.",
+    );
     expect(styleOf(note).textAlign).toBeUndefined();
     expect(styleOf(note).fontSize).toBe(
-      env.theme.type[kind === "android" ? "caption" : "callout"].fontSize,
+      env.theme.textStyle.caption.rn.fontSize,
     );
-    const block = nodes(tree, "View").find(
-      (node) =>
-        styleOf(node).marginTop === 24 && nodes(node, "Text").includes(note),
-    );
-    expect(block).toBeDefined();
     // Nothing on the page is centred text.
     expect(
       nodes(tree, "Text").filter(
@@ -83,10 +61,12 @@ test("First Space is left aligned like the other pages: its words, its picture, 
       ),
     ).toEqual([]);
   }
+  env.system.os = "ios";
 });
 
-test("on Android every first-run page, plain or form, starts with its title as M3's large title 24 dp under the bar, the words 8 dp under it", () => {
+test("on Android every first-run page starts with its title as the large title in content, a header, then its words", () => {
   useThemeKind("android");
+  env.system.os = "android";
   const howItWorks = draw(HowItWorksPage, {
     page: 0,
     onPage: noop,
@@ -99,26 +79,20 @@ test("on Android every first-run page, plain or form, starts with its title as M
     memories: null,
     onOpen: noop,
   });
-  expect(plainTop(howItWorks)).toBe(24);
-  expect(plainTop(firstSpace)).toBe(24);
-  expect(formTop(allSet)).toBe(24);
-  for (const [tree, title] of [
-    [howItWorks, "One Inbox"],
-    [firstSpace, "First Space"],
-    [allSet, "You're All Set"],
+  for (const [tree, title, words] of [
+    [howItWorks, "One Inbox", "WhatsApp, Instagram and Messenger"],
+    [firstSpace, "First Space", "A Space shares memories"],
+    [allSet, "You're All Set", "Your chats are in one place"],
   ] as const) {
     const [first, second] = nodes(tree, "Text");
     expect(text(first)).toBe(title);
     expect(first?.props.accessibilityRole).toBe("header");
-    expect(styleOf(first!).fontSize).toBe(env.theme.type.largeTitle.fontSize);
-    const words = nodes(tree, "View").find(
-      (node) =>
-        styleOf(node).marginTop === 8 &&
-        second !== undefined &&
-        nodes(node, "Text").includes(second),
+    expect(styleOf(first!).fontSize).toBe(
+      env.theme.textStyle.screenTitle.rn.fontSize,
     );
-    expect(words).toBeDefined();
+    expect(text(second)).toContain(words);
   }
   // The pager's picture draws the apps' own logos, not the generic glyphs.
   expect(symbols(howItWorks, "whatsapp")).toHaveLength(0);
+  env.system.os = "ios";
 });

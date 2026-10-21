@@ -21,6 +21,8 @@ export type CalloutProps = {
   title?: string;
   body: string;
   action?: Action;
+  /** A second quiet action beside the first, for a callout that asks a choice: "Keep paused" beside "Continue". */
+  secondaryAction?: Action;
   media?: CalloutMedia;
   layout?: Layout;
 };
@@ -75,6 +77,41 @@ function Words(props: r<CalloutProps & { spoken: string }>) {
   );
 }
 
+/** One quiet action, in the words' column. */
+function QuietButton(props: r<{ action: Action }>) {
+  const { action } = props;
+  return (
+    <Button
+      label={action.label}
+      onPress={action.onPress}
+      emphasis="tertiary"
+      size="small"
+      {...(action.icon === undefined ? {} : { icon: action.icon })}
+      {...(action.disabled === undefined ? {} : { disabled: action.disabled })}
+      {...(action.busy === undefined ? {} : { busy: action.busy })}
+      {...(action.accessibilityLabel === undefined
+        ? {}
+        : { accessibilityLabel: action.accessibilityLabel })}
+    />
+  );
+}
+
+/** The callout's actions: one, or two side by side when it asks a choice. */
+function Actions(props: r<{ action?: Action; secondaryAction?: Action }>) {
+  const theme = useTheme();
+  const actions = [props.action, props.secondaryAction].filter(
+    (action): action is r<Action> => action !== undefined,
+  );
+  if (actions.length === 0) return null;
+  return (
+    <View style={{ flexDirection: "row", gap: theme.layout.item }}>
+      {actions.map((action: r<Action>) => (
+        <QuietButton key={action.label} action={action} />
+      ))}
+    </View>
+  );
+}
+
 /**
  * An explanation set apart from the page (§0 R-10): one shape for every
  * notice, banner and hint, on both platforms. A raised surface (lighter than
@@ -111,27 +148,12 @@ export function Callout(props: r<CalloutProps>) {
           {props.media === undefined ? null : (
             <CalloutPicture media={props.media} />
           )}
-          {props.action === undefined ? null : (
-            <Button
-              label={props.action.label}
-              onPress={props.action.onPress}
-              emphasis="tertiary"
-              size="small"
-              layout={{ align: "start" }}
-              {...(props.action.icon === undefined
-                ? {}
-                : { icon: props.action.icon })}
-              {...(props.action.disabled === undefined
-                ? {}
-                : { disabled: props.action.disabled })}
-              {...(props.action.busy === undefined
-                ? {}
-                : { busy: props.action.busy })}
-              {...(props.action.accessibilityLabel === undefined
-                ? {}
-                : { accessibilityLabel: props.action.accessibilityLabel })}
-            />
-          )}
+          <Actions
+            {...(props.action === undefined ? {} : { action: props.action })}
+            {...(props.secondaryAction === undefined
+              ? {}
+              : { secondaryAction: props.secondaryAction })}
+          />
         </View>
       </View>
     </Surface>

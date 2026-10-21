@@ -16,4 +16,6 @@ export const PATTERN_ROLES = {
   sheetListShare: 0.6,
   /** The widest a pick's first name in the picked strip is drawn: the strip avatar (the same on both platforms) and a little more. */
   stripName: IOS_SIZES.avatar.strip + SPACING[4],
+  /** The brand lockup's drawn height on the welcome page (C137): the mark over the wordmark, the one thing on the page. */
+  lockup: 120,
 } as const;

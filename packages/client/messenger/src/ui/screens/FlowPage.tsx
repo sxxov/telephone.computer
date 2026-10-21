@@ -2,13 +2,21 @@ import type { ReactElement, ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { HIDDEN } from "../components/a11y";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
-import { ActionAreaScope } from "../controls/actionInset";
-import { useBarActions } from "../controls/BarActions";
+import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { StepProgress } from "../feedback/StepProgress";
+import { FormPlain } from "../form/FormPlain";
+import { FormScreen as NativeForm } from "../form/FormScreen";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import { screenMargin } from "../theme/layout";
 import { useTheme } from "../theme/useTheme";
+import { FlowBar, useLeaveFromRoot, type FlowSkip } from "./flow/FlowBar";
+import {
+  FlowDots,
+  FlowPager,
+  type FlowPageItem,
+  type FlowPages,
+} from "./flow/FlowPager";
 import { HeaderBar } from "./header/HeaderBar";
 import { useHeaderState, type HeaderState } from "./header/state";
 import { useEndRoom } from "./room";
@@ -21,35 +29,72 @@ export type FlowPageProps = {
   illustration?: ReactElement;
   /** Where the page is in its flow, drawn as step progress. */
   step?: { step: number; count: number };
+  /**
+   * Pages the person swipes through in place of one subtitle and picture
+   * (How It Works): each brings its own, the title is the page shown's, and
+   * the page indicator sits just above the action area (ui.md 1.4).
+   */
+  pages?: FlowPages;
+  /**
+   * The content is native groups (`FormSection`s: rows, text fields), so the
+   * page is a native form (C132) whose first block is the title, subtitle,
+   * picture and step progress. Without it the content is plain views.
+   */
+  form?: boolean;
+  /**
+   * A plain block that heads the content, under the words and the step
+   * progress, which (unlike the illustration) a person uses: About You's
+   * photo. On a native form it is part of the form's first block.
+   */
+  lead?: ReactElement;
   children?: ReactNode;
+  /** A footnote under the content, in the caption style. */
+  note?: string;
   action: ActionAreaProps;
+  /** A text action at the bar's trailing side: "Skip". */
+  skip?: FlowSkip;
   /**
    * A back that is not the stack's: a page with stages of its own steps back
    * through them, and the stack's back button and swipe give way to it.
    * Without it the page keeps the system's back (§0 R-8).
    */
   onBack?: () => void;
+  /**
+   * The page can also open its flow's stack from elsewhere (Link Your Chat
+   * Apps from Settings): opened that way, it still has a way back.
+   */
+  opened?: boolean;
 };
 
 /** The scroll events the title reads arrive about once a frame. */
 const SCROLL_THROTTLE = 16;
 
-/** A page's own back, as the bar's leading action. */
-function OwnBack(props: r<{ onBack: () => void }>) {
-  return useBarActions({
-    leading: { label: "Back", icon: "back", onPress: props.onBack },
-  });
-}
-
-/**
- * The page's blocks, one `section` apart so the space above and below each
- * is the same (R3-46): the subtitle, the illustration, the step progress
- * with the same room on both sides (R3-45), then the content.
- */
-function Blocks(props: r<FlowPageProps>) {
+/** A page's words and picture: the subtitle, then the illustration a `section` under it. */
+function Intro(props: r<FlowPageItem>) {
   const theme = useTheme();
   return (
     <View style={{ gap: theme.layout.section }}>
+      <Text textStyle="body" tone="secondary">
+        {props.subtitle}
+      </Text>
+      {props.illustration === undefined ? null : (
+        <View {...HIDDEN}>{props.illustration}</View>
+      )}
+    </View>
+  );
+}
+
+/** The page's words and picture: its own, or a pager of pages that each bring theirs. */
+function Lead(props: r<FlowPageProps>) {
+  if (props.pages !== undefined)
+    return (
+      <FlowPager
+        pages={props.pages}
+        render={(item: r<FlowPageItem>) => <Intro {...item} />}
+      />
+    );
+  return (
+    <>
       {props.subtitle === undefined ? null : (
         <Text textStyle="body" tone="secondary">
           {props.subtitle}
@@ -58,10 +103,35 @@ function Blocks(props: r<FlowPageProps>) {
       {props.illustration === undefined ? null : (
         <View {...HIDDEN}>{props.illustration}</View>
       )}
+    </>
+  );
+}
+
+/** The footnote, as a group's footer is drawn. */
+function Note(props: r<{ children: string }>) {
+  return (
+    <Text textStyle="caption" tone="secondary">
+      {props.children}
+    </Text>
+  );
+}
+
+/**
+ * The page's blocks, one `section` apart so the space above and below each
+ * is the same (R3-46): the words and picture, the step progress with the
+ * same room on both sides (R3-45), then the content and the footnote.
+ */
+function Blocks(props: r<FlowPageProps>) {
+  const theme = useTheme();
+  return (
+    <View style={{ gap: theme.layout.section }}>
+      <Lead {...props} />
       {props.step === undefined ? null : (
         <StepProgress step={props.step.step} count={props.step.count} />
       )}
+      {props.lead}
       {props.children}
+      {props.note === undefined ? null : <Note>{props.note}</Note>}
     </View>
   );
 }
@@ -72,14 +142,16 @@ function Blocks(props: r<FlowPageProps>) {
  * draws the system's large title, and the blocks start the measured 16 pt
  * under its baseline.
  */
-function Title(props: r<{ title: string; state: HeaderState }>) {
+function Title(props: r<{ title: string; state: HeaderState | null }>) {
   const theme = useTheme();
   if (theme.platform === "ios") return null;
+  // In a native form (no header state) the list already opens with its own small top padding.
+  const formTop = props.state === null ? theme.space.sm : 0;
   return (
     <View
-      onLayout={props.state.onTitleLayout}
+      {...(props.state === null ? {} : { onLayout: props.state.onTitleLayout })}
       style={{
-        paddingTop: theme.layout.item,
+        paddingTop: Math.max(0, theme.layout.item - formTop),
         paddingBottom: theme.layout.headerTitleToControl,
       }}
     >
@@ -90,16 +162,69 @@ function Title(props: r<{ title: string; state: HeaderState }>) {
   );
 }
 
-/** The page inside its action area's scope, so its end reads the area's room. */
-function FlowBody(props: r<FlowPageProps>) {
+/** Plain content in one scroll view, the title collapsing into Android's toolbar as it goes under it. */
+function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
   const theme = useTheme();
-  const header = { title: props.title };
-  const state = useHeaderState(header);
   const room = useEndRoom();
   const margins = screenMargin(
     theme.layout.screenMargins,
     useWindowDimensions().width,
   );
+  // The page indicator sits over the content's end, which leaves room for it.
+  const dots = props.pages === undefined ? 0 : theme.size.hit;
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
+      onScroll={props.state.onScroll}
+      scrollEventThrottle={SCROLL_THROTTLE}
+      contentContainerStyle={{
+        paddingHorizontal: margins.list,
+        paddingBottom: room + dots + theme.layout.section,
+      }}
+    >
+      <Title title={props.title} state={props.state} />
+      <Blocks {...props} />
+    </ScrollView>
+  );
+}
+
+/**
+ * Native groups: the form is the page's scroll view, and its first block is
+ * the title (Android), the words, the picture and the step progress, in the
+ * page's margins; the footnote is its last. The native list reports no
+ * scroll, so Android's title scrolls away with it and the toolbar keeps none.
+ */
+function FormBody(props: r<FlowPageProps>) {
+  const area = useActionAreaInset();
+  const { children, note, ...lead } = props;
+  return (
+    <NativeForm bottomInset={area}>
+      <FormPlain lead>
+        <View>
+          <Title title={props.title} state={null} />
+          <Blocks {...lead} />
+        </View>
+      </FormPlain>
+      {children}
+      {note === undefined ? null : (
+        <FormPlain flush>
+          <Note>{note}</Note>
+        </FormPlain>
+      )}
+    </NativeForm>
+  );
+}
+
+/** The page inside its action area's scope, so its end reads the area's room. */
+function FlowBody(props: r<FlowPageProps>) {
+  const theme = useTheme();
+  const header = { title: props.title };
+  const state = useHeaderState(header);
+  const leave = useLeaveFromRoot(props.opened === true);
+  const back = props.onBack ?? leave;
   return (
     <SurfaceContext value={pageSurface(theme, "page")}>
       <HeaderBar
@@ -108,22 +233,13 @@ function FlowBody(props: r<FlowPageProps>) {
         page={pageColor(theme, "page")}
         ownBack={props.onBack !== undefined}
       />
-      {props.onBack === undefined ? null : <OwnBack onBack={props.onBack} />}
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        onScroll={state.onScroll}
-        scrollEventThrottle={SCROLL_THROTTLE}
-        contentContainerStyle={{
-          paddingHorizontal: margins.list,
-          paddingBottom: room + theme.layout.section,
-        }}
-      >
-        <Title title={props.title} state={state} />
-        <Blocks {...props} />
-      </ScrollView>
+      <FlowBar back={back} skip={props.skip} />
+      {props.form === true ? (
+        <FormBody {...props} />
+      ) : (
+        <PlainBody {...props} state={state} />
+      )}
+      {props.pages === undefined ? null : <FlowDots pages={props.pages} />}
       <ActionArea {...props.action} />
     </SurfaceContext>
   );
@@ -131,13 +247,15 @@ function FlowBody(props: r<FlowPageProps>) {
 
 /**
  * One template for every first-run and new-Space step (RFC §7.9): the bar
- * with the system's back (or the page's own, `onBack`), the large title in
- * `screenTitle` on both platforms (the system's on iOS, drawn in content on
- * Android and moving into the toolbar as it scrolls away), the subtitle, an
- * illustration slot, the step progress with the same room above and below
- * it, the content, and the bottom action with one prominent primary (§0
- * R-4). Every block is a `section` apart, so the page's vertical rhythm is
- * symmetric (R3-45, R3-46). It replaces `FirstRunPage` and `StepFrame`.
+ * with the system's back (or the page's own, `onBack`) and an optional Skip,
+ * the large title in `screenTitle` on both platforms (the system's on iOS,
+ * drawn in content on Android and moving into the toolbar as it scrolls
+ * away), the subtitle, an illustration slot (or pages that each bring their
+ * own, with the page indicator), the step progress with the same room above
+ * and below it, the content (plain views, or native groups with `form`), a
+ * footnote, and the bottom action with one prominent primary (§0 R-4). Every
+ * block is a `section` apart, so the page's vertical rhythm is symmetric
+ * (R3-45, R3-46). It replaces `FirstRunPage` and `StepFrame`.
  */
 export function FlowPage(props: r<FlowPageProps>) {
   return (

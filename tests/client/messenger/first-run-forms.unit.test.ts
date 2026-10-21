@@ -99,9 +99,10 @@ function reset() {
   security.data = { passcodeSet: true };
 }
 
-/** The intro block of a form page: its words start where a plain page's do (FirstRunPage). */
+/** The first block of a form page (FlowPage `form`): the form's first section on iOS, the list's first item on Android. */
 const introOf = (tree: unknown) =>
-  nodes(tree, "View").find((node) => styleOf(node).paddingTop !== undefined);
+  nodes(nodes(tree, "Form")[0], "Section")[0] ??
+  nodes(nodes(tree, "LazyColumn")[0], "Column")[0];
 
 test("About You is a native form: the words spaced under the bar, the photo's circle with a (+) button on its corner and room round it, the name field and what the name is for", () => {
   for (const kind of ["ios", "android"] as const) {
@@ -115,40 +116,23 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     expect(said(tree)).toContain(
       "Your name is shown to people you invite to a Space.",
     );
-    // The words start the same distance under the bar on every first-run page,
-    // and the next group brings its own gap under them (M3's 24 dp between groups).
-    // Android opens the block with the page's title, M3's large title (the bar's row holds only Back).
+    // The form's first block is the page's: Android's large title, the words, then the photo, which the
+    // person uses, so it is in the form's flow and not a picture.
     const intro = introOf(tree)!;
-    expect(text(intro)).toBe(
-      `${kind === "android" ? "About You" : ""}Add your name and, if you like, a photo.`,
-    );
-    // iOS: the words sit just under the large title, as its subtitle; their section has no top margin (DR-09).
-    expect(styleOf(intro).paddingTop).toBe(kind === "android" ? 16 : 0);
-    expect(styleOf(intro).paddingBottom).toBeUndefined();
-    // No callout row: the photo is added from the (+) button on its bottom right corner.
+    expect(
+      text(intro).startsWith(
+        `${kind === "android" ? "About You" : ""}Add your name and, if you like, a photo.`,
+      ),
+    ).toBe(true);
+    // No callout row: the photo is added from the photo itself, with the (+) on its corner (R3-47).
     expect(
       formRows(tree).some((row) => row.label.includes("profile photo")),
     ).toBe(false);
-    const add = pressable(tree, "Add a profile photo");
+    const add = pressable(intro, "Add a profile photo");
     expect(add.props.accessibilityRole).toBe("button");
     expect(symbols(add, "add")).toHaveLength(1);
     press(add);
     expect(picks).toEqual(["pick"]);
-    const corner = nodes(tree, "View").find(
-      (node) =>
-        styleOf(node).position === "absolute" &&
-        nodes(node, "Pressable").includes(add),
-    )!;
-    expect(styleOf(corner)).toMatchObject({ right: -3, bottom: -3 });
-    // The photo has room above and below it.
-    const room = nodes(tree, "View").find(
-      (node) => styleOf(node).paddingBottom === 24,
-    )!;
-    expect(styleOf(room)).toMatchObject({
-      alignItems: "center",
-      paddingTop: 16,
-    });
-    expect(nodes(room, "Pressable")).toEqual([add]);
     // The field carries the name's keyboard, capitals and autofill.
     const field = nodes(
       tree,
@@ -225,13 +209,12 @@ test("a name that could not be saved says why under the field, in the error stat
   const idle = draw(AboutYouScreen, {});
   save.pending = true;
   const saving = draw(AboutYouScreen, {});
-  expect(pressable(saving, "Saving…").props.accessibilityState).toEqual({
+  // The button itself waits (busy, and takes no second press); its words stay.
+  expect(pressable(saving, "Continue").props.accessibilityState).toEqual({
     disabled: true,
   });
-  expect(() => pressable(saving, "Continue")).toThrow();
   // The form keeps its shape while the save runs: no section comes or goes.
   expect(nodes(saving, "Section")).toHaveLength(nodes(idle, "Section").length);
-  expect(nodes(saving, "ProgressView")).toHaveLength(0);
 });
 
 test("the (+) button says Change once there is a photo, draws the photo in the circle, and waits while the picker runs", () => {
@@ -245,11 +228,9 @@ test("the (+) button says Change once there is a photo, draws the photo in the c
   });
   photo.pending = true;
   const picking = pressable(draw(AboutYouScreen, {}), "Change profile photo");
+  // The photo waits while the picker is open: busy, and it takes no press.
+  expect(picking.props.accessibilityState).toMatchObject({ busy: true });
   expect(picking.props.disabled).toBe(true);
-  expect(picking.props.accessibilityState).toEqual({
-    disabled: true,
-    busy: true,
-  });
 });
 
 /** The row an app has in the list, by what a screen reader calls it. */
@@ -278,6 +259,7 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
     expect(text(introOf(tree))).toBe(
       `${kind === "android" ? "Link Your Chat Apps" : ""}Pick the apps you chat on. All your chats then show up in one list.`,
     );
+    // Every Link is the kit's row button (R3-02, R3-03, R3-04).
     expect(said(tree)).toContain(
       "Your logins stay on this phone. You can link more apps any time in Settings.",
     );

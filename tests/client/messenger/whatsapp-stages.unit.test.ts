@@ -7,7 +7,6 @@ import { WHATSAPP_PAIRING_CODE_DISPLAY_MS } from "@common/contracts/limits";
 import { searchCountries } from "../../../packages/client/messenger/src/features/connections/countries";
 import {
   codeView,
-  countdownText,
   e164,
   initialStage,
   pointsToWindow,
@@ -239,6 +238,7 @@ test("the code screen shows the request, then the code with its countdown, then 
     kind: "waiting",
     code: "K7Q2-9XMB",
     remainingMs: 161_000,
+    expiresAt: NOW + 161_000,
     note: null,
     guide: closed,
     presentation: null,
@@ -260,10 +260,6 @@ test("the code screen shows the request, then the code with its countdown, then 
   expect(
     codeView({ ...shown, message: "WhatsApp could not be opened" }, false, NOW),
   ).toMatchObject({ note: "WhatsApp could not be opened" });
-  expect(countdownText(161_000)).toBe("Expires in 2:41");
-  expect(countdownText(59_001)).toBe("Expires in 1:00");
-  expect(countdownText(5_000)).toBe("Expires in 0:05");
-  expect(countdownText(-3_000)).toBe("Expires in 0:00");
 });
 
 test("how the attempt ended wins over everything: linked, expired, and failures in words", () => {
@@ -403,6 +399,7 @@ test("number, code, waiting, linked: the screen follows the login, the code is o
     kind: "waiting",
     code: "K7Q2-9XMB",
     remainingMs: WHATSAPP_PAIRING_CODE_DISPLAY_MS,
+    expiresAt: clock.now() + WHATSAPP_PAIRING_CODE_DISPLAY_MS,
     note: null,
     // The platform said a Live Activity shows the code, so there is no window to point to.
     guide: { open: false, step: 1 },

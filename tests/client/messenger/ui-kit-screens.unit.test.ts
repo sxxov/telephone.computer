@@ -1,13 +1,17 @@
 import { folderContract, noop } from "./ui-kit.support";
 
-// RFC §7.9: ScreenHeader, ListScreen, FormScreen, SheetScreen, FlowPage, SelectionBar.
+// RFC §7.9: ScreenHeader, ListScreen, FormScreen, SheetScreen, FlowPage, SelectionBar; with UL-24 the flow's
+// stack, the welcome's brand page and the web page a sign-in opens.
 const RFC = [
+  "BrandPage",
   "FlowPage",
+  "FlowStack",
   "FormScreen",
   "ListScreen",
   "ScreenHeader",
   "SelectionBar",
   "SheetScreen",
+  "WebPage",
 ];
 
 const header = {
@@ -22,6 +26,29 @@ const header = {
 };
 
 folderContract("screens", RFC, {
+  BrandPage: {
+    props: { children: "Sign-in buttons" },
+    shows: "Sign-in buttons",
+  },
+  FlowStack: {
+    props: { routes: [{ name: "index", title: "All Your Chats" }] },
+    quiet: true,
+  },
+  WebPage: {
+    props: {
+      title: "www.instagram.com",
+      source: { url: "https://www.instagram.com/" },
+      reloads: 0,
+      close: { label: "Cancel sign-in", onPress: noop },
+      done: { label: "Done", onPress: noop },
+      notice: { text: "Finish signing in on the page." },
+      admit: () => true,
+      onNavigated: noop,
+      onLoadError: noop,
+    },
+    symbols: ["close"],
+    shows: "Finish signing in on the page.",
+  },
   FlowPage: {
     props: {
       title: "Link your chats",

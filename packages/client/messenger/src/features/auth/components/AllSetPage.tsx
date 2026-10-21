@@ -1,8 +1,4 @@
-import { IconTile } from "../../../ui/components/IconTile";
-import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormProgress } from "../../../ui/form/FormProgress";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
+import { FlowPage, IconList, Progress, Stack, Text } from "../../../ui";
 import { importedChatsText } from "../../sync/import-progress";
 import type { MemoryProgress } from "../../sync/memory-progress";
 import { linkedChatAppsText } from "../first-run";
@@ -17,48 +13,47 @@ type AllSetPageProps = {
   onOpen: () => void;
 };
 
+/** How far the new Space's messages have been read for memories: the words, the bar and its note. */
+function Reading(props: r<{ memories: MemoryProgress }>) {
+  const { memories } = props;
+  return (
+    <Stack gap="item">
+      <Text textStyle="body">{memories.text}</Text>
+      <Progress
+        value={memories.state === "waiting" ? null : memories.fraction}
+        accessibilityLabel={memories.text}
+      />
+      {memories.note === null ? null : (
+        <Text textStyle="supporting" tone="secondary">
+          {memories.note}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
 /**
- * The page of FTUE11, "You're All Set": what was set up, and "Open my chats",
- * in a native form. Once a Space was created it also shows how far its
- * messages have been read for memories, in the system's progress view.
+ * The page of FTUE11, "You're All Set": what was set up, each point with its
+ * check, and "Open my chats". Once a Space was created it also shows how far
+ * its messages have been read for memories.
  */
 export function AllSetPage(props: r<AllSetPageProps>) {
   const { memories } = props;
   return (
-    <FirstRunPage
+    <FlowPage
       title="You're All Set"
       subtitle="Your chats are in one place, with reply ideas ready when you need them."
       illustration={<AllSetArt />}
-      actions={{ primary: { label: "Open my chats", onPress: props.onOpen } }}
-      form={
-        <>
-          <FormSection>
-            <FormRow
-              leading={<IconTile round icon="check" />}
-              title={linkedChatAppsText(props.apps)}
-            />
-            <FormRow
-              leading={<IconTile round icon="check" />}
-              title={importedChatsText(props.chats)}
-            />
-            <FormRow
-              leading={<IconTile round icon="check" />}
-              title="Memories appear as we find them"
-            />
-          </FormSection>
-          {memories !== null && (
-            <FormSection>
-              <FormProgress
-                title={memories.text}
-                fraction={
-                  memories.state === "waiting" ? null : memories.fraction
-                }
-                note={memories.note}
-              />
-            </FormSection>
-          )}
-        </>
-      }
-    />
+      action={{ primary: { label: "Open my chats", onPress: props.onOpen } }}
+    >
+      <IconList
+        items={[
+          { icon: "check", text: linkedChatAppsText(props.apps) },
+          { icon: "check", text: importedChatsText(props.chats) },
+          { icon: "check", text: "Memories appear as we find them" },
+        ]}
+      />
+      {memories === null ? null : <Reading memories={memories} />}
+    </FlowPage>
   );
 }

@@ -1,14 +1,21 @@
-import { FirstRunPage } from "../../../ui/shell/FirstRunPage";
-import { FormSection } from "../../../ui/form/FormSection";
-import type { Country } from "../countries";
+import { FlowPage, FormSection, PhoneNumberField } from "../../../ui";
+import { dialText, flagOf, searchCountries, type Country } from "../countries";
 import type { StageAction, StageState } from "../whatsapp-stages";
-import { PhoneNumberField } from "./PhoneNumberField";
+
+/** Every country the number can be in, as the kit's country picker lists them: the flag beside the name (C137). */
+const COUNTRIES = searchCountries("");
+const CHOICES = COUNTRIES.map((country: r<Country>) => ({
+  code: country.region,
+  name: `${flagOf(country)} ${country.name}`,
+  dial: dialText(country),
+}));
 
 /**
- * FTUE05, "Link WhatsApp" (C137): only the number to link, in one joined
- * field of the calling code and the number, in a native form. Continue asks
- * WhatsApp for a code, and the pairing page shows what to do in WhatsApp. The
- * system's back leaves the link.
+ * FTUE05, "Link WhatsApp" (C137): only the number to link, as the kit's
+ * phone number field (its country, Malaysia +60 by default, from the
+ * searchable country picker, and the number after its calling code) in a
+ * native form. Continue asks WhatsApp for a code, and the pairing page shows
+ * what to do in WhatsApp. The system's back leaves the link.
  */
 export function WhatsAppNumberStage(
   props: r<{
@@ -19,33 +26,41 @@ export function WhatsAppNumberStage(
     onContinue: () => void;
   }>,
 ) {
+  const { state, dispatch } = props;
   return (
-    <FirstRunPage
+    <FlowPage
       title="Link WhatsApp"
       subtitle="Enter the number you use on WhatsApp. We show you what to do next."
-      actions={{
+      form
+      note="We only use your number to get your link code from WhatsApp. We never message your contacts."
+      action={{
         primary: {
           label: "Continue",
           disabled: !props.valid,
           onPress: props.onContinue,
         },
       }}
-      form={
-        <FormSection
-          fields
-          footer="We only use your number to get your link code from WhatsApp. We never message your contacts."
-        >
-          <PhoneNumberField
-            country={props.state.country}
-            national={props.state.national}
-            onCountry={(country: r<Country>) =>
-              props.dispatch({ type: "country", country })
-            }
-            onTyped={(text: string) => props.dispatch({ type: "typed", text })}
-            {...(props.valid ? { onSubmit: props.onContinue } : {})}
-          />
-        </FormSection>
-      }
-    />
+    >
+      <FormSection fields>
+        <PhoneNumberField
+          label="Phone number"
+          countries={CHOICES}
+          value={{ country: state.country.region, number: state.national }}
+          onChange={(value: r<{ country: string; number: string }>) => {
+            const country = COUNTRIES.find(
+              (each: r<Country>) => each.region === value.country,
+            );
+            if (
+              country !== undefined &&
+              country.region !== state.country.region
+            )
+              dispatch({ type: "country", country });
+            if (value.number !== state.national)
+              dispatch({ type: "typed", text: value.number });
+          }}
+          {...(props.valid ? { onSubmit: props.onContinue } : {})}
+        />
+      </FormSection>
+    </FlowPage>
   );
 }

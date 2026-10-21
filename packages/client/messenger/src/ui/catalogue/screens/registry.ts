@@ -1,7 +1,7 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
+import { BrandPagePage, FlowPagePage, WebPagePage } from "./flow";
 import {
-  FlowPagePage,
   FormScreenPage,
   ListScreenPage,
   ScreenHeaderPage,
@@ -20,7 +20,15 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
   ),
   entry("list-screen", "List screen", ["ListScreen"], ListScreenPage, "screen"),
   entry("form-screen", "Form screen", ["FormScreen"], FormScreenPage, "screen"),
-  entry("flow-page", "Flow page", ["FlowPage"], FlowPagePage, "screen"),
+  entry(
+    "flow-page",
+    "Flow page",
+    ["FlowPage", "FlowStack"],
+    FlowPagePage,
+    "screen",
+  ),
+  entry("brand-page", "Brand page", ["BrandPage"], BrandPagePage, "screen"),
+  entry("web-page", "Web page", ["WebPage"], WebPagePage, "screen"),
   entry(
     "sheet-screen",
     "Sheet screen",

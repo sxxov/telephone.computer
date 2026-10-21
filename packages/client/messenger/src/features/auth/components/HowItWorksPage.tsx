@@ -1,11 +1,8 @@
-import type { ReactNode } from "react";
-import { PageDots } from "../../../ui/components/PageDots";
-import { FirstRunIntro, FirstRunPage } from "../../../ui/shell/FirstRunPage";
+import { FlowPage } from "../../../ui";
 import { HOW_IT_WORKS, pagerButton } from "../first-run";
 import { InboxArt, MemoryArt, PrivacyArt } from "./Illustrations";
-import { Pager } from "./Pager";
 
-const ART: readonly ReactNode[] = [<InboxArt />, <MemoryArt />, <PrivacyArt />];
+const ART = [<InboxArt />, <MemoryArt />, <PrivacyArt />] as const;
 
 type HowItWorksPageProps = {
   /** The page on show, from 0. */
@@ -17,46 +14,34 @@ type HowItWorksPageProps = {
 };
 
 /**
- * The page of FTUE02, "How It Works": three pages in a real pager the person
- * swipes, with the page indicator above the button. The bar's title is the
- * page's; Skip is a bar button on all but the last page, where the button
- * reads Continue.
+ * The page of FTUE02, "How It Works": three pages the person swipes, with
+ * the page indicator above the button. The title is the page's; Skip is a
+ * bar button on all but the last page, where the button reads Continue.
  */
 export function HowItWorksPage(props: r<HowItWorksPageProps>) {
   const content = HOW_IT_WORKS[props.page];
   const button = pagerButton(props.page);
   return (
-    <FirstRunPage
+    <FlowPage
       title={content?.title ?? ""}
       {...(button.last
         ? {}
         : { skip: { label: "Skip", onPress: props.onDone } })}
-      pager={
-        <PageDots
-          count={HOW_IT_WORKS.length}
-          current={props.page}
-          onSelect={props.onPage}
-        />
-      }
-      actions={{
+      pages={{
+        items: HOW_IT_WORKS.map((each, index: number) => ({
+          subtitle: each.subtitle,
+          illustration: ART[index] ?? <InboxArt />,
+        })),
+        current: props.page,
+        onChange: props.onPage,
+      }}
+      action={{
         primary: {
           label: button.label,
           onPress: () =>
             button.last ? props.onDone() : props.onPage(props.page + 1),
         },
       }}
-    >
-      <Pager
-        page={props.page}
-        onPageChange={props.onPage}
-        pages={HOW_IT_WORKS.map((each, index: number) => (
-          <FirstRunIntro
-            key={each.title}
-            subtitle={each.subtitle}
-            illustration={ART[index]}
-          />
-        ))}
-      />
-    </FirstRunPage>
+    />
   );
 }

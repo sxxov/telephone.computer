@@ -1,17 +1,10 @@
 import { Stack, useLocalSearchParams } from "expo-router";
 import { ScrollView, View } from "react-native";
-import { BottomDock } from "../../components/BottomDock";
-import { IconTile } from "../../components/IconTile";
 import { OverflowMenu } from "../../components/OverflowMenu";
-import { PageDots } from "../../components/PageDots";
 import { PlainRow } from "../../components/PlainRow";
-import { PrimaryButton } from "../../components/PrimaryButton";
 import { TabCarousel } from "../../components/TabCarousel";
 import { Text } from "../../components/Text";
-import { FormRow } from "../../form/FormRow";
-import { FormSection } from "../../form/FormSection";
 import { useBarButton, useBarTextButton } from "../../shell/BarButton";
-import { FirstRunPage } from "../../shell/FirstRunPage";
 import {
   largeTitleBar,
   LargeTitleHeader,
@@ -25,80 +18,6 @@ const TABS = [
   { key: "family", label: "Family", count: 7 },
   { key: "work", label: "Work", count: 1 },
 ] as const;
-
-/** A first-run page in its three shapes: plain content, a native form, and a dock in place of the buttons. */
-export function FirstRunPagePage() {
-  const { variant } = useLocalSearchParams<{ variant?: string }>();
-  const hero = <IconTile icon="memory" size={96} shape={{ role: "hero" }} />;
-  if (variant === "form")
-    return (
-      <FirstRunPage
-        title="Link your chat apps"
-        subtitle="Choose the apps whose chats you want help with."
-        illustration={hero}
-        actions={{
-          primary: { label: "Continue", onPress: NOTHING },
-          secondary: { label: "Not now", onPress: NOTHING, variant: "text" },
-        }}
-        note="Your messages are read on this phone. Deep link ?variant=form."
-        form={
-          <FormSection title="Chat apps">
-            <FormRow
-              title="WhatsApp"
-              subtitle="Not linked"
-              leading={<IconTile tone={{ network: "whatsapp" }} />}
-              chevron
-              onPress={NOTHING}
-            />
-            <FormRow
-              title="Instagram"
-              subtitle="Not linked"
-              leading={<IconTile tone={{ network: "instagram" }} />}
-              chevron
-              onPress={NOTHING}
-            />
-          </FormSection>
-        }
-      />
-    );
-  if (variant === "dock")
-    return (
-      <FirstRunPage
-        title="Welcome"
-        subtitle="Reply ideas for the chats you already have."
-        skip={{ label: "Skip", onPress: NOTHING }}
-        pager={<PageDots count={3} current={0} onSelect={NOTHING} />}
-        dock={
-          <BottomDock>
-            <Text role="caption" color="mutedForeground" center>
-              Deep link ?variant=dock: a dock in place of the buttons.
-            </Text>
-            <PrimaryButton label="Get started" onPress={NOTHING} />
-          </BottomDock>
-        }
-      >
-        <Text role="body">
-          A page of plain content: its words, a picture and its note scroll
-          together under the bar.
-        </Text>
-      </FirstRunPage>
-    );
-  return (
-    <FirstRunPage
-      title="How it works"
-      subtitle="Your chats stay on this phone; reply ideas come from what you share."
-      illustration={hero}
-      skip={{ label: "Skip", onPress: NOTHING }}
-      actions={{
-        primary: { label: "Continue", onPress: NOTHING },
-        secondary: { label: "Back", onPress: NOTHING },
-      }}
-      note="Deep links ?variant=form and ?variant=dock show the other two shapes."
-    >
-      <Text role="body">Plain content between the words and the note.</Text>
-    </FirstRunPage>
-  );
-}
 
 /** Android's large title over a list: it collapses into the bar as the list scrolls, and the tabs stay. */
 export function LargeTitleHeaderPage() {

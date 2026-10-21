@@ -9,7 +9,7 @@ import {
   requestNotificationPermission,
   type PermissionPlatform,
 } from "../../../packages/client/messenger/src/features/auth/notification-permission";
-import { alerts, fact, importsOf, settings } from "./first-run-ui.support";
+import { fact, importsOf, settings, told } from "./first-run-ui.support";
 import {
   draw,
   env,
@@ -173,7 +173,7 @@ test("every page of the first run is a route with its own title, which the bar s
     "first-space": "First Space",
     done: "You're All Set",
   });
-  // The welcome has no bar at all (C137); every other page keeps the platform's.
+  // The welcome has no bar at all (C137), from its first frame; every other page keeps the platform's.
   const hidden = nodes(layout, "Stack.Screen")
     .filter(
       (node) =>
@@ -181,6 +181,15 @@ test("every page of the first run is a route with its own title, which the bar s
     )
     .map((node) => node.props.name);
   expect(hidden).toEqual(["index"]);
+  const welcome = draw(WelcomePage, {
+    providers: { apple: true, google: true },
+    signingIn: false,
+    onChoose: noop,
+    onLegal: noop,
+  });
+  expect(nodes(welcome, "Stack.Screen")[0]?.props.options).toEqual({
+    headerShown: false,
+  });
 });
 
 test("a killed app resumes on the step it was on: every step opens its own route, and the pages only render it, with the system's back", () => {
@@ -218,9 +227,9 @@ test("a killed app resumes on the step it was on: every step opens its own route
     onContinue: noop,
     onLinkApp: noop,
   });
-  expect(nodes(resumed, "Stack.Screen")[0]?.props.options).toEqual({
-    title: "Importing Chats",
-  });
+  const options = nodes(resumed, "Stack.Screen")[0]?.props.options;
+  expect(options).toMatchObject({ title: "Importing Chats" });
+  expect(options).not.toHaveProperty("headerBackVisible");
   expect(toolbar(resumed, "left")).toBeUndefined();
 });
 
@@ -269,11 +278,13 @@ test("How It Works is a real pager: three pages side by side, a title per page i
     showsHorizontalScrollIndicator: false,
   });
   // Each page is as wide as the screen, and the pager reaches the edges whatever the page's padding.
-  expect(styleOf(scroll!).marginHorizontal).toBe(-20);
   const pages = nodes(scroll, "View").filter(
     (node) => styleOf(node).width === env.window.width,
   );
   expect(pages).toHaveLength(3);
+  expect(styleOf(scroll!).marginHorizontal).toBe(
+    -Number(styleOf(pages[0]!).paddingHorizontal),
+  );
   // Only the page in view is read by a screen reader.
   expect(pages.map((node) => node.props.accessibilityElementsHidden)).toEqual([
     undefined,
@@ -283,7 +294,7 @@ test("How It Works is a real pager: three pages side by side, a title per page i
   expect(text(pages[0])).toContain("WhatsApp, Instagram and Messenger");
 });
 
-test("the page indicator and the buttons move the pager, a swipe that settles on a page reports it, and the last page's button goes on", () => {
+test("the page indicator and the buttons move the pager, a swipe that settles on a page reports it (the page's own scroll does not), and the last page's button goes on", () => {
   useThemeKind("ios");
   const first = pager(0);
   const dots = nodes(first.mounted.tree, "Pressable").filter((node) =>
@@ -304,7 +315,13 @@ test("the page indicator and the buttons move the pager, a swipe that settles on
     call(scroll, "onMomentumScrollEnd", {
       nativeEvent: { contentOffset: { x } },
     });
+  // A scroll the page made (to the page a dot or the button chose) reports nothing.
+  settled(0);
+  expect(first.chosen).toEqual([2, 1]);
+  // The person's own swipe reports where it settled.
+  call(scroll, "onScrollBeginDrag");
   settled(env.window.width);
+  call(scroll, "onScrollBeginDrag");
   settled(0);
   expect(first.chosen).toEqual([2, 1, 1]);
   const last = pager(2);
@@ -338,8 +355,10 @@ test("the welcome is the logo with its wordmark in the middle and the providers'
     signingIn: false,
     onChoose: (provider: string) => chosen.push(provider),
   });
-  // No bar: no title, no bar items, no words or picture of its own.
-  expect(nodes(tree, "Stack.Screen")).toHaveLength(0);
+  // No bar: the page hides it, and has no bar items, no words or picture of its own.
+  expect(nodes(tree, "Stack.Screen").map((node) => node.props.options)).toEqual(
+    [{ headerShown: false }],
+  );
   expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
   expect(text(tree)).not.toContain("All Your Chats");
   expect(text(tree)).not.toContain("Together in one place");
@@ -395,9 +414,9 @@ test("a sign-in under way shows the system spinner and holds the buttons, so the
   ).toEqual({ disabled: true });
 });
 
-test("a sign-in that timed out or failed is a system alert saying why and what to do, and the first run goes on after one that worked", async () => {
+test("a sign-in that timed out or failed is the app's dialog saying why and what to do, and the first run goes on after one that worked", async () => {
   useThemeKind("ios");
-  alerts.length = 0;
+  told.length = 0;
   signIn.calls.length = 0;
   env.native.routes.length = 0;
   const { ApiError } = await import(messenger("src/api/client.ts"));
@@ -408,7 +427,7 @@ test("a sign-in that timed out or failed is a system alert saying why and what t
   signIn.calls[0]!.options.onError!(
     new ApiError("timeout", null, { waitedMs: 30_000 }),
   );
-  expect(alerts).toEqual([
+  expect(told).toEqual([
     {
       title: "Couldn't Sign In",
       message:
@@ -420,13 +439,13 @@ test("a sign-in that timed out or failed is a system alert saying why and what t
     kind: "failed",
     code: "INVALID_TOKEN",
   });
-  expect(alerts.at(-1)).toEqual({
+  expect(told.at(-1)).toEqual({
     title: "Couldn't Sign In",
     message: "That sign-in could not be verified. Try again.",
   });
   // A cancelled prompt says nothing; a sign-in that worked goes on to How It Works.
   signIn.calls[0]!.options.onSuccess!({ kind: "cancelled" });
-  expect(alerts).toHaveLength(2);
+  expect(told).toHaveLength(2);
   expect(env.native.routes).toEqual([]);
   signIn.calls[0]!.options.onSuccess!({ kind: "done" });
   expect(env.native.routes).toEqual(["replace /onboarding/how-it-works"]);
@@ -518,9 +537,10 @@ test("on Android 13 and later the question is the POST_NOTIFICATIONS prompt, and
   ).rejects.toThrow("permission service gone");
 });
 
-test("Get a Nudge shows the system's prompt from its button, with no imitation of a notification, and goes on after any answer but one the system will not ask for", () => {
+test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0 R-4, R3-08), with "Not now" the quiet answer, no imitation of a notification, and the note after the picture', () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
+    env.system.os = kind;
     const tree = draw(NotificationsPage, {
       asking: false,
       blocked: false,
@@ -531,8 +551,8 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     expect(titleOf(tree)).toBe("Get a Nudge");
     expect(pressable(tree, "Turn on notifications")).toBeDefined();
     expect(pressable(tree, "Not now")).toBeDefined();
-    // Both answers are drawn alike (DR-17, `157769ee`): two system glass buttons on iOS, two Material text
-    // buttons on Android, "Not now" on top.
+    // The page's one primary is drawn prominent, as every page's is (R3-08 reverses DR-17's look-alike pair):
+    // the prominent glass on iOS and the filled button on Android, with "Not now" quieter above it.
     if (kind === "ios") {
       const buttons = nodes(tree, "SwiftButton");
       expect(buttons.map((button) => text(button))).toEqual([
@@ -541,13 +561,14 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
       ]);
       expect(
         buttons.map((button) => modifierOf(button, "buttonStyle").style),
-      ).toEqual(["glass", "glass"]);
+      ).toEqual(["glass", "glassProminent"]);
     } else {
-      expect(nodes(tree, "TextButton").map((button) => text(button))).toEqual([
-        "Not now",
-        "Turn on notifications",
-      ]);
-      expect(nodes(tree, "Button")).toHaveLength(0);
+      const turnOn = pressable(tree, "Turn on notifications").props
+        .native as Node;
+      const notNow = pressable(tree, "Not now").props.native as Node;
+      expect(turnOn.type).toBe("ComposeButton");
+      expect(notNow.props.variant).toBe("text");
+      expect(nodes(tree, "TextButton")).toHaveLength(0);
     }
     // The art is rings and a bell: no sender, no message, no banner, and no sparkle (C137).
     expect(nodes(tree, "Text").map(text).join(" ")).not.toMatch(
@@ -555,21 +576,19 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     );
     expect(symbols(tree, "bell").length).toBeGreaterThan(0);
     expect(symbols(tree, "memory")).toHaveLength(0);
-    // The note is the size the other pages' notes use (a group footer's on Android), a block under the bell.
+    // The note is a footnote in the caption style, after the picture.
     const note = nodes(tree, "Text").find((node) =>
       text(node).startsWith("Sender names and message previews"),
     )!;
     expect(styleOf(note).fontSize).toBe(
-      env.theme.type[kind === "android" ? "caption" : "callout"].fontSize,
+      env.theme.textStyle.caption.rn.fontSize,
     );
+    const page = text(tree);
+    expect(
+      page.indexOf("We tell you when a message needs a reply"),
+    ).toBeLessThan(page.indexOf("Sender names and message previews"));
     // On Android the bell is the picture's hero, in M3 Expressive's 12-sided cookie; iOS keeps the circle.
     expect(nodes(tree, "Path").length > 0).toBe(kind === "android");
-    expect(
-      nodes(tree, "View").some(
-        (node) =>
-          styleOf(node).paddingTop === 24 && nodes(node, "Text").includes(note),
-      ),
-    ).toBe(true);
     const busy = draw(NotificationsPage, {
       asking: true,
       blocked: false,
@@ -579,13 +598,12 @@ test("Get a Nudge shows the system's prompt from its button, with no imitation o
     });
     expect(
       pressable(busy, "Turn on notifications").props.accessibilityState,
-    ).toEqual({
-      disabled: true,
-    });
+    ).toEqual({ disabled: true });
   }
+  env.system.os = "ios";
 });
 
-test("a form page's note comes after its rows: the row that says notifications are off, then the note", () => {
+test("when the system will not ask again a callout says so (§0 R-10), and the note comes after it", () => {
   useThemeKind("android");
   const tree = draw(NotificationsPage, {
     asking: false,
@@ -600,7 +618,6 @@ test("a form page's note comes after its rows: the row that says notifications a
   expect(page.indexOf("Sender names and message previews")).toBeGreaterThan(
     off,
   );
-  expect(nodes(tree, "LazyColumn")).toHaveLength(1);
 });
 
 test("when the system will not ask again the page says so and its button opens the system's settings; Continue still goes on", () => {
@@ -682,16 +699,17 @@ test("You're All Set recaps the apps and chats, and shows the reading progress i
   expect(nodes(none, "ProgressView")).toHaveLength(0);
   const progress = draw(AllSetPage, allSet(reading()));
   expect(text(progress)).toContain("1,240 of 18,000 messages read");
+  // The native bar holds the share in whole percent.
   const [bar] = nodes(progress, "ProgressView");
-  expect(bar?.props.value).toBeCloseTo(1240 / 18000, 6);
-  // The bar is read with the words and the whole percentage, as one element.
-  expect(
-    nodes(progress, "VStack").flatMap((node) =>
-      modifiersOf(node)
-        .filter((modifier) => modifier.$type === "accessibilityLabel")
-        .map((modifier) => modifier.label),
-    ),
-  ).toContain("1,240 of 18,000 messages read, 7 percent");
+  expect(bar?.props.value).toBeCloseTo(0.07, 6);
+  // The bar is one element for a screen reader: its words and the whole percentage.
+  const spoken = nodes(progress, "View").find(
+    (node) => node.props.accessibilityRole === "progressbar",
+  );
+  expect(spoken?.props).toMatchObject({
+    accessibilityLabel: "1,240 of 18,000 messages read",
+    accessibilityValue: { min: 0, max: 100, now: 7 },
+  });
 });
 
 test("the reading progress is indeterminate until the first message is found, and names the messages that could not be read", () => {
@@ -718,7 +736,7 @@ test("the reading progress is indeterminate until the first message is found, an
   );
   expect(text(partial)).toContain("12 messages could not be read");
   expect(nodes(partial, "LinearProgress")[0]?.props.progress).toBeCloseTo(
-    1240 / 18000,
+    0.07,
     6,
   );
   // Open my chats opens the app.

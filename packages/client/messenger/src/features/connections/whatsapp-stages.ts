@@ -117,6 +117,8 @@ export type CodeView =
       kind: "waiting";
       code: string;
       remainingMs: number;
+      /** When the code stops working, in milliseconds since the epoch: the page counts down to it. */
+      expiresAt: number;
       /** The guide window the page points to, when there is one. */
       guide: GuideState;
       /** Why "Open WhatsApp" did not work, when it did not. */
@@ -174,6 +176,7 @@ export function codeView(
           kind: "waiting",
           code: login.pairingCode,
           remainingMs,
+          expiresAt: login.codeExpiresAt,
           note,
           guide: login.guide,
           presentation: login.presentation,
@@ -201,13 +204,6 @@ export function pointsToWindow(view: r<CodeView>): boolean {
   return (
     (view.kind === "requesting" || view.kind === "waiting") && view.guide.open
   );
-}
-
-/** "Expires in 2:41"; the clock never reads below 0:00. */
-export function countdownText(remainingMs: number): string {
-  const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
-  const rest = String(seconds % 60).padStart(2, "0");
-  return `Expires in ${String(Math.floor(seconds / 60))}:${rest}`;
 }
 
 /** The part of the login that asking for a code uses. */

@@ -1,8 +1,4 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { View } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import { useTheme } from "../../../ui/theme/useTheme";
-import { BrandLogo } from "../../../ui/components/BrandLogo";
 import { Art } from "../../../ui";
 
 const {
@@ -12,11 +8,15 @@ const {
   Bubble,
   Column,
   Disc,
+  Glyph,
   InlineDisc,
+  Message,
   Panel,
+  People,
+  Person,
   Rings,
   Row,
-  useArtScale,
+  Screen,
 } = Art;
 
 // The first run's illustrations (ui.md 3.11): simple shapes, symbols and the
@@ -25,28 +25,11 @@ const {
 // picture and follow the text size. They are decoration, hidden from screen
 // readers (FirstRunIntro).
 
-/** A person's avatar in a chat line: the neutral monogram grey (C135), with the app's logo on its corner as the chat list badges a chat. */
-function ChatAvatar(props: r<{ network: SourceNetwork }>) {
-  const scale = useArtScale();
-  const size = 36 * scale;
-  const badge = 16 * scale;
-  return (
-    <View style={{ width: size, height: size }}>
-      <InlineDisc size={36} fill="avatar" />
-      <BrandLogo
-        network={props.network}
-        size={badge}
-        layout={{ position: "absolute", right: -2 * scale, bottom: -2 * scale }}
-      />
-    </View>
-  );
-}
-
 /** A chat in the list: the person's avatar with the app's badge, a name and a preview as bars, and an unread dot. */
 function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
   return (
     <Row gap={12} center>
-      <ChatAvatar network={props.network} />
+      <Person size={36} network={props.network} />
       <Column gap={6}>
         <Bar width={90} strong tone="mutedForeground" />
         <Bar width={170} />
@@ -87,7 +70,6 @@ export function InboxArt() {
  * mode, near-white with dark lines in dark mode (DR-15, `a866f79d`).
  */
 export function MemoryArt() {
-  const ios = useTheme().platform === "ios";
   return (
     <ArtFrame>
       <Bubble place={{ left: 0, top: 0, width: 300 }} lines={[90, 200]} />
@@ -129,84 +111,20 @@ export function MemoryArt() {
   );
 }
 
-/** Discs side by side, each tucked under the one before and told apart by a ring of the card colour under it (never a border); they are neutral, as avatars are. */
-function AvatarStack(props: r<{ count: number; size: number }>) {
-  const theme = useTheme();
-  const scale = useArtScale();
-  const size = props.size * scale;
-  const inner = size - 4 * scale;
-  return (
-    <View style={{ flexDirection: "row" }}>
-      {Array.from({ length: props.count }, (_, index: number) => (
-        <View
-          key={index}
-          style={{
-            width: size,
-            height: size,
-            borderRadius: size / 2,
-            marginLeft: index === 0 ? 0 : -8 * scale,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: theme.tokens.card,
-          }}
-        >
-          <View
-            style={{
-              width: inner,
-              height: inner,
-              borderRadius: inner / 2,
-              backgroundColor: theme.avatar.background,
-            }}
-          />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-/** A message that stays on the phone, as a bubble shape. */
-function MessageShape(props: r<{ width: number; mine?: boolean }>) {
-  const theme = useTheme();
-  const scale = useArtScale();
-  const mine = props.mine === true;
-  return (
-    <View
-      style={{
-        width: props.width * scale,
-        height: (mine ? 26 : 30) * scale,
-        borderRadius: 14 * scale,
-        backgroundColor: mine ? theme.tokens.bubbleOut : theme.tokens.bubbleIn,
-        alignSelf: mine ? "flex-end" : "flex-start",
-      }}
-    />
-  );
-}
-
+/** The phone that keeps the chats: its screen with messages on it and a lock. */
 function PhoneCard() {
-  const theme = useTheme();
-  const scale = useArtScale();
   return (
     <Panel
       place={{ left: 0, top: 0, width: 140, height: 280 }}
-      radius={34 * scale}
+      radius={34}
       padding={8}
     >
-      <View
-        style={{
-          flex: 1,
-          borderRadius: 26 * scale,
-          backgroundColor: theme.tokens.muted,
-          padding: theme.space.md * scale,
-          paddingTop: theme.space.xxxl * scale,
-          gap: theme.space.sm * scale,
-          alignItems: "center",
-        }}
-      >
-        <MessageShape width={76} />
-        <MessageShape width={64} mine />
-        <MessageShape width={88} />
-        <Icon name="lock" size={Math.round(28 * scale)} color="primary" />
-      </View>
+      <Screen>
+        <Message width={76} />
+        <Message width={64} mine />
+        <Message width={88} />
+        <Glyph icon="lock" size={28} />
+      </Screen>
     </Panel>
   );
 }
@@ -232,7 +150,7 @@ export function PrivacyArt() {
           <InlineDisc size={44} icon="people" fill="tint" />
           <Bar width={64} strong tone="foreground" />
           <Bar width={96} />
-          <AvatarStack count={3} size={28} />
+          <People count={3} size={28} />
         </Column>
       </Panel>
     </ArtFrame>
@@ -265,7 +183,7 @@ export function FirstSpaceArt() {
             <Bar width={110} />
           </Column>
         </Row>
-        <AvatarStack count={4} size={36} />
+        <People count={4} size={36} />
         <Column gap={14}>
           <MemoryLine width={210} />
           <MemoryLine width={190} />

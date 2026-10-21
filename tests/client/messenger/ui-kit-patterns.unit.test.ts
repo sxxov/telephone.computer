@@ -21,7 +21,8 @@ import { folderContract, kitModule, noop } from "./ui-kit.support";
 // RFC §7.8: ProfileHeader and ActionTiles, SelectableList and SelectedStrip, ChoiceCard, CodeDisplay,
 // IconList and BulletList, SearchablePickerSheet with its host for picks asked from a native form
 // (`PickerHost`, drawing `pickers.pick`), and the illustration parts (`Art`, a namespace of parts).
-// The picker's own rules are in ui-kit-picker.unit.test.ts.
+// The picker's own rules are in ui-kit-picker.unit.test.ts. With UL-24: the sign-in buttons the welcome
+// and the sign-in sheet share (DC-29).
 const RFC = [
   "ActionTiles",
   "BulletList",
@@ -33,6 +34,7 @@ const RFC = [
   "SearchablePickerSheet",
   "SelectableList",
   "SelectedStrip",
+  "SignInProviders",
 ];
 
 const people = [
@@ -116,6 +118,14 @@ folderContract(
     SelectedStrip: {
       props: { items: people, onRemove: noop },
       shows: "Remove Ben",
+    },
+    SignInProviders: {
+      props: {
+        providers: { apple: false, google: false },
+        signingIn: true,
+        onChoose: noop,
+      },
+      shows: "Signing in…",
     },
   },
   ["Art"],
@@ -450,7 +460,7 @@ test("each point of an icon list or a bullet list is one element to a screen rea
   onPlatform("ios");
 });
 
-test("the illustration parts keep ArtParts' names and draw the frame at the design's shape, scaled to the width", () => {
+test("the illustration parts keep ArtParts' names, with the people, messages, phone screen and glyph the first run's pictures add, and draw the frame at the design's shape, scaled to the width", () => {
   expect(Object.keys(Art).sort()).toEqual(
     [
       "AppLogo",
@@ -459,10 +469,15 @@ test("the illustration parts keep ArtParts' names and draw the frame at the desi
       "Bubble",
       "Column",
       "Disc",
+      "Glyph",
       "InlineDisc",
+      "Message",
       "Panel",
+      "People",
+      "Person",
       "Rings",
       "Row",
+      "Screen",
       "useArtScale",
     ].sort(),
   );

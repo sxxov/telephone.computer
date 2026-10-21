@@ -27,7 +27,8 @@ export function MetaLinkScreen(props: r<{ network: MetaNetwork }>) {
   const firstRun = useFirstRunActive();
   const copy = metaCopy(network);
   const stage = metaStage(login, network);
-  const back = router.canGoBack() ? { onBack: () => router.back() } : {};
+  // The system's back serves; opened on its own as its stack's first page, the page adds one (FlowPage `opened`).
+  const back = { opened: true };
   const leave = () => {
     metaLogin.reset();
     router.back();

@@ -112,22 +112,16 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
   const theme = useTheme();
   if (theme.platform === "ios") return <IosGoogleButton {...props} />;
   const disabled = props.disabled === true;
-  const height =
-    theme.platform === "android" ? BOTTOM_ACTION.button : theme.size.button;
-  const brand = GOOGLE_BUTTON[theme.scheme];
+  const height = BOTTOM_ACTION.button;
   // Android (DR-16, `1446c8dd`): a borderless filled button in the primary colour, like the page's other
   // primary buttons, near-black in light and near-white in dark; the "G" keeps its four colours, as on
-  // Google's own dark button.
-  const android = theme.platform === "android";
-  const edge = android ? 0 : 1;
+  // Google's own dark button. It draws no edge at all (§0 R-9).
   return (
     <View
       style={[
         {
           borderRadius: height / 2,
-          backgroundColor: android ? theme.tokens.primary : brand.fill,
-          borderWidth: edge,
-          borderColor: brand.edge,
+          backgroundColor: theme.tokens.primary,
           overflow: "hidden",
           opacity: disabled ? 0.5 : 1,
         },
@@ -142,7 +136,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
         hitSlop={hitSlopFor(theme, { height })}
         onPress={props.onPress}
         {...pressFeedback(theme, {
-          height: height - 2 * edge,
+          height,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
@@ -153,7 +147,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
         <View style={{ flexShrink: 1 }}>
           <Text
             role="headline"
-            tint={android ? theme.tokens.primaryForeground : brand.ink}
+            tint={theme.tokens.primaryForeground}
             numberOfLines={1}
           >
             Continue with Google

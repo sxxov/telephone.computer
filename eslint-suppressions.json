@@ -26,14 +26,6 @@
       "count": 9
     }
   },
-  "packages/client/messenger/app/onboarding/_layout.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 2
-    }
-  },
   "packages/client/messenger/src/features/account/components/Form.tsx": {
     "telephone.computer/ui/allowed-imports": {
       "count": 5
@@ -120,89 +112,6 @@
     },
     "telephone.computer/ui/no-platform-branch": {
       "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/AllSetPage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 5
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/HowItWorksPage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/Illustrations.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 6
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/NotificationsPage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 9
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-styling-constants": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/Pager.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 3
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 2
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/ProfilePhoto.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 6
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 4
-    },
-    "telephone.computer/ui/no-styling-constants": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/auth/components/WelcomePage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 9
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-styling-constants": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/auth/screens/AboutYouScreen.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
-    }
-  },
-  "packages/client/messenger/src/features/auth/screens/FirstSpaceScreen.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    }
-  },
-  "packages/client/messenger/src/features/auth/screens/WelcomeScreen.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-native-ui": {
-      "count": 2
     }
   },
   "packages/client/messenger/src/features/chat-settings/components/GalleryScopes.tsx": {
@@ -419,79 +328,6 @@
     },
     "telephone.computer/ui/no-styling-constants": {
       "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/CopyCodeButton.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/LinkedArt.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/MetaPages.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 5
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/MetaSignInWindow.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 11
-    },
-    "telephone.computer/ui/no-native-ui": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 4
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/PairingCode.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/PhoneNumberField.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/PhoneNumberFieldAndroid.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 6
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/PhoneNumberFieldIos.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 5
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/WhatsAppCodeStage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 8
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 3
-    }
-  },
-  "packages/client/messenger/src/features/connections/components/WhatsAppNumberStage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    }
-  },
-  "packages/client/messenger/src/features/connections/screens/LinkAppsScreen.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 5
     }
   },
   "packages/client/messenger/src/features/conversation/components/AskField.tsx": {
@@ -1444,24 +1280,6 @@
     },
     "telephone.computer/ui/no-style": {
       "count": 1
-    }
-  },
-  "packages/client/messenger/src/features/sync/components/HistoryNotice.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 3
-    }
-  },
-  "packages/client/messenger/src/features/sync/components/ImportAppView.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
-    }
-  },
-  "packages/client/messenger/src/features/sync/components/ImportingPage.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 4
     }
   }
 }

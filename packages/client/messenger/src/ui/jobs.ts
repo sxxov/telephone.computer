@@ -126,6 +126,12 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A page that is one long list", owner: "ListScreen" },
     { job: "A settings or details page of native groups", owner: "FormScreen" },
     { job: "A first-run or new-Space step", owner: "FlowPage" },
+    { job: "A flow's own stack of steps and their titles", owner: "FlowStack" },
+    {
+      job: "The welcome: the brand lockup over the sign-in",
+      owner: "BrandPage",
+    },
+    { job: "Someone else's page inside the app: a sign-in", owner: "WebPage" },
     { job: "A route shown as a sheet", owner: "SheetScreen" },
     { job: "The bar of selection mode", owner: "SelectionBar" },
   ],
@@ -147,6 +153,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       owner: "PickerHost",
     },
     { job: "The pieces an illustration is drawn from", owner: "Art" },
+    {
+      job: "The sign-in buttons: the welcome and the sign-in sheet",
+      owner: "SignInProviders",
+    },
   ],
   "domain/chats": [{ job: "A chat in a list", owner: "ChatRow" }],
   "domain/conversation": [

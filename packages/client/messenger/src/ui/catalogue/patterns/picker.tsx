@@ -182,6 +182,28 @@ export function ArtPage() {
           </Panel>
         </ArtFrame>
       </Variant>
+      <Variant name="People with an app's badge, a phone's screen with messages and a glyph">
+        <ArtFrame>
+          <Panel
+            place={{ left: 0, top: 0, width: 140, height: 280 }}
+            radius={34}
+            padding={8}
+          >
+            <Art.Screen>
+              <Art.Message width={76} />
+              <Art.Message width={64} mine />
+              <Art.Glyph icon="lock" size={28} />
+            </Art.Screen>
+          </Panel>
+          <Panel place={{ left: 170, top: 76, width: 170 }} gap={12}>
+            <Row gap={12} center>
+              <Art.Person size={36} network="whatsapp" />
+              <Bar width={80} strong />
+            </Row>
+            <Art.People count={3} size={28} />
+          </Panel>
+        </ArtFrame>
+      </Variant>
     </Variants>
   );
 }
