@@ -163,7 +163,12 @@ const askFirst = await fn<
 >("ask.ts", "askFirst");
 /** What the top of Settings is: the profile the form draws first, and the account's rows under it. */
 type Top = {
-  profile: { name: string; subtitle: string; seed: string } | null;
+  profile: {
+    name: string;
+    photoName?: string;
+    subtitle: string;
+    seed: string;
+  } | null;
   view: {
     kind: string;
     signingOut?: boolean;
