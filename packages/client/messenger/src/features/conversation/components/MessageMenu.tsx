@@ -1,24 +1,26 @@
-import { useContext, useEffect, useState, type ReactElement } from "react";
-import { REMEMBER_NOTICE_MS } from "../../../limits";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { useContext, type ReactElement } from "react";
+import { ReactionsRow } from "../../../ui";
 import { usePaidAccount } from "../../groups/api";
 import { useRememberRequest } from "../../memories/remember";
 import { useChatSpaces } from "../../memories/search-api";
+import { reactionOptions } from "../context-items";
 import type { MenuPress } from "../message-menu";
 import { useMessageMenu } from "../message-menu-actions";
 import { MessageStateContext } from "../message-state";
 import { RememberContext, type Remember } from "../remember";
 import { latestAsked, rememberRow, requestOf } from "../remember-row";
+import {
+  useRememberSnackbar,
+  useSnackbarAboveComposer,
+} from "../remember-notice";
 import type { ChatRoute } from "../routes";
 import { MessageMenuView } from "./MessageMenuView";
-import { ReactionsRow } from "./ReactionsRow";
-import { RememberRowView } from "./RememberRowView";
 
 /** A choice in the iOS menu closes the menu itself, so there is nothing to end. */
 const NOTHING = (): void => undefined;
 
 /**
- * The iOS long-press menu of one message: the system's context menu on the
+ * The iOS long-press menu of one message: the kit's context menu on the
  * bubble, with the actions the chat and the account allow, the reactions, and
  * the message's memories (see `MessageMenuView`).
  */
@@ -65,64 +67,46 @@ export function SelectedReactions(
   if (menu.palette === null) return null;
   return (
     <ReactionsRow
-      choices={menu.palette.choices}
-      own={menu.palette.own}
+      options={reactionOptions(menu.palette)}
       onReact={menu.onReact}
       layout={{
-        alignSelf: props.mine ? "flex-end" : "flex-start",
-        marginBottom: 6,
+        align: props.mine ? "end" : "start",
+        margin: { bottom: "item" },
       }}
     />
   );
 }
 
-/** Whether the notice has told its outcome and should go: true once `REMEMBER_NOTICE_MS` has passed since `key` settled. */
-function useGone(key: string, settled: boolean, enabled: boolean): boolean {
-  const [gone, setGone] = useState<string | null>(null);
-  useEffect(() => {
-    if (!enabled || !settled) return undefined;
-    const timer = setTimeout(() => setGone(key), REMEMBER_NOTICE_MS);
-    return () => clearTimeout(timer);
-  }, [key, settled, enabled]);
-  return gone === key;
-}
-
-function Told(
-  props: r<{ remember: Remember; chat: ChatRoute; bottom: number }>,
-) {
+function Told(props: r<{ remember: Remember; chat: ChatRoute }>) {
   const { remember } = props;
-  const ios = useTheme().platform === "ios";
   const messageId = latestAsked(remember.ledger);
   const entry = messageId === null ? undefined : remember.ledger.get(messageId);
   const requestId = requestOf(entry);
   const request = useRememberRequest(remember.account, requestId);
   const spaceOf = useChatSpaces(usePaidAccount());
-  const row = rememberRow(entry, request.progress);
-  const settled =
-    row.kind === "saved" || row.kind === "nothing" || row.kind === "failed";
-  // Android's snackbar keeps its own time.
-  const gone = useGone(`${String(messageId)}:${row.kind}`, settled, ios);
-  if (messageId === null || gone) return null;
-  return (
-    <RememberRowView
-      row={row}
-      space={spaceOf(props.chat.chatKey)}
-      bottom={props.bottom}
-      onRemember={() => remember.start(messageId)}
-      onUndo={(memoryId: string) =>
-        remember.undo(messageId, requestId, memoryId)
-      }
-    />
-  );
+  useRememberSnackbar({
+    row: rememberRow(entry, request.progress),
+    space: spaceOf(props.chat.chatKey),
+    onRemember: () => {
+      if (messageId !== null) remember.start(messageId);
+    },
+    onUndo: (memoryId: string) => {
+      if (messageId !== null) remember.undo(messageId, requestId, memoryId);
+    },
+  });
+  return null;
 }
 
 /**
- * What Remember this tells once the menu has closed: the last message asked
- * about, as a notice above the composer on iOS and a snackbar on Android,
- * with Undo (see `RememberRowView`). Nothing without a signed-in account.
+ * What Remember this tells once the menu has closed: the outcome of the last
+ * message asked about, on the app's snackbar with Undo (see
+ * `useRememberSnackbar`). It draws nothing itself, and tells nothing without a
+ * signed-in account. While the conversation is up, snackbars rest above the
+ * composer, `bottom` up from the window's edge, not over it.
  */
 export function RememberNotice(props: r<{ chat: ChatRoute; bottom: number }>) {
   const remember = useContext(RememberContext);
+  useSnackbarAboveComposer(props.bottom);
   if (remember === null) return null;
-  return <Told remember={remember} chat={props.chat} bottom={props.bottom} />;
+  return <Told remember={remember} chat={props.chat} />;
 }

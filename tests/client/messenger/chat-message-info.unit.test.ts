@@ -29,9 +29,8 @@ import {
   text,
   useThemeKind,
 } from "./conversation.support";
-import "./message-menu.support";
-import { onAndroid, onIos } from "./message-menu.support";
-import { createElement, pressable, render } from "./ui.support";
+import { createElement, pressable } from "./ui.support";
+import { contextPreview } from "./ui-native.support";
 import { queryHarness, readAll } from "./query.support";
 import {
   FakeDevice,
@@ -48,13 +47,12 @@ const MessageMenuView = await loadSource(
   "features/conversation/components/MessageMenuView.tsx",
   "MessageMenuView",
 );
-const MessageInfoForm = await loadSource(
-  "features/conversation/components/MessageInfoForm.tsx",
-  "MessageInfoForm",
-);
 
 const harness = queryHarness();
-afterEach(() => harness.reset());
+afterEach(() => {
+  harness.reset();
+  contextPreview.available = true;
+});
 
 const NOW = Date.parse(message(9).sentAt);
 const can = { canReply: true, canRemember: true };
@@ -96,6 +94,8 @@ test("Message info is offered for the account's own message where the chat repor
 function menu(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   useThemeKind("ios");
+  // The system's own menu, which lists every item as a button (a build without the preview module).
+  contextPreview.available = false;
   const tree = draw(MessageMenuView, {
     menu: {
       actions: ["reply", "copy", "info", "remember", "unstar"],
@@ -279,57 +279,4 @@ test("the starred list pages newest first with its count, and the menu asks whic
       "me",
     ),
   ).toEqual(["wei"]);
-});
-
-const people = [
-  { userId: "u1", name: "Mei", time: "08:30" },
-  { userId: "u2", name: "Daniel", time: "08:41" },
-];
-const receipts = [
-  { title: "Read by", rows: people, more: 2 },
-  { title: "Delivered to", rows: [], more: 0 },
-];
-
-test("on iOS the receipts are the system's grouped form: a titled section for each list that has people, each a labelled row", () => {
-  useThemeKind("ios");
-  onIos();
-  const tree = draw(MessageInfoForm, { sections: receipts });
-  const [host] = nodes(tree, "SwiftHost");
-  expect(host?.props.useViewportSizeMeasurement).toBe(true);
-  expect(nodes(tree, "Form")).toHaveLength(1);
-  // The list nobody is in, and nobody is left out of, is not drawn.
-  const drawn = nodes(tree, "Section");
-  expect(drawn.map((section) => section.props.title)).toEqual(["Read by"]);
-  const rows = nodes(drawn[0], "LabeledContent");
-  expect(rows.map((row) => row.props.label)).toEqual(["Mei", "Daniel"]);
-  expect(rows.map((row) => text(row))).toEqual(["08:30", "08:41"]);
-  // The people it leaves out are told under the list.
-  expect(text(render(drawn[0]?.props.footer))).toBe("and 2 more");
-  const without = draw(MessageInfoForm, {
-    sections: [{ title: "Read by", rows: people, more: 0 }],
-  });
-  expect(nodes(without, "Section")[0]?.props.footer).toBeUndefined();
-});
-
-test("on Android the receipts are Material list items under a title for each list, the name and the time at its end", () => {
-  useThemeKind("android");
-  onAndroid();
-  const tree = draw(MessageInfoForm, { sections: receipts });
-  expect(nodes(tree, "ComposeHost")).toHaveLength(1);
-  const [list] = nodes(tree, "LazyColumn");
-  const titles = nodes(list, "ComposeText").filter(
-    (word) =>
-      (word.props.style as { typography?: string } | undefined)?.typography ===
-      "titleSmall",
-  );
-  expect(titles.map((title) => text(title))).toEqual(["Read by"]);
-  const items = nodes(list, "ListItem");
-  expect(items).toHaveLength(3);
-  expect(text(nodes(items[0], "ListItem.HeadlineContent")[0])).toBe("Mei");
-  expect(text(nodes(items[0], "ListItem.TrailingContent")[0])).toBe("08:30");
-  expect(text(nodes(items[1], "ListItem.HeadlineContent")[0])).toBe("Daniel");
-  expect(text(nodes(items[2], "ListItem.SupportingContent")[0])).toBe(
-    "and 2 more",
-  );
-  onIos();
 });

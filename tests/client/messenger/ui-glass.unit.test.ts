@@ -1,11 +1,9 @@
 import { expect, test } from "bun:test";
-import "./native-conversation.support";
 import {
   createElement,
   draw,
   everyNode,
   load,
-  loadSource,
   modifiersOf,
   nodes,
   useThemeKind,
@@ -16,14 +14,7 @@ import {
 // system has no component for. It is never drawn on content, never inside other
 // glass, and glass that sits together shares one container.
 
-const ComposerView = await loadSource(
-  "features/composer/components/ComposerView.tsx",
-  "ComposerView",
-);
-const CollapsedStrip = await loadSource(
-  "features/conversation/components/CollapsedStrip.tsx",
-  "CollapsedStrip",
-);
+const Composer = await load("domain/conversation/Composer.tsx", "Composer");
 const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
 const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
 const Chip = await load("components/Chip.tsx", "Chip");
@@ -55,87 +46,64 @@ const glassIn = (tree: unknown) => everyNode(tree).filter(isGlass);
 const glassInsideGlass = (tree: unknown) =>
   glassIn(tree).filter((node) => glassIn(node.props.children).length > 0);
 
-const PIECES = {
-  strip: createElement(CollapsedStrip, {
-    name: "Mum",
-    text: "Lunch at 12",
-    count: 2,
-    onExpand: noop,
-    onClose: noop,
-  }),
-};
-
-/** A composer with every piece that floats above its row: the strip (the one reply indicator), a notice and an attachment. */
-function stacked(strip: unknown = PIECES.strip) {
-  return draw(ComposerView, {
-    model: {
-      network: "whatsapp",
-      text: "",
-      replyTo: null,
-      state: { kind: "queued", reason: "offline" },
-      canSend: false,
-      sends: true,
-      canReply: true,
-      attachChoices: ["photo"],
-      replyProblem: null,
-      attachProblem: null,
-      attachment: { location: { latitudeE6: 1, longitudeE6: 2 } },
-      setText: noop,
-      attach: noop,
-      removeAttachment: noop,
-      send: noop,
-      retry: noop,
-      selectReply: noop,
-      cancelReply: noop,
+/** A composer with every piece that floats above its row: the reply's strip (a stand-in of the conversation's), a notice and an attachment. */
+function stacked(over: r<Record<string, unknown>> = {}) {
+  return draw(Composer, {
+    text: "",
+    onChange: noop,
+    placeholder: "Message",
+    canSend: false,
+    onSend: noop,
+    sendLabel: "Send",
+    attach: {
+      label: "Attach",
+      items: [{ key: "photo", label: "Photo", icon: "photo" }],
+      onSelect: noop,
     },
-    attach: createElement("View", { testID: "attach-menu" }),
-    onRefine: noop,
-    strip,
+    refine: { label: "Refine with a prompt", onPress: noop },
+    strip: createElement("View", { testID: "reply-strip" }),
+    notices: [
+      {
+        key: "queued",
+        tone: "warning",
+        icon: "clock",
+        text: "Waiting for network · 1 queued",
+      },
+    ],
+    attachment: {
+      label: "Location",
+      icon: "location",
+      accessibilityLabel: "Remove attachment: Location",
+      onRemove: noop,
+    },
+    ...over,
   });
 }
 
-test("the pieces above the composer's row are one glass group: the strip, the notice and what is attached", () => {
+test("the composer's row is one glass group in one SwiftUI host; the pieces above it draw no glass of their own but the chip's", () => {
   useThemeKind("ios");
   const tree = stacked();
-  const containers = nodes(tree, "GlassContainer");
-  expect(containers).toHaveLength(1);
-  const views = nodes(tree, "GlassView");
-  expect(views).toHaveLength(3);
-  // Every one of them is inside that container, 8 pt apart.
-  expect(nodes(containers[0], "GlassView")).toHaveLength(3);
-  expect(containers[0]?.props.style).toEqual({ gap: 8 });
-  // The row is a group of its own in its SwiftUI host, outside the container.
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
-  expect(nodes(containers[0], "GlassEffectContainer")).toHaveLength(0);
+  // React Native glass is not used: the row's glass is the host's, so the attach menu, the field's capsule and Send blend.
+  expect(nodes(tree, "GlassContainer")).toHaveLength(0);
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  const rows = nodes(tree, "GlassEffectContainer").filter(
+    (container) => nodes(container, "TextInput").length > 0,
+  );
+  expect(rows).toHaveLength(1);
+  expect(rows[0]?.props.spacing).toBe(8);
+  // The attach button, the field's capsule and Send are inside it, in one row aligned at the bottom.
+  const [row] = nodes(rows[0], "HStack");
+  expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
+  expect(glassIn(rows[0]).length).toBe(3);
+  // The chip is its own host with its own container, and the notice is a surface, not glass.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(2);
 });
 
-test("a group is drawn only while it has a piece, because its container takes touches in its gaps", () => {
+test("a composer with nothing above its row draws one host and one container", () => {
   useThemeKind("ios");
-  const bare = draw(ComposerView, {
-    model: {
-      network: "whatsapp",
-      text: "",
-      replyTo: null,
-      state: { kind: "none" },
-      canSend: false,
-      sends: true,
-      canReply: true,
-      attachChoices: [],
-      replyProblem: null,
-      attachProblem: null,
-      attachment: null,
-      setText: noop,
-      attach: noop,
-      removeAttachment: noop,
-      send: noop,
-      retry: noop,
-      selectReply: noop,
-      cancelReply: noop,
-    },
-    attach: createElement("View", { testID: "attach-menu" }),
-    onRefine: noop,
-    strip: null,
-  });
+  const bare = stacked({ strip: null, notices: [], attachment: undefined });
+  expect(nodes(bare, "SwiftHost")).toHaveLength(1);
+  expect(nodes(bare, "GlassEffectContainer")).toHaveLength(1);
   expect(nodes(bare, "GlassContainer")).toHaveLength(0);
   expect(nodes(bare, "GlassView")).toHaveLength(0);
 });
@@ -144,7 +112,7 @@ test("no glass is drawn inside other glass, in the composer on either platform",
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const tree = stacked();
-    expect(glassIn(tree).length).toBeGreaterThan(4);
+    expect(glassIn(tree).length).toBeGreaterThan(3);
     expect(glassInsideGlass(tree)).toEqual([]);
   }
   useThemeKind("android");

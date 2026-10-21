@@ -56,13 +56,15 @@ function itemOf(item: r<MenuItem>, spec: r<MenuSpec>): ReactElement {
 }
 
 /**
- * iOS: the system menu (ui.md 6.7) on a Liquid Glass trigger (§0 R-3): a
- * circle with the glyph, or a capsule with the words and glyph. Each group
- * of items is a section, which the system sets apart with a divider. The
- * system places the menu at its trigger and draws its own material and
- * shadow (§0 R-9: system menus keep their look).
+ * The system menu (ui.md 6.7) on a Liquid Glass trigger (§0 R-3): a circle
+ * with the glyph, or a capsule with the words and glyph. Each group of items
+ * is a section, which the system sets apart with a divider. The system places
+ * the menu at its trigger and draws its own material and shadow (§0 R-9:
+ * system menus keep their look). It has no host, so a row that shares one
+ * glass container with other SwiftUI parts (the composer's) places it itself;
+ * alone it gets one from `IosMenu`.
  */
-export function IosMenu(props: r<{ spec: MenuSpec; layout: Placement }>) {
+export function SwiftMenuPart(props: r<{ spec: MenuSpec }>) {
   const theme = useTheme();
   const { spec } = props;
   const words = spec.label;
@@ -81,29 +83,36 @@ export function IosMenu(props: r<{ spec: MenuSpec; layout: Placement }>) {
       />
     );
   return (
+    <SwiftMenu
+      label={label}
+      {...(words !== undefined && glyph !== undefined
+        ? { systemImage: glyph }
+        : {})}
+      modifiers={[
+        buttonStyle("glass"),
+        buttonBorderShape(words === undefined ? "circle" : "capsule"),
+        controlSize("regular"),
+        accessibilityLabel(spec.accessibilityLabel),
+      ]}
+    >
+      {menuRuns(spec.items).map((run: r<MenuRun>, index: number) =>
+        run.group === undefined ? (
+          run.items.map((item: r<MenuItem>) => itemOf(item, spec))
+        ) : (
+          <Section key={`${run.group}-${String(index)}`}>
+            {run.items.map((item: r<MenuItem>) => itemOf(item, spec))}
+          </Section>
+        ),
+      )}
+    </SwiftMenu>
+  );
+}
+
+/** iOS: the menu in a host of its own, as wide as its trigger. */
+export function IosMenu(props: r<{ spec: MenuSpec; layout: Placement }>) {
+  return (
     <NativeHost layout={props.layout} matchContents>
-      <SwiftMenu
-        label={label}
-        {...(words !== undefined && glyph !== undefined
-          ? { systemImage: glyph }
-          : {})}
-        modifiers={[
-          buttonStyle("glass"),
-          buttonBorderShape(words === undefined ? "circle" : "capsule"),
-          controlSize("regular"),
-          accessibilityLabel(spec.accessibilityLabel),
-        ]}
-      >
-        {menuRuns(spec.items).map((run: r<MenuRun>, index: number) =>
-          run.group === undefined ? (
-            run.items.map((item: r<MenuItem>) => itemOf(item, spec))
-          ) : (
-            <Section key={`${run.group}-${String(index)}`}>
-              {run.items.map((item: r<MenuItem>) => itemOf(item, spec))}
-            </Section>
-          ),
-        )}
-      </SwiftMenu>
+      <SwiftMenuPart spec={props.spec} />
     </NativeHost>
   );
 }

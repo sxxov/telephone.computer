@@ -22,6 +22,8 @@ const SHOWN_WITH_ACTION_MS = 10000;
 type MessageProps = {
   /** The message on screen, a new object for each `notify`; null for none. */
   message: r<SnackbarMessage> | null;
+  /** How far a screen's own bottom bar reaches up from the window's edge: the snackbar rests above it, and above the system's bar at least. */
+  lift: number;
   /** The message went away by itself or by its action. */
   onGone: () => void;
 };
@@ -66,7 +68,12 @@ export function AndroidSnackbar(props: r<MessageProps>) {
       matchContents={{ vertical: true }}
       onLayoutContent={() => setReady(true)}
       pointerEvents="box-none"
-      style={{ position: "absolute", left: 0, right: 0, bottom: insets.bottom }}
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: Math.max(insets.bottom, props.lift),
+      }}
     >
       <ComposeSnackbarHost ref={host}>
         <ComposeSnackbar
@@ -107,7 +114,7 @@ export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
         position: "absolute",
         left: 0,
         right: 0,
-        bottom: insets.bottom,
+        bottom: Math.max(insets.bottom, props.lift),
         alignItems: "center",
       }}
     >

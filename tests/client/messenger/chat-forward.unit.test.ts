@@ -6,22 +6,21 @@ import {
   sendForward,
   type ForwardBridge,
 } from "../../../packages/client/messenger/src/features/conversation/forward";
-import { menuActions } from "../../../packages/client/messenger/src/features/conversation/message-menu";
 import { messageQuery } from "../../../packages/client/messenger/src/native/queries";
 import { createReadModel } from "../../../packages/client/messenger/src/native/read-model";
 import { chatsMatching } from "../../../packages/client/messenger/src/features/conversation/forward-search";
 import {
-  call,
-  draw,
-  loadSource,
-  styleOf,
-  useThemeKind,
-} from "./conversation.support";
-import "./message-menu.support";
-import { createElement, env, pressable } from "./ui.support";
-import { nodes } from "./conversation.support";
+  forwardItems,
+  forwardKey,
+  forwardNote,
+  forwardStatus,
+} from "../../../packages/client/messenger/src/features/conversation/forward-list";
+import { forwardTo } from "../../../packages/client/messenger/src/features/conversation/forward-pick";
+import { mergeChats } from "../../../packages/client/messenger/src/features/chats/merge";
+import type { ChatListRow } from "../../../packages/client/messenger/src/features/chats/merge";
 import {
   FakeDevice,
+  chat,
   chatKeyOf,
   connection,
   message,
@@ -29,26 +28,9 @@ import {
 import { queryHarness } from "./query.support";
 
 // Forwarding one message to one chat (M14): what is offered, what a message
-// sends, and how it goes out.
+// sends, how the pick is confirmed and how it goes out. The picker's own
+// structure is in chat-forward-picker.unit.test.ts.
 
-const MessageMenuView = await loadSource(
-  "features/conversation/components/MessageMenuView.tsx",
-  "MessageMenuView",
-);
-const ChatChoice = await loadSource(
-  "features/conversation/components/ChatChoice.tsx",
-  "ChatChoice",
-);
-const ForwardChoice = await loadSource(
-  "features/conversation/components/android/ForwardChoice.tsx",
-  "ForwardChoice",
-);
-const ForwardSearchBar = await loadSource(
-  "features/conversation/components/ForwardSearchBar.tsx",
-  "ForwardSearchBar",
-);
-const { SHAPE_PATHS } =
-  await import("../../../packages/client/messenger/src/ui/components/shapeArt");
 const harness = queryHarness();
 afterEach(() => harness.reset());
 
@@ -231,43 +213,6 @@ test("a forward is one send under a new command id to the chat the person picked
   ).toBe("refused");
 });
 
-const can = { canReply: true, canRemember: true };
-
-test("Forward is listed after Reply, and the menu's item opens the picker", () => {
-  expect(menuActions(message(1), { ...can, canForward: true })).toEqual([
-    "reply",
-    "forward",
-    "copy",
-    "select",
-    "remember",
-  ]);
-  expect(menuActions(message(1), can)).not.toContain("forward");
-  expect(
-    menuActions(message(1, { text: "", media: "m" }), {
-      ...can,
-      canForward: true,
-    }),
-  ).toEqual(["reply", "forward"]);
-  useThemeKind("ios");
-  const calls: string[] = [];
-  const tree = draw(MessageMenuView, {
-    menu: {
-      actions: ["forward"],
-      palette: null,
-      memories: null,
-      onAction: (action: string) => calls.push(action),
-      onReact: () => undefined,
-      onRemoveReaction: () => undefined,
-      onOpenMemory: () => undefined,
-      onViewAllMemories: () => undefined,
-    },
-    preview: createElement("View", { testID: "preview" }),
-    children: createElement("View", { testID: "bubble" }),
-  });
-  call(pressable(tree, "Forward"), "onPress");
-  expect(calls).toEqual(["forward"]);
-});
-
 type Row = Parameters<typeof chatsMatching>[0][number];
 const chatRow = (title: string | null, id: string): Row =>
   ({
@@ -290,148 +235,6 @@ test("the search bar narrows the chats by title, ignoring case, and an empty sea
   expect(chatsMatching(rows, "nobody")).toEqual([]);
 });
 
-test("the header carries the native search bar, and typing reports what was typed", () => {
-  const typed: string[] = [];
-  const tree = draw(ForwardSearchBar, {
-    onChange: (text: string) => typed.push(text),
-  });
-  const [bar] = nodes(tree, "Stack.SearchBar");
-  expect(bar?.props).toMatchObject({
-    placeholder: "Search chats",
-    autoCapitalize: "none",
-    hideWhenScrolling: false,
-  });
-  call(bar!, "onChangeText", { nativeEvent: { text: "fam" } });
-  expect(typed).toEqual(["fam"]);
-});
-
-test("on Android the top app bar's search icon and text take the bar's own colours; iOS keeps the system's", () => {
-  const bar = () =>
-    nodes(
-      draw(ForwardSearchBar, { onChange: () => undefined }),
-      "Stack.SearchBar",
-    )[0];
-  useThemeKind("android");
-  expect(bar()?.props).toMatchObject({
-    headerIconColor: env.theme.tokens.foreground,
-    textColor: env.theme.tokens.foreground,
-    hintTextColor: env.theme.tokens.mutedForeground,
-  });
-  useThemeKind("ios");
-  expect(bar()?.props.headerIconColor).toBeUndefined();
-});
-
-test("a chat to forward to is a row named for it, which is not pressable for the chat the message came from", () => {
-  useThemeKind("ios");
-  const picked: string[] = [];
-  const row = {
-    chatKey: "key-1",
-    summary: {
-      title: "Family",
-      conversationId: "a",
-      chatKey: "key-1",
-      network: "whatsapp",
-    },
-  };
-  const tree = draw(ChatChoice, {
-    row,
-    segment: { index: 0, count: 1 },
-    disabled: false,
-    onPick: () => picked.push("family"),
-  });
-  const choice = pressable(tree, "Forward to Family");
-  expect(choice.props.disabled).toBe(false);
-  call(choice, "onPress");
-  expect(picked).toEqual(["family"]);
-  const source = draw(ChatChoice, {
-    row,
-    segment: { index: 0, count: 1 },
-    disabled: true,
-    onPick: () => picked.push("never"),
-  });
-  expect(pressable(source, "Forward to Family").props.disabled).toBe(true);
-});
-
-test("on Android a chat to forward to is an M3 two-line list item (c8e48280): the 40 dp avatar in its shape with no network badge (5f1d769d), the name over the chat app", () => {
-  useThemeKind("android");
-  const chat = (key: string, title: string, kind: string) => ({
-    chatKey: key,
-    summary: {
-      title,
-      conversationId: key,
-      chatKey: key,
-      network: "whatsapp",
-      kind,
-    },
-  });
-  const picked: string[] = [];
-  const draws = [
-    chat("a", "Mum", "direct"),
-    chat("b", "Badminton Club", "group"),
-  ].map((row) =>
-    draw(ForwardChoice, {
-      row,
-      source: false,
-      disabled: false,
-      onPick: () => picked.push(row.summary.title),
-    }),
-  );
-  const mum = pressable(draws[0], "Forward to Mum");
-  expect(styleOf(mum)).toMatchObject({
-    minHeight: 72,
-    gap: 16,
-    paddingHorizontal: 16,
-  });
-  expect(styleOf(nodes(draws[0], "View")[0]!).opacity).toBe(1);
-  call(mum, "onPress");
-  expect(picked).toEqual(["Mum"]);
-  // A list item on the container, not a card of its own.
-  expect(styleOf(mum).backgroundColor).toBeUndefined();
-  expect(
-    draws.map((tree) =>
-      nodes(tree, "Text").map((node) => node.props.children as string),
-    ),
-  ).toEqual([
-    ["M", "Mum", "WhatsApp"],
-    ["BC", "Badminton Club", "Group · WhatsApp"],
-  ]);
-  // The group's avatar is drawn on the 4-sided cookie; the person's is a circle with none.
-  const cookie = SHAPE_PATHS.cookie4Sided;
-  expect(
-    draws.map((tree) =>
-      nodes(tree, "Path").some((node) => node.props.d === cookie),
-    ),
-  ).toEqual([false, true]);
-  useThemeKind("ios");
-});
-
-test("on Android the chat the message came from is shown disabled, and says so", () => {
-  useThemeKind("android");
-  const row = {
-    chatKey: "key-1",
-    summary: {
-      title: "Family",
-      conversationId: "a",
-      chatKey: "key-1",
-      network: "whatsapp",
-      kind: "group",
-    },
-  };
-  const tree = draw(ForwardChoice, {
-    row,
-    source: true,
-    disabled: true,
-    onPick: () => undefined,
-  });
-  const choice = pressable(tree, "Forward to Family");
-  expect(choice.props.disabled).toBe(true);
-  expect(styleOf(nodes(tree, "View")[0]!).opacity).toBe(0.38);
-  expect(
-    nodes(tree, "Text").map((node) => node.props.children as string),
-  ).toContain("The message is from this chat");
-  useThemeKind("ios");
-});
-
 test("a message is read once by its source id, and null when the phone lacks it", async () => {
   const fake = new FakeDevice();
   fake.open.set("whatsapp", connection("whatsapp"));
@@ -450,4 +253,205 @@ test("a message is read once by its source id, and null when the phone lacks it"
       messageQuery(readModel, connection("whatsapp"), key, "message-9"),
     );
   expect(none).toBeNull();
+});
+
+/** Chat list rows for these titles, newest first, on one WhatsApp account; "group:" starts a group's title. */
+function rowsOf(titles: readonly string[]): readonly ChatListRow[] {
+  const whatsapp = { version: 1 as const, ...connection("whatsapp") };
+  const chats = titles.map((title, index) => ({
+    ...chat("whatsapp", index + 1, 30 - index),
+    title: title.replace("group:", ""),
+    kind: title.startsWith("group:") ? ("group" as const) : ("direct" as const),
+  }));
+  return mergeChats([{ connection: whatsapp, chats, more: false }])
+    .rows as readonly ChatListRow[];
+}
+
+test("the picker lists the chats with their chat app, a group's marked, without the chat the message came from, narrowed by the search", () => {
+  const rows = rowsOf(["Mum", "group:Family", "Work friends"]);
+  const [mum, family] = rows;
+  const everything = forwardItems(rows, "", "no-such-chat");
+  expect(everything.map((item) => item.name)).toEqual([
+    "Mum",
+    "Family",
+    "Work friends",
+  ]);
+  expect(everything.map((item) => item.subtitle)).toEqual([
+    "WhatsApp",
+    "Group · WhatsApp",
+    "WhatsApp",
+  ]);
+  expect(everything.map((item) => item.kind)).toEqual([
+    "person",
+    "group",
+    "person",
+  ]);
+  expect(everything.every((item) => item.badge === "whatsapp")).toBe(true);
+  expect(everything[0]).toMatchObject({
+    key: forwardKey(mum!),
+    seed: mum!.chatKey,
+  });
+  // The chat the message is from is already there: it is not offered.
+  expect(
+    forwardItems(rows, "", family!.chatKey).map((item) => item.name),
+  ).toEqual(["Mum", "Work friends"]);
+  // The search narrows by title, ignoring case; the source stays out of it too.
+  expect(
+    forwardItems(rows, "FRIEND", mum!.chatKey).map((item) => item.name),
+  ).toEqual(["Work friends"]);
+  expect(forwardItems(rows, "mum", mum!.chatKey)).toEqual([]);
+});
+
+const read = {
+  count: 3,
+  query: "",
+  reading: null,
+  hasMore: false,
+  loadingMore: false,
+  onMore: () => undefined,
+  onRetry: () => undefined,
+} as const;
+
+test("the list says what it is doing: reading, past its budget with Try again, no chat or no match, and more to read", () => {
+  // Nothing to say while the chats are all there.
+  expect(forwardStatus(read)).toBeUndefined();
+  expect(forwardStatus({ ...read, count: 0, reading: "reading" })).toEqual({
+    state: "loading",
+    label: "Reading chats…",
+  });
+  expect(
+    forwardStatus({ ...read, count: 0, loadingMore: true, hasMore: true }),
+  ).toMatchObject({ state: "loading", label: "Reading chats…" });
+  expect(forwardStatus({ ...read, loadingMore: true })).toEqual({
+    state: "loading",
+    label: "Loading more chats…",
+  });
+  let retried = 0;
+  const overdue = forwardStatus({
+    ...read,
+    count: 0,
+    reading: "overdue",
+    onRetry: () => (retried += 1),
+  });
+  expect(overdue).toMatchObject({
+    state: "failed",
+    label: "Reading your chats is taking longer than it should.",
+  });
+  if (overdue?.state === "failed") overdue.onRetry();
+  expect(retried).toBe(1);
+  expect(forwardStatus({ ...read, count: 0 })).toEqual({
+    state: "empty",
+    label: "No other chats to forward to.",
+  });
+  expect(forwardStatus({ ...read, count: 0, query: " zzz " })).toEqual({
+    state: "empty",
+    label: "No chats match.",
+  });
+  // More chats than loaded: a button for assistive technology, also when the search matched none of those loaded.
+  let more = 0;
+  for (const count of [3, 0]) {
+    const status = forwardStatus({
+      ...read,
+      count,
+      query: count === 0 ? "zzz" : "",
+      hasMore: true,
+      onMore: () => (more += 1),
+    });
+    expect(status).toMatchObject({ state: "more", label: "More chats" });
+    if (status?.state === "more") status.onMore();
+  }
+  expect(more).toBe(2);
+});
+
+test("a message that cannot go yet says why above the chats", () => {
+  expect(
+    forwardNote({ kind: "ready", send: { kind: "text", text: "hi" } }),
+  ).toBeUndefined();
+  expect(forwardNote({ kind: "preparing" })).toBe("Getting the file ready…");
+  expect(forwardNote({ kind: "empty" })).toBe(
+    "There's nothing in this message to forward.",
+  );
+  expect(
+    forwardNote({ kind: "unavailable", text: "This message was removed." }),
+  ).toBe("This message was removed.");
+});
+
+/** A pick whose dialogs answer as told and whose sends and openings are logged. */
+function picking(
+  answers: r<{
+    confirm?: boolean;
+    send?: "sent" | "unavailable" | "refused";
+  }> = {},
+) {
+  const log: string[] = [];
+  return {
+    log,
+    pick: {
+      confirm: (options: r<{ title: string; confirmLabel: string }>) => {
+        log.push(`confirm ${options.title} / ${options.confirmLabel}`);
+        return Promise.resolve(answers.confirm ?? true);
+      },
+      tell: (options: r<{ title: string; message?: string }>) => {
+        log.push(`tell ${options.title}: ${options.message ?? ""}`);
+        return Promise.resolve(undefined);
+      },
+      send: (_row: r<ChatListRow>, send: r<{ kind: string }>) => {
+        log.push(`send ${send.kind}`);
+        return Promise.resolve(answers.send ?? "sent");
+      },
+      open: (row: r<ChatListRow>) => log.push(`open ${row.summary.title}`),
+    },
+  };
+}
+
+const readyPlan = {
+  kind: "ready",
+  send: { kind: "text", text: "see you" },
+} as const;
+
+test("picking a chat asks 'Forward to <title>?', sends on Forward and opens the chat it went to", async () => {
+  const [family] = rowsOf(["Family"]);
+  const { log, pick } = picking();
+  expect(await forwardTo(pick, family!, readyPlan)).toBe("sent");
+  expect(log).toEqual([
+    "confirm Forward to Family? / Forward",
+    "send text",
+    "open Family",
+  ]);
+});
+
+test("Cancel sends nothing, and a message that is not ready is not asked about", async () => {
+  const [family] = rowsOf(["Family"]);
+  const no = picking({ confirm: false });
+  expect(await forwardTo(no.pick, family!, readyPlan)).toBe("cancelled");
+  expect(no.log).toEqual(["confirm Forward to Family? / Forward"]);
+  for (const plan of [
+    { kind: "preparing" },
+    { kind: "empty" },
+    { kind: "unavailable", text: "This message was removed." },
+  ] as const) {
+    const waiting = picking();
+    expect(await forwardTo(waiting.pick, family!, plan)).toBe("waiting");
+    expect(waiting.log).toEqual([]);
+  }
+});
+
+test("a forward the chat app cannot take says why in 'Couldn't forward' and stays, the two failures in their own words", async () => {
+  const [family] = rowsOf(["Family"]);
+  const away = picking({ send: "unavailable" });
+  expect(await forwardTo(away.pick, family!, readyPlan)).toBe("failed");
+  expect(away.log).toEqual([
+    "confirm Forward to Family? / Forward",
+    "send text",
+    "tell Couldn't forward: The chat app isn't reachable right now. Try again in a moment.",
+  ]);
+  const never = picking({ send: "refused" });
+  expect(await forwardTo(never.pick, family!, readyPlan)).toBe("failed");
+  expect(never.log.at(-1)).toBe(
+    "tell Couldn't forward: This chat can't take that message.",
+  );
+  // Nothing was opened for either.
+  expect(
+    [...away.log, ...never.log].some((line) => line.startsWith("open")),
+  ).toBe(false);
 });

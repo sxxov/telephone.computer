@@ -1,22 +1,9 @@
-import { useState } from "react";
 import {
-  Bubble,
   ChatRow,
-  Composer,
-  ConversationHeader,
-  InlineSuggestions,
-  MediaViewer,
   MemoryRow,
   Surface,
-  Timeline,
-  type BubbleProps,
   type ChatRowProps,
-  type ComposerProps,
-  type ConversationHeaderProps,
-  type InlineSuggestionsProps,
-  type MediaViewerProps,
   type MemoryRowProps,
-  type TimelineProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
 
@@ -69,131 +56,6 @@ export function ChatRowPage() {
       ))}
     </Variants>
   );
-}
-
-const BUBBLES: readonly (BubbleProps & { name: string })[] = [
-  {
-    name: "In, in a group",
-    direction: "in",
-    text: "See you at 8",
-    time: "09:41",
-    sender: "Aisha",
-  },
-  { name: "Out", direction: "out", text: "On my way", time: "09:42" },
-  {
-    name: "Joined below",
-    direction: "out",
-    text: "Bringing cake",
-    time: "09:42",
-    joined: { above: false, below: true },
-  },
-];
-
-export function BubblePage() {
-  return (
-    <Variants>
-      {BUBBLES.map(({ name, ...bubble }) => (
-        <Variant key={name} name={name}>
-          <Bubble {...bubble} />
-        </Variant>
-      ))}
-    </Variants>
-  );
-}
-
-type Message = { id: string; bubble: BubbleProps };
-
-const MESSAGES: readonly Message[] = [
-  {
-    id: "1",
-    bubble: {
-      direction: "in",
-      text: "Dinner on Friday?",
-      time: "09:40",
-      sender: "Aisha",
-    },
-  },
-  {
-    id: "2",
-    bubble: { direction: "out", text: "Yes, 8 works", time: "09:41" },
-  },
-  {
-    id: "3",
-    bubble: { direction: "in", text: "Booked", time: "09:43", sender: "Aisha" },
-  },
-];
-
-export function TimelinePage() {
-  const timeline: TimelineProps<Message> = {
-    items: MESSAGES,
-    keyOf: (message) => message.id,
-    renderItem: (message) => <Bubble {...message.bubble} />,
-  };
-  return <Timeline {...timeline} />;
-}
-
-const HEADER: ConversationHeaderProps = {
-  title: "Family",
-  subtitle: "WhatsApp · 5 members",
-  avatar: { name: "Family", badge: "whatsapp" },
-  onPress: NOTHING,
-};
-
-export function ConversationHeaderPage() {
-  return (
-    <Variants>
-      <ConversationHeader {...HEADER} />
-    </Variants>
-  );
-}
-
-export function ComposerPage() {
-  const [text, setText] = useState("");
-  const composer: ComposerProps = {
-    value: text,
-    onChange: setText,
-    placeholder: "Message",
-    onSend: () => setText(""),
-    sendLabel: "Send",
-    onAttach: NOTHING,
-  };
-  return (
-    <Variants>
-      <Composer {...composer} />
-    </Variants>
-  );
-}
-
-const SUGGESTIONS: InlineSuggestionsProps = {
-  suggestions: [
-    { key: "a", text: "On my way" },
-    { key: "b", text: "Running 10 minutes late" },
-    { key: "c", text: "Can we make it 8:30?" },
-  ],
-  onFill: NOTHING,
-  fillLabel: "Use this reply",
-};
-
-export function InlineSuggestionsPage() {
-  return (
-    <Variants>
-      <InlineSuggestions {...SUGGESTIONS} />
-    </Variants>
-  );
-}
-
-/** A grey square, drawn from the page itself: the catalogue reads nothing from the network. */
-const GREY =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==";
-
-const PHOTO: MediaViewerProps = {
-  uri: GREY,
-  accessibilityLabel: "A grey photo",
-  onClose: NOTHING,
-};
-
-export function MediaViewerPage() {
-  return <MediaViewer {...PHOTO} />;
 }
 
 const MEMORIES: readonly (MemoryRowProps & {

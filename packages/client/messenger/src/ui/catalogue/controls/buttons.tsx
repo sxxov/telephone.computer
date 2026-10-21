@@ -238,6 +238,25 @@ export function LinkTextPage() {
           <LinkText {...PRIVACY} />
         </Cluster>
       </Variant>
+      <Variant name="In a message: the colour of its words, underlined (tone text; an accent link would vanish on the user's own bubble)">
+        <Text textStyle="body">
+          Menu at{" "}
+          <LinkText
+            label="example.com/menu"
+            tone="text"
+            accessibilityLabel="Open example.com/menu"
+            onPress={NOTHING}
+          />{" "}
+          or call{" "}
+          <LinkText
+            label="012-345 6789"
+            tone="text"
+            accessibilityLabel="Call 012-345 6789"
+            onPress={NOTHING}
+            onLongPress={NOTHING}
+          />
+        </Text>
+      </Variant>
       <Variant name="With a hint for a screen reader">
         <LinkText
           label="Contact us"

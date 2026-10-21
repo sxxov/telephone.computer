@@ -6,6 +6,13 @@ export type ScreenHeaderProps = {
   title: string;
   /** `large` (the default): the large title, back as a chevron alone (§0 R-8); `inline`: a centred title in the bar. */
   display?: "large" | "inline";
+  /**
+   * The content is a pinned column, not a list that scrolls under the bar (a
+   * picker whose search stays at the top): iOS draws the bar over its own
+   * material and the content starts below it, instead of under a transparent
+   * bar.
+   */
+  contentBelow?: boolean;
   /** Search at the top, under the title (§0 R-6). */
   search?: Omit<SearchFieldProps, "placement">;
   /** Filter pills under the search (§0 R-7). */

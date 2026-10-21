@@ -15,6 +15,8 @@ export type SelectedItem = {
   seed?: string;
   photo?: string;
   badge?: SourceNetwork;
+  /** A group chat takes the group's shape on Android (ui.md 1.10). */
+  kind?: "person" | "group";
 };
 
 export type SelectedStripProps = {
@@ -37,6 +39,7 @@ function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
         {...(item.seed === undefined ? {} : { seed: item.seed })}
         {...(item.photo === undefined ? {} : { photo: item.photo })}
         {...(item.badge === undefined ? {} : { badge: item.badge })}
+        {...(item.kind === undefined ? {} : { kind: item.kind })}
       />
       <View {...HIDDEN} style={{ maxWidth: PATTERN_ROLES.stripName }}>
         <Text textStyle="caption" tone="secondary" lines={1} align="center">

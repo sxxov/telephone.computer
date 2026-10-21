@@ -9,7 +9,13 @@ import { menuSpec } from "./native/menuItems";
 /** What opens the menu: a glyph button (named for a screen reader) or a button with words. */
 type MenuTrigger =
   | { kind: "icon"; icon: IconName; accessibilityLabel: string }
-  | { kind: "button"; label: string; icon?: IconName };
+  | {
+      kind: "button";
+      label: string;
+      icon?: IconName;
+      /** What a screen reader says when the words alone do not say what the menu holds. */
+      accessibilityLabel?: string;
+    };
 
 export type MenuProps = {
   trigger: MenuTrigger;

@@ -103,7 +103,12 @@ export type MenuSpec = {
 type MenuOf = {
   trigger:
     | { kind: "icon"; icon: IconName; accessibilityLabel: string }
-    | { kind: "button"; label: string; icon?: IconName };
+    | {
+        kind: "button";
+        label: string;
+        icon?: IconName;
+        accessibilityLabel?: string;
+      };
   items: readonly MenuItem[];
   selection?: "none" | "single";
   onSelect: (key: string) => void;
@@ -111,10 +116,11 @@ type MenuOf = {
 
 /** What a screen reader says for the trigger: its name, and the picked choice's label. */
 function spokenOf(menu: r<MenuOf>): string {
+  const { trigger } = menu;
   const name =
-    menu.trigger.kind === "icon"
-      ? menu.trigger.accessibilityLabel
-      : menu.trigger.label;
+    trigger.kind === "icon"
+      ? trigger.accessibilityLabel
+      : (trigger.accessibilityLabel ?? trigger.label);
   if (menu.selection !== "single") return name;
   const picked = menu.items.find((item: r<MenuItem>) => item.selected);
   return picked === undefined ? name : `${name}, ${picked.label}`;

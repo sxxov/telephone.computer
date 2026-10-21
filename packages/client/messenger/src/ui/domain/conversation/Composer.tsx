@@ -1,44 +1,43 @@
-import { IconButton } from "../../controls/IconButton";
-import { MessageInput } from "../../fields/MessageInput";
+import { View } from "react-native";
 import { Stack } from "../../primitives/Stack";
+import { useTheme } from "../../theme/useTheme";
+import { ComposerAbove, hasAbove } from "./composer/Above";
+import { ComposerRowAndroid } from "./composer/RowAndroid";
+import { ComposerRowIos } from "./composer/RowIos";
+import type { ComposerProps } from "./composer/types";
 
-export type ComposerProps = {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder: string;
-  onSend: () => void;
-  /** What the send button says to a screen reader: "Send". */
-  sendLabel: string;
-  /** Opens the attach menu. */
-  onAttach?: () => void;
-  disabled?: boolean;
-};
+export type { ComposerProps } from "./composer/types";
 
-/** The bottom of a conversation: attach, the input, send. Its shape is UL-21's to settle. */
+/**
+ * The bottom of a conversation (ui.md 3.2), floating over the timeline:
+ * the reply's strip, what the person is told, what is attached, then the
+ * row: Attach (a menu of what the chat takes), the growing field with the
+ * refine glyph, and Send. Send is off until there is something to send, and
+ * sending is always a tap on it; there is no microphone. On iOS the row's
+ * pieces are one Liquid Glass group, on Android Material's own pieces on a
+ * tonal field; the screen cannot tell. While the reply sheet's Ask field is
+ * in use (`asking`) the row gives way to it and stays mounted, so its draft
+ * and host keep their state (DR-17).
+ */
 export function Composer(props: r<ComposerProps>) {
+  const ios = useTheme().platform === "ios";
+  const row = {
+    text: props.text,
+    onChange: props.onChange,
+    placeholder: props.placeholder,
+    canSend: props.canSend,
+    onSend: props.onSend,
+    sendLabel: props.sendLabel,
+    ...(props.disabled === undefined ? {} : { disabled: props.disabled }),
+    ...(props.attach === undefined ? {} : { attach: props.attach }),
+    ...(props.refine === undefined ? {} : { refine: props.refine }),
+  };
   return (
-    <Stack direction="horizontal" gap="item" align="end" padding="item">
-      {props.onAttach === undefined ? null : (
-        <IconButton
-          icon="add"
-          accessibilityLabel="Attach"
-          onPress={props.onAttach}
-        />
-      )}
-      <MessageInput
-        value={props.value}
-        onChange={props.onChange}
-        placeholder={props.placeholder}
-        layout={{ flex: "fill" }}
-        {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
-      />
-      <IconButton
-        icon="send"
-        emphasis="primary"
-        accessibilityLabel={props.sendLabel}
-        onPress={props.onSend}
-        disabled={props.disabled === true || props.value.length === 0}
-      />
+    <Stack gap="item">
+      {hasAbove(props) ? <ComposerAbove {...props} /> : null}
+      <View style={props.asking === true ? { display: "none" } : undefined}>
+        {ios ? <ComposerRowIos {...row} /> : <ComposerRowAndroid {...row} />}
+      </View>
     </Stack>
   );
 }

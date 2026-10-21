@@ -10,6 +10,7 @@ import {
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { barAvatarButton, type BarPerson } from "./barAvatar";
+import { useBarTitle } from "./barTitle";
 import { androidLeadingGlyph } from "./native/barLeading";
 import { AndroidBarMenu, iosMenuChildren } from "./native/barMenu";
 
@@ -48,6 +49,12 @@ export type BarActionsOptions = (
 ) & {
   trailing?: readonly BarAction[];
   menu?: BarMenu;
+  /**
+   * A view in the bar's title place, in place of the route's title: a kit
+   * component (the conversation's chat title). A page with a `ScreenHeader`
+   * sets its title there instead.
+   */
+  title?: ReactElement;
 };
 
 /** The glyphs the bar draws: Android draws each to an image first. */
@@ -175,10 +182,12 @@ function menuButton(
 export function useBarActions(options: r<BarActionsOptions>): ReactElement {
   const theme = useTheme();
   const symbols = useBarSymbols(symbolsOf(options));
+  const title = useBarTitle(options.title);
   const start = leadingButton(theme, options, symbols);
   const { menu } = options;
   return (
     <>
+      {title}
       {start === null ? null : (
         <Router.Toolbar placement="left">{start}</Router.Toolbar>
       )}

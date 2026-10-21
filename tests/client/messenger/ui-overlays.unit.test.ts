@@ -8,6 +8,7 @@ import {
   mount,
   nodes,
   render,
+  styleOf,
   text,
   useThemeKind,
   type Component,
@@ -30,6 +31,9 @@ const Sheet = overlays.Sheet as Component;
 const DialogHost = overlays.DialogHost as Component;
 const SnackbarHost = overlays.SnackbarHost as Component;
 const IconButton = controls.IconButton as Component;
+const { snackbarSlot } = (await kitModule("overlays/snackbar.ts")) as {
+  snackbarSlot: { clear: () => void };
+};
 const { warmNativeSymbols } =
   await import("../../../packages/client/messenger/src/ui/symbols");
 
@@ -39,7 +43,10 @@ type Notify = (
   options?: r<{ action?: { label: string; onPress: () => void } }>,
 ) => void;
 const dialogs = overlays.dialogs as { choose: Choose };
-const snackbar = overlays.snackbar as { notify: Notify };
+const snackbar = overlays.snackbar as {
+  notify: Notify;
+  liftAbove: (height: number) => () => void;
+};
 
 const ITEMS = [
   { key: "mute", label: "Mute", icon: "mute", group: "chat" },
@@ -118,6 +125,25 @@ test("a menu on iOS is the system menu on a glass trigger: groups are sections, 
   ).toBeNull();
 });
 
+test("a menu trigger with words may name itself to a screen reader when the words alone do not say what it holds", () => {
+  useThemeKind("ios");
+  const tree = draw(Menu, {
+    trigger: {
+      kind: "button",
+      label: "From 2 memories",
+      icon: "memory",
+      accessibilityLabel: "From 2 memories. Lists its memories",
+    },
+    items: [{ key: "0", label: "Memory 1" }],
+    onSelect: noop,
+  });
+  const [menu] = nodes(tree, "SwiftMenu");
+  expect(menu?.props.label).toBe("From 2 memories");
+  expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
+    "From 2 memories. Lists its memories",
+  );
+});
+
 test("a menu on Android is the Material module's menu with glyphs, groups and the destructive colour; a disabled item's choice is ignored", async () => {
   const chosen: string[] = [];
   const tree = await onAndroid(Menu, {
@@ -179,6 +205,7 @@ test("a message's long press is the system context menu over a shadowless previe
   useThemeKind("ios");
   const chosen: string[] = [];
   const props = {
+    id: "m1",
     items: [
       { key: "reply", label: "Reply", icon: "reply" },
       { key: "delete", label: "Delete", icon: "trash", tone: "destructive" },
@@ -217,6 +244,97 @@ test("a message's long press is the system context menu over a shadowless previe
   );
 });
 
+test("with the preview module the palette, Remove Reaction, the actions and the memories are one flat list, and each choice reaches its own handler", () => {
+  useThemeKind("ios");
+  const chosen: string[] = [];
+  const props = {
+    id: "m1",
+    items: [
+      { key: "reply", label: "Reply", icon: "reply" },
+      { key: "archive", label: "Archive", disabled: true },
+    ],
+    reactions: {
+      label: "Reactions",
+      options: [
+        {
+          emoji: "👍",
+          label: "Thumbs up",
+          accessibilityLabel: "Remove Thumbs up reaction",
+          picked: true,
+        },
+        {
+          emoji: "❤️",
+          label: "Love",
+          accessibilityLabel: "React with Love",
+        },
+      ],
+      onReact: (emoji: string) => chosen.push(`react ${emoji}`),
+      remove: {
+        label: "Remove Reaction",
+        onPress: () => chosen.push("remove"),
+      },
+    },
+    sections: [
+      {
+        key: "memories",
+        title: "Memories",
+        items: [
+          { key: "memory:1", label: "Clinic check-up", detail: "Yours" },
+          { key: "all", label: "View all", icon: "forward" },
+        ],
+      },
+    ],
+    onSelect: (key: string) => chosen.push(key),
+    children: "See you at 8",
+  };
+  const [preview] = nodes(draw(ContextMenu, props), "ContextPreviewView");
+  const actions = preview?.props.actions as {
+    key: string;
+    title: string;
+    systemImage?: string;
+  }[];
+  // The palette first, the picked one marked, then Remove, the actions, and the section's items with the second line after the first.
+  expect(actions.map((action) => action.title)).toEqual([
+    "👍 Thumbs up",
+    "❤️ Love",
+    "Remove Reaction",
+    "Reply",
+    "Archive",
+    "Clinic check-up · Yours",
+    "View all",
+  ]);
+  expect(actions[0]?.systemImage).toBe("checkmark");
+  expect(actions[1]?.systemImage).toBeUndefined();
+  const choose = preview?.props.onActionChosen as (event: unknown) => void;
+  for (const action of actions) choose({ nativeEvent: { key: action.key } });
+  // A disabled item's choice is ignored.
+  expect(chosen).toEqual([
+    "react 👍",
+    "react ❤️",
+    "remove",
+    "reply",
+    "memory:1",
+    "all",
+  ]);
+});
+
+test("a message with nothing to offer is its content alone, on both platforms", () => {
+  const props = {
+    id: "m1",
+    items: [],
+    onSelect: noop,
+    children: "See you at 8",
+    android: { onLongPress: noop, accessibilityLabel: "See you at 8" },
+  };
+  useThemeKind("ios");
+  const ios = draw(ContextMenu, props);
+  expect(nodes(ios, "ContextPreviewView")).toHaveLength(0);
+  expect(text(ios)).toBe("See you at 8");
+  // Android's long press still starts selection mode: its bar may offer what the menu does not.
+  useThemeKind("android");
+  expect(nodes(draw(ContextMenu, props), "Pressable")).toHaveLength(1);
+});
+
 test("an info popover is a named (i) that opens the system popover on iOS and Material's rich tooltip on Android", () => {
   const props = {
     title: "Sync",
@@ -250,7 +368,7 @@ const background = (tree: unknown): unknown =>
     "presentationBackgroundInteraction",
   ).interaction;
 
-test("a sheet has its heading on both platforms, on the modal surface, and dims what is behind at every height unless it says none", () => {
+test("a sheet has its heading on both platforms, on the modal surface, and dims what is behind at every height (no undimmed option, §0 R-9)", () => {
   const props = {
     open: true,
     title: "Sources",
@@ -264,10 +382,9 @@ test("a sheet has its heading on both platforms, on the modal surface, and dims 
   expect(
     modifierOf(nodes(ios, "BottomSheet")[0]!, "presentationDetents").detents,
   ).toEqual(["medium", "large"]);
-  expect(background(draw(Sheet, { ...props, scrim: "none" }))).toEqual({
-    type: "enabledUpThrough",
-    detent: "medium",
-  });
+  expect(background(draw(Sheet, { ...props, detents: ["fit"] }))).toBe(
+    "disabled",
+  );
   useThemeKind("android-dark");
   const android = draw(Sheet, { ...props, detents: ["large"] });
   expect(nodes(android, "ModalBottomSheet")[0]?.props).toMatchObject({
@@ -304,6 +421,29 @@ test("a choice asked through the dialogs service is drawn by the root host, its 
   (everyone?.props.onClick as () => void)();
   expect(await answer).toBe("all");
   host.unmount();
+});
+
+test("a screen with a bottom bar lifts snackbars above it, and the system's bar at least, until it goes", () => {
+  useThemeKind("ios");
+  const host = mount(SnackbarHost, {});
+  host.flush();
+  snackbar.notify("Saved");
+  host.flush();
+  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  // Nothing lifts it: it rests on the system's bottom inset.
+  expect(rest()).toBe(env.insets.bottom);
+  const lower = snackbar.liftAbove(env.insets.bottom - 10);
+  host.flush();
+  expect(rest()).toBe(env.insets.bottom);
+  lower();
+  const lift = snackbar.liftAbove(180);
+  host.flush();
+  expect(rest()).toBe(180);
+  lift();
+  host.flush();
+  expect(rest()).toBe(env.insets.bottom);
+  host.unmount();
+  snackbarSlot.clear();
 });
 
 test("the snackbar host draws Material's snackbar on Android and a capsule with its action on iOS, which goes by itself", () => {

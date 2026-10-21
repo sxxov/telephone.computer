@@ -27,16 +27,22 @@ import {
 /**
  * The header stack alone, at the top of a page's content, over a few chats:
  * the large title, search and pills (`?display=inline`: the centred title
- * alone). A tap on the search field shows its active state: the title and
- * pills give way.
+ * alone; `?display=inline&below=1`: the same with the content starting below
+ * the bar, as Forward To's pinned picker does). A tap on the search field
+ * shows its active state: the title and pills give way.
  */
 export function ScreenHeaderPage() {
   const header = useChatsHeader();
-  const inline = useQuery().display === "inline";
+  const query = useQuery();
+  const inline = query.display === "inline";
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic">
       {inline ? (
-        <ScreenHeader title="Message info" display="inline" />
+        <ScreenHeader
+          title="Message info"
+          display="inline"
+          {...(query.below === "1" ? { contentBelow: true } : {})}
+        />
       ) : (
         <ScreenHeader {...header} />
       )}
@@ -238,6 +244,14 @@ const BAR: SelectionBarProps = {
       onPress: NOTHING,
     },
   ],
+  menu: {
+    accessibilityLabel: "More actions",
+    items: [
+      { key: "reply", label: "Reply", icon: "reply" },
+      { key: "star", label: "Star", icon: "star" },
+    ],
+    onSelect: NOTHING,
+  },
   onClose: NOTHING,
 };
 

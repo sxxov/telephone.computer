@@ -1,18 +1,25 @@
-import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
-import {
-  ContextPreviewView,
-  type ContextAction,
-} from "../../../modules/context-preview";
-import { ICONS } from "../icons";
-import type { MenuItem } from "../primitives/vocabulary";
+import type { ReactElement, ReactNode } from "react";
+import { Pressable } from "react-native";
+import { contextPreviewAvailable } from "../../../modules/context-preview";
 import { useTheme } from "../theme/useTheme";
-import { disabledKeys } from "./native/menuItems";
+import { PreviewContextMenu } from "./native/ContextMenuPreview";
+import { SystemContextMenu } from "./native/ContextMenuSystem";
+import { offersNothing } from "./native/contextMenuSpec";
+import type { ContextOffer } from "./native/contextMenuTypes";
 
-export type ContextMenuProps = {
-  items: readonly MenuItem[];
-  onSelect: (key: string) => void;
-  /** What is long-pressed, and the preview iOS lifts. */
+export type ContextMenuProps = ContextOffer & {
+  /**
+   * What is pressed: the measured size of the content on iOS holds for this id
+   * only, so a list that reuses a row for another message measures it afresh.
+   */
+  id: string;
+  /**
+   * The content as the menu lifts it, where it differs from the content in
+   * the list (a bubble without its animated sparkle). The system menu the
+   * module is missing from draws it; the module lifts the content itself.
+   */
+  preview?: ReactElement;
+  /** What is long-pressed, and what iOS lifts. */
   children: ReactNode;
   /**
    * Android has no context menu for a message: a long press starts selection
@@ -23,47 +30,32 @@ export type ContextMenuProps = {
   android?: { onLongPress: () => void; accessibilityLabel: string };
 };
 
-/** An item as the system's context menu takes it: its title, SF Symbol and destructive role. */
-function actionOf(item: r<MenuItem>): ContextAction {
-  return {
-    key: item.key,
-    title: item.label,
-    ...(item.icon === undefined ? {} : { systemImage: ICONS[item.icon].ios }),
-    destructive: item.tone === "destructive",
-  };
-}
-
-/** iOS: the system context menu over the content, lifted without a shadow (UL-07b's module, §0 R-9). */
+/** iOS: the shadowless module where the build has it, the system's own menu where it does not. */
 function IosContextMenu(props: r<ContextMenuProps>) {
-  const theme = useTheme();
-  const disabled = disabledKeys(props.items);
-  return (
-    <ContextPreviewView
-      actions={props.items.map((item: r<MenuItem>) => actionOf(item))}
-      // The lifted preview keeps the bubble's own corners.
-      cornerRadius={theme.radius.bubble}
-      onActionChosen={(event) => {
-        const { key } = event.nativeEvent;
-        if (!disabled.has(key)) props.onSelect(key);
-      }}
-    >
-      {/* The module lifts its first child: one view around the content. */}
-      <View collapsable={false}>{props.children}</View>
-    </ContextPreviewView>
+  if (offersNothing(props)) return <>{props.children}</>;
+  return contextPreviewAvailable() ? (
+    <PreviewContextMenu {...props} />
+  ) : (
+    <SystemContextMenu {...props} />
   );
 }
 
 /**
- * A message's long-press menu (C132, C137). iOS: the system context menu,
- * with the content as its preview lifted without the system's shadow
- * (`modules/context-preview`, R3-25), the blur, dim and haptic the system's;
- * items carry their SF Symbol and the destructive role. Android: no menu; a
- * long press runs `android.onLongPress`, which starts the feature's
- * selection mode (its SelectionBar holds the same actions).
+ * A message's long-press menu (C132, C137): an `items` list of actions
+ * (neighbours with one `group` are set apart), the `reactions` palette above
+ * them with the person's own picked and its Remove item, and `sections` of
+ * items under their title after the actions (a message's memories, each with
+ * a second line). One `onSelect(key)` answers every item and section item, so
+ * their keys are one set; the palette answers through `reactions`. With
+ * nothing to offer the content is drawn alone.
  *
- * The module draws one flat list: groups, picked items and disabled items
- * wait for UL-07b's batched native build (a disabled item's choice is
- * ignored meanwhile).
+ * iOS: the system context menu over the content as its preview. Where the
+ * build has the app's module (`modules/context-preview`, R3-25) the preview is
+ * lifted without the system's shadow, but its menu is one flat list: the
+ * palette, the section titles and the second lines are not drawn as such (see
+ * `PreviewContextMenu`). Without the module the system's SwiftUI menu draws
+ * them all, shadow included (`SystemContextMenu`). Android: no menu; a long
+ * press runs `android.onLongPress`, which starts the feature's selection mode.
  */
 export function ContextMenu(props: r<ContextMenuProps>) {
   const theme = useTheme();

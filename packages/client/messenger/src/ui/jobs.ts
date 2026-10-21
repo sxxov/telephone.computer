@@ -43,7 +43,7 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A button that is a glyph", owner: "IconButton" },
     { job: "A link inside prose", owner: "LinkText" },
     {
-      job: "The bar's buttons, close and overflow menu",
+      job: "The bar's buttons, close, overflow menu and a title view",
       owner: "useBarActions",
     },
     {
@@ -181,7 +181,61 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     },
     { job: "Attach, the input and send", owner: "Composer" },
     { job: "Suggested replies under a message", owner: "InlineSuggestions" },
-    { job: "A photo full screen", owner: "MediaViewer" },
+    { job: "A photo full screen, to zoom", owner: "MediaViewer" },
+    {
+      job: "A photo in a message, with its time and the way to open it",
+      owner: "MessagePhoto",
+    },
+    {
+      job: "An attachment named in a message: a file, a video, a voice message",
+      owner: "MessageFile",
+    },
+    {
+      job: "The reactions above the selected message (Android)",
+      owner: "ReactionsRow",
+    },
+    {
+      job: "The selected message's row in selection mode (Android)",
+      owner: "SelectedRow",
+    },
+    {
+      job: "One message's row: its side and the avatar column",
+      owner: "MessageRow",
+    },
+    { job: "Swipe a message right to reply", owner: "SwipeToReply" },
+    { job: "A message's memory sparkle", owner: "Sparkle" },
+    { job: "The reply sheet, drawn above the composer", owner: "ReplySheet" },
+    { job: "The reply sheet's suggestions", owner: "SuggestionList" },
+    { job: "The reply sheet's Ask field", owner: "AskField" },
+    {
+      job: "A real reply, quoted before the suggestions",
+      owner: "RepliedQuote",
+    },
+    { job: "The reply's strip above the composer", owner: "ReplyStrip" },
+    {
+      job: "A send the chat does not show yet, and how it stands",
+      owner: "SendRow",
+    },
+    {
+      job: "What a send carries, named in its bubble",
+      owner: "SendAttachment",
+    },
+    {
+      job: "What floats over the timeline, above the keyboard",
+      owner: "FloatingLayer",
+    },
+    {
+      job: "The composer's dock, dimmed while the reply sheet is up",
+      owner: "ComposerDock",
+    },
+    {
+      job: "A conversation's page and gesture root",
+      owner: "ConversationFrame",
+    },
+    {
+      job: "A bubble's width where a native menu hosts it",
+      owner: "useBubbleWidth",
+    },
   ],
   "domain/memories": [{ job: "One memory in any list", owner: "MemoryRow" }],
   "domain/gallery": [

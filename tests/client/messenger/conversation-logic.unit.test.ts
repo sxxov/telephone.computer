@@ -1,9 +1,7 @@
 import { expect, test } from "bun:test";
 import type { SendRecord } from "@common/contracts/native/send";
-import {
-  sparkleRoom,
-  sparkleTone,
-} from "../../../packages/client/messenger/src/features/conversation/bubble-view";
+import { sparkleTone } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
+import { sparkleRoom } from "../../../packages/client/messenger/src/ui/domain/conversation/bubbleTypes";
 import type { BubbleView } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
 import {
   memoryEntries,
@@ -170,7 +168,7 @@ test("the sends stack as one run of the user's bubbles, with a retry only on the
     record(3, "retryable_failure"),
   ];
   const rows = sendRows(records, IOS_RADII, true);
-  expect(rows.map((row) => row.gap)).toEqual([8, 2, 2]);
+  expect(rows.map((row) => row.gap)).toEqual(["between", "run", "run"]);
   expect(rows.map((row) => row.bubble.corners.bottomRight)).toEqual([6, 6, 18]);
   expect(rows.map((row) => row.bubble.corners.topRight)).toEqual([18, 6, 6]);
   expect(rows.map((row) => row.retry)).toEqual([false, false, true]);
@@ -214,14 +212,14 @@ test("the composer tells only what the bubbles do not: a send waiting for the ne
   );
   expect(queued).toMatchObject({
     text: "Waiting for network · 1 queued",
-    color: "offline",
+    tone: "warning",
     icon: "clock",
     tryNow: true,
   });
   const [refused] = composerNotices(
     model({ state: { kind: "not_sent", refused: true } }),
   );
-  expect(refused).toMatchObject({ color: "failure", tryNow: false });
+  expect(refused).toMatchObject({ tone: "destructive", tryNow: false });
   expect(refused?.text).toContain("cannot take it");
   expect(
     composerNotices(

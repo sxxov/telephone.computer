@@ -188,3 +188,19 @@ export function menuMemories(
     count: found.count,
   };
 }
+
+/** What one message's menu offers and does; the same on both platforms (the iOS context menu, the Android selection bar). */
+export type MessageMenu = {
+  readonly actions: readonly MenuAction[];
+  readonly palette: ReactionPalette | null;
+  readonly memories: MenuMemories | null;
+  readonly onAction: (action: MenuAction) => void;
+  /** Reacts with an emoji of the palette. */
+  readonly onReact: (emoji: string) => void;
+  /** Takes the account's reaction back. */
+  readonly onRemoveReaction: () => void;
+  readonly onOpenMemory: (id: string) => void;
+  readonly onViewAllMemories: () => void;
+  /** Opens the message's memories in their bottom sheet (Android's selection bar). */
+  readonly onShowMemories: () => void;
+};

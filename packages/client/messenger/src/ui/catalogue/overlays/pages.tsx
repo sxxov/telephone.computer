@@ -99,6 +99,7 @@ export function MenuPage() {
 }
 
 const CONTEXT: Omit<ContextMenuProps, "children"> = {
+  id: "sample",
   items: [
     { key: "reply", label: "Reply", icon: "reply" },
     { key: "copy", label: "Copy", icon: "copy" },
@@ -108,16 +109,59 @@ const CONTEXT: Omit<ContextMenuProps, "children"> = {
   android: { onLongPress: NOTHING, accessibilityLabel: "See you at 8" },
 };
 
+const REACTIONS: NonNullable<ContextMenuProps["reactions"]> = {
+  label: "Reactions",
+  options: [
+    {
+      emoji: "👍",
+      label: "Thumbs up",
+      accessibilityLabel: "Remove Thumbs up reaction",
+      picked: true,
+    },
+    { emoji: "❤️", label: "Love", accessibilityLabel: "React with Love" },
+    { emoji: "😂", label: "Laugh", accessibilityLabel: "React with Laugh" },
+  ],
+  onReact: NOTHING,
+  remove: { label: "Remove Reaction", onPress: NOTHING },
+};
+
+const MEMORIES: NonNullable<ContextMenuProps["sections"]> = [
+  {
+    key: "memories",
+    title: "Memories",
+    items: [
+      {
+        key: "memory:1",
+        label: "Ah Ma's clinic check-up is every second Saturday",
+        detail: "Yours",
+      },
+      {
+        key: "memories:all",
+        label: "View all message memories…",
+        icon: "forward",
+      },
+    ],
+  },
+];
+
 export function ContextMenuPage() {
   return (
     <Variants>
       <Note>
-        Long-press the message: the system menu over a shadowless preview on
-        iOS, selection mode on Android.
+        Long-press the message: the system menu over a shadowless preview on iOS
+        (flat actions where the build has the preview module, the full SwiftUI
+        menu where it does not), selection mode on Android.
       </Note>
-      <ContextMenu {...CONTEXT}>
-        <Text textStyle="body">See you at 8</Text>
-      </ContextMenu>
+      <Variant name="Actions">
+        <ContextMenu {...CONTEXT}>
+          <Text textStyle="body">See you at 8</Text>
+        </ContextMenu>
+      </Variant>
+      <Variant name="With the reactions palette and the message's memories">
+        <ContextMenu {...CONTEXT} reactions={REACTIONS} sections={MEMORIES}>
+          <Text textStyle="body">See you at 8</Text>
+        </ContextMenu>
+      </Variant>
     </Variants>
   );
 }
@@ -144,11 +188,10 @@ export function InfoPopoverPage() {
 }
 
 const SHEETS = {
-  modal: { detents: ["medium", "large"], scrim: "modal" },
-  large: { detents: ["large"], scrim: "modal" },
-  fit: { detents: ["fit"], scrim: "modal" },
-  half: { detents: ["medium", "large"], scrim: "none" },
-  groups: { detents: ["medium", "large"], scrim: "modal" },
+  modal: { detents: ["medium", "large"] },
+  large: { detents: ["large"] },
+  fit: { detents: ["fit"] },
+  groups: { detents: ["medium", "large"] },
 } as const;
 
 type SheetState = keyof typeof SHEETS;
@@ -157,7 +200,6 @@ const OPENERS: readonly { state: SheetState; label: string }[] = [
   { state: "modal", label: "Half and full, dimmed" },
   { state: "large", label: "Full only (a task to finish)" },
   { state: "fit", label: "As tall as its content" },
-  { state: "half", label: "Undimmed up to half" },
   { state: "groups", label: "Groups of rows, lighter than the sheet" },
 ];
 
@@ -179,12 +221,11 @@ export function SheetPage() {
     onDismiss: () => setOpen(null),
     title: "Sources",
     detents: shown.detents,
-    scrim: shown.scrim,
     ...(open === "groups" ? { groups: true } : {}),
   };
   return (
     <Variants>
-      <Variant name="Tap to open (deep link ?open=modal, large, fit or half)">
+      <Variant name="Tap to open (deep link ?open=modal, large or fit)">
         <Stack gap="item">
           {OPENERS.map((opener) => (
             <Button

@@ -18,7 +18,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { createElement, logos, mount, pressedStyle } from "./ui.support";
+import { createElement, logos, mount } from "./ui.support";
 import { message } from "./read-model.support";
 import { onAndroid, onIos, provide } from "./native-conversation.support";
 
@@ -27,15 +27,15 @@ const Timeline = await loadSource(
   "Timeline",
 );
 const ChatScrollContext = (await loadSource(
-  "features/conversation/components/ChatScrollView.tsx",
+  "ui/domain/conversation/ChatScrollView.tsx",
   "ChatScrollContext",
 )) as unknown as object;
 const ChatScrollView = await loadSource(
-  "features/conversation/components/ChatScrollView.tsx",
+  "ui/domain/conversation/ChatScrollView.tsx",
   "ChatScrollView",
 );
 const FloatingLayer = await loadSource(
-  "features/conversation/components/ComposerDock.tsx",
+  "ui/domain/conversation/Floating.tsx",
   "FloatingLayer",
 );
 const useFloatingLayout = (await loadSource(
@@ -151,12 +151,26 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
 });
 
 test("the timeline's content starts below the floating header and ends above the floating composer, with the screen's sides", () => {
-  const { element } = timeline([message(1)]);
+  const { element, rows } = timeline([message(1)]);
+  // The list pads its end by the composer; the start and the sides are the kit's rows' own.
   expect(list(element).props.contentContainerStyle).toEqual({
-    paddingTop: 134,
     paddingBottom: 100,
-    paddingHorizontal: 16,
   });
+  const start = draw(() => list(element).props.ListHeaderComponent, {});
+  expect(
+    nodes(start, "View").some((node) => styleOf(node).paddingTop === 134),
+  ).toBe(true);
+  const renderItem = list(element).props.renderItem as (
+    info: unknown,
+  ) => unknown;
+  for (const [index, row] of rows.entries()) {
+    const drawn = draw(() => renderItem({ item: row, index }) as never, {});
+    expect(
+      nodes(drawn, "View").some(
+        (node) => styleOf(node).paddingHorizontal === env.theme.space.lg,
+      ),
+    ).toBe(true);
+  }
 });
 
 test("the timeline reports the newest and oldest messages on screen, not day labels", () => {
@@ -353,45 +367,46 @@ function barButtons(tree: unknown, placement: string): Node[] {
   );
 }
 
-test("the iOS bar's title is a view with the avatar, the name, the network badge and the member count, and it opens chat settings", () => {
+test("the bar's title is the kit's chat title with the avatar, the name, the network badge and the member count, and it opens chat settings, on both platforms", () => {
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const { tree, calls } = header();
+    const title = titleView(tree);
+    const button = labelled(
+      title,
+      "Tan family, 6 members. Open chat settings",
+    )[0]!;
+    call(button, "onPress");
+    expect(calls).toEqual(["settings"]);
+    expect(text(button)).toContain("Tan family");
+    expect(text(button)).toContain("6 members");
+    // The network badge is the app's real logo (C137), not a glyph, and the header draws no glass.
+    expect(logos(title)).toEqual(["whatsapp"]);
+    expect(glyphs(title)).toEqual([]);
+    expect(nodes(tree, "GlassView")).toHaveLength(0);
+    // The chat's avatar photo goes over its initials.
+    expect(nodes(button, "Image")[0]?.props.source).toEqual({
+      uri: "file:///cache/tan-family.jpg",
+    });
+  }
+});
+
+test("a photo of the chat's avatar that fails to draw asks the chat's image to be read again", () => {
   useThemeKind("ios-glass");
-  const { tree, calls } = header();
-  const title = titleView(tree);
-  const button = labelled(
-    title,
-    "Tan family, 6 members. Open chat settings",
-  )[0]!;
-  call(button, "onPress");
-  expect(calls).toEqual(["settings"]);
-  // The 36 pt avatar beside the name, the badge and the count under it.
-  expect(
-    nodes(button, "View").some(
-      (node) => styleOf(node).width === 36 && styleOf(node).height === 36,
-    ),
-  ).toBe(true);
-  expect(text(button)).toContain("Tan family");
-  expect(text(button)).toContain("6 members");
-  expect(labelled(button, "WhatsApp")).toHaveLength(1);
-  // The chat's avatar photo goes over its initials.
-  expect(nodes(button, "Image")[0]?.props.source).toEqual({
-    uri: "file:///cache/tan-family.jpg",
+  let failed = 0;
+  const { tree } = header({
+    chat: {
+      ...chat,
+      image: {
+        ...chat.image,
+        onError: () => {
+          failed += 1;
+        },
+      },
+    },
   });
-  // It fits the bar: 36 pt in a 44 pt touch height, and it stops short of the bar's buttons.
-  expect(styleOf(button)).toMatchObject({
-    minHeight: 44,
-    flexDirection: "row",
-  });
-  const room = nodes(title, "View").find(
-    (node) => styleOf(node).maxWidth !== undefined,
-  );
-  expect(styleOf(room!).maxWidth).toBeCloseTo(env.window.width * 0.55);
-  // A pressed title dims, as a pressed control does.
-  expect(pressedStyle(button)).toMatchObject({ opacity: 0.6 });
-  // The system draws Back; the header draws no control of its own and no glass.
-  // The network badge is the app's real logo (C137), not a glyph.
-  expect(glyphs(title)).toEqual([]);
-  expect(logos(title)).toEqual(["whatsapp"]);
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  call(nodes(titleView(tree), "Image")[0]!, "onError");
+  expect(failed).toBe(1);
 });
 
 test("Search in this chat is a bar button at the trailing side, with its symbol and label, and there is no menu", () => {
@@ -426,7 +441,7 @@ test("without a member count the title names only the chat, and one member is si
   expect(text(one)).not.toContain("1 members");
 });
 
-test("the Android title names the network with the members under the name, and Search is drawn from its Material Symbol", async () => {
+test("on Android the title has the same parts, and Search is drawn from its Material Symbol", async () => {
   useThemeKind("android");
   env.system.os = "android";
   try {
@@ -435,10 +450,8 @@ test("the Android title names the network with the members under the name, and S
       title,
       "Tan family, 6 members. Open chat settings",
     )[0]!;
-    expect(text(button)).toBe("TFTan familyWhatsApp · 6 members");
-    expect(styleOf(button).minHeight).toBe(48);
-    // No glass, and no badge glyph: the words name the network.
-    expect(nodes(title, "GlassView")).toHaveLength(0);
+    expect(text(button)).toBe("TFTan family6 members");
+    expect(logos(title)).toEqual(["whatsapp"]);
     // The bar button waits for its image, then carries it.
     const shown = mount(ConversationHeader, {
       chat,

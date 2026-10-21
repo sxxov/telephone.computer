@@ -1,9 +1,8 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import {
   call,
   draw,
   env,
-  glyphs,
   loadSource,
   nodes,
   styleOf,
@@ -11,8 +10,8 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { announced, onAndroid, onIos } from "./message-menu.support";
-import { mount, pressable } from "./ui.support";
+import { mount } from "./ui.support";
+import { kitModule } from "./ui-kit.support";
 
 const { warmNativeSymbols } =
   await import("../../../packages/client/messenger/src/ui/symbols");
@@ -20,28 +19,57 @@ const SelectionBarView = await loadSource(
   "features/conversation/components/SelectionBarView.tsx",
   "SelectionBarView",
 );
-const RememberRowView = await loadSource(
-  "features/conversation/components/RememberRowView.tsx",
-  "RememberRowView",
-);
+const useSnackbarAboveComposer = (await loadSource(
+  "features/conversation/remember-notice.ts",
+  "useSnackbarAboveComposer",
+)) as unknown as (bottom: number) => void;
+const useRememberSnackbar = (await loadSource(
+  "features/conversation/remember-notice.ts",
+  "useRememberSnackbar",
+)) as unknown as (input: r<Record<string, unknown>>) => void;
+const overlays = await kitModule("overlays/index.ts");
+const SnackbarHost = overlays.SnackbarHost as (props: r<object>) => unknown;
+const snackbar = overlays.snackbar as {
+  notify: (text: string) => void;
+};
+const { snackbarSlot } = (await kitModule("overlays/snackbar.ts")) as {
+  snackbarSlot: { clear: () => void };
+};
 
-// Android's selection mode and what Remember this tells after the menu has
-// closed (ui.md 3.3, C132, C137).
+// Android's selection mode (the kit's SelectionBar over the feature's actions)
+// and what Remember this tells after the menu has closed, on the app's
+// snackbar (ui.md 3.3, C132, C137, DC-14).
 
 const BAR_ICONS = [
   "reply",
   "copy",
   "forwardMessage",
+  "remember",
   "memory",
+  "selectText",
+  "info",
+  "star",
   "kebab",
+  "check",
   "close",
 ] as const;
 
+/** The platform a component that reads `Platform.OS` sees; the theme is the test's own (`useThemeKind`). */
+const onIos = () => {
+  env.system.os = "ios";
+};
+
 async function onAndroidBar(): Promise<void> {
   useThemeKind("android");
-  onAndroid();
+  env.system.os = "android";
   await warmNativeSymbols(BAR_ICONS, 24, env.theme.tokens.foreground);
 }
+
+afterEach(() => {
+  onIos();
+  // The snackbar service keeps the last message until a host takes it.
+  snackbarSlot.clear();
+});
 
 const entries = [
   {
@@ -58,32 +86,39 @@ const entries = [
   },
 ];
 
-function bar(over: r<Record<string, unknown>> = {}) {
+function barProps(over: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
-  const tree = draw(SelectionBarView, {
-    menu: {
-      actions: [
-        "reply",
-        "forward",
-        "copy",
-        "select",
-        "info",
-        "remember",
-        "unstar",
-      ],
-      palette: null,
-      memories: null,
-      onAction: (action: string) => calls.push(`action ${action}`),
-      onReact: () => undefined,
-      onRemoveReaction: () => undefined,
-      onOpenMemory: (id: string) => calls.push(`open ${id}`),
-      onViewAllMemories: () => calls.push("all"),
-      onShowMemories: () => calls.push("memories"),
-      ...over,
+  return {
+    calls,
+    props: {
+      menu: {
+        actions: [
+          "reply",
+          "forward",
+          "copy",
+          "select",
+          "info",
+          "remember",
+          "unstar",
+        ],
+        palette: null,
+        memories: null,
+        onAction: (action: string) => calls.push(`action ${action}`),
+        onReact: () => undefined,
+        onRemoveReaction: () => undefined,
+        onOpenMemory: (id: string) => calls.push(`open ${id}`),
+        onViewAllMemories: () => calls.push("all"),
+        onShowMemories: () => calls.push("memories"),
+        ...over,
+      },
+      end: () => calls.push("end"),
     },
-    end: () => calls.push("end"),
-  });
-  return { tree, calls };
+  };
+}
+
+function bar(over: r<Record<string, unknown>> = {}) {
+  const { calls, props } = barProps(over);
+  return { tree: draw(SelectionBarView, props), calls };
 }
 
 const toolbar = (tree: unknown, placement: string): Node => {
@@ -94,38 +129,32 @@ const toolbar = (tree: unknown, placement: string): Node => {
   return found;
 };
 
-const labelsOf = (value: unknown, type: string) =>
-  nodes(value, type).map((node) => node.props.accessibilityLabel);
+/** The options the bar gave its route: its title, and that it replaces the back arrow. */
+const routeOptions = (tree: unknown): Record<string, unknown> =>
+  nodes(tree, "Stack.Screen")[0]?.props.options as Record<string, unknown>;
+
+const buttonLabels = (value: unknown) =>
+  nodes(value, "Stack.Toolbar.Button").map(
+    (button) => button.props.accessibilityLabel,
+  );
+
+/** The overflow menu's button label, as TalkBack says it. */
+const menuLabelsOf = (value: unknown) =>
+  nodes(value, "MenuButtonView").map((menu) => menu.props.description);
 
 test("the top app bar counts the selection on one line and has Copy, Forward and Remember this as actions, in that order (C137)", async () => {
   await onAndroidBar();
-  const calls: string[] = [];
-  const props = {
-    menu: {
-      actions: ["reply", "forward", "copy", "select", "info", "remember"],
-      palette: null,
-      memories: null,
-      onAction: (action: string) => calls.push(`action ${action}`),
-      onReact: () => undefined,
-      onRemoveReaction: () => undefined,
-      onOpenMemory: () => undefined,
-      onViewAllMemories: () => undefined,
-      onShowMemories: () => undefined,
-    },
-    end: () => undefined,
-  };
-  const mounted = mount(SelectionBarView, props);
-  const [title] = nodes(mounted.tree, "Stack.Title");
-  expect(title?.props.asChild).toBe(true);
-  // The number alone, never wrapping at the largest text.
-  expect(text(title)).toBe("1");
-  expect(nodes(title, "Text")[0]?.props.numberOfLines).toBe(1);
-  // The contextual top app bar's title: M3's titleLarge, as the small top app bar's.
-  expect(styleOf(nodes(title, "Text")[0]!)).toMatchObject({
-    fontSize: 22,
-    lineHeight: 28,
+  const { calls, props } = barProps({
+    actions: ["reply", "forward", "copy", "select", "info", "remember"],
   });
-  // Remember this's cloud (the kit's `remember`) is drawn the first time the bar shows it.
+  const mounted = mount(SelectionBarView, props);
+  // The number alone, as the bar's title; it replaces the back arrow and the swipe back.
+  expect(routeOptions(mounted.tree)).toMatchObject({
+    headerTitle: "1",
+    headerBackVisible: false,
+    gestureEnabled: false,
+  });
+  // The bar draws its glyphs to images the first time it shows them, and then draws again with them.
   mounted.flush();
   await Bun.sleep(0);
   mounted.flush();
@@ -135,7 +164,7 @@ test("the top app bar counts the selection on one line and has Copy, Forward and
     "Forward",
     "Remember this",
   ]);
-  // Each is a Material Symbol drawn to an image, which Android's bar takes; Remember this is a cloud, and Reply is not on the bar.
+  // Remember this is the kit's cloud, and Reply is not on the bar.
   expect(
     buttons.map(
       (button) =>
@@ -145,18 +174,13 @@ test("the top app bar counts the selection on one line and has Copy, Forward and
   for (const button of buttons) call(button, "onPress");
   expect(calls).toEqual(["action copy", "action forward", "action remember"]);
   mounted.unmount();
-  onIos();
 });
-
-/** The overflow menu's button label, as TalkBack says it. */
-const menuLabelsOf = (value: unknown) =>
-  nodes(value, "MenuButtonView").map((menu) => menu.props.description);
 
 test("the rest are in the overflow menu, Reply first, then Select text (the owner's \"what is Select?\"), in the menu's order, and an action ends the selection through the menu", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
   const right = toolbar(tree, "right");
-  // Compose's own expressive menu (26ce8142), not the router's (DR-13) nor a drawn one.
+  // Compose's own expressive menu, not the router's nor a drawn one.
   expect(nodes(right, "Stack.Toolbar.Menu")).toHaveLength(0);
   expect(menuLabelsOf(right)).toEqual(["More actions"]);
   const [menu] = nodes(right, "MenuButtonView");
@@ -178,145 +202,129 @@ test("the rest are in the overflow menu, Reply first, then Select text (the owne
   // Everything fits on the bar: no overflow menu.
   const fits = bar({ actions: ["forward", "copy"] });
   expect(nodes(toolbar(fits.tree, "right"), "MenuButtonView")).toHaveLength(0);
-  onIos();
 });
 
 test("the Memories action opens the message's memories in their bottom sheet, and shows only for a message with memories", async () => {
   await onAndroidBar();
   const { tree, calls } = bar({ memories: { entries, count: 5 } });
   const right = toolbar(tree, "right");
-  // A button, not a menu (C137: the memories are a drawer now).
+  // A button, not a menu (C137: the memories are a drawer now), after the other actions.
   expect(menuLabelsOf(right)).toEqual(["More actions"]);
+  expect(buttonLabels(right)).toEqual([
+    "Copy",
+    "Forward",
+    "Remember this",
+    "Memories",
+  ]);
   const memories = nodes(right, "Stack.Toolbar.Button").find(
     (button) => button.props.accessibilityLabel === "Memories",
   );
   call(memories!, "onPress");
   expect(calls).toEqual(["memories"]);
-  expect(
-    labelsOf(toolbar(bar().tree, "right"), "Stack.Toolbar.Button"),
-  ).not.toContain("Memories");
-  onIos();
+  expect(buttonLabels(toolbar(bar().tree, "right"))).not.toContain("Memories");
 });
 
-test("the close button takes the place of the back arrow and ends the selection", async () => {
+test("the close button takes the place of the back arrow and ends the selection, and so does Back", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
   const [close] = nodes(toolbar(tree, "left"), "Stack.Toolbar.Button");
-  expect(close?.props.accessibilityLabel).toBe("Cancel selection");
+  expect(close?.props.accessibilityLabel).toBe("Close");
   call(close!, "onPress");
   expect(calls).toEqual(["end"]);
+  // The system's Back leaves the selection, not the chat, and the press is handled.
+  const mounted = mount(SelectionBarView, barProps().props);
+  mounted.flush();
+  const back = env.native.back.at(-1);
+  expect(back?.()).toBe(true);
+  mounted.unmount();
+  expect(env.native.back).not.toContain(back);
   // A message with nothing to offer still has the bar, to end the selection.
   const bare = bar({ actions: [], memories: null });
-  expect(
-    nodes(toolbar(bare.tree, "right"), "Stack.Toolbar.Button"),
-  ).toHaveLength(0);
-  expect(
-    nodes(toolbar(bare.tree, "left"), "Stack.Toolbar.Button"),
-  ).toHaveLength(1);
-  onIos();
+  expect(buttonLabels(toolbar(bare.tree, "right"))).toEqual([]);
+  expect(buttonLabels(toolbar(bare.tree, "left"))).toHaveLength(1);
 });
 
 test("a bar item is left out until its symbol is drawn, and drawn again with it", () => {
   useThemeKind("android-dark");
-  onAndroid();
+  env.system.os = "android";
   // The dark label colour has no symbols drawn yet.
   const { tree } = bar();
-  expect(nodes(toolbar(tree, "right"), "Stack.Toolbar.Button")).toHaveLength(0);
-  expect(nodes(toolbar(tree, "left"), "Stack.Toolbar.Button")).toHaveLength(0);
-  onIos();
+  expect(buttonLabels(toolbar(tree, "right"))).toEqual([]);
+  // Not even the close button: the bar has no left side until its X is drawn.
+  expect(buttonLabels(tree)).toEqual([]);
 });
 
-// What Remember this tells after the menu closes.
+// What Remember this tells after the menu closes: the outcome, on the snackbar.
 
+const saved = { kind: "saved", memoryId: "memory-1", undoFailed: false };
+
+/** A component that tells a row on the snackbar, as the conversation's notice does. */
+const Probe = (props: r<Record<string, unknown>>) => {
+  useRememberSnackbar(props);
+  return null;
+};
+
+/** The snackbar host on iOS, and the hook that tells the row on it. */
 function notice(
   row: r<Record<string, unknown>>,
   space: string | null = "Family",
-  kind: "ios" | "android" = "ios",
 ) {
+  useThemeKind("ios");
+  onIos();
   const calls: string[] = [];
-  useThemeKind(kind);
-  if (kind === "ios") onIos();
-  else onAndroid();
+  const host = mount(SnackbarHost as never, {});
+  host.flush();
   const props = {
     row,
     space,
-    bottom: 96,
     onRemember: () => calls.push("remember"),
     onUndo: (memoryId: string) => calls.push(`undo ${memoryId}`),
   };
-  return { props, calls, tree: draw(RememberRowView, props) };
+  const probe = mount(Probe, props);
+  probe.flush();
+  host.flush();
+  return { calls, host, probe, props };
 }
 
-test("on iOS a saved memory is a short notice above the composer, its words and Undo with no mark (as on Android), and Undo takes that memory back", () => {
-  const { tree, calls } = notice({
-    kind: "saved",
-    memoryId: "memory-1",
-    undoFailed: false,
-  });
-  expect(text(tree)).toContain("Saved to Family memories");
-  expect(glyphs(tree)).toEqual([]);
-  expect(nodes(tree, "GlassView")).toHaveLength(1);
-  // It rests just above the composer, centred, over the timeline.
-  const [place] = nodes(tree, "View");
-  expect(styleOf(place!)).toMatchObject({
-    position: "absolute",
-    bottom: 96,
-    alignItems: "center",
-  });
-  const undo = pressable(tree, "Undo remember this");
-  expect(text(undo)).toBe("Undo");
-  // Undo is a whole 44 pt touch target, however short its word.
-  expect(styleOf(undo)).toMatchObject({ minWidth: 44, height: 44 });
-  call(undo, "onPress");
+const pressed = (host: r<{ tree: unknown }>, label: string) => {
+  const action = nodes(host.tree, "Pressable").find(
+    (node) => text(node) === label,
+  );
+  if (action === undefined) throw new Error(`No ${label} on the snackbar`);
+  call(action, "onPress");
+};
+
+test("a saved memory is a snackbar with its words and Undo, and Undo takes that memory back", () => {
+  const { host, calls } = notice(saved);
+  expect(text(host.tree)).toContain("Saved to Family memories");
+  // A screen reader hears it when it appears.
+  expect(
+    nodes(host.tree, "View").some(
+      (node) =>
+        node.props.accessibilityRole === "alert" &&
+        node.props.accessibilityLiveRegion === "polite",
+    ),
+  ).toBe(true);
+  pressed(host, "Undo");
   expect(calls).toEqual(["undo memory-1"]);
   // A chat in no Space saves to the user's own memories.
-  expect(
-    text(
-      notice({ kind: "saved", memoryId: "m", undoFailed: false }, null).tree,
-    ),
-  ).toContain("Saved to your memories");
-  onIos();
-});
-
-test("on iOS the notice is announced to VoiceOver when it appears and when its words change", () => {
-  announced.length = 0;
-  const { props } = notice({ kind: "saving" });
-  const shown = mount(RememberRowView, props);
-  shown.flush();
-  expect(announced).toEqual(["Saving to Family memories…"]);
-  // The same words drawn again are not announced again.
-  shown.update(props);
-  shown.flush();
-  expect(announced).toHaveLength(1);
-  shown.update({
-    ...props,
-    row: { kind: "saved", memoryId: "memory-1", undoFailed: false },
-  });
-  shown.flush();
-  expect(announced).toEqual([
-    "Saving to Family memories…",
-    "Saved to Family memories",
-  ]);
-  shown.unmount();
-  onIos();
-});
-
-test("while saving the notice tells the wait with no Undo, since nothing exists to take back", () => {
-  for (const kind of ["saving", "undoing", "nothing"]) {
-    const { tree } = notice({ kind });
-    expect(nodes(tree, "Pressable")).toHaveLength(0);
-    expect(
-      nodes(tree, "View").some(
-        (node) => node.props.accessibilityLiveRegion === "polite",
-      ),
-    ).toBe(true);
-  }
-  expect(text(notice({ kind: "saving" }).tree)).toContain(
-    "Saving to Family memories…",
+  snackbarSlot.clear();
+  expect(text(notice(saved, null).host.tree)).toContain(
+    "Saved to your memories",
   );
-  expect(text(notice({ kind: "nothing" }).tree)).toContain(
+});
+
+test("the snackbar tells an outcome, never the wait: nothing while saving or undoing", () => {
+  for (const kind of ["saving", "undoing", "idle"]) {
+    expect(notice({ kind }).host.tree).toBeNull();
+    snackbarSlot.clear();
+  }
+  const nothing = notice({ kind: "nothing" });
+  expect(text(nothing.host.tree)).toContain(
     "Nothing to remember in this message",
   );
+  // Nothing to take back or ask again: no action.
+  expect(nodes(nothing.host.tree, "Pressable")).toHaveLength(0);
 });
 
 test("a failed request says why and can be asked again, and a failed Undo can be tried again", () => {
@@ -324,94 +332,116 @@ test("a failed request says why and can be asked again, and a failed Undo can be
     kind: "failed",
     text: "Too many saves are waiting. Try again soon",
   });
-  expect(text(failed.tree)).toContain("Too many saves are waiting");
-  call(pressable(failed.tree, "Try again"), "onPress");
+  expect(text(failed.host.tree)).toContain("Too many saves are waiting");
+  pressed(failed.host, "Try again");
   expect(failed.calls).toEqual(["remember"]);
-  const stuck = notice({
-    kind: "saved",
-    memoryId: "memory-1",
-    undoFailed: true,
-  });
-  expect(text(stuck.tree)).toContain("Couldn't undo. Try again");
-  call(pressable(stuck.tree, "Try again"), "onPress");
+  snackbarSlot.clear();
+  const stuck = notice({ ...saved, undoFailed: true });
+  expect(text(stuck.host.tree)).toContain("Couldn't undo. Try again");
+  pressed(stuck.host, "Try again");
   expect(stuck.calls).toEqual(["undo memory-1"]);
 });
 
-test("a message not asked about has no notice", () => {
-  expect(
-    draw(RememberRowView, {
-      row: { kind: "idle" },
-      space: null,
-      bottom: 0,
-      onRemember: () => undefined,
-      onUndo: () => undefined,
-    }),
-  ).toBeNull();
+test("the same outcome is told once, and a changed one is told again", () => {
+  const first = notice(saved);
+  // Gone by itself or by a press; the row is drawn again with the same words.
+  snackbarSlot.clear();
+  first.host.flush();
+  first.probe.update(first.props);
+  first.probe.flush();
+  first.host.flush();
+  expect(first.host.tree).toBeNull();
+  first.probe.update({
+    ...first.props,
+    row: { kind: "failed", text: "Couldn't save. Try again" },
+  });
+  first.probe.flush();
+  first.host.flush();
+  expect(text(first.host.tree)).toContain("Couldn't save. Try again");
 });
 
-/** What a snackbar host was asked to show, and how the person answered it. */
-async function snackbar(
+test("while the conversation is up the snackbar rests above its composer, and drops again when the chat goes", () => {
+  useThemeKind("ios");
+  onIos();
+  const host = mount(SnackbarHost as never, {});
+  host.flush();
+  const above = (props: r<Record<string, unknown>>) => {
+    useSnackbarAboveComposer(props.bottom as number);
+    return null;
+  };
+  const notice = mount(above, { bottom: 150 });
+  notice.flush();
+  snackbar.notify("Saved");
+  host.flush();
+  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  expect(rest()).toBe(150);
+  notice.unmount();
+  host.flush();
+  expect(rest()).toBe(env.insets.bottom);
+  snackbarSlot.clear();
+});
+
+/** Android's snackbar host with a Compose host that answers `answer` to what it is asked to show. */
+async function androidNotice(
   row: r<Record<string, unknown>>,
   answer: "actionPerformed" | "dismissed",
 ) {
-  const { props, calls } = notice(row, "Family", "android");
-  const shown = mount(RememberRowView, props);
-  const host = nodes(shown.tree, "SnackbarHost")[0]!;
+  useThemeKind("android");
+  env.system.os = "android";
+  const calls: string[] = [];
   const asked: unknown[] = [];
-  (host.props.ref as { current: unknown }).current = {
+  const host = mount(SnackbarHost as never, {});
+  host.flush();
+  // The host binds `showSnackbar` once Compose has composed it.
+  const [compose] = nodes(host.tree, "SnackbarHost");
+  (compose!.props.ref as { current: unknown }).current = {
     showSnackbar: (options: unknown) => {
       asked.push(options);
       return Promise.resolve(answer);
     },
   };
-  shown.flush();
+  call(nodes(host.tree, "ComposeHost")[0]!, "onLayoutContent");
+  host.flush();
+  const probe = mount(Probe, {
+    row,
+    space: "Family",
+    onRemember: () => calls.push("remember"),
+    onUndo: (memoryId: string) => calls.push(`undo ${memoryId}`),
+  });
+  probe.flush();
+  host.flush();
   await Promise.resolve();
   await Promise.resolve();
-  return { asked, calls, shown, host };
+  return { asked, calls };
 }
 
-test("on Android a saved memory is a Material snackbar with Undo, and Undo takes that memory back", async () => {
-  const saved = await snackbar(
-    { kind: "saved", memoryId: "memory-1", undoFailed: false },
-    "actionPerformed",
-  );
-  // M3's inverse surface, which is the neutral accent, as the kit's Snackbar draws it.
-  const [look] = nodes(saved.host, "ComposeSnackbar");
-  expect(look?.props).toMatchObject({
-    containerColor: env.theme.tokens.primary,
-    contentColor: env.theme.tokens.primaryForeground,
-    actionContentColor: env.theme.tokens.primaryForeground,
-  });
-  expect(saved.asked).toEqual([
+test("on Android a saved memory is Material's snackbar with Undo, and Undo takes that memory back", async () => {
+  const done = await androidNotice(saved, "actionPerformed");
+  expect(done.asked).toEqual([
     {
       message: "Saved to Family memories",
       actionLabel: "Undo",
       duration: "long",
     },
   ]);
-  expect(saved.calls).toEqual(["undo memory-1"]);
-  // The host sits above the composer and takes no touch of its own where no snackbar is shown.
-  const [host] = nodes(saved.shown.tree, "ComposeHost");
-  expect(styleOf(host!)).toMatchObject({ position: "absolute", bottom: 96 });
-  expect(host?.props.pointerEvents).toBe("box-none");
+  expect(done.calls).toEqual(["undo memory-1"]);
+  snackbarSlot.clear();
   // Letting it go by does nothing.
-  const gone = await snackbar(
-    { kind: "saved", memoryId: "memory-1", undoFailed: false },
-    "dismissed",
-  );
+  const gone = await androidNotice(saved, "dismissed");
   expect(gone.calls).toEqual([]);
-  onIos();
 });
 
-test("the Android snackbar tells an outcome, never the wait, and offers Try again after a failure", async () => {
+test("on Android the snackbar tells an outcome, never the wait, and offers Try again after a failure", async () => {
   for (const kind of ["saving", "undoing"]) {
-    expect((await snackbar({ kind }, "dismissed")).asked).toEqual([]);
+    expect((await androidNotice({ kind }, "dismissed")).asked).toEqual([]);
+    snackbarSlot.clear();
   }
-  const nothing = await snackbar({ kind: "nothing" }, "dismissed");
+  const nothing = await androidNotice({ kind: "nothing" }, "dismissed");
   expect(nothing.asked).toEqual([
     { message: "Nothing to remember in this message", duration: "long" },
   ]);
-  const failed = await snackbar(
+  snackbarSlot.clear();
+  const failed = await androidNotice(
     { kind: "failed", text: "Couldn't save. Try again" },
     "actionPerformed",
   );
@@ -423,5 +453,4 @@ test("the Android snackbar tells an outcome, never the wait, and offers Try agai
     },
   ]);
   expect(failed.calls).toEqual(["remember"]);
-  onIos();
 });

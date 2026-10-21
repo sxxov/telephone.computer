@@ -4,10 +4,11 @@ import { fileURLToPath } from "node:url";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
 import { inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
-import { render } from "./ui-nodes.support";
+import { render, textAncestor } from "./ui-nodes.support";
 import { type Href, Stack, hrefPath } from "./ui-router.support";
 // Loaded for what they put in place: the hooks, the native controls and the kit's virtualised list.
 import "./ui-native.support";
+import "./ui-motion.support";
 import "./ui-list.support";
 
 // What a test reads of a rendered tree is in `ui-nodes.support`, here too.
@@ -89,8 +90,6 @@ const shareSheet = {
     return Promise.resolve({ action: "sharedAction" });
   },
 };
-/** Whether a component renders inside a Text, as React Native's text ancestor context says; a test sets it. */
-export const textAncestor = { _currentValue: false };
 // The keyboard's events: a test fires one by calling the listener recorded in
 // `env.native.keyboard`; closing it from the app is recorded with the other system events.
 const keyboard = {

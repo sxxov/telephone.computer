@@ -1,12 +1,6 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
-import Animated from "react-native-reanimated";
-import { GlassSurface } from "../../../ui/components/GlassSurface";
-import { SheetHandle } from "../../../ui/components/Sheet";
-import { CORNER } from "../../../ui/theme/expressive";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { useEffect, useState } from "react";
+import { AskField, RepliedQuote, ReplySheet as SheetFrame } from "../../../ui";
 import type { DraftStore } from "../../../data/drafts";
 import { usePaidAccount } from "../../groups/api";
 import {
@@ -23,86 +17,7 @@ import type { SlotView } from "../../suggestions/slot";
 import type { RepliedRow } from "../replied";
 import { pickSuggestion } from "../reply-start";
 import { sourcesRoute } from "../routes";
-import { useSheetDrag } from "../use-sheet-drag";
-import { AskField } from "./AskField";
-import { RepliedQuote } from "./RepliedQuote";
 import { SheetOptions } from "./SheetOptions";
-
-/** M3's level 1 elevation, a standard bottom sheet's shadow, in dp. */
-const SHEET_ELEVATION = 1;
-
-/** iOS: the grabber's look, a 32 x 4 pill in the quiet colour, in a 26 pt tall touch strip. */
-const IOS_GRABBER = { width: 32, height: 4, area: 26 } as const;
-
-/**
- * The handle, and a tap on it shrinks the sheet back. Android: the kit's M3
- * drag handle (a 32 x 4 dp pill in onSurfaceVariant, centred in 48 dp, ui.md
- * 1.10); iOS: the system grabber's look, since the app draws this sheet.
- */
-function Handle(props: r<{ onCollapse: () => void }>) {
-  const theme = useTheme();
-  const ios = theme.platform === "ios";
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="Hide reply suggestions"
-      onPress={props.onCollapse}
-      style={
-        ios
-          ? {
-              height: IOS_GRABBER.area,
-              alignItems: "center",
-              justifyContent: "center",
-            }
-          : null
-      }
-    >
-      {ios ? (
-        <View
-          style={{
-            width: IOS_GRABBER.width,
-            height: IOS_GRABBER.height,
-            borderRadius: IOS_GRABBER.height / 2,
-            backgroundColor: theme.tokens.subtle,
-          }}
-        />
-      ) : (
-        <SheetHandle />
-      )}
-    </Pressable>
-  );
-}
-
-/**
- * The sheet's surface. iOS: the system glass, as the composer's. Android: an
- * M3 standard bottom sheet, surfaceContainerLow with the extra large corners
- * and its level 1 shadow (no scrim: the timeline stays usable above it).
- */
-function Surface(props: r<{ maxHeight: number; children: ReactNode }>) {
-  const theme = useTheme();
-  if (theme.platform === "ios")
-    return (
-      <GlassSurface
-        radius={theme.radius.sheet}
-        layout={{ maxHeight: props.maxHeight }}
-      >
-        {props.children}
-      </GlassSurface>
-    );
-  return (
-    <View
-      style={{
-        maxHeight: props.maxHeight,
-        borderRadius: CORNER.extraLarge,
-        overflow: "hidden",
-        backgroundColor: theme.tokens.popover,
-        elevation: SHEET_ELEVATION,
-      }}
-    >
-      {props.children}
-    </View>
-  );
-}
 
 type ReplySheetViewProps = {
   replied: RepliedRow | null;
@@ -124,74 +39,45 @@ type ReplySheetViewProps = {
 };
 
 /**
- * The reply sheet, up (C137): it has taken over from the message's inline
- * group and sits above the composer, which stays in view below it. The
- * message it answers is not copied into it: the timeline holds the message
- * itself, floating just above the sheet (DR-17, `fc25ec21`). Top to bottom:
- * the drag handle, the real reply when there is one with a divider under it,
- * three suggestions, and the "Ask…" field. Dragging the handle down about 300
- * points, or tapping it or the floating message, shrinks it back into its
- * strip.
+ * The reply sheet, up (C137), on the kit's `ReplySheet`: it has taken over
+ * from the message's inline group and sits above the composer, which stays in
+ * view below it. The message it answers is not copied into it: the timeline
+ * holds the message itself just above the sheet, with the rest dimmed
+ * (DR-17, R3-26). Top to bottom: the real reply when there is one, three
+ * suggestions, and the "Ask…" field.
  */
 function ReplySheetView(props: r<ReplySheetViewProps>) {
-  const theme = useTheme();
-  const inset = theme.space.lg;
-  // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
-  const drag = useSheetDrag(props.onCollapse);
   return (
-    <Animated.View
-      style={[{ maxHeight: props.maxHeight }, drag.moved]}
+    <SheetFrame
+      maxHeight={props.maxHeight}
       onLayout={props.onLayout}
-    >
-      <Surface maxHeight={props.maxHeight}>
-        {/* A drag down takes hold of the handle. */}
-        <GestureDetector gesture={drag.gesture}>
-          <View>
-            <Handle onCollapse={props.onCollapse} />
-          </View>
-        </GestureDetector>
-        {props.replied !== null && (
-          <>
-            <View style={{ paddingHorizontal: inset }}>
-              <RepliedQuote replied={props.replied} />
-            </View>
-            <View
-              style={{
-                height: 1,
-                marginHorizontal: inset,
-                marginTop: theme.space.md,
-                backgroundColor: theme.tokens.border,
-              }}
-            />
-          </>
-        )}
-        <View style={{ height: theme.space.md }} />
-        <ScrollView
-          // A suggestion tapped while the Ask field has the keyboard acts at once.
-          keyboardShouldPersistTaps="handled"
-          style={{ flexShrink: 1 }}
-          contentContainerStyle={{ paddingHorizontal: inset }}
-        >
-          <SheetOptions
-            answer={props.askState.answer}
-            view={props.view}
-            onPick={props.onPick}
-            onOpenSource={props.onOpenSource}
-            onRetry={props.onRetry}
-          />
-        </ScrollView>
-        <View style={{ padding: inset, paddingTop: theme.space.md }}>
-          <AskField
-            text={props.askText}
-            state={props.askState}
-            autoFocus={props.autoFocus}
-            onChange={props.onAsk}
-            onSubmit={props.onAskNow}
-            onFocus={props.onAskFocus}
-          />
-        </View>
-      </Surface>
-    </Animated.View>
+      onCollapse={props.onCollapse}
+      collapseLabel="Hide reply suggestions"
+      replied={
+        props.replied === null ? null : (
+          <RepliedQuote name={props.replied.name} text={props.replied.text} />
+        )
+      }
+      suggestions={
+        <SheetOptions
+          answer={props.askState.answer}
+          view={props.view}
+          onPick={props.onPick}
+          onOpenSource={props.onOpenSource}
+          onRetry={props.onRetry}
+        />
+      }
+      ask={
+        <AskField
+          text={props.askText}
+          state={props.askState}
+          autoFocus={props.autoFocus}
+          onChange={props.onAsk}
+          onSubmit={props.onAskNow}
+          onFocus={props.onAskFocus}
+        />
+      }
+    />
   );
 }
 

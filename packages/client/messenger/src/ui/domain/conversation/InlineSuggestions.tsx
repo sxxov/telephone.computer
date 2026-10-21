@@ -1,38 +1,245 @@
+import type { ReactNode } from "react";
+import { Pressable, View } from "react-native";
+import { FadeOut } from "../../components/FadeOut";
+import { hitSlopFor } from "../../components/hit";
+import { pressFeedback } from "../../components/press";
+import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
-import { Stack } from "../../primitives/Stack";
-import { Surface } from "../../primitives/Surface";
 import { Text } from "../../primitives/Text";
+import { CONVERSATION } from "../../theme/conversation";
+import { LIST } from "../../theme/expressive";
+import { useTheme } from "../../theme/useTheme";
+import type { SuggestionStatus } from "./suggestionTypes";
 
-/** A suggested reply. */
-type Suggestion = { key: string; text: string };
+const { group, bubble } = CONVERSATION;
 
 export type InlineSuggestionsProps = {
-  suggestions: readonly Suggestion[];
-  /** Puts a suggestion into the input; sending stays the person's (C104). */
-  onFill: (key: string) => void;
-  /** What the fill button says to a screen reader: "Use this reply". */
-  fillLabel: string;
+  /** The message's own bubble, the top of the group. */
+  bubble: ReactNode;
+  /**
+   * The group shows. While the reply sheet is up for the message, or there is
+   * nothing to show, the bubble stands alone at a bubble's width.
+   */
+  shown: boolean;
+  /** The real reply ("Daniel already replied"), first; null when there is none. */
+  replied: ReactNode;
+  /** The first two suggestions' words; the second fades out. */
+  suggestions: readonly string[];
+  /** In the first suggestion's place while there are none; null shows nothing there. */
+  status: SuggestionStatus | null;
+  /** Puts a suggestion's words in the message field; it never sends (C104). */
+  onFill: (text: string) => void;
+  /** Opens the reply sheet: the faded second suggestion. */
+  onMore: () => void;
+  /** What a screen reader says the faded suggestion does: "Show more reply suggestions". */
+  moreLabel: string;
 };
 
-/** The suggested replies under a message. Its shape is UL-21's to settle. */
-export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
+/**
+ * A suggestion's box: the same quiet fill for the first and the second. iOS:
+ * each item rounded concentric with the group. Android: the two are segments
+ * of one M3 Expressive list, concentric with the group at its outside and
+ * extra small where they meet.
+ */
+function useItemStyle(last: boolean, first = true) {
+  const theme = useTheme();
+  const outer = theme.radius.inlineCardInner;
+  const fill = {
+    overflow: "hidden",
+    backgroundColor: theme.color.surface.screen.inset,
+  } as const;
+  if (theme.platform === "ios")
+    return { ...fill, borderRadius: outer } as const;
+  const top = first ? outer : LIST.inner;
+  const bottom = last ? outer : LIST.inner;
+  return {
+    ...fill,
+    borderTopLeftRadius: top,
+    borderTopRightRadius: top,
+    borderBottomLeftRadius: bottom,
+    borderBottomRightRadius: bottom,
+  } as const;
+}
+
+/** What a screen reader says a press on the first suggestion, or its button, does. */
+const FILL_HINT = "Puts this reply in the message field";
+
+/**
+ * The first suggestion: its words, and at its end the quiet "into the input"
+ * button (R3-27: a filled secondary IconButton, not the accent, not Send).
+ * Both put the suggestion in the message field; sending stays the composer's.
+ */
+function FirstItem(
+  props: r<{ text: string; last: boolean; onFill: (text: string) => void }>,
+) {
+  const theme = useTheme();
+  const item = useItemStyle(props.last);
   return (
-    <Stack gap="item">
-      {props.suggestions.map((suggestion: r<Suggestion>) => (
-        <Surface key={suggestion.key} level="raised" padding="item">
-          <Stack direction="horizontal" gap="item" align="center">
-            <Text textStyle="body" layout={{ flex: "fill" }}>
-              {suggestion.text}
-            </Text>
-            <IconButton
-              icon="insert"
-              emphasis="tertiary"
-              accessibilityLabel={props.fillLabel}
-              onPress={() => props.onFill(suggestion.key)}
-            />
-          </Stack>
-        </Surface>
-      ))}
-    </Stack>
+    <View style={[item, { flexDirection: "row", alignItems: "center" }]}>
+      <View style={{ flex: 1 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={props.text}
+          accessibilityHint={FILL_HINT}
+          onPress={() => props.onFill(props.text)}
+          {...pressFeedback(
+            theme,
+            {
+              minHeight: theme.size.hit,
+              justifyContent: "center",
+              paddingLeft: theme.space.md,
+              paddingVertical: group.itemPadV,
+            },
+            { row: true },
+          )}
+        >
+          <Text textStyle="body" lines={3}>
+            {props.text}
+          </Text>
+        </Pressable>
+      </View>
+      <IconButton
+        icon="insert"
+        emphasis="secondary"
+        size="small"
+        accessibilityLabel="Put in the message field"
+        onPress={() => props.onFill(props.text)}
+      />
+    </View>
+  );
+}
+
+/**
+ * The second suggestion, the same item as the first, cut after about a line
+ * and a half and fading out under a native gradient into the group's
+ * surface: it says there is more, and opens the reply sheet.
+ */
+function FadedItem(
+  props: r<{ text: string; label: string; onMore: () => void }>,
+) {
+  const theme = useTheme();
+  const item = useItemStyle(true, false);
+  return (
+    <View style={[item, { maxHeight: group.faded }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        accessibilityHint="Opens the reply sheet"
+        onPress={props.onMore}
+        hitSlop={hitSlopFor(theme, { height: group.faded })}
+        {...pressFeedback(
+          theme,
+          {
+            minHeight: group.faded,
+            paddingHorizontal: theme.space.md,
+            paddingVertical: group.itemPadV,
+          },
+          { row: true },
+        )}
+      >
+        <Text textStyle="body" lines={3}>
+          {props.text}
+        </Text>
+      </Pressable>
+      <FadeOut to="bubbleIn" />
+    </View>
+  );
+}
+
+/** What stands in the first item's place while there are no suggestions: the state in words, and its retry. */
+function Status(props: r<{ status: SuggestionStatus }>) {
+  const theme = useTheme();
+  const { retry } = props.status;
+  return (
+    <View
+      accessibilityLiveRegion="polite"
+      style={{
+        minHeight: theme.size.hit,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.space.md,
+        paddingHorizontal: theme.space.md,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <Text textStyle="supporting" tone="secondary">
+          {props.status.text}
+        </Text>
+      </View>
+      {retry !== undefined && (
+        <Button
+          label={retry.label}
+          emphasis="tertiary"
+          size="small"
+          onPress={retry.onPress}
+        />
+      )}
+    </View>
+  );
+}
+
+/**
+ * The inline group under a message that needs a reply (C137, ui.md 3.2): one
+ * surface, the incoming bubble's own raised tone, that holds the message and
+ * its suggestions as items of the message list. A real reply comes first;
+ * then the first suggestion, whose words and quiet "into the input" button
+ * fill the message field, and the second, the same item fading out, which
+ * opens the reply sheet. No caption, no sparkle.
+ */
+export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
+  const theme = useTheme();
+  const [first, second] = props.suggestions;
+  if (!props.shown)
+    return <View style={{ maxWidth: bubble.share }}>{props.bubble}</View>;
+  return (
+    <View
+      testID="inline-suggestions"
+      style={{
+        width: bubble.share,
+        alignSelf: "flex-start",
+        borderRadius: theme.radius.inlineCard,
+        overflow: "hidden",
+        backgroundColor: theme.color.surface.screen.raised,
+      }}
+    >
+      {props.bubble}
+      <View
+        accessibilityLabel="Reply suggestions"
+        style={{
+          gap: theme.platform === "ios" ? theme.space.xs : LIST.gap,
+          paddingHorizontal: group.inset,
+          paddingBottom: group.inset,
+        }}
+      >
+        {props.replied !== null && (
+          <View
+            style={{
+              paddingHorizontal: theme.space.sm,
+              paddingBottom: theme.space.xs,
+            }}
+          >
+            {props.replied}
+          </View>
+        )}
+        {first === undefined ? (
+          props.status === null ? null : (
+            <Status status={props.status} />
+          )
+        ) : (
+          <FirstItem
+            text={first}
+            last={second === undefined}
+            onFill={props.onFill}
+          />
+        )}
+        {second !== undefined && (
+          <FadedItem
+            text={second}
+            label={props.moreLabel}
+            onMore={props.onMore}
+          />
+        )}
+      </View>
+    </View>
   );
 }

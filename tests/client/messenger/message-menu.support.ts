@@ -41,7 +41,21 @@ const modifier =
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
 
+// What ui-native.support put in place for the same modules: the controls the kit's other
+// parts draw (its chips, its sheet, its context menu) that this file has no recording
+// version of. Each stand-in below starts from these and replaces the ones it records.
+const shared = async (specifier: string): Promise<Record<string, unknown>> => ({
+  ...((await import(resolved(specifier))) as Record<string, unknown>),
+});
+const sharedSwiftUi = await shared("@expo/ui/swift-ui");
+const sharedSwiftModifiers = await shared("@expo/ui/swift-ui/modifiers");
+const sharedCompose = await shared("@expo/ui/jetpack-compose");
+const sharedComposeModifiers = await shared(
+  "@expo/ui/jetpack-compose/modifiers",
+);
+
 await mock.module(resolved("@expo/ui/swift-ui"), () => ({
+  ...sharedSwiftUi,
   Host: host("SwiftHost"),
   Button: host("SwiftButton"),
   Text: host("SwiftText"),
@@ -73,6 +87,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   ToolbarItem: host("ToolbarItem"),
 }));
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
+  ...sharedSwiftModifiers,
   headerProminence: modifier("headerProminence", "prominence"),
   accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
   background: modifier("background", "style"),
@@ -119,6 +134,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   ),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
+  ...sharedCompose,
   Host: host("ComposeHost"),
   Box: host("Box"),
   Column: host("Column"),
@@ -167,6 +183,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   ]),
 }));
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
+  ...sharedComposeModifiers,
   background: modifier("background", "color"),
   clickable: (handler: () => void, options?: unknown) => ({
     $type: "clickable",

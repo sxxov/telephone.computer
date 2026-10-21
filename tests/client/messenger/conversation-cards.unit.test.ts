@@ -12,16 +12,37 @@ import {
   text,
   env,
   useThemeKind,
+  type Node,
 } from "./conversation.support";
 import { onAndroid, onIos } from "./native-conversation.support";
-import { createElement, pressedStyle } from "./ui.support";
+import {
+  createElement,
+  load,
+  modifierOf,
+  modifiersOf,
+  pressable,
+  pressedStyle,
+} from "./ui.support";
 import { option } from "./suggestion-options.support";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
-const InlineGroup = await loadSource(
-  "features/conversation/components/InlineGroup.tsx",
-  "InlineGroup",
+const InlineSuggestions = await load(
+  "domain/conversation/InlineSuggestions.tsx",
+  "InlineSuggestions",
 );
+const RepliedQuote = await load(
+  "domain/conversation/RepliedQuote.tsx",
+  "RepliedQuote",
+);
+const IconButton = await load("controls/IconButton.tsx", "IconButton");
+const warmNativeSymbols = (await load(
+  "symbols.ts",
+  "warmNativeSymbols",
+)) as unknown as (
+  names: readonly string[],
+  size: number,
+  color: unknown,
+) => Promise<void>;
 const SendRows = await loadSource(
   "features/conversation/components/SendRows.tsx",
   "SendRows",
@@ -35,28 +56,33 @@ const OPTIONS = [
   "Can't make 11, can someone else go? I can do 12:30",
   "Which clinic ah? Send me the location",
 ];
-const SUGGESTED = OPTIONS.map((text) => option(text));
+const FILL = "Put in the message field";
 
-function group(
+/** The kit's inline group on a platform, with the Android symbols its icon button takes already drawn. */
+async function group(
   overrides: r<Record<string, unknown>> = {},
   kind: "ios" | "android" = "ios",
 ) {
   const calls: string[] = [];
   const props = {
     bubble: createElement("View", { testID: "bubble" }),
+    shown: true,
     replied: null,
-    view: { kind: "options", options: SUGGESTED },
-    canSend: true,
+    suggestions: OPTIONS.slice(0, 2),
+    status: null,
     onFill: (value: string) => calls.push(`fill:${value}`),
-    onSend: (value: string) => calls.push(`send:${value}`),
     onMore: () => calls.push("more"),
-    onRetry: () => calls.push("retry"),
+    moreLabel: "Show more reply suggestions",
     ...overrides,
   };
   useThemeKind(kind);
-  if (kind === "android") onAndroid();
-  else onIos();
-  return { tree: draw(InlineGroup, props), calls };
+  if (kind === "android") {
+    onAndroid();
+    await warmNativeSymbols(["insert"], 24, env.theme.color.text.primary);
+  } else onIos();
+  const tree = draw(InlineSuggestions, props);
+  onIos();
+  return { tree, calls };
 }
 
 const testIds = (tree: unknown) =>
@@ -64,66 +90,107 @@ const testIds = (tree: unknown) =>
     typeof node.props.testID === "string" ? [node.props.testID] : [],
   );
 
-test("the group is one surface holding the message's bubble at its top and its suggestions under it, with no caption and no sparkle", () => {
-  const { tree } = group();
+test("the group is one surface holding the message's bubble at its top and its suggestions under it, with no caption and no sparkle", async () => {
+  const { tree } = await group({ suggestions: OPTIONS });
   const [surface] = nodes(tree, "View");
-  // The incoming bubble's own surface, as wide as a bubble may be, at the incoming side.
+  // The incoming bubble's own surface (the raised step), as wide as a bubble may be, at the incoming side.
+  expect(surface?.props.testID).toBe("inline-suggestions");
   expect(styleOf(surface!)).toMatchObject({
     width: "78%",
     alignSelf: "flex-start",
-    borderRadius: 20,
     overflow: "hidden",
-    backgroundColor: env.theme.tokens.bubbleIn,
+    borderRadius: env.theme.radius.inlineCard,
+    backgroundColor: env.theme.color.surface.screen.raised,
   });
-  expect(surface?.props.testID).toBe("inline-suggestions");
   expect(testIds(tree)[1]).toBe("bubble");
   expect(text(tree)).not.toContain("Suggested");
   expect(glyphs(tree)).not.toContain("memory");
   expect(nodes(tree, "GlassView")).toHaveLength(0);
-  // The third suggestion is the sheet's.
-  expect(text(tree)).not.toContain(OPTIONS[2]);
+  // Two suggestions at most; the third is the sheet's.
+  expect(text(tree)).toContain(OPTIONS[1]!);
+  expect(text(tree)).not.toContain(OPTIONS[2]!);
 });
 
-test("the first suggestion's text fills the composer, and its send button, the platform's send symbol, sends it", () => {
-  const { tree, calls } = group();
-  const first = labelled(tree, OPTIONS[0]!)[0]!;
-  expect(first.props).toMatchObject({
-    accessibilityRole: "button",
-    accessibilityHint: "Puts this reply in the message field",
-  });
-  call(first, "onPress");
-  const send = labelled(tree, "Send this reply")[0]!;
-  expect(send.props.testID).toBe("suggestion-send");
-  expect(glyphs(send)).toEqual(["send"]);
-  expect(styleOf(send)).toMatchObject({ width: 44, height: 44 });
-  call(send, "onPress");
-  expect(calls).toEqual([`fill:${OPTIONS[0]}`, `send:${OPTIONS[0]}`]);
+test("while the group is not shown the bubble stands alone at a bubble's width, with no suggestions", async () => {
+  const { tree } = await group({ shown: false });
+  expect(testIds(tree)).toEqual(["bubble"]);
+  expect(nodes(tree, "View")[0]?.props.style).toEqual({ maxWidth: "78%" });
+  expect(text(tree)).not.toContain(OPTIONS[0]);
+  expect(labelled(tree, "Show more reply suggestions")).toHaveLength(0);
 });
 
-test("the send button is off while the composer holds another draft or the chat does not send from here", () => {
-  const { tree, calls } = group({ canSend: false });
-  const send = labelled(tree, "Send this reply")[0]!;
-  expect(send.props.disabled).toBe(true);
-  expect(send.props.accessibilityState).toEqual({ disabled: true });
-  // Its text still fills the composer.
-  call(labelled(tree, OPTIONS[0]!)[0]!, "onPress");
-  expect(calls).toEqual([`fill:${OPTIONS[0]}`]);
+test("the first suggestion's words and its 'Put in the message field' button both fill the composer, and nothing here sends", async () => {
+  for (const kind of ["ios", "android"] as const) {
+    const { tree, calls } = await group({}, kind);
+    const first = labelled(tree, OPTIONS[0]!)[0]!;
+    expect(first.props).toMatchObject({
+      accessibilityRole: "button",
+      accessibilityHint: "Puts this reply in the message field",
+    });
+    call(first, "onPress");
+    const button = pressable(tree, FILL);
+    call(button, "onPress");
+    expect({ kind, calls }).toEqual({
+      kind,
+      calls: [`fill:${OPTIONS[0]}`, `fill:${OPTIONS[0]}`],
+    });
+    // R3-27: no Send, no accent disc; one quiet button.
+    expect(labelled(tree, "Send this reply")).toHaveLength(0);
+    expect(glyphs(tree)).not.toContain("send");
+    expect(pressable(tree, FILL).props.disabled).toBe(false);
+  }
 });
 
-test("the second suggestion is the same item as the first, fading out under a native gradient into the group, and opens the reply sheet", () => {
-  const { tree, calls } = group();
+test("that button is the kit's icon button: secondary, small, with the insert glyph", async () => {
+  const reference = (kind: "ios" | "android") => {
+    useThemeKind(kind);
+    if (kind === "android") onAndroid();
+    const tree = draw(IconButton, {
+      icon: "insert",
+      emphasis: "secondary",
+      size: "small",
+      accessibilityLabel: FILL,
+      onPress: () => undefined,
+    });
+    onIos();
+    return pressable(tree, FILL).props.native as Node;
+  };
+  const ios = (await group({}, "ios")).tree;
+  const inGroup = pressable(ios, FILL).props.native as Node;
+  expect(inGroup.type).toBe(reference("ios").type);
+  // iOS: the system's glass style (the quiet one; the prominent style is Send's) and the insert glyph.
+  expect(modifierOf(inGroup, "buttonStyle").style).toBe("glass");
+  const kinds = (node: r<Node>) =>
+    modifiersOf(node).map((modifier) => modifier.$type);
+  expect(kinds(inGroup)).toEqual(kinds(reference("ios")));
+  expect(modifierOf(inGroup, "controlSize")).toEqual(
+    modifierOf(reference("ios"), "controlSize"),
+  );
+  expect(glyphs(inGroup)).toEqual(["insert"]);
+  // Android: Material's tonal icon button, not the filled one that Send is.
+  const android = (await group({}, "android")).tree;
+  const material = pressable(android, FILL).props.native as Node;
+  expect(material.type).toBe("IconButtonView");
+  expect(material.props.variant).toBe("tonal");
+  expect(material.props.size).toBe(reference("android").props.size);
+  expect(material.props.icon).toBe(reference("android").props.icon);
+});
+
+test("the second suggestion is the same item as the first, fading out under a native gradient into the group, and opens the reply sheet", async () => {
+  const { tree, calls } = await group();
   const more = labelled(tree, "Show more reply suggestions")[0]!;
   expect(text(more)).toBe(OPTIONS[1]!);
   call(more, "onPress");
   expect(calls).toEqual(["more"]);
   // Both items share the box: the same fill, corners and type.
   const boxes = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
   expect(boxes).toHaveLength(2);
   for (const box of boxes)
     expect(styleOf(box)).toMatchObject({
-      borderRadius: 14,
+      borderRadius: env.theme.radius.inlineCardInner,
       overflow: "hidden",
     });
   const lines = nodes(tree, "Text").filter(
@@ -150,24 +217,26 @@ test("the second suggestion is the same item as the first, fading out under a na
   expect(nodes(boxes[0], "Svg")).toHaveLength(0);
 });
 
-test("the items have press feedback: iOS highlights a pressed one, Android ripples", () => {
-  const { tree } = group();
+test("the items have press feedback: iOS highlights a pressed one, Android ripples", async () => {
+  const { tree } = await group();
   for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
     expect(pressedStyle(labelled(tree, label)[0]!), label).toMatchObject({
-      backgroundColor: env.theme.tokens.pressed,
+      backgroundColor: env.theme.color.state.pressed,
     });
-  const android = group({}, "android");
+  const android = await group({}, "android");
   for (const label of [OPTIONS[0]!, "Show more reply suggestions"])
     expect(
       labelled(android.tree, label)[0]?.props.android_ripple,
       label,
     ).toBeDefined();
-  onIos();
 });
 
-test("a real reply comes first, after the message, as '<Name> already replied' with its quote", () => {
-  const { tree } = group({
-    replied: { name: "Daniel", text: "I'm near there, I can go" },
+test("a real reply comes first, after the message, as '<Name> already replied' with its quote", async () => {
+  const { tree } = await group({
+    replied: createElement(RepliedQuote, {
+      name: "Daniel",
+      text: "I'm near there, I can go",
+    }),
   });
   const body = text(tree);
   expect(body.indexOf("Daniel already replied")).toBeGreaterThanOrEqual(0);
@@ -177,32 +246,48 @@ test("a real reply comes first, after the message, as '<Name> already replied' w
   expect(body).toContain("I'm near there, I can go");
   expect(glyphs(tree)[0]).toBe("reply");
   // Without a real reply there is no such row: nothing is inferred.
-  expect(text(group().tree)).not.toContain("already replied");
+  expect(text((await group()).tree)).not.toContain("already replied");
 });
 
-test("while there are no suggestions the group says why in the first item's place, with Try again where it helps", () => {
-  expect(text(group({ view: { kind: "loading" } }).tree)).toContain(
-    "Reading suggestions…",
-  );
-  expect(text(group({ view: { kind: "generating" } }).tree)).toContain(
-    "Preparing suggestions…",
-  );
-  const failed = group({
-    view: {
-      kind: "unavailable",
+test("while there are no suggestions the group says why in the first item's place, with Try again where it helps", async () => {
+  expect(
+    text(
+      (
+        await group({
+          suggestions: [],
+          status: { text: "Reading suggestions…" },
+        })
+      ).tree,
+    ),
+  ).toContain("Reading suggestions…");
+  expect(
+    text(
+      (
+        await group({
+          suggestions: [],
+          status: { text: "Preparing suggestions…" },
+        })
+      ).tree,
+    ),
+  ).toContain("Preparing suggestions…");
+  const calls: string[] = [];
+  const failed = await group({
+    suggestions: [],
+    status: {
       text: "Suggestions are not ready. Try again",
-      retry: true,
+      retry: { label: "Try again", onPress: () => calls.push("retry") },
     },
   });
-  const retry = nodes(failed.tree, "Pressable").find((node) =>
-    text(node).includes("Try again"),
-  )!;
-  call(retry, "onPress");
-  expect(failed.calls).toEqual(["retry"]);
+  call(pressable(failed.tree, "Try again"), "onPress");
+  expect(calls).toEqual(["retry"]);
+  // Nothing to say and nothing to show: the group is the message alone.
+  const bare = await group({ suggestions: [], status: null });
+  expect(labelled(bare.tree, FILL)).toHaveLength(0);
+  expect(nodes(bare.tree, "Pressable")).toHaveLength(0);
   // One suggestion: nothing fades, and nothing opens the sheet from the group.
-  const one = group({ view: { kind: "options", options: [SUGGESTED[0]!] } });
+  const one = await group({ suggestions: [OPTIONS[0]] });
   expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
-  expect(labelled(one.tree, "Send this reply")).toHaveLength(1);
+  expect(pressable(one.tree, FILL)).toBeDefined();
 });
 
 const record = (
@@ -252,23 +337,20 @@ test("a send that did not go but can be tried again says 'Not sent ·' in red wi
   // The alert beside the bubble, no clock or check inside it.
   expect(glyphs(tree)).toEqual(["warning"]);
   expect(symbols(tree, "warning")[0]?.props.tintColor).toBe(
-    env.theme.tokens.failure,
+    env.theme.color.status.destructive,
   );
-  const texts = nodes(tree, "Text").map((node) => text(node));
-  expect(texts).toContain("Not sent ·");
   const notSent = nodes(tree, "Text").find(
     (node) => text(node) === "Not sent ·",
   )!;
-  expect(styleOf(notSent).color).toBe(env.theme.tokens.failure);
+  expect(styleOf(notSent).color).toBe(env.theme.color.status.destructive);
+  // Retry is the kit's button, named for the send it retries.
   const retry = nodes(tree, "Pressable").find(
     (node) => text(node) === "Retry",
   )!;
   expect(retry.props.accessibilityLabel).toBe("Retry sending: send 1");
+  expect(retry.props.disabled).toBe(false);
   call(retry, "onPress");
   expect(calls).toEqual(["retry"]);
-  // Its touch area is at least 44 pt wide and 44 pt tall.
-  const slop = retry.props.hitSlop as { top: number; left: number };
-  expect(24 + slop.top * 2).toBeGreaterThanOrEqual(44);
 });
 
 test("a send that cannot be tried again says 'Not sent' without a button", () => {
@@ -286,7 +368,7 @@ test("a send that is permanently not sent shows the Failed icon and 'Couldn't se
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Couldn't send",
   )!;
-  expect(styleOf(line).color).toBe(env.theme.tokens.failure);
+  expect(styleOf(line).color).toBe(env.theme.color.status.destructive);
   expect(nodes(tree, "Pressable").some((node) => text(node) === "Retry")).toBe(
     false,
   );
@@ -301,8 +383,10 @@ test("a send the source did not confirm says so quietly and is never retried", (
   const line = nodes(tree, "Text").find(
     (node) => text(node) === "Sent, not confirmed",
   )!;
-  expect(styleOf(line).color).not.toBe(env.theme.tokens.failure);
-  expect(nodes(tree, "Pressable")).toHaveLength(1);
+  // Quietly: the secondary label, not the failure colour; and no warning glyph or button.
+  expect(styleOf(line).color).toBe(env.theme.color.text.secondary);
+  expect(glyphs(tree)).not.toContain("warning");
+  expect(nodes(tree, "Pressable")).toHaveLength(0);
 });
 
 test("an attachment is named inside its bubble, and older sends can be read on request", () => {
@@ -312,8 +396,9 @@ test("an attachment is named inside its bubble, and older sends can be read on r
   expect(text(withPhoto.tree)).toContain("Photo: lunch.jpg");
   expect(glyphs(withPhoto.tree)).toContain("photo");
   const older = sends([], { hasOlder: true });
-  const button = nodes(older.tree, "Pressable")[0]!;
-  expect(text(button)).toBe("Older sent messages");
+  // "Older sent messages" is the kit's button.
+  const button = pressable(older.tree, "Older sent messages");
+  expect(button.props.disabled).toBe(false);
   call(button, "onPress");
   expect(older.calls).toEqual(["older"]);
   expect(
@@ -326,82 +411,66 @@ test("an attachment is named inside its bubble, and older sends can be read on r
   ).toBeNull();
 });
 
-test("Retry and Older sent messages have press feedback and a full touch target", () => {
-  const retrying = sends([record(1, "not_sent", { retry: true })]);
-  const retry = nodes(retrying.tree, "Pressable").find((node) =>
-    text(node).includes("Retry"),
-  )!;
-  expect(pressedStyle(retry)).toMatchObject({ opacity: 0.6 });
-  // The 24 pt line's slop brings its target to 44 pt high.
-  expect(
-    (retry.props.hitSlop as { top: number; bottom: number }).top * 2 + 24,
-  ).toBeGreaterThanOrEqual(44);
-  const older = nodes(sends([], { hasOlder: true }).tree, "Pressable")[0]!;
-  expect(pressedStyle(older)).toMatchObject({ opacity: 0.6 });
-  expect(styleOf(older).minHeight).toBe(44);
-  onAndroid();
-  useThemeKind("android");
-  const android = nodes(
-    draw(SendRows, {
-      rows: [],
+test("Retry and Older sent messages are the kit's buttons: the platform's native button on each", () => {
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    if (kind === "android") onAndroid();
+    const tree = draw(SendRows, {
+      rows: [record(1, "not_sent", { retry: true })],
       hasOlder: true,
       onLoadOlder: () => undefined,
       onRetry: () => undefined,
-    }),
-    "Pressable",
-  )[0]!;
-  expect(android.props.android_ripple).toBeDefined();
-  expect(styleOf(android).minHeight).toBe(48);
-  onIos();
+    });
+    onIos();
+    for (const label of ["Retry sending: send 1", "Older sent messages"]) {
+      const button = pressable(tree, label);
+      // A native button of the platform, not a view drawn here.
+      expect(
+        String((button.props.native as Node).type),
+        `${kind} ${label}`,
+      ).toMatch(/Button/u);
+    }
+  }
 });
 
-test("on Android the two suggestions are segments of one M3 Expressive list in the group, and the first sends from M3's 40 dp filled icon button", () => {
-  const { tree } = group({}, "android");
+test("on Android the two suggestions are segments of one M3 Expressive list in the group, and the first has the quiet tonal icon button", async () => {
+  const { tree } = await group({}, "android");
   const [surface] = nodes(tree, "View");
-  // The group: M3's large shape (16) on the incoming bubble's surface.
+  // The group: M3's large shape (the theme's inline card) on the incoming bubble's surface.
   expect(styleOf(surface!)).toMatchObject({
-    borderRadius: 16,
-    backgroundColor: env.theme.tokens.bubbleIn,
+    borderRadius: env.theme.radius.inlineCard,
+    backgroundColor: env.theme.color.surface.screen.raised,
   });
   const [list] = nodes(tree, "View").filter(
     (node) => node.props.accessibilityLabel === "Reply suggestions",
   );
   expect(styleOf(list!).gap).toBe(2);
   const boxes = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
-  // Concentric with the group outside (16 less the 6 inset), extra small where they meet.
+  // Concentric with the group outside (the theme's inner radius), extra small where they meet.
+  const outer = env.theme.radius.inlineCardInner;
   expect(boxes.map((box) => styleOf(box))).toEqual([
     expect.objectContaining({
-      borderTopLeftRadius: 10,
+      borderTopLeftRadius: outer,
       borderBottomLeftRadius: 4,
     }),
     expect.objectContaining({
       borderTopLeftRadius: 4,
-      borderBottomLeftRadius: 10,
+      borderBottomLeftRadius: outer,
     }),
   ]);
-  const send = labelled(tree, "Send this reply")[0]!;
-  expect(styleOf(send)).toMatchObject({ width: 48, height: 48 });
-  const disc = nodes(send, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.primary,
-  );
-  expect(styleOf(disc!)).toMatchObject({
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-  });
+  const material = pressable(tree, FILL).props.native as Node;
+  expect(material.props.variant).toBe("tonal");
   // One suggestion alone is the whole group: concentric at both ends.
-  const single = group(
-    { view: { kind: "options", options: [SUGGESTED[0]] } },
-    "android",
-  ).tree;
+  const single = (await group({ suggestions: [OPTIONS[0]] }, "android")).tree;
   const [only] = nodes(single, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
   expect(styleOf(only!)).toMatchObject({
-    borderTopLeftRadius: 10,
-    borderBottomLeftRadius: 10,
+    borderTopLeftRadius: outer,
+    borderBottomLeftRadius: outer,
   });
-  onIos();
 });

@@ -48,6 +48,12 @@ const compound = (type: string, parts: readonly string[]) =>
       parts.map((part: string) => [part, host(`${type}.${part}`)]),
     ),
   );
+/**
+ * Whether the build has the long-press preview module's native view: a test of
+ * the system menu that draws without it sets this false, and true again after.
+ */
+export const contextPreview = { available: true };
+
 /** What a native text field keeps: its text, and every text written to it from the app, in order. */
 export type NativeText = {
   state: string;
@@ -116,6 +122,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   // The kit's info popover: its trigger in place, its content beside it.
   Popover: compound("Popover", ["Trigger", "Content"]),
   Group: host("SwiftGroup"),
+  // The system context menu the kit draws where the preview module is missing: its trigger, preview and items.
+  ContextMenu: compound("ContextMenu", ["Trigger", "Preview", "Items"]),
   NavigationStack: host("NavigationStack"),
   Toolbar: compound("SwiftToolbar", ["Content"]),
   ToolbarItem: host("ToolbarItem"),
@@ -207,6 +215,14 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "displayMode",
   ),
 }));
+// A control's shape (the profile's tiles, the Ask field's pill): what it was asked to draw.
+const SHAPES = {
+  RoundedCorner: (props: r<Record<string, unknown>>) => ({
+    shape: "roundedCorner",
+    ...props,
+  }),
+  Pill: () => ({ shape: "pill" }),
+};
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),
   Box: host("Box"),
@@ -287,13 +303,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   FilterChip: compound("FilterChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
-  // A control's shape (the profile's tiles): what it was asked to draw.
-  Shape: {
-    RoundedCorner: (props: r<Record<string, unknown>>) => ({
-      shape: "roundedCorner",
-      ...props,
-    }),
-  },
+  Shape: SHAPES,
 }));
 // The app's own Material 3 Expressive module (DR-16): Compose's tab row and expressive menu.
 await mock.module(
@@ -323,7 +333,10 @@ await mock.module(
       ),
     ),
   ),
-  () => ({ ContextPreviewView: host("ContextPreviewView") }),
+  () => ({
+    ContextPreviewView: host("ContextPreviewView"),
+    contextPreviewAvailable: () => contextPreview.available,
+  }),
 );
 
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({

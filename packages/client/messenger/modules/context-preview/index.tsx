@@ -1,4 +1,4 @@
-import { requireNativeView } from "expo";
+import { requireNativeView, requireOptionalNativeModule } from "expo";
 import type { ComponentType } from "react";
 import type { ContextPreviewProps } from "./types";
 
@@ -17,4 +17,14 @@ export function ContextPreviewView(props: r<ContextPreviewProps>) {
     requireNativeView<r<ContextPreviewProps>>("ContextPreview");
   views.set("ContextPreview", View);
   return <View {...props} />;
+}
+
+/**
+ * Whether this build has the module's native view: false on a dev client built
+ * before the module's Swift was added, where asking for the view would crash
+ * the screen that draws it. A caller draws the system menu itself instead.
+ * The lookup does not throw.
+ */
+export function contextPreviewAvailable(): boolean {
+  return requireOptionalNativeModule("ContextPreview") !== null;
 }

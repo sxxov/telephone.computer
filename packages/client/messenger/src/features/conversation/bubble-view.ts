@@ -4,42 +4,16 @@ import type {
 } from "@common/contracts/native/read-model";
 import { formatClock } from "../../lib/format";
 import { labelMain, senderLabel } from "../../lib/names";
-import type { CornerRadii } from "../../ui/theme/radius";
 import type { Radii } from "../../ui/theme/scale";
 import { messageText } from "../chats/format";
 import { bubbleCorners, type MessageRow } from "./bubbles";
 import type { Replies } from "./replies";
+import type {
+  BubbleView,
+  Quote,
+} from "../../ui/domain/conversation/bubbleTypes";
 
-/** The quoted message of a reply: who said it and a line of it, or that it is out of reach. */
-export type Quote =
-  { kind: "quote"; sender: string; text: string } | { kind: "earlier" };
-
-/** The mark beside the time of the user's own message: on its way, or sent. */
-type BubbleStatus = "sending" | "sent";
-
-/** The sender's name line above a bubble. `seed` keeps one colour for one person. */
-export type BubbleName = { text: string; note: string | null; seed: string };
-
-/** What a bubble shows. Failed and unconfirmed sends are told under the bubble, not in it. */
-export type BubbleView = {
-  mine: boolean;
-  corners: CornerRadii;
-  name: BubbleName | null;
-  quote: Quote | null;
-  /** The message's text or caption; null when an attachment says it all. */
-  text: string | null;
-  /** Removed: the text is the notice, not the message. */
-  removed: boolean;
-  time: string;
-  /** When it was sent, in epoch milliseconds: the year of a date in its text that has none. */
-  sentAt: number;
-  edited: boolean;
-  status: BubbleStatus | null;
-  /** A photo fills the bubble at the message width, with the time on it when there is no caption. */
-  photo: boolean;
-  /** What a screen reader says for the whole bubble. */
-  label: string;
-};
+export type { BubbleView } from "../../ui/domain/conversation/bubbleTypes";
 
 type ViewContext = {
   replies: Replies;
@@ -112,21 +86,6 @@ export function bubbleView(
     ...view,
     label: spoken(view, photo ? "Photo" : messageText(event)),
   };
-}
-
-/** Which line of a bubble shares its top-right with the memory sparkle, and so keeps room for it. */
-export type Room = "name" | "quote" | "text" | "none";
-
-/**
- * Where the sparkle's room is kept: the sender's name line, else the quote,
- * else the text. A photo with neither carries the sparkle on the photo, so no
- * line gives way; so does a bubble without a sparkle.
- */
-export function sparkleRoom(view: r<BubbleView>, hasSparkle: boolean): Room {
-  if (!hasSparkle) return "none";
-  if (view.name !== null) return "name";
-  if (view.quote !== null) return "quote";
-  return view.photo ? "none" : "text";
 }
 
 /** How a bubble's memory sparkle is drawn (see `Sparkle`'s tones). */

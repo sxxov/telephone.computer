@@ -1,0 +1,103 @@
+import type { ReactNode } from "react";
+import { StyleSheet, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { CONVERSATION } from "../../theme/conversation";
+import { useTheme } from "../../theme/useTheme";
+
+const { float } = CONVERSATION;
+
+/**
+ * Everything that floats over the timeline and stays above the keyboard: the
+ * composer and what is told above it. The layer is the size of the screen and
+ * moves up with the keyboard, frame by frame, so what is placed in it from
+ * the bottom is placed from the keyboard's top while it is up, with
+ * `keyboardOffset` less than the keyboard's height between them. It takes no
+ * touches itself.
+ */
+export function FloatingLayer(
+  props: r<{ keyboardOffset: number; children: ReactNode }>,
+) {
+  return (
+    <KeyboardStickyView
+      pointerEvents="box-none"
+      offset={{ closed: 0, opened: props.keyboardOffset }}
+      style={StyleSheet.absoluteFill}
+    >
+      {props.children}
+    </KeyboardStickyView>
+  );
+}
+
+export type ComposerDockProps = {
+  /** Distance from the bottom of the screen with the keyboard down: the home indicator's height or more. */
+  bottom: number;
+  /** The dock's height, the reply's strip or sheet included: the timeline pads its end by it. */
+  onHeight: (height: number) => void;
+  /**
+   * The reply sheet is up: the dock's surroundings take the modal scrim, as
+   * the timeline around the held message does (§0 R-9, R3-26), so the sheet
+   * and the composer stand out by tone, with no shadow.
+   */
+  dimmed: boolean;
+  children: ReactNode;
+};
+
+/**
+ * The floating bottom area (ui.md 3.2): the reply's strip or sheet, and the
+ * composer under it, 12 from the screen's sides. Android: the composer's
+ * pieces sit on the page colour, which runs to the screen's edges and bottom,
+ * so the timeline scrolls behind an opaque area as under a bottom app bar
+ * (M3); iOS keeps its glass over the content.
+ */
+export function ComposerDock(props: r<ComposerDockProps>) {
+  const theme = useTheme();
+  const behind = {
+    position: "absolute",
+    left: -float.side,
+    right: -float.side,
+    top: -float.backdropAbove,
+    bottom: -props.bottom,
+  } as const;
+  return (
+    <View
+      pointerEvents="box-none"
+      onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
+      style={{
+        position: "absolute",
+        left: float.side,
+        right: float.side,
+        bottom: props.bottom,
+      }}
+    >
+      {theme.platform === "android" && (
+        <View
+          pointerEvents="none"
+          style={[behind, { backgroundColor: theme.color.surface.screen.base }]}
+        />
+      )}
+      {props.dimmed && (
+        <View
+          pointerEvents="none"
+          style={[behind, { backgroundColor: theme.color.scrim.modal }]}
+        />
+      )}
+      {props.children}
+    </View>
+  );
+}
+
+/**
+ * A conversation's page: the screen's base tone, and the root the timeline's
+ * swipe to reply and the reply sheet's drag need (gesture-handler gestures).
+ */
+export function ConversationFrame(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <GestureHandlerRootView
+      style={{ flex: 1, backgroundColor: theme.color.surface.screen.base }}
+    >
+      {props.children}
+    </GestureHandlerRootView>
+  );
+}

@@ -77,6 +77,21 @@ export function labelled(tree: unknown, label: string): Node[] {
   return all.filter((node: r<Node>) => node.props.accessibilityLabel === label);
 }
 
+/**
+ * The bubble itself, the one element a screen reader reads as the message: a
+ * button where something acts on it (a long press, a tap), a plain view
+ * otherwise.
+ */
+export function bubbleSurface(tree: unknown): Node {
+  const bubble = [...nodes(tree, "Pressable"), ...nodes(tree, "View")].find(
+    (node: r<Node>) =>
+      node.props.accessible === true &&
+      styleOf(node).backgroundColor !== undefined,
+  );
+  if (bubble === undefined) throw new Error("No bubble");
+  return bubble;
+}
+
 /** Calls a handler a node was given. */
 export function call(
   node: r<Node>,

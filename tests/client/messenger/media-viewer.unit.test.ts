@@ -8,7 +8,7 @@ import {
   pinched,
   pullCloses,
   type Placement,
-} from "../../../packages/client/messenger/src/features/media/zoom";
+} from "../../../packages/client/messenger/src/ui/domain/conversation/mediaZoom";
 import { actionRoute } from "../../../packages/client/messenger/src/features/conversation/routes";
 import {
   call,
@@ -22,6 +22,7 @@ import {
 } from "./conversation.support";
 import { loadModule, media, resetMedia } from "./media-native.support";
 import type * as Symbols from "../../../packages/client/messenger/src/ui/symbols";
+import type * as Labels from "../../../packages/client/messenger/src/features/media/labels";
 import type * as GalleryOpen from "../../../packages/client/messenger/src/features/media/gallery-opening";
 import { message } from "./read-model.support";
 import { mount } from "./ui.support";
@@ -30,21 +31,20 @@ const { openGalleryItem } = await loadModule<typeof GalleryOpen>(
   "features/media/gallery-opening.ts",
 );
 const { BAR_SYMBOLS } = await loadModule<typeof Symbols>("ui/symbols.ts");
-const ZoomScroll = await loadSource(
-  "features/media/components/ZoomScroll.tsx",
-  "ZoomScroll",
+const { photoFailure } = await loadModule<typeof Labels>(
+  "features/media/labels.ts",
 );
-const ZoomPan = await loadSource(
-  "features/media/components/ZoomPan.tsx",
-  "ZoomPan",
+const MediaZoomIos = await loadSource(
+  "ui/domain/conversation/MediaZoomIos.tsx",
+  "MediaZoomIos",
+);
+const MediaZoomAndroid = await loadSource(
+  "ui/domain/conversation/MediaZoomAndroid.tsx",
+  "MediaZoomAndroid",
 );
 const MediaViewer = await loadSource(
-  "features/media/components/MediaViewer.tsx",
+  "ui/domain/conversation/MediaViewer.tsx",
   "MediaViewer",
-);
-const SelectableText = await loadSource(
-  "features/conversation/components/SelectableText.tsx",
-  "SelectableText",
 );
 
 // The full-screen photo viewer (NU-08): pinch to zoom, a pull down to close,
@@ -115,7 +115,7 @@ test("only a photo at rest closes, by a pull down that is far enough or fast eno
 test("iOS zooms with the system's scroll view, and a pull down at rest closes the viewer", () => {
   useThemeKind("ios-glass");
   let closed = 0;
-  const tree = draw(ZoomScroll, {
+  const tree = draw(MediaZoomIos, {
     size: SIZE,
     onClose: () => {
       closed += 1;
@@ -155,7 +155,7 @@ function androidViewer() {
     },
     children: null,
   };
-  const viewer = mount(ZoomPan, props);
+  const viewer = mount(MediaZoomAndroid, props);
   const detector = nodes(viewer.tree, "GestureDetector")[0];
   type Callbacks = Record<string, (event?: unknown) => void>;
   const gesture = detector?.props.gesture as {
@@ -325,43 +325,42 @@ test("a double tap zooms in and a second one zooms back out, each with a spring"
   useThemeKind("ios-glass");
 });
 
-const photo = (over: r<Record<string, unknown>> = {}) => ({
-  state: { kind: "ready", uri: "file:///cache/a.jpg", mime: "image/jpeg" },
+const viewerProps = (over: r<Record<string, unknown>> = {}) => ({
   uri: "file:///cache/a.jpg",
-  drawn: false,
-  attempt: 0,
+  version: 0,
+  accessibilityLabel: "Photo",
+  loadingLabel: "Loading photo…",
   onLoad: () => undefined,
   onError: () => undefined,
+  onClose: () => undefined,
   ...over,
 });
 
-test("the viewer shows the photo fitted to the screen on the page colour, in the platform's own zoom", () => {
+test("the viewer shows the photo fitted to the screen on the page tone, in the platform's own zoom", () => {
   useThemeKind("ios-glass");
-  const ios = draw(MediaViewer, { image: photo(), onClose: () => undefined });
+  const ios = draw(MediaViewer, viewerProps());
   expect(nodes(ios, "ScrollView")).toHaveLength(1);
+  expect(nodes(ios, "Animated.View")).toHaveLength(0);
   const [image] = nodes(ios, "Image");
   expect(image?.props).toMatchObject({
     source: { uri: "file:///cache/a.jpg", cacheKey: "0" },
     contentFit: "contain",
     accessibilityLabel: "Photo",
   });
-  expect(styleOf(image!)).toEqual({ width: 390, height: 800 });
+  expect(styleOf(image!)).toEqual({
+    width: env.window.width,
+    height: env.window.height,
+  });
   expect(styleOf(nodes(ios, "View")[0]!).backgroundColor).toBe(
-    env.theme.tokens.background,
+    env.theme.color.surface.screen.base,
   );
   useThemeKind("android");
-  const android = draw(MediaViewer, {
-    image: photo(),
-    onClose: () => undefined,
-  });
+  const android = draw(MediaViewer, viewerProps());
   expect(nodes(android, "ScrollView")).toHaveLength(0);
   expect(nodes(android, "Animated.View")).toHaveLength(1);
   expect(nodes(android, "Image")).toHaveLength(1);
   // A photo read again is a new source.
-  const again = draw(MediaViewer, {
-    image: photo({ attempt: 1 }),
-    onClose: () => undefined,
-  });
+  const again = draw(MediaViewer, viewerProps({ version: 1 }));
   expect(nodes(again, "Image")[0]?.props.source).toEqual({
     uri: "file:///cache/a.jpg",
     cacheKey: "1",
@@ -369,66 +368,71 @@ test("the viewer shows the photo fitted to the screen on the page colour, in the
   useThemeKind("ios-glass");
 });
 
-test("while the photo is read the viewer waits, and a photo that cannot be shown says why", () => {
+test("the viewer tells the screen when the picture drew or failed, and a pull down at rest closes it", () => {
   useThemeKind("ios-glass");
-  const waiting = draw(MediaViewer, {
-    image: photo({ state: { kind: "waiting" }, uri: null }),
-    onClose: () => undefined,
+  const seen: string[] = [];
+  const tree = draw(
+    MediaViewer,
+    viewerProps({
+      onLoad: () => seen.push("load"),
+      onError: () => seen.push("error"),
+      onClose: () => seen.push("close"),
+    }),
+  );
+  const [image] = nodes(tree, "Image");
+  call(image!, "onLoad");
+  call(image!, "onError");
+  call(nodes(tree, "ScrollView")[0]!, "onScrollEndDrag", {
+    nativeEvent: { contentOffset: { x: 0, y: -200 }, zoomScale: 1 },
   });
+  expect(seen).toEqual(["load", "error", "close"]);
+});
+
+test("while the photo is read the viewer waits, and a photo that cannot be shown says why in its place", () => {
+  useThemeKind("ios-glass");
+  const waiting = draw(MediaViewer, viewerProps({ uri: null }));
   expect(nodes(waiting, "Image")).toHaveLength(0);
+  expect(nodes(waiting, "ScrollView")).toHaveLength(0);
   expect(
     nodes(waiting, "View").some(
       (node) => node.props.accessibilityLabel === "Loading photo…",
     ),
   ).toBe(true);
-  const gone = draw(MediaViewer, {
-    image: photo({ state: { kind: "unavailable", code: "gone" }, uri: null }),
-    onClose: () => undefined,
-  });
+  const gone = draw(
+    MediaViewer,
+    viewerProps({ uri: null, failure: "Photo not available" }),
+  );
   expect(text(gone)).toBe("Photo not available");
-  const large = draw(MediaViewer, {
-    image: photo({
-      state: { kind: "unavailable", code: "too_large" },
-      uri: null,
-    }),
-    onClose: () => undefined,
-  });
-  expect(text(large)).toBe("Photo too large to show here");
-  // A photo that would not draw twice says so, as the bubble does.
-  const failedTwice = draw(MediaViewer, {
-    image: photo({ uri: null, attempt: 2 }),
-    onClose: () => undefined,
-  });
-  expect(text(failedTwice)).toBe("Photo not available");
+  expect(nodes(gone, "Image")).toHaveLength(0);
+  // The reason wins over a file that is still given.
+  const stale = draw(
+    MediaViewer,
+    viewerProps({ failure: "Photo not available" }),
+  );
+  expect(nodes(stale, "Image")).toHaveLength(0);
 });
 
-test("Select shows the message as the system's selectable text, with its links still tappable", () => {
-  useThemeKind("ios-glass");
-  env.native.opened.length = 0;
-  const sent = new Date(2026, 9, 17).getTime();
-  const tree = draw(SelectableText, {
-    text: "Menu at https://example.com/menu, call 012-345 6789",
-    sentAt: sent,
+test("a photo that is unavailable, or would not draw twice, says why to the viewer and the bubble alike; one being read or showing does not", () => {
+  const read = (over: r<Record<string, unknown>>) => ({
+    state: { kind: "ready", uri: "file:///cache/a.jpg", mime: null },
+    uri: "file:///cache/a.jpg",
+    attempt: 0,
+    ...over,
   });
-  const [scroll] = nodes(tree, "ScrollView");
-  expect(scroll?.props.contentInsetAdjustmentBehavior).toBe("automatic");
-  const words = nodes(tree, "Text")[0];
-  expect(words?.props.selectable).toBe(true);
-  expect(text(words)).toBe(
-    "Menu at https://example.com/menu, call 012-345 6789",
-  );
-  const links = nodes(tree, "Text").filter(
-    (node) => node.props.accessibilityRole === "link",
-  );
-  expect(links).toHaveLength(2);
-  call(links[1]!, "onPress");
-  expect(env.native.opened).toEqual(["tel:0123456789"]);
-  // The route names the message, not its words.
-  const chat = { chatKey: "chat-1", network: "whatsapp" } as const;
-  expect(actionRoute("select", chat, "message-9")).toEqual({
-    pathname: "/media/text",
-    params: { chatKey: "chat-1", network: "whatsapp", messageId: "message-9" },
-  });
+  const failure = (over: r<Record<string, unknown>>) =>
+    photoFailure(read(over) as never);
+  expect(
+    failure({ state: { kind: "unavailable", code: "gone" }, uri: null }),
+  ).toBe("Photo not available");
+  expect(
+    failure({ state: { kind: "unavailable", code: "too_large" }, uri: null }),
+  ).toBe("Photo too large to show here");
+  // A file that would not draw twice.
+  expect(failure({ uri: null, attempt: 2 })).toBe("Photo not available");
+  expect(
+    failure({ state: { kind: "waiting" }, uri: null, attempt: 1 }),
+  ).toBeUndefined();
+  expect(failure({})).toBeUndefined();
 });
 
 test("the menu's actions that open a screen name it by the message's id, and the others open none", () => {

@@ -1,10 +1,10 @@
 import { MediaHandle } from "@common/contracts/native/media";
 import { SourceNetwork } from "@common/contracts/source";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useBarButton } from "../../../ui/shell/BarButton";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { MediaViewer, useBarActions } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import { useMediaImage } from "../api";
-import { MediaViewer } from "../components/MediaViewer";
+import { photoFailure } from "../labels";
 import { shareAttachment } from "../open-attachment";
 
 /**
@@ -27,27 +27,38 @@ export function MediaViewerScreen() {
     connection,
     MediaHandle.allows(params.handle) ? params.handle : null,
   );
-  const close = useBarButton({
-    label: "Close",
-    icon: "close",
-    onPress: () => router.back(),
-  });
   const { state } = image;
-  const share = useBarButton({
-    label: "Share",
-    icon: "share",
-    onPress: () => {
-      if (state.kind === "ready")
-        void shareAttachment(state, { mediaName: null, mediaKind: "image" });
-    },
+  const failure = photoFailure(image);
+  const bar = useBarActions({
+    close: () => router.back(),
+    trailing:
+      state.kind === "ready"
+        ? [
+            {
+              label: "Share",
+              icon: "share",
+              onPress: () =>
+                void shareAttachment(state, {
+                  mediaName: null,
+                  mediaKind: "image",
+                }),
+            },
+          ]
+        : [],
   });
   return (
     <>
-      <Stack.Toolbar placement="left">{close}</Stack.Toolbar>
-      <Stack.Toolbar placement="right">
-        {state.kind === "ready" ? share : null}
-      </Stack.Toolbar>
-      <MediaViewer image={image} onClose={() => router.back()} />
+      {bar}
+      <MediaViewer
+        uri={image.uri}
+        version={image.attempt}
+        accessibilityLabel="Photo"
+        loadingLabel="Loading photo…"
+        onLoad={image.onLoad}
+        onError={image.onError}
+        onClose={() => router.back()}
+        {...(failure === undefined ? {} : { failure })}
+      />
     </>
   );
 }

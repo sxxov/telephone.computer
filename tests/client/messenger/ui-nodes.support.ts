@@ -40,6 +40,24 @@ function provided(context: wr<ReactContext>, props: r<Node["props"]>): unknown {
   }
 }
 
+/**
+ * Whether a component renders inside a Text, as React Native's text ancestor
+ * context says: `render` sets it for the children of a `Text` element, and a
+ * test sets it for a component it draws alone as if inside one.
+ */
+export const textAncestor = { _currentValue: false };
+
+/** The children of a `Text` element, rendered as inside a text (a `LinkText` is then a span of it). */
+function insideText(children: unknown): unknown {
+  const outer = textAncestor._currentValue;
+  textAncestor._currentValue = true;
+  try {
+    return render(children);
+  } finally {
+    textAncestor._currentValue = outer;
+  }
+}
+
 /** Calls function components down to host elements. */
 export function render(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(render);
@@ -55,7 +73,9 @@ export function render(value: unknown): unknown {
       ...value.props,
       children: isContext(value.type)
         ? provided(value.type, value.props)
-        : render(value.props.children),
+        : value.type === "Text"
+          ? insideText(value.props.children)
+          : render(value.props.children),
     },
   };
   return keyed(node, value);

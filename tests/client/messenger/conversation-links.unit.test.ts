@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import {
   bubbleFixture,
+  bubbleSurface,
   call,
   draw,
   env,
@@ -12,23 +13,34 @@ import {
   type Node,
 } from "./conversation.support";
 import { media, resetMedia } from "./media-native.support";
-import { pressedStyle } from "./ui.support";
+import { onAndroid, onIos } from "./native-conversation.support";
+import { fileURLToPath } from "node:url";
 
 const Bubble = await loadSource(
   "features/conversation/components/Bubble.tsx",
   "Bubble",
 );
 const MessageMedia = await loadSource(
-  "features/media/components/MessageMedia.tsx",
+  "features/conversation/components/MessageMedia.tsx",
   "MessageMedia",
 );
-
-/** The pressable that is the bubble itself. */
-function surface(tree: unknown): Node {
-  const [bubble] = nodes(tree, "Pressable");
-  if (bubble === undefined) throw new Error("No bubble");
-  return bubble;
-}
+const { dialogSlot } = (await import(
+  fileURLToPath(
+    new URL(
+      "../../../packages/client/messenger/src/ui/overlays/dialogs.ts",
+      import.meta.url,
+    ),
+  )
+)) as {
+  dialogSlot: {
+    subscribe: (
+      listener: (
+        request: r<{ title: string; message?: string }> | null,
+      ) => void,
+    ) => () => void;
+    clear: () => void;
+  };
+};
 
 const frame = {
   corners: { topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 3 },
@@ -56,6 +68,7 @@ const withLinks = (over: r<Record<string, unknown>> = {}) =>
   });
 
 beforeEach(() => {
+  onIos();
   resetMedia();
   env.native.opened.length = 0;
   env.native.reported.length = 0;
@@ -103,6 +116,7 @@ test("a link in a bubble is underlined in the text's own colour, is a link to a 
 
 test("a date opens Calendar through the calendar provider on Android", () => {
   useThemeKind("android");
+  onAndroid();
   const [, , date] = links(
     draw(Bubble, { view: withLinks(), media: null, sparkle: null }),
   );
@@ -110,11 +124,16 @@ test("a date opens Calendar through the calendar provider on Android", () => {
   expect(env.native.opened).toEqual([
     `content://com.android.calendar/time/${String(new Date(2026, 9, 17).getTime())}`,
   ]);
+  onIos();
   useThemeKind("ios-glass");
 });
 
-test("a link that no app opens tells the person, and reports the failure without the link", async () => {
+test("a link that no app opens tells the person in the app's dialog, and reports the failure without the link", async () => {
   useThemeKind("ios-glass");
+  const told: string[] = [];
+  const stop = dialogSlot.subscribe((request) => {
+    if (request !== null) told.push(`${request.title}: ${request.message}`);
+  });
   env.native.open = () => Promise.reject(new Error("Unable to open URL"));
   const [web, phone] = links(
     draw(Bubble, { view: withLinks(), media: null, sparkle: null }),
@@ -122,10 +141,13 @@ test("a link that no app opens tells the person, and reports the failure without
   call(web!, "onPress");
   call(phone!, "onPress");
   await new Promise((resolve) => setTimeout(resolve));
-  expect(media.alerts).toEqual([
+  stop();
+  dialogSlot.clear();
+  expect(told).toEqual([
     "Can't open this: No app on this phone can open this link.",
     "Can't open this: This phone can't make calls.",
   ]);
+  expect(media.alerts).toEqual([]);
   expect(env.native.reported).toHaveLength(2);
 });
 
@@ -152,10 +174,11 @@ test("a message with no links, and a removed one, draw their text alone", () => 
   expect(links(removed)).toHaveLength(0);
 });
 
-test("the links are actions of the bubble for a screen reader, after the message's options", () => {
-  useThemeKind("ios-glass");
+test("the links are actions of the bubble for a screen reader, after the message's options on Android", () => {
+  useThemeKind("android");
+  onAndroid();
   let pressed = 0;
-  const bubble = surface(
+  const bubble = bubbleSurface(
     draw(Bubble, {
       view: withLinks(),
       media: null,
@@ -186,12 +209,26 @@ test("the links are actions of the bubble for a screen reader, after the message
     nativeEvent: { actionName: "longpress" },
   });
   expect(pressed).toBe(1);
-  // Links alone are actions too, where nothing handles a long press (iOS).
-  const iosBubble = surface(
-    draw(Bubble, { view: withLinks(), media: null, sparkle: null }),
+  // On iOS the context menu owns the long press: the bubble offers its links alone, and has no long press.
+  useThemeKind("ios-glass");
+  onIos();
+  const iosBubble = bubbleSurface(
+    draw(Bubble, {
+      view: withLinks(),
+      media: null,
+      sparkle: null,
+      onLongPress: () => {
+        pressed += 1;
+      },
+    }),
   );
-  expect(iosBubble.props.accessibilityActions).toHaveLength(3);
+  expect(iosBubble.props.accessibilityActions).toEqual([
+    { name: "link-0", label: "Open https://example.com/menu" },
+    { name: "link-1", label: "Call 012-345 6789" },
+    { name: "link-2", label: "Show 17 Oct in Calendar" },
+  ]);
   expect(iosBubble.props.onLongPress).toBeUndefined();
+  expect(pressed).toBe(1);
 });
 
 test("a long press gives a haptic on Android, from the bubble and from a link in it, and iOS leaves it to the system's menu", () => {
@@ -200,39 +237,41 @@ test("a long press gives a haptic on Android, from the bubble and from a link in
     pressed += 1;
   };
   useThemeKind("android");
+  onAndroid();
   const tree = draw(Bubble, {
     view: withLinks(),
     media: null,
     sparkle: null,
     onLongPress,
   });
-  call(surface(tree), "onLongPress");
+  call(bubbleSurface(tree), "onLongPress");
   expect(media.haptics).toEqual(["long-press"]);
   call(links(tree)[0]!, "onLongPress");
   expect(media.haptics).toEqual(["long-press", "long-press"]);
   expect(pressed).toBe(2);
   // A screen reader's action is not a long press.
-  call(surface(tree), "onAccessibilityAction", {
+  call(bubbleSurface(tree), "onAccessibilityAction", {
     nativeEvent: { actionName: "longpress" },
   });
   expect(media.haptics).toHaveLength(2);
   expect(pressed).toBe(3);
   useThemeKind("ios-glass");
-  call(
-    surface(
-      draw(Bubble, {
-        view: withLinks(),
-        media: null,
-        sparkle: null,
-        onLongPress,
-      }),
-    ),
-    "onLongPress",
+  onIos();
+  const ios = draw(Bubble, {
+    view: withLinks(),
+    media: null,
+    sparkle: null,
+    onLongPress,
+  });
+  // The bubble has no long press of its own on iOS, and nor does a link in it.
+  expect(bubbleSurface(ios).props.onLongPress).toBeUndefined();
+  expect(links(ios).every((link) => link.props.onLongPress === undefined)).toBe(
+    true,
   );
   expect(media.haptics).toHaveLength(2);
 });
 
-test("a photo that has drawn opens the viewer when tapped, with press feedback, and one that has not drawn or failed is not a button", () => {
+test("a photo that has drawn opens the viewer when tapped, and one that has not drawn or failed is not a button", () => {
   useThemeKind("ios-glass");
   const ready = {
     state: { kind: "ready", uri: "file:///cache/a.jpg", mime: "image/jpeg" },
@@ -243,34 +282,19 @@ test("a photo that has drawn opens the viewer when tapped, with press feedback, 
   const onOpen = () => {
     opened += 1;
   };
-  const tree = draw(MessageMedia, {
-    kind: "image",
-    image: image(ready),
-    frame,
-    onOpen,
-  });
-  const [button] = nodes(tree, "Pressable");
-  expect(button?.props).toMatchObject({
-    accessibilityRole: "imagebutton",
-    accessibilityLabel: "Open photo",
-  });
-  call(button!, "onPress");
-  expect(opened).toBe(1);
-  // Pressed, the photo dims on iOS; on Android it ripples inside its corners.
-  expect(pressedStyle(button!)).toMatchObject({ opacity: 0.6 });
-  expect(styleOf(button!)).toMatchObject({
-    overflow: "hidden",
-    borderTopLeftRadius: 15,
-    borderBottomLeftRadius: 3,
-  });
-  useThemeKind("android");
-  const android = nodes(
-    draw(MessageMedia, { kind: "image", image: image(ready), frame, onOpen }),
-    "Pressable",
-  )[0];
-  expect(android?.props.android_ripple).toMatchObject({
-    color: expect.anything(),
-  });
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const tree = draw(MessageMedia, {
+      kind: "image",
+      image: image(ready),
+      frame,
+      onOpen,
+    });
+    const [button] = nodes(tree, "Pressable");
+    expect(button?.props.accessibilityLabel).toBe("Open photo");
+    call(button!, "onPress");
+  }
+  expect(opened).toBe(2);
   useThemeKind("ios-glass");
   for (const unready of [
     image(),
@@ -300,18 +324,17 @@ test("a file, a video or a voice message is a button that opens it, says so whil
   const file = draw(MessageMedia, { kind: "file", image: null, frame, onOpen });
   const [button] = nodes(file, "Pressable");
   expect(button?.props).toMatchObject({
-    accessibilityRole: "button",
     accessibilityLabel: "Open File",
     disabled: false,
   });
   expect(text(file)).toBe("File");
   call(button!, "onPress");
   expect(opened).toBe(1);
-  const slop = button?.props.hitSlop as { top: number; bottom: number };
   expect(
-    slop.top + slop.bottom + env.theme.type.callout.lineHeight,
-  ).toBeGreaterThanOrEqual(env.theme.size.hit);
-  expect(pressedStyle(button!)).toMatchObject({ opacity: 0.6 });
+    nodes(button, "View").some(
+      (node) => (styleOf(node).minHeight as number) >= env.theme.size.hit,
+    ),
+  ).toBe(true);
   const busy = draw(MessageMedia, {
     kind: "voice",
     image: null,

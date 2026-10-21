@@ -82,43 +82,54 @@ const IOS_STYLE = {
   tertiary: "borderless",
 } as const satisfies Record<Emphasis, string>;
 
-/** iOS: a glass circle (prominent for the primary), or the glyph alone (tertiary). */
-function IosIconButton(props: r<{ look: IconLook; layout: Placement }>) {
+/**
+ * The SwiftUI button of an icon button on iOS: a glass circle (prominent for
+ * the primary), or the glyph alone (tertiary). It has no host, so a row that
+ * shares one glass container with other SwiftUI parts (the composer's) places
+ * it itself, as the chip bar places its pills; alone it gets one from
+ * `IosIconButton`.
+ */
+export function SwiftIconButton(props: r<{ look: IconLook }>) {
   const theme = useTheme();
   const { look } = props;
   const ink = iosInk(theme, look);
   const glyph = theme.size.icon[look.small ? "buttonSmall" : "button"].glyph;
   return (
+    <SwiftButton
+      onPress={look.onPress}
+      modifiers={[
+        buttonStyle(IOS_STYLE[look.emphasis]),
+        buttonBorderShape("circle"),
+        controlSize(look.small ? "small" : "regular"),
+        ...(look.emphasis === "primary"
+          ? [tint(prominentFill(theme, look.tone))]
+          : []),
+        disabledModifier(look.disabled),
+        accessibilityLabel(look.accessibilityLabel),
+        ...iosHitArea(theme.size.hit, look.onPress, !look.blocked),
+      ]}
+    >
+      {look.busy ? (
+        <ProgressView modifiers={[progressViewStyle("circular"), tint(ink)]} />
+      ) : (
+        <Image
+          systemName={ICONS[look.icon].ios}
+          modifiers={[
+            // The glyph's weight matches the semibold labels of the buttons beside it.
+            font({ size: glyph, weight: "semibold" }),
+            foregroundStyle(ink),
+          ]}
+        />
+      )}
+    </SwiftButton>
+  );
+}
+
+/** iOS: the icon button in a host of its own, as wide as its circle. */
+function IosIconButton(props: r<{ look: IconLook; layout: Placement }>) {
+  return (
     <NativeHost layout={props.layout} matchContents>
-      <SwiftButton
-        onPress={look.onPress}
-        modifiers={[
-          buttonStyle(IOS_STYLE[look.emphasis]),
-          buttonBorderShape("circle"),
-          controlSize(look.small ? "small" : "regular"),
-          ...(look.emphasis === "primary"
-            ? [tint(prominentFill(theme, look.tone))]
-            : []),
-          disabledModifier(look.disabled),
-          accessibilityLabel(look.accessibilityLabel),
-          ...iosHitArea(theme.size.hit, look.onPress, !look.blocked),
-        ]}
-      >
-        {look.busy ? (
-          <ProgressView
-            modifiers={[progressViewStyle("circular"), tint(ink)]}
-          />
-        ) : (
-          <Image
-            systemName={ICONS[look.icon].ios}
-            modifiers={[
-              // The glyph's weight matches the semibold labels of the buttons beside it.
-              font({ size: glyph, weight: "semibold" }),
-              foregroundStyle(ink),
-            ]}
-          />
-        )}
-      </SwiftButton>
+      <SwiftIconButton look={props.look} />
     </NativeHost>
   );
 }
@@ -192,17 +203,24 @@ export function IconButton(props: r<IconButtonProps>) {
   return <PressIconButton {...props} onPress={props.onPress} />;
 }
 
-/** The icon button of an action. */
-function PressIconButton(
-  props: r<Omit<IconButtonProps, "menu" | "onPress"> & { onPress: () => void }>,
-) {
-  const theme = useTheme();
-  const layout = useLayout(props.layout);
-  const look: IconLook = {
+type PressProps = Omit<IconButtonProps, "menu" | "onPress"> & {
+  onPress: () => void;
+};
+
+/** An icon button's look from its props, resolved once for both platforms' renderers. */
+export function iconLook(props: r<PressProps>): IconLook {
+  return {
     ...controlLook({ ...props, label: props.accessibilityLabel }),
     icon: props.icon,
     small: props.size === "small",
   };
+}
+
+/** The icon button of an action. */
+function PressIconButton(props: r<PressProps>) {
+  const theme = useTheme();
+  const layout = useLayout(props.layout);
+  const look = iconLook(props);
   return theme.platform === "android" ? (
     <AndroidIconButton look={look} layout={layout} />
   ) : (

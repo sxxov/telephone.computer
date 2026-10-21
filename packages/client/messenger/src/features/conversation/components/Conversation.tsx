@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { ComposerDock, FloatingLayer } from "../../../ui";
+import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
 import { replyContext } from "../replied";
 import { ComposerTextContext } from "../composer-text";
@@ -11,7 +12,6 @@ import {
 } from "../model";
 import { MessageStateProvider } from "../message-state";
 import { RememberProvider } from "../remember";
-import { ComposerDock, FloatingLayer } from "./ComposerDock";
 import { MemoriesSheet } from "./MemoriesSheet";
 import { RememberNotice } from "./MessageMenu";
 import { ReplyStrip } from "./ReplyStrip";
@@ -79,44 +79,49 @@ function Floating(
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
         <ComposerDock
-          composer={composer}
-          strip={
-            sheet.state.target === null && composer.replyTo === null ? null : (
-              <ReplyStrip
-                sheet={sheet}
-                scope={scope}
-                original={shown?.original ?? null}
-                replied={shown?.replied ?? null}
-                reply={replyContext(
-                  composer.replyTo,
-                  timeline.events,
-                  props.chat.account.accountId,
-                  timeline.senders,
-                )}
-                drafts={drafts}
-                maxHeight={model.sheetHeight}
-                onAsking={setAsking}
-                onSheetShown={model.setSheetShown}
-                onFill={composer.setText}
-                // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
-                onClose={() => {
-                  composer.cancelReply();
-                  sheet.close();
-                }}
-              />
-            )
-          }
-          onRefine={
-            refineFor === null
-              ? null
-              : () => model.flow.openSheet(refineFor, true)
-          }
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
-          asking={asking && sheet.state.expanded}
-        />
-        <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
+          dimmed={model.lift !== null}
+        >
+          <ChatComposer
+            model={composer}
+            strip={
+              sheet.state.target === null &&
+              composer.replyTo === null ? null : (
+                <ReplyStrip
+                  sheet={sheet}
+                  scope={scope}
+                  original={shown?.original ?? null}
+                  replied={shown?.replied ?? null}
+                  reply={replyContext(
+                    composer.replyTo,
+                    timeline.events,
+                    props.chat.account.accountId,
+                    timeline.senders,
+                  )}
+                  drafts={drafts}
+                  maxHeight={model.sheetHeight}
+                  onAsking={setAsking}
+                  onSheetShown={model.setSheetShown}
+                  onFill={composer.setText}
+                  // Ending the reply ends the sheet with it, and the sheet alone where the chat takes no reply.
+                  onClose={() => {
+                    composer.cancelReply();
+                    sheet.close();
+                  }}
+                />
+              )
+            }
+            onRefine={
+              refineFor === null
+                ? null
+                : () => model.flow.openSheet(refineFor, true)
+            }
+            hideRow={asking && sheet.state.expanded}
+          />
+        </ComposerDock>
       </FloatingLayer>
+      <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
       <SelectionBar chat={model.env.chat} />
       <MemoriesSheet chat={model.env.chat} />
     </>
@@ -135,8 +140,7 @@ function Floating(
 export function Conversation(props: r<ConversationProps>) {
   const model = useConversation(props);
   return (
-    // The swipe to reply and the reply sheet's drag are gesture-handler gestures, which need a root around them.
-    <GestureHandlerRootView style={{ flex: 1 }}>
+    <>
       <MemoriesProvider
         chatKey={props.chatKey}
         messageIds={model.memories.messageIds}
@@ -155,6 +159,6 @@ export function Conversation(props: r<ConversationProps>) {
           </MessageStateProvider>
         </RememberProvider>
       </MemoriesProvider>
-    </GestureHandlerRootView>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { useContext } from "react";
-import { Sparkle } from "../../../ui/components/Sparkle";
+import { Sparkle } from "../../../ui";
 import type { MessageMemories } from "../../memories/actions";
 import type { SparkleTone } from "../bubble-view";
 import { MemoriesContext } from "../memories";

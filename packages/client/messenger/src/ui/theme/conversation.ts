@@ -1,0 +1,94 @@
+/**
+ * The conversation's own measures (ui.md 3.2, 3.4), read only by the kit's
+ * domain components in `src/ui/domain/conversation`. Each is a decision about
+ * one part of the timeline, the inline group or the reply sheet; screens name
+ * none of them.
+ */
+export const CONVERSATION = {
+  bubble: {
+    /** A bubble's padding: 9 by 13 (ui.md 3.2). */
+    padV: 9,
+    padH: 13,
+    /** A bubble is at most this share of its row; a photo is this wide. */
+    share: "78%",
+    /** A photo sits this far inside its bubble; its corners away from the bubble's edge are this round. */
+    photoInset: 3,
+    photoInnerRadius: 8,
+    /** Between the text and the time on the bubble's last line. */
+    timeGap: 8,
+    /** Between the time and the user's own message's mark, the mark's size, and the room under them. */
+    metaGap: 3,
+    mark: 12,
+    metaPadBottom: 2,
+    /** Between a sender's name and their note. */
+    nameGap: 4,
+    /** The room a sparkle keeps on the line it shares. */
+    sparkleRoom: 30,
+    /** The sparkle on the name line's middle: this far below the bubble's padding. */
+    sparkleDrop: 2,
+    /** On a photo with no header, the sparkle sits in a pill this far in from the photo's corner. */
+    sparkleOnPhoto: 6,
+    sparklePillPad: 4,
+    sparklePillRadius: 11,
+    /** Between the name line and the quote, and under the quote. */
+    nameToQuote: 4,
+    quoteToText: 6,
+    /** A photo bubble's header and caption gaps from the photo. */
+    photoHeaderGap: 5,
+    photoCaptionGap: 6,
+  },
+  quote: {
+    /** The quote's bar at its leading edge. */
+    bar: 3,
+    /** The quote's corners are this much rounder than a bubble's tight corner. */
+    cornerOver: 2,
+  },
+  row: {
+    /** The sender's avatar column of an incoming message in a group, and its gap to the bubble. */
+    avatar: 36,
+    avatarGap: 8,
+    /** The room above a row: inside a run of one sender's bubbles, and between runs. */
+    runGap: 2,
+    betweenRuns: 8,
+  },
+  swipe: {
+    /** A drag starts to swipe once it has moved `startX` right, and fails once it has moved `failY` up or down (a scroll). */
+    startX: 12,
+    failY: 10,
+    /** The Reply symbol grows in from this share of its size. */
+    symbolFrom: 0.6,
+  },
+  group: {
+    /** The suggestions sit this far in from the inline group's edge, concentric with it. */
+    inset: 6,
+    /** How much of the second suggestion shows before it fades: about a line and a half. */
+    faded: 40,
+    /** A suggestion's text's vertical padding. */
+    itemPadV: 10,
+  },
+  strip: {
+    /** The collapsed strip is at least this tall. */
+    minHeight: 56,
+    /** The count capsule. */
+    countHeight: 32,
+  },
+  sheet: {
+    /** iOS: the app-drawn grabber, a 32 by 4 pill in a 26 pt strip. */
+    grabber: { width: 32, height: 4, area: 26 },
+    /** A drag starts to move the sheet once it has gone `startY` down, and fails `failX` sideways; it rises `rise` into place. */
+    drag: { startY: 8, failX: 24, rise: 32 },
+  },
+  selection: {
+    /** Android's selected row: its checkbox sits this far from the screen's edge, and an incoming message moves right by `markRoom` to make room for it. */
+    markInset: 8,
+    markRoom: 36,
+    /** The reactions above a selected message: the room inside their capsule, around the buttons. */
+    reactionsInset: 4,
+  },
+  float: {
+    /** The composer floats this far from the screen's sides. */
+    side: 12,
+    /** Android: the page colour reaches this far above the composer. */
+    backdropAbove: 8,
+  },
+} as const;

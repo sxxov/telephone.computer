@@ -20,31 +20,22 @@ import { useTheme } from "../../theme/useTheme";
 /** A height a sheet rests at: as tall as its content, half the screen, or nearly all of it. */
 export type SheetDetent = "fit" | "medium" | "large";
 
-/** What every sheet the kit draws shares: whether it is up, its heights and its scrim. */
+/** What every sheet the kit draws shares: whether it is up and its heights; every one dims what is behind it (§0 R-9). */
 export type SheetFrameProps = {
   open: boolean;
   onDismiss: () => void;
   /** Smallest first; `["medium", "large"]` by default. */
   detents?: readonly SheetDetent[];
-  /** `modal` (the default) dims what is behind at every height (§0 R-9). */
-  scrim?: "modal" | "none";
   children: ReactNode;
 };
 
 const DEFAULT_DETENTS: readonly SheetDetent[] = ["medium", "large"];
 
 /**
- * iOS: what is behind the sheet. `modal` takes no touch and stays dimmed at
- * every detent (§0 R-9; the system's default undims below the largest);
- * `none` stays usable and undimmed up to the half height.
+ * iOS: what is behind the sheet takes no touch and stays dimmed at every
+ * detent (§0 R-9; the system's default undims below the largest).
  */
-function iosBackground(
-  scrim: "modal" | "none",
-): PresentationBackgroundInteractionType {
-  return scrim === "modal"
-    ? "disabled"
-    : { type: "enabledUpThrough", detent: "medium" };
-}
+const IOS_BACKGROUND: PresentationBackgroundInteractionType = "disabled";
 
 /**
  * iOS: SwiftUI's sheet with the system grabber, at the system detents (a
@@ -67,9 +58,7 @@ function IosSheetFrame(props: r<SheetFrameProps>) {
         modifiers={[
           ...(system.length === 0 ? [] : [presentationDetents([...system])]),
           presentationDragIndicator("visible"),
-          presentationBackgroundInteraction(
-            iosBackground(props.scrim ?? "modal"),
-          ),
+          presentationBackgroundInteraction(IOS_BACKGROUND),
         ]}
       >
         <SwiftRNHostView matchContents>
@@ -82,9 +71,8 @@ function IosSheetFrame(props: r<SheetFrameProps>) {
 
 /**
  * Android: Material 3's `ModalBottomSheet` with M3's drag handle, the extra
- * large top corners and the modal surface, over the 32% scrim (§0 R-9; none
- * keeps what is behind undimmed, though Material's modal sheet still takes
- * its touches). A sheet with a half height opens there and grows to its
+ * large top corners and the modal surface, over the 32% scrim (§0 R-9). A
+ * sheet with a half height opens there and grows to its
  * content; one without opens fully. No shadow: the scrim sets it apart.
  */
 function AndroidSheetFrame(props: r<SheetFrameProps>) {
@@ -98,11 +86,7 @@ function AndroidSheetFrame(props: r<SheetFrameProps>) {
         onDismissRequest={props.onDismiss}
         containerColor={color.surface.modal.base}
         contentColor={color.text.primary}
-        scrimColor={
-          (props.scrim ?? "modal") === "modal"
-            ? color.scrim.modal
-            : "transparent"
-        }
+        scrimColor={color.scrim.modal}
         skipPartiallyExpanded={!detents.includes("medium")}
         showDragHandle
       >

@@ -5,12 +5,14 @@ import { timelineRows } from "../../../packages/client/messenger/src/features/co
 import { sheetLift } from "../../../packages/client/messenger/src/features/conversation/lift";
 import {
   bubbleFixture,
+  bubbleSurface,
   call,
   draw,
   env,
   loadSource,
   nodes,
   styleOf,
+  text,
   useThemeKind,
   type Node,
 } from "./conversation.support";
@@ -267,6 +269,27 @@ test("when the sheet goes the list goes back: to its end if it showed it, else t
   expect(up.log.at(-1)).toBe("offset 400 animated");
 });
 
+test("going back to its end, the list keeps to it as the reply's strip and the filled composer grow the content under it (R3-23)", () => {
+  const { anchor, log, at } = heldList();
+  anchor.lift({ index: 7, above: 320 });
+  at(450);
+  anchor.release();
+  expect(log.at(-1)).toBe("end animated");
+  // The glide reports positions short of the end on its way: still at the end.
+  at(1_000);
+  // The sheet gives way to the strip and the filled composer: the content grows, and the list follows.
+  anchor.onContentSizeChange(0, 2_120);
+  expect(log.at(-1)).toBe("end");
+  // A list that was scrolled up goes back there and stays when the content grows.
+  const up = heldList({ offset: 400, content: 2_000 });
+  up.anchor.lift({ index: 2, above: 320 });
+  up.anchor.release();
+  up.at(420);
+  up.log.length = 0;
+  up.anchor.onContentSizeChange(0, 2_120);
+  expect(up.log).toEqual([]);
+});
+
 test("a drag hands the list back to the reader: the row is let go, and the sheet going moves nothing", () => {
   const { anchor, log } = heldList({ offset: 400, content: 2_000 });
   anchor.lift({ index: 2, above: 320 });
@@ -324,30 +347,51 @@ function timeline(
 
 const flashList = (tree: unknown): Node => nodes(tree, "FlashList")[0]!;
 
-/** Each row as the list draws it, and whether it is hidden. */
-function drawnRows(tree: unknown) {
+/** Where a row stands in the hold, as the kit's `Held` draws it: the modal scrim over it, under its content, or the row hidden. */
+type Place = "none" | "dimmed" | "held" | "covered";
+
+/** Each row as the list draws it: its place in the hold, read from the scrim and the content it wraps. */
+function drawnRows(tree: unknown): Place[] {
   const list = flashList(tree);
   const renderItem = list.props.renderItem as (
     info: r<{ item: unknown; index: number }>,
   ) => unknown;
-  return rows.map((item, index) => {
+  const scrim = env.theme.color.scrim.modal;
+  return rows.map((item, index): Place => {
     const element = draw(() => renderItem({ item, index }), {}) as Node;
-    const hidden = nodes(element, "View").some(
-      (node) => styleOf(node).opacity === 0,
+    const views = nodes(element, "View");
+    const scrims = views.filter(
+      (node) => styleOf(node).backgroundColor === scrim,
     );
-    return hidden;
+    if (scrims.length === 0) return "none";
+    // The rows after the held one keep their place but are not drawn, touched or read out.
+    const covered = views.find((node) => styleOf(node).opacity === 0);
+    if (covered !== undefined) {
+      const row = views.find((node) => node.props.pointerEvents === "none");
+      expect(row?.props.accessibilityElementsHidden).toBe(true);
+      expect(row?.props.importantForAccessibility).toBe("no-hide-descendants");
+      return "covered";
+    }
+    // The held row has the scrim under its content; the rows above it, over theirs.
+    const content = views.findIndex(
+      (node) => node.props.testID !== undefined || text(node) !== "",
+    );
+    return views.indexOf(scrims[0]!) < content ? "held" : "dimmed";
   });
 }
 
-test("the timeline holds the sheet's message and hides the rows after it, which the sheet covers; it lets go when the reader drags, and goes back when the sheet goes", () => {
+test("the timeline holds the sheet's message: the modal scrim over the rows above it and under it, the rows after it hidden; it lets go when the reader drags, and goes back when the sheet goes", () => {
   useThemeKind("ios-glass");
   const index = indexOf(second.messageId);
   const held = timeline({ key: second.targetKey, index, above: 320 });
   expect(held.told).toEqual([`lift ${index} 320`]);
   expect(drawnRows(held.shown.tree)).toEqual(
-    rows.map((_row, at) => at > index),
+    rows.map((_row, at): Place => {
+      if (at < index) return "dimmed";
+      return at === index ? "held" : "covered";
+    }),
   );
-  // The reader drags: the list is theirs again, and every row shows.
+  // The reader drags: the list is theirs again, and every row shows with no scrim.
   call(flashList(held.shown.tree), "onScrollBeginDrag", {
     nativeEvent: { contentOffset: { y: 10 } },
   });
@@ -355,50 +399,50 @@ test("the timeline holds the sheet's message and hides the rows after it, which 
   held.shown.flush();
   expect(held.told).toEqual([`lift ${index} 320`, "let go"]);
   expect(held.drags).toEqual(["begin"]);
-  expect(drawnRows(held.shown.tree).some(Boolean)).toBe(false);
+  expect(drawnRows(held.shown.tree).every((place) => place === "none")).toBe(
+    true,
+  );
   // The sheet goes.
   held.shown.update({ ...held.props, lift: null });
   held.shown.flush();
   expect(held.told.at(-1)).toBe("release");
 
-  // With no sheet, nothing is held or hidden.
+  // With no sheet, nothing is held, dimmed or hidden.
   const free = timeline(null);
-  expect(drawnRows(free.shown.tree).some(Boolean)).toBe(false);
+  expect(drawnRows(free.shown.tree).every((place) => place === "none")).toBe(
+    true,
+  );
   expect(free.told).toEqual(["release"]);
 });
 
-test("the message the sheet is up for floats, lifted by a soft shadow (level 2 elevation on Android), and a tap on it shrinks the sheet back", () => {
+test("the message the sheet is up for casts no shadow (the scrim sets it apart), and a tap on it shrinks the sheet back", () => {
   for (const kind of ["ios-glass", "android"] as const) {
     if (kind === "android") onAndroid();
     useThemeKind(kind);
     const taps: string[] = [];
-    const lifted = draw(Bubble, {
+    const held = draw(Bubble, {
       view: bubbleFixture(),
       media: null,
       sparkle: null,
-      lifted: true,
       onPress: () => taps.push("collapse"),
     });
-    const [surface] = nodes(lifted, "Pressable");
-    if (kind === "android") expect(styleOf(surface!).elevation).toBe(3);
-    else
-      expect(styleOf(surface!)).toMatchObject({
-        shadowColor: env.theme.tokens.scrim,
-        shadowRadius: 12,
-      });
-    expect(surface!.props.accessibilityHint).toBe(
-      "Hides the reply suggestions",
-    );
-    call(surface!, "onPress");
+    const surface = bubbleSurface(held);
+    // The bubble is drawn as any other: the scrim around it does the lifting, so nothing is cast (R-9).
+    const style = styleOf(surface);
+    expect(style.elevation).toBeUndefined();
+    expect(style.shadowRadius).toBeUndefined();
+    expect(style.shadowColor).toBeUndefined();
+    expect(surface.type).toBe("Pressable");
+    expect(surface.props.accessibilityHint).toBe("Hides the reply suggestions");
+    call(surface, "onPress");
     expect(taps).toEqual(["collapse"]);
-    // Any other bubble has no shadow and takes no tap.
-    const [plain] = nodes(
+    // Any other bubble takes no tap.
+    const plain = bubbleSurface(
       draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
-      "Pressable",
     );
-    expect(styleOf(plain!).elevation).toBeUndefined();
-    expect(styleOf(plain!).shadowRadius).toBeUndefined();
-    expect(plain!.props.onPress).toBeUndefined();
+    expect(styleOf(plain).elevation).toBeUndefined();
+    expect(plain.props.onPress).toBeUndefined();
+    expect(plain.props.accessibilityHint).toBeUndefined();
   }
   onIos();
 });

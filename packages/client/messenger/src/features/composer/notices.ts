@@ -1,5 +1,4 @@
 import type { IconName } from "../../ui/icons";
-import type { TokenName } from "../../ui/theme/theme";
 import type { ComposerModel } from "./hooks/useComposer";
 import { sendStateText } from "./send-state";
 
@@ -7,7 +6,8 @@ import { sendStateText } from "./send-state";
 export type Notice = {
   key: string;
   icon: IconName;
-  color: TokenName;
+  /** `warning` waits (the network is out); `destructive` was refused or did not attach. */
+  tone: "warning" | "destructive";
   text: string;
   /** A tap delivers the waiting send now. */
   tryNow: boolean;
@@ -26,7 +26,7 @@ export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
     notices.push({
       key: "queued",
       icon: "clock",
-      color: "offline",
+      tone: "warning",
       text: "Waiting for network · 1 queued",
       tryNow: true,
     });
@@ -34,7 +34,7 @@ export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
     notices.push({
       key: "refused",
       icon: "warning",
-      color: "failure",
+      tone: "destructive",
       text: sendStateText(state, model.network) ?? "",
       tryNow: false,
     });
@@ -46,7 +46,7 @@ export function composerNotices(model: r<ComposerModel>): readonly Notice[] {
       notices.push({
         key,
         icon: "warning",
-        color: "failure",
+        tone: "destructive",
         text,
         tryNow: false,
       });

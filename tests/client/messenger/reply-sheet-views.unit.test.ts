@@ -28,17 +28,19 @@ import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
+const { warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
 const SheetOptions = await loadSource(
   "features/conversation/components/SheetOptions.tsx",
   "SheetOptions",
 );
 const AskField = await loadSource(
-  "features/conversation/components/AskField.tsx",
+  "ui/domain/conversation/AskField.tsx",
   "AskField",
 );
-const CollapsedStrip = await loadSource(
-  "features/conversation/components/CollapsedStrip.tsx",
-  "CollapsedStrip",
+const ReplyStrip = await loadSource(
+  "ui/domain/conversation/ReplyStrip.tsx",
+  "ReplyStrip",
 );
 
 // The reply sheet's suggestions, its Ask field and its strip (C137).
@@ -65,7 +67,17 @@ function content(overrides: r<Record<string, unknown>> = {}) {
   return { tree, calls };
 }
 
-test("the sheet lists the suggested replies on filled rows, not glass, and tapping one fills the composer and nothing else", () => {
+/** The native buttons a tree draws on iOS, whose accessibility label is exactly this. */
+function chipButtons(tree: unknown, label: string): Node[] {
+  return nodes(tree, "SwiftButton").filter((node) =>
+    modifiersOf(node).some(
+      (modifier) =>
+        modifier.$type === "accessibilityLabel" && modifier.label === label,
+    ),
+  );
+}
+
+test("the sheet lists the suggested replies on rows raised on the modal surface, and tapping one fills the composer and nothing else", () => {
   const { tree, calls } = content();
   // No caption over them (C137).
   expect(text(tree)).not.toContain("Suggested");
@@ -75,9 +87,10 @@ test("the sheet lists the suggested replies on filled rows, not glass, and tappi
       accessibilityRole: "button",
       accessibilityHint: "Puts this reply in the message field",
     });
+    // The glyph at the row's end says it goes into the field.
     expect(glyphs(rows[index])).toEqual(["insert"]);
     // A full touch target, highlighted while pressed.
-    expect(styleOf(rows[index]!).minHeight).toBe(44);
+    expect(styleOf(rows[index]!).minHeight).toBeGreaterThanOrEqual(44);
     expect(pressedStyle(rows[index]!)).toMatchObject({
       backgroundColor: env.theme.tokens.pressed,
     });
@@ -85,17 +98,13 @@ test("the sheet lists the suggested replies on filled rows, not glass, and tappi
     expect(calls.at(-1)).toBe(`pick ${option}`);
   }
   expect(calls).toHaveLength(3);
-  // The sheet is the system's glass: its rows are fills with the card's radius, and nothing draws a shadow or a border.
+  // Each row is a fill raised on the sheet's modal surface (lighter than it); nothing is glass, and nothing draws a shadow or a border.
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   const fills = nodes(tree, "View").filter(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.muted,
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
   );
   expect(fills).toHaveLength(3);
-  for (const fill of fills)
-    expect(styleOf(fill)).toMatchObject({
-      borderRadius: 18,
-      overflow: "hidden",
-    });
   expect(decorations(tree)).toEqual([]);
 });
 
@@ -123,8 +132,10 @@ test("an option that came from memories says how many; one memory opens its sour
   // An option with no memories draws no caption.
   expect(words).not.toContain("From 0");
   // A count with no memory known is only a count.
-  expect(labelled(tree, "From 3 memories. Opens its sources")).toHaveLength(0);
-  const single = labelled(tree, "From 1 memory. Opens its sources");
+  expect(chipButtons(tree, "From 3 memories. Opens its sources")).toHaveLength(
+    0,
+  );
+  const single = chipButtons(tree, "From 1 memory. Opens its sources");
   expect(single).toHaveLength(1);
   call(single[0]!, "onPress");
   expect(calls).toEqual(["source user-2 mem-7"]);
@@ -133,7 +144,8 @@ test("an option that came from memories says how many; one memory opens its sour
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
     "From 2 memories. Lists its memories",
   );
-  expect(text(render(menu!.props.label))).toBe("From 2 memories");
+  expect(menu!.props.label).toBe("From 2 memories");
+  expect(menu!.props.systemImage).toBe("sparkles");
   const items = nodes(menu, "SwiftButton");
   expect(items.map((item) => item.props.label)).toEqual([
     "Memory 1",
@@ -147,7 +159,7 @@ test("an option that came from memories says how many; one memory opens its sour
   expect(calls.at(-1)).toBe("source me mem-2");
 });
 
-test("the sources chip is the tint chip with the Memory symbol; the one that opens sources is a full touch target with press feedback, and the menu's chip is as high", () => {
+test("the memories line is a chip with the Memory symbol: a fact when it only counts, a button when it opens the sources, and a menu when it lists them, each a full touch target", async () => {
   const view = {
     kind: "options",
     options: [
@@ -164,45 +176,30 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
     ],
   };
   const { tree } = content({ view });
-  const chips = nodes(tree, "View").filter(
-    (node) =>
-      node.props.accessibilityRole === "text" &&
-      styleOf(node).backgroundColor === env.theme.tokens.accent,
-  );
-  expect(chips.map((chip) => chip.props.accessibilityLabel)).toEqual([
-    "From 3 memories",
-    "From 1 memory",
-  ]);
-  for (const chip of chips) {
-    expect(styleOf(chip)).toMatchObject({ minHeight: 24, borderRadius: 12 });
-    expect(glyphs(chip)).toEqual(["memory"]);
-  }
-  // The chip that only counts is no button, and takes no touches of its own.
-  expect(labelled(tree, "From 3 memories. Opens its sources")).toHaveLength(0);
-  const open = labelled(tree, "From 1 memory. Opens its sources")[0]!;
-  expect(open.props.accessibilityRole).toBe("button");
-  expect(styleOf(open)).toMatchObject({ minWidth: 44, minHeight: 44 });
-  expect(pressedStyle(open)).toMatchObject({ opacity: 0.6 });
-  // The menu's chip is drawn in SwiftUI, in the tint capsule, a full touch target high; the system dims it while pressed.
+  // The chip that only counts is a fact: read out with its words, with the Memory symbol, and no button.
+  const [counted] = labelled(tree, "From 3 memories");
+  expect(counted?.props.accessible).toBe(true);
+  expect(glyphs(counted)).toEqual(["memory"]);
+  expect(text(counted)).toBe("From 3 memories");
+  expect(nodes(counted, "Pressable")).toHaveLength(0);
+  // The one that opens sources is the system's button, a full touch target high, with the Memory symbol.
+  const [open] = chipButtons(tree, "From 1 memory. Opens its sources");
+  expect(modifierOf(open!, "frame")).toMatchObject({
+    minWidth: 44,
+    minHeight: 44,
+  });
+  expect(nodes(open, "SwiftImage")[0]?.props.systemName).toBe("sparkles");
+  expect(text(open)).toBe("From 1 memory");
+  // The menu's trigger, with the same symbol.
   const [menu] = nodes(tree, "SwiftMenu");
-  const label = render(menu!.props.label);
-  const frames = nodes(label, "HStack").flatMap((stack) =>
-    modifiersOf(stack).filter((modifier) => modifier.$type === "frame"),
-  );
-  expect(frames).toEqual([{ $type: "frame", minWidth: 44, minHeight: 44 }]);
-  expect(
-    nodes(label, "HStack").some((stack) =>
-      modifiersOf(stack).some(
-        (modifier) =>
-          modifier.$type === "background" &&
-          modifier.style === env.theme.tokens.accent,
-      ),
-    ),
-  ).toBe(true);
-  expect(nodes(label, "SwiftImage")[0]?.props.systemName).toBe("sparkles");
-  // Android: 48 dp, and a ripple, on the chip a Material menu drops from.
+  expect(menu?.props).toMatchObject({
+    label: "From 2 memories",
+    systemImage: "sparkles",
+  });
+  // Android: the fact is the same pill, the chip that opens sources is Material's assist chip in a 48 dp area, and the menu is the Material module's.
   onAndroid();
   useThemeKind("android");
+  await warmNativeSymbols(["memory", "check"], 24, env.theme.tokens.foreground);
   const android = draw(SheetOptions, {
     answer: null,
     view,
@@ -210,18 +207,26 @@ test("the sources chip is the tint chip with the Memory symbol; the one that ope
     onOpenSource: () => undefined,
     onRetry: () => undefined,
   });
-  const ripple = labelled(android, "From 1 memory. Opens its sources")[0]!;
-  expect(styleOf(ripple)).toMatchObject({ minWidth: 48, minHeight: 48 });
-  expect(ripple.props.android_ripple).toBeDefined();
-  const trigger = labelled(android, "From 2 memories. Lists its memories")[0]!;
-  expect(styleOf(trigger)).toMatchObject({ minWidth: 48, minHeight: 48 });
-  expect(trigger.props.android_ripple).toBeDefined();
+  expect(labelled(android, "From 3 memories")).toHaveLength(1);
+  const [assist] = nodes(android, "AssistChip");
+  expect(modifierOf(assist!, "semantics").contentDescription).toBe(
+    "From 1 memory. Opens its sources",
+  );
+  const [box] = nodes(android, "Box").filter(
+    (node) => nodes(node, "AssistChip").length > 0,
+  );
+  expect(modifiersOf(box!)).toContainEqual({
+    $type: "defaultMinSize",
+    minHeight: 48,
+  });
+  expect(nodes(android, "MenuButtonView")).toHaveLength(1);
   onIos();
 });
 
-test("on Android several memories drop a Material menu from the chip, each item opening its sources and closing the menu", () => {
+test("on Android several memories list in Material's menu from the chip, each item opening its sources", async () => {
   onAndroid();
   useThemeKind("android");
+  await warmNativeSymbols(["memory", "check"], 24, env.theme.tokens.foreground);
   const calls: string[] = [];
   const view = {
     kind: "options",
@@ -236,40 +241,43 @@ test("on Android several memories drop a Material menu from the chip, each item 
       ),
     ],
   };
-  const props = {
+  const tree = draw(SheetOptions, {
     answer: null,
     view,
     onPick: () => undefined,
     onOpenSource: (source: r<{ memoryId: string; ownerId: string }>) =>
       calls.push(`source ${source.ownerId} ${source.memoryId}`),
     onRetry: () => undefined,
-  };
-  const shown = mount(SheetOptions, props);
-  expect(nodes(shown.tree, "ComposeDropdownMenu")[0]?.props.expanded).toBe(
-    false,
-  );
-  call(
-    labelled(shown.tree, "From 2 memories. Lists its memories")[0]!,
-    "onPress",
-  );
-  shown.update(props);
-  const [menu] = nodes(shown.tree, "ComposeDropdownMenu");
-  expect(menu?.props.expanded).toBe(true);
-  const items = nodes(menu, "ComposeMenuItem");
-  expect(items.map((item) => text(item))).toEqual(["Memory 1", "Memory 2"]);
-  call(items[0]!, "onClick");
-  expect(calls).toEqual(["source user-2 mem-1"]);
-  shown.update(props);
-  expect(nodes(shown.tree, "ComposeDropdownMenu")[0]?.props.expanded).toBe(
-    false,
-  );
+  });
+  const [menu] = nodes(tree, "MenuButtonView");
+  // The module's menu is named for a screen reader by the chip's words and what it holds.
+  expect(menu?.props.description).toBe("From 2 memories. Lists its memories");
+  const items = menu!.props.items as { key: string; label: string }[];
+  expect(items.map((item) => item.label)).toEqual(["Memory 1", "Memory 2"]);
+  // The module closes the menu itself; the app only hears which item was chosen.
+  const choose = menu!.props.onItemChosen as (event: unknown) => void;
+  choose({ nativeEvent: { key: items[0]!.key } });
+  choose({ nativeEvent: { key: items[1]!.key } });
+  expect(calls).toEqual(["source user-2 mem-1", "source me mem-2"]);
   onIos();
 });
+
+/** The retry the sheet offers, as the platform draws it: the kit's button, SwiftUI's on iOS and Material's on Android. */
+function retryButton(tree: unknown): { press: () => void } | undefined {
+  const swift = chipButtons(tree, "Try again")[0];
+  if (swift !== undefined) return { press: () => call(swift, "onPress") };
+  const material = nodes(tree, "ButtonView").find(
+    (node) => node.props.label === "Try again",
+  );
+  if (material === undefined) return undefined;
+  return { press: () => call(material, "onButtonPress") };
+}
 
 test("suggestions that are not there yet say so in place of the rows, with Try again where trying again can help", () => {
   const loading = content({ view: { kind: "loading" } });
   expect(text(loading.tree)).toContain("Reading suggestions…");
   expect(nodes(loading.tree, "Pressable")).toHaveLength(0);
+  expect(retryButton(loading.tree)).toBeUndefined();
   const failed = content({
     view: {
       kind: "unavailable",
@@ -277,13 +285,13 @@ test("suggestions that are not there yet say so in place of the rows, with Try a
       retry: true,
     },
   });
-  const retry = nodes(failed.tree, "Pressable")[0]!;
-  expect(retry.props.accessibilityLabel).toBe("Try again");
-  call(retry, "onPress");
+  retryButton(failed.tree)!.press();
   expect(failed.calls).toEqual(["retry"]);
   const final = content({
     view: { kind: "unavailable", text: "Not shared.", retry: false },
   });
+  expect(text(final.tree)).toContain("Not shared.");
+  expect(retryButton(final.tree)).toBeUndefined();
   expect(nodes(final.tree, "Pressable")).toHaveLength(0);
   // A kind a newer API added draws nothing, and nothing is wrong.
   expect(text(content({ view: { kind: "neutral" } }).tree)).not.toContain(
@@ -291,33 +299,48 @@ test("suggestions that are not there yet say so in place of the rows, with Try a
   );
 });
 
-test("a wait that outlasted its budget says why in a filled row and offers the system's text button to ask again", () => {
-  const slow = content({
-    view: {
-      kind: "unavailable",
-      text: "Suggestions are taking longer than expected. Try again",
-      retry: true,
-      stuck: "prepare",
-    },
-  });
+test("a wait that outlasted its budget says why in a row on the modal surface and offers the kit's button to ask again, on both platforms", () => {
+  const view = {
+    kind: "unavailable",
+    text: "Suggestions are taking longer than expected. Try again",
+    retry: true,
+    stuck: "prepare",
+  };
+  const slow = content({ view });
   expect(text(slow.tree)).toContain(
     "Suggestions are taking longer than expected. Try again",
   );
   expect(nodes(slow.tree, "GlassView")).toHaveLength(0);
   expect(
     nodes(slow.tree, "View").some(
-      (node) => styleOf(node).backgroundColor === env.theme.tokens.muted,
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
     ),
   ).toBe(true);
-  // Asking again is the platform's text button (SwiftUI's borderless on iOS), with its own press feedback.
-  const retry = nodes(slow.tree, "Pressable").find(
-    (node) => node.props.accessibilityLabel === "Try again",
-  )!;
-  expect(modifierOf(retry.props.native as Node, "buttonStyle").style).toBe(
-    "borderless",
-  );
-  call(retry, "onPress");
+  // The words are announced when they appear.
+  expect(
+    nodes(slow.tree, "View").some(
+      (node) => node.props.accessibilityLiveRegion === "polite",
+    ),
+  ).toBe(true);
+  retryButton(slow.tree)!.press();
   expect(slow.calls).toEqual(["retry"]);
+  // Android asks again with Material's own text button.
+  onAndroid();
+  useThemeKind("android");
+  const calls: string[] = [];
+  const android = draw(SheetOptions, {
+    answer: null,
+    view,
+    onPick: () => undefined,
+    onOpenSource: () => undefined,
+    onRetry: () => calls.push("retry"),
+  });
+  const material = nodes(android, "ButtonView")[0]!;
+  expect(material.props).toMatchObject({ label: "Try again", variant: "text" });
+  retryButton(android)!.press();
+  expect(calls).toEqual(["retry"]);
+  onIos();
   // The words that stand for the waits are the shared ones.
   expect(text(content({ view: { kind: "generating" } }).tree)).toContain(
     "Preparing suggestions…",
@@ -327,15 +350,21 @@ test("a wait that outlasted its budget says why in a filled row and offers the s
   );
 });
 
+/** The strip as the kit draws it, given what the feature gives it: the sender, the message, how many suggestions wait, and what a press does. */
 const strip = (overrides: r<Record<string, unknown>> = {}) => {
   const calls: string[] = [];
   useThemeKind("ios-glass");
-  const tree = draw(CollapsedStrip, {
+  const tree = draw(ReplyStrip, {
     name: "Wei Jie",
     text: "Can someone pick up Ah Ma from the clinic at 11?",
     count: 3,
-    onExpand: () => calls.push("expand"),
+    expand: {
+      onPress: () => calls.push("expand"),
+      label: "Show 3 reply suggestions for Wei Jie's message",
+    },
+    replyingLabel: "Replying to Wei Jie",
     onClose: () => calls.push("close"),
+    closeLabel: "Cancel reply",
     ...overrides,
   });
   return { tree, calls };
@@ -355,56 +384,53 @@ test("the strip shows the reply arrow, the message, the suggestion count and a c
   // The count capsule holds the sparkle and the number only.
   expect(words.endsWith("3")).toBe(true);
   call(button, "onPress");
-  const close = labelled(tree, "Cancel reply")[0]!;
-  call(close, "onPress");
+  call(chipButtons(tree, "Cancel reply")[0]!, "onPress");
   expect(calls).toEqual(["expand", "close"]);
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the strip clones the message up to two lines, with the sender's name in the secondary label", () => {
+test("the strip shows the sender's name in the secondary tone over one line of the message, each cut to a line", () => {
   const { tree } = strip();
-  const clone = nodes(tree, "Text").find(
-    (node) => node.props.numberOfLines === 2,
-  )!;
-  expect(clone).toBeDefined();
-  const name = nodes(clone, "Text").find((node) => text(node) === "Wei Jie")!;
-  expect(styleOf(name)).toMatchObject({
-    color: env.theme.tokens.mutedForeground,
-    fontWeight: "600",
-  });
+  const lines = nodes(tree, "Text").filter((node) => text(node) !== "3");
+  expect(lines.map((node) => text(node))).toEqual([
+    "Wei Jie",
+    "Can someone pick up Ah Ma from the clinic at 11?",
+  ]);
+  for (const line of lines) expect(line.props.numberOfLines).toBe(1);
+  expect(styleOf(lines[0]!).color).toEqual(env.theme.color.text.secondary);
+  expect(styleOf(lines[1]!).color).not.toEqual(env.theme.color.text.secondary);
 });
 
-test("the strip is an ordinary row, never a sheet: a floating control with the card's radius, with full touch targets and press feedback", () => {
+test("the strip is an ordinary row, never a sheet: one floating control, with full touch targets and press feedback", () => {
   const { tree } = strip();
   // A floating control like the reply bar: one glass row, nothing drawn as a sheet.
   expect(nodes(tree, "GlassView")).toHaveLength(1);
-  expect(styleOf(nodes(tree, "GlassView")[0]!).borderTopLeftRadius).toBe(18);
+  expect(styleOf(nodes(tree, "GlassView")[0]!).borderTopLeftRadius).toBe(
+    env.theme.radius.card,
+  );
   expect(nodes(tree, "ScrollView")).toHaveLength(0);
+  expect(nodes(tree, "GestureDetector")).toHaveLength(0);
   const button = labelled(
     tree,
     "Show 3 reply suggestions for Wei Jie's message",
   )[0]!;
-  expect(styleOf(button).minHeight).toBe(56);
+  expect(styleOf(button).minHeight).toBeGreaterThanOrEqual(44);
   expect(pressedStyle(button)).toMatchObject({
     backgroundColor: env.theme.tokens.pressed,
   });
-  const close = labelled(tree, "Cancel reply")[0]!;
-  expect(styleOf(close)).toMatchObject({ width: 44, height: 44 });
-  expect(pressedStyle(close)).toMatchObject({ opacity: 0.6 });
+  expect(
+    modifierOf(chipButtons(tree, "Cancel reply")[0]!, "frame"),
+  ).toMatchObject({ minWidth: 44, minHeight: 44 });
 });
 
-test("a strip with no count draws no capsule, and one suggestion reads in the singular", () => {
-  const none = strip({ count: 0 });
-  expect(glyphs(none.tree)).toEqual(["reply", "up", "close"]);
-  expect(
-    labelled(none.tree, "Show reply suggestions for Wei Jie's message"),
-  ).toHaveLength(1);
-  expect(
-    labelled(
-      strip({ count: 1 }).tree,
-      "Show 1 reply suggestion for Wei Jie's message",
-    ),
-  ).toHaveLength(1);
+test("a strip with no count draws no capsule", () => {
+  expect(glyphs(strip({ count: 0 }).tree)).toEqual(["reply", "up", "close"]);
+  expect(glyphs(strip({ count: 1 }).tree)).toEqual([
+    "reply",
+    "memory",
+    "up",
+    "close",
+  ]);
 });
 
 function ask(
@@ -501,11 +527,14 @@ test("a value the app sets that the field did not type, a cleared ask, is writte
 
 test("with text, the field has a clear button, a full touch target, that empties it", () => {
   const { tree, calls } = ask({ text: "shorter" });
-  const clear = labelled(tree, "Clear")[0]!;
-  expect(styleOf(clear)).toMatchObject({ width: 44, height: 44 });
+  const clear = chipButtons(tree, "Clear")[0]!;
+  expect(modifierOf(clear, "frame")).toMatchObject({
+    minWidth: 44,
+    minHeight: 44,
+  });
   call(clear, "onPress");
   expect(calls).toEqual(["type "]);
-  expect(labelled(ask().tree, "Clear")).toHaveLength(0);
+  expect(chipButtons(ask().tree, "Clear")).toHaveLength(0);
 });
 
 test("under the field: that an answer is coming while an ask is out, and why none came when it failed", () => {
@@ -529,13 +558,13 @@ test("under the field: that an answer is coming while an ask is out, and why non
 });
 
 test("a reply with no sheet shows the strip without a count or chevron, saying what it answers, and only its close button acts", () => {
-  const { tree, calls } = strip({ onExpand: null, count: 0 });
+  const { tree, calls } = strip({ expand: null, count: 0 });
   expect(glyphs(tree)).toEqual(["reply", "close"]);
   expect(labelled(tree, "Replying to Wei Jie")).toHaveLength(1);
   expect(
     nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
   ).toEqual(["Cancel reply"]);
-  call(labelled(tree, "Cancel reply")[0]!, "onPress");
+  call(chipButtons(tree, "Cancel reply")[0]!, "onPress");
   expect(calls).toEqual(["close"]);
 });
 
@@ -584,8 +613,9 @@ test("the sheet's message and its real reply come from the loaded messages; an o
   });
 });
 
-test("on Android the sheet's suggestions are one M3 Expressive segmented list group inside the sheet's padding, plain list items with no insert glyph", () => {
+test("on Android the sheet's suggestions are the same rows, with a ripple for press feedback, and picking one fills the composer", () => {
   const calls: string[] = [];
+  onAndroid();
   useThemeKind("android");
   const tree = draw(SheetOptions, {
     answer: null,
@@ -597,32 +627,25 @@ test("on Android the sheet's suggestions are one M3 Expressive segmented list gr
   const [list] = nodes(tree, "View").filter(
     (node) => node.props.accessibilityLabel === "Reply suggestions",
   );
-  // The segments set themselves 2 dp apart.
-  expect(styleOf(list!).gap).toBe(0);
-  const frames = (list!.props.children as Node[])
-    .flat()
-    .map((child) => nodes(child, "View")[0]!);
-  expect(frames.map((frame) => styleOf(frame))).toEqual([
-    expect.objectContaining({
-      marginHorizontal: 0,
-      marginBottom: 2,
-      backgroundColor: env.theme.tokens.card,
-      borderTopLeftRadius: 16,
-      borderBottomLeftRadius: 4,
-    }),
-    expect.objectContaining({
-      marginBottom: 2,
-      borderTopLeftRadius: 4,
-      borderBottomLeftRadius: 4,
-    }),
-    expect.objectContaining({
-      marginBottom: 0,
-      borderTopLeftRadius: 4,
-      borderBottomLeftRadius: 16,
-    }),
-  ]);
+  expect(list).toBeDefined();
   const rows = OPTIONS.map((option) => labelled(tree, option)[0]!);
-  for (const row of rows) expect(glyphs(row)).toEqual([]);
+  for (const row of rows) {
+    expect(row.props).toMatchObject({
+      accessibilityRole: "button",
+      accessibilityHint: "Puts this reply in the message field",
+    });
+    expect(row.props.android_ripple).toBeDefined();
+    expect(glyphs(row)).toEqual(["insert"]);
+  }
+  // Raised on the modal surface, as on iOS, with no elevation.
+  expect(
+    nodes(tree, "View").filter(
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
+    ),
+  ).toHaveLength(3);
+  expect(decorations(tree)).toEqual([]);
   call(rows[1]!, "onPress");
   expect(calls).toEqual([`pick ${OPTIONS[1]}`]);
+  onIos();
 });

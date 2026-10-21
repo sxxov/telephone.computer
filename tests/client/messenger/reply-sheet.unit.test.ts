@@ -16,11 +16,7 @@ import {
   swipeOffset,
   swipeProgress,
   swipeReplies,
-} from "../../../packages/client/messenger/src/features/conversation/gestures";
-import {
-  quickSend,
-  quickSendable,
-} from "../../../packages/client/messenger/src/features/composer/quick-send";
+} from "../../../packages/client/messenger/src/ui/domain/conversation/gestures";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
@@ -28,12 +24,12 @@ const { CLOSED, collapseAfterScroll, replySheetState } =
   await import("../../../packages/client/messenger/src/features/conversation/reply-sheet");
 const { sheetRoom } =
   await import("../../../packages/client/messenger/src/features/conversation/use-sheet-drag");
-const { sheetOptions } =
+const { sheetOptions, slotStatus } =
   await import("../../../packages/client/messenger/src/features/conversation/sheet-options");
 
 // The reply sheet (C137): its states, what shrinks it back, the numbers of
 // its gestures and of swipe to reply, how a reply starts, what the sheet
-// lists, and the inline group's quick send.
+// lists, and what stands in for them while there are none.
 
 const target = (key: string) => ({
   targetKey: key.repeat(64),
@@ -186,57 +182,33 @@ test("the sheet lists three suggestions, the answer to an ask first, never the s
   expect(sheetOptions(null, { kind: "loading" })).toEqual([]);
 });
 
-test("the first suggestion's button sends only where the chat sends and the composer is empty or holds that text", () => {
-  expect(quickSendable(true, "", "Yes")).toBe(true);
-  expect(quickSendable(true, "  ", "Yes")).toBe(true);
-  expect(quickSendable(true, "Yes", "Yes")).toBe(true);
-  // A draft the person is writing is never replaced and sent in one tap.
-  expect(quickSendable(true, "I think", "Yes")).toBe(false);
-  expect(quickSendable(false, "", "Yes")).toBe(false);
-  expect(quickSendable(true, "", undefined)).toBe(false);
-});
-
-test("a quick send replies to the message with an explicit reply link, puts the text in the draft and sends it, in that order", async () => {
-  const calls: string[] = [];
-  const steps = (canReply: boolean, readable = true) => ({
-    canReply,
-    readReply: (event: r<{ messageId: string }>) => {
-      calls.push(`read ${event.messageId}`);
-      return Promise.resolve(
-        readable
-          ? {
-              chat: {
-                network: "whatsapp",
-                accountId: "a",
-                conversationId: "c",
-              },
-              messageId: event.messageId,
-            }
-          : null,
-      );
-    },
-    setReply: (source: r<{ messageId: string }>) =>
-      calls.push(`reply ${source.messageId}`),
-    setText: (text: string) => calls.push(`text ${text}`),
-    send: () => {
-      calls.push("send");
-      return Promise.resolve(true);
-    },
+test("while there are no suggestions the slot's state stands in their place, with Try again only where it helps", () => {
+  let retried = 0;
+  const retry = () => {
+    retried += 1;
+  };
+  expect(slotStatus({ kind: "options", options: [] }, retry)).toBeNull();
+  expect(slotStatus({ kind: "neutral" }, retry)).toBeNull();
+  expect(slotStatus({ kind: "generating" }, retry)).toEqual({
+    text: "Preparing suggestions…",
   });
-  expect(await quickSend(steps(true) as never, message(1), "Yes")).toBe(true);
-  expect(calls).toEqual([
-    "read message-1",
-    "reply message-1",
-    "text Yes",
-    "send",
-  ]);
-  calls.length = 0;
-  // A message that can no longer be replied to is answered without the link; a chat with no replies gets the text alone.
-  await quickSend(steps(true, false) as never, message(1), "Yes");
-  expect(calls).toEqual(["read message-1", "text Yes", "send"]);
-  calls.length = 0;
-  await quickSend(steps(false) as never, message(1), "Yes");
-  expect(calls).toEqual(["text Yes", "send"]);
+  const failed = slotStatus(
+    {
+      kind: "unavailable",
+      text: "Could not prepare suggestions.",
+      retry: true,
+    },
+    retry,
+  );
+  expect(failed?.text).toBe("Could not prepare suggestions.");
+  failed?.retry?.onPress();
+  expect(retried).toBe(1);
+  expect(
+    slotStatus(
+      { kind: "unavailable", text: "Not in this Space.", retry: false },
+      retry,
+    )?.retry,
+  ).toBeUndefined();
 });
 
 const events = [message(1), message(2, { removed: true })];

@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useMemo, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { SearchField, type SearchFieldProps } from "../fields/SearchField";
@@ -31,6 +32,8 @@ export type SelectableListProps = {
   onChange: (selected: readonly string[]) => void;
   /** The most that can be picked; 1 makes each row a single choice and drops the strip. */
   max?: number;
+  /** No row can be picked yet (what the picks are for is not ready): every row is off. */
+  disabled?: boolean;
   search?: Omit<SearchFieldProps, "placement">;
   /** "Select all chats": its own choice, which can mean more than the rows loaded (chats linked later). */
   selectAll?: SelectAll;
@@ -100,7 +103,9 @@ function List(
   props: r<SelectableListProps & { onToggle: (key: string) => void }>,
 ) {
   const theme = useTheme();
-  const inset = useActionAreaInset();
+  const area = useActionAreaInset();
+  // Without a bottom action the list still ends clear of the home indicator or the navigation bar.
+  const inset = Math.max(area, useSafeAreaInsets().bottom);
   // Android's sticky headers read the list's layouts, which exist only after its first layout (see ChooserList).
   const [loaded, setLoaded] = useState(false);
   const entries = useMemo(() => entriesOf(props.items), [props.items]);
@@ -108,10 +113,15 @@ function List(
   const kind = props.max === 1 ? "single" : "multi";
   const full = props.max !== undefined && props.selected.length >= props.max;
   const sticky = theme.platform === "android" && loaded;
+  // The rows redraw when the picks or the list's being off change.
+  const redraw = useMemo(
+    () => ({ selected: props.selected, disabled: props.disabled }),
+    [props.selected, props.disabled],
+  );
   return (
     <FlashList
       data={entries}
-      extraData={props.selected}
+      extraData={redraw}
       keyExtractor={(entry: r<Entry>) => entry.key}
       getItemType={(entry: r<Entry>) => entry.kind}
       renderItem={({ item }: r<{ item: Entry }>) =>
@@ -134,10 +144,14 @@ function List(
               ...(item.item.badge === undefined
                 ? {}
                 : { badge: item.item.badge }),
+              ...(item.item.kind === "group" ? { group: true } : {}),
             }}
             selection={{ kind, selected: picked.has(item.item.key) }}
             segment={item.segment}
-            disabled={full && kind === "multi" && !picked.has(item.item.key)}
+            disabled={
+              props.disabled === true ||
+              (full && kind === "multi" && !picked.has(item.item.key))
+            }
             onPress={() => props.onToggle(item.item.key)}
           />
         )

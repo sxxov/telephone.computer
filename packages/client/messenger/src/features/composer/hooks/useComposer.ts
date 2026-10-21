@@ -27,7 +27,6 @@ import {
 import { attach, type AttachChoice } from "../attachment";
 import { composerCapability } from "../capability";
 import { devicePickers } from "../pickers";
-import { quickSend, type QuickSendSteps } from "../quick-send";
 import { sendState, type SendState } from "../send-state";
 
 /** The composer of one chat: its draft, its latest send and what it can do. */
@@ -58,8 +57,12 @@ export type ComposerModel = {
   retry(): void;
   selectReply(event: r<TimelineEvent>): void;
   cancelReply(): void;
-  /** Sends a text as a reply to a message in one tap: the inline group's send button (C137). */
-  sendReply(event: r<TimelineEvent>, text: string): void;
+  /**
+   * Puts a suggestion in the field as a reply to its message (the inline
+   * group's "into the input" button, R3-27): the draft takes the reply link
+   * where the chat takes replies, and the text. Sending stays an explicit tap.
+   */
+  fillReply(event: r<TimelineEvent>, text: string): void;
 };
 
 type ComposerInput = {
@@ -110,15 +113,6 @@ function replyReader(
     );
 }
 
-/** The inline group's send button: a quick send, reported to Sentry when it fails. */
-function useQuickSend(steps: r<QuickSendSteps>) {
-  return useMutation({
-    mutationFn: (input: r<{ event: TimelineEvent; text: string }>) =>
-      quickSend(steps, input.event, input.text),
-    onError: (error: unknown) => Sentry.captureException(error),
-  });
-}
-
 /**
  * One draft per owner and chat across group views (C56); the connection id
  * is the owner. Sending is explicit, and a waiting send is delivered again
@@ -162,13 +156,6 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
   });
   const capability = useSendCapability(connection, chatKey, chat);
   const taken = useMemo(() => composerCapability(capability), [capability]);
-  const quick = useQuickSend({
-    canReply: taken.canReply,
-    readReply,
-    setReply: (source) => drafts.setReply(owner, chat, source),
-    setText: (text: string) => drafts.setText(owner, chat, text),
-    send: () => outbox.send(owner, chat, connection),
-  });
   const { sends } = taken;
   return {
     network: chat.network,
@@ -180,10 +167,7 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
     sends,
     canReply: taken.canReply,
     attachChoices: taken.attachChoices,
-    replyProblem: replyProblem(
-      quick.status === "error" ? "error" : reply.status,
-      reply.data,
-    ),
+    replyProblem: replyProblem(reply.status, reply.data),
     attachment: draft.attachment ?? null,
     attachProblem: attachProblemOf(attaching.status, attaching.data),
     setText: (text: string) => void drafts.setText(owner, chat, text),
@@ -199,7 +183,9 @@ export function useComposer(input: r<ComposerInput>): ComposerModel {
       reply.reset();
       drafts.setReply(owner, chat, null);
     },
-    sendReply: (event: r<TimelineEvent>, text: string) =>
-      quick.mutate({ event, text }),
+    fillReply: (event: r<TimelineEvent>, text: string) => {
+      if (taken.canReply && !event.removed) reply.mutate(event);
+      void drafts.setText(owner, chat, text);
+    },
   };
 }

@@ -16,7 +16,7 @@ import {
 import {
   mediaLabel,
   mediaState,
-  unavailableText,
+  photoFailure,
 } from "../../../packages/client/messenger/src/features/media/labels";
 import { initials } from "../../../packages/client/messenger/src/lib/names";
 import {
@@ -108,8 +108,14 @@ test("media states, labels and initials", () => {
   expect(mediaLabel("hologram")).toBe("Attachment");
   expect(mediaLabel(null)).toBe("Attachment");
   // A refusal to show a large photo says why (plan064 M3d bounds the size).
-  expect(unavailableText("too_large")).toBe("Photo too large to show here");
-  expect(unavailableText("gone")).toBe("Photo not available");
+  const failed = (code: string) =>
+    photoFailure({
+      state: { kind: "unavailable", code } as never,
+      uri: null,
+      attempt: 0,
+    });
+  expect(failed("too_large")).toBe("Photo too large to show here");
+  expect(failed("gone")).toBe("Photo not available");
   expect(initials("Aisha Rahman")).toBe("AR");
   expect(initials("Mum")).toBe("M");
   expect(initials("Project Falcon team")).toBe("PT");

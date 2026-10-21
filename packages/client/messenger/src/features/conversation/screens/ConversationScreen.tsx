@@ -1,8 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback } from "react";
-import { ScrollView, View } from "react-native";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { ConversationFrame, EmptyState } from "../../../ui";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
 import { useMediaImage, type MediaImage } from "../../media/api";
@@ -83,7 +81,6 @@ function Header(props: r<{ target: ConversationTarget | null }>) {
  */
 export function ConversationScreen() {
   const params = useLocalSearchParams<{ chatKey: string; network: string }>();
-  const theme = useTheme();
   const linked = useLinkedAccounts();
   const stores = useLocalStores();
   const target = useConversationTarget(params, linked.accounts);
@@ -93,22 +90,17 @@ export function ConversationScreen() {
   // The chat's own Space binds suggestions and the wand, whichever tab opened it.
   const groupId = useChatGroupId(params.chatKey);
   return (
-    <View style={{ flex: 1, backgroundColor: theme.tokens.background }}>
+    <ConversationFrame>
       <Header target={target} />
       {target === null || chat === null || stores.data === undefined ? (
-        // A scroll view, so the system starts the text below the bar.
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          contentContainerStyle={{ padding: theme.space.xl }}
-        >
-          <Text role="body" color="mutedForeground">
-            {status(
-              target,
-              linked.status === "Opening connections",
-              stores.isError,
-            )}
-          </Text>
-        </ScrollView>
+        <EmptyState
+          state={target === null || stores.isError ? "empty" : "loading"}
+          title={status(
+            target,
+            linked.status === "Opening connections",
+            stores.isError,
+          )}
+        />
       ) : (
         <Conversation
           account={chat.account}
@@ -119,6 +111,6 @@ export function ConversationScreen() {
           group={target.group}
         />
       )}
-    </View>
+    </ConversationFrame>
   );
 }

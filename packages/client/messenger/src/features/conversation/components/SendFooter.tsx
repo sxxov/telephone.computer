@@ -1,23 +1,22 @@
 import type { CanonicalChatRef } from "@common/contracts/source";
 import { useMemo } from "react";
-import type { LinkedLocalAccount } from "../../../connectors/runtime";
-import { useTheme } from "../../../ui/theme/useTheme";
 import { useSends } from "../../composer/api";
 import type { ComposerModel } from "../../composer/hooks/useComposer";
 import { unshownSends } from "../../composer/send-state";
+import { useBubbleRadii } from "../bubble-radii";
+import type { ConversationProps } from "../model";
 import { sendRows } from "../sends";
 import { SendRows } from "./SendRows";
 
 /** The user's sends the chat does not show yet, below the newest message. */
 export function SendFooter(
   props: r<{
-    account: LinkedLocalAccount;
+    account: ConversationProps["account"];
     chat: CanonicalChatRef;
     chatKey: string;
     composer: ComposerModel;
   }>,
 ) {
-  const theme = useTheme();
   const { composer } = props;
   const sends = useSends(props.account.connection, props.chatKey, props.chat);
   const records = useMemo(
@@ -31,7 +30,7 @@ export function SendFooter(
     composer.canSend;
   return (
     <SendRows
-      rows={sendRows(records, theme.radius, retryable)}
+      rows={sendRows(records, useBubbleRadii(), retryable)}
       hasOlder={sends.hasNextPage}
       onLoadOlder={() => void sends.fetchNextPage()}
       onRetry={composer.send}

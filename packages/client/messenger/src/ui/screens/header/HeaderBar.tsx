@@ -30,6 +30,8 @@ type BarLook = {
   searching: boolean;
   /** The page's colour behind the bar and the content. */
   page: ColorValue;
+  /** iOS: the content starts below the bar instead of scrolling under a transparent one. */
+  contentBelow: boolean;
 };
 
 /**
@@ -51,10 +53,11 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
     return {
       title: look.title,
       headerShown: true,
-      headerTransparent: true,
+      ...(look.contentBelow
+        ? { headerTransparent: false }
+        : { headerTransparent: true, scrollEdgeEffects: SCROLL_EDGE }),
       headerLargeTitleEnabled: large,
       headerLargeTitleShadowVisible: false,
-      scrollEdgeEffects: SCROLL_EDGE,
       contentStyle: { backgroundColor: page },
       ...(large ? LARGE_TITLE_BACK.ios : {}),
     };
@@ -99,6 +102,7 @@ export function HeaderBar(
             collapsed: state.collapsed,
             searching: state.searching,
             page: props.page,
+            contentBelow: header.contentBelow === true,
           }),
           ...(props.ownBack === true ? OWN_BACK : {}),
         }}

@@ -1,109 +1,70 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import { hitSlopFor } from "../../../ui/components/hit";
-import { pressFeedback } from "../../../ui/components/press";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
-import type { IconName } from "../../../ui/icons";
-import type { PhotoFrame } from "../../media/components/MessageMedia";
+import {
+  Button,
+  SendAttachment,
+  SendRow,
+  type PhotoFrame,
+  type SendOutcome,
+} from "../../../ui";
+import { MARK_TEXT, type SendMark, type SendRow as Send } from "../sends";
 import { Bubble } from "./Bubble";
-import { MARK_TEXT, type SendMark, type SendRow } from "../sends";
 
 export type SendRowsProps = {
   /** Oldest first, below the timeline's newest message. */
-  rows: readonly SendRow[];
+  rows: readonly Send[];
   hasOlder: boolean;
   onLoadOlder: () => void;
   /** Sends the draft again. */
   onRetry: () => void;
 };
 
-/** What a send carries, named inside its bubble. */
-function Attachment(props: r<{ label: string }>) {
-  const icon: IconName = props.label.startsWith("Photo")
-    ? "photo"
-    : props.label.startsWith("Location")
-      ? "location"
-      : "document";
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <Icon name={icon} size={18} color="bubbleOutForeground" />
-      <Text role="callout" color="bubbleOutForeground">
-        {props.label}
-      </Text>
-    </View>
-  );
-}
-
-/** The line under a bubble that did not go as planned. */
-function Outcome(props: r<{ row: SendRow; onRetry: () => void }>) {
-  const theme = useTheme();
-  const { row } = props;
-  const failure = row.mark === "not_sent" || row.mark === "failed";
-  if (!failure && row.mark !== "unconfirmed") return null;
-  return (
-    <View
-      style={{
-        flexDirection: "row",
-        alignItems: "center",
-        justifyContent: "flex-end",
-        gap: 2,
-        minHeight: 24,
-      }}
-    >
-      <Text
-        role="caption"
-        strong
-        color={failure ? "failure" : "mutedForeground"}
-      >
-        {row.mark === "not_sent" && row.retry
-          ? "Not sent ·"
-          : MARK_TEXT[row.mark]}
-      </Text>
-      {row.retry && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Retry sending: ${row.bubble.text ?? row.attachment ?? "message"}`}
-          hitSlop={hitSlopFor(theme, { height: 24, width: 44 })}
-          onPress={props.onRetry}
-          {...pressFeedback(theme, { justifyContent: "center" })}
-        >
-          <Text role="caption" strong color="failure">
-            Retry
-          </Text>
-        </Pressable>
-      )}
-    </View>
-  );
+/** The glyph a send's attachment is named with. */
+function attachmentIcon(label: string) {
+  if (label.startsWith("Photo")) return "photo" as const;
+  return label.startsWith("Location")
+    ? ("location" as const)
+    : ("document" as const);
 }
 
 function failed(mark: SendMark): boolean {
   return mark === "not_sent" || mark === "failed";
 }
 
-/** One send the chat does not show yet: the user's bubble, the alert beside it if it failed, and the outcome under it. */
-function Row(props: r<{ row: SendRow; onRetry: () => void }>) {
+/** How a send stands, under its bubble; null when it went as planned. */
+function outcomeOf(row: r<Send>, onRetry: () => void): SendOutcome | null {
+  const failure = failed(row.mark);
+  if (!failure && row.mark !== "unconfirmed") return null;
+  return {
+    text:
+      row.mark === "not_sent" && row.retry ? "Not sent ·" : MARK_TEXT[row.mark],
+    failure,
+    ...(row.retry
+      ? {
+          retry: {
+            label: "Retry",
+            accessibilityLabel: `Retry sending: ${row.bubble.text ?? row.attachment ?? "message"}`,
+            onPress: onRetry,
+          },
+        }
+      : {}),
+  };
+}
+
+/** One send the chat does not show yet: the user's bubble, how it stands, and what it carries. */
+function Row(props: r<{ row: Send; onRetry: () => void }>) {
   const { row } = props;
+  const label = row.attachment;
   const media: ((frame: r<PhotoFrame>) => ReactNode) | null =
-    row.attachment === null
+    label === null
       ? null
-      : () => <Attachment label={row.attachment ?? ""} />;
+      : () => <SendAttachment icon={attachmentIcon(label)} label={label} />;
   return (
-    <View style={{ paddingTop: row.gap }}>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: 8,
-        }}
-      >
-        {failed(row.mark) && <Icon name="warning" size={20} color="failure" />}
-        <Bubble view={row.bubble} media={media} sparkle={null} />
-      </View>
-      <Outcome row={row} onRetry={props.onRetry} />
-    </View>
+    <SendRow
+      gap={row.gap}
+      failed={failed(row.mark)}
+      outcome={outcomeOf(row, props.onRetry)}
+      bubble={<Bubble view={row.bubble} media={media} sparkle={null} />}
+    />
   );
 }
 
@@ -113,30 +74,20 @@ function Row(props: r<{ row: SendRow; onRetry: () => void }>) {
  * couldn't send.
  */
 export function SendRows(props: r<SendRowsProps>) {
-  const theme = useTheme();
   if (props.rows.length === 0 && !props.hasOlder) return null;
   return (
-    <View>
+    <>
       {props.hasOlder && (
-        <View style={{ marginTop: theme.space.sm }}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={props.onLoadOlder}
-            {...pressFeedback(theme, {
-              minHeight: theme.size.hit,
-              alignItems: "center",
-              justifyContent: "center",
-            })}
-          >
-            <Text role="callout" strong color="primary">
-              Older sent messages
-            </Text>
-          </Pressable>
-        </View>
+        <Button
+          label="Older sent messages"
+          emphasis="tertiary"
+          onPress={props.onLoadOlder}
+          layout={{ align: "center" }}
+        />
       )}
-      {props.rows.map((row: r<SendRow>) => (
+      {props.rows.map((row: r<Send>) => (
         <Row key={row.key} row={row} onRetry={props.onRetry} />
       ))}
-    </View>
+    </>
   );
 }

@@ -13,8 +13,6 @@ export type SheetProps = {
   title?: string;
   /** The heights it rests at, smallest first; `["medium", "large"]` by default. A task to finish takes `["large"]` (ui.md 6.6). */
   detents?: readonly SheetDetent[];
-  /** `modal` (the default) dims what is behind it at every height (§0 R-9); `none` leaves it undimmed up to the half height. */
-  scrim?: "modal" | "none";
   /**
    * The content is groups of rows (`ListSection`), which keep the screen
    * margins themselves: the sheet adds none at their sides, and its title
@@ -49,7 +47,6 @@ export function Sheet(props: r<SheetProps>) {
       open={props.open}
       onDismiss={props.onDismiss}
       {...(props.detents === undefined ? {} : { detents: props.detents })}
-      {...(props.scrim === undefined ? {} : { scrim: props.scrim })}
     >
       <Surface level="base" context="modal">
         <Stack

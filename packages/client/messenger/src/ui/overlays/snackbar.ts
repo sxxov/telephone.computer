@@ -9,6 +9,9 @@ export type SnackbarMessage = {
 /** The message on screen; `SnackbarHost` draws it. */
 export const snackbarSlot = createSlot<SnackbarMessage>();
 
+/** How far a screen's own bottom bar reaches up from the window's bottom edge; none when no screen has one. */
+export const snackbarLiftSlot = createSlot<number>();
+
 /**
  * The app's snackbar, from anywhere: `snackbar.notify("Saved", { action })`.
  * The host mounted once at the root (UL-14) draws it.
@@ -22,5 +25,14 @@ export const snackbar = {
       text,
       ...(options.action === undefined ? {} : { action: options.action }),
     });
+  },
+  /**
+   * The screen has a bar of its own at the bottom (the composer) that reaches
+   * `height` up from the window's bottom edge: snackbars rest above it, not
+   * over it. Returns the way to stop, for the screen to call when it goes.
+   */
+  liftAbove(height: number): () => void {
+    snackbarLiftSlot.show(height);
+    return () => snackbarLiftSlot.clear();
   },
 };

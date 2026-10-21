@@ -29,21 +29,25 @@ const SAMPLE: readonly (readonly [string, string, SourceNetwork])[] = [
   ["Work team", "Messenger group", "facebook_messenger"],
 ];
 
+// A group chat takes the group's shape on Android (its subtitle says "group").
 const CHATS: readonly Item[] = SAMPLE.map(([name, subtitle, badge]) => ({
   key: name,
   name,
   subtitle,
   badge,
+  kind: subtitle.endsWith("group") ? "group" : "person",
   group: name.charAt(0),
 }));
 
-/** The states a deep link opens: `?state=none|single|empty|loading|all` (picked by default). */
-type PickerState = "picked" | "none" | "single" | "empty" | "loading" | "all";
+/** The states a deep link opens: `?state=none|single|notready|empty|loading|all` (picked by default). */
+type PickerState =
+  "picked" | "none" | "single" | "notready" | "empty" | "loading" | "all";
 
 const STATES: Record<PickerState, { picked: readonly string[] }> = {
   picked: { picked: ["Mum", "Badminton Club", "Aisha Rahman"] },
   none: { picked: [] },
   single: { picked: ["Family"] },
+  notready: { picked: [] },
   empty: { picked: [] },
   loading: { picked: [] },
   all: { picked: CHATS.map((chat: r<Item>) => chat.key) },
@@ -70,7 +74,9 @@ export function SelectableListPage() {
   const [picked, setPicked] = useState(STATES[state].picked);
   const [all, setAll] = useState(state === "all");
   const [query, setQuery] = useState(state === "empty" ? "zebra" : "");
-  const single = state === "single";
+  // Forward: one chat at a time; `notready` has its chats off while the message waits for its file.
+  const notReady = state === "notready";
+  const single = state === "single" || notReady;
   const status = statusOf(state);
   const items = state === "empty" || state === "loading" ? [] : CHATS;
   return (
@@ -100,6 +106,9 @@ export function SelectableListPage() {
           setPicked(next);
         }}
         {...(single ? { max: 1 } : {})}
+        {...(notReady
+          ? { disabled: true, help: "Getting the file ready…" }
+          : {})}
         search={{
           value: query,
           onChange: setQuery,

@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
-import { Alert, Linking } from "react-native";
+import { Linking, Platform } from "react-native";
+import { dialogs } from "../../ui/overlays/dialogs";
 import { hrefOf, type LinkTarget } from "./message-links";
 
 /** What the person is told when nothing on the phone can open a kind of link. */
@@ -16,7 +17,7 @@ const NOTHING_OPENS: Readonly<Record<LinkTarget["kind"], string>> = {
  * link is the message's text, so only the error's type reaches the report (the
  * Sentry options drop an error's message).
  */
-export function openLink(
+function openLink(
   target: r<LinkTarget>,
   platform: "ios" | "android",
 ): Promise<void> {
@@ -24,7 +25,16 @@ export function openLink(
     () => undefined,
     (error: unknown) => {
       Sentry.captureException(error);
-      Alert.alert("Can't open this", NOTHING_OPENS[target.kind]);
+      // Said by the app's dialog; it is for the person to read, so nothing waits for it.
+      void dialogs.tell({
+        title: "Can't open this",
+        message: NOTHING_OPENS[target.kind],
+      });
     },
   );
+}
+
+/** Opens a link of a message's words on the platform the app runs on (`openLink`). */
+export function openMessageLink(target: r<LinkTarget>): Promise<void> {
+  return openLink(target, Platform.OS === "ios" ? "ios" : "android");
 }

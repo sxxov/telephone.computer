@@ -1,45 +1,70 @@
 import { useQuery } from "@tanstack/react-query";
-import { Stack, useLocalSearchParams } from "expo-router";
-import { View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams } from "expo-router";
+import { couldNotRead, notOnThisPhone, TRY_AGAIN } from "../../../lib";
 import { useReadModel } from "../../../native/context";
 import { messageQuery } from "../../../native/queries";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { ListScreen } from "../../../ui";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
+import { ScreenStatus } from "../components/ScreenStatus";
 import { SelectableText } from "../components/SelectableText";
-import { couldNotRead, notOnThisPhone } from "../../../lib/copy";
 
-function Status(props: r<{ text: string }>) {
-  const theme = useTheme();
+const TITLE = "Select Text";
+
+/** The words, alone on the page: the page scrolls them, in the page's margins. */
+function Words(props: r<{ text: string; sentAt: number }>) {
   return (
-    <View style={{ padding: theme.space.xl }}>
-      <Text role="body" color="mutedForeground" center>
-        {props.text}
-      </Text>
-    </View>
+    <ListScreen
+      header={{ title: TITLE, display: "inline" }}
+      surface="page"
+      items={[props]}
+      keyOf={() => "words"}
+      renderItem={(words: r<{ text: string; sentAt: number }>) => (
+        <SelectableText text={words.text} sentAt={words.sentAt} />
+      )}
+    />
   );
 }
 
-function Words(props: r<{ target: ConversationTarget; messageId: string }>) {
+function Message(props: r<{ target: ConversationTarget; messageId: string }>) {
   const readModel = useReadModel();
   const { target, messageId } = props;
   const message = useQuery(
     messageQuery(readModel, target.connection, target.chatKey, messageId),
   );
-  if (message.isPending) return <Status text="Reading…" />;
-  if (message.isError) return <Status text={couldNotRead("this message")} />;
+  if (message.isPending)
+    return (
+      <ScreenStatus
+        title={TITLE}
+        status={{ state: "loading", title: "Reading…" }}
+      />
+    );
+  if (message.isError)
+    return (
+      <ScreenStatus
+        title={TITLE}
+        status={{
+          state: "failed",
+          title: couldNotRead("this message"),
+          action: { label: TRY_AGAIN, onPress: () => void message.refetch() },
+        }}
+      />
+    );
   const event = message.data;
   if (event === null || event.removed || event.text.trim() === "")
-    return <Status text="This message has no text on this phone." />;
-  return <SelectableText text={event.text} sentAt={Date.parse(event.sentAt)} />;
+    return (
+      <ScreenStatus
+        title={TITLE}
+        status={{ title: "This message has no text on this phone." }}
+      />
+    );
+  return <Words text={event.text} sentAt={Date.parse(event.sentAt)} />;
 }
 
 /**
  * One message's words as selectable text (`/media/text`, the menu's Select):
- * the message is read on the phone by its id and shown in the platform's own
- * header and selectable text, so a part of it can be copied or shared.
+ * the message is read on the phone by its id and shown on the kit's page
+ * under the bar, so a part of it can be copied or shared.
  */
 export function SelectTextScreen() {
   const params = useLocalSearchParams<{
@@ -49,14 +74,12 @@ export function SelectTextScreen() {
   }>();
   const linked = useLinkedAccounts();
   const target = useConversationTarget(params, linked.accounts);
-  return (
-    <SafeAreaView edges={["bottom"]} style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: "Select Text" }} />
-      {target === null || typeof params.messageId !== "string" ? (
-        <Status text={notOnThisPhone("message")} />
-      ) : (
-        <Words target={target} messageId={params.messageId} />
-      )}
-    </SafeAreaView>
-  );
+  if (target === null || typeof params.messageId !== "string")
+    return (
+      <ScreenStatus
+        title={TITLE}
+        status={{ title: notOnThisPhone("message") }}
+      />
+    );
+  return <Message target={target} messageId={params.messageId} />;
 }

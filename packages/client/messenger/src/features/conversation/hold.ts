@@ -223,13 +223,16 @@ export function lifter(room: r<Room>, list: () => r<HoldTarget> | null) {
       before = null;
       owed = 0;
     },
-    release: () => {
+    /** The sheet went: back to where the list was. True when that is its end, which it then follows. */
+    release: (): boolean => {
       const place = before;
       const to = list();
       held = null;
       before = null;
       owed = 0;
-      if (place !== null && to !== null) goBack(to, place);
+      if (place === null || to === null) return false;
+      goBack(to, place);
+      return place.atEnd;
     },
   };
 }

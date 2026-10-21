@@ -2,15 +2,19 @@ import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import {
   BubblePage,
-  ChatRowPage,
-  ComposerPage,
-  ConversationHeaderPage,
+  ComposerDockPage,
   InlineSuggestionsPage,
-  MediaViewerPage,
-  MemoryRowPage,
+  ReplySheetPage,
+  ReplyStripPage,
+  SendRowPage,
   TimelinePage,
-} from "./pages";
+} from "./conversation";
 import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";
+import { ChatRowPage, MemoryRowPage } from "./pages";
+import { ReactionsRowPage, SelectedRowPage } from "./selection";
+import { ComposerPage } from "./composer";
+import { ConversationHeaderPage } from "./header";
+import { MediaViewerPage, MessageFilePage, MessagePhotoPage } from "./media";
 
 /** The pages of `src/ui/domain/chats` (UL-20 owns them). */
 export const CHAT_PAGES: readonly CataloguePage[] = [
@@ -19,8 +23,41 @@ export const CHAT_PAGES: readonly CataloguePage[] = [
 
 /** The pages of `src/ui/domain/conversation` (UL-21 owns them). */
 export const CONVERSATION_PAGES: readonly CataloguePage[] = [
-  entry("bubble", "Bubble", ["Bubble"], BubblePage),
-  entry("timeline", "Timeline", ["Timeline"], TimelinePage, "screen"),
+  entry(
+    "bubble",
+    "Bubble",
+    ["Bubble", "NameLine", "QuoteBox", "QuoteFrame", "Meta"],
+    BubblePage,
+  ),
+  entry(
+    "timeline",
+    "Timeline",
+    [
+      "Timeline",
+      "MessageRow",
+      "SwipeToReply",
+      "ChatScrollView",
+      "ChatScrollContext",
+      "Held",
+    ],
+    TimelinePage,
+    "screen",
+  ),
+  entry(
+    "reply-sheet",
+    "Reply sheet",
+    ["ReplySheet", "SuggestionList", "AskField"],
+    ReplySheetPage,
+  ),
+  entry("reply-strip", "Reply strip", ["ReplyStrip"], ReplyStripPage),
+  entry("send-row", "Send row", ["SendRow", "SendAttachment"], SendRowPage),
+  entry(
+    "composer-dock",
+    "Composer dock",
+    ["ComposerDock", "FloatingLayer", "ConversationFrame"],
+    ComposerDockPage,
+    "screen",
+  ),
   entry(
     "conversation-header",
     "Conversation header",
@@ -31,16 +68,20 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
   entry(
     "inline-suggestions",
     "Inline suggestions",
-    ["InlineSuggestions"],
+    ["InlineSuggestions", "RepliedQuote"],
     InlineSuggestionsPage,
   ),
+  entry("reactions-row", "Reactions row", ["ReactionsRow"], ReactionsRowPage),
+  entry("selected-row", "Selected row", ["SelectedRow"], SelectedRowPage),
   entry(
     "media-viewer",
     "Media viewer",
-    ["MediaViewer"],
+    ["MediaViewer", "MediaZoomIos", "MediaZoomAndroid"],
     MediaViewerPage,
     "screen",
   ),
+  entry("message-photo", "Message photo", ["MessagePhoto"], MessagePhotoPage),
+  entry("message-file", "Message file", ["MessageFile"], MessageFilePage),
 ];
 
 /** The pages of `src/ui/domain/memories` (UL-22 owns them). */

@@ -41,7 +41,8 @@ function sendMark(record: r<Pick<SendRecord, "status">>): SendMark {
 /** One saved send the chat does not show yet, as a row. */
 export type SendRow = {
   key: string;
-  gap: number;
+  /** The room above it: close under the send before it, or a run's gap above the first. */
+  gap: "run" | "between";
   bubble: BubbleView;
   /** What it carries besides text: "Photo: lunch.jpg". */
   attachment: string | null;
@@ -49,9 +50,6 @@ export type SendRow = {
   /** "Retry" is offered: the draft still holds this send, and may be sent again. */
   retry: boolean;
 };
-
-const RUN_GAP = 2;
-const BETWEEN_RUNS_GAP = 8;
 
 function positionAt(index: number, count: number): StackPosition {
   if (count === 1) return "single";
@@ -100,7 +98,7 @@ export function sendRows(
     };
     return {
       key: record.commandId,
-      gap: index === 0 ? BETWEEN_RUNS_GAP : RUN_GAP,
+      gap: index === 0 ? "between" : "run",
       bubble: {
         ...bubble,
         label: [text ?? attachment, time, MARK_TEXT[mark]]

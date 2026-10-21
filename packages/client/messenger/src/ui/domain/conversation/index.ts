@@ -1,13 +1,27 @@
 // The conversation's own components (ui-library.md §7.10), owned by UL-21.
-export { Bubble, type BubbleProps } from "./Bubble";
+export { Bubble, type BubbleAction } from "./Bubble";
+export { useBubbleWidth } from "./bubbleBudget";
+export type { BubbleView, PhotoFrame } from "./bubbleTypes";
+export { AskField } from "./AskField";
 export { Composer, type ComposerProps } from "./Composer";
 export {
   ConversationHeader,
   type ConversationHeaderProps,
 } from "./ConversationHeader";
-export {
-  InlineSuggestions,
-  type InlineSuggestionsProps,
-} from "./InlineSuggestions";
+export { InlineSuggestions } from "./InlineSuggestions";
+export { ComposerDock, ConversationFrame, FloatingLayer } from "./Floating";
 export { MediaViewer, type MediaViewerProps } from "./MediaViewer";
-export { Timeline, type TimelineProps } from "./Timeline";
+export { MessageRow } from "./MessageRow";
+export { MessageFile } from "./MessageFile";
+export { MessagePhoto, type MessagePhotoProps } from "./MessagePhoto";
+export { ReactionsRow, type ReactionsRowProps } from "./ReactionsRow";
+export { RepliedQuote } from "./RepliedQuote";
+export { ReplySheet } from "./ReplySheet";
+export { ReplyStrip } from "./ReplyStrip";
+export { SelectedRow, type SelectedRowProps } from "./SelectedRow";
+export { SendAttachment, SendRow, type SendOutcome } from "./SendRow";
+export { Sparkle } from "../../components/Sparkle";
+export { SuggestionList } from "./SuggestionList";
+export { SwipeToReply } from "./SwipeToReply";
+export { Timeline, type TimelineEntry } from "./Timeline";
+export type { TimelineAnchor } from "./timelineTypes";

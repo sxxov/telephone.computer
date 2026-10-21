@@ -1,24 +1,10 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { Stack } from "expo-router";
-import { useMemo } from "react";
-import { Pressable, useWindowDimensions, View } from "react-native";
+import {
+  ConversationHeader as ChatTitleView,
+  useBarActions,
+} from "../../../ui";
 import { countText } from "../../../lib/format";
-import { Avatar } from "../../../ui/components/Avatar";
-import { NetworkBadge } from "../../../ui/components/NetworkBadge";
-import { pressFeedback } from "../../../ui/components/press";
-import { Text } from "../../../ui/components/Text";
-import { useBarButton } from "../../../ui/shell/BarButton";
-import { useTheme } from "../../../ui/theme/useTheme";
-import { networkLabel } from "../../../lib/network";
 import type { MediaImage } from "../../media/api";
-
-/** The chat's avatar in the bar's title: 36 pt (ui.md 1.4), inside the bar's own height. */
-const TITLE_AVATAR = 36;
-/**
- * The title takes at most this share of the screen's width, so a long name
- * stops short of the back button and its label and of the Search button.
- */
-const TITLE_SHARE = 0.55;
 
 export type ChatTitle = {
   title: string;
@@ -52,65 +38,24 @@ function titleLabel(chat: r<ChatTitle>): string {
     .concat(". Open chat settings");
 }
 
-/**
- * The bar's title: the chat's avatar, its name, and under the name the network
- * badge and the member count (iOS) or "WhatsApp · 6 members" (Android). It is
- * one button that opens chat settings, in the bar's own height, so the avatar
- * sits beside the name rather than above it.
- */
-function ChatTitleView(props: r<{ chat: ChatTitle; onPress: () => void }>) {
-  const theme = useTheme();
-  const ios = theme.platform === "ios";
-  const screen = useWindowDimensions();
-  const { chat } = props;
+/** The kit's title view for a chat, from what the screen read of it. */
+function titleOf(chat: r<ChatTitle>, onPress: () => void) {
   const members = membersText(chat.memberCount);
-  const detail = ios
-    ? members
-    : [networkLabel(chat.network), members]
-        .filter((part: string | null) => part !== null)
-        .join(" · ");
   return (
-    <View style={{ maxWidth: screen.width * TITLE_SHARE }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={titleLabel(chat)}
-        onPress={props.onPress}
-        {...pressFeedback(theme, {
-          minHeight: theme.size.hit,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: theme.space.sm,
-        })}
-      >
-        <Avatar
-          name={chat.title}
-          seed={chat.seed}
-          size={TITLE_AVATAR}
-          image={chat.image}
-          shape={{ role: chat.group === true ? "group" : "person" }}
-          ring="background"
-        />
-        <View style={{ flexShrink: 1 }}>
-          <Text role={ios ? "callout" : "headline"} strong numberOfLines={1}>
-            {chat.title}
-          </Text>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: theme.space.xs,
-            }}
-          >
-            {ios && <NetworkBadge network={chat.network} ring="background" />}
-            {detail !== null && detail !== "" && (
-              <Text role="caption" color="mutedForeground" numberOfLines={1}>
-                {detail}
-              </Text>
-            )}
-          </View>
-        </View>
-      </Pressable>
-    </View>
+    <ChatTitleView
+      title={chat.title}
+      network={chat.network}
+      accessibilityLabel={titleLabel(chat)}
+      avatar={{
+        name: chat.title,
+        seed: chat.seed,
+        kind: chat.group === true ? "group" : "person",
+        ...(chat.image.uri === null ? {} : { photo: chat.image.uri }),
+        onPhotoError: chat.image.onError,
+      }}
+      onPress={onPress}
+      {...(members === null ? {} : { members })}
+    />
   );
 }
 
@@ -122,38 +67,20 @@ function ChatTitleView(props: r<{ chat: ChatTitle; onPress: () => void }>) {
  * sets only what comes from the chat, here, so the header is set in one place.
  */
 export function ConversationHeader(props: r<ConversationHeaderProps>) {
-  const search = useBarButton({
-    label: "Search this chat",
-    icon: "search",
-    onPress: props.onSearch,
-  });
-  const { chat, onOpenSettings } = props;
-  // The bar redraws its title view only when these change.
-  const options = useMemo(
-    () =>
-      chat === null
-        ? null
-        : {
-            headerTitle: () => (
-              <ChatTitleView chat={chat} onPress={onOpenSettings} />
-            ),
-          },
-    [
-      chat?.title,
-      chat?.network,
-      chat?.memberCount,
-      chat?.seed,
-      chat?.image.uri,
-      chat?.image.attempt,
-      onOpenSettings,
-    ],
+  const { chat } = props;
+  const bar = useBarActions(
+    chat === null
+      ? {}
+      : {
+          title: titleOf(chat, props.onOpenSettings),
+          trailing: [
+            {
+              label: "Search this chat",
+              icon: "search",
+              onPress: props.onSearch,
+            },
+          ],
+        },
   );
-  return (
-    <>
-      {options !== null && <Stack.Screen options={options} />}
-      {chat !== null && (
-        <Stack.Toolbar placement="right">{search}</Stack.Toolbar>
-      )}
-    </>
-  );
+  return chat === null ? null : bar;
 }

@@ -1,26 +1,15 @@
 import { expect, test } from "bun:test";
-import {
-  draw,
-  env,
-  loadSource,
-  nodes,
-  styleOf,
-  useThemeKind,
-} from "./conversation.support";
+import { draw, nodes, useThemeKind } from "./conversation.support";
 import { media } from "./media-native.support";
 import { onAndroid, onIos } from "./native-conversation.support";
-import { createElement } from "./ui.support";
+import { createElement, load } from "./ui.support";
 
-const SwipeToReply = await loadSource(
-  "features/conversation/components/SwipeToReply.tsx",
+const SwipeToReply = await load(
+  "domain/conversation/SwipeToReply.tsx",
   "SwipeToReply",
 );
-const SelectedRow = await loadSource(
-  "features/conversation/components/SelectedRow.tsx",
-  "SelectedRow",
-);
 
-// Swipe to reply on both platforms, and Android's selected row (C137).
+// Swipe to reply on both platforms. Android's selected row is the kit's (ui-kit-selection.unit.test.ts).
 
 type Pan = {
   enabled: boolean;
@@ -98,37 +87,4 @@ test("on iOS the crossing is a light impact", () => {
 test("a message that cannot be replied to does not swipe", () => {
   useThemeKind("ios");
   expect(swipe(false).pan.enabled).toBe(false);
-});
-
-test("Android's selected row is grey across the whole width, out past the timeline's padding, with a checked Material checkbox at its left", () => {
-  useThemeKind("android");
-  onAndroid();
-  const incoming = draw(SelectedRow, {
-    mine: false,
-    children: createElement("View", { testID: "row" }),
-  });
-  const [highlight] = nodes(incoming, "View");
-  expect(styleOf(highlight!)).toMatchObject({
-    marginHorizontal: -16,
-    paddingHorizontal: 16,
-    backgroundColor: env.theme.tokens.accent,
-  });
-  const [checkbox] = nodes(incoming, "Checkbox");
-  expect(checkbox?.props.value).toBe(true);
-  // An incoming message moves right for the checkbox by a transform, so its bubble keeps its width and its lines.
-  const moved = nodes(incoming, "View").find(
-    (node) => styleOf(node).transform !== undefined,
-  );
-  expect(styleOf(moved!).transform).toEqual([{ translateX: 36 }]);
-  expect(styleOf(moved!).width).toBeUndefined();
-  // The user's own message, on the right, has room already.
-  const mine = draw(SelectedRow, {
-    mine: true,
-    children: createElement("View", { testID: "row" }),
-  });
-  expect(
-    nodes(mine, "View").some((node) => styleOf(node).transform !== undefined),
-  ).toBe(false);
-  expect(nodes(mine, "Checkbox")).toHaveLength(1);
-  onIos();
 });

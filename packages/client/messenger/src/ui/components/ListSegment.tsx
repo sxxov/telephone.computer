@@ -6,7 +6,7 @@ import { useTheme } from "../theme/useTheme";
 import { RowDivider, type DividerInset } from "./PlainRow";
 
 /** Where a row sits in its group: whether it starts it and whether it ends it. */
-export type Placement = { first: boolean; last: boolean };
+type Placement = { first: boolean; last: boolean };
 
 /** The segment a placement stands for, as `segmentCorners` reads one. */
 function segmentOf(placement: r<Placement>): Segment {

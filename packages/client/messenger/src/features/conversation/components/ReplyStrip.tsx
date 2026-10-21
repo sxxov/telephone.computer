@@ -1,10 +1,11 @@
+import { countText } from "../../../lib/format";
+import { ReplyStrip as Strip } from "../../../ui";
 import type { DraftStore } from "../../../data/drafts";
 import type { ReplyContext } from "../../composer/reply-context";
 import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
 import type { SuggestionTarget } from "../../suggestions/requests";
 import type { Original, RepliedRow } from "../replied";
 import type { ReplySheet as Sheet } from "../reply-sheet";
-import { CollapsedStrip } from "./CollapsedStrip";
 import { ReplySheet } from "./ReplySheet";
 
 export type ReplyStripProps = {
@@ -28,6 +29,40 @@ export type ReplyStripProps = {
   /** The sheet has measured itself for this target (its key), or gone (null). */
   onSheetShown: (targetKey: string | null) => void;
 };
+
+/** What a screen reader says the strip's press does. */
+function expandLabel(name: string, count: number): string {
+  if (count <= 0) return `Show reply suggestions for ${name}'s message`;
+  return `Show ${countText(count, "reply suggestion")} for ${name}'s message`;
+}
+
+/** The strip: the message it answers, the suggestions waiting, and Cancel. */
+function CollapsedStrip(
+  props: r<{
+    name: string;
+    text: string;
+    count: number;
+    onExpand: (() => void) | null;
+    onClose: () => void;
+  }>,
+) {
+  const { onExpand } = props;
+  return (
+    <Strip
+      name={props.name}
+      text={props.text}
+      count={props.count}
+      expand={
+        onExpand === null
+          ? null
+          : { onPress: onExpand, label: expandLabel(props.name, props.count) }
+      }
+      replyingLabel={`Replying to ${props.name}`}
+      onClose={props.onClose}
+      closeLabel="Cancel reply"
+    />
+  );
+}
 
 /** The strip of one message: it reads the options the inline group and the sheet read, for their count. */
 function Counted(

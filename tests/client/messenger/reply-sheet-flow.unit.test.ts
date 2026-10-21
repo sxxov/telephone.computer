@@ -14,7 +14,13 @@ import {
   type Node,
 } from "./conversation.support";
 import { keyboard } from "./native-conversation.support";
-import { createElement, modifierOf, mount } from "./ui.support";
+import {
+  createElement,
+  decorations,
+  everyNode,
+  modifierOf,
+  mount,
+} from "./ui.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
@@ -101,8 +107,12 @@ const ReplyStrip = await loadSource(
   "ReplyStrip",
 );
 const ComposerDock = await loadSource(
-  "features/conversation/components/ComposerDock.tsx",
+  "ui/domain/conversation/Floating.tsx",
   "ComposerDock",
+);
+const ChatComposer = await loadSource(
+  "features/conversation/components/ChatComposer.tsx",
+  "ChatComposer",
 );
 const sheetModule =
   await import("../../../packages/client/messenger/src/features/conversation/reply-sheet");
@@ -178,6 +188,14 @@ function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
 /** The sheet's Ask field: SwiftUI's TextField (the sheet is drawn on iOS unless a test says otherwise). */
 const askOf = (tree: unknown) => nodes(tree, "SwiftTextField")[0]!;
 
+/** The line under the real reply, in the separator tone, which sets it apart from the suggestions. */
+const dividers = (tree: unknown) =>
+  nodes(tree, "View").filter(
+    (node) =>
+      styleOf(node).borderBottomWidth === 1 &&
+      styleOf(node).borderBottomColor === env.theme.color.line.separator,
+  );
+
 const press = (tree: unknown, label: string) => {
   const found = labelled(tree, label)[0];
   if (found === undefined) throw new Error(`No ${label}`);
@@ -193,9 +211,7 @@ test("the sheet, up, holds no copy of the message, which the timeline holds over
   expect(
     labelled(shown.tree, "Replying to Wei Jie: Can someone pick up Ah Ma?"),
   ).toHaveLength(0);
-  expect(
-    nodes(shown.tree, "View").filter((node) => styleOf(node).height === 1),
-  ).toHaveLength(0);
+  expect(dividers(shown.tree)).toHaveLength(0);
   for (const value of OPTIONS) expect(words).toContain(value);
   // Laid out, the sheet says so for its message, and that it has gone when it goes.
   const [sheet] = nodes(shown.tree, "Animated.View");
@@ -213,13 +229,13 @@ test("the sheet, up, holds no copy of the message, which the timeline holds over
   expect(words).not.toContain("Refine");
   expect(words).not.toContain("Suggested");
   expect(labelled(shown.tree, "Hide reply suggestions")).toHaveLength(1);
-  // The handle is Material's 32 by 4.
-  expect(
-    nodes(shown.tree, "View").some((node) => {
-      const style = node.props.style as { width?: number; height?: number };
-      return style?.width === 32 && style.height === 4;
-    }),
-  ).toBe(true);
+  // The handle is a small pill, wider than it is tall, inside the control that collapses the sheet.
+  const [handle] = labelled(shown.tree, "Hide reply suggestions");
+  const pill = nodes(handle, "View").find((node) => {
+    const style = styleOf(node);
+    return Number(style.width) > Number(style.height);
+  });
+  expect(pill).toBeDefined();
   // Its suggestions scroll inside it when they need more than the room it has.
   expect(nodes(shown.tree, "ScrollView")).toHaveLength(1);
 });
@@ -235,9 +251,7 @@ test("the real reply comes first in the sheet, as the inline group showed it", (
   );
   expect(words).toContain("I'm near there, I can go");
   // A divider under the real reply, before the suggestions.
-  expect(
-    nodes(shown.tree, "View").filter((node) => styleOf(node).height === 1),
-  ).toHaveLength(1);
+  expect(dividers(shown.tree)).toHaveLength(1);
 });
 
 test("a tap on the handle shrinks the sheet back", () => {
@@ -355,18 +369,31 @@ test("the sheet says the Ask field is in use while it has the keyboard or holds 
   expect(calls.at(-1)).toBe(false);
 });
 
+/** The dock with the composer in it, as the conversation puts them together. */
+function dockOf(
+  over: r<{
+    asking?: boolean;
+    strip?: unknown;
+    dimmed?: boolean;
+    bottom?: number;
+  }> = {},
+): Node {
+  return mount(ComposerDock, {
+    bottom: over.bottom ?? 34,
+    onHeight: () => undefined,
+    dimmed: over.dimmed ?? false,
+    children: createElement(ChatComposer, {
+      model: composerStub(),
+      onRefine: null,
+      strip: over.strip ?? null,
+      hideRow: over.asking === true,
+    }),
+  }).tree as Node;
+}
+
 test("while the Ask field is in use the composer's row gives way, so only one field shows; the strip stays", () => {
   reset();
   const marker = createElement("View", { testID: "strip" });
-  const dock = (asking: boolean) =>
-    mount(ComposerDock, {
-      composer: composerStub(),
-      onRefine: null,
-      bottom: 34,
-      onHeight: () => undefined,
-      strip: marker,
-      asking,
-    }).tree as Node;
   // The view that hides the row: it holds the composer's own field.
   const hidden = (tree: unknown) =>
     nodes(tree, "View").filter(
@@ -378,12 +405,14 @@ test("while the Ask field is in use the composer's row gives way, so only one fi
     );
   for (const kind of ["ios-glass", "android"] as const) {
     useThemeKind(kind);
-    const asking = dock(true);
+    const asking = dockOf({ asking: true, strip: marker });
     expect(hidden(asking)).toHaveLength(1);
     expect(
       nodes(asking, "View").some((node) => node.props.testID === "strip"),
     ).toBe(true);
-    expect(hidden(dock(false))).toHaveLength(0);
+    // The row stays mounted, so its draft and its field keep their state.
+    expect(nodes(asking, "TextInput").length).toBeGreaterThan(0);
+    expect(hidden(dockOf({ strip: marker }))).toHaveLength(0);
   }
 });
 
@@ -395,6 +424,33 @@ test("shrunk back, the sheet is its strip: the message and the count of suggesti
   press(shown.tree, "Show 3 reply suggestions for Wei Jie's message");
   press(shown.tree, "Cancel reply");
   expect(calls).toEqual(["expand", "end reply"]);
+});
+
+test("the strip names how many suggestions wait: several in the plural, one in the singular, and none without a count", () => {
+  reset();
+  const label = (options: readonly string[]) => {
+    world.suggestions.view = {
+      kind: "options",
+      options: options.map((value) => option(value)),
+    };
+    const { shown } = area(STRIP);
+    return nodes(shown.tree, "Pressable")
+      .map((node) => node.props.accessibilityLabel)
+      .find((name) => String(name).startsWith("Show "));
+  };
+  expect(label(OPTIONS)).toBe("Show 3 reply suggestions for Wei Jie's message");
+  expect(label(OPTIONS.slice(0, 1))).toBe(
+    "Show 1 reply suggestion for Wei Jie's message",
+  );
+  // Suggestions still being read leave no count to give.
+  world.suggestions.view = { kind: "loading" };
+  const waiting = area(STRIP);
+  expect(
+    labelled(
+      waiting.shown.tree,
+      "Show reply suggestions for Wei Jie's message",
+    ),
+  ).toHaveLength(1);
 });
 
 test("a reply with no sheet shows the same strip, saying what it answers, with nothing to expand: there is only ever one reply indicator", () => {
@@ -439,39 +495,27 @@ function composerStub() {
   };
 }
 
-test("the composer's dock puts the reply area above the composer, in the same glass group, so the composer stays in view", () => {
+test("the composer's dock puts the reply area above the composer's field, in the same dock, so the composer stays in view", () => {
   reset();
-  const base = {
-    composer: composerStub(),
-    onRefine: null,
-    bottom: 34,
-    onHeight: () => undefined,
-  };
   const marker = createElement("View", { testID: "strip" });
-  const dock = (slot: unknown) =>
-    mount(ComposerDock, { ...base, strip: slot }).tree as Node;
   const holds = (tree: unknown) =>
     nodes(tree, "View").some((node) => node.props.testID === "strip");
-  const withStrip = dock(marker);
-  const [group] = nodes(withStrip, "GlassContainer");
-  expect(group?.props.style).toEqual({ gap: 8 });
-  expect(holds(group)).toBe(true);
-  // The composer's own field is still there, below it.
-  expect(nodes(withStrip, "TextInput").length).toBeGreaterThan(0);
-  const without = dock(null);
+  const withStrip = dockOf({ strip: marker });
+  expect(holds(withStrip)).toBe(true);
+  // The composer's own field is still there, below the strip: after it in the dock.
+  const inOrder = everyNode(withStrip);
+  const at = (match: (node: r<Node>) => boolean) => inOrder.findIndex(match);
+  const strip = at((node) => node.props.testID === "strip");
+  const field = at((node) => node.props.accessibilityLabel === "Message");
+  expect(strip).toBeGreaterThan(-1);
+  expect(field).toBeGreaterThan(strip);
+  const without = dockOf();
   expect(holds(without)).toBe(false);
-  expect(nodes(without, "GlassContainer")).toHaveLength(0);
+  expect(nodes(without, "TextInput")).toHaveLength(1);
 });
 
-test("on Android the composer sits on the page colour, which runs to the screen's edges and bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", () => {
+test("on Android the composer sits on the page colour, which runs past the dock's sides and down to the screen's bottom, so the timeline scrolls behind it; iOS keeps its glass over the content", () => {
   reset();
-  const props = {
-    composer: composerStub(),
-    onRefine: null,
-    strip: null,
-    bottom: 34,
-    onHeight: () => undefined,
-  };
   const backdrop = (tree: unknown) =>
     nodes(tree, "View").find(
       (node) =>
@@ -479,26 +523,42 @@ test("on Android the composer sits on the page colour, which runs to the screen'
         styleOf(node).position === "absolute",
     );
   useThemeKind("android");
-  const androidTree = mount(ComposerDock, props).tree;
-  const android = backdrop(androidTree);
-  // The field's caret and handles are the accent, not the system's hue (C135).
-  expect(nodes(androidTree, "TextInput")[0]?.props).toMatchObject({
-    cursorColor: env.theme.tokens.primary,
-    selectionHandleColor: env.theme.tokens.primary,
-  });
+  const android = backdrop(dockOf());
   expect(styleOf(android!)).toMatchObject({
-    left: -12,
-    right: -12,
-    top: -8,
     bottom: -34,
-    backgroundColor: env.theme.tokens.backgroundList,
+    backgroundColor: env.theme.color.surface.screen.base,
   });
+  // It reaches past the dock's own edges on both sides and above it.
+  expect(Number(styleOf(android!).left)).toBeLessThan(0);
+  expect(Number(styleOf(android!).right)).toBeLessThan(0);
+  expect(Number(styleOf(android!).top)).toBeLessThan(0);
   useThemeKind("ios-glass");
-  const iosTree = mount(ComposerDock, props).tree;
-  expect(backdrop(iosTree)).toBeUndefined();
-  expect(nodes(iosTree, "TextInput")[0]?.props.selectionColor).toBe(
-    env.theme.tokens.primary,
-  );
+  expect(backdrop(dockOf())).toBeUndefined();
+});
+
+test("while the sheet holds a message the dock's surroundings take the modal scrim, behind the sheet and the composer; with no hold there is none", () => {
+  reset();
+  const marker = createElement("View", { testID: "strip" });
+  const scrim = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) =>
+        node.props.pointerEvents === "none" &&
+        styleOf(node).backgroundColor === env.theme.color.scrim.modal,
+    );
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const held = dockOf({ dimmed: true, strip: marker });
+    const [dim] = scrim(held);
+    expect(scrim(held)).toHaveLength(1);
+    // It takes no touches, spans the dock's width and bottom, and is drawn before (under) the strip and the field.
+    expect(styleOf(dim!).position).toBe("absolute");
+    expect(Number(styleOf(dim!).left)).toBeLessThan(0);
+    expect(Number(styleOf(dim!).right)).toBeLessThan(0);
+    const views = nodes(held, "View");
+    const strip = views.find((node) => node.props.testID === "strip")!;
+    expect(views.indexOf(dim!)).toBeLessThan(views.indexOf(strip));
+    expect(scrim(dockOf({ strip: marker }))).toHaveLength(0);
+  }
 });
 
 test("the root layout has no reply sheet route: the sheet is part of the conversation", () => {
@@ -597,28 +657,36 @@ test("a scroll of the timeline of about 300 points shrinks the sheet back; a sho
   reset();
 });
 
-test("on Android the sheet is an M3 standard bottom sheet: surfaceContainerLow, the extra large corners, its level 1 shadow, and the kit's drag handle", () => {
+test("the sheet draws on the modal base surface on both platforms, with the sheet's corners, no glass and no shadow or elevation; Android keeps the kit's drag handle", () => {
   reset();
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const { shown } = area(OPEN);
+    expect(nodes(shown.tree, "GlassView")).toHaveLength(0);
+    const surfaces = nodes(shown.tree, "View").filter(
+      (node) =>
+        styleOf(node).backgroundColor === env.theme.color.surface.modal.base,
+    );
+    expect(surfaces).toHaveLength(1);
+    // No shadow and no elevation anywhere in the sheet (R-9: the scrim around the held message is the only lift).
+    expect(decorations(shown.tree)).toEqual([]);
+    for (const node of nodes(shown.tree, "View"))
+      expect(styleOf(node).elevation).toBeUndefined();
+    // The sheet's frame is bounded by its room, with the sheet's corners clipping its surface.
+    const frame = nodes(shown.tree, "View").find(
+      (node) =>
+        styleOf(node).maxHeight === 420 && styleOf(node).overflow === "hidden",
+    );
+    expect(frame).toBeDefined();
+    expect(styleOf(frame!).borderRadius).toBe(env.theme.radius.sheet);
+    const handle = labelled(shown.tree, "Hide reply suggestions")[0]!;
+    expect(handle.props.accessibilityRole).toBe("button");
+    call(handle, "onPress");
+  }
+  // The handle on Android is the kit's own drag handle, not the iOS grabber drawn by the sheet.
   useThemeKind("android");
   const { shown } = area(OPEN);
-  expect(nodes(shown.tree, "GlassView")).toHaveLength(0);
-  const surface = nodes(shown.tree, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.popover,
-  );
-  expect(styleOf(surface!)).toMatchObject({
-    maxHeight: 420,
-    borderRadius: 28,
-    overflow: "hidden",
-    elevation: 1,
-  });
-  // The handle is M3's: a 32 by 4 dp pill in onSurfaceVariant in a 48 dp area, and a tap on it collapses the sheet.
   const handle = labelled(shown.tree, "Hide reply suggestions")[0]!;
-  const [area48, pill] = nodes(handle, "View");
-  expect(styleOf(area48!)).toMatchObject({ height: 48 });
-  expect(styleOf(pill!)).toMatchObject({
-    width: 32,
-    height: 4,
-    backgroundColor: env.theme.tokens.mutedForeground,
-  });
+  expect(styleOf(handle).height).toBeUndefined();
   useThemeKind("ios-glass");
 });

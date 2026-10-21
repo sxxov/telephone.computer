@@ -3,10 +3,10 @@ import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { bubbleView } from "../../../packages/client/messenger/src/features/conversation/bubble-view";
 import {
   bubbleCorners,
-  photoCorners,
   timelineRows,
   type MessageRow,
 } from "../../../packages/client/messenger/src/features/conversation/bubbles";
+import { photoCorners } from "../../../packages/client/messenger/src/ui/domain/conversation/bubbleTypes";
 import {
   repliedRow,
   replyContext,

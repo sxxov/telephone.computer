@@ -1,144 +1,37 @@
 import { useQuery } from "@tanstack/react-query";
-import { FlashList } from "@shopify/flash-list";
-import * as Crypto from "expo-crypto";
-import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, View } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
-import { chatTitle } from "../../../lib/names";
+import { notOnThisPhone } from "../../../lib";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
-import { Text } from "../../../ui/components/Text";
-import { CORNER } from "../../../ui/theme/expressive";
-import { ListLookProvider } from "../../../ui/theme/surface";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { dialogs } from "../../../ui";
 import { useChatList } from "../../chats/api";
 import type { ChatListRow } from "../../chats/merge";
 import { useLinkedAccounts } from "../../connections/api";
 import { useConversationTarget, type ConversationTarget } from "../api";
-import { ForwardChoice } from "../components/android/ForwardChoice";
-import { ChatChoice } from "../components/ChatChoice";
-import { ForwardSearchBar } from "../components/ForwardSearchBar";
-import { chatsMatching } from "../forward-search";
+import { ForwardPicker } from "../components/ForwardPicker";
+import { ScreenStatus } from "../components/ScreenStatus";
+import { forwardCommandId } from "../forward-id";
 import {
   planForward,
   sendForward,
   type ForwardPlan,
   type ForwardSend,
 } from "../forward";
-import { CHAT_APP_UNREACHABLE, notOnThisPhone } from "../../../lib/copy";
+import {
+  forwardItems,
+  forwardKey,
+  forwardNote,
+  forwardStatus,
+} from "../forward-list";
+import { forwardTo, type ForwardPick } from "../forward-pick";
 
-function Status(props: r<{ text: string }>) {
-  const theme = useTheme();
-  return (
-    <View style={{ padding: theme.space.xl }}>
-      <Text role="body" color="mutedForeground" center>
-        {props.text}
-      </Text>
-    </View>
-  );
-}
-
-/** What the screen says above the chats when the message cannot go yet. */
-function planNote(plan: r<ForwardPlan>): string | null {
-  switch (plan.kind) {
-    case "ready":
-      return null;
-    case "preparing":
-      return "Getting the file ready…";
-    case "empty":
-      return "There's nothing in this message to forward.";
-    case "unavailable":
-      return plan.text;
-  }
-}
-
-type ChatChoicesProps = {
-  rows: readonly ChatListRow[];
-  /** The chat the message came from: offered, but not pressable. */
-  sourceKey: string;
-  /** The message can go: until then no chat is pressable. */
-  ready: boolean;
-  onPick: (row: r<ChatListRow>) => void;
-  onEndReached: () => void;
-};
-
-/**
- * The chats to forward to, read page by page. iOS: full-width rows with their
- * dividers. Android (DR-16): Google Messages' look, as on Chats: one
- * container of the lighter tone with the extra large top corners on the
- * page's surfaceContainer, running to the bottom of the screen, its two-line
- * M3 list items scrolling inside it.
- */
-function ChatChoices(props: r<ChatChoicesProps>) {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  const android = theme.platform === "android";
-  const { rows } = props;
-  const list = (
-    <FlashList
-      data={rows}
-      // iOS: the list starts under the transparent bar and its search field, and scrolls under them.
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      keyExtractor={(row) => row.chatKey}
-      renderItem={({ item, index }) =>
-        android ? (
-          <ForwardChoice
-            row={item}
-            source={item.chatKey === props.sourceKey}
-            disabled={!props.ready || item.chatKey === props.sourceKey}
-            onPick={() => props.onPick(item)}
-          />
-        ) : (
-          <ChatChoice
-            row={item}
-            segment={{ index, count: rows.length }}
-            disabled={!props.ready || item.chatKey === props.sourceKey}
-            onPick={() => props.onPick(item)}
-          />
-        )
-      }
-      contentContainerStyle={
-        android
-          ? {
-              paddingTop: theme.space.sm,
-              paddingBottom: theme.space.lg + insets.bottom,
-            }
-          : undefined
-      }
-      onEndReached={props.onEndReached}
-      onEndReachedThreshold={1}
-    />
-  );
-  if (!android) return list;
-  return (
-    <View
-      style={{
-        flex: 1,
-        marginTop: theme.space.sm,
-        backgroundColor: theme.tokens.cardGrouped,
-        borderTopLeftRadius: CORNER.extraLarge,
-        borderTopRightRadius: CORNER.extraLarge,
-        overflow: "hidden",
-      }}
-    >
-      {list}
-    </View>
-  );
-}
-
-function Forwarding(
-  props: r<{ source: ConversationTarget; messageId: string; query: string }>,
-) {
+/** The plan for the message being forwarded: waiting for the message and its file, or what it sends. */
+function useForwardPlan(
+  source: r<ConversationTarget>,
+  messageId: string,
+): ForwardPlan {
   const readModel = useReadModel();
-  const router = useRouter();
-  const linked = useLinkedAccounts();
-  const chats = useChatList(linked.accounts);
-  const { source, messageId } = props;
   const message = useQuery(
     messageQuery(readModel, source.connection, source.chatKey, messageId),
   );
@@ -147,72 +40,94 @@ function Forwarding(
     ...mediaQuery(readModel, source.connection, handle ?? ""),
     enabled: handle !== null,
   });
-  const plan: ForwardPlan = message.isPending
+  return message.isPending
     ? { kind: "preparing" }
     : planForward(message.data ?? null, media.data);
-  const note = planNote(plan);
-  const rows = chatsMatching(chats.rows, props.query);
+}
 
-  const forward = async (row: r<ChatListRow>, send: r<ForwardSend>) => {
-    const { connection } = row.account;
-    const outcome = await sendForward(
-      readModel.bridge,
-      {
-        network: connection.network,
-        connectionId: connection.connectionId,
-        generation: connection.generation,
-        accountId: row.chat.accountId,
-        conversationId: row.chat.conversationId,
-      },
-      send,
-      Crypto.randomUUID(),
-    );
-    if (outcome === "sent")
+/** What picking a chat does: the kit's dialogs, a send under a new command id, and opening the chat it went to. */
+function usePick(): ForwardPick {
+  const readModel = useReadModel();
+  const router = useRouter();
+  return {
+    confirm: dialogs.confirm,
+    tell: dialogs.tell,
+    send: (row: r<ChatListRow>, send: r<ForwardSend>) => {
+      const { connection } = row.account;
+      return sendForward(
+        readModel.bridge,
+        {
+          network: connection.network,
+          connectionId: connection.connectionId,
+          generation: connection.generation,
+          accountId: row.chat.accountId,
+          conversationId: row.chat.conversationId,
+        },
+        send,
+        forwardCommandId(),
+      );
+    },
+    open: (row: r<ChatListRow>) =>
       router.replace({
         pathname: "/chats/[chatKey]",
-        params: { chatKey: row.chatKey, network: connection.network },
-      });
-    else
-      Alert.alert(
-        "Couldn't forward",
-        outcome === "unavailable"
-          ? CHAT_APP_UNREACHABLE
-          : "This chat can't take that message.",
-      );
+        params: { chatKey: row.chatKey, network: row.summary.network },
+      }),
   };
-  const pick = (row: r<ChatListRow>) => {
-    if (plan.kind !== "ready") return;
-    const title = chatTitle(row.summary);
-    Alert.alert(`Forward to ${title}?`, undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Forward", onPress: () => void forward(row, plan.send) },
-    ]);
+}
+
+function Forwarding(
+  props: r<{ source: ConversationTarget; messageId: string }>,
+) {
+  const linked = useLinkedAccounts();
+  const chats = useChatList(linked.accounts);
+  const [query, setQuery] = useState("");
+  // The chat picked stays marked while it is confirmed and sent, and the chats are off meanwhile.
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const plan = useForwardPlan(props.source, props.messageId);
+  const pick = usePick();
+  const items = forwardItems(chats.rows, query, props.source.chatKey);
+  const choose = (key: string) => {
+    const row = chats.rows.find(
+      (one: r<ChatListRow>) => forwardKey(one) === key,
+    );
+    if (row === undefined) return;
+    setPicked([key]);
+    void forwardTo(pick, row, plan).finally(() => setPicked([]));
   };
+  const note = forwardNote(plan);
+  const status = forwardStatus({
+    count: items.length,
+    query,
+    reading: chats.reading,
+    hasMore: chats.hasMore,
+    loadingMore: chats.loadingMore,
+    onMore: chats.loadMore,
+    onRetry: chats.retry,
+  });
   return (
-    <>
-      {note !== null && <Status text={note} />}
-      {props.query.trim() !== "" && rows.length === 0 && !chats.hasMore && (
-        <Status text="No chats match." />
-      )}
-      <ChatChoices
-        rows={rows}
-        sourceKey={source.chatKey}
-        ready={plan.kind === "ready"}
-        onPick={pick}
-        onEndReached={chats.loadMore}
-      />
-    </>
+    <ForwardPicker
+      items={items}
+      selected={picked}
+      query={query}
+      onQuery={setQuery}
+      disabled={plan.kind !== "ready" || picked.length > 0}
+      onPick={choose}
+      {...(note === undefined ? {} : { note })}
+      {...(status === undefined ? {} : { status })}
+      {...(chats.hasMore && !chats.loadingMore
+        ? { onEndReached: chats.loadMore }
+        : {})}
+    />
   );
 }
 
 /**
  * Forward (`/forward`, M14): the message's words or file to one chat the
  * person picks and confirms, as an ordinary send. The message stays in its own
- * chat; the one it came from is not offered. The native search bar narrows the
+ * chat; the one it came from is not offered. The search field narrows the
  * chats; one chat at a time (C130), so there is no multi-select.
  */
 export function ForwardScreen() {
-  const [query, setQuery] = useState("");
   const params = useLocalSearchParams<{
     chatKey: string;
     network: string;
@@ -220,27 +135,12 @@ export function ForwardScreen() {
   }>();
   const linked = useLinkedAccounts();
   const source = useConversationTarget(params, linked.accounts);
-  // Android: Google's Settings look (the route's grouped bar and page), its segments lighter than the page.
-  const look = useTheme().platform === "ios" ? "page" : "grouped";
-  return (
-    <ListLookProvider look={look}>
-      {/* Android: the chats' container runs under the navigation bar; its list keeps the last row clear. */}
-      <SafeAreaView
-        edges={look === "page" ? ["bottom"] : []}
-        style={{ flex: 1 }}
-      >
-        <Stack.Screen options={{ title: "Forward To" }} />
-        <ForwardSearchBar onChange={setQuery} />
-        {source === null || typeof params.messageId !== "string" ? (
-          <Status text={notOnThisPhone("message")} />
-        ) : (
-          <Forwarding
-            source={source}
-            messageId={params.messageId}
-            query={query}
-          />
-        )}
-      </SafeAreaView>
-    </ListLookProvider>
-  );
+  if (source === null || typeof params.messageId !== "string")
+    return (
+      <ScreenStatus
+        title="Forward To"
+        status={{ title: notOnThisPhone("message") }}
+      />
+    );
+  return <Forwarding source={source} messageId={params.messageId} />;
 }

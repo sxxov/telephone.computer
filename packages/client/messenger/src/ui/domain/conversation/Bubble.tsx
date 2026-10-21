@@ -1,40 +1,330 @@
-import { Stack } from "../../primitives/Stack";
-import { Surface } from "../../primitives/Surface";
-import { Text } from "../../primitives/Text";
+import type { ReactNode } from "react";
+import {
+  Pressable,
+  View,
+  type AccessibilityActionEvent,
+  type ColorValue,
+} from "react-native";
+import { haptic } from "../../../lib/platform/haptic";
+import {
+  resolveSurface,
+  SurfaceContext,
+} from "../../primitives/surfaceContext";
+import { CONVERSATION } from "../../theme/conversation";
+import { cornerStyle } from "../../theme/radius";
+import { useTheme } from "../../theme/useTheme";
+import { Meta, NameLine, QuoteBox } from "./BubbleParts";
+import {
+  photoCorners,
+  sparkleRoom,
+  type BubbleView,
+  type PhotoFrame,
+  type SparkleRoom,
+} from "./bubbleTypes";
+
+const { bubble } = CONVERSATION;
+
+/** Something a screen reader can do with the bubble besides reading it: its options, a link in it. */
+export type BubbleAction = { name: string; label: string };
 
 export type BubbleProps = {
-  /** `in` from someone else, `out` from the person. */
-  direction: "in" | "out";
-  text: string;
-  /** When it was sent, as words. */
-  time: string;
-  /** Who sent it, in a group chat. */
-  sender?: string;
-  /** It touches the bubble above or below it from the same sender: those corners join. */
-  joined?: { above: boolean; below: boolean };
+  view: BubbleView;
+  /**
+   * The message's words (links among them), drawn with the time on the last
+   * line, given what a long press on a link does (the bubble's own long press,
+   * where the bubble has one); null when an attachment says it all.
+   */
+  words: ((onLongPress: (() => void) | undefined) => ReactNode) | null;
+  /** The attachment's view, given the frame it fills; null for a message without one. */
+  media: ((frame: r<PhotoFrame>) => ReactNode) | null;
+  /** The memory sparkle, drawn inside at the bubble's top-right; null when the message has none. */
+  sparkle: ReactNode;
+  /**
+   * A long press asks for the message's options, and a screen reader offers
+   * it by `label`: Android's selection mode, with the platform's haptic. On
+   * iOS the context menu around the bubble owns the long press, so it is not
+   * the bubble's there.
+   */
+  onLongPress?: { run: () => void; label: string };
+  /**
+   * The bubble's width in points: at most this wide, or this wide for a photo.
+   * For a bubble drawn inside a native view, which sizes to its content and so
+   * has no parent width for a share; otherwise the bubble takes 78% of its row.
+   */
+  width?: number;
+  /** The bubble is the top of its inline group (C137): it takes the group's whole width. */
+  grouped?: boolean;
+  /** A tap on the bubble, and what a screen reader says it does. */
+  onPress?: { run: () => void; hint: string };
+  /** What else a screen reader can do with the bubble (its links), run by name. */
+  actions?: readonly BubbleAction[];
+  onAction?: (name: string) => void;
 };
 
-/** A message's bubble. Its shape is UL-21's to settle when the conversation moves into the kit. */
-export function Bubble(props: r<BubbleProps>) {
+/** The words and the time, the time at the bottom-right whatever the words' length. */
+function TextRow(
+  props: r<{ view: BubbleView; room: SparkleRoom; words: ReactNode }>,
+) {
   return (
-    <Surface
-      level={props.direction === "out" ? "inset" : "raised"}
-      padding="item"
-      layout={{ align: props.direction === "out" ? "end" : "start" }}
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-end",
+        justifyContent: "flex-end",
+        gap: bubble.timeGap,
+        paddingRight: props.room === "text" ? bubble.sparkleRoom : 0,
+      }}
     >
-      <Stack gap="none">
-        {props.sender === undefined ? null : (
-          <Text textStyle="caption" strong>
-            {props.sender}
-          </Text>
-        )}
-        <Text textStyle="body" selectable>
-          {props.text}
-        </Text>
-        <Text textStyle="micro" tone="secondary" align="end">
-          {props.time}
-        </Text>
-      </Stack>
-    </Surface>
+      {props.words !== null && (
+        <View style={{ flexShrink: 1, flexGrow: 1 }}>{props.words}</View>
+      )}
+      <Meta view={props.view} />
+    </View>
+  );
+}
+
+/** What sits above the words or the photo: the sender's name and the quote. */
+function Header(props: r<{ view: BubbleView; room: SparkleRoom }>) {
+  const { view } = props;
+  return (
+    <>
+      {view.name !== null && (
+        <View
+          style={{
+            paddingRight: props.room === "name" ? bubble.sparkleRoom : 0,
+          }}
+        >
+          <NameLine name={view.name} />
+        </View>
+      )}
+      {view.quote !== null && (
+        <View
+          style={{
+            marginTop: view.name === null ? 0 : bubble.nameToQuote,
+            marginBottom: bubble.quoteToText,
+            paddingRight: props.room === "quote" ? bubble.sparkleRoom : 0,
+          }}
+        >
+          <QuoteBox quote={view.quote} />
+        </View>
+      )}
+    </>
+  );
+}
+
+type BodyProps = {
+  view: BubbleView;
+  media: BubbleProps["media"];
+  room: SparkleRoom;
+  words: ReactNode;
+};
+
+/** A photo's frame inside its bubble, and the time it carries when no caption does. */
+function photoFrame(view: r<BubbleView>): PhotoFrame {
+  const above = view.name !== null || view.quote !== null;
+  const below = view.text !== null;
+  return {
+    corners: photoCorners(view.corners, { above, below }),
+    pill: below ? null : view.time,
+  };
+}
+
+/** A photo bubble: the header and caption inside, the photo between at the bubble's width. */
+function PhotoBody(props: r<BodyProps>) {
+  const { view } = props;
+  const header = view.name !== null || view.quote !== null;
+  const padH = bubble.padH - bubble.photoInset;
+  const padV = bubble.padV - bubble.photoInset;
+  return (
+    <>
+      {header && (
+        <View
+          style={{
+            paddingHorizontal: padH,
+            paddingTop: padV,
+            paddingBottom: bubble.photoHeaderGap,
+          }}
+        >
+          <Header view={view} room={props.room} />
+        </View>
+      )}
+      {props.media?.(photoFrame(view))}
+      {view.text !== null && (
+        <View
+          style={{
+            paddingHorizontal: padH,
+            paddingTop: bubble.photoCaptionGap,
+            paddingBottom: padV,
+          }}
+        >
+          <TextRow view={view} room="none" words={props.words} />
+        </View>
+      )}
+    </>
+  );
+}
+
+/** A text bubble, with a named attachment (a file, a voice message) above its words if it has one. */
+function TextBody(props: r<BodyProps>) {
+  const { view } = props;
+  return (
+    <>
+      <Header view={view} room={props.room} />
+      {props.media?.({ corners: view.corners, pill: null })}
+      <TextRow view={view} room={props.room} words={props.words} />
+    </>
+  );
+}
+
+/** The sparkle at the bubble's top-right; on a bare photo, in a dark pill on the photo. */
+function SparkleSlot(props: r<{ room: SparkleRoom; children: ReactNode }>) {
+  const theme = useTheme();
+  const onPhoto = bubble.photoInset + bubble.sparkleOnPhoto;
+  return (
+    <View
+      style={
+        props.room === "none"
+          ? {
+              position: "absolute",
+              top: onPhoto,
+              right: onPhoto,
+              padding: bubble.sparklePillPad,
+              borderRadius: bubble.sparklePillRadius,
+              backgroundColor: theme.color.scrim.media,
+            }
+          : {
+              position: "absolute",
+              top: bubble.padV + bubble.sparkleDrop,
+              right: bubble.padH,
+            }
+      }
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/** The name of the screen-reader action that asks for the message's options. */
+const OPTIONS = "longpress";
+
+type LongPress = {
+  /** What a screen reader's action runs: the options, with no haptic (it is not a press). */
+  run: () => void;
+  /** What a press runs: the platform's haptic, then the options. */
+  press: () => void;
+  label: string;
+};
+
+/** The bubble's own long press: Android's alone, with its haptic (iOS's context menu owns it, and gives its own). */
+function longPressOf(
+  onLongPress: r<NonNullable<BubbleProps["onLongPress"]>> | undefined,
+  platform: "ios" | "android",
+): LongPress | undefined {
+  if (onLongPress === undefined || platform !== "android") return undefined;
+  return {
+    label: onLongPress.label,
+    run: onLongPress.run,
+    press: () => {
+      void haptic.longPress();
+      onLongPress.run();
+    },
+  };
+}
+
+/** The bubble reads as one element to a screen reader: its options and links are actions of it. */
+function accessibilityOf(
+  props: r<BubbleProps>,
+  options: r<LongPress> | undefined,
+) {
+  const actions = [
+    ...(options === undefined ? [] : [{ name: OPTIONS, label: options.label }]),
+    ...(props.onAction === undefined ? [] : (props.actions ?? [])),
+  ];
+  if (actions.length === 0) return {};
+  return {
+    accessibilityActions: actions.map((action: r<BubbleAction>) => ({
+      name: action.name,
+      label: action.label,
+    })),
+    onAccessibilityAction: (event: r<AccessibilityActionEvent>) => {
+      const name = event.nativeEvent.actionName;
+      if (name === OPTIONS) options?.run();
+      else props.onAction?.(name);
+    },
+  };
+}
+
+/** A tap on the bubble, and the hint that says what it does; nothing on a bubble without one. */
+function tapOf(onPress: r<NonNullable<BubbleProps["onPress"]>> | undefined) {
+  if (onPress === undefined) return {};
+  return { onPress: onPress.run, accessibilityHint: onPress.hint };
+}
+
+/** The bubble's own fill, padding and corners: a photo is inset, words are padded. */
+function surfaceStyle(
+  view: r<BubbleView>,
+  photo: boolean,
+  fill: r<{ mine: ColorValue; theirs: ColorValue }>,
+) {
+  return [
+    { backgroundColor: view.mine ? fill.mine : fill.theirs },
+    photo
+      ? { padding: bubble.photoInset }
+      : { paddingHorizontal: bubble.padH, paddingVertical: bubble.padV },
+    cornerStyle(view.corners),
+  ];
+}
+
+/** The screen's raised step: an incoming bubble's fill, and what its content sits on. */
+const ON_SCREEN = { scope: "screen", level: "base", fill: null } as const;
+
+/**
+ * One message's bubble (ui.md 3.2): an incoming one is a raised surface,
+ * lighter than the page in light and dark on both platforms (§0 R-1), the
+ * user's own the accent with the opposite neutral's text. Corners are the
+ * bubble's outside and tight where it touches its neighbour; a photo is inset
+ * with concentric corners and carries the time in a pill; the memory sparkle
+ * sits inside at the top-right. No shadow (§0 R-9): the reply sheet's lift
+ * sets the bubble apart by dimming what is around it (`Timeline`). A long
+ * press asks for the message's options where it is given a handler. The
+ * whole bubble reads as one element to a screen reader, with its actions;
+ * the sparkle stays its own button over it.
+ */
+export function Bubble(props: r<BubbleProps>) {
+  const theme = useTheme();
+  const { view } = props;
+  const photo = view.photo && props.media !== null;
+  const room = sparkleRoom(view, props.sparkle !== null);
+  const longPress = longPressOf(props.onLongPress, theme.platform);
+  const most = props.grouped === true ? "100%" : bubble.share;
+  const width = props.width ?? most;
+  const surface = resolveSurface(theme, ON_SCREEN, "raised", undefined);
+  const words = props.words === null ? null : props.words(longPress?.press);
+  const body = { view, media: props.media, room, words };
+  // A bubble with nothing to press is a view: only what acts is a button to a screen reader.
+  const acts = longPress !== undefined || props.onPress !== undefined;
+  const Surface = acts ? Pressable : View;
+  return (
+    <View style={photo ? { width } : { maxWidth: width }}>
+      <SurfaceContext value={surface}>
+        <Surface
+          accessible
+          {...(acts ? { accessibilityRole: "button" as const } : {})}
+          accessibilityLabel={view.label}
+          {...accessibilityOf(props, longPress)}
+          {...(longPress === undefined ? {} : { onLongPress: longPress.press })}
+          {...tapOf(props.onPress)}
+          style={surfaceStyle(view, photo, {
+            mine: theme.color.accent.fill,
+            theirs: surface.fill,
+          })}
+        >
+          {photo ? <PhotoBody {...body} /> : <TextBody {...body} />}
+        </Surface>
+      </SurfaceContext>
+      {props.sparkle !== null && (
+        <SparkleSlot room={room}>{props.sparkle}</SparkleSlot>
+      )}
+    </View>
   );
 }

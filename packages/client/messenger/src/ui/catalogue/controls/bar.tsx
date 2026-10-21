@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   ActionArea,
   Chip,
+  ConversationHeader,
   useBarActions,
   type ActionAreaProps,
   type BarActionsOptions,
@@ -46,6 +47,19 @@ const BARS: Readonly<Record<string, BarActionsOptions>> = {
   back: {
     leading: { label: "Back", icon: "back", onPress: NOTHING },
   },
+  title: {
+    title: (
+      <ConversationHeader
+        title="Tan family"
+        network="whatsapp"
+        members="6 members"
+        avatar={{ name: "Tan family", kind: "group" }}
+        onPress={NOTHING}
+        accessibilityLabel="Tan family, 6 members. Open chat settings"
+      />
+    ),
+    trailing: [{ label: "Search this chat", icon: "search", onPress: NOTHING }],
+  },
   leading: {
     leading: { label: "Edit", onPress: NOTHING },
     trailing: [
@@ -60,12 +74,15 @@ const NOTES: Readonly<Record<string, string>> = {
     "This page's bar: Close; Search and a prominent Done kept apart; a menu with a picked group, a glyph, a disabled and a destructive item.",
   back: "This page's own back (a page with stages): on Android its arrow sits where the system back's does.",
   leading: "This page's bar: a word on the leading side, two glyphs trailing.",
+  title:
+    "This page's bar: a view in the title's place (the chat's title, which opens its settings) and Search trailing.",
 };
 
-/** `?open=leading` shows the second bar, `?open=back` a page's own back. */
+/** `?open=leading` shows the second bar, `?open=back` a page's own back, `?open=title` a view in the title's place. */
 export function UseBarActionsPage() {
   const { open } = useLocalSearchParams<{ open?: string }>();
-  const kind = open === "leading" || open === "back" ? open : "close";
+  const kind =
+    open === "leading" || open === "back" || open === "title" ? open : "close";
   const bar = useBarActions(BARS[kind] ?? { trailing: [] });
   return (
     <Variants>

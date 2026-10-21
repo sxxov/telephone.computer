@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   bubbleFixture,
+  bubbleSurface,
   call,
   glyphs,
   labelled,
@@ -14,19 +15,20 @@ import {
   draw,
   type Node,
 } from "./conversation.support";
+import { onAndroid, onIos } from "./native-conversation.support";
 import { createElement, load } from "./ui.support";
-import { bubbleBudget } from "../../../packages/client/messenger/src/features/conversation/bubbles";
+import { bubbleBudget } from "../../../packages/client/messenger/src/ui/domain/conversation/budget";
 
 const Bubble = await loadSource(
   "features/conversation/components/Bubble.tsx",
   "Bubble",
 );
-const MessageRow = await loadSource(
-  "features/conversation/components/MessageRow.tsx",
+const MessageRow = await load(
+  "domain/conversation/MessageRow.tsx",
   "MessageRow",
 );
 const MessageMedia = await loadSource(
-  "features/media/components/MessageMedia.tsx",
+  "features/conversation/components/MessageMedia.tsx",
   "MessageMedia",
 );
 const Sparkle = await load("components/Sparkle.tsx", "Sparkle");
@@ -34,24 +36,18 @@ const Sparkle = await load("components/Sparkle.tsx", "Sparkle");
 // A message's bubble (ui.md 3.2): colours, concentric corners, the sender's
 // name, the memory sparkle inside it, the photo and its time pill.
 
-/** The pressable that is the bubble itself. */
-function surface(tree: unknown): Node {
-  const [bubble] = nodes(tree, "Pressable");
-  if (bubble === undefined) throw new Error("No bubble");
-  return bubble;
-}
-
 const incoming = { name: { text: "Mum", note: null, seed: "mum" } };
 
-test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside, at most 78% wide", () => {
+test("incoming bubbles are the raised surface and the user's own the accent fill, 9 by 13 inside, at most 78% wide", () => {
   useThemeKind("ios-glass");
   const theirs = draw(Bubble, {
     view: bubbleFixture(),
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(theirs))).toMatchObject({
-    backgroundColor: env.theme.tokens.bubbleIn,
+  // Incoming: the screen's raised step, lighter than the page (§0 R-1).
+  expect(styleOf(bubbleSurface(theirs))).toMatchObject({
+    backgroundColor: env.theme.color.surface.screen.raised,
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderTopLeftRadius: 18,
@@ -63,27 +59,47 @@ test("incoming bubbles are white and the user's own are the tint, 9 by 13 inside
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(mine)).backgroundColor).toBe(
-    env.theme.tokens.bubbleOut,
+  expect(styleOf(bubbleSurface(mine)).backgroundColor).toBe(
+    env.theme.color.accent.fill,
   );
-  // The text is the on-accent neutral on the accent, black on white.
+  // The words are drawn by the kit's text on the matching neutral.
   expect(styleOf(nodes(mine, "Text")[0]!).color).toBe(
-    env.theme.tokens.bubbleOutForeground,
+    env.theme.color.text.onAccent,
   );
   expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe(
-    env.theme.tokens.bubbleInForeground,
+    env.theme.color.text.primary,
   );
+  // Android draws the same two roles: raised for incoming, the accent fill for the user's own.
   useThemeKind("android");
   const android = draw(Bubble, {
     view: bubbleFixture(),
     media: null,
     sparkle: null,
   });
-  // Raised on the conversation's page, lighter than it, on Android too (§0 R-1).
-  expect(styleOf(surface(android)).backgroundColor).toBe(
+  expect(styleOf(bubbleSurface(android)).backgroundColor).toBe(
     env.theme.color.surface.screen.raised,
   );
-  expect(styleOf(surface(android)).backgroundColor).toBe("#FFFFFF");
+  const androidMine = draw(Bubble, {
+    view: bubbleFixture({ mine: true, status: "sent" }),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(bubbleSurface(androidMine)).backgroundColor).toBe(
+    env.theme.color.accent.fill,
+  );
+  // Dark appearance keeps the incoming bubble lighter than the page it sits on.
+  useThemeKind("ios-dark");
+  const dark = draw(Bubble, {
+    view: bubbleFixture(),
+    media: null,
+    sparkle: null,
+  });
+  expect(styleOf(bubbleSurface(dark)).backgroundColor).toBe(
+    env.theme.color.surface.screen.raised,
+  );
+  expect(env.theme.color.surface.screen.raised).not.toBe(
+    env.theme.color.surface.screen.base,
+  );
 });
 
 test("a bubble's corners come from its place in the run", () => {
@@ -96,7 +112,7 @@ test("a bubble's corners come from its place in the run", () => {
     media: null,
     sparkle: null,
   });
-  expect(styleOf(surface(middle))).toMatchObject({
+  expect(styleOf(bubbleSurface(middle))).toMatchObject({
     borderTopLeftRadius: 18,
     borderTopRightRadius: 6,
     borderBottomRightRadius: 6,
@@ -133,9 +149,12 @@ test("in a group the sender's name is above the first bubble of a run, in the se
   });
   const name = nodes(tree, "Text")[0]!;
   expect(text(name)).toBe("Mum");
-  expect(styleOf(name)).toMatchObject({ fontSize: 13, fontWeight: "600" });
+  // The caption role, strong.
+  expect(styleOf(name)).toMatchObject({
+    fontSize: env.theme.type.caption.fontSize,
+  });
   // Avatars are neutral (C135), so the name has no colour of its own.
-  expect(styleOf(name).color).toBe(env.theme.tokens.mutedForeground);
+  expect(styleOf(name).color).toBe(env.theme.color.text.secondary);
   const noted = draw(Bubble, {
     view: bubbleFixture({
       name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
@@ -162,9 +181,10 @@ test("a reply shows its quote with a 3 pt accent bar, and an unreachable one say
   });
   expect(text(quoted)).toContain("Wei JieWhich clinic?");
   const bar = nodes(quoted, "View").find((node) => styleOf(node).width === 3);
-  expect(styleOf(bar!).backgroundColor).toBe(env.theme.tokens.primary);
+  expect(styleOf(bar!).backgroundColor).toBe(env.theme.color.accent.fill);
   const box = nodes(quoted, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.accent,
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
   expect(box).toBeDefined();
   const earlier = draw(Bubble, {
@@ -202,8 +222,9 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
   expect(
     nodes(bare, "View").some((node) => styleOf(node).paddingRight === 30),
   ).toBe(true);
-  // The tap is the sparkle's own button.
-  expect(nodes(one, "Pressable")).toHaveLength(2);
+  // The tap is the sparkle's own button; the bubble under it is not one, as nothing acts on it.
+  expect(nodes(one, "Pressable")).toHaveLength(1);
+  expect(bubbleSurface(one).props.accessibilityRole).toBeUndefined();
   // No sparkle, no slot, no room.
   const none = draw(Bubble, {
     view: bubbleFixture(incoming),
@@ -218,8 +239,9 @@ test("the memory sparkle sits inside the bubble at its top-right on the name lin
   ).toBe(false);
 });
 
-test("a long press asks for the message's options, which a screen reader gets as an action; where nothing handles it (a send not yet in the chat, or iOS, whose context menu owns it) there is none", () => {
-  useThemeKind("ios-glass");
+test("on Android a long press asks for the message's options, which a screen reader gets as an action; where nothing handles it (a send not yet in the chat, or iOS, whose context menu owns it) there is none", () => {
+  useThemeKind("android");
+  onAndroid();
   let pressed = 0;
   const tree = draw(Bubble, {
     view: bubbleFixture(),
@@ -229,7 +251,7 @@ test("a long press asks for the message's options, which a screen reader gets as
       pressed += 1;
     },
   });
-  const bubble = surface(tree);
+  const bubble = bubbleSurface(tree);
   expect(bubble.props).toMatchObject({
     accessible: true,
     accessibilityLabel: "Lunch at 12, bring the durian, 08:44",
@@ -240,7 +262,8 @@ test("a long press asks for the message's options, which a screen reader gets as
     nativeEvent: { actionName: "longpress" },
   });
   expect(pressed).toBe(2);
-  const sent = surface(
+  // A send not yet in the chat has no options to ask for.
+  const sent = bubbleSurface(
     draw(Bubble, { view: bubbleFixture(), media: null, sparkle: null }),
   );
   expect(sent.props.onLongPress).toBeUndefined();
@@ -249,6 +272,22 @@ test("a long press asks for the message's options, which a screen reader gets as
   const [outer] = nodes(tree, "View");
   expect(outer?.props.ref).toBeUndefined();
   expect(outer?.props.collapsable).toBeUndefined();
+  // On iOS the context menu around the bubble owns the long press: the bubble has none, and no "Message options" action.
+  useThemeKind("ios-glass");
+  onIos();
+  const ios = bubbleSurface(
+    draw(Bubble, {
+      view: bubbleFixture(),
+      media: null,
+      sparkle: null,
+      onLongPress: () => {
+        pressed += 1;
+      },
+    }),
+  );
+  expect(ios.props.onLongPress).toBeUndefined();
+  expect(ios.props.accessibilityActions).toBeUndefined();
+  expect(pressed).toBe(2);
 });
 
 test("a bubble in the context menu's host has no parent to take 78% of, so its width is a budget in points", () => {
@@ -302,7 +341,7 @@ test("a photo fills the bubble at the message width, inset 3 with concentric cor
     sparkle: null,
   });
   expect(nodes(bare, "View")[0]?.props.style).toEqual({ width: "78%" });
-  expect(styleOf(surface(bare)).padding).toBe(3);
+  expect(styleOf(bubbleSurface(bare)).padding).toBe(3);
   expect(frames[0]).toEqual({
     corners: { topLeft: 15, topRight: 15, bottomRight: 15, bottomLeft: 3 },
     pill: "08:44",
@@ -335,7 +374,7 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
     sparkle,
   });
   const pill = nodes(bare, "View").find(
-    (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.55)",
+    (node) => styleOf(node).backgroundColor === env.theme.color.scrim.media,
   );
   expect(styleOf(pill!)).toMatchObject({
     position: "absolute",
@@ -344,9 +383,8 @@ test("a bare photo carries its sparkle in a dark pill on the photo; a named one 
   });
   expect(styleOf(symbols(bare, "memory")[0]!)).toBeDefined();
   expect(symbols(bare, "memory")[0]?.props.tintColor).toBe(
-    env.theme.tokens.fixedForeground,
+    env.theme.color.text.onMedia,
   );
-  expect(env.theme.tokens.fixedForeground).toBe("#FFFFFF");
   for (const kind of ["ios-dark", "android-dark"] as const) {
     useThemeKind(kind);
     const dark = draw(Bubble, {
@@ -372,10 +410,13 @@ test("a message row puts the user's bubble on the right and keeps a group's avat
   useThemeKind("ios-glass");
   const row = (overrides: r<Record<string, unknown>>, grouped = false) =>
     draw(MessageRow, {
-      row: { mine: false, avatar: "none", gap: 8, ...overrides },
-      avatar: createElement("View", { testID: "avatar" }),
+      mine: false,
+      avatar: "none",
+      gap: "between",
+      photo: createElement("View", { testID: "avatar" }),
       bubble: createElement("View", { testID: "bubble" }),
       grouped,
+      ...overrides,
     });
   const ids = (tree: unknown) =>
     nodes(tree, "View").flatMap((node) =>
@@ -397,7 +438,7 @@ test("a message row puts the user's bubble on the right and keeps a group's avat
     ),
   ).toBe(true);
   // 2 pt above a bubble inside a run, 8 between runs.
-  expect(styleOf(nodes(row({ gap: 2 }), "View")[0]!).paddingTop).toBe(2);
+  expect(styleOf(nodes(row({ gap: "run" }), "View")[0]!).paddingTop).toBe(2);
   expect(styleOf(nodes(row({}), "View")[0]!).paddingTop).toBe(8);
   // A bubble that is an inline group (C137) has the avatar at the group's top, beside the message, not beside its last suggestion.
   expect(styleOf(nodes(row({ avatar: "shown" }), "View")[1]!).alignItems).toBe(
@@ -422,31 +463,17 @@ const image = (overrides: r<Record<string, unknown>> = {}) => ({
   ...overrides,
 });
 
-test("a photo that has not drawn shows the Image icon on its placeholder at 4:3 with the time pill", () => {
+test("a photo that has not drawn shows the Image icon with the time, and a captioned photo carries none", () => {
   useThemeKind("ios-glass");
   const waiting = draw(MessageMedia, { kind: "image", image: image(), frame });
-  const [box] = nodes(waiting, "View");
-  expect(styleOf(box!)).toMatchObject({
-    width: "100%",
-    aspectRatio: 4 / 3,
-    backgroundColor: env.theme.tokens.photoPlaceholder,
+  expect(glyphs(waiting)).toEqual(["photo"]);
+  expect(nodes(waiting, "Image")).toHaveLength(0);
+  expect(text(waiting)).toBe("08:46");
+  // The frame is the one the bubble gave: its corners, which the kit's photo draws (the kit's own test pins how).
+  expect(styleOf(nodes(waiting, "View")[0]!)).toMatchObject({
     borderTopLeftRadius: 15,
     borderBottomLeftRadius: 3,
   });
-  expect(glyphs(waiting)).toEqual(["photo"]);
-  expect(nodes(waiting, "Image")).toHaveLength(0);
-  const pill = nodes(waiting, "View").find(
-    (node) => styleOf(node).backgroundColor === "rgba(0,0,0,0.55)",
-  );
-  // The pill's corner is concentric with the photo's: 15 less its 6 pt inset.
-  expect(styleOf(pill!)).toMatchObject({
-    position: "absolute",
-    right: 6,
-    bottom: 6,
-    borderRadius: 9,
-  });
-  expect(text(pill)).toBe("08:46");
-  expect(styleOf(nodes(pill, "Text")[0]!).color).toBe("#FFFFFF");
   // With a caption the pill is not drawn.
   const captioned = draw(MessageMedia, {
     kind: "image",
@@ -471,7 +498,6 @@ test("a drawn photo is labelled Photo and a photo that failed says why; other at
   expect(photo?.props).toMatchObject({
     accessibilityLabel: "Photo",
     accessible: true,
-    contentFit: "cover",
     recyclingKey: "file:///cache/a.jpg",
   });
   const loading = draw(MessageMedia, {

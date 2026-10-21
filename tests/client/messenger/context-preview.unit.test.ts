@@ -22,6 +22,7 @@ type ContextAction =
 type Drawn = { type: unknown; props: Record<string, unknown> };
 type Views = {
   ContextPreviewView: (props: r<ContextPreviewProps>) => Drawn;
+  contextPreviewAvailable: () => boolean;
 };
 
 const module = fileURLToPath(
@@ -67,7 +68,8 @@ test("the lifted preview draws no shadow and no background", () => {
   expect(swift).toContain("dismissalPreviewForItemWithIdentifier");
 });
 
-test("the view draws the module's native view once, with the props it was given", async () => {
+/** The module's index with `expo` replaced: the native views asked for, and which native modules the build has. */
+async function moduleWith(modules: readonly string[]) {
   const asked: string[] = [];
   const anchor = join(module, "index.tsx");
   await mock.module(realpathSync(Bun.resolveSync("expo", anchor)), () => ({
@@ -75,8 +77,15 @@ test("the view draws the module's native view once, with the props it was given"
       asked.push(moduleName);
       return moduleName;
     },
+    requireOptionalNativeModule: (moduleName: string) =>
+      modules.includes(moduleName) ? { name: moduleName } : null,
   }));
   const views = (await import(anchor)) as Views;
+  return { asked, views };
+}
+
+test("the view draws the module's native view once, with the props it was given", async () => {
+  const { asked, views } = await moduleWith(["ContextPreview"]);
   const props = {
     actions: [{ key: "copy", title: "Copy" }],
     cornerRadius: 18,
@@ -88,4 +97,14 @@ test("the view draws the module's native view once, with the props it was given"
   expect(element.props).toMatchObject({ cornerRadius: 18 });
   views.ContextPreviewView(props);
   expect(asked).toEqual(["ContextPreview"]);
+});
+
+test("a build says whether it has the native view, without asking for the view", async () => {
+  // A dev client built before the Swift was added has no such module: the menu is the system's own then.
+  const without = await moduleWith([]);
+  expect(without.views.contextPreviewAvailable()).toBe(false);
+  expect(without.asked).toEqual([]);
+  const built = await moduleWith(["ContextPreview"]);
+  expect(built.views.contextPreviewAvailable()).toBe(true);
+  expect(built.asked).toEqual([]);
 });

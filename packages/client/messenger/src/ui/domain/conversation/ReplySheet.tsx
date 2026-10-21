@@ -1,0 +1,139 @@
+import type { ReactNode } from "react";
+import { Pressable, ScrollView, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
+import Animated from "react-native-reanimated";
+import { hitSlopFor } from "../../components/hit";
+import { SheetHandle } from "../../components/Sheet";
+import { Surface } from "../../primitives/Surface";
+import { CONVERSATION } from "../../theme/conversation";
+import { useTheme } from "../../theme/useTheme";
+import { useSheetDrag } from "./sheetDrag";
+
+const { grabber } = CONVERSATION.sheet;
+
+export type ReplySheetProps = {
+  /** How tall the sheet may be; its suggestions scroll inside it beyond. */
+  maxHeight: number;
+  /** The real reply, first, with a divider under it; null when there is none. */
+  replied: ReactNode;
+  /** The suggestions (`SuggestionList`). */
+  suggestions: ReactNode;
+  /** The "Ask…" field at the bottom (`AskField`). */
+  ask: ReactNode;
+  /** Shrinks the sheet back into its strip: a tap on the handle, a drag down, a flick. */
+  onCollapse: () => void;
+  /** What the handle says to a screen reader: "Hide reply suggestions". */
+  collapseLabel: string;
+  /** The sheet has been laid out, at its height. */
+  onLayout: () => void;
+};
+
+/**
+ * The handle, and a tap on it shrinks the sheet back. Android: the kit's M3
+ * drag handle; iOS: the system grabber's look, since the app draws this sheet.
+ */
+function Handle(props: r<{ onCollapse: () => void; label: string }>) {
+  const theme = useTheme();
+  const ios = theme.platform === "ios";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onCollapse}
+      // The grabber's strip is short; its touch reaches the platform's target.
+      {...(ios ? { hitSlop: hitSlopFor(theme, { height: grabber.area }) } : {})}
+      style={
+        ios
+          ? {
+              height: grabber.area,
+              alignItems: "center",
+              justifyContent: "center",
+            }
+          : null
+      }
+    >
+      {ios ? (
+        <View
+          style={{
+            width: grabber.width,
+            height: grabber.height,
+            borderRadius: grabber.height / 2,
+            backgroundColor: theme.color.text.tertiary,
+          }}
+        />
+      ) : (
+        <SheetHandle />
+      )}
+    </Pressable>
+  );
+}
+
+/**
+ * The reply sheet, up (ui.md 3.4, C137): drawn by the app above the composer,
+ * which stays in view below it, since the platform sheets open in their own
+ * window over the composer (DR-05). It sits on the kit `Sheet`'s surface, the
+ * modal base with the sheet's corners, and draws no shadow: the timeline
+ * behind it is dimmed by the modal scrim around the message it answers
+ * (`Timeline`'s hold, §0 R-9, R3-26). Top to bottom: the drag handle, the
+ * real reply with a divider under it, the suggestions (scrolling when they
+ * need more room), and the "Ask…" field. Dragging the handle down about 300
+ * points, a flick, or a tap on it shrinks the sheet back into its strip; it
+ * rises into place as it appears.
+ */
+export function ReplySheet(props: r<ReplySheetProps>) {
+  const theme = useTheme();
+  const inset = theme.space.lg;
+  // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
+  const drag = useSheetDrag(props.onCollapse);
+  return (
+    <Animated.View
+      style={[{ maxHeight: props.maxHeight }, drag.moved]}
+      onLayout={props.onLayout}
+    >
+      <View
+        style={{
+          maxHeight: props.maxHeight,
+          borderRadius: theme.radius.sheet,
+          overflow: "hidden",
+        }}
+      >
+        <Surface level="base" context="modal" shape="none">
+          {/* A drag down takes hold of the handle. */}
+          <GestureDetector gesture={drag.gesture}>
+            <View>
+              <Handle
+                onCollapse={props.onCollapse}
+                label={props.collapseLabel}
+              />
+            </View>
+          </GestureDetector>
+          {props.replied !== null && (
+            <View
+              style={{
+                paddingHorizontal: inset,
+                paddingBottom: theme.space.md,
+                borderBottomWidth: 1,
+                borderBottomColor: theme.color.line.separator,
+                marginHorizontal: 0,
+              }}
+            >
+              {props.replied}
+            </View>
+          )}
+          <View style={{ height: theme.space.md }} />
+          <ScrollView
+            // A suggestion tapped while the Ask field has the keyboard acts at once.
+            keyboardShouldPersistTaps="handled"
+            style={{ flexShrink: 1 }}
+            contentContainerStyle={{ paddingHorizontal: inset }}
+          >
+            {props.suggestions}
+          </ScrollView>
+          <View style={{ padding: inset, paddingTop: theme.space.md }}>
+            {props.ask}
+          </View>
+        </Surface>
+      </View>
+    </Animated.View>
+  );
+}

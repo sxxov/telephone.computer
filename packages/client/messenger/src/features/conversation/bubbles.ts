@@ -1,36 +1,8 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
 import { formatRelativeDay } from "../../lib/format";
 import { BUBBLE_STACK_GAP_MS } from "../../limits";
-import {
-  corners,
-  innerCorners,
-  type Corner,
-  type CornerRadii,
-} from "../../ui/theme/radius";
+import { corners, type CornerRadii } from "../../ui/theme/radius";
 import type { Radii } from "../../ui/theme/scale";
-
-/** A bubble, a photo and the suggestion card are at most this wide: 78% of the row. */
-export const BUBBLE_WIDTH = "78%";
-const BUBBLE_SHARE = 0.78;
-
-/**
- * A bubble's width in points, for a bubble drawn inside a native view (the iOS
- * context menu's host), which sizes to its content and so has no parent width
- * to take 78% of. It is the room the row leaves the bubble, the window less the
- * list's side padding twice and the avatar column of an incoming bubble in a
- * group, times 78%, whole points. It follows the window, so a rotation draws it
- * again.
- */
-export function bubbleBudget(input: {
-  readonly windowWidth: number;
-  /** The list's padding on each side. */
-  readonly sidePadding: number;
-  /** The room the sender's avatar takes beside an incoming bubble in a group; 0 elsewhere. */
-  readonly avatarColumn: number;
-}): number {
-  const room = input.windowWidth - 2 * input.sidePadding - input.avatarColumn;
-  return Math.floor(Math.max(0, room) * BUBBLE_SHARE);
-}
 
 /** Where a bubble sits in a run of one sender's bubbles. */
 export type StackPosition = "single" | "first" | "middle" | "last";
@@ -62,26 +34,6 @@ export function bubbleCorners(
   return side === "left"
     ? { ...outer, topLeft: edge(true), bottomLeft: edge(false) }
     : { ...outer, topRight: edge(true), bottomRight: edge(false) };
-}
-
-/** A photo sits this far inside its bubble, and its corners that are not at the bubble's edge are this round. */
-export const PHOTO_INSET = 3;
-const PHOTO_INNER_RADIUS = 8;
-
-/**
- * The corners of a photo inside its bubble. A corner at the bubble's edge is
- * concentric with it (the bubble's radius less the inset: 15 for 18, 3 for 6);
- * one under the name or quote, or above a caption, is 8.
- */
-export function photoCorners(
-  bubble: r<CornerRadii>,
-  neighbours: r<{ above: boolean; below: boolean }>,
-): CornerRadii {
-  const shared: Corner[] = [
-    ...(neighbours.above ? [] : (["topLeft", "topRight"] as const)),
-    ...(neighbours.below ? [] : (["bottomRight", "bottomLeft"] as const)),
-  ];
-  return innerCorners(bubble, PHOTO_INSET, shared, PHOTO_INNER_RADIUS);
 }
 
 /** Whether two messages belong to one run: one sender, one day, close in time. */

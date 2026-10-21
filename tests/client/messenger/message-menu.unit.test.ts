@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { pagesOf } from "../../../packages/client/messenger/src/features/conversation/memory-marks";
 import {
   capabilitiesOf,
@@ -22,6 +22,7 @@ import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
   call,
   draw,
+  env,
   glyphs,
   loadSource,
   nodes,
@@ -29,7 +30,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { onAndroid, onIos } from "./message-menu.support";
+import { contextPreview } from "./ui-native.support";
 import {
   createElement,
   modifierOf,
@@ -40,6 +41,14 @@ import {
 } from "./ui.support";
 import { message } from "./read-model.support";
 
+/** The platform a component that reads `Platform.OS` sees; the theme is the test's own (`useThemeKind`). */
+const onIos = () => {
+  env.system.os = "ios";
+};
+const onAndroid = () => {
+  env.system.os = "android";
+};
+
 const MessageMenuView = await loadSource(
   "features/conversation/components/MessageMenuView.tsx",
   "MessageMenuView",
@@ -48,6 +57,13 @@ const MessageMenuView = await loadSource(
 // The long-press menu (ui.md 3.3, C132): what it offers for a message, how the
 // iOS context menu draws it (the reaction palette, the actions, the Memories
 // section), and Remember this with its pending, saved and Undo states (P3-18).
+// The message's menu is the kit's ContextMenu with the feature's items; these
+// tests draw it as the system's SwiftUI menu, the renderer of a build without
+// the preview module, which shows every part of the menu.
+
+afterEach(() => {
+  contextPreview.available = true;
+});
 
 const can = { canReply: true, canRemember: true };
 
@@ -275,6 +291,7 @@ function menuOf(over: r<Record<string, unknown>> = {}) {
 function iosMenu(over: r<Record<string, unknown>> = {}) {
   useThemeKind("ios");
   onIos();
+  contextPreview.available = false;
   const made = menuOf(over);
   const tree = draw(MessageMenuView, {
     menu: made.menu,
@@ -295,7 +312,7 @@ test("on iOS the bubble is the trigger of the system's context menu, and the bub
   const [preview] = nodes(tree, "ContextMenu.Preview");
   const hosted = (slot: r<Node>) =>
     nodes(slot, "View").map((node) => node.props.testID);
-  expect(nodes(trigger, "RNHostView")).toHaveLength(1);
+  expect(nodes(trigger, "SwiftRNHostView")).toHaveLength(1);
   // The bubble is one native view that reports its size, inside the host.
   const [measured] = nodes(trigger, "View");
   expect(hosted(trigger!)).toEqual([undefined, "bubble"]);
@@ -310,6 +327,7 @@ test("on iOS the bubble is the trigger of the system's context menu, and the bub
 test("on iOS the menu's host is the bubble's laid-out size, outside the safe area, for its own message only (DR-18)", () => {
   useThemeKind("ios");
   onIos();
+  contextPreview.available = false;
   const { menu } = menuOf();
   const props = (id: string) => ({
     menu,
@@ -469,6 +487,56 @@ test("nothing the connectors cannot do is listed, and a message with nothing to 
   onAndroid();
   useThemeKind("android");
   onIos();
+});
+
+test("in a build with the preview module the same menu is its flat list: the palette, Remove Reaction, the actions and the memories as items", () => {
+  useThemeKind("ios");
+  onIos();
+  contextPreview.available = true;
+  const { menu, calls } = menuOf({
+    memories: { entries, count: 5 },
+    actions: ["reply", "copy"],
+  });
+  const tree = draw(MessageMenuView, {
+    menu,
+    id: "m1",
+    preview: createElement("View", { testID: "preview" }),
+    children: createElement("View", { testID: "bubble" }),
+  });
+  // The module lifts the bubble itself, so there is no SwiftUI host and no separate preview.
+  expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+  const [lifted] = nodes(tree, "ContextPreviewView");
+  const listed = lifted!.props.actions as { key: string; title: string }[];
+  expect(listed.map((action) => action.title)).toEqual([
+    "👍 Thumbs up",
+    "❤️ Love",
+    "😂 Laugh",
+    "😮 Surprised",
+    "😢 Sad",
+    "🙏 Folded hands",
+    "Remove Reaction",
+    "Reply",
+    "Copy",
+    "Ah Ma's clinic check-up is every second Saturday · Yours",
+    "Mei likes tea · Shared",
+    "View all message memories…",
+  ]);
+  const choose = lifted!.props.onActionChosen as (event: unknown) => void;
+  for (const action of listed) choose({ nativeEvent: { key: action.key } });
+  expect(calls).toEqual([
+    "react 👍",
+    "react ❤️",
+    "react 😂",
+    "react 😮",
+    "react 😢",
+    "react 🙏",
+    "remove reaction",
+    "action reply",
+    "action copy",
+    "open m1",
+    "open m2",
+    "all",
+  ]);
 });
 
 // Remember this.

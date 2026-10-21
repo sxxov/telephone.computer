@@ -138,6 +138,17 @@ export type BottomAnchor = {
   release(): void;
 };
 
+/** Where the list's content ends, as the anchor knows it: the offset that shows its end. */
+function endOf(geometry: r<ListGeometry>): number {
+  return Math.max(
+    0,
+    geometry.contentHeight +
+      geometry.padding +
+      geometry.automatic -
+      geometry.height,
+  );
+}
+
 /** The adjusted bottom inset for a padding: the padding and the system's automatic room. */
 function insetOf(geometry: r<ListGeometry>, padding: number): number {
   return padding + geometry.automatic;
@@ -288,6 +299,16 @@ export function bottomAnchor(): BottomAnchor {
     lift: lifted.lift,
     onCommit: lifted.committed,
     letGo: lifted.letGo,
-    release: lifted.release,
+    release: () => {
+      // Going back to the end, the list keeps to it through the glide and
+      // what grows under it next: the reply's strip and the filled composer
+      // come as the sheet goes, and the newest message stays above them (R3-23).
+      if (!lifted.release()) return;
+      geometry.behind = Math.max(
+        geometry.behind,
+        endOf(geometry) - geometry.offset,
+      );
+      geometry.atEnd = true;
+    },
   };
 }

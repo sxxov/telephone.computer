@@ -51,15 +51,10 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
   const { props, scope, timeline, composer, replyable, sheet } = input;
   const latest = useLatest(composer);
   const onFill = useCallback(
-    (text: string) => latest.current.setText(text),
-    [latest],
-  );
-  const onSend = useCallback(
     (event: r<TimelineEvent>, text: string) =>
-      latest.current.sendReply(event, text),
+      latest.current.fillReply(event, text),
     [latest],
   );
-  const { sends } = composer;
   const { connection, accountId } = props.account;
   const { chatKey } = props;
   const { network } = props.chat;
@@ -72,9 +67,7 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       senders: timeline.senders,
       replyable,
       scope,
-      sends,
       onFill,
-      onSend,
       replySheet: sheet,
     }),
     [
@@ -86,9 +79,7 @@ export function useItemEnv(input: r<EnvInput>): ItemEnv {
       timeline.senders,
       replyable,
       scope,
-      sends,
       onFill,
-      onSend,
       sheet,
     ],
   );
