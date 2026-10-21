@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-16 done — 2026-10-21
+
+- **Change:** `src/ui/screens`: ScreenHeader (one header stack: iOS native-stack bar with the system large title, chevron-only back and its stacked search, pills as the first content block; Android native toolbar on the page tone, `screenTitle` drawn in content, the 48 dp field, then the ChipBar; active search hides title and pills; no search icon in any bar, R3-17), with the measured header roles (title baseline to search 16, then 10 and 10; R3-14); ListScreen (FlashList, empty and status states, the ActionArea inset; `plain` is iOS's plain page and Android's fixed header over one raised container with 28 dp top corners, as the owner kept it); FormScreen (`form/level.ts` reads SurfaceContext); SheetScreen (modal surface, title under the handle with no gap, R3-33, R3-34); FlowPage (title, subtitle, illustration, StepProgress and content a section apart, R3-45, R3-46); SelectionBar. The sheet sits on `Surface context="modal"`; ActionArea's Android band takes its surface's fill.
+- **Open:** Android hides its toolbar during active search and the empty state's placement (UL-20); FirstRunPage, LargeTitle and StepFrame move with UL-24 and UL-25; iOS unverified (UL-07b).
+- **Evidence:** ui-kit-templates (13), ui-kit-screens samples rewritten; Android Kit captures (33, not on the live board).
+- **Gate:** all 266 messenger, contracts and snapshot files each in its own process (42 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `58967b94`.
+
 ## UL-14 done — 2026-10-21
 
 - **Change:** `src/ui/overlays`: Menu (iOS system Menu on a glass trigger, sections, destructive roles, system checkmarks; Android the module's Expressive menu only: the hand-drawn container and its clipped shadow are gone, R3-32), IconButton's menu form, ContextMenu (iOS on `context-preview`; Android hands the long press to selection mode), InfoPopover (SwiftUI popover; M3 rich tooltip), Sheet (one frame, title on both platforms, `fit`/`medium`/`large`, dims at every detent on iOS and with `scrim.modal` on Android, no shadow), `dialogs` and `snackbar` with DialogHost and SnackbarHost mounted once in `app/_layout.tsx`. The Android snackbar works: `@expo/ui` binds `showSnackbar` only once its host has composed, so it now waits for that. Old menus, sheets and confirm hosts stay, deprecated; the unused kit Snackbar is deleted.

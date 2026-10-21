@@ -213,7 +213,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-12 | Rows, lists and choice | UL-04, UL-05, UL-08 | orch | done | 30eb4992 |
 | UL-13 | Fields and search | UL-04, UL-07, UL-08 | orch | done | 97386b9c |
 | UL-15 | Identity and feedback | UL-04, UL-08 | orch | done | 78f2750d |
-| UL-16 | Screen templates and the header stack | UL-10…UL-13, UL-15 | orch | todo | |
+| UL-16 | Screen templates and the header stack | UL-10…UL-13, UL-15 | orch | done | 58967b94 |
 | UL-20 | Chats on the kit (the pilot) | UL-16 | orch | todo | |
 | UL-14 | Menus, sheets and the dialog service | UL-10, UL-11 | orch | done | cfa72747 |
 | UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | todo | |
