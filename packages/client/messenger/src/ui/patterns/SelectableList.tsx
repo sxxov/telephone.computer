@@ -172,6 +172,20 @@ function ItemRow(
   );
 }
 
+/** Whether an item's row is off: the whole list is, the item is, or a multiple choice is full and the item is not one of its picks. */
+function isOff(
+  list: r<SelectableListProps>,
+  item: r<SelectableItem>,
+  picked: boolean,
+): boolean {
+  const full = list.max !== undefined && list.selected.length >= list.max;
+  return (
+    list.disabled === true ||
+    item.disabled === true ||
+    (full && list.max !== 1 && !picked)
+  );
+}
+
 /** The scrolling part: Select All, then the rows under their group headers, then what the list is doing. */
 function List(
   props: r<SelectableListProps & { onToggle: (key: string) => void }>,
@@ -186,7 +200,6 @@ function List(
   const entries = useMemo(() => entriesOf(props.items), [props.items]);
   const picked = new Set(props.selected);
   const kind = props.max === 1 ? "single" : "multi";
-  const full = props.max !== undefined && props.selected.length >= props.max;
   const sticky = theme.platform === "android" && loaded;
   // The rows redraw when the picks or the list's being off change.
   const redraw = useMemo(
@@ -214,10 +227,7 @@ function List(
             entry={item}
             kind={kind}
             picked={picked.has(item.item.key)}
-            off={
-              props.disabled === true ||
-              (full && kind === "multi" && !picked.has(item.item.key))
-            }
+            off={isOff(props, item.item, picked.has(item.item.key))}
             onToggle={props.onToggle}
           />
         )

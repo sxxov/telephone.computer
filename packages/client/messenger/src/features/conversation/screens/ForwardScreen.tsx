@@ -96,7 +96,8 @@ function Forwarding(
   };
   const note = forwardNote(plan);
   const status = forwardStatus({
-    count: items.length,
+    // The chat the message came from is listed but off: with only it, there is no chat to forward to.
+    count: items.filter((item) => !item.disabled).length,
     query,
     reading: chats.reading,
     hasMore: chats.hasMore,
@@ -124,7 +125,7 @@ function Forwarding(
 /**
  * Forward (`/forward`, M14): the message's words or file to one chat the
  * person picks and confirms, as an ordinary send. The message stays in its own
- * chat; the one it came from is not offered. The search field narrows the
+ * chat; the one it came from is listed, off. The search field narrows the
  * chats; one chat at a time (C130), so there is no multi-select.
  */
 export function ForwardScreen() {

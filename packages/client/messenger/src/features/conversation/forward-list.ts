@@ -12,6 +12,8 @@ type ForwardItem = {
   subtitle: string;
   badge: SourceNetwork;
   kind: "person" | "group";
+  /** The chat the message came from: listed, so the person sees it is there, but it cannot be picked. */
+  disabled: boolean;
 };
 
 /** What the picker's list says it is doing (the kit's `ListStatus`). */
@@ -28,32 +30,35 @@ export function forwardKey(row: r<ChatListRow>): string {
   return `${row.summary.network}:${row.chatKey}`;
 }
 
-/** The chat's second line: its chat app, and "Group" before it for a group chat. */
-function support(row: r<ChatListRow>): string {
+/** The chat's second line: its chat app, and "Group" before it for a group chat; the chat the message is from says so. */
+function support(row: r<ChatListRow>, source: boolean): string {
+  if (source) return "The message is from this chat";
   const app = networkLabel(row.summary.network);
   return row.summary.kind === "group" ? `Group · ${app}` : app;
 }
 
 /**
  * The chats the message can go to, as the picker lists them: the loaded
- * chats whose title has what the person searched, without the chat the
- * message came from (it is already there).
+ * chats whose title has what the person searched. The chat the message came
+ * from is listed too, but off (it is already there).
  */
 export function forwardItems(
   rows: readonly r<ChatListRow>[],
   query: string,
   sourceChatKey: string,
 ): readonly ForwardItem[] {
-  return chatsMatching(rows, query)
-    .filter((row: r<ChatListRow>) => row.chatKey !== sourceChatKey)
-    .map((row: r<ChatListRow>): ForwardItem => ({
+  return chatsMatching(rows, query).map((row: r<ChatListRow>): ForwardItem => {
+    const source = row.chatKey === sourceChatKey;
+    return {
       key: forwardKey(row),
       name: chatTitle(row.summary),
       seed: row.summary.chatKey,
-      subtitle: support(row),
+      subtitle: support(row, source),
       badge: row.summary.network,
       kind: row.summary.kind === "group" ? "group" : "person",
-    }));
+      disabled: source,
+    };
+  });
 }
 
 /** How the chat list reads, as the picker's status needs it. */

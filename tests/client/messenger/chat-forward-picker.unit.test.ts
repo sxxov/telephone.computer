@@ -164,6 +164,38 @@ test("a tap on a chat is the pick, and replaces the chat picked before", () => {
   expect(log).toEqual(["pick whatsapp:b"]);
 });
 
+test("the chat the message came from is a row that is off: it says so, and a tap on it picks nothing", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const log: string[] = [];
+    const items = [
+      ...CHATS,
+      {
+        key: "whatsapp:c",
+        name: "Work friends",
+        subtitle: "The message is from this chat",
+        badge: "whatsapp",
+        kind: "person",
+        disabled: true,
+      },
+    ];
+    const tree = draw(ForwardPicker, props({ items }, log));
+    const source = rowAt(tree, 2);
+    expect(text(source)).toContain("The message is from this chat");
+    const row = pressable(
+      source,
+      "Work friends, The message is from this chat",
+    );
+    expect(row.props.disabled).toBe(true);
+    // The others stay pickable.
+    expect(pressable(rowAt(tree, 0), "Mum, WhatsApp").props.disabled).toBe(
+      false,
+    );
+    expect(log).toEqual([]);
+  }
+  onPlatform("ios");
+});
+
 test("while the message is not ready, or a forward is going, no chat can be picked", () => {
   onPlatform("ios");
   const log: string[] = [];

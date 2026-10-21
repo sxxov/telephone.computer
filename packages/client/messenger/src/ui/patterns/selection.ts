@@ -5,6 +5,8 @@ import type { SelectedItem } from "./SelectedStrip";
 export type SelectableItem = SelectedItem & {
   subtitle?: string;
   group?: string;
+  /** Listed, but not pickable: its row is off (Forward lists the chat the message came from). */
+  disabled?: boolean;
 };
 
 /** A line of the list: a group's header, or an item with its place in its group. */

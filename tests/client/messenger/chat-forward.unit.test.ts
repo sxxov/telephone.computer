@@ -267,7 +267,7 @@ function rowsOf(titles: readonly string[]): readonly ChatListRow[] {
     .rows as readonly ChatListRow[];
 }
 
-test("the picker lists the chats with their chat app, a group's marked, without the chat the message came from, narrowed by the search", () => {
+test("the picker lists the chats with their chat app, a group's marked, the chat the message came from too but off, narrowed by the search", () => {
   const rows = rowsOf(["Mum", "group:Family", "Work friends"]);
   const [mum, family] = rows;
   const everything = forwardItems(rows, "", "no-such-chat");
@@ -291,15 +291,27 @@ test("the picker lists the chats with their chat app, a group's marked, without 
     key: forwardKey(mum!),
     seed: mum!.chatKey,
   });
-  // The chat the message is from is already there: it is not offered.
-  expect(
-    forwardItems(rows, "", family!.chatKey).map((item) => item.name),
-  ).toEqual(["Mum", "Work friends"]);
-  // The search narrows by title, ignoring case; the source stays out of it too.
+  expect(everything.some((item) => item.disabled)).toBe(false);
+  // The chat the message is from is listed, off, and says so; the others can be picked.
+  const fromFamily = forwardItems(rows, "", family!.chatKey);
+  expect(fromFamily.map((item) => item.name)).toEqual([
+    "Mum",
+    "Family",
+    "Work friends",
+  ]);
+  expect(fromFamily.map((item) => item.disabled)).toEqual([false, true, false]);
+  expect(fromFamily[1]?.subtitle).toBe("The message is from this chat");
+  expect(fromFamily[0]?.subtitle).toBe("WhatsApp");
+  // The search narrows by title, ignoring case, and the source is in it like any chat.
   expect(
     forwardItems(rows, "FRIEND", mum!.chatKey).map((item) => item.name),
   ).toEqual(["Work friends"]);
-  expect(forwardItems(rows, "mum", mum!.chatKey)).toEqual([]);
+  expect(
+    forwardItems(rows, "mum", mum!.chatKey).map((item) => [
+      item.name,
+      item.disabled,
+    ]),
+  ).toEqual([["Mum", true]]);
 });
 
 const read = {

@@ -67,6 +67,28 @@ test("`disabled` turns every row of the picker off, single or multiple, and rows
   }
 });
 
+test("an item with `disabled` is listed but off, single or multiple, while the others stay on, and pressing it picks nothing", () => {
+  onPlatform("ios");
+  for (const max of [1, undefined]) {
+    const picked: (readonly string[])[] = [];
+    const items = [CHATS[0]!, { ...CHATS[1]!, disabled: true }];
+    const tree = draw(
+      SelectableList,
+      picker({
+        items,
+        max,
+        onChange: (next: readonly string[]) => picked.push(next),
+      }),
+    );
+    expect(pressable(rowAt(tree, 0), "Mum, WhatsApp").props.disabled).toBe(
+      false,
+    );
+    const off = pressable(rowAt(tree, 1), "Family, Group");
+    expect(off.props.disabled).toBe(true);
+    expect(picked).toEqual([]);
+  }
+});
+
 test("the list redraws its rows when `disabled` changes, not only when the picks do", () => {
   onPlatform("ios");
   const a = nodes(draw(SelectableList, picker()), "FlashList")[0]?.props;

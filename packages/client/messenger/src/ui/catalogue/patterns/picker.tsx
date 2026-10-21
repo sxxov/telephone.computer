@@ -59,6 +59,15 @@ function stateOf(param: string | undefined): PickerState {
     : "picked";
 }
 
+/** Forward lists the chat the message came from, off (a `disabled` item) and saying so. */
+function forwardItems(chats: readonly r<Item>[]): readonly Item[] {
+  return chats.map((chat: r<Item>): Item =>
+    chat.key === "Mum"
+      ? { ...chat, subtitle: "The message is from this chat", disabled: true }
+      : chat,
+  );
+}
+
 /** What the list says for a state: nothing, no match, or reading. */
 function statusOf(state: PickerState): SelectableListProps["status"] {
   if (state === "empty")
@@ -78,7 +87,8 @@ export function SelectableListPage() {
   const notReady = state === "notready";
   const single = state === "single" || notReady;
   const status = statusOf(state);
-  const items = state === "empty" || state === "loading" ? [] : CHATS;
+  const chats = single ? forwardItems(CHATS) : CHATS;
+  const items = state === "empty" || state === "loading" ? [] : chats;
   return (
     <View style={{ flex: 1, backgroundColor: theme.color.surface.screen.base }}>
       <Stack.Screen options={{ title: "", ...bar.grouped }} />
