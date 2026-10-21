@@ -15,7 +15,7 @@ export type IconRole = keyof Theme["size"]["icon"];
  * glyph, or the glyph of a corner mark (the (+) and the remove mark). Kit
  * only: the identity components draw them.
  */
-export type AvatarGlyph = {
+type AvatarGlyph = {
   avatar: keyof Theme["size"]["avatar"];
   part: "glyph" | "corner";
 };
@@ -26,7 +26,7 @@ export type IconSize = IconRole | AvatarGlyph;
 /** The glyph size and, on iOS, whether it grows with the text. */
 function glyphOf(
   theme: r<Theme>,
-  size: IconSize,
+  size: IconRole | r<AvatarGlyph>,
 ): { glyph: number; grows: boolean } {
   if (typeof size === "string") {
     const role = theme.size.icon[size];
@@ -57,7 +57,7 @@ function glyphOf(
  */
 export function iconMetrics(
   theme: r<Theme>,
-  size: IconSize,
+  size: IconRole | r<AvatarGlyph>,
   fontScale: number,
 ): { box: number; requested: number } {
   const { glyph, grows } = glyphOf(theme, size);

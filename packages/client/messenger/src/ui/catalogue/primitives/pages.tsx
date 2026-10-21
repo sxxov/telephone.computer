@@ -170,7 +170,10 @@ export function NativeTextPage() {
   );
 }
 
-const SIZES: readonly IconProps["size"][] = [
+/** The size roles (an avatar's glyph sizes are the identity pages'). */
+type IconRole = Extract<IconProps["size"], string>;
+
+const SIZES: readonly IconRole[] = [
   "inline",
   "row",
   "button",
@@ -180,7 +183,7 @@ const SIZES: readonly IconProps["size"][] = [
 ];
 
 /** The text style an icon role sits beside, to show the glyph against it. */
-const BESIDE: Record<IconProps["size"], TypeStyleName> = {
+const BESIDE: Record<IconRole, TypeStyleName> = {
   inline: "body",
   row: "rowTitle",
   button: "button",
@@ -190,7 +193,7 @@ const BESIDE: Record<IconProps["size"], TypeStyleName> = {
 };
 
 /** One role drawn in a native host, as a Compose or SwiftUI control draws its glyph. */
-function NativeGlyph(props: r<{ size: IconProps["size"] }>) {
+function NativeGlyph(props: r<{ size: IconRole }>) {
   const theme = useTheme();
   const symbol = useNativeIcon("memory", props.size);
   if (theme.platform === "ios")
