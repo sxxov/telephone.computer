@@ -6,6 +6,7 @@ import {
   nodes,
   pressable,
   styleOf,
+  symbols,
   useThemeKind,
   type Component,
   type Mounted,
@@ -149,7 +150,7 @@ test("on iOS focusing the field starts search and puts Cancel beside it; Cancel 
   expect(nodes(field.tree, "Pressable")).toHaveLength(0);
 });
 
-test("on Android a touch starts search, the leading glyph turns to the back arrow, and the arrow or Back ends it", async () => {
+test("on Android a touch starts search, the back arrow covers the search glyph, and the arrow or Back ends it", async () => {
   useThemeKind("android");
   env.system.os = "android";
   await warmNativeSymbols(
@@ -161,11 +162,15 @@ test("on Android a touch starts search, the leading glyph turns to the back arro
   expect(String(one(field.tree, "SearchFieldView").props.searchIcon)).toMatch(
     /^search:/,
   );
+  expect(symbols(field.tree, "back")).toHaveLength(0);
   const root = nodes(field.tree, "View")[0]!;
   call(root, "onTouchStart");
   field.flush();
-  expect(String(one(field.tree, "SearchFieldView").props.searchIcon)).toMatch(
-    /^arrow_back:/,
+  // The back arrow covers the search glyph, in the field's own fill.
+  const arrow = pressable(field.tree, "Close search");
+  expect(symbols(arrow, "back")).toHaveLength(1);
+  expect(styleOf(arrow).backgroundColor).toBe(
+    env.theme.color.surface.screen.inset,
   );
   // Back leaves search before it leaves the screen, closing the keyboard as the arrow does.
   expect(env.native.back).toHaveLength(1);

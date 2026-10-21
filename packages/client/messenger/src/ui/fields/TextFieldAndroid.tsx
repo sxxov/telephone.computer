@@ -5,7 +5,11 @@ import {
   Text as ComposeText,
   TextButton,
 } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  fillMaxWidth,
+  padding,
+  semantics,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { androidColor } from "../components/nativeModifiers";
 import type { Action } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
@@ -90,7 +94,10 @@ export function TextFieldAndroid(props: r<TextFieldProps>) {
       )}
       {props.prefix === undefined ? null : (
         <OutlinedTextField.Prefix>
-          <ComposeText>{props.prefix}</ComposeText>
+          {/* A dialling code reads apart from the number after it. */}
+          <ComposeText modifiers={[padding(0, 0, theme.spacing[1], 0)]}>
+            {props.prefix}
+          </ComposeText>
         </OutlinedTextField.Prefix>
       )}
       {props.trailingAction === undefined ? null : (
