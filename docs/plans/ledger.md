@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-20 done — 2026-10-21
+
+- **Change:** the pilot: Chats on the kit. ChatsPage composes ListScreen: large title, the 48 dp search field (iOS: the stacked bar search under the title), the Space pills with counts and the add as the last pill, then the chats (Android keeps its rounded container); while searching, Android hides its toolbar and the field takes the top. ChatRow in `src/ui/domain/chats` on Row's chat density (Android rows 72 dp, time 12 sp, group cookie avatars). Deleted ChatsLayout, ChatsLayoutAndroid, SpaceTabs, SpaceSwitcherIos, SearchBarButton, ChatList, the feature ChatRow, RowAvatar, ChatsView; notices are Callouts. Chats files' lint suppressions 142 → 0 (total 1,476 → 1,334).
+- **Kit changes it needed:** ScreenHeader owns the bar actions; a bar avatar action; ListScreen `before`, `searchResults`, filter swipe, centred empty state; SearchField `handle`/`useSearchHandle`; Avatar `kind`, `bar` size, `onPhotoError`; Row `titleNote`, `subtitleLead`, accent time when unread; ListStatus `more`.
+- **Open:** Android pills are outlined with 8 dp corners until UL-07b's native build (pill shape, no outline), which also adds a focus command to the search field and removes TabRow.kt; a Callout inside a raised container needs the inset tone (UL-22); iOS frames wait for UL-07b.
+- **Evidence:** chats-page (15), chat-row-data (4), ui-kit-list-swipe (12); look-pinning chats tests replaced by behaviour tests. Android frames in light, dark and large (not on the live board).
+- **Gate:** all 266 messenger, contracts and snapshot files each in its own process (44 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `c5f1e36a`.
+
 ## UL-17 done — 2026-10-21
 
 - **Change:** `src/ui/patterns`: ProfileHeader with ActionTiles (equal tiles under the photo on both platforms: glass on iOS, tonal on Android; glyph at the button role, label in `supporting`; R3-36, R3-37, R3-38), SelectableList and SelectedStrip (pinned title, strip, help with room below, `inPicker` search; Select All, letter groups, rows, status and a floating ActionArea; `max`; R3-42, R3-43), ChoiceCard (radio, icon, name, price, checked features, one structure; R3-50, R3-55, R3-56), CodeDisplay (equal padding, copy with "Copied" only on success, countdown; R3-05), IconList, BulletList, SearchablePickerSheet with `pickers.pick()` and PickerHost (PhoneNumberField's country picker), and the illustration parts moved in as `Art`. Lint suppressions 1,476 → 1,453.
