@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-12 done — 2026-10-21
+
+- **Change:** `src/ui/lists`, `src/ui/form` and `theme/rows.ts`: Row (FlashList renderer; chat, contact and setting densities: iOS chat 76 pt with a 52 avatar, Android chat 72 dp with a 56 avatar; time on the title line, count on the preview line; swipe from the end on both platforms with the same actions for screen readers; one segment model, iOS inset hairlines, Android 2 dp gaps) and FormRow/FormSection (SwiftUI rows and Material ListItems with the platform's switch, radio, checkbox, chevron, spinner and badge; UL-11's small Button at the end; `fields` for text fields), ListSection, SelectionMark (R-5: a radio leads on both platforms; multiple choice is a leading round check on iOS and a trailing checkbox on Android), PagedSection on `usePagedRead`, ListStatus, EmptyState. iOS Form background is the pure-grey page and every row the raised grey (R-2). Old rows and marks stay, deprecated.
+- **Open:** `form/level.ts` should read SurfaceContext (UL-16); iOS checks (Form background, row backgrounds, headers, marks, glass end button) wait for the iOS dev client (UL-07b).
+- **Evidence:** ui-kit-rows (13), ui-kit-form-rows (12); Android Kit captures in light, dark and large (not on the live board).
+- **Gate:** all 264 messenger, contracts and snapshot files each in its own process (40 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `30eb4992`.
+
 ## UL-10 done — 2026-10-21
 
 - **Change:** `3d894d68` (hash before rebase): `src/ui/primitives` and `src/ui/hooks`: Text (styles, tones, `strong` as a weight, Dynamic Type), NativeText (the same styles in SwiftUI and Compose hosts), Icon (size roles: Material 24/20/18 dp; SF Symbols grow with the role's text style to the compact cap; accent and warning tones; avatar glyph and corner sizes), Surface with `SurfaceContext` (base, raised, inset relative to the container, screen and modal pairs, `scrim`; no shadows), Box, Stack, Touchable (pressed, busy, and one disabled look passed down to text, icons and fills), one `useReducedMotion`, `useAnnounce`, `useNow`. Old buttons take `disabledColors`, so a disabled text button no longer draws a filled chip (DC-30); avatar rings read the surface behind them (DC-33); form rows, menus and dialogs moved onto `nativeFont` (DC-23, kit part).
