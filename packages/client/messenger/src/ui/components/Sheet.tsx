@@ -1,22 +1,10 @@
-import {
-  ModalBottomSheet,
-  RNHostView as ComposeRNHostView,
-} from "@expo/ui/jetpack-compose";
-import {
-  BottomSheet as SwiftBottomSheet,
-  RNHostView as SwiftRNHostView,
-} from "@expo/ui/swift-ui";
-import {
-  presentationDetents,
-  presentationDragIndicator,
-} from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { View } from "react-native";
+import { SheetFrame } from "../overlays/native/sheetFrame";
 import { DRAG_HANDLE } from "../theme/expressive";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
-import { NativeHost } from "./NativeHost";
 
 /**
  * The colour behind a sheet's content: on Android M3's surfaceContainerLow
@@ -72,48 +60,22 @@ export type BottomSheetProps = {
 };
 
 /**
- * A modal bottom sheet in the platform's own component: Material 3's
- * `ModalBottomSheet` on Android, with its drag handle, extra large top corners
- * and surfaceContainerLow, over a scrim; SwiftUI's sheet on iOS, fitted to its
- * content, with the system grabber. Use it for a sheet that is not a route,
- * such as a message's memories (C137).
+ * A modal bottom sheet around content that draws its own margins: the kit's
+ * one sheet renderer (`SheetFrame`, UL-14) fitted to its content,
+ * over the modal scrim, with no heading of its own.
+ *
+ * @deprecated Use `Sheet`, which draws the heading, the modal surface and the
+ * margins; screen cards move their callers (UL-30 removes it).
  */
 export function BottomSheet(props: r<BottomSheetProps>) {
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  if (theme.platform === "android") {
-    if (!props.open) return null;
-    return (
-      <NativeHost size={{ width: 0, height: 0 }}>
-        <ModalBottomSheet
-          onDismissRequest={props.onDismiss}
-          containerColor={theme.tokens.popover}
-          contentColor={theme.tokens.foreground}
-          showDragHandle
-        >
-          {/* Compose's host lays a view out at the view's own width, so the content gets a root of the sheet's width (see FormCustom). */}
-          <ComposeRNHostView matchContents>
-            <View style={{ width }}>{props.children}</View>
-          </ComposeRNHostView>
-        </ModalBottomSheet>
-      </NativeHost>
-    );
-  }
   return (
-    <NativeHost size={{ width: 0, height: 0 }}>
-      <SwiftBottomSheet
-        isPresented={props.open}
-        onIsPresentedChange={(open: boolean) => {
-          if (!open) props.onDismiss();
-        }}
-        fitToContents
-        modifiers={[
-          presentationDetents(["medium", "large"]),
-          presentationDragIndicator("visible"),
-        ]}
-      >
-        <SwiftRNHostView matchContents>{props.children}</SwiftRNHostView>
-      </SwiftBottomSheet>
-    </NativeHost>
+    <SheetFrame
+      open={props.open}
+      onDismiss={props.onDismiss}
+      // Fitted to its content and resting at the system heights, as it always did.
+      detents={["fit", "medium", "large"]}
+    >
+      {props.children}
+    </SheetFrame>
   );
 }

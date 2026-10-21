@@ -103,7 +103,7 @@ test("the fade is a native vector gradient from clear to the token's own colour,
   ]);
 });
 
-test("a menu button in the content is bordered on iOS, glass in the control layer; Android's icon button is the same either way", () => {
+test("a menu button is Liquid Glass on iOS in the content too (§0 R-3); Android's icon button is the same either way", () => {
   useThemeKind("ios");
   const props = {
     icon: "sort",
@@ -121,7 +121,7 @@ test("a menu button in the content is bordered on iOS, glass in the control laye
       "buttonStyle",
     ).style;
   expect(style({})).toBe("glass");
-  expect(style({ inContent: true })).toBe("bordered");
+  expect(style({ inContent: true })).toBe("glass");
   expect(
     modifierOf(
       nodes(draw(SelectMenu, props), "SwiftMenu")[0]!,

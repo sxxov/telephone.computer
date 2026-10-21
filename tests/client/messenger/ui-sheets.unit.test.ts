@@ -62,18 +62,19 @@ test("the sheet colour is the modal surface on Android, in light and dark, and t
   expect(sheetColor(themeOf("ios"))).toBe(themeOf("ios").tokens.backgroundList);
 });
 
-test("a sheet route on Android is the modal surface with M3's 28 dp top corners; iOS asks nothing of the system's sheet", () => {
+test("a sheet route on Android is the modal surface with M3's 28 dp top corners, and on both platforms it dims what is behind at every detent (§0 R-9)", () => {
   useThemeKind("android");
   expect(useBar().sheet).toEqual({
     contentStyle: { backgroundColor: MODAL.light },
     sheetCornerRadius: 28,
+    sheetLargestUndimmedDetentIndex: "none",
   });
   useThemeKind("android-dark");
   expect(useBar().sheet).toMatchObject({
     contentStyle: { backgroundColor: MODAL.dark },
   });
   useThemeKind("ios");
-  expect(useBar().sheet).toEqual({});
+  expect(useBar().sheet).toEqual({ sheetLargestUndimmedDetentIndex: "none" });
   // Sources and Sign In are the app's sheet routes, and both take it.
   expect(routeOf("memories/sources")).toContain("...bar.sheet");
   expect(routeOf("settings/sign-in")).toContain("...bar.sheet");

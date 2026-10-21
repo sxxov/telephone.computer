@@ -28,7 +28,6 @@ import {
   ConfirmDialogPage,
   LoadingPage,
   ProgressBarPage,
-  SnackbarPage,
 } from "./feedback";
 import {
   AvatarPage,
@@ -105,12 +104,7 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
   entry("checkbox", "Checkbox", ["Checkbox"], CheckboxPage),
   entry("radio", "Radio", ["Radio"], RadioPage),
   entry("select-menu", "Select menu", ["SelectMenu"], SelectMenuPage),
-  entry(
-    "overflow-menu",
-    "Overflow menu",
-    ["OverflowMenu", "ExpressiveMenuItems"],
-    OverflowMenuPage,
-  ),
+  entry("overflow-menu", "Overflow menu", ["OverflowMenu"], OverflowMenuPage),
   entry("tab-carousel", "Tab carousel", ["TabCarousel"], TabCarouselPage),
   entry("components-page-dots", "Page dots", ["PageDots"], PageDotsPage),
   entry(
@@ -182,7 +176,6 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
     ActivityLabelPage,
   ),
   entry("progress-bar", "Progress bar", ["ProgressBar"], ProgressBarPage),
-  entry("snackbar", "Snackbar", ["Snackbar"], SnackbarPage),
   entry(
     "bottom-sheet",
     "Bottom sheet",

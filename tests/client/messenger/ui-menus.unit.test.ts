@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-  MENU,
-  menuItemCorners,
-} from "../../../packages/client/messenger/src/ui/theme/expressive";
-import {
   draw,
   env,
   load,
@@ -18,39 +14,18 @@ import {
   type Node,
 } from "./ui.support";
 
-// The kit's menus in M3 Expressive on Android (ui.md 1.10, DR-13): a large
-// (16) container in surfaceContainerLow with the level 2 shadow, items extra
-// small (4) with the first and last medium (12) at the outside, and a selected
-// item medium (12) all round. The system menu on iOS.
+// The kit's menu presets: M3 Expressive's menu from the Material module on
+// Android (ui.md 1.10; UL-14 retired the hand-drawn container whose shadow the
+// popup clipped, R3-32), the system menu on iOS.
 
 const { warmNativeSymbols } =
   await import("../../../packages/client/messenger/src/ui/symbols");
 const SelectMenu = await load("components/SelectMenu.tsx", "SelectMenu");
 const OverflowMenu = await load("components/OverflowMenu.tsx", "OverflowMenu");
 
-const corners = (top: number, bottom: number) => ({
-  topStart: top,
-  topEnd: top,
-  bottomStart: bottom,
-  bottomEnd: bottom,
-});
-
 /** A modifier of a node by its type, or undefined. */
 const find = (node: r<Node>, type: string): Modifier | undefined =>
   modifiersOf(node).find((modifier) => modifier.$type === type);
-
-/** The corners an item is clipped to. */
-const clipOf = (node: r<Node>) =>
-  (find(node, "clip")?.shape as { corners: unknown } | undefined)?.corners;
-
-/** The menu's own container: the inner column inside the menu's items. */
-function container(tree: unknown): Node {
-  const [items] = nodes(tree, "DropdownMenu.Items");
-  const columns = nodes(items, "Column");
-  const inner = columns.find((column) => find(column, "background"));
-  if (inner === undefined) throw new Error("No menu container");
-  return inner;
-}
 
 const ITEMS = [
   { key: "reply", label: "Reply" },
@@ -58,25 +33,10 @@ const ITEMS = [
   { key: "info", label: "Message info" },
 ];
 
-test("an item's corners are medium at the container's outside and when selected, extra small between items", () => {
-  expect(menuItemCorners({ index: 0, count: 3 }, false)).toEqual(
-    corners(12, 4),
-  );
-  expect(menuItemCorners({ index: 1, count: 3 }, false)).toEqual(corners(4, 4));
-  expect(menuItemCorners({ index: 2, count: 3 }, false)).toEqual(
-    corners(4, 12),
-  );
-  expect(menuItemCorners({ index: 0, count: 1 }, false)).toEqual(
-    corners(12, 12),
-  );
-  expect(menuItemCorners({ index: 1, count: 3 }, true)).toEqual(
-    corners(12, 12),
-  );
-  expect(MENU).toMatchObject({ container: 16, padding: 4 });
-});
-
-test("the select menu on Android draws M3 Expressive's container inside a Compose menu that draws none of its own", () => {
+test("the select menu on Android is the Material module's menu: no hand-drawn container, no shadow the popup could clip (R3-32)", async () => {
   useThemeKind("android");
+  env.system.os = "android";
+  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
   const tree = draw(SelectMenu, {
     icon: "sort",
     label: "Sort results",
@@ -88,42 +48,16 @@ test("the select menu on Android draws M3 Expressive's container inside a Compos
     selected: "newest",
     onSelect: () => undefined,
   });
-  expect(nodes(tree, "DropdownMenu")[0]?.props).toMatchObject({
-    color: "transparent",
-    shadowElevation: 0,
+  env.system.os = "ios";
+  expect(nodes(tree, "DropdownMenu")).toHaveLength(0);
+  const drawn = (value: unknown): Node[] =>
+    nodes(value, "Column").filter((column) => find(column, "dropShadow"));
+  expect(drawn(tree)).toHaveLength(0);
+  // A menu is a modal surface (ui-library.md §5.5); Material draws its own level 2 shadow inside its popup.
+  expect(nodes(tree, "MenuButtonView")[0]?.props).toMatchObject({
+    containerColor: env.theme.color.surface.modal.base,
+    selectedContainerColor: env.theme.color.state.selected,
   });
-  const box = container(tree);
-  const shadows = modifiersOf(box).filter(
-    (modifier) => modifier.$type === "dropShadow",
-  );
-  // M3's level 2: a key shadow and an ambient one, in the container's shape.
-  expect(shadows).toEqual([
-    expect.objectContaining({ radius: 2, offsetY: 1, alpha: 0.3 }),
-    expect.objectContaining({ radius: 6, spread: 2, offsetY: 2, alpha: 0.15 }),
-  ]);
-  expect(find(box, "clip")?.shape).toEqual({
-    type: "roundedCorner",
-    corners: 16,
-  });
-  // A menu is a modal surface (ui-library.md §5.5).
-  expect(find(box, "background")).toMatchObject({
-    color: env.theme.color.surface.modal.base,
-  });
-  expect(find(box, "padding")).toMatchObject({
-    start: 4,
-    top: 4,
-    end: 4,
-    bottom: 4,
-  });
-  // The chosen item is medium all round in tertiaryContainer; the others take their place's corners.
-  const items = nodes(tree, "DropdownMenuItem");
-  expect(items.map(clipOf)).toEqual([
-    corners(12, 4),
-    corners(12, 12),
-    corners(4, 12),
-  ]);
-  expect(find(items[1]!, "background")).toMatchObject({ color: "#DCDCDC" });
-  expect(find(items[0]!, "background")).toBeUndefined();
 });
 
 test("the overflow menu on Android is Compose's own expressive menu (26ce8142): the more button anchors DropdownMenuPopup, the items in its group, popover colours", async () => {

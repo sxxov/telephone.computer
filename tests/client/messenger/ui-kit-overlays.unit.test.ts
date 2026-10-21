@@ -46,7 +46,7 @@ folderContract("overlays", RFC, {
       selection: "single",
       onSelect: noop,
     },
-    symbols: ["kebab"],
+    symbols: ["sort", "check"],
   },
   Sheet: {
     props: { open: true, title: "Sources", onDismiss: noop, children: "Rows" },

@@ -1,0 +1,333 @@
+import { expect, test } from "bun:test";
+import {
+  dialogsOf,
+  draw,
+  env,
+  modifierOf,
+  modifiersOf,
+  mount,
+  nodes,
+  render,
+  text,
+  useThemeKind,
+  type Component,
+  type Node,
+} from "./ui.support";
+import { kitModule, noop, words } from "./ui-kit.support";
+
+// The overlays' rules (UL-14, ui-library.md §7.5): one menu on each platform
+// (the system menu, the Material module's), the message long press on the
+// shadowless iOS preview, a native popover, one sheet with the modal scrim at
+// every height (§0 R-9), and the dialog and snackbar services drawn by hosts
+// mounted once.
+
+const overlays = await kitModule("overlays/index.ts");
+const controls = await kitModule("controls/index.ts");
+const Menu = overlays.Menu as Component;
+const ContextMenu = overlays.ContextMenu as Component;
+const InfoPopover = overlays.InfoPopover as Component;
+const Sheet = overlays.Sheet as Component;
+const DialogHost = overlays.DialogHost as Component;
+const SnackbarHost = overlays.SnackbarHost as Component;
+const IconButton = controls.IconButton as Component;
+const { warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
+
+type Choose = (options: r<Record<string, unknown>>) => Promise<string | null>;
+type Notify = (
+  text: string,
+  options?: r<{ action?: { label: string; onPress: () => void } }>,
+) => void;
+const dialogs = overlays.dialogs as { choose: Choose };
+const snackbar = overlays.snackbar as { notify: Notify };
+
+const ITEMS = [
+  { key: "mute", label: "Mute", icon: "mute", group: "chat" },
+  { key: "star", label: "Star", icon: "star", group: "chat" },
+  { key: "off", label: "Archive", icon: "copy", disabled: true },
+  { key: "leave", label: "Leave", icon: "exit", tone: "destructive" },
+];
+
+/** Draws on Android with the glyphs the menu needs already drawn, as the app warms them. */
+async function onAndroid(
+  component: Component,
+  props: r<Record<string, unknown>>,
+) {
+  useThemeKind("android");
+  env.system.os = "android";
+  await warmNativeSymbols(
+    ["more", "kebab", "sort", "down", "check", "mute", "star", "copy", "exit"],
+    24,
+    env.theme.tokens.foreground,
+  );
+  const tree = draw(component, props);
+  env.system.os = "ios";
+  return tree;
+}
+
+test("a menu on iOS is the system menu on a glass trigger: groups are sections, a loss is destructive, a choice is the system's checked toggle", () => {
+  useThemeKind("ios");
+  const chosen: string[] = [];
+  const tree = draw(Menu, {
+    trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
+    items: ITEMS,
+    onSelect: (key: string) => chosen.push(key),
+  });
+  const [menu] = nodes(tree, "SwiftMenu");
+  expect(modifierOf(menu!, "buttonStyle").style).toBe("glass");
+  expect(modifierOf(menu!, "buttonBorderShape").shape).toBe("circle");
+  expect(modifierOf(menu!, "accessibilityLabel").label).toBe("More");
+  const [section] = nodes(menu, "Section");
+  expect(nodes(section, "SwiftButton").map((b) => b.props.label)).toEqual([
+    "Mute",
+    "Star",
+  ]);
+  const leave = nodes(menu, "SwiftButton").find(
+    (b) => b.props.label === "Leave",
+  );
+  expect(leave?.props).toMatchObject({
+    role: "destructive",
+    systemImage: "rectangle.portrait.and.arrow.right",
+  });
+  (leave?.props.onPress as () => void)();
+  expect(chosen).toEqual(["leave"]);
+  const sort = draw(Menu, {
+    trigger: { kind: "button", label: "Sort", icon: "sort" },
+    selection: "single",
+    items: [
+      { key: "new", label: "Newest first", selected: true },
+      { key: "old", label: "Oldest first" },
+    ],
+    onSelect: noop,
+  });
+  const [capsule] = nodes(sort, "SwiftMenu");
+  expect(capsule?.props.label).toBe("Sort");
+  expect(modifierOf(capsule!, "buttonBorderShape").shape).toBe("capsule");
+  expect(modifierOf(capsule!, "accessibilityLabel").label).toBe(
+    "Sort, Newest first",
+  );
+  expect(nodes(sort, "Toggle").map((t) => t.props.isOn)).toEqual([true, false]);
+  expect(
+    draw(Menu, {
+      ...{
+        trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
+      },
+      items: [],
+      onSelect: noop,
+    }),
+  ).toBeNull();
+});
+
+test("a menu on Android is the Material module's menu with glyphs, groups and the destructive colour; a disabled item's choice is ignored", async () => {
+  const chosen: string[] = [];
+  const tree = await onAndroid(Menu, {
+    trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
+    items: ITEMS,
+    onSelect: (key: string) => chosen.push(key),
+  });
+  expect(nodes(tree, "DropdownMenu")).toHaveLength(0);
+  const [menu] = nodes(tree, "MenuButtonView");
+  const items = menu?.props.items as Record<string, unknown>[];
+  expect(items.map((item) => [item.key, item.group, item.destructive])).toEqual(
+    [
+      ["mute", "chat", undefined],
+      ["star", "chat", undefined],
+      ["off", undefined, undefined],
+      ["leave", undefined, true],
+    ],
+  );
+  expect(items.every((item) => typeof item.icon === "string")).toBe(true);
+  expect(menu?.props).toMatchObject({
+    description: "More",
+    containerColor: env.theme.color.surface.modal.base,
+    destructiveColor: env.theme.color.status.destructive,
+  });
+  const choose = menu?.props.onItemChosen as (event: unknown) => void;
+  choose({ nativeEvent: { key: "off" } });
+  choose({ nativeEvent: { key: "star" } });
+  expect(chosen).toEqual(["star"]);
+  // A trigger with words shows its glyph there, and TalkBack says the words.
+  const sort = await onAndroid(Menu, {
+    trigger: { kind: "button", label: "Sort", icon: "sort" },
+    items: [{ key: "new", label: "Newest first" }],
+    onSelect: noop,
+  });
+  expect(nodes(sort, "MenuButtonView")[0]?.props.description).toBe("Sort");
+});
+
+test("an icon button with a menu in place of an action is the kit's menu with that button as its trigger", async () => {
+  useThemeKind("ios");
+  const menu = { items: ITEMS, selection: "none", onSelect: noop };
+  const ios = draw(IconButton, {
+    icon: "sort",
+    accessibilityLabel: "Sort",
+    menu,
+  });
+  expect(
+    modifierOf(nodes(ios, "SwiftMenu")[0]!, "accessibilityLabel").label,
+  ).toBe("Sort");
+  const android = await onAndroid(IconButton, {
+    icon: "sort",
+    accessibilityLabel: "Sort",
+    menu,
+  });
+  expect(nodes(android, "MenuButtonView")[0]?.props.description).toBe("Sort");
+  expect(nodes(android, "IconButtonView")).toHaveLength(0);
+});
+
+test("a message's long press is the system context menu over a shadowless preview on iOS, and the feature's selection mode on Android", () => {
+  useThemeKind("ios");
+  const chosen: string[] = [];
+  const props = {
+    items: [
+      { key: "reply", label: "Reply", icon: "reply" },
+      { key: "delete", label: "Delete", icon: "trash", tone: "destructive" },
+    ],
+    onSelect: (key: string) => chosen.push(key),
+    children: "See you at 8",
+    android: {
+      onLongPress: () => chosen.push("selection"),
+      accessibilityLabel: "See you at 8",
+    },
+  };
+  const [preview] = nodes(draw(ContextMenu, props), "ContextPreviewView");
+  expect(preview?.props.actions).toEqual([
+    {
+      key: "reply",
+      title: "Reply",
+      systemImage: "arrowshape.turn.up.left",
+      destructive: false,
+    },
+    { key: "delete", title: "Delete", systemImage: "trash", destructive: true },
+  ]);
+  expect(preview?.props.cornerRadius).toBe(env.theme.radius.bubble);
+  expect(text(preview)).toBe("See you at 8");
+  (preview?.props.onActionChosen as (event: unknown) => void)({
+    nativeEvent: { key: "reply" },
+  });
+  useThemeKind("android");
+  const tree = draw(ContextMenu, props);
+  expect(nodes(tree, "ContextPreviewView")).toHaveLength(0);
+  const [target] = nodes(tree, "Pressable");
+  expect(target?.props.accessibilityLabel).toBe("See you at 8");
+  (target?.props.onLongPress as () => void)();
+  expect(chosen).toEqual(["reply", "selection"]);
+  expect(text(draw(ContextMenu, { ...props, android: undefined }))).toBe(
+    "See you at 8",
+  );
+});
+
+test("an info popover is a named (i) that opens the system popover on iOS and Material's rich tooltip on Android", () => {
+  const props = {
+    title: "Sync",
+    body: "Your phone sends new messages.",
+    accessibilityLabel: "About sync",
+  };
+  useThemeKind("ios");
+  const shown = mount(InfoPopover, props);
+  const [trigger] = nodes(nodes(shown.tree, "Popover.Trigger"), "SwiftButton");
+  expect(modifierOf(trigger!, "accessibilityLabel").label).toBe("About sync");
+  expect(nodes(shown.tree, "Popover")[0]?.props.isPresented).toBe(false);
+  (trigger?.props.onPress as () => void)();
+  shown.flush();
+  expect(nodes(shown.tree, "Popover")[0]?.props.isPresented).toBe(true);
+  expect(words(nodes(shown.tree, "Popover.Content"))).toContain(
+    "Your phone sends new messages.",
+  );
+  useThemeKind("android");
+  const tree = draw(InfoPopover, props);
+  const [tip] = nodes(tree, "RichTooltip");
+  expect(tip?.props.containerColor).toBe(env.theme.color.surface.modal.base);
+  expect(text(nodes(tip, "RichTooltip.Title"))).toBe("Sync");
+  expect(modifiersOf(nodes(tree, "IconButton")[0]!)[0]).toMatchObject({
+    contentDescription: "About sync",
+  });
+});
+
+const background = (tree: unknown): unknown =>
+  modifierOf(
+    nodes(tree, "BottomSheet")[0]!,
+    "presentationBackgroundInteraction",
+  ).interaction;
+
+test("a sheet has its heading on both platforms, on the modal surface, and dims what is behind at every height unless it says none", () => {
+  const props = {
+    open: true,
+    title: "Sources",
+    onDismiss: noop,
+    children: "Rows",
+  };
+  useThemeKind("ios");
+  const ios = draw(Sheet, props);
+  expect(text(ios)).toContain("Sources");
+  expect(background(ios)).toBe("disabled");
+  expect(
+    modifierOf(nodes(ios, "BottomSheet")[0]!, "presentationDetents").detents,
+  ).toEqual(["medium", "large"]);
+  expect(background(draw(Sheet, { ...props, scrim: "none" }))).toEqual({
+    type: "enabledUpThrough",
+    detent: "medium",
+  });
+  useThemeKind("android-dark");
+  const android = draw(Sheet, { ...props, detents: ["large"] });
+  expect(nodes(android, "ModalBottomSheet")[0]?.props).toMatchObject({
+    containerColor: env.theme.color.surface.modal.base,
+    scrimColor: env.theme.color.scrim.modal,
+    skipPartiallyExpanded: true,
+    showDragHandle: true,
+  });
+  expect(text(android)).toContain("Sources");
+  expect(draw(Sheet, { ...props, open: false })).toBeNull();
+});
+
+test("a choice asked through the dialogs service is drawn by the root host, its choices side by side on Android while they fit", async () => {
+  useThemeKind("android");
+  const host = mount(DialogHost, {});
+  host.flush();
+  const answer = dialogs.choose({
+    title: "Delete the message?",
+    choices: [
+      { key: "me", label: "Delete for me" },
+      { key: "all", label: "Delete for everyone", tone: "destructive" },
+    ],
+  });
+  host.update({});
+  expect(dialogsOf(host.tree)).toHaveLength(1);
+  const row = nodes(
+    nodes(host.tree, "AlertDialog.ConfirmButton"),
+    "FlowRow",
+  )[0];
+  const [, everyone] = nodes(row, "TextButton");
+  expect(everyone?.props.colors).toMatchObject({
+    contentColor: env.theme.tokens.destructive,
+  });
+  (everyone?.props.onClick as () => void)();
+  expect(await answer).toBe("all");
+  host.unmount();
+});
+
+test("the snackbar host draws Material's snackbar on Android and a capsule with its action on iOS, which goes by itself", () => {
+  useThemeKind("android");
+  const android = draw(SnackbarHost, {});
+  expect(nodes(android, "ComposeSnackbar")[0]?.props.containerColor).toBe(
+    env.theme.color.accent.fill,
+  );
+  useThemeKind("ios");
+  const host = mount(SnackbarHost, {});
+  host.flush();
+  expect(host.tree).toBeNull();
+  const undone: string[] = [];
+  snackbar.notify("Memory deleted", {
+    action: { label: "Undo", onPress: () => undone.push("undo") },
+  });
+  host.flush();
+  expect(text(host.tree)).toContain("Memory deleted");
+  const action = nodes(host.tree, "Pressable").find(
+    (node: r<Node>) => text(node) === "Undo",
+  );
+  (action?.props.onPress as () => void)();
+  host.flush();
+  expect(undone).toEqual(["undo"]);
+  expect(render(host.tree)).toBeNull();
+  host.unmount();
+});

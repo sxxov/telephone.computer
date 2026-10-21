@@ -1,8 +1,8 @@
 import {
   AlertDialog,
   Column,
+  FlowRow,
   Host,
-  Row,
   Text as ComposeText,
   TextButton,
   TextField,
@@ -91,7 +91,8 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
           </AlertDialog.Text>
         )}
         <AlertDialog.ConfirmButton>
-          <Row horizontalArrangement={{ spacedBy: theme.space.xs }}>
+          {/* Side by side while they fit, then one above another, as Material lays out a dialog's buttons (a `choose` with long choices). */}
+          <FlowRow horizontalArrangement={{ spacedBy: theme.space.xs }}>
             {props.actions.map((action: r<ConfirmDialogAction>) => (
               <TextButton
                 key={action.label}
@@ -105,7 +106,7 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
                 <ComposeText>{action.label}</ComposeText>
               </TextButton>
             ))}
-          </Row>
+          </FlowRow>
         </AlertDialog.ConfirmButton>
         <AlertDialog.DismissButton>
           <TextButton

@@ -3,9 +3,12 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { dialogSlot, type DialogRequest } from "./dialogs";
 
 /**
- * Where `dialogs` draw, mounted once at the app's root (UL-14 mounts it).
- * Stub: today's confirm dialog for every kind; UL-14 draws the system alert,
- * confirmation dialog and Material dialog.
+ * Where `dialogs` draw (DC-13), mounted once at the app's root: the system
+ * alert on iOS (with a text field for `prompt`), Material 3's `AlertDialog`
+ * on Android, whose actions sit side by side while they fit and stack when
+ * they do not (a `choose`). A loss is in the destructive role; Cancel (or
+ * OK, for `tell`) closes it, as do a tap outside and Back, which answer
+ * nothing. The renderer is `ConfirmDialog`, the kit's one native dialog.
  */
 export function DialogHost() {
   const [request, setRequest] = useState<r<DialogRequest> | null>(null);

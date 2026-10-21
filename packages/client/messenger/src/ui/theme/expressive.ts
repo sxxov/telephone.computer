@@ -4,10 +4,8 @@ import { MOTION_ROLES } from "./motion";
 import {
   ANDROID_RADII,
   M3_CORNER,
-  composeCorners,
   cornerStyle,
   segmentRadii,
-  type ComposeCorners,
   type CornerStyle,
   type Segment,
 } from "./radius";
@@ -80,40 +78,6 @@ export const BOTTOM_ACTION = {
   button: ANDROID_SIZES.control.button.large,
   margin: ANDROID_LAYOUT.actionArea,
 } as const;
-
-/**
- * @deprecated An M3 Expressive menu (`SegmentedMenuTokens`); read the radius
- * roles. The container large around the items with the group's 4 dp padding;
- * items extra small, the first and last medium at the container's outside,
- * and the selected item medium all round.
- */
-export const MENU = {
-  container: ANDROID_RADII.menu,
-  padding: 4,
-  item: ANDROID_RADII.menuItem,
-  outer: ANDROID_RADII.menuItemOuter,
-  selected: ANDROID_RADII.menuItemOuter,
-} as const;
-
-/** The corners of a menu item at `index` of `count`: medium at the container's outside and when selected, extra small elsewhere. */
-export function menuItemCorners(
-  segment: r<Segment>,
-  selected: boolean,
-): ComposeCorners {
-  return composeCorners(
-    segmentRadii(segment, MENU.outer, selected ? MENU.outer : MENU.item),
-  );
-}
-
-/**
- * @deprecated M3's elevation level 2 as two shadows, for the one menu the kit
- * still draws itself until UL-14 moves it onto the Expressive module's menu.
- * The app draws no other shadow (§0 R-9).
- */
-export const LEVEL_2_SHADOWS = [
-  { radius: 2, offsetY: 1, alpha: 0.3 },
-  { radius: 6, spread: 2, offsetY: 2, alpha: 0.15 },
-] as const;
 
 /** M3's drag handle on a bottom sheet: a 32 x 4 dp pill, centred in a 48 dp tall area. */
 export const DRAG_HANDLE = {

@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useState } from "react";
 import {
   Button,
   ContextMenu,
-  DialogHost,
   dialogs,
+  IconButton,
   InfoPopover,
   Menu,
   Sheet,
   snackbar,
-  SnackbarHost,
+  Stack,
   Text,
   type ChooseOptions,
   type ConfirmOptions,
@@ -19,45 +20,78 @@ import {
   type SheetProps,
   type TellOptions,
 } from "../../index";
-import { NOTHING, Note, Variant, Variants } from "../Demo";
+import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
 
-const MENUS: readonly (MenuProps & { name: string })[] = [
+/** The query a page opens a state with (`?open=choose`), so a capture needs no tap. */
+function useOpened(): string | undefined {
+  return useLocalSearchParams<{ open?: string }>().open;
+}
+
+const ACTIONS: MenuProps["items"] = [
+  { key: "mute", label: "Mute", icon: "mute", group: "chat" },
+  { key: "star", label: "Star", icon: "star", group: "chat" },
+  { key: "copy", label: "Copy link", icon: "copy", disabled: true },
   {
-    name: "Actions behind a glyph, grouped, one destructive",
-    trigger: { kind: "icon", icon: "more", accessibilityLabel: "More options" },
-    items: [
-      { key: "mute", label: "Mute", icon: "mute", group: "chat" },
-      { key: "star", label: "Star", icon: "star", group: "chat" },
-      {
-        key: "leave",
-        label: "Leave",
-        icon: "exit",
-        tone: "destructive",
-        group: "end",
-      },
-    ],
-    onSelect: NOTHING,
-  },
-  {
-    name: "A single choice behind words",
-    trigger: { kind: "button", label: "Sort", icon: "sort" },
-    selection: "single",
-    items: [
-      { key: "new", label: "Newest first", selected: true },
-      { key: "old", label: "Oldest first" },
-    ],
-    onSelect: NOTHING,
+    key: "leave",
+    label: "Leave",
+    icon: "exit",
+    tone: "destructive",
+    group: "end",
   },
 ];
 
+const SORTS: MenuProps["items"] = [
+  { key: "relevance", label: "Relevance" },
+  { key: "new", label: "Newest first" },
+  { key: "old", label: "Oldest first" },
+];
+
 export function MenuPage() {
+  const [sort, setSort] = useState("new");
+  const sorts = SORTS.map((item) => ({ ...item, selected: item.key === sort }));
   return (
     <Variants>
-      {MENUS.map(({ name, ...menu }) => (
-        <Variant key={name} name={name}>
-          <Menu {...menu} />
-        </Variant>
-      ))}
+      <Variant name="Actions behind a glyph: glyphs, groups, one disabled, one destructive">
+        <Menu
+          trigger={{
+            kind: "icon",
+            icon: "more",
+            accessibilityLabel: "More options",
+          }}
+          items={ACTIONS}
+          onSelect={NOTHING}
+        />
+      </Variant>
+      <Variant name="A single choice behind a glyph (tap one: the check moves)">
+        <Menu
+          trigger={{ kind: "icon", icon: "sort", accessibilityLabel: "Sort" }}
+          selection="single"
+          items={sorts}
+          onSelect={setSort}
+        />
+      </Variant>
+      <Variant name="A single choice behind words">
+        <Menu
+          trigger={{ kind: "button", label: "Sort by", icon: "sort" }}
+          selection="single"
+          items={sorts}
+          onSelect={setSort}
+        />
+      </Variant>
+      <Variant name="IconButton's menu form, beside a plain icon button">
+        <Cluster>
+          <IconButton
+            icon="kebab"
+            accessibilityLabel="More actions"
+            menu={{ items: ACTIONS, onSelect: NOTHING }}
+          />
+          <IconButton icon="add" accessibilityLabel="Add" onPress={NOTHING} />
+        </Cluster>
+      </Variant>
+      <Note>
+        Android draws a trigger with words as its glyph until the Material
+        module's labelled trigger lands (UL-07b).
+      </Note>
     </Variants>
   );
 }
@@ -69,14 +103,15 @@ const CONTEXT: Omit<ContextMenuProps, "children"> = {
     { key: "delete", label: "Delete", icon: "trash", tone: "destructive" },
   ],
   onSelect: NOTHING,
-  android: { onLongPress: NOTHING },
+  android: { onLongPress: NOTHING, accessibilityLabel: "See you at 8" },
 };
 
 export function ContextMenuPage() {
   return (
     <Variants>
       <Note>
-        Long-press the message: the menu on iOS, selection mode on Android.
+        Long-press the message: the system menu over a shadowless preview on
+        iOS, selection mode on Android.
       </Note>
       <ContextMenu {...CONTEXT}>
         <Text textStyle="body">See you at 8</Text>
@@ -94,32 +129,72 @@ const INFO: InfoPopoverProps = {
 export function InfoPopoverPage() {
   return (
     <Variants>
-      <Variant name="Beside a status">
-        <InfoPopover {...INFO} />
+      <Variant name="Beside a status (tap the (i))">
+        <Stack direction="horizontal" gap="item" align="center">
+          <Text textStyle="supporting" tone="secondary">
+            Synced 2 minutes ago
+          </Text>
+          <InfoPopover {...INFO} />
+        </Stack>
       </Variant>
-      <DialogHost />
     </Variants>
   );
 }
 
+const SHEETS = {
+  modal: { detents: ["medium", "large"], scrim: "modal" },
+  large: { detents: ["large"], scrim: "modal" },
+  fit: { detents: ["fit"], scrim: "modal" },
+  half: { detents: ["medium", "large"], scrim: "none" },
+} as const;
+
+type SheetState = keyof typeof SHEETS;
+
+const OPENERS: readonly { state: SheetState; label: string }[] = [
+  { state: "modal", label: "Half and full, dimmed" },
+  { state: "large", label: "Full only (a task to finish)" },
+  { state: "fit", label: "As tall as its content" },
+  { state: "half", label: "Undimmed up to half" },
+];
+
+const isSheet = (open: string | undefined): open is SheetState =>
+  open !== undefined && open in SHEETS;
+
 export function SheetPage() {
-  const [open, setOpen] = useState<"none" | "modal" | "half">("none");
+  const opened = useOpened();
+  const [open, setOpen] = useState<SheetState | null>(
+    isSheet(opened) ? opened : null,
+  );
+  // A deep link to the page that is already open changes its query, not the page.
+  useEffect(() => {
+    if (isSheet(opened)) setOpen(opened);
+  }, [opened]);
+  const shown = SHEETS[open ?? "modal"];
   const sheet: Omit<SheetProps, "children"> = {
-    open: open !== "none",
-    onDismiss: () => setOpen("none"),
+    open: open !== null,
+    onDismiss: () => setOpen(null),
     title: "Sources",
-    detents: open === "half" ? ["medium"] : ["medium", "large"],
-    scrim: open === "half" ? "none" : "modal",
+    detents: shown.detents,
+    scrim: shown.scrim,
   };
   return (
     <Variants>
-      <Button label="Open a sheet" onPress={() => setOpen("modal")} />
-      <Button
-        label="Open an undimmed half sheet"
-        onPress={() => setOpen("half")}
-      />
+      <Variant name="Tap to open (deep link ?open=modal, large, fit or half)">
+        <Stack gap="item">
+          {OPENERS.map((opener) => (
+            <Button
+              key={opener.state}
+              label={opener.label}
+              onPress={() => setOpen(opener.state)}
+            />
+          ))}
+        </Stack>
+      </Variant>
       <Sheet {...sheet}>
-        <Text textStyle="body">The sheet's content.</Text>
+        <Text textStyle="body" tone="secondary">
+          The memories this reply draws on, newest first.
+        </Text>
+        <Button label="Done" onPress={() => setOpen(null)} />
       </Sheet>
     </Variants>
   );
@@ -145,40 +220,56 @@ const PROMPT: PromptOptions = {
   confirmLabel: "Rename",
 };
 
+const ASK = {
+  confirm: () => void dialogs.confirm(CONFIRM),
+  choose: () => void dialogs.choose(CHOOSE),
+  tell: () => void dialogs.tell(TELL),
+  prompt: () => void dialogs.prompt(PROMPT),
+} as const;
+
+const isAsk = (open: string | undefined): open is keyof typeof ASK =>
+  open !== undefined && open in ASK;
+
 export function DialogHostPage() {
+  const opened = useOpened();
+  useEffect(() => {
+    if (isAsk(opened)) ASK[opened]();
+  }, [opened]);
   return (
     <Variants>
       <Note>
-        The host is mounted once at the root; this page mounts its own.
+        The root's host draws them (deep link ?open=confirm, choose, tell or
+        prompt).
       </Note>
-      <Button label="Confirm" onPress={() => void dialogs.confirm(CONFIRM)} />
-      <Button label="Choose" onPress={() => void dialogs.choose(CHOOSE)} />
-      <Button label="Tell" onPress={() => void dialogs.tell(TELL)} />
-      <Button label="Prompt" onPress={() => void dialogs.prompt(PROMPT)} />
-      <DialogHost />
+      <Button label="Confirm a loss" onPress={ASK.confirm} />
+      <Button label="Choose one of two" onPress={ASK.choose} />
+      <Button label="Tell" onPress={ASK.tell} />
+      <Button label="Prompt for a name" onPress={ASK.prompt} />
     </Variants>
   );
 }
 
+const NOTIFY = {
+  plain: () => snackbar.notify("Saved to your memories"),
+  action: () =>
+    snackbar.notify("Saved to Family memories", {
+      action: { label: "Undo", onPress: NOTHING },
+    }),
+} as const;
+
+const isNotice = (open: string | undefined): open is keyof typeof NOTIFY =>
+  open !== undefined && open in NOTIFY;
+
 export function SnackbarHostPage() {
+  const opened = useOpened();
+  useEffect(() => {
+    if (isNotice(opened)) NOTIFY[opened]();
+  }, [opened]);
   return (
     <Variants>
-      <Note>
-        The host is mounted once at the root; this page mounts its own.
-      </Note>
-      <Button
-        label="Notify"
-        onPress={() => snackbar.notify("Saved to memories")}
-      />
-      <Button
-        label="Notify with an action"
-        onPress={() =>
-          snackbar.notify("Memory deleted", {
-            action: { label: "Undo", onPress: NOTHING },
-          })
-        }
-      />
-      <SnackbarHost />
+      <Note>The root's host draws it (deep link ?open=plain or action).</Note>
+      <Button label="Notify" onPress={NOTIFY.plain} />
+      <Button label="Notify with an action" onPress={NOTIFY.action} />
     </Variants>
   );
 }

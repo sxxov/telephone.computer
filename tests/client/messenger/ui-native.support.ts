@@ -113,6 +113,8 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   }),
   // The kit's select menu (DR-01).
   Menu: host("SwiftMenu"),
+  // The kit's info popover: its trigger in place, its content beside it.
+  Popover: compound("Popover", ["Trigger", "Content"]),
   Group: host("SwiftGroup"),
   NavigationStack: host("NavigationStack"),
   Toolbar: compound("SwiftToolbar", ["Content"]),
@@ -171,6 +173,10 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
+  presentationBackgroundInteraction: modifier(
+    "presentationBackgroundInteraction",
+    "interaction",
+  ),
   presentationDetents: modifier("presentationDetents", "detents"),
   scrollContentBackground: modifier("scrollContentBackground", "visibility"),
   presentationDragIndicator: modifier(
@@ -206,6 +212,12 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Box: host("Box"),
   Column: host("Column"),
   Row: host("Row"),
+  FlowRow: host("FlowRow"),
+  // Material's tooltip box (the kit's info popover): its anchor, and the rich tooltip with its slots.
+  TooltipBox: Object.assign(host("TooltipBox"), {
+    RichTooltip: compound("RichTooltip", ["Title", "Text", "Action"]),
+    PlainTooltip: host("PlainTooltip"),
+  }),
   Button: host("ComposeButton"),
   FilledTonalButton: host("FilledTonalButton"),
   TextButton: host("TextButton"),
@@ -293,6 +305,18 @@ await mock.module(
     IconButtonView: host("IconButtonView"),
     SearchFieldView: host("SearchFieldView"),
   }),
+);
+// The app's own iOS module for the message long-press menu (UL-07b): the system context menu over its child.
+await mock.module(
+  realpathSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/modules/context-preview/index.tsx",
+        import.meta.url,
+      ),
+    ),
+  ),
+  () => ({ ContextPreviewView: host("ContextPreviewView") }),
 );
 
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({

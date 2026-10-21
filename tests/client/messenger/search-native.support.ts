@@ -66,6 +66,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   ]),
   Form: host("Form"),
   Section: host("Section"),
+  Popover: compound("Popover", ["Trigger", "Content"]),
   Toggle: host("Toggle"),
   RNHostView: host("SwiftRNHostView"),
   SwipeActions: compound("SwipeActions", ["Actions"]),
@@ -112,6 +113,10 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     "presentationDragIndicator",
     "visibility",
   ),
+  presentationBackgroundInteraction: modifier(
+    "presentationBackgroundInteraction",
+    "interaction",
+  ),
   progressViewStyle: modifier("progressViewStyle", "style"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
@@ -138,6 +143,11 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Box: host("Box"),
   Column: host("Column"),
   Row: host("Row"),
+  FlowRow: host("FlowRow"),
+  TooltipBox: Object.assign(host("TooltipBox"), {
+    RichTooltip: compound("RichTooltip", ["Title", "Text", "Action"]),
+    PlainTooltip: host("PlainTooltip"),
+  }),
   Button: host("ComposeButton"),
   FilledTonalButton: host("FilledTonalButton"),
   TextButton: host("TextButton"),

@@ -1,8 +1,6 @@
 import { expect, test } from "bun:test";
 import {
   LIST,
-  MENU,
-  menuItemCorners,
   segmentCorners,
 } from "../../../packages/client/messenger/src/ui/theme/expressive";
 import { iosLayoutMargin } from "../../../packages/client/messenger/src/ui/theme/iosLayout";
@@ -312,7 +310,7 @@ test("a photo in a bubble keeps concentric corners, and elsewhere stays small", 
   });
 });
 
-test("one corner helper draws a shape in a group: the list's segments, the menu's items and theme v1's helpers all come from it", () => {
+test("one corner helper draws a shape in a group: the list's segments and theme v1's helpers all come from it (Material's menu draws its own items, UL-14)", () => {
   const { segmentOuter, segmentInner } = ANDROID.radius;
   expect([segmentOuter, segmentInner]).toEqual([16, 4]);
   for (const count of [1, 2, 3])
@@ -336,13 +334,6 @@ test("one corner helper draws a shape in a group: the list's segments, the menu'
         bottomStart: bottom,
         bottomEnd: bottom,
       });
-      // A menu item is medium at the container's edge and when picked, extra small elsewhere.
-      expect(menuItemCorners(segment, true)).toEqual(
-        composeCorners(corners(MENU.outer)),
-      );
-      expect(menuItemCorners(segment, false)).toEqual(
-        composeCorners(segmentRadii(segment, MENU.outer, MENU.item)),
-      );
     }
   expect(LIST).toMatchObject({ gap: 2, outer: 16, inner: 4, groupGap: 24 });
 });

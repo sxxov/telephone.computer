@@ -9,7 +9,7 @@ import {
   SnackbarHostPage,
 } from "./pages";
 
-/** The pages of `src/ui/overlays` (UL-08's stub facades; UL-14 fills them). */
+/** The pages of `src/ui/overlays`: menus, the long press, the popover, the sheet and the services (UL-14). */
 export const OVERLAY_PAGES: readonly CataloguePage[] = [
   entry("menu", "Menu", ["Menu"], MenuPage),
   entry("context-menu", "Context menu", ["ContextMenu"], ContextMenuPage),

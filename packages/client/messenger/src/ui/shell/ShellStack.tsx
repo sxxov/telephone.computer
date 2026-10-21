@@ -89,7 +89,8 @@ const SCROLL_EDGE = { top: "automatic" } as const;
  * page colour, so the bar and the page are one surface; iOS asks nothing.
  * `sheet` is a form sheet route's look on Android (ui.md 1.10, DR-13):
  * surfaceContainerLow with M3's extra large top corners (the screen's own
- * background is `sheetColor`); iOS keeps the system's sheet.
+ * background is `sheetColor`); iOS keeps the system's sheet. On both it dims
+ * what is behind at every detent, the half height included (§0 R-9).
  * `form` is the route of a native form (`FormScreen`): `grouped` on Android,
  * and on iOS the transparent bar of `standard`, since the form insets its
  * rows under the bar itself and scrolls under it with the edge effect (ui.md
@@ -130,10 +131,11 @@ export function useBar(): {
       grouped,
       form: ios ? standard : grouped,
       sheet: ios
-        ? {}
+        ? { sheetLargestUndimmedDetentIndex: "none" }
         : {
             contentStyle: { backgroundColor: sheet },
             sheetCornerRadius: CORNER.extraLarge,
+            sheetLargestUndimmedDetentIndex: "none",
           },
     };
   }, [ios, page, sheet]);

@@ -11,6 +11,9 @@ import {
   type Node,
 } from "./ui.support";
 
+const { warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
+
 // The controls of the Material 3 Expressive kit (DR-01, ui.md 1.10): each is
 // the platform's own component where it has one.
 
@@ -23,7 +26,6 @@ const ButtonGroup = await load("components/ButtonGroup.tsx", "ButtonGroup");
 const Fab = await load("components/Fab.tsx", "Fab");
 const Loading = await load("components/Loading.tsx", "Loading");
 const SearchField = await load("components/SearchField.tsx", "SearchField");
-const Snackbar = await load("components/Snackbar.tsx", "Snackbar");
 
 const noop = () => undefined;
 const SORTS = [
@@ -71,8 +73,10 @@ test("a bottom sheet is Material's modal sheet with its drag handle on Android, 
   expect(nodes(ios, "BottomSheet")[0]?.props.isPresented).toBe(true);
 });
 
-test("an Android menu marks the chosen option with a container and a check, and keeps every label in line", () => {
+test("an Android menu that picks one checks the chosen option in the Material module's menu, and keeps every label in line", async () => {
   useThemeKind("android");
+  env.system.os = "android";
+  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
   const picked: string[] = [];
   const tree = draw(SelectMenu, {
     icon: "sort",
@@ -81,23 +85,22 @@ test("an Android menu marks the chosen option with a container and a check, and 
     selected: "relevance",
     onSelect: (key: string) => picked.push(key),
   });
-  const items = nodes(tree, "DropdownMenuItem");
-  expect(items).toHaveLength(2);
-  const backgrounds = items.map((item: r<Node>) =>
-    modifiersOf(item).find((modifier) => modifier.$type === "background"),
-  );
-  expect(backgrounds[0]).toMatchObject({ color: env.theme.tokens.container });
-  expect(backgrounds[1]).toBeUndefined();
-  // Every item has a leading slot: the check on the chosen one, a spacer of its size on the rest.
-  const leading = items.map(
-    (item: r<Node>) => nodes(item, "DropdownMenuItem.LeadingIcon")[0],
-  );
-  expect(leading.every((slot) => slot !== undefined)).toBe(true);
-  expect(nodes(leading[1], "ComposeSpacer")).toHaveLength(1);
-  expect(
-    modifiersOf(items[0]!).find((modifier) => modifier.$type === "semantics"),
-  ).toMatchObject({ contentDescription: "Relevance, selected" });
-  (items[1]?.props.onClick as () => void)();
+  env.system.os = "ios";
+  // One Android menu (R3-32): the module's, never a hand-drawn container.
+  expect(nodes(tree, "DropdownMenu")).toHaveLength(0);
+  const [menu] = nodes(tree, "MenuButtonView");
+  const items = menu?.props.items as { checked?: boolean; icon?: string }[];
+  expect(items.map((item) => item.checked)).toEqual([true, false]);
+  // The unpicked choice keeps the check's room, so the labels line up.
+  expect(items[1]?.icon).toBeDefined();
+  expect(menu?.props).toMatchObject({
+    description: "Sort results, Relevance",
+    selectedContainerColor: env.theme.color.state.selected,
+  });
+  expect(menu?.props.checkIcon).not.toBe("");
+  (menu?.props.onItemChosen as (event: unknown) => void)({
+    nativeEvent: { key: "newest" },
+  });
   expect(picked).toEqual(["newest"]);
 });
 
@@ -195,15 +198,8 @@ test("the FAB, the loading indicator, the search bar and the snackbar are Materi
     "Search chats",
   );
   expect(nodes(search, "DockedSearchBar")).toHaveLength(0);
-  const snack = draw(Snackbar, { message: "Saved" });
-  expect(nodes(snack, "SnackbarHost")).toHaveLength(1);
-  expect(nodes(snack, "ComposeSnackbar")[0]?.props.containerColor).toBe(
-    env.theme.tokens.primary,
-  );
   useThemeKind("ios-glass");
   expect(
     draw(Fab, { icon: "add", label: "New chat", onPress: noop }),
   ).toBeNull();
-  expect(text(draw(Snackbar, { message: "Saved" }))).toBe("Saved");
-  expect(draw(Snackbar, { message: null })).toBeNull();
 });

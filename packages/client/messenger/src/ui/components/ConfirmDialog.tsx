@@ -45,6 +45,9 @@ export type ConfirmDialogProps = {
  * Material 3 `AlertDialog` (Jetpack Compose), with a `TextField` when it asks
  * for text. It is shown while `visible` and closes without choosing on
  * Cancel, a tap outside it or the back gesture, which run `onCancel`.
+ *
+ * It is the renderer of `DialogHost` (UL-14). A screen asks through
+ * `dialogs` rather than drawing it; direct use is deprecated (UL-30).
  */
 export function ConfirmDialog(props: r<ConfirmDialogProps>) {
   const theme = useTheme();

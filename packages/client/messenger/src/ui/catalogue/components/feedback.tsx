@@ -12,7 +12,6 @@ import { PrimaryButton } from "../../components/PrimaryButton";
 import { ProgressBar } from "../../components/ProgressBar";
 import { SecondaryButton } from "../../components/SecondaryButton";
 import { BottomSheet, SheetHandle } from "../../components/Sheet";
-import { Snackbar } from "../../components/Snackbar";
 import { Text } from "../../components/Text";
 import { CORNER } from "../../theme/expressive";
 import { useTheme } from "../../theme/useTheme";
@@ -64,39 +63,6 @@ export function ProgressBarPage() {
       <Variant name="Out of range is clamped">
         <ProgressBar value={1.6} label="Importing chats" />
       </Variant>
-    </Variants>
-  );
-}
-
-export function SnackbarPage() {
-  const [shown, setShown] = useState(1);
-  const message = (n: number) => `Saved to Family memories (${String(n)})`;
-  return (
-    <Variants>
-      <Variant name="Message with an action (tap to show another)">
-        <SecondaryButton
-          label="Show a snackbar"
-          onPress={() => setShown(shown + 1)}
-        />
-        <Snackbar
-          message={message(shown)}
-          action={{ label: "Undo", onPress: NOTHING }}
-        />
-      </Variant>
-      <Variant name="Persistent, long message">
-        <Snackbar
-          message={LONG_NOTE}
-          persistent
-          action={{ label: "Retry", onPress: NOTHING }}
-        />
-      </Variant>
-      <Variant name="No message shows nothing">
-        <Snackbar message={null} />
-      </Variant>
-      <Note>
-        iOS draws a quiet capsule with the message only: the action is a
-        screen's button there.
-      </Note>
     </Variants>
   );
 }

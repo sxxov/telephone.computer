@@ -39,6 +39,8 @@ const CANCEL_LABEL = "Cancel";
  * Puts the actions on screen and runs the one the person picks. The
  * destructive action is last before Cancel, as the system draws it, and a
  * cancelled sheet runs nothing.
+ *
+ * @deprecated Use `dialogs.choose` (UL-14); screen cards move their callers.
  */
 export function presentActions(
   presenter: r<ActionPresenter>,
@@ -76,7 +78,11 @@ export function presentActions(
   ]);
 }
 
-/** The system alert that tells the person how something ended, with its one OK. */
+/**
+ * The system alert that tells the person how something ended, with its one OK.
+ *
+ * @deprecated Use `dialogs.tell` (UL-14); screen cards move their callers.
+ */
 export function tellOutcome(
   presenter: r<ActionPresenter>,
   title: string,

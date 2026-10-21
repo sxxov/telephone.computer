@@ -20,8 +20,14 @@ import { NativeHost } from "../components/NativeHost";
 import type { Layout as Placement } from "../components/layout";
 import { iosHitArea } from "../components/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
+import { Menu } from "../overlays/Menu";
 import { useLayout } from "../primitives/layout";
-import type { ActionTone, Emphasis, Layout } from "../primitives/vocabulary";
+import type {
+  ActionTone,
+  Emphasis,
+  Layout,
+  MenuItem,
+} from "../primitives/vocabulary";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import {
@@ -34,11 +40,25 @@ import {
   type MaterialColors,
 } from "./look";
 
-export type IconButtonProps = {
+/**
+ * The menu an icon button opens in place of an action (UL-14): the kit's
+ * `Menu` with this button as its trigger. `single` marks the picked item.
+ */
+type IconButtonMenu = {
+  items: readonly MenuItem[];
+  selection?: "none" | "single";
+  onSelect: (key: string) => void;
+};
+
+/** What a press does: an action, or a menu (the menu form). */
+type IconButtonPress =
+  | { onPress: () => void; menu?: never }
+  | { menu: IconButtonMenu; onPress?: never };
+
+export type IconButtonProps = IconButtonPress & {
   icon: IconName;
   /** Required: the button shows no words, so this is all a screen reader has. */
   accessibilityLabel: string;
-  onPress: () => void;
   /**
    * `primary` is filled (Send); `secondary` (the default) is glass on iOS and
    * tonal on Android, a quiet button with a visible fill (the suggestion's
@@ -152,9 +172,30 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
 /**
  * A button that is a glyph, in the platform's touch target (44 pt, 48 dp)
  * whatever its drawn size: a Liquid Glass circle on iOS (§0 R-3), M3
- * Expressive's icon button on Android. UL-14 adds its menu form.
+ * Expressive's icon button on Android. With `menu` in place of `onPress` it
+ * opens that menu: the hook-in is the kit's `Menu`, which owns the trigger
+ * of every menu (UL-14), so emphasis, size and busy do not apply to it.
  */
 export function IconButton(props: r<IconButtonProps>) {
+  if (props.menu !== undefined)
+    return (
+      <Menu
+        trigger={{
+          kind: "icon",
+          icon: props.icon,
+          accessibilityLabel: props.accessibilityLabel,
+        }}
+        {...props.menu}
+        {...(props.layout === undefined ? {} : { layout: props.layout })}
+      />
+    );
+  return <PressIconButton {...props} onPress={props.onPress} />;
+}
+
+/** The icon button of an action. */
+function PressIconButton(
+  props: r<Omit<IconButtonProps, "menu" | "onPress"> & { onPress: () => void }>,
+) {
   const theme = useTheme();
   const layout = useLayout(props.layout);
   const look: IconLook = {

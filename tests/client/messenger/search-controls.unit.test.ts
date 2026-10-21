@@ -7,15 +7,12 @@ import {
   everyNode,
   loadSource,
   modifierOf,
-  modifiersOf,
   mount,
   nodes,
-  pressable,
   render,
   styleOf,
   text,
   useThemeKind,
-  type Node,
 } from "./ui.support";
 // After `ui.support`, before any component: the native menus and forms.
 import { onAndroid, onIos } from "./search-native.support";
@@ -92,7 +89,7 @@ test("on iOS the scope is a segmented picker under the bar, All, Messages and Me
   ).toBe(true);
 });
 
-test("on iOS Sort is the system menu on a Liquid Glass circle beside the scope, its symbol a bar button's size, its choices an inline picker that marks the chosen order", () => {
+test("on iOS Sort is the system menu on a Liquid Glass circle beside the scope, its symbol an icon button's size, its choices the system's checked toggles", () => {
   useThemeKind("ios");
   const { shown, calls } = header();
   const [menu] = nodes(shown.tree, "SwiftMenu");
@@ -101,29 +98,21 @@ test("on iOS Sort is the system menu on a Liquid Glass circle beside the scope, 
   );
   expect(modifierOf(menu!, "buttonStyle").style).toBe("glass");
   expect(modifierOf(menu!, "buttonBorderShape").shape).toBe("circle");
-  // The symbol is the menu's label element.
+  // The symbol is the menu's label element, at an icon button's glyph size (R3-31).
   const symbol = menu?.props.label as Parameters<typeof modifierOf>[0];
   expect(modifierOf(symbol, "font")).toMatchObject({
-    textStyle: "body",
-    weight: "medium",
+    size: env.theme.size.icon.button.glyph,
+    weight: "semibold",
   });
-  const [picker] = nodes(menu, "Picker");
-  expect(picker?.props.selection).toBe("relevance");
-  expect(modifierOf(picker!, "pickerStyle").style).toBe("inline");
-  const options = nodes(menu, "Pressable").filter(
-    (node) => node.props.accessibilityRole === "radio",
-  );
-  expect(options.map((node) => node.props.accessibilityLabel)).toEqual([
+  // The orders are the system's checked toggles (ui.md 6.7: the system checkmark, never a custom glyph).
+  const options = nodes(menu, "Toggle");
+  expect(options.map((node) => node.props.label)).toEqual([
     "Relevance",
     "Newest first",
     "Oldest first",
   ]);
-  expect(options.map((node) => node.props.accessibilityState)).toEqual([
-    { checked: true },
-    { checked: false },
-    { checked: false },
-  ]);
-  (options[2]?.props.onPress as () => void)();
+  expect(options.map((node) => node.props.isOn)).toEqual([true, false, false]);
+  (options[2]?.props.onIsOnChange as (on: boolean) => void)(true);
   expect(calls).toEqual(["sort oldest"]);
   // The label follows the order in use, and no coordinate is anywhere near it.
   const oldest = header({ ...STATE, sort: "oldest" });
@@ -133,11 +122,11 @@ test("on iOS Sort is the system menu on a Liquid Glass circle beside the scope, 
   ).toBe("Sort results, Oldest first");
 });
 
-test("on Android the scope is Material's segmented button row and Sort drops a menu that closes when an order is chosen", async () => {
+test("on Android the scope is Material's segmented button row and Sort is the Material module's menu that picks one order", async () => {
   useThemeKind("android");
   onAndroid();
   await warmNativeSymbols(["sort"], 24, env.theme.tokens.foreground);
-  await warmNativeSymbols(["check"], 20, env.theme.tokens.accentForeground);
+  await warmNativeSymbols(["check"], 24, env.theme.tokens.foreground);
   const { shown, calls } = header({ ...STATE, tab: "memories" });
   const [row] = nodes(shown.tree, "SegmentedButtonRow");
   expect(row).toBeDefined();
@@ -154,63 +143,20 @@ test("on Android the scope is Material's segmented button row and Sort drops a m
   ]);
   (segments[1]?.props.onClick as () => void)();
   expect(calls).toEqual(["tab messages"]);
-  // The sort button is a 48 dp icon button; its menu is closed until it is pressed.
-  const button = pressable(shown.tree, "Sort results, Relevance");
-  expect(nodes(button.props.native as Node, "ComposeIcon")).toHaveLength(1);
-  const closed = nodes(shown.tree, "ComposeDropdownMenu")[0]!;
-  expect(closed.props.expanded).toBe(false);
-  (button.props.onPress as () => void)();
-  shown.update({
-    state: { ...STATE, tab: "memories" },
-    onTab: () => undefined,
-    onSort: (sort: string) => calls.push(`sort ${sort}`),
-  });
-  const open = nodes(shown.tree, "ComposeDropdownMenu")[0]!;
-  expect(open.props.expanded).toBe(true);
-  const items = nodes(open, "ComposeMenuItem");
-  expect(items.map((item) => text(item))).toEqual([
+  // Sort is the Material module's menu (R3-32): Material anchors, opens and closes it, its picked order checked
+  // in the selected state and every label in line.
+  const [menu] = nodes(shown.tree, "MenuButtonView");
+  expect(menu?.props.description).toBe("Sort results, Relevance");
+  const items = menu?.props.items as { label: string; checked?: boolean }[];
+  expect(items.map((item) => item.label)).toEqual([
     "Relevance",
     "Newest first",
     "Oldest first",
   ]);
-  // M3 Expressive's menu that picks one (12555f44, the kit's SelectMenu): the
-  // chosen order leads with a check in tertiaryContainer with the medium
-  // shape; the others keep the same leading space, so every label lines up.
-  expect(
-    items.map((item) => nodes(item, "ComposeMenuItem.TrailingIcon").length),
-  ).toEqual([0, 0, 0]);
-  const leading = items.map(
-    (item) => nodes(item, "ComposeMenuItem.LeadingIcon")[0],
-  );
-  expect(leading.map((slot) => nodes(slot, "ComposeIcon").length)).toEqual([
-    1, 0, 0,
-  ]);
-  expect(leading.map((slot) => nodes(slot, "ComposeSpacer").length)).toEqual([
-    0, 1, 1,
-  ]);
-  const fills = items.map((item) =>
-    modifiersOf(item)
-      .filter((one) => one.$type === "background")
-      .map((one) => one.color),
-  );
-  expect(fills).toEqual([[env.theme.tokens.container], [], []]);
-  // The items take M3 Expressive's menu corners (DR-13): the chosen one medium all round, the others extra small
-  // between items and medium at the container's outside.
-  const corners = (top: number, bottom: number) => ({
-    type: "roundedCorner",
-    corners: {
-      topStart: top,
-      topEnd: top,
-      bottomStart: bottom,
-      bottomEnd: bottom,
-    },
+  expect(items.map((item) => item.checked)).toEqual([true, false, false]);
+  (menu?.props.onItemChosen as (event: unknown) => void)({
+    nativeEvent: { key: "newest" },
   });
-  expect(
-    items.map(
-      (item) => modifiersOf(item).find((one) => one.$type === "clip")?.shape,
-    ),
-  ).toEqual([corners(12, 12), corners(4, 4), corners(4, 12)]);
-  (items[1]?.props.onClick as () => void)();
   expect(calls).toEqual(["tab messages", "sort newest"]);
   onIos();
 });
