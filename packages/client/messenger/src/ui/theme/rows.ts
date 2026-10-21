@@ -147,3 +147,10 @@ export function markPlacement(
 export function swipeActionWidth(theme: r<Theme>): number {
   return theme.size.avatar.chatRow + theme.spacing[6];
 }
+
+/**
+ * Material's checkbox, as a virtualised row draws it without a Compose host
+ * (the native form row draws the control itself): an 18 dp box with 2 dp
+ * corners, filled when ticked, in its 24 dp icon box (M3 checkbox tokens).
+ */
+export const CHECKBOX = { box: 18, corner: 2 } as const;

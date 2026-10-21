@@ -142,7 +142,8 @@ test("§0 R-5: a radio leads the row on both platforms; a multiple choice leads 
   expect(order("multi", false)).toEqual(["radioOff", "forward"]);
   onPlatform("android");
   expect(order("single", true)).toEqual(["radioOn", "forward"]);
-  expect(order("multi", true)).toEqual(["forward", "checkboxOn"]);
+  // A ticked Android checkbox is Compose's filled box with its check, as the native row draws it.
+  expect(order("multi", true)).toEqual(["forward", "check"]);
   expect(order("multi", false)).toEqual(["forward", "checkboxOff"]);
   onPlatform("ios");
 });
@@ -381,7 +382,7 @@ test("SelectionMark draws R-5's symbol on each platform, quiet when empty or dis
     ["ios", "multi", true, "checkCircle"],
     ["ios", "multi", false, "radioOff"],
     ["android", "single", false, "radioOff"],
-    ["android", "multi", true, "checkboxOn"],
+    ["android", "multi", true, "check"],
     ["android", "multi", false, "checkboxOff"],
   ] as const;
   for (const [kind, choice, selected, symbol] of cases) {
@@ -398,6 +399,14 @@ test("SelectionMark draws R-5's symbol on each platform, quiet when empty or dis
       names: [symbol],
     });
   }
+  onPlatform("android");
+  const ticked = draw(SelectionMark, { kind: "multi", selected: true });
+  expect(
+    nodes(ticked, "View").some(
+      (node: r<Node>) =>
+        styleOf(node).backgroundColor === env.theme.color.accent.fill,
+    ),
+  ).toBe(true);
   onPlatform("ios");
 });
 

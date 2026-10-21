@@ -1,5 +1,8 @@
+import { View } from "react-native";
+import { HIDDEN } from "../components/a11y";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
+import { CHECKBOX } from "../theme/rows";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 
@@ -26,6 +29,41 @@ export function markSymbol(
 }
 
 /**
+ * Android's ticked checkbox as Compose draws it (filled, the check in the
+ * colour on it), where the symbol font has only the outlined box: so a
+ * virtualised row's mark and a native form row's control look the same.
+ */
+function TickedBox(props: r<{ theme: Theme; disabled: boolean }>) {
+  const { theme } = props;
+  return (
+    <View
+      {...HIDDEN}
+      style={{
+        width: theme.size.icon.row.glyph,
+        height: theme.size.icon.row.glyph,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          width: CHECKBOX.box,
+          height: CHECKBOX.box,
+          borderRadius: CHECKBOX.corner,
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: props.disabled
+            ? theme.color.text.disabled
+            : theme.color.accent.fill,
+        }}
+      >
+        <Icon name="check" size="inline" tone="onAccent" />
+      </View>
+    </View>
+  );
+}
+
+/**
  * A choice's mark, drawn per §0 R-5. The kit places it (a row's `selection`):
  * a radio leads the row on both platforms, a multiple choice leads it on iOS
  * and trails it on Android (`markPlacement`). A chosen mark is in the label
@@ -35,6 +73,8 @@ export function markSymbol(
  */
 export function SelectionMark(props: r<SelectionMarkProps>) {
   const theme = useTheme();
+  if (theme.platform === "android" && props.kind === "multi" && props.selected)
+    return <TickedBox theme={theme} disabled={props.disabled === true} />;
   const tone =
     props.disabled === true
       ? "tertiary"
