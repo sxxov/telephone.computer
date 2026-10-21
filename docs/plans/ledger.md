@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-13 done — 2026-10-21
+
+- **Change:** `fbf2b93f`, `ea6a0430` (hashes before rebase): `src/ui/fields`: TextField (iOS labelled form row with prefix, field and trailing action in one stable row; Android M3 outlined field with role colours; kinds for keyboard, capitals and autofill), MessageInput (growing lines), SearchField (iOS `header` is the stacked native-stack search, `hideWhenScrolling` off; iOS sheets and pickers draw the same capsule in place; Android everywhere the module's 48 dp field with a back arrow that ends search; one active state; `onActiveChange` for UL-16), AddressField (field and entries joined, R3-53), PhoneNumberField (country row and prefixed number; a `dialogs.choose` picker until UL-17). FormTextField, FormField and the old SearchField now draw the new fields.
+- **Open:** the module's icon view keeps its first bitmap, so the back arrow is drawn over the glyph in JS until UL-07b's native build; FormSection's `fields` flag for Android (UL-12); About You, Space Details and Choose Chats recaptured in the phase batch.
+- **Evidence:** ui-kit-search (7), ui-kit-fields (14); tests pinning old looks rewritten (space-form, space-flow-steps, space-flow-views, ui-expressive-controls). Android Kit captures (not on the live board). Gate below.
+- **Gate:** all 259 messenger, contracts and snapshot files each in its own process (41 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `97386b9c`.
+
 ## UL-15 done — 2026-10-21
 
 - **Change:** `68deab1b`, `78f2750d`: `src/ui/identity` and `src/ui/feedback`: Avatar (size roles, one neutral monogram, photo with fallback, network logo at the corner, add badge (+), remove mark; rings from the surface behind), IconTile (Android 40 dp circle; iOS rows draw the bare symbol), HeroIcon (the 12-sided cookie at 56 on both platforms, R3-40, R3-49), Badge (counts, `badgeCap`), NetworkBadge and BrandLogo (labels from `lib/network`; `ui/networks.ts` deleted), SpaceIcon; Callout (tone, glyph, action, an image demo, one live region), Progress, StepProgress ("Step n of N" over one bar), Spinner, PageDots. New `theme/marks.ts`. Old components stay, deprecated.
