@@ -29,31 +29,31 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
 | DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit IconButton `2cb72b7c`, AvatarButtons gone `c5f1e36a`, SendButtons and AttachMenu `116a0b12`; old GlassIconButton UL-30 |
 | DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
-| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: Chats and search on SearchField `2f06fd38`; Forward UL-21, Choose Chats UL-25 |
+| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: Chats and search `2f06fd38`, Forward `116a0b12`, Choose Chats `b9b558fa`; old SearchField alias UL-30 |
 | DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
-| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | doing: chats `c5f1e36a`, search results `2f06fd38`, Forward and chat choice `116a0b12`; Choose Chats UL-25 |
-| DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | doing: chat settings and settings `299f4004`; Space members UL-25 |
-| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: settings and chat settings `299f4004`; the rest in UL-21, UL-25 |
-| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
+| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | done: chats `c5f1e36a`, search results `2f06fd38`, Forward `116a0b12`, Choose Chats `b9b558fa` |
+| DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | done: settings and chat settings `299f4004`, Space members and links `b9b558fa` |
+| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: settings and chat settings `299f4004`, Spaces `b9b558fa`; old status views UL-30 |
+| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; Spaces' notes and banners `b9b558fa`; the rest in UL-30 |
 | DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | doing: Menu `cfa72747`; AttachMenu `116a0b12`; SourcesMenu `2f06fd38`; long-press on ContextMenu (iOS module compiled in UL-07b) |
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | doing: Sheet `cfa72747`; ReplySheet `116a0b12`, memory sheet `2f06fd38`, SignInSheet `299f4004`; old Sheet aliases UL-30 |
-| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | doing: settings, chat settings, first run, search on dialogs; UL-21, UL-25 |
+| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | doing: dialogs on settings, chat settings, first run, search, Spaces `b9b558fa`; ConfirmHost and presentActions aliases UL-30 |
 | DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | doing: snackbar `cfa72747`, RememberRowView gone `116a0b12`; snackbar over the keyboard UL-30 |
 | DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | done `c5f1e36a` (TabCarousel only in the catalogue until UL-30) |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
-| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading in UL-16/UL-25 |
+| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading gone `b9b558fa`; FormProgress alias UL-30 |
 | DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
 | DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | doing: one title recipe in the templates `58967b94`; route registries UL-40 |
-| DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | doing: templates `58967b94`; callers in UL-20, UL-24, UL-25 |
+| DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | done: templates `58967b94`; Chats, first run, new Space on them; StepFrame gone `b9b558fa` |
 | DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | doing: one Surface, relative ladder `d3fc55e3`; Bubble and ReplySheet shadows gone `116a0b12`; value rules in the kit UL-30 |
 | DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
 | DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | done `2f06fd38` |
 | DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | done `299f4004` |
-| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | doing: IconList in first run `d3a530ec`; planBullets UL-25 |
-| DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | doing: Art in the kit `2c0827f9`; SpaceIllustration and GiftArt UL-25 |
+| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | done: IconList in first run `d3a530ec`, plan features an array `b9b558fa` |
+| DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | done: Art in the kit `2c0827f9`; SpaceIllustration on Art `b9b558fa` |
 | DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | done `d3a530ec`, `299f4004` |
 | DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | done `d3fc55e3` |
 | DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | done `d3a530ec` (CopyCodeButton gone) |
@@ -61,7 +61,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | done `d3fc55e3` (rings read the surface behind them) |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | doing: chats `c5f1e36a`, memories `2f06fd38`, conversation `116a0b12` |
-| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText on Welcome `d3a530ec`, MessageText `116a0b12`; LegalLinks UL-25 |
+| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | done: LinkText on Welcome `d3a530ec`, MessageText `116a0b12`, LegalLinks `b9b558fa` |
 | DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | done `d3a530ec` |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | done `cfa72747` |
 | DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
@@ -106,9 +106,9 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | doing: Callout with an empty media slot `d3a530ec`; demo from DR-11 |
 | R3-07 | iOS PiP | Live Activity captured, PiP prototyped, both shown (owner, RFC §11) | DR-11 | open |
 | R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | done on Android `d3a530ec` |
-| R3-09 | Gift title "Welcome" | copy | UL-25 | open |
-| R3-10 | Gift body copy | copy | UL-25 | open |
-| R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | doing: FlowPage screenTitle `58967b94`; Gift UL-25 |
+| R3-09 | Gift title "Welcome" | copy | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-10 | Gift body copy | copy | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | done in code `b9b558fa`; frames at UL-31 |
 | R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | doing: built `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
@@ -125,7 +125,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: ContextMenu on context-preview `cfa72747`; iOS check waits for UL-07b |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | done in code `116a0b12`: reply sheet on the modal surface, no shadow, the rest dimmed; `scrim: none` removed; frames at UL-31 |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | done in code `116a0b12`: quiet IconButton with the Insert icon fills the composer (ui.md §3.2); frames at UL-31 |
-| R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: Forward on the kit field `116a0b12`; Choose Chats UL-25 |
+| R3-28 | One search bar look | R-6, SearchField | UL-13 | done in code: Forward `116a0b12`, Choose Chats `b9b558fa`; frames at UL-31 |
 | R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | done on Android `2f06fd38` |
 | R3-30 | Messages heading in search | search sections | UL-22 | done on Android `2f06fd38` |
 | R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | done on Android `2f06fd38` |
@@ -137,23 +137,23 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | done on Android `299f4004` (frames to retake; iOS waits for UL-07b) |
 | R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | done on Android `299f4004` (frames to retake; iOS waits for UL-07b) |
 | R3-39 | The green dot: explain or remove | not a sync status: the WhatsApp network badge drawn inline beside the subtitle; removed there, the avatar keeps its corner badge | UL-23 | done on Android `299f4004` (frames to retake; iOS waits for UL-07b) |
-| R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
-| R3-41 | Callout on Choose Chats | Callout | UL-25 | open |
-| R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
-| R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
-| R3-44 | One search bar | SearchField | UL-13 | doing: kit `97386b9c`; Choose Chats UL-25 |
-| R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
-| R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
-| R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
-| R3-48 | Callout on Details | Callout | UL-25 | open |
-| R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
-| R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
-| R3-51 | "Your space" row at the end of the page | screen order | UL-25 | open |
-| R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | open |
-| R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | doing: AddressField `97386b9c`; invite page UL-25 |
-| R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | doing: radio in the kit `30eb4992`; plans UL-25 |
-| R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
-| R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
-| R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | doing: iOS round check in the kit `30eb4992` (unit test only); Space screen UL-25 |
+| R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-41 | Callout on Choose Chats | Callout | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-44 | One search bar | SearchField | UL-13 | done in code: Choose Chats on the kit field `b9b558fa`; frames at UL-31 |
+| R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-48 | Callout on Details | Callout | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-51 | "Your space" row at the end of the page | screen order | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | done in code `b9b558fa`; frames at UL-31 |
+| R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | done in code `b9b558fa`; frames at UL-31 |
+| R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | done in code `b9b558fa`; frames at UL-31 |
 | R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | done in code `299f4004`; frame to retake |
 | R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | done `1a179436`, `299f4004`; frame to retake |
