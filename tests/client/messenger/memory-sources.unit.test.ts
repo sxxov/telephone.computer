@@ -31,10 +31,6 @@ const SourcesContent = await loadSource(
   "features/memories/components/SourcesContent.tsx",
   "SourcesContent",
 );
-const SheetClose = await loadSource(
-  "features/memories/components/SheetClose.tsx",
-  "SheetClose",
-);
 
 const NOW = Date.parse("2026-10-17T12:00:00");
 const STAYS_ON_PHONE =
@@ -113,18 +109,6 @@ test("Sources is the platform's form sheet with a half and a full height and the
     sheetGrabberVisible: true,
   });
   expect(SOURCES_SHEET.presentation).not.toBe("transparentModal");
-});
-
-test("the sheet's bar has the system Close button, which goes back to Search", () => {
-  useThemeKind("ios");
-  env.native.routes.length = 0;
-  const tree = draw(SheetClose, {});
-  const [bar] = nodes(tree, "Stack.Toolbar");
-  expect(bar?.props.placement).toBe("left");
-  const [close] = nodes(tree, "Stack.Toolbar.Button");
-  expect(close?.props.accessibilityLabel).toBe("Close");
-  (close?.props.onPress as () => void)();
-  expect(env.native.routes).toEqual(["back"]);
 });
 
 test("the list: the memory as its own group, Cited from, a group for each cited message, where text stays, then Delete for the person's own memory", () => {

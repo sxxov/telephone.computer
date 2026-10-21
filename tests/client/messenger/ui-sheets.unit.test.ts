@@ -23,9 +23,6 @@ import {
 // settings-native.unit.test.ts, its body here), which owns the surface; what
 // it holds paints none of its own.
 
-const sheetColor = (await load("components/Sheet.tsx", "sheetColor")) as (
-  theme: unknown,
-) => unknown;
 const BottomSheet = await load("components/Sheet.tsx", "BottomSheet");
 const SheetScreen = await load("screens/SheetScreen.tsx", "SheetScreen");
 const useBar = (await load(
@@ -55,20 +52,6 @@ function routeOf(name: string): string {
 
 /** The modal surface: the page tone in light, a step above the page in dark (§0 R-1). */
 const MODAL = { light: "#EEEEEE", dark: "#1C1C1C" } as const;
-
-test("the sheet colour is the modal surface on Android, in light and dark, and the system background on iOS", () => {
-  for (const [kind, scheme] of [
-    ["android", "light"],
-    ["android-dark", "dark"],
-  ] as const) {
-    const theme = themeOf(kind);
-    expect(sheetColor(theme)).toBe(theme.color.surface.modal.base);
-    expect(sheetColor(theme)).toBe(MODAL[scheme]);
-    // The reply sheet and the memories sheet draw `popover`, the same role.
-    expect(theme.tokens.popover).toBe(theme.color.surface.modal.base);
-  }
-  expect(sheetColor(themeOf("ios"))).toBe(themeOf("ios").tokens.backgroundList);
-});
 
 test("a sheet route on Android is the modal surface with M3's 28 dp top corners, and on both platforms it dims what is behind at every detent (§0 R-9)", () => {
   useThemeKind("android");

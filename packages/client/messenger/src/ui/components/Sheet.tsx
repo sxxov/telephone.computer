@@ -2,21 +2,8 @@ import type { ReactElement } from "react";
 import { View } from "react-native";
 import { SheetFrame } from "../overlays/native/sheetFrame";
 import { DRAG_HANDLE } from "../theme/expressive";
-import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HIDDEN } from "./a11y";
-
-/**
- * The colour behind a sheet's content: on Android M3's surfaceContainerLow
- * (`popover`, ui.md 1.10), the colour of every sheet, never white or the page
- * colour; on iOS the system background the sheet's own material sits on.
- * A sheet route pairs it with `useBar().sheet`; `BottomSheet` takes it itself.
- */
-export function sheetColor(theme: r<Theme>) {
-  return theme.platform === "android"
-    ? theme.tokens.popover
-    : theme.tokens.backgroundList;
-}
 
 /**
  * M3's drag handle (ui.md 1.10): a 32 x 4 dp pill in onSurfaceVariant,
