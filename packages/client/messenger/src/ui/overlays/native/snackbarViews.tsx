@@ -7,7 +7,6 @@ import {
 import * as Sentry from "@sentry/react-native";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { systemTimers, type Timers } from "../../../timers";
 import { Stack } from "../../primitives/Stack";
 import { Text } from "../../primitives/Text";
@@ -22,8 +21,8 @@ const SHOWN_WITH_ACTION_MS = 10000;
 type MessageProps = {
   /** The message on screen, a new object for each `notify`; null for none. */
   message: r<SnackbarMessage> | null;
-  /** How far a screen's own bottom bar reaches up from the window's edge: the snackbar rests above it, and above the system's bar at least. */
-  lift: number;
+  /** How far above the window's bottom edge the snackbar rests: clear of the system's bar, a screen's own bottom bar and the keyboard (`snackbarBottom`). */
+  bottom: number;
   /** The message went away by itself or by its action. */
   onGone: () => void;
 };
@@ -39,7 +38,6 @@ type MessageProps = {
 export function AndroidSnackbar(props: r<MessageProps>) {
   const theme = useTheme();
   const { color } = theme;
-  const insets = useSafeAreaInsets();
   const host = useRef<SnackbarHostRef>(null);
   const [ready, setReady] = useState(false);
   const { message, onGone } = props;
@@ -72,7 +70,7 @@ export function AndroidSnackbar(props: r<MessageProps>) {
         position: "absolute",
         left: 0,
         right: 0,
-        bottom: Math.max(insets.bottom, props.lift),
+        bottom: props.bottom,
       }}
     >
       <ComposeSnackbarHost ref={host}>
@@ -96,7 +94,6 @@ export function AndroidSnackbar(props: r<MessageProps>) {
  */
 export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
   const { color, radius } = useTheme();
-  const insets = useSafeAreaInsets();
   const { message, onGone } = props;
   const timers = props.timers ?? systemTimers;
   useEffect(() => {
@@ -114,7 +111,7 @@ export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
         position: "absolute",
         left: 0,
         right: 0,
-        bottom: Math.max(insets.bottom, props.lift),
+        bottom: props.bottom,
         alignItems: "center",
       }}
     >

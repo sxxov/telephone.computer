@@ -15,6 +15,7 @@ import {
   type Node,
 } from "./ui.support";
 import { kitModule, noop, words } from "./ui-kit.support";
+import { keyboard } from "./ui-motion.support";
 
 // The overlays' rules (UL-14, ui-library.md §7.5): one menu on each platform
 // (the system menu, the Material module's), the message long press on the
@@ -444,6 +445,46 @@ test("a screen with a bottom bar lifts snackbars above it, and the system's bar 
   expect(rest()).toBe(env.insets.bottom);
   host.unmount();
   snackbarSlot.clear();
+});
+
+test("snackbars rest above the keyboard, and above a bottom bar that rides on it, so none is hidden behind either (Remember this)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const host = mount(SnackbarHost, {});
+    host.flush();
+    snackbar.notify("Saved to Family memories");
+    host.flush();
+    const rest = () =>
+      styleOf(
+        kind === "ios"
+          ? nodes(host.tree, "View")[0]!
+          : nodes(host.tree, "ComposeHost")[0]!,
+      ).bottom;
+    expect(rest()).toBe(env.insets.bottom);
+    try {
+      // Nothing on the screen: it stands on the keyboard.
+      keyboard.isVisible = true;
+      keyboard.height = 336;
+      host.update({});
+      expect(rest()).toBe(336);
+      // The composer rides on the keyboard, reaching 120 up from the edge with the keyboard down: only what it
+      // reaches over the inset is added to the keyboard's height.
+      const lift = snackbar.liftAbove(120);
+      host.flush();
+      expect(rest()).toBe(336 + 120 - env.insets.bottom);
+      // The keyboard goes: back to the bar over the inset.
+      keyboard.isVisible = false;
+      host.update({});
+      expect(rest()).toBe(120);
+      lift();
+    } finally {
+      keyboard.isVisible = false;
+      keyboard.height = 0;
+    }
+    host.unmount();
+    snackbarSlot.clear();
+  }
+  useThemeKind("ios");
 });
 
 test("the snackbar host draws Material's snackbar on Android and a capsule with its action on iOS, which goes by itself", () => {

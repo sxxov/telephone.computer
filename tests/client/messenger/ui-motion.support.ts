@@ -23,6 +23,9 @@ const host = (type: string) => (props: r<Record<string, unknown>>) => ({
   props,
 });
 
+/** The keyboard the stand-in reports; a test sets it before it renders (it is down by default). */
+export const keyboard = { isVisible: false, height: 0 };
+
 await mock.module(resolved("react-native-keyboard-controller"), () => ({
   KeyboardProvider: host("KeyboardProvider"),
   KeyboardChatScrollView: host("KeyboardChatScrollView"),
@@ -30,7 +33,7 @@ await mock.module(resolved("react-native-keyboard-controller"), () => ({
   KeyboardGestureArea: host("KeyboardGestureArea"),
   useKeyboardState: <T>(
     select: (state: r<{ isVisible: boolean; height: number }>) => T,
-  ): T => select({ isVisible: false, height: 0 }),
+  ): T => select({ ...keyboard }),
   KeyboardController: { dismiss: () => Promise.resolve() },
 }));
 

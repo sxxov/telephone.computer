@@ -28,8 +28,9 @@ export const snackbar = {
   },
   /**
    * The screen has a bar of its own at the bottom (the composer) that reaches
-   * `height` up from the window's bottom edge: snackbars rest above it, not
-   * over it. Returns the way to stop, for the screen to call when it goes.
+   * `height` up from the window's bottom edge with the keyboard down, and rides
+   * up on the keyboard: snackbars rest above it, and above the keyboard, not
+   * over either. Returns the way to stop, for the screen to call when it goes.
    */
   liftAbove(height: number): () => void {
     snackbarLiftSlot.show(height);
