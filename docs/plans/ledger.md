@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-22 done — 2026-10-21
+
+- **Change:** search on the kit: results in ListScreen's `searchResults` under the field (R3-29), the Messages heading before any query (R3-30), scope as SegmentedControl and Sort as an IconButton menu on the native Menu (R3-31, R3-32), message results as chat-density Rows with marked words; in-chat search on the kit SearchField (NativeSearchBar, use-search-bar, SearchHeader, SortMenu, SearchList, MemoryResultRow deleted). Sources on SheetScreen with its title on Android and no gap (R3-33, R3-34), groups lighter than the sheet in both schemes (R3-35); the memory sheet on the kit Sheet with Body text and the row's room (R3-24); shared memories on ListScreen; one MemoryRow in `src/ui/domain/memories` (DC-25). Scope suppressions 158 → 0 (total 1,311 → 1,153).
+- **Kit changes:** Row and form groups take their fill from SurfaceContext; GroupedList, ListHeader, ListFooter; a Callout on a raised surface takes the inset tone; the catalogue's pages publish their surface; Text `struck`; Sheet `groups`; SheetScreen `onClose`; ListScreen `reveal`.
+- **Open:** several Android frames missing (the emulator was starved: swap 7.2 of 8 GiB); the scope control truncates beside Sort at the largest text; adb-typed letters dropped in the search field (check for a real fast-input bug); the fact Chip's fill inside sheets; the reply sheet's SourcesMenu is UL-21's.
+- **Evidence:** search-views, search-bar, memory-sources, memory-rows, memory-sheet, ui-kit-surfaces and updated kit tests.
+- **Gate:** all 268 messenger, contracts and snapshot files each in its own process (51 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `2f06fd38`.
+
 ## UL-24 done — 2026-10-21
 
 - **Change:** every first-run and linking page on FlowPage (welcome, How It Works, About You, Link Apps, Link WhatsApp, the pairing stages, the Meta pages, Importing, Get a Nudge, First Space, All Set) in the kit's FlowStack; FirstRunPage, Pager, PairingCode, CopyCodeButton and the phone-field forks deleted; raw alerts through `dialogs`; no platform branches in these .tsx files. Notifications' primary is prominent again with "Not now" above it, and the test that pinned the two alike now pins R-4 (R3-08); every Link row shows "+ Link" with a background (R3-02, R3-04); CodeDisplay for the pairing code (R3-05); a Callout for the Live Activity / PiP note with its media slot left for DR-11 (R3-06); chevron-only back (R3-01). Lint suppressions in scope 150 → 0 (total 1,453 → 1,303).

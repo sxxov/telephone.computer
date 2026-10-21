@@ -218,7 +218,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-14 | Menus, sheets and the dialog service | UL-10, UL-11 | orch | done | cfa72747 |
 | UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | done | 2c0827f9 |
 | UL-21 | The conversation and Forward on the kit | UL-14, UL-17, UL-20 | orch | todo | |
-| UL-22 | Search, Sources and the memory sheet on the kit | UL-14, UL-16, UL-20 | orch | todo | |
+| UL-22 | Search, Sources and the memory sheet on the kit | UL-14, UL-16, UL-20 | orch | done | 2f06fd38 |
 | UL-23 | Chat settings and Settings on the kit | UL-17, UL-26 | orch | todo | |
 | UL-24 | First run, linking and pairing on the kit | UL-17 | orch | done | d3a530ec |
 | UL-25 | New Space, plans, invite and the Space screen on the kit | UL-14, UL-17, UL-20 | orch | todo | |
