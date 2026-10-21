@@ -2,6 +2,8 @@ import { useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../components/Text";
+import { SurfaceContext } from "../primitives/surfaceContext";
+import { pageSurface } from "../screens/surfaces";
 import { useTheme } from "../theme/useTheme";
 
 /** What a demo passes to a press it does not act on. */
@@ -56,6 +58,8 @@ export function Note(props: r<{ children: string }>) {
  * The scroll view a page's content sits in: it starts below the bar, scrolls
  * under it, and leaves room at the end for what a page floats over its content.
  * `offset` starts it that far down, for a capture of a long page's second part.
+ * It publishes the plain page it sits on (`SurfaceContext`), so an avatar's
+ * ring, a badge's cut-out and a raised group resolve against the fill shown.
  */
 export function PageScroll(
   props: r<{ children: ReactNode; floating?: number; offset?: number }>,
@@ -66,21 +70,24 @@ export function PageScroll(
   const placed = useRef(false);
   const offset = props.offset ?? 0;
   return (
-    <ScrollView
-      ref={scroll}
-      contentInsetAdjustmentBehavior="automatic"
-      onContentSizeChange={() => {
-        // Content has a height only once laid out, so the first size change places it.
-        if (placed.current || offset === 0) return;
-        placed.current = true;
-        scroll.current?.scrollTo({ y: offset, animated: false });
-      }}
-      contentContainerStyle={{
-        padding: theme.space.lg,
-        paddingBottom: theme.space.xxxl + insets.bottom + (props.floating ?? 0),
-      }}
-    >
-      {props.children}
-    </ScrollView>
+    <SurfaceContext value={pageSurface(theme, "plain")}>
+      <ScrollView
+        ref={scroll}
+        contentInsetAdjustmentBehavior="automatic"
+        onContentSizeChange={() => {
+          // Content has a height only once laid out, so the first size change places it.
+          if (placed.current || offset === 0) return;
+          placed.current = true;
+          scroll.current?.scrollTo({ y: offset, animated: false });
+        }}
+        contentContainerStyle={{
+          padding: theme.space.lg,
+          paddingBottom:
+            theme.space.xxxl + insets.bottom + (props.floating ?? 0),
+        }}
+      >
+        {props.children}
+      </ScrollView>
+    </SurfaceContext>
   );
 }

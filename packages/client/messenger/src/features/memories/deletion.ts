@@ -27,25 +27,30 @@ export function deleteStep(state: r<DeleteState>): DeleteStep {
   }
 }
 
+/** A confirmation as the kit's `dialogs.confirm` asks it. */
+type Question = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: "destructive";
+};
+
+/** The question asked before a memory is deleted: the system's confirmation, Delete in red, and Cancel. */
+const DELETE_QUESTION: Question = {
+  title: "Delete this memory?",
+  message: "It will no longer be used for suggestions.",
+  confirmLabel: "Delete",
+  tone: "destructive",
+};
+
 /**
- * The confirmation before a memory is deleted, for a ConfirmDialog: Delete,
- * the loss it asks about, and Cancel. Nothing is deleted unless Delete is
- * chosen.
+ * Asks before a memory is deleted (`dialogs.confirm`), and deletes it only
+ * when the person chooses Delete: Cancel, a tap outside and Back delete
+ * nothing.
  */
-export function deleteDialog(
-  state: r<{ visible: boolean; onDelete: () => void; onCancel: () => void }>,
-) {
-  return {
-    visible: state.visible,
-    title: "Delete this memory?",
-    message: "It will no longer be used for suggestions.",
-    actions: [
-      {
-        label: "Delete",
-        tone: "destructive" as const,
-        onPress: state.onDelete,
-      },
-    ],
-    onCancel: state.onCancel,
-  };
+export async function askToDelete(
+  confirm: (question: r<Question>) => Promise<boolean>,
+  remove: () => void,
+): Promise<void> {
+  if (await confirm(DELETE_QUESTION)) remove();
 }

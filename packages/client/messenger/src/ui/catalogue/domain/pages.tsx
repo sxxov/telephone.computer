@@ -7,6 +7,7 @@ import {
   InlineSuggestions,
   MediaViewer,
   MemoryRow,
+  Surface,
   Timeline,
   type BubbleProps,
   type ChatRowProps,
@@ -195,24 +196,59 @@ export function MediaViewerPage() {
   return <MediaViewer {...PHOTO} />;
 }
 
-const MEMORIES: readonly (MemoryRowProps & { name: string })[] = [
+const MEMORIES: readonly (MemoryRowProps & {
+  name: string;
+  context?: "modal";
+})[] = [
   {
-    name: "From a chat",
-    title: "Dinner on Friday at 8",
-    excerpt: "Aisha: Booked for 8 at the usual place",
-    time: "Yesterday",
-    network: "whatsapp",
+    name: "In search: yours",
+    text: "Dinner on Friday at 8, at the usual place",
+    owner: "Yours",
+    source: { title: "Tan family · 12 Oct", network: "whatsapp" },
+    space: "Family Space",
+    sources: "2 sources",
     onPress: NOTHING,
   },
-  { name: "Without a source", title: "Ben's birthday is 3 March" },
+  {
+    name: "Shared, and replaced",
+    text: "Court 3 is booked for Saturday",
+    owner: "Shared by Mei",
+    source: { title: "Badminton · 9 Oct", network: "instagram" },
+    replacedBy: "Replaced by “Court 5 is booked for Saturday”",
+    sources: "1 source",
+    onPress: NOTHING,
+  },
+  {
+    name: "In a sheet: lighter than the sheet (§0 R-1)",
+    context: "modal",
+    text: "Ben's birthday is 3 March",
+    owner: "Yours",
+    lines: 3,
+    onPress: NOTHING,
+  },
+  {
+    name: "The top of Sources",
+    context: "modal",
+    size: "heading",
+    text: "Dinner on Friday at 8",
+    owner: "Yours",
+    source: { title: "Family Space · 12 Oct" },
+  },
 ];
 
+/** Each memory as a group of one on the page, or in a sheet, as the screens place it. */
 export function MemoryRowPage() {
   return (
     <Variants>
-      {MEMORIES.map(({ name, ...memory }) => (
+      {MEMORIES.map(({ name, context, ...memory }) => (
         <Variant key={name} name={name}>
-          <MemoryRow {...memory} />
+          <Surface
+            level="base"
+            padding="item"
+            {...(context === undefined ? {} : { context })}
+          >
+            <MemoryRow {...memory} segment={{ index: 0, count: 1 }} />
+          </Surface>
         </Variant>
       ))}
     </Variants>

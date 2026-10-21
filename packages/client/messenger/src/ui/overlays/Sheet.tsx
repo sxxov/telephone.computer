@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Box } from "../primitives/Box";
 import { Stack } from "../primitives/Stack";
 import { Surface } from "../primitives/Surface";
 import { Text } from "../primitives/Text";
@@ -14,6 +15,12 @@ export type SheetProps = {
   detents?: readonly SheetDetent[];
   /** `modal` (the default) dims what is behind it at every height (§0 R-9); `none` leaves it undimmed up to the half height. */
   scrim?: "modal" | "none";
+  /**
+   * The content is groups of rows (`ListSection`), which keep the screen
+   * margins themselves: the sheet adds none at their sides, and its title
+   * stays in the margins.
+   */
+  groups?: boolean;
   children: ReactNode;
 };
 
@@ -24,11 +31,19 @@ export type SheetProps = {
  * heading in the `heading` style and its content at the layout roles'
  * margins (R3-24), drawn on `Surface level="base" context="modal"` so the
  * groups inside take the modal pairs, lighter than the sheet (§0 R-1); a scrim that dims what is behind at every height and no
- * shadow (§0 R-9). A sheet that is a route takes `useBar().sheet` instead.
+ * shadow (§0 R-9). Groups of rows (`groups`) keep their own margins. A sheet
+ * that is a route takes `SheetScreen` instead.
  */
 export function Sheet(props: r<SheetProps>) {
   // Android's drag handle stands in a 48 dp area of its own above the content; iOS's grabber floats over it.
   const top = useTheme().platform === "android" ? "none" : "section";
+  const groups = props.groups === true;
+  const title =
+    props.title === undefined ? null : (
+      <Text textStyle="heading" heading>
+        {props.title}
+      </Text>
+    );
   return (
     <SheetFrame
       open={props.open}
@@ -39,12 +54,16 @@ export function Sheet(props: r<SheetProps>) {
       <Surface level="base" context="modal">
         <Stack
           gap="item"
-          padding={{ horizontal: "screenMargin", top, bottom: "section" }}
+          padding={{
+            horizontal: groups ? "none" : "screenMargin",
+            top,
+            bottom: "section",
+          }}
         >
-          {props.title === undefined ? null : (
-            <Text textStyle="heading" heading>
-              {props.title}
-            </Text>
+          {groups && title !== null ? (
+            <Box padding={{ horizontal: "screenMargin" }}>{title}</Box>
+          ) : (
+            title
           )}
           {props.children}
         </Stack>

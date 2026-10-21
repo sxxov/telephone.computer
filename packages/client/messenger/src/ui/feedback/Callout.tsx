@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useContext, useEffect, useRef } from "react";
 import { AccessibilityInfo, View } from "react-native";
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { Surface } from "../primitives/Surface";
+import { SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import type { IconTone } from "../primitives/tone";
 import type { Action, Layout } from "../primitives/vocabulary";
@@ -115,7 +116,8 @@ function Actions(props: r<{ action?: Action; secondaryAction?: Action }>) {
 /**
  * An explanation set apart from the page (§0 R-10): one shape for every
  * notice, banner and hint, on both platforms. A raised surface (lighter than
- * the page, R-1) with the tone's glyph, a title, the words, a picture that
+ * the page, R-1); on something already raised (Android's chat list
+ * container, a card) the inset tone, so it still shows as a card. With the tone's glyph, a title, the words, a picture that
  * demonstrates them (R3-06) and one quiet action, all in the words' column.
  * A change of its words is announced (a live region).
  */
@@ -127,9 +129,10 @@ export function Callout(props: r<CalloutProps>) {
   const spoken =
     props.title === undefined ? props.body : `${props.title}. ${props.body}`;
   useLiveWords(spoken);
+  const raised = useContext(SurfaceContext).level === "raised";
   return (
     <Surface
-      level="raised"
+      level={raised ? "inset" : "raised"}
       {...(props.layout === undefined ? {} : { layout: props.layout })}
     >
       <View

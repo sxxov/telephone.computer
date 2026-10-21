@@ -18,9 +18,14 @@ export type NoteAction =
 
 /**
  * Where a row sits in its section's group: the first and last rows take the
- * group's outer corners, and the last draws no divider under it.
+ * group's outer corners, and the last draws no divider under it. `segment`
+ * is the same place as the kit's rows take it.
  */
-type Placed = { first: boolean; last: boolean };
+type Placed = {
+  first: boolean;
+  last: boolean;
+  segment: { index: number; count: number };
+};
 
 /** One row of the Search list, in the order it is drawn. */
 export type SearchItem =
@@ -93,7 +98,12 @@ function placed(rows: readonly r<Unplaced>[]): ListedItem[] {
   const final = rows.length - 1;
   return rows.map(
     (row: r<Unplaced>, index: number) =>
-      ({ ...row, first: index === 0, last: index === final }) as ListedItem,
+      ({
+        ...row,
+        first: index === 0,
+        last: index === final,
+        segment: { index, count: rows.length },
+      }) as ListedItem,
   );
 }
 
@@ -142,7 +152,7 @@ function messageProblems(messages: r<MessagesFound>): SearchItem[] {
     notes.push(
       note(
         "note:messages-failed",
-        `${messages.failed.map(networkLabel).join(", ")} messages could not be searched. Try again`,
+        `${messages.failed.map(networkLabel).join(", ")} messages could not be searched.`,
         { tone: "error", action: "retry-messages" },
       ),
     );
@@ -214,11 +224,10 @@ function memoryNotes(view: r<SearchView>, found: number): SearchItem[] {
     return [note("note:memories-unavailable", memories.unavailable)];
   if (memories.failed)
     notes.push(
-      note(
-        "note:memories-failed",
-        "Some memories could not be read. Try again",
-        { tone: "error", action: "retry-memories" },
-      ),
+      note("note:memories-failed", "Some memories could not be read.", {
+        tone: "error",
+        action: "retry-memories",
+      }),
     );
   if (found === 0 && memories.pending)
     notes.push(
@@ -289,30 +298,41 @@ function memorySection(view: r<SearchView>): SearchItem[] {
 }
 
 /**
+ * Before anything is searched, the Messages section is there with what it
+ * searches (R3-30, "where's the Messages heading?"), so the page has the same
+ * sections before and after a query.
+ */
+function idleMessages(view: r<SearchView>): SearchItem[] {
+  return [
+    {
+      kind: "header",
+      key: "header:messages",
+      title: view.inChat ? "Messages in this chat" : "Messages on this phone",
+    },
+    note(
+      "note:idle",
+      view.inChat
+        ? "Search the messages in this chat."
+        : "Search the messages on this phone.",
+    ),
+  ];
+}
+
+/**
  * Search's list for what the person has typed and chosen: before
- * anything is searched, recent searches and the newest memories; after, the
- * messages and memories that match. The All scope shows a few of each with a
+ * anything is searched, recent searches, the Messages heading with what it
+ * searches, and the newest memories; after, the messages and memories that
+ * match. The All scope shows a few of each with a
  * "View all…" row; Messages and Memories show their own in full.
  */
 export function searchItems(view: r<SearchView>): readonly SearchItem[] {
   const { state } = view;
-  if (state.query === "") {
-    const recents = recentSection(view);
+  if (state.query === "")
     return [
-      ...(state.tab === "memories" ? [] : recents),
-      ...(state.tab === "messages" && recents.length === 0
-        ? [
-            note(
-              "note:idle",
-              view.inChat
-                ? "Search the messages in this chat."
-                : "Search the messages on this phone.",
-            ),
-          ]
-        : []),
+      ...(state.tab === "memories" ? [] : recentSection(view)),
+      ...(state.tab === "memories" ? [] : idleMessages(view)),
       ...(state.tab === "messages" ? [] : memorySection(view)),
     ];
-  }
   return [
     ...(state.tab === "memories" ? [] : messageSection(view)),
     ...(state.tab === "messages" ? [] : memorySection(view)),

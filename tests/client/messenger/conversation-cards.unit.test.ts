@@ -14,7 +14,7 @@ import {
   useThemeKind,
 } from "./conversation.support";
 import { onAndroid, onIos } from "./native-conversation.support";
-import { createElement, modifiersOf, pressedStyle } from "./ui.support";
+import { createElement, pressedStyle } from "./ui.support";
 import { option } from "./suggestion-options.support";
 import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 
@@ -22,17 +22,13 @@ const InlineGroup = await loadSource(
   "features/conversation/components/InlineGroup.tsx",
   "InlineGroup",
 );
-const MemoriesSheetView = await loadSource(
-  "features/conversation/components/MemoriesSheetView.tsx",
-  "MemoriesSheetView",
-);
 const SendRows = await loadSource(
   "features/conversation/components/SendRows.tsx",
   "SendRows",
 );
 
-// The inline group (C137), the message memories sheet (C137), and the user's
-// own sends with their U05 marks.
+// The inline group (C137) and the user's own sends with their U05 marks. The
+// message memories sheet is in memory-sheet.unit.test.ts.
 
 const OPTIONS = [
   "I can pick her up, I'll leave at 10:30",
@@ -207,138 +203,6 @@ test("while there are no suggestions the group says why in the first item's plac
   const one = group({ view: { kind: "options", options: [SUGGESTED[0]!] } });
   expect(labelled(one.tree, "Show more reply suggestions")).toHaveLength(0);
   expect(labelled(one.tree, "Send this reply")).toHaveLength(1);
-});
-
-const entries = [
-  {
-    id: "a",
-    text: "Clinic visit for Ah Ma at 11",
-    owner: "yours",
-    ownerId: null,
-  },
-  { id: "b", text: "Mei likes tea", owner: "shared", ownerId: "user-mei" },
-];
-
-function sheet(
-  count: number,
-  list: readonly unknown[] | null = entries,
-  kind: "ios" | "android" = "ios",
-) {
-  const calls: string[] = [];
-  useThemeKind(kind);
-  if (kind === "android") onAndroid();
-  else onIos();
-  const tree = draw(MemoriesSheetView, {
-    entries: list,
-    count,
-    onClose: () => calls.push("close"),
-    onOpenMemory: (id: string) => calls.push(`memory:${id}`),
-    onViewAll: () => calls.push("all"),
-  });
-  return { tree, calls };
-}
-
-test("on iOS a message's memories open in the standard system sheet: half height with its grabber, the title centred in its bar, Close at the leading side, and the system closing it is reported", () => {
-  const { tree, calls } = sheet(1, entries.slice(0, 1));
-  const [bottom] = nodes(tree, "SwiftBottomSheet");
-  expect(bottom?.props.isPresented).toBe(true);
-  const [presented] = nodes(tree, "SwiftGroup");
-  expect(modifiersOf(presented!)).toEqual([
-    { $type: "presentationDetents", detents: ["medium", "large"] },
-    { $type: "presentationDragIndicator", visibility: "visible" },
-  ]);
-  // The sheet's own bar: the inline title, which the system centres, over the inset grouped list.
-  const [bar] = nodes(nodes(presented, "NavigationStack")[0], "SwiftToolbar");
-  expect(modifiersOf(bar!)).toEqual([
-    { $type: "navigationTitle", title: "Memories" },
-    { $type: "navigationBarTitleDisplayMode", displayMode: "inline" },
-  ]);
-  expect(nodes(bar, "Form")).toHaveLength(1);
-  expect(nodes(bar, "Section")[0]?.props.header).toBeUndefined();
-  const [item] = nodes(bar, "ToolbarItem");
-  expect(item?.props.placement).toBe("topBarLeading");
-  const [close] = nodes(item, "SwiftButton");
-  expect(close?.props.role).toBe("close");
-  call(close!, "onPress");
-  call(bottom!, "onIsPresentedChange", false);
-  expect(calls).toEqual(["close", "close"]);
-  // Closed, it is not presented.
-  expect(
-    nodes(sheet(1, null).tree, "SwiftBottomSheet")[0]?.props.isPresented,
-  ).toBe(false);
-});
-
-test("the sheet lists each memory with its owner, to three lines, and a View all row when the message has more", () => {
-  const { tree, calls } = sheet(5);
-  const rows = nodes(nodes(tree, "Section")[0], "SwiftButton");
-  expect(rows).toHaveLength(3);
-  expect(text(rows[0])).toBe("Clinic visit for Ah Ma at 11Yours");
-  expect(text(rows[1])).toBe("Mei likes tea" + "Shared");
-  const words = nodes(rows[0], "SwiftText")[0]!;
-  expect(modifiersOf(words).find((m) => m.$type === "lineLimit")?.limit).toBe(
-    3,
-  );
-  expect(rows[2]?.props).toMatchObject({
-    label: "View all message memories…",
-    systemImage: "chevron.forward",
-  });
-  call(rows[1]!, "onPress");
-  call(rows[2]!, "onPress");
-  expect(calls).toEqual(["memory:b", "all"]);
-  expect(nodes(nodes(sheet(2).tree, "Section")[0], "SwiftButton")).toHaveLength(
-    2,
-  );
-});
-
-test("on Android the memories open in Material 3's modal bottom sheet, with its drag handle, as one M3 Expressive segmented list group", () => {
-  const { tree, calls } = sheet(5, entries, "android");
-  const [bottom] = nodes(tree, "ModalBottomSheet");
-  // The default drag handle is Material's own: no custom one replaces it.
-  expect(bottom?.props.showDragHandle).toBeUndefined();
-  expect(bottom?.props.containerColor).toBe(env.theme.tokens.popover);
-  call(bottom!, "onDismissRequest");
-  // The title in titleLarge, then the group inside the 16 dp margins, its segments 2 dp apart.
-  const [column] = nodes(tree, "Column");
-  expect(column?.props.verticalArrangement).toEqual({ spacedBy: 2 });
-  expect(modifiersOf(column!)[0]).toMatchObject({ start: 16, end: 16 });
-  const title = nodes(column, "ComposeText")[0];
-  expect(text(title)).toBe("Memories");
-  expect(title?.props.style).toEqual({ typography: "titleLarge" });
-  const items = nodes(tree, "ListItem");
-  expect(items.map((item) => text(item))).toEqual([
-    "Clinic visit for Ah Ma at 11Yours",
-    "Mei likes tea" + "Shared",
-    "View all message memories…",
-  ]);
-  // Each a surfaceContainer segment: large outside the group, extra small between.
-  const corners = items.map(
-    (item) =>
-      (
-        modifiersOf(item).find((m) => m.$type === "clip")?.shape as {
-          corners: Record<string, number>;
-        }
-      ).corners,
-  );
-  expect(corners).toEqual([
-    { topStart: 16, topEnd: 16, bottomStart: 4, bottomEnd: 4 },
-    { topStart: 4, topEnd: 4, bottomStart: 4, bottomEnd: 4 },
-    { topStart: 4, topEnd: 4, bottomStart: 16, bottomEnd: 16 },
-  ]);
-  for (const item of items)
-    expect(modifiersOf(item).find((m) => m.$type === "background")?.color).toBe(
-      env.theme.tokens.card,
-    );
-  for (const item of items)
-    (
-      modifiersOf(item).find((m) => m.$type === "clickable")
-        ?.eventListener as () => void
-    )();
-  expect(calls).toEqual(["close", "memory:a", "memory:b", "all"]);
-  // Closed, there is no sheet.
-  expect(
-    nodes(sheet(1, null, "android").tree, "ModalBottomSheet"),
-  ).toHaveLength(0);
-  onIos();
 });
 
 const record = (

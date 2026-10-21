@@ -13,6 +13,70 @@ export type ListSectionProps = {
   children: ReactNode;
 };
 
+export type ListHeaderProps = {
+  title: string;
+  /** The list's first item: no group's space above it. */
+  first?: boolean;
+};
+
+export type ListFooterProps = {
+  /** The note under a group. */
+  text: string;
+};
+
+/** The header's words: Headline in the label colour on iOS, M3's titleSmall in onSurfaceVariant on Android. */
+function HeaderWords(props: r<{ title: string }>) {
+  const theme = useTheme();
+  const metrics = sectionMetrics(theme, useWindowDimensions().width);
+  return (
+    <View
+      style={{
+        paddingHorizontal: metrics.textInset,
+        paddingBottom: metrics.headerBelow,
+      }}
+    >
+      <Text
+        textStyle="sectionHeader"
+        tone={theme.platform === "ios" ? "default" : "secondary"}
+        heading
+      >
+        {props.title}
+      </Text>
+    </View>
+  );
+}
+
+/**
+ * A group's header on its own, for a virtualised list that draws its groups
+ * row by row (`GroupedList`): `ListSection`'s header, with a group's space
+ * above it (none for the list's first item).
+ */
+export function ListHeader(props: r<ListHeaderProps>) {
+  const metrics = sectionMetrics(useTheme(), useWindowDimensions().width);
+  return (
+    <View style={{ marginTop: props.first === true ? 0 : metrics.above }}>
+      <HeaderWords title={props.title} />
+    </View>
+  );
+}
+
+/** The note under a group, in Caption, lined up with the rows' text: `ListSection`'s footer on its own. */
+export function ListFooter(props: r<ListFooterProps>) {
+  const metrics = sectionMetrics(useTheme(), useWindowDimensions().width);
+  return (
+    <View
+      style={{
+        paddingHorizontal: metrics.textInset,
+        paddingTop: metrics.footerAbove,
+      }}
+    >
+      <Text textStyle="caption" tone="secondary">
+        {props.text}
+      </Text>
+    </View>
+  );
+}
+
 /**
  * A group of virtualised rows under a title, with the look `FormSection`
  * has on each platform: the header in sentence case (Headline in the label
@@ -21,28 +85,11 @@ export type ListSectionProps = {
  * place from the section), and the footer in Caption under the group.
  */
 export function ListSection(props: r<ListSectionProps>) {
-  const theme = useTheme();
-  const { width } = useWindowDimensions();
-  const metrics = sectionMetrics(theme, width);
+  const metrics = sectionMetrics(useTheme(), useWindowDimensions().width);
   const rows = Children.toArray(props.children);
   return (
     <View style={{ marginTop: metrics.above }}>
-      {props.title === undefined ? null : (
-        <View
-          style={{
-            paddingHorizontal: metrics.textInset,
-            paddingBottom: metrics.headerBelow,
-          }}
-        >
-          <Text
-            textStyle="sectionHeader"
-            tone={theme.platform === "ios" ? "default" : "secondary"}
-            heading
-          >
-            {props.title}
-          </Text>
-        </View>
-      )}
+      {props.title === undefined ? null : <HeaderWords title={props.title} />}
       {rows.map((row: r<ReactNode>, index: number) => (
         <SegmentContext
           key={isValidElement(row) && row.key !== null ? row.key : index}
@@ -51,18 +98,7 @@ export function ListSection(props: r<ListSectionProps>) {
           {row}
         </SegmentContext>
       ))}
-      {props.footer === undefined ? null : (
-        <View
-          style={{
-            paddingHorizontal: metrics.textInset,
-            paddingTop: metrics.footerAbove,
-          }}
-        >
-          <Text textStyle="caption" tone="secondary">
-            {props.footer}
-          </Text>
-        </View>
-      )}
+      {props.footer === undefined ? null : <ListFooter text={props.footer} />}
     </View>
   );
 }

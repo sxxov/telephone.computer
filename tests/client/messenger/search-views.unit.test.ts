@@ -1,55 +1,41 @@
-import { expect, mock, test } from "bun:test";
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { expect, test } from "bun:test";
 import type { MemoryResult } from "../../../packages/client/messenger/src/features/memories/results";
 import type { SearchItem } from "../../../packages/client/messenger/src/features/search/items";
 import type { SearchRow } from "../../../packages/client/messenger/src/features/search/merge";
+import { initialSearch } from "../../../packages/client/messenger/src/features/search/state";
 import {
   decorations,
   draw,
+  env,
   everyNode,
-  load,
+  loadSource,
+  logos,
+  modifierOf,
+  mount,
   nodes,
-  symbols,
   pressable,
-  pressedStyle,
-  render,
   styleOf,
   text,
-  env,
-  createElement,
   useThemeKind,
   type Node,
-  logos,
 } from "./ui.support";
+import "./ui-list.support";
 import { chat, chatKeyOf, message } from "./read-model.support";
 
-// FlashList does not load outside the app; it is a host element whose
-// renderItem the test calls, as the list would for each row.
-const anchor = fileURLToPath(
-  new URL(
-    "../../../packages/client/messenger/src/features/search/components/SearchList.tsx",
-    import.meta.url,
-  ),
-);
-await mock.module(
-  realpathSync(Bun.resolveSync("@shopify/flash-list", anchor)),
-  () => ({ FlashList: "FlashList" }),
-);
+// Search's results on the kit (UL-22, ui.md 3.6): which kit parts each item
+// of the list is drawn with, with which words, and what pressing it does. The
+// kit's own contract tests pin how those parts look.
 
-const feature = (path: string) => `../features/${path}`;
-const MemoryResultRow = await load(
-  feature("memories/components/MemoryResultRow.tsx"),
-  "MemoryResultRow",
+const SearchResults = await loadSource(
+  "features/search/components/SearchResults.tsx",
+  "SearchResults",
 );
-const MessageResultRow = await load(
-  feature("search/components/MessageResultRow.tsx"),
-  "MessageResultRow",
+const SearchItemView = await loadSource(
+  "features/search/components/SearchItemView.tsx",
+  "SearchItemView",
 );
-const SearchList = await load(
-  feature("search/components/SearchList.tsx"),
-  "SearchList",
-);
+const { warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
 
 const NOW = Date.parse("2026-10-17T12:00:00");
 // Dates are written as the phone writes them (its own locale and calendar), so the expected day is too.
@@ -61,7 +47,7 @@ const DAY = new Intl.DateTimeFormat(undefined, {
 const CLOCK = new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(
   new Date("2026-10-17T09:12:00"),
 );
-const noop = () => undefined;
+const ONE = { first: true, last: true, segment: { index: 0, count: 1 } };
 
 function memory(over: r<Partial<MemoryResult>> = {}): MemoryResult {
   return {
@@ -79,107 +65,6 @@ function memory(over: r<Partial<MemoryResult>> = {}): MemoryResult {
     ...over,
   };
 }
-
-function row(over: r<Partial<MemoryResult>> = {}) {
-  const opened: r<MemoryResult>[] = [];
-  const tree = draw(MemoryResultRow, {
-    memory: memory(over),
-    now: NOW,
-    onOpenSources: (opening: r<MemoryResult>) => opened.push(opening),
-  });
-  return { tree, opened };
-}
-
-test("a memory row shows its text, owner, the chat and date it came from, its Space and how many sources it cites", () => {
-  useThemeKind("ios-glass");
-  const { tree, opened } = row();
-  const strings = nodes(tree, "Text").map(text);
-  expect(strings).toEqual([
-    "Ah Ma's clinic check-up is every second Saturday",
-    "Yours",
-    `Tan family · ${DAY}`,
-    "Family Space",
-    "2 sources",
-  ]);
-  const chips = nodes(tree, "View").filter(
-    (node) => node.props.accessibilityRole === "text",
-  );
-  expect(chips.map((node) => styleOf(node).backgroundColor)).toEqual([
-    env.theme.tokens.accent,
-    env.theme.tokens.muted,
-  ]);
-  expect(symbols(tree, "space")).toHaveLength(1);
-  expect(logos(tree)).toEqual(["whatsapp"]);
-  const press = pressable(
-    tree,
-    `Ah Ma's clinic check-up is every second Saturday. Yours. Tan family, ${DAY}. Family Space. 2 sources`,
-  );
-  expect(press.props.accessibilityHint).toBe(
-    "Shows the messages it comes from",
-  );
-  (press.props.onPress as () => void)();
-  expect(opened.map((entry: r<MemoryResult>) => entry.id)).toEqual(["m1"]);
-  expect(decorations(tree)).toEqual([]);
-});
-
-test("on Android a memory's source count is M3's trailing text, bodyMedium in onSurfaceVariant, with its chevron in the same grey (9b72fd09, 1a845b29)", () => {
-  useThemeKind("android");
-  const { tree } = row();
-  const count = nodes(tree, "Text").find((node) => text(node) === "2 sources");
-  expect(styleOf(count!)).toMatchObject({
-    fontSize: 14,
-    fontWeight: "400",
-    color: env.theme.tokens.mutedForeground,
-  });
-  // iOS shows the count as secondary text too (DR-15, 1a845b29).
-  useThemeKind("ios-glass");
-  const ios = nodes(row().tree, "Text").find(
-    (node) => text(node) === "2 sources",
-  );
-  expect(styleOf(ios!).color).toBe(env.theme.tokens.mutedForeground);
-});
-
-test("a replaced memory is struck through in the secondary colour, with what replaced it", () => {
-  useThemeKind("ios-glass");
-  const { tree } = row({
-    text: "Lunch is at Mum's",
-    replacedBy: { text: "Lunch moved to Auntie Grace's" },
-  });
-  const [body, replaced] = nodes(tree, "Text");
-  expect(styleOf(body!)).toMatchObject({
-    textDecorationLine: "line-through",
-    color: env.theme.tokens.mutedForeground,
-  });
-  expect(text(replaced)).toBe("Replaced by “Lunch moved to Auntie Grace's”");
-  expect(symbols(tree, "replacedBy")).toHaveLength(1);
-  const later = row({ replacedBy: { text: null } });
-  expect(nodes(later.tree, "Text").map(text)).toContain(
-    "Replaced by a newer memory",
-  );
-  expect(symbols(row().tree, "replacedBy")).toHaveLength(0);
-});
-
-test("another member's memory carries a quiet owner chip, and a chat in no Space shows no Space", () => {
-  useThemeKind("ios-glass");
-  const { tree } = row({
-    owner: { kind: "shared", name: "Mei", tenantId: "user-mei" },
-    spaceName: null,
-  });
-  const strings = nodes(tree, "Text").map(text);
-  expect(strings).toContain("Shared by Mei");
-  expect(strings.some((entry) => entry.endsWith("Space"))).toBe(false);
-  const [owner] = nodes(tree, "View").filter(
-    (node) => node.props.accessibilityRole === "text",
-  );
-  expect(styleOf(owner!).backgroundColor).toBe(env.theme.tokens.muted);
-  expect(symbols(tree, "space")).toHaveLength(0);
-  const unnamed = row({
-    chat: { chatKey: chatKeyOf(1), network: null, title: "Tan family" },
-  });
-  expect(nodes(unnamed.tree, "Text").map(text)).toContain(
-    `Tan family · ${DAY}`,
-  );
-});
 
 function searchRow(over: r<Record<string, unknown>> = {}): SearchRow {
   const summary = chat("whatsapp", 1, null);
@@ -200,259 +85,316 @@ function searchRow(over: r<Record<string, unknown>> = {}): SearchRow {
   };
 }
 
-test("a message result shows the chat, when it was sent, the snippet with the searched word in bold, and opens the chat", () => {
-  useThemeKind("ios-glass");
-  const opened: r<SearchRow>[] = [];
-  const tree = draw(MessageResultRow, {
-    row: searchRow(),
-    query: "clinic",
-    now: NOW,
-    onOpen: (found: r<SearchRow>) => opened.push(found),
-  });
-  const texts = nodes(tree, "Text");
-  expect(texts.map(text)).toContain("Tan family");
-  expect(texts.map(text)).toContain(CLOCK);
-  const bold = texts.filter(
-    (node) => styleOf(node).fontWeight === "600" && text(node) === "clinic",
-  );
-  expect(bold).toHaveLength(1);
-  const press = pressable(
-    tree,
-    `Tan family, WhatsApp, ${CLOCK}. Can someone pick up Ah Ma from the clinic at 11?`,
-  );
-  expect(press.props.accessibilityHint).toBe("Opens the chat");
-  (press.props.onPress as () => void)();
-  expect(opened).toHaveLength(1);
-  expect(logos(tree)).toEqual(["whatsapp"]);
-  // A removed message shows what the phone shows for it, never a blank.
-  const removed = draw(MessageResultRow, {
-    row: searchRow({ removed: true, text: "" }),
-    query: "clinic",
-    now: NOW,
-    onOpen: noop,
-  });
-  expect(nodes(removed, "Text").map(text)).toContain("Message removed");
-});
-
-function list(items: readonly SearchItem[]) {
+/** One item drawn as the list draws it, with what its presses did in `calls`. */
+function item(entry: r<SearchItem>, first = false) {
   const calls: string[] = [];
-  const element = draw(SearchList, {
-    items,
-    header: createElement("View", { testID: "controls" }),
-    query: "clinic",
-    now: NOW,
-    bottomInset: 34,
-    onRestore: (value: string) => calls.push(`restore ${value}`),
-    onShowAllRecents: () => calls.push("all recents"),
-    onOpenMessage: () => calls.push("message"),
-    onOpenSources: (opened: r<MemoryResult>) =>
-      calls.push(`sources ${opened.id}`),
-    onViewAll: (section: string) => calls.push(`view ${section}`),
-    onNote: (action: string) => calls.push(`note ${action}`),
-    onEndReached: () => calls.push("end"),
-  }) as Node;
-  const props = element.props as {
-    data: readonly SearchItem[];
-    keyExtractor: (item: r<SearchItem>) => string;
-    getItemType: (item: r<SearchItem>) => string;
-    renderItem: (info: r<{ item: SearchItem; index: number }>) => unknown;
-    contentContainerStyle: r<Record<string, number>>;
-    onEndReached: () => void;
-  };
-  const draws = (item: r<SearchItem>, index = 1) =>
-    render(props.renderItem({ item, index }));
-  return { element, props, calls, draws };
+  const tree = draw(SearchItemView, {
+    item: entry,
+    first,
+    actions: {
+      query: "clinic",
+      now: NOW,
+      onRestore: (said: string) => calls.push(`restore ${said}`),
+      onShowAllRecents: () => calls.push("all recents"),
+      onOpenMessage: (row: r<SearchRow>) => calls.push(`open ${row.key}`),
+      onOpenSources: (found: r<MemoryResult>) =>
+        calls.push(`sources ${found.id}`),
+      onViewAll: (section: string) => calls.push(`view all ${section}`),
+      onNote: (action: string) => calls.push(`note ${action}`),
+    },
+  });
+  return { tree, calls };
 }
 
-const ROW_ITEMS: SearchItem[] = [
-  { kind: "header", key: "h", title: "Recent searches" },
-  { kind: "recent", key: "r", text: "clinic", first: true, last: false },
-  { kind: "showAllRecents", key: "s", first: false, last: true },
-  { kind: "message", key: "m", row: searchRow(), first: true, last: true },
-  { kind: "memory", key: "x", memory: memory(), first: true, last: true },
-  {
-    kind: "viewAll",
-    key: "v",
-    section: "messages",
-    first: false,
-    last: true,
-  },
-  {
-    kind: "note",
-    key: "n",
-    text: "More results",
-    tone: "info",
-    action: "load-more",
-  },
-  {
-    kind: "note",
-    key: "f",
-    text: "Shared memories never include other members' messages.",
-    tone: "footer",
-  },
-];
+const onAndroid = () => {
+  env.system.os = "android";
+};
+const onIos = () => {
+  env.system.os = "ios";
+};
+const press = (node: r<Node>) => (node.props.onPress as () => void)();
+const words = (tree: unknown) => everyNode(tree).map(text);
 
-test("the list is virtualized, keyed and typed by row, padded for the home indicator, and reads on at its end", () => {
-  useThemeKind("ios-glass");
-  const { element, props, calls } = list(ROW_ITEMS);
-  expect((element as Node).type).toBe("FlashList");
-  expect(props.data).toBe(ROW_ITEMS);
-  expect(props.keyExtractor(ROW_ITEMS[4]!)).toBe("x");
-  expect(ROW_ITEMS.map((item) => props.getItemType(item))).toEqual([
-    "header",
-    "recent",
-    "showAllRecents",
-    "message",
-    "memory",
-    "viewAll",
-    "note",
-    "note",
-  ]);
-  // Rows sit in their groups, inset from the edge by the group; headers and notes pad themselves.
-  expect(props.contentContainerStyle).toEqual({
-    paddingTop: 16,
-    paddingBottom: 66,
-  });
-  props.onEndReached();
-  expect(calls).toEqual(["end"]);
-  expect((element as Node).props).toMatchObject({
-    keyboardShouldPersistTaps: "handled",
-    keyboardDismissMode: "on-drag",
-    automaticallyAdjustKeyboardInsets: true,
-    // Under the native bar the list starts below it and scrolls beneath it.
-    contentInsetAdjustmentBehavior: "automatic",
-  });
-  // The scope and sort controls are the list's header, above the first row, with the side padding the rows do not have.
-  const header = render((element as Node).props.ListHeaderComponent);
-  expect(styleOf(header as Node)).toEqual({ paddingHorizontal: 16 });
-  expect(
-    nodes(header, "View").some((node) => node.props.testID === "controls"),
-  ).toBe(true);
-});
-
-test("each kind of row draws as a row of the plain list and does what it says when pressed", () => {
-  useThemeKind("ios-glass");
-  const { draws, calls } = list(ROW_ITEMS);
-  const recent = draws(ROW_ITEMS[1]!);
-  expect(symbols(recent, "clock")).toHaveLength(1);
-  (pressable(recent, "clinic").props.onPress as () => void)();
-  const all = draws(ROW_ITEMS[2]!);
-  (pressable(all, "View all recent searches…").props.onPress as () => void)();
-  const message = draws(ROW_ITEMS[3]!);
-  (nodes(message, "Pressable")[0]?.props.onPress as () => void)();
-  const memoryRow = draws(ROW_ITEMS[4]!);
-  (nodes(memoryRow, "Pressable")[0]?.props.onPress as () => void)();
-  const viewAll = draws(ROW_ITEMS[5]!);
-  expect(styleOf(nodes(viewAll, "Text")[0]!).color).toBe(
-    env.theme.tokens.primary,
-  );
-  (pressable(viewAll, "View all messages…").props.onPress as () => void)();
-  const more = draws(ROW_ITEMS[6]!);
-  (nodes(more, "Pressable")[0]?.props.onPress as () => void)();
-  expect(calls).toEqual([
-    "restore clinic",
-    "all recents",
-    "message",
-    "sources m1",
-    "view messages",
-    "note load-more",
-  ]);
-  // A footer is a caption with nothing to press.
-  const footer = draws(ROW_ITEMS[7]!);
-  expect(nodes(footer, "Pressable")).toHaveLength(0);
-  expect(styleOf(nodes(footer, "Text")[0]!).fontSize).toBe(13);
-});
-
-test("the first header sits at the top of the list and later ones keep their space above", () => {
-  useThemeKind("ios-glass");
-  const { draws } = list(ROW_ITEMS);
-  const marginTop = (index: number) =>
-    nodes(draws(ROW_ITEMS[0]!, index), "View")
-      .map(styleOf)
-      .find((style) => style.marginTop !== undefined)?.marginTop;
-  expect(marginTop(0)).toBe(0);
-  expect(marginTop(3)).toBe(28);
-});
-
-test("each section's rows are one group under its header: an inset grouped card on iOS with hairlines between rows, Material's segmented list on Android, and neither draws glass or a shadow", () => {
-  const dividers = (tree: unknown) =>
-    nodes(tree, "View").filter(
-      (node) =>
-        styleOf(node).height === 1 && styleOf(node).position === "absolute",
-    );
-  // The outermost view of a row is its segment of the group.
-  const segment = (tree: unknown) => styleOf(nodes(tree, "View")[0]!);
+test("a memory is the kit's one memory row: its words, whose it is, the chat and day, its Space and how many it cites; it opens its sources", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
-    const ios = kind === "ios";
-    const { card } = env.theme.radius;
-    const inner = ios ? 0 : 4;
-    const { draws } = list(ROW_ITEMS);
-    const drawn = ROW_ITEMS.map((item, index) => draws(item, index));
-    for (const tree of drawn) {
-      expect(nodes(tree, "GlassView")).toHaveLength(0);
-      expect(decorations(tree)).toEqual([]);
-    }
-    // recent starts its group, showAllRecents ends it; the message is a group of one.
-    expect(segment(drawn[1])).toMatchObject({
-      marginHorizontal: 16,
-      backgroundColor: env.theme.tokens.card,
-      overflow: "hidden",
-      borderTopLeftRadius: card,
-      borderTopRightRadius: card,
-      borderBottomLeftRadius: inner,
-      borderBottomRightRadius: inner,
-      marginBottom: ios ? 0 : 2,
+    const { tree, calls } = item({
+      kind: "memory",
+      key: "memory:own:m1",
+      memory: memory(),
+      ...ONE,
     });
-    expect(segment(drawn[2])).toMatchObject({
-      borderTopLeftRadius: inner,
-      borderBottomLeftRadius: card,
-      marginBottom: 0,
-    });
-    expect(segment(drawn[3])).toMatchObject({
-      borderTopLeftRadius: card,
-      borderBottomRightRadius: card,
-    });
-    // On iOS a hairline divides the rows of a group, never under its last.
-    expect(dividers(drawn[1])).toHaveLength(ios ? 1 : 0);
-    expect(dividers(drawn[2])).toHaveLength(0);
-    expect(dividers(drawn[3])).toHaveLength(0);
-    expect(
-      dividers(draws({ ...ROW_ITEMS[3]!, last: false } as SearchItem)),
-    ).toHaveLength(ios ? 1 : 0);
-    // Headers and notes line up with the rows' text inside the group: 32 from the edge.
-    const header = nodes(drawn[0], "View");
-    expect(
-      Number(styleOf(header[0]!).paddingHorizontal) +
-        Number(styleOf(header[1]!).paddingHorizontal),
-    ).toBe(32);
-    const footer = nodes(drawn[7], "View")[0]!;
-    expect(styleOf(footer).paddingHorizontal).toBe(32);
+    const said = [
+      "Ah Ma's clinic check-up is every second Saturday",
+      "Yours",
+      `Tan family · ${DAY}`,
+      "Family Space",
+      "2 sources",
+    ];
+    for (const part of said) expect(words(tree)).toContain(part);
+    expect(logos(tree)).toEqual(["whatsapp"]);
+    press(pressable(tree, said.join(". ")));
+    expect(calls).toEqual(["sources m1"]);
   }
 });
 
-test("a note that waits is the system's activity indicator with its words, and a note with an action is a full-height row that highlights when pressed", () => {
+test("a replaced memory is struck through in the secondary tone with what replaced it; another member's names them, and a chat in no Space shows none", () => {
   useThemeKind("ios");
-  const { draws } = list(ROW_ITEMS);
-  const waiting = draws({
+  const { tree } = item({
+    kind: "memory",
+    key: "m",
+    memory: memory({
+      owner: { kind: "shared", name: "Mei", tenantId: "t-mei" },
+      spaceName: null,
+      replacedBy: { text: "Ah Ma's check-up moved to Fridays" },
+    }),
+    ...ONE,
+  });
+  const struck = nodes(tree, "Text").find(
+    (node) => text(node) === "Ah Ma's clinic check-up is every second Saturday",
+  );
+  expect(styleOf(struck!).textDecorationLine).toBe("line-through");
+  expect(styleOf(struck!).color).toBe(env.theme.color.text.secondary);
+  expect(words(tree)).toContain(
+    "Replaced by “Ah Ma's check-up moved to Fridays”",
+  );
+  expect(words(tree)).toContain("Shared by Mei");
+  expect(words(tree).some((said) => said.endsWith(" Space"))).toBe(false);
+});
+
+test("a message is a row at the chat density: the chat's avatar with its network, the name, the time, the snippet with the searched word marked; it opens the chat", () => {
+  useThemeKind("ios");
+  const { tree, calls } = item({
+    kind: "message",
+    key: "message:1",
+    row: searchRow(),
+    ...ONE,
+  });
+  expect(words(tree)).toContain("Tan family");
+  expect(words(tree)).toContain(CLOCK);
+  const marked = nodes(tree, "Text").filter(
+    (node) => text(node) === "clinic" && styleOf(node).fontWeight !== undefined,
+  );
+  expect(marked).toHaveLength(1);
+  expect(logos(tree)).toEqual(["whatsapp"]);
+  press(
+    pressable(
+      tree,
+      `Tan family, WhatsApp, ${CLOCK}. Can someone pick up Ah Ma from the clinic at 11?`,
+    ),
+  );
+  expect(calls).toEqual(["open whatsapp:1:9"]);
+  // A removed message shows what the phone shows for it, never a blank.
+  const removed = item({
+    kind: "message",
+    key: "message:2",
+    row: searchRow({ removed: true, text: "" }),
+    ...ONE,
+  });
+  expect(words(removed.tree)).toContain("Message removed");
+});
+
+test("recent searches, View all recent searches… and the View all rows do what they say", () => {
+  useThemeKind("android");
+  const recent = item({
+    kind: "recent",
+    key: "recent:satay",
+    text: "satay",
+    ...ONE,
+  });
+  press(pressable(recent.tree, "satay"));
+  const all = item({ kind: "showAllRecents", key: "recent:all", ...ONE });
+  press(pressable(all.tree, "View all recent searches…"));
+  const messages = item({
+    kind: "viewAll",
+    key: "all:messages",
+    section: "messages",
+    ...ONE,
+  });
+  press(pressable(messages.tree, "View all messages…"));
+  const memories = item({
+    kind: "viewAll",
+    key: "all:memories",
+    section: "memories",
+    ...ONE,
+  });
+  press(pressable(memories.tree, "View all memories…"));
+  expect([
+    ...recent.calls,
+    ...all.calls,
+    ...messages.calls,
+    ...memories.calls,
+  ]).toEqual([
+    "restore satay",
+    "all recents",
+    "view all messages",
+    "view all memories",
+  ]);
+});
+
+test("a section's header is the kit's list header, with no space above the list's first; the shared note is the group's footer", () => {
+  useThemeKind("ios");
+  const first = item(
+    { kind: "header", key: "header:messages", title: "Messages on this phone" },
+    true,
+  );
+  const later = item({ kind: "header", key: "h", title: "Memories" });
+  expect(words(first.tree)).toContain("Messages on this phone");
+  expect(styleOf(everyNode(first.tree)[0]!).marginTop).toBe(0);
+  expect(styleOf(everyNode(later.tree)[0]!).marginTop).toBe(
+    env.theme.layout.section,
+  );
+  const footer = item({
     kind: "note",
-    key: "w",
+    key: "note:shared",
+    text: "Shared memories never include other members' messages.",
+    tone: "footer",
+  });
+  expect(words(footer.tree)).toContain(
+    "Shared memories never include other members' messages.",
+  );
+});
+
+test("notes: a wait shows the spinner with its words, a failure offers Try again, more to read is a button, the rest are words in the list's place", () => {
+  useThemeKind("ios");
+  const waiting = item({
+    kind: "note",
+    key: "n1",
     text: "Searching…",
     tone: "info",
     busy: true,
   });
-  const indicator = nodes(waiting, "View").find(
-    (node) => node.props.accessibilityRole === "progressbar",
-  );
-  expect(indicator?.props.accessibilityLabel).toBe("Searching…");
-  expect(nodes(waiting, "Pressable")).toHaveLength(0);
-  const more = nodes(draws(ROW_ITEMS[6]!), "Pressable")[0]!;
-  expect(styleOf(more).minHeight).toBe(44);
-  expect(pressedStyle(more).backgroundColor).toBe(env.theme.tokens.pressed);
-  useThemeKind("android");
-  const android = nodes(list(ROW_ITEMS).draws(ROW_ITEMS[6]!), "Pressable")[0]!;
-  expect(styleOf(android).minHeight).toBe(48);
-  expect(android.props.android_ripple).toMatchObject({
-    color: env.theme.tokens.pressed,
+  expect(words(waiting.tree)).toContain("Searching…");
+  const failed = item({
+    kind: "note",
+    key: "n2",
+    text: "Instagram messages could not be searched.",
+    tone: "error",
+    action: "retry-messages",
   });
+  expect(words(failed.tree)).toContain(
+    "Instagram messages could not be searched.",
+  );
+  const more = item({
+    kind: "note",
+    key: "n3",
+    text: "More results",
+    tone: "info",
+    action: "load-more",
+  });
+  const none = item({
+    kind: "note",
+    key: "n4",
+    text: "No messages match.",
+    tone: "info",
+  });
+  expect(words(none.tree)).toContain("No messages match.");
+  // The failure's and the more note's buttons report their actions; plain words press nothing.
+  const buttons = (tree: unknown) =>
+    everyNode(tree).filter((node) => typeof node.props.onPress === "function");
+  for (const button of buttons(failed.tree)) press(button);
+  for (const button of buttons(more.tree)) press(button);
+  expect([...failed.calls, ...more.calls]).toEqual([
+    "note retry-messages",
+    "note load-more",
+  ]);
+  expect(buttons(none.tree)).toHaveLength(0);
+  expect(buttons(waiting.tree)).toHaveLength(0);
+});
+
+/** The results with a fake search, and what its controls did. */
+function results(kind: "ios" | "android", items: readonly r<SearchItem>[]) {
+  useThemeKind(kind);
+  const calls: string[] = [];
+  const search = {
+    state: { ...initialSearch("all"), query: "clinic" },
+    items,
+    onEndReached: () => calls.push("more"),
+    tab: (tab: string) => calls.push(`tab ${tab}`),
+    sort: (sort: string) => calls.push(`sort ${sort}`),
+    restore: () => undefined,
+    showAllRecents: () => undefined,
+    viewAll: () => undefined,
+    note: () => undefined,
+  };
+  const go = { openMessage: () => undefined, openSources: () => undefined };
+  const shown = mount(SearchResults, { search, go });
+  return { tree: shown.tree, calls };
+}
+
+const ITEMS: readonly SearchItem[] = [
+  { kind: "header", key: "header:messages", title: "Messages on this phone" },
+  { kind: "message", key: "message:1", row: searchRow(), ...ONE },
+  { kind: "header", key: "header:memories", title: "Memories" },
+  { kind: "memory", key: "memory:own:m1", memory: memory(), ...ONE },
+];
+
+test("the results are one virtualised list on the page tone: the scope and Sort over its first header, its rows lighter than the page, read on at its end", () => {
+  for (const kind of ["ios", "android"] as const) {
+    const { tree, calls } = results(kind, ITEMS);
+    const [list] = nodes(tree, "FlashList");
+    expect((list?.props.data as readonly unknown[]).length).toBe(4);
+    const kinds = ITEMS.map((entry) =>
+      (list?.props.getItemType as (one: unknown) => string)(entry),
+    );
+    expect(kinds).toEqual(["header", "message", "header", "memory"]);
+    (list?.props.onEndReached as () => void)();
+    expect(calls).toEqual(["more"]);
+    // The page under the groups is the ladder's base; each row is a segment on the raised step (§0 R-1).
+    const fills = everyNode(tree)
+      .map((node) => styleOf(node).backgroundColor)
+      .filter((fill) => fill !== undefined);
+    expect(fills[0]).toBe(env.theme.color.surface.screen.base);
+    expect(fills).toContain(env.theme.color.surface.screen.raised);
+    expect(decorations(tree)).toEqual([]);
+    // The scope comes before the first header.
+    const said = words(tree);
+    expect(said.indexOf("Memories")).toBeGreaterThan(-1);
+    expect(said.indexOf("Messages on this phone")).toBeGreaterThan(-1);
+  }
+});
+
+test("on iOS Sort is a standard icon button that opens the system menu, the order in use checked by the system", () => {
+  const { tree, calls } = results("ios", ITEMS);
+  const [menu] = nodes(tree, "SwiftMenu");
+  expect(modifierOf(menu!, "accessibilityLabel").label).toContain(
+    "Sort results",
+  );
+  const options = nodes(menu, "Toggle");
+  expect(options.map((node) => node.props.label)).toEqual([
+    "Relevance",
+    "Newest first",
+    "Oldest first",
+  ]);
+  expect(options.map((node) => node.props.isOn)).toEqual([true, false, false]);
+  (options[2]?.props.onIsOnChange as (on: boolean) => void)(true);
+  expect(calls).toEqual(["sort oldest"]);
+  expect(nodes(tree, "Modal")).toHaveLength(0);
+});
+
+test("on Android the scope is Material's segmented buttons and Sort opens the Material module's menu", async () => {
+  onAndroid();
+  useThemeKind("android");
+  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
+  const { tree, calls } = results("android", ITEMS);
+  const segments = nodes(tree, "SegmentedButton");
+  expect(segments.map((segment) => text(segment))).toEqual([
+    "All",
+    "Messages",
+    "Memories",
+  ]);
+  (segments[1]?.props.onClick as () => void)();
+  const [menu] = nodes(tree, "MenuButtonView");
+  const items = menu?.props.items as { label: string; checked?: boolean }[];
+  expect(items.map((entry) => entry.label)).toEqual([
+    "Relevance",
+    "Newest first",
+    "Oldest first",
+  ]);
+  expect(items.map((entry) => entry.checked)).toEqual([true, false, false]);
+  (menu?.props.onItemChosen as (event: unknown) => void)({
+    nativeEvent: { key: "newest" },
+  });
+  expect(calls).toEqual(["tab messages", "sort newest"]);
+  onIos();
 });

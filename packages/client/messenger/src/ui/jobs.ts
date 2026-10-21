@@ -66,6 +66,18 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A native group of rows", owner: "FormSection" },
     { job: "A group of virtualised rows under a title", owner: "ListSection" },
     {
+      job: "A long list of groups in a page or a sheet, item by item",
+      owner: "GroupedList",
+    },
+    {
+      job: "A group's header in a list drawn item by item",
+      owner: "ListHeader",
+    },
+    {
+      job: "The note under a group in a list drawn item by item",
+      owner: "ListFooter",
+    },
+    {
       job: "A choice's mark: radio, round check, checkbox",
       owner: "SelectionMark",
     },

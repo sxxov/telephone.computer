@@ -1,12 +1,16 @@
 import { folderContract, noop } from "./ui-kit.support";
 
 // RFC §7.3: RowContent (types only), Row, FormRow, FormSection, ListSection, SelectionMark, PagedSection,
-// ListStatus, EmptyState; and LetterIndex (§5.1).
+// ListStatus, EmptyState; and LetterIndex (§5.1). GroupedList with ListHeader and ListFooter draw a long list
+// of groups item by item (UL-22: Search's results and the Sources sheet).
 const RFC = [
   "EmptyState",
   "FormRow",
   "FormSection",
+  "GroupedList",
   "LetterIndex",
+  "ListFooter",
+  "ListHeader",
   "ListSection",
   "ListStatus",
   "PagedSection",
@@ -51,7 +55,21 @@ folderContract("lists", RFC, {
     props: { title: "Devices", footer: "Signed in.", children: "Rows" },
     shows: "Rows",
   },
+  GroupedList: {
+    props: {
+      items: ["Recent searches"],
+      keyOf: (item: string) => item,
+      kindOf: () => "header",
+      renderItem: (item: string) => item,
+    },
+    shows: "Recent searches",
+  },
   LetterIndex: { props: { letters: ["A", "B"], onChange: noop }, shows: "A" },
+  ListFooter: {
+    props: { text: "Shared memories never include other members' messages." },
+    shows: "Shared memories never include other members' messages.",
+  },
+  ListHeader: { props: { title: "Memories", first: true }, shows: "Memories" },
   ListSection: {
     props: { title: "Recent", children: "Rows" },
     shows: "Recent",

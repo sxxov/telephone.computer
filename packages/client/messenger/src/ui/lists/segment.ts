@@ -1,5 +1,10 @@
 import { createContext, useContext } from "react";
 import type { ColorValue } from "react-native";
+import {
+  resolveSurface,
+  SurfaceContext,
+  type SurfaceInfo,
+} from "../primitives/surfaceContext";
 import type { Segment } from "../primitives/vocabulary";
 import type { Theme } from "../theme/theme";
 
@@ -20,13 +25,27 @@ export function useSegment(
 }
 
 /**
- * What a row is drawn on (§0 R-1): a group's raised surface, lighter than
- * the page; a full-bleed list is the iOS chat list's plain page, and on
- * Android the one raised container the chat list sits in.
+ * What a row is drawn on (§0 R-1), from the surface it sits in
+ * (`SurfaceContext`): a group's raised step of that surface, lighter than it
+ * in light and dark, so a group in a sheet takes the sheet's raised tone. A
+ * full-bleed row lies on its surface in a sheet; on a screen it is the iOS
+ * chat list's plain page, and on Android the one raised container the chat
+ * list sits in.
  */
-export function rowFill(theme: r<Theme>, grouped: boolean): ColorValue {
+function rowFill(
+  theme: r<Theme>,
+  container: r<SurfaceInfo>,
+  grouped: boolean,
+): ColorValue {
+  if (grouped)
+    return resolveSurface(theme, container, "raised", undefined).fill;
+  if (container.scope === "modal")
+    return container.fill ?? theme.color.surface.modal.base;
   const { surface } = theme.color;
-  return grouped || theme.platform === "android"
-    ? surface.screen.raised
-    : surface.plain;
+  return theme.platform === "android" ? surface.screen.raised : surface.plain;
+}
+
+/** A row's fill where it is drawn: grouped or full bleed, on the surface around it. */
+export function useRowFill(theme: r<Theme>, grouped: boolean): ColorValue {
+  return rowFill(theme, useContext(SurfaceContext), grouped);
 }

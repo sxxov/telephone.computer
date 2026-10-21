@@ -1,6 +1,7 @@
 import { useContext } from "react";
 import type { ColorValue } from "react-native";
 import {
+  resolveSurface,
   SurfaceContext,
   type SurfaceScope,
 } from "../primitives/surfaceContext";
@@ -19,9 +20,17 @@ export function useFormLevel(): FormLevel {
   return useContext(SurfaceContext).scope;
 }
 
-/** The form's page and the groups on it: a group is lighter than its page, in light and dark. */
+/**
+ * The form's page and the groups on it, from the surface around the form
+ * (`SurfaceContext`), as `Row` takes its fill: a group is the raised step of
+ * that surface, lighter than it in light and dark, so a group in a sheet
+ * takes the sheet's raised tone.
+ */
 export function useFormSurface(): { base: ColorValue; raised: ColorValue } {
-  const { surface } = useTheme().color;
-  const ladder = surface[useFormLevel()];
-  return { base: ladder.base, raised: ladder.raised };
+  const theme = useTheme();
+  const container = useContext(SurfaceContext);
+  return {
+    base: theme.color.surface[container.scope].base,
+    raised: resolveSurface(theme, container, "raised", undefined).fill,
+  };
 }

@@ -1,5 +1,5 @@
-import { Stack, useRouter } from "expo-router";
-import { useBarButton } from "../../../ui/shell/BarButton";
+import { useRouter } from "expo-router";
+import { useBarActions } from "../../../ui";
 
 /**
  * The system's Close button in the leading side of a sheet's bar (ui.md 3.8):
@@ -8,10 +8,5 @@ import { useBarButton } from "../../../ui/shell/BarButton";
  */
 export function SheetClose() {
   const router = useRouter();
-  const close = useBarButton({
-    label: "Close",
-    icon: "close",
-    onPress: () => router.back(),
-  });
-  return <Stack.Toolbar placement="left">{close}</Stack.Toolbar>;
+  return useBarActions({ close: () => router.back() });
 }

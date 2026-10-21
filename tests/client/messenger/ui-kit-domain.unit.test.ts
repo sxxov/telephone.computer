@@ -78,11 +78,13 @@ folderContract(
 folderContract("domain/memories", ["MemoryRow"], {
   MemoryRow: {
     props: {
-      title: "Dinner on Friday",
-      excerpt: "Booked for 8",
-      network: "whatsapp",
+      text: "Dinner on Friday at 8",
+      owner: "Yours",
+      source: { title: "Tan family · 12 Oct", network: "whatsapp" },
+      space: "Family Space",
+      sources: "2 sources",
       onPress: noop,
     },
-    shows: "Booked for 8",
+    shows: "Dinner on Friday at 8",
   },
 });

@@ -175,6 +175,7 @@ export function FormScreenPage() {
 export function SheetScreenPage() {
   const sheet: Omit<SheetScreenProps, "children"> = {
     title: "Sources",
+    onClose: NOTHING,
     action: { primary: { label: "Done", onPress: NOTHING } },
   };
   return (

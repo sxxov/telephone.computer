@@ -24,6 +24,8 @@ export type TextProps = {
   selectable?: boolean;
   /** A fixed-width face, for a code the person reads out and types elsewhere. */
   mono?: boolean;
+  /** Struck through: words that no longer hold, such as a memory a newer one replaced. */
+  struck?: boolean;
   /** A section's or a page's title, announced as a heading. */
   heading?: boolean;
   layout?: Layout;
@@ -32,6 +34,9 @@ export type TextProps = {
 };
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
+
+/** A line through the words, on both platforms. */
+const STRUCK = { textDecorationLine: "line-through" } as const;
 
 /**
  * Text in a type style and a colour role, on both platforms. On iOS it grows
@@ -59,6 +64,7 @@ export function Text(props: r<TextProps>) {
         props.strong === true && { fontWeight: style.strong },
         props.align !== undefined && { textAlign: ALIGN[props.align] },
         props.mono === true && { fontFamily: theme.font.mono },
+        props.struck === true && STRUCK,
         placement,
       ]}
     >

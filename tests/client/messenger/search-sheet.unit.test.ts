@@ -219,7 +219,7 @@ const kinds = (list: ReturnType<typeof items>) =>
         : item.kind,
   );
 
-test("before anything is searched, All shows recent searches, three at first, then the newest memories", () => {
+test("before anything is searched, All shows recent searches, three at first, the Messages heading with what it searches (R3-30), then the newest memories", () => {
   const list = items(
     {},
     {
@@ -233,6 +233,8 @@ test("before anything is searched, All shows recent searches, three at first, th
     "recent",
     "recent",
     "showAllRecents",
+    "# Messages on this phone",
+    "note: Search the messages on this phone.",
     "# Newest memories",
     "memory",
     "memory",
@@ -271,15 +273,19 @@ test("before anything is searched, All shows recent searches, three at first, th
   ).toEqual([]);
 });
 
-test("before a search, Messages shows recent searches or says what it searches, and Memories shows the newest memories alone", () => {
+test("before a search, Messages shows recent searches and its heading with what it searches, and Memories shows the newest memories alone", () => {
   expect(kinds(items({ tab: "messages" }, { recents: ["clinic"] }))).toEqual([
     "# Recent searches",
     "recent",
+    "# Messages on this phone",
+    "note: Search the messages on this phone.",
   ]);
   expect(kinds(items({ tab: "messages" }))).toEqual([
+    "# Messages on this phone",
     "note: Search the messages on this phone.",
   ]);
   expect(kinds(items({ tab: "messages" }, { inChat: true }))).toEqual([
+    "# Messages in this chat",
     "note: Search the messages in this chat.",
   ]);
   const memories = items(
@@ -464,7 +470,7 @@ test("the list says what is happening: searching, nothing found, failures, index
   const notes = problems.filter((item) => item.kind === "note");
   expect(notes).toMatchObject([
     {
-      text: "Instagram messages could not be searched. Try again",
+      text: "Instagram messages could not be searched.",
       tone: "error",
       action: "retry-messages",
     },

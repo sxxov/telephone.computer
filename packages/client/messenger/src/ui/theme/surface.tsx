@@ -28,7 +28,10 @@ export type ListSurface = {
   segment: ColorValue;
 };
 
-/** @deprecated The colours of a look: the screen's base and its raised segments. */
+/**
+ * @deprecated The colours of a look: the screen's base and its raised segments.
+ * @public Search no longer reads it (UL-22); the ladder test does, until UL-30 removes it.
+ */
 export function listSurfaceOf(theme: r<Theme>, look: ListLook): ListSurface {
   const { screen } = theme.color.surface;
   return { look, page: screen.base, segment: screen.raised };

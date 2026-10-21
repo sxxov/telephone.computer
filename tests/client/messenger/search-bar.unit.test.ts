@@ -20,8 +20,7 @@ import {
   type Node,
 } from "./ui.support";
 import { chat, message } from "./read-model.support";
-// After `ui.support`, before any component: the native menus, the empty state and `Redirect`.
-import "./search-native.support";
+import "./ui-list.support";
 
 // Search on Chats and in one chat (ui.md 3.6, 3.7): the kit's search field
 // under the Chats title, which activates in place (its look and its own
@@ -33,14 +32,50 @@ const messenger = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
   );
+
+// The router as ui.support records it, with what Search also asks of it: `dismissTo` and `Redirect`.
+const href = (target: unknown): string =>
+  typeof target === "string"
+    ? target
+    : `${String((target as { pathname: string }).pathname)} ${JSON.stringify((target as { params?: unknown }).params ?? {})}`;
+const part = (type: string) => (props: r<Record<string, unknown>>) => ({
+  type,
+  props,
+});
 await mock.module(
   realpathSync(
     Bun.resolveSync(
-      "@shopify/flash-list",
-      messenger("src/features/search/components/SearchList.tsx"),
+      "expo-router",
+      messenger("src/features/search/use-search.ts"),
     ),
   ),
-  () => ({ FlashList: "FlashList" }),
+  () => ({
+    Stack: Object.assign(part("Stack"), {
+      Screen: part("Stack.Screen"),
+      Title: part("Stack.Title"),
+      SearchBar: part("Stack.SearchBar"),
+      Toolbar: Object.assign(part("Stack.Toolbar"), {
+        Button: part("Stack.Toolbar.Button"),
+        Menu: part("Stack.Toolbar.Menu"),
+        MenuAction: part("Stack.Toolbar.MenuAction"),
+        View: part("Stack.Toolbar.View"),
+        Badge: part("Stack.Toolbar.Badge"),
+        Spacer: part("Stack.Toolbar.Spacer"),
+      }),
+    }),
+    Redirect: part("Redirect"),
+    useRouter: () => ({
+      push: (target: unknown) => env.native.routes.push(`push ${href(target)}`),
+      back: () => env.native.routes.push("back"),
+      dismissTo: (target: unknown) =>
+        env.native.routes.push(`dismissTo ${href(target)}`),
+    }),
+    useLocalSearchParams: () => env.native.params,
+    useNavigation: () => ({
+      getState: () => ({ index: 1 }),
+      canGoBack: () => true,
+    }),
+  }),
 );
 
 const log: string[] = [];
@@ -75,9 +110,24 @@ const ITEMS: SearchItem[] = [
     text: "clinic",
     first: true,
     last: true,
+    segment: { index: 0, count: 1 },
   },
-  { kind: "memory", key: "m", memory: MEMORY, first: true, last: true },
-  { kind: "message", key: "message", row: ROW, first: true, last: true },
+  {
+    kind: "memory",
+    key: "m",
+    memory: MEMORY,
+    first: true,
+    last: true,
+    segment: { index: 0, count: 1 },
+  },
+  {
+    kind: "message",
+    key: "message",
+    row: ROW,
+    first: true,
+    last: true,
+    segment: { index: 0, count: 1 },
+  },
 ];
 /** What the search's field shows: the draft the fake search holds. */
 let draft = "";
@@ -116,9 +166,6 @@ const load = async (path: string, name: string): Promise<Component> =>
 const searchHandle = (await import(
   messenger("src/ui/fields/searchHandle.ts")
 )) as Record<string, unknown>;
-await mock.module(messenger("src/ui/index.ts"), () => ({
-  useSearchHandle: searchHandle.useSearchHandle,
-}));
 const { attachSearch } = searchHandle as {
   attachSearch: (
     handle: never,
@@ -276,7 +323,7 @@ test("choosing a recent search searches its words, which the field shows; openin
   ]);
 });
 
-test("search in one chat is a pushed screen whose bar names the chat and is focused as it appears", () => {
+test("search in one chat is a pushed screen with the kit's search field, which names the chat and is focused as it appears", () => {
   reset();
   env.native.params = {
     chatKey: "c".repeat(64),
@@ -288,28 +335,37 @@ test("search in one chat is a pushed screen whose bar names the chat and is focu
     route: { chatKey: "c".repeat(64), network: "whatsapp", tab: "memories" },
     active: true,
   });
+  // The same field as Chats' (§0 R-6): the bar's stacked search on iOS.
   expect(barOf(unnamed.tree).props).toMatchObject({
     placeholder: "Search this chat",
-    autoFocus: true,
+    placement: "stacked",
   });
   chatName = "Tan family";
   const named = mount(ChatSearchScreen, {});
+  named.flush();
   expect(barOf(named.tree).props.placeholder).toBe("Search Tan family");
   (barOf(named.tree).props.ref as { current: unknown }).current = nativeBar();
   expect(log).toEqual(["bar focus"]);
-  // The scope control and the results are under the bar from the first frame.
-  expect(nodes(named.tree, "FlashList")).toHaveLength(1);
+  // Focused, search is active: the scope control and the results take the page.
+  call(barOf(named.tree), "onFocus");
+  named.flush();
+  expect(nodes(named.tree, "FlashList").length).toBeGreaterThan(0);
+  expect(nodes(named.tree, "Picker")).toHaveLength(1);
 });
 
 test("cancelling a search of one chat goes back to the conversation, and a message result returns to its chat", () => {
   reset();
   env.native.params = { chatKey: "c".repeat(64), network: "whatsapp" };
   const screen = mount(ChatSearchScreen, {});
+  screen.flush();
   (barOf(screen.tree).props.ref as { current: unknown }).current = nativeBar();
+  call(barOf(screen.tree), "onFocus");
+  screen.flush();
   log.length = 0;
-  call(barOf(screen.tree), "onCancelButtonPress");
-  expect(env.native.routes).toEqual(["back"]);
-  const [list] = nodes(screen.tree, "FlashList");
+  const lists = nodes(screen.tree, "FlashList");
+  const list = lists.find((one) =>
+    (one.props.data as readonly unknown[]).includes(ITEMS[3]),
+  );
   const result = render(
     (list!.props.renderItem as (given: unknown) => unknown)({
       item: ITEMS[3],
@@ -321,6 +377,8 @@ test("cancelling a search of one chat goes back to the conversation, and a messa
   expect(env.native.routes.at(-1)).toBe(
     `dismissTo /chats/[chatKey] ${JSON.stringify({ chatKey: summary.chatKey, network: "whatsapp" })}`,
   );
+  call(barOf(screen.tree), "onCancelButtonPress");
+  expect(env.native.routes.at(-1)).toBe("back");
 });
 
 test("a link to /search opens Chats with the search bar open; a chat key makes it the search of that chat", () => {

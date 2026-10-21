@@ -20,19 +20,19 @@ type SearchRouter = {
   readonly dismissTo: (target: r<SearchTarget>) => void;
 };
 
-/** The native search bar, which owns the keyboard while Search is open. */
-type SearchBarHandle = { readonly blur: () => void };
+/** The search field's handle (`useSearchHandle`), which owns the keyboard while search is active. */
+type SearchFieldHandle = { readonly blur: () => void };
 
 /**
  * Where Search's controls lead: back, a message's chat, a memory's sources.
- * Leaving for another screen takes the keyboard off the search bar first: the
- * bar owns it (the system, not an input of ours, so `Keyboard.dismiss` cannot
- * reach it), and a form sheet does not dismiss it, so it would cover the
- * memory's messages over the Sources sheet.
+ * Leaving for another screen takes the keyboard off the search field first:
+ * on iOS the bar's field owns it (the system, not an input of ours, so
+ * `Keyboard.dismiss` cannot reach it), and a form sheet does not dismiss it,
+ * so it would cover the memory's messages over the Sources sheet.
  */
 export function searchNavigation(
   router: r<SearchRouter>,
-  bar: r<SearchBarHandle>,
+  bar: r<SearchFieldHandle>,
   scoped: boolean,
 ) {
   return {

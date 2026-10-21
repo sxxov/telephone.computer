@@ -6,7 +6,9 @@ import {
   dialogs,
   IconButton,
   InfoPopover,
+  ListSection,
   Menu,
+  Row,
   Sheet,
   snackbar,
   Stack,
@@ -146,6 +148,7 @@ const SHEETS = {
   large: { detents: ["large"], scrim: "modal" },
   fit: { detents: ["fit"], scrim: "modal" },
   half: { detents: ["medium", "large"], scrim: "none" },
+  groups: { detents: ["medium", "large"], scrim: "modal" },
 } as const;
 
 type SheetState = keyof typeof SHEETS;
@@ -155,6 +158,7 @@ const OPENERS: readonly { state: SheetState; label: string }[] = [
   { state: "large", label: "Full only (a task to finish)" },
   { state: "fit", label: "As tall as its content" },
   { state: "half", label: "Undimmed up to half" },
+  { state: "groups", label: "Groups of rows, lighter than the sheet" },
 ];
 
 const isSheet = (open: string | undefined): open is SheetState =>
@@ -176,6 +180,7 @@ export function SheetPage() {
     title: "Sources",
     detents: shown.detents,
     scrim: shown.scrim,
+    ...(open === "groups" ? { groups: true } : {}),
   };
   return (
     <Variants>
@@ -191,10 +196,19 @@ export function SheetPage() {
         </Stack>
       </Variant>
       <Sheet {...sheet}>
-        <Text textStyle="body" tone="secondary">
-          The memories this reply draws on, newest first.
-        </Text>
-        <Button label="Done" onPress={() => setOpen(null)} />
+        {open === "groups" ? (
+          <ListSection footer="Each row is lighter than the sheet (§0 R-1).">
+            <Row density="setting" title="Clinic visit for Ah Ma at 11" />
+            <Row density="setting" title="Mei likes tea" />
+          </ListSection>
+        ) : (
+          <>
+            <Text textStyle="body" tone="secondary">
+              The memories this reply draws on, newest first.
+            </Text>
+            <Button label="Done" onPress={() => setOpen(null)} />
+          </>
+        )}
       </Sheet>
     </Variants>
   );

@@ -8,6 +8,7 @@ import {
   ListStatusPage,
   PagedSectionPage,
 } from "./pages";
+import { GroupedListPage } from "./groupedPage";
 import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
 
 /** The pages of `src/ui/lists`: every component, density and state (UL-12). */
@@ -27,6 +28,13 @@ export const LIST_PAGES: readonly CataloguePage[] = [
     "List section",
     ["ListSection"],
     ListSectionPage,
+    "form",
+  ),
+  entry(
+    "grouped-list",
+    "Grouped list",
+    ["GroupedList", "ListHeader", "ListFooter"],
+    GroupedListPage,
     "form",
   ),
   entry(

@@ -18,7 +18,7 @@ import type {
   TrailingValue,
 } from "./RowContent";
 import { RowFrame } from "./rowFrame";
-import { rowFill, useSegment } from "./segment";
+import { useRowFill, useSegment } from "./segment";
 import { leadingView, trailingView } from "./rowParts";
 import { SelectionMark } from "./SelectionMark";
 import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
@@ -26,7 +26,12 @@ import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
 /** What sits at the row's top end and under it, in a chat or a person's row. */
 type RowMeta = { time?: string; badge?: number };
 
-export type RowProps = Omit<RowContent, "trailing"> & {
+/** Words of a subtitle; `marked` ones stand out in the strong weight: the words a search found. */
+export type RowTextPart = { text: string; marked?: boolean };
+
+export type RowProps = Omit<RowContent, "trailing" | "subtitle"> & {
+  /** A second line under the title, in the secondary tone; as parts, some of its words marked. */
+  subtitle?: string | readonly RowTextPart[];
   /** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
   density: RowDensity;
   /** Quieter words after the title on its line: a direct chat's own note ("~Ben"), the account it is on. */
@@ -46,9 +51,31 @@ export type RowProps = Omit<RowContent, "trailing"> & {
   accessibilityLabel?: string;
 };
 
+/** A subtitle's words, whole. */
+function wordsOf(
+  subtitle: r<string | readonly RowTextPart[]> | undefined,
+): string | undefined {
+  if (subtitle === undefined || typeof subtitle === "string") return subtitle;
+  return subtitle.map((part: r<RowTextPart>) => part.text).join("");
+}
+
+/** A subtitle's words as drawn: marked parts in the strong weight. */
+function drawnWords(subtitle: r<string | readonly RowTextPart[]>) {
+  if (typeof subtitle === "string") return subtitle;
+  return subtitle.map((part: r<RowTextPart>, index: number) =>
+    part.marked === true ? (
+      <Text key={index} textStyle="supporting" tone="default" strong>
+        {part.text}
+      </Text>
+    ) : (
+      part.text
+    ),
+  );
+}
+
 /** What a screen reader says for a row by default: its title, subtitle and time. */
 function spoken(props: r<RowProps>): string {
-  return [props.title, props.subtitle, props.meta?.time]
+  return [props.title, wordsOf(props.subtitle), props.meta?.time]
     .filter((part: string | undefined) => part !== undefined)
     .join(", ");
 }
@@ -118,7 +145,7 @@ function SubtitleLine(props: r<{ theme: Theme; row: RowProps; gap: number }>) {
               {`${row.subtitleLead}: `}
             </Text>
           )}
-          {row.subtitle}
+          {drawnWords(row.subtitle)}
         </Text>
       </View>
       {row.meta?.badge === undefined ? null : <Badge count={row.meta.badge} />}
@@ -252,16 +279,14 @@ export function Row(props: r<RowProps>) {
     </Pressed>
   );
   const swipe = props.swipe ?? [];
+  const fill = useRowFill(theme, segment !== undefined);
   return (
     <RowFrame theme={theme} metrics={metrics} segment={segment}>
       {swipe.length === 0 ? (
         pressed
       ) : (
         <Spoken actions={swipe}>
-          <SwipeRow
-            actions={swipe}
-            fill={rowFill(theme, segment !== undefined)}
-          >
+          <SwipeRow actions={swipe} fill={fill}>
             {pressed}
           </SwipeRow>
         </Spoken>

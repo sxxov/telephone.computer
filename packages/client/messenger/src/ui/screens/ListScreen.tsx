@@ -41,6 +41,8 @@ export type ListScreenProps<Item> = {
   status?: ListStatusProps;
   /** The person scrolled near the end: read the next page. */
   onEndReached?: () => void;
+  /** An item to bring into view, by its key: each new value scrolls the rows to it (a memory's replacement). */
+  reveal?: { key: string };
   /** The rows started or stopped moving under the finger or by momentum: reads that wait for a still list. */
   onScrollingChange?: (scrolling: boolean) => void;
   action?: ActionAreaProps;
@@ -64,6 +66,7 @@ type ListParts = {
   onScrollingChange: ((scrolling: boolean) => void) | undefined;
   /** Android: the chosen filter; a change takes the rows back to their top. */
   topKey: string | undefined;
+  reveal: { key: string } | undefined;
 };
 
 /** How far before its end a list asks for the next page, in screen heights. */
@@ -102,6 +105,18 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
     if (props.topKey !== undefined)
       list.current?.scrollToOffset({ offset: 0, animated: false });
   }, [props.topKey]);
+  // Only a new request scrolls: the rows changing under it do not, so the effect reads the latest rows.
+  const latest = useRef(rows);
+  latest.current = rows;
+  const { reveal } = props;
+  useEffect(() => {
+    if (reveal === undefined) return;
+    const shown = latest.current;
+    const index = shown.data.findIndex(
+      (item: unknown) => shown.key(item) === reveal.key,
+    );
+    if (index >= 0) void list.current?.scrollToIndex({ index, animated: true });
+  }, [reveal]);
   return (
     <FlashList
       ref={list}
@@ -246,6 +261,7 @@ function ListBody(props: r<ListBodyProps>) {
     status: props.status,
     onEndReached: props.onEndReached,
     onScrollingChange: props.onScrollingChange,
+    reveal: props.reveal,
     // Android: a change of filter takes the rows back to their top, as a tab row does (the header stays over
     // them there); iOS leaves the offset, which counts the large title's inset.
     topKey: android ? props.header.filters?.selected : undefined,

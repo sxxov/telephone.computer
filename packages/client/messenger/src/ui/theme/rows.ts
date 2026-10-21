@@ -116,6 +116,18 @@ export function rowMetrics(
   };
 }
 
+/**
+ * A memory's row (`MemoryRow`): more room above and below its words than a
+ * setting row, and its lines (words, owner and source, Space) set apart, so
+ * a memory reads as one block (R3-24, "text too small, spacing too narrow").
+ */
+export function memoryRowMetrics(theme: r<Theme>): {
+  paddingV: number;
+  gap: number;
+} {
+  return { paddingV: theme.spacing[4], gap: theme.spacing[3] };
+}
+
 /** A group's numbers: the space above it, and where its header and footer sit. */
 type SectionMetrics = {
   /** Above the group (and its header): the section role. */

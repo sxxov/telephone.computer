@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
-  deleteDialog,
+  askToDelete,
   deleteStep,
 } from "../../../packages/client/messenger/src/features/memories/deletion";
 import type { FoundMemory } from "../../../packages/client/messenger/src/features/memories/found";
@@ -375,36 +375,27 @@ test("a delete is idle, then deleting, then deleted; a memory already gone is de
   expect(deleteStep({ status: "error", data: undefined })).toBe("failed");
 });
 
-test("deleting a memory asks first with Delete and Cancel, and nothing is deleted unless Delete is chosen", () => {
+test("deleting a memory asks first with Delete and Cancel, and nothing is deleted unless Delete is chosen", async () => {
+  const asked: unknown[] = [];
   let deleted = 0;
-  let cancelled = 0;
-  const dialog = deleteDialog({
-    visible: true,
-    onDelete: () => {
-      deleted += 1;
-    },
-    onCancel: () => {
-      cancelled += 1;
-    },
+  const answer = (yes: boolean) => async (question: unknown) => {
+    asked.push(question);
+    return yes;
+  };
+  // Cancel, a tap outside and Back all answer no, which deletes nothing.
+  await askToDelete(answer(false), () => {
+    deleted += 1;
   });
-  expect(dialog).toMatchObject({
-    visible: true,
+  expect(deleted).toBe(0);
+  await askToDelete(answer(true), () => {
+    deleted += 1;
+  });
+  expect(deleted).toBe(1);
+  const question = {
     title: "Delete this memory?",
     message: "It will no longer be used for suggestions.",
-  });
-  expect(dialog.actions.map((action) => [action.label, action.tone])).toEqual([
-    ["Delete", "destructive"],
-  ]);
-  // Cancel, the dim and the back gesture all run onCancel, which deletes nothing.
-  dialog.onCancel();
-  expect([deleted, cancelled]).toEqual([0, 1]);
-  dialog.actions[0]?.onPress();
-  expect(deleted).toBe(1);
-  expect(
-    deleteDialog({
-      visible: false,
-      onDelete: () => undefined,
-      onCancel: () => undefined,
-    }).visible,
-  ).toBe(false);
+    confirmLabel: "Delete",
+    tone: "destructive",
+  };
+  expect(asked).toEqual([question, question]);
 });

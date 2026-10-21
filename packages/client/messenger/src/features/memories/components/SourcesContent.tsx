@@ -1,23 +1,15 @@
-import { View } from "react-native";
-import { formatDay } from "../../../lib/format";
-import { Chip } from "../../../ui/components/Chip";
-import { Icon } from "../../../ui/components/Icon";
-import { SecondaryButton } from "../../../ui/components/SecondaryButton";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
-import { FormCustom } from "../../../ui/form/FormCustom";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormScreen } from "../../../ui/form/FormScreen";
-import { FormSection } from "../../../ui/form/FormSection";
-import type { DeleteStep } from "../deletion";
 import {
-  citedFromLabel,
-  ownerLabel,
-  spaceLabel,
-  type MemoryResult,
-} from "../results";
+  EmptyState,
+  GroupedList,
+  ListFooter,
+  ListHeader,
+  MemoryRow,
+  Row,
+} from "../../../ui";
+import type { DeleteStep } from "../deletion";
+import type { MemoryResult } from "../results";
 import type { SourceEntry } from "../sources";
-import { SourceRow, customInsets } from "./SourceRow";
+import { sourcesItems, type SourcesItem } from "../sources-items";
 
 export type SourcesContentProps = {
   memory: MemoryResult;
@@ -31,132 +23,111 @@ export type SourcesContentProps = {
   onBackToSearch: () => void;
 };
 
-/** Said under the sources, whoever's memory it is. */
-const STAYS_ON_PHONE =
-  "Message text stays on the phone it was sent from. Only the memory is shared.";
+type Actions = Pick<SourcesContentProps, "onOpenInChat" | "onDelete">;
 
-function Deleted(props: r<{ onBack: () => void }>) {
-  const theme = useTheme();
-  return (
-    <View
-      style={{
-        alignItems: "center",
-        gap: theme.space.sm,
-        paddingTop: theme.space.xxxl + theme.space.lg,
-        paddingHorizontal: theme.space.xxl,
-      }}
-    >
-      <Icon name="checkCircle" size={44} color="mutedForeground" />
-      <Text role="title" strong center header>
-        Memory deleted
-      </Text>
-      <Text role="callout" color="mutedForeground" center>
-        It will no longer be used for suggestions.
-      </Text>
-      <SecondaryButton
-        variant="text"
-        label="Back to search"
-        onPress={props.onBack}
-      />
-    </View>
-  );
-}
-
-/** The memory's text, then its owner and where and when it came from. */
-function Heading(props: r<{ memory: MemoryResult; now: number }>) {
-  const theme = useTheme();
-  const { memory } = props;
-  const where = [
-    memory.spaceName === null ? "" : spaceLabel(memory.spaceName),
-    formatDay(memory.at, { now: props.now }),
-  ].filter((part: string) => part !== "");
-  return (
-    <FormSection>
-      <FormCustom>
-        <View style={customInsets(theme)}>
-          {/* iOS: a semibold title; Android: M3's titleLarge at its own weight, the sheet's headline. */}
-          <Text role="title" strong={theme.platform === "ios"}>
-            {memory.text}
-          </Text>
-          <View
-            style={{
-              marginTop: theme.space.md,
-              flexDirection: "row",
-              flexWrap: "wrap",
-              alignItems: "center",
-              gap: theme.space.sm,
-            }}
-          >
-            <Chip
-              label={ownerLabel(memory.owner)}
-              tone={memory.owner.kind === "own" ? "tint" : "neutral"}
-              strong
-            />
-            <Text role="caption" color="mutedForeground">
-              {where.join(" · ")}
-            </Text>
-          </View>
-        </View>
-      </FormCustom>
-    </FormSection>
-  );
-}
-
-/** Delete this memory, for the person's own memory, with why a delete failed. */
-function DeleteMemory(props: r<{ step: DeleteStep; onDelete: () => void }>) {
-  const deleting = props.step === "deleting";
-  return (
-    <FormSection>
-      <FormRow
-        tone="destructive"
-        title="Delete this memory"
-        leading={<Icon name="trash" color="destructive" />}
-        disabled={deleting}
-        busy={deleting}
-        onPress={props.onDelete}
-      />
-      {props.step === "failed" && (
-        <FormRow
+/** One item of the sheet's list on the kit. */
+function SourcesItemView(props: r<{ item: SourcesItem; actions: Actions }>) {
+  const { item, actions } = props;
+  switch (item.kind) {
+    case "memory":
+      return (
+        <MemoryRow
+          {...item.memory}
+          size="heading"
+          segment={{ index: 0, count: 1 }}
+        />
+      );
+    case "header":
+      return <ListHeader title={item.title} />;
+    case "footer":
+      return <ListFooter text={item.text} />;
+    case "chat":
+      return (
+        <Row
+          density="contact"
+          title={item.title}
+          subtitle={item.subtitle}
+          leading={{
+            kind: "avatar",
+            name: item.avatar.name,
+            seed: item.avatar.seed,
+            ...(item.avatar.network === null
+              ? {}
+              : { badge: item.avatar.network }),
+          }}
+          segment={item.segment}
+        />
+      );
+    case "quote":
+      return <Row density="setting" title={item.text} segment={item.segment} />;
+    case "open":
+      return (
+        <Row
+          density="setting"
+          title="Open in chat"
+          trailing={{ kind: "chevron" }}
+          segment={item.segment}
+          onPress={actions.onOpenInChat}
+        />
+      );
+    case "absent":
+      return (
+        <Row
+          density="setting"
+          title={item.text}
+          leading={{ kind: "icon", icon: item.icon }}
+          segment={item.segment}
+        />
+      );
+    case "delete":
+      return (
+        <Row
+          density="setting"
+          tone="destructive"
+          title="Delete this memory"
+          leading={{ kind: "icon", icon: "trash" }}
+          disabled={item.deleting}
+          segment={item.segment}
+          onPress={actions.onDelete}
+        />
+      );
+    case "deleteFailed":
+      return (
+        <Row
+          density="setting"
           tone="destructive"
           title="Couldn't delete this memory. Try again."
+          segment={item.segment}
         />
-      )}
-    </FormSection>
-  );
+      );
+  }
 }
 
 /**
- * The Sources sheet for one memory, as a native grouped form with no glass: its
- * text, owner, Space and date, the messages it cites (a group each), and for
- * the person's own memory a destructive Delete, confirmed by the screen. After
- * a delete it says the memory is gone.
+ * The Sources sheet for one memory (ui.md 3.8), a list of groups on the
+ * sheet: the memory as its own group (its words in the heading style, whose
+ * it is, the Space and day), the messages it cites (a group each), where
+ * message text stays, and for the person's own memory a destructive Delete,
+ * which the screen confirms. After a delete it says the memory is gone.
  */
 export function SourcesContent(props: r<SourcesContentProps>) {
-  const { memory } = props;
   if (props.step === "deleted")
-    return <Deleted onBack={props.onBackToSearch} />;
-  const last = props.sources.length - 1;
+    return (
+      <EmptyState
+        icon="checkCircle"
+        title="Memory deleted"
+        body="It will no longer be used for suggestions."
+        action={{ label: "Back to search", onPress: props.onBackToSearch }}
+      />
+    );
   return (
-    <FormScreen>
-      <Heading memory={memory} now={props.now} />
-      {props.sources.map((source: r<SourceEntry>, index: number) => (
-        <SourceRow
-          key={source.key}
-          chat={memory.chat}
-          sentAt={source.sentAt}
-          now={props.now}
-          sender={source.sender}
-          display={source.display}
-          title={
-            index === 0 ? citedFromLabel(memory.citations.length) : undefined
-          }
-          footer={index === last ? STAYS_ON_PHONE : undefined}
-          onOpenInChat={props.onOpenInChat}
-        />
-      ))}
-      {memory.owner.kind === "own" && (
-        <DeleteMemory step={props.step} onDelete={props.onDelete} />
+    <GroupedList
+      items={sourcesItems(props.memory, props.sources, props.step, props.now)}
+      keyOf={(item: r<SourcesItem>) => item.key}
+      kindOf={(item: r<SourcesItem>) => item.kind}
+      renderItem={(item: r<SourcesItem>) => (
+        <SourcesItemView item={item} actions={props} />
       )}
-    </FormScreen>
+    />
   );
 }

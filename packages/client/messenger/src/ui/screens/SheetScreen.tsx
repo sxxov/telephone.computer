@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { SheetHandle } from "../components/Sheet";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
+import { useBarActions } from "../controls/BarActions";
 import { ActionAreaScope } from "../controls/actionInset";
 import { Surface } from "../primitives/Surface";
 import { Text } from "../primitives/Text";
@@ -19,6 +20,11 @@ export type SheetScreenProps = {
   title: string;
   /** The sheet's body: a `FormScreen` or a list, which scrolls itself and takes the modal pairs. */
   children: ReactNode;
+  /**
+   * The system Close in the sheet's bar on iOS (ui.md 3.8). Android's sheet
+   * has no bar: its handle, a drag down and Back close it.
+   */
+  onClose?: () => void;
   action?: ActionAreaProps;
 };
 
@@ -39,6 +45,9 @@ function sheetOptions(theme: r<Theme>, title: string): BarOptions {
     sheetCornerRadius: theme.radius.sheet,
   };
 }
+
+/** A sheet without a Close. */
+const NO_ACTIONS = {} as const;
 
 /**
  * Android: M3's drag handle (the native form sheet draws none), and the
@@ -75,18 +84,22 @@ function AndroidTop(props: r<{ title: string }>) {
  * context, so its groups and
  * fields take the modal pairs and its page lifts a step in dark mode (§0
  * R-1). Its title shows on both platforms (R3-34): in the sheet's own bar on
- * iOS (under the system grabber), and under M3's handle on Android. Its
- * bottom action sits on the sheet's base.
+ * iOS (under the system grabber, with the system Close when `onClose` is
+ * given), and under M3's handle on Android. Its bottom action sits on the
+ * sheet's base.
  */
 export function SheetScreen(props: r<SheetScreenProps>) {
   const theme = useTheme();
+  const close = useBarActions(
+    props.onClose === undefined ? NO_ACTIONS : { close: props.onClose },
+  );
+  const ios = theme.platform === "ios";
   return (
     <Surface level="base" context="modal" layout={{ flex: "fill" }}>
       <ActionAreaScope>
         <Router.Screen options={sheetOptions(theme, props.title)} />
-        {theme.platform === "android" ? (
-          <AndroidTop title={props.title} />
-        ) : null}
+        {ios && props.onClose !== undefined ? close : null}
+        {ios ? null : <AndroidTop title={props.title} />}
         <View style={{ flex: 1 }}>{props.children}</View>
         {props.action === undefined ? null : <ActionArea {...props.action} />}
       </ActionAreaScope>

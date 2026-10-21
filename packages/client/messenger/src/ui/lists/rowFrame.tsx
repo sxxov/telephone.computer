@@ -5,7 +5,7 @@ import type { Segment } from "../primitives/vocabulary";
 import { cornerStyle, segmentRadii } from "../theme/radius";
 import type { RowMetrics } from "../theme/rows";
 import type { Theme } from "../theme/theme";
-import { rowFill } from "./segment";
+import { useRowFill } from "./segment";
 
 /** The iOS hairline under a row, inset to its text; Android sets rows apart by space. */
 function Separator(props: r<{ theme: Theme; inset: number }>) {
@@ -31,7 +31,8 @@ function Separator(props: r<{ theme: Theme; inset: number }>) {
  * outside corners and its inner ones between segments; iOS joins the
  * segments with a hairline under the text, Android sets them 2 dp apart (one
  * look, ui.md 1.10 and 6.8). Full bleed (no `segment`): the row on the list's
- * surface, with the iOS hairline under it.
+ * surface, with the iOS hairline under it. Its fill comes from the surface
+ * around it (`useRowFill`), so a group in a sheet stays lighter than the sheet.
  */
 export function RowFrame(
   props: r<{
@@ -42,9 +43,10 @@ export function RowFrame(
   }>,
 ) {
   const { theme, metrics, segment } = props;
+  const fill = useRowFill(theme, segment !== undefined);
   if (segment === undefined)
     return (
-      <View style={{ backgroundColor: rowFill(theme, false) }}>
+      <View style={{ backgroundColor: fill }}>
         {props.children}
         <Separator theme={theme} inset={metrics.separatorInset} />
       </View>
@@ -56,7 +58,7 @@ export function RowFrame(
         {
           marginHorizontal: metrics.groupMargin,
           marginBottom: last ? 0 : metrics.segmentGap,
-          backgroundColor: rowFill(theme, true),
+          backgroundColor: fill,
           overflow: "hidden",
         },
         cornerStyle(
