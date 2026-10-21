@@ -104,6 +104,10 @@ export function useAccountTop(): {
   return {
     profile: {
       name: state.name ?? "Your account",
+      // No name yet: the heading says so, and the photo is the person glyph.
+      ...(state.name === undefined || state.name === null
+        ? { photoName: "" }
+        : {}),
       subtitle: signedInText(signInProviders(state.providers, buildProviders)),
       seed: state.userId,
     },

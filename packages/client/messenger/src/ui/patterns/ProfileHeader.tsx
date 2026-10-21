@@ -8,6 +8,12 @@ import { ActionTiles, type ActionTile } from "./ActionTiles";
 
 export type ProfileHeaderProps = {
   name: string;
+  /**
+   * The name the photo's monogram is drawn from, when it differs from the
+   * heading: an account with no name yet shows "Your account" as its heading
+   * and passes "" here, so the photo is the person glyph. Defaults to `name`.
+   */
+  photoName?: string;
   subtitle?: string;
   /** What picks the monogram's look when two names match. */
   seed?: string;
@@ -27,7 +33,7 @@ export type ProfileHeaderProps = {
 function Photo(props: r<ProfileHeaderProps>) {
   const avatar = (
     <Avatar
-      name={props.name}
+      name={props.photoName ?? props.name}
       size="header"
       addBadge={props.onPhotoPress !== undefined}
       {...(props.seed === undefined ? {} : { seed: props.seed })}

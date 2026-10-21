@@ -533,6 +533,18 @@ const SIGNED_IN = {
 };
 const signedInAccount = { api: {}, userId: "user-1" };
 
+test('an account with no name yet is headed "Your account" and its photo is the person glyph, not initials from that label', () => {
+  onPlatform("android");
+  reset();
+  world.account.data = { ...SIGNED_IN, name: null };
+  expect(probe(useAccountTop).profile).toEqual({
+    name: "Your account",
+    photoName: "",
+    subtitle: "Signed in with Apple",
+    seed: "user-1",
+  });
+});
+
 test("the top of Settings is the signed-in person's profile: their name and how they signed in, never an email, with Sign out under it", () => {
   for (const kind of ["ios", "android"] as const) {
     onPlatform(kind);
