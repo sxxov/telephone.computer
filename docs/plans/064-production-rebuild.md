@@ -223,7 +223,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-24 | First run, linking and pairing on the kit | UL-17 | orch | done | d3a530ec |
 | UL-25 | New Space, plans, invite and the Space screen on the kit | UL-14, UL-17, UL-20 | orch | todo | |
 | UL-26 | The account says how it signs in | — | orch | done | 1a179436 |
-| UL-27 | Kit polish from the screen cards | UL-22 | orch | todo | |
+| UL-27 | Kit polish from the screen cards | UL-22 | orch | done | 125fc1c2 |
 | UL-30 | Remove the old kit | UL-21…UL-25, UL-27 | orch | todo | |
 | UL-31 | Both platforms captured for the fourth review | UL-30 | orch, user | todo | |
 | UL-40 | The logic track | UL-31 | orch | todo | |

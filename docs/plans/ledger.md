@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-27 done — 2026-10-21
+
+- **Change:** the search field no longer drops letters under fast input: `useEchoedQuery` wrote the app's echo back to the native field after newer letters had arrived ("lychee" became "lchee"); now only the app's own values are written, and an equal rewrite redraws the field (test fails on the old code). The scope control and Sort wrap onto their own lines at large text (Stack `wrap="largeText"`, layout role `largeTextFrom`); the fact Chip takes its fill from SurfaceContext; a page's own back or close on Android sits where the system back does (`controls/native/barLeading.tsx`); an Avatar with no letter in its name shows the person or people glyph. Capture scripts hide the dev build's floating tools button (`devfab.sh`).
+- **Open:** the large-text thresholds (Android 1.15, iOS 1.235) are checked at UL-31; the Android leading target spans 16–64 dp and TalkBack does not say "button"; device recapture waits for a responsive emulator.
+- **Evidence:** new and rewritten tests in ui-kit-search, form-text-field, ui-kit-pills, ui-primitives-layout, search-views, ui-identity, ui-kit-templates.
+- **Gate:** all 268 messenger, contracts and snapshot files each in its own process (45 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `125fc1c2`.
+
 ## UL-23 done — 2026-10-21
 
 - **Change:** chat settings on FormScreen with a profile: photo with the network badge at its corner (the inline "green dot" badge gone, R3-39), name, members, and Search and Open in app as ActionTiles under the photo on both platforms (R3-36, R3-37, R3-38); Memories, Space, Privacy & Security on kit rows; members on PagedSection; gallery and starred on PagedSection with a new `domain/gallery` (MediaTile, MediaStrip, MediaGrid). Settings on FormScreen with a profile; chat apps, devices and Spaces on PagedSection; Storage's Clear a destructive trailing button with the trash glyph (R3-58); delete account through `dialogs.choose` with only the account's providers (R3-59); the sign-in sheet on SheetScreen with SignInProviders. Confirmations through `dialogs`. Scope suppressions 176 → 0 (total 1,161 → 985).
