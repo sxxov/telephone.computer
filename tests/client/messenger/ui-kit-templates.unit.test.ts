@@ -1,0 +1,461 @@
+import { expect, test } from "bun:test";
+import {
+  createElement,
+  draw,
+  env,
+  everyNode,
+  modifierOf,
+  mount,
+  nodes,
+  styleOf,
+  text,
+  useThemeKind,
+  type Component,
+  type Node,
+  type ThemeKind,
+} from "./ui.support";
+import { kitModule, words } from "./ui-kit.support";
+
+// The screen templates (ui-library.md §7.9): one header stack on both
+// platforms (bar, large title, search, pills, then content, with the measured
+// header roles), the list, form, sheet and flow templates that own their
+// surface context and the action area's inset, and the selection bar. These
+// pin the rules, not a look.
+
+const screens = await kitModule("screens/index.ts");
+const ScreenHeader = screens.ScreenHeader as Component;
+const ListScreen = screens.ListScreen as Component;
+const FormScreen = screens.FormScreen as Component;
+const SheetScreen = screens.SheetScreen as Component;
+const FlowPage = screens.FlowPage as Component;
+const SelectionBar = screens.SelectionBar as Component;
+const FormSection = (await kitModule("lists/index.ts"))
+  .FormSection as Component;
+const FormRow = (await kitModule("lists/index.ts")).FormRow as Component;
+const screensOverlay = await kitModule("overlays/index.ts");
+const primitives = await kitModule("primitives/index.ts");
+const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
+  warmNativeSymbols: (
+    names: readonly string[],
+    size: number,
+    color: unknown,
+  ) => Promise<void>;
+};
+
+const noop = () => undefined;
+
+function onPlatform(kind: ThemeKind) {
+  useThemeKind(kind);
+  env.system.os = kind.startsWith("android") ? "android" : "ios";
+}
+
+/** The options the screen gave its route, merged in the order it declared them. */
+function barOf(tree: unknown): Record<string, unknown> {
+  return Object.assign(
+    {},
+    ...nodes(tree, "Stack.Screen").map(
+      (node: r<Node>) => node.props.options as Record<string, unknown>,
+    ),
+  ) as Record<string, unknown>;
+}
+
+/** The chats header: title, search and the Space pills; what it told the screen is in `heard`. */
+function chatsHeader(heard: string[] = []) {
+  return {
+    title: "Chats",
+    search: {
+      value: "",
+      onChange: noop,
+      placeholder: "Search messages and memories",
+      onActiveChange: (active: boolean) => heard.push(`active ${active}`),
+    },
+    filters: {
+      items: [
+        { key: "all", label: "All" },
+        { key: "family", label: "Family", count: 7 },
+      ],
+      selected: "all",
+      onChange: noop,
+      add: { label: "New Space", onPress: noop },
+      accessibilityLabel: "Spaces",
+    },
+  };
+}
+
+const withText = (tree: unknown, words: string) =>
+  nodes(tree, "Text").filter((node: r<Node>) => text(node) === words);
+
+test("iOS: the header is the system bar with its large title, the chevron-only back (R-8) and the stacked search (R-6); only the pills are content", () => {
+  onPlatform("ios");
+  const tree = draw(ScreenHeader, chatsHeader());
+  expect(barOf(tree)).toMatchObject({
+    title: "Chats",
+    headerTransparent: true,
+    headerLargeTitleEnabled: true,
+    headerBackButtonDisplayMode: "minimal",
+  });
+  expect(nodes(tree, "Stack.SearchBar")[0]?.props).toMatchObject({
+    placement: "stacked",
+    hideWhenScrolling: false,
+  });
+  // The title is the bar's, never drawn again in content; the pills are content, with the list's gap under them.
+  expect(withText(tree, "Chats")).toHaveLength(0);
+  expect(words(tree)).toContain("Family 7");
+  expect(
+    nodes(tree, "View").some(
+      (node: r<Node>) =>
+        styleOf(node).paddingBottom === env.theme.layout.headerToList,
+    ),
+  ).toBe(true);
+  // An inline header keeps the system's back and the centred title.
+  const inline = barOf(
+    draw(ScreenHeader, { title: "Info", display: "inline" }),
+  );
+  expect(inline).toMatchObject({
+    title: "Info",
+    headerLargeTitleEnabled: false,
+  });
+  expect(inline.headerBackButtonDisplayMode).toBeUndefined();
+});
+
+test("Android: the large title is drawn in content in screenTitle, then the 48 dp field and the pills, spaced by the header roles; the toolbar has no title and no search icon (R3-17)", () => {
+  onPlatform("android");
+  const tree = draw(ScreenHeader, chatsHeader());
+  expect(barOf(tree)).toMatchObject({ title: "Chats", headerTitle: "" });
+  const [title] = withText(tree, "Chats");
+  expect(styleOf(title!)).toMatchObject({ fontSize: 28, lineHeight: 36 });
+  expect(nodes(tree, "SearchFieldView")).toHaveLength(1);
+  expect(nodes(tree, "Stack.SearchBar")).toHaveLength(0);
+  expect(nodes(tree, "Stack.Toolbar.Button")).toHaveLength(0);
+  const { layout } = env.theme;
+  const margins = everyNode(tree).map(
+    (node: r<Node>) => styleOf(node).marginTop,
+  );
+  // The field 16 under the title's baseline (8 from its line box), the pills 10 under the field.
+  expect(margins).toContain(layout.headerTitleToControl);
+  expect(margins).toContain(layout.headerControlGap);
+  expect(layout.headerTitleToControl).toBe(8);
+  expect(layout.headerControlGap).toBe(10);
+  expect(layout.headerToList).toBe(10);
+  // Inline: the toolbar's own title, nothing in content.
+  const inline = draw(ScreenHeader, { title: "Info", display: "inline" });
+  expect(barOf(inline)).toMatchObject({ headerTitle: "Info" });
+  expect(withText(inline, "Info")).toHaveLength(0);
+});
+
+test("while search is active the title and the pills give way on both platforms, and the screen hears it", () => {
+  for (const kind of ["android", "ios"] as const) {
+    onPlatform(kind);
+    const heard: string[] = [];
+    const header = mount(ScreenHeader, chatsHeader(heard));
+    header.flush();
+    if (kind === "android") {
+      const field = nodes(header.tree, "View").find(
+        (node: r<Node>) => node.props.onTouchStart !== undefined,
+      );
+      (field!.props.onTouchStart as () => void)();
+    } else {
+      const bar = nodes(header.tree, "Stack.SearchBar")[0]!;
+      (bar.props.onFocus as () => void)();
+    }
+    header.flush();
+    expect({ kind, heard }).toEqual({ kind, heard: ["active true"] });
+    expect(withText(header.tree, "Chats")).toHaveLength(0);
+    expect(words(header.tree)).not.toContain("Family 7");
+  }
+});
+
+/** A list page of three people, grouped on the page tone. */
+function people(extra: r<Record<string, unknown>> = {}) {
+  return {
+    header: { title: "Members" },
+    surface: "page",
+    items: ["Aisha", "Hafiz", "Priya"],
+    keyOf: (name: string) => name,
+    renderItem: (name: string) => createElement("Text", { children: name }),
+    ...extra,
+  };
+}
+
+test("Android: a scrolling list's large title moves into the toolbar once it has gone under the bar, and back", () => {
+  onPlatform("android");
+  const list = mount(ListScreen, people());
+  list.flush();
+  const titleBox = nodes(list.tree, "View").find(
+    (node: r<Node>) => node.props.onLayout !== undefined,
+  )!;
+  (titleBox.props.onLayout as (event: unknown) => void)({
+    nativeEvent: { layout: { y: 8, height: 36 } },
+  });
+  const scroll = (y: number) => {
+    const rows = nodes(list.tree, "FlashList")[0]!;
+    (rows.props.onScroll as (event: unknown) => void)({
+      nativeEvent: { contentOffset: { y } },
+    });
+    list.flush();
+  };
+  expect(barOf(list.tree).headerTitle).toBe("");
+  scroll(43);
+  expect(barOf(list.tree).headerTitle).toBe("");
+  scroll(44);
+  expect(barOf(list.tree).headerTitle).toBe("Members");
+  scroll(0);
+  expect(barOf(list.tree).headerTitle).toBe("");
+});
+
+test("the plain list: iOS's plain page edge to edge; Android keeps the header on the page tone over one raised container with large top corners (RFC §11)", () => {
+  const chats = {
+    header: chatsHeader(),
+    items: ["Mum", "Hafiz"],
+    keyOf: (name: string) => name,
+    renderItem: (name: string) => createElement("Text", { children: name }),
+  };
+  onPlatform("ios");
+  const ios = draw(ListScreen, chats);
+  const { surface } = env.theme.color;
+  expect(barOf(ios)).toMatchObject({
+    contentStyle: { backgroundColor: surface.plain },
+  });
+  expect(text(nodes(ios, "FlashList")[0])).toContain("Mum");
+  onPlatform("android");
+  const android = draw(ListScreen, chats);
+  const [container] = nodes(android, "View").filter(
+    (node: r<Node>) =>
+      styleOf(node).borderTopLeftRadius === env.theme.radius.sheet,
+  );
+  expect(styleOf(container!)).toMatchObject({
+    backgroundColor: env.theme.color.surface.screen.raised,
+    borderTopRightRadius: env.theme.radius.sheet,
+    overflow: "hidden",
+  });
+  // The rows scroll inside the container; the title stays above it, so it never moves into the toolbar.
+  expect(text(nodes(container, "FlashList")[0])).toContain("Mum");
+  expect(text(nodes(container, "FlashList")[0])).not.toContain("Chats");
+  expect(withText(android, "Chats")).toHaveLength(1);
+});
+
+test("a list's empty state, its status at the end, the next page, and the end clearing the action area", () => {
+  onPlatform("android");
+  const empty = draw(
+    ListScreen,
+    people({ items: [], empty: { title: "No members yet" } }),
+  );
+  expect(text(empty)).toContain("No members yet");
+  const more = () => "more";
+  const props = people({
+    status: { state: "loading", label: "Reading members…" },
+    onEndReached: more,
+    action: { primary: { label: "Invite people", onPress: noop } },
+  });
+  const reading = mount(ListScreen, props);
+  const rows = nodes(reading.tree, "FlashList")[0]!;
+  expect(rows.props.onEndReached).toBe(more);
+  expect(words(reading.tree)).toContain("Reading members…");
+  expect(words(reading.tree)).toContain("Invite people");
+  // The area reports its height; the rows' end then leaves that room.
+  const area = nodes(reading.tree, "View").find(
+    (node: r<Node>) => styleOf(node).position === "absolute",
+  )!;
+  (area.props.onLayout as (event: unknown) => void)({
+    nativeEvent: { layout: { height: 120 } },
+  });
+  reading.update(props);
+  const end = nodes(reading.tree, "View").filter(
+    (node: r<Node>) => styleOf(node).paddingBottom === 120,
+  );
+  expect(end).toHaveLength(1);
+});
+
+test("a form inside a sheet takes the modal pairs by itself (SurfaceContext); the sheet's title shows on both platforms (R3-34)", () => {
+  const form = () =>
+    createElement(FormScreen, {
+      children: createElement(FormSection, {
+        title: "Messages",
+        children: createElement(FormRow, { title: "Mum" }),
+      }),
+    });
+  onPlatform("ios");
+  const ios = draw(SheetScreen, { title: "Sources", children: form() });
+  const { modal } = env.theme.color.surface;
+  expect(barOf(ios)).toMatchObject({ title: "Sources" });
+  expect(modifierOf(nodes(ios, "Form")[0]!, "background")).toMatchObject({
+    style: modal.base,
+  });
+  expect(
+    modifierOf(nodes(ios, "Section")[0]!, "listRowBackground"),
+  ).toMatchObject({ color: modal.raised });
+  onPlatform("android-dark");
+  const android = draw(SheetScreen, { title: "Sources", children: form() });
+  expect(barOf(android)).toMatchObject({ headerShown: false });
+  const sheet = env.theme.color.surface.modal;
+  // The handle, then the title right under it in the heading style.
+  const [title] = withText(android, "Sources");
+  expect(styleOf(title!)).toMatchObject({ fontSize: 22 });
+  expect(
+    nodes(android, "View").some(
+      (node: r<Node>) => styleOf(node).backgroundColor === sheet.base,
+    ),
+  ).toBe(true);
+  // Dark: the sheet lifts a step from the screen's black page (§0 R-1).
+  expect(sheet.base).not.toBe(env.theme.color.surface.screen.base);
+});
+
+test("a form page: the header in the bar on iOS, the large title as the form's first block on Android, and its bottom action", () => {
+  const page = {
+    header: { title: "Settings" },
+    action: { primary: { label: "Save", onPress: noop } },
+    children: createElement(FormSection, {
+      children: createElement(FormRow, { title: "Name" }),
+    }),
+  };
+  onPlatform("ios");
+  const ios = draw(FormScreen, page);
+  expect(barOf(ios)).toMatchObject({ headerLargeTitleEnabled: true });
+  expect(withText(ios, "Settings")).toHaveLength(0);
+  expect(words(ios)).toContain("Save");
+  onPlatform("android");
+  const android = draw(FormScreen, page);
+  expect(barOf(android)).toMatchObject({ headerTitle: "" });
+  const [title] = withText(android, "Settings");
+  expect(styleOf(title!)).toMatchObject({ fontSize: 28 });
+});
+
+const step = {
+  title: "Name Your Space",
+  subtitle: "A Space shares memories.",
+  step: { step: 2, count: 4 },
+  children: createElement("Text", { children: "The step's content" }),
+  action: {
+    primary: { label: "Continue", onPress: noop },
+    secondary: { label: "Not now", emphasis: "tertiary", onPress: noop },
+  },
+};
+
+test("a flow step: the large title on both platforms, the blocks a section apart with the step progress between them (R3-45, R3-46), and one prominent primary", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const tree = draw(FlowPage, step);
+    const bar = barOf(tree);
+    const titles = withText(tree, "Name Your Space");
+    if (kind === "ios") {
+      expect(bar).toMatchObject({
+        headerLargeTitleEnabled: true,
+        headerBackButtonDisplayMode: "minimal",
+      });
+      expect(titles).toHaveLength(0);
+    } else {
+      expect(bar.headerTitle).toBe("");
+      expect(styleOf(titles[0]!)).toMatchObject({ fontSize: 28 });
+    }
+    const blocks = nodes(tree, "View").find(
+      (node: r<Node>) => styleOf(node).gap === env.theme.layout.section,
+    )!;
+    expect(text(blocks)).toContain("A Space shares memories.");
+    expect(text(blocks)).toContain("Step 2 of 4");
+    expect(text(blocks)).toContain("The step's content");
+    expect(words(tree)).toContain("Continue");
+    expect(words(tree)).toContain("Not now");
+  }
+});
+
+test("a flow step with stages of its own: its back replaces the stack's back and swipe", async () => {
+  onPlatform("android");
+  await warmNativeSymbols(["back"], 24, env.theme.tokens.foreground);
+  const back = () => "back";
+  const tree = draw(FlowPage, { ...step, onBack: back });
+  expect(barOf(tree)).toMatchObject({
+    headerBackVisible: false,
+    gestureEnabled: false,
+  });
+  const button = nodes(tree, "Stack.Toolbar.Button").find(
+    (node: r<Node>) => node.props.accessibilityLabel === "Back",
+  );
+  expect(button?.props.onPress).toBe(back);
+});
+
+const selection = {
+  title: "2 selected",
+  actions: [
+    { key: "forward", label: "Forward", icon: "forwardMessage", onPress: noop },
+    { key: "copy", label: "Copy", icon: "copy", onPress: noop },
+    {
+      key: "delete",
+      label: "Delete",
+      icon: "trash",
+      tone: "destructive",
+      onPress: noop,
+    },
+  ],
+  onClose: noop,
+};
+
+test("selection mode: Android's contextual bar holds the close and the actions; iOS's toolbar holds the actions at the bottom", async () => {
+  onPlatform("android");
+  await warmNativeSymbols(
+    ["close", "forwardMessage", "copy", "trash"],
+    24,
+    env.theme.tokens.foreground,
+  );
+  const android = draw(SelectionBar, selection);
+  expect(barOf(android)).toMatchObject({
+    headerTitle: "2 selected",
+    headerBackVisible: false,
+  });
+  const labels = (tree: unknown) =>
+    nodes(tree, "Stack.Toolbar.Button").map(
+      (node: r<Node>) => node.props.accessibilityLabel,
+    );
+  expect(labels(android)).toEqual(["Close", "Forward", "Copy", "Delete"]);
+  onPlatform("ios");
+  const ios = draw(SelectionBar, selection);
+  const bottom = nodes(ios, "Stack.Toolbar").find(
+    (node: r<Node>) => node.props.placement === "bottom",
+  )!;
+  expect(labels(bottom)).toEqual(["Forward", "Copy", "Delete"]);
+  expect(nodes(bottom, "Stack.Toolbar.Spacer")).toHaveLength(2);
+  const remove = nodes(bottom, "Stack.Toolbar.Button")[2]!;
+  expect(remove.props.tintColor).toBe(env.theme.color.status.destructive);
+  expect(labels(ios)).toContain("Close");
+});
+
+test("a sheet over the screen draws its content on the modal surface: a raised group inside is the modal raised tone (§0 R-1)", () => {
+  const Sheet = screensOverlay.Sheet as Component;
+  const Surface = primitives.Surface as Component;
+  for (const kind of ["ios-dark", "android-dark"] as const) {
+    onPlatform(kind);
+    const tree = draw(Sheet, {
+      open: true,
+      onDismiss: noop,
+      title: "Reply",
+      children: createElement(Surface, { level: "raised", children: "Group" }),
+    });
+    const { modal } = env.theme.color.surface;
+    const fills = nodes(tree, "View").map(
+      (node: r<Node>) => styleOf(node).backgroundColor,
+    );
+    expect({ kind, base: fills.includes(modal.base) }).toEqual({
+      kind,
+      base: true,
+    });
+    expect({ kind, raised: fills.includes(modal.raised) }).toEqual({
+      kind,
+      raised: true,
+    });
+  }
+});
+
+test("Android: the bottom action stands on the page around it, a sheet's own base in a sheet (§0 R-1)", () => {
+  onPlatform("android-dark");
+  const action = { primary: { label: "Done", onPress: noop } };
+  const band = (tree: unknown) =>
+    styleOf(
+      nodes(tree, "View").find(
+        (node: r<Node>) => styleOf(node).position === "absolute",
+      )!,
+    ).backgroundColor;
+  const { surface } = env.theme.color;
+  expect(
+    band(draw(SheetScreen, { title: "Sources", children: "Rows", action })),
+  ).toBe(surface.modal.base);
+  expect(band(draw(FlowPage, { ...step, action }))).toBe(surface.screen.base);
+});

@@ -329,6 +329,8 @@ function FormBody(props: r<FirstRunPageProps>) {
  * layer over it. Nothing here is placed by a measured offset or a fixed box,
  * so the page follows the text size and the phone. A page of rows is a native
  * form (`form`), on the list colour a form sits on.
+ *
+ * @deprecated Replaced by the kit's `FlowPage` (UL-16) for new callers; the first-run pages move with their screen card (UL-24), and UL-30 removes it.
  */
 export function FirstRunPage(props: r<FirstRunPageProps>) {
   const theme = useTheme();

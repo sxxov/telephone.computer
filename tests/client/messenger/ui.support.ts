@@ -6,8 +6,9 @@ import { inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
 import { render } from "./ui-nodes.support";
 import { type Href, Stack, hrefPath } from "./ui-router.support";
-// Loaded for what they put in place: the hooks, and the native controls.
+// Loaded for what they put in place: the hooks, the native controls and the kit's virtualised list.
 import "./ui-native.support";
+import "./ui-list.support";
 
 // What a test reads of a rendered tree is in `ui-nodes.support`, here too.
 export * from "./ui-nodes.support";

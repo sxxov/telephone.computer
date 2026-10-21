@@ -1,36 +1,37 @@
-import { ChipBar, type ChipBarProps } from "../controls/ChipBar";
-import { SearchField, type SearchFieldProps } from "../fields/SearchField";
-import { Stack } from "../primitives/Stack";
-import { Text } from "../primitives/Text";
+import { SurfaceContext } from "../primitives/surfaceContext";
+import { useTheme } from "../theme/useTheme";
+import { HeaderBar } from "./header/HeaderBar";
+import { HeaderContent } from "./header/HeaderContent";
+import { useHeaderState } from "./header/state";
+import type { ScreenHeaderProps } from "./header/types";
+import { pageColor, pageSurface } from "./surfaces";
 
-export type ScreenHeaderProps = {
-  title: string;
-  /** `large` (the default): the large title, back as a chevron alone (§0 R-8); `inline`: a centred title in the bar. */
-  display?: "large" | "inline";
-  /** Search at the top, under the title (§0 R-6). */
-  search?: Omit<SearchFieldProps, "placement">;
-  /** Filter pills under the search (§0 R-7). */
-  filters?: ChipBarProps;
-};
+export type { ScreenHeaderProps } from "./header/types";
 
 /**
- * The one header stack: bar, large title, search, pills, then content, with
- * the header roles between them on both platforms. Stub: the title, search
- * and pills in content; UL-16 draws the native bar, large title and header
- * search.
+ * The one header stack, on both platforms: bar, large title, search, pills,
+ * then content, with the header roles between them (RFC §5.4, §7.9; UL-07's
+ * measured header: the search 16 under the title's baseline, the content 10
+ * under the search). iOS: the native-stack bar with the system's large title
+ * and its chevron-only back (§0 R-8), the bar's own search stacked under the
+ * title (§0 R-6), and the pills as the content's first block (§0 R-7).
+ * Android: the native-stack toolbar (back, predictive back, actions) with the
+ * large title drawn in content in `screenTitle`, the 48 dp search field under
+ * it and the pills under that; the toolbar takes the title once it has
+ * scrolled under it, which a template that scrolls tells it. Search is in
+ * the stack only, never a second icon in the bar (R3-17). While search is
+ * active the title and the pills give way to the results.
+ *
+ * Alone it draws in place, at the top of a screen's content on the page
+ * tone; the templates (`ListScreen`, `FormScreen`) place it themselves.
  */
 export function ScreenHeader(props: r<ScreenHeaderProps>) {
+  const theme = useTheme();
+  const state = useHeaderState(props);
   return (
-    <Stack gap="item" padding={{ horizontal: "screenMargin" }}>
-      {props.display === "inline" ? null : (
-        <Text textStyle="screenTitle" heading>
-          {props.title}
-        </Text>
-      )}
-      {props.search === undefined ? null : (
-        <SearchField {...props.search} placement="header" />
-      )}
-      {props.filters === undefined ? null : <ChipBar {...props.filters} />}
-    </Stack>
+    <SurfaceContext value={pageSurface(theme, "page")}>
+      <HeaderBar header={props} state={state} page={pageColor(theme, "page")} />
+      <HeaderContent header={props} state={state} />
+    </SurfaceContext>
   );
 }

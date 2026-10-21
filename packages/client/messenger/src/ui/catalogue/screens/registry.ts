@@ -9,9 +9,15 @@ import {
   SheetScreenPage,
 } from "./pages";
 
-/** The pages of `src/ui/screens` (UL-08's stub facades; UL-16 fills them). */
+/** The pages of `src/ui/screens`: each template sets its own bar, so each is a whole screen. */
 export const SCREEN_PAGES: readonly CataloguePage[] = [
-  entry("screen-header", "Screen header", ["ScreenHeader"], ScreenHeaderPage),
+  entry(
+    "screen-header",
+    "Screen header",
+    ["ScreenHeader"],
+    ScreenHeaderPage,
+    "screen",
+  ),
   entry("list-screen", "List screen", ["ListScreen"], ListScreenPage, "screen"),
   entry("form-screen", "Form screen", ["FormScreen"], FormScreenPage, "screen"),
   entry("flow-page", "Flow page", ["FlowPage"], FlowPagePage, "screen"),
@@ -22,5 +28,11 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
     SheetScreenPage,
     "screen",
   ),
-  entry("selection-bar", "Selection bar", ["SelectionBar"], SelectionBarPage),
+  entry(
+    "selection-bar",
+    "Selection bar",
+    ["SelectionBar"],
+    SelectionBarPage,
+    "screen",
+  ),
 ];

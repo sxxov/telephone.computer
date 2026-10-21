@@ -1,0 +1,107 @@
+import { useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Row, type ScreenHeaderProps } from "../../index";
+import { NOTHING } from "../Demo";
+
+/** A chat of the sample list. */
+export type SampleChat = {
+  id: string;
+  title: string;
+  preview: string;
+  time: string;
+  badge?: number;
+};
+
+const NAMES = [
+  "Mum",
+  "Tan family",
+  "Office — Q4 launch",
+  "Hafiz",
+  "Wei Jie Tan",
+  "Aisha Rahman",
+  "Badminton Thursdays",
+  "Priya",
+  "Landlord",
+  "Uncle Lim",
+  "Book club",
+  "Dentist",
+];
+
+const PREVIEWS = [
+  "See you at 8, I'll bring the durian",
+  "Ah Ma's birthday dinner is on Saturday",
+  "Deck is in the shared folder",
+  "Ok noted",
+];
+
+/** Twelve chats, newest first, the first two unread. */
+export const CHATS: readonly SampleChat[] = NAMES.map(
+  (title: string, index: number) => ({
+    id: String(index),
+    title,
+    preview: PREVIEWS[index % PREVIEWS.length] ?? "",
+    time: index < 3 ? `09:${String(41 - index * 7)}` : "Yesterday",
+    ...(index < 2 ? { badge: 3 - index } : {}),
+  }),
+);
+
+/** A sample chat as the chat density's row. */
+export function chatRow(chat: r<SampleChat>) {
+  return (
+    <Row
+      density="chat"
+      title={chat.title}
+      subtitle={chat.preview}
+      leading={{ kind: "avatar", name: chat.title, seed: chat.id }}
+      meta={{
+        time: chat.time,
+        ...(chat.badge === undefined ? {} : { badge: chat.badge }),
+      }}
+      onPress={NOTHING}
+    />
+  );
+}
+
+/** A sample person as the contact density's row, a segment of one group. */
+export function personRow(chat: r<SampleChat>, index: number, count: number) {
+  return (
+    <Row
+      density="contact"
+      title={chat.title}
+      subtitle="WhatsApp"
+      leading={{ kind: "avatar", name: chat.title, seed: chat.id }}
+      segment={{ index, count }}
+      onPress={NOTHING}
+    />
+  );
+}
+
+/** The catalogue page's query: `?display=inline`, `?surface=page`, `?state=empty`. */
+export function useQuery(): Record<string, string | undefined> {
+  return useLocalSearchParams<Record<string, string>>();
+}
+
+/** The chats page's header: the large title, search and the Space pills, with their state. */
+export function useChatsHeader(): ScreenHeaderProps {
+  const [query, setQuery] = useState("");
+  const [space, setSpace] = useState("all");
+  return {
+    title: "Chats",
+    search: {
+      value: query,
+      onChange: setQuery,
+      placeholder: "Search messages and memories",
+    },
+    filters: {
+      items: [
+        { key: "all", label: "All" },
+        { key: "family", label: "Family", count: 7 },
+        { key: "work", label: "Work", count: 1 },
+      ],
+      selected: space,
+      onChange: setSpace,
+      add: { label: "New Space", onPress: NOTHING },
+      accessibilityLabel: "Spaces",
+    },
+  };
+}

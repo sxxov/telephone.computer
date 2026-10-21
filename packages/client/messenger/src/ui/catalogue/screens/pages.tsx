@@ -1,111 +1,158 @@
-import { useState } from "react";
+import { Fragment } from "react";
+import { ScrollView } from "react-native";
 import {
+  Callout,
   FlowPage,
   FormRow,
   FormScreen,
   FormSection,
+  HeroIcon,
   ListScreen,
-  Row,
   ScreenHeader,
   SelectionBar,
   SheetScreen,
-  Text,
   type FlowPageProps,
   type FormScreenProps,
   type ListScreenProps,
-  type ScreenHeaderProps,
   type SelectionBarProps,
   type SheetScreenProps,
 } from "../../index";
-import { NOTHING, Variant, Variants } from "../Demo";
+import { NOTHING } from "../Demo";
+import {
+  CHATS,
+  chatRow,
+  personRow,
+  useChatsHeader,
+  useQuery,
+  type SampleChat,
+} from "./samples";
 
-function useHeader(): ScreenHeaderProps {
-  const [query, setQuery] = useState("");
-  const [space, setSpace] = useState("all");
-  return {
-    title: "Chats",
-    search: { value: query, onChange: setQuery, placeholder: "Search" },
-    filters: {
-      items: [
-        { key: "all", label: "All" },
-        { key: "work", label: "Work", icon: "work" },
-        { key: "family", label: "Family", icon: "home" },
-      ],
-      selected: space,
-      onChange: setSpace,
-      add: { label: "New Space", onPress: NOTHING },
-      accessibilityLabel: "Spaces",
-    },
-  };
-}
-
+/**
+ * The header stack alone, at the top of a page's content, over a few chats:
+ * the large title, search and pills (`?display=inline`: the centred title
+ * alone). A tap on the search field shows its active state: the title and
+ * pills give way.
+ */
 export function ScreenHeaderPage() {
-  const header = useHeader();
+  const header = useChatsHeader();
+  const inline = useQuery().display === "inline";
   return (
-    <Variants>
-      <Variant name="Large title, search and pills">
-        <ScreenHeader {...header} />
-      </Variant>
-      <Variant name="Inline title">
+    <ScrollView contentInsetAdjustmentBehavior="automatic">
+      {inline ? (
         <ScreenHeader title="Message info" display="inline" />
-      </Variant>
-    </Variants>
+      ) : (
+        <ScreenHeader {...header} />
+      )}
+      {CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
+        <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
+      ))}
+    </ScrollView>
   );
 }
 
-type Chat = { id: string; title: string; preview: string };
-
-const CHATS: readonly Chat[] = Array.from({ length: 12 }, (_, index) => ({
-  id: String(index),
-  title: `Chat ${String(index + 1)}`,
-  preview: "See you at 8",
-}));
-
-export function ListScreenPage() {
-  const header = useHeader();
-  const list: ListScreenProps<Chat> = {
+/** The chats page: the plain list (Android's rounded container), reading more at its end. */
+function ChatsList() {
+  const header = useChatsHeader();
+  const list: ListScreenProps<SampleChat> = {
     header,
     items: CHATS,
     keyOf: (chat) => chat.id,
-    renderItem: (chat) => (
-      <Row
-        density="chat"
-        title={chat.title}
-        subtitle={chat.preview}
-        leading={{ kind: "avatar", name: chat.title }}
-        meta={{ time: "09:41" }}
-        onPress={NOTHING}
-      />
-    ),
+    renderItem: chatRow,
     status: { state: "loading", label: "Reading chats…" },
+    onEndReached: NOTHING,
   };
   return <ListScreen {...list} />;
 }
 
-export function FormScreenPage() {
-  const form: Omit<FormScreenProps, "children"> = {
-    header: { title: "Settings" },
-    action: { primary: { label: "Save", onPress: NOTHING } },
+/** People in groups on the page tone, with a bottom action. */
+function PeopleList() {
+  const list: ListScreenProps<SampleChat> = {
+    header: { title: "Members" },
+    surface: "page",
+    items: CHATS.slice(0, 8),
+    keyOf: (chat) => chat.id,
+    renderItem: (chat) => personRow(chat, Number(chat.id), 8),
+    action: { primary: { label: "Invite people", onPress: NOTHING } },
   };
+  return <ListScreen {...list} />;
+}
+
+/** A list with nothing in it yet. */
+function EmptyList() {
+  const list: ListScreenProps<SampleChat> = {
+    header: { title: "Starred" },
+    items: [],
+    keyOf: (chat) => chat.id,
+    renderItem: chatRow,
+    empty: {
+      icon: "star",
+      title: "No starred messages",
+      body: "Star a message to find it here.",
+    },
+  };
+  return <ListScreen {...list} />;
+}
+
+/** `?surface=page`: groups on the page tone; `?state=empty`: the empty state; else the chats. */
+export function ListScreenPage() {
+  const query = useQuery();
+  if (query.state === "empty") return <EmptyList />;
+  return query.surface === "page" ? <PeopleList /> : <ChatsList />;
+}
+
+/** The groups of the sample settings form. */
+function SettingsSections() {
   return (
-    <FormScreen {...form}>
+    <>
       <FormSection title="Account">
         <FormRow
           title="Aisha Rahman"
           subtitle="aisha@example.com"
+          leading={{ kind: "avatar", name: "Aisha Rahman" }}
           trailing={{ kind: "chevron" }}
           onPress={NOTHING}
         />
       </FormSection>
+      <FormSection
+        title="Notifications"
+        footer="Sender names and previews show on this phone only."
+      >
+        <FormRow
+          title="Replies needed"
+          leading={{ kind: "icon", icon: "bell" }}
+          trailing={{ kind: "switch", value: true, onChange: NOTHING }}
+        />
+        <FormRow
+          title="Quiet hours"
+          leading={{ kind: "icon", icon: "clock" }}
+          trailing={{ kind: "value", value: "22:00" }}
+          onPress={NOTHING}
+        />
+      </FormSection>
+    </>
+  );
+}
+
+/** A settings page: the header stack over native groups, with its bottom action. */
+export function FormScreenPage() {
+  const page: Omit<FormScreenProps, "children"> = {
+    header: { title: "Settings" },
+    action: { primary: { label: "Save", onPress: NOTHING } },
+  };
+  return (
+    <FormScreen {...page}>
+      <SettingsSections />
     </FormScreen>
   );
 }
 
+/** A new-Space step: title, subtitle, illustration, step progress, content and the action. */
 export function FlowPagePage() {
   const page: Omit<FlowPageProps, "children"> = {
-    title: "Link your chats",
-    subtitle: "Pick the apps whose chats you want here.",
-    step: { step: 1, count: 3 },
+    title: "Name Your Space",
+    subtitle: "A Space shares memories from chats you choose.",
+    illustration: <HeroIcon icon="people" />,
+    step: { step: 2, count: 4 },
     action: {
       primary: { label: "Continue", onPress: NOTHING },
       secondary: { label: "Not now", emphasis: "tertiary", onPress: NOTHING },
@@ -113,11 +160,15 @@ export function FlowPagePage() {
   };
   return (
     <FlowPage {...page}>
-      <Text textStyle="body">The step's content.</Text>
+      <Callout
+        tone="info"
+        body="Members see memories only from the chats you add."
+      />
     </FlowPage>
   );
 }
 
+/** A sheet route on the modal surface: its title on both platforms, a form on the modal pairs, the action. */
 export function SheetScreenPage() {
   const sheet: Omit<SheetScreenProps, "children"> = {
     title: "Sources",
@@ -125,7 +176,9 @@ export function SheetScreenPage() {
   };
   return (
     <SheetScreen {...sheet}>
-      <Text textStyle="body">The sheet's content.</Text>
+      <FormScreen>
+        <SettingsSections />
+      </FormScreen>
     </SheetScreen>
   );
 }
@@ -151,12 +204,18 @@ const BAR: SelectionBarProps = {
   onClose: NOTHING,
 };
 
+/** Selection mode over a list: the bar takes the count, the close and the actions. */
 export function SelectionBarPage() {
+  const list: ListScreenProps<SampleChat> = {
+    header: { title: "Chats", display: "inline" },
+    items: CHATS,
+    keyOf: (chat) => chat.id,
+    renderItem: chatRow,
+  };
   return (
-    <Variants>
-      <Variant name="Three actions">
-        <SelectionBar {...BAR} />
-      </Variant>
-    </Variants>
+    <>
+      <ListScreen {...list} />
+      <SelectionBar {...BAR} />
+    </>
   );
 }

@@ -1,21 +1,27 @@
-import { createContext, useContext } from "react";
+import { useContext } from "react";
 import type { ColorValue } from "react-native";
+import {
+  SurfaceContext,
+  type SurfaceScope,
+} from "../primitives/surfaceContext";
 import { useTheme } from "../theme/useTheme";
 
 /**
  * Which context of the surface ladder a native form sits in (§0 R-1,
- * ui-library.md §5.5): a screen, or a modal (a sheet). `FormScreen` gives it
- * to its sections and rows; until the kit's `SurfaceContext` (UL-10) carries
- * it, a form is on a screen unless its `FormScreen` says otherwise.
+ * ui-library.md §5.5): a screen, or a modal (a sheet). It is the kit's
+ * `SurfaceContext`: a form inside a sheet (`SheetScreen`, `Sheet`) takes the
+ * modal pairs without being told, and `FormScreen level` can still say so.
  */
-export type FormLevel = "screen" | "modal";
+export type FormLevel = SurfaceScope;
 
-export const FormLevelContext = createContext<FormLevel>("screen");
+/** The context the form is in: the one the surface around it publishes. */
+export function useFormLevel(): FormLevel {
+  return useContext(SurfaceContext).scope;
+}
 
 /** The form's page and the groups on it: a group is lighter than its page, in light and dark. */
 export function useFormSurface(): { base: ColorValue; raised: ColorValue } {
   const { surface } = useTheme().color;
-  const level = useContext(FormLevelContext);
-  const ladder = level === "modal" ? surface.modal : surface.screen;
+  const ladder = surface[useFormLevel()];
   return { base: ladder.base, raised: ladder.raised };
 }

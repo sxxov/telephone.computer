@@ -15,7 +15,8 @@ import { NativeHost } from "../components/NativeHost";
 import { LIST } from "../theme/expressive";
 import { ListLookProvider } from "../theme/surface";
 import { useTheme } from "../theme/useTheme";
-import { FormLevelContext, type FormLevel } from "./level";
+import { SurfaceContext } from "../primitives/surfaceContext";
+import { useFormLevel, type FormLevel } from "./level";
 
 export type FormScreenProps = {
   /** `FormSection`s: the form's own scroll view lays them out. */
@@ -32,7 +33,8 @@ export type FormScreenProps = {
   grouped?: boolean;
   /**
    * The surface ladder's context the form sits in (§0 R-1): a screen, or a
-   * modal sheet, whose page is a step up in dark mode. A screen by default.
+   * modal sheet, whose page is a step up in dark mode. By default the context
+   * around it (`SurfaceContext`): a form in a sheet is modal by itself.
    */
   level?: FormLevel;
 };
@@ -70,7 +72,8 @@ export function FormScreen(props: r<FormScreenProps>) {
   const insets = useSafeAreaInsets();
   const ios = theme.platform === "ios";
   const look = props.grouped === true ? "grouped" : "page";
-  const level = props.level ?? "screen";
+  const container = useFormLevel();
+  const level = props.level ?? container;
   // The page under the groups (§0 R-1, R-2): the ladder's pure grey, not the system's tinted grouped background.
   const page =
     level === "modal"
@@ -82,7 +85,7 @@ export function FormScreen(props: r<FormScreenProps>) {
   const navigationBar = props.bottomInset === undefined ? insets.bottom : 0;
   return (
     <ListLookProvider look={look}>
-      <FormLevelContext value={level}>
+      <SurfaceContext value={{ scope: level, level: "base", fill: page }}>
         <NativeHost
           layout={{
             flex: 1,
@@ -124,7 +127,7 @@ export function FormScreen(props: r<FormScreenProps>) {
             </Form>
           )}
         </NativeHost>
-      </FormLevelContext>
+      </SurfaceContext>
     </ListLookProvider>
   );
 }

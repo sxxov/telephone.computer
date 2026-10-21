@@ -1,26 +1,82 @@
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
+import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
+import { FormPlain } from "../form/FormPlain";
 import { FormScreen as NativeForm } from "../form/FormScreen";
-import { ScreenHeader, type ScreenHeaderProps } from "./ScreenHeader";
+import { SurfaceContext } from "../primitives/surfaceContext";
+import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
+import { HeaderBar } from "./header/HeaderBar";
+import { HeaderContent } from "./header/HeaderContent";
+import { useHeaderState } from "./header/state";
+import type { ScreenHeaderProps } from "./header/types";
+import { pageColor } from "./surfaces";
 
 export type FormScreenProps = {
+  /** The page's header stack; a form inside a `SheetScreen` takes the sheet's title instead and has none. */
   header?: ScreenHeaderProps;
   /** Its `FormSection`s. */
   children: ReactNode;
   action?: ActionAreaProps;
 };
 
+/** A form with no header of its own: the header hooks still run, with nothing to draw. */
+const NO_HEADER: ScreenHeaderProps = { title: "", display: "inline" };
+
 /**
- * A settings or details page of native groups, with its surface, insets and
- * bottom action. Stub: today's native form under the header; UL-16 puts the
- * header in the bar.
+ * Whether the header has anything to draw in the form's content: on Android
+ * the large title, the search and the pills; on iOS (whose bar draws the
+ * title and the search) the pills.
+ */
+function hasLead(theme: r<Theme>, header: r<ScreenHeaderProps>): boolean {
+  if (header.filters !== undefined) return true;
+  if (theme.platform === "ios") return false;
+  return header.display !== "inline" || header.search !== undefined;
+}
+
+/** The form inside its action area's scope, so its end reads the area's room. */
+function FormBody(props: r<FormScreenProps>) {
+  const theme = useTheme();
+  const area = useActionAreaInset();
+  const header = props.header ?? NO_HEADER;
+  const state = useHeaderState(header);
+  // A form inside a sheet is on the sheet's modal base.
+  const scope = useContext(SurfaceContext).scope;
+  const page = pageColor(theme, scope === "modal" ? "modal" : "page");
+  return (
+    <>
+      {props.header === undefined ? null : (
+        <HeaderBar header={props.header} state={state} page={page} />
+      )}
+      <NativeForm
+        {...(props.action === undefined ? {} : { bottomInset: area })}
+      >
+        {props.header !== undefined && hasLead(theme, props.header) ? (
+          <FormPlain lead>
+            <HeaderContent header={props.header} state={state} inForm />
+          </FormPlain>
+        ) : null}
+        {props.children}
+      </NativeForm>
+      {props.action === undefined ? null : <ActionArea {...props.action} />}
+    </>
+  );
+}
+
+/**
+ * A settings or details page of native groups (C132: SwiftUI's `Form` on
+ * iOS, Material list groups on Android), under its header stack, with its
+ * surface context, insets and bottom action. The groups take the ladder of
+ * the context around the form (`SurfaceContext`), so a form in a sheet is on
+ * the modal pairs by itself. On Android the large title is the form's first
+ * block in `screenTitle`; the native list reports no scroll, so it scrolls
+ * away with the groups and the toolbar keeps no title, as first-run forms
+ * have it.
  */
 export function FormScreen(props: r<FormScreenProps>) {
   return (
-    <>
-      {props.header === undefined ? null : <ScreenHeader {...props.header} />}
-      <NativeForm>{props.children}</NativeForm>
-      {props.action === undefined ? null : <ActionArea {...props.action} />}
-    </>
+    <ActionAreaScope>
+      <FormBody {...props} />
+    </ActionAreaScope>
   );
 }

@@ -2,11 +2,13 @@ import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
 import {
   View,
   useWindowDimensions,
+  type ColorValue,
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeHost } from "../components/NativeHost";
 import { spaceOf } from "../primitives/layout";
+import { useSurface } from "../primitives/surfaceContext";
 import type { Action, ActionTone } from "../primitives/vocabulary";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -85,7 +87,11 @@ function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
 }
 
 /** Where the area sits: floating over the content on iOS, an opaque band of the page's own colour on Android. */
-function areaStyle(theme: r<Theme>, bottom: number, margin: number) {
+function areaStyle(
+  theme: r<Theme>,
+  place: r<{ bottom: number; margin: number; page: ColorValue }>,
+) {
+  const { bottom, margin } = place;
   const edge = theme.layout.actionArea;
   const common = {
     position: "absolute",
@@ -105,7 +111,8 @@ function areaStyle(theme: r<Theme>, bottom: number, margin: number) {
     paddingHorizontal: edge,
     paddingTop: edge,
     paddingBottom: bottom + edge,
-    backgroundColor: theme.color.surface.screen.base,
+    // The page it stands on: a screen's base, or a sheet's own (modal) base.
+    backgroundColor: place.page,
   };
 }
 
@@ -126,9 +133,10 @@ export function ActionArea(props: r<ActionAreaProps>) {
   const report = useInsetReport();
   const looks = looksOf(props);
   const margin = spaceOf(theme, "screenMargin", width) ?? 0;
+  const page = useSurface(theme).fill;
   return (
     <View
-      style={areaStyle(theme, insets.bottom, margin)}
+      style={areaStyle(theme, { bottom: insets.bottom, margin, page })}
       onLayout={(event: r<LayoutChangeEvent>) =>
         // The content's end sits a step above the area's top on iOS, where the area has no top padding.
         report(

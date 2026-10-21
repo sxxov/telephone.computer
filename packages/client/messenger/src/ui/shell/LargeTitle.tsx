@@ -52,6 +52,8 @@ export type LargeTitleList = {
  * A screen's large title state, driven by its list's scroll events (Android).
  * The title opens again whenever `drawing` changes: the screen draws its list
  * anew, at its top (a search that opened and closed over it).
+ *
+ * @deprecated The kit's screen templates (`ListScreen`, `ScreenHeader`, UL-16) draw the large title; Chats moves with UL-20, and UL-30 removes it.
  */
 export function useLargeTitle(drawing: unknown): LargeTitle {
   const offset = useRef(new Animated.Value(0)).current;
@@ -91,6 +93,8 @@ export function useLargeTitle(drawing: unknown): LargeTitle {
  * The top app bar's options for the title's state: the small title only once
  * the large one has collapsed, and the bar's colour, surface while it is
  * expanded and surfaceContainer once content runs under it.
+ *
+ * @deprecated The kit's screen templates (`ListScreen`, `ScreenHeader`, UL-16) draw the large title; Chats moves with UL-20, and UL-30 removes it.
  */
 export function largeTitleBar(
   theme: r<Theme>,
@@ -114,6 +118,8 @@ function largeTitleColor(theme: r<Theme>, collapsed: boolean) {
  * the pinned content then stays. The list leaves `inset` above its first row.
  * The title is the screen's heading for a screen reader while it shows; the
  * toolbar's title says it once it has collapsed.
+ *
+ * @deprecated The kit's screen templates (`ListScreen`, `ScreenHeader`, UL-16) draw the large title; Chats moves with UL-20, and UL-30 removes it.
  */
 export function LargeTitleHeader(
   props: r<{ title: string; state: LargeTitle; children: ReactNode }>,

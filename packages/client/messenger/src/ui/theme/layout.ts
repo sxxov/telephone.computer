@@ -30,11 +30,15 @@ export type ScreenMargins = {
 export type LayoutRoles = {
   /** The platform's layout margin (ui.md 1.4). Read it with `screenMargin`. */
   screenMargins: ScreenMargins;
-  /** Between the large title and the control under it (search). Provisional until UL-07 measures iOS's header. */
+  /**
+   * From the large title's line box to the control under it (search, or the
+   * pills, or the content): UL-07's 16 pt from the title's baseline, less
+   * the line box's room under the baseline (about 8 at 34/41 and at 28/36).
+   */
   headerTitleToControl: number;
-  /** Between the header's controls (search and the pill bar). Provisional, as above. */
+  /** From the search field to what follows it (the pills, or the content): UL-07's 10 pt. */
   headerControlGap: number;
-  /** Between the header and the list under it. Provisional, as above. */
+  /** From the header's last control (the pills) to the list under it, the same 10 as above the pills. */
   headerToList: number;
   /** Above and below a row's text. */
   rowPaddingV: number;
@@ -53,13 +57,15 @@ export type LayoutRoles = {
 };
 
 /**
- * The header roles are the iOS system header's (Android takes the same
- * numbers); they are provisional until UL-07 measures it on the Simulator.
+ * The header roles, measured from the iOS 27 system header on the Simulator
+ * (UL-07, default text size): the title's baseline 16 pt above the search
+ * field, the field 44 pt, the content 10 pt under it. Android takes the same
+ * gaps around its 48 dp field, so both platforms share one rhythm (§0 R-12).
  */
 const HEADER = {
   headerTitleToControl: SPACING[2],
-  headerControlGap: SPACING[3],
-  headerToList: SPACING[2],
+  headerControlGap: 10,
+  headerToList: 10,
 } as const;
 
 export const IOS_LAYOUT: LayoutRoles = {

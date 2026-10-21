@@ -29,11 +29,12 @@ folderContract("screens", RFC, {
       step: { step: 1, count: 3 },
       action: { primary: { label: "Continue", onPress: noop } },
     },
-    shows: "Link your chats",
+    // iOS's bar draws the title; the page's own words show on both platforms.
+    shows: "Pick the apps to link.",
   },
   FormScreen: {
     props: { header: { title: "Settings" }, children: "Sections" },
-    shows: "Settings",
+    shows: "Sections",
   },
   ListScreen: {
     props: {
@@ -45,7 +46,8 @@ folderContract("screens", RFC, {
     },
     shows: "Family",
   },
-  ScreenHeader: { props: header, shows: "Chats" },
+  // The pills are content on both platforms; iOS's bar draws the title and the search.
+  ScreenHeader: { props: header, shows: "All" },
   SelectionBar: {
     props: {
       title: "2 selected",
@@ -59,10 +61,12 @@ folderContract("screens", RFC, {
       ],
       onClose: noop,
     },
-    shows: "2 selected",
+    // The bar's items are data for the navigator: on iOS the toolbar's, on Android the top app bar's.
+    symbols: ["close", "forwardMessage"],
+    shows: "Forward",
   },
   SheetScreen: {
     props: { title: "Sources", children: "Rows" },
-    shows: "Sources",
+    shows: "Rows",
   },
 });
