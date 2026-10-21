@@ -1,14 +1,9 @@
 import type { StorePlanId } from "@common/contracts/plans";
-import type { ReactElement } from "react";
-import { View } from "react-native";
-import { FormPlain } from "../../../../ui/form/FormPlain";
-import { FormScreen } from "../../../../ui/form/FormScreen";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { FlowPage } from "../../../../ui";
 import { type PlanOffer, offerFor } from "../../plans";
 import { EnterpriseLink, LegalLinks, type LegalPage } from "./LegalLinks";
-import { PlanSections } from "./PlanSections";
-import { PurchaseStatusSection } from "./PurchaseStatusSection";
-import { StepFrame, useFrameBottom } from "./StepFrame";
+import { PlanChoices } from "./PlanSections";
+import { PurchaseStatus } from "./PurchaseStatus";
 
 export type PlansViewProps = {
   /** The catalogue's plans with the store's prices. */
@@ -17,7 +12,7 @@ export type PlansViewProps = {
   onPlan: (plan: StorePlanId) => void;
   /** Goes back to the plan page with the chosen plan, where Subscribe buys it. */
   onChoose: () => void;
-  /** Restore purchase, in the bar's overflow menu (C137). */
+  /** Restore purchase, a text button above the primary (ui.md 3.9). */
   onRestore: () => void;
   /** What a restore found, or "". */
   note: string;
@@ -30,55 +25,42 @@ export type PlansViewProps = {
 };
 
 /**
- * Android: room above a block of links under the plans, which the list does
- * not leave above plain content (24 dp, a group's gap, ui.md 1.10). iOS's form
- * spaces its sections itself.
- */
-export function LinksGap(props: r<{ gap: number; children: ReactElement }>) {
-  if (useTheme().platform !== "android") return <>{props.children}</>;
-  return <View style={{ paddingTop: props.gap }}>{props.children}</View>;
-}
-
-/**
- * All Plans as a native form under the large title (C134, C137): Personal, Team and Company with the store's
- * prices and what each includes as bullets, one chosen as a radio; Enterprise and the legal pages as links. "Choose"
- * takes the plan back to the plan page, the one place that buys, with the price on its button and the renewal
- * terms under it. Restore purchase is in the bar's overflow menu.
+ * All Plans (C134, C137, ui.md 3.9): Personal, Team and Company as cards with their icons, the store's prices and
+ * what each includes as bullets, one chosen as a radio (§0 R-5, R3-54, R3-55, R3-56); what a restore found;
+ * Enterprise's link; and the legal pages as links at the very bottom. "Continue with" takes the plan back to Your
+ * Space, the one place that buys, with the price on its button and the renewal terms beside it. Restore purchase is
+ * a text button above it.
  */
 export function PlansView(props: r<PlansViewProps>) {
-  const theme = useTheme();
-  const bottom = useFrameBottom();
   const chosen = offerFor(props.plans, props.plan);
   return (
-    <StepFrame
-      grouped
-      menu={[{ label: "Restore purchase", onPress: props.onRestore }]}
-      primary={{ label: `Choose ${chosen.name}`, onPress: props.onChoose }}
+    <FlowPage
+      title="All Plans"
+      action={{
+        primary: {
+          label: `Continue with ${chosen.name}`,
+          onPress: props.onChoose,
+        },
+        secondary: {
+          label: "Restore purchase",
+          onPress: props.onRestore,
+          emphasis: "tertiary",
+        },
+      }}
     >
-      <FormScreen grouped bottomInset={bottom}>
-        <PlanSections
-          plans={props.plans}
-          chosen={props.plan}
-          current={null}
-          onChoose={props.onPlan}
-        />
-        <PurchaseStatusSection
-          subscribing={false}
-          stuck={null}
-          note={props.note}
-          status={props.status}
-        />
-        <FormPlain>
-          <LinksGap gap={theme.space.xxl}>
-            <EnterpriseLink onContact={props.onContact} />
-          </LinksGap>
-        </FormPlain>
-        <FormPlain>
-          <LinksGap gap={theme.space.sm}>
-            <LegalLinks legal={props.legal} onLegal={props.onLegal} />
-          </LinksGap>
-        </FormPlain>
-      </FormScreen>
-    </StepFrame>
+      <PlanChoices
+        plans={props.plans}
+        chosen={props.plan}
+        onChoose={props.onPlan}
+      />
+      <PurchaseStatus
+        subscribing={false}
+        stuck={null}
+        note={props.note}
+        status={props.status}
+      />
+      <EnterpriseLink onContact={props.onContact} />
+      <LegalLinks legal={props.legal} onLegal={props.onLegal} />
+    </FlowPage>
   );
 }

@@ -1,23 +1,21 @@
 import type { StorePlanId } from "@common/contracts/plans";
 import {
-  changeDirection,
-  type PlanChangeDirection,
-} from "../../../billing/direction";
-import { IconTile } from "../../../../ui/components/IconTile";
+  ChoiceCard,
+  FormBlock,
+  Stack,
+  Text,
+  type ChoiceCardProps,
+} from "../../../../ui";
+import { changeDirection } from "../../../billing/direction";
 import {
   changeActionDetail,
   changeActionLabel,
   pendingNote,
   pendingTitle,
-  planBullets,
-  planDetails,
   priceLine,
   type PlanOffer,
 } from "../../plans";
-import { FormChoiceRow } from "../../../../ui/form/FormChoiceRow";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { PLAN_ICONS } from "../../space-plan";
 
 /** Changing a Space's plan from its own Plans screen (BP-07): what each other plan offers, and a downgrade that waits. */
 export type PlanChanges = {
@@ -30,22 +28,57 @@ export type PlanChanges = {
   onChange: (plan: StorePlanId) => void;
 };
 
-export type PlanSectionsProps = {
-  plans: readonly r<PlanOffer>[];
-  /** The plan chosen, in the new Space flow; null where the plans are only shown. */
-  chosen: StorePlanId | null;
-  /** The plan the Space has now, on a Space's own Plans screen; null in the flow. */
-  current: StorePlanId | null;
-  /** Chooses a plan; null where the plans are only shown. */
-  onChoose: ((plan: StorePlanId) => void) | null;
-  /** Upgrade and Downgrade on the plans other than the current one; null where the plan cannot be changed here. */
-  changes?: r<PlanChanges> | null;
-};
-
-/** What a screen reader says of a plan: its name, its price and what it includes, and whether it is the choice. */
-function planLabel(offer: r<PlanOffer>, chosen: boolean): string {
-  return `${offer.name}${chosen ? ", chosen" : ""}: ${priceLine(offer)}. ${planDetails(offer)}`;
+/**
+ * One plan as a card (R3-55, R3-56): its icon at the row size (R3-49), its name over the store's price, and what
+ * it includes as a checked list, on a raised card on both platforms (R3-50). With `onPress` it is a choice with
+ * its radio (§0 R-5, R3-54), ringed when chosen; without, it sums up the one plan a page is about.
+ */
+export function PlanCard(
+  props: r<{ offer: r<PlanOffer>; selected?: boolean; onPress?: () => void }>,
+) {
+  const { offer } = props;
+  return (
+    <ChoiceCard
+      icon={PLAN_ICONS[offer.id]}
+      title={offer.name}
+      price={priceLine(offer)}
+      bullets={offer.features}
+      {...(props.onPress === undefined
+        ? {}
+        : { selected: props.selected === true, onPress: props.onPress })}
+    />
+  );
 }
+
+/** All Plans' one choice: every plan a card with its radio, the chosen one ringed (C134, C137). */
+export function PlanChoices(
+  props: r<{
+    plans: readonly r<PlanOffer>[];
+    chosen: StorePlanId;
+    onChoose: (plan: StorePlanId) => void;
+  }>,
+) {
+  return (
+    <Stack gap="item">
+      {props.plans.map((offer: r<PlanOffer>) => (
+        <PlanCard
+          key={offer.id}
+          offer={offer}
+          selected={props.chosen === offer.id}
+          onPress={() => props.onChoose(offer.id)}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+type PlanGroupsProps = {
+  plans: readonly r<PlanOffer>[];
+  /** The plan the Space has now; null while it is not known. */
+  current: StorePlanId | null;
+  /** Upgrade and Downgrade on the plans other than the current one; null where the plan cannot be changed here. */
+  changes: r<PlanChanges> | null;
+};
 
 /** The section's title: the plan the Space has, or the one that takes over at the renewal, marked as such. */
 function titleOf(
@@ -59,147 +92,93 @@ function titleOf(
     : offer.name;
 }
 
-/** The row that changes the Space to this plan, or none when the plan is the one waiting for the renewal. */
-function ChangeRow(
+/** A change to this plan: the card's action and when it takes effect. */
+type Change = { action: NonNullable<ChoiceCardProps["action"]>; when: string };
+
+/** The change to this plan, or none: the plan the Space has, or the one waiting for the renewal. */
+function changeOf(
+  offer: r<PlanOffer>,
+  current: StorePlanId | null,
+  changes: r<PlanChanges> | null,
+): Change | null {
+  if (changes === null || current === null || changes.pending === offer.id)
+    return null;
+  const direction = changeDirection(current, offer.id);
+  if (direction === null) return null;
+  return {
+    action: {
+      label: changeActionLabel(direction, offer.id),
+      icon: direction === "upgrade" ? "up" : "down",
+      busy: changes.busy,
+      disabled: changes.busy,
+      onPress: () => changes.onChange(offer.id),
+    },
+    when: changeActionDetail(direction, changes.renews),
+  };
+}
+
+/** What waits for the renewal, said under the plan the Space has now; null when nothing waits. */
+function pendingOf(
+  isCurrent: boolean,
+  changes: r<PlanChanges> | null,
+): string | null {
+  if (!isCurrent || changes === null || changes.pending === null) return null;
+  return pendingNote(changes.pending, changes.renews);
+}
+
+/**
+ * One plan of a Space's own Plans screen (C134, BP-07) as a card, as All Plans draws it (R3-55, R3-56): its icon,
+ * its name (the plan the Space has now named so) over the store's price and what it includes, and, on every other
+ * plan, its Upgrade or Downgrade with when it takes effect under it. While a downgrade waits for the renewal, the
+ * plan it goes to is titled with the day, and the plan the Space has says what it changes to.
+ */
+function PlanGroup(
   props: r<{
     offer: r<PlanOffer>;
-    direction: PlanChangeDirection;
-    changes: r<PlanChanges>;
+    current: StorePlanId | null;
+    changes: r<PlanChanges> | null;
   }>,
 ) {
-  const { offer, direction, changes } = props;
-  return (
-    <FormRow
-      tone="tint"
-      title={changeActionLabel(direction, offer.id)}
-      subtitle={changeActionDetail(direction, changes.renews)}
-      leading={
-        <IconTile icon={direction === "upgrade" ? "up" : "down"} tone="tint" />
-      }
-      busy={changes.busy}
-      disabled={changes.busy}
-      onPress={() => changes.onChange(offer.id)}
-    />
-  );
-}
-
-/**
- * One plan (C134): its name as the section's title, then one row with the store's price over what it includes,
- * a bullet a line (C137). In the flow the row is a single choice (`ChoiceRow`: a radio on Android, a check on iOS);
- * on a Space's own screen the plan it has now carries the check and is named in the title, and every other plan
- * has a row to upgrade or downgrade to it (BP-07). While a downgrade waits for the renewal, the plan it goes to is
- * titled with the day, and the plan the Space has says what it changes to.
- */
-function PlanSection(
-  props: r<
-    Pick<PlanSectionsProps, "chosen" | "current" | "onChoose"> & {
-      offer: r<PlanOffer>;
-      changes: r<PlanChanges> | null;
-    }
-  >,
-) {
-  const { offer, onChoose, changes } = props;
+  const { offer, changes } = props;
   const isCurrent = props.current === offer.id;
-  const direction =
-    props.current === null || isCurrent
-      ? null
-      : changeDirection(props.current, offer.id);
-  const waiting = changes?.pending === offer.id;
+  const change = changeOf(offer, props.current, changes);
+  const note = change?.when ?? pendingOf(isCurrent, changes);
   return (
-    <FormSection
-      title={titleOf(offer, isCurrent, changes)}
-      {...(isCurrent && changes?.pending != null
-        ? { footer: pendingNote(changes.pending, changes.renews) }
-        : {})}
-    >
-      {onChoose === null ? (
-        <FormRow
-          title={priceLine(offer)}
-          subtitle={planBullets(offer)}
-          {...(isCurrent ? { selected: true } : {})}
-          accessibilityLabel={planLabel(offer, isCurrent)}
-        />
-      ) : (
-        <FormChoiceRow
-          title={priceLine(offer)}
-          subtitle={planBullets(offer)}
-          selected={props.chosen === offer.id}
-          accessibilityLabel={planLabel(offer, props.chosen === offer.id)}
-          onPress={() => onChoose(offer.id)}
-        />
-      )}
-      {changes != null && direction !== null && !waiting && (
-        <ChangeRow offer={offer} direction={direction} changes={changes} />
-      )}
-    </FormSection>
-  );
-}
-
-/**
- * Android, choosing in the flow: the plans as one M3 Expressive list group of
- * radio items (one choice, C137), each with its name, the store's price at its
- * end and what it includes as bullets under them; the chosen one also takes
- * the container colour. While the store has not given a price, the bullets
- * start by saying so.
- */
-function AndroidChoices(
-  props: r<{
-    plans: readonly r<PlanOffer>[];
-    chosen: StorePlanId | null;
-    onChoose: (plan: StorePlanId) => void;
-  }>,
-) {
-  return (
-    <FormSection>
-      {props.plans.map((offer: r<PlanOffer>) => {
-        const chosen = props.chosen === offer.id;
-        return (
-          <FormChoiceRow
-            key={offer.id}
-            title={offer.name}
-            {...(offer.price === null ? {} : { value: priceLine(offer) })}
-            subtitle={
-              offer.price === null
-                ? `${priceLine(offer)}\n${planBullets(offer)}`
-                : planBullets(offer)
-            }
-            selected={chosen}
-            accessibilityLabel={planLabel(offer, chosen)}
-            onPress={() => props.onChoose(offer.id)}
-          />
-        );
-      })}
-    </FormSection>
-  );
-}
-
-/**
- * The plans as native form sections (C134): Personal, Team and Company with the store's prices, seats, monthly
- * messages, the import gift and support. Enterprise, which has no store product, is a link under them
- * (`EnterpriseLink`).
- */
-export function PlanSections(props: r<PlanSectionsProps>) {
-  const android = useTheme().platform === "android";
-  if (android && props.onChoose !== null)
-    return (
-      <AndroidChoices
-        plans={props.plans}
-        chosen={props.chosen}
-        onChoose={props.onChoose}
+    <Stack gap="item">
+      <ChoiceCard
+        icon={PLAN_ICONS[offer.id]}
+        title={titleOf(offer, isCurrent, changes)}
+        price={priceLine(offer)}
+        bullets={offer.features}
+        {...(change === null ? {} : { action: change.action })}
       />
-    );
+      {note === null ? null : (
+        <Text textStyle="caption" tone="secondary">
+          {note}
+        </Text>
+      )}
+    </Stack>
+  );
+}
+
+/**
+ * The plans of a Space's own Plans screen (C134): Personal, Team and Company with the store's prices, seats,
+ * monthly messages, the import gift and support, each a card, in one plain block of the page's form. Enterprise,
+ * which has no store product, is a row under them.
+ */
+export function PlanGroups(props: r<PlanGroupsProps>) {
   return (
-    <>
-      {props.plans.map((offer: r<PlanOffer>) => (
-        <PlanSection
-          key={offer.id}
-          offer={offer}
-          chosen={props.chosen}
-          current={props.current}
-          onChoose={props.onChoose}
-          changes={props.changes ?? null}
-        />
-      ))}
-    </>
+    <FormBlock>
+      <Stack gap="section">
+        {props.plans.map((offer: r<PlanOffer>) => (
+          <PlanGroup
+            key={offer.id}
+            offer={offer}
+            current={props.current}
+            changes={props.changes}
+          />
+        ))}
+      </Stack>
+    </FormBlock>
   );
 }

@@ -30,7 +30,13 @@ export type RowLeading =
   /** A symbol on a tile. */
   | { kind: "tile"; icon: IconName; tone?: TileTone }
   /** A network's own logo: a source to link or a chat app. */
-  | { kind: "logo"; network: SourceNetwork };
+  | { kind: "logo"; network: SourceNetwork }
+  /** A Space's glyph on its colour, or its initial (`SpaceIcon`). */
+  | {
+      kind: "space";
+      name: string;
+      look: { icon: IconName; tone: number | null } | null;
+    };
 
 /**
  * A row that is chosen or not. The kit places and draws the mark by the

@@ -24,7 +24,8 @@ test("the Space screen's bar reads Space, and its invite page's Invite People", 
   expect(SPACE_TITLE).toBe("Space");
   expect(INVITE_TITLE).toBe("Invite People");
   const space = screen("SpaceScreen");
-  expect(space).toContain("options={{ title: SPACE_TITLE }}");
+  // The title is the page's header's (the kit's FormScreen sets the bar from it).
+  expect(space).toContain("title: SPACE_TITLE");
   expect(space).not.toMatch(/title: group\.name/u);
   expect(screen("SpaceInviteScreen")).toContain("title: INVITE_TITLE");
 });

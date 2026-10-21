@@ -16,6 +16,8 @@ export type AddressFieldProps = {
   placeholder?: string;
   supporting?: string;
   error?: string;
+  /** An add is being sent (where an address is acted on at once): the add action waits and takes no press. */
+  busy?: boolean;
 };
 
 /**
@@ -38,9 +40,10 @@ export function AddressField(props: r<AddressFieldProps>) {
           label: props.addLabel,
           icon: "add",
           onPress: props.onAdd,
-          disabled: props.value.trim() === "",
+          disabled: props.value.trim() === "" || props.busy === true,
+          ...(props.busy === true ? { busy: true } : {}),
         }}
-        onSubmit={props.onAdd}
+        {...(props.busy === true ? {} : { onSubmit: props.onAdd })}
         {...(props.placeholder === undefined
           ? {}
           : { placeholder: props.placeholder })}

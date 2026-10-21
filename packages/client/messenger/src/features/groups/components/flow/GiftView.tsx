@@ -1,14 +1,8 @@
-import { Stack } from "expo-router";
-import { ScrollView, View } from "react-native";
-import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
-import { HIDDEN } from "../../../../ui/components/a11y";
-import { Text } from "../../../../ui/components/Text";
-import { useTheme } from "../../../../ui/theme/useTheme";
-import { creditsText, GIFT_CAPTION, giftLabel, giftNotice } from "../../gift";
-import type { SpaceGift } from "../../../sync/usage-status";
-import { GiftArt } from "./GiftArt";
-import { StepFrame, useFrameBottom } from "./StepFrame";
+import { FlowPage, Spinner, Stack, Text } from "../../../../ui";
 import { reading } from "../../../../lib/copy";
+import type { SpaceGift } from "../../../sync/usage-status";
+import { creditsText, GIFT_CAPTION, giftLabel, giftNotice } from "../../gift";
+import { GiftArt } from "./GiftArt";
 
 export type GiftViewProps = {
   gift: r<SpaceGift>;
@@ -19,30 +13,25 @@ export type GiftViewProps = {
 };
 
 /**
- * The count of the gift as the page's large number, with "credits" under it (C137). A screen reader hears the whole
- * gift, never the numbers rising: the count is no live region, and the screen announces the total once when it is
- * reached (`useAnnounceGift`).
+ * The gift as the page's one big number in `display`, with "credits" under
+ * it (C137). A screen reader hears the whole gift as one element, never the
+ * numbers rising; the screen announces the total once it is reached
+ * (`useAnnounceGift`).
  */
 function Count(props: r<{ credits: number; shown: number }>) {
-  const theme = useTheme();
   return (
-    <View
-      accessible
-      accessibilityLabel={giftLabel(props.credits)}
-      accessibilityLiveRegion="none"
-      style={{ alignItems: "center", marginTop: theme.space.xl }}
-    >
-      <Text role="display" center>
+    <Stack align="center" accessibilityLabel={giftLabel(props.credits)}>
+      <Text textStyle="display" align="center">
         {creditsText(props.shown)}
       </Text>
-      <Text role="callout" color="mutedForeground" center>
+      <Text textStyle="supporting" tone="secondary" align="center">
         {GIFT_CAPTION}
       </Text>
-    </View>
+    </Stack>
   );
 }
 
-/** The paragraphs under the count: the owner's notice, or why there is no count. */
+/** The words under the count: the owner's notice, or why there is no count. */
 function paragraphsOf(gift: r<SpaceGift>): readonly string[] {
   switch (gift.kind) {
     case "reading":
@@ -62,73 +51,40 @@ function paragraphsOf(gift: r<SpaceGift>): readonly string[] {
   }
 }
 
-/** The words under the count, without a heading, one paragraph to a block (C137); the first, one sentence, in bold. */
-function Words(props: r<Pick<GiftViewProps, "gift">>) {
-  const theme = useTheme();
-  const paragraphs = paragraphsOf(props.gift);
-  if (paragraphs.length === 0) return null;
-  return (
-    <View style={{ marginTop: theme.space.xxl, gap: theme.space.md }}>
-      {paragraphs.map((paragraph: string, index: number) => (
-        // The first sentence leads in bold, in the primary label (DR-17, `eaed8e51`).
-        <Text
-          key={paragraph}
-          role="body"
-          strong={index === 0}
-          color={index === 0 ? "foreground" : "mutedForeground"}
-        >
-          {paragraph}
-        </Text>
-      ))}
-    </View>
-  );
-}
-
 /**
- * The page after a new Space's purchase (C134): a picture, the gift as a
- * large count that rises to 10,000 credits for each seat, and the owner's
- * notice about monthly usage under it. It is one page for every Space, the
- * first or a later one (C137).
+ * The page after a new Space's purchase (C134), one page for every Space
+ * (C137): the title "Welcome" in the standard large title (R3-09, R3-11), a
+ * picture, the gift as one big number that rises to it, and the owner's
+ * notice (R3-10). The Space is made, so the route has no way back (the
+ * flow's stack, `back: false`): Got it is the way on.
  */
 export function GiftView(props: r<GiftViewProps>) {
-  const theme = useTheme();
-  const bottom = useFrameBottom();
   const { gift } = props;
   return (
-    <StepFrame
-      primary={{
-        label: "Got it",
-        onPress: props.onContinue,
-        disabled: gift.kind === "reading",
+    <FlowPage
+      title="Welcome"
+      illustration={<GiftArt />}
+      action={{
+        primary: {
+          label: "Got it",
+          onPress: props.onContinue,
+          disabled: gift.kind === "reading",
+        },
       }}
     >
-      {/* The Space is made and the steps behind this page are done: the only way on is the button. */}
-      <Stack.Screen
-        options={{ headerBackVisible: false, gestureEnabled: false }}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: theme.space.xl,
-          paddingTop: theme.space.sm,
-          paddingBottom: bottom,
-        }}
-      >
-        <View {...HIDDEN} style={{ marginTop: theme.space.lg }}>
-          <GiftArt />
-        </View>
-        {gift.kind === "gift" && (
-          <Count credits={gift.credits} shown={props.shown} />
-        )}
-        {gift.kind === "reading" && (
-          <ActivityLabel
-            label={reading("your gift")}
-            layout={{ marginTop: theme.space.xl }}
-          />
-        )}
-        <Words gift={gift} />
-      </ScrollView>
-    </StepFrame>
+      {gift.kind === "gift" ? (
+        <Count credits={gift.credits} shown={props.shown} />
+      ) : null}
+      {gift.kind === "reading" ? (
+        <Spinner label={reading("your gift")} />
+      ) : null}
+      <Stack gap="item">
+        {paragraphsOf(gift).map((paragraph: string) => (
+          <Text key={paragraph} textStyle="body">
+            {paragraph}
+          </Text>
+        ))}
+      </Stack>
+    </FlowPage>
   );
 }

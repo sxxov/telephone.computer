@@ -1,40 +1,32 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
-import { barButton, call, primary, progress } from "./space-native.support";
+import { barButton, call } from "./space-native.support";
 import { chatWith, feature, rowsOf } from "./chats.support";
 import {
-  INDEX_GUTTER,
-  INDEX_ROOM,
-  rowSegments,
+  chatSections,
+  chooserChats,
 } from "../../../packages/client/messenger/src/features/groups/chooser";
 import {
-  createElement,
-  decorations,
   draw,
   env,
-  modifierOf,
-  mount,
+  everyNode,
+  logos,
   nodes,
   pressable,
-  pressedStyle,
-  render,
-  styleOf,
   symbols,
   text,
   useThemeKind,
   type Node,
   type ThemeKind,
-  logos,
 } from "./ui.support";
-import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import { restoreText } from "../../../packages/client/messenger/src/features/groups/plans";
+import { words } from "./ui-kit.support";
 
-// The screens of the new Space flow (ui.md 3.9, C132), drawn on each platform:
-// what each step shows under the native bar, which control goes where, and when
-// its primary button waits. The views are render-only; the screens' hooks feed them.
+// The new Space flow's first steps on the kit (ui.md 3.9, UL-25): the flow's
+// stack, the welcome, the picture and Choose Chats, on each platform. The
+// views are render-only; the screens' hooks feed them. These pin structure
+// and behaviour, not looks.
 
 const flow = "groups/components/flow";
-const FlowStack = await feature(`${flow}/FlowStack.tsx`, "FlowStack");
 const WelcomeView = await feature(`${flow}/WelcomeView.tsx`, "WelcomeView");
 const SpaceIllustration = await feature(
   `${flow}/SpaceIllustration.tsx`,
@@ -44,26 +36,32 @@ const ChooseChatsView = await feature(
   `${flow}/ChooseChatsView.tsx`,
   "ChooseChatsView",
 );
-const SelectAllRow = await feature(`${flow}/ChooserParts.tsx`, "SelectAllRow");
-const ChooserEmpty = await feature(`${flow}/ChooserParts.tsx`, "ChooserEmpty");
-const ReadingFooter = await feature(
-  `${flow}/ChooserParts.tsx`,
-  "ReadingFooter",
-);
-const ChooserItemView = await feature(
-  `${flow}/ChooserItemView.tsx`,
-  "ChooserItemView",
-);
-const ChooserList = await feature(`${flow}/ChooserList.tsx`, "ChooserList");
-const DetailsView = await feature(`${flow}/DetailsView.tsx`, "DetailsView");
-const InviteView = await feature(`${flow}/InviteView.tsx`, "InviteView");
+// The flow's layout route, loaded as the router would (a route file of `app/`).
+const LAYOUT = new URL(
+  "../../../packages/client/messenger/app/groups/new/_layout.tsx",
+  import.meta.url,
+).href;
+const Layout = (
+  (await import(LAYOUT)) as { default: Parameters<typeof draw>[0] }
+).default;
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];
 
-test("the flow's stack declares each step's bar once: a large title, transparent over a list and opaque above a form", () => {
-  useThemeKind("ios");
-  const screens = nodes(draw(FlowStack, {}), "Stack.Screen");
+function onPlatform(kind: ThemeKind) {
+  useThemeKind(kind);
+  env.system.os = kind.startsWith("android") ? "android" : "ios";
+}
+
+/** Every label a screen reader is given, in document order. */
+const labels = (tree: unknown) =>
+  everyNode(tree)
+    .map((node: r<Node>) => node.props.accessibilityLabel)
+    .filter((label: unknown): label is string => typeof label === "string");
+
+test("the flow's stack declares each step with its title once, the gift as Welcome with no way back to the steps behind it", () => {
+  onPlatform("ios");
+  const screens = nodes(draw(Layout, {}), "Stack.Screen");
   expect(screens.map((screen) => screen.props.name)).toEqual([
     "index",
     "chats",
@@ -73,49 +71,35 @@ test("the flow's stack declares each step's bar once: a large title, transparent
     "plans",
     "gift",
   ]);
-  const options = (name: string) =>
-    screens.find((screen) => screen.props.name === name)?.props
-      .options as Record<string, unknown>;
-  expect(options("index")).toMatchObject({
-    title: "Create a Space",
-    headerLargeTitleEnabled: true,
-    headerTransparent: true,
-  });
-  expect(options("gift")).toMatchObject({
-    title: "Welcome Gift",
-    headerTransparent: true,
-  });
-  // A native form is its own scroll view, so its bar stays opaque above it.
-  for (const name of ["details", "invite", "plan", "plans"]) {
-    expect(options(name)).toMatchObject({ headerLargeTitleEnabled: true });
-    expect(options(name).headerTransparent).toBeUndefined();
+  const options = screens.map(
+    (screen) => screen.props.options as Record<string, unknown>,
+  );
+  expect(options.map((option) => option.title)).toEqual([
+    "Create a Space",
+    "Choose Chats",
+    "Space Details",
+    "Invite Members",
+    "Your Space",
+    "All Plans",
+    "Welcome",
+  ]);
+  // Back is the system's on every step; only the gift, after the Space is made, has none.
+  for (const option of options.slice(0, -1)) {
+    expect(option.headerBackVisible).toBeUndefined();
+    expect(option.gestureEnabled).toBeUndefined();
   }
-  expect(options("details").title).toBe("Space Details");
-  expect(options("chats").title).toBe("Choose Chats");
-  // The stack shares the shell's options: the system back button and the page colour.
-  const [stack] = nodes(draw(FlowStack, {}), "Stack");
+  expect(options.at(-1)).toMatchObject({
+    headerBackVisible: false,
+    gestureEnabled: false,
+  });
+  const [stack] = nodes(draw(Layout, {}), "Stack");
   expect(stack?.props.screenOptions).toMatchObject({
     headerBackButtonMenuEnabled: true,
+    headerBackButtonDisplayMode: "minimal",
   });
-  useThemeKind("android");
-  const android = nodes(draw(FlowStack, {}), "Stack.Screen");
-  // The steps whose page is a grouped list take Google's Settings look: the bar and the page in its colour.
-  const grouped = {
-    contentStyle: { backgroundColor: env.theme.tokens.backgroundGrouped },
-    headerStyle: { backgroundColor: env.theme.tokens.backgroundGrouped },
-  };
-  expect(android.map((screen) => screen.props.options)).toEqual([
-    { title: "Create a Space" },
-    { title: "Choose Chats" },
-    { title: "Space Details" },
-    { title: "Invite Members", ...grouped },
-    { title: "Your Space", ...grouped },
-    { title: "All Plans", ...grouped },
-    { title: "Welcome Gift" },
-  ]);
 });
 
-test("the steps go on by pushing the next route of the nested stack, and Close leaves for Chats; going back is the native stack's", async () => {
+test("the steps go on by pushing the next route of the nested stack, and Close leaves for Chats", async () => {
   const useFlowNavigation = (await feature(
     "groups/hooks/useFlowNavigation.ts",
     "useFlowNavigation",
@@ -139,79 +123,61 @@ test("the steps go on by pushing the next route of the nested stack, and Close l
     "push /groups/new/invite",
     "push /groups/new/plan",
   ]);
-  // Leaving dismisses the whole sheet to Chats, wherever it was opened from.
+  // Leaving dismisses the whole flow to Chats, wherever it was opened from.
   env.native.routes.length = 0;
   navigate("welcome").leave();
   expect(env.native.routes).toEqual(["dismissTo /chats"]);
-  // Back is not the app's: no step hides the system back button or its swipe, and only the welcome has a Close.
-  useThemeKind("ios");
-  const options = nodes(draw(FlowStack, {}), "Stack.Screen").map(
-    (screen) => screen.props.options as Record<string, unknown>,
-  );
-  for (const option of options) {
-    expect(option.headerBackVisible).toBeUndefined();
-    expect(option.gestureEnabled).toBeUndefined();
-  }
 });
 
-test("the welcome shows the Space's three benefits under the native title, Close in the bar and Continue as the bottom action", () => {
+const BENEFITS = [
+  "Share memories with family or teammates",
+  "Better reply suggestions from what your Space knows",
+  "Only memories are kept, never your messages",
+];
+
+test("the welcome is a flow page: the title, the picture, the three benefits with their glyphs, Close in the bar and Continue", () => {
   for (const kind of KINDS) {
-    useThemeKind(kind);
+    onPlatform(kind);
     const pressed: string[] = [];
     const tree = draw(WelcomeView, {
       onClose: () => pressed.push("close"),
       onContinue: () => pressed.push("continue"),
     });
-    // The title "Create a Space" is the bar's: the page draws none of its own.
-    expect(text(tree)).not.toContain("Create a Space");
-    for (const line of [
-      "Share memories with family or teammates",
-      "Better reply suggestions from what your Space knows",
-      "Only memories are kept, never your messages",
-    ])
-      expect(text(tree)).toContain(line);
-    expect(text(tree)).not.toMatch(/workspace/iu);
-    expect(symbols(tree, "people")).toHaveLength(1);
-    expect(symbols(tree, "lock")).toHaveLength(1);
-    // The scroll view starts below the bar, wherever the bar is.
-    expect(
-      nodes(tree, "ScrollView")[0]?.props.contentInsetAdjustmentBehavior,
-    ).toBe("automatic");
-    // Close is the leading bar item.
-    const [left] = nodes(tree, "Stack.Toolbar").filter(
-      (node) => node.props.placement === "left",
-    );
-    expect(left).toBeDefined();
+    const all = text(tree);
+    // iOS's large title is the bar's; Android draws it in content.
+    if (kind === "android") expect(all).toContain("Create a Space");
+    for (const line of BENEFITS) expect(all).toContain(line);
+    // In the list's order, under the picture.
+    expect(all.indexOf(BENEFITS[0]!)).toBeLessThan(all.indexOf(BENEFITS[2]!));
+    for (const glyph of ["people", "memory", "lock"] as const)
+      expect(symbols(tree, glyph).length).toBeGreaterThanOrEqual(1);
+    expect(all).not.toMatch(/workspace/iu);
     if (kind === "ios") {
-      const close = barButton(tree, "Close");
-      expect(close.props.icon).toBe(ICONS.close.ios);
-      call(close);
-    } else pressed.push("close");
-    expect(primary(tree).props.accessibilityLabel).toBe("Continue");
-    call(primary(tree));
-    expect(pressed).toEqual(["close", "continue"]);
-    expect(decorations(tree)).toEqual([]);
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
+      call(barButton(tree, "Close"));
+      expect(pressed).toEqual(["close"]);
+    }
+    call(pressable(tree, "Continue"));
+    expect(pressed.at(-1)).toBe("continue");
   }
+  onPlatform("ios");
 });
 
-test("the illustration scales down on a narrow screen instead of overflowing, and a screen reader skips it", () => {
-  useThemeKind("ios");
-  const wide = draw(SpaceIllustration, {});
-  const outer = (tree: unknown) => nodes(tree, "View")[0]!;
-  expect(styleOf(outer(wide)).height).toBe(240);
-  expect(outer(wide).props.accessibilityElementsHidden).toBe(true);
-  env.window.width = 320;
-  try {
-    const narrow = draw(SpaceIllustration, {});
-    const scale = (320 - 32) / 358;
-    expect(styleOf(outer(narrow)).height).toBeCloseTo(240 * scale, 5);
-    const picture = nodes(narrow, "View")[1]!;
-    expect(styleOf(picture)).toMatchObject({ width: 358, height: 240 });
-    expect(styleOf(picture).transform).toEqual([{ scale }]);
-  } finally {
-    env.window.width = 390;
+test("the picture is drawn from the kit's illustration parts, with the three chat apps' own logos, and a screen reader skips it", () => {
+  for (const kind of KINDS) {
+    onPlatform(kind);
+    expect(logos(draw(SpaceIllustration, {}))).toEqual([
+      "whatsapp",
+      "instagram",
+      "facebook_messenger",
+    ]);
+    const welcome = draw(WelcomeView, { onClose: noop, onContinue: noop });
+    // The picture's frame sits in a block hidden from screen readers.
+    const hidden = everyNode(welcome).filter(
+      (node: r<Node>) => node.props.accessibilityElementsHidden === true,
+    );
+    expect(hidden.some((node) => logos(node).length === 3)).toBe(true);
   }
+  onPlatform("ios");
 });
 
 const ROWS = rowsOf([
@@ -219,18 +185,21 @@ const ROWS = rowsOf([
   chatWith(2, 40, { title: "Tan family" }),
   chatWith(3, 30, { title: "Badminton Sat" }),
 ]);
+const CHATS = chooserChats(chatSections(ROWS, ""));
 
 function chooseView(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
-    onSearch: (query: string) => calls.push(`search ${query}`),
-    pickedCount: 0,
+    chats: CHATS,
     picked: [],
-    onRemove: (row: r<{ chatKey: string }>) =>
-      calls.push(`remove ${row.chatKey}`),
-    selectAll: createElement("View", { testID: "select-all" }),
-    list: (header: unknown) =>
-      createElement("View", { testID: "list", children: header }),
+    pickedChats: [],
+    onPick: (next: readonly string[]) => calls.push(`pick ${next.join(",")}`),
+    all: false,
+    onAll: () => calls.push("all"),
+    query: "",
+    onSearch: (query: string) => calls.push(`search ${query}`),
+    read: "done",
+    onRetry: () => calls.push("retry"),
     canContinue: false,
     onContinue: () => calls.push("continue"),
     ...extra,
@@ -238,319 +207,107 @@ function chooseView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(ChooseChatsView, props) };
 }
 
-test("Choose Chats: step 1 of 4, the search inline above the list, what picking means with the count, a reserved strip, Select All, and Continue that waits for a chat", () => {
+/** The picker's list: its entries as data (letters and chats). */
+function listOf(tree: unknown): { kind: string; key: string }[] {
+  const [list] = nodes(tree, "FlashList").filter(
+    (node: r<Node>) => node.props.horizontal !== true,
+  );
+  return (list?.props.data ?? []) as { kind: string; key: string }[];
+}
+
+/** What the list draws around its rows: Select All above them, and what it is doing in their place or after them. */
+function listEnds(tree: unknown): string {
+  const [list] = nodes(tree, "FlashList").filter(
+    (node: r<Node>) => node.props.horizontal !== true,
+  );
+  const props = list?.props ?? {};
+  const rows = (props.data ?? []) as unknown[];
+  const parts = [
+    props.ListHeaderComponent,
+    rows.length === 0 ? props.ListEmptyComponent : props.ListFooterComponent,
+  ];
+  return parts
+    .map((part: unknown) =>
+      part === null || part === undefined
+        ? ""
+        : `${text(draw(() => part as never, {}))} ${words(draw(() => part as never, {}))}`,
+    )
+    .join(" ");
+}
+
+test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41), the help, the kit's search (R3-44), Select All, the chats under their letters with the A–Z index, and Continue that waits", () => {
   for (const kind of KINDS) {
-    useThemeKind(kind);
+    onPlatform(kind);
     const none = chooseView();
-    expect(progress(none.tree, "Step 1 of 4")).toBeDefined();
-    expect(text(none.tree)).not.toContain("Choose Chats");
-    // No search in the bar (it covered Continue on iOS, DR-02): the field is inline, in the list's header.
+    const all = text(none.tree);
+    expect(labels(none.tree)).toContain("Step 1 of 4");
+    expect(all).toContain(
+      "No chats selected yet. Pick at least one to continue.",
+    );
+    // The order of the picker (§0 R-6): the callout in the strip's place, the help under it, then the search.
+    const help = all.indexOf("Your Space makes its memories");
+    expect(all.indexOf("Pick at least one to continue.")).toBeLessThan(help);
+    const search = everyNode(none.tree).findIndex(
+      (node: r<Node>) => node.props.placeholder === "Search chats",
+    );
+    expect(search).toBeGreaterThan(
+      everyNode(none.tree).findIndex((node: r<Node>) =>
+        text(node).startsWith("Your Space makes its memories"),
+      ),
+    );
+    // One search look: the kit's field, never a bar of the screen's own.
     expect(nodes(none.tree, "Stack.SearchBar")).toHaveLength(0);
-    // The kit's search field above a picker: iOS's capsule with a text field, the 48 dp Material field on Android.
-    if (kind === "ios") {
-      const [search] = nodes(none.tree, "TextInput");
-      expect(search?.props.placeholder).toBe("Search chats");
-      call(search!, "onChangeText", "mum");
-    } else {
-      const [search] = nodes(none.tree, "SearchFieldView");
-      expect(search?.props.placeholder).toBe("Search chats");
-      call(search!, "onQueryChange", { nativeEvent: { query: "mum" } });
-    }
-    expect(none.calls).toEqual(["search mum"]);
-    expect(text(none.tree)).toContain(
-      "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.",
+    // The list: Select All above, then each letter and its chats in name order.
+    expect(listOf(none.tree).map((entry) => entry.key)).toEqual([
+      "group:B",
+      ROWS[2]!.chatKey,
+      "group:M",
+      ROWS[0]!.chatKey,
+      "group:T",
+      ROWS[1]!.chatKey,
+    ]);
+    expect(labels(none.tree)).toContain("Jump to letter");
+    expect(pressable(none.tree, "Continue").props.accessibilityState).toEqual(
+      expect.objectContaining({ disabled: true }),
     );
-    expect(text(none.tree)).toContain(
-      "No chats picked yet. Pick at least one to continue.",
-    );
-    // The strip's row is kept with nothing picked, so the list does not move when the first chat is picked.
-    expect(text(none.tree)).toContain("Chats you pick show here.");
-    // The search sits right above Select All and the chats, under the words and the strip (c9547f40).
-    const order = JSON.stringify(none.tree);
-    const searchAt = order.indexOf('"placeholder":"Search chats"');
-    expect(searchAt).toBeGreaterThan(
-      order.indexOf("Chats you pick show here."),
-    );
-    expect(searchAt).toBeGreaterThan(
-      order.indexOf("Your Space makes its memories"),
-    );
-    expect(nodes(none.tree, "FlashList")).toHaveLength(0);
-    expect(text(chooseView({ pickedCount: 3 }).tree)).toContain(
-      "3 chats picked",
-    );
-    expect(text(chooseView({ pickedCount: null }).tree)).toContain(
-      "Every chat picked, including ones you link later",
-    );
-    expect(primary(none.tree).props).toMatchObject({
-      accessibilityLabel: "Continue",
-      disabled: true,
-    });
-    // The list gets the header: progress, the strip and Select All, in that order.
-    const list = nodes(none.tree, "View").find(
-      (node) => node.props.testID === "list",
-    )!;
-    expect(
-      nodes(list, "View").some((node) => node.props.testID === "select-all"),
-    ).toBe(true);
+    // Picks: the strip has them (each removable), the callout gives way, and Continue goes on.
+    const mum = CHATS.find((chat) => chat.name === "Mum")!;
     const some = chooseView({
-      picked: [ROWS[0]!, ROWS[1]!],
+      picked: [mum.key],
+      pickedChats: [mum],
       canContinue: true,
     });
-    expect(text(some.tree)).not.toContain("Chats you pick show here.");
-    const [strip] = nodes(some.tree, "FlashList");
-    expect(strip?.props.horizontal).toBe(true);
-    const items = strip!.props.data as readonly { chatKey: string }[];
-    expect(items).toHaveLength(2);
-    const first = render(
-      (strip!.props.renderItem as (info: unknown) => unknown)({
-        item: items[0],
-      }),
-    );
-    expect(text(first)).toContain("Mum");
-    call(
-      pressable(first, `Remove ${items[0] === ROWS[0] ? "Mum" : "Tan family"}`),
-    );
-    expect(some.calls).toEqual([`remove ${ROWS[0]!.chatKey}`]);
-    expect(primary(some.tree).props.disabled).toBe(false);
-    call(primary(some.tree));
+    expect(text(some.tree)).not.toContain("Pick at least one to continue.");
+    call(pressable(some.tree, "Remove Mum"));
+    expect(some.calls).toEqual(["pick "]);
+    call(pressable(some.tree, "Continue"));
     expect(some.calls.at(-1)).toBe("continue");
-  }
-});
-
-test("the strip is as tall as its text at the size the person chose, never a fixed box", () => {
-  useThemeKind("ios");
-  const height = () =>
-    styleOf(
-      nodes(chooseView({ picked: [ROWS[0]!] }).tree, "FlashList")[0]!.props
-        .contentContainerStyle
-        ? nodes(chooseView({ picked: [ROWS[0]!] }).tree, "View").find(
-            (node) =>
-              styleOf(node).height !== undefined &&
-              styleOf(node).height !== 0 &&
-              nodes(node, "FlashList").length === 1,
-          )!
-        : ({ props: {} } as Node),
-    ).height as number;
-  const normal = height();
-  env.window.fontScale = 1.4;
-  try {
-    const large = height();
-    expect(large).toBeGreaterThan(normal);
-    // The avatar, the gaps, and the caption's line at the chosen scale.
-    expect(large - normal).toBeCloseTo(18 * (1.4 - 1), 5);
-  } finally {
-    env.window.fontScale = 1;
-  }
-});
-
-test("Select All is a checkbox row, marked as the chats are, that says it includes chats linked later", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const ios = kind.startsWith("ios");
-    for (const all of [true, false]) {
-      const calls: boolean[] = [];
-      const tree = draw(SelectAllRow, {
-        all,
-        onToggle: (next: boolean) => calls.push(next),
-      });
-      // The row is the checkbox (DR-17, `0218edcd`), no switch.
-      const row = pressable(tree, "Select all chats");
-      expect(row.props.accessibilityRole).toBe("checkbox");
-      expect(row.props.accessibilityState).toEqual({ checked: all });
-      expect(nodes(tree, "Switch")).toHaveLength(0);
-      expect(nodes(tree, "ComposeSwitch")).toHaveLength(0);
-      // The mark: iOS's selection circle leading the label, Material's Checkbox at the end on Android.
-      if (ios) {
-        expect(symbols(tree, "checkCircle")).toHaveLength(all ? 1 : 0);
-        expect(symbols(tree, "radioOff")).toHaveLength(all ? 0 : 1);
-      } else {
-        const [box] = nodes(tree, "Checkbox");
-        expect(box?.props.value).toBe(all);
-      }
-      call(row);
-      expect(calls).toEqual([!all]);
-      expect(text(tree)).toContain(
-        "Includes every chat on this phone, and chats you link later",
-      );
-    }
-  }
-});
-
-test("a letter is a header, and a chat is a row with the platform's mark: the selection circle on iOS, Material's checkbox on Android", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const ios = kind === "ios";
-    const toggled: string[] = [];
-    const props = {
-      isSelected: (chatKey: string) => chatKey === ROWS[1]!.chatKey,
-      disabled: false,
-      onToggle: (row: r<{ chatKey: string }>) => toggled.push(row.chatKey),
-    };
-    const letter = draw(ChooserItemView, {
-      ...props,
-      item: { kind: "letter", key: "letter:T", letter: "T" },
-    });
-    expect(text(letter)).toBe("T");
-    expect(
-      nodes(letter, "Text").find((node) => text(node) === "T")?.props
-        .accessibilityRole,
-    ).toBe("header");
-    const family = draw(ChooserItemView, {
-      ...props,
-      item: { kind: "row", key: "k1", row: ROWS[1]! },
-    });
-    const row = pressable(family, "Tan family, WhatsApp");
-    expect(row.props.accessibilityRole).toBe("checkbox");
-    expect(row.props.accessibilityState).toEqual({
-      disabled: false,
-      checked: true,
-    });
-    // The mark is the platform's own (DR-17, `88856b49`): iOS's selection circle at the row's leading edge,
-    // Material's Checkbox at its end on Android. It is decoration, and the row carries the checkbox role.
-    expect(symbols(family, "checkCircle")).toHaveLength(ios ? 1 : 0);
-    expect(symbols(family, "radioOff")).toHaveLength(0);
-    expect(nodes(family, "Checkbox").map((box) => box.props.value)).toEqual(
-      ios ? [] : [true],
+    // Select All is its own choice, which says it includes chats linked later.
+    expect(listEnds(none.tree)).toContain("Select all chats");
+    expect(listEnds(none.tree)).toContain("Includes chats you link later");
+    const everything = chooseView({ all: true, canContinue: true });
+    expect(text(everything.tree)).not.toContain(
+      "Pick at least one to continue.",
     );
-    // iOS: the circle leads the row, before the avatar, as in a list in multi-select.
-    if (ios)
-      expect(nodes(row, "SymbolView")[0]?.props.name).toBe(ICONS.checkCircle);
-    // The source's badge sits on the avatar; the row is at least as tall as a two-line row.
-    expect(logos(family)).toEqual(["whatsapp"]);
-    expect(styleOf(row).minHeight).toBe(env.theme.size.rowTall);
-    // The mark at the end keeps clear of the A–Z index down the trailing edge (DR-02 found them overlapping):
-    // inside the row on iOS; on Android the row's segment ends where the index's gutter starts.
-    if (ios)
-      expect(styleOf(row).paddingRight).toBe(env.theme.space.sm + INDEX_ROOM);
-    else {
-      const segment = nodes(family, "View").find(
-        (node) => styleOf(node).marginRight === INDEX_GUTTER,
-      );
-      expect(styleOf(segment!)).toMatchObject({
-        marginLeft: 16,
-        backgroundColor: env.theme.tokens.card,
-        borderTopLeftRadius: 16,
-        borderBottomLeftRadius: 16,
-        overflow: "hidden",
-      });
-      // M3's two-line item: 16 dp sides, the avatar 12 dp from the text, the name in titleMedium.
-      expect(styleOf(row)).toMatchObject({ paddingHorizontal: 16, gap: 12 });
-      expect(
-        nodes(family, "Text").find((node) => text(node) === "Tan family")?.props
-          .style,
-      ).toContainEqual(expect.objectContaining({ fontWeight: "500" }));
-    }
-    // Press feedback: the highlight behind the row on iOS, the ripple on Android.
-    if (ios)
-      expect(pressedStyle(row).backgroundColor).toBe(env.theme.tokens.pressed);
-    else
-      expect(row.props.android_ripple).toEqual({
-        color: env.theme.tokens.pressed,
-      });
-    call(row);
-    expect(toggled).toEqual([ROWS[1]!.chatKey]);
-    const mum = draw(ChooserItemView, {
-      ...props,
-      item: { kind: "row", key: "k2", row: ROWS[0]! },
-    });
-    expect(pressable(mum, "Mum, WhatsApp").props.accessibilityState).toEqual({
-      disabled: false,
-      checked: false,
-    });
-    expect(symbols(mum, "checkCircle")).toHaveLength(0);
-    expect(symbols(mum, "radioOff")).toHaveLength(ios ? 1 : 0);
-    expect(nodes(mum, "Checkbox").map((box) => box.props.value)).toEqual(
-      ios ? [] : [false],
-    );
-    const locked = draw(ChooserItemView, {
-      ...props,
-      disabled: true,
-      item: { kind: "row", key: "k2", row: ROWS[0]! },
-    });
-    expect(pressable(locked, "Mum, WhatsApp").props.disabled).toBe(true);
-    expect(decorations(family)).toEqual([]);
   }
+  onPlatform("ios");
 });
 
-test("the chooser's list starts below the bar; both platforms have the draggable A–Z index (Android also sticks its letters), and rows keep clear of it", () => {
-  const items = [
-    { kind: "letter", key: "letter:B", letter: "B" },
-    { kind: "row", key: "r1", row: ROWS[2]! },
-    { kind: "letter", key: "letter:M", letter: "M" },
-    { kind: "row", key: "r2", row: ROWS[0]! },
-  ];
-  const props = {
-    header: createElement("View", { testID: "header" }),
-    items,
-    isSelected: () => false,
-    onToggle: noop,
-    empty: "nothing",
-    footer: null,
-    bottomInset: 120,
-  };
-  useThemeKind("ios");
-  const ios = draw(ChooserList, props);
-  const [list] = nodes(ios, "FlashList");
-  expect(list?.props.contentInsetAdjustmentBehavior).toBe("automatic");
-  expect(list?.props.stickyHeaderIndices).toBeUndefined();
-  expect(list?.props.contentContainerStyle).toEqual({ paddingBottom: 120 });
-  expect((list?.props.getItemType as (item: unknown) => string)(items[0])).toBe(
-    "letter",
+test("while the chats are read the list says so, a failed read offers to try again, and an empty list says why", () => {
+  onPlatform("ios");
+  expect(listEnds(chooseView({ read: "reading" }).tree)).toContain(
+    "Reading more chats…",
   );
-  // The index is the letters' strip; scrubbing it scrolls the list to the first letter at or after it.
-  const strip = nodes(ios, "View").find(
-    (node) => node.props.accessibilityLabel === "Jump to letter",
-  );
-  expect(strip).toBeDefined();
-  expect(text(strip)).toContain("A");
-  useThemeKind("android");
-  const android = mount(ChooserList, props);
-  const androidList = () => nodes(android.tree, "FlashList")[0];
-  // The sticky letters wait for the list's first layout: FlashList's StickyHeaders throws before it has one.
-  expect(androidList()?.props.stickyHeaderIndices).toBeUndefined();
-  (androidList()?.props.onLoad as () => void)();
-  android.flush();
-  expect(androidList()?.props.stickyHeaderIndices).toEqual([0, 2]);
-  expect(
-    nodes(android.tree, "View").find(
-      (node) => node.props.accessibilityLabel === "Jump to letter",
-    ),
-  ).toBeDefined();
-  // With no chats there are no letters to jump to, so no index.
-  useThemeKind("ios");
-  expect(
-    nodes(draw(ChooserList, { ...props, items: [] }), "View").find(
-      (node) => node.props.accessibilityLabel === "Jump to letter",
-    ),
-  ).toBeUndefined();
-});
-
-test("while the rest of the chats are read the list says so, an empty list says why, and a failed page offers to try again", () => {
-  useThemeKind("ios");
-  const retried: string[] = [];
-  expect(text(draw(ReadingFooter, { reading: "done", onRetry: noop }))).toBe(
-    "",
-  );
-  const reading = draw(ReadingFooter, { reading: "reading", onRetry: noop });
-  expect(text(reading)).toBe("Reading more chats…");
-  expect(
-    nodes(reading, "View").some(
-      (node) => node.props.accessibilityRole === "progressbar",
-    ),
-  ).toBe(true);
-  const failed = draw(ReadingFooter, {
-    reading: "failed",
-    onRetry: () => retried.push("retry"),
-  });
-  call(pressable(failed, "Could not read all chats. Try again"));
-  expect(retried).toEqual(["retry"]);
-  expect(text(draw(ChooserEmpty, { reading: "reading", query: "" }))).toBe(
+  expect(listEnds(chooseView({ read: "reading", chats: [] }).tree)).toContain(
     "Reading your chats…",
   );
-  expect(text(draw(ChooserEmpty, { reading: "done", query: "" }))).toBe(
+  expect(listEnds(chooseView({ chats: [] }).tree)).toContain(
     "No chats on this phone yet.",
   );
-  expect(text(draw(ChooserEmpty, { reading: "done", query: "tan" }))).toBe(
+  expect(listEnds(chooseView({ chats: [], query: "zebra" }).tree)).toContain(
     "No chats match your search.",
   );
+  const failed = listEnds(chooseView({ read: "failed" }).tree);
+  expect(failed).toContain("Could not read all chats.");
+  expect(failed).toContain("Try again");
 });

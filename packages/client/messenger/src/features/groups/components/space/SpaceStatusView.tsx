@@ -1,10 +1,6 @@
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormProgress } from "../../../../ui/form/FormProgress";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
+import { FormRow, FormSection, type FormRowProps } from "../../../../ui";
 import type { MemoryProgress } from "../../../sync/memory-progress";
 import type { SpacePlanRow } from "../../space-plan";
-import { FormNavRow } from "../../../../ui/form/FormNavRow";
 
 export type SpaceStatusViewProps = {
   /** The plan row: the plan, its seats, messages and renewal (C137). */
@@ -19,34 +15,57 @@ export type SpaceStatusViewProps = {
 };
 
 /**
+ * How far reading the messages for memories has come, as a row: the words,
+ * what could not be read under them, and the share read at its end; it waits
+ * while the first messages are still being found.
+ */
+function progressRow(progress: r<MemoryProgress>): FormRowProps {
+  return {
+    title: progress.text,
+    leading: { kind: "tile", icon: "memory", tone: "accent" },
+    ...(progress.note === null ? {} : { subtitle: progress.note }),
+    ...(progress.state === "waiting"
+      ? { busy: true }
+      : {
+          trailing: {
+            kind: "value",
+            value: `${Math.round(progress.fraction * 100)}%`,
+          },
+        }),
+  };
+}
+
+/** The plan row: the whole plan, and for the owner a chevron to manage it. */
+function planRow(props: r<SpaceStatusViewProps>): FormRowProps {
+  const { plan, onPlan } = props;
+  const row: FormRowProps = {
+    title: plan.title,
+    subtitle: plan.subtitle,
+    leading: { kind: "tile", icon: plan.icon, tone: "accent" },
+  };
+  if (onPlan === null) return row;
+  return {
+    ...row,
+    trailing: { kind: "chevron" },
+    onPress: onPlan,
+    accessibilityLabel: `${plan.title}. ${plan.subtitle.replaceAll("\n", ". ")}. Manage plan`,
+  };
+}
+
+/**
  * The top of a Space (C137): first, with no heading, its plan row with the whole plan and a chevron to manage it,
- * and the owner's Resubscribe on a paused Space; then how many of its messages have been read for memories (the
- * system progress view, waiting while nothing has been found yet) and the way to the memories its members share.
- * The Space's name and its back button are the native bar's.
+ * and the owner's Resubscribe on a paused Space; then how many of its messages have been read for memories
+ * (waiting while nothing has been found yet) and the way to the memories its members share. The bar has the
+ * page's title and its back button.
  */
 export function SpaceStatusView(props: r<SpaceStatusViewProps>) {
-  const { progress, plan } = props;
+  const { progress } = props;
   return (
     <>
       <FormSection>
-        {props.onPlan === null ? (
-          <FormRow
-            title={plan.title}
-            subtitle={plan.subtitle}
-            leading={<IconTile icon={plan.icon} tone="tint" />}
-          />
-        ) : (
-          <FormNavRow
-            title={plan.title}
-            subtitle={plan.subtitle}
-            leading={<IconTile icon={plan.icon} tone="tint" />}
-            onPress={props.onPlan}
-            accessibilityLabel={`${plan.title}. ${plan.subtitle.replaceAll("\n", ". ")}. Manage plan`}
-          />
-        )}
+        <FormRow {...planRow(props)} />
         {props.resubscribe !== null && (
           <FormRow
-            tone="tint"
             title="Resubscribe"
             subtitle="Pay for this Space again to turn AI and sharing back on."
             busy={props.resubscribe.busy}
@@ -56,17 +75,11 @@ export function SpaceStatusView(props: r<SpaceStatusViewProps>) {
         )}
       </FormSection>
       <FormSection>
-        {progress !== null && (
-          <FormProgress
-            title={progress.text}
-            fraction={progress.state === "waiting" ? null : progress.fraction}
-            note={progress.note}
-          />
-        )}
+        {progress !== null && <FormRow {...progressRow(progress)} />}
         <FormRow
           title="Shared memories"
-          chevron
-          leading={<IconTile icon="memory" tone="tint" />}
+          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          trailing={{ kind: "chevron" }}
           onPress={props.onMemories}
         />
       </FormSection>

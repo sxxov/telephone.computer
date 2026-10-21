@@ -106,6 +106,26 @@ test("a chat row draws the chat-row avatar and a person's or setting row the lis
   onPlatform("ios");
 });
 
+test("a Space leads a row with its icon at the avatar's size", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const tree = draw(Row, {
+      density: "setting",
+      title: "Family",
+      leading: {
+        kind: "space",
+        name: "Family",
+        look: { icon: "home", tone: 1 },
+      },
+    });
+    expect(iconNames(tree)).toContain("home");
+    expect(
+      everyNode(tree).map((node: r<Node>) => styleOf(node).width),
+    ).toContain(env.theme.size.avatar.list);
+  }
+  onPlatform("ios");
+});
+
 test("a chat row shows its time on the title's line and its count on the preview's, and says the time", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);

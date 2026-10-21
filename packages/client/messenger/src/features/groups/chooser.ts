@@ -1,6 +1,5 @@
 import { chatTitle, matchesQuery } from "../../lib/names";
 import { networkLabel } from "../../lib/network";
-import type { Segment } from "../../ui/theme/expressive";
 import type { ChatListRow } from "../chats/merge";
 
 /**
@@ -12,21 +11,7 @@ export function chatSubtitle(row: r<ChatListRow>): string {
   return networkLabel(row.summary.network);
 }
 
-/** The letters of the index, top to bottom: A to Z, then # for any other start. */
-/**
- * The room the A–Z index takes at the list's trailing edge (`LetterIndex` is 28 pt wide, 2 from the edge), so a
- * row's check mark or checkbox never sits under it (found on iOS in DR-02).
- */
-export const INDEX_ROOM = 30;
-
-/**
- * Android: the margin at the trailing edge of the chooser's content, so the
- * A–Z index has a gutter of its own beside the list groups, the search field
- * and Select All, 4 dp clear of them (ui.md 1.10: controls 8 dp apart, the
- * index keeping its own 4 dp inside).
- */
-export const INDEX_GUTTER = INDEX_ROOM + 4;
-
+/** The letters of the A–Z index, top to bottom: A to Z, then # for any other start. */
 export const INDEX_LETTERS: readonly string[] = [
   ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ",
   "#",
@@ -92,83 +77,51 @@ export function chatsByName(
   );
 }
 
-/**
- * One item of the chooser's list: a letter, or a chat under it. The list is
- * flat so it can be virtualized row by row.
- */
-export type ChooserItem =
-  | { kind: "letter"; key: string; letter: string }
-  | { kind: "row"; key: string; row: r<ChatListRow> };
+/** A chat as the picker lists it: its key, its name and source, and the letter it sits under. */
+export type ChooserChat = {
+  key: string;
+  name: string;
+  seed: string;
+  badge: ChatListRow["summary"]["network"];
+  subtitle: string;
+  group: string;
+};
 
-/** The sections as a flat list: each letter, then its chats. */
-export function chooserItems(
-  sections: readonly r<ChooserSection>[],
-): readonly ChooserItem[] {
-  return sections.flatMap((section: r<ChooserSection>): ChooserItem[] => [
-    { kind: "letter", key: `letter:${section.letter}`, letter: section.letter },
-    ...section.rows.map((row: r<ChatListRow>): ChooserItem => ({
-      kind: "row",
-      key: `${row.summary.network}:${row.chatKey}`,
-      row,
-    })),
-  ]);
-}
-
-/**
- * Where each chat sits in its letter's list group, for the segmented rows of
- * Android (M3 Expressive: the group's outside corners large, those between
- * segments small); null for a letter's header.
- */
-export function rowSegments(
-  items: readonly r<ChooserItem>[],
-): readonly (Segment | null)[] {
-  // Each letter's header is followed by its chats: number them in one pass, and give each its group's length once
-  // the group ends.
-  const segments: (Segment | null)[] = [];
-  let group: Segment[] = [];
-  const close = () => {
-    for (const segment of group) segment.count = group.length;
-    group = [];
+/** A chat as the picker draws it. */
+export function chooserChat(row: r<ChatListRow>): ChooserChat {
+  const name = chatTitle(row.summary);
+  return {
+    key: row.chatKey,
+    name,
+    seed: row.chatKey,
+    badge: row.summary.network,
+    subtitle: chatSubtitle(row),
+    group: sectionLetter(name),
   };
-  for (const item of items) {
-    if (item.kind === "letter") {
-      close();
-      segments.push(null);
-    } else {
-      const segment = { index: group.length, count: 0 };
-      group.push(segment);
-      segments.push(segment);
-    }
-  }
-  close();
-  return segments;
 }
 
-/** The places of the letters' headers in the flat list, which stick to the top on Android. */
-export function letterIndices(items: readonly r<ChooserItem>[]): number[] {
-  return items.flatMap((item: r<ChooserItem>, index: number) =>
-    item.kind === "letter" ? [index] : [],
+/** The sections as the picker's flat list: each letter's chats in order, each carrying its letter. */
+export function chooserChats(
+  sections: readonly r<ChooserSection>[],
+): readonly ChooserChat[] {
+  return sections.flatMap((section: r<ChooserSection>) =>
+    section.rows.map(chooserChat),
   );
 }
 
 /**
- * The item a letter of the index jumps to: the first letter at or after the
- * one tapped, or the last when none follows. "#" jumps to the last letter.
- * Null with no chats.
+ * The chat a press on the picker turned on or off: the one key in the new
+ * picks and not the old, or in the old and not the new. Null if none.
  */
-export function jumpTarget(
-  letter: string,
-  items: readonly r<ChooserItem>[],
-): number | null {
-  const letters = items.flatMap((item: r<ChooserItem>, index: number) =>
-    item.kind === "letter" ? [{ letter: item.letter, index }] : [],
+export function toggledKey(
+  before: readonly string[],
+  after: readonly string[],
+): string | null {
+  const old = new Set(before);
+  const now = new Set(after);
+  return (
+    after.find((key: string) => !old.has(key)) ??
+    before.find((key: string) => !now.has(key)) ??
+    null
   );
-  const last = letters.at(-1);
-  if (last === undefined) return null;
-  if (letter === "#") return last.index;
-  const found = letters.find(
-    (one: r<{ letter: string; index: number }>) =>
-      one.letter !== "#" && one.letter >= letter,
-  );
-  return (found ?? last).index;
 }

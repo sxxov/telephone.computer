@@ -148,6 +148,47 @@ test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the
   ).toBe(1);
 });
 
+test("iOS: a row's swipe actions are the system's from the trailing edge, the destructive one first; Android lists have none", () => {
+  useThemeKind("ios");
+  const pressed: string[] = [];
+  const row = draw(FormRow, {
+    title: "Ada",
+    onPress: noop,
+    swipe: [
+      { label: "Mute", onPress: () => pressed.push("mute") },
+      {
+        label: "Remove",
+        tone: "destructive",
+        onPress: () => pressed.push("remove"),
+      },
+    ],
+  });
+  const [actions] = nodes(row, "SwipeActions.Actions");
+  expect(actions?.props.edge).toBe("trailing");
+  const buttons = nodes(actions, "SwiftButton");
+  expect(buttons.map((button) => button.props.label)).toEqual([
+    "Remove",
+    "Mute",
+  ]);
+  expect(buttons[0]?.props.role).toBe("destructive");
+  (buttons[0]?.props.onPress as () => void)();
+  expect(pressed).toEqual(["remove"]);
+  expect(nodes(draw(FormRow, { title: "Ada" }), "SwipeActions")).toHaveLength(
+    0,
+  );
+  useThemeKind("android");
+  expect(
+    nodes(
+      draw(FormRow, {
+        title: "Ada",
+        swipe: [{ label: "Remove", onPress: noop }],
+      }),
+      "SwipeActions",
+    ),
+  ).toHaveLength(0);
+  useThemeKind("ios");
+});
+
 test("Android: a row is Material's ListItem on its segment; a press is a click and says its words", async () => {
   onPlatform("android");
   await warmNativeSymbols(
@@ -518,4 +559,92 @@ test("FormSection with fields draws no card around its text fields on Android, a
       "Section",
     ).length,
   ).toBe(1);
+});
+
+/** A callout's button, pressed: SwiftUI's on iOS, Compose's on Android. */
+function pressCallout(tree: unknown, label: string) {
+  const ios = nodes(tree, "SwiftButton").find((node) =>
+    modifiersOf(node).some(
+      (m) => m.$type === "accessibilityLabel" && m.label === label,
+    ),
+  );
+  if (ios !== undefined) return (ios.props.onPress as () => void)();
+  const android = nodes(tree, "ButtonView").find(
+    (node) => node.props.label === label,
+  )!;
+  (android.props.onButtonPress as () => void)();
+}
+
+test("FormSection's callout (R-10) sits under its rows, says its words and runs its action; with no rows the group is the callout alone", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    let upgraded = 0;
+    const tree = draw(FormSection, {
+      title: "Members",
+      children: [createElement(FormRow, { key: "a", title: "Aisha" })],
+      callout: {
+        tone: "destructive",
+        body: "This Space has used all the seats on its plan.",
+        action: { label: "Upgrade", onPress: () => (upgraded += 1) },
+      },
+    });
+    const words = text(tree);
+    expect(words.indexOf("Aisha")).toBeLessThan(
+      words.indexOf("This Space has used all the seats on its plan."),
+    );
+    pressCallout(tree, "Upgrade");
+    expect(upgraded).toBe(1);
+    const alone = draw(FormSection, {
+      callout: { body: "History paused to save usage." },
+    });
+    expect(text(alone)).toContain("History paused to save usage.");
+    expect(nodes(alone, "ListItem")).toHaveLength(0);
+    if (kind === "ios") expect(nodes(alone, "Section")).toHaveLength(1);
+  }
+  onPlatform("ios");
+});
+
+test("PagedSection's lead row comes before its items and its callout after them, on both platforms", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    let invited = 0;
+    const tree = draw(PagedSection, {
+      title: "Members",
+      read: read({ items: MEMBERS }),
+      row: (item: r<{ id: string; name: string }>) => ({
+        key: item.id,
+        title: item.name,
+        onPress: noop,
+      }),
+      noun: "members",
+      empty: "No members yet",
+      lead: {
+        title: "Invite people",
+        trailing: { kind: "chevron" },
+        onPress: () => (invited += 1),
+      },
+      callout: { tone: "destructive", body: "You cannot change this member." },
+    });
+    const words = text(tree);
+    expect(words.indexOf("Invite people")).toBeLessThan(words.indexOf("Aisha"));
+    expect(words.indexOf("Ben")).toBeLessThan(
+      words.indexOf("You cannot change this member."),
+    );
+    const lead =
+      kind === "ios"
+        ? nodes(tree, "SwiftButton").find((node) =>
+            text(node).includes("Invite people"),
+          )!.props.onPress
+        : (
+            modifierOf(
+              nodes(tree, "ListItem").find((node) =>
+                text(node).includes("Invite people"),
+              )!,
+              "clickable",
+            ) as unknown as { eventListener: () => void }
+          ).eventListener;
+    (lead as () => void)();
+    expect(invited).toBe(1);
+  }
+  onPlatform("ios");
 });

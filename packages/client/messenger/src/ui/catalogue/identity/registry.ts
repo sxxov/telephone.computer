@@ -8,6 +8,7 @@ import {
   IconTilePage,
   NetworkBadgePage,
   SpaceIconPage,
+  SpaceIconPickerPage,
 } from "./pages";
 
 /** The pages of `src/ui/identity`, with the private renderers each facade draws through. */
@@ -24,4 +25,10 @@ export const IDENTITY_PAGES: readonly CataloguePage[] = [
   entry("network-badge", "Network badge", ["NetworkBadge"], NetworkBadgePage),
   entry("brand-logo", "Brand logo", ["BrandLogo"], BrandLogoPage),
   entry("space-icon", "Space icon", ["SpaceIcon"], SpaceIconPage),
+  entry(
+    "space-icon-picker",
+    "Space icon picker",
+    ["SpaceIconPicker"],
+    SpaceIconPickerPage,
+  ),
 ];

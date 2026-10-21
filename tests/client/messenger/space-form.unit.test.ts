@@ -5,11 +5,6 @@ import {
   confirmDialogProps,
   type Confirmation,
 } from "../../../packages/client/messenger/src/ui/form/confirm";
-import {
-  presentActions,
-  tellOutcome,
-  type ActionPresenter,
-} from "../../../packages/client/messenger/src/ui/form/actions";
 import { windowOf } from "../../../packages/client/messenger/src/ui/form/paging";
 import {
   createElement,
@@ -551,73 +546,6 @@ test("a confirmation becomes a dialog whose every action closes it first and run
   prompt.actions[0]!.onPress();
   expect(log).toEqual(["text x", "close", "invite mei@example.com"]);
   expect(prompt.actions[0]?.tone).toBeUndefined();
-});
-
-function presenter() {
-  const log: string[] = [];
-  const fake: ActionPresenter = {
-    sheet: (title, options, cancelIndex, destructiveIndex, onChoose) => {
-      log.push(
-        `sheet ${title} [${options.join("|")}] cancel ${String(cancelIndex)} destructive ${String(destructiveIndex)}`,
-      );
-      choose.sheet = onChoose;
-    },
-    alert: (title, buttons, message) => {
-      log.push(
-        `alert ${title} [${buttons.map((b) => `${b.text}:${b.style}`).join("|")}] ${message ?? ""}`,
-      );
-      choose.alert = buttons;
-    },
-    share: (message) => log.push(`share ${message}`),
-  };
-  const choose: {
-    sheet?: (index: number) => void;
-    alert?: readonly { text: string; onPress?: () => void }[];
-  } = {};
-  return { fake, log, choose };
-}
-
-test("a row's actions are an action sheet on iOS and an alert with a button each on Android, the destructive one last before Cancel", () => {
-  const ran: string[] = [];
-  const actions = [
-    {
-      label: "Remove from Space",
-      destructive: true,
-      onPress: () => ran.push("remove"),
-    },
-    { label: "Make admin", onPress: () => ran.push("admin") },
-  ];
-  const ios = presenter();
-  presentActions(ios.fake, "ios", "Ada", actions);
-  expect(ios.log).toEqual([
-    "sheet Ada [Make admin|Remove from Space|Cancel] cancel 2 destructive 1",
-  ]);
-  ios.choose.sheet?.(1);
-  ios.choose.sheet?.(0);
-  // Cancel is the last index and runs nothing.
-  ios.choose.sheet?.(2);
-  expect(ran).toEqual(["remove", "admin"]);
-  const harmless = presenter();
-  presentActions(harmless.fake, "ios", "Ada", [
-    { label: "Make admin", onPress: noop },
-  ]);
-  expect(harmless.log).toEqual([
-    "sheet Ada [Make admin|Cancel] cancel 1 destructive undefined",
-  ]);
-  const android = presenter();
-  presentActions(android.fake, "android", "Ada", actions);
-  expect(android.log).toEqual([
-    "alert Ada [Make admin:default|Remove from Space:destructive|Cancel:cancel] ",
-  ]);
-  android.choose.alert?.[1]?.onPress?.();
-  expect(ran.at(-1)).toBe("remove");
-  expect(android.choose.alert?.[2]?.onPress).toBeUndefined();
-  // How something ended is a system alert with its one OK.
-  const told = presenter();
-  tellOutcome(told.fake, "Resubscribe", "Your Space is paid again.");
-  expect(told.log).toEqual([
-    "alert Resubscribe [OK:default] Your Space is paid again.",
-  ]);
 });
 
 test("a long list is drawn a window at a time: the first hundred rows, then a hundred more with each page", () => {

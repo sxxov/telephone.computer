@@ -7,12 +7,12 @@ export type ScreenHeaderProps = {
   /** `large` (the default): the large title, back as a chevron alone (§0 R-8); `inline`: a centred title in the bar. */
   display?: "large" | "inline";
   /**
-   * The content is a pinned column, not a list that scrolls under the bar (a
-   * picker whose search stays at the top): iOS draws the bar over its own
-   * material and the content starts below it, instead of under a transparent
-   * bar.
+   * The bar is opaque: the content is a pinned column, not a list that
+   * scrolls under the bar (a picker whose search stays at the top), so iOS
+   * draws the bar over its own material and the content starts below it,
+   * instead of under a transparent bar. Android is the same either way.
    */
-  contentBelow?: boolean;
+  opaque?: boolean;
   /** Search at the top, under the title (§0 R-6). */
   search?: Omit<SearchFieldProps, "placement">;
   /** Filter pills under the search (§0 R-7). */

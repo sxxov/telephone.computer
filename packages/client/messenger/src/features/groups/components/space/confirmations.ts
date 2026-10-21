@@ -1,5 +1,28 @@
 import type { Confirmation } from "../../../../ui/form/confirm";
+import { dialogs } from "../../../../ui/overlays/dialogs";
 import { deleteQuestion } from "../../text";
+
+/**
+ * Asks a confirmation in the app's dialog (`dialogs`, drawn by the host at
+ * the root) and runs the action the person takes; cancelling runs nothing.
+ */
+export function askFirst(confirmation: r<Confirmation>): void {
+  void dialogs
+    .choose({
+      title: confirmation.title,
+      ...(confirmation.message === undefined
+        ? {}
+        : { message: confirmation.message }),
+      choices: confirmation.actions.map((action, index: number) => ({
+        key: String(index),
+        label: action.label,
+        ...(action.tone === undefined ? {} : { tone: action.tone }),
+      })),
+    })
+    .then((key: string | null) => {
+      if (key !== null) confirmation.actions[Number(key)]?.run("");
+    });
+}
 
 /** The question before a member is removed: they lose the Space's shared memories. */
 export function removeMemberQuestion(

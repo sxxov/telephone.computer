@@ -138,16 +138,6 @@ export function seatsNote(
     : `${offer.name} has ${String(offer.seats)} seats, so not all of the ${people} can join. ${fits.name} has room for them.`;
 }
 
-/** What a plan includes, a bullet a line (C137: "multiline in point form"). */
-export function planBullets(offer: r<Pick<PlanOffer, "features">>): string {
-  return offer.features.map((feature: string) => `• ${feature}`).join("\n");
-}
-
-/** What a plan includes, on one line: its seats, its monthly messages and its support. */
-export function planDetails(offer: r<Pick<PlanOffer, "features">>): string {
-  return offer.features.join(" · ");
-}
-
 /** "in the App Store", "in Google Play". */
 function inStore(platform: "ios" | "android"): string {
   return platformText(

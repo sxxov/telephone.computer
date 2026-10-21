@@ -72,7 +72,7 @@ export function iconLook(
   };
 }
 
-/** What the picker offers: a glyph key and a colour key (the picker's `IconChoice`). */
+/** What the picker offers: a glyph key and a colour key (the kit picker's `SpaceIconChoice`). */
 type Choice = { glyph: string; color: string };
 
 /**

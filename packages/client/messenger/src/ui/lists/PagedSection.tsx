@@ -6,6 +6,7 @@ import {
   TRY_AGAIN,
   type PagedRead,
 } from "../../lib";
+import type { CalloutProps } from "../feedback/Callout";
 import { NativeRow } from "../form/NativeRow";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
@@ -48,8 +49,12 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   noun: string;
   /** What an empty section says. */
   empty: string;
+  /** A row before the items that acts on the list: "Invite people", "Select all chats". */
+  lead?: FormRowProps;
   /** `FormRow`s after the read's rows and its status: "New Space", "Link a chat app". */
   after?: ReactNode;
+  /** A callout under the group: what its last change failed with (`FormSection`'s). */
+  callout?: CalloutProps;
 };
 
 /**
@@ -113,7 +118,11 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
     <FormSection
       {...(props.title === undefined ? {} : { title: props.title })}
       {...(props.footer === undefined ? {} : { footer: props.footer })}
+      {...(props.callout === undefined ? {} : { callout: props.callout })}
     >
+      {props.lead === undefined ? null : (
+        <NativeRow key="lead" {...props.lead} />
+      )}
       {items.map((item: r<Item>, index: number) => {
         const drawn = rowOf(props, item);
         if (!readsOn || index !== items.length - 1) return drawn;

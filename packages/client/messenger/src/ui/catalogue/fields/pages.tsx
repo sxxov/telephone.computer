@@ -174,6 +174,8 @@ type AddressSample = {
   state: string;
   entries: AddressFieldProps["entries"];
   error?: string;
+  /** An add is being sent: the add action waits. */
+  busy?: boolean;
 };
 
 function Addresses(props: r<AddressSample>) {
@@ -202,6 +204,7 @@ function Addresses(props: r<AddressSample>) {
           setEntries(entries.filter((entry) => entry.key !== key))
         }
         {...(props.error === undefined ? {} : { error: props.error })}
+        {...(props.busy === true ? { busy: true } : {})}
       />
     </FormSection>
   );
@@ -222,6 +225,11 @@ export function AddressFieldPage() {
         state="Error"
         entries={[]}
         error="That address is already invited."
+      />
+      <Addresses
+        state="Sending an add"
+        entries={[{ key: "aisha@example.com", label: "aisha@example.com" }]}
+        busy
       />
     </FormScreen>
   );

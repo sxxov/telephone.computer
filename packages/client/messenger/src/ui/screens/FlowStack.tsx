@@ -10,9 +10,27 @@ import { pageColor } from "./surfaces";
 /**
  * A step of the flow: its route's name and its title, which is also the
  * bar's first frame; `bar: "none"` for a page with no bar at all (the
- * welcome, `BrandPage`), so not even its first frame shows one.
+ * welcome, `BrandPage`), so not even its first frame shows one; `back:
+ * false` for a page the steps behind it cannot be gone back to (the new
+ * Space's gift: the Space is made), with no back button and no swipe.
  */
-type FlowRoute = { name: string; title: string; bar?: "none" };
+type FlowRoute = {
+  name: string;
+  title: string;
+  bar?: "none";
+  back?: false;
+};
+
+/** A route's own options: its title, and no bar or no way back when it says so. */
+function routeOptions(route: r<FlowRoute>): BarOptions {
+  return {
+    title: route.title,
+    ...(route.bar === "none" ? { headerShown: false } : {}),
+    ...(route.back === false
+      ? { headerBackVisible: false, gestureEnabled: false }
+      : {}),
+  };
+}
 
 type FlowStackProps = { routes: readonly FlowRoute[] };
 
@@ -44,7 +62,7 @@ function flowOptions(theme: r<Theme>): BarOptions {
 }
 
 /**
- * A flow's own stack (the first run): each step's route with its title,
+ * A flow's own stack (the first run, a new Space): each step's route with its title,
  * under the platform's bar with the large title and the chevron-only back
  * (§0 R-8). A page sets what depends on its state (`FlowPage`: a title that
  * changes, Skip, a back through its own stages; `BrandPage`: no bar).
@@ -58,11 +76,7 @@ export function FlowStack(props: r<FlowStackProps>) {
         <Router.Screen
           key={route.name}
           name={route.name}
-          options={
-            route.bar === "none"
-              ? { title: route.title, headerShown: false }
-              : { title: route.title }
-          }
+          options={routeOptions(route)}
         />
       ))}
     </Router>

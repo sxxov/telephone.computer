@@ -41,7 +41,6 @@ import {
   ChipPage,
   ExpressiveShapePage,
   IconPage,
-  IconPickerPage,
   IconTilePage,
   SparklePage,
   SpaceIconPage,
@@ -152,7 +151,6 @@ export const COMPONENT_PAGES: readonly CataloguePage[] = [
   ),
   entry("sparkle", "Sparkle", ["Sparkle"], SparklePage),
   entry("components-chip", "Chip", ["Chip"], ChipPage),
-  entry("icon-picker", "Icon picker", ["IconPicker"], IconPickerPage),
   entry(
     "plain-row",
     "Plain row",

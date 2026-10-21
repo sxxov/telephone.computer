@@ -2,9 +2,11 @@ import { folderContract, noop } from "./ui-kit.support";
 
 // RFC §7.3: RowContent (types only), Row, FormRow, FormSection, ListSection, SelectionMark, PagedSection,
 // ListStatus, EmptyState; and LetterIndex (§5.1). GroupedList with ListHeader and ListFooter draw a long list
-// of groups item by item (UL-22: Search's results and the Sources sheet).
+// of groups item by item (UL-22: Search's results and the Sources sheet). FormBlock is a form's plain block of
+// cards (UL-25).
 const RFC = [
   "EmptyState",
+  "FormBlock",
   "FormRow",
   "FormSection",
   "GroupedList",
@@ -37,6 +39,7 @@ folderContract("lists", RFC, {
     },
     shows: "No chats yet",
   },
+  FormBlock: { props: { children: "Cards" }, shows: "Cards" },
   FormRow: {
     props: {
       title: "iPhone 17",

@@ -6,3 +6,8 @@ export { HeroIcon, type HeroIconProps } from "./HeroIcon";
 export { IconTile, type IconTileProps } from "./IconTile";
 export { NetworkBadge, type NetworkBadgeProps } from "./NetworkBadge";
 export { SpaceIcon, type SpaceIconProps } from "./SpaceIcon";
+export {
+  SpaceIconPicker,
+  type SpaceIconChoice,
+  type SpaceIconPickerProps,
+} from "./SpaceIconPicker";

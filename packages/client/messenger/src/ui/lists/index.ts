@@ -1,5 +1,6 @@
 // Lists (ui-library.md §7.3): the two row renderers on one typed core, sections, choice marks and list states.
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
+export { FormBlock, type FormBlockProps } from "./FormBlock";
 export { FormRow, type FormRowProps } from "./FormRow";
 export { FormSection, type FormSectionProps } from "./FormSection";
 export { GroupedList, type GroupedListProps } from "./GroupedList";

@@ -193,17 +193,19 @@ function view(state: string) {
   return { calls, tree };
 }
 
-test("while it joins the screen offers nothing to press; a refused link goes to Chats; a busy service, a full Space or a lost call can try again", () => {
+test("while it joins the page waits with nothing to press; a refused link goes to Chats; a busy service, a full Space or a lost call can try again; Close always leaves for Chats", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const joining = view("joining");
     expect(text(joining.tree)).toContain("Joining the Space…");
     expect(nodes(joining.tree, "Pressable")).toHaveLength(0);
-    // The system's activity indicator shows it is working, and Close is in the bar: a link opened
+    // The kit's waiting empty state shows it is working, and Close is in the bar: a link opened
     // cold has nothing to go back to.
     expect(waitFor(joining.tree, "Joining the Space…")).toHaveLength(1);
     expect(waitFor(view("busy").tree, "Joining the Space…")).toHaveLength(0);
-    if (kind === "ios") {
+    // The rig reads iOS's toolbar; Android's toolbar is the route's own.
+    const ios = kind !== "android";
+    if (ios) {
       call(barButton(joining.tree, "Close"));
       expect(joining.calls).toEqual(["close"]);
     }
@@ -218,8 +220,9 @@ test("while it joins the screen offers nothing to press; a refused link goes to 
       call(pressable(refused.tree, "Go to Chats"));
       expect(refused.calls).toEqual(["chats"]);
     }
+    expect(text(view("invalid").tree)).toContain("This link no longer works");
     expect(text(view("invalid").tree)).toContain(
-      "This invite link no longer works. Ask the person who sent it for a new one.",
+      "Ask the person who sent it for a new one.",
     );
     expect(text(view("not_a_link").tree)).toContain(
       "This is not a Space invite link.",
@@ -227,18 +230,25 @@ test("while it joins the screen offers nothing to press; a refused link goes to 
 
     for (const state of ["busy", "full", "error"]) {
       const again = view(state);
+      expect(
+        nodes(again.tree, "Pressable").map(
+          (node) => node.props.accessibilityLabel,
+        ),
+      ).toEqual(["Try again"]);
       call(pressable(again.tree, "Try again"));
-      call(pressable(again.tree, "Go to Chats"));
-      expect(again.calls).toEqual(["retry", "chats"]);
+      if (ios) call(barButton(again.tree, "Close"));
+      expect(again.calls).toEqual(ios ? ["retry", "close"] : ["retry"]);
     }
     expect(text(view("busy").tree)).toContain(
       "The Space service is busy. Try again shortly.",
     );
+    expect(text(view("error").tree)).toContain("Could not join the Space");
     expect(text(view("error").tree)).toContain(
-      "Could not join the Space. Check your connection and try again.",
+      "Check your connection and try again.",
     );
+    expect(text(view("full").tree)).toContain("This Space is full");
     expect(text(view("full").tree)).toContain(
-      "This Space is full. Ask its owner to make room or upgrade the plan, then try again.",
+      "Ask its owner to make room or upgrade the plan, then try again.",
     );
   }
 });

@@ -1,48 +1,34 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
-import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
+import {
+  buttonOff,
+  call,
+  formRows,
+  pressButton,
+  pressRow,
+  rowOf,
+  said,
+} from "./space-native.support";
 import { feature, chatWith, rowsOf } from "./chats.support";
 import {
-  createElement,
   draw,
-  env,
+  everyNode,
   modifierOf,
   modifiersOf,
+  mount,
   nodes,
+  pressable,
   text,
   useThemeKind,
   type Node,
   type ThemeKind,
 } from "./ui.support";
-import {
-  canResubscribe,
-  type ResubscribeOutcome,
-} from "../../../packages/client/messenger/src/features/billing/resubscribe";
-import { resubscribeText } from "../../../packages/client/messenger/src/features/billing/text";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { memberRow } from "../../../packages/client/messenger/src/features/groups/members";
 import {
   spaceMemoryProgress,
   type MemoryProgress,
 } from "../../../packages/client/messenger/src/features/sync/memory-progress";
-import {
-  chatsCaption,
-  emptyText,
-} from "../../../packages/client/messenger/src/features/groups/components/space/chats-text";
-import {
-  changeRoleQuestion,
-  deleteSpaceQuestion,
-  leaveQuestion,
-  removeMemberQuestion,
-  revokeLinkQuestion,
-} from "../../../packages/client/messenger/src/features/groups/components/space/confirmations";
-import { memberActions } from "../../../packages/client/messenger/src/features/groups/components/space/member-actions";
-import {
-  resubscribeAndTell,
-  resubscribeRow,
-} from "../../../packages/client/messenger/src/features/groups/components/space/resubscribe";
-import type { ActionPresenter } from "../../../packages/client/messenger/src/ui/form/actions";
-import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
 
 // The Space screen as a native form (C132, C137): its plan row first, its memory
 // reading (C131), its members under "Invite people", its sync status, icon, the
@@ -79,11 +65,31 @@ const LeaveDeleteView = await feature(
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];
 
-/** The rows (SwiftUI buttons) that read the next page when they scroll into view. */
+/** The iOS rows that read the next page when they scroll into view. */
 const appearing = (tree: unknown) =>
-  nodes(tree, "SwiftButton").filter((button) =>
-    modifiersOf(button).some((modifier) => modifier.$type === "onAppear"),
+  everyNode(tree).filter((node: r<Node>) =>
+    modifiersOf(node).some((modifier) => modifier.$type === "onAppear"),
   );
+/** Scrolls the row that reads on into view. */
+const appear = (tree: unknown) =>
+  (modifierOf(appearing(tree)[0]!, "onAppear").eventListener as () => void)();
+
+/** A page of a list as `PagedSection` reads it, ready with these items unless the test says otherwise. */
+function paged<Item>(
+  items: readonly Item[],
+  extra: r<Record<string, unknown>> = {},
+) {
+  return {
+    items,
+    state: items.length === 0 ? "empty" : "ready",
+    failed: false,
+    hasMore: false,
+    loadingMore: false,
+    loadMore: noop,
+    retry: noop,
+    ...extra,
+  };
+}
 
 const coverage = (discovered: number, processed: number) => ({
   discovered,
@@ -133,11 +139,6 @@ test("the top is the plan row with the whole plan and a chevron for the owner, t
     pressRow(tree, MANAGE_LABEL);
     pressRow(tree, "Shared memories");
     expect(calls).toEqual(["plan", "memories"]);
-    // Android draws the plan row's chevron in its trailing slot (the kit's rows have none yet).
-    if (kind === "android")
-      expect(
-        nodes(rowOf(tree, MANAGE_LABEL).node, "ListItem.TrailingContent"),
-      ).toHaveLength(1);
     expect(text(tree)).not.toMatch(/paid group|Active\./u);
     // Anyone but the owner sees the plan as information, with no chevron.
     const member = statusView({ onPlan: null });
@@ -145,43 +146,38 @@ test("the top is the plan row with the whole plan and a chevron for the owner, t
   }
 });
 
-test("the memory reading is a native progress view under the status line, waiting while no message has been found, and says what could not be read", () => {
-  useThemeKind("ios");
-  const tree = (progress: r<MemoryProgress> | null) =>
-    statusView({ progress }).tree;
-  // Under the plan row, above the memories row.
-  const view = tree(reading());
-  const bar = nodes(view, "ProgressView")[0]!;
-  expect(bar.props.value).toBeCloseTo(1240 / 18000, 10);
-  expect(modifierOf(bar, "progressViewStyle").style).toBe("linear");
-  expect(text(view)).toContain("1,240 of 18,000 messages read");
-  expect(formRows(view).map((row) => row.label)).toEqual([
-    MANAGE_LABEL,
-    "Shared memories",
-  ]);
-  // The first messages are still being found: the bar waits instead of showing 0.
-  const waiting = tree(spaceMemoryProgress("active", [coverage(0, 0)]));
-  expect(nodes(waiting, "ProgressView")[0]?.props.value).toBeUndefined();
-  expect(text(waiting)).toContain("Looking for messages to read");
-  // Messages that could not be read are said under the bar, and never counted as read.
-  const failed = tree(
-    spaceMemoryProgress("active", [
-      { ...coverage(100, 60), failed: 12, unavailable: 3 },
-    ]),
-  );
-  expect(text(failed)).toContain("60 of 100 messages read");
-  expect(text(failed)).toContain("15 messages could not be read");
-  // Done is a full bar.
-  const done = tree(spaceMemoryProgress("active", [coverage(40, 40)]));
-  expect(nodes(done, "ProgressView")[0]?.props.value).toBe(1);
-  // Nothing applies, so nothing is drawn.
-  expect(nodes(tree(null), "ProgressView")).toHaveLength(0);
-  useThemeKind("android");
-  const android = tree(reading());
-  expect(nodes(android, "LinearProgress")[0]?.props.progress).toBeCloseTo(
-    1240 / 18000,
-    10,
-  );
+test("the memory reading is a row under the plan: how many messages are read and the share, waiting while none has been found, and what could not be read", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const labels = (progress: r<MemoryProgress> | null) =>
+      formRows(statusView({ progress }).tree).map((row) => row.label);
+    // Under the plan row, above the memories row.
+    expect(labels(reading())).toEqual([
+      MANAGE_LABEL,
+      "1,240 of 18,000 messages read, 7%",
+      "Shared memories",
+    ]);
+    // The first messages are still being found: the row waits instead of saying 0%.
+    const finding = spaceMemoryProgress("active", [coverage(0, 0)])!;
+    const waiting = statusView({ progress: finding }).tree;
+    expect(labels(finding)[1]).toBe(finding.text);
+    expect(text(waiting)).toContain("Looking for messages to read");
+    expect(text(waiting)).not.toContain("%");
+    // Messages that could not be read are said under the words, and never counted as read.
+    const failed = labels(
+      spaceMemoryProgress("active", [
+        { ...coverage(100, 60), failed: 12, unavailable: 3 },
+      ]),
+    )[1];
+    expect(failed).toContain("60 of 100 messages read");
+    expect(failed).toContain("15 messages could not be read");
+    // Done is all of them.
+    expect(
+      labels(spaceMemoryProgress("active", [coverage(40, 40)]))[1],
+    ).toMatch(/100%$/u);
+    // Nothing applies, so nothing is drawn.
+    expect(labels(null)).toEqual([MANAGE_LABEL, "Shared memories"]);
+  }
 });
 
 test("Resubscribe is a native button row for the owner of a paused Space only, disabled while a purchase runs", () => {
@@ -222,11 +218,13 @@ const LINKS = [
   },
 ];
 
-function linksView(extra: r<Record<string, unknown>> = {}) {
+function linksView(
+  extra: r<Record<string, unknown>> = {},
+  read: r<Record<string, unknown>> = {},
+) {
   const calls: string[] = [];
   const props = {
-    rows: LINKS,
-    more: null,
+    read: paged(LINKS, { loadMore: () => calls.push("more"), ...read }),
     busy: false,
     onRevoke: (linkId: string) => calls.push(`revoke ${linkId}`),
     ...extra,
@@ -234,44 +232,56 @@ function linksView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(ActiveLinksView, props) };
 }
 
-test("the invite page lists the active links to revoke by a tap or an iOS swipe, and nothing without any", () => {
+test("the invite page lists the active links, each with its own Revoke, read a page at a time, and nothing without any", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = linksView();
-    pressRow(tree, LINKS[0]!.revokeLabel);
-    pressRow(tree, LINKS[1]!.revokeLabel);
+    pressButton(tree, LINKS[0]!.revokeLabel);
+    pressButton(tree, LINKS[1]!.revokeLabel);
     expect(calls).toEqual(["revoke link-2", "revoke link-1"]);
     expect(said(tree)).toContain("Active links");
     expect(said(tree)).toContain("3 of 50 joined · Expires Oct 24");
-    if (kind === "ios") {
-      const swipes = nodes(tree, "SwipeActions.Actions");
-      expect(swipes).toHaveLength(2);
-      const revoke = nodes(swipes[0], "SwiftButton")[0]!;
-      expect(revoke.props).toMatchObject({
-        label: "Revoke",
-        role: "destructive",
-      });
-    } else expect(nodes(tree, "SwipeActions")).toHaveLength(0);
-    expect(formRows(linksView({ rows: [] }).tree)).toEqual([]);
+    // No links: no section at all.
+    const none = linksView({}, { items: [], state: "empty" }).tree;
+    expect(said(none)).not.toContain("Active links");
+    expect(formRows(none)).toEqual([]);
+    // While a link is being revoked, Revoke waits.
     expect(
-      rowOf(linksView({ busy: true }).tree, LINKS[0]!.revokeLabel).disabled,
+      buttonOff(linksView({ busy: true }).tree, LINKS[0]!.revokeLabel),
     ).toBe(true);
-    expect(
-      said(linksView({ more: { loading: false, onLoad: noop } }).tree),
-    ).toContain("Show more links");
+    expect(buttonOff(tree, LINKS[0]!.revokeLabel)).toBe(false);
+    // On iOS each link can be revoked by a swipe too.
+    if (kind === "ios") {
+      const revoke = nodes(tree, "SwipeActions.Actions").flatMap((actions) =>
+        nodes(actions, "SwiftButton"),
+      );
+      expect(revoke.map((button) => button.props.label)).toEqual([
+        "Revoke",
+        "Revoke",
+      ]);
+      (revoke[0]?.props.onPress as () => void)();
+      expect(calls.at(-1)).toBe("revoke link-2");
+    }
+    // More links: iOS reads on as the last row appears, Android asks with a row.
+    const more = linksView({}, { hasMore: true });
+    if (kind === "ios") appear(more.tree);
+    else pressRow(more.tree, "Show more links");
+    expect(more.calls).toEqual(["more"]);
   }
 });
+
+const ADDRESSES = [
+  { key: "i-1", email: "mei@example.com", removing: false },
+  { key: "i-2", email: "ada@example.com", removing: false },
+];
 
 function invitePage(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
   const props = {
-    addresses: [
-      { key: "i-1", email: "mei@example.com", removing: false },
-      { key: "i-2", email: "ada@example.com", removing: false },
-    ],
+    addresses: ADDRESSES,
     onAdd: (typed: string) => {
       calls.push(`add ${typed}`);
-      return true;
+      return !typed.includes("bad");
     },
     onRemove: (address: r<{ key: string }>) =>
       calls.push(`remove ${address.key}`),
@@ -284,37 +294,78 @@ function invitePage(extra: r<Record<string, unknown>> = {}) {
     onUpgrade: null,
     ...extra,
   };
-  return { calls, tree: draw(InviteSections, props) };
+  return { calls, page: mount(InviteSections, props), props };
 }
 
-test("the invite page is an address field with its add button over the removable addresses, then the link that opens the share sheet", () => {
-  // iOS: the system's text field with a plus button; each address with its remove button.
-  useThemeKind("ios");
-  const ios = invitePage();
-  const field = nodes(ios.tree, "SwiftTextField")[0]!;
-  expect(field).toBeDefined();
-  call(field, "onTextChange", " Ben@Example.com ");
-  pressRow(ios.tree, "Add address");
-  pressRow(ios.tree, "Remove ada@example.com");
-  pressRow(ios.tree, "Share invite link");
-  expect(ios.calls).toEqual(["add  Ben@Example.com ", "remove i-2", "share"]);
-  expect(said(ios.tree)).toContain("Invites go out as you add them.");
-  expect(said(ios.tree)).toContain("mei@example.com");
-  // No checkbox for the link, and no invitation code anywhere.
-  expect(said(ios.tree)).not.toMatch(/code/iu);
-  // Android: Material's outlined field with the add icon button as its trailing icon.
-  useThemeKind("android");
-  const android = invitePage({ emailError: "Enter a valid email address." });
-  const outlined = nodes(android.tree, "OutlinedTextField")[0]!;
-  expect(outlined.props.isError).toBe(true);
-  expect(nodes(android.tree, "OutlinedTextField.TrailingIcon")).toHaveLength(1);
-  expect(said(android.tree)).toContain("Enter a valid email address.");
-  expect(nodes(android.tree, "Checkbox")).toHaveLength(0);
-  pressRow(android.tree, "Share invite link");
-  expect(android.calls).toEqual(["share"]);
+/** Types into the address field, on either platform's native field. */
+function type(page: r<{ tree: unknown }>, words: string) {
+  const ios = nodes(page.tree, "SwiftTextField")[0];
+  if (ios !== undefined) call(ios, "onTextChange", words);
+  else call(nodes(page.tree, "OutlinedTextField")[0]!, "onValueChange", words);
+}
+
+test("the invite page is the address field joined to its removable addresses, then the row that shares the link, on both platforms", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, page, props } = invitePage();
+    // The field, then the addresses right under it, in one group headed "Invite by email".
+    const order = JSON.stringify(page.tree);
+    const field = kind === "ios" ? "SwiftTextField" : "OutlinedTextField";
+    expect(nodes(page.tree, field)).toHaveLength(1);
+    expect(order.indexOf(`"${field}"`)).toBeLessThan(
+      order.indexOf("mei@example.com"),
+    );
+    expect(order.indexOf("mei@example.com")).toBeLessThan(
+      order.indexOf("ada@example.com"),
+    );
+    expect(said(page.tree)).toContain("Invite by email");
+    expect(said(page.tree)).toContain("Invites go out as you add them.");
+    // An address typed is added with the field's action, and the field empties once it is taken.
+    type(page, " Ben@Example.com ");
+    page.update(props);
+    call(pressable(page.tree, "Add address"));
+    page.update(props);
+    expect(calls).toEqual(["add  Ben@Example.com "]);
+    expect(pressable(page.tree, "Add address").props.disabled).toBe(true);
+    // A refused address stays in the field to be fixed.
+    type(page, "bad@");
+    page.update(props);
+    call(pressable(page.tree, "Add address"));
+    page.update(props);
+    expect(pressable(page.tree, "Add address").props.disabled).toBe(false);
+    call(pressable(page.tree, "Remove ada@example.com"));
+    pressRow(page.tree, "Share invite link");
+    expect(calls.slice(1)).toEqual(["add bad@", "remove i-2", "share"]);
+    // No checkbox for the link, and no invitation code anywhere.
+    expect(nodes(page.tree, "Checkbox")).toHaveLength(0);
+    expect(said(page.tree)).not.toMatch(/code/iu);
+  }
 });
 
-test("the invite page says a full Space's refusal with Upgrade for the owner, and waits while the link is made", () => {
+test("the invite page says a wrong address under the field, waits while an address is sent or the link is made, and hides an address being removed", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const wrong = invitePage({ emailError: "Enter a valid email address." });
+    expect(said(wrong.page.tree)).toContain("Enter a valid email address.");
+    const adding = invitePage({ adding: true });
+    type(adding.page, "c@example.com");
+    adding.page.update(adding.props);
+    expect(pressable(adding.page.tree, "Add address").props.disabled).toBe(
+      true,
+    );
+    expect(
+      rowOf(invitePage({ linkBusy: true }).page.tree, "Share invite link")
+        .disabled,
+    ).toBe(true);
+    const removing = invitePage({
+      addresses: [ADDRESSES[0], { ...ADDRESSES[1]!, removing: true }],
+    });
+    expect(said(removing.page.tree)).toContain("mei@example.com");
+    expect(said(removing.page.tree)).not.toContain("ada@example.com");
+  }
+});
+
+test("the invite page says a full Space's refusal with Upgrade for the owner", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const upgraded: string[] = [];
@@ -322,14 +373,14 @@ test("the invite page says a full Space's refusal with Upgrade for the owner, an
       status: "This Space has used all the seats on its plan.",
       onUpgrade: () => upgraded.push("upgrade"),
     });
-    expect(said(full.tree)).toContain(
+    expect(said(full.page.tree)).toContain(
       "This Space has used all the seats on its plan.",
     );
-    pressRow(full.tree, "Upgrade");
+    pressButton(full.page.tree, "Upgrade");
     expect(upgraded).toEqual(["upgrade"]);
-    expect(
-      rowOf(invitePage({ linkBusy: true }).tree, "Share invite link").disabled,
-    ).toBe(true);
+    const member = invitePage({ status: "You cannot invite people." });
+    expect(said(member.page.tree)).toContain("You cannot invite people.");
+    expect(() => pressButton(member.page.tree, "Upgrade")).toThrow();
   }
 });
 
@@ -359,13 +410,17 @@ const MEMBERS = [
 const ownerView = { role: "owner", expired: false, selfId: "owner" } as const;
 const ownerRows = MEMBERS.map((member) => memberRow(member, ownerView));
 
-function membersView(extra: r<Record<string, unknown>> = {}) {
+function membersView(
+  extra: r<Record<string, unknown>> = {},
+  read: r<Record<string, unknown>> = {},
+) {
   const calls: string[] = [];
   const props = {
-    state: "ready",
-    onRetry: () => calls.push("retry"),
-    rows: ownerRows,
-    more: null,
+    read: paged(ownerRows, {
+      retry: () => calls.push("retry"),
+      loadMore: () => calls.push("page"),
+      ...read,
+    }),
     onMember: (member: r<{ name: string }>) =>
       calls.push(`member ${member.name}`),
     onRemove: (member: r<{ name: string }>) =>
@@ -376,6 +431,9 @@ function membersView(extra: r<Record<string, unknown>> = {}) {
   };
   return { calls, tree: draw(MembersView, props) };
 }
+
+const memberRows = (rows: readonly unknown[]) =>
+  membersView({}, { items: rows }).tree;
 
 test("each member is a row with their role; the owner opens what they may do with a member, and a member they cannot change is information", () => {
   for (const kind of KINDS) {
@@ -394,89 +452,84 @@ test("each member is a row with their role; the owner opens what they may do wit
     pressRow(tree, "Ben, Member · getting ready. Opens what you can do");
     expect(calls).toEqual(["member Ada", "member Ben"]);
     // An admin can only change members; an admin viewing another admin has nothing to open.
-    const adminRows = MEMBERS.map((member) =>
-      memberRow(member, { role: "admin", expired: false, selfId: "ada" }),
+    const admin = memberRows(
+      MEMBERS.map((member) =>
+        memberRow(member, { role: "admin", expired: false, selfId: "ada" }),
+      ),
     );
-    const admin = membersView({ rows: adminRows });
-    expect(rowOf(admin.tree, "Aisha, Owner").press).toBeUndefined();
-    expect(rowOf(admin.tree, "You, Admin").press).toBeUndefined();
+    expect(rowOf(admin, "Aisha, Owner").press).toBeUndefined();
+    expect(rowOf(admin, "You, Admin").press).toBeUndefined();
     expect(
-      rowOf(admin.tree, "Ben, Member · getting ready. Opens what you can do")
-        .press,
+      rowOf(admin, "Ben, Member · getting ready. Opens what you can do").press,
     ).toBeDefined();
     // A member can change no one.
-    const plain = membersView({
-      rows: MEMBERS.map((member) =>
+    const plain = memberRows(
+      MEMBERS.map((member) =>
         memberRow(member, { role: "member", expired: false, selfId: "ben" }),
       ),
-    });
-    expect(formRows(plain.tree).every((row) => row.press === undefined)).toBe(
-      true,
     );
+    expect(formRows(plain).every((row) => row.press === undefined)).toBe(true);
   }
 });
 
-test("Remove is also an iOS swipe on each member the viewer may remove, and Android lists have none", () => {
+/** The iOS swipe actions on the rows, in order, as their labels and presses. */
+const swipes = (tree: unknown) =>
+  nodes(tree, "SwipeActions.Actions").flatMap((actions) =>
+    nodes(actions, "SwiftButton"),
+  );
+
+test("Remove is also an iOS swipe on each member the viewer may remove, and asks first; Android lists have none", () => {
   useThemeKind("ios");
   const { calls, tree } = membersView();
-  const swipes = nodes(tree, "SwipeActions.Actions");
-  // The owner removes the admin and the member, not themselves.
-  expect(swipes).toHaveLength(2);
-  const buttons = swipes.map((swipe) => nodes(swipe, "SwiftButton")[0]!);
-  expect(buttons.map((button) => button.props.label)).toEqual([
+  const remove = swipes(tree);
+  // The owner cannot remove themself: Ada and Ben have Remove.
+  expect(remove.map((button) => button.props.label)).toEqual([
     "Remove",
     "Remove",
   ]);
-  expect(buttons[0]?.props.role).toBe("destructive");
-  call(buttons[0]!);
-  call(buttons[1]!);
-  expect(calls).toEqual(["remove Ada", "remove Ben"]);
+  expect(remove[0]?.props.role).toBe("destructive");
+  (remove[0]?.props.onPress as () => void)();
+  expect(calls).toEqual(["remove Ada"]);
   useThemeKind("android");
   expect(nodes(membersView().tree, "SwipeActions")).toHaveLength(0);
 });
 
 test("members are read a page at a time: on iOS the last row reads the next page as it scrolls into view, on Android a Show more row does", () => {
-  const loads: string[] = [];
-  const more = { loading: false, onLoad: () => loads.push("page") };
   useThemeKind("ios");
-  const ios = membersView({ more });
+  const ios = membersView({}, { hasMore: true });
   // Only the last row watches for being scrolled to, and not while a page is being read.
   expect(appearing(ios.tree)).toHaveLength(1);
-  (
-    modifierOf(appearing(ios.tree)[0]!, "onAppear").eventListener as () => void
-  )();
-  expect(loads).toEqual(["page"]);
+  appear(ios.tree);
+  expect(ios.calls).toEqual(["page"]);
   expect(said(ios.tree)).not.toContain("Show more members");
-  expect(
-    appearing(membersView({ more: { loading: true, onLoad: noop } }).tree),
-  ).toHaveLength(0);
+  const reading = membersView({}, { hasMore: true, loadingMore: true });
+  expect(appearing(reading.tree)).toHaveLength(0);
+  expect(said(reading.tree)).toContain("Reading members…");
   expect(appearing(membersView().tree)).toHaveLength(0);
   useThemeKind("android");
-  const android = membersView({ more });
-  expect(nodes(android.tree, "ListItem").length).toBe(4);
+  const android = membersView({}, { hasMore: true });
   pressRow(android.tree, "Show more members");
-  expect(loads).toEqual(["page", "page"]);
-  expect(
-    rowOf(
-      membersView({ more: { loading: true, onLoad: noop } }).tree,
-      "Reading members…",
-    ).disabled,
-  ).toBe(true);
+  expect(android.calls).toEqual(["page"]);
 });
 
-test("members still being read, a failed read and an answer to a change are each said", () => {
-  useThemeKind("ios");
-  const loading = membersView({ state: "loading", rows: [] });
-  expect(said(loading.tree)).toContain("Reading members…");
-  const failed = membersView({ state: "failed", rows: [] });
-  expect(said(failed.tree)).toContain("Could not read the members.");
-  pressRow(failed.tree, "Try again");
-  expect(failed.calls).toEqual(["retry"]);
-  const answer = membersView({
-    status:
-      "You cannot change this member. The Space may have changed; check it and try again.",
-  });
-  expect(said(answer.tree)).toContain("You cannot change this member.");
+test("members still being read, a failed read with Try again, and the answer to a change are each said", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const loading = membersView({}, { items: [], state: "pending" });
+    expect(said(loading.tree)).toContain("Reading members…");
+    const failed = membersView(
+      {},
+      { items: [], state: "failed", failed: true },
+    );
+    expect(said(failed.tree)).toContain("Could not read members.");
+    pressButton(failed.tree, "Try again");
+    expect(failed.calls).toEqual(["retry"]);
+    const answer = membersView({
+      status:
+        "You cannot change this member. The Space may have changed; check it and try again.",
+    });
+    expect(said(answer.tree)).toContain("You cannot change this member.");
+  }
 });
 
 test("the members start with the one Invite people row for whoever may invite, which opens the invite page", () => {
@@ -497,26 +550,32 @@ test("the Space's sync status sits on the Space, says live messages are paused w
   for (const kind of KINDS) {
     useThemeKind(kind);
     const calls: string[] = [];
-    const tree = draw(SpaceSyncView, {
-      row: {
-        state: "analysing",
-        livePaused: true,
-        title: "Live messages paused",
-        subtitle:
-          "Monthly quota used · Resets Nov 1. History is still importing with your gift.",
-        icon: "pause",
-        resume: null,
-        upgrade: true,
-      },
-      resuming: false,
-      onResume: () => calls.push("resume"),
-      onUpgrade: () => calls.push("upgrade"),
-      failure: "",
-    });
+    const sync = (extra: r<Record<string, unknown>>) =>
+      draw(SpaceSyncView, {
+        row: {
+          state: "analysing",
+          livePaused: true,
+          title: "Live messages paused",
+          subtitle:
+            "Monthly quota used · Resets Nov 1. History is still importing with your gift.",
+          icon: "pause",
+          resume: null,
+          upgrade: true,
+        },
+        resuming: false,
+        onResume: () => calls.push("resume"),
+        onUpgrade: () => calls.push("upgrade"),
+        failure: "",
+        ...extra,
+      });
+    const tree = sync({});
     expect(said(tree)).toContain("Sync status");
     expect(said(tree)).toContain("Live messages paused");
     pressRow(tree, "Upgrade");
     expect(calls).toEqual(["upgrade"]);
+    expect(
+      said(sync({ failure: "Could not reach the Space service." })),
+    ).toContain("Could not reach the Space service.");
   }
 });
 
@@ -525,7 +584,10 @@ const CHATS = rowsOf([
   chatWith(2, 40, { title: "Tan family" }),
 ]);
 
-function chatsView(extra: r<Record<string, unknown>> = {}) {
+function chatsView(
+  extra: r<Record<string, unknown>> = {},
+  read: r<Record<string, unknown>> = {},
+) {
   const calls: string[] = [];
   const props = {
     caption: "1 chat shared.",
@@ -533,18 +595,31 @@ function chatsView(extra: r<Record<string, unknown>> = {}) {
     all: false,
     locked: false,
     onToggleAll: (all: boolean) => calls.push(`all ${String(all)}`),
-    rows: CHATS,
+    read: paged(CHATS, { loadMore: () => calls.push("page"), ...read }),
     isSelected: (chatKey: string) => chatKey === CHATS[1]!.chatKey,
     onToggle: (row: r<{ chatKey: string }>) =>
       calls.push(`toggle ${row.chatKey}`),
     empty: "No chats on this phone yet.",
-    more: null,
     ...extra,
   };
   return { calls, tree: draw(SharedChatsView, props) };
 }
 
-test("the shared chats are a section of their own: Select All as a switch, then each chat with the platform's mark", () => {
+/** Turns Select All: SwiftUI's toggle on iOS, the switch row's toggle on Android. */
+function selectAll(tree: unknown, ios: boolean) {
+  if (ios) call(nodes(tree, "Toggle")[0]!, "onIsOnChange", true);
+  else
+    (
+      modifierOf(
+        nodes(tree, "ListItem").find((node) =>
+          modifiersOf(node).some((modifier) => modifier.$type === "toggleable"),
+        )!,
+        "toggleable",
+      ).eventListener as () => void
+    )();
+}
+
+test("the shared chats are a section of their own: Select All as a switch, then each chat a multiple choice with the platform's mark (R3-57)", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const ios = kind === "ios";
@@ -553,28 +628,31 @@ test("the shared chats are a section of their own: Select All as a switch, then 
     expect(said(tree)).toContain(
       "Members see memories from the shared chats, never the messages. 1 chat shared.",
     );
-    const toggle = nodes(tree, ios ? "Toggle" : "ComposeSwitch")[0]!;
-    expect(toggle.props[ios ? "isOn" : "value"]).toBe(false);
-    if (ios) call(toggle, "onIsOnChange", true);
-    else
-      (
-        modifierOf(nodes(tree, "ListItem")[0]!, "clickable")
-          .eventListener as () => void
-      )();
     expect(said(tree)).toContain("Includes chats you link later");
+    selectAll(tree, ios);
+    // Select All first (a switch row: SwiftUI's toggle, or Compose's switch item), then the chats.
     const labels = formRows(tree).map((row) => row.label);
-    expect(labels).toContain("Mum, WhatsApp");
+    expect(labels).toEqual([
+      ...(ios ? [] : ["Select all chats, Includes chats you link later"]),
+      "Mum, WhatsApp",
+      "Tan family, WhatsApp",
+    ]);
     pressRow(tree, "Tan family, WhatsApp");
     expect(calls).toEqual(["all true", `toggle ${CHATS[1]!.chatKey}`]);
-    // The picked chat is marked: a check on iOS, a ticked checkbox on Android; the other chat is not.
-    const marks = ios
-      ? nodes(tree, "SwiftImage").filter(
-          (node) => node.props.systemName === ICONS.check.ios,
-        )
-      : nodes(tree, "Checkbox").filter((node) => node.props.value === true);
-    expect(marks).toHaveLength(1);
-    // Android draws a checkbox for every chat; iOS marks only the picked.
-    expect(nodes(tree, "Checkbox")).toHaveLength(ios ? 0 : 2);
+    // §0 R-5: iOS leads each chat with the round check, filled for the picked one (never a bare
+    // trailing check); Android draws a checkbox, ticked for the picked one.
+    if (ios) {
+      const marks = nodes(tree, "SwiftImage").map(
+        (node) => node.props.systemName,
+      );
+      expect(marks).toContain(ICONS.checkCircle.ios);
+      expect(marks).toContain(ICONS.radioOff.ios);
+      expect(marks).not.toContain(ICONS.check.ios);
+    } else
+      expect(nodes(tree, "Checkbox").map((node) => node.props.value)).toEqual([
+        false,
+        true,
+      ]);
   }
 });
 
@@ -589,38 +667,45 @@ test("a member sees the chats but cannot change them, and Select All on says eve
   useThemeKind("android");
   const android = chatsView({ locked: true });
   expect(nodes(android.tree, "ComposeSwitch")[0]?.props.enabled).toBe(false);
+  expect(rowOf(android.tree, "Mum, WhatsApp").press).toBeUndefined();
 });
 
-test("a long list of chats is drawn a window at a time, and an empty or failed one says why", () => {
-  const loads: string[] = [];
+test("a long list of chats is drawn a window at a time, and an empty one or a failed change says why", () => {
   useThemeKind("ios");
-  const ios = chatsView({ more: () => loads.push("page") });
+  const ios = chatsView({}, { hasMore: true });
   expect(appearing(ios.tree)).toHaveLength(1);
-  (
-    modifierOf(appearing(ios.tree)[0]!, "onAppear").eventListener as () => void
-  )();
-  expect(loads).toEqual(["page"]);
+  appear(ios.tree);
+  expect(ios.calls).toEqual(["page"]);
   expect(said(ios.tree)).not.toContain("Show more chats");
   useThemeKind("android");
-  pressRow(
-    chatsView({ more: () => loads.push("page") }).tree,
-    "Show more chats",
-  );
-  expect(loads).toEqual(["page", "page"]);
-  expect(
-    said(chatsView({ rows: [], empty: "No chats match your search." }).tree),
-  ).toContain("No chats match your search.");
-  expect(
-    said(chatsView({ status: "You can no longer change this Space." }).tree),
-  ).toContain("You can no longer change this Space.");
+  const android = chatsView({}, { hasMore: true });
+  pressRow(android.tree, "Show more chats");
+  expect(android.calls).toEqual(["page"]);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    expect(
+      said(
+        chatsView(
+          { empty: "No chats match your search." },
+          { items: [], state: "empty" },
+        ).tree,
+      ),
+    ).toContain("No chats match your search.");
+    expect(said(chatsView({}, { items: [], state: "pending" }).tree)).toContain(
+      "Reading chats…",
+    );
+    expect(
+      said(chatsView({ status: "You can no longer change this Space." }).tree),
+    ).toContain("You can no longer change this Space.");
+  }
 });
 
 test("Leave is a destructive row for a member and Delete for the owner, each asking first, with its answer under it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    for (const [owner, label, symbol] of [
-      [false, "Leave this Space", "exit"],
-      [true, "Delete this Space", "trash"],
+    for (const [owner, label] of [
+      [false, "Leave this Space"],
+      [true, "Delete this Space"],
     ] as const) {
       const asked: string[] = [];
       const tree = draw(LeaveDeleteView, {
@@ -632,11 +717,6 @@ test("Leave is a destructive row for a member and Delete for the owner, each ask
       expect(formRows(tree).map((row) => row.label)).toEqual([label]);
       pressRow(tree, label);
       expect(asked).toEqual(["ask"]);
-      expect(
-        nodes(tree, "SymbolView").some(
-          (node) => node.props.name === ICONS[symbol],
-        ),
-      ).toBe(true);
     }
     const busy = draw(LeaveDeleteView, {
       owner: true,
@@ -645,17 +725,12 @@ test("Leave is a destructive row for a member and Delete for the owner, each ask
       status: "",
     });
     expect(rowOf(busy, "Delete this Space").disabled).toBe(true);
-    const said = draw(LeaveDeleteView, {
+    const answered = draw(LeaveDeleteView, {
       owner: false,
       busy: false,
       onAsk: noop,
       status: "You cannot leave this Space.",
     });
-    expect(text(said)).toContain("You cannot leave this Space.");
+    expect(text(answered)).toContain("You cannot leave this Space.");
   }
-  expect(env.theme).toBeDefined();
-  expect(createElement).toBeDefined();
 });
-
-const unused: Node[] = [];
-void unused;

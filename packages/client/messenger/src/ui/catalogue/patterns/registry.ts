@@ -31,7 +31,7 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "selected-strip",
     "Selected strip",
-    ["SelectedStrip"],
+    ["SelectedStrip", "StripRoom"],
     SelectedStripPage,
   ),
   entry("choice-card", "Choice card", ["ChoiceCard"], ChoiceCardPage),

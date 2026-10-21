@@ -82,11 +82,6 @@ export function emptyDraft(): GroupDraft {
   };
 }
 
-/** Whether a chat is chosen: Select All chooses every chat. */
-export function isPicked(draft: r<GroupDraft>, chatKey: string): boolean {
-  return draft.all || draft.keys.has(chatKey);
-}
-
 /**
  * A chat tapped on or off. Taking one off while Select All is on keeps the
  * other chats on this phone as a list, as the server's own change does (C55).

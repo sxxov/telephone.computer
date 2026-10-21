@@ -5,10 +5,9 @@ import {
   chatSections,
   chatsByName,
   chatSubtitle,
-  chooserItems,
+  chooserChats,
   INDEX_LETTERS,
-  jumpTarget,
-  letterIndices,
+  toggledKey,
 } from "../../../packages/client/messenger/src/features/groups/chooser";
 import {
   chatTitle,
@@ -22,7 +21,6 @@ import {
   chatsSummary,
   draftPlan,
   emptyDraft,
-  isPicked,
   pickedRows,
   recommendedPlan,
   seatsWanted,
@@ -37,9 +35,7 @@ import {
   FLOW_SCREENS,
   flowPresentation,
   nextRoute,
-  STEP_COUNT,
-  stepLabel,
-  stepNumber,
+  stepOf,
   type FlowStep,
 } from "../../../packages/client/messenger/src/features/groups/steps";
 import {
@@ -54,8 +50,6 @@ import { chatWith, rowsOf } from "./chats.support";
 const STEPS: FlowStep[] = ["welcome", "chats", "details", "invite", "plan"];
 
 test("the flow goes welcome, then four numbered steps, each a route of the nested stack under app/groups/new", () => {
-  expect(STEPS.map(stepNumber)).toEqual([0, 1, 2, 3, 4]);
-  expect(STEP_COUNT).toBe(4);
   expect(STEPS.map(nextRoute)).toEqual([
     "/groups/new/chats",
     "/groups/new/details",
@@ -63,12 +57,12 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "/groups/new/plan",
     null,
   ]);
-  // "Step 2 of 4" sits under each numbered step's title.
-  expect(STEPS.slice(1).map(stepLabel)).toEqual([
-    "Step 1 of 4",
-    "Step 2 of 4",
-    "Step 3 of 4",
-    "Step 4 of 4",
+  // "Step 2 of 4" sits under each numbered step's title: its place and the count.
+  expect(STEPS.slice(1).map(stepOf)).toEqual([
+    { step: 1, count: 4 },
+    { step: 2, count: 4 },
+    { step: 3, count: 4 },
+    { step: 4, count: 4 },
   ]);
   // The route the Chats carousel already pushes is the welcome, the stack's first screen.
   expect(FLOW_ROUTES.welcome).toBe("/groups/new");
@@ -94,7 +88,7 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "Invite Members",
     "Your Space",
     "All Plans",
-    "Welcome Gift",
+    "Welcome",
   ]);
 });
 
@@ -112,14 +106,19 @@ test("the flow is a full-screen page flow on both platforms, never a sheet, and 
 
 const keysOf = (draft: r<GroupDraft>) => [...draft.keys].sort();
 const LOADED = ["a", "b", "c"];
+/** The chats the draft picks among those loaded (the strip's and the picker's picks). */
+const picks = (draft: r<GroupDraft>, loaded: readonly string[] = LOADED) =>
+  pickedRows(
+    draft,
+    loaded.map((chatKey) => ({ chatKey })),
+  ).map((row) => row.chatKey);
 
 test("a chat is picked or not, and Select All picks every chat, including ones linked later", () => {
   let draft: GroupDraft = emptyDraft();
   expect(canContinueFromChats(draft)).toBe(false);
   draft = togglePick(draft, "b", LOADED);
   expect(keysOf(draft)).toEqual(["b"]);
-  expect(isPicked(draft, "b")).toBe(true);
-  expect(isPicked(draft, "a")).toBe(false);
+  expect(picks(draft)).toEqual(["b"]);
   expect(canContinueFromChats(draft)).toBe(true);
   draft = togglePick(draft, "b", LOADED);
   expect(canContinueFromChats(draft)).toBe(false);
@@ -127,8 +126,8 @@ test("a chat is picked or not, and Select All picks every chat, including ones l
   expect(draft.all).toBe(true);
   // Select All needs no list of chats: it holds those found later too.
   expect(draft.keys.size).toBe(0);
-  expect(LOADED.every((key) => isPicked(draft, key))).toBe(true);
-  expect(isPicked(draft, "linked-later")).toBe(true);
+  expect(picks(draft)).toEqual(LOADED);
+  expect(picks(draft, [...LOADED, "linked-later"])).toContain("linked-later");
   expect(canContinueFromChats(draft)).toBe(true);
   expect(chatsSummary(draft)).toBe("All chats");
   draft = toggleAll(draft);
@@ -141,7 +140,7 @@ test("taking one chat off while Select All is on keeps the other chats on this p
   const draft = togglePick(all, "b", LOADED);
   expect(draft.all).toBe(false);
   expect(keysOf(draft)).toEqual(["a", "c"]);
-  expect(isPicked(draft, "b")).toBe(false);
+  expect(picks(draft)).toEqual(["a", "c"]);
   expect(chatsSummary(draft)).toBe("2 chats");
   expect(chatsSummary(togglePick(emptyDraft(), "a", LOADED))).toBe("1 chat");
 });
@@ -267,22 +266,29 @@ test("a search keeps the chats whose name or source matches, in any case", () =>
   expect(shortName(chatTitle(rows[0]!.summary))).toBe("Tan");
 });
 
-test("the list is flat, a letter then its chats, and the letters' places are where Android's headers stick", () => {
+test("the picker's list is each letter's chats in name order, each carrying its letter, its source and its key", () => {
   const rows = rowsOf(
-    ["Mum", "Mei", "Badminton", "Hafiz", "Hana"].map((title, index) =>
+    ["Mum", "Mei", "Badminton", "Hafiz", "Hana", "家人"].map((title, index) =>
       chatWith(index + 1, 100 - index, { title }),
     ),
   );
-  const items = chooserItems(chatSections(rows, ""));
-  expect(
-    items.map((item) =>
-      item.kind === "letter" ? item.letter : item.row.summary.title,
-    ),
-  ).toEqual(["B", "Badminton", "H", "Hafiz", "Hana", "M", "Mei", "Mum"]);
-  expect(letterIndices(items)).toEqual([0, 2, 5]);
-  expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
-  expect(chooserItems([])).toEqual([]);
-  expect(letterIndices([])).toEqual([]);
+  const chats = chooserChats(chatSections(rows, ""));
+  expect(chats.map((chat) => [chat.group, chat.name])).toEqual([
+    ["B", "Badminton"],
+    ["H", "Hafiz"],
+    ["H", "Hana"],
+    ["M", "Mei"],
+    ["M", "Mum"],
+    ["#", "家人"],
+  ]);
+  expect(chats[0]).toMatchObject({
+    key: rows[2]!.chatKey,
+    seed: rows[2]!.chatKey,
+    subtitle: "WhatsApp",
+    badge: "whatsapp",
+  });
+  expect(new Set(chats.map((chat) => chat.key)).size).toBe(chats.length);
+  expect(chooserChats([])).toEqual([]);
   // The same chats as one list by name, for the form's section on the Space screen, narrowed by a search.
   expect(chatsByName(rows, "").map((row) => row.summary.title)).toEqual([
     "Badminton",
@@ -290,36 +296,21 @@ test("the list is flat, a letter then its chats, and the letters' places are whe
     "Hana",
     "Mei",
     "Mum",
+    "家人",
   ]);
   expect(chatsByName(rows, "han").map((row) => row.summary.title)).toEqual([
     "Hana",
   ]);
 });
 
-test("the index jumps to the first letter at or after the one tapped, '#' to the last letter, and nowhere with no chats", () => {
-  const rows = rowsOf(
-    ["Badminton", "Hafiz", "Mum", "Tan family", "Wei Jie", "家人"].map(
-      (title, index) => chatWith(index + 1, 100 - index, { title }),
-    ),
-  );
-  const items = chooserItems(chatSections(rows, ""));
-  // One letter, then one chat, for each of B, H, M, T, W and #.
-  const at = (letter: string) =>
-    items.findIndex((item) => item.kind === "letter" && item.letter === letter);
-  expect(at("B")).toBe(0);
-  expect(at("#")).toBe(10);
-  const jump = (letter: string) => jumpTarget(letter, items);
-  expect([jump("A"), jump("B"), jump("C"), jump("H"), jump("N")]).toEqual([
-    at("B"),
-    at("B"),
-    at("H"),
-    at("H"),
-    at("T"),
-  ]);
-  expect(jump("X")).toBe(at("#"));
-  expect(jump("Z")).toBe(at("#"));
-  expect(jump("#")).toBe(at("#"));
-  expect(jumpTarget("A", [])).toBeNull();
+test("a press on the picker turns one chat on or off: the one key the picks gained or lost", () => {
+  expect(toggledKey(["a"], ["a", "b"])).toBe("b");
+  expect(toggledKey(["a", "b"], ["b"])).toBe("a");
+  expect(toggledKey(["a"], ["a"])).toBeNull();
+  // With Select All on, every loaded chat is picked; taking one off keeps the others as a list (C55).
+  const all = toggleAll(emptyDraft());
+  const key = toggledKey(LOADED, ["a", "c"]);
+  expect(keysOf(togglePick(all, key!, LOADED))).toEqual(["a", "c"]);
 });
 
 test("the store's name follows the platform in the restore answer", () => {
@@ -443,9 +434,9 @@ test("each route of the flow is a file of the nested stack under app/groups/new,
   expect(app("app/groups/[id].tsx").trim()).toBe(
     'export { SpaceScreen as default } from "@/features/groups/screens/SpaceScreen";',
   );
-  // The nested stack's own layout: the flow's bars, with the welcome under a step opened cold.
+  // The nested stack's own layout: the kit's flow stack with the flow's steps, the welcome under a step opened cold.
   expect(app("app/groups/new/_layout.tsx")).toContain(
-    'export { FlowStack as default } from "@/features/groups/components/flow/FlowStack"',
+    "<FlowStack routes={FLOW_SCREENS} />",
   );
   expect(app("app/groups/new/_layout.tsx")).toContain(
     'unstable_settings = { initialRouteName: "index" }',

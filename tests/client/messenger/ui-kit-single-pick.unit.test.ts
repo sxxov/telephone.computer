@@ -125,7 +125,7 @@ function barOf(tree: unknown): Record<string, unknown> {
   ) as Record<string, unknown>;
 }
 
-test("`contentBelow`: on iOS the bar is not transparent and the content starts below it; by default content scrolls under a transparent bar; Android is the same either way", () => {
+test("`opaque`: on iOS the bar is not transparent and the content starts below it; by default content scrolls under a transparent bar; Android is the same either way", () => {
   onPlatform("ios");
   const under = barOf(
     draw(ScreenHeader, { title: "Forward To", display: "inline" }),
@@ -138,7 +138,7 @@ test("`contentBelow`: on iOS the bar is not transparent and the content starts b
     draw(ScreenHeader, {
       title: "Forward To",
       display: "inline",
-      contentBelow: true,
+      opaque: true,
     }),
   );
   expect(below).toMatchObject({
@@ -148,7 +148,7 @@ test("`contentBelow`: on iOS the bar is not transparent and the content starts b
   expect(below.scrollEdgeEffects).toBeUndefined();
   onPlatform("android");
   const header = { title: "Forward To", display: "inline" };
-  expect(barOf(draw(ScreenHeader, { ...header, contentBelow: true }))).toEqual(
+  expect(barOf(draw(ScreenHeader, { ...header, opaque: true }))).toEqual(
     barOf(draw(ScreenHeader, header)),
   );
   onPlatform("ios");

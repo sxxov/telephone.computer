@@ -1,13 +1,9 @@
 import type { StorePlanId } from "@common/contracts/plans";
-import * as Sentry from "@sentry/react-native";
-import Constants from "expo-constants";
 import { useLocalSearchParams } from "expo-router";
-import { useMemo, useState } from "react";
-import { Linking } from "react-native";
+import { useState } from "react";
 import { changeAvailability } from "../../billing/change-state";
-import { createExpoIapManage } from "../../billing/expo-iap-store";
-import { manageSubscription, playSku } from "../../billing/manage";
 import { changeText } from "../../billing/text";
+import { useManageSubscription } from "../../billing/useManageSubscription";
 import { useSpaceSubscription } from "../../billing/useSpaceSubscription";
 import { useStoreBilling } from "../../billing/useStoreBilling";
 import { usePaidAccount } from "../api";
@@ -30,7 +26,7 @@ export function ChangePlanScreen() {
   const billing = useStoreBilling(usePaidAccount());
   const { loading, subscription } = useSpaceSubscription(groupId);
   const contact = useContactEnterprise();
-  const port = useMemo(() => createExpoIapManage(), []);
+  const manage = useManageSubscription(billing.platform, subscription);
   const [message, setMessage] = useState({ note: "", status: "" });
   const availability = changeAvailability({
     loading,
@@ -68,21 +64,8 @@ export function ChangePlanScreen() {
       mode={mode}
       note={message.note}
       status={message.status}
-      onManage={() => {
-        void manageSubscription(
-          {
-            platform: billing.platform,
-            port,
-            linking: Linking,
-            report: (error: unknown) => Sentry.captureException(error),
-          },
-          {
-            // Android opens the slot's subscription in Play; an App Store subscription has no page there.
-            sku: playSku(subscription),
-            packageName: Constants.expoConfig?.android?.package ?? null,
-          },
-        );
-      }}
+      platform={billing.platform}
+      onManage={manage}
       onContact={contact}
     />
   );

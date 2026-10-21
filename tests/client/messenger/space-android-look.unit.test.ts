@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
-import { formRows, primary, rowOf, said } from "./space-native.support";
+import { call, formRows, primary, said } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   createElement,
@@ -12,6 +12,7 @@ import {
   modifierOf,
   modifiersOf,
   nodes,
+  pressable,
   styleOf,
   symbols,
   text,
@@ -19,7 +20,6 @@ import {
   type Node,
 } from "./ui.support";
 import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/components/shapeArt";
-import { rowSegments } from "../../../packages/client/messenger/src/features/groups/chooser";
 import { planOffers } from "../../../packages/client/messenger/src/features/groups/plans";
 
 // Material 3 Expressive on the Space screens of Android (DR-08 part C, ui.md
@@ -33,10 +33,12 @@ const FormNavRow = await load("form/FormNavRow.tsx", "FormNavRow");
 const FormChoiceRow = await load("form/FormChoiceRow.tsx", "FormChoiceRow");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
-const IconPicker = await load("components/IconPicker.tsx", "IconPicker");
+const SpaceIconPicker = await load(
+  "identity/SpaceIconPicker.tsx",
+  "SpaceIconPicker",
+);
 const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
 const WelcomeView = await feature(`${flow}/WelcomeView.tsx`, "WelcomeView");
-const SelectAllRow = await feature(`${flow}/ChooserParts.tsx`, "SelectAllRow");
 const SubscriptionView = await feature(
   `${flow}/SubscriptionView.tsx`,
   "SubscriptionView",
@@ -195,99 +197,44 @@ test("a Space's icon and its picker take the 9-sided cookie on Android and stay 
     colors: [{ key: "teal", tone: 1, label: "Teal" }],
     value: null,
     onChange: noop,
-    shape: { role: "space" },
   };
   useThemeKind("android");
-  expect(shapes(draw(IconPicker, picker))).toEqual([
-    { d: SHAPE_PATHS.cookie9Sided, fill: env.theme.tokens.muted },
-  ]);
+  // The camera with its (+) waits in the Space's own shape, and the chosen icon takes it too.
+  expect(drawn(draw(SpaceIconPicker, picker))).toContain(
+    SHAPE_PATHS.cookie9Sided,
+  );
   expect(
     drawn(
-      draw(IconPicker, { ...picker, value: { glyph: "heart", color: "teal" } }),
-    ),
-  ).toContain(SHAPE_PATHS.cookie9Sided);
-  expect(
-    drawn(
-      draw(SpaceIcon, {
-        look: null,
-        name: "Family",
-        size: 40,
-        shape: { role: "space" },
+      draw(SpaceIconPicker, {
+        ...picker,
+        value: { glyph: "heart", color: "teal" },
       }),
     ),
-  ).toEqual([SHAPE_PATHS.cookie9Sided]);
-  // Without a shape the icon is the circle it always was.
-  expect(drawn(draw(IconPicker, { ...picker, shape: undefined }))).toEqual([]);
+  ).toContain(SHAPE_PATHS.cookie9Sided);
   useThemeKind("ios");
-  expect(drawn(draw(IconPicker, picker))).toEqual([]);
-});
-
-test("the chooser's chats are numbered within their letter's group, for Android's segments", () => {
-  const row = (key: string) => ({ kind: "row", key, row: {} });
-  const letter = (name: string) => ({
-    kind: "letter",
-    key: `letter:${name}`,
-    letter: name,
-  });
-  expect(
-    rowSegments([
-      letter("A"),
-      row("a1"),
-      row("a2"),
-      row("a3"),
-      letter("B"),
-      row("b1"),
-    ] as never),
-  ).toEqual([
-    null,
-    { index: 0, count: 3 },
-    { index: 1, count: 3 },
-    { index: 2, count: 3 },
-    null,
-    { index: 0, count: 1 },
-  ]);
-  expect(rowSegments([])).toEqual([]);
-});
-
-test("the New Space welcome puts its benefits in M3's hero shape and its picture's sparkle in the sunny shape, with the apps' logos", () => {
-  useThemeKind("android");
-  const tree = draw(WelcomeView, { onClose: noop, onContinue: noop });
-  const paths = drawn(tree);
-  expect(paths.filter((d) => d === SHAPE_PATHS.cookie12Sided)).toHaveLength(3);
-  expect(paths.filter((d) => d === SHAPE_PATHS.sunny)).toHaveLength(1);
-  expect(logos(tree)).toEqual(
-    expect.arrayContaining(["whatsapp", "instagram", "facebook_messenger"]),
+  expect(drawn(draw(SpaceIconPicker, picker))).not.toContain(
+    SHAPE_PATHS.cookie9Sided,
   );
-  // The benefits are body text, none of it bold (d091180e).
-  expect(
-    nodes(tree, "Text")
-      .filter((node) => text(node).startsWith("Share memories"))
-      .map((node) => styleOf(node).fontWeight),
-  ).toEqual(["400"]);
-  useThemeKind("ios");
-  const ios = drawn(draw(WelcomeView, { onClose: noop, onContinue: noop }));
-  expect(ios).not.toContain(SHAPE_PATHS.cookie12Sided);
-  expect(ios).not.toContain(SHAPE_PATHS.sunny);
 });
 
-test("Select All on Android is one segment with its meaning as supporting text, clear of the A–Z index's gutter", () => {
-  useThemeKind("android");
-  const tree = draw(SelectAllRow, { all: false, onToggle: noop });
-  const segment = everyNode(tree)[0]!;
-  expect(styleOf(segment)).toMatchObject({
-    marginLeft: 16,
-    marginRight: 34,
-    backgroundColor: env.theme.tokens.card,
-    borderRadius: 16,
-  });
-  // M3's two-line item: the label over its meaning as supporting text, Material's Checkbox at the end (DR-17).
-  expect(nodes(tree, "Text").map((node) => text(node))).toEqual([
-    "Select all chats",
-    "Includes every chat on this phone, and chats you link later",
-  ]);
-  expect(nodes(tree, "Checkbox").map((box) => box.props.value)).toEqual([
-    false,
-  ]);
+test("the New Space welcome's benefits are hero glyphs in the hero shape on both platforms (R3-40), beside the apps' logos", () => {
+  for (const kind of ["android", "ios"] as const) {
+    useThemeKind(kind);
+    const tree = draw(WelcomeView, { onClose: noop, onContinue: noop });
+    expect(
+      drawn(tree).filter((d) => d === SHAPE_PATHS.cookie12Sided).length,
+    ).toBeGreaterThanOrEqual(3);
+    expect(logos(tree)).toEqual(
+      expect.arrayContaining(["whatsapp", "instagram", "facebook_messenger"]),
+    );
+    // The benefits are body text, none of it bold (d091180e).
+    expect(
+      nodes(tree, "Text")
+        .filter((node) => text(node).startsWith("Share memories"))
+        .map((node) => styleOf(node).fontWeight),
+    ).toEqual(["400"]);
+  }
+  useThemeKind("ios");
 });
 
 function subscriptionView(extra: r<Record<string, unknown>> = {}) {
@@ -307,6 +254,7 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
     status: "",
     onRestore: noop,
     note: "",
+    renewal: `$200.00 a month. ${RENEWAL}; cancel anytime in Google Play.`,
     legal: null,
     onLegal: (page: string) => calls.push(`legal ${page}`),
     ...extra,
@@ -316,106 +264,100 @@ function subscriptionView(extra: r<Record<string, unknown>> = {}) {
 
 const RENEWAL = "It renews every month until you cancel";
 
-test("the plan page on Android: a grouped page, the plan's mark in the hero cookie, the price as the largest text, check bullets on a card, and the terms right above Subscribe", () => {
+/** Where the first element that says `words` (as its text or its label) sits in the tree's document order. */
+function placeOf(order: readonly Node[], words: string): number {
+  const at = order.findIndex(
+    (node) =>
+      node.props.accessibilityLabel === words ||
+      [node.props.children]
+        .flat()
+        .some((child) => typeof child === "string" && child.includes(words)),
+  );
+  expect(at).toBeGreaterThanOrEqual(0);
+  return at;
+}
+
+/** The plan cards that are a choice, as a screen reader reaches them: each a radio. */
+const radios = (tree: unknown) =>
+  nodes(tree, "Pressable").filter(
+    (node) => node.props.accessibilityRole === "radio",
+  );
+
+test("Your Space on Android has iOS's structure (§0 R-12): a plain page, the plan's icon at the row size on a card with no hero cookie, the terms in the page, the Space at its end, and only Subscribe in the action area", () => {
   useThemeKind("android");
   const { calls, tree } = subscriptionView();
-  const [list] = nodes(tree, "LazyColumn");
-  expect(fills(list)[0]).toBe(env.theme.tokens.backgroundGrouped);
-  // The plan's mark: its glyph in the 12-sided cookie, in the primary colour.
-  expect(shapes(tree)).toContainEqual({
-    d: SHAPE_PATHS.cookie12Sided,
-    fill: env.theme.tokens.primary,
-  });
-  expect(symbols(tree, "people").length).toBeGreaterThan(0);
-  // The price is displaySmall, larger than every other text on the page.
-  const price = nodes(tree, "Text").find(
-    (node) => text(node) === "$200.00 / month",
-  )!;
-  expect(styleOf(price).fontSize).toBe(36);
-  const sizes = nodes(tree, "Text")
-    .filter((node) => node !== price)
-    .map((node) => Number(styleOf(node).fontSize));
-  expect(Math.max(...sizes)).toBeLessThan(36);
-  // What it includes: a check a bullet, on a card in the grouped page's segment colour.
+  // No native list and no expressive hero shape: the page is the kit's plain flow page.
+  expect(nodes(tree, "LazyColumn")).toHaveLength(0);
+  expect(drawn(tree)).not.toContain(SHAPE_PATHS.cookie12Sided);
+  // The plan's icon once, and a check a feature.
+  expect(symbols(tree, "people")).toHaveLength(1);
   expect(symbols(tree, "check")).toHaveLength(OFFERS[1]!.features.length);
-  const card = nodes(tree, "View").find(
-    (node) => styleOf(node).backgroundColor === env.theme.tokens.cardGrouped,
-  );
-  expect(styleOf(card!).borderRadius).toBe(16);
-  expect(text(card)).toContain("What’s included");
-  // The renewal terms and the legal links sit in the action area, not in the list.
-  expect(said(list)).not.toContain(RENEWAL);
-  expect(text(tree)).toContain(RENEWAL);
+  // In document order: the card, See all plans, the renewal terms, the Space, the legal links, then the button.
   const order = everyNode(tree);
-  const linkAt = order.findIndex(
-    (node) => node.type === "Pressable" && text(node) === "Terms of Service",
-  );
-  expect(linkAt).toBeGreaterThan(order.indexOf(list as Node));
-  expect(linkAt).toBeLessThan(
+  const places = [
+    placeOf(order, "Team, $200.00 / month"),
+    order.findIndex(
+      (node) =>
+        node.type === "ButtonView" && node.props.label === "See all plans",
+    ),
+    placeOf(order, RENEWAL),
+    placeOf(order, "3 chats · 2 invited"),
+    placeOf(order, "Terms of Service"),
     order.findIndex((node) => node.type === "ComposeButton"),
-  );
-  // Compare plans opens All Plans with its chevron.
-  const compare = rowOf(tree, "Compare plans");
-  expect(nodes(compare.node, "ListItem.TrailingContent")).toHaveLength(1);
-  compare.press!();
+  ];
+  expect([...places].sort((a, b) => a - b)).toEqual(places);
+  expect(places[1]).toBeGreaterThan(0);
+  const [action] = nodes(tree, "ComposeButton");
+  expect(text(action)).not.toContain(RENEWAL);
+  call(pressable(tree, "See all plans"));
   expect(calls).toEqual(["plans"]);
   expect(primary(tree).props.accessibilityLabel).toBe(
     "Subscribe for $200.00/month",
   );
-  // iOS keeps the terms as the form's footer and the links at its end.
-  useThemeKind("ios");
-  const ios = subscriptionView().tree;
-  expect(
-    nodes(ios, "Section").some((node) =>
-      text(node.props.footer).includes(RENEWAL),
-    ),
-  ).toBe(true);
 });
 
-test("All Plans on Android: one grouped list of radio items with the prices at their ends, and the links spaced below", () => {
-  useThemeKind("android");
-  const chosen: string[] = [];
-  const tree = draw(PlansView, {
-    plans: OFFERS,
-    plan: "personal",
-    onPlan: (plan: string) => chosen.push(plan),
-    onChoose: noop,
-    onRestore: noop,
-    note: "",
-    status: "",
-    legal: null,
-    onLegal: noop,
-    onContact: noop,
-  });
-  const items = nodes(tree, "ListItem");
-  expect(
-    items.map((item) => text(nodes(item, "ListItem.HeadlineContent"))),
-  ).toEqual(["Personal", "Team", "Company"]);
-  expect(
-    items.map((item) => text(nodes(item, "ListItem.TrailingContent"))),
-  ).toEqual(["$20.00 / month", "$200.00 / month", "$999.99 / month"]);
-  expect(items.map((item) => item.props.colors)).toMatchObject([
-    { containerColor: env.theme.tokens.container },
-    { containerColor: "transparent" },
-    { containerColor: "transparent" },
-  ]);
-  // One group: no plan is a section title of its own any more.
-  expect(
-    nodes(tree, "ComposeText").filter((node) => text(node) === "Team"),
-  ).toHaveLength(1);
-  expect(fills(nodes(tree, "LazyColumn")[0])[0]).toBe(
-    env.theme.tokens.backgroundGrouped,
-  );
-  // Enterprise sits a group's gap under the plans.
-  const enterprise = nodes(tree, "View").find(
-    (node) => styleOf(node).paddingTop === 24,
-  );
-  expect(text(enterprise)).toContain("Enterprise");
-  (modifierOf(items[2]!, "selectable").eventListener as () => void)();
-  expect(chosen).toEqual(["company"]);
+test("All Plans on Android: every plan a card with its icon and a radio, the chosen one ringed, on the same plain page as iOS", () => {
+  for (const kind of ["android", "ios"] as const) {
+    useThemeKind(kind);
+    const chosen: string[] = [];
+    const tree = draw(PlansView, {
+      plans: OFFERS,
+      plan: "personal",
+      onPlan: (plan: string) => chosen.push(plan),
+      onChoose: noop,
+      onRestore: noop,
+      note: "",
+      status: "",
+      legal: null,
+      onLegal: noop,
+      onContact: noop,
+    });
+    expect(nodes(tree, "LazyColumn")).toHaveLength(0);
+    expect(nodes(tree, "ListItem")).toHaveLength(0);
+    const cards = radios(tree);
+    expect(cards.map((card) => card.props.accessibilityLabel)).toEqual([
+      "Personal, $20.00 / month",
+      "Team, $200.00 / month",
+      "Company, $999.99 / month",
+    ]);
+    expect(
+      cards.map(
+        (card) =>
+          (card.props.accessibilityState as { checked?: boolean }).checked,
+      ),
+    ).toEqual([true, false, false]);
+    // The chosen card's ring is the accent behind it; the others have none.
+    expect(
+      cards.map((card) => styleOf(nodes(card, "View")[0]!).backgroundColor),
+    ).toEqual([env.theme.color.accent.fill, "transparent", "transparent"]);
+    for (const icon of ["person", "people", "work"] as const)
+      expect(symbols(tree, icon)).toHaveLength(1);
+    call(cards[2]!);
+    expect(chosen).toEqual(["company"]);
+  }
 });
 
-test("an unpriced plan on Android says so first in its bullets and shows no price at its end", () => {
+test("an unpriced plan says so on its card's price line, and no price is made up", () => {
   useThemeKind("android");
   const tree = draw(PlansView, {
     plans: planOffers({}),
@@ -429,50 +371,48 @@ test("an unpriced plan on Android says so first in its bullets and shows no pric
     onLegal: noop,
     onContact: noop,
   });
-  const items = nodes(tree, "ListItem");
-  expect(nodes(items[0], "ListItem.TrailingContent")).toHaveLength(0);
-  expect(text(nodes(items[0], "ListItem.SupportingContent"))).toMatch(
-    /^Price shown by the store\n• 1 seat, just you/u,
-  );
-});
-
-test("the invite page on Android: the outlined field on the grouped page, then the addresses as a group of rows with their initials", () => {
-  useThemeKind("android");
-  const tree = draw(InviteView, {
-    addresses: [
-      { key: "a", email: "ada@example.com", removing: false },
-      { key: "b", email: "bo@example.com", removing: false },
-    ],
-    onAdd: () => true,
-    onRemove: noop,
-    emailError: undefined,
-    onShareLink: noop,
-    onSkip: noop,
-    onContinue: noop,
-  });
-  const [list] = nodes(tree, "LazyColumn");
-  // The page, then the two address segments and the share link's, all white on the grouped page.
-  expect(fills(list)).toEqual([
-    env.theme.tokens.backgroundGrouped,
-    env.theme.tokens.cardGrouped,
-    env.theme.tokens.cardGrouped,
-    env.theme.tokens.cardGrouped,
+  expect(radios(tree).map((card) => card.props.accessibilityLabel)).toEqual([
+    "Personal, Price shown by the store",
+    "Team, Price shown by the store",
+    "Company, Price shown by the store",
   ]);
-  // The field has no card: its column carries no fill.
-  const field = nodes(tree, "OutlinedTextField")[0]!;
-  const holder = nodes(list, "Column").find((column) =>
-    nodes(column, "OutlinedTextField").includes(field),
-  );
-  expect(fills(holder).length).toBe(0);
-  const addresses = nodes(tree, "ListItem").filter((item) =>
-    /^[A-Z]$/u.test(text(nodes(item, "ListItem.LeadingContent"))),
-  );
-  expect(addresses).toHaveLength(2);
-  expect(text(nodes(addresses[0], "ListItem.LeadingContent"))).toBe("A");
-  expect(said(tree)).toContain("Invites go out when your Space is made.");
+  expect(text(tree)).not.toMatch(/\$|•/u);
 });
 
-test("the Space's plan row leads its page with M3's chevron for the owner", () => {
+test("the invite page has one structure on both platforms (§0 R-12): the field joined to its addresses with no gap (R3-53), then the share link as a row of the kit's sizes (R3-52)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const tree = draw(InviteView, {
+      addresses: [
+        { key: "a", email: "ada@example.com", removing: false },
+        { key: "b", email: "bo@example.com", removing: false },
+      ],
+      onAdd: () => true,
+      onRemove: noop,
+      emailError: undefined,
+      onShareLink: noop,
+      onSkip: noop,
+      onContinue: noop,
+    });
+    // The field and both addresses are in one group: iOS's one section, Android's one segment.
+    const fieldType = kind === "ios" ? "SwiftTextField" : "OutlinedTextField";
+    const field = nodes(tree, fieldType)[0]!;
+    const groups = nodes(tree, kind === "ios" ? "Section" : "Column").filter(
+      (group) => nodes(group, fieldType).includes(field),
+    );
+    const group = groups[groups.length - 1]!;
+    expect(text(group)).toContain("ada@example.com");
+    expect(text(group)).toContain("bo@example.com");
+    expect(text(group)).not.toContain("Share invite link");
+    // The share link is a row of its own group, after the addresses' (its glyph the row's own icon).
+    expect(formRows(tree).map((row) => row.label)).toContain(
+      "Share invite link",
+    );
+    expect(said(tree)).toContain("Invites go out when your Space is made.");
+  }
+});
+
+test("the Space's plan row leads its page and opens the plans for the owner (its chevron is the kit row's)", () => {
   useThemeKind("android");
   const opened: string[] = [];
   const tree = draw(SpaceStatusView, {
@@ -490,21 +430,22 @@ test("the Space's plan row leads its page with M3's chevron for the owner", () =
   expect(first?.label).toBe(
     "Team plan. 3 of 10 seats used. Renews Nov 3. Manage plan",
   );
-  expect(nodes(first?.node, "ListItem.TrailingContent")).toHaveLength(1);
   first!.press!();
   expect(opened).toEqual(["plan"]);
 });
 
-test("the join page on Android: M3's loading indicator while it joins, then the answer's glyph in the hero shape over its words", () => {
-  useThemeKind("android");
-  const props = { onRetry: noop, onChats: noop, onClose: noop };
-  const joining = draw(JoinLinkView, { ...props, state: "joining" });
-  expect(nodes(joining, "LoadingIndicator")).toHaveLength(1);
-  expect(text(joining)).toContain("Joining the Space…");
-  const invalid = draw(JoinLinkView, { ...props, state: "invalid" });
-  expect(drawn(invalid)).toEqual([SHAPE_PATHS.cookie12Sided]);
-  expect(symbols(invalid, "link")).toHaveLength(1);
-  expect(text(invalid)).toContain("This invite link no longer works.");
-  useThemeKind("ios");
-  expect(drawn(draw(JoinLinkView, { ...props, state: "invalid" }))).toEqual([]);
+test("the join page has one structure on both platforms (§0 R-12): the kit's empty state, waiting while it joins, then the answer's hero glyph over its words with one action", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const props = { onRetry: noop, onChats: noop, onClose: noop };
+    const joining = draw(JoinLinkView, { ...props, state: "joining" });
+    expect(text(joining)).toContain("Joining the Space…");
+    expect(nodes(joining, "Pressable")).toHaveLength(0);
+    const invalid = draw(JoinLinkView, { ...props, state: "invalid" });
+    expect(symbols(invalid, "link")).toHaveLength(1);
+    expect(text(invalid)).toContain("This link no longer works");
+    expect(
+      nodes(invalid, "Pressable").map((node) => node.props.accessibilityLabel),
+    ).toEqual(["Go to Chats"]);
+  }
 });

@@ -2,7 +2,6 @@ import type { ResubscribeOutcome } from "../../../billing/resubscribe";
 import type { useStoreBilling } from "../../../billing/useStoreBilling";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
-import { tellOutcome, type ActionPresenter } from "../../../../ui/form/actions";
 
 type Billing = ReturnType<typeof useStoreBilling>;
 
@@ -21,10 +20,13 @@ export function resubscribeRow(
     : null;
 }
 
+/** Says how something ended, under its title: the app's dialog (`dialogs.tell`). */
+type Tell = (title: string, message: string) => void;
+
 /**
- * Pays the paused Space again through the store, and says how it ended in the
- * system alert: the words for each outcome, nothing when the person cancelled,
- * and the request's own words when it failed.
+ * Pays the paused Space again through the store, and says how it ended: the
+ * words for each outcome, nothing when the person cancelled, and the
+ * request's own words when it failed.
  */
 export async function resubscribeAndTell(
   billing: r<{
@@ -32,12 +34,12 @@ export async function resubscribeAndTell(
     resubscribeWords: Billing["resubscribeWords"];
   }>,
   groupId: string,
-  presenter: r<ActionPresenter>,
+  tell: Tell,
 ): Promise<void> {
   try {
     const words = billing.resubscribeWords(await billing.resubscribe(groupId));
-    if (words !== "") tellOutcome(presenter, "Resubscribe", words);
+    if (words !== "") tell("Resubscribe", words);
   } catch (error) {
-    tellOutcome(presenter, "Resubscribe", errorText(error));
+    tell("Resubscribe", errorText(error));
   }
 }

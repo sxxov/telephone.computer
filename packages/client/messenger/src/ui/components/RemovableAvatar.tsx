@@ -8,7 +8,7 @@ import { pressFeedback } from "./press";
 import { Text } from "./Text";
 
 /** The avatar's size, the remove badge's, and the widest the name may be. */
-export const AVATAR_SIZE = 52;
+const AVATAR_SIZE = 52;
 const BADGE = 20;
 const NAME_WIDTH = 64;
 

@@ -346,6 +346,39 @@ test("a choice card is one radio to a screen reader, with its radio mark, and th
   onPlatform("ios");
 });
 
+test("a summary card has no radio and no ring, one element to a screen reader; with an action of its own its button is reached on its own", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const summary = draw(ChoiceCard, {
+      title: "Team",
+      icon: "people",
+      price: "$200.00 / month",
+      bullets: ["Up to 10 members"],
+    });
+    expect(iconNames(summary)).not.toContain("radioOn");
+    expect(iconNames(summary)).not.toContain("radioOff");
+    expect(nodes(summary, "Pressable")).toHaveLength(0);
+    expect(
+      everyNode(summary).find(
+        (node: r<Node>) =>
+          node.props.accessibilityLabel === "Team, $200.00 / month",
+      )?.props.accessible,
+    ).toBe(true);
+    const pressed: string[] = [];
+    const upgrade = draw(ChoiceCard, {
+      title: "Company",
+      price: "$999.99 / month",
+      action: {
+        label: "Upgrade to Company",
+        onPress: () => pressed.push("up"),
+      },
+    });
+    press(pressable(upgrade, "Upgrade to Company"));
+    expect(pressed).toEqual(["up"]);
+  }
+  onPlatform("ios");
+});
+
 test("name, price and features read in that order: the name strong, the price after it, the features under them", () => {
   onPlatform("ios");
   const tree = draw(ChoiceCard, {
@@ -466,6 +499,23 @@ test("each point of an icon list or a bullet list is one element to a screen rea
     const bullets = draw(BulletList, { items: ["One", "Two"] });
     expect(labels(bullets)).toEqual(["One", "Two"]);
     expect(iconNames(bullets)).toEqual(["check", "check"]);
+  }
+  onPlatform("ios");
+});
+
+test("an icon list of a page's point draws each glyph as a hero in the hero shape on both platforms (R3-40), the words unchanged", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const items = [
+      { icon: "people", text: "Share memories" },
+      { icon: "lock", text: "Only memories are kept" },
+    ];
+    const hero = draw(IconList, { items, size: "hero" });
+    const row = draw(IconList, { items });
+    const shapes = (tree: unknown) => nodes(tree, "Path").length;
+    expect(shapes(hero)).toBeGreaterThanOrEqual(2);
+    expect(text(hero)).toBe(text(row));
+    expect(iconNames(hero)).toEqual(["people", "lock"]);
   }
   onPlatform("ios");
 });

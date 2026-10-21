@@ -1,7 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import { Linking } from "react-native";
-import { tellOutcome } from "../../../ui/form/actions";
-import { nativeActions } from "../../../ui/form/native-actions";
+import { dialogs } from "../../../ui/overlays/dialogs";
 import { contactEnterprise, enterpriseEmail } from "../contact";
 
 /**
@@ -14,6 +13,8 @@ export function useContactEnterprise(): () => void {
       Linking,
       enterpriseEmail(process.env.EXPO_PUBLIC_ENTERPRISE_CONTACT_EMAIL),
       (error: unknown) => Sentry.captureException(error),
-      (message: string) => tellOutcome(nativeActions, "Contact us", message),
+      (message: string) => {
+        void dialogs.tell({ title: "Contact us", message });
+      },
     );
 }

@@ -1,9 +1,25 @@
 import { useNavigation, useRouter } from "expo-router";
 import { useBarActions } from "../../controls/BarActions";
+import type { MenuItem } from "../../primitives/vocabulary";
 import { useTheme } from "../../theme/useTheme";
 
-/** A text action at the bar's trailing side: "Skip". */
+/** A text action at the bar's trailing side: "Skip", "Not now". */
 export type FlowSkip = { label: string; onPress: () => void };
+
+/** Quiet actions behind the bar's overflow menu: "Restore purchase". */
+export type FlowMenu = {
+  items: readonly MenuItem[];
+  onSelect: (key: string) => void;
+};
+
+/** What the page puts in its bar: its own back or the flow's close, a text action and a menu. */
+type FlowBarProps = {
+  back: (() => void) | null;
+  /** The way out of the flow from its first page: the bar's close (an X, ui.md 6.4); it takes back's place. */
+  close: (() => void) | undefined;
+  skip: FlowSkip | undefined;
+  menu: FlowMenu | undefined;
+};
 
 /**
  * iOS: the way back from a page that opens its flow's stack from elsewhere
@@ -22,23 +38,44 @@ export function useLeaveFromRoot(enabled: boolean): (() => void) | null {
     : null;
 }
 
+/** The leading side: the flow's close, the page's own back, or the stack's. */
+function leadingOf(props: r<FlowBarProps>) {
+  if (props.close !== undefined) return { close: props.close };
+  return props.back === null
+    ? {}
+    : {
+        leading: { label: "Back", icon: "back" as const, onPress: props.back },
+      };
+}
+
 /**
- * The page's own bar actions: a back of its own (a page's stages, or the way
- * out of a stack it opened as the first page of) as the chevron alone (§0
- * R-8), and Skip as a text action at the trailing side. A page with neither
- * declares no bar items, and leaves the bar to the stack.
+ * The page's own bar actions: the flow's close on its first page, or a back
+ * of its own (a page's stages, or the way out of a stack it opened as the
+ * first page of) as the chevron alone (§0 R-8); a text action at the
+ * trailing side (Skip, Not now) and an overflow menu of quiet actions after
+ * it. A page with none declares no bar items, and leaves the bar to the stack.
  */
-export function FlowBar(
-  props: r<{ back: (() => void) | null; skip: FlowSkip | undefined }>,
-) {
-  const { back, skip } = props;
+export function FlowBar(props: r<FlowBarProps>) {
+  const { skip, menu } = props;
   const actions = useBarActions({
-    ...(back === null
-      ? {}
-      : { leading: { label: "Back", icon: "back", onPress: back } }),
+    ...leadingOf(props),
     ...(skip === undefined
       ? {}
       : { trailing: [{ label: skip.label, onPress: skip.onPress }] }),
+    ...(menu === undefined
+      ? {}
+      : {
+          menu: {
+            accessibilityLabel: "More options",
+            items: menu.items,
+            onSelect: menu.onSelect,
+          },
+        }),
   });
-  return back === null && skip === undefined ? null : actions;
+  const none =
+    props.back === null &&
+    props.close === undefined &&
+    skip === undefined &&
+    menu === undefined;
+  return none ? null : actions;
 }

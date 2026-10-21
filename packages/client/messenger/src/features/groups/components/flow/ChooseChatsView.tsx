@@ -1,111 +1,111 @@
-import type { ReactElement, ReactNode } from "react";
-import { View } from "react-native";
-import { countText } from "../../../../lib/format";
-import { Text } from "../../../../ui/components/Text";
-import { useTheme } from "../../../../ui/theme/useTheme";
-import type { ChatListRow } from "../../../chats/merge";
-import { SearchField } from "../../../../ui/components/SearchField";
-import { INDEX_GUTTER } from "../../chooser";
-import { SelectedStrip } from "./SelectedStrip";
-import { StepFrame, StepHeading } from "./StepFrame";
+import { FlowPage, type SelectableListProps } from "../../../../ui";
+import { reading } from "../../../../lib/copy";
+import { INDEX_LETTERS, type ChooserChat } from "../../chooser";
+import { stepOf } from "../../steps";
+
+/** How far the read of every chat on this phone has come. */
+type ChatsRead = "done" | "reading" | "failed";
 
 export type ChooseChatsViewProps = {
-  /** The search typed so far narrows the list. */
+  /** The chats that match the search, in the list's order under their letters. */
+  chats: readonly ChooserChat[];
+  /** The keys picked, in the order they were picked (every loaded chat with Select All). */
+  picked: readonly string[];
+  /** The picked chats themselves, for the strip while a search narrows the list. */
+  pickedChats: readonly ChooserChat[];
+  /** A press on a chat: the picks it leaves. */
+  onPick: (picked: readonly string[]) => void;
+  /** Select All is on: every chat, including chats linked later. */
+  all: boolean;
+  onAll: () => void;
+  query: string;
   onSearch: (query: string) => void;
-  /** How many chats are picked one by one; null with Select All, which picks every chat. */
-  pickedCount: number | null;
-  /** The chosen chats among those loaded, for the strip. */
-  picked: readonly r<ChatListRow>[];
-  /** Taking a chat out of the picks, from the strip. */
-  onRemove: (row: r<ChatListRow>) => void;
-  /** Select All (`SelectAllRow`), which sits under the strip. */
-  selectAll: ReactNode;
-  /** The chats under their letters (a `ChooserList`), given what goes above the first letter. */
-  list: (header: r<ReactElement>) => ReactNode;
+  read: ChatsRead;
+  onRetry: () => void;
   /** At least one chat is chosen, or Select All is on. */
   canContinue: boolean;
   onContinue: () => void;
 };
 
-/** What picking means (C137 asked for more than one line; C136's privacy wording). */
-const PICK_EXPLANATION =
+/** What picking means (C136's privacy wording), under the picks (R3-43). */
+const PICK_HELP =
   "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.";
 
-/** "No chats picked yet", "3 chats picked", "Every chat picked". */
-function pickedText(count: number | null): string {
-  if (count === null) return "Every chat picked, including ones you link later";
-  if (count === 0) return "No chats picked yet. Pick at least one to continue.";
-  return `${countText(count, "chat")} picked`;
+/** What the list says: reading, a failed read with Try again, or why it is empty. */
+function statusOf(
+  props: r<ChooseChatsViewProps>,
+): SelectableListProps["status"] {
+  const none = props.chats.length === 0;
+  if (props.read === "failed")
+    return {
+      state: "failed",
+      label: "Could not read all chats.",
+      onRetry: props.onRetry,
+    };
+  if (props.read === "reading")
+    return {
+      state: "loading",
+      label: reading(none ? "your chats" : "more chats"),
+    };
+  if (!none) return undefined;
+  return {
+    state: "empty",
+    label:
+      props.query.trim() === ""
+        ? "No chats on this phone yet."
+        : "No chats match your search.",
+  };
 }
 
 /**
- * The margin at the trailing edge of the header: it leaves the A–Z index its
- * gutter, which runs down the whole page beside the header too (DR-09: on iOS
- * the index lay over the search field and the Select All switch).
- */
-function useTrailing(): number {
-  return INDEX_GUTTER;
-}
-
-/** The words above the strip: what picking means, and how many are picked (out of the bar, C137). */
-function Explanation(props: r<{ pickedCount: number | null }>) {
-  const theme = useTheme();
-  const trailing = useTrailing();
-  return (
-    <View
-      style={{
-        paddingLeft: theme.space.lg,
-        paddingRight: trailing,
-        gap: theme.space.sm,
-        marginBottom: theme.space.md,
-      }}
-    >
-      <Text role="body" color="mutedForeground">
-        {PICK_EXPLANATION}
-      </Text>
-      <View accessibilityLiveRegion="polite">
-        <Text role="callout" color="mutedForeground">
-          {pickedText(props.pickedCount)}
-        </Text>
-      </View>
-    </View>
-  );
-}
-
-/**
- * Step 1: the chats to share. The list's header holds "Step 1 of 4", what picking means with the count (in the
- * subtitle's grey, as on every first page of a flow), the strip of picks (its row kept whether or not anything is
- * picked, so the list never shifts), then the inline search right above Select All and the chats it narrows
- * (`c9547f40`); Continue waits for one chat.
+ * Step 1, "Choose Chats", as a picker (ui.md 3.9, §0 R-6): the title and
+ * "Step 1 of 4" pinned under the bar; the picks as a strip that never
+ * scrolls (R3-42), or while there are none a callout that says one is needed
+ * (R3-41); what picking means under them (R3-43); the kit's search (R3-44);
+ * Select All, which includes chats linked later; the chats under their
+ * letters with the A–Z index; and Continue, which waits for one chat.
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
-  const theme = useTheme();
-  const trailing = useTrailing();
+  const status = statusOf(props);
   return (
-    <StepFrame
-      primary={{
-        label: "Continue",
-        onPress: props.onContinue,
-        disabled: !props.canContinue,
+    <FlowPage
+      title="Choose Chats"
+      step={stepOf("chats")}
+      picker={{
+        items: props.chats,
+        selected: props.picked,
+        picked: props.pickedChats,
+        onChange: props.onPick,
+        help: PICK_HELP,
+        search: {
+          value: props.query,
+          onChange: props.onSearch,
+          placeholder: "Search chats",
+        },
+        selectAll: {
+          label: "Select all chats",
+          caption: "Includes chats you link later",
+          selected: props.all,
+          onChange: props.onAll,
+        },
+        index: INDEX_LETTERS,
+        ...(props.picked.length === 0 && !props.all
+          ? {
+              callout: {
+                tone: "info",
+                body: "No chats selected yet. Pick at least one to continue.",
+              },
+            }
+          : {}),
+        ...(status === undefined ? {} : { status }),
       }}
-    >
-      {props.list(
-        <View style={{ paddingBottom: theme.space.md }}>
-          <StepHeading step="chats" trailing={trailing} />
-          <Explanation pickedCount={props.pickedCount} />
-          <SelectedStrip rows={props.picked} onRemove={props.onRemove} />
-          <SearchField
-            placeholder="Search chats"
-            onChange={props.onSearch}
-            layout={{
-              marginLeft: theme.space.lg,
-              marginRight: trailing,
-              marginBottom: theme.space.lg,
-            }}
-          />
-          {props.selectAll}
-        </View>,
-      )}
-    </StepFrame>
+      action={{
+        primary: {
+          label: "Continue",
+          onPress: props.onContinue,
+          disabled: !props.canContinue,
+        },
+      }}
+    />
   );
 }

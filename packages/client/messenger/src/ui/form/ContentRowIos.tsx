@@ -8,6 +8,7 @@ import {
   Text,
   Toggle,
   VStack,
+  SwipeActions,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityAddTraits,
@@ -42,6 +43,7 @@ import {
   type NativeRowProps,
 } from "./contentRow";
 import { useFormSurface } from "./level";
+import type { RowSwipeAction } from "../lists/FormRow";
 
 /** What leads the row: a symbol in the fixed column, at the title's style, in the label colour; else the hosted avatar, tile or logo. */
 function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
@@ -210,13 +212,26 @@ function SwitchRow(
   );
 }
 
-/**
- * A row of a native form on iOS: a plain SwiftUI button over the row's
- * content in a `Form` section, drawn by the system with its press state, its
- * Dynamic Type and its separators inset to the text. A row with no press is
- * one element for VoiceOver, unless its button is its action.
- */
-export function IosContentRow(props: r<NativeRowProps>) {
+/** The swipe's buttons from the trailing edge: the destructive one first, the one a full swipe runs. */
+function swipeButtons(actions: readonly r<RowSwipeAction>[]) {
+  const ordered = [
+    ...actions.filter((action) => action.tone === "destructive"),
+    ...actions.filter((action) => action.tone !== "destructive"),
+  ];
+  return ordered.map((action: r<RowSwipeAction>) => (
+    <Button
+      key={action.label}
+      label={action.label}
+      {...(action.tone === "destructive"
+        ? { role: "destructive" as const }
+        : {})}
+      onPress={action.onPress}
+    />
+  ));
+}
+
+/** The row's own element: a switch, information, or a plain button over its content. */
+function RowBody(props: r<NativeRowProps>) {
   const theme = useTheme();
   const { raised } = useFormSurface();
   if (props.trailing?.kind === "switch")
@@ -246,5 +261,25 @@ export function IosContentRow(props: r<NativeRowProps>) {
     >
       <Content row={props} theme={theme} />
     </Button>
+  );
+}
+
+/**
+ * A row of a native form on iOS: a plain SwiftUI button over the row's
+ * content in a `Form` section, drawn by the system with its press state, its
+ * Dynamic Type and its separators inset to the text. A row with no press is
+ * one element for VoiceOver, unless its button is its action. Its swipe
+ * actions are the system's, from the trailing edge.
+ */
+export function IosContentRow(props: r<NativeRowProps>) {
+  if (props.swipe === undefined || props.swipe.length === 0)
+    return <RowBody {...props} />;
+  return (
+    <SwipeActions>
+      <RowBody {...props} />
+      <SwipeActions.Actions edge="trailing">
+        {swipeButtons(props.swipe)}
+      </SwipeActions.Actions>
+    </SwipeActions>
   );
 }

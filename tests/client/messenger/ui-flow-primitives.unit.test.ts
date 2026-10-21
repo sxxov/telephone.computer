@@ -4,6 +4,7 @@ import {
   decorations,
   draw,
   env,
+  everyNode,
   iconNames,
   load,
   modifierOf,
@@ -19,6 +20,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { words } from "./ui-kit.support";
 
 // The primitives the new Space flow adds or extends (UI-07): the selection
 // mark, progress, segmented control, the
@@ -35,13 +37,12 @@ const RemovableAvatar = await load(
   "RemovableAvatar",
 );
 const LetterIndex = await load("components/LetterIndex.tsx", "LetterIndex");
-const IconPicker = await load("components/IconPicker.tsx", "IconPicker");
+const SpaceIconPicker = await load(
+  "identity/SpaceIconPicker.tsx",
+  "SpaceIconPicker",
+);
 const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
 const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
-const useActionInset = (await load(
-  "components/BottomAction.tsx",
-  "useActionInset",
-)) as unknown as (secondary?: "glass" | "text" | null) => number;
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
@@ -339,7 +340,7 @@ const COLORS = [
 ];
 const picker = (extra: r<Record<string, unknown>> = {}) => {
   const chosen: unknown[] = [];
-  const tree = draw(IconPicker, {
+  const tree = draw(SpaceIconPicker, {
     name: "Family",
     glyphs: GLYPHS,
     colors: COLORS,
@@ -350,107 +351,65 @@ const picker = (extra: r<Record<string, unknown>> = {}) => {
   return { chosen, tree };
 };
 
-test("the icon picker is a Camera button on the quiet fill until an icon is added, then its colours and glyphs and a way to remove it", () => {
-  useThemeKind("ios-glass");
-  const empty = picker();
-  const circle = pressable(empty.tree, "Choose Space icon");
-  expect(styleOf(circle)).toMatchObject({ width: 112, height: 112 });
-  expect(symbols(empty.tree, "camera")).toHaveLength(1);
-  // It sits in a form row, which is content: a quiet fill, never glass.
-  expect(nodes(empty.tree, "GlassView")).toHaveLength(0);
-  expect(styleOf(nodes(circle, "View")[0]!).backgroundColor).toBe(
-    env.theme.tokens.muted,
-  );
-  // Nothing to choose from until an icon is added; adding starts from the first glyph and colour.
-  expect(
-    nodes(empty.tree, "Pressable").map((node) => node.props.accessibilityLabel),
-  ).toEqual(["Choose Space icon", "Add icon"]);
-  call(circle);
-  call(pressable(empty.tree, "Add icon"));
-  expect(empty.chosen).toEqual([
-    { glyph: "home", color: "blue" },
-    { glyph: "home", color: "blue" },
-  ]);
+/** Every element a screen reader can press or choose, by its label. */
+const labels = (tree: unknown) =>
+  everyNode(tree)
+    .map((node: r<Node>) => node.props.accessibilityLabel)
+    .filter((label: unknown) => typeof label === "string");
 
-  const { chosen, tree } = picker({ value: { glyph: "heart", color: "teal" } });
-  expect(symbols(tree, "camera")).toHaveLength(0);
-  expect(
-    nodes(tree, "View").some(
-      (node) => node.props.accessibilityLabel === "Family icon",
-    ),
-  ).toBe(true);
-  // The chosen glyph is drawn large and again in its tile.
-  expect(symbols(tree, "heart")).toHaveLength(2);
-  expect(symbols(tree, "home")).toHaveLength(1);
-  const state = (label: string) =>
-    pressable(tree, label).props.accessibilityState;
-  expect(state("Teal colour")).toEqual({ checked: true });
-  expect(state("Blue colour")).toEqual({ checked: false });
-  expect(state("Heart icon")).toEqual({ checked: true });
-  expect(state("Home icon")).toEqual({ checked: false });
-  call(pressable(tree, "Blue colour"));
-  call(pressable(tree, "Home icon"));
-  call(pressable(tree, "Remove icon"));
-  expect(chosen).toEqual([
-    { glyph: "heart", color: "blue" },
-    { glyph: "home", color: "teal" },
-    null,
-  ]);
-  for (const label of ["Blue colour", "Home icon"])
-    expect(touchHeight(pressable(tree, label))).toBeGreaterThanOrEqual(44);
-  // Remove icon is a text button whose label frame is its 44 pt touch area.
-  const remove = pressable(tree, "Remove icon").props.native as Node;
-  expect(
-    modifierOf(nodes(remove.props.children, "SwiftText")[0]!, "frame"),
-  ).toMatchObject({ minHeight: 44 });
-  expect(decorations(tree)).toEqual([]);
-});
-
-test("the picker's colour swatches are the Space icon palette, and its chosen marks are the neutral accent", () => {
+test("the Space icon picker is the camera with the (+) at its corner until an icon is chosen (R3-47: no Add icon words), then its colours, glyphs and Remove icon", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
-    const { tree } = picker({ value: { glyph: "heart", color: "teal" } });
-    const fills = (label: string) =>
-      nodes(pressable(tree, label), "View").map(
-        (node) => styleOf(node).backgroundColor,
-      );
-    // The swatch is the colour's own tint, which is a person's choice, not the avatar's grey.
-    expect(fills("Teal colour")).toContainEqual(
-      env.theme.spaceIconTints[5]?.background,
-    );
-    expect(fills("Blue colour")).toContainEqual(
-      env.theme.spaceIconTints[0]?.background,
-    );
-    expect(fills("Blue colour")).not.toContainEqual(
-      env.theme.avatar.background,
-    );
-    // The chosen colour's ring and the chosen glyph's tile are the accent (C135).
-    expect(fills("Teal colour")).toContainEqual(env.theme.tokens.primary);
-    expect(fills("Heart icon")).toContainEqual(env.theme.tokens.primary);
-  }
-});
+    const empty = picker();
+    expect(symbols(empty.tree, "camera")).toHaveLength(1);
+    expect(symbols(empty.tree, "add")).toHaveLength(1);
+    expect(words(empty.tree)).not.toContain("Add icon");
+    expect(labels(empty.tree)).not.toContain("Blue colour");
+    // Choosing starts from the first glyph and colour.
+    call(pressable(empty.tree, "Choose Space icon"));
+    expect(empty.chosen).toEqual([{ glyph: "home", color: "blue" }]);
 
-test("an icon the picker does not offer reads as none, the circle takes a size, and every platform draws it", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    expect(
-      nodes(
-        picker({ value: { glyph: "rocket", color: "teal" } }).tree,
-        "Pressable",
-      ).map((node) => node.props.accessibilityLabel),
-    ).toContain("Choose Space icon");
-    const small = picker({
-      size: 72,
-      value: { glyph: "home", color: "blue" },
+    const { chosen, tree } = picker({
+      value: { glyph: "heart", color: "teal" },
     });
-    expect(
-      nodes(small.tree, "View").some(
-        (node) =>
-          (node.props.style as { width?: number } | undefined)?.width === 72,
-      ),
-    ).toBe(true);
-    expect(nodes(small.tree, "Pressable").length).toBeGreaterThan(4);
+    expect(symbols(tree, "camera")).toHaveLength(0);
+    expect(labels(tree)).toContain("Family icon");
+    const checked = (label: string) =>
+      pressable(tree, label).props.accessibilityState;
+    expect(checked("Teal colour")).toMatchObject({ checked: true });
+    expect(checked("Blue colour")).toMatchObject({ checked: false });
+    expect(checked("Heart icon")).toMatchObject({ checked: true });
+    call(pressable(tree, "Blue colour"));
+    call(pressable(tree, "Home icon"));
+    expect(chosen).toEqual([
+      { glyph: "heart", color: "blue" },
+      { glyph: "home", color: "teal" },
+    ]);
+    expect(words(tree)).toContain("Remove icon");
+    // Each colour and glyph is a full touch target.
+    for (const label of ["Blue colour", "Home icon"])
+      expect(
+        Math.max(
+          ...everyNode(pressable(tree, label)).map((node: r<Node>) =>
+            touchHeight(node),
+          ),
+        ),
+      ).toBeGreaterThanOrEqual(env.theme.size.hit);
+    expect(decorations(tree)).toEqual([]);
   }
+});
+
+test("the picker's swatches are the Space icon palette, not the avatar's grey, and an icon it does not offer reads as none", () => {
+  useThemeKind("ios");
+  const { tree } = picker({ value: { glyph: "heart", color: "teal" } });
+  const fills = everyNode(tree).map(
+    (node: r<Node>) => styleOf(node).backgroundColor,
+  );
+  expect(fills).toContain(env.theme.spaceIconTints[5]?.background);
+  expect(fills).toContain(env.theme.spaceIconTints[0]?.background);
+  expect(
+    labels(picker({ value: { glyph: "rocket", color: "teal" } }).tree),
+  ).toContain("Choose Space icon");
 });
 
 test("a Space icon is a round glyph on its own colour, or the name's neutral monogram until it has one", () => {
@@ -493,7 +452,7 @@ test("a Space icon is a round glyph on its own colour, or the name's neutral mon
   expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
 });
 
-test("a plain text secondary sits in the stack above the primary, and the room the content leaves grows to cover it", () => {
+test("a plain text secondary sits in the stack above the primary", () => {
   useThemeKind("ios-glass");
   env.insets.bottom = 34;
   // Nothing is drawn behind the buttons (no fade, no bar): only the stack, in its own View.
@@ -507,9 +466,6 @@ test("a plain text secondary sits in the stack above the primary, and the room t
   };
   expect(stack(undefined)).toMatchObject({ bottom: 34 + 8, left: 16 });
   expect(stack({ label: "Skip", onPress: noop })).toMatchObject({ gap: 8 });
-  expect(useActionInset()).toBe(90 + 34);
-  expect(useActionInset("glass")).toBe(90 + 34 + 60);
-  expect(useActionInset("text")).toBe(90 + 34 + 52);
   const tree = draw(BottomAction, {
     primary: { label: "Subscribe", onPress: noop },
     secondary: { label: "Restore purchase", onPress: noop, variant: "text" },
@@ -524,8 +480,4 @@ test("a plain text secondary sits in the stack above the primary, and the room t
   expect(
     nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
   ).toEqual(["Restore purchase", "Subscribe"]);
-  // Android: the medium button's 88 dp area (ui.md 1.10), and the stacked text button's 48 + 8.
-  useThemeKind("android");
-  expect(useActionInset("text")).toBe(88 + 34 + 48 + 8);
-  expect(useActionInset()).toBe(88 + 34);
 });

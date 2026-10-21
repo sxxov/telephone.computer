@@ -6,6 +6,7 @@ import { Avatar, type AvatarSize } from "../identity/Avatar";
 import { Badge } from "../identity/Badge";
 import { BrandLogo } from "../identity/BrandLogo";
 import { IconTile } from "../identity/IconTile";
+import { SpaceIcon } from "../identity/SpaceIcon";
 import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
 import type { Theme } from "../theme/theme";
@@ -22,8 +23,6 @@ export function leadingView(
   avatar: AvatarSize = "list",
   options: r<{ width?: number; circled?: boolean }> = {},
 ): ReactElement {
-  if (leading.kind === "icon" && options.circled === true)
-    return <IconTile icon={leading.icon} size="row" />;
   switch (leading.kind) {
     case "avatar":
       return (
@@ -40,7 +39,9 @@ export function leadingView(
         />
       );
     case "icon":
-      return (
+      return options.circled === true ? (
+        <IconTile icon={leading.icon} size="row" />
+      ) : (
         <View style={{ width: options.width, alignItems: "center" }}>
           <Icon name={leading.icon} size="row" tone="secondary" />
         </View>
@@ -55,6 +56,10 @@ export function leadingView(
       );
     case "logo":
       return <BrandLogo network={leading.network} size="row" />;
+    case "space":
+      return (
+        <SpaceIcon look={leading.look} name={leading.name} size={avatar} />
+      );
   }
 }
 

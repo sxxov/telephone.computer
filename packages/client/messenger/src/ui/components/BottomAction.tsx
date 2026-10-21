@@ -108,20 +108,6 @@ function actionHeight(
 }
 
 /**
- * The bottom padding scrolled content needs to clear a `BottomAction`: pass
- * the secondary's variant when it has one.
- *
- * @deprecated Replaced by the kit's `ActionAreaScope` and `useActionAreaInset` (UL-11); features move with their screen cards, and UL-30 removes it.
- */
-export function useActionInset(
-  secondary: SecondaryVariant | null = null,
-): number {
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
-  return actionHeight(theme, insets.bottom, secondary);
-}
-
-/**
  * The screen's bottom action. On iOS the primary button is the glass itself,
  * floating 16 pt in from the sides with nothing around it (ui.md 1.7), and the
  * content runs under it. On Android it follows the one rule of ui.md 1.10: the

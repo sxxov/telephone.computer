@@ -3,14 +3,24 @@ import { ScrollView, useWindowDimensions, View } from "react-native";
 import { HIDDEN } from "../components/a11y";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
+import { Callout, type CalloutProps } from "../feedback/Callout";
 import { StepProgress } from "../feedback/StepProgress";
 import { FormPlain } from "../form/FormPlain";
 import { FormScreen as NativeForm } from "../form/FormScreen";
+import {
+  SelectableList,
+  type SelectableListProps,
+} from "../patterns/SelectableList";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import { screenMargin } from "../theme/layout";
 import { useTheme } from "../theme/useTheme";
-import { FlowBar, useLeaveFromRoot, type FlowSkip } from "./flow/FlowBar";
+import {
+  FlowBar,
+  useLeaveFromRoot,
+  type FlowMenu,
+  type FlowSkip,
+} from "./flow/FlowBar";
 import {
   FlowDots,
   FlowPager,
@@ -42,17 +52,33 @@ export type FlowPageProps = {
    */
   form?: boolean;
   /**
+   * The page is a picker (Choose Chats): the title, the words and the step
+   * progress stay pinned under the bar, and `SelectableList` (the picked
+   * strip, help, search, Select All and the rows, which alone scroll, R3-42)
+   * fills the rest of the page. It takes `children`'s place.
+   */
+  picker?: Omit<SelectableListProps, "title" | "action">;
+  /**
    * A plain block that heads the content, under the words and the step
    * progress, which (unlike the illustration) a person uses: About You's
    * photo. On a native form it is part of the form's first block.
    */
   lead?: ReactElement;
   children?: ReactNode;
+  /**
+   * An explanation under the content, in a callout (§0 R-10): what sharing a
+   * Space's chats means, under its name's field (R3-48).
+   */
+  callout?: CalloutProps;
   /** A footnote under the content, in the caption style. */
   note?: string;
   action: ActionAreaProps;
-  /** A text action at the bar's trailing side: "Skip". */
+  /** A text action at the bar's trailing side: "Skip", "Not now". */
   skip?: FlowSkip;
+  /** The way out of the flow from its first page: the bar's close (an X), in back's place. */
+  close?: () => void;
+  /** Quiet actions behind the bar's overflow menu, after the text action: "Restore purchase". */
+  menu?: FlowMenu;
   /**
    * A back that is not the stack's: a page with stages of its own steps back
    * through them, and the stack's back button and swipe give way to it.
@@ -131,6 +157,7 @@ function Blocks(props: r<FlowPageProps>) {
       )}
       {props.lead}
       {props.children}
+      {props.callout === undefined ? null : <Callout {...props.callout} />}
       {props.note === undefined ? null : <Note>{props.note}</Note>}
     </View>
   );
@@ -192,6 +219,41 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
 }
 
 /**
+ * A picker: the title (Android), the words and the step progress pinned in
+ * the page's margins, then the list, which fills the rest and alone scrolls.
+ * iOS draws its large title in an opaque bar, under which the page starts.
+ */
+function PickerBody(
+  props: r<
+    FlowPageProps & {
+      picker: NonNullable<FlowPageProps["picker"]>;
+      state: HeaderState;
+    }
+  >,
+) {
+  const theme = useTheme();
+  const margins = screenMargin(
+    theme.layout.screenMargins,
+    useWindowDimensions().width,
+  );
+  const { children, note, callout, picker, state, ...lead } = props;
+  return (
+    <View style={{ flex: 1 }}>
+      <View
+        style={{
+          paddingHorizontal: margins.list,
+          paddingBottom: theme.layout.item,
+        }}
+      >
+        <Title title={props.title} state={state} />
+        <Blocks {...lead} />
+      </View>
+      <SelectableList {...picker} />
+    </View>
+  );
+}
+
+/**
  * Native groups: the form is the page's scroll view, and its first block is
  * the title (Android), the words, the picture and the step progress, in the
  * page's margins; the footnote is its last. The native list reports no
@@ -199,7 +261,7 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
  */
 function FormBody(props: r<FlowPageProps>) {
   const area = useActionAreaInset();
-  const { children, note, ...lead } = props;
+  const { children, note, callout, ...lead } = props;
   return (
     <NativeForm bottomInset={area}>
       <FormPlain lead>
@@ -209,6 +271,11 @@ function FormBody(props: r<FlowPageProps>) {
         </View>
       </FormPlain>
       {children}
+      {callout === undefined ? null : (
+        <FormPlain>
+          <Callout {...callout} />
+        </FormPlain>
+      )}
       {note === undefined ? null : (
         <FormPlain flush>
           <Note>{note}</Note>
@@ -218,10 +285,25 @@ function FormBody(props: r<FlowPageProps>) {
   );
 }
 
+/** The page's content: a picker, a native form, or plain views. */
+function Body(props: r<FlowPageProps & { state: HeaderState }>) {
+  if (props.picker !== undefined)
+    return <PickerBody {...props} picker={props.picker} />;
+  if (props.form === true) {
+    const { state, ...form } = props;
+    return <FormBody {...form} />;
+  }
+  return <PlainBody {...props} />;
+}
+
 /** The page inside its action area's scope, so its end reads the area's room. */
 function FlowBody(props: r<FlowPageProps>) {
   const theme = useTheme();
-  const header = { title: props.title };
+  // A picker's top is pinned, so iOS draws its bar opaque and the page starts under it.
+  const header = {
+    title: props.title,
+    ...(props.picker === undefined ? {} : { opaque: true }),
+  };
   const state = useHeaderState(header);
   const leave = useLeaveFromRoot(props.opened === true);
   const back = props.onBack ?? leave;
@@ -233,12 +315,13 @@ function FlowBody(props: r<FlowPageProps>) {
         page={pageColor(theme, "page")}
         ownBack={props.onBack !== undefined}
       />
-      <FlowBar back={back} skip={props.skip} />
-      {props.form === true ? (
-        <FormBody {...props} />
-      ) : (
-        <PlainBody {...props} state={state} />
-      )}
+      <FlowBar
+        back={back}
+        close={props.close}
+        skip={props.skip}
+        menu={props.menu}
+      />
+      <Body {...props} state={state} />
       {props.pages === undefined ? null : <FlowDots pages={props.pages} />}
       <ActionArea {...props.action} />
     </SurfaceContext>
@@ -252,7 +335,8 @@ function FlowBody(props: r<FlowPageProps>) {
  * drawn in content on Android and moving into the toolbar as it scrolls
  * away), the subtitle, an illustration slot (or pages that each bring their
  * own, with the page indicator), the step progress with the same room above
- * and below it, the content (plain views, or native groups with `form`), a
+ * and below it, the content (plain views, native groups with `form`, or a
+ * picker's list with `picker`), a
  * footnote, and the bottom action with one prominent primary (§0 R-4). Every
  * block is a `section` apart, so the page's vertical rhythm is symmetric
  * (R3-45, R3-46). It replaces `FirstRunPage` and `StepFrame`.

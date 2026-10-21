@@ -1,9 +1,7 @@
-import { useState } from "react";
 import { View } from "react-native";
 import { Chip } from "../../components/Chip";
 import { ExpressiveShape } from "../../components/ExpressiveShape";
 import { Icon } from "../../components/Icon";
-import { IconPicker, type IconChoice } from "../../components/IconPicker";
 import { IconTile } from "../../components/IconTile";
 import { NetworkBadge } from "../../components/NetworkBadge";
 import { Sparkle } from "../../components/Sparkle";
@@ -13,23 +11,6 @@ import { Text } from "../../components/Text";
 import { ICONS, type IconName } from "../../icons";
 import { useTheme } from "../../theme/useTheme";
 import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
-
-const GLYPHS = [
-  { key: "space", icon: "space", label: "Layers" },
-  { key: "home", icon: "home", label: "Home" },
-  { key: "heart", icon: "heart", label: "Heart" },
-  { key: "work", icon: "work", label: "Briefcase" },
-  { key: "school", icon: "school", label: "School" },
-  { key: "star", icon: "star", label: "Star" },
-] as const;
-const COLORS = [
-  { key: "blue", tone: 0, label: "Blue" },
-  { key: "orange", tone: 1, label: "Orange" },
-  { key: "green", tone: 2, label: "Green" },
-  { key: "purple", tone: 3, label: "Purple" },
-  { key: "red", tone: 4, label: "Red" },
-  { key: "teal", tone: 5, label: "Teal" },
-] as const;
 
 export function IconPage() {
   return (
@@ -266,37 +247,6 @@ export function ChipPage() {
       </Variant>
       <Variant name="Long text">
         <Chip label="Office Q4 launch planning committee and its sub-teams" />
-      </Variant>
-    </Variants>
-  );
-}
-
-export function IconPickerPage() {
-  const [value, setValue] = useState<IconChoice | null>({
-    glyph: "heart",
-    color: "orange",
-  });
-  return (
-    <Variants>
-      <Variant name="Chosen, with the Space shape on Android (change it)">
-        <IconPicker
-          name="Family"
-          glyphs={GLYPHS}
-          colors={COLORS}
-          value={value}
-          onChange={setValue}
-          shape={{ role: "space" }}
-        />
-      </Variant>
-      <Variant name="None chosen: the name's letter">
-        <IconPicker
-          name="Falcon team"
-          glyphs={GLYPHS}
-          colors={COLORS}
-          value={null}
-          onChange={NOTHING}
-          size={80}
-        />
       </Variant>
     </Variants>
   );

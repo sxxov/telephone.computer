@@ -3,11 +3,11 @@ import { changePlanHref } from "../../../billing/plans-route";
 import { useSpaceSubscription } from "../../../billing/useSpaceSubscription";
 import { useStoreBilling } from "../../../billing/useStoreBilling";
 import { useSpaceMemoryProgress, useSpaceSyncStatus } from "../../../sync/api";
-import { nativeActions } from "../../../../ui/form/native-actions";
 import { useMembers, type ReadyAccount } from "../../api";
 import type { GroupItem } from "../../requests";
 import { spacePlanRow } from "../../space-plan";
-import { resubscribeAndTell, resubscribeRow } from "./resubscribe";
+import { resubscribeRow } from "./resubscribe";
+import { resubscribeNow } from "./system";
 import { SpaceStatusView } from "./SpaceStatusView";
 
 /**
@@ -54,9 +54,9 @@ export function SpaceStatusSection(
           params: { groupId: group.groupId },
         })
       }
-      resubscribe={resubscribeRow(group, billing, () => {
-        void resubscribeAndTell(billing, group.groupId, nativeActions);
-      })}
+      resubscribe={resubscribeRow(group, billing, () =>
+        resubscribeNow(billing, group.groupId),
+      )}
     />
   );
 }

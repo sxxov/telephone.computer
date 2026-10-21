@@ -1,15 +1,12 @@
-import { IconTile } from "../../../../ui/components/IconTile";
-import { useTheme } from "../../../../ui/theme/useTheme";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
-import { AddressRow } from "./AddressRow";
-import { EmailAddField } from "./EmailAddField";
+import { useState } from "react";
+import { AddressField, FormRow, FormSection } from "../../../../ui";
 
 /** One address on the list: an address to invite once the Space is made, or an invite the Space sent. */
 export type InviteAddress = { key: string; email: string; removing: boolean };
 
 export type InviteSectionsProps = {
   addresses: readonly r<InviteAddress>[];
+  /** Adds the typed address; the answer says whether it was taken, and the field empties when it was. */
   onAdd: (typed: string) => boolean;
   onRemove: (address: r<InviteAddress>) => void;
   /** What was wrong with the last address, in words, or undefined. */
@@ -31,95 +28,76 @@ export type InviteSectionsProps = {
 const LINK_NOTE =
   "Anyone with the link can join until it expires. Send it in any app.";
 
-/** The addresses' rows, each with its remove button. */
-function addressRows(props: r<InviteSectionsProps>) {
-  return props.addresses.map((address: r<InviteAddress>) => (
-    <AddressRow
-      key={address.key}
-      email={address.email}
-      busy={address.removing}
-      onRemove={() => props.onRemove(address)}
-    />
-  ));
-}
-
-function EmailField(props: r<InviteSectionsProps>) {
+/** The address field joined to its removable list of addresses (R3-53), the field keeping what is typed. */
+function Addresses(props: r<InviteSectionsProps>) {
+  const [typed, setTyped] = useState("");
+  const add = () => {
+    if (typed.trim() !== "" && props.onAdd(typed)) setTyped("");
+  };
   return (
-    <EmailAddField
-      onAdd={props.onAdd}
-      error={props.emailError}
-      busy={props.adding}
-    />
-  );
-}
-
-/** iOS: the field and the addresses as one section of the form, with when they go out under it. */
-function IosAddresses(props: r<InviteSectionsProps>) {
-  return (
-    <FormSection title="Invite by email" footer={props.footer}>
-      <EmailField {...props} />
-      {addressRows(props)}
+    <FormSection title="Invite by email" footer={props.footer} fields>
+      <AddressField
+        label="Email"
+        kind="email"
+        placeholder="name@example.com"
+        value={typed}
+        onChange={setTyped}
+        addLabel="Add address"
+        onAdd={add}
+        busy={props.adding}
+        entries={props.addresses
+          .filter((address: r<InviteAddress>) => !address.removing)
+          .map((address: r<InviteAddress>) => ({
+            key: address.key,
+            label: address.email,
+          }))}
+        onRemove={(key: string) => {
+          const address = props.addresses.find(
+            (item: r<InviteAddress>) => item.key === key,
+          );
+          if (address !== undefined) props.onRemove(address);
+        }}
+        {...(props.emailError === undefined ? {} : { error: props.emailError })}
+      />
     </FormSection>
   );
 }
 
 /**
- * Android: Material's outlined field on the page (a section of `fields`, no
- * card around it), then the addresses as an M3 Expressive list group under
- * it, with when they go out under the last group.
- */
-function AndroidAddresses(props: r<InviteSectionsProps>) {
-  const listed = props.addresses.length > 0;
-  return (
-    <>
-      <FormSection
-        title="Invite by email"
-        fields
-        {...(listed ? {} : { footer: props.footer })}
-      >
-        <EmailField {...props} />
-      </FormSection>
-      {listed && (
-        <FormSection footer={props.footer}>{addressRows(props)}</FormSection>
-      )}
-    </>
-  );
-}
-
-/**
- * The invite page's content, the same in the new Space flow and on a Space (C137): an address field with its add
- * button over the removable list of addresses, then the invite link, which opens the system share sheet.
+ * The invite page's content, the same in the new Space flow and on a Space
+ * (C137), the same structure on both platforms (R-12): the address field
+ * with its add action joined to the removable list of addresses, then the
+ * invite link as a row of the kit's sizes (R3-52), which opens the system
+ * share sheet, with what the last add, remove or link failed with under it
+ * (and Upgrade, when the plan has no seat left).
  */
 export function InviteSections(props: r<InviteSectionsProps>) {
-  const android = useTheme().platform === "android";
+  const { onUpgrade } = props;
   return (
     <>
-      {android ? <AndroidAddresses {...props} /> : <IosAddresses {...props} />}
-      <FormSection footer={LINK_NOTE}>
+      <Addresses {...props} />
+      <FormSection
+        footer={LINK_NOTE}
+        {...(props.status === ""
+          ? {}
+          : {
+              callout: {
+                tone: "destructive",
+                body: props.status,
+                ...(onUpgrade === null
+                  ? {}
+                  : { action: { label: "Upgrade", onPress: onUpgrade } }),
+              },
+            })}
+      >
         <FormRow
-          tone="tint"
           title="Share invite link"
-          leading={<IconTile icon="share" tone="tint" />}
+          leading={{ kind: "icon", icon: "share" }}
           busy={props.linkBusy}
           disabled={props.linkBusy}
           onPress={props.onShareLink}
         />
       </FormSection>
-      {(props.status !== "" || props.onUpgrade !== null) && (
-        <FormSection>
-          {props.status !== "" && (
-            <FormRow title={props.status} tone="destructive" />
-          )}
-          {props.onUpgrade !== null && (
-            <FormRow
-              tone="tint"
-              title="Upgrade"
-              chevron
-              onPress={props.onUpgrade}
-            />
-          )}
-        </FormSection>
-      )}
     </>
   );
 }

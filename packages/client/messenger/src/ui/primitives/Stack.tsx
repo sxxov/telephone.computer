@@ -22,6 +22,12 @@ export type StackProps = {
   wrap?: boolean | "largeText";
   padding?: SpaceRole | Sides;
   layout?: Layout;
+  /**
+   * The children are one element to a screen reader, which says this in
+   * their place and never their changes as they happen: a number still
+   * counting up with its unit ("1,000,000 credits").
+   */
+  accessibilityLabel?: string;
   children?: ReactNode;
 };
 
@@ -53,6 +59,13 @@ export function Stack(props: r<StackProps>) {
     fontScale >= theme.layout.largeTextFrom;
   return (
     <View
+      {...(props.accessibilityLabel === undefined
+        ? {}
+        : {
+            accessible: true,
+            accessibilityLabel: props.accessibilityLabel,
+            accessibilityLiveRegion: "none" as const,
+          })}
       style={[
         {
           flexDirection: horizontal && !lines ? "row" : "column",

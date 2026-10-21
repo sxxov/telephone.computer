@@ -1,7 +1,4 @@
-import { Pressable, View } from "react-native";
-import { pressFeedback } from "../../../../ui/components/press";
-import { Text } from "../../../../ui/components/Text";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { LinkText, Stack, Text } from "../../../../ui";
 
 export type LegalPage = "terms" | "privacy";
 
@@ -9,8 +6,6 @@ export type LegalLinksProps = {
   /** The page just asked for, whose words are not published yet; null when none. */
   legal: LegalPage | null;
   onLegal: (page: LegalPage) => void;
-  /** Smaller words, for the terms line above a purchase button (Android's bodySmall, emphasized). */
-  dense?: boolean;
 };
 
 const LINKS: readonly { page: LegalPage; label: string }[] = [
@@ -24,68 +19,45 @@ const NOT_YET: Readonly<Record<LegalPage, string>> = {
 };
 
 /**
- * The Terms of Service and Privacy Policy as links under the plans (the stores ask for both beside an
- * auto-renewing subscription), not buttons (C137). Until the pages are published, a link says so under them.
+ * The Terms of Service and Privacy Policy as links at the foot of a plan page (the stores ask for both beside an
+ * auto-renewing subscription), not buttons (C137, DC-36). Until the pages are published, a link says so under them.
  */
 export function LegalLinks(props: r<LegalLinksProps>) {
-  const theme = useTheme();
   return (
-    <View
-      style={{
-        alignItems: "center",
-        gap: props.dense === true ? 0 : theme.space.xs,
-      }}
-    >
-      <View style={{ flexDirection: "row", gap: theme.space.lg }}>
+    <Stack gap="item" align="center">
+      <Stack direction="horizontal" gap="item" justify="center" wrap>
         {LINKS.map((link: r<(typeof LINKS)[number]>) => (
-          <Pressable
+          <LinkText
             key={link.page}
-            accessibilityRole="link"
+            label={link.label}
             onPress={() => props.onLegal(link.page)}
-            {...pressFeedback(theme, {
-              minHeight: theme.size.hit,
-              justifyContent: "center",
-            })}
-          >
-            <Text role={props.dense === true ? "caption" : "callout"} strong>
-              {link.label}
-            </Text>
-          </Pressable>
+          />
         ))}
-      </View>
-      {props.legal !== null && (
-        <Text role="caption" color="mutedForeground" center>
+      </Stack>
+      {props.legal === null ? null : (
+        <Text textStyle="caption" tone="secondary" align="center">
           {NOT_YET[props.legal]}
         </Text>
       )}
-    </View>
+    </Stack>
   );
 }
 
 /**
  * Enterprise under the store plans (C134: by contact, set up by an operator): what it offers and a "Contact us"
- * link that opens a mail to the team, a link rather than a plan row with an icon (C137).
+ * link that writes to the team, a link rather than a plan with an icon (C137, DC-36).
  */
 export function EnterpriseLink(props: r<{ onContact: () => void }>) {
-  const theme = useTheme();
   return (
-    <View style={{ alignItems: "center", gap: theme.space.xs }}>
-      <Text role="callout" color="mutedForeground" center>
+    <Stack gap="item" align="center">
+      <Text textStyle="supporting" tone="secondary" align="center">
         Enterprise: more seats, custom limits and an invoice, set up for you.
       </Text>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel="Contact us about Enterprise"
+      <LinkText
+        label="Contact us"
+        accessibilityHint="Writes to the team about Enterprise"
         onPress={props.onContact}
-        {...pressFeedback(theme, {
-          minHeight: theme.size.hit,
-          justifyContent: "center",
-        })}
-      >
-        <Text role="callout" strong>
-          Contact us
-        </Text>
-      </Pressable>
-    </View>
+      />
+    </Stack>
   );
 }

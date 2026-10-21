@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
+import { answer, asked } from "./space-native.support";
 import {
   chatsCaption,
   emptyText,
 } from "../../../packages/client/messenger/src/features/groups/components/space/chats-text";
 import {
+  askFirst,
   changeRoleQuestion,
   deleteSpaceQuestion,
   leaveQuestion,
@@ -15,7 +17,7 @@ import { shareInvite } from "../../../packages/client/messenger/src/features/gro
 import { inviteMessage } from "../../../packages/client/messenger/src/features/groups/invite-link";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { memberActions } from "../../../packages/client/messenger/src/features/groups/components/space/member-actions";
+import { chooseMemberAction } from "../../../packages/client/messenger/src/features/groups/components/space/member-actions";
 import {
   resubscribeAndTell,
   resubscribeRow,
@@ -88,20 +90,16 @@ test("the Resubscribe row follows who owns the Space and whether it is paused, a
     ).toBeNull();
 });
 
-function presenter() {
+/** A stand-in for the app's dialog that says how something ended: what it was told, as "title: message". */
+function teller() {
   const log: string[] = [];
-  const fake: ActionPresenter = {
-    sheet: noop,
-    alert: (title, buttons, message) =>
-      log.push(
-        `${title}: ${message ?? ""} [${buttons.map((b) => b.text).join("|")}]`,
-      ),
-    share: noop,
+  return {
+    tell: (title: string, message: string) => log.push(`${title}: ${message}`),
+    log,
   };
-  return { fake, log };
 }
 
-test("each way a resubscribe ends is said in a native alert, nothing when the person cancelled, and a failed request says why", async () => {
+test("each way a resubscribe ends is said in the app's dialog, nothing when the person cancelled, and a failed request says why", async () => {
   const outcomes: ResubscribeOutcome[] = [
     { kind: "resubscribed" },
     { kind: "pending" },
@@ -112,7 +110,7 @@ test("each way a resubscribe ends is said in a native alert, nothing when the pe
     { kind: "refused", reason: "not_owner" } as never,
   ];
   for (const outcome of outcomes) {
-    const told = presenter();
+    const told = teller();
     const ids: string[] = [];
     await resubscribeAndTell(
       {
@@ -124,15 +122,15 @@ test("each way a resubscribe ends is said in a native alert, nothing when the pe
           resubscribeText(done, "ios"),
       },
       "group-1",
-      told.fake,
+      told.tell,
     );
     expect(ids).toEqual(["group-1"]);
     expect(told.log).toEqual([
-      `Resubscribe: ${resubscribeText(outcome, "ios")} [OK]`,
+      `Resubscribe: ${resubscribeText(outcome, "ios")}`,
     ]);
-    expect(told.log[0]).not.toBe("Resubscribe:  [OK]");
+    expect(told.log[0]).not.toBe("Resubscribe: ");
   }
-  const cancelled = presenter();
+  const cancelled = teller();
   await resubscribeAndTell(
     {
       resubscribe: () => Promise.resolve({ kind: "cancelled" }),
@@ -140,20 +138,20 @@ test("each way a resubscribe ends is said in a native alert, nothing when the pe
         resubscribeText(done, "android"),
     },
     "group-1",
-    cancelled.fake,
+    cancelled.tell,
   );
   expect(cancelled.log).toEqual([]);
-  const failed = presenter();
+  const failed = teller();
   await resubscribeAndTell(
     {
       resubscribe: () => Promise.reject(new Error("offline")),
       resubscribeWords: () => "",
     },
     "group-1",
-    failed.fake,
+    failed.tell,
   );
   expect(failed.log).toEqual([
-    "Resubscribe: Could not reach the Space service. Try again. [OK]",
+    "Resubscribe: Could not reach the Space service. Try again.",
   ]);
 });
 
@@ -221,57 +219,98 @@ test("leaving asks what leaves the phone, deleting asks what every member loses,
   expect(ran).toEqual(["leave", "delete"]);
 });
 
-test("a tap on a member lists the changes the viewer may make, none run before its confirmation", () => {
+test("a tap on a member lists the changes the viewer may make, none run before its confirmation", async () => {
   const log: string[] = [];
   const changes = {
-    ask: (confirmation: r<Confirmation>) => {
-      log.push(`ask ${confirmation.title}`);
-      confirmation.actions[0]?.run("");
-    },
+    ask: askFirst,
     setRole: (member: r<{ name: string }>, role: string) =>
       log.push(`role ${member.name} ${role}`),
     remove: (member: r<{ name: string }>) => log.push(`remove ${member.name}`),
   };
-  const [, ada, ben] = ownerRows;
-  const adaActions = memberActions(ada!, changes);
-  expect(adaActions.map((action) => action.label)).toEqual([
-    "Make member",
-    "Remove from Space",
-  ]);
-  expect(adaActions.map((action) => action.destructive === true)).toEqual([
-    false,
-    true,
-  ]);
+  /** What the list offers for a member, as its labels; the list is closed again. */
+  const offered = async (member: Parameters<typeof chooseMemberAction>[0]) => {
+    asked.length = 0;
+    chooseMemberAction(member, changes);
+    const labels = (asked[0]?.choices ?? []).map((choice) => choice.label);
+    await answer(null);
+    return labels;
+  };
+  const [owner, ada, ben] = ownerRows;
+  expect(await offered(ada!)).toEqual(["Make member", "Remove from Space"]);
   expect(log).toEqual([]);
-  adaActions[0]!.onPress();
-  adaActions[1]!.onPress();
-  expect(log).toEqual([
-    "ask Make Ada a member?",
-    "role Ada member",
-    "ask Remove Ada from the Space?",
-    "remove Ada",
-  ]);
-  expect(memberActions(ben!, changes).map((action) => action.label)).toEqual([
-    "Make admin",
-    "Remove from Space",
-  ]);
+  // Make member asks first, then runs.
+  asked.length = 0;
+  chooseMemberAction(ada!, changes);
+  await answer("Make member");
+  expect(asked[1]?.title).toBe("Make Ada a member?");
+  expect(log).toEqual([]);
+  await answer(asked[1]!.choices[0]!.label);
+  expect(log).toEqual(["role Ada member"]);
+  expect(await offered(ben!)).toEqual(["Make admin", "Remove from Space"]);
   // The owner's own row has no change; an admin removes a member but gives no role.
-  expect(memberActions(ownerRows[0]!, changes)).toEqual([]);
+  expect(await offered(owner!)).toEqual([]);
   const adminOfBen = memberRow(MEMBERS[2], {
     role: "admin",
     expired: false,
     selfId: "ada",
   });
-  expect(
-    memberActions(adminOfBen, changes).map((action) => action.label),
-  ).toEqual(["Remove from Space"]);
+  expect(await offered(adminOfBen)).toEqual(["Remove from Space"]);
   // An expired Space can no longer be changed.
   const expired = memberRow(MEMBERS[2], {
     role: "owner",
     expired: true,
     selfId: "owner",
   });
-  expect(memberActions(expired, changes)).toEqual([]);
+  expect(await offered(expired)).toEqual([]);
+});
+
+test("a confirmation is asked in the app's dialog, in its words, and runs only when the person goes ahead", async () => {
+  asked.length = 0;
+  const ran: string[] = [];
+  askFirst(removeMemberQuestion("Ben", () => ran.push("remove")));
+  expect(asked).toEqual([
+    {
+      title: "Remove Ben from the Space?",
+      message: "They lose access to the Space's shared memories.",
+      choices: [{ label: "Remove", tone: "destructive" }],
+      cancel: "Cancel",
+    },
+  ]);
+  await answer(null);
+  expect(ran).toEqual([]);
+  askFirst(leaveQuestion("Family", () => ran.push("leave")));
+  await answer("Leave");
+  expect(ran).toEqual(["leave"]);
+});
+
+test("a tap on a member offers their changes in the app's dialog, titled with their name, a loss in red, each asking its confirmation", async () => {
+  asked.length = 0;
+  const log: string[] = [];
+  const changes = {
+    ask: askFirst,
+    setRole: (member: r<{ name: string }>, role: string) =>
+      log.push(`role ${member.name} ${role}`),
+    remove: (member: r<{ name: string }>) => log.push(`remove ${member.name}`),
+  };
+  const [, ada] = ownerRows;
+  chooseMemberAction(ada!, changes);
+  expect(asked[0]).toMatchObject({
+    title: "Ada",
+    choices: [
+      { label: "Make member", tone: "default" },
+      { label: "Remove from Space", tone: "destructive" },
+    ],
+  });
+  await answer("Remove from Space");
+  expect(asked[1]?.title).toBe("Remove Ada from the Space?");
+  expect(log).toEqual([]);
+  await answer("Remove");
+  expect(log).toEqual(["remove Ada"]);
+  // Cancelling the list changes nothing and asks nothing more.
+  chooseMemberAction(ada!, changes);
+  await answer(null);
+  expect(asked).toHaveLength(3);
+  expect(log).toEqual(["remove Ada"]);
 });
 
 test("the caption says what the selection means or why it is not known, and an empty list says why", () => {
@@ -333,14 +372,15 @@ test("every way to share an invitation sends the same message: who invites to wh
     `Join “Family” on telephone.computer: telephone-computer://join/${token}`,
   ]);
   expect(sent[0]).toBe(inviteMessage("Family", token));
-  // The invite page's link, on a Space and in the new Space flow, goes through it, never through a message of
-  // its own.
+  // The invite page's link, on a Space and in the new Space flow, goes through it (`shareInviteNow` hands it
+  // the system's share sheet), never through a message of its own.
+  expect(section("system.ts")).toContain("shareInvite(nativeActions,");
   for (const file of [
     "../../hooks/useSpaceInvitePage.ts",
-    "../../screens/InviteMembersScreen.tsx",
+    "../../hooks/useInviteDraft.ts",
   ]) {
     const source = section(file);
-    expect(source).toContain("shareInvite(nativeActions,");
+    expect(source).toContain("shareInviteNow(");
     expect(source).not.toContain("Share.share");
     expect(source).not.toContain("nativeActions.share(");
     expect(source).not.toContain("inviteMessage");

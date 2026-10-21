@@ -40,6 +40,7 @@ export {
 
 export {
   EmptyState,
+  FormBlock,
   FormRow,
   FormSection,
   GroupedList,
@@ -52,6 +53,7 @@ export {
   Row,
   SelectionMark,
   type EmptyStateProps,
+  type FormBlockProps,
   type FormRowProps,
   type FormSectionProps,
   type GroupedListProps,
@@ -108,12 +110,15 @@ export {
   IconTile,
   NetworkBadge,
   SpaceIcon,
+  SpaceIconPicker,
   type AvatarProps,
   type BadgeProps,
   type BrandLogoProps,
   type HeroIconProps,
   type IconTileProps,
   type NetworkBadgeProps,
+  type SpaceIconChoice,
+  type SpaceIconPickerProps,
   type SpaceIconProps,
 } from "./identity";
 

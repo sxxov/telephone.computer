@@ -206,6 +206,9 @@ export function IconListPage() {
       <Variant name="Benefits">
         <IconList items={BENEFITS} />
       </Variant>
+      <Variant name="Benefits that are the page's point: hero glyphs">
+        <IconList items={BENEFITS} size="hero" />
+      </Variant>
       <Variant name="Facts, one with a detail">
         <IconList
           items={[

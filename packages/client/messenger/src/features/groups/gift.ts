@@ -26,16 +26,13 @@ export function countAt(elapsed: number, total: number): number {
 export const GIFT_CAPTION = "credits";
 
 /**
- * The owner's gift notice (C134), word for word, with the gift's count, in the
- * paragraphs the owner marked (C137). Every new Space shows it (one page for
- * every Space, C137); the count follows the seats of the plan, so a Team Space
- * says 100,000.
+ * The owner's gift notice, word for word (R3-10), with the gift's count:
+ * every new Space shows it (one page for every Space, C137), and the count
+ * follows the seats of the plan, so a Team Space says 100,000.
  */
 export function giftNotice(credits: number): readonly string[] {
   return [
-    "Memorising your account counts against your monthly usage.",
-    `As a welcome gift, here's ${creditsText(credits)} extra credits to get you up and going with all of your historical messages.`,
-    "Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.",
+    `As a welcome gift, we're providing you ${creditsText(credits)} extra credits to get you up & running with all of your historical messages, at no extra cost.`,
   ];
 }
 

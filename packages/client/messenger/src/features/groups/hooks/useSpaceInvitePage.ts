@@ -1,12 +1,13 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { changePlanHref } from "../../billing/plans-route";
-import { useConfirm } from "../../../ui/form/ConfirmHost";
-import { nativeActions } from "../../../ui/form/native-actions";
 import type { ReadyAccount } from "../api";
 import type { InviteAddress } from "../components/invite/InviteSections";
-import { revokeLinkQuestion } from "../components/space/confirmations";
-import { shareInvite } from "../components/space/share";
+import {
+  askFirst,
+  revokeLinkQuestion,
+} from "../components/space/confirmations";
+import { shareInviteNow } from "../components/space/system";
 import { addEmail } from "../draft";
 import type { SpaceInvitation } from "../invitations";
 import { linkAnswerText, linkRows } from "../invite-links";
@@ -38,14 +39,14 @@ function useShareLink(account: ReadyAccount, group: r<GroupItem>) {
   const issued = useIssuedLink();
   const share = () => {
     if (issued?.groupId === group.groupId) {
-      shareInvite(nativeActions, group.name, issued.token);
+      shareInviteNow(group.name, issued.token);
       return;
     }
     create.mutate(undefined, {
       onSuccess: (made) => {
         if (made.kind !== "created") return;
         setIssuedLink({ ...made, groupId: group.groupId });
-        shareInvite(nativeActions, group.name, made.token);
+        shareInviteNow(group.name, made.token);
       },
     });
   };
@@ -59,7 +60,6 @@ function useShareLink(account: ReadyAccount, group: r<GroupItem>) {
  */
 export function useSpaceInvitePage(account: ReadyAccount, group: r<GroupItem>) {
   const router = useRouter();
-  const ask = useConfirm();
   const allowed = canInvite(group);
   const invitations = useSpaceInvitations(account, group.groupId, allowed);
   const send = useSendInvites(account, group.groupId);
@@ -107,13 +107,18 @@ export function useSpaceInvitePage(account: ReadyAccount, group: r<GroupItem>) {
         ? () => router.push(changePlanHref(group.groupId))
         : null,
     links: {
-      rows: linkRows(links.items),
-      more: links.hasMore
-        ? { loading: links.loadingMore, onLoad: links.loadMore }
-        : null,
+      read: {
+        items: linkRows(links.items),
+        state: links.state,
+        failed: links.failed,
+        hasMore: links.hasMore,
+        loadingMore: links.loadingMore,
+        loadMore: links.loadMore,
+        retry: links.retry,
+      },
       busy: revokeLink.isPending,
       onRevoke: (linkId: string) =>
-        ask(revokeLinkQuestion(() => revokeLink.mutate(linkId))),
+        askFirst(revokeLinkQuestion(() => revokeLink.mutate(linkId))),
     },
   };
 }

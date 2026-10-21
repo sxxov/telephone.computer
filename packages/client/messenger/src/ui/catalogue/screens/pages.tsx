@@ -41,7 +41,7 @@ export function ScreenHeaderPage() {
         <ScreenHeader
           title="Message info"
           display="inline"
-          {...(query.below === "1" ? { contentBelow: true } : {})}
+          {...(query.below === "1" ? { opaque: true } : {})}
         />
       ) : (
         <ScreenHeader {...header} />

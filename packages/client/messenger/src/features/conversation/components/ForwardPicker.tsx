@@ -33,7 +33,7 @@ type ForwardPickerProps = {
 export function ForwardPicker(props: r<ForwardPickerProps>) {
   return (
     <>
-      <ScreenHeader title="Forward To" display="inline" contentBelow />
+      <ScreenHeader title="Forward To" display="inline" opaque />
       <SelectableList
         items={props.items}
         selected={props.selected}

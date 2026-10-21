@@ -12,7 +12,7 @@ import { iconLook } from "../icon";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { updateDraft, useGroupDraft } from "../hooks/useGroupDraft";
 import { useSubscribe } from "../hooks/useSubscribe";
-import { offerFor, seatsNote } from "../plans";
+import { offerFor, renewalNote, seatsNote } from "../plans";
 import { FLOW_ROUTES } from "../steps";
 
 /** "3 chats · 2 invited": what the Space holds and who it invites. */
@@ -63,6 +63,7 @@ export function SubscriptionScreen() {
       status={subscribe.status}
       onRestore={subscribe.restore}
       note={subscribe.note}
+      renewal={renewalNote(offer, subscribe.platform)}
       legal={legal}
       onLegal={setLegal}
     />

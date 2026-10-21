@@ -8,6 +8,7 @@ import {
   ListStatusPage,
   PagedSectionPage,
 } from "./pages";
+import { FormBlockPage } from "./blockPage";
 import { GroupedListPage } from "./groupedPage";
 import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
 
@@ -23,6 +24,7 @@ export const LIST_PAGES: readonly CataloguePage[] = [
     FormSectionPage,
     "form",
   ),
+  entry("form-block", "Form block", ["FormBlock"], FormBlockPage, "form"),
   entry(
     "list-section",
     "List section",

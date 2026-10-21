@@ -60,3 +60,25 @@ export function headerIndices(entries: readonly r<Entry>[]): number[] {
     entry.kind === "header" ? [index] : [],
   );
 }
+
+/**
+ * Where a letter of the A–Z index jumps: the first group header at or after
+ * it, or the last one when none follows; "#" (names that start with anything
+ * but a letter) is the last. Null with no headers.
+ */
+export function jumpIndex(
+  entries: readonly r<Entry>[],
+  letter: string,
+): number | null {
+  const headers = entries.flatMap((entry: r<Entry>, index: number) =>
+    entry.kind === "header" ? [{ title: entry.title, index }] : [],
+  );
+  const last = headers.at(-1);
+  if (last === undefined) return null;
+  if (letter === "#") return last.index;
+  const found = headers.find(
+    (header: r<{ title: string; index: number }>) =>
+      header.title !== "#" && header.title >= letter,
+  );
+  return (found ?? last).index;
+}

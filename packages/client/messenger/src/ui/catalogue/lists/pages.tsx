@@ -149,6 +149,24 @@ export function FormSectionPage() {
         <FormRow title="A group with no title" />
       </FormSection>
       <FormSection
+        title="With a callout"
+        callout={{
+          tone: "destructive",
+          body: "Could not remove Pixel 8. Check your connection and try again.",
+        }}
+      >
+        <FormRow title="Pixel 8" />
+      </FormSection>
+      <FormSection
+        callout={{
+          icon: "pause",
+          title: "History paused to save usage",
+          body: "A callout alone, with no rows: a banner between groups.",
+          action: { label: "Continue", onPress: NOTHING },
+          secondaryAction: { label: "Keep paused", onPress: NOTHING },
+        }}
+      />
+      <FormSection
         title="Text fields"
         footer="No card around the fields on Android."
         fields
@@ -246,6 +264,27 @@ export function PagedSectionPage() {
           empty="No members yet"
         />
       ))}
+      <PagedSection
+        title="With a lead row and a callout"
+        read={READS["Rows and more"]!}
+        row={(member) => ({
+          key: member.id,
+          title: member.name,
+          leading: { kind: "avatar", name: member.name },
+        })}
+        noun="members"
+        empty="No members yet"
+        lead={{
+          title: "Invite people",
+          leading: { kind: "icon", icon: "invite" },
+          trailing: { kind: "chevron" },
+          onPress: NOTHING,
+        }}
+        callout={{
+          tone: "destructive",
+          body: "You cannot change this member.",
+        }}
+      />
     </FormScreen>
   );
 }

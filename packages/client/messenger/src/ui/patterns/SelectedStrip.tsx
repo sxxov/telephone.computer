@@ -1,4 +1,5 @@
 import type { SourceNetwork } from "@common/contracts/source";
+import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { shortName } from "../../lib/names";
 import { HIDDEN } from "../components/a11y";
@@ -51,29 +52,26 @@ function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
 }
 
 /**
- * While nothing is picked: a pick drawn invisibly, so the strip is exactly as
- * tall as it will be at any text size, with the placeholder over it.
+ * The strip's room while nothing is picked: a pick drawn invisibly, no wider
+ * than nothing, beside what the strip says, so the strip is at least as tall
+ * as it will be with picks at any text size and nothing under it moves (C137).
  */
-function Empty(props: r<{ placeholder: string; margin: number }>) {
+export function StripRoom(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const margin = spaceOf(theme, "screenMargin", width) ?? 0;
   return (
-    <View>
-      <View {...HIDDEN} style={{ opacity: 0, paddingTop: theme.spacing[1] }}>
-        <Pick item={{ key: "", name: "Aa" }} />
-      </View>
+    <View style={{ flexDirection: "row", paddingHorizontal: margin }}>
       <View
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          left: props.margin,
-          right: props.margin,
-          justifyContent: "center",
-        }}
+        {...HIDDEN}
+        style={{ width: 0, overflow: "hidden", paddingTop: theme.spacing[1] }}
       >
-        <Text textStyle="supporting" tone="secondary">
-          {props.placeholder}
-        </Text>
+        <View style={{ opacity: 0 }}>
+          <Pick item={{ key: "", name: "Aa" }} />
+        </View>
+      </View>
+      <View style={{ flex: 1, justifyContent: "center" }}>
+        {props.children}
       </View>
     </View>
   );
@@ -91,7 +89,11 @@ export function SelectedStrip(props: r<SelectedStripProps>) {
   const margin = spaceOf(theme, "screenMargin", width) ?? 0;
   if (props.items.length === 0)
     return props.placeholder === undefined ? null : (
-      <Empty placeholder={props.placeholder} margin={margin} />
+      <StripRoom>
+        <Text textStyle="supporting" tone="secondary">
+          {props.placeholder}
+        </Text>
+      </StripRoom>
     );
   return (
     <ScrollView

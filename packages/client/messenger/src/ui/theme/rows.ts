@@ -12,7 +12,7 @@ import type { Theme } from "./theme";
 export type RowDensity = "chat" | "contact" | "setting";
 
 /** What leads a row, as far as its size goes. */
-type LeadingKind = "avatar" | "icon" | "tile" | "logo";
+type LeadingKind = "avatar" | "space" | "icon" | "tile" | "logo";
 
 type DensityRole = {
   /** The avatar's size role at this density. */
@@ -86,7 +86,8 @@ function leadingWidthOf(
   leading: LeadingKind | undefined,
 ): number {
   if (leading === undefined) return 0;
-  return leading === "avatar"
+  // A Space's icon is drawn at the avatar's size.
+  return leading === "avatar" || leading === "space"
     ? theme.size.avatar[role.avatar]
     : theme.size.tile.row;
 }

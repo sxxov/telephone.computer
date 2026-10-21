@@ -334,6 +334,33 @@ test("an address field adds with its action or the return key, and its action wa
   }
 });
 
+test("an address field that is sending an add waits: its action takes no press and the return key adds nothing", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const added: string[] = [];
+    const sending = draw(AddressField, {
+      ...ADDRESSES,
+      value: "c@example.com",
+      onAdd: () => added.push("add"),
+      busy: true,
+    });
+    expect(pressable(sending, "Add address").props.disabled).toBe(true);
+    // The return key only closes the keyboard.
+    if (kind === "ios")
+      (
+        modifiersOf(one(sending, "SwiftTextField")).find(
+          (modifier) => modifier.$type === "onSubmit",
+        )?.eventListener as (() => void) | undefined
+      )?.();
+    else
+      (
+        one(sending, "OutlinedTextField").props.keyboardActions as
+          { onDone?: () => void } | undefined
+      )?.onDone?.();
+    expect(added).toEqual([]);
+  }
+});
+
 type PickRequest = {
   title: string;
   choices: readonly { key: string; title: string; value?: string }[];

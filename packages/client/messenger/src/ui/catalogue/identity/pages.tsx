@@ -6,14 +6,17 @@ import {
   IconTile,
   NetworkBadge,
   SpaceIcon,
+  SpaceIconPicker,
   type AvatarProps,
   type BadgeProps,
   type BrandLogoProps,
   type HeroIconProps,
   type IconTileProps,
   type NetworkBadgeProps,
+  type SpaceIconPickerProps,
   type SpaceIconProps,
 } from "../../index";
+import { useState } from "react";
 import { Cluster, NOTHING, Variant, Variants } from "../Demo";
 import { SAMPLE_PICTURE } from "../sampleImage";
 
@@ -251,6 +254,13 @@ const SPACES: readonly (SpaceIconProps & { variant: string })[] = [
     name: "Travel",
     size: "header",
   },
+  {
+    variant: "The (+): its icon can be set (R3-47)",
+    look: { icon: "camera", tone: null },
+    name: "Family",
+    size: "header",
+    addBadge: true,
+  },
 ];
 
 export function SpaceIconPage() {
@@ -261,6 +271,50 @@ export function SpaceIconPage() {
           <SpaceIcon {...space} />
         </Variant>
       ))}
+    </Variants>
+  );
+}
+
+const GLYPHS: SpaceIconPickerProps["glyphs"] = [
+  { key: "space", icon: "space", label: "Layers" },
+  { key: "home", icon: "home", label: "Home" },
+  { key: "heart", icon: "heart", label: "Heart" },
+  { key: "work", icon: "work", label: "Briefcase" },
+  { key: "school", icon: "school", label: "School" },
+  { key: "star", icon: "star", label: "Star" },
+];
+const COLORS: SpaceIconPickerProps["colors"] = [
+  { key: "blue", tone: 0, label: "Blue" },
+  { key: "orange", tone: 1, label: "Orange" },
+  { key: "green", tone: 2, label: "Green" },
+  { key: "purple", tone: 3, label: "Purple" },
+  { key: "red", tone: 4, label: "Red" },
+  { key: "teal", tone: 5, label: "Teal" },
+];
+
+/** One picker the page's person can use: none chosen until they press it. */
+function Picker(props: r<{ initial: SpaceIconPickerProps["value"] }>) {
+  const [value, setValue] = useState(props.initial);
+  return (
+    <SpaceIconPicker
+      name="Family"
+      glyphs={GLYPHS}
+      colors={COLORS}
+      value={value}
+      onChange={setValue}
+    />
+  );
+}
+
+export function SpaceIconPickerPage() {
+  return (
+    <Variants>
+      <Variant name="None chosen: the camera with the (+), which starts choosing">
+        <Picker initial={null} />
+      </Variant>
+      <Variant name="Chosen: its colour and glyph to change, or Remove icon">
+        <Picker initial={{ glyph: "heart", color: "orange" }} />
+      </Variant>
     </Variants>
   );
 }

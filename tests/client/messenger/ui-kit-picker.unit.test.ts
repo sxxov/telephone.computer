@@ -22,13 +22,16 @@ const patterns = await kitModule("patterns/index.ts");
 const SelectableList = patterns.SelectableList as Component;
 const SelectedStrip = patterns.SelectedStrip as Component;
 const PickerSheet = patterns.SearchablePickerSheet as Component;
-const { nextPicks, entriesOf } = (await kitModule("patterns/selection.ts")) as {
+const { nextPicks, entriesOf, jumpIndex } = (await kitModule(
+  "patterns/selection.ts",
+)) as {
   nextPicks: (
     selected: readonly string[],
     key: string,
     max: number | undefined,
   ) => readonly string[];
   entriesOf: (items: readonly unknown[]) => Record<string, unknown>[];
+  jumpIndex: (entries: readonly unknown[], letter: string) => number | null;
 };
 
 const PLATFORMS = ["ios", "android"] as const;
@@ -389,5 +392,71 @@ test("a pick asked through `pickers` draws in the host beside the form, searches
     expect(await dismissed).toBeNull();
     host.unmount();
   }
+  onPlatform("ios");
+});
+
+test("in a flow, a callout takes the empty strip's place (R3-41) and gives way to the picks; the strip keeps the picks a search leaves out", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const callout = {
+      tone: "info",
+      body: "No chats selected yet. Pick at least one to continue.",
+    };
+    const none = draw(SelectableList, picker({ selected: [], callout }));
+    expect(text(none)).toContain("Pick at least one to continue.");
+    expect(text(none)).not.toContain("Chats you pick show here.");
+    const some = draw(SelectableList, picker({ callout }));
+    expect(text(some)).not.toContain("Pick at least one to continue.");
+    // A search narrowed the list to Ben; Aisha, picked, stays in the strip.
+    const narrowed = draw(
+      SelectableList,
+      picker({
+        items: [CHATS[2]],
+        selected: ["aisha", "ben"],
+        picked: [CHATS[0], CHATS[2]],
+      }),
+    );
+    const removes = everyNode(narrowed)
+      .map((node: r<Node>) => node.props.accessibilityLabel)
+      .filter((label: unknown) => String(label).startsWith("Remove"));
+    expect(removes).toEqual(["Remove Aisha Rahman", "Remove Ben Ong"]);
+  }
+  onPlatform("ios");
+});
+
+test("the A–Z index sits in a column of its own beside the list, and a letter jumps to the first group at or after it, # to the last", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const letters = ["A", "B", "C", "#"];
+    const tree = draw(SelectableList, picker({ index: letters }));
+    const [strip] = everyNode(tree).filter(
+      (node: r<Node>) => node.props.accessibilityLabel === "Jump to letter",
+    );
+    expect(strip).toBeDefined();
+    // The list and the index are siblings in one row, so no row's mark lies under a letter.
+    const row = everyNode(tree).find(
+      (node: r<Node>) =>
+        nodes(node, "FlashList").length === 1 &&
+        everyNode(node).includes(strip!) &&
+        (node.props.style as { flexDirection?: string } | undefined)
+          ?.flexDirection === "row",
+    );
+    expect(row).toBeDefined();
+    expect(
+      everyNode(draw(SelectableList, picker({ index: letters, items: [] })))
+        .map((node: r<Node>) => node.props.accessibilityLabel)
+        .includes("Jump to letter"),
+    ).toBe(false);
+  }
+  const entries = entriesOf([
+    ...CHATS,
+    { key: "zed", name: "Zed", group: "Z" },
+    { key: "1", name: "123", group: "#" },
+  ]);
+  // Headers: A at 0, B at 3, Z at 5, # at 7.
+  expect(jumpIndex(entries, "A")).toBe(0);
+  expect(jumpIndex(entries, "C")).toBe(5);
+  expect(jumpIndex(entries, "#")).toBe(7);
+  expect(jumpIndex([], "A")).toBeNull();
   onPlatform("ios");
 });

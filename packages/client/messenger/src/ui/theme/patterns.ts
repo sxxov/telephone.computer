@@ -8,6 +8,8 @@ import { IOS_SIZES } from "./sizes";
 export const PATTERN_ROLES = {
   /** The accent ring round a chosen card (ui.md 3.9: "The selected card has an accent ring"), in points or dp. */
   choiceRing: 2,
+  /** A Space colour's swatch inside its touch target (Space Details), the ring round it included. */
+  swatch: 28,
   /**
    * The share of the window a sheet's list takes while the sheet fits its
    * content (today's sheet, UL-14 may give it detents): the search field

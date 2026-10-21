@@ -1,5 +1,6 @@
 import type { Confirmation } from "../../../../ui/form/confirm";
 import type { RowAction } from "../../../../ui/form/actions";
+import { dialogs } from "../../../../ui/overlays/dialogs";
 import type { MemberRow } from "../../members";
 import { changeRoleQuestion, removeMemberQuestion } from "./confirmations";
 
@@ -16,7 +17,7 @@ type Changes = {
  * the role the owner can give instead, and Remove, which is destructive. None
  * runs by itself: each asks its confirmation first.
  */
-export function memberActions(
+function memberActions(
   member: r<MemberRow>,
   changes: r<Changes>,
 ): readonly RowAction[] {
@@ -42,4 +43,30 @@ export function memberActions(
         ),
     });
   return actions;
+}
+
+/**
+ * Offers what the viewer may do with a member in the app's dialog, titled
+ * with their name, and runs the choice taken (which asks its own
+ * confirmation). A loss is drawn in the destructive tone.
+ */
+export function chooseMemberAction(
+  member: r<MemberRow>,
+  changes: r<Changes>,
+): void {
+  const actions = memberActions(member, changes);
+  void dialogs
+    .choose({
+      title: member.name,
+      choices: actions.map((action: r<RowAction>, index: number) => ({
+        key: String(index),
+        label: action.label,
+        ...(action.destructive === true
+          ? { tone: "destructive" as const }
+          : {}),
+      })),
+    })
+    .then((key: string | null) => {
+      if (key !== null) actions[Number(key)]?.onPress();
+    });
 }

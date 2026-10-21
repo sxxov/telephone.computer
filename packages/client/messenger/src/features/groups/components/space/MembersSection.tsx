@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import {
   useMembers,
   useRemoveMember,
@@ -5,18 +6,36 @@ import {
   type ReadyAccount,
 } from "../../api";
 import { canInvite } from "../../hooks/useSpaceInvitePage";
-import { spaceInviteHref } from "../../steps";
 import { memberRow, type Member, type MemberRow } from "../../members";
 import type { GroupItem } from "../../requests";
+import { spaceInviteHref } from "../../steps";
 import { errorText, memberChangeText } from "../../text";
-import { useRouter } from "expo-router";
-import { useTheme } from "../../../../ui/theme/useTheme";
-import { presentActions } from "../../../../ui/form/actions";
-import { useConfirm } from "../../../../ui/form/ConfirmHost";
-import { nativeActions } from "../../../../ui/form/native-actions";
-import { removeMemberQuestion } from "./confirmations";
-import { memberActions } from "./member-actions";
-import { MembersView } from "./MembersView";
+import { askFirst, removeMemberQuestion } from "./confirmations";
+import { chooseMemberAction } from "./member-actions";
+import { MembersView, type MembersViewProps } from "./MembersView";
+
+/** The members' read as the section reads it: their rows, and what the read is doing. */
+function membersRead(
+  members: r<ReturnType<typeof useMembers>>,
+  rows: readonly MemberRow[],
+): MembersViewProps["read"] {
+  const ready = members.read.kind === "ready";
+  return {
+    items: rows,
+    state: ready
+      ? rows.length === 0
+        ? "empty"
+        : "ready"
+      : members.failed
+        ? "failed"
+        : "pending",
+    failed: members.failed,
+    hasMore: ready && members.hasMore,
+    loadingMore: members.loadingMore,
+    loadMore: members.loadMore,
+    retry: members.retry,
+  };
+}
 
 /**
  * The Space's members and what the viewer may do with each. Every change
@@ -27,12 +46,9 @@ export function MembersSection(
 ) {
   const { account, group } = props;
   const router = useRouter();
-  const platform = useTheme().platform;
-  const ask = useConfirm();
   const members = useMembers(account, group.groupId);
   const remove = useRemoveMember(account, group.groupId);
   const role = useSetMemberRole(account, group.groupId);
-  const { read } = members;
   const failure = remove.isError ? remove.error : role.error;
   const answer = role.data ?? remove.data;
   const viewer = {
@@ -40,42 +56,29 @@ export function MembersSection(
     expired: group.status === "expired",
     selfId: account.userId,
   };
-  const removeMember = (member: r<MemberRow>) =>
-    remove.mutate(member.memberTenantId);
+  const rows =
+    members.read.kind === "ready"
+      ? members.read.members.map((member: r<Member>) =>
+          memberRow(member, viewer),
+        )
+      : [];
   return (
     <MembersView
-      state={
-        members.failed ? "failed" : read.kind === "ready" ? "ready" : "loading"
-      }
-      onRetry={members.retry}
-      rows={
-        read.kind === "ready"
-          ? read.members.map((member: r<Member>) => memberRow(member, viewer))
-          : []
-      }
-      more={
-        read.kind === "ready" && members.hasMore
-          ? { loading: members.loadingMore, onLoad: members.loadMore }
-          : null
-      }
+      read={membersRead(members, rows)}
       onMember={(member: r<MemberRow>) =>
-        presentActions(
-          nativeActions,
-          platform,
-          member.name,
-          memberActions(member, {
-            ask,
-            setRole: (target, next) =>
-              role.mutate({
-                memberTenantId: target.memberTenantId,
-                role: next,
-              }),
-            remove: removeMember,
-          }),
-        )
+        chooseMemberAction(member, {
+          ask: askFirst,
+          setRole: (target, next) =>
+            role.mutate({ memberTenantId: target.memberTenantId, role: next }),
+          remove: (target) => remove.mutate(target.memberTenantId),
+        })
       }
       onRemove={(member: r<MemberRow>) =>
-        ask(removeMemberQuestion(member.name, () => removeMember(member)))
+        askFirst(
+          removeMemberQuestion(member.name, () =>
+            remove.mutate(member.memberTenantId),
+          ),
+        )
       }
       status={
         failure !== null

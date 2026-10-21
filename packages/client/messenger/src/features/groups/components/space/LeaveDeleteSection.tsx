@@ -3,8 +3,7 @@ import { useDeleteGroup, useLeaveGroup, type ReadyAccount } from "../../api";
 import { chooseGroupView, useGroupView } from "../../hooks/useGroupView";
 import type { GroupItem } from "../../requests";
 import { deleteText, errorText } from "../../text";
-import { useConfirm } from "../../../../ui/form/ConfirmHost";
-import { deleteSpaceQuestion, leaveQuestion } from "./confirmations";
+import { askFirst, deleteSpaceQuestion, leaveQuestion } from "./confirmations";
 import { LeaveDeleteView } from "./LeaveDeleteView";
 
 /**
@@ -16,7 +15,6 @@ export function LeaveDeleteSection(
   props: r<{ account: ReadyAccount; group: GroupItem }>,
 ) {
   const router = useRouter();
-  const ask = useConfirm();
   const view = useGroupView();
   const { group } = props;
   const owner = group.role === "owner";
@@ -35,7 +33,7 @@ export function LeaveDeleteSection(
       owner={owner}
       busy={leave.isPending || remove.isPending}
       onAsk={() =>
-        ask(
+        askFirst(
           owner
             ? deleteSpaceQuestion(group.name, () =>
                 remove.mutate(undefined, { onSuccess: done }),

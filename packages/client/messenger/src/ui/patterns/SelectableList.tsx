@@ -1,10 +1,12 @@
-import { FlashList } from "@shopify/flash-list";
-import { useMemo, useState } from "react";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { useMemo, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
+import { Callout, type CalloutProps } from "../feedback/Callout";
 import { SearchField, type SearchFieldProps } from "../fields/SearchField";
+import { LetterIndex } from "../lists/LetterIndex";
 import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
 import { Row } from "../lists/Row";
 import { Text } from "../primitives/Text";
@@ -13,11 +15,12 @@ import { useTheme } from "../theme/useTheme";
 import {
   entriesOf,
   headerIndices,
+  jumpIndex,
   nextPicks,
   type Entry,
   type SelectableItem,
 } from "./selection";
-import { SelectedStrip } from "./SelectedStrip";
+import { SelectedStrip, StripRoom } from "./SelectedStrip";
 import { GroupHeader, SelectAllRow, type SelectAll } from "./parts/selectable";
 
 export type SelectableListProps = {
@@ -29,6 +32,12 @@ export type SelectableListProps = {
   items: readonly SelectableItem[];
   /** The keys picked, in the order they were picked. */
   selected: readonly string[];
+  /**
+   * The picked items themselves, when the list's items may not hold them all
+   * (a search narrows the list, or the list is still being read): the strip
+   * draws these. Without it the strip finds each pick among the items.
+   */
+  picked?: readonly SelectableItem[];
   onChange: (selected: readonly string[]) => void;
   /** The most that can be picked; 1 makes each row a single choice and drops the strip. */
   max?: number;
@@ -39,12 +48,50 @@ export type SelectableListProps = {
   selectAll?: SelectAll;
   /** What the strip says while nothing is picked; it keeps its height. */
   stripPlaceholder?: string;
+  /**
+   * In a flow, what the strip's place says while nothing is picked, as a
+   * callout (§0 R-10, R3-41): "Pick at least one to continue". It takes the
+   * placeholder's place and the strip's room.
+   */
+  callout?: CalloutProps;
+  /**
+   * The A–Z index (`LetterIndex`) in its own column beside the list, so no
+   * row's mark sits under it: a letter jumps to the first group at or after
+   * it. For a long list grouped by first letter (Choose Chats).
+   */
+  index?: readonly string[];
   /** What the list is doing: in the rows' place when there are none (reading, no match), else at its end. */
   status?: ListStatusProps;
   /** The end of the list came into view: read the next page. */
   onEndReached?: () => void;
   action?: ActionAreaProps;
 };
+
+/** The picks, or while there are none the callout (in the strip's room) or the placeholder. */
+function Strip(
+  props: r<
+    SelectableListProps & {
+      strip: SelectableListProps["items"];
+      onRemove: (key: string) => void;
+    }
+  >,
+) {
+  if (props.strip.length === 0 && props.callout !== undefined)
+    return (
+      <StripRoom>
+        <Callout {...props.callout} />
+      </StripRoom>
+    );
+  return (
+    <SelectedStrip
+      items={props.strip}
+      onRemove={props.onRemove}
+      {...(props.stripPlaceholder === undefined
+        ? {}
+        : { placeholder: props.stripPlaceholder })}
+    />
+  );
+}
 
 /** Everything above the list, pinned: the title, the picked strip, the help and the search (§0 R-6). */
 function Top(
@@ -68,15 +115,7 @@ function Top(
           </Text>
         </View>
       )}
-      {multi ? (
-        <SelectedStrip
-          items={props.strip}
-          onRemove={props.onRemove}
-          {...(props.stripPlaceholder === undefined
-            ? {}
-            : { placeholder: props.stripPlaceholder })}
-        />
-      ) : null}
+      {multi ? <Strip {...props} /> : null}
       {props.help === undefined ? null : (
         <View
           style={{
@@ -98,6 +137,41 @@ function Top(
   );
 }
 
+/**
+ * One item's row with its mark. It is off while the whole list is, or, for a
+ * multiple choice past `max`, until a pick is taken out.
+ */
+function ItemRow(
+  props: r<{
+    entry: Extract<Entry, { kind: "row" }>;
+    kind: "single" | "multi";
+    picked: boolean;
+    off: boolean;
+    onToggle: (key: string) => void;
+  }>,
+) {
+  const { item, segment } = props.entry;
+  return (
+    <Row
+      density="contact"
+      title={item.name}
+      {...(item.subtitle === undefined ? {} : { subtitle: item.subtitle })}
+      leading={{
+        kind: "avatar",
+        name: item.name,
+        ...(item.seed === undefined ? {} : { seed: item.seed }),
+        ...(item.photo === undefined ? {} : { photo: item.photo }),
+        ...(item.badge === undefined ? {} : { badge: item.badge }),
+        ...(item.kind === "group" ? { group: true } : {}),
+      }}
+      selection={{ kind: props.kind, selected: props.picked }}
+      segment={segment}
+      disabled={props.off}
+      onPress={() => props.onToggle(item.key)}
+    />
+  );
+}
+
 /** The scrolling part: Select All, then the rows under their group headers, then what the list is doing. */
 function List(
   props: r<SelectableListProps & { onToggle: (key: string) => void }>,
@@ -106,7 +180,8 @@ function List(
   const area = useActionAreaInset();
   // Without a bottom action the list still ends clear of the home indicator or the navigation bar.
   const inset = Math.max(area, useSafeAreaInsets().bottom);
-  // Android's sticky headers read the list's layouts, which exist only after its first layout (see ChooserList).
+  // Android's sticky headers read the list's layouts (FlashList's StickyHeaders), which exist only after its first
+  // layout: asked for them on its first frame it throws "not enough layouts", so they start with the first layout.
   const [loaded, setLoaded] = useState(false);
   const entries = useMemo(() => entriesOf(props.items), [props.items]);
   const picked = new Set(props.selected);
@@ -118,8 +193,15 @@ function List(
     () => ({ selected: props.selected, disabled: props.disabled }),
     [props.selected, props.disabled],
   );
-  return (
+  const listRef = useRef<FlashListRef<Entry>>(null);
+  const jump = (letter: string) => {
+    const index = jumpIndex(entries, letter);
+    if (index !== null)
+      void listRef.current?.scrollToIndex({ index, animated: false });
+  };
+  const list = (
     <FlashList
+      ref={listRef}
       data={entries}
       extraData={redraw}
       keyExtractor={(entry: r<Entry>) => entry.key}
@@ -128,31 +210,15 @@ function List(
         item.kind === "header" ? (
           <GroupHeader title={item.title} />
         ) : (
-          <Row
-            density="contact"
-            title={item.item.name}
-            {...(item.item.subtitle === undefined
-              ? {}
-              : { subtitle: item.item.subtitle })}
-            leading={{
-              kind: "avatar",
-              name: item.item.name,
-              ...(item.item.seed === undefined ? {} : { seed: item.item.seed }),
-              ...(item.item.photo === undefined
-                ? {}
-                : { photo: item.item.photo }),
-              ...(item.item.badge === undefined
-                ? {}
-                : { badge: item.item.badge }),
-              ...(item.item.kind === "group" ? { group: true } : {}),
-            }}
-            selection={{ kind, selected: picked.has(item.item.key) }}
-            segment={item.segment}
-            disabled={
+          <ItemRow
+            entry={item}
+            kind={kind}
+            picked={picked.has(item.item.key)}
+            off={
               props.disabled === true ||
               (full && kind === "multi" && !picked.has(item.item.key))
             }
-            onPress={() => props.onToggle(item.item.key)}
+            onToggle={props.onToggle}
           />
         )
       }
@@ -181,6 +247,15 @@ function List(
       }
     />
   );
+  if (props.index === undefined || props.items.length === 0) return list;
+  return (
+    <View style={{ flex: 1, flexDirection: "row" }}>
+      <View style={{ flex: 1 }}>{list}</View>
+      <View style={{ justifyContent: "center" }}>
+        <LetterIndex letters={props.index} onChange={jump} />
+      </View>
+    </View>
+  );
 }
 
 /**
@@ -192,27 +267,35 @@ function List(
  * headers, each with its mark (§0 R-5: a radio when `max` is 1, else a round
  * check on iOS and a checkbox on Android), and what the list is doing; the
  * bottom action floats over its end. Rows past `max` are off until a pick is
- * taken out.
+ * taken out. In a flow, a callout takes the empty strip's place, and a long
+ * list grouped by letter has the A–Z index in a column of its own.
  */
 export function SelectableList(props: r<SelectableListProps>) {
   const toggle = (key: string) =>
     props.onChange(nextPicks(props.selected, key, props.max));
   const byKey = new Map(
-    props.items.map((item: r<SelectableItem>) => [item.key, item]),
+    (props.picked ?? props.items).map((item: r<SelectableItem>) => [
+      item.key,
+      item,
+    ]),
   );
   const strip = props.selected.flatMap((key: string) => {
     const item = byKey.get(key);
     return item === undefined ? [] : [item];
   });
-  return (
-    <ActionAreaScope>
+  const page = (
+    <View style={{ flex: 1 }}>
+      <Top {...props} strip={strip} onRemove={toggle} />
       <View style={{ flex: 1 }}>
-        <Top {...props} strip={strip} onRemove={toggle} />
-        <View style={{ flex: 1 }}>
-          <List {...props} onToggle={toggle} />
-        </View>
-        {props.action === undefined ? null : <ActionArea {...props.action} />}
+        <List {...props} onToggle={toggle} />
       </View>
-    </ActionAreaScope>
+      {props.action === undefined ? null : <ActionArea {...props.action} />}
+    </View>
+  );
+  // Without an action of its own it is part of a page (FlowPage) whose action area's scope it reads.
+  return props.action === undefined ? (
+    page
+  ) : (
+    <ActionAreaScope>{page}</ActionAreaScope>
   );
 }

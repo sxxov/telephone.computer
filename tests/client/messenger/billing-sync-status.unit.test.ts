@@ -2,7 +2,15 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import "./ui.support";
-import { call, formRows, pressRow, rowOf, said } from "./space-native.support";
+import {
+  buttonOff,
+  call,
+  formRows,
+  pressButton,
+  pressRow,
+  rowOf,
+  said,
+} from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   draw,
@@ -362,16 +370,14 @@ test("the Space screen shows the history banner with Continue and Keep paused, e
     const said_ = said(tree);
     expect(said_).toContain("History paused to save usage");
     expect(said_).toContain("30,000 of this month's 50,000");
-    pressRow(tree, "Continue");
-    pressRow(tree, "Keep paused");
+    pressButton(tree, "Continue");
+    pressButton(tree, "Keep paused");
     expect(calls).toEqual(["continue", "keep paused"]);
-    // While Continue runs, both are off and the one running shows its spinner.
+    expect(buttonOff(tree, "Continue")).toBe(false);
+    // While Continue runs, both wait.
     const running = banners({ history, historyBusy: "continue" });
-    expect(rowOf(running.tree, "Continue").disabled).toBe(true);
-    expect(rowOf(running.tree, "Keep paused").disabled).toBe(true);
-    expect(
-      nodes(running.tree, kind === "ios" ? "ProgressView" : "CircularProgress"),
-    ).toHaveLength(1);
+    expect(buttonOff(running.tree, "Continue")).toBe(true);
+    expect(buttonOff(running.tree, "Keep paused")).toBe(true);
     expect(
       said(
         banners({ history, historyFailure: "Could not reach the server." })
@@ -380,9 +386,9 @@ test("the Space screen shows the history banner with Continue and Keep paused, e
     ).toContain("Could not reach the server.");
     // Anyone who cannot continue is told, with no buttons.
     const told = banners({ history: { ...history, choice: false } });
-    expect(formRows(told.tree).map((row) => row.label)).toEqual([
-      expect.stringContaining("History paused to save usage"),
-    ]);
+    expect(said(told.tree)).toContain("History paused to save usage");
+    expect(() => pressButton(told.tree, "Continue")).toThrow();
+    expect(() => pressButton(told.tree, "Keep paused")).toThrow();
   }
 });
 
@@ -419,22 +425,23 @@ test("the seats banner states how many members are over, offers the owner Upgrad
       "2 members over this plan; remove members or upgrade",
     );
     expect(symbols(owner.tree, "warning")).toHaveLength(1);
-    pressRow(owner.tree, "Upgrade");
+    pressButton(owner.tree, "Upgrade");
     expect(owner.calls).toEqual(["upgrade"]);
     const member = banners({
       seats: seatsBanner({ role: "member", overSeats: 2 }),
     });
     expect(said(member.tree)).toContain("new members can't join");
-    expect(formRows(member.tree).map((row) => row.label)).not.toContain(
-      "Upgrade",
+    expect(() => pressButton(member.tree, "Upgrade")).toThrow();
+    // Both banners at once are two callouts, the seats first.
+    const both = said(
+      banners({
+        seats: seatsBanner({ role: "owner", overSeats: 2 }),
+        history: historyBanner(STATES.auto_paused),
+      }).tree,
     );
-    // Both banners at once are two sections, the seats first.
-    const both = banners({
-      seats: seatsBanner({ role: "owner", overSeats: 2 }),
-      history: historyBanner(STATES.auto_paused),
-    });
-    const labels = formRows(both.tree).map((row) => row.label);
-    expect(labels.indexOf("Upgrade")).toBeLessThan(labels.indexOf("Continue"));
+    expect(both.indexOf("2 members over this plan")).toBeLessThan(
+      both.indexOf("History paused to save usage"),
+    );
   }
 });
 
@@ -555,11 +562,9 @@ test("the seat limit's refusal offers the owner Upgrade on the invite page, and 
     const calls: string[] = [];
     const refused = page(() => calls.push("upgrade"));
     expect(said(refused)).toContain("used all the seats");
-    pressRow(refused, "Upgrade");
+    pressButton(refused, "Upgrade");
     expect(calls).toEqual(["upgrade"]);
-    expect(formRows(page(null)).map((row) => row.label)).not.toContain(
-      "Upgrade",
-    );
+    expect(() => pressButton(page(null), "Upgrade")).toThrow();
   }
 });
 

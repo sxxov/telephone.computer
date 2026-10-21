@@ -15,7 +15,9 @@ import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/component
 import {
   decorations,
   draw,
+  everyNode,
   modifiersOf,
+  mount,
   nodes,
   pressable,
   symbols,
@@ -25,9 +27,10 @@ import {
   type ThemeKind,
 } from "./ui.support";
 
-// The form steps of the new Space flow (ui.md 3.9, C132): Space Details and
-// Invite Members as native forms. The views are render-only; the screens' hooks
-// feed them. The plan steps and the gift are in billing-plans-screens.
+// The form steps of the new Space flow (ui.md 3.9, C132) on the kit's flow
+// page: Space Details and Invite Members as native forms. The views are
+// render-only; the screens' hooks feed them. The plan steps and the gift are
+// in billing-plans-screens and billing-gift. Structure and behaviour, not looks.
 
 const flow = "groups/components/flow";
 const DetailsView = await feature(`${flow}/DetailsView.tsx`, "DetailsView");
@@ -66,115 +69,89 @@ function detailsView(extra: r<Record<string, unknown>> = {}) {
   return { calls, tree: draw(DetailsView, props) };
 }
 
-test("Space Details on iOS: step 2 of 4 in a native form with the icon picker, a labelled name field, and the note on what is shared", () => {
-  useThemeKind("ios");
-  const { calls, tree } = detailsView();
-  // Step 2 of 4 is the form's first row, a native progress row.
-  const label = "Step 2 of 4, 50 percent";
-  expect(
-    nodes(tree, "VStack").some(
-      (node) =>
-        formRows(node).some((row) => row.label === label) ||
-        JSON.stringify(node.props.modifiers ?? []).includes(label),
-    ),
-  ).toBe(true);
-  expect(nodes(tree, "ProgressView")).toHaveLength(1);
-  expect(text(tree)).not.toContain("Space Details");
-  // Back is the native stack's: the step draws no bar buttons of its own.
-  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
-  // The name field: the kit's text field, labelled, with the helper under it.
-  const [field] = nodes(tree, "SwiftTextField");
-  expect(field?.props).toMatchObject({
-    placeholder: "e.g. Family",
-    maxLength: 120,
-  });
-  expect(typed(field!)).toBe("Family");
-  expect(disabled(field!)).toBe(false);
-  expect(nodes(tree, "LabeledContent")[0]?.props.label).toBe("Space name");
-  expect(said(tree)).toContain(
-    "Members see this name. You can change it any time.",
-  );
-  expect(said(tree)).toContain(SHARING_NOTE);
-  call(field!, "onTextChange", "Fam");
-  call(pressable(tree, "Choose Space icon"));
-  call(pressable(tree, "Add icon"));
-  // Choosing starts from the first glyph on the first colour.
-  expect(calls).toEqual(["name Fam", "icon space blue", "icon space blue"]);
-  expect(symbols(tree, "camera")).toHaveLength(1);
-  call(primary(tree));
-  expect(calls.at(-1)).toBe("continue");
-  expect(decorations(tree)).toEqual([]);
-});
+/** Every label a screen reader is given, in document order. */
+const labelsOf = (tree: unknown) =>
+  everyNode(tree).map((node: r<Node>) => node.props.accessibilityLabel);
 
-test("Space Details on Android: the step on the page, the icon in the Space's cookie, an outlined name field and the note without cards", () => {
-  useThemeKind("android");
-  const { calls, tree } = detailsView();
-  // Step 2 of 4 is the bar and its words on the page, as on Choose Chats, not a card row.
-  expect(progress(tree, "Step 2 of 4")).toBeDefined();
-  expect(nodes(tree, "LinearProgress")).toHaveLength(1);
-  expect(
-    formRows(tree).some((row) => row.label.startsWith("Step 2 of 4")),
-  ).toBe(false);
-  expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
-  // The empty icon is the camera on the quiet fill in the Space's 9-sided cookie (ui.md 1.10).
-  expect(shapes(tree)).toContain(SHAPE_PATHS.cookie9Sided);
-  expect(symbols(tree, "camera")).toHaveLength(1);
-  // The name is Material's outlined field, labelled, with the helper as its supporting text.
-  const [field] = nodes(tree, "OutlinedTextField");
-  expect(field?.props).toMatchObject({ maxLength: 120, enabled: true });
-  expect(text(nodes(tree, "OutlinedTextField.Label")[0])).toBe("Space name");
-  expect(text(nodes(tree, "OutlinedTextField.SupportingText")[0])).toBe(
-    "Members see this name. You can change it any time.",
-  );
-  // No section draws a card around the field, and the note is words on the page.
-  expect(formRows(tree).map((row) => row.label)).toEqual([]);
-  expect(said(tree)).toContain(SHARING_NOTE);
-  expect(symbols(tree, "lock")).toHaveLength(1);
-  call(field!, "onValueChange", "Fam");
-  call(pressable(tree, "Choose Space icon"));
-  expect(calls).toEqual(["name Fam", "icon space blue"]);
-  call(primary(tree));
-  expect(calls.at(-1)).toBe("continue");
-  // A creation not confirmed fixes the name: the field is off and says why.
-  const waiting = detailsView({ pendingName: "Family" });
-  expect(nodes(waiting.tree, "OutlinedTextField")[0]?.props.enabled).toBe(
-    false,
-  );
-  expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
+test("Space Details: step 2 of 4, the icon with the (+) that chooses one (R3-47, no Add icon words), the labelled name field with its helper, and the sharing note in a callout under it (R3-48)", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = detailsView();
+    expect(labelsOf(tree)).toContain("Step 2 of 4");
+    // Back is the native stack's: the step draws no bar buttons of its own.
+    expect(nodes(tree, "Stack.Toolbar")).toHaveLength(0);
+    // The icon: the camera with the (+) at its corner, the button that starts choosing; no words under it.
+    expect(symbols(tree, "camera")).toHaveLength(1);
+    expect(symbols(tree, "add")).toHaveLength(1);
+    expect(said(tree)).not.toContain("Add icon");
+    call(pressable(tree, "Choose Space icon"));
+    // The name field, labelled, with what members see under it; typing reaches the draft.
+    const field =
+      kind === "ios"
+        ? nodes(tree, "SwiftTextField")[0]
+        : nodes(tree, "OutlinedTextField")[0];
+    const label =
+      kind === "ios"
+        ? nodes(tree, "LabeledContent")[0]?.props.label
+        : text(nodes(tree, "OutlinedTextField.Label")[0]);
+    expect(label).toBe("Space name");
+    expect(said(tree)).toContain(
+      "Members see this name. You can change it any time.",
+    );
+    if (kind === "ios") call(field!, "onTextChange", "Fam");
+    else call(field!, "onValueChange", "Fam");
+    // The note is a callout after the field, with its lock.
+    const all = said(tree);
+    expect(all.indexOf(SHARING_NOTE)).toBeGreaterThan(
+      all.indexOf("Members see this name."),
+    );
+    expect(symbols(tree, "lock")).toHaveLength(1);
+    // Choosing starts from the first glyph on the first colour.
+    expect(calls).toEqual(["icon space blue", "name Fam"]);
+    call(pressable(tree, "Continue"));
+    expect(calls.at(-1)).toBe("continue");
+    expect(decorations(tree)).toEqual([]);
+  }
 });
 
 test("Continue waits for a name, and an unconfirmed creation fixes the name it will send again", () => {
-  useThemeKind("ios");
-  const blank = detailsView({ name: "", canContinue: false });
-  expect(primary(blank.tree).props.disabled).toBe(true);
-  const waiting = detailsView({ pendingName: "Family" });
-  const [held] = nodes(waiting.tree, "SwiftTextField");
-  expect(disabled(held!)).toBe(true);
-  expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
-  expect(said(waiting.tree)).toContain("only one Space is made");
-  expect(said(waiting.tree)).not.toContain("You can change it any time");
-  // The field starts again from the name the creation will send.
-  expect(typed(held!)).toBe("Family");
-  const withIcon = detailsView({ icon: { glyph: "heart", color: "teal" } });
-  expect(text(withIcon.tree)).toContain("Remove icon");
-  expect(symbols(withIcon.tree, "camera")).toHaveLength(0);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const blank = detailsView({ name: "", canContinue: false });
+    expect(pressable(blank.tree, "Continue").props.accessibilityState).toEqual(
+      expect.objectContaining({ disabled: true }),
+    );
+    const waiting = detailsView({ pendingName: "Family" });
+    if (kind === "ios")
+      expect(disabled(nodes(waiting.tree, "SwiftTextField")[0]!)).toBe(true);
+    else
+      expect(nodes(waiting.tree, "OutlinedTextField")[0]?.props.enabled).toBe(
+        false,
+      );
+    expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
+    expect(said(waiting.tree)).toContain("only one Space is made");
+    expect(said(waiting.tree)).not.toContain("You can change it any time");
+  }
 });
 
 test("a chosen Space icon is changed by colour and glyph, or taken away", () => {
-  useThemeKind("ios");
-  const { calls, tree } = detailsView({
-    icon: { glyph: "heart", color: "teal" },
-  });
-  expect(pressable(tree, "Teal colour").props.accessibilityState).toEqual({
-    checked: true,
-  });
-  expect(pressable(tree, "Heart icon").props.accessibilityState).toEqual({
-    checked: true,
-  });
-  call(pressable(tree, "Orange colour"));
-  call(pressable(tree, "Briefcase icon"));
-  call(pressable(tree, "Remove icon"));
-  expect(calls).toEqual(["icon heart orange", "icon work teal", "icon none"]);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { calls, tree } = detailsView({
+      icon: { glyph: "heart", color: "teal" },
+    });
+    expect(symbols(tree, "camera")).toHaveLength(0);
+    expect(pressable(tree, "Teal colour").props.accessibilityState).toEqual(
+      expect.objectContaining({ checked: true }),
+    );
+    expect(pressable(tree, "Heart icon").props.accessibilityState).toEqual(
+      expect.objectContaining({ checked: true }),
+    );
+    call(pressable(tree, "Orange colour"));
+    call(pressable(tree, "Briefcase icon"));
+    call(pressable(tree, "Remove icon"));
+    expect(calls).toEqual(["icon heart orange", "icon work teal", "icon none"]);
+  }
 });
 
 function inviteView(extra: r<Record<string, unknown>> = {}) {
@@ -193,14 +170,30 @@ function inviteView(extra: r<Record<string, unknown>> = {}) {
     onContinue: () => calls.push("continue"),
     ...extra,
   };
-  return { calls, tree: draw(InviteView, props) };
+  const page = mount(InviteView, props);
+  return {
+    calls,
+    page,
+    props,
+    get tree() {
+      return page.tree;
+    },
+  };
 }
 
 test("Invite Members: Skip in the bar, an address field with its add button, and the link that opens the share sheet, with Continue below", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, tree } = inviteView();
-    expect(said(tree)).not.toContain("Invite Members");
+    // The page's title is the flow page's (the bar's large title on iOS, in content on Android).
+    expect(
+      [
+        ...nodes(tree, "Stack.Screen").map((node) =>
+          String((node.props.options as { title?: string }).title),
+        ),
+        text(tree),
+      ].join("\n"),
+    ).toContain("Invite Members");
     expect(said(tree)).toContain("Step 3 of 4");
     call(barButton(tree, "Skip"));
     // Skip is a text button at the end of the bar, and nothing at the start: back is the system's.
@@ -235,35 +228,38 @@ test("the addresses added are listed each with its remove button, and a wrong on
     });
     expect(said(tree)).toContain("mei@example.com");
     expect(said(tree)).toContain("That address is already on the list.");
-    // The remove button: SwiftUI's plain button on iOS, Material's icon button on Android.
-    if (kind === "ios") pressRow(tree, "Remove ada@example.com");
-    else {
-      const remove = nodes(tree, "IconButton").find((node) =>
-        modifiersOf(node).some(
-          (modifier) =>
-            modifier.$type === "semantics" &&
-            modifier.contentDescription === "Remove ada@example.com",
-        ),
-      );
-      call(remove!, "onClick");
-    }
+    // Each address has its remove button, named by the address.
+    call(pressable(tree, "Remove ada@example.com"));
     expect(calls).toEqual(["remove ada@example.com"]);
-    if (kind === "ios") {
-      // The system's text field adds with the plus button and with the keyboard's Done.
-      const field = nodes(tree, "SwiftTextField")[0]!;
-      expect(field.props.placeholder).toBe("name@example.com");
-      call(field, "onTextChange", "li@example.com");
-      pressRow(tree, "Add address");
-      expect(calls.at(-1)).toBe("add li@example.com");
-    } else {
-      const field = nodes(tree, "OutlinedTextField")[0]!;
-      expect(field.props.keyboardOptions).toMatchObject({
-        keyboardType: "email",
-        capitalization: "none",
-      });
-      call(field, "onValueChange", "li@example.com");
-      (field.props.keyboardActions as { onDone: () => void }).onDone();
-      expect(calls.at(-1)).toBe("add li@example.com");
-    }
+  }
+});
+
+test("an address typed is added with the field's add action or the keyboard's return, and the field empties once it is taken", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const view = inviteView();
+    const ios = kind === "ios";
+    const field = () =>
+      nodes(view.tree, ios ? "SwiftTextField" : "OutlinedTextField")[0]!;
+    const type = (words: string) => {
+      call(field(), ios ? "onTextChange" : "onValueChange", words);
+      view.page.update(view.props);
+    };
+    // Nothing typed: nothing to add.
+    expect(pressable(view.tree, "Add address").props.disabled).toBe(true);
+    type("li@example.com");
+    call(pressable(view.tree, "Add address"));
+    view.page.update(view.props);
+    expect(view.calls).toEqual(["add li@example.com"]);
+    expect(pressable(view.tree, "Add address").props.disabled).toBe(true);
+    // The keyboard's return adds too.
+    type("mo@example.com");
+    if (ios)
+      (
+        modifiersOf(field()).find((modifier) => modifier.$type === "onSubmit")
+          ?.eventListener as () => void
+      )();
+    else (field().props.keyboardActions as { onDone: () => void }).onDone();
+    expect(view.calls.at(-1)).toBe("add mo@example.com");
   }
 });

@@ -1,6 +1,7 @@
 import { folderContract, noop } from "./ui-kit.support";
 
-// RFC §7.6: Avatar, IconTile, HeroIcon, Badge; and NetworkBadge, BrandLogo, SpaceIcon (§5.1).
+// RFC §7.6: Avatar, IconTile, HeroIcon, Badge; and NetworkBadge, BrandLogo, SpaceIcon (§5.1), and the picker of a
+// Space's glyph and colour (UL-25).
 const RFC = [
   "Avatar",
   "Badge",
@@ -9,6 +10,7 @@ const RFC = [
   "IconTile",
   "NetworkBadge",
   "SpaceIcon",
+  "SpaceIconPicker",
 ];
 
 folderContract("identity", RFC, {
@@ -23,5 +25,15 @@ folderContract("identity", RFC, {
   NetworkBadge: { props: { network: "facebook_messenger" } },
   SpaceIcon: {
     props: { look: { icon: "work", tone: 1 }, name: "Work", size: "list" },
+  },
+  SpaceIconPicker: {
+    props: {
+      name: "Family",
+      glyphs: [{ key: "home", icon: "home", label: "Home" }],
+      colors: [{ key: "blue", tone: 0, label: "Blue" }],
+      value: { glyph: "home", color: "blue" },
+      onChange: noop,
+    },
+    shows: "Remove icon",
   },
 });

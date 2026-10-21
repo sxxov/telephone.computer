@@ -377,6 +377,15 @@ test("the flow's stack declares each route with its title (a page with no bar ha
     { title: "All Your Chats", headerShown: false },
     { title: "About You" },
   ]);
+  // A page whose steps cannot be gone back to (a new Space's gift) has no back button and no swipe.
+  const final = draw(FlowStack, {
+    routes: [{ name: "gift", title: "Welcome", back: false }],
+  });
+  expect(nodes(final, "Stack.Screen")[0]?.props.options).toEqual({
+    title: "Welcome",
+    headerBackVisible: false,
+    gestureEnabled: false,
+  });
   onPlatform("android");
   const android = draw(FlowStack, { routes: [{ name: "index", title: "A" }] });
   expect(nodes(android, "Stack")[0]?.props.screenOptions).toMatchObject({
@@ -384,4 +393,97 @@ test("the flow's stack declares each route with its title (a page with no bar ha
     headerShadowVisible: false,
   });
   onPlatform("ios");
+});
+
+test("the flow's first page closes it from the bar's leading side, and quiet actions sit in the bar's overflow menu after the text action", async () => {
+  onPlatform("ios");
+  const done: string[] = [];
+  const tree = draw(FlowPage, {
+    ...PAGE,
+    close: () => done.push("close"),
+    skip: { label: "Not now", onPress: () => done.push("not now") },
+    menu: {
+      items: [{ key: "restore", label: "Restore purchase" }],
+      onSelect: (key: string) => done.push(key),
+    },
+  });
+  const [close] = nodes(toolbar(tree, "left"), "Stack.Toolbar.Button");
+  expect(close?.props.accessibilityLabel).toBe("Close");
+  (close?.props.onPress as () => void)();
+  const right = toolbar(tree, "right");
+  expect(text(nodes(right, "Stack.Toolbar.Button")[0])).toBe("Not now");
+  const [menu] = nodes(right, "Stack.Toolbar.Menu");
+  expect(menu?.props.accessibilityLabel).toBe("More options");
+  const [restore] = nodes(menu, "Stack.Toolbar.MenuAction");
+  expect(text(restore)).toBe("Restore purchase");
+  (restore?.props.onPress as () => void)();
+  expect(done).toEqual(["close", "restore"]);
+  onPlatform("android");
+  await warmNativeSymbols(
+    ["close", "kebab", "check"],
+    24,
+    env.theme.tokens.foreground,
+  );
+  expect(words(draw(FlowPage, { ...PAGE, close: noop }))).toContain("Continue");
+  onPlatform("ios");
+});
+
+test("an explanation sits in a callout under the content (§0 R-10), in a plain page and in a native form", () => {
+  const callout = { icon: "lock", body: "Only the memories are kept." };
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const plain = text(
+      draw(FlowPage, { ...PAGE, callout, children: "The field" }),
+    );
+    expect(plain.indexOf("The field")).toBeLessThan(
+      plain.indexOf("Only the memories are kept."),
+    );
+    const form = draw(FlowPage, {
+      ...PAGE,
+      form: true,
+      callout,
+      children: createElement(FormSection, {
+        children: createElement(FormRow, { title: "Space name" }),
+      }),
+    });
+    const all = text(form);
+    expect(all.indexOf("Space name")).toBeLessThan(
+      all.indexOf("Only the memories are kept."),
+    );
+  }
+  onPlatform("ios");
+});
+
+test("a picker page pins its title and step over the picker's list, which alone scrolls; iOS draws the bar opaque so the page starts under it", () => {
+  const picker = {
+    items: [{ key: "a", name: "Aisha", group: "A" }],
+    selected: [],
+    onChange: noop,
+    help: "Your Space makes its memories from the chats you pick here.",
+    search: { value: "", onChange: noop, placeholder: "Search chats" },
+  };
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const tree = draw(FlowPage, {
+      ...PAGE,
+      title: "Choose Chats",
+      step: { step: 1, count: 4 },
+      picker,
+    });
+    expect(
+      nodes(tree, "ScrollView").filter(
+        (node: r<Node>) => node.props.horizontal !== true,
+      ),
+    ).toHaveLength(0);
+    expect(nodes(tree, "FlashList")).toHaveLength(1);
+    const all = text(tree);
+    expect(all.indexOf("Step 1 of 4")).toBeLessThan(
+      all.indexOf("Your Space makes its memories"),
+    );
+    expect(words(tree)).toContain("Continue");
+    if (kind === "ios") expect(barOf(tree).headerTransparent).toBe(false);
+    else expect(all).toContain("Choose Chats");
+  }
+  onPlatform("ios");
+  expect(barOf(draw(FlowPage, PAGE)).headerTransparent).toBe(true);
 });

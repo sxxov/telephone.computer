@@ -12,7 +12,7 @@ const ORDER: readonly FlowStep[] = [
 ];
 
 /** The steps the progress bar counts: everything after the welcome. */
-export const STEP_COUNT = ORDER.length - 1;
+const STEP_COUNT = ORDER.length - 1;
 
 /**
  * Where each screen lives: route files of the nested stack `app/groups/new`,
@@ -41,22 +41,24 @@ export function giftHref(groupId: string, share: boolean) {
 
 /**
  * The flow's screens as the nested stack declares them: the route file's name
- * in `app/groups/new`, the native bar's title (the large title), and whether
- * the page is a native form, which scrolls itself below an opaque bar rather
- * than under a transparent one. All Plans and the import gift are no numbered
- * step.
+ * in `app/groups/new` and its title, the bar's first frame (each page draws
+ * its own as a `FlowPage`). All Plans and the import gift are no numbered
+ * step; the gift, after the Space is made, has no way back (R3-09: "Welcome").
  */
 export const FLOW_SCREENS = [
-  { name: "index", title: "Create a Space", form: false, grouped: false },
-  // The chooser stays on the plain page: M3's docked search bar is surfaceContainerHigh, which would not show on
-  // the grouped page's surfaceContainer.
-  { name: "chats", title: "Choose Chats", form: false, grouped: false },
-  { name: "details", title: "Space Details", form: true, grouped: false },
-  { name: "invite", title: "Invite Members", form: true, grouped: true },
-  { name: "plan", title: "Your Space", form: true, grouped: true },
-  { name: "plans", title: "All Plans", form: true, grouped: true },
-  { name: "gift", title: "Welcome Gift", form: false, grouped: false },
+  { name: "index", title: "Create a Space" },
+  { name: "chats", title: "Choose Chats" },
+  { name: "details", title: "Space Details" },
+  { name: "invite", title: "Invite Members" },
+  { name: "plan", title: "Your Space" },
+  { name: "plans", title: "All Plans" },
+  { name: "gift", title: "Welcome", back: false },
 ] as const;
+
+/** A step's place in the flow, as `FlowPage` draws it: "Step 2 of 4". */
+export function stepOf(step: FlowStep): { step: number; count: number } {
+  return { step: stepNumber(step), count: STEP_COUNT };
+}
 
 /** A Space's invite page (`app/groups/invite.tsx`), the flow's invite page for an existing Space (C137). */
 export function spaceInviteHref(groupId: string) {
@@ -64,13 +66,8 @@ export function spaceInviteHref(groupId: string) {
 }
 
 /** The step's number on the progress bar; the welcome is step 0. */
-export function stepNumber(step: FlowStep): number {
+function stepNumber(step: FlowStep): number {
   return ORDER.indexOf(step);
-}
-
-/** "Step 2 of 4": where the person is, under the screen's title. */
-export function stepLabel(step: FlowStep): string {
-  return `Step ${String(stepNumber(step))} of ${String(STEP_COUNT)}`;
 }
 
 /** The route of the step after this one, or null after the last. */

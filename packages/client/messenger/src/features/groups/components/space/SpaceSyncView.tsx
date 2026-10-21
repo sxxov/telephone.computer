@@ -1,6 +1,4 @@
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
+import { FormRow, FormSection } from "../../../../ui";
 import type { SyncRow } from "../../../sync/usage-text";
 
 export type SpaceSyncViewProps = {
@@ -13,18 +11,18 @@ export type SpaceSyncViewProps = {
   failure: string;
 };
 
-/** The tile of a state: red when memorising stopped, grey when it is paused, the accent otherwise. */
-function tone(row: r<SyncRow>): "tint" | "muted" | "destructive" {
-  if (row.livePaused && row.state !== "exhausted") return "muted";
+/** The tile of a state: red when memorising stopped, neutral when it is paused, the accent otherwise. */
+function tone(row: r<SyncRow>): "accent" | "neutral" | "destructive" {
+  if (row.livePaused && row.state !== "exhausted") return "neutral";
   switch (row.state) {
     case "exhausted":
       return "destructive";
     case "auto_paused":
     case "manually_paused":
-      return "muted";
+      return "neutral";
     case "up_to_date":
     case "analysing":
-      return "tint";
+      return "accent";
   }
 }
 
@@ -38,16 +36,17 @@ export function SpaceSyncView(props: r<SpaceSyncViewProps>) {
   return (
     <FormSection
       title="Sync status"
-      {...(props.failure === "" ? {} : { footer: props.failure })}
+      {...(props.failure === ""
+        ? {}
+        : { callout: { tone: "destructive", body: props.failure } })}
     >
       <FormRow
         title={row.title}
         subtitle={row.subtitle}
-        leading={<IconTile icon={row.icon} tone={tone(row)} />}
+        leading={{ kind: "tile", icon: row.icon, tone: tone(row) }}
       />
       {row.resume !== null && (
         <FormRow
-          tone="tint"
           title="Resume"
           busy={props.resuming}
           disabled={props.resuming}
@@ -56,9 +55,8 @@ export function SpaceSyncView(props: r<SpaceSyncViewProps>) {
       )}
       {row.upgrade && (
         <FormRow
-          tone="tint"
           title="Upgrade"
-          chevron
+          trailing={{ kind: "chevron" }}
           onPress={props.onUpgrade}
         />
       )}

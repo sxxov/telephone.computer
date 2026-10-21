@@ -65,6 +65,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A row of a long, virtualised list", owner: "Row" },
     { job: "A row of a short native group or settings", owner: "FormRow" },
     { job: "A native group of rows", owner: "FormSection" },
+    {
+      job: "A plain block among a form's groups: cards, a callout",
+      owner: "FormBlock",
+    },
     { job: "A group of virtualised rows under a title", owner: "ListSection" },
     {
       job: "A long list of groups in a page or a sheet, item by item",
@@ -123,6 +127,7 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A network's logo at an avatar's corner", owner: "NetworkBadge" },
     { job: "A linked app's own logo", owner: "BrandLogo" },
     { job: "A Space's glyph or initial", owner: "SpaceIcon" },
+    { job: "Choosing a Space's glyph and colour", owner: "SpaceIconPicker" },
   ],
   feedback: [
     { job: "An explanation, notice or banner", owner: "Callout" },

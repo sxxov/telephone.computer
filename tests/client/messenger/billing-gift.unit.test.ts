@@ -1,7 +1,6 @@
-import { STRONG_WEIGHT } from "../../../packages/client/messenger/src/ui/theme/scale";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import "./ui.support";
-import { call, primary, waitFor } from "./space-native.support";
+import { call, waitFor } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
   decorations,
@@ -10,6 +9,7 @@ import {
   everyNode,
   mount,
   nodes,
+  pressable,
   styleOf,
   symbols,
   text,
@@ -55,9 +55,9 @@ const useCountUp = (await feature(
   "useCountUp",
 )) as unknown as (total: number) => number;
 
-/** The owner's notice, word for word, as it reads for the Personal plan's gift. */
+/** The owner's notice, word for word (R3-10), as it reads for the Personal plan's gift. */
 const OWNER_NOTICE =
-  "Memorising your account counts against your monthly usage. As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages. Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.";
+  "As a welcome gift, we're providing you 10,000 extra credits to get you up & running with all of your historical messages, at no extra cost.";
 
 function usage(gift: number): SpaceUsage {
   return {
@@ -112,20 +112,13 @@ test("the gift is 10,000 credits for each seat, read from the Space's own usage 
 });
 
 /** The owner's notice in the paragraphs the owner marked ("...usage. / As a... ...historical messages. / Your..."). */
-const OWNER_PARAGRAPHS = [
-  "Memorising your account counts against your monthly usage.",
-  "As a welcome gift, here's 10,000 extra credits to get you up and going with all of your historical messages.",
-  "Your messages are processed only to make memories, then discarded. Allowing telephone.computer to memorise your account lets it deliver you accurate answers from your friends or clients.",
-];
-
-test("the owner's notice is word for word, split where the owner marked, and its count follows the seats", () => {
-  expect(giftNotice(10_000)).toEqual(OWNER_PARAGRAPHS);
-  expect(giftNotice(10_000).join(" ")).toBe(OWNER_NOTICE);
+test("the owner's notice is word for word (R3-10), one paragraph, and its count follows the seats", () => {
+  expect(giftNotice(10_000)).toEqual([OWNER_NOTICE]);
   const team = giftNotice(100_000).join(" ");
-  expect(team).toContain("here's 100,000 extra credits");
+  expect(team).toContain("providing you 100,000 extra credits");
   // Only the count differs.
   expect(team.replace("100,000", "10,000")).toBe(OWNER_NOTICE);
-  expect(giftNotice(1_000_000)[1]).toContain("1,000,000 extra credits");
+  expect(giftNotice(1_000_000)[0]).toContain("1,000,000 extra credits");
   expect(creditsText(10_000)).toBe("10,000");
   expect(giftLabel(100_000)).toBe("100,000 credits");
 });
@@ -151,48 +144,41 @@ test("the count rises from nothing to the gift in whole credits, quickly at firs
   expect(countAt(COUNT_UP_MS / 2, 0)).toBe(0);
 });
 
-test("every new Space, the first or a later one, shows the same page: the count as the large number over credits, no heading, the notice in three paragraphs, and Got it", () => {
+/** The element a screen reader hears for the count: the whole gift, with its unit. */
+const countOf = (tree: unknown, credits: number) =>
+  everyNode(tree).find(
+    (node: r<Node>) => node.props.accessibilityLabel === giftLabel(credits),
+  );
+
+test("every new Space, the first or a later one, shows the same page: the title Welcome (R3-09), the count as the one big number over credits, the notice, and Got it", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
+    env.system.os = kind === "android" ? "android" : "ios";
     const { calls, tree } = giftView();
-    // The amount is the page's large number, with "credits" under it.
-    const count = nodes(tree, "View").find(
-      (node) => node.props.accessibilityLabel === giftLabel(10_000),
-    )!;
+    // The title is the flow page's standard large title (R3-11): the bar's on iOS, in content on Android.
+    const bar = nodes(tree, "Stack.Screen").map(
+      (node: r<Node>) => node.props.options as Record<string, unknown>,
+    );
+    expect(bar.some((options) => options.title === "Welcome")).toBe(true);
+    if (kind === "android") expect(paragraphs(tree)).toContain("Welcome");
+    // The amount is the page's one big number, in `display`, with "credits" under it.
+    const count = countOf(tree, 10_000)!;
     const [number, caption] = nodes(count, "Text");
     expect(text(number)).toBe("10,000");
-    // The display style (`62afa515`): on Android M3's displaySmall, larger than the 28 sp titles.
     expect(styleOf(number!).fontSize).toBe(env.theme.type.display.fontSize);
-    expect(env.theme.type.display.fontSize).toBeGreaterThanOrEqual(
-      env.theme.type.largeTitle.fontSize,
+    const sizes = nodes(tree, "Text").map(
+      (node: r<Node>) => styleOf(node).fontSize as number,
     );
-    expect(text(caption)).toBe("credits");
-    // No heading, and the notice in its three paragraphs, each its own block.
-    expect(paragraphs(tree)).not.toContain("Your Space comes with a gift");
     expect(
-      nodes(tree, "Text").filter(
-        (node) => node.props.accessibilityRole === "header",
-      ),
-    ).toHaveLength(0);
-    expect(paragraphs(tree).slice(-3)).toEqual(OWNER_PARAGRAPHS);
-    // The first sentence leads in bold in the primary label; the rest stay quiet (DR-17, `eaed8e51`).
-    const words = nodes(tree, "Text").slice(-3);
-    const weights = words.map((node) => styleOf(node).fontWeight);
-    expect(weights[0]).toBe(STRONG_WEIGHT);
-    expect(weights.slice(1)).not.toContain(STRONG_WEIGHT);
-    expect(words.map((node) => styleOf(node).color)).toEqual([
-      env.theme.tokens.foreground,
-      env.theme.tokens.mutedForeground,
-      env.theme.tokens.mutedForeground,
-    ]);
-    expect(primary(tree).props).toMatchObject({
-      accessibilityLabel: "Got it",
-      disabled: false,
-    });
-    call(primary(tree));
+      sizes.filter((size) => size >= env.theme.type.display.fontSize),
+    ).toHaveLength(1);
+    expect(text(caption)).toBe("credits");
+    expect(paragraphs(tree)).toContain(OWNER_NOTICE);
+    call(pressable(tree, "Got it"));
     expect(calls).toEqual(["continue"]);
     expect(decorations(tree)).toEqual([]);
   }
+  env.system.os = "ios";
 });
 
 test("a Team Space's notice says 100,000, and the count shown is the gift", () => {
@@ -201,17 +187,8 @@ test("a Team Space's notice says 100,000, and the count shown is the gift", () =
     gift: { kind: "gift", credits: 100_000 },
     shown: 100_000,
   });
-  expect(paragraphs(tree)).toContain(giftNotice(100_000)[1]!);
+  expect(paragraphs(tree)).toContain(giftNotice(100_000)[0]!);
   expect(paragraphs(tree)).toContain("100,000");
-});
-
-test("the page has no way back to the steps behind it: the Space is made, and the button is the way on", () => {
-  useThemeKind("ios");
-  const [screen] = nodes(giftView().tree, "Stack.Screen");
-  expect(screen?.props.options).toEqual({
-    headerBackVisible: false,
-    gestureEnabled: false,
-  });
 });
 
 test("the count is drawn as it rises, and a screen reader hears the whole gift at once", () => {
@@ -219,9 +196,7 @@ test("the count is drawn as it rises, and a screen reader hears the whole gift a
   const rising = giftView({ shown: 4_200 });
   expect(paragraphs(rising.tree)).toContain("4,200");
   expect(paragraphs(rising.tree)).not.toContain("10,000");
-  const counted = nodes(rising.tree, "View").find(
-    (node) => node.props.accessibilityLabel === giftLabel(10_000),
-  );
+  const counted = countOf(rising.tree, 10_000);
   expect(counted?.props.accessible).toBe(true);
   // The picture is decoration: a gift, a memory and a check, with no words.
   expect(symbols(rising.tree, "gift")).toHaveLength(1);
@@ -236,7 +211,9 @@ test("while the gift is read there is a spinner and no way on, and when it canno
   useThemeKind("ios");
   const reading = giftView({ gift: { kind: "reading" }, shown: 0 });
   expect(waitFor(reading.tree, "Reading your gift…")).toHaveLength(1);
-  expect(primary(reading.tree).props.disabled).toBe(true);
+  expect(
+    pressable(reading.tree, "Got it").props.accessibilityState,
+  ).toMatchObject({ disabled: true });
   expect(paragraphs(reading.tree)).not.toContain("0");
   const failed = giftView({ gift: { kind: "failed" } });
   expect(paragraphs(failed.tree)).toContain("Your Space is ready.");
@@ -244,11 +221,10 @@ test("while the gift is read there is a spinner and no way on, and when it canno
     "We could not read your gift just now",
   );
   // No count to name, so no notice (it stays for the next time), and no heading either.
-  expect(paragraphs(failed.tree)).not.toContain(OWNER_PARAGRAPHS[0]);
-  expect(primary(failed.tree).props).toMatchObject({
-    accessibilityLabel: "Got it",
-    disabled: false,
-  });
+  expect(paragraphs(failed.tree)).not.toContain(OWNER_NOTICE);
+  expect(
+    pressable(failed.tree, "Got it").props.accessibilityState,
+  ).not.toMatchObject({ disabled: true });
   const none = giftView({ gift: { kind: "none" } });
   expect(paragraphs(none.tree)).toContain("Your Space is ready.");
   expect(paragraphs(none.tree).join(" ")).toContain("Settings");

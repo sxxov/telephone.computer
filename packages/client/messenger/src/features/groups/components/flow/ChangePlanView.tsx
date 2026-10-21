@@ -1,6 +1,5 @@
 import type { StorePlanId } from "@common/contracts/plans";
-import { IconTile } from "../../../../ui/components/IconTile";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { FormRow, FormScreen, FormSection } from "../../../../ui";
 import {
   changePlanNote,
   fixedPlanNote,
@@ -8,13 +7,7 @@ import {
   type PlanOffer,
 } from "../../plans";
 import type { FixedReason } from "../../../billing/change-state";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormScreen } from "../../../../ui/form/FormScreen";
-import { FormSection } from "../../../../ui/form/FormSection";
-import { FormPlain } from "../../../../ui/form/FormPlain";
-import { EnterpriseLink } from "./LegalLinks";
-import { PlanSections, type PlanChanges } from "./PlanSections";
-import { LinksGap } from "./PlansView";
+import { PlanGroups, type PlanChanges } from "./PlanSections";
 
 /** What the Space's plan can do from here: nothing yet, nothing at all (and why), or change inside the store. */
 export type ChangePlanMode =
@@ -32,58 +25,76 @@ export type ChangePlanViewProps = {
   note: string;
   /** What went wrong with the last change, or "". */
   status: string;
+  /** The phone's store, which the store's words name ("Manage in the App Store"). */
+  platform: "ios" | "android";
   /** Opens the store's own page for the subscription, where it is cancelled or its payment is updated. */
   onManage: () => void;
   /** Enterprise's Contact us. */
   onContact: () => void;
 };
 
+/** What the last change came to or is waiting on, and what went wrong with it, with their glyphs. */
+function ChangeOutcome(props: r<{ note: string; status: string }>) {
+  if (props.note === "" && props.status === "") return null;
+  return (
+    <FormSection>
+      {props.note === "" ? null : (
+        <FormRow leading={{ kind: "icon", icon: "info" }} title={props.note} />
+      )}
+      {props.status === "" ? null : (
+        <FormRow
+          leading={{ kind: "icon", icon: "warning" }}
+          tone="destructive"
+          title={props.status}
+        />
+      )}
+    </FormSection>
+  );
+}
+
 /**
- * The plans of an existing Space, opened by Upgrade (C134): the same plans with the store's prices and the one
- * the Space has now marked. Every other plan has a row to upgrade or downgrade to it, bought in the store's own
- * sheet (BP-07); a downgrade shows until the renewal. A Space with no store subscription of this phone's store
- * says why its plan cannot be changed here, in one line.
+ * The plans of an existing Space, opened by Upgrade (C134), as a settings page of native groups: the same plans
+ * with their icons and the store's prices, the one the Space has now named so. Every other plan has a row to
+ * upgrade or downgrade to it, bought in the store's own sheet (BP-07); a downgrade shows until the renewal. Then
+ * Enterprise, and the store's own page for the subscription. A Space with no store subscription of this phone's
+ * store says why its plan cannot be changed here, in one line.
  */
 export function ChangePlanView(props: r<ChangePlanViewProps>) {
-  const { platform, space } = useTheme();
-  const { mode } = props;
+  const { mode, platform } = props;
   return (
-    <FormScreen grouped>
-      <PlanSections
+    <FormScreen header={{ title: "Plans" }}>
+      <PlanGroups
         plans={props.plans}
-        chosen={null}
         current={props.current}
-        onChoose={null}
         changes={mode.kind === "store" ? mode.changes : null}
       />
-      <FormPlain>
-        <LinksGap gap={space.xxl}>
-          <EnterpriseLink onContact={props.onContact} />
-        </LinksGap>
-      </FormPlain>
-      {(props.note !== "" || props.status !== "") && (
+      <ChangeOutcome note={props.note} status={props.status} />
+      {mode.kind === "fixed" ? (
         <FormSection>
-          {props.note !== "" && <FormRow title={props.note} />}
-          {props.status !== "" && (
-            <FormRow title={props.status} tone="destructive" />
-          )}
+          <FormRow
+            leading={{ kind: "icon", icon: "info" }}
+            title={fixedPlanNote(mode.reason, platform)}
+          />
         </FormSection>
-      )}
-      {mode.kind === "fixed" && (
-        <FormSection>
-          <FormRow title={fixedPlanNote(mode.reason, platform)} />
-        </FormSection>
-      )}
-      {mode.kind === "store" && (
+      ) : null}
+      {mode.kind === "store" ? (
         <FormSection footer={changePlanNote(platform)}>
           <FormRow
-            tone="tint"
+            leading={{ kind: "tile", icon: "openInApp", tone: "accent" }}
             title={manageLabel(platform)}
-            leading={<IconTile icon="openInApp" tone="tint" />}
             onPress={props.onManage}
           />
         </FormSection>
-      )}
+      ) : null}
+      <FormSection title="Enterprise">
+        <FormRow
+          leading={{ kind: "tile", icon: "mail" }}
+          title="Contact us"
+          subtitle="More seats, custom limits and an invoice, set up for you."
+          accessibilityLabel="Contact us about Enterprise"
+          onPress={props.onContact}
+        />
+      </FormSection>
     </FormScreen>
   );
 }
