@@ -8,7 +8,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 
 | ID | Cause (short) | Prevention | Cards | Status |
 | --- | --- | --- | --- | --- |
-| RC1 | Kit hands out values, not decisions | Roles only; templates own layout; lint | UL-02, UL-03, UL-10, UL-16 | open |
+| RC1 | Kit hands out values, not decisions | Roles only; templates own layout; lint | UL-02, UL-03, UL-10, UL-16 | doing: roles `7f825b07`, primitives `d3fc55e3`; templates UL-16 |
 | RC2 | One job, several implementations | One component per job; the import allowlist makes forks impossible | UL-03, UL-08, UL-10…UL-17 | open |
 | RC3 | Platform differences in features; platforms built by different cards | Platform inside the kit; contract tests; both-platform cards | UL-03, UL-10…UL-17 | open |
 | RC4 | Comments fixed literally per screen; tests pinned the look | Triage to owner; tests pin kit invariants | UL-01, every card | open |
@@ -47,18 +47,18 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
 | DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | open |
 | DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | open |
-| DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | open |
-| DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | open |
-| DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | open |
+| DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | doing: one Surface, relative ladder `d3fc55e3`; feature shadows (Bubble, ReplySheet) in UL-21 |
+| DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
+| DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
 | DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | open |
 | DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | open |
 | DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | open |
 | DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | open |
 | DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | open |
-| DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | open |
+| DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | done `d3fc55e3` |
 | DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: `copyText` `35f122be`; CodeDisplay UL-17 |
 | DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
-| DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | doing: one ring rule `78f2750d`; SurfaceContext read with UL-10 |
+| DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | done `d3fc55e3` (rings read the surface behind them) |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
@@ -79,7 +79,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DL-13 | Dates | 7 formatters | format/date | UL-05 | done `35f122be` |
 | DL-14 | Counts, plurals, bytes | 21 plurals, 2 sizeText, 2 badge caps | format | UL-05, UL-15 | done `35f122be`, `78f2750d` |
 | DL-15 | Chat titles and names | 2 chatTitle, 11 inline fallbacks | names | UL-05 | done `35f122be` |
-| DL-16 | Platform helpers | haptics in a feature, 3 share paths, 2 clipboard, 2 reduced-motion hooks | lib/platform, ui/hooks | UL-05, UL-10, UL-14 | doing: done in features `35f122be`; `native-actions` share and two reduced-motion hooks left |
+| DL-16 | Platform helpers | haptics in a feature, 3 share paths, 2 clipboard, 2 reduced-motion hooks | lib/platform, ui/hooks | UL-05, UL-10, UL-14 | doing: one reduced-motion hook `d3fc55e3`; `native-actions` share in UL-14 |
 | DL-17 | Foreground and timers | 6 AppState listeners, 3 raw timers | foreground, timers | UL-40 | open |
 | DL-18 | Shared copy | 18 "Try again", repeated error sentences | copy | UL-05 | done `35f122be` |
 
@@ -135,7 +135,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | open |
 | R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | open |
 | R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | open |
-| R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | open |
+| R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | doing: icon roles `d3fc55e3`; ActionTiles UL-17 |
 | R3-39 | The green dot: explain or remove | not a sync status: the WhatsApp network badge drawn inline beside the subtitle; removed there, the avatar keeps its corner badge | UL-23 | doing: kit `78f2750d`; screens follow |
 | R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-41 | Callout on Choose Chats | Callout | UL-25 | open |
