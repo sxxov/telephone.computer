@@ -52,17 +52,17 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
 | DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | open |
 | DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | doing: ProfileHeader, ActionTiles `2c0827f9`; chat settings UL-23 |
-| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | doing: IconList, BulletList `2c0827f9`; UL-24, UL-25 |
+| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | doing: IconList in first run `d3a530ec`; planBullets UL-25 |
 | DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | doing: Art in the kit `2c0827f9`; SpaceIllustration and GiftArt UL-25 |
-| DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | open |
+| DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | doing: SignInProviders on Welcome `d3a530ec`; the account sign-in sheet in UL-23 |
 | DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | done `d3fc55e3` |
-| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: copyText, CodeDisplay `2c0827f9`; CopyCodeButton UL-24 |
+| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | done `d3a530ec` (CopyCodeButton gone) |
 | DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | done `d3fc55e3` (rings read the surface behind them) |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
-| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
-| DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | doing: SearchablePickerSheet `2c0827f9`; feature phone fields UL-24 |
+| DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText on Welcome `d3a530ec`; LegalLinks UL-25, MessageText UL-21 |
+| DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | done `d3a530ec` |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | done `cfa72747` |
 | DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
 | DL-02 | Query keys and defaults | 6 factories, 9 raw arrays, per-hook staleTime | qk, makeQueryClient | UL-40 | open |
@@ -98,14 +98,14 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 
 | ID | Point | Owner | Cards | Status |
 | --- | --- | --- | --- | --- |
-| R3-01 | Back is a chevron only on large-title pages; correct icon sizes | R-8, ScreenHeader, Icon roles | UL-16, UL-24 | doing: chevron-only back on every large-title template `58967b94`; UL-24 |
-| R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | done in the kit `2cb72b7c` (Link Apps); UL-24 finishes |
-| R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | doing: iOS glass in code `2cb72b7c`; not device-checked (no iOS dev client) |
-| R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | done in the kit `2cb72b7c`; UL-24 finishes |
-| R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | doing: kit `2c0827f9`; screens follow |
-| R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | open |
+| R3-01 | Back is a chevron only on large-title pages; correct icon sizes | R-8, ScreenHeader, Icon roles | UL-16, UL-24 | doing: chevron-only back `d3a530ec`; a page-own back sits 18 px in on Android (useBarActions) |
+| R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | done on Android `d3a530ec` |
+| R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | doing: glass in code; iOS check waits for UL-07b |
+| R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | done on Android `d3a530ec` |
+| R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | done on Android `d3a530ec` |
+| R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | doing: Callout with an empty media slot `d3a530ec`; demo from DR-11 |
 | R3-07 | iOS PiP | Live Activity captured, PiP prototyped, both shown (owner, RFC §11) | DR-11 | open |
-| R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | doing: ActionArea `2cb72b7c`; Notifications UL-24 |
+| R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | done on Android `d3a530ec` |
 | R3-09 | Gift title "Welcome" | copy | UL-25 | open |
 | R3-10 | Gift body copy | copy | UL-25 | open |
 | R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | doing: FlowPage screenTitle `58967b94`; Gift UL-25 |
