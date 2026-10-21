@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-21 done — 2026-10-21
+
+- **Change:** the conversation and Forward on the kit. `src/ui/domain/conversation` holds Bubble (raised surface, no shadow), Timeline (the held row lifts by tone: rows above take the modal scrim; `hold.ts` and its tests kept), MessageRow, SwipeToReply, InlineSuggestions (the fill button a quiet IconButton with the `insert` icon that fills the composer, R3-27), ReplySheet (modal surface, no glass or elevation, everything but the held message dimmed, R3-26), the composer parts, MediaViewer, ConversationHeader, ReactionsRow and more; the timeline follows its end as the strip arrives (R3-23); Forward is SelectableList with one pick and the search field on top (R3-19, R3-20); AttachMenu and SourcesMenu on the kit Menu; the long press on ContextMenu (iOS module path wired; the system menu runs until UL-07b compiles it). Scope suppressions 447 → 11 (UL-22's MemoriesSheetView), total 1,311 → 875.
+- **Behaviour changes recorded:** the inline button fills the composer instead of sending (R3-27; ui.md §3.2 updated); the Remember snackbar shows outcomes only and sits behind the keyboard (lifted later); composer notices are Callouts; the Android chat title matches iOS; the Maestro ids `composer-input`/`composer-send` are gone (flows rewritten at UL-31). Forward's dropped source chat is restored in a follow-up.
+- **Evidence:** behaviour tests kept and the new anchor test fails on the old code; Android frames of the timeline, suggestion, reply filled, selection, reply sheet and lifts (not on the live board); the rest wait for UL-31.
+- **Gate:** all 277 messenger, contracts and snapshot files each in its own process (41 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `116a0b12`.
+
 ## UL-27 done — 2026-10-21
 
 - **Change:** the search field no longer drops letters under fast input: `useEchoedQuery` wrote the app's echo back to the native field after newer letters had arrived ("lychee" became "lchee"); now only the app's own values are written, and an equal rewrite redraws the field (test fails on the old code). The scope control and Sort wrap onto their own lines at large text (Stack `wrap="largeText"`, layout role `largeTextFrom`); the fact Chip takes its fill from SurfaceContext; a page's own back or close on Android sits where the system back does (`controls/native/barLeading.tsx`); an Avatar with no letter in its name shows the person or people glyph. Capture scripts hide the dev build's floating tools button (`devfab.sh`).
