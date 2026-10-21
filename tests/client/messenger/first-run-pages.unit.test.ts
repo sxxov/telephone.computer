@@ -93,6 +93,7 @@ const NotificationsScreen = await page(
   "NotificationsScreen",
 );
 const AllSetPage = await page("auth/components/AllSetPage.tsx", "AllSetPage");
+const AllSetArt = await page("auth/components/Illustrations.tsx", "AllSetArt");
 const ImportingPage = await page(
   "sync/components/ImportingPage.tsx",
   "ImportingPage",
@@ -710,6 +711,18 @@ test("You're All Set recaps the apps and chats, and shows the reading progress i
     accessibilityLabel: "1,240 of 18,000 messages read",
     accessibilityValue: { min: 0, max: 100, now: 7 },
   });
+});
+
+test("You're All Set draws its three points as hero icons, as a new Space's welcome does: the hero shape on both platforms, one look for the job", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const shapes = (tree: unknown) => nodes(tree, "Path").length;
+    // The picture's own shapes aside, each point adds the hero icon's.
+    expect(shapes(draw(AllSetPage, allSet(null)))).toBe(
+      shapes(draw(AllSetArt, {})) + 3,
+    );
+  }
+  useThemeKind("ios");
 });
 
 test("the reading progress is indeterminate until the first message is found, and names the messages that could not be read", () => {

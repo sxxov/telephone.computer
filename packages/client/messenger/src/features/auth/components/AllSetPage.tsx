@@ -47,6 +47,7 @@ export function AllSetPage(props: r<AllSetPageProps>) {
       action={{ primary: { label: "Open my chats", onPress: props.onOpen } }}
     >
       <IconList
+        size="hero"
         items={[
           { icon: "check", text: linkedChatAppsText(props.apps) },
           { icon: "check", text: importedChatsText(props.chats) },
