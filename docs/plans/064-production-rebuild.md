@@ -216,7 +216,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-16 | Screen templates and the header stack | UL-10…UL-13, UL-15 | orch | done | 58967b94 |
 | UL-20 | Chats on the kit (the pilot) | UL-16 | orch | todo | |
 | UL-14 | Menus, sheets and the dialog service | UL-10, UL-11 | orch | done | cfa72747 |
-| UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | todo | |
+| UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | done | 2c0827f9 |
 | UL-21 | The conversation and Forward on the kit | UL-14, UL-17, UL-20 | orch | todo | |
 | UL-22 | Search, Sources and the memory sheet on the kit | UL-14, UL-16, UL-20 | orch | todo | |
 | UL-23 | Chat settings and Settings on the kit | UL-17, UL-20, UL-26 | orch | todo | |

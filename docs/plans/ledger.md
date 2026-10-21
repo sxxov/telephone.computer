@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-17 done — 2026-10-21
+
+- **Change:** `src/ui/patterns`: ProfileHeader with ActionTiles (equal tiles under the photo on both platforms: glass on iOS, tonal on Android; glyph at the button role, label in `supporting`; R3-36, R3-37, R3-38), SelectableList and SelectedStrip (pinned title, strip, help with room below, `inPicker` search; Select All, letter groups, rows, status and a floating ActionArea; `max`; R3-42, R3-43), ChoiceCard (radio, icon, name, price, checked features, one structure; R3-50, R3-55, R3-56), CodeDisplay (equal padding, copy with "Copied" only on success, countdown; R3-05), IconList, BulletList, SearchablePickerSheet with `pickers.pick()` and PickerHost (PhoneNumberField's country picker), and the illustration parts moved in as `Art`. Lint suppressions 1,476 → 1,453.
+- **Also:** one FlashList stand-in shared with the templates; PickerHost mounted in `app/_layout.tsx` beside DialogHost and SnackbarHost.
+- **Open:** Row's fill should follow SurfaceContext so rows in dark sheets stay lighter than the sheet (UL-22); PickerHost folds into DialogHost at UL-30; SelectableList's A–Z index (UL-25); iOS unchecked (UL-07b).
+- **Evidence:** ui-kit-picker and the patterns contract tests; Android Kit captures (51, not on the live board).
+- **Gate:** all 267 messenger, contracts and snapshot files each in its own process (40 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `2c0827f9`.
+
 ## UL-16 done — 2026-10-21
 
 - **Change:** `src/ui/screens`: ScreenHeader (one header stack: iOS native-stack bar with the system large title, chevron-only back and its stacked search, pills as the first content block; Android native toolbar on the page tone, `screenTitle` drawn in content, the 48 dp field, then the ChipBar; active search hides title and pills; no search icon in any bar, R3-17), with the measured header roles (title baseline to search 16, then 10 and 10; R3-14); ListScreen (FlashList, empty and status states, the ActionArea inset; `plain` is iOS's plain page and Android's fixed header over one raised container with 28 dp top corners, as the owner kept it); FormScreen (`form/level.ts` reads SurfaceContext); SheetScreen (modal surface, title under the handle with no gap, R3-33, R3-34); FlowPage (title, subtitle, illustration, StepProgress and content a section apart, R3-45, R3-46); SelectionBar. The sheet sits on `Surface context="modal"`; ActionArea's Android band takes its surface's fill.
