@@ -27,12 +27,12 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | ID | Job | Today | Owner | Card | Status |
 | --- | --- | --- | --- | --- | --- |
 | DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
-| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit `2cb72b7c`; SendButtons, AvatarButtons, AttachMenu in UL-20/UL-21 |
+| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit IconButton `2cb72b7c`, AvatarButtons gone `c5f1e36a`; SendButtons and AttachMenu UL-21 |
 | DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
 | DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: one SearchField `97386b9c`; feature search builds in UL-20, UL-21, UL-22, UL-25 |
 | DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
-| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | open |
+| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | doing: chats rows `c5f1e36a`; ChatChoice, ForwardChoice UL-21; MessageResultRow UL-22 |
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
@@ -40,7 +40,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | doing: Sheet `cfa72747`; ReplySheet UL-21, memory sheet UL-22, CountrySheet UL-17, SignInSheet UL-24 |
 | DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | doing: dialogs mounted once `cfa72747`; 13 Alert.alert in screen cards |
 | DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | doing: snackbar works on Android `cfa72747`; RememberRowView UL-21 |
-| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | doing: ChipBar `2cb72b7c`; Chats UL-20 |
+| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | done `c5f1e36a` (TabCarousel only in the catalogue until UL-30) |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
 | DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading in UL-16/UL-25 |
@@ -109,13 +109,13 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-09 | Gift title "Welcome" | copy | UL-25 | open |
 | R3-10 | Gift body copy | copy | UL-25 | open |
 | R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | doing: FlowPage screenTitle `58967b94`; Gift UL-25 |
-| R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | open |
-| R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | open |
-| R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | doing: measured header roles `58967b94`; Chats UL-20 |
-| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: ChipBar `2cb72b7c` (Android corners 8 dp until UL-07b); Chats UL-20 |
-| R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | doing: 48 dp kit field `97386b9c` (Choose Chats through the alias); Chats UL-20 |
-| R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | open |
-| R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | doing: search under the title `58967b94`; Chats UL-20 |
+| R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | doing: built `c5f1e36a`; iOS frames wait for UL-07b |
+| R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
+| R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
+| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: pills on Chats `c5f1e36a`; Android pill shape and no outline in UL-07b |
+| R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
+| R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
+| R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | doing: built `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-19 | Forward search is a field, not an icon | SelectableList | UL-17, UL-21 | doing: inPicker field `97386b9c`; Forward UL-21 |
 | R3-20 | Forward like WhatsApp's or Choose Chats | SelectableList, one pick (owner: C130 stands) | UL-17, UL-21 | open |
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
