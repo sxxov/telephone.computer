@@ -93,6 +93,10 @@ const router = {
 };
 await mock.module(resolved("expo-router"), () => ({
   Stack: {},
+  // The navigator's themes (the kit's ShellStack): each says only whether it is dark.
+  ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
+  DarkTheme: { dark: true },
+  DefaultTheme: { dark: false },
   useRouter: () => router,
   useLocalSearchParams: () => env.native.params,
   // A screen in the middle of its stack (FirstRunPage asks).

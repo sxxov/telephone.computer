@@ -10,7 +10,7 @@ import {
   useThemeKind,
   type Node,
 } from "./conversation.support";
-import { mount } from "./ui.support";
+import { modifierOf, modifiersOf, mount } from "./ui.support";
 import { kitModule } from "./ui-kit.support";
 
 const { warmNativeSymbols } =
@@ -224,12 +224,22 @@ test("the Memories action opens the message's memories in their bottom sheet, an
   expect(buttonLabels(toolbar(bar().tree, "right"))).not.toContain("Memories");
 });
 
+/** The glyphs named Close on the bar's leading side, as Android's bar draws them. */
+const closeGlyphs = (tree: unknown) =>
+  nodes(toolbar(tree, "left"), "Box").filter((node) =>
+    modifiersOf(node).some(
+      (modifier) =>
+        modifier.$type === "semantics" &&
+        modifier.contentDescription === "Close",
+    ),
+  );
+
 test("the close button takes the place of the back arrow and ends the selection, and so does Back", async () => {
   await onAndroidBar();
   const { tree, calls } = bar();
-  const [close] = nodes(toolbar(tree, "left"), "Stack.Toolbar.Button");
-  expect(close?.props.accessibilityLabel).toBe("Close");
-  call(close!, "onPress");
+  // Android draws the close where the system back sits: a glyph named Close (useBarActions).
+  const [close] = closeGlyphs(tree);
+  (modifierOf(close!, "clickable").eventListener as () => void)();
   expect(calls).toEqual(["end"]);
   // The system's Back leaves the selection, not the chat, and the press is handled.
   const mounted = mount(SelectionBarView, barProps().props);
@@ -241,7 +251,7 @@ test("the close button takes the place of the back arrow and ends the selection,
   // A message with nothing to offer still has the bar, to end the selection.
   const bare = bar({ actions: [], memories: null });
   expect(buttonLabels(toolbar(bare.tree, "right"))).toEqual([]);
-  expect(buttonLabels(toolbar(bare.tree, "left"))).toHaveLength(1);
+  expect(closeGlyphs(bare.tree)).toHaveLength(1);
 });
 
 test("a bar item is left out until its symbol is drawn, and drawn again with it", () => {
