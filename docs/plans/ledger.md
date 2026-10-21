@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-14 done — 2026-10-21
+
+- **Change:** `src/ui/overlays`: Menu (iOS system Menu on a glass trigger, sections, destructive roles, system checkmarks; Android the module's Expressive menu only: the hand-drawn container and its clipped shadow are gone, R3-32), IconButton's menu form, ContextMenu (iOS on `context-preview`; Android hands the long press to selection mode), InfoPopover (SwiftUI popover; M3 rich tooltip), Sheet (one frame, title on both platforms, `fit`/`medium`/`large`, dims at every detent on iOS and with `scrim.modal` on Android, no shadow), `dialogs` and `snackbar` with DialogHost and SnackbarHost mounted once in `app/_layout.tsx`. The Android snackbar works: `@expo/ui` binds `showSnackbar` only once its host has composed, so it now waits for that. Old menus, sheets and confirm hosts stay, deprecated; the unused kit Snackbar is deleted.
+- **Open:** `Sheet.scrim: "none"` goes (R-9) with the reply sheet (UL-21); the sheet's modal surface seam moves onto UL-10's Surface (UL-16); the iOS long-press menu waits for the iOS dev client (UL-07b), which also takes MenuButtonView's labelled trigger and disabled items.
+- **Evidence:** ui-overlays (8); tests pinning the retired menu and sheet looks rewritten; Android Kit captures (46, not on the live board).
+- **Gate:** all 265 messenger, contracts and snapshot files each in its own process (39 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `cfa72747`.
+
 ## UL-12 done — 2026-10-21
 
 - **Change:** `src/ui/lists`, `src/ui/form` and `theme/rows.ts`: Row (FlashList renderer; chat, contact and setting densities: iOS chat 76 pt with a 52 avatar, Android chat 72 dp with a 56 avatar; time on the title line, count on the preview line; swipe from the end on both platforms with the same actions for screen readers; one segment model, iOS inset hairlines, Android 2 dp gaps) and FormRow/FormSection (SwiftUI rows and Material ListItems with the platform's switch, radio, checkbox, chevron, spinner and badge; UL-11's small Button at the end; `fields` for text fields), ListSection, SelectionMark (R-5: a radio leads on both platforms; multiple choice is a leading round check on iOS and a trailing checkbox on Android), PagedSection on `usePagedRead`, ListStatus, EmptyState. iOS Form background is the pure-grey page and every row the raised grey (R-2). Old rows and marks stay, deprecated.
