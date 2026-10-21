@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-30 merged — 2026-10-21
+
+- **Change (UL-30b):** the lint suppressions file is empty: `app/_layout.tsx` imports only the kit's front door (new kit `AppRoot` mounts the safe-area, keyboard, symbol warm-up and dialog, picker and snackbar hosts; `src/lib/platform/monitoring.ts` wraps Sentry), `app/index.tsx` draws nothing while it waits, and the dev-only `app/native-lab.tsx` is deleted (the catalogue replaces it). Snackbars sit above the keyboard (`snackbarBottom` in the kit host). First run's AllSetPage benefits are hero icons. Forward lists the source chat again, off, "The message is from this chat" (kit `SelectableItem.disabled`), restoring what UL-21 narrowed (AP-23).
+- **Open:** the snackbar's height over the keyboard on Android edge-to-edge and on iOS is checked on devices at UL-31.
+- **Evidence:** 118 covering files run alone (1,218 pass), new ui-app-root and monitoring tests; first-run-pages fails without the hero change.
+- **Gate:** all 279 messenger, contracts and snapshot files each in its own process (71 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `f04fa170`.
+
 ## UL-25 done — 2026-10-21
 
 - **Change:** every new-Space step is a kit FlowPage under FlowStack (Welcome, Choose Chats as a `picker` page with the strip pinned and the callout in its room, Details with SpaceIconPicker, Your Space, All Plans with radio ChoiceCards, Change Plan, Invite, Gift); the Space screen is a FormScreen with PagedSection members and links; Join uses EmptyState; confirmations go through `dialogs`. Kit gains FlowPage `close`/`menu`/`callout`/`picker`, FormBlock, FormRow `swipe`, SelectableList `callout`/`index`/`picked`, ChoiceCard summary form, IconList `size="hero"`, SpaceIconPicker. Thirteen feature components deleted (StepFrame, Chooser*, PickMark, PlanHero, AddressRow…). Suppressions for groups, billing and app/groups 358 → 0.
