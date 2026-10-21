@@ -45,8 +45,8 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
 | DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading in UL-16/UL-25 |
 | DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
-| DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | open |
-| DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | open |
+| DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | doing: one title recipe in the templates `58967b94`; route registries UL-40 |
+| DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | doing: templates `58967b94`; callers in UL-20, UL-24, UL-25 |
 | DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | doing: one Surface, relative ladder `d3fc55e3`; feature shadows (Bubble, ReplySheet) in UL-21 |
 | DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
@@ -98,7 +98,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 
 | ID | Point | Owner | Cards | Status |
 | --- | --- | --- | --- | --- |
-| R3-01 | Back is a chevron only on large-title pages; correct icon sizes | R-8, ScreenHeader, Icon roles | UL-16, UL-24 | open |
+| R3-01 | Back is a chevron only on large-title pages; correct icon sizes | R-8, ScreenHeader, Icon roles | UL-16, UL-24 | doing: chevron-only back on every large-title template `58967b94`; UL-24 |
 | R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | done in the kit `2cb72b7c` (Link Apps); UL-24 finishes |
 | R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | doing: iOS glass in code `2cb72b7c`; not device-checked (no iOS dev client) |
 | R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | done in the kit `2cb72b7c`; UL-24 finishes |
@@ -108,14 +108,14 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | doing: ActionArea `2cb72b7c`; Notifications UL-24 |
 | R3-09 | Gift title "Welcome" | copy | UL-25 | open |
 | R3-10 | Gift body copy | copy | UL-25 | open |
-| R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | open |
+| R3-11 | Gift title the standard size | FlowPage, `screenTitle` | UL-16, UL-25 | doing: FlowPage screenTitle `58967b94`; Gift UL-25 |
 | R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | open |
 | R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | open |
-| R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | open |
+| R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | doing: measured header roles `58967b94`; Chats UL-20 |
 | R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: ChipBar `2cb72b7c` (Android corners 8 dp until UL-07b); Chats UL-20 |
 | R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | doing: 48 dp kit field `97386b9c` (Choose Chats through the alias); Chats UL-20 |
 | R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | open |
-| R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | open |
+| R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | doing: search under the title `58967b94`; Chats UL-20 |
 | R3-19 | Forward search is a field, not an icon | SelectableList | UL-17, UL-21 | doing: inPicker field `97386b9c`; Forward UL-21 |
 | R3-20 | Forward like WhatsApp's or Choose Chats | SelectableList, one pick (owner: C130 stands) | UL-17, UL-21 | open |
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
@@ -126,11 +126,11 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | doing: scrim at every detent `cfa72747`; reply sheet UL-21 (drop `scrim: none`) |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | doing: icon and quiet IconButton `2cb72b7c`; InlineSuggestions UL-21 |
 | R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: one look per platform `97386b9c`; screens move later |
-| R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | open |
+| R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | doing: search under the title `58967b94`; search UL-22 |
 | R3-30 | Messages heading in search | search sections | UL-22 | open |
 | R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | doing: IconButton menu form `cfa72747`; search UL-22 |
 | R3-32 | Native M3 menu, no clipped shadow | Menu on the Expressive module | UL-14 | done in the kit `cfa72747` (no hand-drawn menu); search UL-22 |
-| R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | open |
+| R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | doing: SheetScreen `58967b94`; Sources UL-22 |
 | R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | doing: Sheet title on both platforms `cfa72747`; Sources UL-22 |
 | R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | open |
 | R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | open |
@@ -142,8 +142,8 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | open |
 | R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | open |
 | R3-44 | One search bar | SearchField | UL-13 | doing: kit `97386b9c`; Choose Chats UL-25 |
-| R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | open |
-| R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | open |
+| R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
+| R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
 | R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-48 | Callout on Details | Callout | UL-25 | open |
 | R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
