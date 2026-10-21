@@ -1,8 +1,10 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
-import { reading, showMore } from "../../../../lib/copy";
+import {
+  FormRow,
+  PagedSection,
+  type FormRowProps,
+  type PagedSectionProps,
+} from "../../../../ui";
 
 /** One linked app, and what asking to unlink it does. */
 export type LinkedAppView = {
@@ -31,12 +33,11 @@ function stateText(notice: LinkedAppView["notice"]): string {
 }
 
 export type ChatAppsViewProps = {
-  apps: readonly LinkedAppView[];
+  /** The linked apps, read a page at a time (a network with more accounts reads on). */
+  read: PagedSectionProps<LinkedAppView>["read"];
   /** The lines under the apps: what each held-back account says, then the count or what an unlink did. */
   caption: string;
   onLink: () => void;
-  /** A network with more accounts to read, or null. */
-  more: { loading: boolean; onLoad: () => void } | null;
   /** An unlink is running: the apps wait for it. */
   unlinking: boolean;
 };
@@ -49,45 +50,45 @@ function appLabel(app: r<LinkedAppView>): string {
   return `${words}. Asks before unlinking ${app.name}`;
 }
 
+/** A linked app's row: its logo, name and account, its state, and a tap that asks before unlinking it. */
+function appRow(
+  app: r<LinkedAppView>,
+  unlinking: boolean,
+): FormRowProps & { key: string } {
+  return {
+    key: app.key,
+    title: app.name,
+    ...(app.detail === null ? {} : { subtitle: app.detail }),
+    leading: { kind: "logo", network: app.network },
+    trailing: { kind: "value", value: stateText(app.notice) },
+    disabled: unlinking,
+    accessibilityLabel: appLabel(app),
+    onPress: app.onAsk,
+  };
+}
+
 /**
  * The chat apps linked on this phone, each with its logo and "Linked" until
- * the person unlinks it (a tap, or on iOS a swipe, which ask first), and the
- * row that links another (the first-run link step).
+ * the person unlinks it (a tap, which asks first), and the row that links
+ * another (the first-run link step).
  */
 export function ChatAppsGroup(props: r<ChatAppsViewProps>) {
   return (
-    <FormSection title="Chat apps" footer={props.caption}>
-      {props.apps.map((app: r<LinkedAppView>) => (
+    <PagedSection
+      title="Chat apps"
+      footer={props.caption}
+      noun="apps"
+      empty="No chat apps linked yet."
+      read={props.read}
+      row={(app: r<LinkedAppView>) => appRow(app, props.unlinking)}
+      after={
         <FormRow
-          key={app.key}
-          title={app.name}
-          {...(app.detail === null ? {} : { subtitle: app.detail })}
-          value={stateText(app.notice)}
-          // The app's real logo at a tile's size (the kit draws a network's tile as its logo, C137).
-          leading={<IconTile tone={{ network: app.network }} />}
-          disabled={props.unlinking}
-          swipe={[{ label: "Unlink", destructive: true, onPress: app.onAsk }]}
-          accessibilityLabel={appLabel(app)}
-          onPress={app.onAsk}
+          title="Link a chat app"
+          leading={{ kind: "tile", icon: "add", tone: "accent" }}
+          trailing={{ kind: "chevron" }}
+          onPress={props.onLink}
         />
-      ))}
-      {props.more !== null && (
-        <FormRow
-          tone="tint"
-          title={props.more.loading ? reading("apps") : showMore("apps")}
-          busy={props.more.loading}
-          disabled={props.more.loading}
-          leading={<IconTile icon="more" tone="tint" />}
-          onPress={props.more.onLoad}
-        />
-      )}
-      <FormRow
-        tone="tint"
-        title="Link a chat app"
-        chevron
-        leading={<IconTile icon="add" tone="tint" />}
-        onPress={props.onLink}
-      />
-    </FormSection>
+      }
+    />
   );
 }

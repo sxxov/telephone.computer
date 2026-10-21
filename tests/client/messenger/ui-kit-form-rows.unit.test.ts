@@ -431,6 +431,76 @@ test("PagedSection reads on as the last row appears on iOS, and from a Show more
   onPlatform("ios");
 });
 
+test("PagedSection: rows a feature's component draws read on too, and rows after the read follow its status", () => {
+  let more = 0;
+  // A row that is a component of its own, as a Space's row that reads its member count.
+  const Own = (props: r<{ name: string }>) =>
+    createElement(FormRow, { title: props.name });
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const tree = draw(PagedSection, {
+      title: "Spaces",
+      read: read({
+        items: MEMBERS,
+        hasMore: true,
+        loadMore: () => (more += 1),
+      }),
+      item: (item: r<{ id: string; name: string }>) =>
+        createElement(Own, { key: item.id, name: item.name }),
+      noun: "Spaces",
+      empty: "No Spaces yet",
+      after: createElement(FormRow, { title: "New Space", onPress: noop }),
+    });
+    const words = text(tree);
+    expect(words.indexOf("Ben")).toBeLessThan(words.indexOf("New Space"));
+    const appear = everyNode(tree)
+      .flatMap((node) => modifiersOf(node))
+      .filter((m) => m.$type === "onAppear");
+    expect(appear.length).toBe(kind === "ios" ? 1 : 0);
+    if (kind === "ios")
+      (appear[0] as unknown as { eventListener: () => void }).eventListener();
+    else
+      expect(words.indexOf("Show more Spaces")).toBeLessThan(
+        words.indexOf("New Space"),
+      );
+  }
+  expect(more).toBe(1);
+  onPlatform("ios");
+});
+
+test("a value row that opens a page shows its value, then the chevron, on both platforms", async () => {
+  onPlatform("ios");
+  const ios = draw(FormRow, {
+    title: "View memories",
+    trailing: { kind: "value", value: "12", chevron: true },
+    onPress: noop,
+  });
+  expect(text(ios)).toContain("12");
+  expect(swiftSymbols(ios)).toContain(ICONS.forward.ios);
+  expect(
+    swiftSymbols(
+      draw(FormRow, {
+        title: "Quiet hours",
+        trailing: { kind: "value", value: "22:00" },
+      }),
+    ),
+  ).not.toContain(ICONS.forward.ios);
+  onPlatform("android");
+  await warmNativeSymbols(
+    ["forward"],
+    env.theme.size.icon.row.glyph,
+    env.theme.tokens.mutedForeground,
+  );
+  const android = draw(FormRow, {
+    title: "View memories",
+    trailing: { kind: "value", value: "12", chevron: true },
+    onPress: noop,
+  });
+  expect(text(android)).toContain("12");
+  expect(nodes(android, "ComposeIcon").length).toBe(1);
+  onPlatform("ios");
+});
+
 test("FormSection with fields draws no card around its text fields on Android, and the same Section on iOS", () => {
   onPlatform("android");
   const field = createElement("View", { key: "a", testID: "field" });

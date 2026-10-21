@@ -268,6 +268,16 @@ test("a tile presses its action, a destructive one is red and a disabled one tak
   onPlatform("ios");
 });
 
+test("a group's profile photo takes the group's shape on Android and stays a circle on iOS; a person's is a circle on both", () => {
+  const paths = (props: r<Record<string, unknown>>) =>
+    nodes(draw(ProfileHeader, { name: "Tan family", ...props }), "Path").length;
+  onPlatform("android");
+  expect(paths({ kind: "group" })).toBeGreaterThan(paths({ kind: "person" }));
+  expect(paths({})).toBe(paths({ kind: "person" }));
+  onPlatform("ios");
+  expect(paths({ kind: "group" })).toBe(paths({ kind: "person" }));
+});
+
 test("a profile header is the photo at the header size, the name as a heading, the subtitle, then its tiles under them", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);

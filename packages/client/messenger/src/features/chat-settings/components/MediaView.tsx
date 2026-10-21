@@ -1,14 +1,11 @@
 import type { ReactElement } from "react";
-import { IconTile } from "../../../ui/components/IconTile";
-import { FormCustom } from "../../../ui/form/FormCustom";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
+import { FormRow, FormSection, MediaStrip } from "../../../ui";
 
 export type MediaViewProps = {
   /** How many photos, videos, links and files the chat has, as the row's value. */
   value: string;
-  /** The newest photos and videos as tiles in one row; null when the chat has none. */
-  strip: ReactElement | null;
+  /** The newest photos and videos, one tile each; empty when the chat has none. */
+  tiles: readonly ReactElement[];
   /** Opens the gallery. */
   onOpen: () => void;
 };
@@ -21,12 +18,11 @@ export type MediaViewProps = {
 export function MediaView(props: r<MediaViewProps>) {
   return (
     <FormSection>
-      {props.strip !== null && <FormCustom>{props.strip}</FormCustom>}
+      {props.tiles.length === 0 ? null : <MediaStrip>{props.tiles}</MediaStrip>}
       <FormRow
         title="Media, links and docs"
-        value={props.value}
-        chevron
-        leading={<IconTile icon="photos" tone="tint" />}
+        leading={{ kind: "tile", icon: "photos", tone: "accent" }}
+        trailing={{ kind: "value", value: props.value, chevron: true }}
         onPress={props.onOpen}
       />
     </FormSection>

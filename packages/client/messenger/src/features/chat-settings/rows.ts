@@ -17,3 +17,30 @@ export type TextRow = {
 export function joined(parts: readonly (string | undefined)[], by: string) {
   return parts.filter((part) => part !== undefined && part !== "").join(by);
 }
+
+/** A text row's `FormRow` content, and the key that keeps it. */
+type TextRowContent = {
+  key: string;
+  title: string;
+  subtitle?: string;
+  accessibilityLabel: string;
+  onPress?: () => void;
+};
+
+/**
+ * A text row as a paged section draws it: a row with an address opens it,
+ * any other row is information.
+ */
+export function textRowContent(
+  row: r<TextRow>,
+  open: (url: string) => void,
+): TextRowContent {
+  const link = row.link;
+  return {
+    key: row.key,
+    title: row.title,
+    accessibilityLabel: row.label,
+    ...(row.subtitle === undefined ? {} : { subtitle: row.subtitle }),
+    ...(link === undefined ? {} : { onPress: () => open(link) }),
+  };
+}

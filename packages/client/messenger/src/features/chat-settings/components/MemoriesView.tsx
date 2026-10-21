@@ -1,6 +1,4 @@
-import { IconTile } from "../../../ui/components/IconTile";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
+import { FormRow, FormSection } from "../../../ui";
 import { countValue, type MemoryCount } from "../memory-count";
 
 export type MemoriesViewProps = {
@@ -20,9 +18,12 @@ export function MemoriesView(props: r<MemoriesViewProps>) {
     <FormSection title="Memories">
       <FormRow
         title="View memories"
-        chevron
-        leading={<IconTile icon="memory" tone="tint" />}
-        {...(value === undefined ? {} : { value })}
+        leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+        trailing={
+          value === undefined
+            ? { kind: "chevron" }
+            : { kind: "value", value, chevron: true }
+        }
         onPress={props.onOpen}
       />
     </FormSection>

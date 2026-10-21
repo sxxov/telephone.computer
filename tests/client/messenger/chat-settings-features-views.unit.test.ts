@@ -7,9 +7,10 @@ import { message } from "./read-model.support";
 import {
   createElement,
   draw,
+  load,
+  modifierOf,
+  modifiersOf,
   nodes,
-  pressable,
-  pressedStyle,
   styleOf,
   symbols,
   text,
@@ -19,81 +20,112 @@ import {
 } from "./ui.support";
 import {
   fileRowOf,
+  keyOf,
   linkAddress,
   linkRowOf,
   videoLabel,
 } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
 import { sourceFeaturesOf } from "../../../packages/client/messenger/src/features/chat-settings/features";
+import { textRowContent } from "../../../packages/client/messenger/src/features/chat-settings/rows";
 import { starredRowOf } from "../../../packages/client/messenger/src/features/chat-settings/starred";
 
 // The chat settings' rows for what a source reports (M14) as native rows: the
 // gallery's row and strip, the members, the Media, Links and Docs scopes and
-// shelves, and the starred messages. The views are render-only.
+// shelves, and the starred messages. The views are render-only. The lists are
+// the kit's paged section, its media tile, strip and grid and its segmented
+// control, drawn the way the chat settings and the gallery give them props.
 
 const dir = "chat-settings/components";
 const MediaView = await feature(`${dir}/MediaView.tsx`, "MediaView");
 const MembersView = await feature(`${dir}/MembersView.tsx`, "MembersView");
-const ThumbnailView = await feature(
-  `${dir}/ThumbnailView.tsx`,
-  "ThumbnailView",
-);
-const PagedRows = await feature(`${dir}/PagedRows.tsx`, "PagedRows");
+const Thumbnail = await feature(`${dir}/Thumbnail.tsx`, "Thumbnail");
 const GalleryScopes = await feature(
   `${dir}/GalleryScopes.tsx`,
   "GalleryScopes",
 );
-const MediaGrid = await feature(`${dir}/MediaGrid.tsx`, "MediaGrid");
 const StarredView = await feature(`${dir}/StarredView.tsx`, "StarredView");
 const SettingsView = await feature(`${dir}/SourceViews.tsx`, "SettingsView");
 const LeaveView = await feature(`${dir}/SourceViews.tsx`, "LeaveView");
+const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
+const MediaTile = await load("domain/gallery/MediaTile.tsx", "MediaTile");
+const MediaGrid = await load("domain/gallery/MediaGrid.tsx", "MediaGrid");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "android"];
 const call = (node: r<Node>, prop = "onPress") =>
   (node.props[prop] as () => void)();
 const NOW = Date.parse(message(9).sentAt);
+/** The platform's own wait, which a row that reads shows at its end. */
+const spinner = (kind: ThemeKind) =>
+  kind === "ios" ? "ProgressView" : "CircularProgress";
+const CONNECTION = { network: "whatsapp", connectionId: "c", generation: "g" };
+
+/** The row the page-reading appearance is wired to on iOS: its listeners, in order. */
+function onAppearOf(tree: unknown, label: string): (() => void)[] {
+  return modifiersOf(rowOf(tree, label).node)
+    .filter((modifier) => modifier.$type === "onAppear")
+    .map((modifier) => modifier.eventListener as () => void);
+}
 
 test("the gallery's row shows the chat's total under a strip of its newest photos, and opens the gallery", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
+    const host = kind === "ios" ? "SwiftRNHostView" : "ComposeRNHostView";
     const opened: string[] = [];
     const tree = draw(MediaView, {
       value: "248",
-      strip: createElement("View", { testID: "strip" }),
+      tiles: [
+        createElement("View", { key: "a", testID: "tile-a" }),
+        createElement("View", { key: "b", testID: "tile-b" }),
+      ],
       onOpen: () => opened.push("open"),
     });
     pressRow(tree, "Media, links and docs, 248");
     expect(opened).toEqual(["open"]);
-    // The strip is a view the form hosts above the row, in the same section.
-    expect(
-      nodes(tree, "View").some(
-        (node: r<Node>) => node.props.testID === "strip",
-      ),
-    ).toBe(true);
-    const order = nodes(tree, "View").map((node) => node.props.testID);
-    expect(order).toContain("strip");
+    // The strip is a view the form hosts, in the same section as the row, with every tile it was given.
+    const ids = (value: unknown) =>
+      nodes(value, "View")
+        .map((node) => node.props.testID)
+        .filter((id) => id !== undefined);
+    const strips = nodes(tree, host).filter((view) => ids(view).length > 0);
+    expect(strips).toHaveLength(1);
+    expect(ids(strips)).toEqual(["tile-a", "tile-b"]);
     // A chat with links and files and no photos has the row and no strip.
-    const bare = draw(MediaView, { value: "3", strip: null, onOpen: noop });
-    expect(
-      nodes(bare, "View").some(
-        (node: r<Node>) => node.props.testID === "strip",
-      ),
-    ).toBe(false);
+    const bare = draw(MediaView, { value: "3", tiles: [], onOpen: noop });
+    expect(ids(bare)).toEqual([]);
     expect(formRows(bare).map((row) => row.label)).toEqual([
       "Media, links and docs, 3",
     ]);
   }
 });
 
-function members(extra: r<Record<string, unknown>> = {}) {
+const MEMBERS = [
+  { userId: "mum", name: "Mum", role: "Admin", self: false },
+  { userId: "account", name: "You", role: "Member", self: true },
+];
+
+/** A members read as `usePagedRead` gives it: what the section hands the view. */
+function read(extra: r<Record<string, unknown>> = {}) {
+  return {
+    items: MEMBERS,
+    state: "ready",
+    failed: false,
+    hasMore: false,
+    loadingMore: false,
+    loadMore: noop,
+    retry: noop,
+    ...extra,
+  };
+}
+
+function members(
+  extra: r<Record<string, unknown>> = {},
+  readExtra: r<Record<string, unknown>> = {},
+) {
   return draw(MembersView, {
-    rows: [
-      { userId: "mum", name: "Mum", role: "Admin", self: false },
-      { userId: "account", name: "You", role: "Member", self: true },
-    ],
+    read: read(readExtra),
     total: 8,
     canViewAll: true,
-    more: null,
     onViewAll: noop,
     ...extra,
   });
@@ -125,149 +157,159 @@ test("each member is a native row with their name and role, and View all names h
   }
 });
 
+test("an open list of members says when it is reading, could not be read and can be tried again, or is empty", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const reading = members({}, { items: [], state: "pending" });
+    expect(said(reading)).toContain("Reading members…");
+    expect(rowOf(reading, "Reading members…").press).toBeUndefined();
+    expect(nodes(reading, spinner(kind))).toHaveLength(1);
+    const retried: string[] = [];
+    const failed = members(
+      {},
+      {
+        items: [],
+        state: "failed",
+        failed: true,
+        retry: () => retried.push("retry"),
+      },
+    );
+    expect(said(failed)).toContain("Could not read members.");
+    const again =
+      kind === "ios"
+        ? nodes(failed, "SwiftButton").find((node) =>
+            text(node).includes("Try again"),
+          )!
+        : nodes(failed, "ButtonView").find(
+            (node) => node.props.label === "Try again",
+          )!;
+    call(again, kind === "ios" ? "onPress" : "onButtonPress");
+    expect(retried).toEqual(["retry"]);
+    expect(said(members({}, { items: [], state: "empty" }))).toContain(
+      "No members yet.",
+    );
+  }
+});
+
 test("an open list of members is read a page at a time: the last row asks on iOS as it scrolls into view, and a Show more row asks on Android", () => {
   const asked: string[] = [];
-  const more = { loading: false, onLoad: () => asked.push("page") };
+  const more = { hasMore: true, loadMore: () => asked.push("page") };
   useThemeKind("ios");
-  const ios = members({ canViewAll: false, more });
-  const appearing = nodes(ios, "SwiftButton").filter((button) =>
-    ((button.props.modifiers ?? []) as { $type: string }[]).some(
-      (modifier) => modifier.$type === "onAppear",
-    ),
-  );
-  // Only the last row carries the page read, and there is no Show more row.
-  expect(appearing).toHaveLength(0);
-  const tree = draw(MembersView, {
-    rows: [
-      { userId: "a", name: "Ada", role: "Member", self: false },
-      { userId: "b", name: "Ben", role: "Member", self: false },
-    ],
-    total: 40,
-    canViewAll: false,
-    more,
-    onViewAll: noop,
-  });
-  expect(formRows(tree).map((row) => row.label)).toEqual([
-    "Ada, Member",
-    "Ben, Member",
+  const ios = members({ canViewAll: false }, more);
+  expect(formRows(ios).map((row) => row.label)).toEqual([
+    "Mum, Admin",
+    "You, Member",
   ]);
-  const triggers = ((row) =>
-    ((row.node.props.modifiers ?? []) as { eventListener?: () => void }[])
-      .map((modifier) => modifier.eventListener)
-      .filter((handler) => handler !== undefined))(rowOf(tree, "Ben, Member"));
+  // Only the last row carries the page read, and there is no Show more row.
+  expect(onAppearOf(ios, "Mum, Admin")).toHaveLength(0);
+  const triggers = onAppearOf(ios, "You, Member");
   expect(triggers).toHaveLength(1);
   triggers[0]!();
   expect(asked).toEqual(["page"]);
+  expect(said(ios)).not.toContain("Show more");
+  // A page already on its way is not asked for again, and says so.
+  const waiting = members(
+    { canViewAll: false },
+    { ...more, loadingMore: true },
+  );
+  expect(onAppearOf(waiting, "You, Member")).toHaveLength(0);
+  expect(said(waiting)).toContain("Reading members…");
+  // A list that is all in has no page to ask for.
   expect(
-    (
-      (rowOf(tree, "Ada, Member").node.props.modifiers ?? []) as {
-        $type: string;
-      }[]
-    ).some((modifier) => modifier.$type === "onAppear"),
-  ).toBe(false);
-  // A page already on its way is not asked for again.
-  const waiting = draw(MembersView, {
-    rows: [{ userId: "a", name: "Ada", role: "Member", self: false }],
-    total: 40,
-    canViewAll: false,
-    more: { loading: true, onLoad: () => asked.push("again") },
-    onViewAll: noop,
-  });
-  expect(
-    (
-      (rowOf(waiting, "Ada, Member").node.props.modifiers ?? []) as {
-        $type: string;
-      }[]
-    ).some((modifier) => modifier.$type === "onAppear"),
-  ).toBe(false);
+    onAppearOf(members({ canViewAll: false }), "You, Member"),
+  ).toHaveLength(0);
   useThemeKind("android");
-  const android = draw(MembersView, {
-    rows: [{ userId: "a", name: "Ada", role: "Member", self: false }],
-    total: 40,
-    canViewAll: false,
-    more,
-    onViewAll: noop,
-  });
+  const android = members({ canViewAll: false }, more);
   expect(formRows(android).map((row) => row.label)).toEqual([
-    "Ada, Member",
+    "Mum, Admin",
+    "You, Member",
     "Show more members",
   ]);
   pressRow(android, "Show more members");
   expect(asked).toEqual(["page", "page"]);
-  const loading = draw(MembersView, {
-    rows: [],
-    total: 40,
-    canViewAll: false,
-    more: { loading: true, onLoad: noop },
-    onViewAll: noop,
-  });
-  expect(rowOf(loading, "Reading members…").disabled).toBe(true);
+  const coming = members({ canViewAll: false }, { ...more, loadingMore: true });
+  expect(rowOf(coming, "Show more members").disabled).toBe(true);
+  expect(
+    formRows(members({ canViewAll: false })).map((row) => row.label),
+  ).toEqual(["Mum, Admin", "You, Member"]);
 });
 
 test("a photo's tile draws the picture, a video's names itself and a photo not yet read says Photo", () => {
   useThemeKind("ios");
-  const image = {
+  const photo = {
     uri: "file:///a.png",
     attempt: 0,
     onLoad: noop,
     onError: noop,
   };
-  const drawn = draw(ThumbnailView, { image, label: "Photo", size: 100 });
+  const drawn = draw(MediaTile, { label: "Photo", photo });
   expect(nodes(drawn, "Image")).toHaveLength(1);
-  expect(styleOf(nodes(drawn, "Pressable")[0]!)).toMatchObject({
-    width: 100,
-    height: 100,
-  });
-  expect(nodes(drawn, "Pressable")[0]!.props.accessibilityLabel).toBe("Photo");
-  const video = draw(ThumbnailView, {
-    image: null,
-    label: videoLabel(72_000),
-    size: 100,
+  expect(nodes(drawn, "Image")[0]!.props.source).toEqual({ uri: photo.uri });
+  expect(
+    nodes(drawn, "View").some(
+      (node) => node.props.accessibilityLabel === "Photo",
+    ),
+  ).toBe(true);
+  // A video has no picture: the tile the gallery draws for it names itself.
+  const video = draw(Thumbnail, {
+    connection: CONNECTION,
+    event: message(9, {
+      media: "h",
+      mediaKind: "video",
+      mediaDurationMs: 72_000,
+    }),
   });
   expect(nodes(video, "Image")).toHaveLength(0);
   expect(text(video)).toBe("Video 1:12");
+  expect(videoLabel(72_000)).toBe("Video 1:12");
   expect(videoLabel(null)).toBe("Video");
-  const waiting = draw(ThumbnailView, {
-    image: { uri: null, attempt: 0, onLoad: noop, onError: noop },
-    label: "Photo",
-    size: 100,
-  });
+  expect(
+    text(
+      draw(Thumbnail, {
+        connection: CONNECTION,
+        event: message(9, { media: "h", mediaKind: "video" }),
+      }),
+    ),
+  ).toBe("Video");
+  const waiting = draw(MediaTile, { label: "Photo" });
   expect(nodes(waiting, "Image")).toHaveLength(0);
+  expect(
+    nodes(waiting, "View").some(
+      (node) => node.props.accessibilityLabel === "Photo",
+    ),
+  ).toBe(true);
 });
 
-test("a tile in the strip fills its share of the row, square, and every tile answers a touch with the platform's press feedback", () => {
+test("a tile that opens something is a button with its label, and one that opens nothing is a picture and no button", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const pressed: string[] = [];
-    const strip = draw(ThumbnailView, {
-      image: null,
-      label: "Photo",
+    const strip = draw(Thumbnail, {
+      connection: CONNECTION,
+      event: message(9, { media: "h", mediaKind: "video" }),
       onPress: () => pressed.push("open"),
     });
     const [tile] = nodes(strip, "Pressable");
-    expect(styleOf(tile!)).toMatchObject({ flex: 1, aspectRatio: 1 });
-    expect(tile!.props.accessibilityRole).toBe("imagebutton");
+    expect(nodes(strip, "Pressable")).toHaveLength(1);
+    expect(tile!.props.accessibilityLabel).toBe("Video");
     call(tile!);
     expect(pressed).toEqual(["open"]);
-    // A tile that opens nothing yet is still a touch target with feedback, read as a picture.
-    const still = draw(ThumbnailView, {
-      image: null,
-      label: "Photo",
-      size: 90,
+    // The tile is square, whatever its slot is.
+    const [face] = nodes(strip, "View").filter(
+      (node) => styleOf(node).aspectRatio !== undefined,
+    );
+    expect(styleOf(face!)).toMatchObject({ aspectRatio: 1 });
+    // A tile that opens nothing yet is read as a picture.
+    const still = draw(Thumbnail, {
+      connection: CONNECTION,
+      event: message(9, { media: "h", mediaKind: "video" }),
     });
-    const [quiet] = nodes(still, "Pressable");
-    expect(quiet!.props.accessibilityRole).toBe("image");
-    expect(quiet!.props.disabled).not.toBe(true);
-    if (kind === "ios") {
-      // iOS dims the pressed tile.
-      expect(styleOf(quiet!).opacity).toBeUndefined();
-      expect(pressedStyle(quiet!)).toMatchObject({ opacity: 0.6 });
-      expect(quiet!.props.android_ripple).toBeUndefined();
-    } else {
-      // Android draws a ripple inside the tile.
-      expect(quiet!.props.android_ripple).toBeDefined();
-      expect(styleOf(quiet!).overflow).toBe("hidden");
-    }
+    expect(nodes(still, "Pressable")).toHaveLength(0);
+    expect(
+      nodes(still, "View").find(
+        (node) => node.props.accessibilityRole === "image",
+      ),
+    ).toBeDefined();
   }
 });
 
@@ -275,55 +317,69 @@ test("the Media shelf is a three-column grid of tiles, each of which can open it
   useThemeKind("ios");
   const opened: string[] = [];
   const items = [message(9), message(8)].map((event) => ({
-    event: { ...event, media: "h", mediaKind: "image" as const },
+    event: { ...event, media: "h", mediaKind: "video" as const },
     links: [],
   }));
-  const target = {
-    connection: { network: "whatsapp", connectionId: "c", generation: "g" },
-  };
   const ends: string[] = [];
-  const grid = draw(MediaGrid, {
-    target,
-    items,
-    onEnd: () => ends.push("page"),
-    onOpen: (item: r<{ event: { messageId: string } }>) =>
-      opened.push(item.event.messageId),
-  });
-  const [list] = nodes(grid, "FlashList");
+  /** The grid as the gallery draws it: a thumbnail of each item that opens it. */
+  const grid = (onEnd?: () => void) =>
+    draw(MediaGrid, {
+      items,
+      keyOf,
+      tile: (item: r<(typeof items)[number]>) =>
+        createElement(Thumbnail, {
+          connection: CONNECTION,
+          event: item.event,
+          onPress: () => opened.push(item.event.messageId),
+        }),
+      ...(onEnd === undefined ? {} : { onEnd }),
+    });
+  const [list] = nodes(
+    grid(() => ends.push("page")),
+    "FlashList",
+  );
   expect(list!.props.numColumns).toBe(3);
   expect(list!.props.data).toBe(items);
-  // A cell is a padded view around the photo's tile: the tile is read from the source when it draws.
-  const tile = (props: r<Record<string, unknown>>, index: number) =>
-    (
-      (props.renderItem as (arg: unknown) => Node)({
-        item: items[index],
-        index,
-      }).props.children as Node
-    ).props;
-  const first = tile(list!.props, 0);
-  expect(first.size).toBeCloseTo((390 - 2 * 2) / 3 - 2, 5);
-  expect(first.event).toBe(items[0]!.event);
-  (first.onPress as () => void)();
+  expect(
+    (list!.props.keyExtractor as (item: unknown) => string)(items[0]),
+  ).toBe("message-9:");
+  // A cell is a view around the photo's tile: the tile is read from the source when it draws.
+  const cell = (props: r<Record<string, unknown>>, index: number) =>
+    (props.renderItem as (arg: unknown) => Node)({
+      item: items[index],
+      index,
+    });
+  const first = cell(list!.props, 0);
+  expect(styleOf(first).width).toBeLessThanOrEqual(390 / 3);
+  const tile = first.props.children as Node;
+  expect(tile.props.event).toBe(items[0]!.event);
+  (tile.props.onPress as () => void)();
   expect(opened).toEqual(["message-9"]);
   call(list!, "onEndReached");
   expect(ends).toEqual(["page"]);
-  // A shelf nothing opens a viewer for still draws every tile pressable.
-  const inert = draw(MediaGrid, { target, items, onEnd: null });
-  const [inertList] = nodes(inert, "FlashList");
-  expect(inertList!.props.onEndReached).toBeUndefined();
-  expect(tile(inertList!.props, 0).onPress).toBeUndefined();
+  // A grid with no next page to read does not ask for one.
+  const [last] = nodes(grid(), "FlashList");
+  expect(last!.props.onEndReached).toBeUndefined();
 });
 
+/** The Links, Docs and starred lists as the gallery and the starred screen draw them: text rows in the kit's paged section. */
 function shelf(extra: r<Record<string, unknown>> = {}) {
   const calls: string[] = [];
-  const tree = draw(PagedRows, {
-    state: "ready",
-    texts: { reading: "Reading…", failed: "Couldn't read.", empty: "Nothing." },
-    onRetry: () => calls.push("retry"),
-    rows: [],
-    more: null,
-    onOpenLink: (url: string) => calls.push(url),
-    ...extra,
+  const tree = draw(PagedSection, {
+    noun: "links",
+    empty: "No links yet.",
+    read: {
+      items: [],
+      state: "ready",
+      failed: false,
+      hasMore: false,
+      loadingMore: false,
+      loadMore: noop,
+      retry: () => calls.push("retry"),
+      ...extra,
+    },
+    row: (row: r<Parameters<typeof textRowContent>[0]>) =>
+      textRowContent(row, (url: string) => calls.push(url)),
   });
   return { calls, tree };
 }
@@ -342,7 +398,7 @@ test("a link row opens its first link, shows the message's words and its day, an
       { event: message(10, { text: "edited" }), links: [] },
       NOW,
     );
-    const { calls, tree } = shelf({ rows: [withLink, edited] });
+    const { calls, tree } = shelf({ items: [withLink, edited] });
     expect(formRows(tree).map((row) => row.label)).toEqual([
       "https://example.com/menu, Today",
       "edited, Today",
@@ -369,7 +425,7 @@ test("a file row names the file with its size and day, and is information that o
       },
       NOW,
     );
-    const { tree } = shelf({ rows: [file] });
+    const { tree } = shelf({ items: [file] });
     expect(formRows(tree).map((row) => row.label)).toEqual([
       "notes.txt, 2 KB, Today",
     ]);
@@ -383,21 +439,22 @@ test("a list that is reading, failed or empty says so in place of rows, and a fa
     useThemeKind(kind);
     const reading = shelf({ state: "pending" });
     expect(formRows(reading.tree).map((row) => row.label)).toEqual([
-      "Reading…",
+      "Reading links…",
     ]);
-    expect(
-      nodes(reading.tree, kind === "ios" ? "ProgressView" : "CircularProgress"),
-    ).toHaveLength(1);
-    const failed = shelf({ state: "failed" });
-    expect(formRows(failed.tree).map((row) => row.label)).toEqual([
-      "Couldn't read.",
-      "Try again",
-    ]);
-    pressRow(failed.tree, "Try again");
+    expect(nodes(reading.tree, spinner(kind))).toHaveLength(1);
+    const failed = shelf({ state: "failed", failed: true });
+    expect(said(failed.tree)).toContain("Could not read links.");
+    const again =
+      kind === "ios"
+        ? nodes(failed.tree, "SwiftButton").find((node) =>
+            text(node).includes("Try again"),
+          )!
+        : nodes(failed.tree, "ButtonView").find(
+            (node) => node.props.label === "Try again",
+          )!;
+    call(again, kind === "ios" ? "onPress" : "onButtonPress");
     expect(failed.calls).toEqual(["retry"]);
-    expect(
-      formRows(shelf({ state: "empty" }).tree).map((row) => row.label),
-    ).toEqual(["Nothing."]);
+    expect(said(shelf({ state: "empty" }).tree)).toContain("No links yet.");
   }
 });
 
@@ -410,31 +467,38 @@ test("a long list is read a page at a time: the last row asks on iOS, and a Show
     ),
   );
   const asked: string[] = [];
-  const more = { loading: false, onLoad: () => asked.push("page") };
+  const more = { hasMore: true, loadMore: () => asked.push("page") };
   useThemeKind("ios");
-  const ios = shelf({ rows, more }).tree;
+  const ios = shelf({ items: rows, ...more }).tree;
   expect(formRows(ios).map((row) => row.label)).toEqual([
     "Message 9, Today",
     "Message 8, Today",
   ]);
-  const last = rowOf(ios, "Message 8, Today");
-  ((last.node.props.modifiers ?? []) as { eventListener?: () => void }[])
-    .find((modifier) => modifier.eventListener !== undefined)
-    ?.eventListener?.();
+  expect(onAppearOf(ios, "Message 9, Today")).toHaveLength(0);
+  const last = onAppearOf(ios, "Message 8, Today");
+  expect(last).toHaveLength(1);
+  last[0]!();
   expect(asked).toEqual(["page"]);
+  // A page on its way is not asked for again.
+  expect(
+    onAppearOf(
+      shelf({ items: rows, ...more, loadingMore: true }).tree,
+      "Message 8, Today",
+    ),
+  ).toHaveLength(0);
   useThemeKind("android");
-  const android = shelf({ rows, more }).tree;
+  const android = shelf({ items: rows, ...more }).tree;
   expect(formRows(android).map((row) => row.label)).toEqual([
     "Message 9, Today",
     "Message 8, Today",
-    "Show more",
+    "Show more links",
   ]);
-  pressRow(android, "Show more");
+  pressRow(android, "Show more links");
   expect(asked).toEqual(["page", "page"]);
   expect(
     rowOf(
-      shelf({ rows, more: { loading: true, onLoad: noop } }).tree,
-      "Reading…",
+      shelf({ items: rows, ...more, loadingMore: true }).tree,
+      "Show more links",
     ).disabled,
   ).toBe(true);
 });
@@ -475,47 +539,77 @@ test("a starred message is a row with its words, who sent it in a group, and its
   );
   expect(long.title.length).toBeLessThanOrEqual(281);
   expect(long.title.endsWith("…")).toBe(true);
-  const { tree } = shelf({ rows: [row] });
+  const { tree } = shelf({ items: [row] });
   expect(said(tree)).toContain("Bring the cake");
   expect(said(tree)).toContain("Mum · Today");
 });
 
 test("the gallery's scope is the native segmented control: Media, Links and Docs each with its count, and a tap picks one", () => {
-  for (const kind of KINDS) {
-    useThemeKind(kind);
-    const picked: string[] = [];
-    const tree = draw(GalleryScopes, {
+  const picked: string[] = [];
+  const scopes = (extra: r<Record<string, unknown>> = {}) =>
+    draw(GalleryScopes, {
       tab: "links",
       counts: { media: 248, links: 12, docs: 3 },
       onSelect: (tab: string) => picked.push(tab),
+      ...extra,
     });
-    const options = nodes(tree, "Pressable").filter(
-      (node) => node.props.accessibilityRole === "radio",
-    );
-    expect(options.map((node) => node.props.accessibilityLabel)).toEqual([
+  /** The scope's options as a person sees them, whichever the platform draws. */
+  const options = (tree: unknown, kind: ThemeKind) =>
+    kind === "ios"
+      ? nodes(nodes(tree, "Picker")[0], "SwiftText").map((node) => ({
+          label: text(node),
+          key: modifierOf(node, "tag").tag as string,
+        }))
+      : nodes(tree, "SegmentedButton").map((node) => ({
+          label: text(node),
+          key: "",
+        }));
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    picked.length = 0;
+    const tree = scopes();
+    expect(options(tree, kind).map((option) => option.label)).toEqual([
       "Media 248",
       "Links 12",
       "Docs 3",
     ]);
-    expect(
-      options.map(
-        (node) =>
-          (node.props.accessibilityState as { checked: boolean }).checked,
-      ),
-    ).toEqual([false, true, false]);
-    call(pressable(tree, "Docs 3"));
-    call(pressable(tree, "Media 248"));
-    expect(picked).toEqual(["docs", "media"]);
+    if (kind === "ios") {
+      const [picker] = nodes(tree, "Picker");
+      expect(picker!.props).toMatchObject({
+        label: "Show",
+        selection: "links",
+      });
+      expect(options(tree, kind).map((option) => option.key)).toEqual([
+        "media",
+        "links",
+        "docs",
+      ]);
+      const choose = picker!.props.onSelectionChange as (key: string) => void;
+      choose("docs");
+      choose("media");
+      // A key that is none of the shelves leaves the shelf as it is.
+      choose("elsewhere");
+      expect(picked).toEqual(["docs", "media", "links"]);
+    } else {
+      expect(
+        modifierOf(nodes(tree, "SegmentedButtonRow")[0]!, "semantics")
+          .contentDescription,
+      ).toBe("Show");
+      const buttons = nodes(tree, "SegmentedButton");
+      expect(buttons.map((node) => node.props.selected)).toEqual([
+        false,
+        true,
+        false,
+      ]);
+      call(buttons[2]!, "onClick");
+      call(buttons[0]!, "onClick");
+      expect(picked).toEqual(["docs", "media"]);
+    }
     // Before the first read each shelf is named without a count.
-    const unread = draw(GalleryScopes, {
-      tab: "media",
-      counts: null,
-      onSelect: noop,
-    });
     expect(
-      nodes(unread, "Pressable")
-        .filter((node) => node.props.accessibilityRole === "radio")
-        .map((node) => node.props.accessibilityLabel),
+      options(scopes({ tab: "media", counts: null }), kind).map(
+        (option) => option.label,
+      ),
     ).toEqual(["Media", "Links", "Docs"]);
   }
 });

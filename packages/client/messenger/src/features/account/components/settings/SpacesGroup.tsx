@@ -1,23 +1,14 @@
-import type { ReactNode } from "react";
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
+import type { ReactElement } from "react";
+import { FormRow, PagedSection, type PagedSectionProps } from "../../../../ui";
+import type { GroupItem } from "../../../groups/requests";
 import { SPACES_CAPTION } from "../../settings-text";
-import {
-  TRY_AGAIN,
-  couldNotRead,
-  reading,
-  showMore,
-} from "../../../../lib/copy";
 
 export type SpacesViewProps = {
-  /** Why the list is not shown yet, and the way to try again. */
-  state: "loading" | "failed" | "ready";
-  onRetry: () => void;
-  more: { loading: boolean; onLoad: () => void } | null;
+  /** The Spaces, read a page at a time. */
+  read: PagedSectionProps<GroupItem>["read"];
+  /** A Space's row, which reads its member count itself. */
+  space: (group: r<GroupItem>) => ReactElement;
   onNew: () => void;
-  /** The Space rows. */
-  children: ReactNode;
 };
 
 /**
@@ -27,37 +18,21 @@ export type SpacesViewProps = {
  */
 export function SpacesGroup(props: r<SpacesViewProps>) {
   return (
-    <FormSection title="Spaces" footer={SPACES_CAPTION}>
-      {props.state === "loading" && <FormRow title={reading("Spaces")} busy />}
-      {props.state === "failed" && (
-        <FormRow title={couldNotRead("Spaces")} tone="destructive" />
-      )}
-      {props.state === "failed" && (
+    <PagedSection
+      title="Spaces"
+      footer={SPACES_CAPTION}
+      noun="Spaces"
+      empty="No Spaces yet."
+      read={props.read}
+      item={props.space}
+      after={
         <FormRow
-          tone="tint"
-          title={TRY_AGAIN}
-          leading={<IconTile icon="warning" tone="tint" />}
-          onPress={props.onRetry}
+          title="New Space"
+          leading={{ kind: "tile", icon: "add", tone: "accent" }}
+          onPress={props.onNew}
         />
-      )}
-      {props.children}
-      {props.more !== null && (
-        <FormRow
-          tone="tint"
-          title={props.more.loading ? reading("Spaces") : showMore("Spaces")}
-          busy={props.more.loading}
-          disabled={props.more.loading}
-          leading={<IconTile icon="more" tone="tint" />}
-          onPress={props.more.onLoad}
-        />
-      )}
-      <FormRow
-        tone="tint"
-        title="New Space"
-        leading={<IconTile icon="add" tone="tint" />}
-        onPress={props.onNew}
-      />
-    </FormSection>
+      }
+    />
   );
 }
 
@@ -75,8 +50,8 @@ export function SpaceRowView(props: r<SpaceRowViewProps>) {
     <FormRow
       title={props.name}
       subtitle={props.subtitle}
-      chevron
-      leading={<IconTile icon="space" tone="muted" shape={{ role: "space" }} />}
+      leading={{ kind: "tile", icon: "space" }}
+      trailing={{ kind: "chevron" }}
       onPress={props.onOpen}
     />
   );

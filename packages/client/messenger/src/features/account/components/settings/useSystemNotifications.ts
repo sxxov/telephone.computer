@@ -1,8 +1,8 @@
+import { Platform } from "react-native";
 import * as Sentry from "@sentry/react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { NotificationAuthorization } from "@common/contracts/native/device";
 import { appPlatform } from "../../../../native/app";
-import { useTheme } from "../../../../ui/theme/useTheme";
 import type { NotificationStatus } from "../../../auth/notification-permission";
 
 const authorizationKey = ["notifications", "authorization"] as const;
@@ -21,7 +21,7 @@ export function useSystemNotifications(): {
   asking: boolean;
   ask: () => void;
 } {
-  const ios = useTheme().platform === "ios";
+  const ios = Platform.OS === "ios";
   const client = useQueryClient();
   const read = useQuery({
     queryKey: authorizationKey,

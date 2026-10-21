@@ -55,23 +55,14 @@ export type OpenState = {
   readonly data: boolean | undefined;
 };
 
-/** The line under the actions while the app opens, or when it could not: null when there is nothing to say. */
+/** What the snackbar says when the app could not open: null when there is nothing to say (the tile waits while it opens). */
 export function openStatusText(
   network: SourceNetwork,
   state: r<OpenState>,
 ): string | null {
   const name = networkLabel(network);
-  if (state.status === "pending") return `Opening ${name}…`;
   if (state.status === "error") return `Couldn't open ${name}.`;
   if (state.status === "success" && state.data === false)
     return `Couldn't open ${name}. Is it installed on this phone?`;
   return null;
-}
-
-/** What a screen reader is told when the app did not open: the failures of `openStatusText`, not its wait. */
-export function openFailureText(
-  network: SourceNetwork,
-  state: r<OpenState>,
-): string | null {
-  return state.status === "pending" ? null : openStatusText(network, state);
 }

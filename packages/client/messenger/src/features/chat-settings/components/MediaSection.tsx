@@ -1,7 +1,6 @@
+import type { GalleryItem } from "@common/contracts/native/gallery";
 import { useRouter } from "expo-router";
-import { View } from "react-native";
 import { GALLERY_STRIP } from "../../../limits";
-import { useTheme } from "../../../ui/theme/useTheme";
 import type { ConversationTarget } from "../../conversation/api";
 import { galleryRoute } from "../../conversation/routes";
 import { useGallery } from "../api";
@@ -16,7 +15,6 @@ import { Thumbnail } from "./Thumbnail";
  */
 export function MediaSection(props: r<{ target: ConversationTarget }>) {
   const router = useRouter();
-  const theme = useTheme();
   const { target } = props;
   const gallery = useGallery(target, "media", GALLERY_STRIP);
   const counts = galleryCounts(gallery.pages);
@@ -32,33 +30,14 @@ export function MediaSection(props: r<{ target: ConversationTarget }>) {
   return (
     <MediaView
       value={String(galleryTotal(counts))}
-      strip={
-        first.length === 0 ? null : (
-          // Four equal slots across the row, an empty one for each photo the chat lacks.
-          <View
-            style={{
-              flexDirection: "row",
-              gap: theme.space.sm,
-              paddingVertical: theme.space.sm,
-            }}
-          >
-            {first.map((item) => (
-              <Thumbnail
-                key={`${item.event.messageId}:${item.event.partId}`}
-                connection={target.connection}
-                event={item.event}
-                onPress={open}
-              />
-            ))}
-            {Array.from(
-              { length: Math.max(0, GALLERY_STRIP - first.length) },
-              (_, slot) => (
-                <View key={`empty-${String(slot)}`} style={{ flex: 1 }} />
-              ),
-            )}
-          </View>
-        )
-      }
+      tiles={first.map((item: r<GalleryItem>) => (
+        <Thumbnail
+          key={`${item.event.messageId}:${item.event.partId}`}
+          connection={target.connection}
+          event={item.event}
+          onPress={open}
+        />
+      ))}
       onOpen={open}
     />
   );

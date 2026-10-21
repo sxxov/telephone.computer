@@ -97,7 +97,17 @@ function trailingOf(
     case undefined:
       return null;
     case "value":
-      return <ComposeText>{trailing.value}</ComposeText>;
+      return trailing.chevron === true && chevron !== null ? (
+        <Row
+          verticalAlignment="center"
+          horizontalArrangement={{ spacedBy: theme.spacing[2] }}
+        >
+          <ComposeText>{trailing.value}</ComposeText>
+          {chevron}
+        </Row>
+      ) : (
+        <ComposeText>{trailing.value}</ComposeText>
+      );
     case "badge":
       return (
         <RNHostView matchContents>

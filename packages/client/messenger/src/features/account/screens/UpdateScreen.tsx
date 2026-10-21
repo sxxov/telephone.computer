@@ -1,19 +1,7 @@
-import * as Sentry from "@sentry/react-native";
-import Constants from "expo-constants";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking } from "react-native";
-import { PLATFORM } from "../../../lib/platform/platform";
-import { Text } from "../../../ui/components/Text";
-import { Action, FormScreen, Status } from "../components/Form";
-import { storeListingUrl } from "../store-listing";
-
-/** This build's store listing; the settings are read by name so the bundler can embed them. */
-const STORE_URL = storeListingUrl(
-  PLATFORM === "ios"
-    ? process.env.EXPO_PUBLIC_STORE_URL_IOS
-    : process.env.EXPO_PUBLIC_STORE_URL_ANDROID,
-);
+import { FormScreen, FormSection, type ActionAreaProps } from "../../../ui";
+import { APP_VERSION, openStore, STORE_URL } from "../update";
 
 type UpdateViewProps = {
   current: string;
@@ -27,6 +15,34 @@ type UpdateViewProps = {
   onBack: () => void;
 };
 
+const NO_STORE =
+  "This app has no store link yet, so the update cannot be opened from here. Ask whoever gave you this version for the latest one.";
+const STORE_FAILED =
+  "The store could not be opened. Try again, or open it yourself and search for the app.";
+
+/** What the page says: why the app must update, then why it cannot from here, or that the store did not open. */
+function wordsOf(props: r<UpdateViewProps>): string {
+  const needed =
+    props.minVersion === undefined
+      ? ""
+      : `; version ${props.minVersion} or later is`;
+  return [
+    `This version (${props.current}) is no longer supported for your account${needed}. Install the latest version to use your account, Spaces and suggestions. Chats on this phone keep working.`,
+    ...(props.storeUrl === null ? [NO_STORE] : []),
+    ...(props.failed ? [STORE_FAILED] : []),
+  ].join("\n\n");
+}
+
+/** Update, which opens the store listing, and the quiet way back; without a listing, only the way back. */
+function actionOf(props: r<UpdateViewProps>): ActionAreaProps {
+  const back = { label: "Back to chats", onPress: props.onBack };
+  if (props.storeUrl === null) return { primary: back };
+  return {
+    primary: { label: "Update", onPress: props.onUpdate },
+    secondary: { ...back, emphasis: "tertiary" },
+  };
+}
+
 /**
  * What the update screen says (the bar's own title is "Update"): why the app
  * must update, the Update button that opens the store listing, and the way
@@ -36,24 +52,9 @@ type UpdateViewProps = {
  * @public Drawn by `UpdateScreen`, and by the screen's tests directly.
  */
 export function UpdateView(props: r<UpdateViewProps>) {
-  const needed =
-    props.minVersion === undefined
-      ? ""
-      : `; version ${props.minVersion} or later is`;
   return (
-    <FormScreen>
-      <Text role="body">
-        {`This version (${props.current}) is no longer supported for your account${needed}. Install the latest version to use your account, Spaces and suggestions. Chats on this phone keep working.`}
-      </Text>
-      {props.storeUrl === null ? (
-        <Status text="This app has no store link yet, so the update cannot be opened from here. Ask whoever gave you this version for the latest one." />
-      ) : (
-        <Action label="Update" onPress={props.onUpdate} />
-      )}
-      {props.failed && (
-        <Status text="The store could not be opened. Try again, or open it yourself and search for the app." />
-      )}
-      <Action quiet label="Back to chats" onPress={props.onBack} />
+    <FormScreen action={actionOf(props)}>
+      <FormSection footer={wordsOf(props)}>{null}</FormSection>
     </FormScreen>
   );
 }
@@ -65,19 +66,13 @@ export function UpdateScreen() {
   const [failed, setFailed] = useState(false);
   return (
     <UpdateView
-      current={Constants.expoConfig?.version ?? "unknown"}
+      current={APP_VERSION}
       minVersion={minVersion}
       storeUrl={STORE_URL}
       failed={failed}
       onUpdate={() => {
         if (STORE_URL === null) return;
-        Linking.openURL(STORE_URL).then(
-          () => setFailed(false),
-          (error: unknown) => {
-            Sentry.captureException(error);
-            setFailed(true);
-          },
-        );
+        void openStore(STORE_URL).then((opened: boolean) => setFailed(!opened));
       }}
       onBack={() => router.replace("/chats")}
     />

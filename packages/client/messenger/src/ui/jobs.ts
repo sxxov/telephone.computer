@@ -16,7 +16,8 @@ type KitFolder =
   | "patterns"
   | "domain/chats"
   | "domain/conversation"
-  | "domain/memories";
+  | "domain/memories"
+  | "domain/gallery";
 
 /** A job, in a few words, and the export that owns it. */
 type KitJob = { job: string; owner: string };
@@ -183,4 +184,9 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A photo full screen", owner: "MediaViewer" },
   ],
   "domain/memories": [{ job: "One memory in any list", owner: "MemoryRow" }],
+  "domain/gallery": [
+    { job: "One photo or video of a chat, as a square", owner: "MediaTile" },
+    { job: "A chat's newest photos in a group's row", owner: "MediaStrip" },
+    { job: "A chat's photos and videos as a grid", owner: "MediaGrid" },
+  ],
 };

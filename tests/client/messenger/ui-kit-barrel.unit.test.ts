@@ -18,6 +18,7 @@ const FOLDERS = [
   "domain/chats",
   "domain/conversation",
   "domain/memories",
+  "domain/gallery",
 ];
 
 /** Kit-only parts a folder exports for the kit's own use, never for screens. */

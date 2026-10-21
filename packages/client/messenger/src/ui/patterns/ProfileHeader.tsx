@@ -12,6 +12,10 @@ export type ProfileHeaderProps = {
   /** What picks the monogram's look when two names match. */
   seed?: string;
   photo?: string;
+  /** The photo could not be drawn: its owner may read the file again. */
+  onPhotoError?: () => void;
+  /** A group chat's photo takes the group's shape on Android (`Avatar kind`). */
+  kind?: "person" | "group";
   /** The network at the photo's corner. */
   badge?: SourceNetwork;
   /** The photo can be changed: the (+) at its corner, and pressing it changes it (R3-47). */
@@ -28,6 +32,10 @@ function Photo(props: r<ProfileHeaderProps>) {
       addBadge={props.onPhotoPress !== undefined}
       {...(props.seed === undefined ? {} : { seed: props.seed })}
       {...(props.photo === undefined ? {} : { photo: props.photo })}
+      {...(props.onPhotoError === undefined
+        ? {}
+        : { onPhotoError: props.onPhotoError })}
+      {...(props.kind === undefined ? {} : { kind: props.kind })}
       {...(props.badge === undefined ? {} : { badge: props.badge })}
     />
   );
@@ -53,6 +61,25 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
   const theme = useTheme();
   return (
     <View style={{ alignItems: "center" }}>
+      <ProfileFace {...props} />
+      {props.actions === undefined || props.actions.length === 0 ? null : (
+        <View style={{ alignSelf: "stretch", marginTop: theme.spacing[4] }}>
+          <ActionTiles actions={props.actions} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The header's photo, name and subtitle, centred: the part of it that is a
+ * React Native view, which a native form hosts (`FormProfile`) while it draws
+ * the actions as its own row.
+ */
+export function ProfileFace(props: r<ProfileHeaderProps>) {
+  const theme = useTheme();
+  return (
+    <View style={{ alignItems: "center" }}>
       <Photo {...props} />
       <View style={{ marginTop: theme.spacing[3], gap: theme.spacing[0.5] }}>
         <Text textStyle="heading" align="center" heading>
@@ -64,11 +91,6 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
           </Text>
         )}
       </View>
-      {props.actions === undefined || props.actions.length === 0 ? null : (
-        <View style={{ alignSelf: "stretch", marginTop: theme.spacing[4] }}>
-          <ActionTiles actions={props.actions} />
-        </View>
-      )}
     </View>
   );
 }

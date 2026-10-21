@@ -17,7 +17,7 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "profile-header",
     "Profile header",
-    ["ProfileHeader"],
+    ["ProfileHeader", "ProfileFace"],
     ProfileHeaderPage,
   ),
   entry("action-tiles", "Action tiles", ["ActionTiles"], ActionTilesPage),

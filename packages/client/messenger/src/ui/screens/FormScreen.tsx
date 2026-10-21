@@ -1,5 +1,7 @@
 import { useContext, type ReactNode } from "react";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
+import { FormProfile } from "./FormProfile";
+import type { ProfileHeaderProps } from "../patterns/ProfileHeader";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { FormPlain } from "../form/FormPlain";
 import { FormScreen as NativeForm } from "../form/FormScreen";
@@ -15,6 +17,12 @@ import { pageColor } from "./surfaces";
 export type FormScreenProps = {
   /** The page's header stack; a form inside a `SheetScreen` takes the sheet's title instead and has none. */
   header?: ScreenHeaderProps;
+  /**
+   * A person's, chat's or account's header as the form's first block: the
+   * photo, name and subtitle, and its actions under them (`ProfileHeader`,
+   * §0 R-13), drawn the way a native form holds them.
+   */
+  profile?: ProfileHeaderProps;
   /** Its `FormSection`s. */
   children: ReactNode;
   action?: ActionAreaProps;
@@ -56,6 +64,9 @@ function FormBody(props: r<FormScreenProps>) {
             <HeaderContent header={props.header} state={state} inForm />
           </FormPlain>
         ) : null}
+        {props.profile === undefined ? null : (
+          <FormProfile {...props.profile} />
+        )}
         {props.children}
       </NativeForm>
       {props.action === undefined ? null : <ActionArea {...props.action} />}

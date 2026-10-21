@@ -413,6 +413,61 @@ test("a form page: the header in the bar on iOS, the large title as the form's f
   expect(styleOf(title!)).toMatchObject({ fontSize: 28 });
 });
 
+test("a form with a profile: the photo and words hosted first, the actions as the form's own native row under them on both platforms (R-13)", () => {
+  const pressed: string[] = [];
+  const page = {
+    profile: {
+      name: "Tan family",
+      subtitle: "6 members",
+      badge: "whatsapp",
+      actions: [
+        {
+          key: "search",
+          label: "Search",
+          icon: "search",
+          onPress: () => pressed.push("search"),
+        },
+        {
+          key: "open",
+          label: "Open in app",
+          icon: "openInApp",
+          accessibilityLabel: "Open WhatsApp",
+          onPress: () => pressed.push("open"),
+        },
+      ],
+    },
+    children: createElement(FormSection, {
+      title: "Memories",
+      children: createElement(FormRow, { title: "View memories" }),
+    }),
+  };
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const tree = draw(FormScreen, page);
+    const said = words(tree);
+    for (const word of ["Tan family", "6 members", "Search", "Open in app"])
+      expect(said).toContain(word);
+    expect(said.indexOf("6 members")).toBeLessThan(said.indexOf("Search"));
+    expect(said.indexOf("Open in app")).toBeLessThan(said.indexOf("Memories"));
+    // The name is hosted React Native; the tiles are native, and no host sits inside the hosted view.
+    const hosted = nodes(
+      tree,
+      kind === "ios" ? "SwiftRNHostView" : "ComposeRNHostView",
+    );
+    expect(text(hosted[0])).toContain("Tan family");
+    for (const view of hosted) expect(text(view)).not.toContain("Search");
+    const tiles = nodes(
+      tree,
+      kind === "ios" ? "SwiftButton" : "FilledTonalButton",
+    );
+    expect(tiles).toHaveLength(2);
+    for (const tile of tiles)
+      (tile.props[kind === "ios" ? "onPress" : "onClick"] as () => void)();
+  }
+  expect(pressed).toEqual(["search", "open", "search", "open"]);
+  onPlatform("ios");
+});
+
 const step = {
   title: "Name Your Space",
   subtitle: "A Space shares memories.",

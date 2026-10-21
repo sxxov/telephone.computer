@@ -154,16 +154,49 @@ function SettingsSections() {
           onPress={NOTHING}
         />
       </FormSection>
+      <FormSection title="Memories">
+        <FormRow
+          title="View memories"
+          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          trailing={{ kind: "value", value: "12", chevron: true }}
+          onPress={NOTHING}
+        />
+      </FormSection>
     </>
   );
 }
 
-/** A settings page: the header stack over native groups, with its bottom action. */
+/** Chat settings' top: the profile with its actions under the photo (§0 R-13). */
+const CHAT_PAGE: Omit<FormScreenProps, "children"> = {
+  header: { title: "Chat Settings", display: "inline" },
+  profile: {
+    name: "Tan family",
+    subtitle: "6 members",
+    badge: "whatsapp",
+    actions: [
+      { key: "search", label: "Search", icon: "search", onPress: NOTHING },
+      {
+        key: "open",
+        label: "Open in app",
+        icon: "openInApp",
+        onPress: NOTHING,
+      },
+    ],
+  },
+};
+
+/**
+ * A settings page: the header stack over native groups, with its bottom
+ * action (`?profile=chat`: a chat's profile as the form's first block).
+ */
 export function FormScreenPage() {
-  const page: Omit<FormScreenProps, "children"> = {
-    header: { title: "Settings" },
-    action: { primary: { label: "Save", onPress: NOTHING } },
-  };
+  const page: Omit<FormScreenProps, "children"> =
+    useQuery().profile === "chat"
+      ? CHAT_PAGE
+      : {
+          header: { title: "Settings" },
+          action: { primary: { label: "Save", onPress: NOTHING } },
+        };
   return (
     <FormScreen {...page}>
       <SettingsSections />

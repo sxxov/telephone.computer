@@ -24,6 +24,9 @@ const PrivacyView = await feature(
 );
 
 const noop = () => undefined;
+/** The platform's own wait, which a busy row shows at its end. */
+const spinner = (kind: ThemeKind) =>
+  kind === "ios" ? "ProgressView" : "CircularProgress";
 const KINDS: ThemeKind[] = ["ios", "android"];
 const SOURCE = {
   disappearing: "Off",
@@ -83,7 +86,7 @@ test("Privacy & Security is a headed section: the source's settings first, then 
     expect(said(tree)).toContain(
       "Memories from this chat stop being shared with Family members.",
     );
-    // Nothing is asked by the view itself: the screen asks, in one native dialog.
+    // Nothing is asked by the view itself: the section asks, in the app's dialog.
     expect(nodes(tree, "ConfirmationDialog")).toHaveLength(0);
     expect(nodes(tree, "AlertDialog")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
@@ -153,31 +156,47 @@ test("the source's privacy settings come from what it reports", () => {
   ]);
 });
 
-test("while memories clear a native progress view waits in place of a caption and the Clear row is disabled", () => {
+test("while memories clear a waiting row says so with how many are gone, in place of a caption, and the Clear row is disabled", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     const clearing = privacy({
+      features: {},
       space: null,
       memories: memoriesWith({ clear: "clearing" }),
     });
+    expect(formRows(clearing.tree).map((row) => row.label)).toEqual([
+      "Clearing memories…",
+      "Clear all memories",
+    ]);
     expect(rowOf(clearing.tree, "Clear all memories").disabled).toBe(true);
-    expect(said(clearing.tree)).toContain("Clearing memories…");
-    const bars = nodes(
-      clearing.tree,
-      kind === "ios" ? "ProgressView" : "LinearProgress",
-    );
-    expect(bars).toHaveLength(1);
-    // The server does not say how many there are in all, so the bar waits.
-    expect(bars[0]?.props.value ?? bars[0]?.props.progress).toBeUndefined();
+    // The row is a wait and nothing to press; the server does not say how many there are in all, so it has no bar to fill.
+    expect(rowOf(clearing.tree, "Clearing memories…").press).toBeUndefined();
+    expect(nodes(clearing.tree, spinner(kind))).toHaveLength(1);
+    expect(nodes(clearing.tree, "LinearProgress")).toHaveLength(0);
     expect(said(clearing.tree)).not.toContain("cleared");
+    // How far the clear has got is the waiting row's own line, and the caption does not repeat the wait.
     const counted = privacy({
+      features: {},
       space: null,
       memories: memoriesWith({ clear: "clearing", cleared: 1200 }),
     });
+    expect(formRows(counted.tree).map((row) => row.label)).toEqual([
+      "Clearing memories…, 1,200 cleared",
+      "Clear all memories",
+    ]);
     expect(said(counted.tree)).toContain("1,200 cleared");
     expect(said(counted.tree).match(/Clearing memories…/g)).toHaveLength(1);
+    expect(said(counted.tree)).not.toContain("Memories cleared.");
+    // A clear that has not removed any yet says no count.
+    const none = privacy({
+      features: {},
+      space: null,
+      memories: memoriesWith({ clear: "clearing", cleared: 0 }),
+    });
+    expect(said(none.tree)).not.toContain("0 cleared");
     // A clear runs even once the count reads none left.
     const emptied = privacy({
+      features: {},
       space: null,
       memories: memoriesWith({
         clear: "clearing",
@@ -185,39 +204,55 @@ test("while memories clear a native progress view waits in place of a caption an
       }),
     });
     expect(rowOf(emptied.tree, "Clear all memories").disabled).toBe(true);
+    // Once it ends the waiting row goes, and the Clear row is there to use again.
+    const ended = privacy({
+      features: {},
+      space: null,
+      memories: memoriesWith({ clear: "failed" }),
+    });
+    expect(formRows(ended.tree).map((row) => row.label)).toEqual([
+      "Clear all memories",
+    ]);
+    expect(rowOf(ended.tree, "Clear all memories").disabled).toBe(false);
+    expect(nodes(ended.tree, spinner(kind))).toHaveLength(0);
   }
 });
 
 test("when a clear ends the caption says how it went beside what removing from the Space does, and an idle one says nothing", () => {
-  useThemeKind("ios");
-  const ended = (clear: string) =>
-    said(privacy({ memories: memoriesWith({ clear }) }).tree);
-  expect(ended("cleared")).toContain("Memories cleared.");
-  expect(ended("cleared")).toContain("stop being shared with Family members");
-  expect(ended("failed")).toContain("Couldn't clear memories. Try again.");
-  expect(ended("busy")).toContain("Try again shortly");
-  expect(ended("idle")).not.toContain("Clearing");
-  expect(ended("idle")).not.toContain("cleared");
-  expect(nodes(privacy().tree, "ProgressView")).toHaveLength(0);
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const ended = (clear: string) =>
+      said(privacy({ memories: memoriesWith({ clear }) }).tree);
+    expect(ended("cleared")).toContain("Memories cleared.");
+    expect(ended("cleared")).toContain("stop being shared with Family members");
+    expect(ended("failed")).toContain("Couldn't clear memories. Try again.");
+    expect(ended("busy")).toContain("Try again shortly");
+    expect(ended("idle")).not.toContain("Clearing");
+    expect(ended("idle")).not.toContain("cleared");
+    expect(nodes(privacy().tree, spinner(kind))).toHaveLength(0);
+  }
 });
 
 test("a removal in progress disables its row and shows its spinner, and one the server refused replaces the caption with why", () => {
-  useThemeKind("ios");
-  const removing = privacy({
-    features: {},
-    memories: null,
-    space: { name: "Family", status: "", removing: true, onAskRemove: noop },
-  });
-  expect(rowOf(removing.tree, "Remove from Space").disabled).toBe(true);
-  expect(nodes(removing.tree, "ProgressView")).toHaveLength(1);
-  const refused = privacy({
-    space: {
-      name: "Family",
-      status: "You can no longer change this Space.",
-      removing: false,
-      onAskRemove: noop,
-    },
-  }).tree;
-  expect(said(refused)).toContain("You can no longer change this Space.");
-  expect(said(refused)).not.toContain("stop being shared");
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const removing = privacy({
+      features: {},
+      memories: null,
+      space: { name: "Family", status: "", removing: true, onAskRemove: noop },
+    });
+    expect(rowOf(removing.tree, "Remove from Space").disabled).toBe(true);
+    expect(nodes(removing.tree, spinner(kind))).toHaveLength(1);
+    const refused = privacy({
+      space: {
+        name: "Family",
+        status: "You can no longer change this Space.",
+        removing: false,
+        onAskRemove: noop,
+      },
+    }).tree;
+    expect(said(refused)).toContain("You can no longer change this Space.");
+    expect(said(refused)).not.toContain("stop being shared");
+    expect(nodes(refused, spinner(kind))).toHaveLength(0);
+  }
 });

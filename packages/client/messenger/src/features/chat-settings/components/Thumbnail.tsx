@@ -1,25 +1,32 @@
 import type { TimelineEvent } from "@common/contracts/native/read-model";
-import { useMediaImage } from "../../media/api";
+import { MediaTile } from "../../../ui";
 import type { ReadConnection } from "../../../native/read-model";
+import { useMediaImage } from "../../media/api";
 import { videoLabel } from "../gallery";
-import { ThumbnailView } from "./ThumbnailView";
 
 type ThumbnailProps = {
   connection: ReadConnection;
   event: TimelineEvent;
-  /** The square's side; without it the tile fills its share of a row. */
-  size?: number;
-  /** What a press does; the tile shows press feedback either way. */
+  /** What a press does: opens the photo or video, or the gallery. */
   onPress?: () => void;
 };
 
+/** A photo's tile: the photo is read from the source while the tile is on screen. */
 function PhotoThumbnail(props: r<ThumbnailProps & { handle: string }>) {
   const image = useMediaImage(props.connection, props.handle);
   return (
-    <ThumbnailView
-      image={image}
+    <MediaTile
       label="Photo"
-      {...(props.size === undefined ? {} : { size: props.size })}
+      {...(image.uri === null
+        ? {}
+        : {
+            photo: {
+              uri: image.uri,
+              attempt: image.attempt,
+              onLoad: image.onLoad,
+              onError: image.onError,
+            },
+          })}
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
     />
   );
@@ -34,10 +41,9 @@ export function Thumbnail(props: r<ThumbnailProps>) {
   if (event.media !== null && event.mediaKind === "image")
     return <PhotoThumbnail {...props} handle={event.media} />;
   return (
-    <ThumbnailView
-      image={null}
+    <MediaTile
       label={videoLabel(event.mediaDurationMs)}
-      {...(props.size === undefined ? {} : { size: props.size })}
+      video
       {...(props.onPress === undefined ? {} : { onPress: props.onPress })}
     />
   );

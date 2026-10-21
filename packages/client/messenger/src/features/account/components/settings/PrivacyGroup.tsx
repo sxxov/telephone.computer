@@ -1,6 +1,4 @@
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
+import { FormRow, FormSection } from "../../../../ui";
 import { PRIVACY_CAPTION } from "../../settings-text";
 
 export type PrivacyViewProps = {
@@ -14,7 +12,7 @@ export type PrivacyViewProps = {
   deleting: boolean;
   /** The delete action is offered only to a signed-in account. */
   canDelete: boolean;
-  /** Asks the confirmation: the screen asks it in the native dialog, with the message it reads then. */
+  /** Asks the confirmation in the app's dialog, with the message it reads then. */
   onAsk: () => void;
 };
 
@@ -24,7 +22,7 @@ function deleteRow(props: r<PrivacyViewProps>) {
     return (
       <FormRow
         title="Account deleted"
-        leading={<IconTile icon="check" tone="muted" />}
+        leading={{ kind: "tile", icon: "check" }}
       />
     );
   if (!props.canDelete) return null;
@@ -34,7 +32,7 @@ function deleteRow(props: r<PrivacyViewProps>) {
       title="Delete account"
       busy={props.deleting}
       disabled={props.deleting}
-      leading={<IconTile icon="trash" tone="destructive" />}
+      leading={{ kind: "tile", icon: "trash", tone: "destructive" }}
       accessibilityLabel="Delete account. Asks you to confirm"
       onPress={props.onAsk}
     />
@@ -55,13 +53,13 @@ export function PrivacyGroup(props: r<PrivacyViewProps>) {
         <FormRow
           title="No passcode on this phone"
           subtitle={props.passcodeNotice}
-          leading={<IconTile icon="warning" tone="destructive" />}
+          leading={{ kind: "tile", icon: "warning", tone: "destructive" }}
         />
       )}
       {props.status !== "" && (
         <FormRow
           title={props.status}
-          leading={<IconTile icon="info" tone="muted" />}
+          leading={{ kind: "tile", icon: "info" }}
         />
       )}
       {deleteRow(props)}

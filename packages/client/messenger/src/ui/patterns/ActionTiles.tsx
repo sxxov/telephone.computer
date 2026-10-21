@@ -12,12 +12,14 @@ export type ActionTile = {
   tone?: ActionTone;
   onPress: () => void;
   disabled?: boolean;
+  /** What a screen reader says when the label is not enough: "Open WhatsApp". */
+  accessibilityLabel?: string;
 };
 
 export type ActionTilesProps = { actions: readonly ActionTile[] };
 
 /** A tile's look: a quiet (secondary) control with its glyph. */
-function tileLook(action: r<ActionTile>): TileLook {
+export function tileLook(action: r<ActionTile>): TileLook {
   return {
     ...controlLook({ ...action, emphasis: "secondary" }),
     key: action.key,

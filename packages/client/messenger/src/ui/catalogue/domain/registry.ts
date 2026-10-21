@@ -10,6 +10,7 @@ import {
   MemoryRowPage,
   TimelinePage,
 } from "./pages";
+import { MediaGridPage, MediaStripPage, MediaTilePage } from "./galleryPages";
 
 /** The pages of `src/ui/domain/chats` (UL-20 owns them). */
 export const CHAT_PAGES: readonly CataloguePage[] = [
@@ -45,4 +46,11 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
 /** The pages of `src/ui/domain/memories` (UL-22 owns them). */
 export const MEMORY_PAGES: readonly CataloguePage[] = [
   entry("memory-row", "Memory row", ["MemoryRow"], MemoryRowPage),
+];
+
+/** The pages of `src/ui/domain/gallery` (UL-23 owns them). */
+export const GALLERY_PAGES: readonly CataloguePage[] = [
+  entry("media-tile", "Media tile", ["MediaTile"], MediaTilePage),
+  entry("media-strip", "Media strip", ["MediaStrip"], MediaStripPage, "form"),
+  entry("media-grid", "Media grid", ["MediaGrid"], MediaGridPage, "screen"),
 ];

@@ -1,8 +1,6 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { IconTile } from "../../../ui/components/IconTile";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
 import { networkLabel } from "../../../lib/network";
+import { FormRow, FormSection } from "../../../ui";
 import type {
   LeaveAction,
   LeaveState,
@@ -17,7 +15,7 @@ export function AboutView(props: r<{ description: string }>) {
       <FormRow
         title="Group description"
         subtitle={props.description}
-        leading={<IconTile icon="description" tone="muted" />}
+        leading={{ kind: "tile", icon: "description", tone: "neutral" }}
       />
     </FormSection>
   );
@@ -36,14 +34,14 @@ export function SettingsView(props: r<{ features: SourceFeatures }>) {
         <FormRow
           title="Group permissions"
           subtitle={features.permissions}
-          leading={<IconTile icon="settings" tone="muted" />}
+          leading={{ kind: "tile", icon: "settings", tone: "neutral" }}
         />
       )}
       {features.invite !== undefined && (
         <FormRow
           title="Invite via link"
-          chevron
-          leading={<IconTile icon="link" tone="tint" />}
+          leading={{ kind: "tile", icon: "link", tone: "accent" }}
+          trailing={{ kind: "chevron" }}
           onPress={features.invite}
         />
       )}
@@ -58,7 +56,7 @@ export type LeaveViewProps = {
   report: LeaveState;
   /** What the last try said when it failed; "" otherwise. */
   status: string;
-  /** Asks the confirmation: the screen asks it in the native dialog. */
+  /** Asks the confirmation in the app's dialog. */
   onAsk: (action: LeaveAction) => void;
 };
 
@@ -80,7 +78,7 @@ function LeaveRow(
             ? "You left this group"
             : `Report sent to ${networkLabel(props.network)}`
         }
-        leading={<IconTile icon="check" tone="muted" />}
+        leading={{ kind: "tile", icon: "check", tone: "neutral" }}
       />
     );
   return (
@@ -89,7 +87,11 @@ function LeaveRow(
       tone="destructive"
       busy={props.state === "pending"}
       disabled={props.state === "pending"}
-      leading={<IconTile icon={exit ? "exit" : "report"} tone="destructive" />}
+      leading={{
+        kind: "tile",
+        icon: exit ? "exit" : "report",
+        tone: "destructive",
+      }}
       onPress={() => props.onAsk(props.action)}
     />
   );

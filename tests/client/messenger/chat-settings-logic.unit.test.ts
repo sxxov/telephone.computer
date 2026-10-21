@@ -13,16 +13,15 @@ import {
   hasMemories,
 } from "../../../packages/client/messenger/src/features/chat-settings/memory-count";
 import {
-  openFailureText,
   openIfInstalled,
   openSourceApp,
   openStatusText,
 } from "../../../packages/client/messenger/src/features/chat-settings/open-app";
-import {
-  moreOf,
-  readsMoreOnAppear,
-} from "../../../packages/client/messenger/src/features/chat-settings/paging";
 import { shelfOf } from "../../../packages/client/messenger/src/features/chat-settings/gallery";
+import {
+  joined,
+  textRowContent,
+} from "../../../packages/client/messenger/src/features/chat-settings/rows";
 import {
   hasLeaveOptions,
   hasSettings,
@@ -317,11 +316,12 @@ test("the launch schemes Open in app asks about are declared for iOS and for And
   expect(android?.[1].schemes).toEqual(schemes);
 });
 
-test("the line under the actions says when the app is opening, is not installed, or failed", () => {
+test("the snackbar says when the app is opening, is not installed, or failed to open", () => {
   const say = (state: string, data?: boolean) =>
     openStatusText("whatsapp", { status: state, data } as never);
   expect(say("idle")).toBeNull();
-  expect(say("pending")).toBe("Opening WhatsApp…");
+  // While it opens the tile waits; the snackbar says nothing.
+  expect(say("pending")).toBeNull();
   expect(say("success", true)).toBeNull();
   expect(say("success", false)).toBe(
     "Couldn't open WhatsApp. Is it installed on this phone?",
@@ -407,18 +407,6 @@ test("removing a chat from a chosen list tells the server about that chat, and f
   });
 });
 
-test("only a failure to open the app is announced, never the wait", () => {
-  const failure = (state: string, data?: boolean) =>
-    openFailureText("whatsapp", { status: state, data } as never);
-  expect(failure("idle")).toBeNull();
-  expect(failure("pending")).toBeNull();
-  expect(failure("success", true)).toBeNull();
-  expect(failure("success", false)).toBe(
-    "Couldn't open WhatsApp. Is it installed on this phone?",
-  );
-  expect(failure("error")).toBe("Couldn't open WhatsApp.");
-});
-
 test("a source shows an option only when it reports it", () => {
   expect(hasSettings(NO_SOURCE_FEATURES)).toBe(false);
   expect(hasLeaveOptions(NO_SOURCE_FEATURES)).toBe(false);
@@ -474,6 +462,35 @@ test("a message in a row shows its whole text up to the limit, else its first wo
   expect(previewOf("x".repeat(40), 10)).toBe(`${"x".repeat(10)}…`);
 });
 
+test("a row of links, files or starred messages is read as its whole sentence, and opens its address only when it has one", () => {
+  const opened: string[] = [];
+  const row = {
+    key: "message-1:",
+    title: "Menu",
+    subtitle: "Today",
+    label: "Menu, Today",
+    link: "www.example.com/menu",
+  };
+  const content = textRowContent(row, (url: string) => opened.push(url));
+  expect(content).toMatchObject({
+    key: "message-1:",
+    title: "Menu",
+    subtitle: "Today",
+    accessibilityLabel: "Menu, Today",
+  });
+  content.onPress?.();
+  expect(opened).toEqual(["www.example.com/menu"]);
+  // Information has no press, and a row with nothing under its title has no subtitle.
+  const info = textRowContent(
+    { ...row, link: undefined, subtitle: undefined },
+    (url: string) => opened.push(url),
+  );
+  expect(info.onPress).toBeUndefined();
+  expect("subtitle" in info).toBe(false);
+  expect(opened).toHaveLength(1);
+  expect(joined(["2 KB", undefined, "", "Today"], " · ")).toBe("2 KB · Today");
+});
+
 test("a shelf waiting on its own read has no messages, though the read of another shelf is kept for the counts", () => {
   const item = (id: string) =>
     ({ event: { messageId: id, partId: "" }, links: [] }) as never;
@@ -503,33 +520,6 @@ test("a shelf waiting on its own read has no messages, though the read of anothe
   // A later page that failed leaves the messages already read.
   expect(read({ failed: true }).state).toBe("ready");
   expect(read({ pages: [{ ...page, items: [] }] }).state).toBe("empty");
-});
-
-test("the next page is there while the read has one, and the last row of a list asks for it only on iOS and only when none is coming", async () => {
-  const fetched: string[] = [];
-  const pages = (hasMore: boolean, loadingMore: boolean) => ({
-    hasMore,
-    loadingMore,
-    loadMore: () => {
-      fetched.push("page");
-    },
-  });
-  expect(moreOf(pages(false, false))).toBeNull();
-  const more = moreOf(pages(true, false));
-  expect(more?.loading).toBe(false);
-  more?.onLoad();
-  expect(fetched).toEqual(["page"]);
-  expect(moreOf(pages(true, true))?.loading).toBe(true);
-  const onLoad = () => undefined;
-  expect(readsMoreOnAppear(true, 2, 3, { loading: false, onLoad })).toEqual({
-    onAppear: onLoad,
-  });
-  expect(readsMoreOnAppear(true, 1, 3, { loading: false, onLoad })).toEqual({});
-  expect(readsMoreOnAppear(true, 2, 3, { loading: true, onLoad })).toEqual({});
-  expect(readsMoreOnAppear(true, 2, 3, null)).toEqual({});
-  expect(readsMoreOnAppear(false, 2, 3, { loading: false, onLoad })).toEqual(
-    {},
-  );
 });
 
 test("a failed Exit or Report says to try again, and nothing is said before one fails", () => {

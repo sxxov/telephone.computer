@@ -1,6 +1,5 @@
 import { useRouter } from "expo-router";
 import { usePaidAccount, type ReadyAccount } from "../../groups/api";
-import { useConfirm } from "../../../ui/form/ConfirmHost";
 import { chatMemoriesRoute, type ChatRoute } from "../../conversation/routes";
 import {
   useClearChatMemories,
@@ -9,6 +8,7 @@ import {
 import { useAnnounce } from "../../../ui";
 import { useChatMemoryCount } from "../api";
 import { clearCaption, clearStep } from "../clear";
+import { askFirst } from "../ask";
 import { clearMemoriesQuestion } from "../confirmations";
 import { MemoriesView } from "./MemoriesView";
 import type { MemoryClearView } from "./PrivacyView";
@@ -46,7 +46,6 @@ export function useMemoryClear(
   chat: r<ChatRoute>,
   title: string,
 ): MemoryClearView {
-  const ask = useConfirm();
   const count = useChatMemoryCount(account, chat.chatKey);
   const start = useClearChatMemories(account);
   const job =
@@ -69,8 +68,8 @@ export function useMemoryClear(
         ? progress.progress.clearedCount
         : null,
     onAskClear: () =>
-      ask(
-        clearMemoriesQuestion(count, title, () => start.mutate(chat.chatKey)),
+      askFirst(clearMemoriesQuestion(count, title), () =>
+        start.mutate(chat.chatKey),
       ),
   };
 }

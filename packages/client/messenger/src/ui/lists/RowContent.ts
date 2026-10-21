@@ -39,7 +39,12 @@ export type RowLeading =
  */
 export type RowSelection = { kind: "single" | "multi"; selected: boolean };
 
-export type TrailingValue = { kind: "value"; value: string };
+export type TrailingValue = {
+  kind: "value";
+  value: string;
+  /** The row opens a page that the value sums up ("Memories 12 ›"): the chevron after the value. */
+  chevron?: boolean;
+};
 /** The row opens a page. */
 export type TrailingChevron = { kind: "chevron" };
 type TrailingSwitch = {

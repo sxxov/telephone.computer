@@ -32,19 +32,12 @@ function Spaces(props: r<{ account: SignedInAccount }>) {
   const groups = usePaidGroups({ kind: "ready", account: props.account });
   return (
     <SpacesGroup
-      state={groups.failed ? "failed" : groups.pending ? "loading" : "ready"}
-      onRetry={groups.retry}
-      more={
-        groups.hasMore
-          ? { loading: groups.loadingMore, onLoad: groups.loadMore }
-          : null
-      }
-      onNew={() => router.push("/groups/new")}
-    >
-      {groups.items.map((group: r<GroupItem>) => (
+      read={groups}
+      space={(group: r<GroupItem>) => (
         <SpaceRow key={group.groupId} account={props.account} group={group} />
-      ))}
-    </SpacesGroup>
+      )}
+      onNew={() => router.push("/groups/new")}
+    />
   );
 }
 

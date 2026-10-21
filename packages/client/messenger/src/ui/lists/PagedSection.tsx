@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
   couldNotRead,
   reading,
@@ -10,6 +10,7 @@ import { NativeRow } from "../form/NativeRow";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
+import { ReadOnContext } from "./readOn";
 
 /** What a paged section reads of `usePagedRead`'s result. */
 type PagedSectionRead<Item> = Pick<
@@ -23,23 +24,40 @@ type PagedSectionRead<Item> = Pick<
   | "retry"
 >;
 
-export type PagedSectionProps<Item> = {
+/** How each item becomes a row. */
+type PagedRows<Item> =
+  | {
+      /** A row's content for each item, and the key that keeps it. */
+      row: (item: r<Item>) => FormRowProps & { key: string };
+      item?: never;
+    }
+  | {
+      /**
+       * A keyed element that draws one `FormRow`, for a row that reads data
+       * of its own (a Space's member count) and so must be a component.
+       */
+      item: (item: r<Item>) => ReactElement;
+      row?: never;
+    };
+
+export type PagedSectionProps<Item> = PagedRows<Item> & {
   title?: string;
   footer?: string;
   read: PagedSectionRead<Item>;
-  /** A row's content for each item, and the key that keeps it. */
-  row: (item: r<Item>) => FormRowProps & { key: string };
   /** What the rows are, for the words the section says while it reads: "members". */
   noun: string;
   /** What an empty section says. */
   empty: string;
+  /** `FormRow`s after the read's rows and its status: "New Space", "Link a chat app". */
+  after?: ReactNode;
 };
 
 /**
  * The row after the section's rows that says what the read is doing: reading
  * (the first page, or the next one), failed with "Try again" (the first page,
  * or a later one, whose rows stay), empty, or, on Android, "Show more"; iOS
- * reads on as the last row appears instead.
+ * reads on as the last row appears instead (`ReadOnContext`, so a row a
+ * feature's component draws reads on too).
  */
 function statusRow<Item>(
   props: r<PagedSectionProps<Item>>,
@@ -69,6 +87,16 @@ function statusRow<Item>(
   );
 }
 
+/** One item's row: the content `row` gives it, or the element `item` draws. */
+function rowOf<Item>(
+  props: r<PagedSectionProps<Item>>,
+  item: r<Item>,
+): ReactElement {
+  if (props.item !== undefined) return props.item(item);
+  const { key, ...row } = props.row(item);
+  return <NativeRow key={key} {...row} />;
+}
+
 /**
  * A native group read a page at a time from `usePagedRead` (the account's
  * devices, Spaces and chat apps, a Space's members): its rows, then one row
@@ -87,17 +115,16 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
       {...(props.footer === undefined ? {} : { footer: props.footer })}
     >
       {items.map((item: r<Item>, index: number) => {
-        const { key, ...row } = props.row(item);
-        const last = index === items.length - 1;
+        const drawn = rowOf(props, item);
+        if (!readsOn || index !== items.length - 1) return drawn;
         return (
-          <NativeRow
-            key={key}
-            {...row}
-            {...(readsOn && last ? { onAppear: read.loadMore } : {})}
-          />
+          <ReadOnContext key={drawn.key} value={read.loadMore}>
+            {drawn}
+          </ReadOnContext>
         );
       })}
       {statusRow(props, ios)}
+      {props.after}
     </FormSection>
   );
 }

@@ -4,13 +4,12 @@ import type { ConversationTarget } from "../../conversation/api";
 import { profilesBySender } from "../../conversation/senders";
 import { useChatMembers } from "../api";
 import { memberRows, memberTotal } from "../members";
-import { moreOf } from "../paging";
 import { MembersView } from "./MembersView";
 
 /**
  * A group's members: the first few until "View all" opens the list, which is
- * then read a native page at a time as it scrolls. A direct chat, and a group
- * whose members have not been read, show nothing.
+ * then read a page at a time as it scrolls. A direct chat, and a group whose
+ * members have not been read, show nothing.
  */
 export function MembersSection(props: r<{ target: ConversationTarget }>) {
   const [all, setAll] = useState(false);
@@ -20,10 +19,17 @@ export function MembersSection(props: r<{ target: ConversationTarget }>) {
   if (props.target.group !== true || total === null || total === 0) return null;
   return (
     <MembersView
-      rows={all ? rows : rows.slice(0, MEMBERS_SHOWN)}
+      read={{
+        items: all ? rows : rows.slice(0, MEMBERS_SHOWN),
+        state: members.state,
+        failed: members.failed,
+        hasMore: all && members.hasMore,
+        loadingMore: members.loadingMore,
+        loadMore: members.loadMore,
+        retry: members.retry,
+      }}
       total={total}
       canViewAll={!all && total > MEMBERS_SHOWN}
-      more={all ? moreOf(members) : null}
       onViewAll={() => setAll(true)}
     />
   );

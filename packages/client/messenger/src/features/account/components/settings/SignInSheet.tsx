@@ -1,11 +1,5 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
-import { View } from "react-native";
-import { ActivityLabel } from "../../../../ui/components/ActivityLabel";
-import { AppleSignInButton } from "../../../../ui/components/AppleSignInButton";
-import { GoogleSignInButton } from "../../../../ui/components/GoogleSignInButton";
-import { sheetColor } from "../../../../ui/components/Sheet";
-import { Text } from "../../../../ui/components/Text";
-import { useTheme } from "../../../../ui/theme/useTheme";
+import { SignInProviders, Stack, Text } from "../../../../ui";
 
 type SignInSheetProps = {
   /** Which providers this build can sign in with. */
@@ -16,41 +10,21 @@ type SignInSheetProps = {
 };
 
 /**
- * The body of the sign-in sheet: why to sign in, and the providers' own
- * buttons (Apple's on iOS, Google's where the build has it). It is not the
- * first run: nothing here asks for a name or links an app.
+ * The body of the sign-in sheet: why to sign in, and the kit's sign-in
+ * buttons (DC-29), the same block as the welcome page's. It is not the first
+ * run: nothing here asks for a name or links an app.
  */
 export function SignInSheet(props: r<SignInSheetProps>) {
-  const theme = useTheme();
   return (
-    <View
-      style={{
-        flex: 1,
-        padding: theme.space.xl,
-        gap: theme.space.md,
-        backgroundColor: sheetColor(theme),
-      }}
-    >
-      <Text role="callout" color="mutedForeground">
+    <Stack gap="item" padding="screenMargin">
+      <Text textStyle="supporting" tone="secondary">
         Sign in to create Spaces and use reply suggestions.
       </Text>
-      {props.signingIn && <ActivityLabel label="Signing in…" />}
-      {props.providers.apple && (
-        <AppleSignInButton
-          disabled={props.signingIn}
-          onPress={() => props.onChoose("apple")}
-        />
-      )}
-      {props.providers.google ? (
-        <GoogleSignInButton
-          disabled={props.signingIn}
-          onPress={() => props.onChoose("google")}
-        />
-      ) : (
-        <Text role="callout" color="mutedForeground">
-          Google is not available in this build.
-        </Text>
-      )}
-    </View>
+      <SignInProviders
+        providers={props.providers}
+        signingIn={props.signingIn}
+        onChoose={props.onChoose}
+      />
+    </Stack>
   );
 }

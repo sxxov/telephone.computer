@@ -9,11 +9,11 @@ import {
   env,
   everyNode,
   load,
-  loadSource,
   modifierOf,
   modifiersOf,
   nodes,
   styleOf,
+  text,
   useThemeKind,
   type Node,
 } from "./ui.support";
@@ -23,9 +23,11 @@ import {
 // icon containers read on them. `FormScreen grouped` and `useBar().grouped`
 // still paint the page themselves until UL-30 removes them; an ordinary form's
 // page is the route's, the same colour. iOS draws its inset grouped lists the
-// same way either way.
+// same way either way. The screens built on the kit's `FormScreen` (Settings
+// with its profile, chat settings and its lists) leave the page to their route.
 
 const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
+const KitFormScreen = await load("screens/FormScreen.tsx", "FormScreen");
 const FormSection = await load("form/FormSection.tsx", "FormSection");
 const FormRow = await load("form/FormRow.tsx", "FormRow");
 const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
@@ -34,13 +36,8 @@ const useBar = (await load(
   "shell/ShellStack.tsx",
   "useBar",
 )) as unknown as () => Record<"standard" | "largeTitle" | "grouped", object>;
-const ProfileHeader = await loadSource(
-  "features/chat-settings/components/ProfileHeader.tsx",
-  "ProfileHeader",
-);
 
 const noop = () => undefined;
-const IMAGE = { uri: null, attempt: 0, onLoad: noop, onError: noop };
 
 /** A form of one section of two rows, grouped or not. */
 function form(grouped: boolean) {
@@ -153,7 +150,7 @@ const source = (path: string) =>
     "utf8",
   );
 
-test("Settings, chat settings and the lists opened from it take the look: their routes and their forms", () => {
+test("Settings, chat settings and the lists opened from it take the look: their routes, and the kit's form on each screen", () => {
   const layout = source("app/_layout.tsx");
   // Settings is grouped; chat settings and the lists opened from it are native forms, `form`: grouped on
   // Android, and on iOS the transparent bar the form scrolls under (DR-09).
@@ -171,57 +168,56 @@ test("Settings, chat settings and the lists opened from it take the look: their 
       ),
     );
   expect(layout).toContain("{headerScreens(bar.form)}");
+  // Each screen is the kit's `FormScreen` from its public API: the page is the route's, so the screen asks for no grouped page of its own.
   for (const screen of [
     "src/features/account/screens/SettingsScreen.tsx",
     "src/features/chat-settings/screens/ChatSettingsScreen.tsx",
     "src/features/chat-settings/screens/StarredScreen.tsx",
     "src/features/chat-settings/screens/GalleryScreen.tsx",
-  ])
-    expect(source(screen)).toContain("<FormScreen grouped>");
+  ]) {
+    const code = source(screen);
+    expect(code).toMatch(/\bFormScreen\b[^;]*from "\.\.\/\.\.\/\.\.\/ui"/u);
+    expect(code).toContain("<FormScreen");
+    expect(code).not.toContain("<FormScreen grouped");
+  }
 });
 
-test("on Android a group chat's header avatar is the 4-sided cookie, cut out of the grouped page; a person stays a circle; iOS stays a circle", () => {
-  const header = (group: boolean) =>
-    draw(ProfileHeader, {
-      title: "Project Falcon",
-      network: "whatsapp",
-      seed: "chat-1",
-      image: IMAGE,
-      memberCount: 4,
-      group,
+test("a form's profile is its first block and draws no card of its own: its groups' segments are the only raised surfaces, on Android and iOS", () => {
+  const profile = {
+    name: "Aisha Rahman",
+    subtitle: "Signed in with Apple",
+    seed: "user-1",
+  };
+  const page = (extra: r<Record<string, unknown>>) =>
+    draw(KitFormScreen, {
+      ...extra,
+      children: createElement(FormSection, {
+        title: "Chat apps",
+        children: [
+          createElement(FormRow, { key: "a", title: "WhatsApp" }),
+          createElement(FormRow, { key: "b", title: "Link a chat app" }),
+        ],
+      }),
     });
-  // The network badge draws its own art, so the shape is what a group adds.
-  const paths = (group: boolean) => nodes(header(group), "Path").length;
   useThemeKind("android");
-  expect(paths(true)).toBeGreaterThan(paths(false));
-  useThemeKind("ios");
-  expect(paths(true)).toBe(paths(false));
-});
-
-const HeaderActions = await loadSource(
-  "features/chat-settings/components/HeaderActions.tsx",
-  "HeaderActions",
-);
-
-test("chat settings' Android actions take the segments' fill, so their tonal buttons read on the grouped page", () => {
-  useThemeKind("android");
-  const actions = createElement(HeaderActions, {
-    onSearch: noop,
-    openApp: { appName: "WhatsApp", busy: false, onOpen: noop },
-    status: null,
-  });
-  const containers = (tree: unknown) =>
-    nodes(tree, "FilledTonalIconButton").map(
-      (button: r<Node>) =>
-        (button.props.colors as { containerColor: unknown }).containerColor,
-    );
-  const grouped = draw(
-    () =>
-      createElement(ListLookProvider, { look: "grouped", children: actions }),
-    {},
+  const { tokens } = env.theme;
+  const without = page({});
+  const withProfile = page({ profile });
+  expect(segmentFills(withProfile)).toEqual(segmentFills(without));
+  expect(segmentFills(withProfile)).toEqual([tokens.card, tokens.card]);
+  const words = text(withProfile);
+  expect(words.indexOf("Aisha Rahman")).toBeLessThan(
+    words.indexOf("Chat apps"),
   );
-  expect(containers(grouped)).toEqual([
-    env.theme.tokens.cardGrouped,
-    env.theme.tokens.cardGrouped,
+  expect(words).toContain("Signed in with Apple");
+  useThemeKind("ios");
+  const ios = page({ profile });
+  const sections = nodes(ios, "Section");
+  // The profile's section has no title; the groups follow it.
+  expect(sections.map((section) => section.props.title)).toEqual([
+    undefined,
+    "Chat apps",
   ]);
+  expect(text(sections[0])).toContain("Aisha Rahman");
+  expect(text(sections[1])).not.toContain("Aisha Rahman");
 });

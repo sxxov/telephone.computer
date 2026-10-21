@@ -58,6 +58,26 @@ export function leadingView(
   }
 }
 
+/** A value at a row's end: Body on iOS, M3's bodyMedium on Android, in the secondary tone. */
+function valueText(ios: boolean, value: string): ReactElement {
+  return (
+    <Text textStyle={ios ? "body" : "supporting"} tone="secondary" lines={1}>
+      {value}
+    </Text>
+  );
+}
+
+/** The disclosure chevron: iOS's indicator, or M3's 24 dp trailing icon. */
+function chevronIcon(ios: boolean): ReactElement {
+  return (
+    <Icon
+      name="forward"
+      size={ios ? "inline" : "row"}
+      tone={ios ? "tertiary" : "secondary"}
+    />
+  );
+}
+
 /**
  * The element a row's trailing slot draws; a switch is named by the row's
  * title. A value is the platform's trailing text: Body on iOS, M3's
@@ -72,23 +92,22 @@ export function trailingView(
   const ios = theme.platform === "ios";
   switch (trailing.kind) {
     case "value":
-      return (
-        <Text
-          textStyle={ios ? "body" : "supporting"}
-          tone="secondary"
-          lines={1}
+      return trailing.chevron === true ? (
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing[2],
+          }}
         >
-          {trailing.value}
-        </Text>
+          {valueText(ios, trailing.value)}
+          {chevronIcon(ios)}
+        </View>
+      ) : (
+        valueText(ios, trailing.value)
       );
     case "chevron":
-      return (
-        <Icon
-          name="forward"
-          size={ios ? "inline" : "row"}
-          tone={ios ? "tertiary" : "secondary"}
-        />
-      );
+      return chevronIcon(ios);
     case "switch":
       return (
         <Switch

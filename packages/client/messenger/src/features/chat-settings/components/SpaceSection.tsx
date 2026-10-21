@@ -8,9 +8,9 @@ import {
   type PaidAccount,
   type ReadyAccount,
 } from "../../groups/api";
-import { useConfirm } from "../../../ui/form/ConfirmHost";
 import { changeText, errorText } from "../../groups/text";
 import { useAnnounce } from "../../../ui";
+import { askFirst } from "../ask";
 import { removeFromSpaceQuestion } from "../confirmations";
 import { useChatSpace } from "../api";
 import { removeRequest, type ChatSpace } from "../space";
@@ -60,7 +60,6 @@ export function useSpaceRemoval(
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
   const change = useChangeSelection(account, space.groupId);
-  const ask = useConfirm();
   const status = change.isError
     ? errorText(change.error)
     : change.data === undefined
@@ -73,12 +72,8 @@ export function useSpaceRemoval(
     status,
     removing: change.isPending,
     onAskRemove: () =>
-      ask(
-        removeFromSpaceQuestion(space.name, () =>
-          change.mutate(
-            removeRequest(space.selection, chat.chatKey, chats.rows),
-          ),
-        ),
+      askFirst(removeFromSpaceQuestion(space.name), () =>
+        change.mutate(removeRequest(space.selection, chat.chatKey, chats.rows)),
       ),
   };
 }

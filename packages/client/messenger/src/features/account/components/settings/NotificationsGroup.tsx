@@ -1,7 +1,4 @@
-import { IconTile } from "../../../../ui/components/IconTile";
-import { FormRow } from "../../../../ui/form/FormRow";
-import { FormSection } from "../../../../ui/form/FormSection";
-import { FormToggle } from "../../../../ui/form/FormToggle";
+import { FormRow, FormSection } from "../../../../ui";
 
 /** The preview setting of this phone (Android), and where the read of it stands. */
 type PreviewView = {
@@ -48,11 +45,10 @@ function System(props: r<{ system: SystemView }>) {
   if (system.ask)
     return (
       <FormRow
-        tone="tint"
         title="Turn on notifications"
         busy={system.asking}
         disabled={system.asking}
-        leading={<IconTile icon="bell" tone="muted" />}
+        leading={{ kind: "tile", icon: "bell", tone: "accent" }}
         accessibilityLabel="Turn on notifications. Asks your phone to allow them"
         onPress={system.onAsk}
       />
@@ -60,9 +56,12 @@ function System(props: r<{ system: SystemView }>) {
   return (
     <FormRow
       title="Allow notifications"
-      {...(system.value === null ? {} : { value: system.value })}
-      chevron
-      leading={<IconTile icon="bell" tone="muted" />}
+      leading={{ kind: "tile", icon: "bell", tone: "neutral" }}
+      trailing={
+        system.value === null
+          ? { kind: "chevron" }
+          : { kind: "value", value: system.value, chevron: true }
+      }
       accessibilityLabel={`Allow notifications${system.value === null ? "" : `, ${system.value}`}. Opens your phone's settings`}
       onPress={system.onOpen}
     />
@@ -81,11 +80,14 @@ function Preview(props: r<{ preview: PreviewView }>) {
       />
     );
   return (
-    <FormToggle
-      label="Show sender and message preview"
-      value={preview.value}
-      disabled={preview.saving}
-      onValueChange={preview.onChange}
+    <FormRow
+      title="Show sender and message preview"
+      trailing={{
+        kind: "switch",
+        value: preview.value,
+        disabled: preview.saving,
+        onChange: preview.onChange,
+      }}
     />
   );
 }
@@ -110,11 +112,13 @@ export function NotificationsGroup(props: r<NotificationsViewProps>) {
       {props.muted !== null && (
         <FormRow
           title="Muted chats"
-          value={props.muted}
-          // Titles in a section line up: Android's preview switch row has no glyph, so this row has none there either.
+          trailing={{ kind: "value", value: props.muted }}
+          // Titles in a section line up: the preview switch's row has no glyph, so this row has none beside it either.
           {...(system === null
             ? {}
-            : { leading: <IconTile icon="mute" tone="muted" /> })}
+            : {
+                leading: { kind: "tile" as const, icon: "mute" as const },
+              })}
         />
       )}
     </FormSection>

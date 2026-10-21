@@ -90,17 +90,29 @@ function IosTile(props: r<{ look: TileLook }>) {
  * content's width.
  */
 export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
-  const theme = useTheme();
   return (
     <NativeHost matchContents={{ vertical: true }}>
-      <GlassEffectContainer spacing={theme.spacing[1]}>
-        <HStack spacing={theme.layout.item}>
-          {props.looks.map((look: r<TileLook>) => (
-            <IosTile key={look.key} look={look} />
-          ))}
-        </HStack>
-      </GlassEffectContainer>
+      <IosTileRow looks={props.looks} />
     </NativeHost>
+  );
+}
+
+/**
+ * iOS: the tiles' row as SwiftUI content, for a host (`IosTiles`) or a native
+ * form's own row (`FormScreen profile`), so no host sits inside a hosted view.
+ * Each tile keeps its explicit glass style, so a form row presses only the
+ * tile under the finger.
+ */
+export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
+  const theme = useTheme();
+  return (
+    <GlassEffectContainer spacing={theme.spacing[1]}>
+      <HStack spacing={theme.layout.item}>
+        {props.looks.map((look: r<TileLook>) => (
+          <IosTile key={look.key} look={look} />
+        ))}
+      </HStack>
+    </GlassEffectContainer>
   );
 }
 
@@ -154,14 +166,22 @@ export function AndroidTiles(props: r<{ looks: readonly TileLook[] }>) {
   const theme = useTheme();
   return (
     <NativeHost matchContents={{ vertical: true }} minHeight={theme.size.hit}>
-      <Row
-        horizontalArrangement={{ spacedBy: theme.layout.item }}
-        modifiers={[fillMaxWidth()]}
-      >
-        {props.looks.map((look: r<TileLook>) => (
-          <AndroidTile key={look.key} look={look} />
-        ))}
-      </Row>
+      <AndroidTileRow looks={props.looks} />
     </NativeHost>
+  );
+}
+
+/** Android: the tiles' row as Compose content, for a host (`AndroidTiles`) or a native form's own item. */
+export function AndroidTileRow(props: r<{ looks: readonly TileLook[] }>) {
+  const theme = useTheme();
+  return (
+    <Row
+      horizontalArrangement={{ spacedBy: theme.layout.item }}
+      modifiers={[fillMaxWidth()]}
+    >
+      {props.looks.map((look: r<TileLook>) => (
+        <AndroidTile key={look.key} look={look} />
+      ))}
+    </Row>
   );
 }

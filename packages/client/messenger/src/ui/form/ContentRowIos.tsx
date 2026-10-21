@@ -124,7 +124,8 @@ function Trailing(props: r<{ row: NativeRowProps; theme: Theme }>) {
       {row.busy === true && (
         <ProgressView modifiers={[progressViewStyle("circular")]} />
       )}
-      {trailing?.kind === "chevron" && (
+      {(trailing?.kind === "chevron" ||
+        (trailing?.kind === "value" && trailing.chevron === true)) && (
         <Image
           systemName={ICONS.forward.ios}
           modifiers={[

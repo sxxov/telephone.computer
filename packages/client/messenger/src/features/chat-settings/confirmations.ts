@@ -1,6 +1,7 @@
-import type { Confirmation } from "../../ui/form/confirm";
-import { networkLabel } from "../../lib/network";
 import type { SourceNetwork } from "@common/contracts/source";
+import { networkLabel } from "../../lib/network";
+// The dialog service's own module: a plain module, so the factories load without the kit's views.
+import type { ConfirmOptions } from "../../ui/overlays/dialogs";
 import { clearMessage, type MemoryCount } from "./memory-count";
 import { removeFromSpaceText } from "./text";
 
@@ -8,24 +9,22 @@ import { removeFromSpaceText } from "./text";
 export function clearMemoriesQuestion(
   count: r<MemoryCount>,
   title: string,
-  run: () => void,
-): Confirmation {
+): ConfirmOptions {
   return {
     title: "Clear all memories?",
     message: clearMessage(count, title),
-    actions: [{ label: "Clear", tone: "destructive", run }],
+    confirmLabel: "Clear",
+    tone: "destructive",
   };
 }
 
 /** The question before the chat stops being shared with its Space. */
-export function removeFromSpaceQuestion(
-  spaceName: string,
-  run: () => void,
-): Confirmation {
+export function removeFromSpaceQuestion(spaceName: string): ConfirmOptions {
   return {
     title: "Remove from Space?",
     message: removeFromSpaceText(spaceName),
-    actions: [{ label: "Remove", tone: "destructive", run }],
+    confirmLabel: "Remove",
+    tone: "destructive",
   };
 }
 
@@ -33,23 +32,21 @@ export function removeFromSpaceQuestion(
 export function exitQuestion(
   title: string,
   network: SourceNetwork,
-  run: () => void,
-): Confirmation {
+): ConfirmOptions {
   return {
     title: `Exit ${title}?`,
     message: `You will leave this group on ${networkLabel(network)} and stop receiving its messages.`,
-    actions: [{ label: "Exit", tone: "destructive", run }],
+    confirmLabel: "Exit",
+    tone: "destructive",
   };
 }
 
 /** The question before a group is reported to its source app. */
-export function reportQuestion(
-  network: SourceNetwork,
-  run: () => void,
-): Confirmation {
+export function reportQuestion(network: SourceNetwork): ConfirmOptions {
   return {
     title: "Report this group?",
     message: `The report goes to ${networkLabel(network)}. Nobody in the group is told.`,
-    actions: [{ label: "Report", tone: "destructive", run }],
+    confirmLabel: "Report",
+    tone: "destructive",
   };
 }

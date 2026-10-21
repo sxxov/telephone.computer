@@ -192,6 +192,15 @@ export {
   type TimelineProps,
 } from "./domain/conversation";
 export { MemoryRow, type MemoryRowProps } from "./domain/memories";
+export {
+  MediaGrid,
+  MediaStrip,
+  MediaTile,
+  type MediaGridProps,
+  type MediaPhoto,
+  type MediaStripProps,
+  type MediaTileProps,
+} from "./domain/gallery";
 
 // The kit's hooks (`hooks/index.ts` lists them as each lands).
 export * from "./hooks";

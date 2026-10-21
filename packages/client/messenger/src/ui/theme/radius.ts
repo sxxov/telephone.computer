@@ -45,6 +45,8 @@ type RadiusRoles = {
   /** A bubble's outer corner, and one that touches a neighbouring bubble or is its tail. */
   bubble: number;
   bubbleJoined: number;
+  /** A photo tile in a group's row or a grid: concentric with the group's corner at the row's inset. */
+  thumbnail: number;
 };
 
 /** iOS: cards 18, capsules for controls; the system draws its own menus and sheets. */
@@ -61,6 +63,7 @@ const IOS_ROLES: RadiusRoles = {
   menuItemOuter: M3_CORNER.medium,
   bubble: 18,
   bubbleJoined: 6,
+  thumbnail: 12,
 };
 
 /** Android: M3 Expressive (ui.md 1.10). */
@@ -77,6 +80,7 @@ const ANDROID_ROLES: RadiusRoles = {
   menuItemOuter: M3_CORNER.medium,
   bubble: 18,
   bubbleJoined: 6,
+  thumbnail: M3_CORNER.small,
 };
 
 /** How far content sits inside a sheet's edge, and a row inside a timeline card. */

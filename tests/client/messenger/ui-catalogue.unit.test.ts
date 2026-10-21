@@ -68,6 +68,7 @@ const NO_PAGE_YET: Record<string, readonly string[]> = {
   "domain/chats": [],
   "domain/conversation": [],
   "domain/memories": [],
+  "domain/gallery": [],
   // The host every native control sits in: it draws nothing of its own.
   components: ["NativeHost"],
   form: [],

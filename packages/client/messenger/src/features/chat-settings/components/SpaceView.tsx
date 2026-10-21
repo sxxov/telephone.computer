@@ -1,6 +1,4 @@
-import { IconTile } from "../../../ui/components/IconTile";
-import { FormRow } from "../../../ui/form/FormRow";
-import { FormSection } from "../../../ui/form/FormSection";
+import { FormRow, FormSection } from "../../../ui";
 
 export type SpaceViewProps = {
   /** The Space the chat is shared with. */
@@ -18,9 +16,8 @@ export function SpaceView(props: r<SpaceViewProps>) {
     <FormSection title="Space">
       <FormRow
         title="View Space"
-        value={props.name}
-        chevron
-        leading={<IconTile icon="space" tone="tint" />}
+        leading={{ kind: "tile", icon: "space", tone: "accent" }}
+        trailing={{ kind: "value", value: props.name, chevron: true }}
         onPress={props.onOpen}
       />
     </FormSection>

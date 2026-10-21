@@ -19,7 +19,13 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
     "screen",
   ),
   entry("list-screen", "List screen", ["ListScreen"], ListScreenPage, "screen"),
-  entry("form-screen", "Form screen", ["FormScreen"], FormScreenPage, "screen"),
+  entry(
+    "form-screen",
+    "Form screen",
+    ["FormScreen", "FormProfile"],
+    FormScreenPage,
+    "screen",
+  ),
   entry(
     "flow-page",
     "Flow page",

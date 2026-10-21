@@ -18,4 +18,9 @@ export const PATTERN_ROLES = {
   stripName: IOS_SIZES.avatar.strip + SPACING[4],
   /** The brand lockup's drawn height on the welcome page (C137): the mark over the wordmark, the one thing on the page. */
   lockup: 120,
+  /** A gallery's photos: three to a row, as the system's photo grids are, a hairline apart. */
+  mediaColumns: 3,
+  mediaGap: SPACING[0.5],
+  /** The newest photos a group's row shows above its title (ui.md 3.5: "a strip of four square photo tiles"). */
+  mediaStripSlots: 4,
 } as const;

@@ -46,13 +46,14 @@ const CHAT: ProfileHeaderProps = {
   name: "Tan family",
   subtitle: "6 members",
   badge: "whatsapp",
+  kind: "group",
   actions: [SEARCH, MUTE, OPEN],
 };
 
 export function ProfileHeaderPage() {
   return (
     <Variants>
-      <Variant name="A chat: photo, network, members and three actions">
+      <Variant name="A group chat: its shape, network, members and three actions">
         <ProfileHeader {...CHAT} />
       </Variant>
       <Variant name="A photo you can change, two actions">

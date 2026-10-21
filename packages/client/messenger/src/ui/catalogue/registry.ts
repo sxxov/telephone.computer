@@ -3,6 +3,7 @@ import { CONTROL_PAGES } from "./controls/registry";
 import {
   CHAT_PAGES,
   CONVERSATION_PAGES,
+  GALLERY_PAGES,
   MEMORY_PAGES,
 } from "./domain/registry";
 import { FEEDBACK_PAGES } from "./feedback/registry";
@@ -36,6 +37,7 @@ export const CATALOGUE_FOLDERS: readonly CatalogueFolder[] = [
   { folder: "domain/chats", pages: CHAT_PAGES },
   { folder: "domain/conversation", pages: CONVERSATION_PAGES },
   { folder: "domain/memories", pages: MEMORY_PAGES },
+  { folder: "domain/gallery", pages: GALLERY_PAGES },
   { folder: "components", pages: COMPONENT_PAGES },
   { folder: "form", pages: FORM_PAGES },
   { folder: "shell", pages: SHELL_PAGES },

@@ -97,7 +97,7 @@ export function videoLabel(durationMs: number | null): string {
 }
 
 /** The key of a gallery message: the message and the part of it the shelf shows. */
-function keyOf(item: r<GalleryItem>): string {
+export function keyOf(item: r<GalleryItem>): string {
   return `${item.event.messageId}:${item.event.partId}`;
 }
 

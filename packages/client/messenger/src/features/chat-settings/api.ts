@@ -17,7 +17,7 @@ import {
   useQuery,
 } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
-import { Alert, Linking } from "react-native";
+import { Linking } from "react-native";
 import { appPlatform } from "../../native/app";
 import { useReadModel } from "../../native/context";
 import {
@@ -30,6 +30,7 @@ import { unopenedConnection } from "../../native/read-model";
 import { GALLERY_PAGE, STARRED_PAGE } from "../../limits";
 import { shareText } from "../../lib/platform/share";
 import { usePagedRead } from "../../lib/query/usePagedRead";
+import { dialogs } from "../../ui";
 import type { ConversationTarget } from "../conversation/api";
 import { useChatFeatureRead } from "../chats/chat-features";
 import { memberRefs } from "./members";
@@ -43,6 +44,7 @@ import type { Selection } from "../groups/selection";
 import { spaceChatsQuery } from "../memories/search-queries";
 import { sourceFeaturesOf } from "./features";
 import { chatMemoryCountQuery, type MemoryCount } from "./memory-count";
+import { linkAddress } from "./gallery";
 import { openIfInstalled, openSourceApp, type SourceOpeners } from "./open-app";
 import { NO_SOURCE_FEATURES, type SourceFeatures } from "./source-features";
 import { chatSpaceOf, type ChatSpace, type SpaceReads } from "./space";
@@ -128,7 +130,10 @@ async function shareInviteLink(
 ): Promise<void> {
   const answer = await read();
   if (answer.url === null) {
-    Alert.alert("Couldn't get the invite link", "Try again in a moment.");
+    await dialogs.tell({
+      title: "Couldn't get the invite link",
+      message: "Try again in a moment.",
+    });
     return;
   }
   await shareText(answer.url);
@@ -253,5 +258,22 @@ export function useStarred(
       placeholderData: keepPreviousData,
     },
     { pick: (page: r<ReadStarredResponse>) => page.events },
+  );
+}
+
+/** Runs one of the source's leave actions (Exit, Report), if it has it; a failure is reported. */
+export function useLeaveAction(action: (() => Promise<void>) | undefined) {
+  return useMutation({
+    mutationFn: async () => {
+      await action?.();
+    },
+    onError: (error: unknown) => Sentry.captureException(error),
+  });
+}
+
+/** Opens a gallery link in the system's handler; a failure is reported. */
+export function openGalleryLink(url: string): void {
+  Linking.openURL(linkAddress(url)).catch((error: unknown) =>
+    Sentry.captureException(error),
   );
 }

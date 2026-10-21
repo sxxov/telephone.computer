@@ -2,8 +2,7 @@ import type {
   GalleryCounts,
   GalleryTab,
 } from "@common/contracts/native/gallery";
-import { SegmentedControl } from "../../../ui/components/SegmentedControl";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { SegmentedControl } from "../../../ui";
 import { GALLERY_TABS, tabTitle } from "../gallery";
 
 export type GalleryScopesProps = {
@@ -19,24 +18,20 @@ export type GalleryScopesProps = {
  * Android), above the shelf it picks.
  */
 export function GalleryScopes(props: r<GalleryScopesProps>) {
-  const theme = useTheme();
   return (
     <SegmentedControl
-      label="Show"
-      options={GALLERY_TABS.map((each: GalleryTab) => ({
+      accessibilityLabel="Show"
+      items={GALLERY_TABS.map((each: GalleryTab) => ({
         key: each,
         label: tabTitle(each, props.counts),
       }))}
       selected={props.tab}
-      onSelect={(key: string) =>
+      onChange={(key: string) =>
         props.onSelect(
           GALLERY_TABS.find((each: GalleryTab) => each === key) ?? props.tab,
         )
       }
-      layout={{
-        marginHorizontal: theme.space.lg,
-        marginVertical: theme.space.md,
-      }}
+      layout={{ margin: { horizontal: "screenMargin", vertical: "item" } }}
     />
   );
 }

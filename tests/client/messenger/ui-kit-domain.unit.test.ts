@@ -1,7 +1,9 @@
-import { folderContract, noop } from "./ui-kit.support";
+import { createElement } from "./ui.support";
+import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.10: ChatRow; Bubble, the Timeline shell, ConversationHeader, Composer, the inline suggestions,
-// MediaViewer; MemoryRow. Each area's screen card (UL-20…UL-22) owns its subfolder.
+// MediaViewer; MemoryRow; the gallery's MediaTile, MediaStrip and MediaGrid (UL-23). Each area's screen card
+// (UL-20…UL-23) owns its subfolder.
 const avatar = { name: "Family", badge: "whatsapp" };
 
 folderContract("domain/chats", ["ChatRow"], {
@@ -86,5 +88,28 @@ folderContract("domain/memories", ["MemoryRow"], {
       onPress: noop,
     },
     shows: "Dinner on Friday at 8",
+  },
+});
+
+const gallery = await kitModule("domain/gallery/index.ts");
+const video = createElement(gallery.MediaTile, {
+  key: "1",
+  label: "Video, 0:42",
+  video: true,
+});
+
+folderContract("domain/gallery", ["MediaGrid", "MediaStrip", "MediaTile"], {
+  MediaTile: {
+    props: { label: "Video, 0:42", video: true, onPress: noop },
+    shows: "Video, 0:42",
+  },
+  MediaStrip: { props: { children: [video] }, shows: "Video, 0:42" },
+  MediaGrid: {
+    props: {
+      items: [{ id: "1" }],
+      keyOf: (item: r<{ id: string }>) => item.id,
+      tile: () => video,
+    },
+    shows: "Video, 0:42",
   },
 });
