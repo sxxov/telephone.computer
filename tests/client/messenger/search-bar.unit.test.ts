@@ -64,6 +64,10 @@ await mock.module(
       }),
     }),
     Redirect: part("Redirect"),
+    // The navigator's theme, as ui.support stands it in: the kit's shell stacks (ShellStack, FlowStack) read it.
+    ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
+    DarkTheme: { dark: true },
+    DefaultTheme: { dark: false },
     useRouter: () => ({
       push: (target: unknown) => env.native.routes.push(`push ${href(target)}`),
       back: () => env.native.routes.push("back"),
