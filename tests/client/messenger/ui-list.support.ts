@@ -11,7 +11,9 @@ const anchor = fileURLToPath(
 const resolved = (specifier: string) =>
   realpathSync(Bun.resolveSync(specifier, anchor));
 
-// The kit's virtualised list (ListScreen, which the kit's front door exports):
+// The kit's virtualised list (ListScreen and the pickers, SelectableList and
+// SearchablePickerSheet, which the kit's front door exports), the one stand-in
+// the kit's tests share:
 // a host element named "FlashList", so a test reads the props it was given,
 // holding what the list would draw: its header, each item's row (or its empty
 // state) and its footer. Feature tests that read only the props mock it again

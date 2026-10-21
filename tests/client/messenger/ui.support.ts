@@ -245,11 +245,6 @@ await mock.module(resolved("expo-clipboard"), () => ({
     return env.native.copy(text);
   },
 }));
-// A virtualised list (the kit's pickers) is a host element named after itself, so a test reads the props it
-// was given and draws an item with its `renderItem` (`listItems`).
-await mock.module(resolved("@shopify/flash-list"), () => ({
-  FlashList: "FlashList",
-}));
 // The universal text field (`TextInput`) is a host element named for it.
 await mock.module(resolved("@expo/ui"), () => ({
   Host: "Host",

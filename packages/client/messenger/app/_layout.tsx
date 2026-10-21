@@ -36,7 +36,7 @@ import { findFact } from "../src/features/sync/setup-status";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
 import { sentryOptions } from "../src/sentry";
-import { DialogHost, SnackbarHost } from "../src/ui";
+import { DialogHost, PickerHost, SnackbarHost } from "../src/ui";
 import { ShellStack, useBar } from "../src/ui/shell/ShellStack";
 import { holdSplashUntil } from "../src/ui/splash";
 import {
@@ -278,8 +278,9 @@ function RootLayout() {
             <KeyboardProvider>
               <Routes />
             </KeyboardProvider>
-            {/* The dialogs and snackbar any screen asks for, drawn once over every route (`dialogs`, `snackbar`). */}
+            {/* The dialogs, searchable picks and snackbar any screen asks for, drawn once over every route (`dialogs`, `pickers`, `snackbar`). */}
             <DialogHost />
+            <PickerHost />
             <SnackbarHost />
           </SafeAreaProvider>
         </QueryClientProvider>

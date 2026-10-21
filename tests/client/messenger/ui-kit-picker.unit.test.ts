@@ -119,8 +119,15 @@ test("the picked strip is pinned outside the scrolling list, so it never scrolls
         onChange: (next: readonly string[]) => changes.push(next),
       }),
     );
-    // The list is one host element: what it scrolls is in its props, never in the tree around it.
-    expect(nodes(tree, "FlashList")).toHaveLength(1);
+    // The strip is outside the one virtualised list, so it never scrolls with it.
+    const lists = nodes(tree, "FlashList");
+    expect(lists).toHaveLength(1);
+    expect(
+      nodes(lists[0], "Pressable").some(
+        (node: r<Node>) =>
+          node.props.accessibilityLabel === "Remove Aisha Rahman",
+      ),
+    ).toBe(false);
     expect(text(tree)).toContain("Ben");
     press(pressable(tree, "Remove Aisha Rahman"));
     expect(changes).toEqual([["ben"]]);
