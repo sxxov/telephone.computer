@@ -28,7 +28,7 @@ const NetworkBadge = await load("identity/NetworkBadge.tsx", "NetworkBadge");
 const BrandLogo = await load("identity/BrandLogo.tsx", "BrandLogo");
 const SpaceIcon = await load("identity/SpaceIcon.tsx", "SpaceIcon");
 
-type AvatarRole = "inline" | "list" | "chatRow" | "strip" | "header";
+type AvatarRole = "inline" | "list" | "chatRow" | "strip" | "header" | "bar";
 type AvatarMarks = {
   size: number;
   initials: number;
@@ -53,6 +53,7 @@ const ROLES: readonly AvatarRole[] = [
   "chatRow",
   "strip",
   "header",
+  "bar",
 ];
 
 /** The views drawn with this fill. */
@@ -109,6 +110,53 @@ test("a photo draws over the monogram, and one that fails to load leaves the mon
     avatar.flush();
     expect(nodes(avatar.tree, "Image")).toHaveLength(0);
     expect(text(avatar.tree)).toBe("A");
+  }
+});
+
+test("a group chat's avatar is M3 Expressive's 4-sided cookie on Android, its photo seen through the shape, and a circle on iOS; a photo that fails says so", () => {
+  useThemeKind("android");
+  const errors: string[] = [];
+  const group = draw(Avatar, {
+    name: "Tan family",
+    size: "chatRow",
+    kind: "group",
+    photo: "file:///tans.jpg",
+    onPhotoError: () => errors.push("tans"),
+  });
+  const paths = nodes(group, "Path").map((node: r<Node>) => node.props.d);
+  expect(paths).toContain(SHAPE_PATHS.cookie4Sided);
+  // The photo is square under a cut-out in the colour behind the avatar, so only the shape shows it.
+  const [photo] = nodes(group, "Image");
+  expect(photo?.props.source).toEqual({ uri: "file:///tans.jpg" });
+  expect(
+    paths.some((d: unknown) => String(d).endsWith(SHAPE_PATHS.cookie4Sided!)),
+  ).toBe(true);
+  (photo?.props.onError as () => void)();
+  expect(errors).toEqual(["tans"]);
+  // A person stays a circle on Android; every avatar is a circle on iOS.
+  const person = draw(Avatar, { name: "Mum", size: "chatRow" });
+  expect(nodes(person, "Path")).toHaveLength(0);
+  useThemeKind("ios");
+  const ios = draw(Avatar, {
+    name: "Tan family",
+    size: "chatRow",
+    kind: "group",
+  });
+  expect(nodes(ios, "Path")).toHaveLength(0);
+});
+
+test("the person's own avatar as a bar button fills the 44 pt glass circle on iOS and is M3's 32 dp on Android", () => {
+  for (const [kind, size] of [
+    ["ios", 44],
+    ["android", 32],
+  ] as const) {
+    useThemeKind(kind);
+    expect(
+      styleOf(draw(Avatar, { name: "Aisha", size: "bar" }) as Node),
+    ).toMatchObject({
+      width: size,
+      height: size,
+    });
   }
 });
 

@@ -81,6 +81,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "A text field", owner: "TextField" },
     { job: "The growing message input", owner: "MessageInput" },
     { job: "Search", owner: "SearchField" },
+    {
+      job: "Starting search, or taking its keyboard, from outside the field",
+      owner: "useSearchHandle",
+    },
     { job: "A phone number with its country", owner: "PhoneNumberField" },
     { job: "Adding addresses to a list under a field", owner: "AddressField" },
   ],

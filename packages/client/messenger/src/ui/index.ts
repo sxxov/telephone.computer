@@ -66,6 +66,7 @@ export {
   PhoneNumberField,
   SearchField,
   TextField,
+  useSearchHandle,
   type AddressFieldProps,
   type MessageInputProps,
   type PhoneNumberFieldProps,

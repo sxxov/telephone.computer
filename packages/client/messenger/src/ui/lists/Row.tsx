@@ -29,6 +29,10 @@ type RowMeta = { time?: string; badge?: number };
 export type RowProps = Omit<RowContent, "trailing"> & {
   /** How tall a row is and what leads it: a chat (a large avatar, two lines), a person, or a setting. */
   density: RowDensity;
+  /** Quieter words after the title on its line: a direct chat's own note ("~Ben"), the account it is on. */
+  titleNote?: string;
+  /** The subtitle's first words, set apart from the rest: the sender of a group chat's newest message. */
+  subtitleLead?: string;
   trailing?: TrailingValue | TrailingChevron | TrailingButton;
   meta?: RowMeta;
   /** The subtitle's lines at most. */
@@ -55,6 +59,11 @@ function titleTone(row: r<RowProps>): "tertiary" | "destructive" | "default" {
   return row.tone === "destructive" ? "destructive" : "default";
 }
 
+/** Something new behind the row: its time then takes the accent, as a chat list marks an unread chat. */
+function unread(row: r<RowProps>): boolean {
+  return (row.meta?.badge ?? 0) > 0;
+}
+
 /** The title's line, with the time at its end in a chat or a person's row. */
 function TitleLine(props: r<{ row: RowProps; strong: boolean; gap: number }>) {
   const { row } = props;
@@ -72,10 +81,15 @@ function TitleLine(props: r<{ row: RowProps; strong: boolean; gap: number }>) {
           tone={titleTone(row)}
         >
           {row.title}
+          {row.titleNote === undefined ? null : (
+            <Text textStyle="rowTitle" tone="secondary">
+              {` ${row.titleNote}`}
+            </Text>
+          )}
         </Text>
       </View>
       {time === undefined ? null : (
-        <Text textStyle="caption" tone="secondary">
+        <Text textStyle="caption" tone={unread(row) ? "default" : "secondary"}>
           {time}
         </Text>
       )}
@@ -84,8 +98,13 @@ function TitleLine(props: r<{ row: RowProps; strong: boolean; gap: number }>) {
   );
 }
 
+/** A subtitle's lead: in the label colour on iOS, as Messages and WhatsApp set a group's sender; Android keeps the line one grey (M3 supporting text). */
+function leadTone(theme: r<Theme>): "default" | "secondary" {
+  return theme.platform === "ios" ? "default" : "secondary";
+}
+
 /** The subtitle's line, with the count at its end. */
-function SubtitleLine(props: r<{ row: RowProps; gap: number }>) {
+function SubtitleLine(props: r<{ theme: Theme; row: RowProps; gap: number }>) {
   const { row } = props;
   if (row.subtitle === undefined) return null;
   return (
@@ -94,6 +113,11 @@ function SubtitleLine(props: r<{ row: RowProps; gap: number }>) {
     >
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text textStyle="supporting" tone="secondary" lines={row.lines ?? 1}>
+          {row.subtitleLead === undefined ? null : (
+            <Text textStyle="supporting" tone={leadTone(props.theme)}>
+              {`${row.subtitleLead}: `}
+            </Text>
+          )}
           {row.subtitle}
         </Text>
       </View>
@@ -143,7 +167,7 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
           })}
       <View style={{ flex: 1, minWidth: 0 }}>
         <TitleLine row={row} strong={metrics.strong} gap={theme.layout.item} />
-        <SubtitleLine row={row} gap={theme.layout.item} />
+        <SubtitleLine theme={theme} row={row} gap={theme.layout.item} />
       </View>
       {row.trailing === undefined
         ? null

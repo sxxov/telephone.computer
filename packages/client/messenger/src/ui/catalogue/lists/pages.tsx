@@ -259,6 +259,7 @@ const STATUSES: readonly (ListStatusProps & { name: string })[] = [
     onRetry: NOTHING,
   },
   { name: "Empty", state: "empty", label: "No more chats" },
+  { name: "More", state: "more", label: "More chats", onMore: NOTHING },
 ];
 
 export function ListStatusPage() {

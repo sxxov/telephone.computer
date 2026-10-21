@@ -7,6 +7,8 @@ import {
   modifierOf,
   modifiersOf,
   nodes,
+  pressable,
+  styleOf,
   text,
   useThemeKind,
   type Component,
@@ -340,4 +342,33 @@ test("the back rule: a page with a large title has the chevron alone on iOS (R-8
   useThemeKind("android");
   const android = draw(Options, {}) as Record<string, Record<string, unknown>>;
   expect(android.largeTitle).toEqual({});
+});
+
+test("the bar's leading action can be the person's avatar: a round button in the platform's target, the avatar filling iOS's glass circle with no glass of its own", async () => {
+  for (const [kind, size] of [
+    ["ios", 44],
+    ["android", 32],
+  ] as const) {
+    const pressed: string[] = [];
+    const tree = await drawOn(kind, Bar, {
+      leading: {
+        label: "Settings",
+        avatar: { name: "Aisha Rahman", seed: "user-1" },
+        onPress: () => pressed.push("settings"),
+      },
+    });
+    const [left] = nodes(tree, "Stack.Toolbar").filter(
+      (node: r<Node>) => node.props.placement === "left",
+    );
+    const [item] = nodes(left, "Stack.Toolbar.View");
+    expect(item?.props.hidesSharedBackground).toBe(kind === "ios");
+    expect(text(item)).toBe("AR");
+    const avatar = nodes(item, "View").find(
+      (node: r<Node>) => styleOf(node).width === size,
+    );
+    expect(avatar).toBeDefined();
+    (pressable(item, "Settings").props.onPress as () => void)();
+    expect(pressed).toEqual(["settings"]);
+  }
+  env.system.os = "ios";
 });

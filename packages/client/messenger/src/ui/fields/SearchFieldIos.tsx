@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { TextInput, View } from "react-native";
 import { caretProps } from "../components/caret";
 import { IconButton } from "../controls/IconButton";
@@ -7,6 +7,7 @@ import { Icon } from "../primitives/Icon";
 import { useTheme } from "../theme/useTheme";
 import { searchColors } from "./colors";
 import { FIELD_WORDS } from "./copy";
+import { attachSearch } from "./searchHandle";
 import type { SearchState } from "./searchState";
 import type { SearchFieldProps } from "./types";
 
@@ -31,6 +32,14 @@ export function SearchFieldIos(
     input.current?.blur();
     state.end();
   };
+  const { handle } = props;
+  useEffect(() => {
+    attachSearch(handle, {
+      focus: () => input.current?.focus(),
+      blur: () => input.current?.blur(),
+    });
+    return () => attachSearch(handle, null);
+  }, [handle]);
   return (
     <View
       style={[

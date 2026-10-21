@@ -256,3 +256,66 @@ test("iOS's bar search reports focus, typing, the search key and Cancel, and the
     "cancel",
   ]);
 });
+
+const { useSearchHandle } = (await kitModule("fields/index.ts")) as {
+  useSearchHandle: () => { focus: () => void; blur: () => void };
+};
+
+/** A screen holding a field by its handle: the handle it made is in `held`. */
+function handled(kind: "ios" | "android", placement: string) {
+  const held: { focus: () => void; blur: () => void }[] = [];
+  const heard: string[] = [];
+  const Screen = () => {
+    const handle = useSearchHandle();
+    held.push(handle);
+    return SearchField({
+      value: "",
+      placeholder: "Search messages and memories",
+      placement,
+      onChange: () => undefined,
+      onActiveChange: (active: boolean) => heard.push(`active ${active}`),
+      handle,
+    });
+  };
+  useThemeKind(kind);
+  env.system.os = kind;
+  const screen = mount(Screen as Component, {});
+  return { screen, heard, held, handle: () => held.at(-1)! };
+}
+
+test("a screen starts search from outside the field by its handle: iOS's bar is focused once it attaches, and the handle takes its keyboard away", () => {
+  const { screen, held, handle } = handled("ios", "header");
+  const done: string[] = [];
+  // Asked before the bar is there (a link to /search), the focus waits for it.
+  handle().focus();
+  screen.flush();
+  const ref = one(screen.tree, "Stack.SearchBar").props.ref as {
+    current: unknown;
+  };
+  const bar = {
+    focus: () => done.push("focus"),
+    blur: () => done.push("blur"),
+    setText: () => undefined,
+  };
+  ref.current = bar;
+  expect(done).toEqual(["focus"]);
+  // The navigator attaches the same bar again when its options change: it is not focused again.
+  ref.current = bar;
+  expect(done).toEqual(["focus"]);
+  handle().focus();
+  handle().blur();
+  expect(done).toEqual(["focus", "focus", "blur"]);
+  // The same handle is kept for the screen's life.
+  screen.update({});
+  expect(held.length).toBeGreaterThan(1);
+  expect(held.every((made) => made === held[0])).toBe(true);
+});
+
+test("on Android the handle starts search (the module's field takes no focus from outside; a touch brings the keyboard)", () => {
+  const { screen, heard, handle } = handled("android", "header");
+  screen.flush();
+  handle().focus();
+  screen.flush();
+  expect(heard).toEqual(["active true"]);
+  env.system.os = "ios";
+});

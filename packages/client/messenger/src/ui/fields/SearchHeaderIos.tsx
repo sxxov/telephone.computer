@@ -1,12 +1,43 @@
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { attachSearch } from "./searchHandle";
 import { useEchoedQuery, type SearchState } from "./searchState";
 import type { SearchFieldProps } from "./types";
 
 type BarProps = ComponentProps<typeof Stack.SearchBar>;
+type BarRef = NonNullable<BarProps["ref"]>;
 /** What the native bar can be told to do: focus, blur, set its text, cancel. */
-type BarCommands = NonNullable<NonNullable<BarProps["ref"]>["current"]>;
+type BarCommands = NonNullable<BarRef["current"]>;
 type Typed = r<{ nativeEvent: { text: string } }>;
+
+/**
+ * The bar's ref: the bar registers through the navigator, so it fills this in
+ * some time after the field is placed; once it does, the screen's handle
+ * reaches it.
+ */
+function useBarRef(handle: SearchFieldProps["handle"]) {
+  const latest = useRef(handle);
+  latest.current = handle;
+  const bar = useRef<r<BarCommands> | null>(null);
+  const ref = useMemo(() => {
+    return {
+      get current() {
+        return bar.current;
+      },
+      set current(next: r<BarCommands> | null) {
+        bar.current = next;
+        attachSearch(
+          latest.current,
+          next === null
+            ? null
+            : { focus: () => next.focus(), blur: () => next.blur() },
+        );
+      },
+    } satisfies BarRef;
+  }, []);
+  useEffect(() => () => attachSearch(latest.current, null), []);
+  return ref;
+}
 
 /**
  * iOS, under a large title: the navigation bar's own search field
@@ -22,7 +53,7 @@ type Typed = r<{ nativeEvent: { text: string } }>;
 export function SearchHeaderIos(
   props: r<SearchFieldProps & { state: SearchState }>,
 ) {
-  const bar = useRef<BarCommands | null>(null);
+  const bar = useBarRef(props.handle);
   const { state } = props;
   // What the bar shows: the last text it reported, or the last the app wrote to it.
   const inBar = useRef(props.value);

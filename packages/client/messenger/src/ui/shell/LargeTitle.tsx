@@ -43,7 +43,7 @@ export type LargeTitle = {
 };
 
 /** What a list under a large title takes: its scroll events move the title, and its first row starts `inset` below its top. */
-export type LargeTitleList = {
+type LargeTitleList = {
   onScroll: LargeTitle["onScroll"];
   inset: number;
 };

@@ -50,11 +50,39 @@ export function ScreenHeaderPage() {
   );
 }
 
-/** The chats page: the plain list (Android's rounded container), reading more at its end. */
+/**
+ * The chats page: the plain list (Android's rounded container) with its bar
+ * buttons and a callout above the rows, reading more at its end; a tap on the
+ * search field shows the results in the rows' place (and on Android the
+ * toolbar gives way to the field).
+ */
 function ChatsList() {
   const header = useChatsHeader();
   const list: ListScreenProps<SampleChat> = {
-    header,
+    header: {
+      ...header,
+      actions: {
+        leading: {
+          label: "Settings",
+          avatar: { name: "Aisha Rahman" },
+          onPress: NOTHING,
+        },
+        trailing: [{ label: "Compose", icon: "compose", onPress: NOTHING }],
+      },
+    },
+    before: (
+      <Callout
+        body="Opening connections"
+        layout={{ margin: { horizontal: "screenMargin", bottom: "item" } }}
+      />
+    ),
+    searchResults: (
+      <Callout
+        icon="search"
+        body="Results for the search show here."
+        layout={{ margin: "screenMargin" }}
+      />
+    ),
     items: CHATS,
     keyOf: (chat) => chat.id,
     renderItem: chatRow,

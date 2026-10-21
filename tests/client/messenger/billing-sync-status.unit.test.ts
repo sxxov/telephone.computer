@@ -572,9 +572,12 @@ test("each screen that shows a status or a banner is wired where it belongs: the
   const spaceScreen = source("src/features/groups/screens/SpaceScreen.tsx");
   expect(spaceScreen).toContain("<SpaceBannersSection group={group} />");
   expect(spaceScreen).toContain("<SpaceSyncSection group={group} />");
+  // The Chats route draws a Space's history notice above its chats, which the screen asks for on a Space's view.
+  expect(source("app/chats/index.tsx")).toContain("<SpaceHistoryNotice");
   const chats = source("src/features/chats/screens/ChatsScreen.tsx");
-  expect(chats).toContain("<SpaceHistoryNotice");
-  expect(chats).toContain('view.kind === "paid"');
+  expect(chats).toContain(
+    'view.kind === "paid" ? props.spaceNotice(view.groupId)',
+  );
   // Every Upgrade opens the Space's Plans route, which the root layout declares and a route file serves.
   for (const path of [
     "src/features/groups/components/space/SpaceSyncSection.tsx",

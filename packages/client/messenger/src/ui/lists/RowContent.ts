@@ -20,6 +20,10 @@ export type RowLeading =
       photo?: string;
       /** The network the person or chat is on, at the avatar's corner. */
       badge?: SourceNetwork;
+      /** A group chat's avatar: the group's shape on Android (ui.md 1.10). */
+      group?: boolean;
+      /** The photo could not be drawn: its owner may read the file again. */
+      onPhotoError?: () => void;
     }
   /** A symbol in the row's fixed leading column. */
   | { kind: "icon"; icon: IconName }

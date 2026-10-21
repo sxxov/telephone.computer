@@ -23,9 +23,10 @@ import { chat, message } from "./read-model.support";
 // After `ui.support`, before any component: the native menus, the empty state and `Redirect`.
 import "./search-native.support";
 
-// Search on Chats and in one chat (ui.md 3.6, 3.7): the platform's own search
-// bar in the navigation bar, which activates in place on Chats, and a pushed
-// screen with a focused bar for one chat. `useSearch` is replaced by a record of
+// Search on Chats and in one chat (ui.md 3.6, 3.7): the kit's search field
+// under the Chats title, which activates in place (its look and its own
+// events are the kit's tests), and a pushed screen with a focused native bar
+// for one chat. `useSearch` is replaced by a record of
 // what the screens asked of it (its reducer is tested in search-sheet).
 
 const messenger = (path: string) =>
@@ -78,8 +79,10 @@ const ITEMS: SearchItem[] = [
   { kind: "memory", key: "m", memory: MEMORY, first: true, last: true },
   { kind: "message", key: "message", row: ROW, first: true, last: true },
 ];
+/** What the search's field shows: the draft the fake search holds. */
+let draft = "";
 const fakeSearch = (chatName: string | null) => ({
-  state: initialSearch("all"),
+  state: { ...initialSearch("all"), draft },
   chatName,
   items: ITEMS,
   onEndReached: undefined,
@@ -108,12 +111,25 @@ const load = async (path: string, name: string): Promise<Component> =>
       Component
     >
   )[name]!;
+// Chats' search takes only the field's handle from the kit's front door; the kit's views (and their natives,
+// which this file's stand-ins do not hold) are tested with the kit.
+const searchHandle = (await import(
+  messenger("src/ui/fields/searchHandle.ts")
+)) as Record<string, unknown>;
+await mock.module(messenger("src/ui/index.ts"), () => ({
+  useSearchHandle: searchHandle.useSearchHandle,
+}));
+const { attachSearch } = searchHandle as {
+  attachSearch: (
+    handle: never,
+    commands: r<{ focus: () => void; blur: () => void }> | null,
+  ) => void;
+};
 const { useChatsSearch } = (await import(
   messenger("src/features/search/use-chats-search.tsx")
 )) as {
   useChatsSearch: (open: boolean) => {
-    searching: boolean;
-    bar: unknown;
+    field: Record<string, unknown>;
     results: unknown;
     focus: () => void;
   };
@@ -143,10 +159,11 @@ const call = (node: r<Node>, prop: string, ...args: readonly unknown[]) =>
 const typed = (text: string) => ({ nativeEvent: { text } });
 
 let latest: ReturnType<typeof useChatsSearch> | null = null;
+/** Chats' search: the results while search is active (the kit's field is tested with the kit). */
 function ChatsHarness(props: r<Record<string, unknown>>) {
   const search = useChatsSearch(props.open === true);
   latest = search;
-  return [search.bar, search.searching ? search.results : null];
+  return asked.at(-1)?.active === true ? search.results : null;
 }
 
 function reset() {
@@ -158,87 +175,86 @@ function reset() {
   useThemeKind("ios");
 }
 
-test("Chats' search is the native bar with the placeholder Search messages and memories, and reads nothing until it opens", () => {
+/** What the kit's field does with the screen's handle, as a stand-in the test attaches to it. */
+function attachField(field: r<Record<string, unknown>>) {
+  attachSearch(field.handle as never, {
+    focus: () => log.push("field focus"),
+    blur: () => log.push("field blur"),
+  });
+}
+const callField = (name: string, ...args: readonly unknown[]) =>
+  (latest!.field[name] as (...rest: readonly unknown[]) => void)(...args);
+
+test("Chats' search is the kit's field with the placeholder Search messages and memories, and reads nothing until it starts", () => {
   reset();
   const chats = mount(ChatsHarness, { open: false });
-  expect(barOf(chats.tree).props).toMatchObject({
+  expect(latest?.field).toMatchObject({
     placeholder: "Search messages and memories",
-    autoCapitalize: "none",
-    hideWhenScrolling: false,
+    value: "",
   });
-  // Chats holds the search state all the time, and asks for nothing while the bar is shut.
+  // Chats holds the search state all the time, and asks for nothing while search is shut.
   expect(asked.at(-1)).toEqual({
     route: { chatKey: null, network: null, tab: "all" },
     active: false,
   });
   expect(nodes(chats.tree, "FlashList")).toHaveLength(0);
-  expect(latest?.searching).toBe(false);
 });
 
-test("on iOS the bar activates in place: focusing it shows the results, Cancel starts the search again and brings the chats back", () => {
+test("search starts in place: the field's start shows the results, Cancel starts the search again and brings the chats back", () => {
   reset();
   const chats = mount(ChatsHarness, { open: false });
-  call(barOf(chats.tree), "onFocus");
+  callField("onActiveChange", true);
   chats.flush();
-  expect(latest?.searching).toBe(true);
   expect(asked.at(-1)?.active).toBe(true);
   expect(nodes(chats.tree, "FlashList")).toHaveLength(1);
-  call(barOf(chats.tree), "onCancelButtonPress");
+  callField("onCancel");
+  callField("onActiveChange", false);
   chats.flush();
   expect(log).toEqual(["reset"]);
-  expect(latest?.searching).toBe(false);
+  expect(asked.at(-1)?.active).toBe(false);
   expect(nodes(chats.tree, "FlashList")).toHaveLength(0);
 });
 
-test("on Android the search view opens and closes with the bar's own events", () => {
+test("typing reports the text and the search key submits what the field shows", () => {
   reset();
-  useThemeKind("android");
-  const chats = mount(ChatsHarness, { open: false });
-  call(barOf(chats.tree), "onOpen");
-  chats.flush();
-  expect(latest?.searching).toBe(true);
-  call(barOf(chats.tree), "onClose");
-  chats.flush();
-  expect(latest?.searching).toBe(false);
-  expect(log).toEqual(["reset"]);
-});
-
-test("typing reports the text and the search key submits it; the bar keeps the text", () => {
-  reset();
-  const chats = mount(ChatsHarness, { open: false });
-  call(barOf(chats.tree), "onChangeText", typed("cli"));
-  call(barOf(chats.tree), "onSearchButtonPress", typed("clinic"));
+  draft = "clinic";
+  mount(ChatsHarness, { open: false });
+  expect(latest?.field.value).toBe("clinic");
+  callField("onChange", "cli");
+  callField("onSubmit");
   expect(log).toEqual(["type cli", "submit clinic"]);
+  draft = "";
 });
 
-test("a link to /search opens the bar as it appears: the bar is focused the moment it attaches, once", () => {
+test("a link to /search starts search as it appears: the field is focused the moment it attaches, once", () => {
   reset();
   const chats = mount(ChatsHarness, { open: true });
-  const ref = barOf(chats.tree).props.ref as { current: unknown };
-  expect(ref.current).toBeNull();
-  ref.current = nativeBar();
-  expect(log).toEqual(["bar focus"]);
-  // The navigator attaches the same bar again when its options change: it is not focused again.
-  ref.current = nativeBar();
-  expect(log).toEqual(["bar focus"]);
+  chats.flush();
+  expect(log).toEqual([]);
+  attachField(latest!.field);
+  expect(log).toEqual(["field focus"]);
+  // The field attaches again when it is drawn again: it is not focused again.
+  attachField(latest!.field);
+  expect(log).toEqual(["field focus"]);
   const shut = mount(ChatsHarness, { open: false });
-  (barOf(shut.tree).props.ref as { current: unknown }).current = nativeBar();
-  expect(log).toEqual(["bar focus"]);
+  shut.flush();
+  attachField(latest!.field);
+  expect(log).toEqual(["field focus"]);
 });
 
-test("Compose opens the search bar and puts the cursor in it", () => {
+test("Compose starts search and puts the cursor in the field", () => {
   reset();
-  const chats = mount(ChatsHarness, { open: false });
-  (barOf(chats.tree).props.ref as { current: unknown }).current = nativeBar();
+  mount(ChatsHarness, { open: false });
+  attachField(latest!.field);
   latest?.focus();
-  expect(log).toEqual(["bar focus"]);
+  expect(log).toEqual(["field focus"]);
 });
 
-test("choosing a recent search puts its words in the bar and searches them; opening a memory's sources first lets go of the keyboard", () => {
+test("choosing a recent search searches its words, which the field shows; opening a memory's sources first lets go of the keyboard", () => {
   reset();
   const chats = mount(ChatsHarness, { open: false });
-  (barOf(chats.tree).props.ref as { current: unknown }).current = nativeBar();
-  call(barOf(chats.tree), "onFocus");
+  attachField(latest!.field);
+  callField("onActiveChange", true);
   chats.flush();
   const [list] = nodes(chats.tree, "FlashList");
   const row = (item: r<SearchItem>) =>
@@ -250,11 +266,11 @@ test("choosing a recent search puts its words in the bar and searches them; open
     );
   const recent = nodes(row(ITEMS[1]!), "Pressable")[0]!;
   call(recent, "onPress");
-  expect(log).toEqual(["bar text clinic", "restore clinic"]);
+  expect(log).toEqual(["restore clinic"]);
   log.length = 0;
   const memory = nodes(row(ITEMS[2]!), "Pressable")[0]!;
   call(memory, "onPress");
-  expect(log).toEqual(["bar blur"]);
+  expect(log).toEqual(["field blur"]);
   expect(env.native.routes).toEqual([
     `push /memories/sources {"memoryId":"memory-1"}`,
   ]);

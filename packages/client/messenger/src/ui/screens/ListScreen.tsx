@@ -1,6 +1,7 @@
-import { FlashList } from "@shopify/flash-list";
-import type { ReactElement } from "react";
-import { View } from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
+import { useEffect, useRef, type ReactElement } from "react";
+import { Animated, View } from "react-native";
+import { useTabSwipe } from "../components/tabSwipe";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope } from "../controls/actionInset";
 import { EmptyState, type EmptyStateProps } from "../lists/EmptyState";
@@ -30,12 +31,18 @@ export type ListScreenProps<Item> = {
    * rows drawn as groups (each `Row` with its `segment`), on both platforms.
    */
   surface?: "plain" | "page";
-  /** What the page shows while it has no items. */
+  /** Between the header and the first row, scrolling with the rows: callouts about the list. */
+  before?: ReactElement;
+  /** What the page shows in the rows' place while search is active: the header's search results. */
+  searchResults?: ReactElement;
+  /** What the page shows while it has no items, centred in the room under the header. */
   empty?: EmptyStateProps;
   /** The list's state after its rows: reading more, or failed. */
   status?: ListStatusProps;
   /** The person scrolled near the end: read the next page. */
   onEndReached?: () => void;
+  /** The rows started or stopped moving under the finger or by momentum: reads that wait for a still list. */
+  onScrollingChange?: (scrolling: boolean) => void;
   action?: ActionAreaProps;
 };
 
@@ -50,9 +57,13 @@ type ListParts = {
   rows: RowSource;
   state: HeaderState;
   header: ScreenHeaderProps;
+  before: ReactElement | undefined;
   empty: EmptyStateProps | undefined;
   status: ListStatusProps | undefined;
   onEndReached: (() => void) | undefined;
+  onScrollingChange: ((scrolling: boolean) => void) | undefined;
+  /** Android: the chosen filter; a change takes the rows back to their top. */
+  topKey: string | undefined;
 };
 
 /** How far before its end a list asks for the next page, in screen heights. */
@@ -71,11 +82,29 @@ function ListEnd(props: r<{ status: ListStatusProps | undefined }>) {
   );
 }
 
+/** The scroll events that say when the rows start and stop moving. */
+function movingHandlers(report: ((scrolling: boolean) => void) | undefined) {
+  if (report === undefined) return {};
+  return {
+    onScrollBeginDrag: () => report(true),
+    onScrollEndDrag: () => report(false),
+    onMomentumScrollBegin: () => report(true),
+    onMomentumScrollEnd: () => report(false),
+  };
+}
+
 /** The virtualised rows, with what comes before them, their empty state and their end. */
-function Rows(props: r<ListParts & { before: ReactElement | null }>) {
+function Rows(props: r<ListParts & { top: ReactElement | null }>) {
   const { rows } = props;
+  const empty = rows.data.length === 0;
+  const list = useRef<FlashListRef<unknown>>(null);
+  useEffect(() => {
+    if (props.topKey !== undefined)
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [props.topKey]);
   return (
     <FlashList
+      ref={list}
       data={rows.data}
       keyExtractor={rows.key}
       renderItem={({ item }: r<{ item: unknown }>) => rows.render(item)}
@@ -84,13 +113,16 @@ function Rows(props: r<ListParts & { before: ReactElement | null }>) {
       keyboardShouldPersistTaps="handled"
       onScroll={props.state.onScroll}
       scrollEventThrottle={SCROLL_THROTTLE}
+      {...movingHandlers(props.onScrollingChange)}
+      // With no rows the empty state takes the room left under the header, and centres in it.
+      {...(empty ? { contentContainerStyle: { flexGrow: 1 } } : {})}
       {...(props.onEndReached === undefined
         ? {}
         : {
             onEndReached: props.onEndReached,
             onEndReachedThreshold: END_THRESHOLD,
           })}
-      ListHeaderComponent={props.before}
+      ListHeaderComponent={props.top}
       ListEmptyComponent={
         props.empty === undefined ? null : <EmptyState {...props.empty} />
       }
@@ -105,7 +137,9 @@ function Rows(props: r<ListParts & { before: ReactElement | null }>) {
  * top corners holds the rows, scrolls them inside it and runs to the bottom
  * edge. The title never scrolls away, so it never moves into the toolbar.
  */
-function ContainedList(props: r<ListParts>) {
+function ContainedList(
+  props: r<ListParts & { results: ReactElement | undefined }>,
+) {
   const theme = useTheme();
   const raised = resolveSurface(
     theme,
@@ -116,23 +150,78 @@ function ContainedList(props: r<ListParts>) {
   const corner = theme.radius.sheet;
   return (
     <View style={{ flex: 1 }}>
+      {/* The header keeps its place while search starts, so its field keeps its focus and keyboard. */}
       <HeaderContent header={props.header} state={props.state} />
-      <SurfaceContext value={raised}>
-        <View
-          style={{
-            flex: 1,
-            backgroundColor: raised.fill,
-            borderTopLeftRadius: corner,
-            borderTopRightRadius: corner,
-            overflow: "hidden",
-          }}
-        >
-          <Rows
-            {...props}
-            before={<View style={{ height: theme.layout.item }} />}
-          />
-        </View>
-      </SurfaceContext>
+      {props.results ?? (
+        <SurfaceContext value={raised}>
+          <View
+            style={{
+              flex: 1,
+              backgroundColor: raised.fill,
+              borderTopLeftRadius: corner,
+              borderTopRightRadius: corner,
+              overflow: "hidden",
+            }}
+          >
+            <Swiped header={props.header} searching={false}>
+              <Rows
+                {...props}
+                top={
+                  <View style={{ paddingTop: theme.layout.item }}>
+                    {props.before ?? null}
+                  </View>
+                }
+              />
+            </Swiped>
+          </View>
+        </SurfaceContext>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The rows under filter pills follow a sideways swipe to the next or the
+ * previous filter (§0 R-7: swiping the list still switches Spaces), the list
+ * sliding off and the next filter's rows coming in; the pills themselves
+ * scroll and never take the swipe. Without filters, or while search is
+ * active, it is the rows alone.
+ */
+function Swiped(
+  props: r<{
+    header: ScreenHeaderProps;
+    searching: boolean;
+    children: ReactElement;
+  }>,
+) {
+  const filters = props.header.filters;
+  const swipe = useTabSwipe(
+    filters?.items ?? [],
+    filters?.selected ?? "",
+    filters?.onChange ?? noChange,
+  );
+  if (filters === undefined || props.searching) return props.children;
+  return (
+    <View {...swipe.handlers} style={{ flex: 1 }}>
+      <Animated.View style={[{ flex: 1 }, swipe.style]}>
+        {props.children}
+      </Animated.View>
+    </View>
+  );
+}
+
+/** A swipe with no filters to move between chooses nothing. */
+function noChange(): void {}
+
+/** While search is active its results take the rows' place, under the header. */
+function Searching(props: r<ListParts & { results: ReactElement }>) {
+  const theme = useTheme();
+  return (
+    <View style={{ flex: 1 }}>
+      {theme.platform === "android" ? (
+        <HeaderContent header={props.header} state={props.state} />
+      ) : null}
+      {props.results}
     </View>
   );
 }
@@ -147,15 +236,22 @@ function ListBody(props: r<ListBodyProps>) {
   const theme = useTheme();
   const state = useHeaderState(props.header);
   const surface = props.surface ?? "plain";
+  const android = theme.platform === "android";
   const parts: ListParts = {
     rows: props.rows,
     state,
     header: props.header,
+    before: props.before,
     empty: props.empty,
     status: props.status,
     onEndReached: props.onEndReached,
+    onScrollingChange: props.onScrollingChange,
+    // Android: a change of filter takes the rows back to their top, as a tab row does (the header stays over
+    // them there); iOS leaves the offset, which counts the large title's inset.
+    topKey: android ? props.header.filters?.selected : undefined,
   };
-  const contained = theme.platform === "android" && surface === "plain";
+  const contained = android && surface === "plain";
+  const results = state.searching ? props.searchResults : undefined;
   return (
     <SurfaceContext value={pageSurface(theme, surface)}>
       <HeaderBar
@@ -164,12 +260,21 @@ function ListBody(props: r<ListBodyProps>) {
         page={pageColor(theme, surface)}
       />
       {contained ? (
-        <ContainedList {...parts} />
+        <ContainedList {...parts} results={results} />
+      ) : results !== undefined ? (
+        <Searching {...parts} results={results} />
       ) : (
-        <Rows
-          {...parts}
-          before={<HeaderContent header={props.header} state={state} />}
-        />
+        <Swiped header={props.header} searching={state.searching}>
+          <Rows
+            {...parts}
+            top={
+              <View>
+                <HeaderContent header={props.header} state={state} />
+                {props.before ?? null}
+              </View>
+            }
+          />
+        </Swiped>
       )}
       {props.action === undefined ? null : <ActionArea {...props.action} />}
     </SurfaceContext>
@@ -177,13 +282,15 @@ function ListBody(props: r<ListBodyProps>) {
 }
 
 /**
- * A page that is one long list: its header stack, the rows (FlashList, each
- * a kit `Row` or a domain row on it), their empty state and their end
- * (`ListStatus`), and the bottom action, with its surface context, safe
- * areas and the action area's inset. The header scrolls with the rows; on
- * Android its large title moves into the toolbar once it has scrolled under
- * it. iOS keeps the plain page; Android's plain list keeps its rounded
- * container.
+ * A page that is one long list: its header stack, what comes before the
+ * rows, the rows (FlashList, each a kit `Row` or a domain row on it), their
+ * empty state (centred under the header, in the container on Android) and
+ * their end (`ListStatus`), and the bottom action, with its surface context,
+ * safe areas and the action area's inset. The header scrolls with the rows;
+ * on Android its large title moves into the toolbar once it has scrolled
+ * under it. iOS keeps the plain page; Android's plain list keeps its rounded
+ * container. Under filter pills a sideways swipe moves to the next filter;
+ * while search is active its results take the rows' place.
  */
 export function ListScreen<Item>(props: r<ListScreenProps<Item>>) {
   const rows: RowSource = {

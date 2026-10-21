@@ -23,30 +23,6 @@ export type ExpressiveSize = "xsmall" | "small" | "medium";
 /** Full corners, or the size's square corners; both morph while pressed. */
 type ExpressiveShape = "round" | "square";
 
-/** One tab: its key, its label, the unread count as drawn ("" for none) and what TalkBack says. */
-export type NativeTab = {
-  key: string;
-  label: string;
-  badge: string;
-  description: string;
-};
-
-export type TabRowProps = {
-  tabs: readonly NativeTab[];
-  selectedKey: string;
-  containerColor: ColorValue;
-  selectedColor: ColorValue;
-  unselectedColor: ColorValue;
-  dividerColor: ColorValue;
-  badgeColor: ColorValue;
-  badgeContentColor: ColorValue;
-  /** The room before the first tab, in dp. */
-  edgePadding: number;
-  onTabChosen: (event: r<KeyEvent>) => void;
-  /** Drawn after the last tab, scrolling with the tabs: the New Space button. */
-  children?: ReactNode;
-};
-
 /** One menu item. */
 export type NativeMenuItem = {
   key: string;

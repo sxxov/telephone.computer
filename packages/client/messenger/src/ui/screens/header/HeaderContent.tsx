@@ -1,4 +1,5 @@
 import { useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChipBar } from "../../controls/ChipBar";
 import { SearchField } from "../../fields/SearchField";
 import { Text } from "../../primitives/Text";
@@ -28,10 +29,12 @@ function pillsGap(theme: r<Theme>, search: boolean, title: boolean): number {
  * under the title's baseline (`headerTitleToControl` from its line box), the
  * pills `headerControlGap` under the field, and `headerToList` under the
  * last of them. While search is active the title and pills give way, and the
- * field moves to the top.
+ * field moves to the top: the toolbar is hidden then (`HeaderBar`), so the
+ * field sits under the status bar.
  */
 function AndroidHeader(props: r<ContentProps>) {
   const theme = useTheme();
+  const { top } = useSafeAreaInsets();
   const page = screenMargin(
     theme.layout.screenMargins,
     useWindowDimensions().width,
@@ -45,7 +48,10 @@ function AndroidHeader(props: r<ContentProps>) {
   const { layout } = theme;
   return (
     <View
-      style={{ paddingTop: layout.item, paddingBottom: layout.headerToList }}
+      style={{
+        paddingTop: layout.item + (state.searching ? top : 0),
+        paddingBottom: layout.headerToList,
+      }}
     >
       {title ? (
         <View

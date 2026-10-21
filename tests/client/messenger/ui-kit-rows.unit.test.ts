@@ -124,6 +124,53 @@ test("a chat row shows its time on the title's line and its count on the preview
   onPlatform("ios");
 });
 
+test("a chat row keeps a note after its name in the quiet tone, sets a group's sender apart in the preview, and tints its time while it has unread messages", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const chat = (badge: number) =>
+      draw(Row, {
+        density: "chat",
+        title: "+1 555-010-0006",
+        titleNote: "~Ben",
+        subtitle: "Thanks",
+        subtitleLead: "Wei Jie",
+        meta: { time: "09:41", badge },
+        onPress: noop,
+      });
+    const tree = chat(2);
+    const texts = nodes(tree, "Text");
+    const note = texts.find((node: r<Node>) => text(node) === " ~Ben")!;
+    expect(styleOf(note).color).toBe(env.theme.color.text.secondary);
+    const lead = texts.find((node: r<Node>) => text(node) === "Wei Jie: ")!;
+    expect(styleOf(lead).color).toBe(
+      kind === "ios"
+        ? env.theme.color.text.primary
+        : env.theme.color.text.secondary,
+    );
+    const time = (row: unknown) =>
+      nodes(row, "Text").find((node: r<Node>) => text(node) === "09:41")!;
+    expect(styleOf(time(tree)).color).toBe(env.theme.color.text.primary);
+    expect(styleOf(time(chat(0))).color).toBe(env.theme.color.text.secondary);
+  }
+  onPlatform("ios");
+});
+
+test("Android's chat row is M3's 72 dp list item: the 56 dp avatar 8 dp from its top and bottom", () => {
+  onPlatform("android");
+  const body = bodyOf(
+    draw(Row, {
+      density: "chat",
+      title: "Mum",
+      subtitle: "Bring the kids too",
+      leading: { kind: "avatar", name: "Mum" },
+      onPress: noop,
+    }),
+  );
+  expect(styleOf(body)).toMatchObject({ minHeight: 72, paddingVertical: 8 });
+  expect(env.theme.size.avatar.chatRow).toBe(56);
+  onPlatform("ios");
+});
+
 test("§0 R-5: a radio leads the row on both platforms; a multiple choice leads it on iOS as a round check and trails it on Android as a checkbox", () => {
   const order = (kind: "single" | "multi", selected: boolean) => {
     const tree = draw(Row, {
@@ -407,6 +454,21 @@ test("SelectionMark draws R-5's symbol on each platform, quiet when empty or dis
         styleOf(node).backgroundColor === env.theme.color.accent.fill,
     ),
   ).toBe(true);
+  onPlatform("ios");
+});
+
+test("ListStatus with more to read offers a quiet button that reads it, for assistive technology", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const read: string[] = [];
+    const tree = draw(ListStatus, {
+      state: "more",
+      label: "More chats",
+      onMore: () => read.push("more"),
+    });
+    (pressable(tree, "More chats").props.onPress as () => void)();
+    expect(read).toEqual(["more"]);
+  }
   onPlatform("ios");
 });
 

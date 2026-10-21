@@ -18,6 +18,7 @@ import { Cluster, NOTHING, Variant, Variants } from "../Demo";
 import { SAMPLE_PICTURE } from "../sampleImage";
 
 const AVATAR_SIZES: readonly AvatarProps["size"][] = [
+  "bar",
   "inline",
   "list",
   "chatRow",
@@ -74,6 +75,14 @@ export function AvatarPage() {
               size={size}
               photo={SAMPLE_PICTURE}
               badge="facebook_messenger"
+            />
+            <Avatar name="Tan family" size={size} kind="group" />
+            <Avatar
+              name="Project Falcon"
+              size={size}
+              kind="group"
+              photo={SAMPLE_PICTURE}
+              badge="whatsapp"
             />
           </Cluster>
         </Variant>

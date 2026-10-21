@@ -33,6 +33,10 @@ export function leadingView(
           {...(leading.seed === undefined ? {} : { seed: leading.seed })}
           {...(leading.photo === undefined ? {} : { photo: leading.photo })}
           {...(leading.badge === undefined ? {} : { badge: leading.badge })}
+          {...(leading.group === true ? { kind: "group" as const } : {})}
+          {...(leading.onPhotoError === undefined
+            ? {}
+            : { onPhotoError: leading.onPhotoError })}
         />
       );
     case "icon":

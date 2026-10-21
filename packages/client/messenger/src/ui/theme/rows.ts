@@ -22,6 +22,8 @@ type DensityRole = {
   twoLines: number;
   /** A person's or a chat's name is the title's strong weight (ui.md 1.10, §5.5 emphasis). */
   strong: boolean;
+  /** Above and below the content, where the density sets its own; else the list role `rowPaddingV`. */
+  paddingV?: number;
 };
 
 /**
@@ -35,9 +37,20 @@ const IOS_DENSITY: Readonly<Record<RowDensity, DensityRole>> = {
   setting: { avatar: "list", oneLine: 44, twoLines: 60, strong: false },
 };
 
-/** Android: M3 list items, 56 and 72 dp by lines; the chat list's rows are 72 dp with 56 dp avatars (ui.md 1.10). */
+/**
+ * Android: M3 list items, 56 and 72 dp by lines; the chat list's rows are 72
+ * dp with 56 dp avatars (ui.md 1.10), the avatar 8 dp from the row's top and
+ * bottom as M3 lays a 56 dp leading image, so the row is WhatsApp's 72 dp
+ * rather than 76 (R3-13).
+ */
 const ANDROID_DENSITY: Readonly<Record<RowDensity, DensityRole>> = {
-  chat: { avatar: "chatRow", oneLine: 72, twoLines: 72, strong: true },
+  chat: {
+    avatar: "chatRow",
+    oneLine: 72,
+    twoLines: 72,
+    strong: true,
+    paddingV: 8,
+  },
   contact: { avatar: "list", oneLine: 56, twoLines: 72, strong: true },
   setting: { avatar: "list", oneLine: 56, twoLines: 72, strong: false },
 };
@@ -94,7 +107,7 @@ export function rowMetrics(
     strong: role.strong,
     minHeight: options.lines > 1 ? role.twoLines : role.oneLine,
     paddingH: margin,
-    paddingV: theme.layout.rowPaddingV,
+    paddingV: role.paddingV ?? theme.layout.rowPaddingV,
     gap,
     leadingWidth,
     separatorInset: margin + (leadingWidth === 0 ? 0 : leadingWidth + gap),

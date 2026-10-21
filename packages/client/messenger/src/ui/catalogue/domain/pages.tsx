@@ -21,12 +21,23 @@ import { NOTHING, Variant, Variants } from "../Demo";
 
 const CHATS: readonly (ChatRowProps & { name: string })[] = [
   {
-    name: "Unread",
+    name: "Unread group",
     title: "Family",
-    preview: "Aisha: see you at 8, and bring the cake",
+    preview: "see you at 8, and bring the cake",
+    sender: "Aisha",
     time: "09:41",
     unread: 3,
-    avatar: { name: "Family", badge: "whatsapp" },
+    avatar: { name: "Family", badge: "whatsapp", kind: "group" },
+    onPress: NOTHING,
+  },
+  {
+    name: "With a note and its account",
+    title: "+1 555-010-0006",
+    note: "~Ben · Work phone",
+    preview: "Thanks, I will collect it this evening",
+    time: "Oct 17",
+    unread: 1,
+    avatar: { name: "Ben", badge: "whatsapp" },
     onPress: NOTHING,
   },
   {

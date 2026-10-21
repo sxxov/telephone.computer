@@ -1,6 +1,7 @@
 import type { Action, Layout } from "../primitives/vocabulary";
 import type { SearchPlacement } from "./colors";
 import type { TextFieldKind } from "./kinds";
+import type { SearchHandle } from "./searchHandle";
 
 /**
  * A text field is a row of a native form (`FormSection`): it has no layout of
@@ -45,5 +46,7 @@ export type SearchFieldProps = {
   onCancel?: () => void;
   /** Search started or ended: the title and pills give way to results while it is active. */
   onActiveChange?: (active: boolean) => void;
+  /** The screen's way to start search or take the keyboard away from outside the field (`useSearchHandle`). */
+  handle?: SearchHandle;
   layout?: Layout;
 };

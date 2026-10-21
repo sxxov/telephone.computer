@@ -1,0 +1,153 @@
+import type { ReactElement } from "react";
+import {
+  ListScreen,
+  type ChipBarProps,
+  type EmptyStateProps,
+  type ListStatusProps,
+  type SearchFieldProps,
+} from "../../../ui";
+import { reading, TRY_AGAIN } from "../../../lib";
+import type { ChatList } from "../api";
+import type { ChatListRow } from "../merge";
+import { ChatItem } from "./ChatItem";
+
+/** The signed-in person, for the avatar that opens Settings. */
+export type ChatsAccount = { name: string; seed: string };
+
+/** Where the chats are in being read, and how to read more. */
+type ChatsReading = {
+  /** The first read as a wait with a budget (C131). */
+  reading: ChatList["reading"];
+  hasMore: boolean;
+  loadingMore: boolean;
+  /** What an empty view says once nothing is being read. */
+  empty: string;
+  /** Asks again for a first read that never answered. */
+  onRetry: () => void;
+  onLoadMore: () => void;
+};
+
+export type ChatsPageProps = {
+  /** Null while signed out: the bar shows a person symbol. */
+  account: ChatsAccount | null;
+  /** All, then each Space, with its unread count. */
+  spaces: ChipBarProps["items"];
+  selected: string;
+  onSelect: (key: string) => void;
+  onNewSpace: () => void;
+  onSettings: () => void;
+  onCompose: () => void;
+  search: Omit<SearchFieldProps, "placement">;
+  /** What search shows while it is active, in the chats' place. */
+  results: ReactElement;
+  /** Callouts above the chats. */
+  notices: ReactElement;
+  rows: readonly ChatListRow[];
+  now: number;
+  list: ChatsReading;
+  /** No chat app is linked: the empty list offers to link one. */
+  onLink?: () => void;
+  onOpen: (row: r<ChatListRow>) => void;
+  onScrollingChange: (scrolling: boolean) => void;
+};
+
+/** What the list says, with the spinner, while it has no rows and chats are still being read. */
+const READING = reading("chats");
+
+/** What it says when the first read is past its budget; the person can ask again. */
+const OVERDUE =
+  "Reading your chats from this phone is taking longer than it should.";
+
+/**
+ * The list's state in place of its rows: still reading (the first read, or
+ * pages the list waits on, so "More chats" never shows over a blank list),
+ * past its budget with Try again, or empty, with the way to link a chat app
+ * when none is linked.
+ */
+function emptyOf(props: r<ChatsPageProps>): EmptyStateProps {
+  const { list } = props;
+  if (list.reading === "overdue")
+    return {
+      state: "failed",
+      title: OVERDUE,
+      action: { label: TRY_AGAIN, onPress: list.onRetry },
+    };
+  if (list.reading === "reading" || list.hasMore || list.loadingMore)
+    return { state: "loading", title: READING };
+  return {
+    icon: "chats",
+    title: list.empty,
+    ...(props.onLink === undefined
+      ? {}
+      : { action: { label: "Link a chat app", onPress: props.onLink } }),
+  };
+}
+
+/** The list's end: reading the next page, or a button that reads it for assistive technology (scrolling reads it too). */
+function statusOf(props: r<ChatsPageProps>): ListStatusProps | undefined {
+  const { list } = props;
+  if (props.rows.length === 0) return undefined;
+  if (list.loadingMore)
+    return { state: "loading", label: "Loading more chats…" };
+  if (!list.hasMore || list.reading !== null) return undefined;
+  return { state: "more", label: "More chats", onMore: list.onLoadMore };
+}
+
+/**
+ * The Chats page (ui.md 3.1, 3.12): the person's avatar (Settings) and
+ * Compose in the bar, the large title, search under it and the Spaces as
+ * pills with New Space last (§0 R-6, R-7), then the chats, newest first, read
+ * page by page. iOS draws it on the plain page; Android keeps the header on
+ * the page tone over the chats' rounded container. Swiping the chats
+ * sideways moves between Spaces; while search is active its results take
+ * the chats' place.
+ */
+export function ChatsPage(props: r<ChatsPageProps>) {
+  const { list } = props;
+  const status = statusOf(props);
+  return (
+    <ListScreen
+      header={{
+        title: "Chats",
+        actions: {
+          leading:
+            props.account === null
+              ? {
+                  label: "Settings",
+                  icon: "person",
+                  onPress: props.onSettings,
+                }
+              : {
+                  label: "Settings",
+                  avatar: props.account,
+                  onPress: props.onSettings,
+                },
+          trailing: [
+            { label: "Compose", icon: "compose", onPress: props.onCompose },
+          ],
+        },
+        search: props.search,
+        filters: {
+          items: props.spaces,
+          selected: props.selected,
+          onChange: props.onSelect,
+          add: { label: "New Space", onPress: props.onNewSpace },
+          accessibilityLabel: "Spaces",
+        },
+      }}
+      before={props.notices}
+      searchResults={props.results}
+      items={props.rows}
+      keyOf={(row: r<ChatListRow>) => `${row.summary.network}:${row.chatKey}`}
+      renderItem={(row: r<ChatListRow>) => (
+        <ChatItem row={row} now={props.now} onOpen={props.onOpen} />
+      )}
+      empty={emptyOf(props)}
+      {...(status === undefined ? {} : { status })}
+      {...(list.hasMore && !list.loadingMore
+        ? { onEndReached: list.onLoadMore }
+        : {})}
+      onScrollingChange={props.onScrollingChange}
+    />
+  );
+}

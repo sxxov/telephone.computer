@@ -9,12 +9,18 @@ import {
 } from "../shell/BarButton";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { barAvatarButton, type BarPerson } from "./barAvatar";
 import { AndroidBarMenu, iosMenuChildren } from "./native/barMenu";
 
-/** A bar button: a glyph when it has an icon (the label is then what a screen reader says), else its words. */
+/**
+ * A bar button: a person's avatar, a glyph when it has an icon (the label is
+ * then what a screen reader says), else its words.
+ */
 type BarAction = {
   label: string;
   icon?: IconName;
+  /** The person's own avatar in the glyph's place: the signed-in person's, which opens Settings. */
+  avatar?: BarPerson;
   onPress: () => void;
   disabled?: boolean;
   /** The bar's one primary action (Done, Save; ui.md 6.4): drawn prominent. At most one, on the trailing side. */
@@ -69,6 +75,12 @@ function actionButton(
   action: r<BarAction>,
   symbols: Symbols,
 ): ReactElement | null {
+  if (action.avatar !== undefined)
+    return barAvatarButton(theme, {
+      label: action.label,
+      person: action.avatar,
+      onPress: action.onPress,
+    });
   if (action.icon === undefined)
     return barTextButton(theme, {
       label: action.label,

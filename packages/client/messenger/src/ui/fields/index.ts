@@ -6,4 +6,5 @@ export {
   type PhoneNumberFieldProps,
 } from "./PhoneNumberField";
 export { SearchField, type SearchFieldProps } from "./SearchField";
+export { useSearchHandle } from "./searchHandle";
 export { TextField, type TextFieldProps } from "./TextField";

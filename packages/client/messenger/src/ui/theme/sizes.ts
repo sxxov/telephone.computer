@@ -15,7 +15,7 @@ type IconRole = "inline" | "row" | "button" | "buttonSmall" | "chip" | "hero";
  */
 type IconSize = { glyph: number; scale: TypeStyleName | undefined };
 
-type AvatarRole = "chatRow" | "list" | "inline" | "header" | "strip";
+type AvatarRole = "chatRow" | "list" | "inline" | "header" | "strip" | "bar";
 
 type SizeRoles = {
   icon: Record<IconRole, IconSize>;
@@ -45,7 +45,15 @@ const IOS_SIZE_ROLES: SizeRoles = {
     chip: { glyph: 15, scale: "smallButton" },
     hero: fixed(28),
   },
-  avatar: { chatRow: 52, list: 40, inline: 36, header: 96, strip: 52 },
+  // `bar`: the person's avatar as a bar button fills the 44 pt glass circle beside it (DR-15).
+  avatar: {
+    chatRow: 52,
+    list: 40,
+    inline: 36,
+    header: 96,
+    strip: 52,
+    bar: 44,
+  },
   // A row's symbol sits in a fixed column with no tile (ui.md 6.8).
   tile: { row: 30, hero: 56 },
   control: {
@@ -68,7 +76,15 @@ const ANDROID_SIZE_ROLES: SizeRoles = {
     chip: fixed(18),
     hero: fixed(32),
   },
-  avatar: { chatRow: 56, list: 40, inline: 36, header: 96, strip: 52 },
+  // `bar`: M3's top app bar avatar, 32 dp in its 48 dp target.
+  avatar: {
+    chatRow: 56,
+    list: 40,
+    inline: 36,
+    header: 96,
+    strip: 52,
+    bar: 32,
+  },
   // A row's icon sits in a 40 dp circle; a hero icon in a 56 dp expressive shape.
   tile: { row: 40, hero: 56 },
   control: {

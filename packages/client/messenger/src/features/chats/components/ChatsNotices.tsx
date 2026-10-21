@@ -1,11 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { View } from "react-native";
-import { SecondaryButton } from "../../../ui/components/SecondaryButton";
-import { Text } from "../../../ui/components/Text";
-import { useTheme } from "../../../ui/theme/useTheme";
+import { Callout, Stack } from "../../../ui";
 import type { AccountNotice } from "../../connections/account-status";
-import { networkLabel } from "../../../lib/network";
-import { TRY_AGAIN } from "../../../lib/copy";
+import { networkLabel, TRY_AGAIN } from "../../../lib";
 
 export type ChatsNoticesProps = {
   /** A draft could not be written to this phone. */
@@ -17,77 +13,58 @@ export type ChatsNoticesProps = {
   /** Networks whose chats could not be read. */
   failed: readonly SourceNetwork[];
   onRetry: () => void;
-  /** No chat app is linked yet, or more accounts than are loaded exist. */
+  /** More accounts exist than are loaded: the status offers the way to link them. */
   offerLink: boolean;
   onLink: () => void;
 };
 
+/** What the person can do about the status line: link the accounts it mentions. */
+const LINK = "Link a chat app";
+
 /**
- * What needs saying above the chats, and nothing when all is well: a source
- * that holds an account back or asks something of it, a draft that could not
- * be saved, a network that did not read, and the way to link a chat app. They
- * sit under the search capsule and scroll with the list.
+ * What needs saying above the chats, as callouts (§0 R-10), and nothing when
+ * all is well: a source that holds an account back (a ban as a loss) or asks
+ * something of it, a draft that could not be saved, a network that did not
+ * read (with Try again), and what the connections are doing, with the way to
+ * link more accounts. They scroll with the chats.
  */
 export function ChatsNotices(props: r<ChatsNoticesProps>) {
-  const theme = useTheme();
   const quiet =
     props.accountNotices.length === 0 &&
     !props.draftsFailed &&
     props.status === "" &&
-    props.failed.length === 0 &&
-    !props.offerLink;
+    props.failed.length === 0;
   if (quiet) return null;
   return (
-    <View
-      style={{
-        paddingHorizontal: theme.space.lg,
-        paddingBottom: theme.space.sm,
-        gap: theme.space.xs,
-      }}
-    >
+    <Stack gap="item" padding={{ horizontal: "screenMargin", bottom: "item" }}>
       {props.accountNotices.map((notice: r<AccountNotice>) => (
-        <View key={notice.text} accessible accessibilityRole="alert">
-          <Text
-            role="callout"
-            color={notice.tone === "blocked" ? "failure" : "foreground"}
-          >
-            {notice.text}
-          </Text>
-        </View>
+        <Callout
+          key={notice.text}
+          tone={notice.tone === "blocked" ? "destructive" : "warning"}
+          body={notice.text}
+        />
       ))}
-      {props.draftsFailed && (
-        <View accessible accessibilityRole="alert">
-          <Text role="callout" color="failure">
-            Drafts could not be saved on this device.
-          </Text>
-        </View>
-      )}
-      {props.status !== "" && (
-        <Text role="caption" color="mutedForeground">
-          {props.status}
-        </Text>
-      )}
-      {props.failed.length > 0 && (
-        <View>
-          <Text role="callout" color="failure">
-            {`${props.failed.map(networkLabel).join(", ")} chats could not be read.`}
-          </Text>
-          <SecondaryButton
-            variant="text"
-            label={TRY_AGAIN}
-            onPress={props.onRetry}
-            layout={{ alignSelf: "flex-start" }}
-          />
-        </View>
-      )}
-      {props.offerLink && (
-        <SecondaryButton
-          variant="text"
-          label="Link a chat app"
-          onPress={props.onLink}
-          layout={{ alignSelf: "flex-start" }}
+      {props.draftsFailed ? (
+        <Callout
+          tone="destructive"
+          body="Drafts could not be saved on this device."
+        />
+      ) : null}
+      {props.failed.length > 0 ? (
+        <Callout
+          tone="destructive"
+          body={`${props.failed.map(networkLabel).join(", ")} chats could not be read.`}
+          action={{ label: TRY_AGAIN, onPress: props.onRetry }}
+        />
+      ) : null}
+      {props.status === "" ? null : (
+        <Callout
+          body={props.status}
+          {...(props.offerLink
+            ? { action: { label: LINK, onPress: props.onLink } }
+            : {})}
         />
       )}
-    </View>
+    </Stack>
   );
 }

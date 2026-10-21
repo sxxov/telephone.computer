@@ -255,14 +255,17 @@ test("icons are sized by role per platform: iOS symbols grow with a text style, 
     expect(theme.size.icon.hero.glyph).toBeLessThan(theme.size.tile.hero);
     expect(theme.size.icon.row.glyph).toBeLessThan(theme.size.tile.row);
   }
+  // `bar`: the person's own avatar as a bar button, as large as a glass bar button on iOS, M3's 32 dp on Android.
   expect(IOS.size.avatar).toEqual({
     chatRow: 52,
     list: 40,
     inline: 36,
     header: 96,
     strip: 52,
+    bar: 44,
   });
   expect(ANDROID.size.avatar.chatRow).toBe(56);
+  expect(ANDROID.size.avatar.bar).toBe(32);
 });
 
 test("an inset shape's radius is the outer radius minus the inset, never below square", () => {

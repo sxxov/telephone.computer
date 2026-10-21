@@ -4,12 +4,21 @@ import { networkLabel } from "../../lib/network";
 import { HIDDEN } from "../components/a11y";
 import { Touchable } from "../primitives/Touchable";
 import { marks } from "../theme/marks";
+import { SHAPE_OF } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 import { CornerMark } from "./corner";
 import { Face } from "./Face";
+import { useRing } from "./ring";
 
 /** Where an avatar is drawn: a chat row, a list of people, beside text, a profile header, the picked strip. */
-export type AvatarSize = "chatRow" | "list" | "inline" | "header" | "strip";
+export type AvatarSize =
+  | "chatRow"
+  | "list"
+  | "inline"
+  | "header"
+  | "strip"
+  /** The person's own avatar as a bar button. */
+  | "bar";
 
 export type AvatarProps = {
   name: string;
@@ -18,6 +27,14 @@ export type AvatarProps = {
   seed?: string;
   /** The photo's file; the monogram until it is there. */
   photo?: string;
+  /** The photo could not be drawn: its owner may read the file again. */
+  onPhotoError?: () => void;
+  /**
+   * `person` (the default) or `group`: a group chat's avatar takes Material 3
+   * Expressive's 4-sided cookie on Android, and a person's stays a circle
+   * (ui.md 1.10); every avatar is a circle on iOS.
+   */
+  kind?: "person" | "group";
   /** The network the person or chat is on, at the avatar's corner. */
   badge?: SourceNetwork;
   /** Draws a remove mark at the corner; a screen reader says "Remove" and the name. */
@@ -51,13 +68,17 @@ function bottomMark(props: r<AvatarProps>, logo: number) {
  * bottom corner (R3-39), the (+) there when a photo can be set (R3-47), and a
  * remove mark at the top corner when `onRemove` is set, which makes the whole
  * avatar the button. The marks are ringed in the colour behind the avatar
- * (DC-33). The same circle on both platforms: a person stays a circle in M3
- * Expressive too (ui.md 1.10). `seed` changes nothing: every monogram is the
- * one neutral grey (C135).
+ * (DC-33). A person is a circle on both platforms; on Android a group chat
+ * takes M3 Expressive's 4-sided cookie, its photo seen through the shape
+ * (ui.md 1.10). `seed` changes nothing: every monogram is the one neutral
+ * grey (C135).
  */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
   const role = marks(theme).avatar[props.size];
+  const around = useRing();
+  const shape =
+    theme.platform === "android" ? SHAPE_OF[props.kind ?? "person"] : "circle";
   const label = spoken(props);
   const corner = { size: role.corner, offset: role.cornerOffset };
   const bottom = bottomMark(props, role.cornerLogo);
@@ -79,6 +100,9 @@ export function Avatar(props: r<AvatarProps>) {
         fill={theme.color.content.avatarFill}
         ink={theme.color.content.avatarInitials}
         photo={props.photo}
+        onPhotoError={props.onPhotoError}
+        shape={shape}
+        around={around}
       />
       {bottom === null ? null : (
         <CornerMark {...corner} at="bottom" mark={bottom} />

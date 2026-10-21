@@ -266,6 +266,99 @@ test("a list's empty state, its status at the end, the next page, and the end cl
   expect(end).toHaveLength(1);
 });
 
+/** The chats as a plain list with its search results, its callouts and its bar buttons. */
+function chatsList(
+  heard: wr<string[]>,
+  extra: r<Record<string, unknown>> = {},
+) {
+  return {
+    header: {
+      ...chatsHeader(heard),
+      actions: {
+        leading: { label: "Settings", icon: "person", onPress: noop },
+        trailing: [{ label: "Compose", icon: "compose", onPress: noop }],
+      },
+    },
+    before: createElement("View", { testID: "callouts" }),
+    searchResults: createElement("View", { testID: "results" }),
+    items: ["Mum", "Hafiz"],
+    keyOf: (name: string) => name,
+    renderItem: (name: string) => createElement("Text", { children: name }),
+    onScrollingChange: (moving: boolean) => heard.push(`moving ${moving}`),
+    ...extra,
+  };
+}
+
+const testIds = (tree: unknown) =>
+  everyNode(tree).map((node: r<Node>) => node.props.testID);
+
+test("a list's callouts sit above its rows, and while search is active its results take the rows' place; Android's toolbar and its buttons give way to the field", () => {
+  for (const kind of ["ios", "android"] as const) {
+    onPlatform(kind);
+    const heard: string[] = [];
+    const list = mount(ListScreen, chatsList(heard));
+    list.flush();
+    const rows = nodes(list.tree, "FlashList")[0]!;
+    expect(testIds(rows)).toContain("callouts");
+    expect(testIds(list.tree)).not.toContain("results");
+    expect(nodes(list.tree, "Stack.Toolbar").length).toBeGreaterThan(0);
+    if (kind === "android") {
+      const field = nodes(list.tree, "View").find(
+        (node: r<Node>) => node.props.onTouchStart !== undefined,
+      );
+      (field!.props.onTouchStart as () => void)();
+    } else {
+      (nodes(list.tree, "Stack.SearchBar")[0]!.props.onFocus as () => void)();
+    }
+    list.flush();
+    expect(testIds(list.tree)).toContain("results");
+    expect(testIds(list.tree)).not.toContain("callouts");
+    expect(nodes(list.tree, "FlashList")).toHaveLength(0);
+    if (kind === "android") {
+      // The toolbar's buttons would show the bar again, so they go with it; the field sits under the status bar.
+      expect(barOf(list.tree).headerShown).toBe(false);
+      expect(nodes(list.tree, "Stack.Toolbar")).toHaveLength(0);
+      expect(nodes(list.tree, "SearchFieldView")).toHaveLength(1);
+    } else {
+      expect(barOf(list.tree).headerShown).toBe(true);
+      expect(nodes(list.tree, "Stack.Toolbar").length).toBeGreaterThan(0);
+    }
+  }
+  onPlatform("ios");
+});
+
+test("an empty list's state takes the room under the header and centres in it; the rows say when they start and stop moving", () => {
+  onPlatform("android");
+  const heard: string[] = [];
+  const empty = draw(
+    ListScreen,
+    chatsList(heard, { items: [], empty: { title: "No chats yet" } }),
+  );
+  const [rows] = nodes(empty, "FlashList");
+  expect(rows?.props.contentContainerStyle).toEqual({ flexGrow: 1 });
+  const state = nodes(rows, "View").find(
+    (node: r<Node>) => styleOf(node).justifyContent === "center",
+  );
+  expect(styleOf(state!)).toMatchObject({ flexGrow: 1 });
+  expect(text(state)).toContain("No chats yet");
+  const full = nodes(draw(ListScreen, chatsList(heard)), "FlashList")[0]!;
+  expect(full.props.contentContainerStyle).toBeUndefined();
+  for (const event of [
+    "onScrollBeginDrag",
+    "onScrollEndDrag",
+    "onMomentumScrollBegin",
+    "onMomentumScrollEnd",
+  ])
+    (full.props[event] as () => void)();
+  expect(heard).toEqual([
+    "moving true",
+    "moving false",
+    "moving true",
+    "moving false",
+  ]);
+  onPlatform("ios");
+});
+
 test("a form inside a sheet takes the modal pairs by itself (SurfaceContext); the sheet's title shows on both platforms (R3-34)", () => {
   const form = () =>
     createElement(FormScreen, {

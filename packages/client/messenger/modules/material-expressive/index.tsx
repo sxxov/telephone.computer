@@ -5,7 +5,6 @@ import type {
   IconButtonViewProps,
   MenuButtonProps,
   SearchFieldViewProps,
-  TabRowProps,
 } from "./types";
 
 export type {
@@ -14,9 +13,7 @@ export type {
   IconButtonViewProps,
   MenuButtonProps,
   NativeMenuItem,
-  NativeTab,
   SearchFieldViewProps,
-  TabRowProps,
 } from "./types";
 
 /**
@@ -35,12 +32,6 @@ function nativeView<P>(name: string): ComponentType<P> {
   const view = requireNativeView<P>("MaterialExpressive", name);
   views.set(name, view as ComponentType<never>);
   return view;
-}
-
-/** Material 3's primary scrollable tab row with badges (`PrimaryScrollableTabRow`). */
-export function TabRowView(props: r<TabRowProps>) {
-  const View = nativeView<r<TabRowProps>>("TabRowView");
-  return <View {...props} />;
 }
 
 /** An icon button that drops M3 Expressive's menu (`DropdownMenuPopup` with `DropdownMenuGroup`). */

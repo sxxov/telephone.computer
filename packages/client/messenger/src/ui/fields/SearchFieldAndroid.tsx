@@ -14,6 +14,7 @@ import { useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
 import { searchColors } from "./colors";
 import { FIELD_WORDS } from "./copy";
+import { attachSearch } from "./searchHandle";
 import { useEchoedQuery, type SearchState } from "./searchState";
 import type { SearchFieldProps } from "./types";
 
@@ -70,6 +71,12 @@ export function SearchFieldAndroid(
     state.end();
   };
   useBackLeaves(state.active, leave);
+  // The module's field takes no focus from outside it: the handle starts search, and a touch brings the keyboard.
+  const { handle } = props;
+  useEffect(() => {
+    attachSearch(handle, { focus: state.begin, blur: Keyboard.dismiss });
+    return () => attachSearch(handle, null);
+  }, [handle, state.begin]);
   const size = theme.size.control.search;
   return (
     <View style={placement} onTouchStart={state.begin}>

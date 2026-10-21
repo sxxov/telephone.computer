@@ -1,57 +1,59 @@
 import { useRouter } from "expo-router";
-import type { ReactElement } from "react";
-import { NativeSearchBar } from "./components/NativeSearchBar";
+import { useEffect, useState, type ReactElement } from "react";
+import { useSearchHandle, type SearchFieldProps } from "../../ui";
 import { SearchResults } from "./components/SearchResults";
 import { searchNavigation } from "./navigation";
 import { useSearch, type SearchRoute } from "./use-search";
-import { useSearchBar } from "./use-search-bar";
 
 /** Chats searches every chat, on the All scope. */
 const CHATS_SEARCH: SearchRoute = { chatKey: null, network: null, tab: "all" };
 
-/** What the Chats screen draws of Search: the bar it declares, and the results it shows while the bar is open. */
+/** What the Chats screen draws of Search: the header's field, and the results it shows while search is active. */
 export type ChatsSearch = {
-  /** The search bar is open: its results replace the Space tabs and the chats. */
-  readonly searching: boolean;
-  /** The native search bar's declaration; it draws in the navigation bar. */
-  readonly bar: ReactElement;
+  /** The kit search field under the Chats title (`placement` is the header's). */
+  readonly field: Omit<SearchFieldProps, "placement">;
+  /** What takes the chats' place while search is active. */
   readonly results: ReactElement;
-  /** Opens the search bar and puts the cursor in it. */
+  /** Starts search and puts the cursor in the field. */
   focus(): void;
 };
 
 /**
- * Search on Chats (ui.md 3.6): the platform's search bar in the Chats bar,
- * placeholder "Search messages and memories". It activates in place and the
- * screen shows the results while it is open; Cancel returns to the chats.
- * `open` opens it as the screen appears (a link to `/search`). Nothing is read
- * until the bar opens.
+ * Search on Chats (ui.md 3.1, 3.6): the kit's search field under the large
+ * title, placeholder "Search messages and memories". It activates in place
+ * and the screen shows the results while it is active; Cancel (iOS) or the
+ * field's back arrow (Android) returns to the chats. `open` starts it as the
+ * screen appears (a link to `/search`). Nothing is read until search starts.
  */
 export function useChatsSearch(open: boolean): ChatsSearch {
   const router = useRouter();
-  const bar = useSearchBar({ focusOnAttach: open });
-  const search = useSearch(CHATS_SEARCH, bar.active);
+  const handle = useSearchHandle();
+  const [active, setActive] = useState(false);
+  const search = useSearch(CHATS_SEARCH, active);
+  useEffect(() => {
+    if (open) handle.focus();
+  }, [open, handle]);
   const go = searchNavigation(
     {
       back: () => router.back(),
       push: (target) => router.push(target),
       dismissTo: (target) => router.dismissTo(target),
     },
-    bar,
+    handle,
     false,
   );
+  const { draft } = search.state;
   return {
-    searching: bar.active,
-    focus: bar.focus,
-    bar: (
-      <NativeSearchBar
-        placeholder="Search messages and memories"
-        bar={bar}
-        onChangeText={search.type}
-        onSubmit={search.submit}
-        onCancel={search.reset}
-      />
-    ),
-    results: <SearchResults search={search} bar={bar} go={go} />,
+    field: {
+      value: draft,
+      onChange: search.type,
+      placeholder: "Search messages and memories",
+      onSubmit: () => search.submit(draft),
+      onCancel: search.reset,
+      onActiveChange: setActive,
+      handle,
+    },
+    focus: handle.focus,
+    results: <SearchResults search={search} go={go} />,
   };
 }

@@ -3,6 +3,7 @@ import {
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import type { ColorValue } from "react-native";
+import { useBarActions } from "../../controls/BarActions";
 import { SearchField } from "../../fields/SearchField";
 import { LARGE_TITLE_BACK } from "../../shell/BarButton";
 import type { Theme } from "../../theme/theme";
@@ -13,6 +14,9 @@ import type { ScreenHeaderProps } from "./types";
 /** iOS 26 and later draw a scroll edge effect under the bar, only where content scrolls beneath it. */
 const SCROLL_EDGE = { top: "automatic" } as const;
 
+/** A header without bar buttons. */
+const NO_ACTIONS = {} as const;
+
 /** A page's own back: the stack's back button and swipe give way to it (the page draws it as a bar action). */
 const OWN_BACK = { headerBackVisible: false, gestureEnabled: false } as const;
 
@@ -22,6 +26,8 @@ type BarLook = {
   display: ScreenHeaderProps["display"];
   /** Android: the large title has scrolled under the bar, which now shows it. */
   collapsed: boolean;
+  /** Search is active: on Android the toolbar gives way, so the field's back arrow is the only way out (as WhatsApp's). */
+  searching: boolean;
   /** The page's colour behind the bar and the content. */
   page: ColorValue;
 };
@@ -34,7 +40,8 @@ type BarLook = {
  * Android: the native stack's Material toolbar (back, predictive back and
  * actions) on the page's colour, flat; a large title is drawn in content in
  * `screenTitle`, so the toolbar shows no title until that one has scrolled
- * under it.
+ * under it. While search is active the toolbar is hidden: the field moves to
+ * the top and its back arrow leaves search, as WhatsApp's does.
  */
 function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
   const large = look.display !== "inline";
@@ -53,7 +60,7 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
     };
   return {
     title: look.title,
-    headerShown: true,
+    headerShown: !look.searching,
     headerTitle: large && !look.collapsed ? "" : look.title,
     headerStyle: { backgroundColor: page },
     headerShadowVisible: false,
@@ -62,10 +69,10 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
 }
 
 /**
- * The bar part of the header stack: the route's bar options and, on iOS,
- * the bar's own search stacked under the large title (`SearchField`
- * `placement="header"` draws nothing in place there). It renders anywhere
- * in the screen's tree.
+ * The bar part of the header stack: the route's bar options, the bar's
+ * buttons (`actions`) and, on iOS, the bar's own search stacked under the
+ * large title (`SearchField` `placement="header"` draws nothing in place
+ * there). It renders anywhere in the screen's tree.
  */
 export function HeaderBar(
   props: r<{
@@ -78,14 +85,19 @@ export function HeaderBar(
 ) {
   const theme = useTheme();
   const { header, state } = props;
+  const actions = useBarActions(header.actions ?? NO_ACTIONS);
+  // A toolbar's buttons show the bar (the router sets `headerShown`), so they are left out while it gives way.
+  const hidden = theme.platform === "android" && state.searching;
   return (
     <>
+      {header.actions === undefined || hidden ? null : actions}
       <Router.Screen
         options={{
           ...barOptions(theme, {
             title: header.title,
             display: header.display,
             collapsed: state.collapsed,
+            searching: state.searching,
             page: props.page,
           }),
           ...(props.ownBack === true ? OWN_BACK : {}),

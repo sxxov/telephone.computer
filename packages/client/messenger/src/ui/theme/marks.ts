@@ -76,6 +76,7 @@ const CORNER: Record<AvatarRole, number> = {
   chatRow: 16,
   strip: 20,
   header: 28,
+  bar: 14,
 };
 
 function marksOf(size: number, corner: number): AvatarMarks {
@@ -99,6 +100,7 @@ function avatarMarks(
     chatRow: marksOf(sizes.chatRow, CORNER.chatRow),
     strip: marksOf(sizes.strip, CORNER.strip),
     header: marksOf(sizes.header, CORNER.header),
+    bar: marksOf(sizes.bar, CORNER.bar),
   };
 }
 
@@ -124,11 +126,13 @@ const IOS_MARKS: MarkRoles = {
   spinner: { small: 20, large: 48, stroke: 0 },
 };
 
-/** Android: M3's large badge (16 dp, labelSmall); the circular indicator and M3 Expressive's 48 dp loading indicator. */
+/** Android: the unread count at 20 dp in labelSmall; the circular indicator and M3 Expressive's 48 dp loading indicator. */
 const ANDROID_MARKS: MarkRoles = {
   ...SHARED,
   avatar: avatarMarks(ANDROID_SIZES.avatar),
-  count: { height: 16, padding: SPACING[1] },
+  // A list's unread count is 20 dp, as iOS's and WhatsApp's: M3's 16 dp large badge sits on a navigation icon, and
+  // beside a 56 dp chat avatar it reads as a dot (R3-13).
+  count: { height: 20, padding: SPACING[1.5] },
   spinner: { small: 20, large: 48, stroke: 3 },
 };
 

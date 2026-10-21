@@ -10,7 +10,8 @@ import { SearchList } from "./SearchList";
 
 export type SearchResultsProps = {
   search: Search;
-  bar: SearchBarControl;
+  /** The native search bar, told the words of a recent search; a kit field shows the search's draft by itself. */
+  bar?: Pick<SearchBarControl, "setText">;
   go: ReturnType<typeof searchNavigation>;
 };
 
@@ -51,7 +52,7 @@ export function SearchResults(props: r<SearchResultsProps>) {
           // iOS keeps the last row clear of the home indicator itself (the list's automatic inset); Android draws edge to edge.
           bottomInset={theme.platform === "ios" ? 0 : insets.bottom}
           onRestore={(text: string) => {
-            bar.setText(text);
+            bar?.setText(text);
             search.restore(text);
           }}
           onShowAllRecents={search.showAllRecents}

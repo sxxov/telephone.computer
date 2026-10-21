@@ -1,3 +1,4 @@
+import type { BarActionsOptions } from "../../controls/BarActions";
 import type { ChipBarProps } from "../../controls/ChipBar";
 import type { SearchFieldProps } from "../../fields/types";
 
@@ -9,4 +10,10 @@ export type ScreenHeaderProps = {
   search?: Omit<SearchFieldProps, "placement">;
   /** Filter pills under the search (§0 R-7). */
   filters?: ChipBarProps;
+  /**
+   * The bar's buttons (`useBarActions`' options), drawn by the header so it
+   * can take them away: on Android they give way, with the toolbar, while
+   * search is active.
+   */
+  actions?: BarActionsOptions;
 };

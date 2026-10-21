@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState, type ReactElement } from "react";
 import { useDraftWriteFailed } from "../../../db/stores";
-import { PLATFORM } from "../../../lib/platform/platform";
 import { useAccount } from "../../account/api";
 import { useAccountNoticeList } from "../../connections/account-status-api";
 import {
@@ -9,8 +9,9 @@ import {
   useLinkedAccounts,
 } from "../../connections/api";
 import { usePaidAccount, useUsableGroups } from "../../groups/api";
+import { emptyText } from "../../groups/view";
 import { opensSearch } from "../../conversation/routes";
-import { SpaceHistoryNotice } from "../../sync/components/SpaceHistoryNotice";
+import { MediaReadsOpen } from "../../media/api";
 import { useChatsSearch } from "../../search/use-chats-search";
 import {
   chooseGroupView,
@@ -18,15 +19,13 @@ import {
   useGroupView,
 } from "../../groups/hooks/useGroupView";
 import { useChatList, useChatTabs } from "../api";
-import type { LargeTitleList } from "../../../ui/shell/LargeTitle";
-import { ChatsLayoutAndroid } from "../components/android/ChatsLayoutAndroid";
-import { ChatsLayout, type ChatsAccount } from "../components/ChatsLayout";
 import { ChatsNotices } from "../components/ChatsNotices";
-import { ChatsView } from "../components/ChatsView";
+import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
 import { GroupUnread } from "../components/GroupUnread";
 import { nameOfEmail } from "../identity";
 import type { ChatListRow } from "../merge";
 import { tabKey, viewOfTab } from "../tabs";
+import { useVisibleChats } from "../visible";
 
 /** The signed-in person, for the avatar that opens Settings; null while signed out. */
 function useIdentity(): ChatsAccount | null {
@@ -39,7 +38,7 @@ function useIdentity(): ChatsAccount | null {
     : null;
 }
 
-/** What the connections say under the Space tabs, when it is worth saying; "" otherwise. */
+/** What the connections say above the chats, when it is worth saying; "" otherwise. */
 function statusLine(connections: string, moreAccounts: boolean): string {
   return [
     connections === CONNECTIONS_READY ? "" : connections,
@@ -49,13 +48,15 @@ function statusLine(connections: string, moreAccounts: boolean): string {
     .join(" · ");
 }
 
-/** Android draws its own page (DR-16): Google Messages' two tones, Compose's tab row and the M3 search bar. */
-const Layout = PLATFORM === "android" ? ChatsLayoutAndroid : ChatsLayout;
+export type ChatsScreenProps = {
+  /** What a Space says above its chats about its history (the route draws it from the sync feature). */
+  spaceNotice: (groupId: string) => ReactElement;
+};
 
-/** Every chat on this phone: All, then the paid groups (Spaces), each tab showing its own chats. */
-export function ChatsScreen() {
+/** Every chat on this phone: All, then the paid groups (Spaces), each pill showing its own chats. */
+export function ChatsScreen(props: r<ChatsScreenProps>) {
   const router = useRouter();
-  // A link to `/search` lands here with the search param: the search bar opens as the screen appears.
+  // A link to `/search` lands here with the search param: search starts as the screen appears.
   const params = useLocalSearchParams<{ search?: string | string[] }>();
   const search = useChatsSearch(opensSearch(params.search));
   const linked = useLinkedAccounts();
@@ -67,12 +68,17 @@ export function ChatsScreen() {
   const draftsFailed = useDraftWriteFailed();
   // What a source holds back or asks of an account (M12): rate limits, bans, a quiet source.
   const accountNoticeList = useAccountNoticeList(linked.accounts);
+  // Photos are read once the list is still.
+  const [scrolling, setScrolling] = useState(false);
   useExistingView(view, groups);
   const { tabs, onCount } = useChatTabs(chats.rows, groups.items);
+  const visible = useVisibleChats(view, chats.rows);
   const moreAccounts = linked.more.length > 0;
-  const status = statusLine(linked.status, moreAccounts);
+  const unlinked =
+    linked.accounts.length === 0 && linked.status !== CONNECTIONS_OPENING;
+  const openLinking = () => router.push("/onboarding/link-apps");
   return (
-    <>
+    <MediaReadsOpen.Provider value={!scrolling}>
       {paid.kind === "ready" &&
         groups.items.map((group) => (
           <GroupUnread
@@ -83,53 +89,50 @@ export function ChatsScreen() {
             onCount={onCount}
           />
         ))}
-      <Layout
+      <ChatsPage
         account={identity}
-        tabs={tabs}
+        spaces={tabs}
         selected={tabKey(view)}
         onSelect={(key: string) => chooseGroupView(viewOfTab(key))}
-        onNewGroup={() => router.push("/groups/new")}
+        onNewSpace={() => router.push("/groups/new")}
         onSettings={() => router.push("/settings")}
-        // The design gives Compose no target; it opens the search bar, where a chat to write in is found.
+        // The design gives Compose no target; it starts search, where a chat to write in is found.
         onCompose={search.focus}
-        searchBar={search.bar}
-        searching={search.searching}
+        search={search.field}
         results={search.results}
         notices={
           <>
-            {view.kind === "paid" && (
-              <SpaceHistoryNotice key={view.groupId} groupId={view.groupId} />
-            )}
+            {view.kind === "paid" ? props.spaceNotice(view.groupId) : null}
             <ChatsNotices
               accountNotices={accountNoticeList}
               draftsFailed={draftsFailed}
-              status={status}
+              status={statusLine(linked.status, moreAccounts)}
               failed={chats.failed}
               onRetry={chats.retry}
-              offerLink={
-                moreAccounts ||
-                (linked.accounts.length === 0 &&
-                  linked.status !== CONNECTIONS_OPENING)
-              }
-              onLink={() => router.push("/onboarding/link-apps")}
+              offerLink={moreAccounts}
+              onLink={openLinking}
             />
           </>
         }
-        list={(header, title: r<LargeTitleList> | null) => (
-          <ChatsView
-            view={view}
-            chats={chats}
-            header={header}
-            title={title}
-            onOpen={(row: r<ChatListRow>) =>
-              router.push({
-                pathname: "/chats/[chatKey]",
-                params: { chatKey: row.chatKey, network: row.summary.network },
-              })
-            }
-          />
-        )}
+        rows={visible.rows}
+        now={Date.now()}
+        list={{
+          reading: chats.reading,
+          hasMore: chats.hasMore,
+          loadingMore: chats.loadingMore,
+          empty: emptyText(view, visible.membership, chats.rows.length),
+          onRetry: chats.retry,
+          onLoadMore: chats.loadMore,
+        }}
+        {...(unlinked ? { onLink: openLinking } : {})}
+        onOpen={(row: r<ChatListRow>) =>
+          router.push({
+            pathname: "/chats/[chatKey]",
+            params: { chatKey: row.chatKey, network: row.summary.network },
+          })
+        }
+        onScrollingChange={setScrolling}
       />
-    </>
+    </MediaReadsOpen.Provider>
   );
 }

@@ -20,7 +20,7 @@ await mock.module(
   realpathSync(
     Bun.resolveSync(
       "@shopify/flash-list",
-      messenger("src/features/chats/components/ChatList.tsx"),
+      messenger("src/features/chats/components/ChatsPage.tsx"),
     ),
   ),
   () => ({ FlashList: "FlashList" }),

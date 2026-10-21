@@ -18,13 +18,14 @@ import {
 import { nativeTexts } from "./ui-native.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
-// RFC §7.4: TextField, MessageInput, SearchField, AddressField, PhoneNumberField.
+// RFC §7.4: TextField, MessageInput, SearchField, AddressField, PhoneNumberField; and the search field's handle (UL-20).
 const RFC = [
   "AddressField",
   "MessageInput",
   "PhoneNumberField",
   "SearchField",
   "TextField",
+  "useSearchHandle",
 ];
 
 folderContract("fields", RFC, {
@@ -73,6 +74,7 @@ folderContract("fields", RFC, {
     },
     shows: "Enter a name",
   },
+  useSearchHandle: { hook: true, quiet: true, props: {} },
 });
 
 const fields = await kitModule("fields/index.ts");
