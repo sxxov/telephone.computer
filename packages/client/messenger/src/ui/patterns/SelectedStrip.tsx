@@ -1,7 +1,12 @@
 import type { SourceNetwork } from "@common/contracts/source";
-import { ScrollView } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
+import { shortName } from "../../lib/names";
+import { HIDDEN } from "../components/a11y";
 import { Avatar } from "../identity/Avatar";
-import { Stack } from "../primitives/Stack";
+import { Text } from "../primitives/Text";
+import { spaceOf } from "../primitives/layout";
+import { PATTERN_ROLES } from "../theme/patterns";
+import { useTheme } from "../theme/useTheme";
 
 /** A picked chat or person in the strip. */
 export type SelectedItem = {
@@ -15,29 +20,93 @@ export type SelectedItem = {
 export type SelectedStripProps = {
   items: readonly SelectedItem[];
   onRemove: (key: string) => void;
+  /** What the strip says while nothing is picked; it keeps its height, so nothing under it moves (C137). */
+  placeholder?: string;
 };
 
-/** The picked items, pinned above a list, each removable. Stub: removable avatars in a row; UL-17 adds their names. */
-export function SelectedStrip(props: r<SelectedStripProps>) {
+/** One pick: its avatar with the remove mark (the avatar is the button), its first name under it. */
+function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
+  const theme = useTheme();
+  const { item } = props;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-      <Stack
-        direction="horizontal"
-        gap="item"
-        padding={{ horizontal: "screenMargin" }}
+    <View style={{ alignItems: "center", gap: theme.spacing[1] }}>
+      <Avatar
+        name={item.name}
+        size="strip"
+        {...(props.onRemove === undefined ? {} : { onRemove: props.onRemove })}
+        {...(item.seed === undefined ? {} : { seed: item.seed })}
+        {...(item.photo === undefined ? {} : { photo: item.photo })}
+        {...(item.badge === undefined ? {} : { badge: item.badge })}
+      />
+      <View {...HIDDEN} style={{ maxWidth: PATTERN_ROLES.stripName }}>
+        <Text textStyle="caption" tone="secondary" lines={1} align="center">
+          {shortName(item.name)}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * While nothing is picked: a pick drawn invisibly, so the strip is exactly as
+ * tall as it will be at any text size, with the placeholder over it.
+ */
+function Empty(props: r<{ placeholder: string; margin: number }>) {
+  const theme = useTheme();
+  return (
+    <View>
+      <View {...HIDDEN} style={{ opacity: 0, paddingTop: theme.spacing[1] }}>
+        <Pick item={{ key: "", name: "Aa" }} />
+      </View>
+      <View
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: props.margin,
+          right: props.margin,
+          justifyContent: "center",
+        }}
       >
-        {props.items.map((item: r<SelectedItem>) => (
-          <Avatar
-            key={item.key}
-            name={item.name}
-            size="strip"
-            onRemove={() => props.onRemove(item.key)}
-            {...(item.seed === undefined ? {} : { seed: item.seed })}
-            {...(item.photo === undefined ? {} : { photo: item.photo })}
-            {...(item.badge === undefined ? {} : { badge: item.badge })}
-          />
-        ))}
-      </Stack>
+        <Text textStyle="supporting" tone="secondary">
+          {props.placeholder}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The picks so far as one row of avatars with their first names, which
+ * scrolls sideways on its own and never with the list under it (R3-42);
+ * pressing an avatar takes that pick out ("Remove Aisha"). In the screen's
+ * margins, with the newest pick at the end.
+ */
+export function SelectedStrip(props: r<SelectedStripProps>) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const margin = spaceOf(theme, "screenMargin", width) ?? 0;
+  if (props.items.length === 0)
+    return props.placeholder === undefined ? null : (
+      <Empty placeholder={props.placeholder} margin={margin} />
+    );
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{
+        paddingHorizontal: margin,
+        paddingTop: theme.spacing[1],
+        gap: theme.spacing[3],
+      }}
+    >
+      {props.items.map((item: r<SelectedItem>) => (
+        <Pick
+          key={item.key}
+          item={item}
+          onRemove={() => props.onRemove(item.key)}
+        />
+      ))}
     </ScrollView>
   );
 }

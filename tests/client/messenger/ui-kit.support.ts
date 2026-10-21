@@ -94,18 +94,22 @@ const asComponent = (exported: unknown, hook: boolean): Component => {
  * The contract of a kit folder: it exports the RFC's components and hooks
  * (`rfc`, a constant in each test file) and nothing else that is a function,
  * `jobs.ts` names each as a job's owner, and each one draws on iOS and on
- * Android from its sample.
+ * Android from its sample. `parts` names the folder's namespaces of parts
+ * (the illustration parts, `Art`): each is an object of components that owns
+ * one job, and its test file checks what it draws.
  */
 export function folderContract(
   folder: string,
   rfc: readonly string[],
   samples: r<Record<string, Sample>>,
+  parts: readonly string[] = [],
 ): void {
   test(`${folder}: the folder exports the components RFC §7 names for it, and jobs.ts names each as an owner`, async () => {
     const module = await kitModule(`${folder}/index.ts`);
     expect(functionsOf(module)).toEqual([...rfc].sort());
+    for (const part of parts) expect(typeof module[part]).toBe("object");
     expect((JOBS[folder] ?? []).map((job) => job.owner).sort()).toEqual(
-      [...rfc].sort(),
+      [...rfc, ...parts].sort(),
     );
     expect(Object.keys(samples).sort()).toEqual([...rfc].sort());
   });

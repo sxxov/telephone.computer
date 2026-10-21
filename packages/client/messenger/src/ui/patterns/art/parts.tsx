@@ -1,20 +1,17 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { View, useWindowDimensions, type ColorValue } from "react-native";
-import { Icon } from "../../../ui/components/Icon";
-import type { Layout } from "../../../ui/components/layout";
-import type { IconName } from "../../../ui/icons";
-import { cornerStyle, corners } from "../../../ui/theme/radius";
-import {
-  networkFill,
-  type Theme,
-  type TokenName,
-} from "../../../ui/theme/theme";
-import { useTheme } from "../../../ui/theme/useTheme";
-import { BrandLogo } from "../../../ui/components/BrandLogo";
-import { ExpressiveShape } from "../../../ui/components/ExpressiveShape";
+import { Icon } from "../../components/Icon";
+import type { Layout } from "../../components/layout";
+import type { IconName } from "../../icons";
+import { cornerStyle, corners } from "../../theme/radius";
+import { networkFill, type Theme, type TokenName } from "../../theme/theme";
+import { useTheme } from "../../theme/useTheme";
+import { BrandLogo } from "../../components/BrandLogo";
+import { ExpressiveShape } from "../../components/ExpressiveShape";
 
-// The pieces the first run's illustrations are drawn from: shapes, symbols,
+// The pieces the app's illustrations are drawn from (moved from the first
+// run's ArtParts, its API unchanged; ui-library.md §7.8): shapes, symbols,
 // the theme's colours and the linked apps' own logos (C137), never text (the
 // words are the page's, outside the picture, so they follow the text size).
 // Each sits at a place in a 350 by 280 design and is scaled to the phone's

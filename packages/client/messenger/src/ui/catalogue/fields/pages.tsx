@@ -2,10 +2,10 @@ import { useState } from "react";
 import { FormSection } from "../../form/FormSection";
 import {
   AddressField,
-  DialogHost,
   FormScreen,
   MessageInput,
   PhoneNumberField,
+  PickerHost,
   TextField,
   type AddressFieldProps,
   type MessageInputProps,
@@ -164,8 +164,8 @@ export function PhoneNumberFieldPage() {
         <Phone state="Typed" number="12 345 6789" />
         <Phone state="Error" number="12" error="That number is too short." />
       </FormScreen>
-      {/* The country picker is a placeholder on the dialog service until UL-17's picker sheet. */}
-      <DialogHost />
+      {/* The country picker draws beside the form, never as one of its rows. */}
+      <PickerHost />
     </>
   );
 }

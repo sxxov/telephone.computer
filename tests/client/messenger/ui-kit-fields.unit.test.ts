@@ -82,18 +82,6 @@ const AddressField = fields.AddressField as Component;
 const PhoneNumberField = fields.PhoneNumberField as Component;
 const FormSection = await load("form/FormSection.tsx", "FormSection");
 
-type DialogRequest = {
-  title: string;
-  actions: readonly { label: string; run: (text: string) => void }[];
-};
-const { dialogSlot } = (await kitModule("overlays/dialogs.ts")) as {
-  dialogSlot: {
-    subscribe: (
-      listener: (request: r<DialogRequest> | null) => void,
-    ) => () => void;
-  };
-};
-
 const one = (tree: unknown, type: string): Node => {
   const found = nodes(tree, type);
   expect({ type, count: found.length }).toEqual({ type, count: 1 });
@@ -344,7 +332,22 @@ test("an address field adds with its action or the return key, and its action wa
   }
 });
 
-test("a phone number is its country over the number, whose prefix is the country's code; the country picker changes the country and keeps the number", async () => {
+type PickRequest = {
+  title: string;
+  choices: readonly { key: string; title: string; value?: string }[];
+  selected?: string;
+  placeholder: string;
+  settle: (key: string | null) => void;
+};
+const { pickerSlot } = (await kitModule("patterns/pickers.ts")) as {
+  pickerSlot: {
+    subscribe: (
+      listener: (request: r<PickRequest> | null) => void,
+    ) => () => void;
+  };
+};
+
+test("a phone number is its country over the number, whose prefix is the country's code; the country picker (asked beside the form) changes the country and keeps the number", async () => {
   const countries = [
     { code: "MY", name: "Malaysia", dial: "+60" },
     { code: "SG", name: "Singapore", dial: "+65" },
@@ -367,8 +370,10 @@ test("a phone number is its country over the number, whose prefix is the country
       call(one(tree, "OutlinedTextField"), "onValueChange", "1234");
     }
     expect(changes).toEqual([{ country: "MY", number: "1234" }]);
-    const shown: (r<DialogRequest> | null)[] = [];
-    const stop = dialogSlot.subscribe((request) => shown.push(request));
+    // The field's group holds its two rows only: the sheet is drawn by the host beside the form.
+    expect(nodes(tree, "FlashList")).toEqual([]);
+    const shown: (r<PickRequest> | null)[] = [];
+    const stop = pickerSlot.subscribe((request) => shown.push(request));
     // iOS: the row is a plain SwiftUI button; Android: a list item pressed through its `clickable`.
     if (kind === "ios") press(labelled(tree, "Country"));
     else
@@ -378,11 +383,13 @@ test("a phone number is its country over the number, whose prefix is the country
       )();
     const request = shown.at(-1);
     expect(request?.title).toBe("Country");
-    expect(request?.actions.map((action) => action.label)).toEqual([
-      "Malaysia +60",
-      "Singapore +65",
+    expect(request?.selected).toBe("MY");
+    expect(request?.placeholder).toBe("Search countries");
+    expect(request?.choices).toEqual([
+      { key: "MY", title: "Malaysia", value: "+60" },
+      { key: "SG", title: "Singapore", value: "+65" },
     ]);
-    request?.actions[1]?.run("");
+    request?.settle("SG");
     await Promise.resolve();
     await Promise.resolve();
     stop();

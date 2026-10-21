@@ -138,6 +138,11 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "A searchable single choice in a sheet: a country",
       owner: "SearchablePickerSheet",
     },
+    {
+      job: "Where a searchable pick asked from a form draws",
+      owner: "PickerHost",
+    },
+    { job: "The pieces an illustration is drawn from", owner: "Art" },
   ],
   "domain/chats": [{ job: "A chat in a list", owner: "ChatRow" }],
   "domain/conversation": [

@@ -1,15 +1,16 @@
+import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActionTiles,
   BulletList,
+  Button,
   ChoiceCard,
   CodeDisplay,
   IconList,
+  PickerHost,
+  pickers,
   ProfileHeader,
   SearchablePickerSheet,
-  SelectableList,
-  SelectedStrip,
-  Button,
   type ActionTilesProps,
   type BulletListProps,
   type ChoiceCardProps,
@@ -17,36 +18,53 @@ import {
   type IconListProps,
   type ProfileHeaderProps,
   type SearchablePickerSheetProps,
-  type SelectableListProps,
-  type SelectedStripProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
 
-const TILES: ActionTilesProps["actions"] = [
-  { key: "search", label: "Search", icon: "search", onPress: NOTHING },
-  { key: "mute", label: "Mute", icon: "mute", onPress: NOTHING },
-  {
-    key: "leave",
-    label: "Leave",
-    icon: "exit",
-    tone: "destructive",
-    onPress: NOTHING,
-  },
-];
+type Tile = ActionTilesProps["actions"][number];
 
-const PROFILE: ProfileHeaderProps = {
-  name: "Aisha Rahman",
-  subtitle: "+60 12-345 6789",
+const SEARCH: Tile = {
+  key: "search",
+  label: "Search",
+  icon: "search",
+  onPress: NOTHING,
+};
+const MUTE: Tile = {
+  key: "mute",
+  label: "Mute",
+  icon: "mute",
+  onPress: NOTHING,
+};
+const OPEN: Tile = {
+  key: "open",
+  label: "Open in app",
+  icon: "openInApp",
+  onPress: NOTHING,
+};
+
+const CHAT: ProfileHeaderProps = {
+  name: "Tan family",
+  subtitle: "6 members",
   badge: "whatsapp",
-  onPhotoPress: NOTHING,
-  actions: TILES,
+  actions: [SEARCH, MUTE, OPEN],
 };
 
 export function ProfileHeaderPage() {
   return (
     <Variants>
-      <Variant name="Photo, name, subtitle and actions">
-        <ProfileHeader {...PROFILE} />
+      <Variant name="A chat: photo, network, members and three actions">
+        <ProfileHeader {...CHAT} />
+      </Variant>
+      <Variant name="A photo you can change, two actions">
+        <ProfileHeader
+          name="Aisha Rahman"
+          subtitle="Signed in with Apple"
+          onPhotoPress={NOTHING}
+          actions={[
+            SEARCH,
+            { key: "mute", label: "Unmute", icon: "bell", onPress: NOTHING },
+          ]}
+        />
       </Variant>
       <Variant name="Name alone">
         <ProfileHeader name="Work" />
@@ -56,147 +74,228 @@ export function ProfileHeaderPage() {
 }
 
 export function ActionTilesPage() {
-  const tiles: ActionTilesProps = { actions: TILES };
   return (
     <Variants>
-      <ActionTiles {...tiles} />
+      <Variant name="Three actions">
+        <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
+      </Variant>
+      <Variant name="Two actions">
+        <ActionTiles actions={[SEARCH, MUTE]} />
+      </Variant>
+      <Variant name="Four, one off and one destructive">
+        <ActionTiles
+          actions={[
+            SEARCH,
+            MUTE,
+            {
+              key: "invite",
+              label: "Invite",
+              icon: "invite",
+              disabled: true,
+              onPress: NOTHING,
+            },
+            {
+              key: "exit",
+              label: "Exit",
+              icon: "exit",
+              tone: "destructive",
+              onPress: NOTHING,
+            },
+          ]}
+        />
+      </Variant>
     </Variants>
   );
 }
 
-const PEOPLE: SelectableListProps["items"] = [
-  { key: "a", name: "Aisha Rahman", subtitle: "WhatsApp", badge: "whatsapp" },
-  { key: "b", name: "Ben", subtitle: "Instagram", badge: "instagram" },
-  {
-    key: "c",
-    name: "Chen Wei",
-    subtitle: "Messenger",
-    badge: "facebook_messenger",
-  },
+const SPACE_FEATURES: BulletListProps["items"] = [
+  "Shared memories across members",
+  "Reply suggestions from shared memories",
+  "Up to 10 members",
 ];
 
-export function SelectableListPage() {
-  const [picked, setPicked] = useState<readonly string[]>(["a"]);
-  const [query, setQuery] = useState("");
-  return (
-    <SelectableList
-      title="Choose chats"
-      help="Pick the chats this Space shares."
-      items={PEOPLE}
-      selected={picked}
-      onChange={setPicked}
-      selectAllLabel="Select All"
-      search={{ value: query, onChange: setQuery, placeholder: "Search" }}
-      action={{ primary: { label: "Next", onPress: NOTHING } }}
-    />
-  );
-}
-
-export function SelectedStripPage() {
-  const strip: SelectedStripProps = { items: PEOPLE, onRemove: NOTHING };
-  return (
-    <Variants>
-      <SelectedStrip {...strip} />
-    </Variants>
-  );
-}
-
-export function ChoiceCardPage() {
-  const [plan, setPlan] = useState("year");
-  const cards: readonly ChoiceCardProps[] = [
-    {
-      title: "Monthly",
-      icon: "clock",
-      price: "RM 9.90 a month",
-      selected: plan === "month",
-      onPress: () => setPlan("month"),
-    },
-    {
-      title: "Yearly",
-      icon: "star",
-      price: "RM 99 a year",
-      bullets: ["Two months free", "Up to 50 members"],
-      selected: plan === "year",
-      onPress: () => setPlan("year"),
-    },
-  ];
-  return (
-    <Variants>
-      {cards.map((card) => (
-        <ChoiceCard key={card.title} {...card} />
-      ))}
-    </Variants>
-  );
-}
-
-const CODE: CodeDisplayProps = {
-  value: "ABCD-1234",
-  copyLabel: "Copy code",
-  onCopy: NOTHING,
+const UNPRICED: ChoiceCardProps = {
+  title: "Family",
+  price: "Price shown by the store",
+  selected: false,
+  disabled: true,
+  onPress: NOTHING,
 };
 
-export function CodeDisplayPage() {
+export function ChoiceCardPage() {
+  const [plan, setPlan] = useState("space");
   return (
     <Variants>
-      <CodeDisplay {...CODE} />
+      <Variant name="Two plans, one chosen (the accent ring and the radio)">
+        <ChoiceCard
+          title="Space"
+          icon="space"
+          price="RM 19.90 a month"
+          bullets={SPACE_FEATURES}
+          selected={plan === "space"}
+          onPress={() => setPlan("space")}
+        />
+        <ChoiceCard
+          title="Space Plus"
+          icon="star"
+          price="RM 39.90 a month"
+          bullets={[
+            "Up to 50 members",
+            "Up to 20,000 memories",
+            "Refine any suggestion with a prompt",
+          ]}
+          selected={plan === "plus"}
+          onPress={() => setPlan("plus")}
+        />
+      </Variant>
+      <Variant name="No glyph, no features, off">
+        <ChoiceCard {...UNPRICED} />
+      </Variant>
+    </Variants>
+  );
+}
+
+const UNTIMED: CodeDisplayProps = {
+  value: "ABCD-1234",
+  copyLabel: "Copy code",
+};
+
+/** The code's deadline: 2 minutes 41 seconds after the page opened. */
+const EXPIRES_IN_MS = 161_000;
+
+export function CodeDisplayPage() {
+  const [opened] = useState(Date.now);
+  const [copies, setCopies] = useState(0);
+  return (
+    <Variants>
+      <Variant name={`With its countdown (copied ${String(copies)} times)`}>
+        <CodeDisplay
+          value="K7Q2-9XMB"
+          copyLabel="Copy code"
+          onCopy={() => setCopies((count: number) => count + 1)}
+          expiresAt={opened + EXPIRES_IN_MS}
+        />
+      </Variant>
+      <Variant name="Expired">
+        <CodeDisplay
+          value="K7Q2-9XMB"
+          copyLabel="Copy code"
+          expiresAt={opened - 1}
+        />
+      </Variant>
+      <Variant name="No deadline">
+        <CodeDisplay {...UNTIMED} />
+      </Variant>
     </Variants>
   );
 }
 
 const BENEFITS: IconListProps["items"] = [
-  { icon: "lock", text: "Your chats stay on your phone" },
-  { icon: "memory", text: "Remembers what matters" },
-  { icon: "people", text: "Share with your Space" },
+  { icon: "memory", text: "Share memories with family or teammates" },
+  {
+    icon: "wand",
+    text: "Better reply suggestions from what your Space knows",
+  },
+  { icon: "lock", text: "Only memories are kept, never your messages" },
 ];
 
 export function IconListPage() {
   return (
     <Variants>
-      <IconList items={BENEFITS} />
+      <Variant name="Benefits">
+        <IconList items={BENEFITS} />
+      </Variant>
+      <Variant name="Facts, one with a detail">
+        <IconList
+          items={[
+            { icon: "lock", text: "Only a sign-in token stays on this phone" },
+            {
+              icon: "chats",
+              text: "Memories come only from chats you choose",
+              detail:
+                "Those chats are processed to make memories, then discarded.",
+            },
+          ]}
+        />
+      </Variant>
     </Variants>
   );
 }
 
-const POINTS: BulletListProps["items"] = [
-  "Unlimited Spaces",
-  "Up to 50 members",
-  "Priority support",
-];
-
 export function BulletListPage() {
   return (
     <Variants>
-      <BulletList items={POINTS} />
+      <Variant name="A plan's features">
+        <BulletList items={SPACE_FEATURES} />
+      </Variant>
     </Variants>
   );
 }
 
 const COUNTRIES: SearchablePickerSheetProps["choices"] = [
-  { key: "MY", title: "Malaysia", subtitle: "+60" },
-  { key: "SG", title: "Singapore", subtitle: "+65" },
-  { key: "ID", title: "Indonesia", subtitle: "+62" },
-];
+  ["MY", "Malaysia", "+60"],
+  ["SG", "Singapore", "+65"],
+  ["ID", "Indonesia", "+62"],
+  ["TH", "Thailand", "+66"],
+  ["PH", "Philippines", "+63"],
+  ["VN", "Vietnam", "+84"],
+  ["BN", "Brunei", "+673"],
+  ["AU", "Australia", "+61"],
+  ["GB", "United Kingdom", "+44"],
+  ["US", "United States", "+1"],
+  ["IN", "India", "+91"],
+  ["CN", "China", "+86"],
+].map(([key = "", title = "", value = ""]) => ({ key, title, value }));
 
+/** `?open=sheet` opens the sheet with the page. */
 export function SearchablePickerSheetPage() {
-  const [open, setOpen] = useState(false);
+  const { open: initial } = useLocalSearchParams<{ open?: string }>();
+  const [open, setOpen] = useState(initial === "sheet");
   const [country, setCountry] = useState("MY");
   const [query, setQuery] = useState("");
+  const typed = query.trim().toLowerCase();
   return (
     <Variants>
-      <Button label="Choose a country" onPress={() => setOpen(true)} />
+      <Variant name={`Chosen: ${country} (deep link ?open=sheet)`}>
+        <Button label="Choose a country" onPress={() => setOpen(true)} />
+      </Variant>
+      <Variant name="Asked from anywhere, a form's row included (pickers.pick)">
+        <Button
+          label="Pick through the host"
+          onPress={() =>
+            void pickers
+              .pick({
+                title: "Country",
+                choices: COUNTRIES,
+                selected: country,
+                placeholder: "Search countries",
+                empty: "No countries match your search.",
+              })
+              .then((key: string | null) => {
+                if (key !== null) setCountry(key);
+              })
+          }
+        />
+        <PickerHost />
+      </Variant>
       <SearchablePickerSheet
         open={open}
         onDismiss={() => setOpen(false)}
         title="Country"
         choices={COUNTRIES.filter((one) =>
-          one.title.toLowerCase().includes(query.toLowerCase()),
+          one.title.toLowerCase().includes(typed),
         )}
         selected={country}
-        onChange={(key) => {
+        onChange={(key: string) => {
           setCountry(key);
           setOpen(false);
         }}
-        search={{ value: query, onChange: setQuery, placeholder: "Search" }}
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: "Search countries",
+        }}
+        empty="No countries match your search."
       />
     </Variants>
   );

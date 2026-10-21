@@ -127,20 +127,6 @@
       "count": 5
     }
   },
-  "packages/client/messenger/src/features/auth/components/ArtParts.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 9
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 9
-    },
-    "telephone.computer/ui/no-styling-constants": {
-      "count": 2
-    }
-  },
   "packages/client/messenger/src/features/auth/components/HowItWorksPage.tsx": {
     "telephone.computer/ui/allowed-imports": {
       "count": 2
@@ -554,7 +540,7 @@
   },
   "packages/client/messenger/src/features/connections/components/LinkedArt.tsx": {
     "telephone.computer/ui/allowed-imports": {
-      "count": 3
+      "count": 2
     },
     "telephone.computer/ui/no-style": {
       "count": 1
@@ -1073,11 +1059,6 @@
     },
     "telephone.computer/ui/no-platform-branch": {
       "count": 2
-    }
-  },
-  "packages/client/messenger/src/features/groups/components/flow/GiftArt.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 1
     }
   },
   "packages/client/messenger/src/features/groups/components/flow/GiftView.tsx": {

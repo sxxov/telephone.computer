@@ -287,6 +287,13 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   FilterChip: compound("FilterChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
+  // A control's shape (the profile's tiles): what it was asked to draw.
+  Shape: {
+    RoundedCorner: (props: r<Record<string, unknown>>) => ({
+      shape: "roundedCorner",
+      ...props,
+    }),
+  },
 }));
 // The app's own Material 3 Expressive module (DR-16): Compose's tab row and expressive menu.
 await mock.module(

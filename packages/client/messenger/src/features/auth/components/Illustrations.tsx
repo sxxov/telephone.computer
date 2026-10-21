@@ -3,7 +3,9 @@ import { View } from "react-native";
 import { Icon } from "../../../ui/components/Icon";
 import { useTheme } from "../../../ui/theme/useTheme";
 import { BrandLogo } from "../../../ui/components/BrandLogo";
-import {
+import { Art } from "../../../ui";
+
+const {
   AppLogo,
   ArtFrame,
   Bar,
@@ -15,11 +17,11 @@ import {
   Rings,
   Row,
   useArtScale,
-} from "./ArtParts";
+} = Art;
 
 // The first run's illustrations (ui.md 3.11): simple shapes, symbols and the
 // linked apps' own logos (C137) in a 350 by 280 design, scaled to the phone's
-// width (ArtParts). They hold no text: the page's words sit outside the
+// width (the kit's illustration parts, `Art`). They hold no text: the page's words sit outside the
 // picture and follow the text size. They are decoration, hidden from screen
 // readers (FirstRunIntro).
 

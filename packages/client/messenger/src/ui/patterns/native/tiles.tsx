@@ -1,0 +1,167 @@
+import {
+  Column,
+  FilledTonalButton,
+  Icon as ComposeIcon,
+  Row,
+  Shape,
+  Text as ComposeText,
+} from "@expo/ui/jetpack-compose";
+import {
+  fillMaxWidth,
+  semantics,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers";
+import {
+  Button as SwiftButton,
+  GlassEffectContainer,
+  HStack,
+  Image,
+  Text as SwiftText,
+  VStack,
+} from "@expo/ui/swift-ui";
+import {
+  accessibilityLabel,
+  buttonBorderShape,
+  buttonStyle,
+  disabled as disabledModifier,
+  font,
+  foregroundStyle,
+  frame,
+  lineLimit,
+  padding,
+} from "@expo/ui/swift-ui/modifiers";
+import { NativeHost } from "../../components/NativeHost";
+import { iosInk, materialColors, type ControlLook } from "../../controls/look";
+import { ICONS, type IconName } from "../../icons";
+import { useNativeSymbol } from "../../symbols";
+import { nativeFont } from "../../theme/typeStyles";
+import { useTheme } from "../../theme/useTheme";
+
+/** One tile, resolved once by the facade: the control's look and its glyph. */
+export type TileLook = ControlLook & { key: string; icon: IconName };
+
+/**
+ * The label's style: `supporting`, the normal size of a short label under a
+ * glyph (Subheadline 15 on iOS, bodyMedium 14 on Android), never a 12 sp
+ * semibold caption (R3-37).
+ */
+const LABEL = "supporting";
+
+/** iOS: one glass tile, the glyph at the button role over its label, as wide as its share of the row. */
+function IosTile(props: r<{ look: TileLook }>) {
+  const theme = useTheme();
+  const { look } = props;
+  const ink = foregroundStyle(iosInk(theme, look));
+  return (
+    <SwiftButton
+      onPress={look.onPress}
+      {...(look.tone === "destructive" ? { role: "destructive" as const } : {})}
+      modifiers={[
+        buttonStyle("glass"),
+        buttonBorderShape("roundedRectangle", theme.radius.card),
+        disabledModifier(look.disabled),
+        accessibilityLabel(look.accessibilityLabel),
+      ]}
+    >
+      <VStack
+        spacing={theme.spacing[1]}
+        modifiers={[
+          frame({ maxWidth: Infinity }),
+          padding({ vertical: theme.spacing[2] }),
+        ]}
+      >
+        <Image
+          systemName={ICONS[look.icon].ios}
+          modifiers={[font({ size: theme.size.icon.button.glyph }), ink]}
+        />
+        <SwiftText
+          modifiers={[font(nativeFont(LABEL, "ios")), ink, lineLimit(1)]}
+        >
+          {look.label}
+        </SwiftText>
+      </VStack>
+    </SwiftButton>
+  );
+}
+
+/**
+ * iOS: the tiles as Liquid Glass buttons (§0 R-3) in one host and one glass
+ * container, so neighbouring glass is drawn together, in equal shares of the
+ * content's width.
+ */
+export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
+  const theme = useTheme();
+  return (
+    <NativeHost matchContents={{ vertical: true }}>
+      <GlassEffectContainer spacing={theme.spacing[1]}>
+        <HStack spacing={theme.layout.item}>
+          {props.looks.map((look: r<TileLook>) => (
+            <IosTile key={look.key} look={look} />
+          ))}
+        </HStack>
+      </GlassEffectContainer>
+    </NativeHost>
+  );
+}
+
+/** Android: one tonal tile, the glyph (24 dp, the button role) over its label. */
+function AndroidTile(props: r<{ look: TileLook }>) {
+  const theme = useTheme();
+  const { look } = props;
+  const glyph = theme.size.icon.button.glyph;
+  const symbol = useNativeSymbol(look.icon, glyph, "foreground");
+  const side = theme.spacing[2];
+  return (
+    <FilledTonalButton
+      onClick={look.onPress}
+      enabled={!look.disabled}
+      colors={materialColors(theme, look)}
+      shape={Shape.RoundedCorner({
+        cornerRadii: {
+          topStart: theme.radius.card,
+          topEnd: theme.radius.card,
+          bottomStart: theme.radius.card,
+          bottomEnd: theme.radius.card,
+        },
+      })}
+      contentPadding={{ start: side, end: side, top: side, bottom: side }}
+      modifiers={[
+        weight(1),
+        semantics({ contentDescription: look.accessibilityLabel }),
+      ]}
+    >
+      <Column
+        horizontalAlignment="center"
+        verticalArrangement={{ spacedBy: theme.spacing[1] }}
+      >
+        {symbol.android === null ? null : (
+          <ComposeIcon source={symbol.android} size={glyph} />
+        )}
+        <ComposeText
+          maxLines={1}
+          overflow="ellipsis"
+          style={nativeFont(LABEL, "android")}
+        >
+          {look.label}
+        </ComposeText>
+      </Column>
+    </FilledTonalButton>
+  );
+}
+
+/** Android: the tiles as M3's tonal buttons with the card's corners, in equal shares of one row. */
+export function AndroidTiles(props: r<{ looks: readonly TileLook[] }>) {
+  const theme = useTheme();
+  return (
+    <NativeHost matchContents={{ vertical: true }} minHeight={theme.size.hit}>
+      <Row
+        horizontalArrangement={{ spacedBy: theme.layout.item }}
+        modifiers={[fillMaxWidth()]}
+      >
+        {props.looks.map((look: r<TileLook>) => (
+          <AndroidTile key={look.key} look={look} />
+        ))}
+      </Row>
+    </NativeHost>
+  );
+}

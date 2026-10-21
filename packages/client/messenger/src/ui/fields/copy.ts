@@ -10,4 +10,8 @@ export const FIELD_WORDS = {
   remove: (label: string) => `Remove ${label}`,
   /** The phone number's country row, and the picker it opens. */
   country: "Country",
+  /** The search over the countries in their picker. */
+  searchCountries: "Search countries",
+  /** The countries picker when nothing matches the search. */
+  noCountry: "No countries match your search.",
 } as const;

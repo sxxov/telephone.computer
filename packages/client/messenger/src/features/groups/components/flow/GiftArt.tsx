@@ -1,9 +1,6 @@
-import {
-  ArtFrame,
-  Bubble,
-  Disc,
-  Rings,
-} from "../../../auth/components/ArtParts";
+import { Art } from "../../../../ui";
+
+const { ArtFrame, Bubble, Disc, Rings } = Art;
 
 // The import gift's picture (C134), drawn like the first run's (shapes and symbols on the neutral tokens, no
 // words): messages flowing toward a gift, with a memory made from one.

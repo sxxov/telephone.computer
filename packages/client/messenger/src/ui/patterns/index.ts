@@ -11,3 +11,6 @@ export {
 } from "./SearchablePickerSheet";
 export { SelectableList, type SelectableListProps } from "./SelectableList";
 export { SelectedStrip, type SelectedStripProps } from "./SelectedStrip";
+export { Art } from "./illustration";
+export { PickerHost } from "./PickerHost";
+export { pickers } from "./pickers";

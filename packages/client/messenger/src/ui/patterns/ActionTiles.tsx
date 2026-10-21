@@ -1,7 +1,8 @@
-import { Button } from "../controls/Button";
+import { controlLook } from "../controls/look";
 import type { IconName } from "../icons";
-import { Stack } from "../primitives/Stack";
 import type { ActionTone } from "../primitives/vocabulary";
+import { useTheme } from "../theme/useTheme";
+import { AndroidTiles, IosTiles, type TileLook } from "./native/tiles";
 
 /** One action under a profile: its glyph and its word. */
 export type ActionTile = {
@@ -15,23 +16,29 @@ export type ActionTile = {
 
 export type ActionTilesProps = { actions: readonly ActionTile[] };
 
-/** A profile's actions as buttons in a row under its photo (§0 R-13). Stub: kit buttons; UL-17 draws the tiles. */
+/** A tile's look: a quiet (secondary) control with its glyph. */
+function tileLook(action: r<ActionTile>): TileLook {
+  return {
+    ...controlLook({ ...action, emphasis: "secondary" }),
+    key: action.key,
+    icon: action.icon,
+  };
+}
+
+/**
+ * A profile's actions as equal tiles in a row under its photo, on both
+ * platforms (§0 R-13, R3-36): each tile is its glyph at the button role
+ * (R3-38) over its label in the normal supporting size (R3-37). iOS: Liquid
+ * Glass buttons with the card's corners (§0 R-3); Android: M3's tonal
+ * buttons with the card's corners. A destructive action is red; a disabled
+ * one takes the system's disabled style.
+ */
 export function ActionTiles(props: r<ActionTilesProps>) {
-  return (
-    <Stack direction="horizontal" gap="item" justify="center">
-      {props.actions.map((action: r<ActionTile>) => (
-        <Button
-          key={action.key}
-          label={action.label}
-          icon={action.icon}
-          onPress={action.onPress}
-          size="small"
-          {...(action.tone === undefined ? {} : { tone: action.tone })}
-          {...(action.disabled === undefined
-            ? {}
-            : { disabled: action.disabled })}
-        />
-      ))}
-    </Stack>
+  const theme = useTheme();
+  const looks = props.actions.map(tileLook);
+  return theme.platform === "android" ? (
+    <AndroidTiles looks={looks} />
+  ) : (
+    <IosTiles looks={looks} />
   );
 }

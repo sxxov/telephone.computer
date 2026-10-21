@@ -237,6 +237,19 @@ await mock.module(resolved("expo-glass-effect"), () => ({
 await mock.module(resolved("react-native-safe-area-context"), () => ({
   useSafeAreaInsets: () => env.insets,
 }));
+// The clipboard: each text the app copies is recorded in `env.native.copied`, and what the system answers is
+// `env.native.copy` (a test replaces it to refuse).
+await mock.module(resolved("expo-clipboard"), () => ({
+  setStringAsync: (text: string) => {
+    env.native.copied.push(text);
+    return env.native.copy(text);
+  },
+}));
+// A virtualised list (the kit's pickers) is a host element named after itself, so a test reads the props it
+// was given and draws an item with its `renderItem` (`listItems`).
+await mock.module(resolved("@shopify/flash-list"), () => ({
+  FlashList: "FlashList",
+}));
 // The universal text field (`TextInput`) is a host element named for it.
 await mock.module(resolved("@expo/ui"), () => ({
   Host: "Host",
@@ -357,6 +370,9 @@ export const env = {
     shared: [] as string[],
     /** What the app asked a screen reader to announce, in order. */
     announced: [] as string[],
+    /** The texts the app put on the clipboard, in order, and what the system answers (a test replaces it to refuse). */
+    copied: [] as string[],
+    copy: (_text: string): Promise<boolean> => Promise.resolve(true),
   },
   /** What React Native says of the system: the platform and its appearance (null before it settles). */
   system: {

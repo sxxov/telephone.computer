@@ -24,7 +24,10 @@ const FOLDERS = [
 const KIT_ONLY = ["NativeText"];
 
 /** The services a feature calls; their hosts are components. */
-const SERVICES = ["dialogs", "snackbar"];
+const SERVICES = ["dialogs", "pickers", "snackbar"];
+
+/** Namespaces of parts a screen composes: the illustration parts. */
+const PARTS = ["Art"];
 
 test("the barrel exports every folder's components and hooks and the services, and nothing else", async () => {
   const barrel = await kitModule("index.ts");
@@ -39,6 +42,7 @@ test("the barrel exports every folder's components and hooks and the services, a
   const expected = [
     ...fromFolders.filter((name) => !KIT_ONLY.includes(name)),
     ...SERVICES,
+    ...PARTS,
   ].sort();
   expect(Object.keys(barrel).sort()).toEqual(expected);
   for (const banned of [
@@ -53,6 +57,8 @@ test("the barrel exports every folder's components and hooks and the services, a
     expect(Object.keys(barrel)).not.toContain(banned);
   expect(typeof barrel.dialogs).toBe("object");
   expect(typeof barrel.snackbar).toBe("object");
+  expect(typeof barrel.Art).toBe("object");
+  expect(typeof barrel.pickers).toBe("object");
 });
 
 test("jobs.ts groups every job by the kit folders, and no component owns two folders' jobs", () => {

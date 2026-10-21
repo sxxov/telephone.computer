@@ -8,11 +8,10 @@ import {
   IconListPage,
   ProfileHeaderPage,
   SearchablePickerSheetPage,
-  SelectableListPage,
-  SelectedStripPage,
 } from "./pages";
+import { ArtPage, SelectableListPage, SelectedStripPage } from "./picker";
 
-/** The pages of `src/ui/patterns` (UL-08's stub facades; UL-17 fills them). */
+/** The pages of `src/ui/patterns`: every pattern, each variant and state. */
 export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "profile-header",
@@ -41,7 +40,8 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "searchable-picker-sheet",
     "Searchable picker sheet",
-    ["SearchablePickerSheet"],
+    ["SearchablePickerSheet", "PickerHost", "pickers"],
     SearchablePickerSheetPage,
   ),
+  entry("art", "Illustration parts", ["Art"], ArtPage),
 ];

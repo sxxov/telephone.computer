@@ -139,10 +139,13 @@ export {
 
 export {
   ActionTiles,
+  Art,
   BulletList,
   ChoiceCard,
   CodeDisplay,
   IconList,
+  PickerHost,
+  pickers,
   ProfileHeader,
   SearchablePickerSheet,
   SelectableList,

@@ -1,8 +1,9 @@
 import type { SourceNetwork } from "@common/contracts/source";
+import { View } from "react-native";
 import { Avatar } from "../identity/Avatar";
-import { Stack } from "../primitives/Stack";
 import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
+import { useTheme } from "../theme/useTheme";
 import { ActionTiles, type ActionTile } from "./ActionTiles";
 
 export type ProfileHeaderProps = {
@@ -18,11 +19,8 @@ export type ProfileHeaderProps = {
   actions?: readonly ActionTile[];
 };
 
-/**
- * A person's, chat's or Space's photo, name and subtitle, with its actions as
- * buttons under it (§0 R-13). Stub: the parts in a column; UL-17 owns it.
- */
-export function ProfileHeader(props: r<ProfileHeaderProps>) {
+/** The photo, pressable when it can be changed. */
+function Photo(props: r<ProfileHeaderProps>) {
   const avatar = (
     <Avatar
       name={props.name}
@@ -33,29 +31,44 @@ export function ProfileHeader(props: r<ProfileHeaderProps>) {
       {...(props.badge === undefined ? {} : { badge: props.badge })}
     />
   );
+  if (props.onPhotoPress === undefined) return avatar;
   return (
-    <Stack gap="item" align="center">
-      {props.onPhotoPress === undefined ? (
-        avatar
-      ) : (
-        <Touchable
-          onPress={props.onPhotoPress}
-          accessibilityLabel="Change photo"
-        >
-          {avatar}
-        </Touchable>
-      )}
-      <Text textStyle="heading" align="center" heading>
-        {props.name}
-      </Text>
-      {props.subtitle === undefined ? null : (
-        <Text textStyle="supporting" tone="secondary" align="center">
-          {props.subtitle}
+    <Touchable
+      onPress={props.onPhotoPress}
+      accessibilityLabel={`Change photo, ${props.name}`}
+    >
+      {avatar}
+    </Touchable>
+  );
+}
+
+/**
+ * A person's, chat's or Space's header, the same structure on both platforms
+ * (§0 R-12): the photo at the header size with its network or (+) at the
+ * corner, the name centred under it as a heading, the subtitle in the
+ * secondary tone, then its actions as equal tiles across the content's width
+ * (`ActionTiles`, §0 R-13). Its container gives it its side margins.
+ */
+export function ProfileHeader(props: r<ProfileHeaderProps>) {
+  const theme = useTheme();
+  return (
+    <View style={{ alignItems: "center" }}>
+      <Photo {...props} />
+      <View style={{ marginTop: theme.spacing[3], gap: theme.spacing[0.5] }}>
+        <Text textStyle="heading" align="center" heading>
+          {props.name}
         </Text>
+        {props.subtitle === undefined ? null : (
+          <Text textStyle="supporting" tone="secondary" align="center">
+            {props.subtitle}
+          </Text>
+        )}
+      </View>
+      {props.actions === undefined || props.actions.length === 0 ? null : (
+        <View style={{ alignSelf: "stretch", marginTop: theme.spacing[4] }}>
+          <ActionTiles actions={props.actions} />
+        </View>
       )}
-      {props.actions === undefined ? null : (
-        <ActionTiles actions={props.actions} />
-      )}
-    </Stack>
+    </View>
   );
 }
