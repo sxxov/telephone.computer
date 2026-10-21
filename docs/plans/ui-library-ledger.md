@@ -30,11 +30,11 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit `2cb72b7c`; SendButtons, AvatarButtons, AttachMenu in UL-20/UL-21 |
 | DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
 | DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: one SearchField `97386b9c`; feature search builds in UL-20, UL-21, UL-22, UL-25 |
-| DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | open |
-| DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | open |
+| DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
+| DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | open |
-| DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | open |
-| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | open |
+| DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
+| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
 | DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | open |
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | open |
@@ -151,9 +151,9 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-51 | "Your space" row at the end of the page | screen order | UL-25 | open |
 | R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | open |
 | R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | doing: AddressField `97386b9c`; invite page UL-25 |
-| R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | open |
+| R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | doing: radio in the kit `30eb4992`; plans UL-25 |
 | R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | open |
 | R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | open |
-| R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | open |
+| R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | doing: iOS round check in the kit `30eb4992` (unit test only); Space screen UL-25 |
 | R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | doing: destructive Chip `2cb72b7c`; Storage UL-23 |
 | R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | doing: the dialog offers only the account's providers `1a179436`; UL-23 restyles it |
