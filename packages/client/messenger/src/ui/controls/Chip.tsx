@@ -1,8 +1,10 @@
+import { useContext } from "react";
 import { View } from "react-native";
 import type { Layout as Placement } from "../components/layout";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";
+import { resolveSurface, SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import type { ActionTone, Layout } from "../primitives/vocabulary";
 import { useTheme } from "../theme/useTheme";
@@ -40,11 +42,19 @@ function chipLook(props: r<ChipProps>): ChipLook {
 /**
  * A pill that states a fact ("Yours", a source): no press, so no native
  * control; a quiet capsule drawn from the roles on both platforms, at the
- * chip height, as a list row can hold many of them.
+ * chip height, as a list row can hold many of them. Its fill is the inset
+ * tone of the surface it sits on (`SurfaceContext`), so in a sheet it takes
+ * the modal pair's.
  */
 function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
   const theme = useTheme();
   const { look } = props;
+  const fill = resolveSurface(
+    theme,
+    useContext(SurfaceContext),
+    "inset",
+    undefined,
+  ).fill;
   return (
     <View
       accessible
@@ -58,7 +68,7 @@ function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
           minHeight: theme.size.control.chip,
           paddingHorizontal: theme.spacing[3],
           borderRadius: theme.radius.chip,
-          backgroundColor: theme.color.surface.screen.inset,
+          backgroundColor: fill,
         },
         props.layout,
       ]}

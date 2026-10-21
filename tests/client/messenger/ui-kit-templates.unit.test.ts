@@ -5,6 +5,7 @@ import {
   env,
   everyNode,
   modifierOf,
+  modifiersOf,
   mount,
   nodes,
   styleOf,
@@ -515,11 +516,20 @@ test("a flow step with stages of its own: its back replaces the stack's back and
     headerBackVisible: false,
     gestureEnabled: false,
   });
-  const button = nodes(tree, "Stack.Toolbar.Button").find(
-    (node: r<Node>) => node.props.accessibilityLabel === "Back",
-  );
-  expect(button?.props.onPress).toBe(back);
+  // Android draws the page's own back where the system back sits (useBarActions), named and pressed as Back.
+  const button = leadingGlyph(tree, "Back");
+  expect(modifierOf(button!, "clickable").eventListener).toBe(back);
 });
+
+/** The glyph Android's bar draws on its leading side, where the system back sits, by what it is named. */
+function leadingGlyph(tree: unknown, label: string): Node | undefined {
+  return nodes(tree, "Box").find((node: r<Node>) =>
+    modifiersOf(node).some(
+      (modifier) =>
+        modifier.$type === "semantics" && modifier.contentDescription === label,
+    ),
+  );
+}
 
 const selection = {
   title: "2 selected",
@@ -553,7 +563,8 @@ test("selection mode: Android's contextual bar holds the close and the actions; 
     nodes(tree, "Stack.Toolbar.Button").map(
       (node: r<Node>) => node.props.accessibilityLabel,
     );
-  expect(labels(android)).toEqual(["Close", "Forward", "Copy", "Delete"]);
+  expect(leadingGlyph(android, "Close")).toBeDefined();
+  expect(labels(android)).toEqual(["Forward", "Copy", "Delete"]);
   onPlatform("ios");
   const ios = draw(SelectionBar, selection);
   const bottom = nodes(ios, "Stack.Toolbar").find(

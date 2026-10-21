@@ -45,8 +45,11 @@ export function render(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(render);
   if (!isNode(value)) return value;
   if (typeof value.type === "function")
-    return render((value.type as (props: unknown) => unknown)(value.props));
-  return {
+    return keyed(
+      render((value.type as (props: unknown) => unknown)(value.props)),
+      value,
+    );
+  const node = {
     type: value.type,
     props: {
       ...value.props,
@@ -55,6 +58,19 @@ export function render(value: unknown): unknown {
         : render(value.props.children),
     },
   };
+  return keyed(node, value);
+}
+
+/**
+ * React's key on what an element drew, kept out of the props and out of
+ * comparisons as React keeps it: a new key draws a native view afresh. A
+ * component's key goes to the host element it draws.
+ */
+function keyed(drawn: unknown, element: unknown): unknown {
+  const { key } = element as { key?: unknown };
+  if (key === null || key === undefined || !isNode(drawn) || "key" in drawn)
+    return drawn;
+  return Object.defineProperty(drawn, "key", { value: key });
 }
 
 /** The native controls a person presses: a test that presses by label finds them as it finds a `Pressable`. */

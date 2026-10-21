@@ -59,10 +59,11 @@ export function SearchHeaderIos(
   const inBar = useRef(props.value);
   const query = useEchoedQuery(props.value, state.change);
   useEffect(() => {
-    if (query.shown === inBar.current) return;
-    inBar.current = query.shown;
-    void bar.current?.setText(query.shown);
-  }, [query.shown]);
+    const { text } = query.write;
+    if (text === inBar.current) return;
+    inBar.current = text;
+    void bar.current?.setText(text);
+  }, [query.write]);
   const { report } = query;
   const handlers = useMemo(
     () => ({

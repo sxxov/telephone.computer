@@ -50,37 +50,64 @@ export function useSearchState(props: r<SearchFieldProps>): SearchState {
   return { active, ...moves };
 }
 
+/** What the app last wrote to a native field that keeps its own text, and how often the field was drawn afresh. */
+export type FieldWrite = { readonly text: string; readonly drawn: number };
+
 /**
- * The query a native field that keeps its own text is given: the app's value,
- * except the app's echo of what the field reported, which would undo what was
- * typed since. An echo is let through only once it is the latest text the
- * field reported, so the field never hears a stale one; any other value (an
- * empty query after Cancel, a recent search chosen) is written to the field.
+ * The query a native field that keeps its own text is given. The field
+ * reports each change, and the app echoes each one back as its value: an
+ * echo is never written to the field, however late it comes, because the
+ * write lands after the field has moved on and would undo what was typed
+ * since (fast typing lost letters this way). A value the field did not
+ * report (an empty query after Cancel, a recent search chosen) is the app's
+ * own and is written. A write the field's `value` cannot carry, because it
+ * is the text written last time, draws the field afresh instead (`drawn`, its
+ * key), as `redraw` does to drop the field's focus.
  */
 export function useEchoedQuery(
   value: string,
   onChange: (query: string) => void,
-): { shown: string; report: (query: string) => void } {
+): {
+  write: FieldWrite;
+  report: (query: string) => void;
+  redraw: () => void;
+} {
   const waiting = useRef<string[]>([]);
+  // What the field holds as far as the app knows: what it reported last, or what was written to it.
+  const held = useRef(value);
+  const written = useRef(value);
   const latest = useRef(onChange);
   latest.current = onChange;
-  const [shown, setShown] = useState(value);
+  const [write, setWrite] = useState<FieldWrite>({ text: value, drawn: 0 });
   useEffect(() => {
     const echo = waiting.current.indexOf(value);
-    if (echo < 0) {
-      waiting.current = [];
-      setShown(value);
+    if (echo >= 0) {
+      waiting.current = waiting.current.slice(echo + 1);
       return;
     }
-    waiting.current = waiting.current.slice(echo + 1);
-    if (waiting.current.length === 0) setShown(value);
+    waiting.current = [];
+    if (value === held.current) return;
+    const again = value === written.current;
+    held.current = value;
+    written.current = value;
+    setWrite((last: FieldWrite) => ({
+      text: value,
+      drawn: again ? last.drawn + 1 : last.drawn,
+    }));
   }, [value]);
-  const report = useMemo(
-    () => (query: string) => {
-      waiting.current.push(query);
-      latest.current(query);
-    },
+  const moves = useMemo(
+    () => ({
+      report: (query: string) => {
+        waiting.current.push(query);
+        held.current = query;
+        latest.current(query);
+      },
+      redraw: () => {
+        held.current = written.current;
+        setWrite((last: FieldWrite) => ({ ...last, drawn: last.drawn + 1 }));
+      },
+    }),
     [],
   );
-  return { shown, report };
+  return { write, ...moves };
 }

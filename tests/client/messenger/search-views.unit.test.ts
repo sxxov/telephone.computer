@@ -398,3 +398,29 @@ test("on Android the scope is Material's segmented buttons and Sort opens the Ma
   expect(calls).toEqual(["tab messages", "sort newest"]);
   onIos();
 });
+
+const SearchControls = await loadSource(
+  "features/search/components/SearchControls.tsx",
+  "SearchControls",
+);
+
+test("at large text Sort takes a line of its own under the scope, at its end, so the scope's words are never cut short", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const controls = (fontScale: number) => {
+      env.window.fontScale = fontScale;
+      const tree = draw(SearchControls, {
+        state: initialSearch("all"),
+        onTab: () => undefined,
+        onSort: () => undefined,
+      });
+      env.window.fontScale = 1;
+      return styleOf(nodes(tree, "View")[0]!).flexDirection;
+    };
+    expect({ kind, line: controls(1) }).toEqual({ kind, line: "row" });
+    expect({
+      kind,
+      line: controls(env.theme.layout.largeTextFrom),
+    }).toEqual({ kind, line: "column" });
+  }
+});

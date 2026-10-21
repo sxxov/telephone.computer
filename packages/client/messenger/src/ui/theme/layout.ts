@@ -54,6 +54,12 @@ export type LayoutRoles = {
   actionArea: number;
   /** A field and the list it feeds are joined (R3-53). */
   fieldToList: number;
+  /**
+   * The font scale from which text is large: a line that holds a control's
+   * words beside another control gives each its own line (`Stack`
+   * `wrap="largeText"`), so the words are never cut short.
+   */
+  largeTextFrom: number;
 };
 
 /**
@@ -84,6 +90,8 @@ export const IOS_LAYOUT: LayoutRoles = {
   item: SPACING[2],
   actionArea: SPACING[4],
   fieldToList: SPACING[0],
+  // Dynamic Type's xxL, the second size above the default Large.
+  largeTextFrom: 1.235,
 };
 
 export const ANDROID_LAYOUT: LayoutRoles = {
@@ -103,6 +111,8 @@ export const ANDROID_LAYOUT: LayoutRoles = {
   item: SPACING[2],
   actionArea: SPACING[4],
   fieldToList: SPACING[0],
+  // The system's first font size above Default ("Large"); M3's segmented labels are already tight at Default.
+  largeTextFrom: 1.15,
 };
 
 /** A screen's side margins at a window width: the wide ones from `wideFrom` on. */

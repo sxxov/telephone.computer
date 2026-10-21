@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import {
+  createElement,
   draw,
   env,
+  everyNode,
   load,
   modifierOf,
   modifiersOf,
@@ -24,6 +26,7 @@ const Chip = await load("controls/index.ts", "Chip");
 const ChipBar = await load("controls/index.ts", "ChipBar");
 const Switch = await load("controls/index.ts", "Switch");
 const useBarActions = await load("controls/index.ts", "useBarActions");
+const Surface = await load("primitives/Surface.tsx", "Surface");
 const warmNativeSymbols = (await load(
   "symbols.ts",
   "warmNativeSymbols",
@@ -57,6 +60,7 @@ async function drawOn(
       "check",
       "share",
       "search",
+      "back",
     ];
     await warmNativeSymbols(names, 24, env.theme.tokens.foreground);
     await warmNativeSymbols(names, 18, env.theme.tokens.foreground);
@@ -75,6 +79,24 @@ test("Chip: a fact is drawn without a native host on both platforms", async () =
     expect(nodes(tree, "SwiftHost")).toHaveLength(0);
     expect(nodes(tree, "ComposeHost")).toHaveLength(0);
     expect(text(tree)).toBe("Yours");
+  }
+});
+
+test("Chip: a fact's fill is the inset tone of the surface it sits on, so in a sheet it takes the modal pair's", () => {
+  for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
+    useThemeKind(kind);
+    const { surface } = env.theme.color;
+    const fillOn = (context: "modal" | undefined) => {
+      const tree = draw(Surface, {
+        level: "base",
+        ...(context === undefined ? {} : { context }),
+        children: createElement(Chip, { label: "Yours" }),
+      });
+      const chip = everyNode(tree).find((node) => node.props.accessible);
+      return styleOf(chip!).backgroundColor;
+    };
+    expect(fillOn(undefined)).toBe(surface.screen.inset);
+    expect(fillOn("modal")).toBe(surface.modal.inset);
   }
 });
 
@@ -331,6 +353,44 @@ test("bar actions on Android: M3's menu with glyphs, checks, red items and group
   choose({ nativeEvent: { key: "off" } });
   choose({ nativeEvent: { key: "share" } });
   expect(chosen).toEqual(["share"]);
+});
+
+test("on Android a leading glyph (a page's own back, the close preset) sits where the system back sits: at the start of its 48 dp target, named and pressed as the action", async () => {
+  for (const options of [
+    { leading: { label: "Back", icon: "back" } },
+    { close: true },
+  ] as const) {
+    const pressed: string[] = [];
+    const press = () => pressed.push("pressed");
+    const tree = await drawOn("android", Bar, {
+      ...("close" in options
+        ? { close: press }
+        : { leading: { ...options.leading, onPress: press } }),
+    });
+    const [left] = nodes(tree, "Stack.Toolbar").filter(
+      (node: r<Node>) => node.props.placement === "left",
+    );
+    // Not an icon button, whose glyph sits in the middle of its target, 12 dp in from the system back's.
+    expect(nodes(left, "IconButton")).toHaveLength(0);
+    const [target] = nodes(left, "Box");
+    expect(target?.props.contentAlignment).toBe("centerStart");
+    expect(modifierOf(target!, "size")).toMatchObject({
+      width: env.theme.size.hit,
+      height: env.theme.size.hit,
+    });
+    expect(modifierOf(target!, "semantics").contentDescription).toBe(
+      "close" in options ? "Close" : "Back",
+    );
+    expect(nodes(target, "ComposeIcon")[0]?.props.size).toBe(24);
+    (modifierOf(target!, "clickable").eventListener as () => void)();
+    expect(pressed).toEqual(["pressed"]);
+  }
+  // A word on the leading side stays Material's text button.
+  const word = await drawOn("android", Bar, {
+    leading: { label: "Edit", onPress: noop },
+  });
+  expect(nodes(word, "Box")).toHaveLength(0);
+  expect(nodes(word, "TextButton")).toHaveLength(1);
 });
 
 test("the back rule: a page with a large title has the chevron alone on iOS (R-8)", () => {

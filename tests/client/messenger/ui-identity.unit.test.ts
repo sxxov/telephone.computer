@@ -95,6 +95,29 @@ test("an avatar is its size role on both platforms, in the one neutral monogram 
   }
 });
 
+test("an avatar without a name to draw (an account with none yet, a bare number) shows the person glyph in the monogram's place, a group the people glyph", () => {
+  for (const kind of PLATFORMS) {
+    useThemeKind(kind);
+    const role = marks(env.theme).avatar.list;
+    for (const name of ["", "  ", "+60 12-345 6789"]) {
+      const tree = draw(Avatar, { name, size: "list" });
+      expect({ kind, name, words: text(tree) }).toEqual({
+        kind,
+        name,
+        words: "",
+      });
+      expect(symbols(tree, "person")[0]?.props.size).toBe(role.glyph);
+      expect(filled(tree, env.theme.color.content.avatarFill)).toHaveLength(1);
+    }
+    const group = draw(Avatar, { name: "", size: "list", kind: "group" });
+    expect(symbols(group, "people")).toHaveLength(1);
+    // A name keeps its monogram, and no glyph.
+    const named = draw(Avatar, { name: "Aisha", size: "list" });
+    expect(text(named)).toBe("A");
+    expect(symbols(named, "person")).toHaveLength(0);
+  }
+});
+
 test("a photo draws over the monogram, and one that fails to load leaves the monogram", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);

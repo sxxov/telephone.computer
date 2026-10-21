@@ -28,6 +28,9 @@ function Field(
       <Text textStyle="caption" tone="secondary">
         {heard}
       </Text>
+      <Text textStyle="caption" tone="secondary">
+        {`The app holds “${query}”`}
+      </Text>
     </>
   );
 }
@@ -59,6 +62,10 @@ export function SearchFieldPage() {
       <Note>
         Tap a field to start search: Cancel (iOS) or the back arrow in the field
         (Android, and Back) ends it and empties the query.
+      </Note>
+      <Note>
+        Type quickly: every letter stays in the field and reaches the app, whose
+        query is shown under each field.
       </Note>
     </Variants>
   );

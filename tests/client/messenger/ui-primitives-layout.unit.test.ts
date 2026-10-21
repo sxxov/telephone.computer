@@ -300,6 +300,51 @@ test("Box and Stack: padding, gap, direction, alignment, wrapping and placement 
   });
 });
 
+test("Stack wrap at large text: one line until the text reaches the layout's large size, then each child on a line of its own at the stack's width", () => {
+  onEach((kind) => {
+    const { largeTextFrom } = env.theme.layout;
+    expect({ kind, large: largeTextFrom > 1 }).toEqual({ kind, large: true });
+    const at = (fontScale: number) => {
+      env.window.fontScale = fontScale;
+      const style = styleOf(
+        nodes(
+          draw(Stack, {
+            direction: "horizontal",
+            gap: "item",
+            align: "center",
+            wrap: "largeText",
+          }),
+          "View",
+        )[0] as Node,
+      );
+      env.window.fontScale = 1;
+      return [style.flexDirection, style.alignItems, style.flexWrap];
+    };
+    expect({ kind, line: at(1) }).toEqual({
+      kind,
+      line: ["row", "center", undefined],
+    });
+    expect({ kind, line: at(largeTextFrom - 0.01) }).toEqual({
+      kind,
+      line: ["row", "center", undefined],
+    });
+    expect({ kind, lines: at(largeTextFrom) }).toEqual({
+      kind,
+      lines: ["column", undefined, undefined],
+    });
+    // A vertical stack is one child to a line already.
+    env.window.fontScale = 2;
+    const vertical = styleOf(
+      nodes(
+        draw(Stack, { wrap: "largeText", align: "center" }),
+        "View",
+      )[0] as Node,
+    );
+    env.window.fontScale = 1;
+    expect(vertical.alignItems).toBe("center");
+  });
+});
+
 /** The pressable a Touchable draws, and its content's text colour. */
 function touchable(props: r<Record<string, unknown>>) {
   const tree = draw(Touchable, {

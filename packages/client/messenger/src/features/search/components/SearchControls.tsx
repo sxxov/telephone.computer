@@ -19,11 +19,12 @@ export type SearchControlsProps = {
  * standard icon button that opens the platform's menu (the system menu on
  * iOS, M3 Expressive's on Android) with the chosen order checked (R3-31,
  * R3-32). It sits over the results, because iOS hides bar buttons while
- * search is active.
+ * search is active. At large text Sort takes a line of its own under the
+ * scope, at its end, so the scope's words are never cut short.
  */
 export function SearchControls(props: r<SearchControlsProps>) {
   return (
-    <Stack direction="horizontal" gap="item" align="center">
+    <Stack direction="horizontal" gap="item" align="center" wrap="largeText">
       <SegmentedControl
         items={SEARCH_TABS}
         selected={props.state.tab}
@@ -37,6 +38,7 @@ export function SearchControls(props: r<SearchControlsProps>) {
       <IconButton
         icon="sort"
         accessibilityLabel="Sort results"
+        layout={{ align: "end" }}
         menu={{
           items: SEARCH_SORTS.map((sort) => ({
             key: sort.key,

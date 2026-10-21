@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   BackHandler,
   Keyboard,
@@ -64,10 +64,9 @@ export function SearchFieldAndroid(
   const glyphs = useGlyphs();
   const query = useEchoedQuery(props.value, state.change);
   const colors = searchColors(theme, props.placement);
-  const [drawn, setDrawn] = useState(0);
   const leave = () => {
     Keyboard.dismiss();
-    setDrawn((count: number) => count + 1);
+    query.redraw();
     state.end();
   };
   useBackLeaves(state.active, leave);
@@ -82,8 +81,8 @@ export function SearchFieldAndroid(
     <View style={placement} onTouchStart={state.begin}>
       <NativeHost matchContents={{ vertical: true }} minHeight={size}>
         <SearchFieldView
-          key={drawn}
-          value={query.shown}
+          key={query.write.drawn}
+          value={query.write.text}
           placeholder={props.placeholder}
           searchIcon={glyphs.leading}
           clearIcon={glyphs.clear}

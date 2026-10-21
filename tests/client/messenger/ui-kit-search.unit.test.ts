@@ -208,26 +208,107 @@ test("on Android typing starts search too, and the search key submits", () => {
   env.system.os = "ios";
 });
 
-test("Android's field keeps what was typed: a stale echo of the query is never written to it, and the app's own query is", () => {
-  const { field, props } = searching("android");
+/**
+ * Android's module field as its Kotlin draws it (SearchField.kt): it keeps
+ * its own text and reports each letter; it takes its `value` prop only when
+ * the prop changes and differs from that text (`LaunchedEffect`), and starts
+ * afresh from the prop under a new key. What the app renders reaches it only
+ * at `land()`: under load the person types ahead of the JS thread.
+ */
+function moduleField(field: r<Mounted>) {
   const view = () => one(field.tree, "SearchFieldView");
-  const report = (query: string) =>
-    call(view(), "onQueryChange", { nativeEvent: { query } });
-  report("a");
-  report("ab");
-  field.update({ ...props, value: "a" });
+  const keyOf = (node: r<Node>) => (node as { key?: unknown }).key;
+  let text = String(view().props.value);
+  let prop = text;
+  let key = keyOf(view());
+  return {
+    type(letters: string) {
+      for (const letter of letters) {
+        text += letter;
+        call(view(), "onQueryChange", { nativeEvent: { query: text } });
+      }
+    },
+    land() {
+      const next = String(view().props.value);
+      if (keyOf(view()) !== key) {
+        key = keyOf(view());
+        text = next;
+      } else if (next !== prop && next !== text) text = next;
+      prop = next;
+    },
+    get text() {
+      return text;
+    },
+  };
+}
+
+test("Android's field keeps every letter typed faster than the app echoes them: no echo is written back, however late, and the app's own query is", () => {
+  const { field, heard, props } = searching("android");
+  const native = moduleField(field);
+  const typed = () =>
+    heard
+      .filter((line) => line.startsWith("query "))
+      .map((line) => line.slice("query ".length));
+  const render = (value: string) => {
+    field.update({ ...props, value });
+    field.flush();
+  };
+  // The app echoes the query it heard `back` reports ago: its render reaches the field after the next letters.
+  const echo = (back = 0) => render(typed().at(-1 - back) ?? "");
+  native.type("l");
+  echo();
+  native.type("y");
+  native.land();
+  native.type("c");
+  echo(1);
+  native.land();
+  native.type("h");
+  echo(1);
+  echo();
+  native.type("ee");
+  native.land();
+  echo(1);
+  native.land();
+  echo();
+  native.land();
+  expect(native.text).toBe("lychee");
+  expect(typed()).toEqual(["l", "ly", "lyc", "lych", "lyche", "lychee"]);
+  // The app's own query between letters (a recent search chosen) is written, and typing goes on from it.
+  render("satay");
+  native.land();
+  expect(native.text).toBe("satay");
+  native.type("s");
+  native.land();
+  echo();
+  native.land();
+  expect(native.text).toBe("satays");
+  // The same recent search again: the prop cannot carry it, so the field is drawn afresh with it.
+  render("satay");
+  native.land();
+  expect(native.text).toBe("satay");
+  render("");
+  native.land();
+  expect(native.text).toBe("");
+  env.system.os = "ios";
+});
+
+test("on Android leaving search draws the field afresh once, empty, which drops its focus", () => {
+  const { field, props } = searching("android");
+  const native = moduleField(field);
+  call(nodes(field.tree, "View")[0]!, "onTouchStart");
   field.flush();
-  expect(view().props.value).toBe("");
-  field.update({ ...props, value: "ab" });
+  native.type("mum");
+  field.update({ ...props, value: "mum" });
   field.flush();
-  expect(view().props.value).toBe("ab");
-  // A recent search chosen, then an empty query: the app's own values are written.
-  field.update({ ...props, value: "satay" });
-  field.flush();
-  expect(view().props.value).toBe("satay");
+  const key = (one(field.tree, "SearchFieldView") as { key?: unknown }).key;
+  call(pressable(field.tree, "Close search"), "onPress");
   field.update({ ...props, value: "" });
   field.flush();
-  expect(view().props.value).toBe("");
+  native.land();
+  expect(native.text).toBe("");
+  expect((one(field.tree, "SearchFieldView") as { key?: unknown }).key).toBe(
+    String(Number(key) + 1),
+  );
   env.system.os = "ios";
 });
 

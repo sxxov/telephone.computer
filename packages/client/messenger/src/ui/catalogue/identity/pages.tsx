@@ -59,6 +59,18 @@ const MARKED: readonly (AvatarProps & { variant: string })[] = [
     size: "list",
     photo: "file:///nothing-here.jpg",
   },
+  {
+    variant: "No name yet (an account without one): the person glyph",
+    name: "",
+    size: "header",
+    addBadge: true,
+  },
+  {
+    variant: "A bare number: the person glyph",
+    name: "+60 12-345 6789",
+    size: "chatRow",
+    badge: "whatsapp",
+  },
 ];
 
 export function AvatarPage() {

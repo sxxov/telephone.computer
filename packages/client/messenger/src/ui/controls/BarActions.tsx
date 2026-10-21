@@ -10,6 +10,7 @@ import {
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { barAvatarButton, type BarPerson } from "./barAvatar";
+import { androidLeadingGlyph } from "./native/barLeading";
 import { AndroidBarMenu, iosMenuChildren } from "./native/barMenu";
 
 /**
@@ -124,21 +125,24 @@ function trailingButtons(
   });
 }
 
-/** The leading button: the close preset's X, or the screen's own action. */
+/** The leading button: the close preset's X, or the screen's own action. On Android a glyph sits where the system back's does. */
 function leadingButton(
   theme: r<Theme>,
   options: r<BarActionsOptions>,
   symbols: Symbols,
 ): ReactElement | null {
-  if (options.close !== undefined)
-    return barSymbolButton(
-      theme.platform,
-      { label: "Close", icon: "close", onPress: options.close },
-      symbols("close"),
-    );
-  return options.leading === undefined
-    ? null
-    : actionButton(theme, options.leading, symbols);
+  const action: r<BarAction> | undefined =
+    options.close === undefined
+      ? options.leading
+      : { label: "Close", icon: "close", onPress: options.close };
+  if (action === undefined) return null;
+  if (
+    theme.platform === "android" &&
+    action.icon !== undefined &&
+    action.avatar === undefined
+  )
+    return androidLeadingGlyph(theme, action, symbols(action.icon));
+  return actionButton(theme, action, symbols);
 }
 
 /** The overflow menu: the system menu on iOS, its items its direct children; M3 Expressive's menu on Android. */

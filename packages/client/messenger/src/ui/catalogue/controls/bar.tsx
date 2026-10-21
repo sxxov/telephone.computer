@@ -43,6 +43,9 @@ const BARS: Readonly<Record<string, BarActionsOptions>> = {
       onSelect: NOTHING,
     },
   },
+  back: {
+    leading: { label: "Back", icon: "back", onPress: NOTHING },
+  },
   leading: {
     leading: { label: "Edit", onPress: NOTHING },
     trailing: [
@@ -55,13 +58,14 @@ const BARS: Readonly<Record<string, BarActionsOptions>> = {
 const NOTES: Readonly<Record<string, string>> = {
   close:
     "This page's bar: Close; Search and a prominent Done kept apart; a menu with a picked group, a glyph, a disabled and a destructive item.",
+  back: "This page's own back (a page with stages): on Android its arrow sits where the system back's does.",
   leading: "This page's bar: a word on the leading side, two glyphs trailing.",
 };
 
-/** `?open=leading` shows the second bar. */
+/** `?open=leading` shows the second bar, `?open=back` a page's own back. */
 export function UseBarActionsPage() {
   const { open } = useLocalSearchParams<{ open?: string }>();
-  const kind = open === "leading" ? "leading" : "close";
+  const kind = open === "leading" || open === "back" ? open : "close";
   const bar = useBarActions(BARS[kind] ?? { trailing: [] });
   return (
     <Variants>

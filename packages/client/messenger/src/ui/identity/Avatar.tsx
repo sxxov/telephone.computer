@@ -2,6 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
 import { HIDDEN } from "../components/a11y";
+import { Icon } from "../primitives/Icon";
 import { Touchable } from "../primitives/Touchable";
 import { marks } from "../theme/marks";
 import { SHAPE_OF } from "../theme/expressive";
@@ -21,6 +22,12 @@ export type AvatarSize =
   | "bar";
 
 export type AvatarProps = {
+  /**
+   * The person's or chat's name, for the monogram. A name with no letter in
+   * it (none yet, as an account that has not given one: pass "", not a
+   * label such as "Your account"; or a bare number) draws the person glyph,
+   * or the people glyph for a group, in the monogram's place.
+   */
   name: string;
   size: AvatarSize;
   /** What picks the monogram's look when two names match: the chat's or the person's id. */
@@ -54,6 +61,21 @@ function spoken(props: r<AvatarProps>): string | undefined {
     : `${props.accessibilityLabel}, ${networkLabel(props.badge)}`;
 }
 
+/** A name with a letter to draw as its monogram; without one the avatar draws a glyph. */
+const LETTER = /\p{L}/u;
+
+/** What sits in the monogram's place for a name with no letter: the person, or people for a group. */
+function unnamedGlyph(props: r<AvatarProps>) {
+  if (LETTER.test(props.name)) return undefined;
+  return (
+    <Icon
+      name={props.kind === "group" ? "people" : "person"}
+      size={{ avatar: props.size, part: "glyph" }}
+      tone="secondary"
+    />
+  );
+}
+
 /** The mark at the bottom corner: the (+) when a photo can be set, else the network's logo. */
 function bottomMark(props: r<AvatarProps>, logo: number) {
   if (props.addBadge === true)
@@ -71,7 +93,7 @@ function bottomMark(props: r<AvatarProps>, logo: number) {
  * (DC-33). A person is a circle on both platforms; on Android a group chat
  * takes M3 Expressive's 4-sided cookie, its photo seen through the shape
  * (ui.md 1.10). `seed` changes nothing: every monogram is the one neutral
- * grey (C135).
+ * grey (C135). A name with no letter draws the person glyph instead.
  */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
@@ -103,6 +125,7 @@ export function Avatar(props: r<AvatarProps>) {
         onPhotoError={props.onPhotoError}
         shape={shape}
         around={around}
+        glyph={unnamedGlyph(props)}
       />
       {bottom === null ? null : (
         <CornerMark {...corner} at="bottom" mark={bottom} />

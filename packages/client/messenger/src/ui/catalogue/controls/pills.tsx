@@ -5,6 +5,7 @@ import {
   Chip,
   ChipBar,
   SegmentedControl,
+  Surface,
   Switch,
   type ChipBarProps,
   type ChipProps,
@@ -57,6 +58,14 @@ export function ChipPage() {
           </Cluster>
         </Variant>
       ))}
+      <Variant name="A fact in a sheet: the inset tone of the sheet's own pair">
+        <Surface level="base" context="modal" shape="card" padding="item">
+          <Cluster>
+            <Chip label="Yours" />
+            <Chip label="Shared by Mei" icon="person" />
+          </Cluster>
+        </Surface>
+      </Variant>
     </Variants>
   );
 }

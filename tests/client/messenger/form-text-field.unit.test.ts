@@ -182,6 +182,45 @@ test("typing is reported as it is typed, and the app's own echo of it is never w
   expect(writes()).toEqual([]);
 });
 
+test("on Android letters typed faster than the app echoes them are all kept: no echo is written to the field, however late, and the app's own value between letters is", () => {
+  useThemeKind("android");
+  nativeTexts.length = 0;
+  const typed: string[] = [];
+  const props = { ...NAME, value: "", onChange: (v: string) => typed.push(v) };
+  const shown = mount(FormTextField, props);
+  shown.flush();
+  // The field keeps its own text and reports each letter; the app echoes what it heard `back` reports ago.
+  let inField = "";
+  const type = (letters: string) => {
+    for (const letter of letters) {
+      inField += letter;
+      call(one(shown.tree, "OutlinedTextField"), "onValueChange", inField);
+    }
+  };
+  const render = (value: string) => {
+    shown.update({ ...props, value });
+    shown.flush();
+  };
+  const echo = (back = 0) => render(typed.at(-1 - back) ?? "");
+  type("ly");
+  echo(1);
+  type("c");
+  echo(1);
+  echo();
+  type("h");
+  // The app empties the field between two letters: that is written, and typing goes on from it.
+  render("");
+  expect(writes()).toEqual([""]);
+  inField = "";
+  type("lyc");
+  echo(2);
+  type("hee");
+  echo(1);
+  echo();
+  expect(writes()).toEqual([""]);
+  expect(typed.at(-1)).toBe("lychee");
+});
+
 test("a value the field did not report is written to it: a name restored after the app was killed", () => {
   useThemeKind("ios");
   const shown = mount(FormTextField, { ...NAME, value: "" });
