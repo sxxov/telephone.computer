@@ -223,7 +223,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-24 | First run, linking and pairing on the kit | UL-17 | orch | done | d3a530ec |
 | UL-25 | New Space, plans, invite and the Space screen on the kit | UL-14, UL-17, UL-20 | orch | todo | |
 | UL-26 | The account says how it signs in | — | orch | done | 1a179436 |
-| UL-30 | Remove the old kit | UL-21…UL-25 | orch | todo | |
+| UL-27 | Kit polish from the screen cards | UL-22 | orch | todo | |
+| UL-30 | Remove the old kit | UL-21…UL-25, UL-27 | orch | todo | |
 | UL-31 | Both platforms captured for the fourth review | UL-30 | orch, user | todo | |
 | UL-40 | The logic track | UL-31 | orch | todo | |
 
@@ -3815,6 +3816,21 @@ Ledger row: R3-59 (data part).
 Acceptance: an API test for one and two linked providers; client test.
 
 Commit: `Tell the app which providers sign the account in`
+
+### UL-27 Kit polish from the screen cards
+
+Added by the orchestrator, 2026-10-21, from what the screen cards found in the kit. Files: the kit folders named, their catalogue pages and tests; `docs/scratch/agents/bin/` capture scripts.
+
+Steps:
+1. SearchField under fast input: adb-typed letters were dropped on Android ("lycheee" arrived as "lcyc") under load; write a unit test that types quickly through the echo logic and fix it if the logic drops input (not only load).
+2. The search scope control truncates ("Messag…") beside Sort at the largest text: let Sort move to its own line at large text sizes.
+3. The fact Chip's fill is the screen's inset tone inside sheets: take it from SurfaceContext.
+4. A page's own back action on Android sits about 18 px in from the system back (useBarActions): align it.
+5. Captures: hide the dev build's floating tools button for shot.sh and kit-shots.sh.
+
+Acceptance: unit tests for 1–4; the affected Kit pages recaptured on Android.
+
+Commit: `Polish the kit from the screen cards`
 
 ### UL-30 Remove the old kit
 
