@@ -51,18 +51,18 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
 | DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | open |
-| DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | open |
-| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | open |
-| DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | open |
+| DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | doing: ProfileHeader, ActionTiles `2c0827f9`; chat settings UL-23 |
+| DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | doing: IconList, BulletList `2c0827f9`; UL-24, UL-25 |
+| DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | doing: Art in the kit `2c0827f9`; SpaceIllustration and GiftArt UL-25 |
 | DC-29 | Sign-in surfaces | WelcomePage, SignInSheet (buttons stack, failure text) | a SignInProviders pattern | UL-24 | open |
 | DC-30 | Disabled state | 4 looks (opacity, disabled tokens, native disabled, none; the disabled text button draws a filled chip, UL-04) | Touchable state layers | UL-10 | done `d3fc55e3` |
-| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: `copyText` `35f122be`; CodeDisplay UL-17 |
+| DC-31 | "Copied" feedback | CopyCodeButton, invite link copy | `copyText`, CodeDisplay | UL-05, UL-17 | doing: copyText, CodeDisplay `2c0827f9`; CopyCodeButton UL-24 |
 | DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | done `d3fc55e3` (rings read the surface behind them) |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
 | DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | open |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | doing: LinkText `2cb72b7c`; LegalLinks UL-24, MessageText UL-21 |
-| DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | open |
+| DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | doing: SearchablePickerSheet `2c0827f9`; feature phone fields UL-24 |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | done `cfa72747` |
 | DL-01 | Paged read | 9 hooks, 5 drains, 4 resets | usePagedRead | UL-05 | done `35f122be` (useEveryChat and search drain: UL-40) |
 | DL-02 | Query keys and defaults | 6 factories, 9 raw arrays, per-hook staleTime | qk, makeQueryClient | UL-40 | open |
@@ -102,7 +102,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-02 | Android Link button visible, with a background | Button | UL-11, UL-24 | done in the kit `2cb72b7c` (Link Apps); UL-24 finishes |
 | R3-03 | iOS buttons are Liquid Glass | R-3, Button | UL-11 | doing: iOS glass in code `2cb72b7c`; not device-checked (no iOS dev client) |
 | R3-04 | "+ Link" icon | Button `icon` on both platforms | UL-11, UL-24 | done in the kit `2cb72b7c`; UL-24 finishes |
-| R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | open |
+| R3-05 | Pairing code aligned, symmetric padding | CodeDisplay | UL-17, UL-24 | doing: kit `2c0827f9`; screens follow |
 | R3-06 | Callout and demo for Live Activity / PiP | Callout `media` | UL-15, UL-24 | open |
 | R3-07 | iOS PiP | Live Activity captured, PiP prototyped, both shown (owner, RFC §11) | DR-11 | open |
 | R3-08 | Primary button highlighted again | R-4, ActionArea | UL-11, UL-24 | doing: ActionArea `2cb72b7c`; Notifications UL-24 |
@@ -133,27 +133,27 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | doing: SheetScreen `58967b94`; Sources UL-22 |
 | R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | doing: Sheet title on both platforms `cfa72747`; Sources UL-22 |
 | R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | open |
-| R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | open |
-| R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | open |
-| R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | doing: icon roles `d3fc55e3`; ActionTiles UL-17 |
+| R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | doing: kit `2c0827f9`; screens follow |
+| R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | doing: kit `2c0827f9`; screens follow |
+| R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | doing: icon roles `d3fc55e3`, ActionTiles `2c0827f9`; chat settings UL-23 |
 | R3-39 | The green dot: explain or remove | not a sync status: the WhatsApp network badge drawn inline beside the subtitle; removed there, the avatar keeps its corner badge | UL-23 | doing: kit `78f2750d`; screens follow |
 | R3-40 | New Space intro icons too small on iOS | HeroIcon size roles | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-41 | Callout on Choose Chats | Callout | UL-25 | open |
-| R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | open |
-| R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | open |
+| R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
+| R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
 | R3-44 | One search bar | SearchField | UL-13 | doing: kit `97386b9c`; Choose Chats UL-25 |
 | R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
 | R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | doing: FlowPage `58967b94`; new Space UL-25 |
 | R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
 | R3-48 | Callout on Details | Callout | UL-25 | open |
 | R3-49 | Plan icon smaller | HeroIcon size role | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
-| R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | open |
+| R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
 | R3-51 | "Your space" row at the end of the page | screen order | UL-25 | open |
 | R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | open |
 | R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | doing: AddressField `97386b9c`; invite page UL-25 |
 | R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | doing: radio in the kit `30eb4992`; plans UL-25 |
-| R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | open |
-| R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | open |
+| R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
+| R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | doing: kit `2c0827f9`; screens follow |
 | R3-57 | iOS round check | R-5, SelectionMark | UL-12, UL-25 | doing: iOS round check in the kit `30eb4992` (unit test only); Space screen UL-25 |
 | R3-58 | Clear as a destructive chip | Chip `tone="destructive"` | UL-11, UL-23 | doing: destructive Chip `2cb72b7c`; Storage UL-23 |
 | R3-59 | Delete dialog: only the signed-in provider | account sign-in providers | UL-26, UL-23 | doing: the dialog offers only the account's providers `1a179436`; UL-23 restyles it |

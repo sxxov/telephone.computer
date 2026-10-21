@@ -219,8 +219,8 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-17 | Shared patterns | UL-11, UL-12, UL-13, UL-15 | orch | done | 2c0827f9 |
 | UL-21 | The conversation and Forward on the kit | UL-14, UL-17, UL-20 | orch | todo | |
 | UL-22 | Search, Sources and the memory sheet on the kit | UL-14, UL-16, UL-20 | orch | todo | |
-| UL-23 | Chat settings and Settings on the kit | UL-17, UL-20, UL-26 | orch | todo | |
-| UL-24 | First run, linking and pairing on the kit | UL-17, UL-20 | orch | todo | |
+| UL-23 | Chat settings and Settings on the kit | UL-17, UL-26 | orch | todo | |
+| UL-24 | First run, linking and pairing on the kit | UL-17 | orch | todo | |
 | UL-25 | New Space, plans, invite and the Space screen on the kit | UL-14, UL-17, UL-20 | orch | todo | |
 | UL-26 | The account says how it signs in | — | orch | done | 1a179436 |
 | UL-30 | Remove the old kit | UL-21…UL-25 | orch | todo | |
@@ -3760,7 +3760,7 @@ their tests.
 
 Steps: search on ListScreen with search at the top, the Messages heading shown, the sort Menu; Sources on
 SheetScreen with its title on both platforms and no gap; one MemoryRow for search, sources and the memory sheet; the
-memory sheet on Sheet. Ledger rows: R3-24, R3-28…R3-35, DC-25.
+memory sheet on Sheet; Row and FormRow take their fill from SurfaceContext so rows inside dark sheets stay lighter than the sheet (UL-17's finding). Ledger rows: R3-24, R3-28…R3-35, DC-25.
 
 Acceptance: screen tests; every search, sources and memory sheet state on both platforms on the board.
 
