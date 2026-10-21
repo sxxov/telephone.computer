@@ -2,10 +2,14 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import { env } from "./ui.support";
+import { env, load } from "./ui.support";
 
 const { holdSplashUntil } =
   await import("../../../packages/client/messenger/src/ui/splash");
+const holdSplashForIcons = (await load(
+  "screens/AppRoot.tsx",
+  "holdSplashForIcons",
+)) as unknown as (report: (error: unknown) => void) => void;
 const {
   BAR_SYMBOLS,
   BAR_SYMBOL_SIZE,
@@ -95,15 +99,34 @@ test("a font that fails to load is reported and the splash still hides", async (
   });
 });
 
-test("the root layout takes the splash hold at module scope with the font load, and draws the bar symbols at start", () => {
-  const hold = layout.indexOf("holdSplashUntil(loadSymbolFont()");
+test("the root layout takes the splash hold at module scope, reporting a font that fails to the error reporter", () => {
+  const hold = layout.indexOf("holdSplashForIcons(reportError)");
   expect(hold).toBeGreaterThan(-1);
   expect(hold).toBeLessThan(layout.indexOf("function RootLayout"));
-  expect(layout).toContain("Sentry.captureException(error)");
-  expect(layout).toContain(
-    "warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, color)",
-  );
-  expect(layout).toContain("<WarmBarSymbols />");
+});
+
+test("holdSplashForIcons holds the splash for the icon font in the tick it is called, and reports a failed load", async () => {
+  await on("android", async () => {
+    let loaded!: () => void;
+    env.native.fontLoad = () =>
+      new Promise<void>((done) => {
+        loaded = done;
+      });
+    holdSplashForIcons(() => undefined);
+    expect(env.native.events).toEqual(["font", "prevent"]);
+    loaded();
+    await settle();
+    expect(env.native.events).toEqual(["font", "prevent", "hide"]);
+  });
+  await on("android", async () => {
+    const failure = new Error("font_missing");
+    env.native.fontLoad = () => Promise.reject(failure);
+    const reported: unknown[] = [];
+    holdSplashForIcons((error: unknown) => reported.push(error));
+    await settle();
+    expect(reported).toEqual([failure]);
+    expect(env.native.events).toEqual(["font", "prevent", "hide"]);
+  });
 });
 
 test("on Android a bar symbol is drawn once per name, size and colour, and read back from what is drawn", async () => {

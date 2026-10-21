@@ -1,4 +1,3 @@
-import * as Sentry from "@sentry/react-native";
 import { QueryClientProvider } from "@tanstack/react-query";
 import {
   Stack,
@@ -6,8 +5,6 @@ import {
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import { useEffect } from "react";
-import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SafeAreaProvider } from "react-native-safe-area-context";
 import { apiEvents, appApi } from "../src/api/app";
 import type { ApiEvent } from "../src/api/client";
 import { ApiContext } from "../src/api/context";
@@ -33,34 +30,24 @@ import {
   useSetupStatus,
 } from "../src/features/sync/setup";
 import { findFact } from "../src/features/sync/setup-status";
+import { PLATFORM } from "../src/lib/platform/platform";
+import {
+  monitored,
+  reportError,
+  startMonitoring,
+} from "../src/lib/platform/monitoring";
 import { appReadModel } from "../src/native/app";
 import { ReadModelContext } from "../src/native/context";
-import { sentryOptions } from "../src/sentry";
-import { DialogHost, PickerHost, SnackbarHost } from "../src/ui";
-import { ShellStack, useBar } from "../src/ui/shell/ShellStack";
-import { holdSplashUntil } from "../src/ui/splash";
-import {
-  BAR_SYMBOLS,
-  BAR_SYMBOL_SIZE,
-  loadSymbolFont,
-  warmNativeSymbols,
-} from "../src/ui/symbols";
-import { useTheme } from "../src/ui/theme/useTheme";
+import { AppRoot, ShellStack, holdSplashForIcons, useBar } from "../src/ui";
 
 // Errors only, scrubbed (C111); without a DSN there is no init.
-const sentry = sentryOptions(
-  process.env.EXPO_PUBLIC_SENTRY_DSN_MESSENGER,
-  __DEV__ ? "development" : "production",
-);
-if (sentry !== undefined) Sentry.init(sentry);
+startMonitoring();
 
 // The splash stays up until the Material Symbols font is loaded, so Android icons
 // are drawn from the first frame instead of popping in as their rows mount. This
 // runs when the module loads, before expo-router asks the splash to stay up. A
 // failure is reported, and the splash hides anyway.
-void holdSplashUntil(loadSymbolFont(), (error: unknown) =>
-  Sentry.captureException(error),
-);
+holdSplashForIcons(reportError);
 
 /**
  * The screens that use the platform's own header, by route and title (M14).
@@ -163,16 +150,6 @@ function ChangeFeed() {
   return null;
 }
 
-// The symbols bars and toolbars draw are drawn once at start (Android), in the
-// bar's colour, so the first bar finds its icons drawn.
-function WarmBarSymbols() {
-  const color = useTheme().tokens.foreground;
-  useEffect(() => {
-    void warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, color);
-  }, [color]);
-  return null;
-}
-
 // The app's screens. Chats, the conversation, the update screen and the Space
 // routes use the platform's own bar (C132): the route says what is the same
 // every time (its title, a large title, a transparent bar over the list) and
@@ -182,7 +159,6 @@ function WarmBarSymbols() {
 // flow) declares its bars in that stack, so this stack's is off.
 function Routes() {
   const bar = useBar();
-  const platform = useTheme().platform;
   return (
     <ShellStack>
       <Stack.Screen
@@ -224,7 +200,7 @@ function Routes() {
         options={{ title: "Shared memories" }}
       />
       {/* The new Space flow is a stack of its own, a full-screen page flow on both platforms; its steps declare their bars. */}
-      <Stack.Screen name="groups/new" options={flowPresentation(platform)} />
+      <Stack.Screen name="groups/new" options={flowPresentation(PLATFORM)} />
       {/* The Space screen is a native form below the bar, in Google's Settings look on Android; the Space's name is the bar's title, which the screen sets. */}
       <Stack.Screen
         name="groups/[id]"
@@ -265,28 +241,21 @@ function RootLayout() {
     <ApiContext value={appApi}>
       <ReadModelContext value={appReadModel}>
         <QueryClientProvider client={queryClient}>
-          <SafeAreaProvider>
-            <WarmBarSymbols />
-            <ApiNavigation />
-            <FirstRunGate />
-            <ReadModelChanges />
-            <OutboxDelivery />
-            <DeviceSync />
-            <ChangeFeed />
-            <JoinPendingInvite />
-            {/* The keyboard is keyboard-controller's: the conversation's list and composer follow it frame by frame. */}
-            <KeyboardProvider>
-              <Routes />
-            </KeyboardProvider>
-            {/* The dialogs, searchable picks and snackbar any screen asks for, drawn once over every route (`dialogs`, `pickers`, `snackbar`). */}
-            <DialogHost />
-            <PickerHost />
-            <SnackbarHost />
-          </SafeAreaProvider>
+          <ApiNavigation />
+          <FirstRunGate />
+          <ReadModelChanges />
+          <OutboxDelivery />
+          <DeviceSync />
+          <ChangeFeed />
+          <JoinPendingInvite />
+          {/* Safe areas, the keyboard, the bar symbols and the hosts of the dialogs, searchable picks and snackbar any screen asks for, drawn once over every route. */}
+          <AppRoot>
+            <Routes />
+          </AppRoot>
         </QueryClientProvider>
       </ReadModelContext>
     </ApiContext>
   );
 }
 
-export default Sentry.wrap(RootLayout);
+export default monitored(RootLayout);

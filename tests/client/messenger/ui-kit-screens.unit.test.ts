@@ -1,8 +1,10 @@
 import { folderContract, noop } from "./ui-kit.support";
 
 // RFC §7.9: ScreenHeader, ListScreen, FormScreen, SheetScreen, FlowPage, SelectionBar; with UL-24 the flow's
-// stack, the welcome's brand page and the web page a sign-in opens.
+// stack, the welcome's brand page and the web page a sign-in opens; with UL-30 the root every route runs in, the
+// stack of routes with the bar options of each look, and the splash hold the root layout takes.
 const RFC = [
+  "AppRoot",
   "BrandPage",
   "FlowPage",
   "FlowStack",
@@ -11,7 +13,10 @@ const RFC = [
   "ScreenHeader",
   "SelectionBar",
   "SheetScreen",
+  "ShellStack",
   "WebPage",
+  "holdSplashForIcons",
+  "useBar",
 ];
 
 const header = {
@@ -26,6 +31,13 @@ const header = {
 };
 
 folderContract("screens", RFC, {
+  // The providers and hosts every route runs in; the routes are its children.
+  AppRoot: { props: { children: "Routes" }, shows: "Routes" },
+  // The navigator: its routes are the stack's children, and a bar option set is a hook's data, not a drawing.
+  ShellStack: { props: { children: "Routes" }, shows: "Routes" },
+  useBar: { props: {}, hook: true, quiet: true },
+  // It takes the hold and returns: nothing is drawn.
+  holdSplashForIcons: { props: {}, quiet: true },
   BrandPage: {
     props: { children: "Sign-in buttons" },
     shows: "Sign-in buttons",

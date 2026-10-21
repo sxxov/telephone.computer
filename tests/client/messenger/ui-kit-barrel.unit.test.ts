@@ -21,10 +21,10 @@ const FOLDERS = [
   "domain/gallery",
 ];
 
-/** Kit-only parts a folder exports for the kit's own use, never for screens. */
-const KIT_ONLY = ["NativeText"];
+/** Kit-only parts a folder exports for the kit's own use, never for screens: NativeText, and the services' hosts, which `AppRoot` mounts once. */
+const KIT_ONLY = ["NativeText", "DialogHost", "SnackbarHost", "PickerHost"];
 
-/** The services a feature calls; their hosts are components. */
+/** The services a feature calls; their hosts are `AppRoot`'s. */
 const SERVICES = ["dialogs", "pickers", "snackbar"];
 
 /** Namespaces of parts a screen composes: the illustration parts. */

@@ -7,7 +7,6 @@ import {
   ChoiceCard,
   CodeDisplay,
   IconList,
-  PickerHost,
   pickers,
   ProfileHeader,
   SearchablePickerSheet,
@@ -19,6 +18,7 @@ import {
   type ProfileHeaderProps,
   type SearchablePickerSheetProps,
 } from "../../index";
+import { PickerHost } from "../../patterns";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 type Tile = ActionTilesProps["actions"][number];

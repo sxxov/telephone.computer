@@ -1,29 +1,2 @@
 {
-  "packages/client/messenger/app/_layout.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 8
-    }
-  },
-  "packages/client/messenger/app/index.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 1
-    }
-  },
-  "packages/client/messenger/app/native-lab.tsx": {
-    "telephone.computer/ui/allowed-imports": {
-      "count": 10
-    },
-    "telephone.computer/ui/no-native-ui": {
-      "count": 1
-    },
-    "telephone.computer/ui/no-platform-branch": {
-      "count": 2
-    },
-    "telephone.computer/ui/no-style": {
-      "count": 9
-    }
-  }
 }

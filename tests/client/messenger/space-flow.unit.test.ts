@@ -462,7 +462,7 @@ test("each route of the flow is a file of the nested stack under app/groups/new,
     ).toBe(false);
   const layout = app("app/_layout.tsx");
   expect(layout).toContain(
-    '<Stack.Screen name="groups/new" options={flowPresentation(platform)} />',
+    '<Stack.Screen name="groups/new" options={flowPresentation(PLATFORM)} />',
   );
   expect(layout).toContain('name="groups/[id]"');
   expect(layout).toContain('name="join/[token]"');

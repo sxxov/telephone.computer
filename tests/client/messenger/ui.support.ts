@@ -228,12 +228,18 @@ await mock.module(resolved("@sentry/react-native"), () => ({
   captureException: (error: unknown) => {
     env.native.reported.push(error);
   },
+  // Started with the options it is given; the root component comes back as it went in.
+  init: (options: unknown) => {
+    env.native.started.push(options);
+  },
+  wrap: (root: unknown) => root,
 }));
 await mock.module(resolved("expo-glass-effect"), () => ({
   GlassView: "GlassView",
   GlassContainer: "GlassContainer",
 }));
 await mock.module(resolved("react-native-safe-area-context"), () => ({
+  SafeAreaProvider: "SafeAreaProvider",
   useSafeAreaInsets: () => env.insets,
 }));
 // The clipboard: each text the app copies is recorded in `env.native.copied`, and what the system answers is
@@ -340,6 +346,8 @@ export const env = {
     prompts: [] as PromptCall[],
     /** The errors the app reported to Sentry, in order. */
     reported: [] as unknown[],
+    /** The options Sentry was started with, in order. */
+    started: [] as unknown[],
     /** Every value set and animation started, in order, and whether an animation ends finished. */
     motion: [] as string[],
     finishes: true,

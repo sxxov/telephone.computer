@@ -152,6 +152,22 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "Someone else's page inside the app: a sign-in", owner: "WebPage" },
     { job: "A route shown as a sheet", owner: "SheetScreen" },
     { job: "The bar of selection mode", owner: "SelectionBar" },
+    {
+      job: "What every route runs in: safe areas, keyboard, the service hosts",
+      owner: "AppRoot",
+    },
+    {
+      job: "The app's one stack of routes, with the shared bar options",
+      owner: "ShellStack",
+    },
+    {
+      job: "A route's bar options by look: standard, large title, form, sheet",
+      owner: "useBar",
+    },
+    {
+      job: "The splash, held until the icon font is loaded",
+      owner: "holdSplashForIcons",
+    },
   ],
   patterns: [
     { job: "A profile's photo, name and subtitle", owner: "ProfileHeader" },

@@ -2,7 +2,7 @@ import { requireNativeView, requireOptionalNativeModule } from "expo";
 import type { ComponentType } from "react";
 import type { ContextPreviewProps } from "./types";
 
-export type { ContextAction, ContextPreviewProps } from "./types";
+export type { ContextPreviewProps } from "./types";
 
 /**
  * The system's long-press menu over its first child, lifted with no shadow

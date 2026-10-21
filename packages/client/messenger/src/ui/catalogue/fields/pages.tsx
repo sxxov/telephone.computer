@@ -5,13 +5,13 @@ import {
   FormScreen,
   MessageInput,
   PhoneNumberField,
-  PickerHost,
   TextField,
   type AddressFieldProps,
   type MessageInputProps,
   type PhoneNumberFieldProps,
   type TextFieldProps,
 } from "../../index";
+import { PickerHost } from "../../patterns";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 // The fields are rows of a native form, so their pages are forms: one section

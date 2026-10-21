@@ -63,7 +63,8 @@ const NO_PAGE_YET: Record<string, readonly string[]> = {
   overlays: [],
   identity: [],
   feedback: [],
-  screens: [],
+  // The root every route runs in: it mounts the providers and hosts once, so a page cannot mount it again.
+  screens: ["AppRoot"],
   patterns: [],
   "domain/chats": [],
   "domain/conversation": [],

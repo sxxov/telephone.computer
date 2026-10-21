@@ -85,13 +85,11 @@ export {
 
 export {
   ContextMenu,
-  DialogHost,
   dialogs,
   InfoPopover,
   Menu,
   Sheet,
   snackbar,
-  SnackbarHost,
   type ChooseOptions,
   type ConfirmOptions,
   type ContextMenuProps,
@@ -136,6 +134,7 @@ export {
 } from "./feedback";
 
 export {
+  AppRoot,
   BrandPage,
   FlowPage,
   FlowStack,
@@ -144,7 +143,10 @@ export {
   ScreenHeader,
   SelectionBar,
   SheetScreen,
+  ShellStack,
   WebPage,
+  holdSplashForIcons,
+  useBar,
   type BrandPageProps,
   type FlowPageProps,
   type FormScreenProps,
@@ -162,7 +164,6 @@ export {
   ChoiceCard,
   CodeDisplay,
   IconList,
-  PickerHost,
   pickers,
   ProfileHeader,
   SearchablePickerSheet,
