@@ -29,10 +29,10 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
 | DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit IconButton `2cb72b7c`, AvatarButtons gone `c5f1e36a`; SendButtons and AttachMenu UL-21 |
 | DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
-| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: one SearchField `97386b9c`; feature search builds in UL-20, UL-21, UL-22, UL-25 |
+| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: Chats and search on SearchField `2f06fd38`; Forward UL-21, Choose Chats UL-25 |
 | DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
-| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | doing: chats rows `c5f1e36a`; ChatChoice, ForwardChoice UL-21; MessageResultRow UL-22 |
+| DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | doing: chats `c5f1e36a`, search results `2f06fd38`; ChatChoice, ForwardChoice UL-21 |
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
 | DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; feature notices in UL-20…UL-25 |
@@ -50,7 +50,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | doing: one Surface, relative ladder `d3fc55e3`; feature shadows (Bubble, ReplySheet) in UL-21 |
 | DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
-| DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | open |
+| DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | done `2f06fd38` |
 | DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | doing: ProfileHeader, ActionTiles `2c0827f9`; chat settings UL-23 |
 | DC-27 | Benefit and feature lists | Benefit, AllSetPage list, NotificationsPage list, PlanHero Feature, planBullets | IconList | UL-17 | doing: IconList in first run `d3a530ec`; planBullets UL-25 |
 | DC-28 | Illustration | SpaceIllustration, auth ArtParts, GiftArt | illustration parts | UL-17 | doing: Art in the kit `2c0827f9`; SpaceIllustration and GiftArt UL-25 |
@@ -121,18 +121,18 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
 | R3-23 | At the bottom, messages sit above the collapsed strip | conversation list inset | UL-21 | open |
-| R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | doing: Sheet roles `cfa72747`; memory sheet UL-22 |
+| R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | done in code `2f06fd38`; Android frame pending (emulator overloaded) |
 | R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: ContextMenu on context-preview `cfa72747`; iOS check waits for UL-07b |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | doing: scrim at every detent `cfa72747`; reply sheet UL-21 (drop `scrim: none`) |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | doing: icon and quiet IconButton `2cb72b7c`; InlineSuggestions UL-21 |
-| R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: one look per platform `97386b9c`; screens move later |
-| R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | doing: search under the title `58967b94`; search UL-22 |
-| R3-30 | Messages heading in search | search sections | UL-22 | open |
-| R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | doing: IconButton menu form `cfa72747`; search UL-22 |
-| R3-32 | Native M3 menu, no clipped shadow | Menu on the Expressive module | UL-14 | done in the kit `cfa72747` (no hand-drawn menu); search UL-22 |
-| R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | doing: SheetScreen `58967b94`; Sources UL-22 |
-| R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | doing: Sheet title on both platforms `cfa72747`; Sources UL-22 |
-| R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | open |
+| R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: search and in-chat on the kit field `2f06fd38`; Forward UL-21 |
+| R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | done on Android `2f06fd38` |
+| R3-30 | Messages heading in search | search sections | UL-22 | done on Android `2f06fd38` |
+| R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | done on Android `2f06fd38` |
+| R3-32 | Native M3 menu, no clipped shadow | Menu on the Expressive module | UL-14 | done on Android `2f06fd38` |
+| R3-33 | Sources: no big gap | SheetScreen layout | UL-16, UL-22 | done on Android `2f06fd38` |
+| R3-34 | Sources title on Android | Sheet `title` on both platforms | UL-14, UL-22 | done on Android `2f06fd38` |
+| R3-35 | Sources elevation lightest on light | R-1 | UL-02, UL-22 | done on Android `2f06fd38` |
 | R3-36 | iOS action buttons under the profile | R-13, ProfileHeader | UL-17, UL-23 | doing: kit `2c0827f9`; screens follow |
 | R3-37 | Normal font size for those buttons | ActionTiles label style | UL-17 | doing: kit `2c0827f9`; screens follow |
 | R3-38 | Icon sizes in those buttons | Icon roles | UL-10, UL-17 | doing: icon roles `d3fc55e3`, ActionTiles `2c0827f9`; chat settings UL-23 |
