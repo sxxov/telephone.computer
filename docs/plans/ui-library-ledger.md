@@ -29,7 +29,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
 | DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit `2cb72b7c`; SendButtons, AvatarButtons, AttachMenu in UL-20/UL-21 |
 | DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
-| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | open |
+| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: one SearchField `97386b9c`; feature search builds in UL-20, UL-21, UL-22, UL-25 |
 | DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | open |
 | DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | open |
 | DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | open |
@@ -42,7 +42,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | open |
 | DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | doing: ChipBar `2cb72b7c`; Chats UL-20 |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
-| DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | open |
+| DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
 | DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading in UL-16/UL-25 |
 | DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
 | DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | open |
@@ -113,10 +113,10 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | open |
 | R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | open |
 | R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: ChipBar `2cb72b7c` (Android corners 8 dp until UL-07b); Chats UL-20 |
-| R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | open |
+| R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | doing: 48 dp kit field `97386b9c` (Choose Chats through the alias); Chats UL-20 |
 | R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | open |
 | R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | open |
-| R3-19 | Forward search is a field, not an icon | SelectableList | UL-17, UL-21 | open |
+| R3-19 | Forward search is a field, not an icon | SelectableList | UL-17, UL-21 | doing: inPicker field `97386b9c`; Forward UL-21 |
 | R3-20 | Forward like WhatsApp's or Choose Chats | SelectableList, one pick (owner: C130 stands) | UL-17, UL-21 | open |
 | R3-21 | Android raised surfaces lighter | R-1, surface ladder | UL-02 | open |
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
@@ -125,7 +125,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: spike yes `759172a4` |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | open |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | doing: icon and quiet IconButton `2cb72b7c`; InlineSuggestions UL-21 |
-| R3-28 | One search bar look | R-6, SearchField | UL-13 | open |
+| R3-28 | One search bar look | R-6, SearchField | UL-13 | doing: one look per platform `97386b9c`; screens move later |
 | R3-29 | Search at the top above the pills | ScreenHeader | UL-16, UL-22 | open |
 | R3-30 | Messages heading in search | search sections | UL-22 | open |
 | R3-31 | Sort button standard size and icon | IconButton, Menu trigger | UL-14, UL-22 | open |
@@ -141,7 +141,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-41 | Callout on Choose Chats | Callout | UL-25 | open |
 | R3-42 | Picked strip does not scroll away | SelectableList | UL-17, UL-25 | open |
 | R3-43 | Help text under the avatars, space above search | SelectableList | UL-17, UL-25 | open |
-| R3-44 | One search bar | SearchField | UL-13 | open |
+| R3-44 | One search bar | SearchField | UL-13 | doing: kit `97386b9c`; Choose Chats UL-25 |
 | R3-45 | Padding around step progress | StepProgress in FlowPage | UL-16, UL-25 | open |
 | R3-46 | Symmetric vertical spacing | FlowPage layout roles | UL-16, UL-25 | open |
 | R3-47 | No "Add icon" text; (+) badge on the camera | Avatar `addBadge` | UL-15, UL-25 | doing: kit `78f2750d`; screens follow |
@@ -150,7 +150,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-50 | iOS plan features in a box | ChoiceCard, R-12 | UL-17, UL-25 | open |
 | R3-51 | "Your space" row at the end of the page | screen order | UL-25 | open |
 | R3-52 | Invite page on Android: spacing, share icon, radii | FormScreen roles, IconTile (not caused by iOS: four Android-only sources of radii and gaps) | UL-25 | open |
-| R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | open |
+| R3-53 | Email field joined to its list | AddressField | UL-13, UL-25 | doing: AddressField `97386b9c`; invite page UL-25 |
 | R3-54 | Radio for single choice | R-5, SelectionMark | UL-12 | open |
 | R3-55 | Every plan a card with an icon | ChoiceCard | UL-17, UL-25 | open |
 | R3-56 | Plan spacing and hierarchy (iOS style) | ChoiceCard | UL-17, UL-25 | open |
