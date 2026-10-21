@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-24 done — 2026-10-21
+
+- **Change:** every first-run and linking page on FlowPage (welcome, How It Works, About You, Link Apps, Link WhatsApp, the pairing stages, the Meta pages, Importing, Get a Nudge, First Space, All Set) in the kit's FlowStack; FirstRunPage, Pager, PairingCode, CopyCodeButton and the phone-field forks deleted; raw alerts through `dialogs`; no platform branches in these .tsx files. Notifications' primary is prominent again with "Not now" above it, and the test that pinned the two alike now pins R-4 (R3-08); every Link row shows "+ Link" with a background (R3-02, R3-04); CodeDisplay for the pairing code (R3-05); a Callout for the Live Activity / PiP note with its media slot left for DR-11 (R3-06); chevron-only back (R3-01). Lint suppressions in scope 150 → 0 (total 1,453 → 1,303).
+- **Kit changes:** FlowPage `form`, `pages`, `lead`, `skip`, `note`, `opened`; FlowStack, BrandPage, WebPage; SignInProviders (Welcome; the account sign-in sheet follows in UL-23); Callout `secondaryAction`; more Art parts; the test rig keeps state setters stable.
+- **Open:** a page's own back on Android sits about 18 px in from the system back (useBarActions); a live pairing-code frame at UL-31 on a fresh app state.
+- **Evidence:** ui-kit-flow (10), first-run pages, forms, screens and linking tests; Android frames of 21 screens in light, dark and large (not on the live board).
+- **Gate:** all 267 messenger, contracts and snapshot files each in its own process (48 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `d3a530ec`.
+
 ## UL-20 done — 2026-10-21
 
 - **Change:** the pilot: Chats on the kit. ChatsPage composes ListScreen: large title, the 48 dp search field (iOS: the stacked bar search under the title), the Space pills with counts and the add as the last pill, then the chats (Android keeps its rounded container); while searching, Android hides its toolbar and the field takes the top. ChatRow in `src/ui/domain/chats` on Row's chat density (Android rows 72 dp, time 12 sp, group cookie avatars). Deleted ChatsLayout, ChatsLayoutAndroid, SpaceTabs, SpaceSwitcherIos, SearchBarButton, ChatList, the feature ChatRow, RowAvatar, ChatsView; notices are Callouts. Chats files' lint suppressions 142 → 0 (total 1,476 → 1,334).
