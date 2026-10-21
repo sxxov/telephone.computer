@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-10 done — 2026-10-21
+
+- **Change:** `3d894d68` (hash before rebase): `src/ui/primitives` and `src/ui/hooks`: Text (styles, tones, `strong` as a weight, Dynamic Type), NativeText (the same styles in SwiftUI and Compose hosts), Icon (size roles: Material 24/20/18 dp; SF Symbols grow with the role's text style to the compact cap; accent and warning tones; avatar glyph and corner sizes), Surface with `SurfaceContext` (base, raised, inset relative to the container, screen and modal pairs, `scrim`; no shadows), Box, Stack, Touchable (pressed, busy, and one disabled look passed down to text, icons and fills), one `useReducedMotion`, `useAnnounce`, `useNow`. Old buttons take `disabledColors`, so a disabled text button no longer draws a filled chip (DC-30); avatar rings read the surface behind them (DC-33); form rows, menus and dialogs moved onto `nativeFont` (DC-23, kit part).
+- **Evidence:** ui-primitives-text (13), ui-primitives-layout (10, the ladder per platform and appearance), ui-hooks (3); Android Kit captures in light, dark and large (not on the live board). Gate below.
+- **Gate:** all 262 messenger, contracts and snapshot files each in its own process (40 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `d3fc55e3`.
+
 ## UL-13 done — 2026-10-21
 
 - **Change:** `fbf2b93f`, `ea6a0430` (hashes before rebase): `src/ui/fields`: TextField (iOS labelled form row with prefix, field and trailing action in one stable row; Android M3 outlined field with role colours; kinds for keyboard, capitals and autofill), MessageInput (growing lines), SearchField (iOS `header` is the stacked native-stack search, `hideWhenScrolling` off; iOS sheets and pickers draw the same capsule in place; Android everywhere the module's 48 dp field with a back arrow that ends search; one active state; `onActiveChange` for UL-16), AddressField (field and entries joined, R3-53), PhoneNumberField (country row and prefixed number; a `dialogs.choose` picker until UL-17). FormTextField, FormField and the old SearchField now draw the new fields.
