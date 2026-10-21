@@ -5,7 +5,13 @@ export type FormSectionProps = {
   title?: string;
   /** A note under the group. */
   footer?: string;
-  /** Its `FormRow`s. */
+  /**
+   * The group holds text fields (`TextField`), not rows: Android draws
+   * Material's outlined fields on the page itself, so the group draws no card
+   * around them; iOS's are the form's own rows either way.
+   */
+  fields?: boolean;
+  /** Its `FormRow`s, or its `TextField`s with `fields`. */
   children: ReactNode;
 };
 
@@ -15,6 +21,7 @@ export function FormSection(props: r<FormSectionProps>) {
     <NativeSection
       {...(props.title === undefined ? {} : { title: props.title })}
       {...(props.footer === undefined ? {} : { footer: props.footer })}
+      {...(props.fields === true ? { fields: true } : {})}
     >
       {props.children}
     </NativeSection>

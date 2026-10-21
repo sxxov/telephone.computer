@@ -430,3 +430,22 @@ test("PagedSection reads on as the last row appears on iOS, and from a Show more
   ).not.toContain("Show more");
   onPlatform("ios");
 });
+
+test("FormSection with fields draws no card around its text fields on Android, and the same Section on iOS", () => {
+  onPlatform("android");
+  const field = createElement("View", { key: "a", testID: "field" });
+  const segments = (fields: boolean) =>
+    nodes(
+      draw(FormSection, { title: "Contact", fields, children: [field] }),
+      "Column",
+    ).filter((node) => modifiersOf(node).some((m) => m.$type === "background"));
+  expect(segments(false).length).toBe(1);
+  expect(segments(true).length).toBe(0);
+  onPlatform("ios");
+  expect(
+    nodes(
+      draw(FormSection, { title: "Contact", fields: true, children: [field] }),
+      "Section",
+    ).length,
+  ).toBe(1);
+});

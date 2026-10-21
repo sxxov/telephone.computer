@@ -7,6 +7,7 @@ import {
   LetterIndex,
   ListStatus,
   PagedSection,
+  TextField,
   type EmptyStateProps,
   type FormRowProps,
   type FormSectionProps,
@@ -128,6 +129,8 @@ const SECTION: Omit<FormSectionProps, "children"> = {
 };
 
 export function FormSectionPage() {
+  const [name, setName] = useState("Aisha");
+  const [email, setEmail] = useState("");
   return (
     <FormScreen>
       <FormSection {...SECTION}>
@@ -144,6 +147,19 @@ export function FormSectionPage() {
       </FormSection>
       <FormSection>
         <FormRow title="A group with no title" />
+      </FormSection>
+      <FormSection
+        title="Text fields"
+        footer="No card around the fields on Android."
+        fields
+      >
+        <TextField label="Name" value={name} onChange={setName} />
+        <TextField
+          label="Email"
+          kind="email"
+          value={email}
+          onChange={setEmail}
+        />
       </FormSection>
     </FormScreen>
   );
