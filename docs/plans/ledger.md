@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-23 done — 2026-10-21
+
+- **Change:** chat settings on FormScreen with a profile: photo with the network badge at its corner (the inline "green dot" badge gone, R3-39), name, members, and Search and Open in app as ActionTiles under the photo on both platforms (R3-36, R3-37, R3-38); Memories, Space, Privacy & Security on kit rows; members on PagedSection; gallery and starred on PagedSection with a new `domain/gallery` (MediaTile, MediaStrip, MediaGrid). Settings on FormScreen with a profile; chat apps, devices and Spaces on PagedSection; Storage's Clear a destructive trailing button with the trash glyph (R3-58); delete account through `dialogs.choose` with only the account's providers (R3-59); the sign-in sheet on SheetScreen with SignInProviders. Confirmations through `dialogs`. Scope suppressions 176 → 0 (total 1,161 → 985).
+- **Kit changes:** FormScreen `profile`; ProfileFace, ActionTile labels, ProfileHeader `kind`; value rows with a chevron; PagedSection `after` and `item`; `domain/gallery`; a thumbnail radius.
+- **Open:** device frames missing (the emulator's system process stopped responding; swap near full); an account with no name shows "YA" (a person glyph in UL-27); settings rows lost their swipe actions (tap and buttons remain).
+- **Evidence:** the 10 screen test files rewritten to structure and behaviour (every behaviour test kept); kit contract tests extended.
+- **Gate:** all 268 messenger, contracts and snapshot files each in its own process (42 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `299f4004`.
+
 ## UL-22 done — 2026-10-21
 
 - **Change:** search on the kit: results in ListScreen's `searchResults` under the field (R3-29), the Messages heading before any query (R3-30), scope as SegmentedControl and Sort as an IconButton menu on the native Menu (R3-31, R3-32), message results as chat-density Rows with marked words; in-chat search on the kit SearchField (NativeSearchBar, use-search-bar, SearchHeader, SortMenu, SearchList, MemoryResultRow deleted). Sources on SheetScreen with its title on Android and no gap (R3-33, R3-34), groups lighter than the sheet in both schemes (R3-35); the memory sheet on the kit Sheet with Body text and the row's room (R3-24); shared memories on ListScreen; one MemoryRow in `src/ui/domain/memories` (DC-25). Scope suppressions 158 → 0 (total 1,311 → 1,153).
