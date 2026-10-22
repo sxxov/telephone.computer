@@ -24,8 +24,12 @@ const googleClientIds: GoogleClientIds | null =
 // An end-to-end build (UI-10) signs in through the local stack instead of a native prompt. Every read of
 // EXPO_PUBLIC_E2E_SIGN_IN stays a literal comparison, so Metro folds it away in any other build and the
 // e2e-sign-in module is not bundled.
-/** Sign in with Apple is an iOS feature (C126). */
-export const appleSignInAvailable = PLATFORM === "ios";
+/**
+ * Sign in with Apple is an iOS feature (C126). A build signed by a free Apple account has no entitlement for it
+ * (EXPO_PUBLIC_APPLE_SIGN_IN=0, app.config.ts), so it offers Google alone.
+ */
+export const appleSignInAvailable =
+  PLATFORM === "ios" && process.env.EXPO_PUBLIC_APPLE_SIGN_IN !== "0";
 export const googleSignInAvailable =
   googleClientIds !== null || process.env.EXPO_PUBLIC_E2E_SIGN_IN === "1";
 

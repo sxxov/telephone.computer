@@ -15,7 +15,7 @@ The manifest is code, not a table in this file: [`scripts/secrets-manifest/`](..
   - `default`: production leaves it unset and the code default applies.
   - `local-only`: used by the local and CI pools only. Never set on Fly.
 - **secret**: `true` means a leak lets someone act as the app or read data. These values never appear in a tracked file, a log, a chat or a command line that the shell records; `fly secrets import` reads them from stdin.
-- **source**: who supplies the value. `owner` is a decision or an account only the owner has. `generated` is created by the staging script (`scripts/deploy-staging/secrets.ts`). `derived` follows from other configuration. `turso` and `fly` are issued by that provider.
+- **source**: who supplies the value. `owner` is a decision or an account only the owner has. `generated` is created by the staging script (`scripts/deploy/backend/secrets.ts`). `derived` follows from other configuration. `turso` and `fly` are issued by that provider.
 
 Fly rejects names that start with `FLY_` in `[env]`, so the Fly keys are `fly-secret` even where the value is not sensitive.
 

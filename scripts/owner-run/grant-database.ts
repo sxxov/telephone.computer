@@ -2,7 +2,7 @@ import { AppError } from "@server/common/platform/errors";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { redact } from "../deploy-staging/secrets";
+import { redact } from "../deploy/backend/secrets";
 import type { GrantDatabase } from "./grant";
 import { parseEnvFile } from "./stack-env";
 

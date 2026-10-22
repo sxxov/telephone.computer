@@ -12,27 +12,22 @@ import { parseEnvFile } from "../../scripts/owner-run/stack-env";
 import {
   checkMachines,
   registrationRoundTrip,
-} from "../../scripts/deploy-staging/checks";
-import { STAGING_FILES } from "../../scripts/deploy-staging/configs";
+} from "../../scripts/deploy/backend/checks";
 import {
   createRunner,
   type Command,
   type Spawn,
-} from "../../scripts/deploy-staging/exec";
-import {
-  STAGING_APPS,
-  STAGING_DATABASES,
-  TURSO_GROUP,
-  stagingOrigin,
-} from "../../scripts/deploy-staging/names";
-import { runDeploy } from "../../scripts/deploy-staging/run";
+} from "../../scripts/deploy/backend/exec";
+import { STAGING, flyOrigin } from "../../scripts/deploy/backend/names";
+import { runDeploy } from "../../scripts/deploy/backend/run";
 import {
   generateSecrets,
   readSecretFile,
   secretPath,
-} from "../../scripts/deploy-staging/secrets";
-import type { Deps, Settings } from "../../scripts/deploy-staging/steps";
+} from "../../scripts/deploy/backend/secrets";
+import type { Deps, Settings } from "../../scripts/deploy/backend/steps";
 import { readLines } from "../support/api-process";
+import { STAGING_FILES, extractCheckout } from "../support/deploy-files";
 import { capabilityKeys, serviceAccount } from "../support/relay-keys";
 import { makeTempDir } from "../support/tmp";
 
@@ -40,8 +35,8 @@ import { makeTempDir } from "../support/tmp";
 // `fly` and `turso` commands are answered by a fake account, and the relay is the production entrypoint started with
 // the staging config's [env] and exactly the secrets the script handed to `fly secrets import`.
 
-const RELAY = STAGING_APPS.relay;
-const ORIGIN = stagingOrigin(RELAY);
+const RELAY = STAGING.apps.relay;
+const ORIGIN = flyOrigin(RELAY);
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const repository = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -54,6 +49,8 @@ type Account = {
   imported: string | undefined;
   tokens: number;
   failOn: string | undefined;
+  /** The config `fly deploy` was given, read from the checkout it ran in. */
+  deployed: string | undefined;
 };
 
 const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: "" });
@@ -67,6 +64,7 @@ type Route = (
 const json = (value: unknown) => JSON.stringify(value);
 
 const ROUTES: readonly (readonly [string, Route])[] = [
+  ["tar -xf", (_command, argv) => extractCheckout(argv)],
   [
     "fly apps list",
     (_command, _argv, account) => json(account.apps.map((Name) => ({ Name }))),
@@ -81,7 +79,7 @@ const ROUTES: readonly (readonly [string, Route])[] = [
       [
         "NAME  GROUP  URL",
         ...account.databases.map(
-          (name) => `${name}  ${TURSO_GROUP}  libsql://${name}.turso.io`,
+          (name) => `${name}  ${STAGING.tursoGroup}  libsql://${name}.turso.io`,
         ),
       ].join("\n"),
   ],
@@ -139,11 +137,14 @@ function fakeAccount(): Account & { spawn: Spawn } {
     imported: undefined,
     tokens: 0,
     failOn: undefined,
+    deployed: undefined,
   };
   const spawn: Spawn = (command, cwd) => {
     const argv = [...command.argv];
     account.recorded.push({ argv, cwd });
     const line = argv.join(" ");
+    if (line.startsWith("fly deploy"))
+      account.deployed = readFileSync(join(cwd, argv[3] ?? ""), "utf8");
     if (account.failOn !== undefined && line.startsWith(account.failOn))
       return Promise.resolve({ exitCode: 1, stdout: "", stderr: "denied" });
     const route = ROUTES.find(([prefix]) => line.startsWith(prefix));
@@ -240,6 +241,7 @@ async function workspace() {
     JSON.stringify(serviceAccount("http://127.0.0.1:9/token").account, null, 2),
   );
   const settings: Settings = {
+    env: STAGING,
     repo: root,
     secretsDir: join(owner, "staging"),
     ownerSecretsDir: owner,
@@ -303,8 +305,8 @@ describe("deploying the relay to staging", () => {
     // Created: the app, the database in the project's group, a shared IPv4 and an IPv6 address; one token.
     expect(changes(account)).toEqual([
       `fly apps create ${RELAY} --org test-org --yes`,
-      `turso db create ${STAGING_DATABASES.relay} --group ${TURSO_GROUP} --wait`,
-      `turso db tokens create ${STAGING_DATABASES.relay}`,
+      `turso db create ${STAGING.databases.relay} --group ${STAGING.tursoGroup} --wait`,
+      `turso db tokens create ${STAGING.databases.relay}`,
       `fly ips allocate-v4 --shared --app ${RELAY} --yes`,
       `fly ips allocate-v6 --app ${RELAY}`,
     ]);
@@ -324,7 +326,7 @@ describe("deploying the relay to staging", () => {
       "REGISTRATION_DB_URL",
     ]);
     expect(held.REGISTRATION_DB_URL).toBe(
-      `libsql://${STAGING_DATABASES.relay}-owner.turso.io`,
+      `libsql://${STAGING.databases.relay}-owner.turso.io`,
     );
     expect(account.imported).toBe(readFileSync(relayFile, "utf8"));
     const imports = account.recorded.filter(
@@ -346,7 +348,12 @@ describe("deploying the relay to staging", () => {
     const deploy = account.recorded.find((entry) => entry.argv[1] === "deploy");
     expect(deploy?.argv).toContain("stg-0123456789ab");
     expect(deploy?.argv).toContain(
-      "deploy/staging/notification-relay.fly.toml",
+      "deploy/rendered/notification-relay.fly.toml",
+    );
+    // What it deployed is the committed staging config, but for the leading comment.
+    const body = (text: string) => text.replace(/^(?:#.*\n)+\n?/, "");
+    expect(body(account.deployed ?? "")).toBe(
+      body(readFileSync(join(repository, STAGING_FILES.relay), "utf8")),
     );
     expect(deploy?.cwd).not.toBe(root);
     expect(
@@ -391,7 +398,7 @@ describe("deploying the relay to staging", () => {
       ).toBe(true);
       for (const name of line.match(/telephone-computer[a-z0-9-]*/g) ?? [])
         expect(
-          name === TURSO_GROUP ||
+          name === STAGING.tursoGroup ||
             name.startsWith("telephone-computer-staging-"),
         ).toBe(true);
     }
@@ -426,6 +433,7 @@ describe("the registration check", () => {
     );
     const deps: Deps = {
       x: createRunner({
+        env: STAGING,
         dryRun: false,
         repo: root,
         spawn: () => Promise.reject(new Error("no command")),
@@ -439,7 +447,7 @@ describe("the registration check", () => {
           init as Parameters<typeof fetch>[1],
         ),
     };
-    await expect(registrationRoundTrip(deps, RELAY)).rejects.toThrow(
+    await expect(registrationRoundTrip(deps)).rejects.toThrow(
       "registration answered unauthenticated",
     );
   });
@@ -467,6 +475,7 @@ describe("the registration check", () => {
       );
     const deps: Deps = {
       x: createRunner({
+        env: STAGING,
         dryRun: false,
         repo: root,
         spawn,

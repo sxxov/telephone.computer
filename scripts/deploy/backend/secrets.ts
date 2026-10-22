@@ -12,7 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { parseEnvFile } from "../owner-run/stack-env";
+import { parseEnvFile } from "../../owner-run/stack-env";
 
 // The staging secrets live in `.secrets/staging/` (ignored by Git), one `KEY=value` file per Fly app that has
 // secrets, written owner-only (0600). Values are never printed: the functions here return key names only.
@@ -173,4 +173,27 @@ export function generateSecrets(
 export function checkImportable(path: string) {
   for (const [key, value] of Object.entries(readSecretFile(path)))
     assertImportable(key, value);
+}
+
+/** Removes `keys` from the file, keeping every other line as it was. Returns the names removed. */
+export function removeSecretEntries(
+  path: string,
+  keys: readonly string[],
+): string[] {
+  if (!existsSync(path)) return [];
+  const lines = readFileSync(path, "utf8")
+    .split("\n")
+    .filter((line) => line !== "");
+  const removed = keys.filter((key) =>
+    lines.some((line) => line.startsWith(`${key}=`)),
+  );
+  if (removed.length === 0) return [];
+  const kept = lines.filter(
+    (line) => !removed.some((key) => line.startsWith(`${key}=`)),
+  );
+  writeFileSync(path, kept.length === 0 ? "" : `${kept.join("\n")}\n`, {
+    mode: 0o600,
+  });
+  chmodSync(path, 0o600);
+  return removed;
 }

@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { STAGING_TARGETS, type StagingTarget } from "./names";
+import { STAGING, STAGING_TARGETS, type StagingTarget } from "./names";
 import { STAGING_SECRETS_DIR } from "./secrets";
 import type { Settings } from "./steps";
 
@@ -73,6 +73,7 @@ export function parseDeployArgs(
       dryRun: values["dry-run"],
       only,
       settings: {
+        env: STAGING,
         repo,
         secretsDir: resolve(repo, values["secrets-dir"] ?? STAGING_SECRETS_DIR),
         ownerSecretsDir: resolve(

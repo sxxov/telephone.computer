@@ -40,6 +40,7 @@
         "scripts/grant-pilot.ts!",
         "scripts/device-setup-report.ts!",
         "scripts/deploy-staging.ts!",
+        "scripts/deploy.ts!",
         "scripts/snapshots/compare.ts!",
         "scripts/snapshots/manifest.ts!",
       ],

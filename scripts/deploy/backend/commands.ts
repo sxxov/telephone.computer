@@ -1,8 +1,7 @@
 import { DEPLOY_TIMEOUT_MS, type Command } from "./exec";
-import { TURSO_GROUP } from "./names";
 
 // Every command the deploy script can run, as data. `fly` and `turso` run with the owner's own login on this Mac;
-// each names its staging app or database explicitly, and none is ever given a name from the account's listings.
+// each names its environment's app or database explicitly, and none is ever given a name from the account's listings.
 
 const app = (name: string) => ({ kind: "app", name }) as const;
 const database = (name: string) => ({ kind: "database", name }) as const;
@@ -46,11 +45,14 @@ export const flySecretsImport = (name: string, file: string): Command => ({
   target: app(name),
 });
 
-/** Builds on Fly's remote builder from the checkout of the commit, with no public address allocated by the deploy. */
+/**
+ * Builds on Fly's remote builder from the checkout of the commit, with no public address allocated by the deploy. The
+ * image is labelled `<label>`, for example `stg-<commit>`.
+ */
 export const flyDeploy = (
   name: string,
   config: string,
-  commit: string,
+  label: string,
 ): Command => ({
   effect: "change",
   argv: [
@@ -64,7 +66,7 @@ export const flyDeploy = (
     "--no-public-ips",
     "--yes",
     "--image-label",
-    `stg-${commit}`,
+    label,
   ],
   cwd: "checkout",
   stream: true,
@@ -138,14 +140,14 @@ export const flyAuthToken = (): Command => ({
 });
 
 /** Lists the databases of the project's one group, so the names are searched and nothing else is read. */
-export const tursoDbList = (): Command => ({
+export const tursoDbList = (group: string): Command => ({
   effect: "read",
-  argv: ["turso", "db", "list", "--group", TURSO_GROUP],
+  argv: ["turso", "db", "list", "--group", group],
 });
 
-export const tursoDbCreate = (name: string): Command => ({
+export const tursoDbCreate = (name: string, group: string): Command => ({
   effect: "change",
-  argv: ["turso", "db", "create", name, "--group", TURSO_GROUP, "--wait"],
+  argv: ["turso", "db", "create", name, "--group", group, "--wait"],
   target: database(name),
 });
 

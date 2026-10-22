@@ -10,6 +10,7 @@
     "spike:mvcc": "bun --no-env-file scripts/mvcc-spike.ts",
     "spike:mvcc:remote": "bun --env-file=.env scripts/mvcc-spike-remote.ts",
     "migrate:control": "bun packages/server/api/src/migrate.ts",
+    "deploy": "bun --no-env-file scripts/deploy.ts",
     "gen:native": "bun --no-env-file scripts/gen-native.ts",
     "brand:icons": "bun --no-env-file scripts/brand-icons.ts",
     "lint": "bun --bun eslint . --max-warnings 0",

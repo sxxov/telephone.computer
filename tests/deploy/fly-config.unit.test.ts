@@ -193,3 +193,26 @@ describe("deploy workflow", () => {
     }
   });
 });
+
+describe("app version", () => {
+  test("the API accepts the app's own version: MIN_APP_VERSION is never above app.config.ts's", () => {
+    const own = (
+      /\bversion: "(\d+\.\d+\.\d+)"/.exec(
+        read("packages/client/messenger/app.config.ts"),
+      )?.[1] ?? ""
+    )
+      .split(".")
+      .map(Number);
+    expect(own).toHaveLength(3);
+    for (const file of [FLY_FILES.api, "deploy/staging/api.fly.toml"]) {
+      const minimum = (flyConfig(file).env?.MIN_APP_VERSION ?? "")
+        .split(".")
+        .map(Number);
+      // Compared part by part from the left, as the API's appVersion middleware does.
+      const first = own.findIndex((part, index) => part !== minimum[index]);
+      expect(first === -1 || (own[first] ?? 0) > (minimum[first] ?? 0)).toBe(
+        true,
+      );
+    }
+  });
+});

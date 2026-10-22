@@ -8,7 +8,7 @@ import { systemClock } from "@server/common/platform/clock";
 import { retry } from "@server/common/platform/retry";
 import { type } from "arktype";
 import { flyMachines } from "./commands";
-import { STAGING_REGION, stagingOrigin } from "./names";
+import { flyOrigin } from "./names";
 import { readSecretFile, secretPath } from "./secrets";
 import type { Deps } from "./steps";
 
@@ -39,7 +39,7 @@ const Machines = type({
   "checks?": type({ status: "string" }).array(),
 }).array();
 
-/** `fly machine list --json` must show `count` machines, all started in `sin` with every check passing. */
+/** `fly machine list --json` must show `count` machines, all started in the environment's region with every check passing. */
 export async function checkMachines(d: r<Deps>, app: string, count: number) {
   await retried(d, async () => {
     const output = await d.x.run(flyMachines(app));
@@ -51,7 +51,7 @@ export async function checkMachines(d: r<Deps>, app: string, count: number) {
       ...(machine.state === "started"
         ? []
         : [`${machine.id} is ${machine.state}`]),
-      ...(machine.region === STAGING_REGION
+      ...(machine.region === d.settings.env.region
         ? []
         : [`${machine.id} is in ${machine.region}`]),
       ...(machine.checks ?? [])
@@ -64,9 +64,12 @@ export async function checkMachines(d: r<Deps>, app: string, count: number) {
   });
 }
 
-/** `GET /health` on the app's public origin, from this Mac (outside Fly) over HTTPS. */
+/**
+ * `GET /health` on the app's fly.dev origin, from this Mac (outside Fly) over HTTPS. The fly.dev name works before an
+ * owner's own domain has its DNS records and certificate.
+ */
 export async function checkHealth(d: r<Deps>, app: string) {
-  const url = `${stagingOrigin(app)}/health`;
+  const url = `${flyOrigin(app)}/health`;
   await d.x.act("check", `GET ${url} (expects {"kind":"healthy"})`, () =>
     retried(d, async () => {
       const response = await d.http(url, {
@@ -92,17 +95,20 @@ function isHealthy(body: unknown): boolean {
 type Registration = { id: string; manageToken: string };
 
 /**
- * A registration round trip from outside Fly: a push capability signed with the API's staging key (the relay holds the
- * public half) creates an FCM registration on the relay, whose endpoint must be on the relay's public origin, and the
- * registration's manage token then revokes it. It reaches the relay's database and its FCM platform setting, not FCM.
+ * A registration round trip from outside Fly: a push capability signed with the API's key for the environment (the
+ * relay holds the public half) creates an FCM registration on the relay's fly.dev origin, whose endpoint must be on the
+ * relay's public origin, and the registration's manage token then revokes it. It reaches the relay's database and its
+ * FCM platform setting, not FCM.
  */
-export async function registrationRoundTrip(d: r<Deps>, relay: string) {
-  const origin = stagingOrigin(relay);
+export async function registrationRoundTrip(d: r<Deps>) {
+  const origin = flyOrigin(d.settings.env.apps.relay);
+  const publicOrigin = d.settings.env.origins.relay;
+  const kind = d.settings.env.kind;
   const api = secretPath(d.settings.secretsDir, "api");
   let created: Registration | undefined;
   await d.x.act(
     "check",
-    `POST ${origin}/v2/registrations (an fcm registration under a capability signed with the API's staging key)`,
+    `POST ${origin}/v2/registrations (an fcm registration under a capability signed with the API's ${kind} key)`,
     async () => {
       const key = readSecretFile(api).PUSH_CAPABILITY_SIGNING_KEY ?? "";
       if (key === "")
@@ -114,7 +120,7 @@ export async function registrationRoundTrip(d: r<Deps>, relay: string) {
         systemClock,
         CAPABILITY_TTL_MS,
       );
-      const { capability } = mint("staging-check-user", "staging-check-device");
+      const { capability } = mint(`${kind}-check-user`, `${kind}-check-device`);
       const response = await d.http(`${origin}/v2/registrations`, {
         method: "POST",
         headers: {
@@ -123,7 +129,7 @@ export async function registrationRoundTrip(d: r<Deps>, relay: string) {
         },
         body: JSON.stringify({
           network: "whatsapp",
-          destination: { platform: "fcm", token: "staging-check-token" },
+          destination: { platform: "fcm", token: `${kind}-check-token` },
         }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
@@ -133,7 +139,7 @@ export async function registrationRoundTrip(d: r<Deps>, relay: string) {
       );
       if (!("kind" in result) || result.kind !== "registered")
         throw new Error(`registration answered ${answerOf(result)}`);
-      if (!result.endpoint.startsWith(`${origin}/push/`))
+      if (!result.endpoint.startsWith(`${publicOrigin}/push/`))
         throw new Error(
           "the registration endpoint is not on the relay's public origin",
         );

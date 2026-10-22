@@ -1,4 +1,3 @@
-import { STAGING_APPS, STAGING_DATABASES } from "./names";
 import type { DeployArgs } from "./args";
 import { createRunner, type Spawn } from "./exec";
 import { secretValues } from "./secrets";
@@ -20,8 +19,10 @@ export type RunOptions = {
 export async function runDeploy(options: r<RunOptions>): Promise<number> {
   const { args, print } = options;
   const { settings } = args;
+  const { env } = settings;
   const x = createRunner({
     dryRun: args.dryRun,
+    env,
     repo: settings.repo,
     spawn: options.spawn,
     print,
@@ -33,14 +34,14 @@ export async function runDeploy(options: r<RunOptions>): Promise<number> {
     http: options.http,
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
   };
-  const steps = planSteps(args.only);
+  const steps = planSteps(env, args.only);
   print(
     args.dryRun
       ? "DRY RUN: nothing below is run. Steps skip what is already done when they do run, so this lists every command that might."
-      : `Deploying ${args.only ?? "relay, workers and api"} to staging.`,
+      : `Deploying ${args.only ?? "relay, workers and api"} to ${env.kind}.`,
   );
   print(
-    `apps: ${Object.values(STAGING_APPS).join(", ")}\ndatabases: ${Object.values(STAGING_DATABASES).join(", ")}`,
+    `apps: ${Object.values(env.apps).join(", ")}\ndatabases: ${Object.values(env.databases).join(", ")}`,
   );
   try {
     for (const [index, step] of steps.entries()) {

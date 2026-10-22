@@ -1,5 +1,7 @@
 # Fly.io deployment runbook
 
+**The usual way is `npm run deploy`** (C140): an interactive CLI that runs every step below for staging or production, asks for the names and keys, and builds the apps. What it cannot do for you, in order, is [checklist.md](checklist.md). This runbook stays the manual reference behind it.
+
 How to take the stack from an empty Fly organization to a running API, notification relay and worker pool. Prepared for C129 and never run. Fly provisioning, deploys and spending stay deferred until the owner lifts C70/C71/C73/C80, so every step below is for the owner to run later; an agent runs none of them and never logs in to Fly or Turso. Anything marked **unverified** has not been seen working on Fly and is a first-run check.
 
 | File | What it is |
@@ -11,6 +13,7 @@ How to take the stack from an empty Fly organization to a running API, notificat
 | [turso.md](turso.md) | The Turso databases, tokens, region and plan |
 | [../.github/workflows/deploy.yml](../.github/workflows/deploy.yml) | Manual build-and-deploy workflow (not pushed) |
 | [staging/README.md](staging/README.md) | The staging environment (C133): generated configs, `scripts/deploy-staging.ts`, cost and rollback |
+| [checklist.md](checklist.md) | The owner's step-by-step list around `npm run deploy` (`scripts/deploy.ts`), including iPhones with a free Apple account (SideStore) |
 
 `tests/deploy/` checks that the Fly files, the manifest and the Env schemas agree, so edit them together.
 

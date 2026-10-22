@@ -10,20 +10,28 @@ const messenger = fileURLToPath(
 );
 
 type ExpoConfig = {
-  ios?: { usesAppleSignIn?: boolean };
+  ios?: { usesAppleSignIn?: boolean; buildNumber?: string };
+  android?: { versionCode?: number };
   plugins?: unknown[];
 };
 
 let loads = 0;
 
-/** The app's config as Expo reads it with the given iOS client id in the environment. */
+/** The app's config as Expo reads it with the given iOS client id (and any other settings) in the environment. */
 async function loadConfig(
   iosClientId: string | undefined,
+  more: r<Record<string, string | undefined>> = {},
 ): Promise<ExpoConfig> {
-  const key = "EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID";
-  const previous = process.env[key];
-  if (iosClientId === undefined) delete process.env[key];
-  else process.env[key] = iosClientId;
+  const settings = { EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: iosClientId, ...more };
+  const previous = Object.fromEntries(
+    Object.keys(settings).map((key) => [key, process.env[key]]),
+  );
+  const apply = (values: r<Record<string, string | undefined>>) => {
+    for (const [key, value] of Object.entries(values))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+  };
+  apply(settings);
   try {
     loads += 1;
     // A new query string is a new module, so the config is evaluated again.
@@ -32,8 +40,7 @@ async function loadConfig(
     )) as { default: ExpoConfig };
     return module.default;
   } finally {
-    if (previous === undefined) delete process.env[key];
-    else process.env[key] = previous;
+    apply(previous);
   }
 }
 
@@ -83,4 +90,39 @@ test("the sign-in plugins take no secret", async () => {
 test("the config adds the store billing plugin (C129), which takes no option and so no secret", async () => {
   const config = await loadConfig(undefined);
   expect(config.plugins).toContain("expo-iap");
+});
+
+test("a free Apple account build (EXPO_PUBLIC_APPLE_SIGN_IN=0) leaves Sign in with Apple's entitlement out", async () => {
+  const free = await loadConfig("1234-abcd.apps.googleusercontent.com", {
+    EXPO_PUBLIC_APPLE_SIGN_IN: "0",
+  });
+  expect(free.ios?.usesAppleSignIn).toBe(false);
+  expect(free.plugins).not.toContain("expo-apple-authentication");
+  expect(googlePlugin(free)).toEqual([
+    "react-native-nitro-google-signin",
+    { iosUrlScheme: "com.googleusercontent.apps.1234-abcd" },
+  ]);
+  for (const other of [undefined, "", "1"]) {
+    const config = await loadConfig(undefined, {
+      EXPO_PUBLIC_APPLE_SIGN_IN: other,
+    });
+    expect(config.ios?.usesAppleSignIn).toBe(true);
+  }
+});
+
+test("the build number reaches both stores' fields, and a wrong one fails the config", async () => {
+  const numbered = await loadConfig(undefined, {
+    TELEPHONE_BUILD_NUMBER: "425000",
+  });
+  expect(numbered.ios?.buildNumber).toBe("425000");
+  expect(numbered.android?.versionCode).toBe(425000);
+  const unset = await loadConfig(undefined, {
+    TELEPHONE_BUILD_NUMBER: undefined,
+  });
+  expect(unset.ios?.buildNumber).toBeUndefined();
+  expect(unset.android?.versionCode).toBeUndefined();
+  for (const wrong of ["0", "1.5", "-3", "abc", "2100000001"])
+    await expect(
+      loadConfig(undefined, { TELEPHONE_BUILD_NUMBER: wrong }),
+    ).rejects.toThrow("TELEPHONE_BUILD_NUMBER must be a whole number");
 });

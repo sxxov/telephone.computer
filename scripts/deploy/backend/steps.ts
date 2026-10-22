@@ -18,8 +18,9 @@ import {
   tursoDbToken,
   tursoDbUrl,
 } from "./commands";
+import { renderedFile, writeRenderedConfigs } from "./configs";
 import { displayPath, type Runner } from "./exec";
-import { stagingName } from "./names";
+import { guardName, type Environment, type StagingTarget } from "./names";
 import {
   checkImportable,
   missingKeys,
@@ -32,13 +33,15 @@ import {
 // second run changes nothing; in a dry run the reads are not made, so every command that might run is listed.
 
 export type Settings = {
+  /** The environment deployed: its app and database names, Turso group, region and public origins. */
+  env: r<Environment>;
   /** The repository root: where configs are written and `git` runs. */
   repo: string;
-  /** `.secrets/staging`: the files this script writes. */
+  /** `.secrets/<environment>`: the files this script writes. */
   secretsDir: string;
   /** `.secrets`: the owner's own files, which are only read. */
   ownerSecretsDir: string;
-  /** The owner's `.env`: only its OpenAI key and Google client ids are read. */
+  /** The owner's `.env`: only its OpenAI key and Google client ids are read, for what the secret file lacks. */
   envFile: string;
   /** The Fly organization the apps are created in. */
   org: string;
@@ -86,20 +89,24 @@ function appExists(listing: string, name: string): boolean {
 /** Creates the Fly app when it is not in the account. It costs nothing until its first deploy. */
 export async function createApp(d: r<Deps>, name: string) {
   const listing = await d.x.run(flyAppsList());
-  if (listing !== undefined && appExists(listing, stagingName(name)))
+  if (
+    listing !== undefined &&
+    appExists(listing, guardName(d.settings.env, name))
+  )
     return d.x.note(`${name} exists`);
   await d.x.run(flyAppsCreate(name, d.settings.org));
 }
 
 /** Creates the Turso database in the project's group when the group does not list it. */
 export async function createDatabase(d: r<Deps>, name: string) {
-  const listing = await d.x.run(tursoDbList());
+  const group = d.settings.env.tursoGroup;
+  const listing = await d.x.run(tursoDbList(group));
   const names = (listing ?? "")
     .split("\n")
     .map((line) => line.trim().split(/\s+/)[0]);
-  if (listing !== undefined && names.includes(stagingName(name)))
+  if (listing !== undefined && names.includes(guardName(d.settings.env, name)))
     return d.x.note(`${name} exists`);
-  await d.x.run(tursoDbCreate(name));
+  await d.x.run(tursoDbCreate(name, group));
 }
 
 /**
@@ -126,7 +133,7 @@ export async function storeDatabaseCredentials(
   await writeEntries(d, file, entries, missing);
 }
 
-/** Writes `entries` into a staging secret file (0600), printing only the key names. */
+/** Writes `entries` into one of the environment's secret files (0600), printing only the key names. */
 export async function writeEntries(
   d: r<Deps>,
   file: SecretFile,
@@ -193,20 +200,37 @@ export async function allocateAddresses(d: r<Deps>, app: string) {
   if (!has6) await d.x.run(flyAllocateV6(app));
 }
 
-/** Makes a checkout of the commit in a temporary directory, so the build context is exactly that commit. */
+/**
+ * Makes a checkout of the commit in a temporary directory, so the build context is exactly that commit, and renders
+ * the environment's Fly configs into it.
+ */
 export async function checkout(d: r<Deps>) {
   const resolved = await d.x.run(gitCommit(d.settings.rev));
   const commit = resolved?.trim() ?? "<commit>";
   const dir =
     (await d.x.act("local", "make a temporary directory", () =>
-      mkdtemp(join(tmpdir(), "deploy-staging-")),
+      mkdtemp(join(tmpdir(), `deploy-${d.settings.env.kind}-`)),
     )) ?? "<checkout>";
   await d.x.run(gitArchive(commit, `${dir}.tar`));
   await d.x.run(tarExtract(`${dir}.tar`, dir));
   d.x.setCheckout(dir, commit);
+  await d.x.act(
+    "local",
+    `render the ${d.settings.env.kind} Fly configs into deploy/rendered/ of the checkout`,
+    () => writeRenderedConfigs(dir, d.settings.env),
+  );
 }
 
-/** Deploys the staging config of an app from the checkout. */
-export async function deployApp(d: r<Deps>, app: string, config: string) {
-  await d.x.run(flyDeploy(app, config, d.x.commit().slice(0, 12)));
+/** The image label prefix of each environment's builds. */
+const LABEL = { staging: "stg", production: "prod" } as const;
+
+/** The label a deploy gives its images: the environment's prefix and the commit. */
+const imageLabel = (d: r<Deps>, prefix: string = LABEL[d.settings.env.kind]) =>
+  `${prefix}-${d.x.commit().slice(0, 12)}`;
+
+/** Deploys the environment's rendered config of an app from the checkout. */
+export async function deployApp(d: r<Deps>, target: StagingTarget) {
+  await d.x.run(
+    flyDeploy(d.settings.env.apps[target], renderedFile(target), imageLabel(d)),
+  );
 }

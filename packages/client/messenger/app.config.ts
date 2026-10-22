@@ -27,6 +27,25 @@ function googleIosUrlScheme(clientId: string | undefined): string {
 const SOURCE_APP_SCHEMES = ["instagram", "fb-messenger"];
 const ANDROID_QUERY_PACKAGES = ["com.whatsapp"];
 
+// Sign in with Apple needs the paid Apple Developer Program: a free Apple account (Personal Team) cannot sign its
+// entitlement. A build for one (the deploy's SideStore path, deploy/checklist.md) sets EXPO_PUBLIC_APPLE_SIGN_IN=0,
+// which leaves the entitlement out here and the button out of the app (src/auth/native-providers.ts).
+const APPLE_SIGN_IN = process.env.EXPO_PUBLIC_APPLE_SIGN_IN !== "0";
+
+// Each store upload needs a build number above the last one (CFBundleVersion, versionCode). The deploy passes one;
+// unset keeps Expo's default of 1. Google Play's ceiling for a versionCode is 2,100,000,000.
+const MAX_BUILD_NUMBER = 2_100_000_000;
+function buildNumber(value: string | undefined): number | undefined {
+  if (value === undefined || value === "") return undefined;
+  const number = Number(value);
+  if (!/^[1-9]\d*$/.test(value) || number > MAX_BUILD_NUMBER)
+    throw new Error(
+      `TELEPHONE_BUILD_NUMBER must be a whole number from 1 to ${MAX_BUILD_NUMBER}`,
+    );
+  return number;
+}
+const BUILD_NUMBER = buildNumber(process.env.TELEPHONE_BUILD_NUMBER);
+
 // iOS 26 is the product floor (AGENTS.md section 6); the Live Activity's widget
 // extension is built for the same version as the app.
 const IOS_DEPLOYMENT_TARGET = "26.0";
@@ -64,12 +83,16 @@ const config = {
     },
     supportsTablet: false,
     bundleIdentifier: "computer.telephone.messenger",
+    ...(BUILD_NUMBER === undefined
+      ? {}
+      : { buildNumber: String(BUILD_NUMBER) }),
     // Sign in with Apple (C126): the capability EAS enables for the app id.
-    usesAppleSignIn: true,
+    usesAppleSignIn: APPLE_SIGN_IN,
     infoPlist: { LSApplicationQueriesSchemes: SOURCE_APP_SCHEMES },
   },
   android: {
     package: "computer.telephone.messenger",
+    ...(BUILD_NUMBER === undefined ? {} : { versionCode: BUILD_NUMBER }),
     adaptiveIcon: {
       foregroundImage: "./assets/brand/adaptive-foreground.png",
       monochromeImage: "./assets/brand/adaptive-monochrome.png",
@@ -125,7 +148,7 @@ const config = {
     "expo-document-picker",
     // Sign in with Apple (iOS only): adds its entitlement. The Apple
     // Developer account enables the capability for the app id (C126).
-    "expo-apple-authentication",
+    ...(APPLE_SIGN_IN ? ["expo-apple-authentication"] : []),
     // Sign in with Google: the iOS URL scheme from the iOS client id. The
     // Android side needs the web client id at run time and the app's SHA-1
     // registered in Google Cloud; neither is in a tracked file.

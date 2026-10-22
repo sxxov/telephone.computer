@@ -27,8 +27,9 @@ kill_timeout = 30
   PRIVATE_PORT = "8081"
   PRIVATE_HOST = "fly-local-6pn"
   SHUTDOWN_GRACE_MS = "10000"
-  # Lowest app version /v2 accepts; raise it to force an upgrade.
-  MIN_APP_VERSION = "1.0.0"
+  # Lowest app version /v2 accepts; raise it to force an upgrade. Never above the app's own version in
+  # packages/client/messenger/app.config.ts, or every app is told to upgrade (tests/deploy checks it).
+  MIN_APP_VERSION = "0.1.0"
   # The origin Better Auth serves from and the app's EXPO_PUBLIC_CONTROL_URL. The default fly.dev
   # name changes only with a custom domain, which is an owner input (deploy/README.md, step 1).
   AUTH_BASE_URL = "https://telephone-computer-staging-api.fly.dev"

@@ -1,19 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { writeStagingConfigs } from "../../scripts/deploy/backend/configs";
 import {
-  STAGING_FILES,
-  writeStagingConfigs,
-} from "../../scripts/deploy-staging/configs";
-import {
-  STAGING_APPS,
-  STAGING_REGION,
-  stagingName,
-  stagingOrigin,
+  STAGING,
   type StagingTarget,
-} from "../../scripts/deploy-staging/names";
+  guardName,
+  flyOrigin,
+} from "../../scripts/deploy/backend/names";
 import {
   FLY_FILES,
+  STAGING_FILES,
   flyConfig,
   read,
   root,
@@ -116,7 +113,7 @@ describe("staging Fly configs", () => {
       unexpectedDifferences(
         production,
         staging.replace(
-          'MIN_APP_VERSION = "1.0.0"',
+          'MIN_APP_VERSION = "0.1.0"',
           'MIN_APP_VERSION = "2.0.0"',
         ),
       ),
@@ -135,9 +132,9 @@ describe("staging Fly configs", () => {
   test("name the staging apps, keep the production region, and mention no production app", () => {
     for (const target of targets) {
       const config = flyConfig(STAGING_FILES[target]);
-      expect(config.app).toBe(STAGING_APPS[target]);
-      expect(stagingName(config.app)).toBe(config.app);
-      expect(config.primary_region).toBe(STAGING_REGION);
+      expect(config.app).toBe(STAGING.apps[target]);
+      expect(guardName(STAGING, config.app)).toBe(config.app);
+      expect<string>(config.primary_region).toBe(STAGING.region);
       expect(read(STAGING_FILES[target])).not.toMatch(
         /telephone-computer-(api|relay|workers)\b/,
       );
@@ -147,13 +144,13 @@ describe("staging Fly configs", () => {
   test("point the apps at each other and at their own public origins", () => {
     const api = flyConfig(STAGING_FILES.api);
     const relay = flyConfig(STAGING_FILES.relay);
-    expect(api.env?.AUTH_BASE_URL).toBe(stagingOrigin(STAGING_APPS.api));
-    expect(relay.env?.PUBLIC_ORIGIN).toBe(stagingOrigin(STAGING_APPS.relay));
+    expect(api.env?.AUTH_BASE_URL).toBe(flyOrigin(STAGING.apps.api));
+    expect(relay.env?.PUBLIC_ORIGIN).toBe(flyOrigin(STAGING.apps.relay));
     expect(api.env?.API_PRIVATE_URL).toBe(
-      `http://${STAGING_APPS.api}.internal:${api.env?.PRIVATE_PORT}`,
+      `http://${STAGING.apps.api}.internal:${api.env?.PRIVATE_PORT}`,
     );
     expect(api.env?.NOTIFICATION_RELAY_URL).toBe(
-      `http://${STAGING_APPS.relay}.internal:${relay.env?.PORT}`,
+      `http://${STAGING.apps.relay}.internal:${relay.env?.PORT}`,
     );
     expect(api.env?.SENTRY_ENVIRONMENT).toBe("staging");
     expect(tomlKeys(api)).toEqual(tomlKeys(flyConfig(PRODUCTION_FILES.api)));

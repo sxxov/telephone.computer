@@ -1,7 +1,7 @@
 import { retry } from "@server/common/platform/retry";
 import { type } from "arktype";
 import { flyAuthToken, flyBuildWorkerImage } from "./commands";
-import { stagingName } from "./names";
+import { guardName } from "./names";
 import { writeEntries, type Deps } from "./steps";
 
 // The worker image's digest, read from Fly's registry over HTTPS (no Docker daemon). The registry is asked for the
@@ -128,7 +128,7 @@ function registryLookup(d: r<Deps>, app: string, token: string) {
   let authorization: string | undefined;
   let scheme = "none";
   return async (tag: string): Promise<Lookup> => {
-    const url = `${REGISTRY_ORIGIN}/v2/${stagingName(app)}/manifests/${tag}`;
+    const url = `${REGISTRY_ORIGIN}/v2/${guardName(d.settings.env, app)}/manifests/${tag}`;
     let response = await head(d, url, authorization);
     if (authorization === undefined && response.status === 401) {
       const challenge = parseChallenge(

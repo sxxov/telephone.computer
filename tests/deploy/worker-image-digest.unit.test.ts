@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { createRunner } from "../../scripts/deploy-staging/exec";
-import { STAGING_APPS } from "../../scripts/deploy-staging/names";
+import { createRunner } from "../../scripts/deploy/backend/exec";
+import { STAGING } from "../../scripts/deploy/backend/names";
 import {
   buildWorkerImage,
   pinWorkerImage,
-} from "../../scripts/deploy-staging/registry";
-import { secretPath } from "../../scripts/deploy-staging/secrets";
-import type { Deps } from "../../scripts/deploy-staging/steps";
+} from "../../scripts/deploy/backend/registry";
+import { secretPath } from "../../scripts/deploy/backend/secrets";
+import type { Deps } from "../../scripts/deploy/backend/steps";
 import {
   REGISTRY_ORIGIN,
   startFlyRegistry,
@@ -19,7 +19,7 @@ import { makeTempDir } from "../support/tmp";
 // The worker image's digest comes from Fly's registry over HTTP, authorized with the owner's Fly token from
 // `fly auth token`. The registry here is a local server; the token is synthetic.
 
-const APP = STAGING_APPS.workers;
+const APP = STAGING.apps.workers;
 const TAG = "w-0123456789ab";
 const DIGEST = `sha256:${"ab".repeat(32)}`;
 const TOKEN = "FlyV1 fm2_owner-synthetic-token-value";
@@ -63,6 +63,7 @@ async function setup(options: r<Options>) {
   const sleeps: number[] = [];
   const lines: string[] = [];
   const settings = {
+    env: STAGING,
     repo: root,
     secretsDir: join(root, ".secrets/staging"),
     ownerSecretsDir: join(root, ".secrets"),
@@ -73,6 +74,7 @@ async function setup(options: r<Options>) {
   };
   const deps: Deps = {
     x: createRunner({
+      env: STAGING,
       dryRun: false,
       repo: root,
       spawn: (command) => {

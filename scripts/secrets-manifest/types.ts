@@ -17,7 +17,7 @@ type WhereSet =
 
 /**
  * Who supplies a key's value. `owner` is a decision or an account only the owner has. `generated` is created by
- * `scripts/deploy-staging/secrets.ts`. `derived` follows from other configuration. `turso` and `fly` are issued by
+ * `scripts/deploy/backend/secrets.ts`. `derived` follows from other configuration. `turso` and `fly` are issued by
  * that provider.
  */
 type Source = "owner" | "generated" | "derived" | "turso" | "fly";

@@ -1,8 +1,8 @@
 import { fileURLToPath } from "node:url";
-import { parseDeployArgs, USAGE } from "./deploy-staging/args";
-import { writeStagingConfigs } from "./deploy-staging/configs";
-import { spawnCommand } from "./deploy-staging/exec";
-import { runDeploy } from "./deploy-staging/run";
+import { parseDeployArgs, USAGE } from "./deploy/backend/args";
+import { writeStagingConfigs } from "./deploy/backend/configs";
+import { spawnCommand } from "./deploy/backend/exec";
+import { runDeploy } from "./deploy/backend/run";
 
 // Deploys the staging environment on Fly and Turso (plan064 P4-02, C133). Idempotent, named steps; `--dry-run`
 // prints every command and runs none. It touches only apps and databases named telephone-computer-staging-*, uses the

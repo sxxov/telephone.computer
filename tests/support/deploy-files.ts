@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { environmentKeys } from "../../scripts/guard-ast.js";
@@ -113,3 +113,22 @@ export function dockerStages(): Map<string, string> {
   }
   return stages;
 }
+
+/**
+ * What a fake `tar -xf <archive> -C <dir>` leaves in a deploy's checkout: the repository's production Fly configs,
+ * which the deploy renders its environment's configs from.
+ */
+export function extractCheckout(argv: readonly string[]): string {
+  const dir = argv[argv.indexOf("-C") + 1] ?? "";
+  cpSync(join(root, "deploy/fly"), join(dir, "deploy/fly"), {
+    recursive: true,
+  });
+  return "";
+}
+
+/** The committed staging configs, rendered from FLY_FILES (scripts/deploy-staging.ts --write-configs). */
+export const STAGING_FILES = {
+  api: "deploy/staging/api.fly.toml",
+  relay: "deploy/staging/notification-relay.fly.toml",
+  workers: "deploy/staging/ingest-worker.fly.toml",
+} as const;

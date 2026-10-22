@@ -3,17 +3,11 @@ import { join } from "node:path";
 import { type } from "arktype";
 import { checkHealth, checkMachines, registrationRoundTrip } from "./checks";
 import { flyBuildWorkerImage, flyDeployToken, flyScale } from "./commands";
-import { STAGING_FILES } from "./configs";
+import { renderedFile } from "./configs";
 import { buildWorkerImage, pinWorkerImage } from "./registry";
-import {
-  STAGING_APPS,
-  STAGING_DATABASES,
-  STAGING_TARGETS,
-  TURSO_GROUP,
-  type StagingTarget,
-} from "./names";
-import { parseEnvFile, readFcmServiceAccount } from "../owner-run/stack-env";
-import { SECRETS_MANIFEST, type AppSection } from "../secrets-manifest";
+import { STAGING_TARGETS, type Environment, type StagingTarget } from "./names";
+import { parseEnvFile, readFcmServiceAccount } from "../../owner-run/stack-env";
+import { SECRETS_MANIFEST, type AppSection } from "../../secrets-manifest";
 import {
   GENERATED_SECRETS,
   SECRET_FILES,
@@ -90,9 +84,9 @@ const checkoutStep: Step = {
   run: checkout,
 };
 
-function relaySteps(): Step[] {
-  const app = STAGING_APPS.relay;
-  const config = STAGING_FILES.relay;
+function relaySteps(env: r<Environment>): Step[] {
+  const app = env.apps.relay;
+  const database = env.databases.relay;
   return [
     {
       name: "relay/create-app",
@@ -101,10 +95,10 @@ function relaySteps(): Step[] {
     },
     {
       name: "relay/create-database",
-      summary: `create ${STAGING_DATABASES.relay} in the Turso group ${TURSO_GROUP} if missing, and keep its URL and a token in relay.env`,
+      summary: `create ${database} in the Turso group ${env.tursoGroup} if missing, and keep its URL and a token in relay.env`,
       run: async (d) => {
-        await createDatabase(d, STAGING_DATABASES.relay);
-        await storeDatabaseCredentials(d, STAGING_DATABASES.relay, "relay", {
+        await createDatabase(d, database);
+        await storeDatabaseCredentials(d, database, "relay", {
           url: "REGISTRATION_DB_URL",
           token: "REGISTRATION_DB_AUTH_TOKEN",
         });
@@ -140,7 +134,7 @@ function relaySteps(): Step[] {
     {
       name: "relay/deploy",
       summary: "build and deploy the relay from the checkout",
-      run: (d) => deployApp(d, app, config),
+      run: (d) => deployApp(d, "relay"),
     },
     {
       name: "relay/scale",
@@ -149,12 +143,11 @@ function relaySteps(): Step[] {
     },
     {
       name: "relay/check",
-      summary:
-        "machines healthy in sin, /health from outside Fly, a registration round trip",
+      summary: `machines healthy in ${env.region}, /health from outside Fly, a registration round trip`,
       run: async (d) => {
         await checkMachines(d, app, STANDING_MACHINES);
         await checkHealth(d, app);
-        await registrationRoundTrip(d, app);
+        await registrationRoundTrip(d);
       },
     },
   ];
@@ -182,8 +175,8 @@ async function firebaseKey(d: r<Deps>) {
 
 const workerLabel = (d: r<Deps>) => `w-${d.x.commit().slice(0, 12)}`;
 
-function workersSteps(): Step[] {
-  const app = STAGING_APPS.workers;
+function workersSteps(env: r<Environment>): Step[] {
+  const app = env.apps.workers;
   return [
     {
       name: "workers/create-app",
@@ -196,7 +189,7 @@ function workersSteps(): Step[] {
       summary:
         "build and push the worker image on Fly's remote builder, with no machine, unless the registry already has the tag",
       run: (d) =>
-        buildWorkerImage(d, app, STAGING_FILES.workers, workerLabel(d)),
+        buildWorkerImage(d, app, renderedFile("workers"), workerLabel(d)),
     },
     {
       name: "workers/pin-image",
@@ -223,8 +216,9 @@ function workersSteps(): Step[] {
   ];
 }
 
-function apiSteps(): Step[] {
-  const app = STAGING_APPS.api;
+function apiSteps(env: r<Environment>): Step[] {
+  const app = env.apps.api;
+  const database = env.databases.control;
   return [
     {
       name: "api/create-app",
@@ -233,10 +227,10 @@ function apiSteps(): Step[] {
     },
     {
       name: "api/create-database",
-      summary: `create ${STAGING_DATABASES.control} in the Turso group ${TURSO_GROUP} if missing, and keep its URL and a token in api.env`,
+      summary: `create ${database} in the Turso group ${env.tursoGroup} if missing, and keep its URL and a token in api.env`,
       run: async (d) => {
-        await createDatabase(d, STAGING_DATABASES.control);
-        await storeDatabaseCredentials(d, STAGING_DATABASES.control, "api", {
+        await createDatabase(d, database);
+        await storeDatabaseCredentials(d, database, "api", {
           url: "CONTROL_DB_URL",
           token: "CONTROL_DB_AUTH_TOKEN",
         });
@@ -246,7 +240,7 @@ function apiSteps(): Step[] {
     {
       name: "api/owner-inputs",
       summary:
-        "put the OpenAI key (also the worker key, C133) and Google client ids from .env in api.env",
+        "put the environment's Turso and worker names in api.env, and the OpenAI key (also the worker key, C133) and Google client ids from .env where api.env lacks them",
       run: ownerInputs,
     },
     {
@@ -273,7 +267,7 @@ function apiSteps(): Step[] {
       name: "api/deploy",
       summary:
         "build and deploy the API from the checkout (its release command migrates the control database)",
-      run: (d) => deployApp(d, app, STAGING_FILES.api),
+      run: (d) => deployApp(d, "api"),
     },
     {
       name: "api/scale",
@@ -282,7 +276,7 @@ function apiSteps(): Step[] {
     },
     {
       name: "api/check",
-      summary: "machines healthy in sin and /health from outside Fly",
+      summary: `machines healthy in ${env.region} and /health from outside Fly`,
       run: async (d) => {
         await checkMachines(d, app, STANDING_MACHINES);
         await checkHealth(d, app);
@@ -291,38 +285,44 @@ function apiSteps(): Step[] {
   ];
 }
 
+/** The OpenAI key (also the worker key, C133) and the Google client ids from `.env`, for those api.env lacks. */
+function envFileInputs(d: r<Deps>, held: r<Record<string, string>>) {
+  const has = (key: string) => (held[key] ?? "") !== "";
+  if (has("OPENAI_API_KEY") && has("WORKER_LLM_API_KEY")) return {};
+  const env = parseEnvFile(readFileSync(d.settings.envFile, "utf8"));
+  const openAi = env.OPENAI_API_KEY ?? "";
+  if (openAi === "")
+    throw new Error(`OPENAI_API_KEY is not in ${d.settings.envFile}`);
+  const google = env.GOOGLE_CLIENT_IDS ?? "";
+  return {
+    OPENAI_API_KEY: openAi,
+    WORKER_LLM_API_KEY: openAi,
+    ...(google === "" ? {} : { GOOGLE_CLIENT_IDS: google }),
+  };
+}
+
 async function ownerInputs(d: r<Deps>) {
   const path = secretPath(d.settings.secretsDir, "api");
-  const names = [
-    "OPENAI_API_KEY",
-    "WORKER_LLM_API_KEY",
-    "GOOGLE_CLIENT_IDS",
-    "TURSO_GROUP",
-    "FLY_WORKER_APP",
-    "TURSO_ORGANIZATION",
-  ];
+  const { env } = d.settings;
   await d.x.act(
     "local",
-    `read ${shown(d.settings, d.settings.envFile)} and write ${names.join(", ")} to ${shown(d.settings, path)} (mode 0600)`,
+    `write TURSO_GROUP, FLY_WORKER_APP and TURSO_ORGANIZATION to ${shown(d.settings, path)}, and OPENAI_API_KEY, WORKER_LLM_API_KEY and GOOGLE_CLIENT_IDS from ${shown(d.settings, d.settings.envFile)} where it lacks them (mode 0600)`,
     () => {
-      const env = parseEnvFile(readFileSync(d.settings.envFile, "utf8"));
-      const openAi = env.OPENAI_API_KEY ?? "";
-      if (openAi === "")
-        throw new Error(`OPENAI_API_KEY is not in ${d.settings.envFile}`);
       const held = readSecretFile(path);
-      const org = held.TURSO_ORGANIZATION ?? d.settings.tursoOrg ?? "";
+      const org = d.settings.tursoOrg ?? held.TURSO_ORGANIZATION ?? "";
       if (org === "")
         throw new Error("pass --turso-org <slug> (turso org list)");
-      writeSecretEntries(path, {
-        OPENAI_API_KEY: openAi,
-        WORKER_LLM_API_KEY: openAi,
-        ...(env.GOOGLE_CLIENT_IDS === undefined || env.GOOGLE_CLIENT_IDS === ""
-          ? {}
-          : { GOOGLE_CLIENT_IDS: env.GOOGLE_CLIENT_IDS }),
-        TURSO_GROUP,
-        FLY_WORKER_APP: STAGING_APPS.workers,
-        TURSO_ORGANIZATION: org,
-      });
+      writeSecretEntries(path, envFileInputs(d, held));
+      // The environment's own names always win over what the file held.
+      writeSecretEntries(
+        path,
+        {
+          TURSO_GROUP: env.tursoGroup,
+          FLY_WORKER_APP: env.apps.workers,
+          TURSO_ORGANIZATION: org,
+        },
+        true,
+      );
     },
   );
 }
@@ -331,12 +331,15 @@ const STEPS = {
   relay: relaySteps,
   workers: workersSteps,
   api: apiSteps,
-} as const satisfies Record<StagingTarget, () => Step[]>;
+} as const satisfies Record<StagingTarget, (env: r<Environment>) => Step[]>;
 
 /** The steps for the chosen app, or for relay, workers and api in that order; a step shared between apps appears once. */
-export function planSteps(only: StagingTarget | undefined): Step[] {
+export function planSteps(
+  env: r<Environment>,
+  only: StagingTarget | undefined,
+): Step[] {
   const seen = new Set<string>();
   return (only === undefined ? STAGING_TARGETS : [only])
-    .flatMap((target) => STEPS[target]())
+    .flatMap((target) => STEPS[target](env))
     .filter((step) => !seen.has(step.name) && seen.add(step.name));
 }

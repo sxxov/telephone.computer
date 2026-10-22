@@ -8,20 +8,21 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { parseEnvFile } from "../../scripts/owner-run/stack-env";
-import type { Spawn } from "../../scripts/deploy-staging/exec";
-import { STAGING_APPS } from "../../scripts/deploy-staging/names";
-import { runDeploy } from "../../scripts/deploy-staging/run";
-import type { Settings } from "../../scripts/deploy-staging/steps";
+import type { Spawn } from "../../scripts/deploy/backend/exec";
+import { STAGING } from "../../scripts/deploy/backend/names";
+import { runDeploy } from "../../scripts/deploy/backend/run";
+import type { Settings } from "../../scripts/deploy/backend/steps";
 import {
   REGISTRY_ORIGIN,
   startFlyRegistry,
 } from "../support/fly-registry-fake";
+import { extractCheckout } from "../support/deploy-files";
 import { makeTempDir } from "../support/tmp";
 
 // `--only workers` end to end: the script's own steps run for real, `fly` is answered by a fake account, and the worker
 // image's digest is read over HTTP from a local stand-in for registry.fly.io. The owner's Fly token is synthetic.
 
-const WORKERS = STAGING_APPS.workers;
+const WORKERS = STAGING.apps.workers;
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const TAG = "w-0123456789ab";
 const DIGEST = `sha256:${"ab".repeat(32)}`;
@@ -56,6 +57,7 @@ function fakeAccount() {
     else if (line.startsWith("fly apps create"))
       account.apps.push(command.argv[3] ?? "");
     else if (line.startsWith("git rev-parse")) stdout = `${COMMIT}\n`;
+    else if (line.startsWith("tar -xf")) extractCheckout(command.argv);
     else if (line.startsWith("fly auth token")) stdout = `${OWNER_TOKEN}\n`;
     else if (line.includes("--build-only")) registry.publish(2);
     else if (line.startsWith("fly tokens create deploy"))
@@ -105,6 +107,7 @@ describe("deploying the worker image to staging", () => {
     mkdirSync(join(root, ".secrets"), { recursive: true });
     writeFileSync(join(root, ".env"), "OPENAI_API_KEY=unused\n");
     const settings: Settings = {
+      env: STAGING,
       repo: root,
       secretsDir: join(root, ".secrets/staging"),
       ownerSecretsDir: join(root, ".secrets"),
@@ -127,7 +130,7 @@ describe("deploying the worker image to staging", () => {
       expect.stringMatching(/^git archive --format=tar --output /),
       expect.stringMatching(/^tar -xf /),
       "fly auth token",
-      `fly deploy --config deploy/staging/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label ${TAG}`,
+      `fly deploy --config deploy/rendered/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label ${TAG}`,
       "fly auth token",
       `fly tokens create deploy --app ${WORKERS} --name api-machine-manager --expiry 8760h`,
     ]);

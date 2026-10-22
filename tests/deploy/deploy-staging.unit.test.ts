@@ -1,23 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { parseDeployArgs } from "../../scripts/deploy-staging/args";
+import { parseDeployArgs } from "../../scripts/deploy/backend/args";
 import {
   flyAppsCreate,
   flyDeploy,
   flySecretsImport,
   tursoDbCreate,
-} from "../../scripts/deploy-staging/commands";
-import { createRunner, type Command } from "../../scripts/deploy-staging/exec";
+} from "../../scripts/deploy/backend/commands";
+import { createRunner, type Command } from "../../scripts/deploy/backend/exec";
 import {
-  STAGING_APPS,
-  STAGING_DATABASES,
+  STAGING,
   STAGING_TARGETS,
-  TURSO_GROUP,
-  stagingName,
   type StagingTarget,
-} from "../../scripts/deploy-staging/names";
-import { runDeploy } from "../../scripts/deploy-staging/run";
+  guardName,
+} from "../../scripts/deploy/backend/names";
+import { runDeploy } from "../../scripts/deploy/backend/run";
 import {
   GENERATED_SECRETS,
   SECRET_FILES,
@@ -27,18 +25,18 @@ import {
   redact,
   secretPath,
   writeSecretEntries,
-} from "../../scripts/deploy-staging/secrets";
-import type { Settings } from "../../scripts/deploy-staging/steps";
-import { planSteps } from "../../scripts/deploy-staging/targets";
+} from "../../scripts/deploy/backend/secrets";
+import type { Settings } from "../../scripts/deploy/backend/steps";
+import { planSteps } from "../../scripts/deploy/backend/targets";
 import { createPrivateKey, createPublicKey } from "node:crypto";
-import { STAGING_FILES } from "../../scripts/deploy-staging/configs";
-import type { Deps } from "../../scripts/deploy-staging/steps";
+import type { Deps } from "../../scripts/deploy/backend/steps";
 import { SECRETS_MANIFEST } from "../../scripts/secrets-manifest";
 import type { ManifestRow } from "../../scripts/secrets-manifest/types";
-import { flyConfig } from "../support/deploy-files";
+import { STAGING_FILES, flyConfig } from "../support/deploy-files";
 import { makeTempDir } from "../support/tmp";
 
 const SETTINGS: Settings = {
+  env: STAGING,
   repo: "/repo",
   secretsDir: "/repo/.secrets/staging",
   ownerSecretsDir: "/repo/.secrets",
@@ -63,13 +61,14 @@ async function dryRun(only: StagingTarget | undefined): Promise<string[]> {
     .flatMap((match) => (match === null ? [] : [`${match[1]}: ${match[2]}`]));
 }
 
-const RELAY = STAGING_APPS.relay;
+const RELAY = STAGING.apps.relay;
 const RELAY_ORIGIN = `https://${RELAY}.fly.dev`;
 
 /** Dependencies for running one step for real: a runner whose commands are recorded, not run. */
 function realDeps(secretsDir = SETTINGS.secretsDir) {
   const ran: string[][] = [];
   const x = createRunner({
+    env: STAGING,
     dryRun: false,
     repo: SETTINGS.repo,
     spawn: (command) => {
@@ -92,10 +91,10 @@ describe("dry run", () => {
     expect(await dryRun("relay")).toEqual([
       "read: fly apps list --json",
       `change: fly apps create ${RELAY} --org test-org --yes`,
-      `read: turso db list --group ${TURSO_GROUP}`,
-      `change: turso db create ${STAGING_DATABASES.relay} --group ${TURSO_GROUP} --wait`,
-      `read: turso db show ${STAGING_DATABASES.relay} --url`,
-      `change: turso db tokens create ${STAGING_DATABASES.relay}`,
+      `read: turso db list --group ${STAGING.tursoGroup}`,
+      `change: turso db create ${STAGING.databases.relay} --group ${STAGING.tursoGroup} --wait`,
+      `read: turso db show ${STAGING.databases.relay} --url`,
+      `change: turso db tokens create ${STAGING.databases.relay}`,
       "local: write REGISTRATION_DB_URL, REGISTRATION_DB_AUTH_TOKEN to .secrets/staging/relay.env (mode 0600)",
       "local: generate the missing ones of api.env: AUTH_SECRET, JOB_CAPABILITY_SECRET, PUSH_CAPABILITY_SIGNING_KEY; relay.env: PUSH_CAPABILITY_PUBLIC_KEY (mode 0600, values never printed)",
       "local: read .secrets/google-fcm-service-account-key.json and write FCM_SERVICE_ACCOUNT to .secrets/staging/relay.env as one line (mode 0600)",
@@ -109,7 +108,8 @@ describe("dry run", () => {
       "local: make a temporary directory",
       "local: git archive --format=tar --output <checkout>.tar <commit>",
       "local: tar -xf <checkout>.tar -C <checkout>",
-      `change: fly deploy --config deploy/staging/notification-relay.fly.toml --app ${RELAY} --remote-only --no-public-ips --yes --image-label stg-<commit> [in <checkout>]`,
+      "local: render the staging Fly configs into deploy/rendered/ of the checkout",
+      `change: fly deploy --config deploy/rendered/notification-relay.fly.toml --app ${RELAY} --remote-only --no-public-ips --yes --image-label stg-<commit> [in <checkout>]`,
       `change: fly scale count 2 --app ${RELAY} --yes`,
       `read: fly machine list --app ${RELAY} --json`,
       `check: GET ${RELAY_ORIGIN}/health (expects {"kind":"healthy"})`,
@@ -143,7 +143,8 @@ describe("dry run", () => {
       expect(commands.length).toBeGreaterThan(10);
       const names = commands.join("\n").match(/telephone-computer[a-z0-9-]*/g);
       for (const name of new Set(names))
-        if (name !== TURSO_GROUP) expect(stagingName(name)).toBe(name);
+        if (name !== STAGING.tursoGroup)
+          expect(guardName(STAGING, name)).toBe(name);
       for (const command of commands.filter((line) =>
         /^(read|change|local): (fly|turso) /.test(line),
       )) {
@@ -158,14 +159,14 @@ describe("dry run", () => {
   );
 
   test("the default order is relay, workers, api, and a step shared between apps appears once", async () => {
-    const names = planSteps(undefined).map((step) => step.name);
+    const names = planSteps(STAGING, undefined).map((step) => step.name);
     expect(names.filter((name) => name === "secrets/generate")).toHaveLength(1);
     expect(names.filter((name) => name === "checkout")).toHaveLength(1);
     const first = (prefix: string) =>
       names.findIndex((name) => name.startsWith(prefix));
     expect(first("relay/")).toBeLessThan(first("workers/"));
     expect(first("workers/")).toBeLessThan(first("api/"));
-    expect(planSteps("workers").map((step) => step.name)).toEqual([
+    expect(planSteps(STAGING, "workers").map((step) => step.name)).toEqual([
       "workers/create-app",
       "checkout",
       "workers/build-image",
@@ -175,7 +176,7 @@ describe("dry run", () => {
   });
 
   test("--only workers lists exactly the expected commands, with no Docker", async () => {
-    const WORKERS = STAGING_APPS.workers;
+    const WORKERS = STAGING.apps.workers;
     const commands = await dryRun("workers");
     expect(commands).toEqual([
       "read: fly apps list --json",
@@ -184,9 +185,10 @@ describe("dry run", () => {
       "local: make a temporary directory",
       "local: git archive --format=tar --output <checkout>.tar <commit>",
       "local: tar -xf <checkout>.tar -C <checkout>",
+      "local: render the staging Fly configs into deploy/rendered/ of the checkout",
       "read: fly auth token",
       `read: HEAD https://registry.fly.io/v2/${WORKERS}/manifests/w-<commit> (is w-<commit> already built? a 404 says no; authorized with \`fly auth token\`, which is never printed or stored)`,
-      `change: fly deploy --config deploy/staging/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label w-<commit> [in <checkout>]`,
+      `change: fly deploy --config deploy/rendered/ingest-worker.fly.toml --app ${WORKERS} --remote-only --build-only --push --image-label w-<commit> [in <checkout>]`,
       "read: fly auth token",
       `read: HEAD https://registry.fly.io/v2/${WORKERS}/manifests/w-<commit> (the digest is Docker-Content-Digest; a 404 is retried 5 times over about 30 s; authorized with \`fly auth token\`, which is never printed or stored)`,
       "local: write WORKER_IMAGE, FLY_WORKER_APP to .secrets/staging/api.env (mode 0600)",
@@ -209,10 +211,10 @@ describe("dry run", () => {
 describe("name guard", () => {
   test("accepts the staging names and refuses everything else", () => {
     for (const name of [
-      ...Object.values(STAGING_APPS),
-      ...Object.values(STAGING_DATABASES),
+      ...Object.values(STAGING.apps),
+      ...Object.values(STAGING.databases),
     ])
-      expect(stagingName(name)).toBe(name);
+      expect(guardName(STAGING, name)).toBe(name);
     for (const name of [
       "telephone-computer",
       "telephone-computer-api",
@@ -228,12 +230,13 @@ describe("name guard", () => {
       "",
       `telephone-computer-staging-${"a".repeat(60)}`,
     ])
-      expect(() => stagingName(name)).toThrow(/refusing/);
+      expect(() => guardName(STAGING, name)).toThrow(/refusing/);
   });
 
   test("refuses a command whose target or argument is not a staging name, before it runs", async () => {
     const ran: string[] = [];
     const runner = createRunner({
+      env: STAGING,
       dryRun: false,
       repo: "/repo",
       spawn: (command) => {
@@ -246,15 +249,15 @@ describe("name guard", () => {
     const refused: Command[] = [
       flyAppsCreate("telephone-computer-api", "org"),
       flyAppsCreate("telephone-computer", "org"),
-      flyDeploy("telephone-computer", "deploy/fly/api.fly.toml", "abc"),
+      flyDeploy("telephone-computer", "deploy/fly/api.fly.toml", "stg-abc"),
       flySecretsImport("telephone-computer-api", ".secrets/staging/api.env"),
-      tursoDbCreate("telephone-computer-control"),
-      tursoDbCreate("the-fame"),
+      tursoDbCreate("telephone-computer-control", STAGING.tursoGroup),
+      tursoDbCreate("the-fame", STAGING.tursoGroup),
       // A staging target does not excuse another app named in the arguments.
       {
         effect: "change",
         argv: ["fly", "scale", "count", "0", "--app", "telephone-computer-api"],
-        target: { kind: "app", name: STAGING_APPS.api },
+        target: { kind: "app", name: STAGING.apps.api },
       },
       // An unguarded change is refused outright.
       { effect: "change", argv: ["fly", "apps", "destroy", "x", "--yes"] },
@@ -267,7 +270,7 @@ describe("name guard", () => {
       },
       { effect: "read", argv: ["fly", "auth", "login"] },
       { effect: "local", argv: ["turso", "db", "destroy", "x", "--yes"] },
-      { effect: "read", argv: ["fly", "status", "--app", STAGING_APPS.api] },
+      { effect: "read", argv: ["fly", "status", "--app", STAGING.apps.api] },
     ];
     for (const command of refused)
       await expect(runner.run(command)).rejects.toThrow(/refusing/);
@@ -277,14 +280,14 @@ describe("name guard", () => {
   test("does not mistake the owner's organization for an app, whatever its name", async () => {
     const { deps, ran } = realDeps();
     await deps.x.run(
-      flyAppsCreate(STAGING_APPS.relay, "telephone-computer-inc"),
+      flyAppsCreate(STAGING.apps.relay, "telephone-computer-inc"),
     );
     expect(ran).toEqual([
       [
         "fly",
         "apps",
         "create",
-        STAGING_APPS.relay,
+        STAGING.apps.relay,
         "--org",
         "telephone-computer-inc",
         "--yes",
@@ -299,9 +302,9 @@ describe("name guard", () => {
       { effect: "read", argv: ["fly", "auth", "token"] },
       {
         effect: "read",
-        argv: ["turso", "db", "list", "--group", TURSO_GROUP],
+        argv: ["turso", "db", "list", "--group", STAGING.tursoGroup],
       },
-      tursoDbCreate(STAGING_DATABASES.relay),
+      tursoDbCreate(STAGING.databases.relay, STAGING.tursoGroup),
       { effect: "local", argv: ["git", "rev-parse", "HEAD"] },
     ] satisfies Command[])
       await deps.x.run(command);
@@ -430,6 +433,7 @@ describe("secrets", () => {
 
   test("a failed command's error shows its stderr with secret values replaced", async () => {
     const runner = createRunner({
+      env: STAGING,
       dryRun: false,
       repo: "/repo",
       spawn: () =>
@@ -495,7 +499,7 @@ describe("the manifest", () => {
           .map((row) => row.key),
         ...extra,
       ];
-      const step = planSteps(target).find(
+      const step = planSteps(STAGING, target).find(
         (candidate) => candidate.name === `${target}/set-secrets`,
       );
       if (step === undefined) throw new Error("no set-secrets step");
@@ -526,7 +530,7 @@ describe("the manifest", () => {
 
   test("the scale steps ask for the machines the staging configs keep running", async () => {
     for (const target of ["relay", "api"] as const) {
-      const step = planSteps(target).find(
+      const step = planSteps(STAGING, target).find(
         (candidate) => candidate.name === `${target}/scale`,
       );
       const { deps, ran } = realDeps();
@@ -539,7 +543,7 @@ describe("the manifest", () => {
           "count",
           String(config.http_service?.min_machines_running),
           "--app",
-          STAGING_APPS[target],
+          STAGING.apps[target],
           "--yes",
         ],
       ]);
