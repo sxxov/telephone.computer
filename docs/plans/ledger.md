@@ -1,5 +1,12 @@
 # Planning ledger
 
+## Deploy CLI (owner request, C140) — 2026-10-23
+
+- **Change:** `npm run deploy` (`scripts/deploy.ts`, `scripts/deploy/`) runs staging or production end to end: tools, logins, cloud names, every credential with guides and free live checks, the spending and licensing gates, the backend (the staging engine, moved to `scripts/deploy/backend/` and parameterized by environment), Android (upload key, signature checked) and iOS (paid team, or a free account's ad-hoc `.ipa` in a `.zip` sent by AirDrop for SideStore). Owner list: `deploy/checklist.md`; research `docs/research/2026-10-23T04-06-32.free-apple-account-sidestore.md`.
+- **App:** `TELEPHONE_BUILD_NUMBER` sets the iOS build number and Android versionCode; `EXPO_PUBLIC_APPLE_SIGN_IN=0` leaves Sign in with Apple out of free-account builds. `MIN_APP_VERSION` 1.0.0 → 0.1.0 (the app's version; staging's deployed API still answers 426 to the app until its next deploy).
+- **Open:** nothing ran against a live account or device; first-run checks are `deploy/checklist.md` H and C5. Production still waits on the owner lifting C70/C71/C73/C80.
+- **Gate:** guard, format:check, lint, typecheck, typecheck:mobile, knip pass; 29 covering files, 251 tests (tests/deploy 107 incl. new deploy-cli e2e, credentials, builds, environment; app-config 7; env-example 4; client and script files touching changed modules). Commit `cff95cf5`.
+
 ## UL-30 merged — 2026-10-21
 
 - **Change (UL-30b):** the lint suppressions file is empty: `app/_layout.tsx` imports only the kit's front door (new kit `AppRoot` mounts the safe-area, keyboard, symbol warm-up and dialog, picker and snackbar hosts; `src/lib/platform/monitoring.ts` wraps Sentry), `app/index.tsx` draws nothing while it waits, and the dev-only `app/native-lab.tsx` is deleted (the catalogue replaces it). Snackbars sit above the keyboard (`snackbarBottom` in the kit host). First run's AllSetPage benefits are hero icons. Forward lists the source chat again, off, "The message is from this chat" (kit `SelectableItem.disabled`), restoring what UL-21 narrowed (AP-23).
