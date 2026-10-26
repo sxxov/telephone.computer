@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Staging redeployed in Tokyo (C141) — 2026-10-27
+
+- **Change:** `npm run deploy -- --env staging --yes … --keys-from .env` (no questions) deployed `c871b128`: new Turso org `telephone-computer`, group `staging` (Tokyo) with fresh `-control` and `-relay` databases (release command migrated the control DB, `llm_spend_limit` present); relay and API each moved from 2 `sin` machines to 2 `nrt` machines by clone, health wait and destroy; worker image `w-c871b12885d7` pinned.
+- **Evidence (staging):** all 24 steps passed; `fly machine list` shows api and relay 2× `nrt` started with passing checks; `/health` answers `{"kind":"healthy"}` for both from outside Fly; the relay registration round trip passed.
+- **Open:** a worker job (machine placement in `nrt`, `fly-replay`) waits for the owner's first sign-in and import; the old staging databases stay in the old Turso org for the owner to delete; app builds wait for free disk (1.9 GiB free, about 8 GiB needed for iOS).
+
 ## Deploy without questions (owner request) — 2026-10-27
 
 - **Change:** every `npm run deploy` question has a flag (`scripts/deploy/flags.ts`, `--help` grouped by step); `--yes` takes defaults and saved answers but never the licensing phrase (`--licensing-review-done`); owner keys come from `.secrets/<env>/`, `--keys-from <dotenv>` or the environment (catalog keys only, missing ones only unless `--replace-keys`), never argv; a question nobody can answer exits 3 naming its flag instead of hanging on a non-TTY stdin.
