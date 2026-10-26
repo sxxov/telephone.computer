@@ -1,5 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
-import { choose, confirm, instructions, mark, text, type Io } from "../prompt";
+import {
+  choose,
+  confirm,
+  instructions,
+  mark,
+  text,
+  unattended,
+  type Io,
+} from "../prompt";
 import { today, type Profile } from "../profile";
 import { CATALOG } from "./catalog";
 import type { Credential, CredentialContext, Need, Verdict } from "./types";
@@ -146,31 +154,53 @@ async function offerFound(
   return true;
 }
 
+type FileAnswer =
+  | { content: string; text: string; path: string | undefined }
+  | { problem: string };
+
+/** The file at a typed path as the credential's value, or why it cannot be used. */
+function readFileAnswer(
+  d: r<WizardDeps>,
+  credential: r<Credential>,
+  typed: string,
+): FileAnswer {
+  const path = typedPath(typed, d.home);
+  const read = readOwnerFile(path);
+  if (read.kind === "unreadable") return { problem: read.reason };
+  let content: string;
+  try {
+    content = valueOfFile(credential, read.text);
+  } catch (error) {
+    if (error instanceof SyntaxError)
+      return { problem: "the file is not JSON" };
+    throw error;
+  }
+  const problem = credential.problem(
+    credential.input === "copy" ? read.text : content,
+    d.context,
+  );
+  return problem === undefined
+    ? { content, text: read.text, path }
+    : { problem };
+}
+
 /** Asks for a file until one reads and passes; returns its kept value and path, or undefined to skip. */
 async function askFile(
   d: r<WizardDeps>,
   credential: r<Credential>,
   optional: boolean,
 ) {
-  let content = "";
+  let found: FileAnswer | undefined;
   const path = await text(d.io, "Path of the file", {
     ...(optional ? { fallback: "" } : {}),
     problem: (typed) => {
-      const read = readOwnerFile(typedPath(typed, d.home));
-      if (read.kind === "unreadable") return read.reason;
-      try {
-        content = valueOfFile(credential, read.text);
-      } catch (error) {
-        if (error instanceof SyntaxError) return "the file is not JSON";
-        throw error;
-      }
-      return credential.problem(
-        credential.input === "copy" ? read.text : content,
-        d.context,
-      );
+      found = readFileAnswer(d, credential, typed);
+      return "problem" in found ? found.problem : undefined;
     },
   });
-  return path === "" ? undefined : { content, path: typedPath(path, d.home) };
+  return path === "" || found === undefined || "problem" in found
+    ? undefined
+    : { content: found.content, path: found.path };
 }
 
 /** Asks until a value passes its checks (or the owner keeps one a live check doubted). */
@@ -212,28 +242,115 @@ async function askFor(
   }
 }
 
-/** One credential: reviewed, offered, or explained and asked for. */
-async function walk(
+/** What a run with nobody to ask could not settle: the required keys still missing, and keys that were refused. */
+export type Outcome = { missing: string[]; refused: string[] };
+
+/**
+ * The value an unattended run was handed for the key (the `--keys-from` file, then the environment): a file credential
+ * takes a path, or for JSON and a `.p8` key the content itself. The same form checks and free live checks as a typed
+ * value apply; a wrong one is refused, never kept.
+ */
+async function takeSupplied(
+  d: r<WizardDeps>,
+  credential: r<Credential>,
+  out: wr<Outcome>,
+): Promise<"taken" | "refused" | "none"> {
+  const given = d.io.auto?.supplied(credential.key);
+  if (given === undefined) return "none";
+  d.io.print(mark.info(`${credential.key} given by ${given.where}`));
+  let answer: FileAnswer;
+  if (!isFile(credential)) {
+    const problem = credential.problem(given.value, d.context);
+    answer =
+      problem === undefined
+        ? { content: given.value, text: given.value, path: undefined }
+        : { problem };
+  } else {
+    answer = readFileAnswer(d, credential, given.value);
+    if ("problem" in answer && credential.input !== "copy") {
+      const inline = inlineAnswer(d, credential, given.value);
+      if (inline !== undefined) answer = inline;
+    }
+  }
+  const refuse = (reason: string) => {
+    d.io.print(mark.bad(`${credential.key} is refused: ${reason}`));
+    out.refused.push(`${credential.key} (${reason})`);
+    return "refused" as const;
+  };
+  if ("problem" in answer) return refuse(answer.problem);
+  const verdict = await check(d, credential, answer.text);
+  if (verdict.kind === "wrong") return refuse(verdict.reason);
+  store(d, credential, answer.content, answer.path);
+  return "taken";
+}
+
+/** A JSON or `.p8` value given as its content, not as the path of a file. */
+function inlineAnswer(
+  d: r<WizardDeps>,
+  credential: r<Credential>,
+  raw: string,
+): FileAnswer | undefined {
+  let content: string;
+  try {
+    content = valueOfFile(credential, raw);
+  } catch (error) {
+    if (error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+  const problem = credential.problem(content, d.context);
+  if (problem === undefined) return { content, text: content, path: undefined };
+  return credential.input === "json" && raw.trimStart().startsWith("{")
+    ? { problem }
+    : undefined;
+}
+
+/** What is left for a key nothing has settled: skipped (optional), left to the report (nobody to ask), or asked for. */
+async function askOrSkip(
   d: r<WizardDeps>,
   credential: r<Credential>,
   need: Need,
-  position: string,
+  saved: string,
+  out: wr<Outcome>,
 ) {
-  d.io.print(
-    `\n  ${position} ${credential.title}${need === "optional" ? " (optional)" : ""}`,
-  );
-  d.io.print(mark.info(credential.why));
-  const saved = d.vault.get(credential.key, credential.places);
-  if (saved !== "" && (await reviewSaved(d, credential, saved, need))) return;
-  if (saved === "" && (await offerFound(d, credential))) return;
   if (
     need === "optional" &&
     saved === "" &&
     !(await confirm(d.io, "Set it up now?", false))
   )
     return;
+  if (unattended(d.io)) {
+    // Nobody can be asked for it: a required key (or a saved one that cannot be used) stops the run, listed by name.
+    if (need === "required" || saved !== "") {
+      d.io.print(mark.bad("not given, and nobody can be asked for it"));
+      out.missing.push(credential.key);
+    }
+    return;
+  }
   instructions(d.io, "How to get it", credential.guide(d.profile));
   await askFor(d, credential, need === "optional");
+}
+
+/** One credential: reviewed, supplied, offered, or explained and asked for. */
+async function walk(
+  d: r<WizardDeps>,
+  credential: r<Credential>,
+  need: Need,
+  position: string,
+  out: wr<Outcome>,
+) {
+  d.io.print(
+    `\n  ${position} ${credential.title}${need === "optional" ? " (optional)" : ""}`,
+  );
+  d.io.print(mark.info(credential.why));
+  const saved = d.vault.get(credential.key, credential.places);
+  const replacing = d.io.auto?.replaces(credential.key) === true;
+  if (saved !== "" && !replacing) {
+    if (await reviewSaved(d, credential, saved, need)) return;
+  } else if ((await takeSupplied(d, credential, out)) !== "none") {
+    // A supplied value fills a missing key; it replaces a saved one only when `--replace-keys` names the key.
+    return;
+  } else if (await offerFound(d, credential)) return;
+  await askOrSkip(d, credential, need, saved, out);
 }
 
 /** Values kept for a feature the owner has since turned off: they would still reach the app, so offer to remove them. */
@@ -249,7 +366,8 @@ async function clearUnused(d: r<WizardDeps>) {
   }
 }
 
-export async function runCredentialWizard(d: r<WizardDeps>): Promise<void> {
+export async function runCredentialWizard(d: r<WizardDeps>): Promise<Outcome> {
+  const out: Outcome = { missing: [], refused: [] };
   const needed = CATALOG.map((credential) => ({
     credential,
     need: credential.need(d.profile),
@@ -260,6 +378,8 @@ export async function runCredentialWizard(d: r<WizardDeps>): Promise<void> {
       item.credential,
       item.need,
       `(${index + 1}/${needed.length})`,
+      out,
     );
   await clearUnused(d);
+  return out;
 }

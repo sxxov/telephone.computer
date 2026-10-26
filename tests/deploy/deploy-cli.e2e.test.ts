@@ -10,15 +10,14 @@ import {
 import { loadProfile, saveProfile } from "../../scripts/deploy/profile";
 import { runCli } from "../../scripts/deploy/run";
 import {
+  READS,
+  deployWorkspace,
   enter,
   fakeHttp,
   freshProfile,
   scriptedIo,
-  writeGoogleServices,
-  writeServiceAccount,
   type Script,
 } from "../support/deploy-cli";
-import { makeTempDir } from "../support/tmp";
 
 // `npm run deploy --dry-run` end to end: the whole conversation for staging and for production, against a fake Fly and
 // Turso account and toolchain. A dry run reads the account and checks the credentials, saves the answers, and runs no
@@ -29,56 +28,7 @@ const WORKER = "sk-proj-zyxwvutsrqponmlkjihgfedcba9876543210";
 const TURSO = `eyJhbGciOiJFZERTQSJ9.${"a".repeat(40)}.${"b".repeat(43)}`;
 const OLD_TOKEN = `eyJhbGciOiJFZERTQSJ9.${"c".repeat(40)}.${"d".repeat(43)}`;
 
-/** What the fake toolchain and account print for the read-only commands the deploy makes. */
-const READS: readonly (readonly [string, string])[] = [
-  ["git --version", "git version 2.51.0"],
-  ["fly version", "fly v0.4.118 darwin/arm64"],
-  ["turso --version", "turso version v1.0.11"],
-  ["go version", "go version go1.27.1 darwin/arm64"],
-  ["gomobile version", "gomobile version +7d8"],
-  ["xcodebuild -version", "Xcode 27.1\nBuild version 27B1"],
-  ["pod --version", "1.17.0"],
-  ["zip -v", "Zip 3.0"],
-  ["java -version", ""],
-  ["keytool -help", ""],
-  ["fly auth whoami", "owner@example.com"],
-  ["turso auth whoami", "owner"],
-  ["fly orgs list --json", '{"personal":"Owner"}'],
-  ["turso org list", "NAME   SLUG\nOwner  owner"],
-  [
-    "turso group list",
-    "NAME        LOCATIONS\nstaging     aws-ap-northeast-1\nproduction  aws-ap-northeast-1",
-  ],
-  ["fly apps list --json", '[{"Name":"telephone-computer"}]'],
-  ["git status --porcelain --untracked-files=no", ""],
-];
-
-async function workspace() {
-  const root = await makeTempDir("deploy-cli-");
-  const repo = join(root, "repo");
-  const sdk = join(root, "Android/sdk");
-  mkdirSync(join(sdk, "ndk/27.1.12297006"), { recursive: true });
-  mkdirSync(join(repo, "packages/client/messenger"), { recursive: true });
-  writeFileSync(
-    join(repo, "packages/client/messenger/app.config.ts"),
-    'const config = { version: "0.1.0" };\n',
-  );
-  writeFileSync(
-    join(repo, ".env.example"),
-    "EXPO_PUBLIC_SENTRY_DSN_MESSENGER=https://abc123@o1.ingest.us.sentry.io/42\n",
-  );
-  writeServiceAccount(
-    join(root, "Downloads/fcm.json"),
-    "push@owner-project.iam.gserviceaccount.com",
-  );
-  writeGoogleServices(
-    join(root, "Downloads/google-services.json"),
-    "computer.telephone.messenger",
-  );
-  return { root, repo, sdk };
-}
-
-type Space = Awaited<ReturnType<typeof workspace>>;
+type Space = Awaited<ReturnType<typeof deployWorkspace>>;
 
 async function deploy(
   space: r<Space>,
@@ -137,7 +87,7 @@ const google = (space: r<Space>): Script => [
 
 describe("npm run deploy -- --dry-run", () => {
   test("staging: asks everything once, saves it, and lists the deploy and the builds without running them", async () => {
-    const space = await workspace();
+    const space = await deployWorkspace();
     const run = await deploy(space, undefined, [
       enter("Which environment?"),
       enter("How will the iOS app be signed?"),
@@ -186,7 +136,7 @@ describe("npm run deploy -- --dry-run", () => {
   });
 
   test("production asks no spending phrase, only the plan, and declining the plan creates nothing", async () => {
-    const space = await workspace();
+    const space = await deployWorkspace();
     const run = await deploy(space, "production", [
       enter("How will the iOS app be signed?"),
       ["What should the Android build make?", "1"],
@@ -219,7 +169,7 @@ describe("npm run deploy -- --dry-run", () => {
   });
 
   test("moving staging to a new Turso organization and group asks for a new group token and forgets the old databases' credentials", async () => {
-    const space = await workspace();
+    const space = await deployWorkspace();
     const dir = join(space.repo, ".secrets/staging");
     saveProfile(dir, {
       ...freshProfile("staging"),

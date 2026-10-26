@@ -39,6 +39,7 @@ export async function shipBackend(
       d.io,
       "Deploy the backend now (No skips to the app builds)?",
       true,
+      "deploy-backend",
     ))
   )
     return true;
@@ -107,7 +108,12 @@ export async function shipDomains(d: r<ShipDeps>, profile: r<Profile>) {
 async function offerAirDrop(d: r<ShipDeps>, zip: string) {
   if (
     d.x.dryRun ||
-    !(await confirm(d.io, "Open AirDrop now to send it to your iPhone?", true))
+    !(await confirm(
+      d.io,
+      "Open AirDrop now to send it to your iPhone?",
+      true,
+      "airdrop",
+    ))
   )
     return;
   try {
@@ -169,6 +175,7 @@ export async function shipApps(
         d.io,
         "Upload it to App Store Connect for TestFlight (No keeps the .ipa here)?",
         true,
+        "testflight-upload",
       ));
     const files = await buildIos(build, upload);
     if (upload)

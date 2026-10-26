@@ -1,4 +1,5 @@
 import { choose, confirm, mark, text, type Io } from "./prompt";
+import { slotsProblem } from "./rules";
 import type { Profile } from "./profile";
 
 // The owner's choices that decide everything after them: how each app is signed and shipped, who the builds are for,
@@ -32,6 +33,7 @@ export async function chooseApps(io: r<Io>, profile: wr<Profile>) {
       { value: "skip", label: "Do not build iOS this time" },
     ],
     profile.ios,
+    "ios",
   );
   if (profile.ios === "free") {
     io.print(mark.warn("A free Apple account build:"));
@@ -47,6 +49,7 @@ export async function chooseApps(io: r<Io>, profile: wr<Profile>) {
       { value: "skip", label: "Do not build Android this time" },
     ],
     profile.android,
+    "android",
   );
   const sharable = profile.ios === "paid" || profile.android !== "apk";
   profile.audience = sharable
@@ -66,8 +69,15 @@ export async function chooseApps(io: r<Io>, profile: wr<Profile>) {
           },
         ],
         profile.audience,
+        "audience",
       )
     : "own";
+  if (!sharable && io.auto?.flag("audience") === "others")
+    io.print(
+      mark.warn(
+        "--audience others is ignored: an APK and a free Apple account build are only for your own devices",
+      ),
+    );
 }
 
 export async function chooseFeatures(io: r<Io>, profile: wr<Profile>) {
@@ -75,6 +85,7 @@ export async function chooseFeatures(io: r<Io>, profile: wr<Profile>) {
     io,
     "Send invite emails (needs a Resend account and a domain you own)?",
     profile.features.email,
+    "invite-emails",
   );
   const stores =
     profile.ios === "paid" ||
@@ -86,15 +97,22 @@ export async function chooseFeatures(io: r<Io>, profile: wr<Profile>) {
       io,
       "Sell plans through the App Store / Google Play (the store consoles must be set up first, deploy/stores.md)?",
       profile.features.storeBilling,
+      "store-billing",
     ));
+  if (!stores && io.auto?.flag("store-billing") === true)
+    io.print(
+      mark.warn(
+        "--store-billing is ignored: the stores sell only with --ios paid or an Android bundle (--android aab or both)",
+      ),
+    );
   if (profile.features.storeBilling) {
     const slots = await text(
       io,
       "How many store slots did you create (1 to 5)?",
       {
         fallback: String(Math.max(1, profile.storeSlots)),
-        problem: (value) =>
-          /^[1-5]$/.test(value) ? undefined : "a number from 1 to 5",
+        problem: slotsProblem,
+        flag: "store-slots",
       },
     );
     profile.storeSlots = Number(slots);
@@ -105,5 +123,6 @@ export async function chooseFeatures(io: r<Io>, profile: wr<Profile>) {
       io,
       "Set up the APNs key for iOS push now (the iOS app does not use it yet; the relay will be ready)?",
       profile.features.iosPush,
+      "ios-push",
     ));
 }

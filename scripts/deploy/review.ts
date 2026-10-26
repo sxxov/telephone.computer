@@ -1,5 +1,5 @@
 import type { Environment } from "./backend/names";
-import { confirm, heading, mark, text, type Io } from "./prompt";
+import { announce, confirm, heading, mark, text, type Io } from "./prompt";
 import type { Profile } from "./profile";
 
 // What the owner sees before anything is created or spent: the licensing gate, and the plan.
@@ -19,11 +19,16 @@ export async function licensingGate(io: r<Io>, profile: wr<Profile>) {
       "The connectors are licensed code (mautrix, AGPL/MPL). Before any tester or store gets a build, the source and notice review in docs/requirements/connector-licensing.md (L03 to L06) must be done.",
     ),
   );
-  const typed = await text(
-    io,
-    `If it is done, type: ${LICENSING_PHRASE} (Enter keeps the builds for your own devices)`,
-    { fallback: "" },
-  );
+  const question = `If it is done, type: ${LICENSING_PHRASE} (Enter keeps the builds for your own devices)`;
+  // Only its own flag types the phrase: `--yes` never does, so unattended builds stay on this Mac.
+  const done = io.auto?.flag("licensing-review-done") === true;
+  if (done) announce(io, question, LICENSING_PHRASE, "--licensing-review-done");
+  const typed = done
+    ? LICENSING_PHRASE
+    : await text(io, question, {
+        fallback: "",
+        flag: "licensing-review-done",
+      });
   if (typed !== LICENSING_PHRASE) {
     profile.audience = "own";
     io.print(mark.info("builds stay on this Mac; nothing is uploaded"));
@@ -67,5 +72,5 @@ export async function reviewPlan(
     "Each step skips what already exists, so running this again is safe.",
   ])
     io.print(mark.info(line));
-  return confirm(io, "Go ahead?", true);
+  return confirm(io, "Go ahead?", true, "go-ahead");
 }

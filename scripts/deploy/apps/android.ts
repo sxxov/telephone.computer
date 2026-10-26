@@ -113,9 +113,21 @@ async function createKey(d: r<BuildDeps>): Promise<void> {
 async function useExistingKey(d: r<BuildDeps>): Promise<void> {
   const source = await text(d.io, "Path of the keystore (.jks or .keystore)", {
     problem: (path) => (existsSync(path) ? undefined : `no file at ${path}`),
+    flag: "android-keystore",
   });
-  const alias = await text(d.io, "Key alias", { fallback: ALIAS });
-  const password = await text(d.io, "Keystore password", { hidden: true });
+  const alias = await text(d.io, "Key alias", {
+    fallback: ALIAS,
+    flag: "android-key-alias",
+  });
+  // The password is a secret, so it never comes from a flag: the environment or the --keys-from file hold it.
+  const supplied = d.io.auto?.supplied(PASSWORD);
+  if (supplied !== undefined)
+    d.io.print(mark.info(`${PASSWORD} given by ${supplied.where}`));
+  const password =
+    supplied?.value ??
+    (await text(d.io, `Keystore password (or set ${PASSWORD})`, {
+      hidden: true,
+    }));
   const keystore = join(d.settings.secretsDir, KEYSTORE_FILE);
   mkdirSync(d.settings.secretsDir, { recursive: true, mode: 0o700 });
   copyFileSync(source, keystore);
@@ -151,6 +163,7 @@ export async function ensureUploadKey(
         },
       ],
       "create",
+      "android-key",
     );
     await (how === "create" ? createKey(d) : useExistingKey(d));
     d.io.print(
@@ -170,7 +183,14 @@ export async function ensureUploadKey(
       `Create client > Android > package name ${PACKAGE} > SHA-1 certificate fingerprint ${colons(prints.sha1)} > Create.`,
       "For Google Play installs, add another Android client with the App signing key's SHA-1 (Play Console > Test and release > App integrity > App signing).",
     ]);
-    if (await confirm(d.io, "Is the Android client created?", false)) {
+    if (
+      await confirm(
+        d.io,
+        "Is the Android client created?",
+        false,
+        "android-client-created",
+      )
+    ) {
       const w = profile.confirmed as wr.unsafe<typeof profile.confirmed>;
       w[confirmed] = today(now);
     } else d.io.print(mark.warn("Google sign-in fails on Android until it is"));

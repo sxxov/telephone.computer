@@ -1,6 +1,6 @@
 # Fly.io deployment runbook
 
-**The usual way is `npm run deploy`** (C140): an interactive CLI that runs every step below for staging or production, asks for the names and keys, and builds the apps. What it cannot do for you, in order, is [checklist.md](checklist.md). This runbook stays the manual reference behind it.
+**The usual way is `npm run deploy`** (C140): an interactive CLI that runs every step below for staging or production, asks for the names and keys, and builds the apps. Every question also has a flag, so it can run with nobody at the keyboard: `npm run deploy -- --help`, and [checklist.md](checklist.md) ("Run without questions"). What it cannot do for you, in order, is [checklist.md](checklist.md). This runbook stays the manual reference behind it.
 
 How to take the stack from an empty Fly organization to a running API, notification relay and worker pool. Prepared for C129. Production spending is approved (C141); staging has run under C133. Every step below runs with the owner's own Fly and Turso logins, and an agent never logs in for them. Anything marked **unverified** has not been seen working on Fly and is a first-run check.
 

@@ -68,7 +68,7 @@ Step 2 of the CLI lists anything missing, with the command that installs it.
 
 - [ ] **Commit first.** The backend is built from the last commit, and the apps from this folder; the CLI warns when they differ.
 - [ ] **Optional: rehearse.** `npm run deploy -- --dry-run` asks everything and saves your answers, but creates and builds nothing. It prints every command it would run.
-- [ ] **Run it.** `npm run deploy`, or `npm run deploy -- --env production`.
+- [ ] **Run it.** `npm run deploy`, or `npm run deploy -- --env production`. To run it with nobody at the keyboard, see "Run without questions" below.
   - Enter takes the default shown in `[brackets]` or marked `(default)`.
   - Answers are saved in `.secrets/<environment>/`, owner-only and never in Git, so the next run only asks you to confirm.
 - [ ] **Moving an existing environment** (to another region, or to another Turso organization or group): answer the region and Turso questions with the new values.
@@ -107,6 +107,24 @@ The keys step 5 asks for:
 | Sentry DSN, store page links, enterprise contact | optional | already filled from `.env.example` / later |
 
 The CLI makes these itself, so you never handle them: `AUTH_SECRET`, `JOB_CAPABILITY_SECRET`, the push key pair, the database URLs and tokens, the worker image digest, the Fly Machines token and the Android upload key.
+
+### Run without questions (agents, scripts, the Claude Code `!` box)
+
+When standard input is not a terminal, `npm run deploy` never waits for a keystroke: it answers from flags, or it stops at once and names the question and the flag that answers it. `npm run deploy -- --help` lists every flag, grouped by step.
+
+- **A flag answers its question.** The flag reads like the question: `--ios free|paid|skip`, `--android apk|aab|both|skip`, `--audience own|others`, `--invite-emails` or `--no-invite-emails`, `--store-billing` or `--no-store-billing`, `--store-slots <1-5>`, `--fly-org`, `--region`, `--turso-org`, `--turso-group`, `--api-app`, `--relay-app`, `--workers-app`, `--control-db`, `--relay-db`, `--api-domain` and `--relay-domain` (or `--fly-dev`), `--go-ahead`, `--deploy-backend`, `--airdrop`. A value is checked exactly as the prompt checks a typed answer, and a bad one stops the run (exit code 2) before anything is asked or saved. The log prints each answer taken and where it came from, so it reads like the conversation.
+- **`--yes` takes the rest.** Each question no flag answers takes its default or saved answer (what Enter does), and the go-aheads ("Go ahead?", "Deploy the backend now?", "keep the saved key?") say yes. It never says yes to a question whose default is no (making a new Turso group, "this existing app is mine", "Set it up now?"), and it never types the licensing phrase: only `--licensing-review-done` does, and without it builds stay on this Mac.
+- **Keys never go on the command line** (they would show in `ps` and in your shell history). A key comes from `.secrets/<env>/`, from an environment variable with the key's own name, or from `--keys-from <dotenv file>` (for example `.env`). Only the keys step 5 asks for are read from the file, never derived ones (database URLs and tokens, `AUTH_SECRET`, the Fly token). A file or environment value fills a missing key, or the group token the Turso move removed; it replaces a saved key only with `--replace-keys KEY,KEY`. The same form checks and free live checks run, and the log prints key names and last characters only. A required key that is still missing stops the run (exit code 3) with the list of keys, and nothing is prompted for.
+- **Where only you can act, it stops** (exit code 3) after printing what to do: a missing tool, a `fly auth login` or `turso auth login`, a Turso group you have to create (`--turso-group` names one the account does not list), an app that already exists in your Fly account (`--existing-apps` says it is this environment's, so a rerun needs it). Do the step, then run the same command again: every step skips what is done.
+- **Exit codes:** 0 done, 1 stopped by a failure or by "no" to the plan, 2 a flag cannot be used, 3 the run needs an answer, a key or you.
+
+Staging with no app builds, on your own devices, from the keys in `.env` and the answers saved in `.secrets/staging/`:
+
+```
+npm run deploy -- --env staging --yes --ios skip --android skip --no-invite-emails --no-store-billing --region nrt --turso-org telephone-computer --turso-group staging --fly-dev --keys-from .env
+```
+
+Add `--dry-run` to rehearse it, `--fly-org <slug>` if the account has several Fly organizations (`--yes` takes the first), `--existing-apps` on a rerun once the apps exist, and `--no-airdrop` when builds include a SideStore zip and nobody is at the Mac.
 
 ## C. iPhone with a free Apple account (SideStore)
 
