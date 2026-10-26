@@ -182,7 +182,7 @@ and any later native change is serialised by the orchestrator. `material3` stays
 
 Three layers, only the last two public: a reference palette (raw values per platform, private), semantic roles
 (one name resolved per platform and scheme), and component roles (what a kit component reads, such as
-`listRow.fill`). Today's token names stay as deprecated aliases until UL-30 removes them.
+`listRow.fill`). Theme v1's token names were removed in UL-30: a component reads the roles.
 
 **Surface ladder, relative to its container.** A raised surface is lighter than what it sits on, in light and dark,
 on both platforms (§6 R-1). `Surface` publishes its level through `SurfaceContext`; `raised` resolves one step above
@@ -310,7 +310,7 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
 ### 7.3 Lists
 - **RowContent** the typed core both row renderers share: `leading` (`avatar`, `icon`, `tile`, `logo`), `title`,
   `subtitle`, `selection` (one slot the kit places per R-5, never chosen by a screen), `trailing` (`value`, `chevron`,
-  `switch`, `button`, `badge`), `tone`. No `custom` slot: a new trailing kind is added to the kit by name.
+  `switch`, `button`, `badge`, `progress`), `tone`. No `custom` slot: a new trailing kind is added to the kit by name.
 - **Row** the virtualised renderer for FlashList, with `density` (`chat`, `contact`, `setting`), `lines`, `swipe` and
   `onPress`. **FormRow** and **FormSection** the native renderer for short groups and settings. Each is typed with
   only the slots it renders and has its own contract test. Replaces PlainRow, ListSegment, ToggleRow, FormNavRow,
@@ -347,8 +347,8 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
   own behaviour on Sheet's surface and scrim. (R3-24, R3-26, R3-34)
 - **dialogs** `confirm`, `choose`, `tell`, `prompt`, mounted once at the root. Replaces ConfirmDialog used directly,
   ConfirmHost per screen, presentActions and tellOutcome, 13 confirmation factories and every `Alert.alert`.
-- **snackbar** `notify(text, { action })`, mounted once. Replaces RememberRowView's two notices and the unused kit
-  Snackbar.
+- **snackbar** `notify(text, { action })`, mounted once; it sits above the keyboard. Replaces RememberRowView's two
+  notices and the unused kit Snackbar.
 
 ### 7.6 Identity
 - **Avatar** `size` role, `badge` (network, at the corner), `removable`, `addBadge` (the (+) of R3-47), ring from
@@ -374,7 +374,8 @@ answers at the root; the screen cards (§12) finish the rest, and the ledger map
 - **CodeDisplay** value, copy with "copied" feedback, countdown, padded by its container. (R3-05)
 - **IconList / BulletList** benefits and plan features. Replaces WelcomeView's Benefit, AllSetPage's list,
   PlanHero's Feature, `planBullets` strings.
-- **SearchablePickerSheet** a sheet with SearchField `inSheet` and a list of single choices (countries).
+- **SearchablePickerSheet** a sheet with SearchField `inSheet` and a list of single choices (countries). A pick
+  asked from a native form (`pickers.pick`) draws in the dialog host, beside the dialog.
 - **Illustration parts** ArtParts moves into the kit; SpaceIllustration and GiftArt are rebuilt on it.
 
 ### 7.9 Screen templates
@@ -431,7 +432,11 @@ Custom rules in `tooling/eslint/ui-*.mjs`, each with its own id so counts can be
 - `ui/no-platform-branch`: no `Platform`, no platform comparison, no `ios ? a : b`.
 - `ui/no-native-ui`: no `Stack.SearchBar`, `Stack.Toolbar`, `Alert`.
 - `ui/no-styling-constants`: no module-level styling constants (`SIZE`, `GLYPH`, `GAP`, `AVATAR` …).
-Inside `src/ui` outside `theme/`, the value rules apply (no numbers, colours or arithmetic on tokens) from UL-30.
+Inside `src/ui` (outside `theme/`, the catalogue's sample data and the artwork, whose numbers are its drawing's
+coordinates) `ui/kit-values` holds the kit to its theme from UL-30: no colour literal, no raw number on a styling
+key (0 aside), and no value made by arithmetic on roles alone. A component places something relative to a
+measurement (a safe-area inset, a width read from layout) with a role; a value no role gives becomes a role in
+`theme/` with its reason.
 The rules live in their own module, imported by `eslint.config.mjs` (398 lines today), so the config stays under the
 size limit and the existing `no-restricted-syntax` block is untouched.
 

@@ -127,7 +127,7 @@ function Glyphs(props: r<Choices>) {
               style={{
                 width: theme.size.hit,
                 height: theme.size.hit,
-                borderRadius: theme.size.hit / 2,
+                borderRadius: theme.radius.control,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: chosen

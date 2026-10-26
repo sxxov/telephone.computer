@@ -83,7 +83,10 @@ function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
           accessibilityLabel("Continue with Google"),
         ]}
       >
-        <HStack spacing={10} modifiers={[frame({ maxWidth: Infinity })]}>
+        <HStack
+          spacing={GOOGLE_BUTTON.gap}
+          modifiers={[frame({ maxWidth: Infinity })]}
+        >
           <RNHostView matchContents>
             <GoogleLogo />
           </RNHostView>
@@ -139,7 +142,7 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: 10,
+          gap: GOOGLE_BUTTON.gap,
         })}
       >
         <GoogleLogo />

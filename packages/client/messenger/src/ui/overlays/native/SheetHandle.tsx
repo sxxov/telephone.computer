@@ -27,7 +27,7 @@ export function SheetHandle() {
         style={{
           width: DRAG_HANDLE.width,
           height: DRAG_HANDLE.height,
-          borderRadius: DRAG_HANDLE.height / 2,
+          borderRadius: DRAG_HANDLE.radius,
           backgroundColor: theme.color.text.secondary,
         }}
       />

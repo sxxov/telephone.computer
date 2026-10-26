@@ -47,7 +47,7 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
       style={{
         flexDirection: "row",
         overflow: "hidden",
-        borderRadius: theme.radius.bubbleJoined + CONVERSATION.quote.cornerOver,
+        borderRadius: CONVERSATION.quote.corner,
       }}
     >
       <View

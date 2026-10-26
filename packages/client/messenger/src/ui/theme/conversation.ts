@@ -40,13 +40,15 @@ export const CONVERSATION = {
   quote: {
     /** The quote's bar at its leading edge. */
     bar: 3,
-    /** The quote's corners are this much rounder than a bubble's tight corner. */
-    cornerOver: 2,
+    /** The quote's corners: 2 rounder than a bubble's tight corner (`radius.bubbleJoined`, 6). */
+    corner: 8,
   },
   row: {
     /** The sender's avatar column of an incoming message in a group, and its gap to the bubble. */
     avatar: 36,
     avatarGap: 8,
+    /** Where an incoming bubble starts in a group: after the avatar column and its gap. */
+    avatarColumn: 36 + 8,
     /** The room above a row: inside a run of one sender's bubbles, and between runs. */
     runGap: 2,
     betweenRuns: 8,

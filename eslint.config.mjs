@@ -254,6 +254,7 @@ export default [
     rules: { "telephone.computer/wr-must-write": "error" },
   },
   uiLibrary.block,
+  uiLibrary.kitBlock,
   ...[
     "no-floating-promises",
     "no-misused-promises",

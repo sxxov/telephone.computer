@@ -112,7 +112,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
               style={{
                 paddingHorizontal: inset,
                 paddingBottom: theme.spacing[3],
-                borderBottomWidth: 1,
+                borderBottomWidth: theme.size.line,
                 borderBottomColor: theme.color.line.separator,
                 marginHorizontal: 0,
               }}

@@ -37,7 +37,7 @@ export function AppleSignInButton(props: r<AppleSignInButtonProps>) {
       key={theme.scheme}
       buttonType={AppleAuthenticationButtonType.CONTINUE}
       buttonStyle={style}
-      cornerRadius={theme.size.control.button.large / 2}
+      cornerRadius={theme.radius.buttonLarge}
       onPress={disabled ? () => undefined : props.onPress}
       style={[
         {

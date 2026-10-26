@@ -10,6 +10,7 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { nativeFont } from "../../theme/typeStyles";
+import { NATIVE_ANCHOR } from "../../theme/sizes";
 import { useTheme } from "../../theme/useTheme";
 import { androidColor } from "../../primitives/nativeModifiers";
 import type {
@@ -17,9 +18,6 @@ import type {
   ConfirmDialogField,
   ConfirmDialogProps,
 } from "./ConfirmDialog";
-
-/** The host of a dialog: a point of no size, since the dialog is a window of its own. */
-const DIALOG_HOST = { position: "absolute", width: 1, height: 1 } as const;
 
 /** The text field of a dialog that asks for text: Material's `TextField`, which keeps its own text and reports each change. */
 function Field(props: r<{ field: ConfirmDialogField }>) {
@@ -61,7 +59,7 @@ export function AndroidConfirm(props: r<ConfirmDialogProps>) {
       colorScheme={theme.scheme}
       seedColor={theme.seed}
       pointerEvents="none"
-      style={DIALOG_HOST}
+      style={NATIVE_ANCHOR}
     >
       <AlertDialog
         onDismissRequest={props.onCancel}

@@ -3,9 +3,6 @@ import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { bubbleBudget } from "./budget";
 
-/** Where an incoming bubble starts in a group: after the avatar column and its gap. */
-const AVATAR_COLUMN = CONVERSATION.row.avatar + CONVERSATION.row.avatarGap;
-
 /**
  * The width a bubble is given where the system's context menu hosts it (iOS):
  * points from the window, after the avatar column when `indented`. Nothing on
@@ -19,6 +16,6 @@ export function useBubbleWidth(indented: boolean): number | undefined {
   return bubbleBudget({
     windowWidth: window.width,
     sidePadding: theme.spacing[4],
-    avatarColumn: indented ? AVATAR_COLUMN : 0,
+    avatarColumn: indented ? CONVERSATION.row.avatarColumn : 0,
   });
 }

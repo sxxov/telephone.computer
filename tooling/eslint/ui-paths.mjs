@@ -49,3 +49,15 @@ export const uiScope = [
   "packages/client/messenger/app/**/*.{ts,tsx}",
   "packages/client/messenger/src/features/*/{screens,components}/**/*.tsx",
 ];
+
+// The kit itself, which `ui/kit-values` holds to its theme.
+export const kitScope = ["packages/client/messenger/src/ui/**/*.{ts,tsx}"];
+
+// Where the kit's raw values belong: the theme, which names them with their
+// reasons; the catalogue, whose pages hold sample data; and the artwork, whose
+// numbers are its drawing's coordinates (illustrations and the apps' logos).
+export const kitValueExempt = [
+  "packages/client/messenger/src/ui/theme/**",
+  "packages/client/messenger/src/ui/catalogue/**",
+  "packages/client/messenger/src/ui/**/art/**",
+];

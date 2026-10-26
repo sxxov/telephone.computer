@@ -119,7 +119,19 @@ export type Sizes = SizeRoles & {
   actionInset: number;
   /** The bottom action area on Android, in the page colour, above the navigation bar. */
   actionBar: number;
+  /** A line the kit draws itself (the rule under a quoted reply): one point or dp. */
+  line: number;
 };
+
+/**
+ * Where a native presenter (the system dialog) is mounted: a view it needs in
+ * the tree, one point square and out of the layout, which nothing sees.
+ */
+export const NATIVE_ANCHOR = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+} as const;
 
 export const IOS_SIZES: Sizes = {
   ...IOS_SIZE_ROLES,
@@ -132,6 +144,7 @@ export const IOS_SIZES: Sizes = {
   networkBadgeOffset: -4,
   actionInset: 90,
   actionBar: 0,
+  line: 1,
 };
 
 export const ANDROID_SIZES: Sizes = {
@@ -147,4 +160,5 @@ export const ANDROID_SIZES: Sizes = {
   // The bottom action's button with its area above and below it (ui.md 1.10).
   actionBar:
     ANDROID_SIZE_ROLES.control.button.large + 2 * ANDROID_LAYOUT.actionArea,
+  line: 1,
 };

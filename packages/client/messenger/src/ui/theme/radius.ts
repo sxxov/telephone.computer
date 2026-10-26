@@ -1,3 +1,5 @@
+import { ANDROID_SIZES, IOS_SIZES } from "./sizes";
+
 /**
  * Corners (ui-library.md §5.5): radius roles per platform, one corner helper
  * for a shape in a group (`segmentRadii`), and `concentric` as the only way to
@@ -52,6 +54,8 @@ type RadiusRoles = {
   inlineCardInner: number;
   /** The corner between two rows of a timeline card. */
   inlineCardJoined: number;
+  /** A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height. */
+  buttonLarge: number;
 };
 
 /** How far a row sits inside a timeline card. */
@@ -75,6 +79,7 @@ const IOS_ROLES: RadiusRoles = {
   inlineCard: 20,
   inlineCardInner: concentric(20, CARD_INSET),
   inlineCardJoined: M3_CORNER.extraSmall,
+  buttonLarge: IOS_SIZES.control.button.large / 2,
 };
 
 /** Android: M3 Expressive (ui.md 1.10). */
@@ -95,6 +100,7 @@ const ANDROID_ROLES: RadiusRoles = {
   inlineCard: M3_CORNER.large,
   inlineCardInner: concentric(M3_CORNER.large, CARD_INSET),
   inlineCardJoined: M3_CORNER.extraSmall,
+  buttonLarge: ANDROID_SIZES.control.button.large / 2,
 };
 
 /**

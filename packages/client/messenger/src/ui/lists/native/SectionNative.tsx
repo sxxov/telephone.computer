@@ -14,6 +14,7 @@ import {
 import { Children, isValidElement, type ReactNode } from "react";
 import type { ColorValue } from "react-native";
 import { androidColor } from "../../primitives/nativeModifiers";
+import { GROUP_LABEL } from "../../theme/expressive";
 import { composeCorners, segmentRadii } from "../../theme/radius";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
@@ -75,11 +76,9 @@ function AndroidSection(props: r<FormSectionProps>) {
         modifiers={[
           padding(
             theme.spacing[4],
-            theme.layout.section - theme.layout.segmentGap * 2,
+            GROUP_LABEL.top,
             theme.spacing[4],
-            props.title === undefined
-              ? 0
-              : theme.spacing[2] - theme.layout.segmentGap,
+            props.title === undefined ? 0 : GROUP_LABEL.gap,
           ),
         ]}
       >
@@ -109,12 +108,7 @@ function AndroidSection(props: r<FormSectionProps>) {
         <Column
           key="footer"
           modifiers={[
-            padding(
-              theme.spacing[4],
-              theme.spacing[2] - theme.layout.segmentGap,
-              theme.spacing[4],
-              0,
-            ),
+            padding(theme.spacing[4], GROUP_LABEL.gap, theme.spacing[4], 0),
           ]}
         >
           <ComposeText

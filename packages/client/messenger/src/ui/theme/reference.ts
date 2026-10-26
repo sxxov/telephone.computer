@@ -185,6 +185,8 @@ export const SPACE_ICON_COLOURS: readonly {
  * four-colour "G": Google's brand colours, not the app's roles.
  */
 export const GOOGLE_BUTTON = {
+  /** Between the G and the words, as Google's own button sets them. */
+  gap: 10,
   light: { fill: "#FFFFFF", ink: "#1F1F1F", edge: "#747775" },
   dark: { fill: "#131314", ink: "#E3E3E3", edge: "#8E918F" },
   logo: {

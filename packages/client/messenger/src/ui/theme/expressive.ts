@@ -1,4 +1,5 @@
 import type { ShapeName } from "../identity/shape/shapeArt";
+import { ANDROID_LAYOUT, SPACING } from "./layout";
 import { ANDROID_SIZES } from "./sizes";
 
 /**
@@ -31,5 +32,16 @@ export const SHAPE_OF: Record<ShapeRole, ShapeName> = {
 export const DRAG_HANDLE = {
   width: 32,
   height: 4,
+  radius: 4 / 2,
   area: ANDROID_SIZES.hit,
+} as const;
+
+/**
+ * Where an Android group's header and footer sit (M3 Expressive): 24 dp
+ * between groups and a header 8 dp above its group, its footer 8 dp under it.
+ * The list puts its own 2 dp between items, which these leave out.
+ */
+export const GROUP_LABEL = {
+  top: ANDROID_LAYOUT.section - ANDROID_LAYOUT.segmentGap * 2,
+  gap: SPACING[2] - ANDROID_LAYOUT.segmentGap,
 } as const;
