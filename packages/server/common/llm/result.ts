@@ -13,8 +13,15 @@ type KnownUsage = {
 type UnknownUsage = { known: false; reservedCostMicros: number };
 export type Usage = KnownUsage | UnknownUsage;
 
+// `spend_limited`: OpenAI refused for the project's spend limit (C141). A retry does nothing until the limit is
+// raised or its month turns, so the gateway never retries it and callers hold the work instead of failing it.
 type FailureKind =
-  "refused" | "invalid_output" | "timeout" | "rate_limited" | "provider_error";
+  | "refused"
+  | "invalid_output"
+  | "timeout"
+  | "rate_limited"
+  | "spend_limited"
+  | "provider_error";
 
 export type LlmResult<T> =
   | { kind: "ok"; value: T; usage: Usage }

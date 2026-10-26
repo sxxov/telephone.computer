@@ -3,6 +3,7 @@ import { retry } from "@server/common/platform/retry";
 import type { LlmTransport } from "./openai";
 import type { createBreaker, createRateLimiter } from "./resilience";
 import { costOf, NO_USAGE, unknownUsage, type Outcome } from "./result";
+import { spendLimitCode } from "./spend-limit";
 
 export type RetryLimits = {
   attempts: number;
@@ -45,6 +46,13 @@ class HttpRetry extends Error {
     readonly retryAfterMs: number | undefined,
   ) {
     super(`http_${status}`);
+  }
+}
+
+// OpenAI refused for the project's spend limit: not retried, and no Retry-After is slept.
+class SpendLimited extends Error {
+  constructor(readonly limitCode: string) {
+    super(limitCode);
   }
 }
 
@@ -188,10 +196,17 @@ async function send<T>(
     );
     return outcome;
   }
-  await response.body?.cancel();
+  const status = response.status;
+  // A 429 body is read (bounded) to tell a spend limit from a rate limit; any other error body is dropped.
+  const limitCode = status === 429 ? await spendLimitCode(response) : undefined;
+  if (status !== 429) await response.body?.cancel();
   // An HTTP error answer means the provider did not run the request: nothing was funded.
   context.limiter.refund(plan.tenantId, plan.reservedCostMicros);
-  const status = response.status;
+  if (limitCode !== undefined) {
+    // The provider answered, so the circuit stays closed.
+    context.breaker.success();
+    throw new SpendLimited(limitCode);
+  }
   if (status === 429)
     throw new HttpRetry(status, retryAfterMs(response.headers, context.clock));
   if (status >= 500) {
@@ -222,6 +237,13 @@ function failed(
       usage: NO_USAGE,
       code: `http_${error.status}`,
     };
+  if (error instanceof SpendLimited)
+    return {
+      kind: "spend_limited",
+      retryable: true,
+      usage: NO_USAGE,
+      code: error.limitCode,
+    };
   if (error instanceof Refusal)
     return {
       kind: error.kind,
@@ -247,7 +269,7 @@ function failed(
 }
 
 // Sends one logical request. 429 and 5xx answers are retried, honouring Retry-After,
-// because the provider did not run them. A request that may have been funded (a
+// because the provider did not run them; a 429 for the spend limit is not (`spend_limited`). A request that may have been funded (a
 // timeout or dropped connection after sending, or a 200 whose body is unusable) is
 // never sent again: its typed result carries unknown usage and the reserved cost.
 export async function dispatch<T>(

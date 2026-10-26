@@ -41,6 +41,7 @@
     "./control-db/queries/history-status": "./control-db/queries/history-status.ts",
     "./control-db/queries/replyable-targets": "./control-db/queries/replyable-targets.ts",
     "./control-db/queries/usage": "./control-db/queries/usage.ts",
+    "./control-db/queries/llm-spend-limit": "./control-db/queries/llm-spend-limit.ts",
     "./control-db/queries/space-history": "./control-db/queries/space-history.ts",
     "./control-db/queries/space-usage": "./control-db/queries/space-usage.ts",
     "./control-db/queries/space-usage-sweep": "./control-db/queries/space-usage-sweep.ts",

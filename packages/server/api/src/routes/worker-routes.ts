@@ -268,7 +268,7 @@ export function createWorkerRoutes(
     registry: ReturnType<typeof createRegistry>;
     /** How long a write waits for its tenant's migration: a claim's requeue, a commit's Retry-After. */
     tenantMigrationWaitMs: number;
-    /** The optional monthly LLM budget the routes that start paid worker jobs check (C133). */
+    /** OpenAI's spend limit, as the API knows it: the routes that start paid worker jobs check it (C141). */
     budget: LlmBudget;
   }>,
 ) {
@@ -317,6 +317,7 @@ export function createWorkerRoutes(
         extractionMetrics: extractionMetrics(worker.registry),
         replyabilityMetrics: replyabilityMetrics(worker.registry),
         suggestionMetrics: suggestionMetrics(worker.registry),
+        spendLimited: worker.registry.counter("llm_spend_limit_reports_total"),
         memoryContext: { k: MEMORY_CONTEXT_K, search: OWNER_SEARCH_POLICY },
         groupSearch: groupSearch(db, worker.requiredSchemaVersion),
         tickets,

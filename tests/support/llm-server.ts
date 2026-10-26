@@ -238,6 +238,8 @@ export function startFakeLlm(
   replyability: ReplyabilityAnswer = NONE_REPLYABLE,
 ) {
   const calls: Recorded[] = [];
+  // While `limited`, every request is refused the way OpenAI refuses a project over its spend limit (C141).
+  const refusal = { limited: false, count: 0 };
   const state: State = {
     answer,
     replyability,
@@ -250,6 +252,19 @@ export function startFakeLlm(
     hostname: "127.0.0.1",
     port: 0,
     fetch: async (request: Request) => {
+      if (refusal.limited) {
+        refusal.count += 1;
+        return new Response(
+          JSON.stringify({
+            error: {
+              message: "You exceeded your current quota.",
+              type: "invalid_request_error",
+              code: "project_spend_limit_exceeded",
+            },
+          }),
+          { status: 429, headers: { "content-type": "application/json" } },
+        );
+      }
       const path = new URL(request.url).pathname;
       if (path === "/v1/embeddings") {
         const body = EmbeddingsRequest.assert(await request.json());
@@ -271,6 +286,14 @@ export function startFakeLlm(
     baseUrl: `http://127.0.0.1:${server.port}/v1/`,
     apiKey: "synthetic-openai-key",
     calls,
+    /** Refuses every later request for the project's spend limit (429), or accepts them again. */
+    limit(limited: boolean): void {
+      refusal.limited = limited;
+    },
+    /** How many requests were refused for the spend limit. */
+    get refusals(): number {
+      return refusal.count;
+    },
     /** Changes how later extraction calls are answered. */
     answer(next: ExtractAnswer): void {
       state.answer = next;

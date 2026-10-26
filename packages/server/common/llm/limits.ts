@@ -22,6 +22,9 @@ export const LLM_BUCKET_WAITS = 4;
 export const LLM_BUCKET_MAX_WAIT_MS = 30_000;
 // Tenant buckets kept before full (idle) ones are pruned; full buckets equal fresh ones.
 export const LLM_TENANT_BUCKETS_MAX = 10_000;
+// An error answer's JSON body is a few hundred bytes; 4 KiB is read to find a spend limit's code, and a larger
+// body is a plain rate limit.
+export const LLM_ERROR_BODY_BYTES = 4 * 1024;
 // Responses bodies carry the output plus encrypted reasoning items; 1 MiB covers every task's output cap.
 export const LLM_MAX_RESPONSE_BYTES = 1024 * 1024;
 // Matches target §12 MAX_CONTEXT_RESULT_BYTES (80 KiB): one tool result returned to the model.

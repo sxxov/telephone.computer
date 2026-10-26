@@ -84,6 +84,7 @@ type AppJobs = Pick<
   | "checkpoint"
   | "complete"
   | "fail"
+  | "defer"
   | "lease"
   | "yield"
   | "release"
@@ -227,7 +228,7 @@ export type ApiJobOptions = {
   machinePool: WorkerPool | undefined;
   /** Embeds memories for `embed_backfill`; commits must carry its model and width. */
   embedder: Embedder;
-  /** The optional monthly LLM budget: a held `embed_backfill` job waits for the next month or a raised cap. */
+  /** OpenAI's spend limit as the API knows it (C141): a held `embed_backfill` job waits for the hold to end, and the machine manager gives out no machines while it holds. */
   budget: LlmBudget;
   /** How long a job whose tenant write waits for the tenant's migration is put back. */
   tenantMigrationWaitMs: number;
@@ -311,6 +312,7 @@ async function startApiJobs(
           ),
         ),
         pool: options.machinePool,
+        budget: options.budget,
         clock,
         registry,
         ...running,
@@ -377,8 +379,8 @@ export async function startApi(
   let running: Awaited<ReturnType<typeof startApiJobs>> | undefined;
   try {
     const registry = createRegistry();
-    // The optional monthly LLM budget (C133): the routes that start paid jobs and the API's embeddings obey it.
-    const llm = budgetedLlm(db, clock, logger, registry, env, embedder);
+    // OpenAI's spend limit (C141): the routes that start paid jobs, the machine manager and the API's embeddings obey it.
+    const llm = budgetedLlm(db, clock, logger, registry, embedder);
     const billing = createBilling(db, clock, registry, stores, logger, range);
     running = await startApiJobs(db, clock, registry, {
       logger,

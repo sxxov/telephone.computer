@@ -423,16 +423,20 @@ export const STORE_UNREACHABLE_GRACE_MS = 24 * 60 * 60 * 1000;
 // After a failed billing sweep this replica waits a minute before it asks the stores again.
 export const BILLING_SWEEP_RETRY_MS = 60_000;
 
-// With LLM_BUDGET_USD set, a replica rereads the month's cost from the usage ledger at most this often while the
-// cap is not reached (once it is, it holds until the month ends). A read sums the month's ledger rows, so two
-// replicas read about twice a minute between them instead of once per request. A paid job takes seconds to
-// minutes and the cap bounds only new work, so a minute of staleness overshoots it by what a few jobs spend.
-export const LLM_BUDGET_CACHE_MS = 60_000;
-// A refusal's Retry-After. The owner can raise or clear the cap by restarting the API, which no answer can
-// announce, so a device asks again every five minutes instead of waiting for the month to end.
-export const LLM_BUDGET_RETRY_AFTER_SECONDS = 300;
-// An embed_backfill job held by the cap is put back for the same five minutes, its attempt returned.
-export const LLM_BUDGET_REQUEUE_MS = LLM_BUDGET_RETRY_AFTER_SECONDS * 1000;
+// OpenAI's spend limit is the only LLM budget (C141). After OpenAI refuses a call for it, new paid work is held
+// back and the refused job waits for this long, then work flows again and the next refusal holds it back again.
+// A raised limit or a new month is only seen when OpenAI accepts a call, so the API tries again on this
+// interval; ten minutes bounds what an owner who raises the limit waits, and a limit that stays reached costs
+// one probe job per interval. It is also the Retry-After ceiling of a refused request.
+export const LLM_LIMIT_PROBE_MS = 10 * 60_000;
+// Once the hold ends, the machine manager gives out one worker job at a time for this long: a job that meets the
+// refusal again holds the limit again within a machine start and a first call, so at most one machine is spent
+// on finding out, not one per waiting job. Five minutes covers a slow start; after it, work is taken as flowing.
+export const LLM_LIMIT_PROBE_WINDOW_MS = 5 * 60_000;
+// A replica rereads the refusal record at most this often. The record only moves forward, a few seconds of
+// staleness lets a request or two through that OpenAI then refuses, and two replicas read about once per interval
+// instead of once per request.
+export const LLM_LIMIT_CACHE_MS = 5_000;
 // A quota refusal's Retry-After is the end of the Space's period, up to a month away, and never less than this: a store
 // period that has ended while its renewal is still on its way would say a second, and a device obeying it would ask
 // every second. The renewal reaches devices through the change feed, so nothing waits on this number.

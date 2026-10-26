@@ -155,7 +155,10 @@ export const YieldJob = type(Lease);
 
 /**
  * Why a worker job failed. `llm_unavailable`: the model provider timed out,
- * rate limited or failed; `invalid_output`: extraction returned no usable
+ * rate limited or failed; `spend_limited`: OpenAI refused for the project's
+ * spend limit (C141), which is no failure of the job: `fail` puts the job back
+ * to run after the probe interval without spending its attempts and records
+ * the refusal for new paid work; `invalid_output`: extraction returned no usable
  * output twice in one window (P2-05). `source_changed`: the commit cited a
  * source message deleted or edited since the window was read;
  * `head_conflict`, `parent_deleted`, `source_time_conflict`,
@@ -164,7 +167,7 @@ export const YieldJob = type(Lease);
  * search (P3-06).
  */
 export const JobErrorCode = type(
-  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision' | 'access_changed'",
+  "'device_absent' | 'device_disconnected' | 'invalid_frame' | 'invalid_window' | 'window_too_large' | 'unsupported_kind' | 'worker_error' | 'worker_stopped' | 'llm_unavailable' | 'spend_limited' | 'invalid_output' | 'source_changed' | 'head_conflict' | 'parent_deleted' | 'source_time_conflict' | 'stale_revision' | 'access_changed'",
 );
 export type JobErrorCode = typeof JobErrorCode.infer;
 

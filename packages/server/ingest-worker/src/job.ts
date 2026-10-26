@@ -8,11 +8,12 @@ import { openJobStream, type JobStream } from "./stream";
 
 export type { JobOptions } from "./job-shared";
 
-/** Process exit codes: the job is done, failed, or its lease was lost. */
+/** Process exit codes: the job is done (or put back to wait), failed, or its lease was lost. */
 export const EXIT = { done: 0, failed: 1, lost: 2 } as const;
 type ExitCode = (typeof EXIT)[keyof typeof EXIT];
 
-// A history job requeued from its checkpoint closes the device's socket with "try again later".
+// A history job requeued from its checkpoint, or a job held for OpenAI's spend limit, closes the device's socket
+// with "try again later".
 const REQUEUED_CLOSE_CODE = 1013;
 
 async function finish(
@@ -35,7 +36,12 @@ async function finish(
       },
       signal,
     );
-    return result.kind === "lost" ? EXIT.lost : EXIT.failed;
+    if (result.kind === "lost") return EXIT.lost;
+    // OpenAI's spend limit is no failure of the job (C141): the API put it back to run after the probe
+    // interval, so the machine ends normally, as a history job requeued from its checkpoint does.
+    if (outcome.code !== "spend_limited") return EXIT.failed;
+    stream.close(REQUEUED_CLOSE_CODE);
+    return EXIT.done;
   }
   const result =
     outcome.kind === "lost"

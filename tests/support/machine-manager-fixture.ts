@@ -3,6 +3,7 @@ import type {
   Machine,
   WorkerMachineConfig,
 } from "@server/api/adapters/fly-machines";
+import type { LlmBudget } from "@server/api/llm-budget";
 import { startMachineManager } from "@server/api/schedulers/machine-manager";
 import { createMachineQueries } from "@server/common/control-db/queries/machines";
 import { assignmentOrder } from "@server/common/jobs/assignment-order";
@@ -91,6 +92,18 @@ export function createFakeMachines() {
   };
 }
 
+/** OpenAI's spend limit as the manager sees it; a test moves it. */
+type LimitPhase = Awaited<ReturnType<LlmBudget["phase"]>>;
+/** The budget the manager asks for OpenAI's spend limit: open until a test moves it. */
+function movableLimit() {
+  let phase: LimitPhase = { kind: "open" };
+  return {
+    budget: { phase: () => Promise.resolve(phase) },
+    set: (next: r<LimitPhase>) => {
+      phase = next;
+    },
+  };
+}
 type Policy = Parameters<typeof startMachineManager>[0]["pool"]["policy"];
 type Logged = (Record<string, string | number | undefined> & {
   event: string;
@@ -134,6 +147,7 @@ export async function makeMachineManagerFixture(
   const ticks = new EventTarget();
   const controller = new AbortController();
   let manager: ReturnType<typeof startMachineManager> | undefined;
+  const limit = movableLimit();
   const launch = () => {
     manager = startMachineManager({
       queries: createMachineQueries(
@@ -164,6 +178,7 @@ export async function makeMachineManagerFixture(
           ...policy,
         },
       },
+      budget: limit.budget,
       clock: fixture.clock,
       registry,
       ticks,
@@ -181,6 +196,7 @@ export async function makeMachineManagerFixture(
     fake,
     registry,
     start: launch,
+    setLimit: limit.set,
     sweep: () => manager?.sweep(),
     events,
     until: (matches: (logged: r<Logged>) => boolean) =>

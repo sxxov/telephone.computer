@@ -3,12 +3,13 @@ import { encodeVector } from "@server/common/memory/vectors";
 import { AppError } from "@server/common/platform/errors";
 import type { PipelineStep } from "../pipeline";
 import { addTaskUsage } from "./usage";
+import { llmFailureCode } from "./llm-failure";
 
 /**
  * Embeds every new memory through the gateway (one call; a window has at most
  * `MAX_COMMIT_MEMORIES`), so the commit indexes each memory in its own batch.
  * The call's usage joins the attempt's as it returns. A failed call fails the
- * job as `llm_unavailable`, as extraction does, and its `fail` carries that
+ * job as `llm_unavailable` (`spend_limited` for OpenAI's spend limit), as extraction does, and its `fail` carries that
  * usage; the receipt makes a retry safe.
  */
 export function embedStep(embedder: r<Embedder>): PipelineStep {
@@ -34,7 +35,7 @@ export function embedStep(embedder: r<Embedder>): PipelineStep {
       if (embedded.kind !== "ok")
         return {
           kind: "failed",
-          code: "llm_unavailable",
+          code: llmFailureCode(embedded.kind),
           retryable: embedded.retryable,
         };
       state.results = {

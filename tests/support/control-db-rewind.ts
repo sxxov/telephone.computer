@@ -11,12 +11,26 @@ const TERMS = [
 ] as const;
 
 /**
+ * Puts a migrated control database back as migration 0030 left it: the OpenAI spend limit record (C141) goes, and
+ * with it the ledger row of 0031. Every rewind below starts here, and the tests that rewind 0030 by hand call it.
+ */
+export async function rewindLlmSpendLimit(
+  db: Kysely<ControlSchema>,
+): Promise<void> {
+  await sql`DROP TABLE llm_spend_limit`.execute(db);
+  await sql`DELETE FROM control_migrations WHERE name = '0031-llm-spend-limit'`.execute(
+    db,
+  );
+}
+
+/**
  * Puts a migrated control database back as migration 0029 left it: the invitations table as 0003 made it, with a
  * token hash per row (random, as no code survives), no declines, and 0012's index by group.
  */
 async function rewindEmailInvitations(
   db: Kysely<ControlSchema>,
 ): Promise<void> {
+  await rewindLlmSpendLimit(db);
   await sql`ALTER TABLE group_invitations RENAME TO group_invitations_new`.execute(
     db,
   );

@@ -6,6 +6,7 @@ import {
 import { migrateControlDb } from "@server/common/control-db/migrate";
 import { createGroupQueries } from "@server/common/control-db/queries/groups";
 import { sql } from "kysely";
+import { rewindLlmSpendLimit } from "../../../support/control-db-rewind";
 import { makeGroupsFixture } from "../../../support/groups-fixture";
 import { makeGroupProvisioning } from "../../../support/group-provisioning";
 
@@ -397,6 +398,7 @@ test("migration 0030 keeps the newest invite per Space and address, normalised, 
     const group = await fixture.createGroup();
     const db = fixture.control.db;
     // The table as 0003 made it, holding what the code-based invites wrote, and 0030 not yet run.
+    await rewindLlmSpendLimit(db);
     await sql`DROP TABLE group_invitations`.execute(db);
     await sql`DELETE FROM control_migrations WHERE name = '0030-email-invitations'`.execute(
       db,
@@ -420,7 +422,8 @@ test("migration 0030 keeps the newest invite per Space and address, normalised, 
         row("b", "ana@example.test ", 1005),
         row("c", "ben@example.test", 1000),
       ])}`.execute(db);
-    expect(await migrateControlDb(db)).toBe(1);
+    // 0030, and 0031 after it.
+    expect(await migrateControlDb(db)).toBe(2);
     expect(
       await db
         .selectFrom("group_invitations")

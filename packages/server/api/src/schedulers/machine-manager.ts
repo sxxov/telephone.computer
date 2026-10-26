@@ -5,11 +5,14 @@ import { uuidv7 } from "@server/common/platform/ids";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import { WORKER_ASSIGNMENT_BUCKETS_MS } from "../limits";
+import type { LlmBudget } from "../llm-budget";
 import { createMachineActions, type MachinePool } from "./machine-actions";
 
 type ManagerOptions = {
   readonly queries: ReturnType<typeof createMachineQueries>;
   readonly pool: r<MachinePool>;
+  /** OpenAI's spend limit: no job is given a machine while it holds, and one at a time while it is probed. */
+  readonly budget: Pick<LlmBudget, "phase">;
   readonly clock: Clock;
   readonly registry: ReturnType<typeof createRegistry>;
   readonly ticks: EventTarget;
@@ -44,6 +47,7 @@ class MachineManager {
   #again = false;
   #stopped = false;
   #reconciledAt: number | undefined;
+  #heldLogged = false;
   readonly #wake = () => {
     void this.sweep();
   };
@@ -166,10 +170,11 @@ class MachineManager {
    */
   async #assign(now: number): Promise<void> {
     const { pool, queries } = this.#options;
-    const candidates = await queries.assignable(
-      now,
-      pool.policy.assignBatchSize,
-    );
+    const room = await this.#room();
+    if (room === 0) return;
+    const candidates = (
+      await queries.assignable(now, pool.policy.assignBatchSize)
+    ).slice(0, room);
     const chats = new Set<string>();
     let waiting = 0;
     for (const job of candidates) {
@@ -190,6 +195,30 @@ class MachineManager {
       waiting += 1;
       if ((await this.#reserve(now, waiting)) === "pool_full") return;
     }
+  }
+
+  /**
+   * How many more jobs may be given a machine (C141). While OpenAI's spend limit holds, none: every job would
+   * only rediscover it. After the hold, one at a time, so a limit that stands costs one machine per probe, not one
+   * per waiting job. Otherwise as many as there are candidates.
+   */
+  async #room(): Promise<number> {
+    const phase = await this.#options.budget.phase();
+    const held = phase.kind === "held";
+    if (held !== this.#heldLogged) {
+      this.#heldLogged = held;
+      this.#options.logger.info(
+        held ? "machine.assignment_held" : "machine.assignment_released",
+        { state: held ? "held" : "released" },
+      );
+    }
+    if (phase.kind === "open") return Number.POSITIVE_INFINITY;
+    if (held) return 0;
+    const counts = await this.#options.queries.counts();
+    return Math.max(
+      0,
+      1 - (counts.get("assigned") ?? 0) - (counts.get("running") ?? 0),
+    );
   }
 
   async #reserve(now: number, waiting: number) {

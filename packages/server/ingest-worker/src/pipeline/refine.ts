@@ -9,6 +9,7 @@ import {
 } from "../limits";
 import { cutBytes } from "./extract-input";
 import type { GenerateRun, SuggestTarget } from "./suggest";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 /** How one press of the wand ended. */
 export type Refinement =
@@ -21,7 +22,7 @@ export type Refinement =
       kind: "skipped";
       code: "invalid_output" | "access_changed" | "not_authorized";
     }
-  | { kind: "failed"; code: "llm_unavailable"; retryable: boolean }
+  | { kind: "failed"; code: LlmFailureCode; retryable: boolean }
   | { kind: "lost" };
 
 const TASK = "refine_suggestion";
@@ -72,7 +73,7 @@ export async function refineDraft(
   if (embedded.kind !== "ok")
     return {
       kind: "failed",
-      code: "llm_unavailable",
+      code: llmFailureCode(embedded.kind),
       retryable: embedded.retryable,
     };
   const found = await groupContext(run, embedded.value[0]!);
@@ -100,7 +101,7 @@ export async function refineDraft(
   if (result.kind !== "ok")
     return {
       kind: "failed",
-      code: "llm_unavailable",
+      code: llmFailureCode(result.kind),
       retryable: result.retryable,
     };
   return { kind: "ok", text: result.value.text };

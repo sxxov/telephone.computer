@@ -14,10 +14,11 @@ export const Unauthenticated = type({
 export type Unauthenticated = typeof Unauthenticated.infer;
 
 /**
- * The refusal of new paid LLM work while the API's optional monthly budget
- * (`LLM_BUDGET_USD`) is spent: answered with 503 and `Retry-After` by the
- * routes that would start a worker job, and never for work already accepted.
- * `resetsAt` is when the next UTC month starts and the count begins again.
+ * The refusal of new paid LLM work while OpenAI is refusing the project's calls for its spend limit (C141):
+ * answered with 503 and `Retry-After` by the routes that would start a worker job, and never for work already
+ * accepted. The owner sets the limit at OpenAI; the API learns of it from OpenAI's refusal. `resetsAt` is when
+ * the API tries OpenAI again: new work is accepted from then on, and a refusal that is still in force holds it
+ * back again. A raised limit or a new month ends the refusal at the next try.
  */
 export const LlmBudgetReached = type({
   "+": "reject",

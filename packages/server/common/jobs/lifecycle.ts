@@ -15,6 +15,7 @@ import {
   ClaimInput,
   CompleteInput,
   CheckpointInput,
+  DeferInput,
   EnqueueInput,
   FailInput,
   HeartbeatInput,
@@ -269,6 +270,23 @@ class DurableJobLifecycle {
       this.#queries.release({ ...parsed, now: this.#clock.now() }),
     );
     this.#logLease("release", parsed.jobId, result.kind);
+    return result;
+  }
+
+  /**
+   * Puts a leased job back to run after `retryAfterMs` without a failure: OpenAI refused it for the project's
+   * spend limit (C141). Its attempt stays counted and its failure budget grows by one; see `deferJob`.
+   */
+  async defer(input: r<DeferInput>, signal: AbortSignal) {
+    const parsed = DeferInput.assert(input);
+    const result = await this.#write("defer", signal, () =>
+      this.#queries.defer({
+        ...parsed,
+        now: this.#clock.now(),
+        effects: input.effects ?? [],
+      }),
+    );
+    this.#logLease("defer", parsed.jobId, result.kind);
     return result;
   }
 

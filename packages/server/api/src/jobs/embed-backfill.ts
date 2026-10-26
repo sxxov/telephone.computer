@@ -17,7 +17,7 @@ import {
   runTenantBatch,
   type TenantStatement,
 } from "@server/common/tenant-db/queries/statements";
-import { LLM_BUDGET_REQUEUE_MS } from "../limits";
+import { LLM_LIMIT_PROBE_MS } from "../limits";
 import type { LlmBudget } from "../llm-budget";
 import {
   awaitWriteSchema,
@@ -32,7 +32,7 @@ import {
 type EmbedBackfillDeps = {
   pool: TenantPool;
   embedder: Embedder;
-  /** The optional monthly LLM budget the API passes; a handler built without one is unlimited. */
+  /** OpenAI's spend limit as the API knows it (C141); a handler built without one runs ungated. */
   budget?: LlmBudget;
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
@@ -102,6 +102,7 @@ async function embedPage(
 ): Promise<
   | { kind: "embedded"; statements: TenantStatement[]; effects: JobEffects }
   | { kind: "failed"; errorCode: string; effects: JobEffects }
+  | { kind: "held" }
 > {
   const missing = page.filter((memory) => memory.needsVector === 1);
   if (missing.length === 0)
@@ -116,6 +117,8 @@ async function embedPage(
       signal,
     },
   );
+  // OpenAI refused for its spend limit (the embedder recorded it): no call ran, so there is no usage to keep.
+  if (embedded.kind === "spend_limited") return { kind: "held" };
   const effects = usageEffects(deps, control, job, tenantId, embedded.usage);
   if (embedded.kind !== "ok") {
     // Thrown, so the runner retries the job with backoff; either way the fail records the call's usage.
@@ -151,9 +154,10 @@ async function indexPage(
 ): Promise<
   | { kind: "written"; effects: JobEffects }
   | { kind: "failed"; errorCode: string; effects: JobEffects }
+  | { kind: "held" }
 > {
   const vectors = await embedPage(deps, control, job, tenantId, page, signal);
-  if (vectors.kind === "failed") return vectors;
+  if (vectors.kind === "failed" || vectors.kind === "held") return vectors;
   const statements = [
     ...indexMemoryText(
       page
@@ -204,10 +208,11 @@ export function createEmbedBackfillHandler(
     // Enqueued for a model this replica no longer embeds with; that model's vectors are retired.
     if (model !== deps.embedder.embedding.model)
       return { kind: "failed", errorCode: "embedding_model_changed" };
-    // The month's LLM budget is spent: the job is accepted work, so it waits for the month to end or a raised cap
-    // with its attempt returned, and no model call is made.
-    if ((await deps.budget?.admit())?.kind === "reached")
-      return { kind: "requeue", retryAfterMs: LLM_BUDGET_REQUEUE_MS };
+    // OpenAI's spend limit is held: the job is accepted work, so it waits for the hold to end with its attempt
+    // returned, and no model call is made.
+    const check = await deps.budget?.admit();
+    if (check?.kind === "reached")
+      return { kind: "requeue", retryAfterMs: check.retryAfterSeconds * 1000 };
     // Before the page is read or embedded: the read names the text index, and no model call is wasted.
     const writable = await awaitWriteSchema(
       deps.pool,
@@ -241,6 +246,9 @@ export function createEmbedBackfillHandler(
         page,
         signal,
       );
+      // The refusal came from this very call: the job waits for the probe interval, as one held at the start.
+      if (indexed.kind === "held")
+        return { kind: "requeue", retryAfterMs: LLM_LIMIT_PROBE_MS };
       if (indexed.kind === "failed") return indexed;
       effects = indexed.effects;
     }

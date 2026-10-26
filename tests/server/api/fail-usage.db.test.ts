@@ -1,6 +1,8 @@
 import { FailJob } from "@common/contracts/http/internal/jobs";
 import { applyFail } from "@server/api/commit/fail";
 import { createHistoryStatusQueries } from "@server/common/control-db/queries/history-status";
+import { createLogger } from "@server/common/platform/logger";
+import { createRegistry } from "@server/common/platform/metrics";
 import { ArkErrors } from "arktype";
 import { expect, test } from "bun:test";
 import {
@@ -48,7 +50,16 @@ function usage(
 /** A `fail` request as the route validates and applies it, from the worker named by `lease`. */
 function fail(fixture: CommitFixture, lease: r<Lease>, failure: r<Failure>) {
   return applyFail(
-    { jobs: fixture.jobs, clock: fixture.clock },
+    {
+      jobs: fixture.jobs,
+      clock: fixture.clock,
+      logger: createLogger({
+        service: "api",
+        strict: true,
+        sink: () => undefined,
+      }),
+      spendLimited: createRegistry().counter("llm_spend_limit_reports_total"),
+    },
     fixture.control,
     {
       jobId: lease.jobId,

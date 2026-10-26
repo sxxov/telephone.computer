@@ -1,9 +1,17 @@
 import { createEmbedBackfillHandler } from "@server/api/jobs/embed-backfill";
-import { LLM_BUDGET_CACHE_MS, LLM_BUDGET_REQUEUE_MS } from "@server/api/limits";
+import {
+  LLM_LIMIT_PROBE_MS,
+  LLM_LIMIT_PROBE_WINDOW_MS,
+  LLM_LIMIT_CACHE_MS,
+} from "@server/api/limits";
 import { budgetedLlm } from "@server/api/llm-budget";
-import type { ControlDb } from "@server/common/control-db/client";
 import { migrateControlDb } from "@server/common/control-db/migrate";
+import {
+  readSpendLimit,
+  recordSpendLimit,
+} from "@server/common/control-db/queries/llm-spend-limit";
 import { createLlmGateway } from "@server/common/llm/gateway";
+import type { LlmTransport } from "@server/common/llm/openai";
 import { NO_USAGE } from "@server/common/llm/result";
 import { createRegistry } from "@server/common/platform/metrics";
 import { tenantMigrations } from "@server/common/tenant-db/migrate";
@@ -12,32 +20,49 @@ import { createManualClock } from "../../support/clock";
 import { makeControlDb } from "../../support/control-db-fixture";
 import { embeddingsTransport } from "../../support/embedder-fake";
 import { makeJobFixture } from "../../support/job-fixture";
+import { seedMemories, syntheticMemories } from "../../support/memory-seed";
 import {
   LATEST_TENANT_SCHEMA,
   makeTenantDb,
 } from "../../support/tenant-db-fixture";
 
-// The optional monthly LLM budget (C133): what it counts, when it reads, and what it answers.
+// OpenAI's spend limit as the only budget (C141): the durable record of a refusal, what it holds back and for how
+// long, and how the API's own embeddings and its `embed_backfill` job meet it.
 
-const CACHE_MS = LLM_BUDGET_CACHE_MS;
-const CAP_MICROS = 1_000_000;
-const OCTOBER = Date.UTC(2026, 9, 1);
-const NOVEMBER = Date.UTC(2026, 10, 1);
+const START = Date.UTC(2026, 9, 10);
 const signal = new AbortController().signal;
+const SPEND_LIMIT_BODY = JSON.stringify({
+  error: {
+    message: "You exceeded your current quota",
+    type: "invalid_request_error",
+    code: "project_spend_limit_exceeded",
+  },
+});
 
-async function makeBudget(capUsd: number | undefined) {
+/** A fake OpenAI endpoint that counts the requests that reach it and refuses them while `openAi.limited`. */
+function fakeOpenAi() {
+  const openAi = { limited: false, sent: 0 };
+  const embeddings = embeddingsTransport();
+  const transport: LlmTransport = (request) => {
+    openAi.sent += 1;
+    return openAi.limited
+      ? Promise.resolve(new Response(SPEND_LIMIT_BODY, { status: 429 }))
+      : embeddings(request);
+  };
+  return { openAi, transport };
+}
+
+async function makeBudget() {
   const fixture = await makeControlDb();
   try {
     await migrateControlDb(fixture.control.db);
-    const clock = createManualClock(OCTOBER + 10 * 24 * 60 * 60_000);
+    const clock = createManualClock(START);
     const registry = createRegistry();
-    const sent = { count: 0 };
-    // The API's embedder: the gateway on a fake transport that counts the requests that reach it.
+    const { openAi, transport } = fakeOpenAi();
+    // The API's embedder: the gateway on a fake transport.
     const gateway = createLlmGateway(
       "synthetic-openai-key",
-      embeddingsTransport(() => {
-        sent.count += 1;
-      }),
+      transport,
       clock,
       fixture.logger,
       { embeddingDims: 8 },
@@ -47,173 +72,186 @@ async function makeBudget(capUsd: number | undefined) {
       clock,
       fixture.logger,
       registry,
-      capUsd === undefined ? {} : { LLM_BUDGET_USD: capUsd },
       gateway,
     );
-    return { ...fixture, clock, registry, gateway, sent, ...llm };
+    return { ...fixture, clock, registry, gateway, openAi, ...llm };
   } catch (error) {
     await fixture.cleanup();
     throw error;
   }
 }
 
-let rows = 0;
-/** One ledger row first written at `createdAt`; unknown usage keeps its reserved cost. */
-function spend(
-  control: ControlDb,
-  createdAt: number,
-  usage: r<{ costMicros: number } | { reservedMicros: number }>,
-) {
-  rows += 1;
-  const known = "costMicros" in usage;
-  return control.withWriteRetry(
-    () =>
-      control.run(
-        control.db.insertInto("usage_ledger").values({
-          job_id: `job-${rows}`,
-          group_id: null,
-          tenant_id: null,
-          task: "extract_window",
-          model: "gpt-6-luna",
-          input_tokens: null,
-          output_tokens: null,
-          reasoning_tokens: null,
-          cached_tokens: null,
-          cost_micros: known ? usage.costMicros : null,
-          usage_known: known ? 1 : 0,
-          reserved_cost_micros: known ? 0 : usage.reservedMicros,
-          attempt: 1,
-          created_at: createdAt,
-        }),
-      ),
-    signal,
-  );
-}
+const options = { tenantId: "tenant-1", idempotencyKey: "k-1", signal };
 
-function logged(lines: readonly string[]) {
-  return lines
-    .map((line) => JSON.parse(line) as Record<string, unknown>)
-    .filter((line) => line.event === "llm.budget_reached");
-}
-
-test("with no cap the budget admits everything and never reads the ledger", async () => {
-  const world = await makeBudget(undefined);
-  await spend(world.control, world.clock.now(), {
-    costMicros: 10 * CAP_MICROS,
-  });
-  // A read would fail on a closed database.
-  await world.cleanup();
-  expect(await world.budget.admit()).toEqual({ kind: "open" });
-  expect(world.registry.render()).toBe("");
-});
-
-test("counts the calendar month in UTC, with an unknown usage at its reserved cost", async () => {
-  const world = await makeBudget(1);
+test("with no refusal on record the budget admits everything and rereads the record at most once a cache interval", async () => {
+  const world = await makeBudget();
   try {
-    // Outside October: the last millisecond of September and the first of November.
-    await spend(world.control, OCTOBER - 1, { costMicros: 5 * CAP_MICROS });
-    await spend(world.control, NOVEMBER, { costMicros: 5 * CAP_MICROS });
-    // Inside it: the first and the last millisecond, and a call that may have been billed.
-    await spend(world.control, OCTOBER, { costMicros: 400_000 });
-    await spend(world.control, NOVEMBER - 1, { costMicros: 250_000 });
-    await spend(world.control, world.clock.now(), { reservedMicros: 349_999 });
     expect(await world.budget.admit()).toEqual({ kind: "open" });
+    expect(await world.budget.phase()).toEqual({ kind: "open" });
 
-    // One more micro-dollar is the cap: at it, not under it, is reached.
-    await spend(world.control, world.clock.now(), { costMicros: 1 });
-    world.clock.advance(CACHE_MS);
-    expect(await world.budget.admit()).toEqual({
-      kind: "reached",
-      resetsAt: NOVEMBER,
-    });
-  } finally {
-    await world.cleanup();
-  }
-});
-
-test("reads the ledger at most once a cache interval, holds the cap for the month and counts the next month afresh", async () => {
-  const world = await makeBudget(1);
-  try {
-    await spend(world.control, world.clock.now(), { costMicros: 500_000 });
-    expect(await world.budget.admit()).toEqual({ kind: "open" });
-
-    // The cap is crossed, but the replica's reading is still fresh.
-    await spend(world.control, world.clock.now(), { costMicros: 600_000 });
-    world.clock.advance(CACHE_MS - 1);
+    // Another replica records a refusal; this one still remembers its reading.
+    await world.control.run(recordSpendLimit(world.control, world.clock.now()));
+    world.clock.advance(LLM_LIMIT_CACHE_MS - 1);
     expect(await world.budget.admit()).toEqual({ kind: "open" });
     world.clock.advance(1);
-    const reached = { kind: "reached" as const, resetsAt: NOVEMBER };
-    expect(await world.budget.admit()).toEqual(reached);
-
-    // The ledger only grows, so a reading at the cap stands for the rest of the month without another read.
-    await world.control.run(world.control.db.deleteFrom("usage_ledger"));
-    world.clock.advance(20 * 24 * 60 * 60_000);
-    expect(await world.budget.admit()).toEqual(reached);
-
-    // The cap is logged and counted once, with the cost it was reached at and nothing about the work.
-    expect(logged(world.lines)).toEqual([
-      {
-        level: "warn",
-        service: "api",
-        event: "llm.budget_reached",
-        state: "reached",
-        costMicros: 1_100_000,
-      },
-    ]);
-    expect(world.registry.render()).toContain("llm_budget_reached_total 1\n");
-
-    // November has no spend yet; reaching the cap again there is a new event.
-    world.clock.set(NOVEMBER);
-    expect(await world.budget.admit()).toEqual({ kind: "open" });
-    await spend(world.control, NOVEMBER, { costMicros: CAP_MICROS });
-    world.clock.advance(CACHE_MS);
     expect(await world.budget.admit()).toMatchObject({ kind: "reached" });
-    expect(logged(world.lines)).toHaveLength(2);
-    expect(world.registry.render()).toContain("llm_budget_reached_total 2\n");
+    // Requests that arrive together share one read.
+    const together = await Promise.all(
+      Array.from({ length: 20 }, () => world.budget.admit()),
+    );
+    expect(new Set(together.map((check) => check.kind))).toEqual(
+      new Set(["reached"]),
+    );
   } finally {
     await world.cleanup();
   }
 });
 
-test("the API's embedder passes calls through while the budget is open and refuses them, unsent, at the cap", async () => {
-  const world = await makeBudget(1);
+test("a refusal holds new work for the probe interval, then work flows again, one job at a time before it is trusted", async () => {
+  const world = await makeBudget();
   try {
-    const options = { tenantId: "tenant-1", idempotencyKey: "k-1", signal };
+    const refusedAt = world.clock.now();
+    await world.budget.refused(signal);
+    const until = refusedAt + LLM_LIMIT_PROBE_MS;
+    expect(await world.budget.admit()).toEqual({
+      kind: "reached",
+      resetsAt: until,
+      retryAfterSeconds: LLM_LIMIT_PROBE_MS / 1000,
+    });
+    expect(await world.budget.phase()).toEqual({ kind: "held", until });
+
+    // The wait a refused request is told shrinks with the hold, and is never zero.
+    world.clock.advance(LLM_LIMIT_PROBE_MS - 400);
+    expect(await world.budget.admit()).toEqual({
+      kind: "reached",
+      resetsAt: until,
+      retryAfterSeconds: 1,
+    });
+
+    // The hold ends: new work is accepted, and the machine manager probes with one job at a time.
+    world.clock.advance(400);
+    expect(await world.budget.admit()).toEqual({ kind: "open" });
+    expect(await world.budget.phase()).toEqual({ kind: "probing" });
+    world.clock.advance(LLM_LIMIT_PROBE_WINDOW_MS - 1);
+    expect(await world.budget.phase()).toEqual({ kind: "probing" });
+    world.clock.advance(1);
+    expect(await world.budget.phase()).toEqual({ kind: "open" });
+
+    // The next refusal holds it again from its own time.
+    const second = world.clock.now();
+    await world.budget.refused(signal);
+    expect(await world.budget.admit()).toMatchObject({
+      kind: "reached",
+      resetsAt: second + LLM_LIMIT_PROBE_MS,
+    });
+    expect(world.registry.render()).toContain("llm_spend_limited_total 2\n");
+  } finally {
+    await world.cleanup();
+  }
+});
+
+test("the record is the authority: a second replica and a restarted one agree, and it only moves forward", async () => {
+  const world = await makeBudget();
+  try {
+    await world.budget.refused(signal);
+    const refusedAt = world.clock.now();
+
+    // A replica that starts later reads the same record.
+    const other = budgetedLlm(
+      world.control,
+      world.clock,
+      world.logger,
+      createRegistry(),
+      world.gateway,
+    );
+    expect(await other.budget.admit()).toMatchObject({
+      kind: "reached",
+      resetsAt: refusedAt + LLM_LIMIT_PROBE_MS,
+    });
+
+    // Reports arrive out of order from machines that met the refusal together: the latest stands.
+    await world.control.run(recordSpendLimit(world.control, refusedAt - 5_000));
+    await world.control.run(recordSpendLimit(world.control, refusedAt + 7_000));
+    await world.control.run(recordSpendLimit(world.control, refusedAt + 2_000));
+    expect(await readSpendLimit(world.control)).toBe(refusedAt + 7_000);
+  } finally {
+    await world.cleanup();
+  }
+});
+
+test("the API's embedder passes calls while open, records OpenAI's refusal, then refuses unsent until the hold ends", async () => {
+  const world = await makeBudget();
+  try {
     expect(world.embedder.embedding).toEqual(world.gateway.embedding);
     expect((await world.embedder.embed(["a memory"], options)).kind).toBe("ok");
-    expect(world.sent.count).toBe(1);
+    expect(world.openAi.sent).toBe(1);
 
-    await spend(world.control, world.clock.now(), { costMicros: CAP_MICROS });
-    world.clock.advance(CACHE_MS);
-    // A refusal before any request: retryable, no tokens and no cost, and its telemetry carries no text.
+    // OpenAI refuses: the result says so, and the refusal is on record for every replica.
+    world.openAi.limited = true;
+    expect(await world.embedder.embed(["a memory"], options)).toEqual({
+      kind: "spend_limited",
+      retryable: true,
+      usage: NO_USAGE,
+    });
+    expect(world.openAi.sent).toBe(2);
+    expect(await readSpendLimit(world.control)).toBe(world.clock.now());
+
+    // Held: refused before any request, at no cost, and the telemetry carries no text.
     expect(
       await world.embedder.embed(["a memory"], {
         ...options,
         idempotencyKey: "k-2",
       }),
-    ).toEqual({ kind: "rate_limited", retryable: true, usage: NO_USAGE });
-    expect(world.sent.count).toBe(1);
-    const refusals = world.lines
+    ).toEqual({ kind: "spend_limited", retryable: true, usage: NO_USAGE });
+    expect(world.openAi.sent).toBe(2);
+    const held = world.lines
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .filter(
-        (line) => line.event === "llm.call" && line.code === "budget_reached",
+        (line) => line.event === "llm.call" && line.code === "limit_held",
       );
-    expect(refusals).toEqual([
+    expect(held).toEqual([
       expect.objectContaining({
         level: "warn",
         task: "embed",
-        kind: "rate_limited",
+        kind: "spend_limited",
         count: 0,
         costMicros: 0,
       }),
     ]);
+
+    // After the hold OpenAI is tried again; still refusing, it holds the limit again.
+    world.clock.advance(LLM_LIMIT_PROBE_MS);
+    expect(
+      (
+        await world.embedder.embed(["a memory"], {
+          ...options,
+          idempotencyKey: "k-3",
+        })
+      ).kind,
+    ).toBe("spend_limited");
+    expect(world.openAi.sent).toBe(3);
+    expect(await world.budget.admit()).toMatchObject({ kind: "reached" });
+
+    // The limit is raised: the next probe goes through, and work flows.
+    world.openAi.limited = false;
+    world.clock.advance(LLM_LIMIT_PROBE_MS);
+    expect(
+      (
+        await world.embedder.embed(["a memory"], {
+          ...options,
+          idempotencyKey: "k-4",
+        })
+      ).kind,
+    ).toBe("ok");
+    expect(world.registry.render()).toContain("llm_spend_limited_total 2\n");
   } finally {
     await world.cleanup();
   }
 });
 
-test("an embed_backfill job waits for the next month or a raised cap, without a model call or a spent attempt", async () => {
-  const world = await makeBudget(1);
+/** The embed_backfill handler over the world's embedder, a tenant with `count` unindexed memories, and a leased job. */
+async function backfillWorld(count: number) {
+  const world = await makeBudget();
   const fixture = await makeJobFixture().catch(async (error: unknown) => {
     await world.cleanup();
     throw error;
@@ -225,14 +263,21 @@ test("an embed_backfill job waits for the next month or a raised cap, without a 
       throw error;
     },
   );
+  const cleanup = async () => {
+    await tenant.cleanup();
+    await fixture.cleanup();
+    await world.cleanup();
+  };
   try {
-    await spend(world.control, world.clock.now(), { costMicros: CAP_MICROS });
+    await tenant.write((_db, client) =>
+      seedMemories(client, syntheticMemories("a", count)),
+    );
     const handler = createEmbedBackfillHandler(
       {
         pool: tenant.pool,
         embedder: world.embedder,
         budget: world.budget,
-        clock: fixture.clock,
+        clock: world.clock,
         logger: tenant.logger,
         pageSize: 100,
         schemaWait: {
@@ -259,30 +304,98 @@ test("an embed_backfill job waits for the next month or a raised cap, without a 
       signal,
     );
     if (job === null) throw new Error("No job was queued");
-    expect(await handler(job, signal)).toEqual({
-      kind: "requeue",
-      retryAfterMs: LLM_BUDGET_REQUEUE_MS,
-    });
-    expect(world.sent.count).toBe(0);
-    // Put back with its attempt returned, so a month of waiting never fails it.
-    await fixture.jobs.release(
-      {
-        jobId: job.id,
-        owner: "replica-1",
-        leaseGeneration: job.lease_generation,
-        retryAfterMs: LLM_BUDGET_REQUEUE_MS,
-      },
-      signal,
-    );
-    expect(
-      await fixture.control.db
+    // Puts the claimed job back as the runner does for a requeue, and reads what is left of it.
+    const requeue = async (retryAfterMs: number) => {
+      await fixture.jobs.release(
+        {
+          jobId: job.id,
+          owner: "replica-1",
+          leaseGeneration: job.lease_generation,
+          retryAfterMs,
+        },
+        signal,
+      );
+      return fixture.control.db
         .selectFrom("jobs")
         .select(["state", "attempt"])
-        .executeTakeFirstOrThrow(),
-    ).toEqual({ state: "queued", attempt: 0 });
+        .executeTakeFirstOrThrow();
+    };
+    return { world, fixture, tenant, handler, job, requeue, cleanup };
+  } catch (error) {
+    await cleanup();
+    throw error;
+  }
+}
+
+test("an embed_backfill job waits out a hold without a model call or a spent attempt", async () => {
+  const held = await backfillWorld(5);
+  try {
+    await held.world.budget.refused(signal);
+    const result = await held.handler(held.job, signal);
+    expect(result).toEqual({
+      kind: "requeue",
+      retryAfterMs: LLM_LIMIT_PROBE_MS,
+    });
+    expect(held.world.openAi.sent).toBe(0);
+    // Put back with its attempt returned, so a month of waiting never fails it.
+    expect(await held.requeue(LLM_LIMIT_PROBE_MS)).toEqual({
+      state: "queued",
+      attempt: 0,
+    });
   } finally {
-    await tenant.cleanup();
-    await fixture.cleanup();
-    await world.cleanup();
+    await held.cleanup();
+  }
+});
+
+test("an embed_backfill job whose own call OpenAI refuses records it, keeps no usage and waits the probe interval", async () => {
+  const held = await backfillWorld(5);
+  try {
+    held.world.openAi.limited = true;
+    expect(await held.handler(held.job, signal)).toEqual({
+      kind: "requeue",
+      retryAfterMs: LLM_LIMIT_PROBE_MS,
+    });
+    expect(held.world.openAi.sent).toBe(1);
+    expect(await readSpendLimit(held.world.control)).toBe(
+      held.world.clock.now(),
+    );
+    // The call did not run, so the ledger holds nothing for it, and no vector was written.
+    expect(
+      await held.fixture.control.db
+        .selectFrom("usage_ledger")
+        .selectAll()
+        .execute(),
+    ).toEqual([]);
+    expect(
+      await held.tenant.read((db) =>
+        db.selectFrom("memory_vectors").select("memory_id").execute(),
+      ),
+    ).toEqual([]);
+    expect(await held.requeue(LLM_LIMIT_PROBE_MS)).toEqual({
+      state: "queued",
+      attempt: 0,
+    });
+
+    // Nothing claims it during the hold. Then OpenAI accepts calls again, and the next claim embeds the page.
+    const claim = () =>
+      held.fixture.jobs.claim(
+        { kinds: ["embed_backfill"], owner: "replica-1", leaseMs: 60_000 },
+        signal,
+      );
+    held.fixture.clock.advance(LLM_LIMIT_PROBE_MS - 1);
+    expect(await claim()).toBeNull();
+    held.fixture.clock.advance(1);
+    held.world.openAi.limited = false;
+    held.world.clock.advance(LLM_LIMIT_PROBE_MS);
+    const again = await claim();
+    if (again === null) throw new Error("The job was not claimable");
+    expect(again.attempt).toBe(1);
+    expect(await held.handler(again, signal)).toMatchObject({
+      kind: "complete",
+      resultSummary: { tenantId: "tenant-1", processedCount: 5 },
+    });
+    expect(held.world.openAi.sent).toBe(2);
+  } finally {
+    await held.cleanup();
   }
 });

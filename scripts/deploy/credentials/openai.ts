@@ -2,7 +2,7 @@ import { statusOf, verdictOf } from "./live";
 import { tail, type Credential, type CredentialContext } from "./types";
 
 // OpenAI (C81): the API's own key, the restricted key it hands each worker job (C118; staging may reuse the API's
-// key, C133), and the optional monthly budget.
+// key, C133). The monthly budget is the project's spend limit at OpenAI (C141); the app has no setting for it.
 
 const OPENAI_KEY = /^sk-[A-Za-z0-9_-]{20,}$/;
 
@@ -56,7 +56,7 @@ export const OPENAI_CREDENTIALS: readonly Credential[] = [
     input: "secret",
     guide: (profile) => [
       ...projectSteps(profile.kind),
-      "In the project: Settings > Limits — under allowed models keep only gpt-6-luna and text-embedding-3-small, and set a monthly budget.",
+      "In the project: Settings > Limits — under allowed models keep only gpt-6-luna and text-embedding-3-small, and set the monthly budget (the app has no budget setting; it handles OpenAI's refusals, C141).",
       "Open https://platform.openai.com/api-keys, pick the project, Create new secret key.",
       "Owned by: Project. Name: workers. Permissions: Restricted — Model capabilities: Write; everything else: None.",
       "Copy the key and paste it below.",
@@ -75,22 +75,5 @@ export const OPENAI_CREDENTIALS: readonly Credential[] = [
         ? { value: api, where: "the API's key (staging reuses it, C133)" }
         : undefined;
     },
-  },
-  {
-    key: "LLM_BUDGET_USD",
-    places: ["api"],
-    title: "Monthly OpenAI budget (US$)",
-    why: "At this spend in a calendar month (UTC) the API refuses new paid work; accepted jobs finish. Empty means no cap, which staging keeps (C133).",
-    need: (profile) => (profile.kind === "production" ? "optional" : "unused"),
-    input: "text",
-    guide: () => [
-      "Pick the most OpenAI usage you are willing to pay for in one month, in US dollars, for example 50.",
-      "Also set the same budget on the OpenAI projects (Settings > Limits), which OpenAI enforces itself.",
-    ],
-    problem: (value) =>
-      /^\d+(?:\.\d{1,6})?$/.test(value)
-        ? undefined
-        : "a number of dollars, like 50 or 12.5",
-    describe: (value) => `US$${value} a month`,
   },
 ];

@@ -71,6 +71,10 @@ export type FailInput = LeaseRef & {
   effects: JobEffects;
 };
 export type ReleaseInput = LeaseRef & { retryAfterMs: number };
+export type DeferInput = LeaseRef & {
+  retryAfterMs: number;
+  effects: JobEffects;
+};
 export type ReapInput = { now: number; limit: number };
 export type ReapResult = {
   requeued: number;

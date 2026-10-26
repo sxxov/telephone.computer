@@ -195,7 +195,6 @@ describe("npm run deploy -- --dry-run", () => {
       ["OpenAI API key (the API's own)", OPENAI],
       ["OpenAI key for worker jobs", OPENAI],
       ["separate restricted key", WORKER],
-      enter("Monthly OpenAI budget"),
       ...google(space),
       enter("Sentry DSN for the app"),
       enter("Enterprise contact address"),

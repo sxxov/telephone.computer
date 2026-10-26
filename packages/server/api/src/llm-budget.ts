@@ -1,6 +1,9 @@
 import type { LlmBudgetReached } from "@common/contracts/http/errors";
 import type { ControlDb } from "@server/common/control-db/client";
-import { spentMicros } from "@server/common/control-db/queries/usage";
+import {
+  readSpendLimit,
+  recordSpendLimit,
+} from "@server/common/control-db/queries/llm-spend-limit";
 import type { Embedder } from "@server/common/llm/gateway";
 import { NO_USAGE } from "@server/common/llm/result";
 import type { Clock } from "@server/common/platform/clock";
@@ -8,103 +11,127 @@ import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
 import type { Context } from "hono";
 import type { ApiEnvironment } from "./app";
-import { LLM_BUDGET_CACHE_MS, LLM_BUDGET_RETRY_AFTER_SECONDS } from "./limits";
+import {
+  LLM_LIMIT_CACHE_MS,
+  LLM_LIMIT_PROBE_MS,
+  LLM_LIMIT_PROBE_WINDOW_MS,
+} from "./limits";
 
-// The optional monthly budget for paid LLM work (C133): `LLM_BUDGET_USD`, counted from the usage ledger over the
-// calendar month in UTC. Unset, spend is unlimited (staging). Set, new paid work stops at the cap: the routes that
-// would start a worker job answer `llm_budget_reached` (503 with Retry-After) and the API's own embedding calls
-// are refused. The cap bounds new work only. A job already accepted, queued or running, is never dropped or
-// interrupted (AP-04), and the ledger is the authority: a replica's remembered reading is a cache (AP-01).
-
-const MICROS_PER_USD = 1_000_000;
+// OpenAI's spend limit is the only budget for paid LLM work (C141). The owner sets the monthly limit in the OpenAI
+// project; the system learns of it from OpenAI's refusals and handles them. A refusal is recorded in the control
+// database (`llm_spend_limit`), which is the authority: every replica reads it, and a replica's remembered reading
+// is a cache (AP-01). For `LLM_LIMIT_PROBE_MS` after the latest refusal the limit is held: the routes that would
+// start a worker job answer `llm_budget_reached` (503 with Retry-After), the API's own embedding calls are refused,
+// and no worker machine is assigned. Then work flows again: for `LLM_LIMIT_PROBE_WINDOW_MS` the machine manager
+// gives out one job at a time to find out whether OpenAI accepts calls again, and the next refusal holds the limit
+// again. A job already accepted, queued or running, is never dropped (AP-04): a job that meets a refusal goes
+// back to the queue to run after the hold, without spending an attempt.
 
 type LlmBudgetCheck =
   | { kind: "open" }
-  /** `resetsAt` is when the next UTC month starts, in epoch milliseconds. */
-  | { kind: "reached"; resetsAt: number };
+  /** `resetsAt` is when the hold ends and work flows again, in epoch milliseconds. */
+  | { kind: "reached"; resetsAt: number; retryAfterSeconds: number };
 export type BudgetReached = Extract<LlmBudgetCheck, { kind: "reached" }>;
-/** Whether new paid work may start now: one call per request, before the work is accepted. */
-export type LlmBudget = { admit(): Promise<LlmBudgetCheck> };
+/** Where the limit stands for starting work: held, or free to flow (probing: one job at a time). */
+type LimitPhase =
+  { kind: "open" } | { kind: "probing" } | { kind: "held"; until: number };
+export type LlmBudget = {
+  /** Whether new paid work may start now: one call per request, before the work is accepted. */
+  admit(): Promise<LlmBudgetCheck>;
+  /** How many worker jobs the machine manager may start: none while held, one at a time while probing. */
+  phase(): Promise<LimitPhase>;
+  /** Records that OpenAI refused a call for its spend limit now, for every replica. */
+  refused(signal: AbortSignal): Promise<void>;
+};
 
-type Month = { from: number; until: number };
-type Reading = { from: number; spent: number; readAt: number };
-
+type Reading = { refusedAt: number | undefined; readAt: number };
 const OPEN: r<LlmBudgetCheck> = { kind: "open" };
-const UNLIMITED: LlmBudget = { admit: () => Promise.resolve(OPEN) };
 
-function monthOf(now: number): Month {
-  const date = new Date(now);
-  const year = date.getUTCFullYear();
-  const month = date.getUTCMonth();
-  return {
-    from: Date.UTC(year, month, 1),
-    until: Date.UTC(year, month + 1, 1),
-  };
+/** The later of two refusal times: the record only moves forward, so an older reading never replaces a newer one. */
+function later(left: number | undefined, right: number | undefined) {
+  return left === undefined || right === undefined
+    ? (left ?? right)
+    : Math.max(left, right);
+}
+
+function phaseAt(refusedAt: number | undefined, now: number): LimitPhase {
+  if (refusedAt === undefined) return { kind: "open" };
+  const until = refusedAt + LLM_LIMIT_PROBE_MS;
+  if (now < until) return { kind: "held", until };
+  return now < until + LLM_LIMIT_PROBE_WINDOW_MS
+    ? { kind: "probing" }
+    : { kind: "open" };
 }
 
 /**
- * The budget for `policy.capUsd` dollars a month, or an unlimited one that reads nothing. A replica keeps its last
- * reading of the ledger for `cacheMs`, and a reading at the cap for the rest of the month (the ledger only grows).
- * Concurrent requests share one read. The first reading at the cap in a month logs `llm.budget_reached` and
- * counts `llm_budget_reached_total` once.
+ * The budget read from the control database. A replica keeps its last reading for `LLM_LIMIT_CACHE_MS`, and
+ * concurrent requests share one read. A refusal this replica records updates its reading at once and counts
+ * `llm_spend_limited_total`.
  */
 function createLlmBudget(
   control: ControlDb,
   clock: Clock,
-  logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
-  policy: r<{ capUsd: number | undefined; cacheMs: number }>,
 ): LlmBudget {
-  if (policy.capUsd === undefined) return UNLIMITED;
-  const capMicros = Math.round(policy.capUsd * MICROS_PER_USD);
-  const reachedTotal = registry.counter("llm_budget_reached_total");
+  const refusedTotal = registry.counter("llm_spend_limited_total");
   let reading: Reading | undefined;
-  let inflight: { from: number; read: Promise<Reading> } | undefined;
+  let inflight: Promise<Reading> | undefined;
 
-  async function load(month: r<Month>): Promise<Reading> {
-    const spent = await spentMicros(control, month);
-    const loaded = { from: month.from, spent, readAt: clock.now() };
-    const already = reading?.from === month.from && reading.spent >= capMicros;
-    reading = loaded;
-    if (spent >= capMicros && !already) {
-      logger.warn("llm.budget_reached", {
-        state: "reached",
-        costMicros: spent,
+  function refresh(): Promise<Reading> {
+    if (inflight !== undefined) return inflight;
+    const read = readSpendLimit(control)
+      .then((refusedAt): Reading => {
+        // A refusal this replica recorded while the read was in flight is not lost to it.
+        reading = {
+          refusedAt: later(refusedAt, reading?.refusedAt),
+          readAt: clock.now(),
+        };
+        return reading;
+      })
+      .finally(() => {
+        if (inflight === read) inflight = undefined;
       });
-      reachedTotal.inc();
-    }
-    return loaded;
+    inflight = read;
+    return read;
   }
 
-  function refresh(month: r<Month>): Promise<Reading> {
-    if (inflight?.from !== month.from) {
-      const read = load(month).finally(() => {
-        if (inflight?.read === read) inflight = undefined;
-      });
-      inflight = { from: month.from, read };
-    }
-    return inflight.read;
+  async function phase(): Promise<LimitPhase> {
+    const now = clock.now();
+    const known =
+      reading !== undefined && now - reading.readAt < LLM_LIMIT_CACHE_MS
+        ? reading
+        : await refresh();
+    return phaseAt(known.refusedAt, clock.now());
   }
 
   return {
+    phase,
     async admit() {
+      const current = await phase();
+      if (current.kind !== "held") return OPEN;
+      const waitMs = current.until - clock.now();
+      return {
+        kind: "reached",
+        resetsAt: current.until,
+        retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)),
+      };
+    },
+    async refused(signal) {
       const now = clock.now();
-      const month = monthOf(now);
-      const known = reading?.from === month.from ? reading : undefined;
-      const fresh =
-        known !== undefined &&
-        (known.spent >= capMicros || now - known.readAt < policy.cacheMs);
-      const current = fresh ? known : await refresh(month);
-      return current.spent >= capMicros
-        ? { kind: "reached", resetsAt: month.until }
-        : OPEN;
+      await control.withWriteRetry(
+        () => control.run(recordSpendLimit(control, now)),
+        signal,
+      );
+      reading = { refusedAt: later(now, reading?.refusedAt), readAt: now };
+      refusedTotal.inc();
     },
   };
 }
 
 /**
  * The embedder with the budget's check in front of every call. A refused call is not sent and costs nothing; it
- * answers like a rate limit, which its callers already retry or report as unavailable.
+ * answers like a spend limit, which its callers hold their work for. A call that OpenAI itself refuses for its
+ * limit is recorded, so the other replicas and the workers' machines hold back too.
  */
 function gateEmbedder(
   embedder: r<Embedder>,
@@ -116,41 +143,41 @@ function gateEmbedder(
       return embedder.embedding;
     },
     async embed(texts, options) {
-      if ((await budget.admit()).kind === "open")
-        return embedder.embed(texts, options);
+      if ((await budget.admit()).kind === "open") {
+        const result = await embedder.embed(texts, options);
+        if (result.kind === "spend_limited")
+          await budget.refused(options.signal);
+        return result;
+      }
       // The gateway's own telemetry fields: a refusal before any request, so no tokens and no cost.
       logger.warn("llm.call", {
         task: "embed",
         model: embedder.embedding.model,
         tenantId: options.tenantId,
-        kind: "rate_limited",
+        kind: "spend_limited",
         count: 0,
         durationMs: 0,
         state: "usage_known",
         costMicros: 0,
-        code: "budget_reached",
+        code: "limit_held",
       });
-      return { kind: "rate_limited", retryable: true, usage: NO_USAGE };
+      return { kind: "spend_limited", retryable: true, usage: NO_USAGE };
     },
   };
 }
 
 /**
- * The API's budget, from its environment, and the embedder behind it: the routes that start paid jobs and the
- * API's own embeddings share one reading of the ledger.
+ * The API's budget and the embedder behind it: the routes that start paid jobs, the machine manager and the API's
+ * own embeddings share one reading of the limit.
  */
 export function budgetedLlm(
   control: ControlDb,
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   registry: ReturnType<typeof createRegistry>,
-  env: r<{ LLM_BUDGET_USD?: number | undefined }>,
   embedder: r<Embedder>,
 ) {
-  const budget = createLlmBudget(control, clock, logger, registry, {
-    capUsd: env.LLM_BUDGET_USD,
-    cacheMs: LLM_BUDGET_CACHE_MS,
-  });
+  const budget = createLlmBudget(control, clock, registry);
   return { budget, embedder: gateEmbedder(embedder, budget, logger) };
 }
 
@@ -163,7 +190,7 @@ export function budgetRefusal(
     kind: "llm_budget_reached",
     resetsAt: new Date(reached.resetsAt).toISOString(),
   };
-  context.header("retry-after", String(LLM_BUDGET_RETRY_AFTER_SECONDS));
+  context.header("retry-after", String(reached.retryAfterSeconds));
   return context.json(body, 503);
 }
 

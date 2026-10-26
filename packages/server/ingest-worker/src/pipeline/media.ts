@@ -14,6 +14,7 @@ import { MEDIA_AUDIO_MAX_SECONDS, MEDIA_CONCURRENCY } from "../limits";
 import type { Llm, PipelineStep, WindowState } from "../pipeline";
 import { audioSeconds } from "./audio-duration";
 import { addTaskUsage } from "./usage";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 /** Text derived from one attachment: worker memory only, for the window's life. */
 export type MediaText = {
@@ -23,7 +24,7 @@ export type MediaText = {
 type Normalized =
   | { kind: "text"; value: MediaText }
   | { kind: "skipped"; code: string }
-  | { kind: "failed" };
+  | { kind: "failed"; code: LlmFailureCode };
 type Run = {
   llm: Llm;
   state: wr<WindowState>;
@@ -54,9 +55,10 @@ function failedCall(result: r<LlmResult<unknown>>): Normalized {
   const transient =
     result.kind === "timeout" ||
     result.kind === "rate_limited" ||
+    result.kind === "spend_limited" ||
     (result.kind === "provider_error" && result.retryable);
   return transient
-    ? { kind: "failed" }
+    ? { kind: "failed", code: llmFailureCode(result.kind) }
     : { kind: "skipped", code: result.kind };
 }
 
@@ -158,7 +160,10 @@ export function mediaStep(
       if (tenantId === null) throw new AppError("media_without_tenant", {});
       const run: Run = { llm, state, tenantId, signal };
       const texts = new Map<string, MediaText>();
-      const outcome = { failed: false };
+      const outcome: { failed: boolean; code: LlmFailureCode } = {
+        failed: false,
+        code: "llm_unavailable",
+      };
       let next = 0;
       const lane = async () => {
         while (!outcome.failed && next < attachments.length) {
@@ -177,14 +182,17 @@ export function mediaStep(
             bytes: attachment.bytes,
             durationMs: Math.round(performance.now() - started),
           });
-          if (result.kind === "failed") outcome.failed = true;
-          else if (result.kind === "text") texts.set(eventId, result.value);
+          if (result.kind === "failed") {
+            outcome.failed = true;
+            // OpenAI's spend limit decides how the job is held, whatever else failed beside it.
+            if (result.code === "spend_limited") outcome.code = result.code;
+          } else if (result.kind === "text") texts.set(eventId, result.value);
         }
       };
       const lanes = Math.min(MEDIA_CONCURRENCY, attachments.length);
       await Promise.all(Array.from({ length: lanes }, lane));
       if (outcome.failed)
-        return { kind: "failed", code: "llm_unavailable", retryable: true };
+        return { kind: "failed", code: outcome.code, retryable: true };
       state.mediaText = texts;
       return { kind: "ok" };
     },

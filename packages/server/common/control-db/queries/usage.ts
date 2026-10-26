@@ -72,29 +72,3 @@ export function recordUsage(
       .compile(),
   ];
 }
-
-/**
- * The cost the ledger holds for rows first written in `[from, until)`, in
- * micro-dollars: every row's cost, plus the reserved cost of a row whose usage
- * is unknown, because that call may have been billed (the history status and
- * the owner-run spend guard count it the same way). A row belongs to the
- * month of its first commit, even when a later commit of the same attempt
- * raises it.
- */
-export async function spentMicros(
-  control: ControlDb,
-  period: r<{ from: number; until: number }>,
-): Promise<number> {
-  const row = await control.db
-    .selectFrom("usage_ledger")
-    .select(
-      sql<number>`COALESCE(SUM(COALESCE(cost_micros, 0)
-        + CASE WHEN usage_known = 0 THEN reserved_cost_micros ELSE 0 END), 0)`.as(
-        "micros",
-      ),
-    )
-    .where("created_at", ">=", period.from)
-    .where("created_at", "<", period.until)
-    .executeTakeFirstOrThrow();
-  return Number(row.micros);
-}

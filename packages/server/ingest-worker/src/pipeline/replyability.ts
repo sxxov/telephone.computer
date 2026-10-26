@@ -19,10 +19,11 @@ import {
 import type { Llm, PipelineStep, WindowState } from "../pipeline";
 import { extractionWindow } from "./extract-input";
 import { addTaskUsage } from "./usage";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 type Failed = {
   kind: "failed";
-  code: "llm_unavailable" | "invalid_output";
+  code: LlmFailureCode | "invalid_output";
   retryable: boolean;
 };
 /** One window's classification; each call's usage joins the attempt's in `state` as it returns, so a failure reports it. */
@@ -78,7 +79,7 @@ async function classify(
     if (result.kind !== "invalid_output" && result.kind !== "refused")
       return {
         kind: "failed",
-        code: "llm_unavailable",
+        code: llmFailureCode(result.kind),
         retryable: result.retryable,
       };
     retryable = result.retryable;

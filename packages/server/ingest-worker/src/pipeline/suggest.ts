@@ -33,6 +33,7 @@ import {
 import type { ClaimedJob, Llm, PipelineStep, WindowState } from "../pipeline";
 import { cutBytes, extractionWindow, resolveToolRefs } from "./extract-input";
 import { addTaskUsage } from "./usage";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 /** One target as the model reads it: its text, the messages before it and its replies. */
 export type SuggestTarget = {
@@ -51,7 +52,7 @@ export type Generation =
       kind: "skipped";
       code: "invalid_output" | "access_changed" | "not_authorized";
     }
-  | { kind: "failed"; code: "llm_unavailable"; retryable: boolean }
+  | { kind: "failed"; code: LlmFailureCode; retryable: boolean }
   | { kind: "lost" };
 /** The device context tools of a job's socket, scoped to the streamed chat. */
 export type TargetContext = { calls: ContextCalls; scope: ContextScope };
@@ -143,7 +144,11 @@ export async function targetVectors(
   run.addUsage("embed", run.llm.embedding.model, result.usage);
   return result.kind === "ok"
     ? { kind: "ok", vectors: result.value }
-    : { kind: "failed", code: "llm_unavailable", retryable: result.retryable };
+    : {
+        kind: "failed",
+        code: llmFailureCode(result.kind),
+        retryable: result.retryable,
+      };
 }
 
 /**
@@ -227,7 +232,7 @@ export async function generateOptions(
   if (result.kind !== "ok")
     return {
       kind: "failed",
-      code: "llm_unavailable",
+      code: llmFailureCode(result.kind),
       retryable: result.retryable,
     };
   const checked = checkedOptions(result.value);

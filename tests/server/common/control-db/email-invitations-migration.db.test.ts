@@ -2,6 +2,7 @@ import { migrateControlDb } from "@server/common/control-db/migrate";
 import { expect, test } from "bun:test";
 import { sql } from "kysely";
 import { makeControlDb } from "../../../support/control-db-fixture";
+import { rewindLlmSpendLimit } from "../../../support/control-db-rewind";
 
 // Migration 0030 rebuilds the jobs table for the `send_invite_email` kind (C137): it must keep every job, queued,
 // leased and finished, with every column, and the same indexes.
@@ -12,6 +13,7 @@ test("0030 keeps every job and column, leased and queued ones included, and the 
     const { db } = fixture.control;
     await migrateControlDb(db);
     // Back to before 0030: the invitations table as 0003 made it, and 0030 not yet run.
+    await rewindLlmSpendLimit(db);
     await sql`DROP TABLE group_invitations`.execute(db);
     await sql`CREATE TABLE group_invitations (
       id TEXT NOT NULL PRIMARY KEY,
@@ -49,7 +51,8 @@ test("0030 keeps every job and column, leased and queued ones included, and the 
     const rows = (await jobs.execute(db)).rows;
     expect(rows).toHaveLength(4);
 
-    expect(await migrateControlDb(db)).toBe(1);
+    // 0030, and 0031 after it.
+    expect(await migrateControlDb(db)).toBe(2);
 
     expect((await jobs.execute(db)).rows).toEqual(rows);
     expect((await indexes.execute(db)).rows).toEqual(before);

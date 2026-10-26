@@ -6,6 +6,7 @@ import { jobStatistics, reapJobs } from "./jobs-reap";
 import {
   checkpointJob,
   completeJob,
+  deferJob,
   failJob,
   heartbeatJob,
   releaseJob,
@@ -16,6 +17,7 @@ import type {
   ClaimByIdInput,
   ClaimInput,
   CompleteInput,
+  DeferInput,
   EnqueueInput,
   EnqueueManyInput,
   FailInput,
@@ -46,6 +48,7 @@ export function createJobQueries(control: ControlDb) {
     checkpoint: (input: r<CheckpointInput>) => checkpointJob(control, input),
     complete: (input: r<CompleteInput>) => completeJob(control, input),
     fail: (input: r<FailInput>) => failJob(control, input),
+    defer: (input: r<DeferInput>) => deferJob(control, input),
     release: (input: r<ReleaseInput>) => releaseJob(control, input),
     yield: (input: r<LeaseRef>) => yieldJob(control, input),
     reap: (input: r<ReapInput>) => reapJobs(control, input),

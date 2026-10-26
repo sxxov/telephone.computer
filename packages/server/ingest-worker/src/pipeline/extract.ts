@@ -32,10 +32,11 @@ import {
   windowQuery,
 } from "./extract-input";
 import { addTaskUsage } from "./usage";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 type Failed = {
   kind: "failed";
-  code: "llm_unavailable" | "invalid_output";
+  code: LlmFailureCode | "invalid_output";
   retryable: boolean;
 };
 type Call = ExtractionPlan["calls"][number];
@@ -106,7 +107,7 @@ async function callSegment(
     if (result.kind !== "invalid_output" && result.kind !== "refused")
       return {
         kind: "failed",
-        code: "llm_unavailable",
+        code: llmFailureCode(result.kind),
         retryable: result.retryable,
       };
     retryable = result.retryable;
@@ -155,7 +156,7 @@ async function priorMemories(
   if (query.kind === "failed")
     return {
       kind: "failed",
-      code: "llm_unavailable",
+      code: query.code,
       retryable: query.retryable,
     };
   const found = await api.memoryContext(

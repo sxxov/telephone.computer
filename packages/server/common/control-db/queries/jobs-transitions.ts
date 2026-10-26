@@ -6,6 +6,7 @@ import { liveLease, runLeaseBatch } from "./jobs-lease";
 import type {
   CheckpointInput,
   CompleteInput,
+  DeferInput,
   FailInput,
   HeartbeatInput,
   Job,
@@ -119,6 +120,31 @@ export async function releaseJob(
     })
     .where(liveLease(input));
   const result = await runLeaseBatch(control, input, [], update);
+  return { kind: result.kind };
+}
+
+/**
+ * Puts a leased job back in the queue to run after `retryAfterMs` because OpenAI refused it for the project's
+ * spend limit (C141): not a failure. The claim's attempt stays counted, so each lease keeps its own usage rows,
+ * and the failure budget grows by one so the wait spends none of it. The batch carries the attempt's usage and
+ * the refusal's record.
+ */
+export async function deferJob(
+  control: ControlDb,
+  input: r<DeferInput>,
+): Promise<LeaseResult> {
+  const update = control.db
+    .updateTable("jobs")
+    .set({
+      state: sql<Job["state"]>`${requeuedState("jobs")}`,
+      max_attempts: sql<number>`max_attempts + 1`,
+      run_after: input.now + input.retryAfterMs,
+      lease_owner: null,
+      lease_expires_at: null,
+      updated_at: input.now,
+    })
+    .where(liveLease(input));
+  const result = await runLeaseBatch(control, input, input.effects, update);
   return { kind: result.kind };
 }
 

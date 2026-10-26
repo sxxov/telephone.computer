@@ -127,14 +127,6 @@ export const API_SECRETS: readonly ManifestRow[] = [
       "The API's own OpenAI key, used to embed memories. Paid; the owner lifts C70/C73 before it is set.",
   },
   {
-    key: "LLM_BUDGET_USD",
-    where: "default",
-    secret: false,
-    source: "owner",
-    purpose:
-      "Optional monthly OpenAI budget in US dollars (at most six decimals; UTC calendar month, counted from the usage ledger). At the cap the API answers 503 `llm_budget_reached` to a request that would start a worker job and refuses its own embeddings; jobs already accepted finish. Unset or empty is unlimited, which staging keeps (C133); the owner revisits it with billing.",
-  },
-  {
     key: "TENANT_DB_PROVIDER",
     where: "toml",
     secret: false,

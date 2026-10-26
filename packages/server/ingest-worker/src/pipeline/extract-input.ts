@@ -9,6 +9,7 @@ import type { Llm } from "../pipeline";
 import type { AdmittedWindow } from "../validate-window";
 import type { MediaText } from "./media";
 import { currentMessages } from "./source-edit";
+import { llmFailureCode, type LlmFailureCode } from "./llm-failure";
 
 type MessageEvent = Extract<SourceMessageEvent, { kind: "message" }>;
 type Folding = WindowMessage & { texts: string[] };
@@ -129,11 +130,16 @@ export async function windowQuery(
   options: r<{ tenantId: string; idempotencyKey: string; signal: AbortSignal }>,
 ): Promise<
   | { kind: "ok"; vector: Float32Array; usage: Usage }
-  | { kind: "failed"; retryable: boolean; usage: Usage }
+  | { kind: "failed"; code: LlmFailureCode; retryable: boolean; usage: Usage }
 > {
   const result = await llm.embed(queryChunks(window.messages), options);
   if (result.kind !== "ok")
-    return { kind: "failed", retryable: result.retryable, usage: result.usage };
+    return {
+      kind: "failed",
+      code: llmFailureCode(result.kind),
+      retryable: result.retryable,
+      usage: result.usage,
+    };
   const vector = new Float32Array(llm.embedding.dims);
   for (const item of result.value)
     for (const [index, value] of item.entries())

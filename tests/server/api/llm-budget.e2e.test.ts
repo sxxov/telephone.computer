@@ -1,7 +1,8 @@
 import { LlmBudgetReached } from "@common/contracts/http/errors";
 import { parseResponse } from "@common/contracts/parse-response";
-import { LLM_BUDGET_CACHE_MS } from "@server/api/limits";
+import { LLM_LIMIT_CACHE_MS, LLM_LIMIT_PROBE_MS } from "@server/api/limits";
 import type { ControlDb } from "@server/common/control-db/client";
+import { recordSpendLimit } from "@server/common/control-db/queries/llm-spend-limit";
 import type { JobKind } from "@server/common/jobs/kinds";
 import { targetKey } from "@server/common/suggest/target-key";
 import { type } from "arktype";
@@ -25,15 +26,13 @@ import {
   windowDescriptor,
 } from "../../support/worker-device";
 
-// The optional monthly LLM budget (C133) through the HTTP API: unset is unlimited; under the cap work is
-// accepted; at the cap the routes that would start a paid worker job refuse with a reason; a new month
-// accepts again; and a job already accepted, queued or running, is never interrupted.
+// OpenAI's spend limit as the only budget (C141) through the HTTP API: with no refusal on record work is accepted
+// however much the ledger holds; once a refusal is on record (a worker's report, or the API's own embedding) the
+// routes that would start a paid worker job refuse with a reason and when to ask again; after the probe interval
+// they accept again; and a job already accepted, queued or running, is never interrupted.
 
 const CHAT = chatKeyOf(SYNTHETIC_CHAT);
 const CAP_MICROS = 1_000_000;
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** The harness clock starts in January 1970, so the month ends at the start of February. */
-const MONTH_END = "1970-02-01T00:00:00.000Z";
 const signal = new AbortController().signal;
 type Session = Awaited<ReturnType<WorkerApi["session"]>>;
 /** What the helpers use of the harness; the whole harness holds handles that are not readonly. */
@@ -44,12 +43,11 @@ type Handles = Readonly<{
   tenantId: string;
 }>;
 
-function startApi(llmBudgetUsd?: string) {
+function startApi() {
   return startWorkerApi({
     machines: fakeMachines,
     workerLeaseMs: 3_600_000,
     deviceConnectTimeoutMs: 60_000,
-    ...(llmBudgetUsd === undefined ? {} : { llmBudgetUsd }),
   });
 }
 
@@ -87,21 +85,24 @@ async function spend(api: Handles, micros: number, jobId: string) {
   );
 }
 
-/** Moves the clock on and renews the device's upload lock, which would lapse. */
+/** Moves the clock on and takes the device's upload lock again, which would lapse. */
 async function passTime(api: Handles, session: Session, ms: number) {
   api.clock.advance(ms);
   await holdUploadLock(session, CHAT);
 }
 
-/** Spends the rest of the month's budget, then lets a replica's remembered reading go stale. */
-async function reachCap(
-  api: Handles,
-  session: Session,
-  jobId: string,
-  alreadySpent = 0,
-) {
-  await spend(api, CAP_MICROS - alreadySpent, jobId);
-  await passTime(api, session, LLM_BUDGET_CACHE_MS);
+/**
+ * OpenAI refused a call for its spend limit: the refusal is on record, as a worker's report writes it, and a
+ * replica's remembered reading then goes stale. Returns when the refusal was recorded.
+ */
+async function holdLimit(api: Handles) {
+  const refusedAt = api.clock.now();
+  await api.control.withWriteRetry(
+    () => api.control.run(recordSpendLimit(api.control, refusedAt)),
+    signal,
+  );
+  api.clock.advance(LLM_LIMIT_CACHE_MS);
+  return refusedAt;
 }
 
 async function ask(
@@ -145,40 +146,46 @@ function refusalOf(
   return { status: answer.status, retryAfter: answer.retryAfter, body };
 }
 
-const REFUSED = {
-  status: 503,
-  retryAfter: "300",
-  body: { kind: "llm_budget_reached" as const, resetsAt: MONTH_END },
-};
+/** What a route answers once the refusal at `refusedAt` was noticed: when to ask again is the hold's end. */
+function refused(refusedAt: number) {
+  return {
+    status: 503,
+    retryAfter: String((LLM_LIMIT_PROBE_MS - LLM_LIMIT_CACHE_MS) / 1000),
+    body: {
+      kind: "llm_budget_reached" as const,
+      resetsAt: new Date(refusedAt + LLM_LIMIT_PROBE_MS).toISOString(),
+    },
+  };
+}
 
-test("with no budget set, spend is unlimited however much the ledger holds", async () => {
+test("with no refusal on record, work is accepted however much the ledger holds", async () => {
   const api = await startApi();
   try {
     const session = await lockedPhone(api, "budget-unset");
+    // What the ledger holds has no say: OpenAI's own limit is the only budget (C141).
     await spend(api, 1_000 * CAP_MICROS, "spent-earlier");
-    await passTime(api, session, LLM_BUDGET_CACHE_MS);
+    await passTime(api, session, 60_000);
     expect(await postWindow(session, 1)).toMatchObject({
       status: 201,
       body: { kind: "enqueued" },
     });
     expect(
-      api.lines.filter((line) => line.includes("llm.budget_reached")),
+      api.lines.filter((line) => line.includes("llm.spend_limit")),
     ).toEqual([]);
   } finally {
     await api.cleanup();
   }
 }, 30_000);
 
-test("under the cap work is accepted, at it a paid job is refused with the reason, and a new month accepts again", async () => {
-  const api = await startApi("1");
+test("a refusal on record makes a paid job refused with the reason, and after the probe interval work is accepted again", async () => {
+  const api = await startApi();
   try {
     const session = await lockedPhone(api, "budget-phone");
-    await spend(api, CAP_MICROS / 2, "spent-1");
     expect(await postWindow(session, 1)).toMatchObject({
       status: 201,
       body: { kind: "enqueued" },
     });
-    await reachCap(api, session, "spent-2", CAP_MICROS / 2);
+    const REFUSED = refused(await holdLimit(api));
 
     // Every route that would start a paid worker job refuses, and none of them accepts anything.
     expect(refusalOf(await postWindow(session, 4))).toEqual(REFUSED);
@@ -196,7 +203,7 @@ test("under the cap work is accepted, at it a paid job is refused with the reaso
     expect(await jobKinds(api, "window")).toHaveLength(1);
     expect(await jobKinds(api, "history")).toEqual([]);
 
-    // A delete is free work, and a new month starts the count again.
+    // A delete is free work, and the probe interval ends the hold: work is accepted again.
     expect(
       await ask(session, `/v2/chats/${CHAT}/source-changes`, {
         sourceMessageId: "message-1",
@@ -205,30 +212,18 @@ test("under the cap work is accepted, at it a paid job is refused with the reaso
         digest: "a".repeat(64),
       }),
     ).toMatchObject({ status: 201, body: { kind: "enqueued" } });
-    await passTime(api, session, 31 * DAY_MS);
+    await passTime(api, session, LLM_LIMIT_PROBE_MS);
     expect(await postWindow(session, 4)).toMatchObject({
       status: 201,
       body: { kind: "enqueued" },
     });
-
-    // The cap is logged once, however many requests it refused.
-    const reached = api.lines
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .filter((line) => line.event === "llm.budget_reached");
-    expect(reached).toEqual([
-      expect.objectContaining({
-        level: "warn",
-        state: "reached",
-        costMicros: CAP_MICROS,
-      }),
-    ]);
   } finally {
     await api.cleanup();
   }
 }, 30_000);
 
-test("the suggestion read, the wand and an edit refuse a new paid job at the cap, and an edit still invalidates", async () => {
-  const api = await startApi("1");
+test("the suggestion read, the wand and an edit refuse a new paid job while the limit holds, and an edit still invalidates", async () => {
+  const api = await startApi();
   try {
     const session = await lockedPhone(api, "budget-wand");
     const target = targetKey({
@@ -246,7 +241,7 @@ test("the suggestion read, the wand and an edit refuse a new paid job at the cap
         classified_at: 1,
       }),
     );
-    await reachCap(api, session, "spent-1");
+    const REFUSED = refused(await holdLimit(api));
 
     expect(
       refusalOf(
@@ -266,7 +261,7 @@ test("the suggestion read, the wand and an edit refuse a new paid job at the cap
         }),
       ),
     ).toEqual(REFUSED);
-    // The edit is recorded (its memories are invalidated at once, free of the budget); only its paid
+    // The edit is recorded (its memories are invalidated at once, free of the limit); only its paid
     // re-extraction waits, and the device asks again.
     const edit = {
       sourceMessageId: "message-1",
@@ -284,8 +279,8 @@ test("the suggestion read, the wand and an edit refuse a new paid job at the cap
     expect(await jobKinds(api, "refine")).toEqual([]);
     expect(await jobKinds(api, "suggest")).toEqual([]);
 
-    // A replay after the month's end enqueues the edit's job, without invalidating again.
-    await passTime(api, session, 31 * DAY_MS);
+    // A replay after the hold enqueues the edit's job, without invalidating again.
+    await passTime(api, session, LLM_LIMIT_PROBE_MS);
     expect(
       await ask(session, `/v2/chats/${CHAT}/source-changes`, edit),
     ).toMatchObject({ status: 201, body: { kind: "enqueued" } });
@@ -295,8 +290,8 @@ test("the suggestion read, the wand and an edit refuse a new paid job at the cap
   }
 }, 30_000);
 
-test("a job already accepted, running or queued, is not interrupted when the cap is reached", async () => {
-  const api = await startApi("1");
+test("a job already accepted, running or queued, is not interrupted when the limit is reached", async () => {
+  const api = await startApi();
   try {
     const session = await lockedPhone(api, "budget-running");
     for (const sequence of [1, 4])
@@ -312,7 +307,7 @@ test("a job already accepted, running or queued, is not interrupted when the cap
     );
     expect((await call("claim", {})).status).toBe(200);
 
-    await reachCap(api, session, "spent-1");
+    const REFUSED = refused(await holdLimit(api));
     expect(refusalOf(await postWindow(session, 7))).toEqual(REFUSED);
 
     // The running job keeps its lease, and the queued one is neither cancelled nor failed: it waits for its

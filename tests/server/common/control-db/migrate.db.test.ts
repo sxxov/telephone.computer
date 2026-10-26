@@ -27,6 +27,7 @@ const tables = [
   "invalidated_memories",
   "job_lease_guards",
   "jobs",
+  "llm_spend_limit",
   "pilot_grants",
   "remember_requests",
   "replyable_targets",
@@ -61,7 +62,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       sql: string;
     }>`SELECT name, sql FROM sqlite_schema WHERE type = 'table' ORDER BY name`;
     expect((await schema.execute(fixture.control.db)).rows).toEqual([]);
-    expect(await migrateControlDb(fixture.control.db)).toBe(30);
+    expect(await migrateControlDb(fixture.control.db)).toBe(31);
     const migrated = await schema.execute(fixture.control.db);
     expect(
       migrated.rows
@@ -104,6 +105,7 @@ test("baseline migrates an empty file and a second run leaves the schema and led
       "0028-history-pause",
       "0029-pending-plan",
       "0030-email-invitations",
+      "0031-llm-spend-limit",
     ]);
     expect(await migrateControlDb(fixture.control.db)).toBe(0);
     expect((await schema.execute(fixture.control.db)).rows).toEqual(

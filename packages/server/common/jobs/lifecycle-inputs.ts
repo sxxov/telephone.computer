@@ -58,6 +58,10 @@ export const FailInput = Lease.merge({
   "effects?": "unknown[]",
 });
 export const ReleaseInput = Lease.merge({ retryAfterMs: NonnegativeInteger });
+export const DeferInput = Lease.merge({
+  retryAfterMs: NonnegativeInteger,
+  "effects?": "unknown[]",
+});
 
 export type EnqueueInput = typeof EnqueueInput.infer;
 export type ClaimInput = typeof ClaimInput.infer;
@@ -74,3 +78,6 @@ export type FailInput = Omit<typeof FailInput.infer, "effects"> & {
 };
 export type LeaseInput = typeof LeaseInput.infer;
 export type ReleaseInput = typeof ReleaseInput.infer;
+export type DeferInput = Omit<typeof DeferInput.infer, "effects"> & {
+  effects?: JobEffects;
+};
