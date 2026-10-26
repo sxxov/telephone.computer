@@ -27,7 +27,7 @@ export function MembersView(props: r<MembersViewProps>) {
         key: member.userId,
         title: member.name,
         subtitle: member.role,
-        leading: { kind: "avatar", name: member.name, seed: member.userId },
+        leading: { kind: "avatar", name: member.name },
       })}
       after={
         props.canViewAll ? (

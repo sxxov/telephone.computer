@@ -3,8 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   decorations,
-  dialogOf,
-  dialogsOf,
   draw,
   env,
   loadSource,
@@ -70,19 +68,7 @@ const NO_PAGE_YET: Record<string, readonly string[]> = {
   "domain/conversation": [],
   "domain/memories": [],
   "domain/gallery": [],
-  // The host every native control sits in: it draws nothing of its own.
-  components: ["NativeHost"],
-  form: [],
-  // The navigator every page runs in.
-  shell: ["ShellStack"],
 };
-
-/**
- * Today's kit folders, which the UI library's folders replace (UL-30 removes
- * them). Where a library folder exports the same name, the old component's
- * page is `<folder>-<name>`, so `ui-catalogue/<name>` is the library's page.
- */
-const DEPRECATED = ["components", "form", "shell"];
 
 const kitFile = (folder: string, file: string) =>
   fileURLToPath(
@@ -153,20 +139,14 @@ test("a page covers only what its folder exports, and no two pages share a slug"
 });
 
 test("a page's route is the kebab-case of its first component, and a component's own name finds it", () => {
-  const library = new Set(
-    FOLDERS.filter((folder) => !DEPRECATED.includes(folder.folder)).flatMap(
-      (folder) => exportsOf(folder.folder).components,
-    ),
-  );
   for (const folder of FOLDERS)
     for (const page of folder.pages) {
       const [first] = page.covers;
       // A page of hooks (`useBarButton`) names its own route.
       if (first === undefined || !/^[A-Z]/.test(first)) continue;
       const kebab = first.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase();
-      const replaced = DEPRECATED.includes(folder.folder) && library.has(first);
-      expect(page.slug).toBe(replaced ? `${folder.folder}-${kebab}` : kebab);
-      if (!replaced) expect(pageFor(first)).toBe(page);
+      expect(page.slug).toBe(kebab);
+      expect(pageFor(first)).toBe(page);
       expect(pageFor(page.slug)).toBe(page);
     }
   expect(pageFor("NoSuchComponent")).toBeUndefined();
@@ -216,11 +196,7 @@ test("every page draws on both platforms, and every control on it is labelled, a
 
 test("no page sets a shadow or a border, so none of the components did", () => {
   for (const { page, kind, tree } of drawn()) {
-    // Google's brand rules give its own sign-in button an outline in some looks.
-    const found = decorations(tree).filter(
-      (key: string) =>
-        !(page.slug === "google-sign-in-button" && key.startsWith("border")),
-    );
+    const found = decorations(tree);
     expect({ page: page.slug, kind, found }).toEqual({
       page: page.slug,
       kind,
@@ -229,34 +205,15 @@ test("no page sets a shadow or a border, so none of the components did", () => {
   }
 });
 
-test("the toggle page draws each platform's own switch: SwiftUI's on iOS, Compose's on Android", () => {
+test("the form row page draws each platform's own switch: SwiftUI's on iOS, Compose's on Android", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     env.native.params = {};
-    const tree = draw(pageFor("toggle-row")!.Content as never, {});
+    const tree = draw(pageFor("form-row")!.Content as never, {});
     expect(
-      nodes(tree, kind.startsWith("ios") ? "Switch" : "ComposeSwitch"),
-    ).toHaveLength(5);
+      nodes(tree, kind.startsWith("ios") ? "Toggle" : "ComposeSwitch").length,
+    ).toBeGreaterThan(0);
   }
-});
-
-test("a deep link's query opens the dialog or the sheet it names", () => {
-  useThemeKind("ios");
-  env.native.params = { open: "destructive" };
-  const closed = draw(pageFor("confirm-dialog")!.Content as never, {});
-  expect(dialogOf(closed, "Unlink WhatsApp?").props.visible).toBe(true);
-  env.native.params = {};
-  const none = draw(pageFor("confirm-dialog")!.Content as never, {});
-  expect(dialogsOf(none).some((dialog) => dialog.props.visible === true)).toBe(
-    false,
-  );
-  env.native.params = { open: "sheet" };
-  const sheet = draw(pageFor("bottom-sheet")!.Content as never, {});
-  expect(text(sheet)).toContain("Message memories");
-  env.native.params = {};
-  expect(
-    text(draw(pageFor("bottom-sheet")!.Content as never, {})),
-  ).not.toContain("Message memories");
 });
 
 test("the index lists every page under its kit folder, and a row opens that page's route", () => {
@@ -280,11 +237,11 @@ test("the index lists every page under its kit folder, and a row opens that page
 
 test("a page's route draws that page under its title, takes a component's own name, and says so for a name it has no page for", () => {
   useThemeKind("ios");
-  env.native.params = { component: "PrimaryButton" };
+  env.native.params = { component: "SegmentedControl" };
   const tree = draw(PageScreen, {});
   const [screen] = nodes(tree, "Stack.Screen");
   expect((screen as Node).props.options).toMatchObject({
-    title: "Primary button",
+    title: "Segmented control",
   });
   expect(nodes(tree, "ScrollView")).toHaveLength(1);
   env.native.params = { component: "form-row" };

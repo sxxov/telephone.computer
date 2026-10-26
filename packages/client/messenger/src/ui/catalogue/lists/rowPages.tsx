@@ -9,7 +9,7 @@ import {
   type RowProps,
   type SelectionMarkProps,
 } from "../../index";
-import { Text } from "../../components/Text";
+import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
 import { Cluster, NOTHING, Variant } from "../Demo";
 
@@ -44,7 +44,7 @@ function Block(props: r<{ name: string; children: ReactNode }>) {
           paddingBottom: theme.layout.item,
         }}
       >
-        <Text role="caption" color="mutedForeground">
+        <Text textStyle="caption" tone="secondary">
           {props.name}
         </Text>
       </View>

@@ -28,8 +28,7 @@ import {
 } from "../../../packages/client/messenger/src/features/billing/resubscribe";
 import { resubscribeText } from "../../../packages/client/messenger/src/features/billing/text";
 import { memberRow } from "../../../packages/client/messenger/src/features/groups/members";
-import type { ActionPresenter } from "../../../packages/client/messenger/src/ui/form/actions";
-import type { Confirmation } from "../../../packages/client/messenger/src/ui/form/confirm";
+import type { Confirmation } from "../../../packages/client/messenger/src/features/groups/components/space/confirmations";
 
 // What the Space screen does when a row is chosen (C132, C131): the Resubscribe
 // of a paused Space and how it ends, the confirmation each privileged or
@@ -361,20 +360,19 @@ const section = (name: string) =>
 
 test("every way to share an invitation sends the same message: who invites to what, with the link", () => {
   const sent: string[] = [];
-  const presenter: ActionPresenter = {
-    sheet: noop,
-    alert: noop,
-    share: (message) => sent.push(message),
+  const share = (message: string) => {
+    sent.push(message);
+    return Promise.resolve();
   };
   const token = "Zz9_-".repeat(8) + "abc";
-  shareInvite(presenter, "Family", token);
+  shareInvite(share, "Family", token);
   expect(sent).toEqual([
     `Join “Family” on telephone.computer: telephone-computer://join/${token}`,
   ]);
   expect(sent[0]).toBe(inviteMessage("Family", token));
   // The invite page's link, on a Space and in the new Space flow, goes through it (`shareInviteNow` hands it
   // the system's share sheet), never through a message of its own.
-  expect(section("system.ts")).toContain("shareInvite(nativeActions,");
+  expect(section("system.ts")).toContain("shareInvite(shareText,");
   for (const file of [
     "../../hooks/useSpaceInvitePage.ts",
     "../../hooks/useInviteDraft.ts",

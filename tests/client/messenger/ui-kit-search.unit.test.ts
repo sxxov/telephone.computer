@@ -156,7 +156,7 @@ test("on Android a touch starts search, the back arrow covers the search glyph, 
   await warmNativeSymbols(
     ["search", "back", "close"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   const { field, heard } = searching("android", { value: "mum" });
   expect(String(one(field.tree, "SearchFieldView").props.searchIcon)).toMatch(

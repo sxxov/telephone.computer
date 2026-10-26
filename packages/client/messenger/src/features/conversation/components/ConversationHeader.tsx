@@ -15,7 +15,6 @@ export type ChatTitle = {
   group?: boolean | null;
   /** The chat avatar's photo, read from the source; drawn over its initials once ready. */
   image: MediaImage;
-  seed: string;
 };
 
 export type ConversationHeaderProps = {
@@ -48,7 +47,6 @@ function titleOf(chat: r<ChatTitle>, onPress: () => void) {
       accessibilityLabel={titleLabel(chat)}
       avatar={{
         name: chat.title,
-        seed: chat.seed,
         kind: chat.group === true ? "group" : "person",
         ...(chat.image.uri === null ? {} : { photo: chat.image.uri }),
         onPhotoError: chat.image.onError,

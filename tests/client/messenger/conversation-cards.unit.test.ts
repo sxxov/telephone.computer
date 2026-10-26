@@ -24,7 +24,7 @@ import {
   pressedStyle,
 } from "./ui.support";
 import { option } from "./suggestion-options.support";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 
 const InlineSuggestions = await load(
   "domain/conversation/InlineSuggestions.tsx",
@@ -206,7 +206,7 @@ test("the second suggestion is the same item as the first, fading out under a na
     preserveAspectRatio: "none",
   });
   // iOS: the token's plain value in this appearance, which the vector renderer can draw (a dynamic colour it cannot).
-  const surface = TOKENS.bubbleIn.ios[env.theme.scheme];
+  const surface = COLOR_ROLES.surface.screen.raised.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
     { offset: "0", stopColor: surface, stopOpacity: 0 },

@@ -1,13 +1,12 @@
 import { Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
 import { MenuButtonView } from "../../../../modules/material-expressive";
-import type { Layout as Placement } from "../../components/layout";
-import { androidColor } from "../../components/nativeModifiers";
-import { NativeHost } from "../../components/NativeHost";
+import type { Layout as Placement } from "../../primitives/placement";
+import { androidColor } from "../../primitives/nativeModifiers";
+import { NativeHost } from "../../primitives/NativeHost";
 import { symbolFile } from "../../controls/look";
 import type { IconName } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
-import { useBarSymbols } from "../../shell/BarButton";
-import { BAR_SYMBOL_SIZE } from "../../symbols";
+import { useBarSymbols } from "../../controls/native/barButtons";
 import { useTheme } from "../../theme/useTheme";
 import {
   disabledKeys,
@@ -68,7 +67,7 @@ export function AndroidMenu(
     >
       <ComposeIcon
         source={glyph}
-        size={BAR_SYMBOL_SIZE}
+        size={theme.size.icon.button.glyph}
         tint={androidColor(color.text.primary)}
       />
     </MenuButtonView>

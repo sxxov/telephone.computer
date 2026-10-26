@@ -23,10 +23,10 @@ export type TypeStyleName =
   | "micro"
   | "tabLabel";
 
-export type FontWeight = "400" | "500" | "600" | "700";
+type FontWeight = "400" | "500" | "600" | "700";
 
 /** The iOS text style a React Native text grows with (`Text`'s `dynamicTypeRamp`). */
-export type DynamicTypeRamp =
+type DynamicTypeRamp =
   | "caption2"
   | "caption1"
   | "footnote"
@@ -40,7 +40,7 @@ export type DynamicTypeRamp =
   | "largeTitle";
 
 /** What React Native draws. */
-export type TypeStyle = {
+type TypeStyle = {
   fontSize: number;
   lineHeight: number;
   fontWeight: FontWeight;

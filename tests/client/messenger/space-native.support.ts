@@ -13,7 +13,7 @@ export * from "./form-rows.support";
 
 const anchor = fileURLToPath(
   new URL(
-    "../../../packages/client/messenger/src/ui/components/Icon.tsx",
+    "../../../packages/client/messenger/src/ui/primitives/Icon.tsx",
     import.meta.url,
   ),
 );

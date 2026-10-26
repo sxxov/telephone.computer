@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Image, StyleSheet, Text, View, type ColorValue } from "react-native";
 import { initials } from "../../lib/names";
-import { HIDDEN } from "../components/a11y";
-import { ExpressiveShape, ShapeCutout } from "../components/ExpressiveShape";
-import type { ShapeName } from "../components/shapeArt";
+import { HIDDEN } from "../primitives/a11y";
+import { ExpressiveShape, ShapeCutout } from "./shape/ExpressiveShape";
+import type { ShapeName } from "./shape/shapeArt";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
 

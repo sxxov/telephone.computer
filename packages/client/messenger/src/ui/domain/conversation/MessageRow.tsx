@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { HIDDEN } from "../../components/a11y";
+import { HIDDEN } from "../../primitives/a11y";
 import { CONVERSATION } from "../../theme/conversation";
 
 const { row } = CONVERSATION;

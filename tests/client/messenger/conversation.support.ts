@@ -39,7 +39,7 @@ const messenger = (path: string) =>
   fileURLToPath(
     new URL(`../../../packages/client/messenger/${path}`, import.meta.url),
   );
-const anchor = messenger("src/ui/components/Icon.tsx");
+const anchor = messenger("src/ui/primitives/Icon.tsx");
 const resolved = (specifier: string) =>
   realpathSync(Bun.resolveSync(specifier, anchor));
 

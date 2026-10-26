@@ -133,7 +133,7 @@ test("the onboarding stack is the platform's own bar: a large title on iOS, the 
   expect(ios.props.screenOptions).toMatchObject({
     headerLargeTitleEnabled: true,
     headerTransparent: true,
-    contentStyle: { backgroundColor: env.theme.tokens.background },
+    contentStyle: { backgroundColor: env.theme.color.surface.screen.base },
   });
   // iOS draws its own bar material and tint; the title is the label colour.
   expect(ios.props.screenOptions).not.toHaveProperty("headerShown");
@@ -144,8 +144,8 @@ test("the onboarding stack is the platform's own bar: a large title on iOS, the 
     "headerLargeTitleEnabled",
   );
   expect(android.props.screenOptions).toMatchObject({
-    headerTintColor: env.theme.tokens.foreground,
-    headerStyle: { backgroundColor: env.theme.tokens.background },
+    headerTintColor: env.theme.color.text.primary,
+    headerStyle: { backgroundColor: env.theme.color.surface.screen.base },
   });
 });
 

@@ -64,7 +64,7 @@ test("the selection bar's menu is the last button of Android's bar, and a menu i
   await warmNativeSymbols(
     ["close", "copy", "kebab", "check", "reply", "star"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   const tree = draw(SelectionBar, selection);
   const [menu] = nodes(tree, "MenuButtonView");

@@ -20,9 +20,9 @@ import {
   padding,
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef, useState } from "react";
-import type { Layout as Placement } from "../../components/layout";
-import { androidColor, iosHitArea } from "../../components/nativeModifiers";
-import { NativeHost } from "../../components/NativeHost";
+import type { Layout as Placement } from "../../primitives/placement";
+import { androidColor, iosHitArea } from "../../primitives/nativeModifiers";
+import { NativeHost } from "../../primitives/NativeHost";
 import { ICONS } from "../../icons";
 import { NativeText } from "../../primitives/NativeText";
 import { useNativeSymbol } from "../../symbols";
@@ -103,7 +103,7 @@ export function AndroidInfoPopover(
   const { color } = theme;
   const tooltip = useRef<TooltipBoxRef>(null);
   const glyph = theme.size.icon.inline.glyph;
-  const info = useNativeSymbol("info", glyph, "mutedForeground");
+  const info = useNativeSymbol("info", glyph, "secondary");
   const { explanation } = props;
   return (
     <NativeHost

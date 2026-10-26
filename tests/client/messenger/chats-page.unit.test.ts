@@ -87,7 +87,7 @@ function pageProps(
   overrides: r<Record<string, unknown>> = {},
 ): Record<string, unknown> {
   return {
-    account: { name: nameOfEmail("aisha.rahman@example.com"), seed: "user-1" },
+    account: { name: nameOfEmail("aisha.rahman@example.com") },
     spaces: chatTabs(
       9,
       [group("g-family", "Family"), group("g-work", "Work")],

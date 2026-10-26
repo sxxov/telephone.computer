@@ -154,7 +154,7 @@ test("the memory reading is a row under the plan: how many messages are read and
     // Under the plan row, above the memories row.
     expect(labels(reading())).toEqual([
       MANAGE_LABEL,
-      "1,240 of 18,000 messages read, 7%",
+      "1,240 of 18,000 messages read, 7 percent",
       "Shared memories",
     ]);
     // The first messages are still being found: the row waits instead of saying 0%.
@@ -163,6 +163,7 @@ test("the memory reading is a row under the plan: how many messages are read and
     expect(labels(finding)[1]).toBe(finding.text);
     expect(text(waiting)).toContain("Looking for messages to read");
     expect(text(waiting)).not.toContain("%");
+    expect(text(waiting)).not.toContain("percent");
     // Messages that could not be read are said under the words, and never counted as read.
     const failed = labels(
       spaceMemoryProgress("active", [
@@ -174,7 +175,7 @@ test("the memory reading is a row under the plan: how many messages are read and
     // Done is all of them.
     expect(
       labels(spaceMemoryProgress("active", [coverage(40, 40)]))[1],
-    ).toMatch(/100%$/u);
+    ).toMatch(/100 percent$/u);
     // Nothing applies, so nothing is drawn.
     expect(labels(null)).toEqual([MANAGE_LABEL, "Shared memories"]);
   }

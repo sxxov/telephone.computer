@@ -6,10 +6,10 @@ import {
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import { useMemo, type ReactNode } from "react";
-import { CORNER } from "../theme/expressive";
+import { ANDROID_RADII } from "../theme/radius";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { LARGE_TITLE_BACK } from "./BarButton";
+import { LARGE_TITLE_BACK } from "../controls/native/barButtons";
 
 /**
  * The options every screen of the stack shares (C132):
@@ -28,20 +28,20 @@ import { LARGE_TITLE_BACK } from "./BarButton";
 function shellOptions(theme: r<Theme>): BarOptions {
   const ios = theme.platform === "ios";
   return {
-    contentStyle: { backgroundColor: theme.tokens.backgroundList },
+    contentStyle: { backgroundColor: theme.color.surface.plain },
     ...(ios
       ? {}
       : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: theme.tokens.foreground },
-    headerLargeTitleStyle: { color: theme.tokens.foreground },
+    headerTitleStyle: { color: theme.color.text.primary },
+    headerLargeTitleStyle: { color: theme.color.text.primary },
     // iOS draws its own bar material and tint. The Android top app bar is the
     // page colour and flat, with no shadow line under it (M3, ui.md 1.10).
     ...(ios
       ? {}
       : {
-          headerTintColor: theme.tokens.foreground,
-          headerStyle: { backgroundColor: theme.tokens.backgroundList },
+          headerTintColor: theme.color.text.primary,
+          headerStyle: { backgroundColor: theme.color.surface.plain },
           headerShadowVisible: false,
         }),
   };
@@ -105,8 +105,8 @@ export function useBar(): {
 } {
   const theme = useTheme();
   const ios = theme.platform === "ios";
-  const page = theme.tokens.backgroundGrouped;
-  const sheet = theme.tokens.popover;
+  const page = theme.color.surface.screen.base;
+  const sheet = theme.color.surface.modal.base;
   return useMemo(() => {
     const grouped: BarOptions = ios
       ? {}
@@ -134,7 +134,7 @@ export function useBar(): {
         ? { sheetLargestUndimmedDetentIndex: "none" }
         : {
             contentStyle: { backgroundColor: sheet },
-            sheetCornerRadius: CORNER.extraLarge,
+            sheetCornerRadius: ANDROID_RADII.sheet,
             sheetLargestUndimmedDetentIndex: "none",
           },
     };

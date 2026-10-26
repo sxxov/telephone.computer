@@ -15,8 +15,6 @@ export type ProfileHeaderProps = {
    */
   photoName?: string;
   subtitle?: string;
-  /** What picks the monogram's look when two names match. */
-  seed?: string;
   photo?: string;
   /** The photo could not be drawn: its owner may read the file again. */
   onPhotoError?: () => void;
@@ -36,7 +34,6 @@ function Photo(props: r<ProfileHeaderProps>) {
       name={props.photoName ?? props.name}
       size="header"
       addBadge={props.onPhotoPress !== undefined}
-      {...(props.seed === undefined ? {} : { seed: props.seed })}
       {...(props.photo === undefined ? {} : { photo: props.photo })}
       {...(props.onPhotoError === undefined
         ? {}

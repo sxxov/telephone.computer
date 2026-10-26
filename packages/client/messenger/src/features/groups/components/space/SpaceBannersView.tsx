@@ -1,4 +1,4 @@
-import { FormSection, type CalloutProps } from "../../../../ui";
+import { Callout, FormBlock, type CalloutProps } from "../../../../ui";
 import type { HistoryBanner } from "../../../sync/usage-text";
 import type { SeatsBanner } from "../../seats";
 
@@ -58,21 +58,25 @@ export function SpaceBannersView(props: r<SpaceBannersViewProps>) {
   return (
     <>
       {props.seats !== null && (
-        <FormSection
-          callout={{
-            tone: "destructive",
-            body: props.seats.text,
-            ...(props.seats.upgrade
+        <FormBlock>
+          <Callout
+            tone="destructive"
+            body={props.seats.text}
+            {...(props.seats.upgrade
               ? { action: { label: "Upgrade", onPress: props.onUpgrade } }
-              : {}),
-          }}
-        />
+              : {})}
+          />
+        </FormBlock>
       )}
-      {history !== null && <FormSection callout={history} />}
+      {history !== null && (
+        <FormBlock>
+          <Callout {...history} />
+        </FormBlock>
+      )}
       {history !== null && props.historyFailure !== "" && (
-        <FormSection
-          callout={{ tone: "destructive", body: props.historyFailure }}
-        />
+        <FormBlock>
+          <Callout tone="destructive" body={props.historyFailure} />
+        </FormBlock>
       )}
     </>
   );

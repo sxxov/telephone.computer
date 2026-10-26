@@ -167,7 +167,6 @@ type Top = {
     name: string;
     photoName?: string;
     subtitle: string;
-    seed: string;
   } | null;
   view: {
     kind: string;
@@ -546,7 +545,6 @@ test('an account with no name yet is headed "Your account" and its photo is the 
     name: "Your account",
     photoName: "",
     subtitle: "Signed in with Apple",
-    seed: "user-1",
   });
 });
 
@@ -559,7 +557,6 @@ test("the top of Settings is the signed-in person's profile: their name and how 
     expect(top.profile).toEqual({
       name: "Aisha Rahman",
       subtitle: "Signed in with Apple",
-      seed: "user-1",
     });
     // The kit's form draws it first: the photo (the initials until there is one), the name and how they signed in.
     const page = draw(FormScreen, {

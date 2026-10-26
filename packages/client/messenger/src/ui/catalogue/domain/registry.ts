@@ -26,7 +26,7 @@ export const CONVERSATION_PAGES: readonly CataloguePage[] = [
   entry(
     "bubble",
     "Bubble",
-    ["Bubble", "NameLine", "QuoteBox", "QuoteFrame", "Meta"],
+    ["Bubble", "NameLine", "QuoteBox", "QuoteFrame", "Meta", "Sparkle"],
     BubblePage,
   ),
   entry(

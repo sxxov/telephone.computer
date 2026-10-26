@@ -1,4 +1,4 @@
-import { LetterIndex as Strip } from "../components/LetterIndex";
+import { LetterIndex as Strip } from "./native/LetterStrip";
 
 export type LetterIndexProps = {
   letters: readonly string[];

@@ -5,7 +5,7 @@
  */
 
 /** The M3 Expressive corner scale, in dp (`material3` 1.5). */
-export const M3_CORNER = {
+const M3_CORNER = {
   none: 0,
   extraSmall: 4,
   small: 8,
@@ -47,7 +47,15 @@ type RadiusRoles = {
   bubbleJoined: number;
   /** A photo tile in a group's row or a grid: concentric with the group's corner at the row's inset. */
   thumbnail: number;
+  /** A card in the timeline, beside the bubbles, and its rows, inset by `CARD_INSET`. */
+  inlineCard: number;
+  inlineCardInner: number;
+  /** The corner between two rows of a timeline card. */
+  inlineCardJoined: number;
 };
+
+/** How far a row sits inside a timeline card. */
+const CARD_INSET = 6;
 
 /** iOS: cards 18, capsules for controls; the system draws its own menus and sheets. */
 const IOS_ROLES: RadiusRoles = {
@@ -64,6 +72,9 @@ const IOS_ROLES: RadiusRoles = {
   bubble: 18,
   bubbleJoined: 6,
   thumbnail: 12,
+  inlineCard: 20,
+  inlineCardInner: concentric(20, CARD_INSET),
+  inlineCardJoined: M3_CORNER.extraSmall,
 };
 
 /** Android: M3 Expressive (ui.md 1.10). */
@@ -81,11 +92,10 @@ const ANDROID_ROLES: RadiusRoles = {
   bubble: 18,
   bubbleJoined: 6,
   thumbnail: M3_CORNER.small,
+  inlineCard: M3_CORNER.large,
+  inlineCardInner: concentric(M3_CORNER.large, CARD_INSET),
+  inlineCardJoined: M3_CORNER.extraSmall,
 };
-
-/** How far content sits inside a sheet's edge, and a row inside a timeline card. */
-const SHEET_INSET = 12;
-const CARD_INSET = 6;
 
 /**
  * The radius of a shape inset into a rounded outer shape, at the corner they
@@ -95,32 +105,11 @@ export function concentric(outer: number, inset: number): number {
   return Math.max(0, outer - inset);
 }
 
-/** The theme's radii: the roles, and theme v1's names, which resolve to them. */
-export type Radii = RadiusRoles & {
-  /** @deprecated A 44 pt capsule; read `control`. */
-  capsule: number;
-  /** @deprecated Read `bubbleJoined`. */
-  bubbleTight: number;
-  /** @deprecated An element inside a sheet, inset by 12 points; derive it with `concentric`. */
-  sheetInner: number;
-  /** @deprecated A card in the timeline, beside the bubbles, and its rows inset by 6. */
-  inlineCard: number;
-  inlineCardInner: number;
-};
+/** The theme's radii: the roles. */
+export type Radii = RadiusRoles;
 
-function radii(roles: r<RadiusRoles>, inlineCard: number): Radii {
-  return {
-    ...roles,
-    capsule: 22,
-    bubbleTight: roles.bubbleJoined,
-    sheetInner: concentric(roles.sheet, SHEET_INSET),
-    inlineCard,
-    inlineCardInner: concentric(inlineCard, CARD_INSET),
-  };
-}
-
-export const IOS_RADII: Radii = radii(IOS_ROLES, 20);
-export const ANDROID_RADII: Radii = radii(ANDROID_ROLES, M3_CORNER.large);
+export const IOS_RADII: Radii = IOS_ROLES;
+export const ANDROID_RADII: Radii = ANDROID_ROLES;
 
 /** The four corners of a rounded shape, as React Native names them. */
 export type Corner = "topLeft" | "topRight" | "bottomRight" | "bottomLeft";

@@ -3,10 +3,7 @@ import type {
   Scheme,
   TokenSpec,
 } from "../../../packages/client/messenger/src/ui/theme/spec";
-import {
-  TOKENS,
-  type TokenName,
-} from "../../../packages/client/messenger/src/ui/theme/tokens";
+import {} from "../../../packages/client/messenger/src/ui/theme/tokens";
 
 // WCAG contrast of a colour on a background, from the values the roles are
 // drawn from. A translucent colour is laid over what is under it, as the screen
@@ -105,24 +102,6 @@ export function laid(
     drawnSpec(platform, scheme, spec),
     drawnSpec(platform, scheme, under),
   );
-}
-
-/** The value a deprecated token is drawn from on a platform and appearance. */
-export function drawn(
-  platform: Platform,
-  scheme: Scheme,
-  name: TokenName,
-): Rgba {
-  return drawnSpec(platform, scheme, TOKENS[name]);
-}
-
-/** A background as an opaque colour: a translucent fill is laid over the screen's page. */
-export function surface(
-  platform: Platform,
-  scheme: Scheme,
-  name: TokenName,
-): Rgba {
-  return laid(platform, scheme, TOKENS[name], COLOR_ROLES.surface.screen.base);
 }
 
 export function contrast(foreground: r<Rgba>, background: r<Rgba>): number {

@@ -68,9 +68,9 @@ test("a callout is a raised surface whose words are one live element, its tone i
       return glyph?.props.tintColor;
     });
     expect(inks).toEqual([
-      env.theme.tokens.foreground,
-      env.theme.tokens.offline,
-      env.theme.tokens.destructive,
+      env.theme.color.text.primary,
+      env.theme.color.status.offline,
+      env.theme.color.status.destructive,
     ]);
     const own = draw(Callout, { tone: "info", icon: "lock", body: "Words." });
     expect(symbols(own, "lock")).toHaveLength(1);

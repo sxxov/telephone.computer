@@ -1,5 +1,5 @@
 import { TextInput } from "react-native";
-import { caretProps } from "../components/caret";
+import { caretProps } from "./caret";
 import { useLayout } from "../primitives/layout";
 import type { Layout } from "../primitives/vocabulary";
 import { useTheme } from "../theme/useTheme";

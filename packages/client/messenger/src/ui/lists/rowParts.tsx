@@ -29,7 +29,6 @@ export function leadingView(
         <Avatar
           name={leading.name}
           size={avatar}
-          {...(leading.seed === undefined ? {} : { seed: leading.seed })}
           {...(leading.photo === undefined ? {} : { photo: leading.photo })}
           {...(leading.badge === undefined ? {} : { badge: leading.badge })}
           {...(leading.group === true ? { kind: "group" as const } : {})}

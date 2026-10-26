@@ -12,8 +12,8 @@ export type Quote =
 /** The mark beside the time of the user's own message: on its way, or sent. */
 type BubbleStatus = "sending" | "sent";
 
-/** The sender's name line above a bubble. `seed` keeps one colour for one person. */
-export type BubbleName = { text: string; note: string | null; seed: string };
+/** The sender's name line above a bubble. */
+export type BubbleName = { text: string; note: string | null };
 
 /** What a bubble shows. Failed and unconfirmed sends are told under the bubble, not in it. */
 export type BubbleView = {

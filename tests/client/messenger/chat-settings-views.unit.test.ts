@@ -74,7 +74,6 @@ function header(extra: r<Record<string, unknown>> = {}, busy = false) {
     profile: {
       name: "Tan family",
       subtitle: detailText("whatsapp", null),
-      seed: "chat-1",
       badge: "whatsapp",
       actions: [
         {

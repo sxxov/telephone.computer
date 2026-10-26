@@ -1,6 +1,6 @@
 import { SymbolView } from "expo-symbols";
 import { useWindowDimensions, View } from "react-native";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "./a11y";
 import { ICONS, type IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
 import { iconMetrics, type IconSize } from "./iconSize";

@@ -122,7 +122,7 @@ test("a page opened on its own as its stack's first has a way back on iOS; in a 
   env.native.stack = { index: 0, canGoBack: true };
   expect(backOf(draw(FlowPage, PAGE))).toBeUndefined();
   onPlatform("android");
-  await warmNativeSymbols(["back"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(["back"], 24, env.theme.color.text.primary);
   expect(backOf(draw(FlowPage, { ...PAGE, opened: true }))).toBeUndefined();
   env.native.stack = { index: 1, canGoBack: true };
   onPlatform("ios");
@@ -422,7 +422,7 @@ test("the flow's first page closes it from the bar's leading side, and quiet act
   await warmNativeSymbols(
     ["close", "kebab", "check"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   expect(words(draw(FlowPage, { ...PAGE, close: noop }))).toContain("Continue");
   onPlatform("ios");

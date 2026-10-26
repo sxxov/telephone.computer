@@ -45,7 +45,7 @@ const generated = (source: r<Source>) =>
 test("the source sees every screen and the kit it draws with", () => {
   const paths = SOURCES.map((source) => source.path);
   expect(paths).toContain("app/_layout.tsx");
-  expect(paths).toContain("src/ui/components/Text.tsx");
+  expect(paths).toContain("src/ui/primitives/Text.tsx");
   expect(paths).toContain(TOKEN_FILE);
   expect(paths.length).toBeGreaterThan(300);
 });
@@ -70,7 +70,7 @@ test("no hex colour is written outside the reference palette, except in artwork 
   expect(written).toEqual([]);
   // The generated artwork is the only other place, and it is named, not guessed.
   expect(SOURCES.filter(generated).map((source) => source.path)).toEqual([
-    "src/ui/components/logoArt.ts",
+    "src/ui/screens/brand/logoArt.ts",
   ]);
 });
 
@@ -83,7 +83,7 @@ test("no glass backdrop tone is left: glass is plain, and a sheet's glass is the
   expect(holding(/<GlassSurface[^>]*\btone=/u)).toEqual([]);
 });
 
-test("the hand-drawn list primitives are gone: a short list is a native form, a long one plain rows, a text field a native field (NU-19)", () => {
+test("the hand-drawn list primitives are gone: a short list is a native form, a long one the kit's rows, a text field a native field (NU-19)", () => {
   const paths = SOURCES.map((source) => source.path);
   for (const gone of [
     "ListGroup.tsx",
@@ -98,7 +98,8 @@ test("the hand-drawn list primitives are gone: a short list is a native form, a 
       /\b(?:ListGroup|ListRow|CardRow|CardRowPosition|cardRowPosition|FieldRow)\b/u,
     ),
   ).toEqual([]);
-  // What took their place is in the source, and is the only list row of the kit.
-  expect(paths).toContain("src/ui/components/PlainRow.tsx");
-  expect(paths).toContain("src/ui/form/FormTextField.tsx");
+  // What took their place is in the source: the kit's rows and its native text field.
+  expect(paths).toContain("src/ui/lists/Row.tsx");
+  expect(paths).toContain("src/ui/lists/FormRow.tsx");
+  expect(paths).toContain("src/ui/fields/TextField.tsx");
 });

@@ -1,8 +1,8 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
-import { HIDDEN } from "../components/a11y";
-import { BrandLogo as Art } from "../components/BrandLogo";
+import { HIDDEN } from "../primitives/a11y";
+import { BrandArt as Art } from "./art/BrandArt";
 import { useTheme } from "../theme/useTheme";
 
 export type BrandLogoProps = {

@@ -283,7 +283,6 @@ test("the picker's list is each letter's chats in name order, each carrying its 
   ]);
   expect(chats[0]).toMatchObject({
     key: rows[2]!.chatKey,
-    seed: rows[2]!.chatKey,
     subtitle: "WhatsApp",
     badge: "whatsapp",
   });

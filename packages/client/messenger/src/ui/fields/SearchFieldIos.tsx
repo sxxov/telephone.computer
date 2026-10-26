@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { TextInput, View } from "react-native";
-import { caretProps } from "../components/caret";
+import { caretProps } from "./caret";
 import { IconButton } from "../controls/IconButton";
 import { useLayout } from "../primitives/layout";
 import { Icon } from "../primitives/Icon";

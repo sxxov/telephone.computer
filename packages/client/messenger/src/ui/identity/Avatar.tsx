@@ -1,7 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { Icon } from "../primitives/Icon";
 import { Touchable } from "../primitives/Touchable";
 import { marks } from "../theme/marks";
@@ -30,8 +30,6 @@ export type AvatarProps = {
    */
   name: string;
   size: AvatarSize;
-  /** What picks the monogram's look when two names match: the chat's or the person's id. */
-  seed?: string;
   /** The photo's file; the monogram until it is there. */
   photo?: string;
   /** The photo could not be drawn: its owner may read the file again. */
@@ -92,8 +90,8 @@ function bottomMark(props: r<AvatarProps>, logo: number) {
  * avatar the button. The marks are ringed in the colour behind the avatar
  * (DC-33). A person is a circle on both platforms; on Android a group chat
  * takes M3 Expressive's 4-sided cookie, its photo seen through the shape
- * (ui.md 1.10). `seed` changes nothing: every monogram is the one neutral
- * grey (C135). A name with no letter draws the person glyph instead.
+ * (ui.md 1.10). Every monogram is the one neutral grey (C135). A name with
+ * no letter draws the person glyph instead.
  */
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();

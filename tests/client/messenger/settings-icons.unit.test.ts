@@ -82,7 +82,7 @@ const fills = (tree: unknown) =>
 test("each app's row shows its real logo (C137), the kit's BrandLogo at the size of the other tiles", () => {
   for (const kind of KINDS) {
     onPlatform(kind);
-    const tile = env.theme.size.iconTile;
+    const tile = env.theme.size.tile.row;
     for (const network of [
       "whatsapp",
       "instagram",

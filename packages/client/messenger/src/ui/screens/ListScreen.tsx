@@ -1,7 +1,7 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useEffect, useRef, type ReactElement } from "react";
 import { Animated, View } from "react-native";
-import { useTabSwipe } from "../components/tabSwipe";
+import { useTabSwipe } from "./tabSwipe";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope } from "../controls/actionInset";
 import { EmptyState, type EmptyStateProps } from "../lists/EmptyState";

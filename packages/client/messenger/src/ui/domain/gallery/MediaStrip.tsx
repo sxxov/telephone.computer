@@ -1,6 +1,6 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { View } from "react-native";
-import { FormCustom } from "../../form/FormCustom";
+import { FormCustom } from "../../lists/native/FormCustom";
 import { PATTERN_ROLES } from "../../theme/patterns";
 import { useTheme } from "../../theme/useTheme";
 

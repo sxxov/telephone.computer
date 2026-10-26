@@ -2,7 +2,7 @@ import { Stack as Router } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Logo } from "../components/Logo";
+import { Logo } from "./brand/Logo";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { PATTERN_ROLES } from "../theme/patterns";
 import { useTheme } from "../theme/useTheme";

@@ -2,7 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { shortName } from "../../lib/names";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { Avatar } from "../identity/Avatar";
 import { Text } from "../primitives/Text";
 import { spaceOf } from "../primitives/layout";
@@ -13,7 +13,6 @@ import { useTheme } from "../theme/useTheme";
 export type SelectedItem = {
   key: string;
   name: string;
-  seed?: string;
   photo?: string;
   badge?: SourceNetwork;
   /** A group chat takes the group's shape on Android (ui.md 1.10). */
@@ -37,7 +36,6 @@ function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
         name={item.name}
         size="strip"
         {...(props.onRemove === undefined ? {} : { onRemove: props.onRemove })}
-        {...(item.seed === undefined ? {} : { seed: item.seed })}
         {...(item.photo === undefined ? {} : { photo: item.photo })}
         {...(item.badge === undefined ? {} : { badge: item.badge })}
         {...(item.kind === undefined ? {} : { kind: item.kind })}

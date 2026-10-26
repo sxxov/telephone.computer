@@ -18,7 +18,6 @@ export type ChatRowProps = {
   unread?: number;
   avatar: {
     name: string;
-    seed?: string;
     /** The photo's file; the monogram until it is there. */
     photo?: string;
     /** The network the chat is on, at the avatar's corner. */

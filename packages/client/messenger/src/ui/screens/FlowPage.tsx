@@ -1,12 +1,12 @@
 import type { ReactElement, ReactNode } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { StepProgress } from "../feedback/StepProgress";
-import { FormPlain } from "../form/FormPlain";
-import { FormScreen as NativeForm } from "../form/FormScreen";
+import { FormPlain } from "./form/FormPlain";
+import { FormScreen as NativeForm } from "./form/NativeForm";
 import {
   SelectableList,
   type SelectableListProps,
@@ -173,7 +173,7 @@ function Title(props: r<{ title: string; state: HeaderState | null }>) {
   const theme = useTheme();
   if (theme.platform === "ios") return null;
   // In a native form (no header state) the list already opens with its own small top padding.
-  const formTop = props.state === null ? theme.space.sm : 0;
+  const formTop = props.state === null ? theme.spacing[2] : 0;
   return (
     <View
       {...(props.state === null ? {} : { onLayout: props.state.onTitleLayout })}

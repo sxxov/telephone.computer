@@ -66,7 +66,7 @@ async function onAndroid(
   await warmNativeSymbols(
     ["more", "kebab", "sort", "down", "check", "mute", "star", "copy", "exit"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   const tree = draw(component, props);
   env.system.os = "ios";
@@ -417,7 +417,7 @@ test("a choice asked through the dialogs service is drawn by the root host, its 
   )[0];
   const [, everyone] = nodes(row, "TextButton");
   expect(everyone?.props.colors).toMatchObject({
-    contentColor: env.theme.tokens.destructive,
+    contentColor: env.theme.color.status.destructive,
   });
   (everyone?.props.onClick as () => void)();
   expect(await answer).toBe("all");

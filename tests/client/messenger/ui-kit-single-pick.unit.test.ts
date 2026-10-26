@@ -23,7 +23,7 @@ const SelectedStrip = patterns.SelectedStrip as Component;
 const ScreenHeader = (await kitModule("screens/index.ts"))
   .ScreenHeader as Component;
 const LinkText = (await kitModule("controls/index.ts")).LinkText as Component;
-const { SHAPE_PATHS } = (await kitModule("components/shapeArt.ts")) as {
+const { SHAPE_PATHS } = (await kitModule("identity/shape/shapeArt.ts")) as {
   SHAPE_PATHS: Record<string, string>;
 };
 

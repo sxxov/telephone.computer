@@ -1,6 +1,6 @@
-import { NativeRow } from "../form/NativeRow";
+import { NativeRow } from "./native/NativeRow";
 import type { ActionTone } from "../primitives/vocabulary";
-import type { RowContent } from "./RowContent";
+import type { RowContent, RowTrailing, TrailingProgress } from "./RowContent";
 
 /** An action a row's swipe shows. */
 export type RowSwipeAction = {
@@ -10,7 +10,9 @@ export type RowSwipeAction = {
   tone?: ActionTone;
 };
 
-export type FormRowProps = RowContent & {
+export type FormRowProps = Omit<RowContent, "trailing"> & {
+  /** What sits at the row's end; a bar for how far something has come is a native row's only. */
+  trailing?: RowTrailing | TrailingProgress;
   /** Without it the row is information, or acts through its trailing button or switch. */
   onPress?: () => void;
   disabled?: boolean;

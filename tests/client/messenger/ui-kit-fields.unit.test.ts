@@ -82,7 +82,7 @@ const TextField = fields.TextField as Component;
 const MessageInput = fields.MessageInput as Component;
 const AddressField = fields.AddressField as Component;
 const PhoneNumberField = fields.PhoneNumberField as Component;
-const FormSection = await load("form/FormSection.tsx", "FormSection");
+const FormSection = await load("lists/native/SectionNative.tsx", "FormSection");
 
 const one = (tree: unknown, type: string): Node => {
   const found = nodes(tree, type);

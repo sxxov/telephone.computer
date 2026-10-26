@@ -23,13 +23,6 @@ import { load, themeOf } from "./ui.support";
 
 const { surface, state } = COLOR_ROLES;
 const CONTEXTS = { screen: surface.screen, modal: surface.modal } as const;
-const listSurfaceOf = (await load(
-  "theme/surface.tsx",
-  "listSurfaceOf",
-)) as unknown as (
-  theme: unknown,
-  look: "page" | "grouped",
-) => { page: unknown; segment: unknown };
 
 /**
  * The smallest step between two surfaces: about as far apart as iOS's own
@@ -121,16 +114,4 @@ test("a chosen item and a pressed row read on every surface they are drawn on", 
           `pressed on ${where}`,
         ).toBeGreaterThanOrEqual(MIN_STEP);
     }
-});
-
-test("theme v1's two list looks are one ladder now: both give the page and its raised segments", () => {
-  for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
-    const theme = themeOf(kind);
-    const expected = {
-      page: theme.color.surface.screen.base,
-      segment: theme.color.surface.screen.raised,
-    };
-    expect(listSurfaceOf(theme, "page")).toMatchObject(expected);
-    expect(listSurfaceOf(theme, "grouped")).toMatchObject(expected);
-  }
 });

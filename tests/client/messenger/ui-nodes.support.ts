@@ -2,7 +2,7 @@ import {
   ICONS,
   type IconName,
 } from "../../../packages/client/messenger/src/ui/icons";
-import { BRAND_ART } from "../../../packages/client/messenger/src/ui/components/brandArt";
+import { BRAND_ART } from "../../../packages/client/messenger/src/ui/identity/art/brandShapes";
 import type { Modifier } from "./ui-native.support";
 
 // What a test reads of a rendered tree: its host elements, their text and

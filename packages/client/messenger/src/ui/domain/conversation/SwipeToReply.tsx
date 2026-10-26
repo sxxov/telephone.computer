@@ -10,7 +10,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { haptic } from "../../../lib/platform/haptic";
 import type { PlatformName } from "../../../lib/platform/text";
 import { SWIPE_REPLY_AT } from "../../../limits";
-import { HIDDEN } from "../../components/a11y";
+import { HIDDEN } from "../../primitives/a11y";
 import { Icon } from "../../primitives/Icon";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";

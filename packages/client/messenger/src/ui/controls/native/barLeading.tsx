@@ -2,8 +2,7 @@ import { Box, Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
 import { clickable, semantics, size } from "@expo/ui/jetpack-compose/modifiers";
 import type { ReactElement } from "react";
 import type { ImageSourcePropType } from "react-native";
-import { androidColor } from "../../components/nativeModifiers";
-import { BAR_SYMBOL_SIZE } from "../../symbols";
+import { androidColor } from "../../primitives/nativeModifiers";
 import type { Theme } from "../../theme/theme";
 
 /** A glyph on the bar's leading side: what a screen reader says, and what a press does. */
@@ -20,7 +19,7 @@ type LeadingGlyph = { label: string; onPress: () => void; disabled?: boolean };
  * arrow over the bar's height. Null until the symbol is drawn.
  */
 export function androidLeadingGlyph(
-  theme: r<Pick<Theme, "size" | "tokens">>,
+  theme: r<Pick<Theme, "size" | "color">>,
   item: r<LeadingGlyph>,
   image: r<ImageSourcePropType> | null,
 ): ReactElement | null {
@@ -40,9 +39,9 @@ export function androidLeadingGlyph(
       <ComposeIcon
         // The bar's symbol, drawn once to a file; Compose only reads it.
         source={image as ImageSourcePropType}
-        size={BAR_SYMBOL_SIZE}
+        size={theme.size.icon.button.glyph}
         tint={androidColor(
-          enabled ? theme.tokens.foreground : theme.tokens.disabledForeground,
+          enabled ? theme.color.text.primary : theme.color.text.disabled,
         )}
       />
     </Box>

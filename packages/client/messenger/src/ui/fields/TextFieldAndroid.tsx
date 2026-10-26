@@ -10,7 +10,7 @@ import {
   padding,
   semantics,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { androidColor } from "../components/nativeModifiers";
+import { androidColor } from "../primitives/nativeModifiers";
 import type { Action } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
@@ -24,7 +24,7 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   const theme = useTheme();
   const { action } = props;
   const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol(action.icon ?? "add", glyph, "foreground");
+  const symbol = useNativeSymbol(action.icon ?? "add", glyph, "primary");
   const enabled =
     props.field && action.disabled !== true && action.busy !== true;
   const name = semantics({

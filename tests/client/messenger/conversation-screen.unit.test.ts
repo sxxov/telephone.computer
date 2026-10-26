@@ -43,7 +43,7 @@ const useFloatingLayout = (await loadSource(
   "useFloatingLayout",
 )) as unknown as () => unknown;
 const shapeArt =
-  await import("../../../packages/client/messenger/src/ui/components/shapeArt");
+  await import("../../../packages/client/messenger/src/ui/identity/shape/shapeArt");
 const ConversationHeader = await loadSource(
   "features/conversation/components/ConversationHeader.tsx",
   "ConversationHeader",
@@ -167,7 +167,7 @@ test("the timeline's content starts below the floating header and ends above the
     const drawn = draw(() => renderItem({ item: row, index }) as never, {});
     expect(
       nodes(drawn, "View").some(
-        (node) => styleOf(node).paddingHorizontal === env.theme.space.lg,
+        (node) => styleOf(node).paddingHorizontal === env.theme.spacing[4],
       ),
     ).toBe(true);
   }
@@ -334,7 +334,6 @@ const chat = {
     onLoad: () => undefined,
     onError: () => undefined,
   },
-  seed: "chat-1",
 };
 
 function header(overrides: r<Record<string, unknown>> = {}) {

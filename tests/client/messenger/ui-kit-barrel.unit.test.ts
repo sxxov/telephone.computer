@@ -22,7 +22,7 @@ const FOLDERS = [
 ];
 
 /** Kit-only parts a folder exports for the kit's own use, never for screens: NativeText, and the services' hosts, which `AppRoot` mounts once. */
-const KIT_ONLY = ["NativeText", "DialogHost", "SnackbarHost", "PickerHost"];
+const KIT_ONLY = ["NativeText", "DialogHost", "SnackbarHost"];
 
 /** The services a feature calls; their hosts are `AppRoot`'s. */
 const SERVICES = ["dialogs", "pickers", "snackbar"];

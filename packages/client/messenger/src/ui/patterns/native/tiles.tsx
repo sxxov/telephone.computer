@@ -30,7 +30,7 @@ import {
   lineLimit,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
-import { NativeHost } from "../../components/NativeHost";
+import { NativeHost } from "../../primitives/NativeHost";
 import { iosInk, materialColors, type ControlLook } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useNativeSymbol } from "../../symbols";
@@ -121,7 +121,7 @@ function AndroidTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const { look } = props;
   const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol(look.icon, glyph, "foreground");
+  const symbol = useNativeSymbol(look.icon, glyph, "primary");
   const side = theme.spacing[2];
   return (
     <FilledTonalButton

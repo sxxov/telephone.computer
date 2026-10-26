@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
+  Callout,
   EmptyState,
+  FormBlock,
   FormRow,
   FormScreen,
   FormSection,
@@ -114,6 +116,22 @@ export function FormRowPage() {
           />
         ))}
       </FormSection>
+      <FormSection
+        title="Progress"
+        footer="A bar at the row's end: a share read, or waiting while it cannot be told."
+      >
+        <FormRow
+          title="Reading your messages"
+          subtitle="2 chats could not be read"
+          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          trailing={{ kind: "progress", value: 0.45 }}
+        />
+        <FormRow
+          title="Looking for messages"
+          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          trailing={{ kind: "progress", value: null }}
+        />
+      </FormSection>
       <FormSection title="States">
         {STATES.map(({ name, ...row }) => (
           <FormRow key={name} {...row} />
@@ -148,24 +166,24 @@ export function FormSectionPage() {
       <FormSection>
         <FormRow title="A group with no title" />
       </FormSection>
-      <FormSection
-        title="With a callout"
-        callout={{
-          tone: "destructive",
-          body: "Could not remove Pixel 8. Check your connection and try again.",
-        }}
-      >
+      <FormSection title="With a callout">
         <FormRow title="Pixel 8" />
       </FormSection>
-      <FormSection
-        callout={{
-          icon: "pause",
-          title: "History paused to save usage",
-          body: "A callout alone, with no rows: a banner between groups.",
-          action: { label: "Continue", onPress: NOTHING },
-          secondaryAction: { label: "Keep paused", onPress: NOTHING },
-        }}
-      />
+      <FormBlock>
+        <Callout
+          tone="destructive"
+          body="Could not remove Pixel 8. Check your connection and try again."
+        />
+      </FormBlock>
+      <FormBlock>
+        <Callout
+          icon="pause"
+          title="History paused to save usage"
+          body="A callout alone, with no rows: a banner between groups."
+          action={{ label: "Continue", onPress: NOTHING }}
+          secondaryAction={{ label: "Keep paused", onPress: NOTHING }}
+        />
+      </FormBlock>
       <FormSection
         title="Text fields"
         footer="No card around the fields on Android."

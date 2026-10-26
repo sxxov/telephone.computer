@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { AddressField, FormRow, FormSection } from "../../../../ui";
+import {
+  AddressField,
+  Callout,
+  FormBlock,
+  FormRow,
+  FormSection,
+} from "../../../../ui";
 
 /** One address on the list: an address to invite once the Space is made, or an invite the Space sent. */
 export type InviteAddress = { key: string; email: string; removing: boolean };
@@ -76,20 +82,7 @@ export function InviteSections(props: r<InviteSectionsProps>) {
   return (
     <>
       <Addresses {...props} />
-      <FormSection
-        footer={LINK_NOTE}
-        {...(props.status === ""
-          ? {}
-          : {
-              callout: {
-                tone: "destructive",
-                body: props.status,
-                ...(onUpgrade === null
-                  ? {}
-                  : { action: { label: "Upgrade", onPress: onUpgrade } }),
-              },
-            })}
-      >
+      <FormSection footer={LINK_NOTE}>
         <FormRow
           title="Share invite link"
           leading={{ kind: "icon", icon: "share" }}
@@ -98,6 +91,17 @@ export function InviteSections(props: r<InviteSectionsProps>) {
           onPress={props.onShareLink}
         />
       </FormSection>
+      {props.status !== "" && (
+        <FormBlock>
+          <Callout
+            tone="destructive"
+            body={props.status}
+            {...(onUpgrade === null
+              ? {}
+              : { action: { label: "Upgrade", onPress: onUpgrade } })}
+          />
+        </FormBlock>
+      )}
     </>
   );
 }

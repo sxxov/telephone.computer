@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { View } from "react-native";
 import { labelMain } from "../../../lib/names";
-import { Icon } from "../../components/Icon";
+import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
@@ -47,7 +47,7 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
       style={{
         flexDirection: "row",
         overflow: "hidden",
-        borderRadius: theme.radius.bubbleTight + CONVERSATION.quote.cornerOver,
+        borderRadius: theme.radius.bubbleJoined + CONVERSATION.quote.cornerOver,
       }}
     >
       <View
@@ -59,8 +59,8 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
       <View
         style={{
           flex: 1,
-          paddingHorizontal: theme.space.sm,
-          paddingVertical: theme.space.xs,
+          paddingHorizontal: theme.spacing[2],
+          paddingVertical: theme.spacing[1],
           backgroundColor: theme.color.surface.screen.inset,
         }}
       >
@@ -116,8 +116,8 @@ export function Meta(props: r<{ view: BubbleView }>) {
         // The mark is the time's size: a 12 pt glyph, below the icon roles.
         <Icon
           name={view.status === "sent" ? "check" : "clock"}
-          size={bubble.mark}
-          color={view.mine ? "bubbleOutForeground" : "mutedForeground"}
+          size={{ points: bubble.mark }}
+          tone={view.mine ? "onAccent" : "secondary"}
         />
       )}
     </View>

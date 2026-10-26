@@ -11,7 +11,7 @@ import {
   waitFor,
 } from "./space-native.support";
 import { feature } from "./chats.support";
-import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/components/shapeArt";
+import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/identity/shape/shapeArt";
 import {
   decorations,
   draw,

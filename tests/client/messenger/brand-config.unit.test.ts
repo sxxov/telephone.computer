@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 import { OLD_TEAL } from "./ui-colour.support";
 
 // The brand icon, adaptive icon and splash the config points Expo at (UI-11).
@@ -70,7 +70,7 @@ test("the config carries an Android adaptive icon with a foreground, a themed la
   expect(config.android?.adaptiveIcon).toEqual({
     foregroundImage: "./assets/brand/adaptive-foreground.png",
     monochromeImage: "./assets/brand/adaptive-monochrome.png",
-    backgroundColor: TOKENS.background.android.light,
+    backgroundColor: COLOR_ROLES.surface.screen.base.android.light,
   });
 });
 
@@ -83,20 +83,26 @@ test("the splash shows the mark on each platform's page colour", () => {
   expect(image).toBe("./assets/brand/splash.png");
   expect(resizeMode).toBe("contain");
   expect(imageWidth).toBe(200);
-  expect(backgroundColor).toBe(TOKENS.background.ios.light);
-  expect(android.backgroundColor).toBe(TOKENS.background.android.light);
+  expect(backgroundColor).toBe(COLOR_ROLES.surface.screen.base.ios.light);
+  expect(android.backgroundColor).toBe(
+    COLOR_ROLES.surface.screen.base.android.light,
+  );
   expect(config.android?.adaptiveIcon?.backgroundColor).toBe(
-    TOKENS.background.android.light,
+    COLOR_ROLES.surface.screen.base.android.light,
   );
 });
 
 test("the splash is the page colour in dark too, so a dark cold start does not flash light", () => {
   const { dark, android } = splash();
   // The dark `background` token on each platform (iOS black, Android's dark surface).
-  expect(dark.backgroundColor).toBe(TOKENS.background.ios.dark);
-  expect(dark.backgroundColor).toBe(TOKENS.backgroundList.ios.dark);
-  expect(android.dark.backgroundColor).toBe(TOKENS.background.android.dark);
-  expect(android.dark.backgroundColor).toBe(TOKENS.backgroundList.android.dark);
+  expect(dark.backgroundColor).toBe(COLOR_ROLES.surface.screen.base.ios.dark);
+  expect(dark.backgroundColor).toBe(COLOR_ROLES.surface.plain.ios.dark);
+  expect(android.dark.backgroundColor).toBe(
+    COLOR_ROLES.surface.screen.base.android.dark,
+  );
+  expect(android.dark.backgroundColor).toBe(
+    COLOR_ROLES.surface.plain.android.dark,
+  );
   expect(dark.backgroundColor).not.toBe(splash().backgroundColor);
   expect(android.dark.backgroundColor).not.toBe(android.backgroundColor);
 });
@@ -111,11 +117,11 @@ test("the splash and adaptive-icon backgrounds are the neutral page colours of t
     adaptiveIcon: config.android?.adaptiveIcon?.backgroundColor,
   };
   expect(colours).toEqual({
-    iosLight: TOKENS.background.ios.light,
-    iosDark: TOKENS.background.ios.dark,
-    androidLight: TOKENS.background.android.light,
-    androidDark: TOKENS.background.android.dark,
-    adaptiveIcon: TOKENS.background.android.light,
+    iosLight: COLOR_ROLES.surface.screen.base.ios.light,
+    iosDark: COLOR_ROLES.surface.screen.base.ios.dark,
+    androidLight: COLOR_ROLES.surface.screen.base.android.light,
+    androidDark: COLOR_ROLES.surface.screen.base.android.dark,
+    adaptiveIcon: COLOR_ROLES.surface.screen.base.android.light,
   });
   for (const colour of Object.values(colours)) {
     expect(OLD_TEAL).not.toContain(String(colour).toUpperCase());

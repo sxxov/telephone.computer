@@ -63,7 +63,6 @@ function SenderAvatar(props: r<{ row: Row; env: ItemEnv }>) {
     <Avatar
       size="inline"
       name={senderLabel(event.senderId, profile).text}
-      seed={event.senderId}
       {...(image.uri === null ? {} : { photo: image.uri })}
       onPhotoError={image.onError}
     />

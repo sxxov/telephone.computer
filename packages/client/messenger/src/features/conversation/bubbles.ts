@@ -16,20 +16,20 @@ type Side = "left" | "right";
 
 /**
  * The corners of a bubble. Outer corners are `bubble` (18). A corner that
- * touches a neighbouring bubble of the same sender is `bubbleTight` (6), and
+ * touches a neighbouring bubble of the same sender is `bubbleJoined` (6), and
  * so is a single bubble's tail corner at the bottom, on the sender's side.
  * The last bubble of a run has no tail: only its top touches.
  */
 export function bubbleCorners(
   position: StackPosition,
   mine: boolean,
-  radius: r<Pick<Radii, "bubble" | "bubbleTight">>,
+  radius: r<Pick<Radii, "bubble" | "bubbleJoined">>,
 ): CornerRadii {
   const side: Side = mine ? "right" : "left";
   const touchesAbove = position === "middle" || position === "last";
   const touchesBelow = position !== "last";
   const edge = (above: boolean): number =>
-    (above ? touchesAbove : touchesBelow) ? radius.bubbleTight : radius.bubble;
+    (above ? touchesAbove : touchesBelow) ? radius.bubbleJoined : radius.bubble;
   const outer = corners(radius.bubble);
   return side === "left"
     ? { ...outer, topLeft: edge(true), bottomLeft: edge(false) }

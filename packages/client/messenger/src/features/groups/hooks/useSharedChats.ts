@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ChatListRow } from "../../chats/merge";
-import { windowOf } from "../../../ui/form/paging";
+import { windowOf } from "../../../lib/paging";
 import { useChangeSelection, useSelection, type ReadyAccount } from "../api";
 import { chatsByName } from "../chooser";
 import { chatsCaption, emptyText } from "../components/space/chats-text";

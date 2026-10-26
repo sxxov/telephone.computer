@@ -1,4 +1,4 @@
-import { ExpressiveShape, shapeName } from "../components/ExpressiveShape";
+import { ExpressiveShape, shapeName } from "./shape/ExpressiveShape";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { useTheme } from "../theme/useTheme";

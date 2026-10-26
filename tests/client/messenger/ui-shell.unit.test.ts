@@ -25,81 +25,8 @@ const useBar = (await load(
   "shell/ShellStack.tsx",
   "useBar",
 )) as unknown as () => Record<"standard" | "largeTitle", object>;
-const useBarButton = (await load(
-  "shell/BarButton.tsx",
-  "useBarButton",
-)) as unknown as (item: object) => unknown;
-const useBarTextButton = (await load(
-  "shell/BarButton.tsx",
-  "useBarTextButton",
-)) as unknown as (item: object) => unknown;
-const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 
 const noop = () => undefined;
-test("the bottom action floats on iOS: a stacked glass capsule above the primary glass button, with nothing around them", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(BottomAction, {
-    primary: { label: "Continue", onPress: noop },
-    secondary: { label: "Skip", onPress: noop },
-  });
-  const buttons = nodes(tree, "Pressable");
-  expect(buttons.map((node) => node.props.accessibilityLabel)).toEqual([
-    "Skip",
-    "Continue",
-  ]);
-  const stack = nodes(tree, "View").find(
-    (node) =>
-      styleOf(node).position === "absolute" && styleOf(node).left === 16,
-  );
-  expect(styleOf(stack!)).toMatchObject({ bottom: 34 + 8, right: 16, gap: 8 });
-  // Only the stack: no fade or bar behind it, the content runs under it (ui.md 1.7).
-  expect(nodes(tree, "View")).toHaveLength(1);
-  // The stacked capsule is the system glass button and the primary the prominent one.
-  expect(
-    nodes(tree, "SwiftButton").map(
-      (button) => modifierOf(button, "buttonStyle").style,
-    ),
-  ).toEqual(["glass", "glassProminent"]);
-  // The two are neighbouring glass, so they are drawn in one host inside one glass container.
-  expect(nodes(tree, "SwiftHost")).toHaveLength(1);
-  const [container] = nodes(tree, "GlassEffectContainer");
-  expect(nodes(container, "SwiftButton")).toHaveLength(2);
-  // With a text secondary only the primary is glass: no container, each button its own host.
-  const quiet = draw(BottomAction, {
-    primary: { label: "Continue", onPress: noop },
-    secondary: { label: "Restore", onPress: noop, variant: "text" },
-  });
-  expect(nodes(quiet, "GlassEffectContainer")).toHaveLength(0);
-  expect(nodes(quiet, "SwiftHost")).toHaveLength(2);
-  expect(decorations(tree)).toEqual([]);
-});
-
-test("the bottom action on Android is the page colour with no band, the medium button 16 dp in, a text button stacked above it", () => {
-  useThemeKind("android");
-  const tree = draw(BottomAction, {
-    primary: { label: "Continue", onPress: noop },
-    secondary: { label: "Skip", onPress: noop },
-  });
-  const [bar] = nodes(tree, "View");
-  // One rule (ui.md 1.10): 16 + 56 + 16 dp over the navigation bar (34), and the text button's 48 + 8.
-  expect(styleOf(bar!)).toMatchObject({
-    minHeight: 88 + 34 + 48 + 8,
-    paddingTop: 16,
-    paddingBottom: 34 + 16,
-    paddingHorizontal: 16,
-    backgroundColor: env.theme.tokens.background,
-    bottom: 0,
-  });
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
-  expect(
-    nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
-  ).toEqual(["Skip", "Continue"]);
-  const alone = draw(BottomAction, {
-    primary: { label: "Continue", onPress: noop },
-  });
-  expect(nodes(alone, "Pressable")).toHaveLength(1);
-});
-
 /** The options every screen of the stack shares, as the stack was given them. */
 function stackOptions(kind: ThemeKind) {
   useThemeKind(kind);
@@ -121,7 +48,7 @@ test("the navigation is one stack on the platform's page colour, with no tabs", 
   };
   expect(stack.type).toBe("Stack");
   expect(stack.props.screenOptions.contentStyle.backgroundColor).toBe(
-    env.theme.tokens.backgroundList,
+    env.theme.color.surface.plain,
   );
   expect(stack.props.children).toBe("screens");
   useThemeKind("android");
@@ -136,8 +63,8 @@ test("every screen gets the system's back button with its menu, the system's bar
   const ios = stackOptions("ios");
   expect(ios).toMatchObject({
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: env.theme.tokens.foreground },
-    headerLargeTitleStyle: { color: env.theme.tokens.foreground },
+    headerTitleStyle: { color: env.theme.color.text.primary },
+    headerLargeTitleStyle: { color: env.theme.color.text.primary },
   });
   // iOS sets no tint: bar buttons and the back chevron are the system's monochrome glass, and the accent stays on controls in the page (C135).
   expect(ios).not.toHaveProperty("headerTintColor");
@@ -147,8 +74,8 @@ test("every screen gets the system's back button with its menu, the system's bar
   const android = stackOptions("android");
   expect(android).toMatchObject({
     headerBackButtonMenuEnabled: true,
-    headerTintColor: env.theme.tokens.foreground,
-    headerStyle: { backgroundColor: env.theme.tokens.backgroundList },
+    headerTintColor: env.theme.color.text.primary,
+    headerStyle: { backgroundColor: env.theme.color.surface.plain },
   });
 });
 
@@ -256,87 +183,4 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
   expect(routeOf("chat-settings/[chatKey]")).not.toContain("headerShown");
   // The first run and linking declare their bars in a stack of their own.
   expect(routeOf("onboarding")).toContain("headerShown: false");
-});
-
-test("a bar button is a toolbar button with its SF Symbol on iOS, labelled for a screen reader", () => {
-  useThemeKind("ios");
-  const presses: string[] = [];
-  const button = draw(
-    (() =>
-      useBarButton({
-        label: "Compose",
-        icon: "compose",
-        onPress: () => presses.push("compose"),
-      })) as never,
-    {},
-  ) as Node;
-  expect(button.type).toBe("Stack.Toolbar.Button");
-  expect(button.props).toMatchObject({
-    icon: ICONS.compose.ios,
-    accessibilityLabel: "Compose",
-  });
-  (button.props.onPress as () => void)();
-  expect(presses).toEqual(["compose"]);
-});
-
-test("on Android a bar button is its Material Symbol drawn to an image, and is left out until that image is drawn", async () => {
-  useThemeKind("android");
-  env.system.os = "android";
-  env.native.drawn.length = 0;
-  try {
-    const probe = () =>
-      useBarButton({ label: "Sort", icon: "sort", onPress: () => undefined });
-    const shown = mount(probe as never, {});
-    // Drawing a symbol takes a moment: the bar has no button for it yet.
-    expect(shown.tree).toBeNull();
-    shown.flush();
-    await new Promise<void>((done) => setTimeout(done, 0));
-    shown.flush();
-    expect((shown.tree as Node).props).toMatchObject({
-      accessibilityLabel: "Sort",
-      icon: { uri: expect.stringContaining(ICONS.sort.android) },
-    });
-    shown.unmount();
-  } finally {
-    env.system.os = "ios";
-  }
-});
-
-test("a word as a bar button is the system's text bar button on iOS and an M3 text button in Android's top app bar, which the router's icon-only toolbar button would leave out", () => {
-  const presses: string[] = [];
-  const word = () =>
-    useBarTextButton({
-      label: "Skip",
-      onPress: () => presses.push("skip"),
-    });
-  useThemeKind("ios");
-  const ios = draw(word as never, {}) as Node;
-  expect(ios.type).toBe("Stack.Toolbar.Button");
-  expect(ios.props).toMatchObject({
-    accessibilityLabel: "Skip",
-    disabled: false,
-    children: "Skip",
-  });
-  (ios.props.onPress as () => void)();
-  useThemeKind("android");
-  const android = draw(word as never, {}) as Node;
-  expect(android.type).toBe("TextButton");
-  expect(text(android)).toBe("Skip");
-  expect(android.props.enabled).toBe(true);
-  expect(android.props.colors).toMatchObject({
-    containerColor: "transparent",
-    contentColor: env.theme.tokens.primary,
-  });
-  (android.props.onClick as () => void)();
-  expect(presses).toEqual(["skip", "skip"]);
-  const off = draw(
-    (() =>
-      useBarTextButton({
-        label: "Done",
-        onPress: noop,
-        disabled: true,
-      })) as never,
-    {},
-  ) as Node;
-  expect(off.props.enabled).toBe(false);
 });

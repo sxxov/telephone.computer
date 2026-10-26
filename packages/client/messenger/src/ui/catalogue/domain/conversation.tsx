@@ -61,7 +61,7 @@ const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
     {
       name: "In a group, with its name, a quote and two memories",
       view: view({
-        name: { text: "Wei Jie", note: null, seed: "wei" },
+        name: { text: "Wei Jie", note: null },
         quote: { kind: "quote", sender: "Mum", text: "Who can pick up Ah Ma?" },
         text: "Can someone pick up Ah Ma from the clinic at 11?",
       }),

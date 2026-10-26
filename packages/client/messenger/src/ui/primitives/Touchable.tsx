@@ -57,7 +57,7 @@ function stateLayer(
  * glyphs in the disabled label colour, raised and inset fills in the
  * disabled fill (`Text`, `Icon`, `Surface` read it), never a dimmed copy of
  * the enabled control. Native controls take the same colours
- * (`disabledColors` in the theme).
+ * (the theme's `state` and `text.disabled` roles).
  */
 export function Touchable(props: r<TouchableProps>) {
   const theme = useTheme();

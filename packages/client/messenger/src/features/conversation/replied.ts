@@ -68,8 +68,6 @@ export function replyContext(
 /** The message the reply sheet is for, as the collapsed strip clones it: who sent it, and what it says. */
 export type Original = {
   readonly name: string;
-  /** Keeps one tint for one sender: their id. */
-  readonly seed: string;
   readonly text: string;
 };
 
@@ -94,7 +92,6 @@ export function sheetMessage(
   return {
     original: {
       name: whoSent(event, chat.ownId, chat.senders),
-      seed: event.senderId,
       text: messageText(event),
     },
     replied: repliedRow(event, chat.replies, chat.ownId, chat.senders),

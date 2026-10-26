@@ -197,7 +197,7 @@ export const GOOGLE_BUTTON = {
 
 /**
  * The linked apps' brand colours, as their logos draw them (C137): the brands'
- * own, not the app's roles; the logos' shapes are in `components/brandArt.ts`.
+ * own, not the app's roles; the logos' shapes are in `identity/art/brandShapes.ts`.
  */
 export const BRAND_COLORS = {
   white: "#FFFFFF",

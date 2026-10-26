@@ -83,7 +83,7 @@ export function AvatarPage() {
         <Variant key={size} name={size}>
           <Cluster>
             <Avatar name="Aisha Rahman" size={size} />
-            <Avatar name="Ben" size={size} seed="ben" badge="instagram" />
+            <Avatar name="Ben" size={size} badge="instagram" />
             <Avatar name="Mum" size={size} badge="whatsapp" />
             <Avatar
               name="Study group"

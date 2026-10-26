@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
-import { HIDDEN } from "../../components/a11y";
+import { HIDDEN } from "../../primitives/a11y";
 import { useActionAreaInset } from "../../controls/actionInset";
 import { PageDots } from "../../feedback/PageDots";
 import { screenMargin } from "../../theme/layout";

@@ -33,7 +33,6 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
       leading={{
         kind: "avatar",
         name: chat,
-        seed: match.chatKey,
         badge: network,
       }}
       subtitle={snippetParts(text, props.query).map(

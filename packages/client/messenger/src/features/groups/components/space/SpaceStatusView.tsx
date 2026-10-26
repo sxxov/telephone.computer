@@ -16,22 +16,18 @@ export type SpaceStatusViewProps = {
 
 /**
  * How far reading the messages for memories has come, as a row: the words,
- * what could not be read under them, and the share read at its end; it waits
- * while the first messages are still being found.
+ * what could not be read under them, and a bar at its end for the share read;
+ * the bar waits while the first messages are still being found.
  */
 function progressRow(progress: r<MemoryProgress>): FormRowProps {
   return {
     title: progress.text,
     leading: { kind: "tile", icon: "memory", tone: "accent" },
     ...(progress.note === null ? {} : { subtitle: progress.note }),
-    ...(progress.state === "waiting"
-      ? { busy: true }
-      : {
-          trailing: {
-            kind: "value",
-            value: `${Math.round(progress.fraction * 100)}%`,
-          },
-        }),
+    trailing: {
+      kind: "progress",
+      value: progress.state === "waiting" ? null : progress.fraction,
+    },
   };
 }
 

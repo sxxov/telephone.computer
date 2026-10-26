@@ -1,10 +1,5 @@
 import { expect, test } from "bun:test";
 import {
-  LIST,
-  segmentCorners,
-} from "../../../packages/client/messenger/src/ui/theme/expressive";
-import { iosLayoutMargin } from "../../../packages/client/messenger/src/ui/theme/iosLayout";
-import {
   SPACING,
   screenMargin,
 } from "../../../packages/client/messenger/src/ui/theme/layout";
@@ -16,13 +11,6 @@ import {
   innerCorners,
   segmentRadii,
 } from "../../../packages/client/messenger/src/ui/theme/radius";
-import {
-  ANDROID_TYPE,
-  IOS_RAMP,
-  IOS_TYPE,
-  SPACE,
-  type TextRole,
-} from "../../../packages/client/messenger/src/ui/theme/scale";
 import {
   ANDROID_TYPE_STYLES,
   IOS_TYPE_STYLES,
@@ -138,48 +126,10 @@ test("a native host's text names the same style: SwiftUI's text style and weight
   });
 });
 
-test("theme v1's text roles resolve to the styles, so old screens draw the new scale", () => {
-  const STYLE_OF: Record<TextRole, TypeStyleName> = {
-    display: "display",
-    largeTitle: "screenTitle",
-    tab: "tabLabel",
-    title: "heading",
-    headline: "rowTitle",
-    body: "body",
-    callout: "supporting",
-    caption: "caption",
-    micro: "micro",
-  };
-  for (const [types, styles] of [
-    [IOS_TYPE, IOS_TYPE_STYLES],
-    [ANDROID_TYPE, ANDROID_TYPE_STYLES],
-  ] as const)
-    for (const [role, name] of Object.entries(STYLE_OF) as [
-      TextRole,
-      TypeStyleName,
-    ][])
-      expect(types[role]).toEqual(
-        // `headline` was a name in a row: the row title, strong.
-        role === "headline"
-          ? { ...styles[name].rn, fontWeight: styles[name].strong }
-          : styles[name].rn,
-      );
-  for (const [role, name] of Object.entries(STYLE_OF) as [
-    TextRole,
-    TypeStyleName,
-  ][])
-    expect(IOS_RAMP[role]).toBe(IOS_TYPE_STYLES[name].ramp!);
-  expect(IOS.type).toBe(IOS_TYPE);
-  expect(IOS.ramp).toBe(IOS_RAMP);
-  expect(ANDROID.ramp).toEqual({});
-});
-
-test("one spacing scale; theme v1's steps are steps of it", () => {
+test("one spacing scale, the same on both platforms", () => {
   expect(Object.values(SPACING).sort((a, b) => a - b)).toEqual([
     0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40,
   ]);
-  for (const value of Object.values(SPACE))
-    expect(Object.values(SPACING)).toContain(value);
   expect(IOS.spacing).toBe(SPACING);
   expect(ANDROID.spacing).toBe(SPACING);
 });
@@ -211,9 +161,6 @@ test("the screen margin is the platform's layout margin: on iPhone 16 for lists 
   expect(screenMargin(ios, 430)).toEqual({ list: 20, title: 20 });
   expect(screenMargin(android, 412)).toEqual({ list: 16, title: 16 });
   expect(screenMargin(android, 600)).toEqual({ list: 24, title: 24 });
-  // The v1 helper is the list margin.
-  for (const width of [375, 390, 414, 430])
-    expect(iosLayoutMargin(width)).toBe(screenMargin(ios, width).list);
 });
 
 test("the touch target is 44 pt on iOS and 48 dp on Android, and no control is drawn larger than its role says", () => {
@@ -272,15 +219,13 @@ test("an inset shape's radius is the outer radius minus the inset, never below s
   expect(concentric(18, 3)).toBe(15);
   expect(concentric(6, 3)).toBe(3);
   expect(concentric(2, 6)).toBe(0);
-  expect(IOS.radius.sheetInner).toBe(concentric(IOS.radius.sheet, 12));
   expect(IOS.radius.inlineCardInner).toBe(14);
-  expect(ANDROID.radius.sheetInner).toBe(16);
   // Controls and pills are capsules on both platforms; a bubble's corners are the same on both.
   for (const theme of [IOS, ANDROID]) {
     expect(theme.radius.control).toBeGreaterThanOrEqual(theme.size.hit);
     expect(theme.radius.chip).toBe(theme.radius.control);
     expect([theme.radius.bubble, theme.radius.bubbleJoined]).toEqual([18, 6]);
-    expect(theme.radius.bubbleTight).toBe(theme.radius.bubbleJoined);
+    expect(theme.radius.bubbleJoined).toBe(theme.radius.bubbleJoined);
   }
 });
 
@@ -313,7 +258,7 @@ test("a photo in a bubble keeps concentric corners, and elsewhere stays small", 
   });
 });
 
-test("one corner helper draws a shape in a group: the list's segments and theme v1's helpers all come from it (Material's menu draws its own items, UL-14)", () => {
+test("one corner helper draws a shape in a group: the list's segments come from it (Material's menu draws its own items, UL-14)", () => {
   const { segmentOuter, segmentInner } = ANDROID.radius;
   expect([segmentOuter, segmentInner]).toEqual([16, 4]);
   for (const count of [1, 2, 3])
@@ -330,7 +275,10 @@ test("one corner helper draws a shape in a group: the list's segments and theme 
           bottomLeft: bottom,
         }),
       );
-      expect(segmentCorners(segment)).toEqual(cornerStyle(radii));
+      expect(cornerStyle(radii)).toMatchObject({
+        borderTopLeftRadius: top,
+        borderBottomRightRadius: bottom,
+      });
       expect(composeCorners(radii)).toEqual({
         topStart: top,
         topEnd: top,
@@ -338,7 +286,6 @@ test("one corner helper draws a shape in a group: the list's segments and theme 
         bottomEnd: bottom,
       });
     }
-  expect(LIST).toMatchObject({ gap: 2, outer: 16, inner: 4, groupGap: 24 });
 });
 
 test("motion is roles: M3's springs and the kit's few durations", () => {

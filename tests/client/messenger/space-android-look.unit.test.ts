@@ -19,7 +19,7 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
-import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/components/shapeArt";
+import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/identity/shape/shapeArt";
 import { planOffers } from "../../../packages/client/messenger/src/features/groups/plans";
 
 // Material 3 Expressive on the Space screens of Android (DR-08 part C, ui.md
@@ -29,15 +29,10 @@ import { planOffers } from "../../../packages/client/messenger/src/features/grou
 // Space tests pin.
 
 const flow = "groups/components/flow";
-const FormNavRow = await load("form/FormNavRow.tsx", "FormNavRow");
-const FormChoiceRow = await load("form/FormChoiceRow.tsx", "FormChoiceRow");
-const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
-const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
 const SpaceIconPicker = await load(
   "identity/SpaceIconPicker.tsx",
   "SpaceIconPicker",
 );
-const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
 const WelcomeView = await feature(`${flow}/WelcomeView.tsx`, "WelcomeView");
 const SubscriptionView = await feature(
   `${flow}/SubscriptionView.tsx`,
@@ -76,119 +71,6 @@ const fills = (tree: unknown) =>
       modifiersOf(node).some((modifier) => modifier.$type === "background"),
     )
     .map((node: r<Node>) => modifierOf(node, "background").color);
-
-test("a form row that opens a page shows M3's trailing chevron on Android and the disclosure on iOS, and opens it", () => {
-  const pressed: string[] = [];
-  const props = {
-    title: "Personal plan",
-    subtitle: "1 of 1 seats used\nRenews Nov 3",
-    tint: true,
-    onPress: () => pressed.push("open"),
-  };
-  useThemeKind("android");
-  const android = draw(FormNavRow, props);
-  const [item] = nodes(android, "ListItem");
-  expect(nodes(item, "ListItem.TrailingContent")).toHaveLength(1);
-  expect(modifierOf(item!, "semantics").contentDescription).toBe(
-    "Personal plan, 1 of 1 seats used\nRenews Nov 3",
-  );
-  (modifierOf(item!, "clickable").eventListener as () => void)();
-  useThemeKind("ios");
-  const ios = draw(FormNavRow, props);
-  expect(formRows(ios)).toHaveLength(1);
-  formRows(ios)[0]!.press!();
-  expect(pressed).toEqual(["open", "open"]);
-});
-
-test("a choice row is M3's radio list item on Android, the chosen one on the container colour with its price at the end", () => {
-  useThemeKind("android");
-  const chosen: string[] = [];
-  const row = (selected: boolean) =>
-    draw(FormChoiceRow, {
-      title: "Team",
-      subtitle: "• 10 seats",
-      value: "$200.00 / month",
-      selected,
-      accessibilityLabel: "Team plan",
-      onPress: () => chosen.push("team"),
-    });
-  const on = nodes(row(true), "ListItem")[0]!;
-  expect(nodes(on, "RadioButton")[0]?.props.selected).toBe(true);
-  expect(on.props.colors).toMatchObject({
-    containerColor: env.theme.tokens.container,
-    // Text on that fill is the label colour (ui.md 1.9).
-    supportingContentColor: env.theme.tokens.foreground,
-  });
-  expect(text(nodes(on, "ListItem.TrailingContent"))).toBe("$200.00 / month");
-  expect(modifierOf(on, "selectable")).toMatchObject({ role: "radioButton" });
-  const off = nodes(row(false), "ListItem")[0]!;
-  expect(off.props.colors).toMatchObject({
-    containerColor: "transparent",
-    supportingContentColor: env.theme.tokens.mutedForeground,
-  });
-  (modifierOf(off, "selectable").eventListener as () => void)();
-  expect(chosen).toEqual(["team"]);
-});
-
-test("the bottom action takes the page's colour and puts a terms line above its button on Android; iOS draws neither", () => {
-  useThemeKind("android");
-  const terms = createElement("View", { testID: "terms" });
-  const tree = draw(BottomAction, {
-    primary: { label: "Subscribe", onPress: noop },
-    page: "backgroundGrouped",
-    terms,
-  });
-  const order = everyNode(tree);
-  const termsAt = order.findIndex((node) => node.props.testID === "terms");
-  const buttonAt = order.findIndex((node) => node.type === "ComposeButton");
-  expect(termsAt).toBeGreaterThanOrEqual(0);
-  expect(termsAt).toBeLessThan(buttonAt);
-  expect(styleOf(order[0]!).backgroundColor).toBe(
-    env.theme.tokens.backgroundGrouped,
-  );
-  // Without a page the area keeps the plain background, as before.
-  const plain = draw(BottomAction, {
-    primary: { label: "Go", onPress: noop },
-  });
-  expect(styleOf(everyNode(plain)[0]!).backgroundColor).toBe(
-    env.theme.tokens.background,
-  );
-  useThemeKind("ios");
-  const ios = draw(BottomAction, {
-    primary: { label: "Subscribe", onPress: noop },
-    terms,
-  });
-  expect(everyNode(ios).some((node) => node.props.testID === "terms")).toBe(
-    false,
-  );
-});
-
-test("a switch row with supporting text is M3's two-line item on Android; without it the row is as it was", () => {
-  useThemeKind("android");
-  const two = draw(ToggleRow, {
-    label: "Select all chats",
-    subtitle: "Includes chats you link later",
-    value: false,
-    onValueChange: noop,
-  });
-  expect(styleOf(everyNode(two)[0]!).minHeight).toBe(72);
-  expect(nodes(two, "ComposeText").map((node) => text(node))).toEqual([
-    "Select all chats",
-    "Includes chats you link later",
-  ]);
-  // The supporting style's Compose form (nativeFont).
-  expect(nodes(two, "ComposeText")[1]?.props.style).toEqual({
-    typography: "bodyMedium",
-    fontWeight: "400",
-  });
-  const one = draw(ToggleRow, {
-    label: "Select all chats",
-    value: false,
-    onValueChange: noop,
-  });
-  expect(styleOf(everyNode(one)[0]!).minHeight).toBe(env.theme.size.row);
-  expect(nodes(one, "Column")).toHaveLength(0);
-});
 
 test("a Space's icon and its picker take the 9-sided cookie on Android and stay circles on iOS", () => {
   const picker = {

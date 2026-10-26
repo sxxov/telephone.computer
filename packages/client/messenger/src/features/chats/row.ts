@@ -19,7 +19,6 @@ type ChatRowData = {
   unread: number;
   avatar: {
     name: string;
-    seed: string;
     badge: SourceNetwork;
     kind: "person" | "group";
   };
@@ -88,7 +87,6 @@ export function chatRowData(row: r<ChatListRow>, now: number): ChatRowData {
     unread: summary.unreadCount,
     avatar: {
       name: chatTitle(summary),
-      seed: summary.chatKey,
       badge: summary.network,
       kind: summary.kind === "group" ? "group" : "person",
     },

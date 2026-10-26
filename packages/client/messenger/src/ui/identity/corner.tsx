@@ -1,7 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
-import { HIDDEN } from "../components/a11y";
-import { BrandLogo as Art } from "../components/BrandLogo";
+import { HIDDEN } from "../primitives/a11y";
+import { BrandArt as Art } from "./art/BrandArt";
 import { Icon } from "../primitives/Icon";
 import { marks } from "../theme/marks";
 import type { Theme } from "../theme/theme";

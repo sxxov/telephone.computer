@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { useLayout } from "../primitives/layout";
 import { Text } from "../primitives/Text";
 import type { Layout } from "../primitives/vocabulary";

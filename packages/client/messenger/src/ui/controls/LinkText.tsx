@@ -4,7 +4,7 @@ import {
   Text as TextView,
   unstable_TextAncestorContext as TextAncestor,
 } from "react-native";
-import { pressFeedback } from "../components/press";
+import { pressFeedback } from "../primitives/press";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { FormPlain } from "../form/FormPlain";
+import { FormPlain } from "../screens/form/FormPlain";
 
 export type FormBlockProps = {
   /** Its plain content: cards (a Space's plans) or a callout. */

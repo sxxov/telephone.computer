@@ -6,7 +6,7 @@ import {
   View,
   type LayoutChangeEvent,
 } from "react-native";
-import { NativeHost } from "../../../components/NativeHost";
+import { NativeHost } from "../../../primitives/NativeHost";
 import { iconLook, SwiftIconButton } from "../../../controls/IconButton";
 import { MessageInput } from "../../../fields/MessageInput";
 import { SwiftMenuPart } from "../../../overlays/native/MenuIos";

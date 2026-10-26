@@ -205,7 +205,7 @@ export const brandSources = {
   lockup: `${BRAND}/lockup.svg`,
 } as const;
 export const artModule =
-  "packages/client/messenger/src/ui/components/logoArt.ts";
+  "packages/client/messenger/src/ui/screens/brand/logoArt.ts";
 
 // The iOS icon fills the canvas to the edge (the system rounds it); the mark
 // covers 58% of its height. Android's adaptive icon shows a circle of 66/108

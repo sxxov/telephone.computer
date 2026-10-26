@@ -30,6 +30,8 @@ type SizeRoles = {
     field: number;
     search: number;
     chip: number;
+    /** The width of the progress bar at the end of a native row. */
+    progress: number;
   };
 };
 
@@ -63,6 +65,7 @@ const IOS_SIZE_ROLES: SizeRoles = {
     field: 44,
     search: 44,
     chip: 32,
+    progress: 72,
   },
 };
 
@@ -95,28 +98,18 @@ const ANDROID_SIZE_ROLES: SizeRoles = {
     // R-6: 48 dp, short of M3's 56.
     search: 48,
     chip: 32,
+    progress: 72,
   },
 };
 
-/** The theme's sizes: the roles, the touch target, and theme v1's names. */
+/** The theme's sizes: the roles and the touch target. */
 export type Sizes = SizeRoles & {
   /** The smallest touch target: 44 pt on iOS, 48 dp on Android. */
   hit: number;
-  /** @deprecated Read `control.iconButton`. */
-  iconButton: number;
-  /** @deprecated Read `control.iconButtonSmall`. */
-  iconButtonSmall: number;
-  /** @deprecated The primary and secondary button heights; read `control.button`. */
-  button: number;
-  /** @deprecated A search field; read `control.search`. */
-  field: number;
   /** One-line and two-line list rows, and a row that leads with a person. */
   row: number;
   rowTall: number;
   rowProminent: number;
-  /** @deprecated Read `tile.row` and `icon.row`. */
-  iconTile: number;
-  iconTileGlyph: number;
   /** Where a list's separator starts, by what leads the row. */
   inset: { none: number; icon: number; app: number; avatar: number };
   /** Network badge and its offset past the avatar's corner. */
@@ -131,15 +124,9 @@ export type Sizes = SizeRoles & {
 export const IOS_SIZES: Sizes = {
   ...IOS_SIZE_ROLES,
   hit: 44,
-  iconButton: IOS_SIZE_ROLES.control.iconButton,
-  iconButtonSmall: IOS_SIZE_ROLES.control.iconButtonSmall,
-  button: IOS_SIZE_ROLES.control.button.large,
-  field: IOS_SIZE_ROLES.control.search,
   row: 60,
   rowTall: 64,
   rowProminent: 76,
-  iconTile: IOS_SIZE_ROLES.tile.row,
-  iconTileGlyph: IOS_SIZE_ROLES.icon.row.glyph,
   inset: { none: 16, icon: 60, app: 74, avatar: 80 },
   networkBadge: 16,
   networkBadgeOffset: -4,
@@ -150,17 +137,9 @@ export const IOS_SIZES: Sizes = {
 export const ANDROID_SIZES: Sizes = {
   ...ANDROID_SIZE_ROLES,
   hit: 48,
-  iconButton: ANDROID_SIZE_ROLES.control.iconButton,
-  iconButtonSmall: ANDROID_SIZE_ROLES.control.iconButtonSmall,
-  // The small (40 dp) button; the bottom action is the medium one.
-  button: ANDROID_SIZE_ROLES.control.button.medium,
-  // M3's search bar until the 48 dp field lands (UL-13).
-  field: ANDROID_SIZE_ROLES.control.field,
   row: 56,
   rowTall: 72,
   rowProminent: 80,
-  iconTile: ANDROID_SIZE_ROLES.tile.row,
-  iconTileGlyph: ANDROID_SIZE_ROLES.icon.row.glyph,
   inset: { none: 16, icon: 16, app: 16, avatar: 16 },
   networkBadge: 16,
   networkBadgeOffset: -2,

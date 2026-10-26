@@ -111,7 +111,7 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "An explanation behind an (i)", owner: "InfoPopover" },
     { job: "A sheet over the screen", owner: "Sheet" },
     {
-      job: "Confirm, choose, tell and prompt (the dialogs service)",
+      job: "Confirm, choose, tell and prompt (the dialogs service), and a searchable pick asked from a form (pickers)",
       owner: "DialogHost",
     },
     {
@@ -181,10 +181,6 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     {
       job: "A searchable single choice in a sheet: a country",
       owner: "SearchablePickerSheet",
-    },
-    {
-      job: "Where a searchable pick asked from a form draws",
-      owner: "PickerHost",
     },
     { job: "The pieces an illustration is drawn from", owner: "Art" },
     {

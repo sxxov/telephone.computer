@@ -31,7 +31,6 @@ test("a direct chat: its name, its newest message and when it came, the unread c
     unread: 2,
     avatar: {
       name: "Mum",
-      seed: mum.summary.chatKey,
       badge: "whatsapp",
       kind: "person",
     },

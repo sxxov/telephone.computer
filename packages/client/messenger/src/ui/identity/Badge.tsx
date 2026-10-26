@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import { badgeCap } from "../../lib/format/badge";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { Text } from "../primitives/Text";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";

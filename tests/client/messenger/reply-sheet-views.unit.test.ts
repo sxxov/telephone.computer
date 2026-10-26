@@ -92,7 +92,7 @@ test("the sheet lists the suggested replies on rows raised on the modal surface,
     // A full touch target, highlighted while pressed.
     expect(styleOf(rows[index]!).minHeight).toBeGreaterThanOrEqual(44);
     expect(pressedStyle(rows[index]!)).toMatchObject({
-      backgroundColor: env.theme.tokens.pressed,
+      backgroundColor: env.theme.color.state.pressed,
     });
     call(rows[index]!, "onPress");
     expect(calls.at(-1)).toBe(`pick ${option}`);
@@ -199,7 +199,11 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
   // Android: the fact is the same pill, the chip that opens sources is Material's assist chip in a 48 dp area, and the menu is the Material module's.
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(["memory", "check"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(
+    ["memory", "check"],
+    24,
+    env.theme.color.text.primary,
+  );
   const android = draw(SheetOptions, {
     answer: null,
     view,
@@ -226,7 +230,11 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
 test("on Android several memories list in Material's menu from the chip, each item opening its sources", async () => {
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(["memory", "check"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(
+    ["memory", "check"],
+    24,
+    env.theme.color.text.primary,
+  );
   const calls: string[] = [];
   const view = {
     kind: "options",
@@ -416,7 +424,7 @@ test("the strip is an ordinary row, never a sheet: one floating control, with fu
   )[0]!;
   expect(styleOf(button).minHeight).toBeGreaterThanOrEqual(44);
   expect(pressedStyle(button)).toMatchObject({
-    backgroundColor: env.theme.tokens.pressed,
+    backgroundColor: env.theme.color.state.pressed,
   });
   expect(
     modifierOf(chipButtons(tree, "Cancel reply")[0]!, "frame"),
@@ -596,7 +604,6 @@ test("the sheet's message and its real reply come from the loaded messages; an o
   };
   const found = sheetMessage("message-1", chat);
   expect(found.original).toMatchObject({
-    seed: "wei",
     text: "Can someone pick up Ah Ma?",
   });
   expect(found.replied).toMatchObject({ text: "I'm near there, I can go" });

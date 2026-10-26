@@ -17,12 +17,15 @@ import { fakeTimers } from "./timers.support";
 // the props the kit always had.
 
 const ConfirmDialog = await load(
-  "components/ConfirmDialog.tsx",
+  "overlays/native/ConfirmDialog.tsx",
   "ConfirmDialog",
 );
-const IosConfirm = await load("components/ConfirmDialogIos.tsx", "IosConfirm");
+const IosConfirm = await load(
+  "overlays/native/ConfirmDialogIos.tsx",
+  "IosConfirm",
+);
 const { DismissGuard } =
-  await import("../../../packages/client/messenger/src/ui/components/confirmGuard");
+  await import("../../../packages/client/messenger/src/ui/overlays/native/confirmGuard");
 
 const noop = () => undefined;
 const call = (node: r<Node>, prop = "onPress") =>

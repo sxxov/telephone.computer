@@ -1,7 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { networkLabel } from "../../lib/network";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
 import { NetworkMark } from "./corner";

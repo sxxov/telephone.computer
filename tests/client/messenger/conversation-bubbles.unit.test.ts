@@ -31,12 +31,12 @@ const MessageMedia = await loadSource(
   "features/conversation/components/MessageMedia.tsx",
   "MessageMedia",
 );
-const Sparkle = await load("components/Sparkle.tsx", "Sparkle");
+const Sparkle = await load("domain/conversation/Sparkle.tsx", "Sparkle");
 
 // A message's bubble (ui.md 3.2): colours, concentric corners, the sender's
 // name, the memory sparkle inside it, the photo and its time pill.
 
-const incoming = { name: { text: "Mum", note: null, seed: "mum" } };
+const incoming = { name: { text: "Mum", note: null } };
 
 test("incoming bubbles are the raised surface and the user's own the accent fill, 9 by 13 inside, at most 78% wide", () => {
   useThemeKind("ios-glass");
@@ -151,13 +151,13 @@ test("in a group the sender's name is above the first bubble of a run, in the se
   expect(text(name)).toBe("Mum");
   // The caption role, strong.
   expect(styleOf(name)).toMatchObject({
-    fontSize: env.theme.type.caption.fontSize,
+    fontSize: env.theme.textStyle.caption.rn.fontSize,
   });
   // Avatars are neutral (C135), so the name has no colour of its own.
   expect(styleOf(name).color).toBe(env.theme.color.text.secondary);
   const noted = draw(Bubble, {
     view: bubbleFixture({
-      name: { text: "+1 555-010-0006 ~Ben", note: "~Ben", seed: "ben" },
+      name: { text: "+1 555-010-0006 ~Ben", note: "~Ben" },
     }),
     media: null,
     sparkle: null,

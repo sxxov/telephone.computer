@@ -14,8 +14,6 @@ export type RowLeading =
   | {
       kind: "avatar";
       name: string;
-      /** What picks the monogram's look when two names match: the chat's or the person's id. */
-      seed?: string;
       /** The photo's file; the monogram until it is there. */
       photo?: string;
       /** The network the person or chat is on, at the avatar's corner. */
@@ -74,6 +72,12 @@ export type TrailingButton = {
 };
 /** A count of new things. */
 type TrailingBadge = { kind: "badge"; count: number };
+/**
+ * How far something has come, as a bar at the row's end (`FormRow` only):
+ * a share from 0 to 1, or null while it cannot be told, which the native bar
+ * animates. A screen reader hears the share in the row's words.
+ */
+export type TrailingProgress = { kind: "progress"; value: number | null };
 
 export type RowTrailing =
   | TrailingValue

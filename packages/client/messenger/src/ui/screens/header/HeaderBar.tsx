@@ -5,7 +5,7 @@ import {
 import type { ColorValue } from "react-native";
 import { useBarActions } from "../../controls/BarActions";
 import { SearchField } from "../../fields/SearchField";
-import { LARGE_TITLE_BACK } from "../../shell/BarButton";
+import { LARGE_TITLE_BACK } from "../../controls/native/barButtons";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 import type { HeaderState } from "./state";

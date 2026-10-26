@@ -18,7 +18,6 @@ export type ConversationHeaderProps = {
   members?: string;
   avatar: {
     name: string;
-    seed?: string;
     /** The photo's file; the monogram until it is there. */
     photo?: string;
     /** A group chat takes the group's shape on Android. */

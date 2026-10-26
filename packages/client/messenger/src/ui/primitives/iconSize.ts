@@ -20,18 +20,27 @@ type AvatarGlyph = {
   part: "glyph" | "corner";
 };
 
-/** An icon's size: a role, or a glyph inside an avatar. */
-export type IconSize = IconRole | AvatarGlyph;
+/**
+ * A glyph at a size in points, for a kit piece that scales itself: an
+ * illustration (`patterns/art`) fits its pieces to the phone's width, and a
+ * bubble's status mark is the time's size. On iOS it grows with the text as
+ * far as the compact styles do. Kit only.
+ */
+type Points = { points: number };
+
+/** An icon's size: a role, a glyph inside an avatar, or a glyph at a size in points. */
+export type IconSize = IconRole | AvatarGlyph | Points;
 
 /** The glyph size and, on iOS, whether it grows with the text. */
 function glyphOf(
   theme: r<Theme>,
-  size: IconRole | r<AvatarGlyph>,
+  size: IconRole | r<AvatarGlyph | Points>,
 ): { glyph: number; grows: boolean } {
   if (typeof size === "string") {
     const role = theme.size.icon[size];
     return { glyph: role.glyph, grows: role.scale !== undefined };
   }
+  if ("points" in size) return { glyph: size.points, grows: true };
   const avatar = marks(theme).avatar[size.avatar];
   // An avatar does not grow with the text, so neither does a glyph inside it.
   return {
@@ -57,7 +66,7 @@ function glyphOf(
  */
 export function iconMetrics(
   theme: r<Theme>,
-  size: IconRole | r<AvatarGlyph>,
+  size: IconRole | r<AvatarGlyph | Points>,
   fontScale: number,
 ): { box: number; requested: number } {
   const { glyph, grows } = glyphOf(theme, size);

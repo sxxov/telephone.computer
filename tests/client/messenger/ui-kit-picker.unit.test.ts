@@ -4,6 +4,7 @@ import {
   env,
   everyNode,
   iconNames,
+  load,
   mount,
   nodes,
   pressable,
@@ -336,7 +337,7 @@ test("the picker sheet is the sheet's title, the sheet's search field and the ch
   onPlatform("ios");
 });
 
-const PickerHost = patterns.PickerHost as Component;
+const PickedSheet = await load("patterns/PickedSheet.tsx", "PickedSheet");
 const pickers = patterns.pickers as {
   pick: (options: r<Record<string, unknown>>) => Promise<string | null>;
 };
@@ -358,7 +359,7 @@ function search(tree: unknown, query: string) {
 test("a pick asked through `pickers` draws in the host beside the form, searches by any of a choice's words, and resolves with the key or null", async () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
-    const host = mount(PickerHost, {});
+    const host = mount(PickedSheet, {});
     expect(nodes(host.tree, "FlashList")).toEqual([]);
     host.flush();
     const options = {

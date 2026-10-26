@@ -2,14 +2,8 @@ import { useEffect, type ReactNode } from "react";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DialogHost, SnackbarHost } from "../overlays";
-import { PickerHost } from "../patterns";
 import { holdSplashUntil } from "../splash";
-import {
-  BAR_SYMBOLS,
-  BAR_SYMBOL_SIZE,
-  loadSymbolFont,
-  warmNativeSymbols,
-} from "../symbols";
+import { BAR_SYMBOLS, loadSymbolFont, warmNativeSymbols } from "../symbols";
 import { useTheme } from "../theme/useTheme";
 
 /**
@@ -25,10 +19,12 @@ export function holdSplashForIcons(report: (error: unknown) => void): void {
 
 /** The symbols bars and toolbars draw, drawn once at start (Android) in the bar's colour, so the first bar finds its icons drawn. */
 function WarmBarSymbols() {
-  const color = useTheme().tokens.foreground;
+  const theme = useTheme();
+  const size = theme.size.icon.button.glyph;
+  const color = theme.color.text.primary;
   useEffect(() => {
-    void warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, color);
-  }, [color]);
+    void warmNativeSymbols(BAR_SYMBOLS, size, color);
+  }, [size, color]);
   return null;
 }
 
@@ -36,8 +32,8 @@ function WarmBarSymbols() {
  * What every route runs inside, mounted once by the root layout: safe areas,
  * the keyboard (keyboard-controller's, so the conversation's list and composer
  * follow it frame by frame), the bar symbols drawn at start, and the hosts of
- * the dialogs, searchable pickers and snackbar any screen asks for, drawn over
- * every route. The routes are its children, inside a `ShellStack`.
+ * the dialogs (searchable picks included) and snackbar any screen asks for,
+ * drawn over every route. The routes are its children, inside a `ShellStack`.
  */
 export function AppRoot(props: r<{ children: ReactNode }>) {
   return (
@@ -45,7 +41,6 @@ export function AppRoot(props: r<{ children: ReactNode }>) {
       <WarmBarSymbols />
       <KeyboardProvider>{props.children}</KeyboardProvider>
       <DialogHost />
-      <PickerHost />
       <SnackbarHost />
     </SafeAreaProvider>
   );

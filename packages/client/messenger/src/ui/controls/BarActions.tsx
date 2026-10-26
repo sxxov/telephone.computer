@@ -6,7 +6,7 @@ import {
   barSymbolButton,
   barTextButton,
   useBarSymbols,
-} from "../shell/BarButton";
+} from "./native/barButtons";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { barAvatarButton, type BarPerson } from "./barAvatar";

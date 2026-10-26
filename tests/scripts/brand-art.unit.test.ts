@@ -197,7 +197,7 @@ test("the Logo takes its dark colours from the generated art module, which holds
   };
   expect(art.DARK_PAINT).toEqual(DARK_PAINT);
   const logo = await readFile(
-    join(root, "packages/client/messenger/src/ui/components/Logo.tsx"),
+    join(root, "packages/client/messenger/src/ui/screens/brand/Logo.tsx"),
     "utf8",
   );
   expect(logo).toContain(

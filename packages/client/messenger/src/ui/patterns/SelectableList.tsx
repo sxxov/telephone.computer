@@ -159,7 +159,6 @@ function ItemRow(
       leading={{
         kind: "avatar",
         name: item.name,
-        ...(item.seed === undefined ? {} : { seed: item.seed }),
         ...(item.photo === undefined ? {} : { photo: item.photo }),
         ...(item.badge === undefined ? {} : { badge: item.badge }),
         ...(item.kind === "group" ? { group: true } : {}),

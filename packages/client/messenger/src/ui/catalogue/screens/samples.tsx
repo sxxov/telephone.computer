@@ -52,7 +52,7 @@ export function chatRow(chat: r<SampleChat>) {
       density="chat"
       title={chat.title}
       subtitle={chat.preview}
-      leading={{ kind: "avatar", name: chat.title, seed: chat.id }}
+      leading={{ kind: "avatar", name: chat.title }}
       meta={{
         time: chat.time,
         ...(chat.badge === undefined ? {} : { badge: chat.badge }),
@@ -69,7 +69,7 @@ export function personRow(chat: r<SampleChat>, index: number, count: number) {
       density="contact"
       title={chat.title}
       subtitle="WhatsApp"
-      leading={{ kind: "avatar", name: chat.title, seed: chat.id }}
+      leading={{ kind: "avatar", name: chat.title }}
       segment={{ index, count }}
       onPress={NOTHING}
     />

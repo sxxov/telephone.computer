@@ -287,10 +287,7 @@ test("the picker lists the chats with their chat app, a group's marked, the chat
     "person",
   ]);
   expect(everything.every((item) => item.badge === "whatsapp")).toBe(true);
-  expect(everything[0]).toMatchObject({
-    key: forwardKey(mum!),
-    seed: mum!.chatKey,
-  });
+  expect(everything[0]).toMatchObject({ key: forwardKey(mum!) });
   expect(everything.some((item) => item.disabled)).toBe(false);
   // The chat the message is from is listed, off, and says so; the others can be picked.
   const fromFamily = forwardItems(rows, "", family!.chatKey);

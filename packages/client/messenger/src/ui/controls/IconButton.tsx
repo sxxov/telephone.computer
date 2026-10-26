@@ -16,9 +16,9 @@ import {
   IconButtonView,
   type IconButtonViewProps,
 } from "../../../modules/material-expressive";
-import { NativeHost } from "../components/NativeHost";
-import type { Layout as Placement } from "../components/layout";
-import { iosHitArea } from "../components/nativeModifiers";
+import { NativeHost } from "../primitives/NativeHost";
+import type { Layout as Placement } from "../primitives/placement";
+import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
 import { useLayout } from "../primitives/layout";

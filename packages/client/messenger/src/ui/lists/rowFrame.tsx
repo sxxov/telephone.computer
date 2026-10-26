@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import type { Segment } from "../primitives/vocabulary";
 import { cornerStyle, segmentRadii } from "../theme/radius";
 import type { RowMetrics } from "../theme/rows";

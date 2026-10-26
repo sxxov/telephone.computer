@@ -23,7 +23,7 @@ import {
 // settings-native.unit.test.ts, its body here), which owns the surface; what
 // it holds paints none of its own.
 
-const BottomSheet = await load("components/Sheet.tsx", "BottomSheet");
+const SheetFrame = await load("overlays/native/sheetFrame.tsx", "SheetFrame");
 const SheetScreen = await load("screens/SheetScreen.tsx", "SheetScreen");
 const useBar = (await load(
   "shell/ShellStack.tsx",
@@ -71,14 +71,14 @@ test("a sheet route on Android is the modal surface with M3's 28 dp top corners,
   expect(routeOf("settings/sign-in")).toContain("...bar.sheet");
 });
 
-test("the kit's bottom sheet is the modal surface on Android, in light and dark", () => {
+test("the kit's sheet frame is the modal surface on Android, in light and dark", () => {
   const child = { type: "Content", props: {} };
   for (const [kind, colour] of [
     ["android", MODAL.light],
     ["android-dark", MODAL.dark],
   ] as const) {
     useThemeKind(kind);
-    const open = draw(BottomSheet, {
+    const open = draw(SheetFrame, {
       open: true,
       onDismiss: () => undefined,
       children: child,

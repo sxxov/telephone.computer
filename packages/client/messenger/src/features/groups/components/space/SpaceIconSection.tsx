@@ -1,6 +1,6 @@
 import {
+  Callout,
   FormBlock,
-  FormSection,
   SpaceIconPicker,
   type SpaceIconChoice,
 } from "../../../../ui";
@@ -38,14 +38,16 @@ export function SpaceIconSection(
         />
       </FormBlock>
       {failed && (
-        <FormSection
-          callout={{
-            tone: "destructive",
-            body: set.isError
-              ? errorText(set.error)
-              : "Only the Space's owner can change its icon.",
-          }}
-        />
+        <FormBlock>
+          <Callout
+            tone="destructive"
+            body={
+              set.isError
+                ? errorText(set.error)
+                : "Only the Space's owner can change its icon."
+            }
+          />
+        </FormBlock>
       )}
     </>
   );

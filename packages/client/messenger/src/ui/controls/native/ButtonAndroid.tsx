@@ -17,9 +17,9 @@ import {
   ButtonView,
   type ExpressiveSize,
 } from "../../../../modules/material-expressive";
-import { NativeHost } from "../../components/NativeHost";
-import type { Layout } from "../../components/layout";
-import { androidColor } from "../../components/nativeModifiers";
+import { NativeHost } from "../../primitives/NativeHost";
+import type { Layout } from "../../primitives/placement";
+import { androidColor } from "../../primitives/nativeModifiers";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
@@ -59,7 +59,7 @@ function sidePadding(theme: r<Theme>, size: ButtonSize): number {
 function ComposeLabel(props: r<{ look: ButtonLook; theme: Theme }>) {
   const { look, theme } = props;
   const glyph = theme.size.icon.buttonSmall.glyph;
-  const symbol = useNativeSymbol(look.icon ?? "add", glyph, "foreground");
+  const symbol = useNativeSymbol(look.icon ?? "add", glyph, "primary");
   if (look.busy)
     return (
       <CircularProgressIndicator

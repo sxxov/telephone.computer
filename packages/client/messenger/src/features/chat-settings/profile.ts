@@ -45,7 +45,6 @@ export function useChatProfile(
   return {
     name: target.title,
     subtitle: detailText(network, target.memberCount),
-    seed: target.chatKey,
     badge: network,
     kind: target.group === true ? "group" : "person",
     ...(image.uri === null

@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Text } from "../components/Text";
+import { Text } from "../primitives/Text";
 import { SurfaceContext } from "../primitives/surfaceContext";
 import { pageSurface } from "../screens/surfaces";
 import { useTheme } from "../theme/useTheme";
@@ -13,8 +13,8 @@ export const NOTHING = () => undefined;
 export function Variant(props: r<{ name: string; children: ReactNode }>) {
   const theme = useTheme();
   return (
-    <View style={{ gap: theme.space.xs }}>
-      <Text role="caption" color="mutedForeground">
+    <View style={{ gap: theme.spacing[1] }}>
+      <Text textStyle="caption" tone="secondary">
         {props.name}
       </Text>
       {props.children}
@@ -25,7 +25,7 @@ export function Variant(props: r<{ name: string; children: ReactNode }>) {
 /** A page's variants, one under another. */
 export function Variants(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
-  return <View style={{ gap: theme.space.lg }}>{props.children}</View>;
+  return <View style={{ gap: theme.spacing[4] }}>{props.children}</View>;
 }
 
 /** Drawings side by side, wrapping onto the next line. */
@@ -37,7 +37,7 @@ export function Cluster(props: r<{ children: ReactNode }>) {
         flexDirection: "row",
         flexWrap: "wrap",
         alignItems: "center",
-        gap: theme.space.md,
+        gap: theme.spacing[3],
       }}
     >
       {props.children}
@@ -48,7 +48,7 @@ export function Cluster(props: r<{ children: ReactNode }>) {
 /** A line under a variant that says what the platform does with it, for a component one platform leaves out. */
 export function Note(props: r<{ children: string }>) {
   return (
-    <Text role="caption" color="mutedForeground">
+    <Text textStyle="caption" tone="secondary">
       {props.children}
     </Text>
   );
@@ -81,9 +81,9 @@ export function PageScroll(
           scroll.current?.scrollTo({ y: offset, animated: false });
         }}
         contentContainerStyle={{
-          padding: theme.space.lg,
+          padding: theme.spacing[4],
           paddingBottom:
-            theme.space.xxxl + insets.bottom + (props.floating ?? 0),
+            theme.spacing[8] + insets.bottom + (props.floating ?? 0),
         }}
       >
         {props.children}

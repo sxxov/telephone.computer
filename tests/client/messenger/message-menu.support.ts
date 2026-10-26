@@ -15,7 +15,7 @@ import { env } from "./conversation.support";
 
 const anchor = fileURLToPath(
   new URL(
-    "../../../packages/client/messenger/src/ui/components/Icon.tsx",
+    "../../../packages/client/messenger/src/ui/primitives/Icon.tsx",
     import.meta.url,
   ),
 );

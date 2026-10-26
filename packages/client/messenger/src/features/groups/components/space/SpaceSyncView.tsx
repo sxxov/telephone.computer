@@ -1,4 +1,4 @@
-import { FormRow, FormSection } from "../../../../ui";
+import { Callout, FormBlock, FormRow, FormSection } from "../../../../ui";
 import type { SyncRow } from "../../../sync/usage-text";
 
 export type SpaceSyncViewProps = {
@@ -34,32 +34,34 @@ function tone(row: r<SyncRow>): "accent" | "neutral" | "destructive" {
 export function SpaceSyncView(props: r<SpaceSyncViewProps>) {
   const { row } = props;
   return (
-    <FormSection
-      title="Sync status"
-      {...(props.failure === ""
-        ? {}
-        : { callout: { tone: "destructive", body: props.failure } })}
-    >
-      <FormRow
-        title={row.title}
-        subtitle={row.subtitle}
-        leading={{ kind: "tile", icon: row.icon, tone: tone(row) }}
-      />
-      {row.resume !== null && (
+    <>
+      <FormSection title="Sync status">
         <FormRow
-          title="Resume"
-          busy={props.resuming}
-          disabled={props.resuming}
-          onPress={props.onResume}
+          title={row.title}
+          subtitle={row.subtitle}
+          leading={{ kind: "tile", icon: row.icon, tone: tone(row) }}
         />
+        {row.resume !== null && (
+          <FormRow
+            title="Resume"
+            busy={props.resuming}
+            disabled={props.resuming}
+            onPress={props.onResume}
+          />
+        )}
+        {row.upgrade && (
+          <FormRow
+            title="Upgrade"
+            trailing={{ kind: "chevron" }}
+            onPress={props.onUpgrade}
+          />
+        )}
+      </FormSection>
+      {props.failure !== "" && (
+        <FormBlock>
+          <Callout tone="destructive" body={props.failure} />
+        </FormBlock>
       )}
-      {row.upgrade && (
-        <FormRow
-          title="Upgrade"
-          trailing={{ kind: "chevron" }}
-          onPress={props.onUpgrade}
-        />
-      )}
-    </FormSection>
+    </>
   );
 }

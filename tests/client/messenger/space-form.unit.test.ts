@@ -1,11 +1,7 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
 import "./space-native.support";
-import {
-  confirmDialogProps,
-  type Confirmation,
-} from "../../../packages/client/messenger/src/ui/form/confirm";
-import { windowOf } from "../../../packages/client/messenger/src/ui/form/paging";
+import { windowOf } from "../../../packages/client/messenger/src/lib/paging";
 import {
   createElement,
   draw,
@@ -25,13 +21,10 @@ import {
 // draw with: a SwiftUI `Form` of sections and rows on iOS, a Compose list of
 // Material 3 items on Android. The blocks are render-only.
 
-const FormRow = await load("form/FormRow.tsx", "FormRow");
-const FormSection = await load("form/FormSection.tsx", "FormSection");
-const FormToggle = await load("form/FormToggle.tsx", "FormToggle");
-const FormField = await load("form/FormField.tsx", "FormField");
-const FormProgress = await load("form/FormProgress.tsx", "FormProgress");
-const FormCustom = await load("form/FormCustom.tsx", "FormCustom");
-const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
+const FormRow = await load("lists/FormRow.tsx", "FormRow");
+const FormSection = await load("lists/native/SectionNative.tsx", "FormSection");
+const FormCustom = await load("lists/native/FormCustom.tsx", "FormCustom");
+const FormScreen = await load("screens/form/NativeForm.tsx", "FormScreen");
 
 const noop = () => undefined;
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
@@ -46,187 +39,6 @@ const fontOf = (node: r<Node>) => modifierOf(node, "font");
 const cornersOf = (node: r<Node>) =>
   (modifierOf(node, "clip").shape as { corners: unknown }).corners;
 const colorOf = (node: r<Node>) => modifierOf(node, "foregroundStyle").style;
-
-test("an iOS row is a plain SwiftUI button over its content, labelled with what it draws, and a row without a press is information", () => {
-  useThemeKind("ios");
-  const pressed: string[] = [];
-  const row = draw(FormRow, {
-    title: "Ada",
-    subtitle: "Member",
-    value: "12",
-    leading: createElement("View", { testID: "avatar" }),
-    onPress: () => pressed.push("ada"),
-  });
-  const button = one(row, "SwiftButton");
-  expect(modifierOf(button, "buttonStyle").style).toBe("plain");
-  expect(modifierOf(button, "accessibilityLabel").label).toBe(
-    "Ada, Member, 12",
-  );
-  expect(modifierOf(button, "disabled").disabled).toBe(false);
-  call(button);
-  expect(pressed).toEqual(["ada"]);
-  // The title and the subtitle follow the system's text styles, the subtitle in the quiet colour.
-  const [title, subtitle, value] = nodes(row, "SwiftText");
-  expect(text(title)).toBe("Ada");
-  expect(fontOf(title!).textStyle).toBe("body");
-  expect(text(subtitle)).toBe("Member");
-  expect(fontOf(subtitle!).textStyle).toBe("footnote");
-  expect(colorOf(subtitle!)).toBe(env.theme.tokens.mutedForeground);
-  expect(text(value)).toBe("12");
-  // A leading React Native view is hosted in the row, at its own size.
-  const hosted = one(row, "SwiftRNHostView");
-  expect(hosted.props.matchContents).toBe(true);
-  expect(nodes(row, "View")[0]?.props.testID).toBe("avatar");
-  // Nothing to press: no button, one element for a screen reader.
-  const info = draw(FormRow, { title: "Active.", subtitle: "Since May" });
-  expect(nodes(info, "SwiftButton")).toHaveLength(0);
-  const [wrapper] = nodes(info, "HStack");
-  expect(modifierOf(wrapper!, "accessibilityElement").children).toBe("combine");
-  expect(modifierOf(wrapper!, "accessibilityLabel").label).toBe(
-    "Active., Since May",
-  );
-});
-
-test("an iOS row ends in a check when picked, a spinner while working, or a chevron, and is red, tinted or quiet by its tone", () => {
-  useThemeKind("ios");
-  const names = (props: r<Record<string, unknown>>) =>
-    nodes(
-      draw(FormRow, { title: "Chat", onPress: noop, ...props }),
-      "SwiftImage",
-    ).map((image) => image.props.systemName);
-  expect(names({ selected: true })).toEqual(["checkmark"]);
-  expect(names({ selected: false })).toEqual([]);
-  expect(names({ chevron: true })).toEqual(["chevron.forward"]);
-  expect(
-    nodes(
-      draw(FormRow, { title: "x", busy: true, onPress: noop }),
-      "ProgressView",
-    ),
-  ).toHaveLength(1);
-  const titleColor = (props: r<Record<string, unknown>>) =>
-    modifiersOf(
-      nodes(draw(FormRow, { title: "x", ...props }), "SwiftText")[0]!,
-    ).find((modifier) => modifier.$type === "foregroundStyle")?.style;
-  const { tokens } = env.theme;
-  expect(titleColor({})).toBeUndefined();
-  expect(titleColor({ tone: "tint" })).toBe(tokens.primary);
-  expect(titleColor({ tone: "destructive" })).toBe(tokens.destructive);
-  expect(titleColor({ tone: "tint", disabled: true })).toBe(
-    tokens.disabledForeground,
-  );
-  // A disabled row's button is disabled.
-  const off = draw(FormRow, { title: "x", disabled: true, onPress: noop });
-  expect(modifierOf(one(off, "SwiftButton"), "disabled").disabled).toBe(true);
-});
-
-test("an iOS row swipes from the trailing edge, the destructive action first, and reads the next page when it appears", () => {
-  useThemeKind("ios");
-  const calls: string[] = [];
-  const row = draw(FormRow, {
-    title: "Ada",
-    onPress: noop,
-    swipe: [
-      { label: "Archive", onPress: () => calls.push("archive") },
-      {
-        label: "Remove",
-        destructive: true,
-        onPress: () => calls.push("remove"),
-      },
-    ],
-    onAppear: () => calls.push("appeared"),
-  });
-  const swipe = one(row, "SwipeActions");
-  expect(nodes(swipe, "SwipeActions.Actions")[0]?.props.edge).toBe("trailing");
-  const buttons = nodes(one(row, "SwipeActions.Actions"), "SwiftButton");
-  expect(buttons.map((button) => button.props.label)).toEqual([
-    "Remove",
-    "Archive",
-  ]);
-  expect(buttons[0]?.props.role).toBe("destructive");
-  expect(buttons[1]?.props.role).toBeUndefined();
-  call(buttons[0]!);
-  call(buttons[1]!);
-  expect(calls).toEqual(["remove", "archive"]);
-  (
-    modifierOf(nodes(row, "SwiftButton")[0]!, "onAppear")
-      .eventListener as () => void
-  )();
-  expect(calls.at(-1)).toBe("appeared");
-  // Without swipe actions the row is bare.
-  expect(
-    nodes(draw(FormRow, { title: "x", onPress: noop }), "SwipeActions"),
-  ).toHaveLength(0);
-});
-
-test("an Android row is a Material 3 list item, clickable when it has a press, with a checkbox that takes no tap of its own", () => {
-  useThemeKind("android");
-  const pressed: string[] = [];
-  const row = draw(FormRow, {
-    title: "Ada",
-    subtitle: "Member",
-    leading: createElement("View", { testID: "avatar" }),
-    selected: true,
-    onPress: () => pressed.push("ada"),
-  });
-  const item = one(row, "ListItem");
-  const click = modifierOf(item, "clickable");
-  (click.eventListener as () => void)();
-  expect(pressed).toEqual(["ada"]);
-  expect(modifierOf(item, "semantics").contentDescription).toBe("Ada, Member");
-  expect(text(one(row, "ListItem.HeadlineContent"))).toBe("Ada");
-  expect(text(one(row, "ListItem.SupportingContent"))).toBe("Member");
-  expect(one(row, "ComposeRNHostView").props.matchContents).toBe(true);
-  // The mark is Material's checkbox, ticked, with no change handler: the row's tap picks.
-  const box = one(one(row, "ListItem.TrailingContent"), "Checkbox");
-  expect(box.props.value).toBe(true);
-  expect(box.props.onCheckedChange).toBeUndefined();
-  expect(
-    one(
-      draw(FormRow, { title: "x", selected: false, onPress: noop }),
-      "Checkbox",
-    ).props.value,
-  ).toBe(false);
-  // No chevrons, no swipe on Android; a plain row has no click; a disabled one neither.
-  const plain = draw(FormRow, {
-    title: "x",
-    chevron: true,
-    swipe: [{ label: "a", onPress: noop }],
-  });
-  expect(nodes(plain, "ListItem.TrailingContent")).toHaveLength(0);
-  expect(nodes(plain, "SwipeActions")).toHaveLength(0);
-  expect(modifiersOf(one(plain, "ListItem")).map((m) => m.$type)).toEqual([
-    "semantics",
-  ]);
-  const off = draw(FormRow, { title: "x", disabled: true, onPress: noop });
-  expect(modifiersOf(one(off, "ListItem")).map((m) => m.$type)).toEqual([
-    "semantics",
-  ]);
-  // A value and a spinner end the row; the title's colour follows the tone.
-  expect(
-    text(
-      one(
-        draw(FormRow, { title: "x", value: "12" }),
-        "ListItem.TrailingContent",
-      ),
-    ),
-  ).toBe("12");
-  expect(
-    nodes(draw(FormRow, { title: "x", busy: true }), "CircularProgress"),
-  ).toHaveLength(1);
-  const { tokens } = env.theme;
-  const colors = (props: r<Record<string, unknown>>) =>
-    one(draw(FormRow, { title: "x", ...props }), "ListItem").props.colors;
-  expect(colors({ tone: "tint" })).toMatchObject({
-    contentColor: tokens.primary,
-    containerColor: "transparent",
-  });
-  expect(colors({ tone: "destructive" })).toMatchObject({
-    contentColor: tokens.destructive,
-  });
-  expect(colors({ disabled: true })).toMatchObject({
-    contentColor: tokens.disabledForeground,
-  });
-});
 
 test("a section is SwiftUI's Section on iOS and a titled segmented list on Android, the outer corners large and the inner small", () => {
   useThemeKind("ios");
@@ -265,7 +77,9 @@ test("a section is SwiftUI's Section on iOS and a titled segmented list on Andro
     { topStart: 4, topEnd: 4, bottomStart: outer, bottomEnd: outer },
   ]);
   for (const column of columns.slice(1, 4))
-    expect(modifierOf(column, "background").color).toBe(env.theme.tokens.card);
+    expect(modifierOf(column, "background").color).toBe(
+      env.theme.color.surface.screen.raised,
+    );
   // A one-row section is rounded all round; it opens with the group gap, untitled.
   const single = nodes(
     draw(FormSection, { children: rows.slice(0, 1) }),
@@ -278,148 +92,6 @@ test("a section is SwiftUI's Section on iOS and a titled segmented list on Andro
     bottomStart: outer,
     bottomEnd: outer,
   });
-});
-
-test("a switch row is SwiftUI's Toggle on iOS and a list item that flips its switch on Android", () => {
-  useThemeKind("ios");
-  const changed: boolean[] = [];
-  const props = {
-    label: "Select all chats",
-    subtitle: "Includes chats you link later",
-    value: false,
-    onValueChange: (value: boolean) => changed.push(value),
-  };
-  const ios = draw(FormToggle, props);
-  const toggle = one(ios, "Toggle");
-  expect(toggle.props.isOn).toBe(false);
-  expect(nodes(toggle, "SwiftText").map((node) => text(node))).toEqual([
-    "Select all chats",
-    "Includes chats you link later",
-  ]);
-  call(toggle, "onIsOnChange", true);
-  expect(modifierOf(toggle, "disabled").disabled).toBe(false);
-  expect(
-    modifierOf(
-      one(draw(FormToggle, { ...props, disabled: true }), "Toggle"),
-      "disabled",
-    ).disabled,
-  ).toBe(true);
-  useThemeKind("android");
-  const android = draw(FormToggle, { ...props, value: true });
-  const item = one(android, "ListItem");
-  (modifierOf(item, "clickable").eventListener as () => void)();
-  expect(changed).toEqual([true, false]);
-  expect(modifierOf(item, "semantics").contentDescription).toBe(
-    "Select all chats, Includes chats you link later",
-  );
-  const switchNode = one(android, "ComposeSwitch");
-  expect(switchNode.props).toMatchObject({ value: true, enabled: true });
-  expect(switchNode.props.onCheckedChange).toBeUndefined();
-  const off = draw(FormToggle, { ...props, disabled: true });
-  expect(modifiersOf(one(off, "ListItem")).map((m) => m.$type)).toEqual([
-    "semantics",
-  ]);
-  expect(one(off, "ComposeSwitch").props.enabled).toBe(false);
-});
-
-test("a field row that keeps its own text is the kit's text field: labelled, the keyboard, capitals and action key of its kind, and it starts again from its first text on a new reset key", () => {
-  const submitted: string[] = [];
-  const props = {
-    label: "Email",
-    placeholder: "name@example.com",
-    initial: "",
-    onChange: noop,
-    onSubmit: (typed: string) => submitted.push(typed),
-    kind: "email",
-    maxLength: 80,
-    resetKey: 2,
-  };
-  useThemeKind("ios");
-  const ios = draw(FormField, props);
-  expect(one(ios, "LabeledContent").props.label).toBe("Email");
-  const input = one(ios, "SwiftTextField");
-  expect(input.props).toMatchObject({
-    placeholder: "name@example.com",
-    maxLength: 80,
-  });
-  expect(modifierOf(input, "keyboardType").keyboardType).toBe("email-address");
-  expect(
-    modifierOf(input, "textInputAutocapitalization").autocapitalization,
-  ).toBe("never");
-  (modifierOf(input, "onSubmit").eventListener as () => void)();
-  expect(submitted).toEqual([""]);
-  const name = one(
-    draw(FormField, {
-      label: "Space name",
-      initial: "Fam",
-      onChange: noop,
-      disabled: true,
-    }),
-    "SwiftTextField",
-  );
-  expect((name.props.text as { get: () => string }).get()).toBe("Fam");
-  expect(modifierOf(name, "disabled").disabled).toBe(true);
-  expect(modifierOf(name, "keyboardType").keyboardType).toBe("default");
-  expect(name.props.maxLength).toBeUndefined();
-  useThemeKind("android");
-  const android = draw(FormField, props);
-  expect(text(one(android, "OutlinedTextField.Label"))).toBe("Email");
-  expect(one(android, "OutlinedTextField").props.keyboardOptions).toMatchObject(
-    { capitalization: "none", keyboardType: "email" },
-  );
-  // A new reset key empties what was typed: the field starts again from its first text.
-  useThemeKind("ios");
-  const shown = mount(FormField, { ...props, initial: "" });
-  call(one(shown.tree, "SwiftTextField"), "onTextChange", "aisha@");
-  shown.flush();
-  shown.update({ ...props, initial: "", resetKey: 3 });
-  shown.flush();
-  const box = one(shown.tree, "SwiftTextField").props.text as {
-    get: () => string;
-  };
-  expect(box.get()).toBe("");
-});
-
-test("a progress row is the system progress view over its words, waiting while nothing is known, and says its percentage", () => {
-  useThemeKind("ios");
-  const half = draw(FormProgress, {
-    title: "1,240 of 18,000 messages read",
-    fraction: 0.5,
-    note: "12 messages could not be read",
-  });
-  const bar = one(half, "ProgressView");
-  expect(bar.props.value).toBe(0.5);
-  expect(modifierOf(bar, "progressViewStyle").style).toBe("linear");
-  // VoiceOver reads the row as one element, the line under the bar included (DR-09).
-  expect(modifierOf(one(half, "VStack"), "accessibilityLabel").label).toBe(
-    "1,240 of 18,000 messages read, 50 percent, 12 messages could not be read",
-  );
-  expect(nodes(half, "SwiftText").map((node) => text(node))).toEqual([
-    "1,240 of 18,000 messages read",
-    "12 messages could not be read",
-  ]);
-  const waiting = draw(FormProgress, {
-    title: "Looking for messages to read",
-    fraction: null,
-  });
-  expect(one(waiting, "ProgressView").props.value).toBeUndefined();
-  expect(modifierOf(one(waiting, "VStack"), "accessibilityLabel").label).toBe(
-    "Looking for messages to read",
-  );
-  useThemeKind("android");
-  const android = draw(FormProgress, {
-    title: "Read",
-    fraction: 0.25,
-    note: null,
-  });
-  expect(one(android, "LinearProgress").props.progress).toBe(0.25);
-  expect(
-    modifierOf(one(android, "ListItem"), "semantics").contentDescription,
-  ).toBe("Read, 25 percent");
-  expect(
-    one(draw(FormProgress, { title: "x", fraction: null }), "LinearProgress")
-      .props.progress,
-  ).toBeUndefined();
 });
 
 test("a form fills its screen in a host, ends above the bottom action (iOS: runs under it with room to scroll clear), and hosts a React Native view at its width", () => {
@@ -485,67 +157,6 @@ test("a form fills its screen in a host, ends above the bottom action (iOS: runs
       .filter((width) => width !== undefined);
   expect(iosWidth({ bare: true })).toEqual([env.window.width - 32]);
   expect(iosWidth({ bare: true, full: true })).toEqual([env.window.width]);
-});
-
-test("a confirmation becomes a dialog whose every action closes it first and runs with the text typed", () => {
-  const log: string[] = [];
-  const on = {
-    onText: (value: string) => log.push(`text ${value}`),
-    close: () => log.push("close"),
-  };
-  expect(confirmDialogProps(null, "", on)).toMatchObject({
-    visible: false,
-    title: "",
-    actions: [],
-  });
-  const asked: Confirmation = {
-    title: "Remove Ada from the Space?",
-    message: "They lose access.",
-    actions: [
-      {
-        label: "Remove",
-        tone: "destructive",
-        run: (typed) => log.push(`run ${typed}`),
-      },
-    ],
-  };
-  const plain = confirmDialogProps(asked, "", on);
-  expect(plain).toMatchObject({
-    visible: true,
-    title: "Remove Ada from the Space?",
-    message: "They lose access.",
-  });
-  expect(plain.field).toBeUndefined();
-  expect(plain.actions).toHaveLength(1);
-  expect(plain.actions[0]).toMatchObject({
-    label: "Remove",
-    tone: "destructive",
-  });
-  plain.actions[0]!.onPress();
-  plain.onCancel();
-  expect(log).toEqual(["close", "run ", "close"]);
-  log.length = 0;
-  const prompt = confirmDialogProps(
-    {
-      title: "Invite by email",
-      field: { label: "Email to invite", autoCapitalize: "none" },
-      actions: [
-        { label: "Invite", run: (typed) => log.push(`invite ${typed}`) },
-      ],
-    },
-    "mei@example.com",
-    on,
-  );
-  expect(prompt.field).toMatchObject({
-    label: "Email to invite",
-    value: "mei@example.com",
-    autoCapitalize: "none",
-  });
-  expect(prompt.message).toBeUndefined();
-  prompt.field?.onChangeText("x");
-  prompt.actions[0]!.onPress();
-  expect(log).toEqual(["text x", "close", "invite mei@example.com"]);
-  expect(prompt.actions[0]?.tone).toBeUndefined();
 });
 
 test("a long list is drawn a window at a time: the first hundred rows, then a hundred more with each page", () => {

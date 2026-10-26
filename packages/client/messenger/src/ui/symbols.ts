@@ -14,8 +14,6 @@ import {
 import { ICONS, type IconName } from "./icons";
 import type { IconRole } from "./primitives/iconSize";
 import { toneColor, useControlState, type IconTone } from "./primitives/tone";
-import { ANDROID_SIZES } from "./theme/sizes";
-import type { TokenName } from "./theme/theme";
 import { useTheme } from "./theme/useTheme";
 
 /**
@@ -51,12 +49,6 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "remember",
   "share",
 ];
-
-/**
- * @deprecated The size Material 3 draws an icon in a bar at, in dp: the
- * `button` icon role. Native hosts take a role through `useNativeIcon`.
- */
-export const BAR_SYMBOL_SIZE = ANDROID_SIZES.icon.button.glyph;
 
 /** A symbol as a native component takes it, on each platform. */
 type NativeSymbol = { ios: SFSymbol; android: ImageSourcePropType | null };
@@ -107,11 +99,12 @@ function drawNativeSymbol(
 }
 
 /**
- * Draws the symbols a bar will show before it does, in one colour, so the first
- * bar that asks for them finds them drawn. Android only: on iOS the system
- * draws the SF Symbol.
+ * Draws the symbols a native host will show before it does, at one size and
+ * in one colour, so the first host that asks for them finds them drawn: the
+ * root draws the bar's at the `button` role's size. Android only: on iOS the
+ * system draws the SF Symbol.
  *
- * @public Called by the root layout.
+ * @public Called by the root and by a bar's buttons.
  */
 export async function warmNativeSymbols(
   names: readonly IconName[],
@@ -144,8 +137,11 @@ export function nativeSymbolOf(
   return { ios: ICONS[name].ios, android };
 }
 
+/** The text colour a native symbol is drawn in: the label colour, or the quiet one. */
+type SymbolTone = "primary" | "secondary";
+
 /**
- * A symbol of a semantic name in a colour token, for a native bar or control.
+ * A symbol of a semantic name in a text colour, for a native bar or control.
  * On Android the image is drawn the first time it is asked for and the caller
  * renders again when it is ready (a bar draws without the icon for that moment;
  * `warmNativeSymbols` draws the bar symbols at start). A failure to draw is
@@ -157,9 +153,9 @@ export function nativeSymbolOf(
 export function useNativeSymbol(
   name: IconName,
   size: number,
-  token: TokenName,
+  tone: SymbolTone,
 ): NativeSymbol {
-  return useDrawnSymbol(name, size, useTheme().tokens[token]);
+  return useDrawnSymbol(name, size, useTheme().color.text[tone]);
 }
 
 /**

@@ -25,8 +25,8 @@ import {
 import { useWindowDimensions, View } from "react-native";
 import { badgeCap } from "../../lib/format";
 import { IconButtonView } from "../../../modules/material-expressive";
-import { NativeHost } from "../components/NativeHost";
-import { iosHitArea } from "../components/nativeModifiers";
+import { NativeHost } from "../primitives/NativeHost";
+import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { spaceOf } from "../primitives/layout";
 import type { Theme } from "../theme/theme";

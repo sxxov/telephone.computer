@@ -13,5 +13,4 @@ export { SelectableList, type SelectableListProps } from "./SelectableList";
 export { SelectedStrip, type SelectedStripProps } from "./SelectedStrip";
 export { SignInProviders, type SignInProvidersProps } from "./SignInProviders";
 export { Art } from "./illustration";
-export { PickerHost } from "./PickerHost";
 export { pickers } from "./pickers";

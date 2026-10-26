@@ -1,10 +1,10 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { BrandLogo } from "../../components/BrandLogo";
-import { Icon } from "../../components/Icon";
+import { BrandArt } from "../../identity/art/BrandArt";
+import { Icon } from "../../primitives/Icon";
 import type { IconName } from "../../icons";
-import type { TokenName } from "../../theme/theme";
+import type { IconTone } from "../../primitives/tone";
 import { useTheme } from "../../theme/useTheme";
 import { InlineDisc, useArtScale } from "./parts";
 
@@ -21,7 +21,7 @@ export function Person(props: r<{ size: number; network?: SourceNetwork }>) {
     <View style={{ width: size, height: size }}>
       <InlineDisc size={props.size} fill="avatar" />
       {props.network === undefined ? null : (
-        <BrandLogo
+        <BrandArt
           network={props.network}
           size={badge * scale}
           layout={{
@@ -53,7 +53,7 @@ export function People(props: r<{ count: number; size: number }>) {
             marginLeft: index === 0 ? 0 : -8 * scale,
             alignItems: "center",
             justifyContent: "center",
-            backgroundColor: theme.tokens.card,
+            backgroundColor: theme.color.surface.screen.raised,
           }}
         >
           <View
@@ -81,7 +81,9 @@ export function Message(props: r<{ width: number; mine?: boolean }>) {
         width: props.width * scale,
         height: (mine ? 26 : 30) * scale,
         borderRadius: 14 * scale,
-        backgroundColor: mine ? theme.tokens.bubbleOut : theme.tokens.bubbleIn,
+        backgroundColor: mine
+          ? theme.color.accent.fill
+          : theme.color.surface.screen.raised,
         alignSelf: mine ? "flex-end" : "flex-start",
       }}
     />
@@ -97,7 +99,7 @@ export function Screen(props: r<{ children: ReactNode }>) {
       style={{
         flex: 1,
         borderRadius: 26 * scale,
-        backgroundColor: theme.tokens.muted,
+        backgroundColor: theme.color.surface.screen.inset,
         padding: 12 * scale,
         paddingTop: 32 * scale,
         gap: 8 * scale,
@@ -111,14 +113,14 @@ export function Screen(props: r<{ children: ReactNode }>) {
 
 /** A symbol on its own in a picture, in one of the theme's colours. */
 export function Glyph(
-  props: r<{ icon: IconName; size: number; tone?: TokenName }>,
+  props: r<{ icon: IconName; size: number; tone?: IconTone }>,
 ) {
   const scale = useArtScale();
   return (
     <Icon
       name={props.icon}
-      size={Math.round(props.size * scale)}
-      color={props.tone ?? "primary"}
+      size={{ points: Math.round(props.size * scale) }}
+      tone={props.tone ?? "accent"}
     />
   );
 }

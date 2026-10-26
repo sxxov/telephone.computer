@@ -1,6 +1,6 @@
 import { View } from "react-native";
-import { HIDDEN } from "../components/a11y";
-import { shapeName } from "../components/ExpressiveShape";
+import { HIDDEN } from "../primitives/a11y";
+import { shapeName } from "./shape/ExpressiveShape";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { marks } from "../theme/marks";

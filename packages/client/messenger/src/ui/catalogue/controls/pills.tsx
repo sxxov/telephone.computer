@@ -74,7 +74,9 @@ export function ChipPage() {
 function Bleed(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
   return (
-    <View style={{ marginHorizontal: -theme.space.lg }}>{props.children}</View>
+    <View style={{ marginHorizontal: -theme.spacing[4] }}>
+      {props.children}
+    </View>
   );
 }
 

@@ -18,15 +18,15 @@ export type PickRequest = PickOptions & {
   settle: (key: string | null) => void;
 };
 
-/** The pick on screen; `PickerHost` draws it. */
+/** The pick on screen; `DialogHost` draws it. */
 export const pickerSlot = createSlot<PickRequest>();
 
 /**
  * A searchable single choice asked from anywhere, a native form's row
  * included (a form's children are native views, so a sheet is never one of
- * them): the caller awaits the key, and `PickerHost`, mounted once beside
- * the screen's content, draws the `SearchablePickerSheet`. It resolves with
- * null when the person dismisses the sheet.
+ * them): the caller awaits the key, and `DialogHost`, mounted once at the
+ * root, draws the `SearchablePickerSheet`. It resolves with null when the
+ * person dismisses the sheet.
  */
 export const pickers = {
   pick: (options: r<PickOptions>) =>

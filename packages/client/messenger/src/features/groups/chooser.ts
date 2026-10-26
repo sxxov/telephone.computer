@@ -81,7 +81,6 @@ export function chatsByName(
 export type ChooserChat = {
   key: string;
   name: string;
-  seed: string;
   badge: ChatListRow["summary"]["network"];
   subtitle: string;
   group: string;
@@ -93,7 +92,6 @@ export function chooserChat(row: r<ChatListRow>): ChooserChat {
   return {
     key: row.chatKey,
     name,
-    seed: row.chatKey,
     badge: row.summary.network,
     subtitle: chatSubtitle(row),
     group: sectionLetter(name),

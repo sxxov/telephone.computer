@@ -1,5 +1,4 @@
 import { inviteMessage } from "../../invite-link";
-import type { ActionPresenter } from "../../../../ui/form/actions";
 
 /**
  * Opens the share sheet with the message that invites to a Space: the one
@@ -8,9 +7,9 @@ import type { ActionPresenter } from "../../../../ui/form/actions";
  * carries the link, which opens the app on a phone that has it.
  */
 export function shareInvite(
-  presenter: r<ActionPresenter>,
+  share: (message: string) => Promise<void>,
   spaceName: string,
   token: string,
 ): void {
-  presenter.share(inviteMessage(spaceName, token));
+  void share(inviteMessage(spaceName, token));
 }

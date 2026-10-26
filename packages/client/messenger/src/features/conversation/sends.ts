@@ -70,7 +70,7 @@ function statusOf(mark: SendMark): BubbleView["status"] {
  */
 export function sendRows(
   records: readonly r<SendRecord>[],
-  radius: r<Pick<Radii, "bubble" | "bubbleTight">>,
+  radius: r<Pick<Radii, "bubble" | "bubbleJoined">>,
   retryable: boolean,
 ): readonly SendRow[] {
   const last = records.length - 1;

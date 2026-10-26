@@ -6,7 +6,12 @@ import { IconPage, NativeTextPage, TextPage } from "./pages";
 /** The pages of `src/ui/primitives`: every variant and state of each. */
 export const PRIMITIVE_PAGES: readonly CataloguePage[] = [
   entry("text", "Text", ["Text"], TextPage),
-  entry("native-text", "Native text", ["NativeText"], NativeTextPage),
+  entry(
+    "native-text",
+    "Native text",
+    ["NativeText", "NativeHost"],
+    NativeTextPage,
+  ),
   entry("icon", "Icon", ["Icon"], IconPage),
   entry("surface", "Surface", ["Surface"], SurfacePage),
   entry("box", "Box", ["Box"], BoxPage),

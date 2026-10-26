@@ -509,7 +509,7 @@ test("a flow step: the large title on both platforms, the blocks a section apart
 
 test("a flow step with stages of its own: its back replaces the stack's back and swipe", async () => {
   onPlatform("android");
-  await warmNativeSymbols(["back"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(["back"], 24, env.theme.color.text.primary);
   const back = () => "back";
   const tree = draw(FlowPage, { ...step, onBack: back });
   expect(barOf(tree)).toMatchObject({
@@ -552,7 +552,7 @@ test("selection mode: Android's contextual bar holds the close and the actions; 
   await warmNativeSymbols(
     ["close", "forwardMessage", "copy", "trash"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   const android = draw(SelectionBar, selection);
   expect(barOf(android)).toMatchObject({

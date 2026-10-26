@@ -26,149 +26,20 @@ import { words } from "./ui-kit.support";
 // mark, progress, segmented control, the
 // letter index and the bottom action's text secondary.
 
-const SelectMark = await load("components/SelectMark.tsx", "SelectMark");
-const StepProgress = await load("components/StepProgress.tsx", "StepProgress");
 const SegmentedControl = await load(
-  "components/SegmentedControl.tsx",
+  "controls/native/SegmentsNative.tsx",
   "SegmentedControl",
 );
-const RemovableAvatar = await load(
-  "components/RemovableAvatar.tsx",
-  "RemovableAvatar",
-);
-const LetterIndex = await load("components/LetterIndex.tsx", "LetterIndex");
+const LetterIndex = await load("lists/native/LetterStrip.tsx", "LetterIndex");
 const SpaceIconPicker = await load(
   "identity/SpaceIconPicker.tsx",
   "SpaceIconPicker",
 );
-const SpaceIcon = await load("components/SpaceIcon.tsx", "SpaceIcon");
-const BottomAction = await load("components/BottomAction.tsx", "BottomAction");
 
 const noop = () => undefined;
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
   (node.props[prop] as (...args: readonly unknown[]) => void)(...args);
-
-test("a select mark is the system checkmark in the tint on iOS, nothing when off, and no host", () => {
-  useThemeKind("ios-glass");
-  const on = draw(SelectMark, { checked: true });
-  expect(styleOf(nodes(on, "View")[0]!)).toMatchObject({
-    width: 24,
-    height: 24,
-  });
-  // The SF Symbol of the table, semibold, drawn by the system: no native host per row.
-  const [check] = symbols(on, "check");
-  expect(check?.props).toMatchObject({
-    size: 20,
-    weight: "semibold",
-    tintColor: env.theme.tokens.primary,
-  });
-  expect(nodes(on, "SwiftHost")).toHaveLength(0);
-  const off = draw(SelectMark, { checked: false });
-  expect(symbols(off, "check")).toHaveLength(0);
-  // The box keeps its room when off, so a row does not move as it is selected.
-  expect(styleOf(nodes(off, "View")[0]!)).toMatchObject({
-    width: 24,
-    height: 24,
-  });
-  for (const tree of [on, off]) {
-    expect(decorations(tree)).toEqual([]);
-    // Decoration: the row says whether it is selected.
-    expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
-      true,
-    );
-  }
-});
-
-test("on Android a row's select mark is the Material checkbox symbol in the tokens, with no host", () => {
-  for (const [kind, tint, quiet] of [
-    ["android", "#171717", "#4A4A4A"],
-    ["android-dark", "#EDEDED", "#A3A3A3"],
-  ] as const) {
-    useThemeKind(kind);
-    for (const checked of [true, false]) {
-      const tree = draw(SelectMark, { checked });
-      const name = checked ? "checkboxOn" : "checkboxOff";
-      const [symbol] = symbols(tree, name);
-      expect(symbol?.props).toMatchObject({
-        tintColor: checked ? tint : quiet,
-        size: 24,
-      });
-      expect(iconNames(tree)).toEqual([name]);
-      // Symbols, not native views: a long list of rows holds no ComposeView.
-      expect(nodes(tree, "ComposeHost")).toHaveLength(0);
-      expect(nodes(tree, "Checkbox")).toHaveLength(0);
-      // Decoration: the row says whether it is selected.
-      expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
-        true,
-      );
-    }
-  }
-  expect(ICONS.checkboxOn).toEqual({
-    ios: "checkmark.square.fill",
-    android: "check_box",
-  });
-  expect(ICONS.checkboxOff).toEqual({
-    ios: "square",
-    android: "check_box_outline_blank",
-  });
-});
-
-test("a standalone select mark on Android is Material's checkbox in the tokens, which takes no touch of its own", () => {
-  for (const [kind, tint, onTint, quiet] of [
-    ["android", "#171717", "#FFFFFF", "#4A4A4A"],
-    ["android-dark", "#EDEDED", "#0A0A0A", "#A3A3A3"],
-  ] as const) {
-    useThemeKind(kind);
-    for (const checked of [true, false]) {
-      const tree = draw(SelectMark, { checked, standalone: true });
-      const [box] = nodes(tree, "Checkbox");
-      expect(box?.props).toMatchObject({
-        value: checked,
-        colors: {
-          checkedColor: tint,
-          checkmarkColor: onTint,
-          uncheckedColor: quiet,
-        },
-      });
-      // No handler: the row is what is pressed.
-      expect(box?.props.onCheckedChange).toBeUndefined();
-      expect(nodes(tree, "ComposeHost")[0]?.props.matchContents).toBe(true);
-      expect(nodes(tree, "View")[0]?.props.accessibilityElementsHidden).toBe(
-        true,
-      );
-      expect(iconNames(tree)).toEqual([]);
-    }
-  }
-  // On iOS the mark is the same system checkmark either way.
-  useThemeKind("ios");
-  expect(
-    symbols(draw(SelectMark, { checked: true, standalone: true }), "check"),
-  ).toHaveLength(1);
-});
-
-test("step progress is one native bar filled to the step's share, and speaks as one element", () => {
-  useThemeKind("ios-glass");
-  const tree = draw(StepProgress, { step: 2, total: 4 });
-  const [root] = nodes(tree, "View");
-  expect(root?.props).toMatchObject({
-    accessible: true,
-    accessibilityRole: "progressbar",
-    accessibilityLabel: "Step 2 of 4",
-    accessibilityValue: { min: 1, max: 4, now: 2 },
-  });
-  // One bar, the shared native progress view, hidden from a screen reader.
-  expect(nodes(tree, "ProgressView")).toHaveLength(1);
-  expect(nodes(tree, "ProgressView")[0]?.props.value).toBe(0.5);
-  expect(nodes(tree, "View")[1]?.props.accessibilityElementsHidden).toBe(true);
-  expect(text(tree)).toBe("Step 2 of 4");
-  expect(decorations(tree)).toEqual([]);
-  const last = draw(StepProgress, { step: 4, total: 4 });
-  expect(nodes(last, "ProgressView")[0]?.props.value).toBe(1);
-  useThemeKind("android");
-  const android = draw(StepProgress, { step: 1, total: 4 });
-  expect(nodes(android, "LinearProgress")[0]?.props.progress).toBe(0.25);
-});
 
 const OPTIONS = [
   { key: "monthly", label: "Monthly" },
@@ -243,33 +114,14 @@ test("on Android a segmented control is Material's single-choice segmented butto
       "Yearly · Save [X]%",
     ]);
     expect(buttons[0]?.props.colors).toMatchObject({
-      activeContainerColor: env.theme.tokens.secondary,
-      inactiveContentColor: env.theme.tokens.foreground,
+      activeContainerColor: env.theme.color.surface.screen.inset,
+      inactiveContentColor: env.theme.color.text.primary,
     });
     (buttons[0]?.props.onClick as () => void)();
     expect(chosen).toEqual(["monthly"]);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
   }
-});
-
-test("a removable avatar names the chat to remove, shows a close badge and a short name", () => {
-  useThemeKind("ios-glass");
-  const removed: string[] = [];
-  const tree = draw(RemovableAvatar, {
-    name: "Tan family",
-    seed: "key-1",
-    network: "whatsapp",
-    shortName: "Tan",
-    onRemove: () => removed.push("tan"),
-  });
-  const button = pressable(tree, "Remove Tan family");
-  expect(button.props.accessibilityRole).toBe("button");
-  expect(symbols(tree, "close")).toHaveLength(1);
-  expect(text(tree)).toContain("Tan");
-  call(button);
-  expect(removed).toEqual(["tan"]);
-  expect(decorations(tree)).toEqual([]);
 });
 
 test("the letter index is one adjustable strip: a touch jumps to the letter under it, a drag jumps at each letter, and a screen reader steps through the letters", () => {
@@ -294,7 +146,7 @@ test("the letter index is one adjustable strip: a touch jumps to the letter unde
   expect(marks.map((node) => text(node))).toEqual(letters);
   expect(styleOf(marks[0]!)).toMatchObject({
     fontSize: 11,
-    color: env.theme.tokens.primary,
+    color: env.theme.color.accent.fill,
   });
   // The letters take no touch of their own and are hidden from a screen reader: the strip is the one control.
   expect(nodes(mounted.tree, "Pressable")).toHaveLength(0);
@@ -307,7 +159,9 @@ test("the letter index is one adjustable strip: a touch jumps to the letter unde
   handler("onPanResponderGrant")(at(2));
   expect(jumped).toEqual(["A"]);
   mounted.update(props);
-  expect(styleOf(strip()).backgroundColor).toBe(env.theme.tokens.muted);
+  expect(styleOf(strip()).backgroundColor).toBe(
+    env.theme.color.surface.screen.inset,
+  );
   // A drag jumps at each new letter, never twice at one, and keeps to the two ends.
   handler("onPanResponderMove")(at(9));
   handler("onPanResponderMove")(at(31));
@@ -410,74 +264,4 @@ test("the picker's swatches are the Space icon palette, not the avatar's grey, a
   expect(
     labels(picker({ value: { glyph: "rocket", color: "teal" } }).tree),
   ).toContain("Choose Space icon");
-});
-
-test("a Space icon is a round glyph on its own colour, or the name's neutral monogram until it has one", () => {
-  useThemeKind("ios-glass");
-  const chosen = draw(SpaceIcon, {
-    look: { icon: "trophy", tone: 2 },
-    name: "Family",
-    size: 64,
-  });
-  expect(symbols(chosen, "trophy")).toHaveLength(1);
-  expect(styleOf(nodes(chosen, "View")[0]!)).toMatchObject({
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: env.theme.spaceIconTints[2]?.background,
-  });
-  expect(decorations(chosen)).toEqual([]);
-  const bare = draw(SpaceIcon, { look: null, name: "Family", size: 64 });
-  expect(text(bare)).toBe("F");
-  expect(symbols(bare, "trophy")).toHaveLength(0);
-  // A colour this app does not know is drawn on the avatar's neutral grey (a null tone), not guessed.
-  const unknown = draw(SpaceIcon, {
-    look: { icon: "trophy", tone: null },
-    name: "Family",
-    size: 64,
-  });
-  expect(symbols(unknown, "trophy")).toHaveLength(1);
-  expect(styleOf(nodes(unknown, "View")[0]!)).toMatchObject({
-    width: 64,
-    borderRadius: 32,
-    backgroundColor: env.theme.avatar.background,
-  });
-  // With no icon chosen the circle is the avatar's neutral grey, not one of the Space colours.
-  expect(
-    styleOf(
-      nodes(bare, "View").find((node) => styleOf(node).overflow === "hidden")!,
-    ).backgroundColor,
-  ).toBe(env.theme.avatar.background);
-  // With no name yet the circle still has a letter.
-  expect(text(draw(SpaceIcon, { look: null, name: " ", size: 64 }))).toBe("S");
-});
-
-test("a plain text secondary sits in the stack above the primary", () => {
-  useThemeKind("ios-glass");
-  env.insets.bottom = 34;
-  // Nothing is drawn behind the buttons (no fade, no bar): only the stack, in its own View.
-  const stack = (secondary: unknown) => {
-    const tree = draw(BottomAction, {
-      primary: { label: "Subscribe", onPress: noop },
-      ...(secondary === undefined ? {} : { secondary }),
-    });
-    expect(nodes(tree, "View")).toHaveLength(1);
-    return styleOf(nodes(tree, "View")[0]!);
-  };
-  expect(stack(undefined)).toMatchObject({ bottom: 34 + 8, left: 16 });
-  expect(stack({ label: "Skip", onPress: noop })).toMatchObject({ gap: 8 });
-  const tree = draw(BottomAction, {
-    primary: { label: "Subscribe", onPress: noop },
-    secondary: { label: "Restore purchase", onPress: noop, variant: "text" },
-  });
-  // The text secondary has no glass behind it, and the primary's is the system button's own.
-  expect(nodes(tree, "GlassView")).toHaveLength(0);
-  expect(
-    nodes(tree, "SwiftButton").map(
-      (button) => modifierOf(button, "buttonStyle").style,
-    ),
-  ).toEqual(["borderless", "glassProminent"]);
-  expect(
-    nodes(tree, "Pressable").map((node) => node.props.accessibilityLabel),
-  ).toEqual(["Restore purchase", "Subscribe"]);
 });

@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
-import { hitSlopFor } from "../../components/hit";
-import { SheetHandle } from "../../components/Sheet";
+import { hitSlopFor } from "../../primitives/hit";
+import { SheetHandle } from "../../overlays/native/SheetHandle";
 import { Surface } from "../../primitives/Surface";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
@@ -82,7 +82,7 @@ function Handle(props: r<{ onCollapse: () => void; label: string }>) {
  */
 export function ReplySheet(props: r<ReplySheetProps>) {
   const theme = useTheme();
-  const inset = theme.space.lg;
+  const inset = theme.spacing[4];
   // The gesture and its motion are gesture-handler's and Reanimated's handles, held here rather than passed in.
   const drag = useSheetDrag(props.onCollapse);
   return (
@@ -111,7 +111,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
             <View
               style={{
                 paddingHorizontal: inset,
-                paddingBottom: theme.space.md,
+                paddingBottom: theme.spacing[3],
                 borderBottomWidth: 1,
                 borderBottomColor: theme.color.line.separator,
                 marginHorizontal: 0,
@@ -120,7 +120,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
               {props.replied}
             </View>
           )}
-          <View style={{ height: theme.space.md }} />
+          <View style={{ height: theme.spacing[3] }} />
           <ScrollView
             // A suggestion tapped while the Ask field has the keyboard acts at once.
             keyboardShouldPersistTaps="handled"
@@ -129,7 +129,7 @@ export function ReplySheet(props: r<ReplySheetProps>) {
           >
             {props.suggestions}
           </ScrollView>
-          <View style={{ padding: inset, paddingTop: theme.space.md }}>
+          <View style={{ padding: inset, paddingTop: theme.spacing[3] }}>
             {props.ask}
           </View>
         </Surface>

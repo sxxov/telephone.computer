@@ -6,8 +6,9 @@ import {
   TRY_AGAIN,
   type PagedRead,
 } from "../../lib";
-import type { CalloutProps } from "../feedback/Callout";
-import { NativeRow } from "../form/NativeRow";
+import { Callout, type CalloutProps } from "../feedback/Callout";
+import { FormBlock } from "./FormBlock";
+import { NativeRow } from "./native/NativeRow";
 import { useTheme } from "../theme/useTheme";
 import type { FormRowProps } from "./FormRow";
 import { FormSection } from "./FormSection";
@@ -53,7 +54,7 @@ export type PagedSectionProps<Item> = PagedRows<Item> & {
   lead?: FormRowProps;
   /** `FormRow`s after the read's rows and its status: "New Space", "Link a chat app". */
   after?: ReactNode;
-  /** A callout under the group: what its last change failed with (`FormSection`'s). */
+  /** A callout under the group: what its last change failed with, as a `FormBlock` after it. */
   callout?: CalloutProps;
 };
 
@@ -114,11 +115,10 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
   // `r<>` of a type parameter is opaque to TypeScript: each item of `r<{ items: Item[] }>` is an `r<Item>`.
   const items = read.items as readonly r<Item>[];
   const readsOn = ios && read.hasMore && !read.loadingMore && !read.failed;
-  return (
+  const group = (
     <FormSection
       {...(props.title === undefined ? {} : { title: props.title })}
       {...(props.footer === undefined ? {} : { footer: props.footer })}
-      {...(props.callout === undefined ? {} : { callout: props.callout })}
     >
       {props.lead === undefined ? null : (
         <NativeRow key="lead" {...props.lead} />
@@ -135,5 +135,14 @@ export function PagedSection<Item>(props: r<PagedSectionProps<Item>>) {
       {statusRow(props, ios)}
       {props.after}
     </FormSection>
+  );
+  if (props.callout === undefined) return group;
+  return (
+    <>
+      {group}
+      <FormBlock>
+        <Callout {...props.callout} />
+      </FormBlock>
+    </>
   );
 }

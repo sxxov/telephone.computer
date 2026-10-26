@@ -19,7 +19,7 @@ type ViewContext = {
   replies: Replies;
   senders: ReadonlyMap<string, r<Profile>>;
   ownId: string;
-  radius: r<Pick<Radii, "bubble" | "bubbleTight">>;
+  radius: r<Pick<Radii, "bubble" | "bubbleJoined">>;
 };
 
 function quoteOf(
@@ -70,9 +70,7 @@ export function bubbleView(
   const view = {
     mine: row.mine,
     corners: bubbleCorners(row.position, row.mine, context.radius),
-    name: row.showName
-      ? { text: label.text, note: label.note, seed: event.senderId }
-      : null,
+    name: row.showName ? { text: label.text, note: label.note } : null,
     quote: quoteOf(event, context),
     text: caption(event),
     removed: event.removed,

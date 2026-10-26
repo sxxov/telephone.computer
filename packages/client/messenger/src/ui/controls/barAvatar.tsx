@@ -5,8 +5,8 @@ import { Avatar } from "../identity/Avatar";
 import { Touchable } from "../primitives/Touchable";
 import type { Theme } from "../theme/theme";
 
-/** The person shown in a bar button: their name for the monogram, and what picks its look. */
-export type BarPerson = { name: string; seed?: string };
+/** The person shown in a bar button: their name, for the monogram. */
+export type BarPerson = { name: string };
 
 /**
  * A person's avatar as a bar button, in the platform's touch target, round
@@ -37,13 +37,7 @@ export function barAvatarButton(
           <View
             style={{ flex: 1, alignItems: "center", justifyContent: "center" }}
           >
-            <Avatar
-              name={action.person.name}
-              size="bar"
-              {...(action.person.seed === undefined
-                ? {}
-                : { seed: action.person.seed })}
-            />
+            <Avatar name={action.person.name} size="bar" />
           </View>
         </Touchable>
       </View>

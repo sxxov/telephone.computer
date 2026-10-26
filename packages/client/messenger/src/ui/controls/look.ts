@@ -143,6 +143,6 @@ export function symbolFile(
  * or "" until it is drawn and for none. iOS reads `ICONS` directly.
  */
 export function useModuleIcon(name: IconName | undefined): string {
-  const drawn = useNativeSymbol(name ?? "add", 24, "foreground");
+  const drawn = useNativeSymbol(name ?? "add", 24, "primary");
   return name === undefined ? "" : symbolFile(drawn.android);
 }

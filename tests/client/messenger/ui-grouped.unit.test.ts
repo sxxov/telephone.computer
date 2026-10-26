@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import {
   createElement,
   draw,
@@ -26,12 +25,10 @@ import {
 // same way either way. The screens built on the kit's `FormScreen` (Settings
 // with its profile, chat settings and its lists) leave the page to their route.
 
-const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
+const FormScreen = await load("screens/form/NativeForm.tsx", "FormScreen");
 const KitFormScreen = await load("screens/FormScreen.tsx", "FormScreen");
-const FormSection = await load("form/FormSection.tsx", "FormSection");
-const FormRow = await load("form/FormRow.tsx", "FormRow");
-const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
-const ListLookProvider = await load("theme/surface.tsx", "ListLookProvider");
+const FormSection = await load("lists/native/SectionNative.tsx", "FormSection");
+const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const useBar = (await load(
   "shell/ShellStack.tsx",
   "useBar",
@@ -61,33 +58,32 @@ const segmentFills = (tree: unknown) =>
     )
     .map((column: r<Node>) => modifierOf(column, "background").color);
 
-test("the grouped page and its segments are the ladder's page and raised surface, the same as every list's, on both platforms (§0 R-1)", () => {
-  // Theme v1's grouped look is one ladder now: the page under white segments in light, the
-  // darkest page under a lighter step in dark (ui-ladder holds the order).
-  expect(TOKENS.backgroundGrouped).toBe(TOKENS.background);
-  expect(TOKENS.cardGrouped).toBe(TOKENS.card);
-  expect(TOKENS.background).toBe(COLOR_ROLES.surface.screen.base);
-  expect(TOKENS.card).toBe(COLOR_ROLES.surface.screen.raised);
+test("a group's raised segments are white in light on both platforms (§0 R-1)", () => {
+  // The grouped look is the ladder: the page under white segments in light, the darkest
+  // page under a lighter step in dark (ui-ladder holds the order).
   for (const platform of ["ios", "android"] as const)
-    expect(TOKENS.cardGrouped[platform].light).toBe("#FFFFFF");
+    expect(COLOR_ROLES.surface.screen.raised[platform].light).toBe("#FFFFFF");
 });
 
 test("a grouped form on Android paints the page under its segments; an ordinary form leaves the page to its route, and both draw raised segments", () => {
   useThemeKind("android");
-  const { tokens } = env.theme;
+  const { color } = env.theme;
   const grouped = form(true);
   const [list] = nodes(grouped, "LazyColumn");
-  expect(modifierOf(list!, "background").color).toBe(tokens.backgroundGrouped);
+  expect(modifierOf(list!, "background").color).toBe(color.surface.screen.base);
   expect(segmentFills(grouped)).toEqual([
-    tokens.cardGrouped,
-    tokens.cardGrouped,
+    color.surface.screen.raised,
+    color.surface.screen.raised,
   ]);
   const plain = form(false);
   const [plainList] = nodes(plain, "LazyColumn");
   expect(
     modifiersOf(plainList!).some((modifier) => modifier.$type === "background"),
   ).toBe(false);
-  expect(segmentFills(plain)).toEqual([tokens.card, tokens.card]);
+  expect(segmentFills(plain)).toEqual([
+    color.surface.screen.raised,
+    color.surface.screen.raised,
+  ]);
 });
 
 test("on Android a form with nothing under it ends its last row above the navigation bar, and one over a bottom action leaves that room to the action", () => {
@@ -110,29 +106,9 @@ test("on iOS a grouped form is the same SwiftUI form", () => {
   );
 });
 
-test("a plain row's segment takes the look of the page it sits on", () => {
-  useThemeKind("android");
-  const { tokens } = env.theme;
-  const row = createElement(PlainRow, {
-    title: "Clinic on Tuesday",
-    segment: { index: 0, count: 1 },
-    onPress: noop,
-  });
-  const fill = (tree: unknown) =>
-    everyNode(tree).find(
-      (node: r<Node>) => styleOf(node).marginHorizontal === 16,
-    );
-  expect(styleOf(fill(draw(() => row, {}))!).backgroundColor).toBe(tokens.card);
-  const grouped = draw(
-    () => createElement(ListLookProvider, { look: "grouped", children: row }),
-    {},
-  );
-  expect(styleOf(fill(grouped)!).backgroundColor).toBe(tokens.cardGrouped);
-});
-
 test("a grouped route gives the Android page and its flat top app bar the grouped colour, and asks nothing of iOS", () => {
   useThemeKind("android");
-  const page = env.theme.tokens.backgroundGrouped;
+  const page = env.theme.color.surface.screen.base;
   expect(useBar().grouped).toEqual({
     contentStyle: { backgroundColor: page },
     headerStyle: { backgroundColor: page },
@@ -200,11 +176,14 @@ test("a form's profile is its first block and draws no card of its own: its grou
       }),
     });
   useThemeKind("android");
-  const { tokens } = env.theme;
+  const { color } = env.theme;
   const without = page({});
   const withProfile = page({ profile });
   expect(segmentFills(withProfile)).toEqual(segmentFills(without));
-  expect(segmentFills(withProfile)).toEqual([tokens.card, tokens.card]);
+  expect(segmentFills(withProfile)).toEqual([
+    color.surface.screen.raised,
+    color.surface.screen.raised,
+  ]);
   const words = text(withProfile);
   expect(words.indexOf("Aisha Rahman")).toBeLessThan(
     words.indexOf("Chat apps"),

@@ -1,8 +1,18 @@
-import type { Confirmation } from "../../../../ui/form/confirm";
-import type { RowAction } from "../../../../ui/form/actions";
 import { dialogs } from "../../../../ui/overlays/dialogs";
 import type { MemberRow } from "../../members";
-import { changeRoleQuestion, removeMemberQuestion } from "./confirmations";
+import {
+  changeRoleQuestion,
+  removeMemberQuestion,
+  type Confirmation,
+} from "./confirmations";
+
+/** One choice in the list a tap on a member opens. */
+type RowAction = {
+  label: string;
+  /** Drawn red, and last: the choice loses something. */
+  destructive?: boolean;
+  onPress: () => void;
+};
 
 /** What a member's row can do, and the changes it asks for. */
 type Changes = {

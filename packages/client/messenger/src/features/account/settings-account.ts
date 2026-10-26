@@ -109,7 +109,6 @@ export function useAccountTop(): {
         ? { photoName: "" }
         : {}),
       subtitle: signedInText(signInProviders(state.providers, buildProviders)),
-      seed: state.userId,
     },
     view,
   };

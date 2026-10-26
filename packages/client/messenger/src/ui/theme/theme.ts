@@ -13,26 +13,17 @@ import {
   spaceIconTintsOf,
   type AvatarTint,
   type ColorRoles,
-  type Tokens,
 } from "./palette";
 import {
   ANDROID_RADII,
   ANDROID_SIZES,
-  ANDROID_TYPE,
   IOS_RADII,
-  IOS_RAMP,
   IOS_SIZES,
-  IOS_TYPE,
-  SPACE,
-  type DynamicTypeRamp,
   type Radii,
   type Sizes,
-  type TextRole,
-  type TypeStyle,
 } from "./scale";
 import type { Scheme } from "./spec";
 import { MONO_FONT, STATE_ROLES, type StateRoles } from "./states";
-import { NETWORK_TOKEN, type TokenName } from "./tokens";
 import {
   ANDROID_TYPE_STYLES,
   IOS_TYPE_STYLES,
@@ -40,15 +31,11 @@ import {
   type TypeStyleName,
 } from "./typeStyles";
 
-export type { Scheme, TokenName };
+export type { Scheme };
 
 type Platform = "ios" | "android";
 
-/**
- * Everything a kit component reads to draw itself on this platform and
- * appearance (ui-library.md §5.5): the roles, and theme v1's names, which
- * resolve to them until UL-30 removes them.
- */
+/** Everything a kit component reads to draw itself on this platform and appearance (ui-library.md §5.5). */
 export type Theme = {
   platform: Platform;
   /** The system appearance; `@expo/ui` hosts take it. iOS colours adapt to it by themselves. */
@@ -60,9 +47,9 @@ export type Theme = {
   /** The spacing scale, for the kit only; screens use the layout roles. */
   spacing: typeof SPACING;
   layout: LayoutRoles;
-  /** The radius roles (and theme v1's radii). */
+  /** The radius roles. */
   radius: Radii;
-  /** The size roles: icons, avatars, tiles, controls and the touch target (and theme v1's sizes). */
+  /** The size roles: icons, avatars, tiles, controls and the touch target. */
   size: Sizes;
   motion: typeof MOTION_ROLES;
   /** The state layers' values that are not colours (the colours are `color.state`). */
@@ -82,14 +69,6 @@ export type Theme = {
   avatar: AvatarTint;
   /** The colours a Space icon can take, in the contract's order: a person's own choice, not the brand. */
   spaceIconTints: readonly AvatarTint[];
-  /** @deprecated Theme v1's colour tokens; each is a role of `color`. */
-  tokens: Tokens;
-  /** @deprecated Theme v1's text roles; read `textStyle`. */
-  type: Record<TextRole, TypeStyle>;
-  /** @deprecated The iOS text style of each v1 role; Android has none. */
-  ramp: Partial<Record<TextRole, DynamicTypeRamp>>;
-  /** @deprecated Theme v1's spacing steps; read `layout` (or `spacing` in the kit). */
-  space: typeof SPACE;
 };
 
 function build(
@@ -99,14 +78,11 @@ function build(
 ): Theme {
   const ios = platform === "ios";
   // An iOS colour adapts to the appearance itself, so both schemes share one set.
-  const colors =
-    sibling === undefined
-      ? resolveColors(platform, scheme)
-      : { color: sibling.color, tokens: sibling.tokens };
+  const color = sibling?.color ?? resolveColors(platform, scheme);
   return {
     platform,
     scheme,
-    color: colors.color,
+    color,
     textStyle: ios ? IOS_TYPE_STYLES : ANDROID_TYPE_STYLES,
     spacing: SPACING,
     layout: ios ? IOS_LAYOUT : ANDROID_LAYOUT,
@@ -115,14 +91,10 @@ function build(
     motion: MOTION_ROLES,
     state: STATE_ROLES,
     font: { mono: MONO_FONT[platform] },
-    seed: colors.color.accent.fill,
+    seed: color.accent.fill,
     avatar: sibling?.avatar ?? avatarOf(platform, scheme),
     spaceIconTints:
       sibling?.spaceIconTints ?? spaceIconTintsOf(platform, scheme),
-    tokens: colors.tokens,
-    type: ios ? IOS_TYPE : ANDROID_TYPE,
-    ramp: ios ? IOS_RAMP : {},
-    space: SPACE,
   };
 }
 
@@ -145,10 +117,17 @@ export function selectTheme(platform: string, scheme: Scheme): Theme {
   return theme;
 }
 
+/** The content colour of each source network's badge. */
+const NETWORK_ROLE = {
+  whatsapp: "networkWhatsapp",
+  instagram: "networkInstagram",
+  facebook_messenger: "networkMessenger",
+} as const satisfies Record<SourceNetwork, keyof ColorRoles["content"]>;
+
 /** The badge fill of a source network. */
 export function networkFill(
   theme: r<Theme>,
   network: SourceNetwork,
 ): ColorValue {
-  return theme.tokens[NETWORK_TOKEN[network]];
+  return theme.color.content[NETWORK_ROLE[network]];
 }

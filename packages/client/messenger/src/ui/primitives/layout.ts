@@ -1,5 +1,5 @@
 import { useWindowDimensions } from "react-native";
-import type { Layout as Placement } from "../components/layout";
+import type { Layout as Placement } from "./placement";
 import { screenMargin } from "../theme/layout";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";

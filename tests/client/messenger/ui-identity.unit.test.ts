@@ -39,7 +39,7 @@ type AvatarMarks = {
 const { marks } = (await kitModule("theme/marks.ts")) as {
   marks: (theme: unknown) => { avatar: Record<AvatarRole, AvatarMarks> };
 };
-const { SHAPE_PATHS } = (await kitModule("components/shapeArt.ts")) as {
+const { SHAPE_PATHS } = (await kitModule("identity/shape/shapeArt.ts")) as {
   SHAPE_PATHS: Record<string, string>;
 };
 const { badgeCap } = (await kitModule("../lib/format/badge.ts")) as {
@@ -265,9 +265,9 @@ test("a row's tile is a filled circle on Android and the bare symbol in the row'
     return symbols(tree, "bell")[0]?.props.tintColor;
   });
   expect(inks).toEqual([
-    env.theme.tokens.foreground,
-    env.theme.tokens.primary,
-    env.theme.tokens.destructive,
+    env.theme.color.text.primary,
+    env.theme.color.accent.fill,
+    env.theme.color.status.destructive,
   ]);
 });
 

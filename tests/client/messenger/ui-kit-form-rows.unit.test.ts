@@ -22,8 +22,10 @@ import {
 
 const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const FormSection = await load("lists/FormSection.tsx", "FormSection");
+const FormBlock = await load("lists/FormBlock.tsx", "FormBlock");
+const Callout = await load("feedback/Callout.tsx", "Callout");
 const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
-const FormScreen = await load("form/FormScreen.tsx", "FormScreen");
+const FormScreen = await load("screens/form/NativeForm.tsx", "FormScreen");
 const { ICONS } =
   await import("../../../packages/client/messenger/src/ui/icons");
 const { warmNativeSymbols } =
@@ -194,7 +196,7 @@ test("Android: a row is Material's ListItem on its segment; a press is a click a
   await warmNativeSymbols(
     ["forward"],
     env.theme.size.icon.row.glyph,
-    env.theme.tokens.mutedForeground,
+    env.theme.color.text.secondary,
   );
   let pressed = 0;
   const tree = draw(FormRow, {
@@ -530,7 +532,7 @@ test("a value row that opens a page shows its value, then the chevron, on both p
   await warmNativeSymbols(
     ["forward"],
     env.theme.size.icon.row.glyph,
-    env.theme.tokens.mutedForeground,
+    env.theme.color.text.secondary,
   );
   const android = draw(FormRow, {
     title: "View memories",
@@ -575,32 +577,102 @@ function pressCallout(tree: unknown, label: string) {
   (android.props.onButtonPress as () => void)();
 }
 
-test("FormSection's callout (R-10) sits under its rows, says its words and runs its action; with no rows the group is the callout alone", () => {
+test("a callout about a group is a FormBlock after it (R-10): it says its words and runs its action, and stands alone between groups", () => {
   for (const kind of ["ios", "android"] as const) {
     onPlatform(kind);
     let upgraded = 0;
-    const tree = draw(FormSection, {
-      title: "Members",
-      children: [createElement(FormRow, { key: "a", title: "Aisha" })],
-      callout: {
-        tone: "destructive",
-        body: "This Space has used all the seats on its plan.",
-        action: { label: "Upgrade", onPress: () => (upgraded += 1) },
-      },
-    });
+    const tree = draw(
+      () =>
+        createElement("View", {
+          children: [
+            createElement(FormSection, {
+              key: "members",
+              title: "Members",
+              children: [createElement(FormRow, { key: "a", title: "Aisha" })],
+            }),
+            createElement(FormBlock, {
+              key: "callout",
+              children: createElement(Callout, {
+                tone: "destructive",
+                body: "This Space has used all the seats on its plan.",
+                action: { label: "Upgrade", onPress: () => (upgraded += 1) },
+              }),
+            }),
+          ],
+        }),
+      {},
+    );
     const words = text(tree);
     expect(words.indexOf("Aisha")).toBeLessThan(
       words.indexOf("This Space has used all the seats on its plan."),
     );
     pressCallout(tree, "Upgrade");
     expect(upgraded).toBe(1);
-    const alone = draw(FormSection, {
-      callout: { body: "History paused to save usage." },
-    });
+    const alone = draw(
+      () =>
+        createElement(FormBlock, {
+          children: createElement(Callout, {
+            body: "History paused to save usage.",
+          }),
+        }),
+      {},
+    );
     expect(text(alone)).toContain("History paused to save usage.");
     expect(nodes(alone, "ListItem")).toHaveLength(0);
-    if (kind === "ios") expect(nodes(alone, "Section")).toHaveLength(1);
   }
+  onPlatform("ios");
+});
+
+test("a progress trailing is the platform's linear bar at the row's end: determinate for a share, indeterminate for null, and VoiceOver hears the share", () => {
+  onPlatform("ios");
+  const bar = (value: number | null) =>
+    nodes(
+      draw(FormRow, {
+        title: "Reading your messages",
+        trailing: { kind: "progress", value },
+      }),
+      "ProgressView",
+    );
+  const half = bar(0.45);
+  expect(half).toHaveLength(1);
+  expect(half[0]!.props.value).toBe(0.45);
+  expect(modifierOf(half[0]!, "progressViewStyle")).toMatchObject({
+    style: "linear",
+  });
+  expect(modifierOf(half[0]!, "frame")).toMatchObject({
+    width: env.theme.size.control.progress,
+  });
+  expect(bar(null)[0]!.props.value).toBeUndefined();
+  const spoken = nodes(
+    draw(FormRow, {
+      title: "Reading your messages",
+      subtitle: "2 chats could not be read",
+      trailing: { kind: "progress", value: 0.45 },
+      onPress: noop,
+    }),
+    "SwiftButton",
+  )[0]!;
+  expect(modifierOf(spoken, "accessibilityLabel")).toMatchObject({
+    label: "Reading your messages, 2 chats could not be read, 45 percent",
+  });
+  onPlatform("android");
+  const linear = (value: number | null) =>
+    nodes(
+      draw(FormRow, {
+        title: "Reading your messages",
+        trailing: { kind: "progress", value },
+      }),
+      "LinearProgress",
+    );
+  expect(linear(0.45)).toHaveLength(1);
+  expect(linear(0.45)[0]!.props.progress).toBe(0.45);
+  expect(linear(null)[0]!.props.progress).toBeUndefined();
+  // The share is the only thing at the end: no value text, no spinner.
+  const row = draw(FormRow, {
+    title: "Reading your messages",
+    trailing: { kind: "progress", value: 0.45 },
+  });
+  expect(nodes(row, "CircularProgress")).toHaveLength(0);
   onPlatform("ios");
 });
 

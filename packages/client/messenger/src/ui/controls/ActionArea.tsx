@@ -6,7 +6,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { NativeHost } from "../components/NativeHost";
+import { NativeHost } from "../primitives/NativeHost";
 import { spaceOf } from "../primitives/layout";
 import { useSurface } from "../primitives/surfaceContext";
 import type { Action, ActionTone } from "../primitives/vocabulary";

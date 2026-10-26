@@ -25,7 +25,7 @@ type GroupRow =
       key: string;
       title: string;
       subtitle: string;
-      avatar: { name: string; seed: string; network: SourceNetwork | null };
+      avatar: { name: string; network: SourceNetwork | null };
     }
   | { kind: "quote"; key: string; text: string }
   | { kind: "open"; key: string }
@@ -92,7 +92,6 @@ function sourceGroup(
       subtitle: who.join(" · "),
       avatar: {
         name: chat.title,
-        seed: chat.chatKey ?? chat.title,
         network: chat.network,
       },
     },

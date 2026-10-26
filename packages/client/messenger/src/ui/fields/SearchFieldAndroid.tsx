@@ -7,7 +7,7 @@ import {
   type ImageSourcePropType,
 } from "react-native";
 import { SearchFieldView } from "../../../modules/material-expressive";
-import { NativeHost } from "../components/NativeHost";
+import { NativeHost } from "../primitives/NativeHost";
 import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";
 import { useNativeSymbol } from "../symbols";
@@ -28,8 +28,8 @@ function uriOf(source: r<ImageSourcePropType> | null): string {
 /** The field's own glyphs at the button size: search, and clear. */
 function useGlyphs() {
   const glyph = useTheme().size.icon.button.glyph;
-  const search = useNativeSymbol("search", glyph, "foreground");
-  const clear = useNativeSymbol("close", glyph, "foreground");
+  const search = useNativeSymbol("search", glyph, "primary");
+  const clear = useNativeSymbol("close", glyph, "primary");
   return { leading: uriOf(search.android), clear: uriOf(clear.android) };
 }
 

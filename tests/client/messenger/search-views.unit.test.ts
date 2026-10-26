@@ -375,7 +375,7 @@ test("on iOS Sort is a standard icon button that opens the system menu, the orde
 test("on Android the scope is Material's segmented buttons and Sort opens the Material module's menu", async () => {
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(["sort", "check"], 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(["sort", "check"], 24, env.theme.color.text.primary);
   const { tree, calls } = results("android", ITEMS);
   const segments = nodes(tree, "SegmentedButton");
   expect(segments.map((segment) => text(segment))).toEqual([

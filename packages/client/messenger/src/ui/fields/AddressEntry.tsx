@@ -12,7 +12,7 @@ import {
   font,
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
-import { androidColor } from "../components/nativeModifiers";
+import { androidColor } from "../primitives/nativeModifiers";
 import { ICONS } from "../icons";
 import { useNativeSymbol } from "../symbols";
 import { nativeFont } from "../theme/typeStyles";
@@ -56,7 +56,7 @@ function AndroidEntry(props: r<EntryProps>) {
   const theme = useTheme();
   const { entry } = props;
   const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol("close", glyph, "mutedForeground");
+  const symbol = useNativeSymbol("close", glyph, "secondary");
   return (
     <ListItem colors={{ containerColor: "transparent" }}>
       <ListItem.HeadlineContent>

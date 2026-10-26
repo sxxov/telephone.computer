@@ -14,7 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { NativeHost } from "../../components/NativeHost";
+import { NativeHost } from "../../primitives/NativeHost";
 import { useTheme } from "../../theme/useTheme";
 
 /** A height a sheet rests at: as tall as its content, half the screen, or nearly all of it. */

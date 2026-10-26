@@ -5,7 +5,7 @@ import {
   disabled as disabledModifier,
   labelsHidden,
 } from "@expo/ui/swift-ui/modifiers";
-import { NativeHost } from "../components/NativeHost";
+import { NativeHost } from "../primitives/NativeHost";
 import { useTheme } from "../theme/useTheme";
 
 export type SwitchProps = {

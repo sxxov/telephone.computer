@@ -92,7 +92,7 @@ function view(overrides: r<Partial<BubbleView>>): BubbleView {
 }
 
 test("the sparkle takes room on the name line, else the quote, else the text; a bare photo carries it on the photo", () => {
-  const name = { text: "Ana", note: null, seed: "ana" };
+  const name = { text: "Ana", note: null };
   const quote = { kind: "earlier" } as const;
   expect(sparkleRoom(view({ name }), true)).toBe("name");
   expect(sparkleRoom(view({ name, quote }), true)).toBe("name");

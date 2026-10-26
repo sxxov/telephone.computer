@@ -2,7 +2,7 @@ import { LinearProgressIndicator } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
 import { ProgressView } from "@expo/ui/swift-ui";
 import { progressViewStyle, tint } from "@expo/ui/swift-ui/modifiers";
-import { NativeHost } from "../components/NativeHost";
+import { NativeHost } from "../primitives/NativeHost";
 import { useTheme } from "../theme/useTheme";
 
 /**

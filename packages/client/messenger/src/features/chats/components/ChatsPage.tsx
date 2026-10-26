@@ -12,7 +12,7 @@ import type { ChatListRow } from "../merge";
 import { ChatItem } from "./ChatItem";
 
 /** The signed-in person, for the avatar that opens Settings. */
-export type ChatsAccount = { name: string; seed: string };
+export type ChatsAccount = { name: string };
 
 /** Where the chats are in being read, and how to read more. */
 type ChatsReading = {

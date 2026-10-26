@@ -60,7 +60,7 @@ function StartLine(props: r<{ text: string; onPress?: () => void }>) {
   const theme = useTheme();
   if (props.onPress === undefined)
     return (
-      <View style={{ paddingVertical: theme.space.md }}>
+      <View style={{ paddingVertical: theme.spacing[3] }}>
         <Text textStyle="caption" tone="secondary" align="center">
           {props.text}
         </Text>
@@ -82,7 +82,7 @@ function StartLine(props: r<{ text: string; onPress?: () => void }>) {
 function Day(props: r<{ label: string }>) {
   const theme = useTheme();
   return (
-    <View style={{ alignItems: "center", paddingTop: theme.space.md }}>
+    <View style={{ alignItems: "center", paddingTop: theme.spacing[3] }}>
       <Text textStyle="caption" strong tone="secondary" heading>
         {props.label}
       </Text>
@@ -203,7 +203,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
     () => ({ env: props.extraData, held }),
     [props.extraData, held],
   );
-  const side = theme.space.lg;
+  const side = theme.spacing[4];
   const list = (
     <ChatScrollContext value={scroll}>
       <FlashList

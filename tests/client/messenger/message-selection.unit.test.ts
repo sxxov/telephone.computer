@@ -62,7 +62,7 @@ const onIos = () => {
 async function onAndroidBar(): Promise<void> {
   useThemeKind("android");
   env.system.os = "android";
-  await warmNativeSymbols(BAR_ICONS, 24, env.theme.tokens.foreground);
+  await warmNativeSymbols(BAR_ICONS, 24, env.theme.color.text.primary);
 }
 
 afterEach(() => {

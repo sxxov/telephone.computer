@@ -19,8 +19,8 @@ import {
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.8: ProfileHeader and ActionTiles, SelectableList and SelectedStrip, ChoiceCard, CodeDisplay,
-// IconList and BulletList, SearchablePickerSheet with its host for picks asked from a native form
-// (`PickerHost`, drawing `pickers.pick`), and the illustration parts (`Art`, a namespace of parts).
+// IconList and BulletList, SearchablePickerSheet (a pick asked from a native form through `pickers`
+// draws in the dialog host), and the illustration parts (`Art`, a namespace of parts).
 // The picker's own rules are in ui-kit-picker.unit.test.ts. With UL-24: the sign-in buttons the welcome
 // and the sign-in sheet share (DC-29).
 const RFC = [
@@ -29,7 +29,6 @@ const RFC = [
   "ChoiceCard",
   "CodeDisplay",
   "IconList",
-  "PickerHost",
   "ProfileHeader",
   "SearchablePickerSheet",
   "SelectableList",
@@ -76,7 +75,6 @@ folderContract(
       shows: "Private by design",
     },
     // Draws nothing until a pick is asked (ui-kit-picker.unit.test.ts).
-    PickerHost: { props: {}, quiet: true },
     ProfileHeader: {
       props: {
         name: "Aisha",
@@ -198,7 +196,7 @@ test("each tile's glyph is at the button role and its label in the normal suppor
   await warmNativeSymbols(
     ["search", "mute", "openInApp"],
     env.theme.size.icon.button.glyph,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
   const android = draw(ActionTiles, { actions: TILES });
   expect(nodes(android, "ComposeIcon")).toHaveLength(3);
@@ -440,7 +438,11 @@ test("copy puts the code on the clipboard, then the glyph turns to a check and s
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     // Android's icon button shows once its symbol is drawn (at the bar's 24 dp).
-    await warmNativeSymbols(["copy", "check"], 24, env.theme.tokens.foreground);
+    await warmNativeSymbols(
+      ["copy", "check"],
+      24,
+      env.theme.color.text.primary,
+    );
     env.native.copied.length = 0;
     const copies: string[] = [];
     const props = {

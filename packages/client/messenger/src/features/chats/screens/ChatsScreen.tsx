@@ -31,10 +31,7 @@ import { useVisibleChats } from "../visible";
 function useIdentity(): ChatsAccount | null {
   const account = useAccount();
   return account.data?.kind === "signed_in"
-    ? {
-        name: account.data.name ?? nameOfEmail(account.data.email),
-        seed: account.data.userId,
-      }
+    ? { name: account.data.name ?? nameOfEmail(account.data.email) }
     : null;
 }
 

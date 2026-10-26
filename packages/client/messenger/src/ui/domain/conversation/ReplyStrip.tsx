@@ -1,6 +1,6 @@
 import { Pressable, View } from "react-native";
-import { GlassSurface } from "../../components/GlassSurface";
-import { pressFeedback } from "../../components/press";
+import { GlassSurface } from "./parts/GlassSurface";
+import { pressFeedback } from "../../primitives/press";
 import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
@@ -36,9 +36,9 @@ function Count(props: r<{ count: number }>) {
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: theme.space.xs,
+        gap: theme.spacing[1],
         height: strip.countHeight,
-        paddingHorizontal: theme.space.md,
+        paddingHorizontal: theme.spacing[3],
         borderRadius: strip.countHeight / 2,
         backgroundColor: theme.color.surface.screen.inset,
       }}
@@ -58,9 +58,9 @@ function Row(props: r<ReplyStripProps>) {
     minHeight: Math.max(strip.minHeight, theme.size.hit),
     flexDirection: "row",
     alignItems: "center",
-    gap: theme.space.md,
-    paddingVertical: theme.space.sm,
-    paddingLeft: theme.space.lg,
+    gap: theme.spacing[3],
+    paddingVertical: theme.spacing[2],
+    paddingLeft: theme.spacing[4],
   } as const;
   const content = (
     <>

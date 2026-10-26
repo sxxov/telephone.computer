@@ -2,7 +2,7 @@ import { Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
 import { Image as SwiftUIImage } from "@expo/ui/swift-ui";
 import type { ReactNode } from "react";
 import { View } from "react-native";
-import { NativeHost } from "../../components/NativeHost";
+import { NativeHost } from "../../primitives/NativeHost";
 import {
   Icon,
   Stack,

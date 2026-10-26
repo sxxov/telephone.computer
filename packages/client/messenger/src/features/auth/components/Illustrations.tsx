@@ -31,7 +31,7 @@ function ChatLine(props: r<{ network: SourceNetwork; unread?: boolean }>) {
     <Row gap={12} center>
       <Person size={36} network={props.network} />
       <Column gap={6}>
-        <Bar width={90} strong tone="mutedForeground" />
+        <Bar width={90} strong tone="secondary" />
         <Bar width={170} />
       </Column>
       {props.unread === true && <InlineDisc size={10} fill="tint" />}
@@ -52,7 +52,7 @@ export function InboxArt() {
         gap={16}
       >
         <Row gap={24}>
-          <Bar width={34} strong tone="foreground" />
+          <Bar width={34} strong tone="primary" />
           <Bar width={54} strong />
         </Row>
         <ChatLine network="whatsapp" unread />
@@ -83,12 +83,12 @@ export function MemoryArt() {
         <Row gap={12} center>
           <InlineDisc size={24} icon="memory" fill="tint" />
           <Column gap={6}>
-            <Bar width={200} strong tone="mutedForeground" />
+            <Bar width={200} strong tone="secondary" />
             <Bar width={120} />
           </Column>
         </Row>
         <Column indent={36}>
-          <Bar width={44} strong tone="accent" />
+          <Bar width={44} strong tone="inset" />
         </Column>
       </Panel>
       <Panel
@@ -102,9 +102,9 @@ export function MemoryArt() {
         </Column>
         {/* The reply is the person's own bubble, in its canonical colours: light on dark in light mode, the
             other way round in dark (a866f79d). */}
-        <Panel fill="bubbleOut" radius={12} padding={12} gap={8}>
-          <Bar width={210} tone="bubbleOutForeground" />
-          <Bar width={140} tone="bubbleOutForeground" />
+        <Panel fill="accent" radius={12} padding={12} gap={8}>
+          <Bar width={210} tone="onAccent" />
+          <Bar width={140} tone="onAccent" />
         </Panel>
       </Panel>
     </ArtFrame>
@@ -148,7 +148,7 @@ export function PrivacyArt() {
       >
         <Column gap={8} center>
           <InlineDisc size={44} icon="people" fill="tint" />
-          <Bar width={64} strong tone="foreground" />
+          <Bar width={64} strong tone="primary" />
           <Bar width={96} />
           <People count={3} size={28} />
         </Column>
@@ -179,7 +179,7 @@ export function FirstSpaceArt() {
         <Row gap={12} center>
           <InlineDisc size={44} icon="people" fill="tint" />
           <Column gap={8}>
-            <Bar width={70} strong tone="foreground" />
+            <Bar width={70} strong tone="primary" />
             <Bar width={110} />
           </Column>
         </Row>

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { pressFeedback } from "../../components/press";
+import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
@@ -49,14 +49,14 @@ function SuggestionRow(
             minHeight: theme.size.hit,
             flexDirection: "row",
             alignItems: "center",
-            gap: theme.space.md,
-            paddingHorizontal: theme.space.lg,
-            paddingVertical: theme.space.md,
+            gap: theme.spacing[3],
+            paddingHorizontal: theme.spacing[4],
+            paddingVertical: theme.spacing[3],
           },
           { row: true },
         )}
       >
-        <View style={{ flex: 1, gap: theme.space.xs }}>
+        <View style={{ flex: 1, gap: theme.spacing[1] }}>
           <Text textStyle="body">{item.text}</Text>
           {item.footer}
         </View>
@@ -80,9 +80,9 @@ function StatusRow(props: r<{ status: SuggestionStatus }>) {
           minHeight: theme.size.hit,
           flexDirection: "row",
           alignItems: "center",
-          gap: theme.space.md,
-          paddingHorizontal: theme.space.lg,
-          paddingVertical: theme.space.sm,
+          gap: theme.spacing[3],
+          paddingHorizontal: theme.spacing[4],
+          paddingVertical: theme.spacing[2],
         },
       ]}
     >
@@ -115,7 +115,7 @@ export function SuggestionList(props: r<SuggestionListProps>) {
   return (
     <View
       accessibilityLabel="Reply suggestions"
-      style={{ gap: theme.space.sm }}
+      style={{ gap: theme.spacing[2] }}
     >
       {props.items.length === 0 && props.status !== undefined ? (
         <StatusRow status={props.status} />

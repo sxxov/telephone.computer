@@ -4,7 +4,7 @@ import {
 } from "expo-router";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
-import { SheetHandle } from "../components/Sheet";
+import { SheetHandle } from "../overlays/native/SheetHandle";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { useBarActions } from "../controls/BarActions";
 import { ActionAreaScope } from "../controls/actionInset";

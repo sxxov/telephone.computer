@@ -62,8 +62,8 @@ async function drawOn(
       "search",
       "back",
     ];
-    await warmNativeSymbols(names, 24, env.theme.tokens.foreground);
-    await warmNativeSymbols(names, 18, env.theme.tokens.foreground);
+    await warmNativeSymbols(names, 24, env.theme.color.text.primary);
+    await warmNativeSymbols(names, 18, env.theme.color.text.primary);
   }
   const tree = draw(component, props);
   env.system.os = "ios";

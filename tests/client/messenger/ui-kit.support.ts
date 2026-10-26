@@ -126,7 +126,7 @@ export function folderContract(
           await warmNativeSymbols(
             sample.symbols,
             24,
-            env.theme.tokens.foreground,
+            env.theme.color.text.primary,
           );
         const tree = draw(component, sample.props);
         env.system.os = "ios";

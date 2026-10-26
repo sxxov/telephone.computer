@@ -18,12 +18,12 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
 import { View } from "react-native";
-import { ActivityLabel } from "../../components/ActivityLabel";
-import { Icon } from "../../components/Icon";
-import { NativeHost } from "../../components/NativeHost";
+import { Icon } from "../../primitives/Icon";
+import { NativeHost } from "../../primitives/NativeHost";
+import { Spinner } from "../../feedback/Spinner";
 import { IconButton } from "../../controls/IconButton";
 import { Text } from "../../primitives/Text";
-import type { Tokens } from "../../theme/palette";
+import type { ColorRoles } from "../../theme/palette";
 import { useNativeSymbol } from "../../symbols";
 import { useTheme } from "../../theme/useTheme";
 import { useEchoedText } from "./echoedText";
@@ -57,8 +57,7 @@ const FIELD = 56;
 /** What the field says under itself: that an answer is coming, or why none came. */
 function Note(props: r<{ state: AskState }>) {
   const { state } = props;
-  if (state.status === "asking")
-    return <ActivityLabel label="Asking…" role="caption" />;
+  if (state.status === "asking") return <Spinner label="Asking…" />;
   if (state.status !== "failed" || state.reason === null) return null;
   return (
     <View accessibilityLiveRegion="polite">
@@ -85,13 +84,13 @@ function IosAsk(props: r<AskFieldProps>) {
         minHeight: theme.size.hit,
         flexDirection: "row",
         alignItems: "center",
-        gap: theme.space.sm,
-        paddingLeft: theme.space.md,
-        borderRadius: theme.radius.capsule,
+        gap: theme.spacing[2],
+        paddingLeft: theme.spacing[3],
+        borderRadius: theme.radius.control,
         backgroundColor: theme.color.surface.modal.inset,
       }}
     >
-      <Icon name="wand" size={18} color="mutedForeground" />
+      <Icon name="wand" size="inline" tone="secondary" />
       <NativeHost layout={{ flex: 1 }} matchContents={{ vertical: true }}>
         <TextField
           text={field.text}
@@ -110,7 +109,7 @@ function IosAsk(props: r<AskFieldProps>) {
         />
       </NativeHost>
       {props.text === "" ? (
-        <View style={{ width: theme.space.sm }} />
+        <View style={{ width: theme.spacing[2] }} />
       ) : (
         <IconButton
           icon="close"
@@ -124,23 +123,23 @@ function IosAsk(props: r<AskFieldProps>) {
 }
 
 /** Android: a filled field on the sheet's quiet fill, fully rounded, with no indicator line under it. */
-function askColors(tokens: r<Tokens>): TextFieldColors {
+function askColors(color: r<ColorRoles>): TextFieldColors {
   const clear = "transparent";
   return {
-    focusedContainerColor: tokens.muted,
-    unfocusedContainerColor: tokens.muted,
+    focusedContainerColor: color.surface.screen.inset,
+    unfocusedContainerColor: color.surface.screen.inset,
     focusedIndicatorColor: clear,
     unfocusedIndicatorColor: clear,
     disabledIndicatorColor: clear,
-    focusedTextColor: tokens.foreground,
-    unfocusedTextColor: tokens.foreground,
-    focusedPlaceholderColor: tokens.mutedForeground,
-    unfocusedPlaceholderColor: tokens.mutedForeground,
-    focusedLeadingIconColor: tokens.mutedForeground,
-    unfocusedLeadingIconColor: tokens.mutedForeground,
-    focusedTrailingIconColor: tokens.mutedForeground,
-    unfocusedTrailingIconColor: tokens.mutedForeground,
-    cursorColor: tokens.primary,
+    focusedTextColor: color.text.primary,
+    unfocusedTextColor: color.text.primary,
+    focusedPlaceholderColor: color.text.secondary,
+    unfocusedPlaceholderColor: color.text.secondary,
+    focusedLeadingIconColor: color.text.secondary,
+    unfocusedLeadingIconColor: color.text.secondary,
+    focusedTrailingIconColor: color.text.secondary,
+    unfocusedTrailingIconColor: color.text.secondary,
+    cursorColor: color.accent.fill,
   };
 }
 
@@ -150,10 +149,10 @@ function askColors(tokens: r<Tokens>): TextFieldColors {
  * text, and the keyboard's Search action asking at once.
  */
 function AndroidAsk(props: r<AskFieldProps>) {
-  const { tokens } = useTheme();
+  const { color } = useTheme();
   const field = useEchoedText(props.text, props.onChange);
-  const wand = useNativeSymbol("wand", GLYPH, "mutedForeground");
-  const close = useNativeSymbol("close", GLYPH, "mutedForeground");
+  const wand = useNativeSymbol("wand", GLYPH, "secondary");
+  const close = useNativeSymbol("close", GLYPH, "secondary");
   return (
     <NativeHost matchContents={{ vertical: true }} minHeight={FIELD}>
       <ComposeTextField
@@ -166,7 +165,7 @@ function AndroidAsk(props: r<AskFieldProps>) {
         keyboardOptions={{ capitalization: "sentences", imeAction: "search" }}
         keyboardActions={{ onSearch: () => props.onSubmit() }}
         shape={Shape.Pill({})}
-        colors={askColors(tokens)}
+        colors={askColors(color)}
         modifiers={[
           fillMaxWidth(),
           semantics({ contentDescription: `${LABEL}. ${HINT}` }),
@@ -208,13 +207,13 @@ function AndroidAsk(props: r<AskFieldProps>) {
 export function AskField(props: r<AskFieldProps>) {
   const theme = useTheme();
   return (
-    <View style={{ gap: theme.space.xs }}>
+    <View style={{ gap: theme.spacing[1] }}>
       {theme.platform === "ios" ? (
         <IosAsk {...props} />
       ) : (
         <AndroidAsk {...props} />
       )}
-      <View style={{ paddingHorizontal: theme.space.md }}>
+      <View style={{ paddingHorizontal: theme.spacing[3] }}>
         <Note state={props.state} />
       </View>
     </View>

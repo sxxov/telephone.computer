@@ -16,9 +16,9 @@ import {
   tint,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { NativeHost } from "../../components/NativeHost";
-import type { Layout } from "../../components/layout";
-import { iosHitArea } from "../../components/nativeModifiers";
+import { NativeHost } from "../../primitives/NativeHost";
+import type { Layout } from "../../primitives/placement";
+import { iosHitArea } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";

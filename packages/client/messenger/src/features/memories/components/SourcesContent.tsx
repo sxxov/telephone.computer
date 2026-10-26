@@ -50,7 +50,6 @@ function SourcesItemView(props: r<{ item: SourcesItem; actions: Actions }>) {
           leading={{
             kind: "avatar",
             name: item.avatar.name,
-            seed: item.avatar.seed,
             ...(item.avatar.network === null
               ? {}
               : { badge: item.avatar.network }),

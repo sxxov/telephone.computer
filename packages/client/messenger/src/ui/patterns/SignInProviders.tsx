@@ -1,7 +1,7 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
 import { View } from "react-native";
-import { AppleSignInButton } from "../components/AppleSignInButton";
-import { GoogleSignInButton } from "../components/GoogleSignInButton";
+import { AppleSignInButton } from "./native/AppleSignInButton";
+import { GoogleSignInButton } from "./native/GoogleSignInButton";
 import { LinkText } from "../controls/LinkText";
 import { Spinner } from "../feedback/Spinner";
 import { Text } from "../primitives/Text";

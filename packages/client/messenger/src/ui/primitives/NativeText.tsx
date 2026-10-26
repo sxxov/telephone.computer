@@ -2,7 +2,7 @@ import { Text as ComposeText } from "@expo/ui/jetpack-compose";
 import { Text as SwiftUIText } from "@expo/ui/swift-ui";
 import { font, foregroundStyle, lineLimit } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
-import { androidColor } from "../components/nativeModifiers";
+import { androidColor } from "./nativeModifiers";
 import { nativeFont, type TypeStyleName } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { toneColor, useControlState, type Tone } from "./tone";

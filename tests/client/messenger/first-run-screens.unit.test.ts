@@ -50,7 +50,7 @@ const warm = () => {
   return warmNativeSymbols(
     ["copy", "check", "back"],
     24,
-    env.theme.tokens.foreground,
+    env.theme.color.text.primary,
   );
 };
 const WhatsAppCodeStage = await loadSource(
@@ -445,7 +445,7 @@ test("the linked picture puts the app's real logo exactly in the middle of its r
     );
     expect(tinted).toHaveLength(3);
     for (const ring of tinted)
-      expect(styleOf(ring).backgroundColor).toBe(env.theme.tokens.primary);
+      expect(styleOf(ring).backgroundColor).toBe(env.theme.color.accent.fill);
     const [frame, ...pieces] = nodes(tree, "View");
     const { width: w, height: h } = styleOf(frame!) as {
       width: number;
@@ -707,21 +707,20 @@ test("every illustration draws on every platform in a frame scaled to the width,
 test("Memories That Help draws the reply as the person's own bubble, in its canonical colours in both appearances (a866f79d)", () => {
   for (const kind of ["android", "android-dark", "ios-glass"] as const) {
     useThemeKind(kind);
-    const { tokens } = env.theme;
+    const { color } = env.theme;
     const tree = draw(art.MemoryArt!, {});
     // The reply's panel is the outgoing bubble, its two lines in the bubble's text colour.
     const reply = nodes(tree, "View").filter(
       (node) =>
-        styleOf(node).backgroundColor === tokens.bubbleOut &&
+        styleOf(node).backgroundColor === color.accent.fill &&
         nodes(node, "View").some(
-          (line) =>
-            styleOf(line).backgroundColor === tokens.bubbleOutForeground,
+          (line) => styleOf(line).backgroundColor === color.text.onAccent,
         ),
     );
     expect(reply).toHaveLength(1);
     expect(
       nodes(reply[0], "View").filter(
-        (line) => styleOf(line).backgroundColor === tokens.bubbleOutForeground,
+        (line) => styleOf(line).backgroundColor === color.text.onAccent,
       ),
     ).toHaveLength(2);
   }

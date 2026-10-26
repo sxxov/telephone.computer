@@ -1,6 +1,6 @@
 import { useContext } from "react";
 import { View } from "react-native";
-import type { Layout as Placement } from "../components/layout";
+import type { Layout as Placement } from "../primitives/placement";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";

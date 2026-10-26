@@ -59,7 +59,6 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
         leading: {
           kind: "avatar",
           name: chatTitle(row.summary),
-          seed: row.chatKey,
           badge: row.summary.network,
         },
         selection: { kind: "multi", selected: props.isSelected(row.chatKey) },

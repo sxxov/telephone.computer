@@ -62,12 +62,12 @@ async function drawOn(
     await warmNativeSymbols(
       ["add", "send", "wand", "photo", "document", "location", "check"],
       24,
-      env.theme.tokens.foreground,
+      env.theme.color.text.primary,
     );
     await warmNativeSymbols(
       ["close", "photo"],
       18,
-      env.theme.tokens.foreground,
+      env.theme.color.text.primary,
     );
   }
   const tree = draw(Composer, { ...BASE, ...props });

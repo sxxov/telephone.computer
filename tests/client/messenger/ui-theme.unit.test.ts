@@ -7,10 +7,7 @@ import type {
 } from "../../../packages/client/messenger/src/ui/theme/spec";
 import {
   AVATAR,
-  NETWORK_TOKEN,
   SPACE_ICON_TINTS,
-  TOKENS,
-  type TokenName,
 } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import {
   at,
@@ -29,19 +26,25 @@ import {
 import { env, load, realUseTheme, themeOf, type ThemeKind } from "./ui.support";
 
 // Theme v2 (ui-library.md §5.5): semantic colour roles resolved per platform
-// and appearance, theme v1's tokens as aliases of them, and every pair of text
-// and surface meeting ui.md 1.9's contrast.
+// and appearance, and every pair of text and surface meeting ui.md 1.9's
+// contrast.
 
 const networkFill = (await load(
   "theme/theme.ts",
   "networkFill",
 )) as unknown as (
   theme: unknown,
-  network: keyof typeof NETWORK_TOKEN,
+  network: keyof typeof NETWORK_ROLE,
 ) => unknown;
 
+/** The content role of each source network's badge. */
+const NETWORK_ROLE = {
+  whatsapp: "networkWhatsapp",
+  instagram: "networkInstagram",
+  facebook_messenger: "networkMessenger",
+} as const;
+
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
-const NAMES = Object.keys(TOKENS) as TokenName[];
 const LEAVES = roleLeaves();
 const { surface, text, accent, status, state, scrim, content } = COLOR_ROLES;
 
@@ -121,10 +124,9 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
   expect(themeOf("ios")).toBe(themeOf("ios"));
   // An iOS colour adapts to the appearance itself: both appearances share it.
   expect(themeOf("ios-dark").color).toBe(themeOf("ios").color);
-  expect(themeOf("ios-dark").tokens).toBe(themeOf("ios").tokens);
   // An Android colour is picked with the scheme.
   expect(themeOf("android-dark").color).not.toBe(themeOf("android").color);
-  // The roles, then theme v1's names, which stay until UL-30.
+  // The roles, and nothing else: theme v1's names are gone.
   expect(Object.keys(themeOf("ios")).sort()).toEqual(
     [
       "platform",
@@ -141,10 +143,6 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
       "seed",
       "avatar",
       "spaceIconTints",
-      "tokens",
-      "type",
-      "ramp",
-      "space",
     ].sort(),
   );
 });
@@ -193,34 +191,6 @@ test("the colour roles are the RFC's groups, each with a light and a dark value 
         expect(typeof spec[platform][scheme]).toBe("string");
 });
 
-test("every deprecated token is a role, by the same object, so a token and its role draw the same colour", () => {
-  const specs = new Set(LEAVES.map(([, spec]) => spec));
-  for (const name of NAMES) expect(specs.has(TOKENS[name])).toBe(true);
-  // A few by name: the ladder (§0 R-1) answers what v1 decided per screen.
-  expect(TOKENS.background).toBe(surface.screen.base);
-  expect(TOKENS.card).toBe(surface.screen.raised);
-  expect(TOKENS.bubbleIn).toBe(surface.screen.raised);
-  expect(TOKENS.backgroundGrouped).toBe(TOKENS.background);
-  expect(TOKENS.cardGrouped).toBe(TOKENS.card);
-  expect(TOKENS.backgroundList).toBe(surface.plain);
-  expect(TOKENS.popover).toBe(surface.modal.base);
-  expect(TOKENS.muted).toBe(surface.screen.inset);
-  expect(TOKENS.mutedForeground).toBe(text.secondary);
-  expect(TOKENS.primary).toBe(accent.fill);
-  for (const kind of KINDS) {
-    const { color, tokens } = themeOf(kind);
-    // Resolved once: the token is the role's own value, not an equal copy.
-    expect(tokens.card).toBe(color.surface.screen.raised);
-    expect(tokens.popover).toBe(color.surface.modal.base);
-    expect(tokens.foreground).toBe(color.text.primary);
-    expect(tokens.primary).toBe(color.accent.fill);
-    expect(tokens.scrim).toBe(color.scrim.modal);
-    expect(themeOf(kind).seed).toBe(color.accent.fill);
-  }
-  expect(AVATAR.background).toBe(content.avatarFill);
-  expect(AVATAR.text).toBe(content.avatarInitials);
-});
-
 test("iOS draws its label as the system colour and every other role as its own pair, with Increase Contrast where it has one", () => {
   // Compared as what they are, opaque values, not as colour strings.
   const { color } = themeOf("ios");
@@ -267,9 +237,9 @@ test("Android resolves a role to its monochrome Material 3 light or dark value",
 test("a source network's badge fill is a role, in every platform and appearance", () => {
   for (const kind of KINDS) {
     const theme = themeOf(kind);
-    for (const [network, token] of Object.entries(NETWORK_TOKEN))
-      expect(networkFill(theme, network as keyof typeof NETWORK_TOKEN)).toBe(
-        theme.tokens[token],
+    for (const [network, role] of Object.entries(NETWORK_ROLE))
+      expect(networkFill(theme, network as keyof typeof NETWORK_ROLE)).toBe(
+        theme.color.content[role],
       );
   }
 });

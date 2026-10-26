@@ -7,9 +7,9 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 
-const Logo = await load("components/Logo.tsx", "Logo");
+const Logo = await load("screens/brand/Logo.tsx", "Logo");
 
 /** The element that carries the accessibility label, the Svg inside it, and what it draws. */
 function parts(tree: unknown) {
@@ -182,9 +182,9 @@ test("on a dark page the logo takes light colours: the blacks light grey, the fa
 test("every colour the dark logo draws keeps 3:1 on the dark pages, and the light logo's does not", () => {
   const colours = ["#E5E5EA", "#BBBBBB", "#777777"];
   const pages = [
-    TOKENS.background.ios.dark,
-    TOKENS.backgroundList.ios.dark,
-    TOKENS.background.android.dark,
+    COLOR_ROLES.surface.screen.base.ios.dark,
+    COLOR_ROLES.surface.plain.ios.dark,
+    COLOR_ROLES.surface.screen.base.android.dark,
   ];
   for (const colour of colours)
     for (const page of pages)

@@ -1,14 +1,14 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { View, useWindowDimensions, type ColorValue } from "react-native";
-import { Icon } from "../../components/Icon";
-import type { Layout } from "../../components/layout";
+import { Icon } from "../../primitives/Icon";
+import type { Layout } from "../../primitives/placement";
 import type { IconName } from "../../icons";
 import { cornerStyle, corners } from "../../theme/radius";
-import { networkFill, type Theme, type TokenName } from "../../theme/theme";
+import { networkFill, type Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
-import { BrandLogo } from "../../components/BrandLogo";
-import { ExpressiveShape } from "../../components/ExpressiveShape";
+import { BrandArt } from "../../identity/art/BrandArt";
+import { ExpressiveShape } from "../../identity/shape/ExpressiveShape";
 
 // The pieces the app's illustrations are drawn from (moved from the first
 // run's ArtParts, its API unchanged; ui-library.md §7.8): shapes, symbols,
@@ -27,7 +27,7 @@ const ART_MAX_SCALE = 1.2;
 export function useArtScale(): number {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  return Math.min(ART_MAX_SCALE, (width - 2 * theme.space.xl) / ART_WIDTH);
+  return Math.min(ART_MAX_SCALE, (width - 2 * theme.spacing[5]) / ART_WIDTH);
 }
 
 /** The box an illustration is drawn in, as wide as its scale makes it. */
@@ -68,7 +68,7 @@ function placed(place: r<Place>, scale: number): Layout {
 type Fill = "tint" | "avatar" | SourceNetwork;
 
 function fillColor(theme: r<Theme>, fill: Fill): ColorValue {
-  if (fill === "tint") return theme.tokens.primary;
+  if (fill === "tint") return theme.color.accent.fill;
   return fill === "avatar" ? theme.avatar.background : networkFill(theme, fill);
 }
 
@@ -77,8 +77,8 @@ function DiscGlyph(props: r<{ size: number; icon: IconName; fill: Fill }>) {
   return (
     <Icon
       name={props.icon}
-      size={Math.round(props.size / 2)}
-      color={props.fill === "tint" ? "primaryForeground" : "fixedForeground"}
+      size={{ points: Math.round(props.size / 2) }}
+      tone={props.fill === "tint" ? "onAccent" : "onMedia"}
     />
   );
 }
@@ -155,7 +155,7 @@ export function AppLogo(
 ) {
   const scale = useArtScale();
   return (
-    <BrandLogo
+    <BrandArt
       network={props.network}
       size={(props.size ?? 44) * scale}
       layout={placed(props.place, scale)}
@@ -176,20 +176,31 @@ export function InlineDisc(
   );
 }
 
+/** The colour of a bar: a text colour, or the quiet fill (`inset`). */
+type BarTone = "primary" | "secondary" | "tertiary" | "onAccent" | "inset";
+
 /** A line of text, as a bar: the picture shows where words go and says none. */
 export function Bar(
-  props: r<{ width: number; tone?: TokenName; strong?: boolean }>,
+  props: r<{ width: number; tone?: BarTone; strong?: boolean }>,
 ) {
   const theme = useTheme();
   const scale = useArtScale();
   const height = (props.strong === true ? 10 : 8) * scale;
+  const { text, surface } = theme.color;
+  const fills = {
+    primary: text.primary,
+    secondary: text.secondary,
+    tertiary: text.tertiary,
+    onAccent: text.onAccent,
+    inset: surface.screen.inset,
+  };
   return (
     <View
       style={{
         width: props.width * scale,
         height,
         borderRadius: height / 2,
-        backgroundColor: theme.tokens[props.tone ?? "subtle"],
+        backgroundColor: fills[props.tone ?? "tertiary"],
       }}
     />
   );
@@ -241,7 +252,8 @@ export function Panel(
   props: r<{
     place?: Place;
     radius?: number;
-    fill?: TokenName;
+    /** The raised surface (the default), or the accent. */
+    fill?: "raised" | "accent";
     padding?: number;
     gap?: number;
     children: ReactNode;
@@ -254,7 +266,10 @@ export function Panel(
       style={[
         {
           borderRadius: props.radius ?? theme.radius.card,
-          backgroundColor: theme.tokens[props.fill ?? "card"],
+          backgroundColor:
+            props.fill === "accent"
+              ? theme.color.accent.fill
+              : theme.color.surface.screen.raised,
           padding: (props.padding ?? 16) * scale,
           gap: (props.gap ?? 12) * scale,
         },
@@ -272,7 +287,7 @@ export function Bubble(
 ) {
   const theme = useTheme();
   const scale = useArtScale();
-  const { bubble, bubbleTight } = theme.radius;
+  const { bubble, bubbleJoined } = theme.radius;
   const mine = props.mine === true;
   return (
     <View
@@ -284,26 +299,22 @@ export function Bubble(
           justifyContent: "center",
           gap: 8 * scale,
           backgroundColor: mine
-            ? theme.tokens.bubbleOut
-            : theme.tokens.bubbleIn,
+            ? theme.color.accent.fill
+            : theme.color.surface.screen.raised,
         },
         cornerStyle(
           corners({
             topLeft: bubble,
             topRight: bubble,
-            bottomRight: mine ? bubbleTight : bubble,
-            bottomLeft: mine ? bubble : bubbleTight,
+            bottomRight: mine ? bubbleJoined : bubble,
+            bottomLeft: mine ? bubble : bubbleJoined,
           }),
         ),
         placed(props.place, scale),
       ]}
     >
       {props.lines.map((width: number, index: number) => (
-        <Bar
-          key={index}
-          width={width}
-          tone={mine ? "bubbleOutForeground" : "subtle"}
-        />
+        <Bar key={index} width={width} tone={mine ? "onAccent" : "tertiary"} />
       ))}
     </View>
   );

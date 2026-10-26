@@ -1,7 +1,7 @@
 import { Pressable, View } from "react-native";
-import { HIDDEN } from "../components/a11y";
-import { hitSlopFor } from "../components/hit";
-import { pressFeedback } from "../components/press";
+import { HIDDEN } from "../primitives/a11y";
+import { hitSlopFor } from "../primitives/hit";
+import { pressFeedback } from "../primitives/press";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
 

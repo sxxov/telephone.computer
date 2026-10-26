@@ -18,7 +18,7 @@ import { BRAND_COLORS } from "../../../packages/client/messenger/src/ui/theme/to
 // place of the generic glyph tiles. DR-03 drew them with a local stand-in; the
 // screens now draw the kit's BrandLogo (DR-01).
 
-const BrandLogo = await load("components/BrandLogo.tsx", "BrandLogo");
+const BrandArt = await load("identity/art/BrandArt.tsx", "BrandArt");
 const InboxArt = await loadSource(
   "features/auth/components/Illustrations.tsx",
   "InboxArt",
@@ -52,7 +52,7 @@ test("each app's logo is its own shape in the brand's own colours, the same in e
   for (const kind of KINDS) {
     useThemeKind(kind);
     for (const network of NETWORKS) {
-      const tree = draw(BrandLogo, { network, size: 40 });
+      const tree = draw(BrandArt, { network, size: 40 });
       const [svg] = nodes(tree, "Svg");
       expect(svg?.props).toMatchObject({ width: 40, height: 40 });
       // WhatsApp's green edge reaches past the ring, so its box has room around it.
@@ -69,12 +69,12 @@ test("each app's logo is its own shape in the brand's own colours, the same in e
 test("beside the app's name the logo is decoration; alone it names the app", () => {
   useThemeKind("android");
   const [quiet] = nodes(
-    draw(BrandLogo, { network: "instagram", size: 24 }),
+    draw(BrandArt, { network: "instagram", size: 24 }),
     "View",
   );
   expect(quiet?.props.accessibilityElementsHidden).toBe(true);
   const [named] = nodes(
-    draw(BrandLogo, {
+    draw(BrandArt, {
       network: "facebook_messenger",
       size: 24,
       label: true,

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FormSection } from "../../form/FormSection";
+import { FormSection } from "../../lists/FormSection";
 import {
   AddressField,
   FormScreen,
@@ -11,7 +11,6 @@ import {
   type PhoneNumberFieldProps,
   type TextFieldProps,
 } from "../../index";
-import { PickerHost } from "../../patterns";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 // The fields are rows of a native form, so their pages are forms: one section
@@ -157,16 +156,13 @@ function Phone(props: r<{ state: string; number: string; error?: string }>) {
 }
 
 export function PhoneNumberFieldPage() {
+  // The country picker draws at the root (`DialogHost`), never as one of the form's rows.
   return (
-    <>
-      <FormScreen>
-        <Phone state="Empty" number="" />
-        <Phone state="Typed" number="12 345 6789" />
-        <Phone state="Error" number="12" error="That number is too short." />
-      </FormScreen>
-      {/* The country picker draws beside the form, never as one of its rows. */}
-      <PickerHost />
-    </>
+    <FormScreen>
+      <Phone state="Empty" number="" />
+      <Phone state="Typed" number="12 345 6789" />
+      <Phone state="Error" number="12" error="That number is too short." />
+    </FormScreen>
   );
 }
 

@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inflateSync } from "node:zlib";
 import { makeTempDir } from "../../support/tmp";
-import { TOKENS } from "../../../packages/client/messenger/src/ui/theme/tokens";
+import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 import { OLD_TEAL } from "./ui-colour.support";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
@@ -419,12 +419,12 @@ test("the extension's asset catalogue has the tint with a dark variant and the a
     Number.parseInt(hex.slice(5, 7), 16),
   ];
   expect(tint).toEqual({
-    light: channels(TOKENS.primary.ios.light),
-    dark: channels(TOKENS.primary.ios.dark),
+    light: channels(COLOR_ROLES.accent.fill.ios.light),
+    dark: channels(COLOR_ROLES.accent.fill.ios.dark),
   });
   expect(onTint).toEqual({
-    light: channels(TOKENS.primaryForeground.ios.light),
-    dark: channels(TOKENS.primaryForeground.ios.dark),
+    light: channels(COLOR_ROLES.text.onAccent.ios.light),
+    dark: channels(COLOR_ROLES.text.onAccent.ios.dark),
   });
   // Text on the tint reads in both appearances; the tint itself shows on the
   // black Dynamic Island and the dark Lock Screen as a glyph (3:1).

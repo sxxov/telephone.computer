@@ -165,12 +165,14 @@ test("every new Space, the first or a later one, shows the same page: the title 
     const count = countOf(tree, 10_000)!;
     const [number, caption] = nodes(count, "Text");
     expect(text(number)).toBe("10,000");
-    expect(styleOf(number!).fontSize).toBe(env.theme.type.display.fontSize);
+    expect(styleOf(number!).fontSize).toBe(
+      env.theme.textStyle.display.rn.fontSize,
+    );
     const sizes = nodes(tree, "Text").map(
       (node: r<Node>) => styleOf(node).fontSize as number,
     );
     expect(
-      sizes.filter((size) => size >= env.theme.type.display.fontSize),
+      sizes.filter((size) => size >= env.theme.textStyle.display.rn.fontSize),
     ).toHaveLength(1);
     expect(text(caption)).toBe("credits");
     expect(paragraphs(tree)).toContain(OWNER_NOTICE);

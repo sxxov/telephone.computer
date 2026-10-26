@@ -2,7 +2,7 @@ import { Icon as ComposeIcon } from "@expo/ui/jetpack-compose";
 import { Stack as Router } from "expo-router";
 import type { ReactElement } from "react";
 import { MenuButtonView } from "../../../../modules/material-expressive";
-import { androidColor } from "../../components/nativeModifiers";
+import { androidColor } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
 import {
   disabledKeys,
@@ -12,7 +12,6 @@ import {
   type MenuSymbols,
 } from "../../overlays/native/menuItems";
 import type { MenuItem } from "../../primitives/vocabulary";
-import { BAR_SYMBOL_SIZE } from "../../symbols";
 import { useTheme } from "../../theme/useTheme";
 import { symbolFile } from "../look";
 
@@ -71,7 +70,7 @@ export function iosMenuChildren(
 export function AndroidBarMenu(
   props: r<{ menu: BarMenu; symbols: MenuSymbols }>,
 ) {
-  const { color, tokens } = useTheme();
+  const { color, size } = useTheme();
   const { menu, symbols } = props;
   const kebab = symbols("kebab");
   if (menu.items.length === 0 || kebab === null) return null;
@@ -97,8 +96,8 @@ export function AndroidBarMenu(
     >
       <ComposeIcon
         source={kebab}
-        size={BAR_SYMBOL_SIZE}
-        tint={androidColor(tokens.foreground)}
+        size={size.icon.button.glyph}
+        tint={androidColor(color.text.primary)}
       />
     </MenuButtonView>
   );

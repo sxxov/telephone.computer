@@ -10,13 +10,10 @@ const holdSplashForIcons = (await load(
   "screens/AppRoot.tsx",
   "holdSplashForIcons",
 )) as unknown as (report: (error: unknown) => void) => void;
-const {
-  BAR_SYMBOLS,
-  BAR_SYMBOL_SIZE,
-  loadSymbolFont,
-  nativeSymbolOf,
-  warmNativeSymbols,
-} = await import("../../../packages/client/messenger/src/ui/symbols");
+const { BAR_SYMBOLS, loadSymbolFont, nativeSymbolOf, warmNativeSymbols } =
+  await import("../../../packages/client/messenger/src/ui/symbols");
+const { ANDROID_SIZES } =
+  await import("../../../packages/client/messenger/src/ui/theme/sizes");
 
 // The Android icon font and the splash held for it (the root layout), and the
 // Material Symbols drawn to images for native bars (NU-03, NU-04).
@@ -180,7 +177,11 @@ test("a symbol that fails to draw is reported and not remembered, so the next re
 
 test("on iOS a symbol is its SF Symbol, with nothing drawn; a colour that is not a plain value is never drawn", async () => {
   await on("ios", async () => {
-    await warmNativeSymbols(BAR_SYMBOLS, BAR_SYMBOL_SIZE, "#101010");
+    await warmNativeSymbols(
+      BAR_SYMBOLS,
+      env.theme.size.icon.button.glyph,
+      "#101010",
+    );
     expect(env.native.drawn).toEqual([]);
     expect(nativeSymbolOf("compose", 24, "#101010")).toEqual({
       ios: "square.and.pencil",
@@ -196,5 +197,5 @@ test("on iOS a symbol is its SF Symbol, with nothing drawn; a colour that is not
 test("the bar symbols are names of the icon table, at Material 3's 24 dp", () => {
   for (const name of BAR_SYMBOLS) expect(ICONS).toHaveProperty(name);
   expect(new Set(BAR_SYMBOLS).size).toBe(BAR_SYMBOLS.length);
-  expect(BAR_SYMBOL_SIZE).toBe(24);
+  expect(ANDROID_SIZES.icon.button.glyph).toBe(24);
 });

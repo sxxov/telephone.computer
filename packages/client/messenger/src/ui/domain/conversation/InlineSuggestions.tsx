@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
-import { FadeOut } from "../../components/FadeOut";
-import { hitSlopFor } from "../../components/hit";
-import { pressFeedback } from "../../components/press";
+import { FadeOut } from "./parts/FadeOut";
+import { hitSlopFor } from "../../primitives/hit";
+import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
 import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
-import { LIST } from "../../theme/expressive";
 import { useTheme } from "../../theme/useTheme";
 import type { SuggestionStatus } from "./suggestionTypes";
 
@@ -50,8 +49,8 @@ function useItemStyle(last: boolean, first = true) {
   } as const;
   if (theme.platform === "ios")
     return { ...fill, borderRadius: outer } as const;
-  const top = first ? outer : LIST.inner;
-  const bottom = last ? outer : LIST.inner;
+  const top = first ? outer : theme.radius.inlineCardJoined;
+  const bottom = last ? outer : theme.radius.inlineCardJoined;
   return {
     ...fill,
     borderTopLeftRadius: top,
@@ -87,7 +86,7 @@ function FirstItem(
             {
               minHeight: theme.size.hit,
               justifyContent: "center",
-              paddingLeft: theme.space.md,
+              paddingLeft: theme.spacing[3],
               paddingVertical: group.itemPadV,
             },
             { row: true },
@@ -131,7 +130,7 @@ function FadedItem(
           theme,
           {
             minHeight: group.faded,
-            paddingHorizontal: theme.space.md,
+            paddingHorizontal: theme.spacing[3],
             paddingVertical: group.itemPadV,
           },
           { row: true },
@@ -141,7 +140,7 @@ function FadedItem(
           {props.text}
         </Text>
       </Pressable>
-      <FadeOut to="bubbleIn" />
+      <FadeOut />
     </View>
   );
 }
@@ -157,8 +156,8 @@ function Status(props: r<{ status: SuggestionStatus }>) {
         minHeight: theme.size.hit,
         flexDirection: "row",
         alignItems: "center",
-        gap: theme.space.md,
-        paddingHorizontal: theme.space.md,
+        gap: theme.spacing[3],
+        paddingHorizontal: theme.spacing[3],
       }}
     >
       <View style={{ flex: 1 }}>
@@ -206,7 +205,10 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
       <View
         accessibilityLabel="Reply suggestions"
         style={{
-          gap: theme.platform === "ios" ? theme.space.xs : LIST.gap,
+          gap:
+            theme.platform === "ios"
+              ? theme.spacing[1]
+              : theme.layout.segmentGap,
           paddingHorizontal: group.inset,
           paddingBottom: group.inset,
         }}
@@ -214,8 +216,8 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
         {props.replied !== null && (
           <View
             style={{
-              paddingHorizontal: theme.space.sm,
-              paddingBottom: theme.space.xs,
+              paddingHorizontal: theme.spacing[2],
+              paddingBottom: theme.spacing[1],
             }}
           >
             {props.replied}

@@ -18,7 +18,6 @@ import {
   type ProfileHeaderProps,
   type SearchablePickerSheetProps,
 } from "../../index";
-import { PickerHost } from "../../patterns";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 type Tile = ActionTilesProps["actions"][number];
@@ -280,7 +279,6 @@ export function SearchablePickerSheetPage() {
               })
           }
         />
-        <PickerHost />
       </Variant>
       <SearchablePickerSheet
         open={open}

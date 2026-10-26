@@ -15,7 +15,7 @@ export function SendAttachment(props: r<{ icon: IconName; label: string }>) {
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: theme.space.sm,
+        gap: theme.spacing[2],
       }}
     >
       <Icon name={props.icon} size="inline" tone="onAccent" />

@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { Text } from "../components/Text";
+import { Text } from "../primitives/Text";
 import { useBar } from "../shell/ShellStack";
 import { PageScroll } from "./Demo";
 import { pageFor } from "./registry";
@@ -17,7 +17,7 @@ export function CataloguePageScreen() {
   if (page === undefined)
     return (
       <PageScroll>
-        <Text role="body">
+        <Text textStyle="body">
           {`No catalogue page is called ${params.component ?? ""}.`}
         </Text>
       </PageScroll>

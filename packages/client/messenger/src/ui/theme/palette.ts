@@ -1,13 +1,7 @@
 import { DynamicColorIOS, PlatformColor, type ColorValue } from "react-native";
 import { COLOR_ROLES } from "./colors";
 import type { IosSource, Scheme, TokenSpec } from "./spec";
-import {
-  AVATAR,
-  SPACE_ICON_TINTS,
-  TOKENS,
-  type AvatarTintSpec,
-  type TokenName,
-} from "./tokens";
+import { AVATAR, SPACE_ICON_TINTS, type AvatarTintSpec } from "./tokens";
 
 type PlatformName = "ios" | "android";
 
@@ -24,9 +18,6 @@ type Resolved<Tree> = {
  * value, never a string: draw it, never parse or mix it.
  */
 export type ColorRoles = Resolved<typeof COLOR_ROLES>;
-
-/** @deprecated Theme v1's tokens, by name (`tokens.ts`); read `ColorRoles`. */
-export type Tokens = Record<TokenName, ColorValue>;
 
 export type AvatarTint = { background: ColorValue; text: ColorValue };
 
@@ -87,27 +78,17 @@ function mapTree(
   );
 }
 
-/**
- * The roles of a platform and appearance, and the deprecated tokens. A token
- * is a role's own spec, so it resolves to the very same colour value.
- */
+/** The roles of a platform and appearance. */
 export function resolveColors(
   platform: PlatformName,
   scheme: Scheme,
-): { color: ColorRoles; tokens: Tokens } {
+): ColorRoles {
   const colours = new Map<object, ColorValue>(
     resolveLeaves(COLOR_ROLES, (spec: r<TokenSpec>) =>
       valueOf(platform, scheme, spec),
     ),
   );
-  const entries = Object.entries(TOKENS) as [TokenName, TokenSpec][];
-  const tokens = Object.fromEntries(
-    entries.map(([name, spec]: readonly [TokenName, TokenSpec]) => [
-      name,
-      colours.get(spec) ?? valueOf(platform, scheme, spec),
-    ]),
-  ) as Tokens;
-  return { color: mapTree(COLOR_ROLES, colours) as ColorRoles, tokens };
+  return mapTree(COLOR_ROLES, colours) as ColorRoles;
 }
 
 function tintOf(

@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import { HIDDEN } from "../components/a11y";
+import { HIDDEN } from "../primitives/a11y";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { CHECKBOX } from "../theme/rows";

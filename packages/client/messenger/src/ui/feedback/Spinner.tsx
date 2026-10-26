@@ -10,8 +10,8 @@ import {
   tint,
 } from "@expo/ui/swift-ui/modifiers";
 import { View } from "react-native";
-import { HIDDEN } from "../components/a11y";
-import { NativeHost } from "../components/NativeHost";
+import { HIDDEN } from "../primitives/a11y";
+import { NativeHost } from "../primitives/NativeHost";
 import { useLayout } from "../primitives/layout";
 import { Text } from "../primitives/Text";
 import type { Layout } from "../primitives/vocabulary";

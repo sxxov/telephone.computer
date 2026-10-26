@@ -22,9 +22,9 @@ import {
 // Android. Each keeps the field's kind (keyboard, capitals, autofill hint) and
 // reports what is typed.
 
-const FormTextField = await load("form/FormTextField.tsx", "FormTextField");
+const TextField = await load("fields/TextField.tsx", "TextField");
 
-const FormSection = await load("form/FormSection.tsx", "FormSection");
+const FormSection = await load("lists/native/SectionNative.tsx", "FormSection");
 
 const noop = () => undefined;
 const one = (tree: unknown, type: string): Node => {
@@ -49,7 +49,7 @@ const NAME = { label: "Name", kind: "name", value: "A", onChange: noop };
 
 test("on iOS the field is SwiftUI's text field in a labelled row, which the system reads as the label with the field", () => {
   useThemeKind("ios");
-  const tree = draw(FormTextField, PHONE);
+  const tree = draw(TextField, PHONE);
   const row = one(tree, "LabeledContent");
   expect(row.props.label).toBe("Phone number");
   const field = one(row, "SwiftTextField");
@@ -64,13 +64,13 @@ test("on iOS the field is SwiftUI's text field in a labelled row, which the syst
   expect(nodes(tree, "SwiftText")).toHaveLength(0);
   // No placeholder is made up: the label is already beside the field.
   expect(
-    one(draw(FormTextField, NAME), "SwiftTextField").props.placeholder,
+    one(draw(TextField, NAME), "SwiftTextField").props.placeholder,
   ).toBeUndefined();
 });
 
 test("the phone number asks iOS for the phone keyboard, no capitals and the telephone autofill; the name for capitals on words and the name autofill", () => {
   useThemeKind("ios");
-  const phone = one(draw(FormTextField, PHONE), "SwiftTextField");
+  const phone = one(draw(TextField, PHONE), "SwiftTextField");
   expect(modifierOf(phone, "keyboardType").keyboardType).toBe("phone-pad");
   expect(modifierOf(phone, "textContentType").textContentType).toBe(
     "telephoneNumber",
@@ -78,7 +78,7 @@ test("the phone number asks iOS for the phone keyboard, no capitals and the tele
   expect(
     modifierOf(phone, "textInputAutocapitalization").autocapitalization,
   ).toBe("never");
-  const name = one(draw(FormTextField, NAME), "SwiftTextField");
+  const name = one(draw(TextField, NAME), "SwiftTextField");
   expect(modifierOf(name, "keyboardType").keyboardType).toBe("default");
   expect(modifierOf(name, "textContentType").textContentType).toBe("name");
   expect(
@@ -89,7 +89,7 @@ test("the phone number asks iOS for the phone keyboard, no capitals and the tele
 test("on iOS the return key finishes the field only when the screen can go on, and a disabled field takes no typing", () => {
   useThemeKind("ios");
   const submitted: string[] = [];
-  const plain = one(draw(FormTextField, NAME), "SwiftTextField");
+  const plain = one(draw(TextField, NAME), "SwiftTextField");
   // The submit modifier is always there, so the field is the same SwiftUI view whether or not the screen can go
   // on (one added later drew a new field and dropped the keyboard, DR-09); with nothing to go on to, it does nothing.
   expect(types(plain)).toContain("onSubmit");
@@ -101,14 +101,14 @@ test("on iOS the return key finishes the field only when the screen can go on, a
     NAME.label,
   );
   const ready = one(
-    draw(FormTextField, { ...NAME, onSubmit: () => submitted.push("go") }),
+    draw(TextField, { ...NAME, onSubmit: () => submitted.push("go") }),
     "SwiftTextField",
   );
   (modifierOf(ready, "onSubmit").eventListener as () => void)();
   expect(submitted).toEqual(["go"]);
   expect(modifierOf(plain, "disabled").disabled).toBe(false);
   const off = one(
-    draw(FormTextField, { ...NAME, disabled: true }),
+    draw(TextField, { ...NAME, disabled: true }),
     "SwiftTextField",
   );
   expect(modifierOf(off, "disabled").disabled).toBe(true);
@@ -117,40 +117,33 @@ test("on iOS the return key finishes the field only when the screen can go on, a
 test("on iOS a line under the field says what went wrong, in red, or what to do, in the quiet colour", () => {
   useThemeKind("ios");
   const note = (error: boolean) => {
-    const tree = draw(FormTextField, {
+    const words = "That name could not be saved.";
+    const tree = draw(TextField, {
       ...NAME,
-      supporting: "That name could not be saved.",
-      error,
+      ...(error ? { error: words } : { supporting: words }),
     });
     const line = nodes(tree, "SwiftText").find(
       (node) => text(node) === "That name could not be saved.",
     );
     return modifierOf(line!, "foregroundStyle").style;
   };
-  expect(note(true)).toBe(env.theme.tokens.destructive);
-  expect(note(false)).toBe(env.theme.tokens.mutedForeground);
-  expect(nodes(draw(FormTextField, NAME), "SwiftText")).toHaveLength(0);
+  expect(note(true)).toBe(env.theme.color.status.destructive);
+  expect(note(false)).toBe(env.theme.color.text.secondary);
+  expect(nodes(draw(TextField, NAME), "SwiftText")).toHaveLength(0);
 });
 
 test("on iOS VoiceOver reads what is wrong with the field as its hint, only while the field is in error", () => {
   useThemeKind("ios");
   const field = (extra: r<Record<string, unknown>>) =>
-    one(
-      draw(FormTextField, {
-        ...NAME,
-        supporting: "That name could not be saved.",
-        ...extra,
-      }),
-      "SwiftTextField",
-    );
-  expect(modifierOf(field({ error: true }), "accessibilityHint").hint).toBe(
-    "That name could not be saved.",
+    one(draw(TextField, { ...NAME, ...extra }), "SwiftTextField");
+  const words = "That name could not be saved.";
+  expect(modifierOf(field({ error: words }), "accessibilityHint").hint).toBe(
+    words,
   );
-  expect(types(field({ error: false }))).not.toContain("accessibilityHint");
+  expect(types(field({ supporting: words }))).not.toContain(
+    "accessibilityHint",
+  );
   expect(types(field({}))).not.toContain("accessibilityHint");
-  expect(
-    types(one(draw(FormTextField, { ...NAME, error: true }), "SwiftTextField")),
-  ).not.toContain("accessibilityHint");
 });
 
 const writes = () => nativeTexts.flatMap((state) => state.writes);
@@ -159,7 +152,7 @@ test("typing is reported as it is typed, and the app's own echo of it is never w
   useThemeKind("ios");
   nativeTexts.length = 0;
   const typed: string[] = [];
-  const shown = mount(FormTextField, {
+  const shown = mount(TextField, {
     ...NAME,
     value: "",
     onChange: (value: string) => typed.push(value),
@@ -187,7 +180,7 @@ test("on Android letters typed faster than the app echoes them are all kept: no 
   nativeTexts.length = 0;
   const typed: string[] = [];
   const props = { ...NAME, value: "", onChange: (v: string) => typed.push(v) };
-  const shown = mount(FormTextField, props);
+  const shown = mount(TextField, props);
   shown.flush();
   // The field keeps its own text and reports each letter; the app echoes what it heard `back` reports ago.
   let inField = "";
@@ -223,7 +216,7 @@ test("on Android letters typed faster than the app echoes them are all kept: no 
 
 test("a value the field did not report is written to it: a name restored after the app was killed", () => {
   useThemeKind("ios");
-  const shown = mount(FormTextField, { ...NAME, value: "" });
+  const shown = mount(TextField, { ...NAME, value: "" });
   shown.flush();
   nativeTexts.length = 0;
   shown.update({ ...NAME, value: "Aisha" });
@@ -235,7 +228,7 @@ test("a value the field did not report is written to it: a name restored after t
 test("a reset to an empty field or to an earlier text is written, however the field got there", () => {
   useThemeKind("ios");
   nativeTexts.length = 0;
-  const shown = mount(FormTextField, { ...NAME, value: "" });
+  const shown = mount(TextField, { ...NAME, value: "" });
   shown.flush();
   const type = (value: string) => {
     call(one(shown.tree, "SwiftTextField"), "onTextChange", value);
@@ -264,11 +257,10 @@ test("a reset to an empty field or to an earlier text is written, however the fi
 
 test("on Android the field is Material 3's outlined text field with its label, placeholder and supporting text, and the error state", () => {
   useThemeKind("android");
-  const tree = draw(FormTextField, {
+  const tree = draw(TextField, {
     ...NAME,
     placeholder: "Your name",
-    supporting: "That name could not be saved.",
-    error: true,
+    error: "That name could not be saved.",
   });
   const field = one(tree, "OutlinedTextField");
   expect(field.props).toMatchObject({
@@ -281,15 +273,15 @@ test("on Android the field is Material 3's outlined text field with its label, p
   const supporting = one(tree, "OutlinedTextField.SupportingText");
   expect(text(supporting)).toBe("That name could not be saved.");
   expect(nodes(supporting, "ComposeText")[0]?.props.color).toBe(
-    env.theme.tokens.destructive,
+    env.theme.color.status.destructive,
   );
   // The field is outlined on the page and fills nothing, and the error colours the label and the line.
   expect(field.props.colors).toMatchObject({
     focusedContainerColor: "transparent",
-    errorLabelColor: env.theme.tokens.destructive,
-    errorIndicatorColor: env.theme.tokens.destructive,
+    errorLabelColor: env.theme.color.status.destructive,
+    errorIndicatorColor: env.theme.color.status.destructive,
   });
-  const quiet = draw(FormTextField, NAME);
+  const quiet = draw(TextField, NAME);
   expect(one(quiet, "OutlinedTextField").props.isError).toBe(false);
   expect(nodes(quiet, "OutlinedTextField.SupportingText")).toHaveLength(0);
   expect(nodes(quiet, "OutlinedTextField.Placeholder")).toHaveLength(0);
@@ -297,7 +289,7 @@ test("on Android the field is Material 3's outlined text field with its label, p
 
 test("on Android the phone number asks for the phone keyboard and the national-number autofill, the name for capitals on words and the name autofill", () => {
   useThemeKind("android");
-  const phone = one(draw(FormTextField, PHONE), "OutlinedTextField");
+  const phone = one(draw(TextField, PHONE), "OutlinedTextField");
   expect(phone.props).toMatchObject({
     maxLength: 20,
     keyboardOptions: {
@@ -307,7 +299,7 @@ test("on Android the phone number asks for the phone keyboard and the national-n
     },
   });
   expect(modifierOf(phone, "semantics").contentType).toBe("tel-national");
-  const name = one(draw(FormTextField, NAME), "OutlinedTextField");
+  const name = one(draw(TextField, NAME), "OutlinedTextField");
   expect(name.props.keyboardOptions).toMatchObject({
     capitalization: "words",
     keyboardType: "text",
@@ -320,7 +312,7 @@ test("on Android the keyboard's Done goes on only when the screen can, typing is
   useThemeKind("android");
   const events: string[] = [];
   const field = one(
-    draw(FormTextField, {
+    draw(TextField, {
       ...NAME,
       onChange: (value: string) => events.push(`typed ${value}`),
       onSubmit: () => events.push("done"),
@@ -331,11 +323,11 @@ test("on Android the keyboard's Done goes on only when the screen can, typing is
   (field.props.keyboardActions as { onDone: () => void }).onDone();
   expect(events).toEqual(["typed Aisha", "done"]);
   // Without a handler the platform's own Done closes the keyboard, so none is given.
-  const idle = one(draw(FormTextField, NAME), "OutlinedTextField");
+  const idle = one(draw(TextField, NAME), "OutlinedTextField");
   expect(idle.props.keyboardActions).toBeUndefined();
   expect(
-    one(draw(FormTextField, { ...NAME, disabled: true }), "OutlinedTextField")
-      .props.enabled,
+    one(draw(TextField, { ...NAME, disabled: true }), "OutlinedTextField").props
+      .enabled,
   ).toBe(false);
 });
 
@@ -345,8 +337,8 @@ test("a section of fields draws no card on Android, where the outlined fields si
       title: "Your WhatsApp number",
       footer: "We never message your contacts.",
       children: [
-        createElement(FormTextField, { ...NAME, key: "a" }),
-        createElement(FormTextField, { ...PHONE, key: "b" }),
+        createElement(TextField, { ...NAME, key: "a" }),
+        createElement(TextField, { ...PHONE, key: "b" }),
       ],
       ...extra,
     });

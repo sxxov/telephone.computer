@@ -37,7 +37,7 @@ const messenger = (path: string) =>
   );
 const resolved = (specifier: string) =>
   realpathSync(
-    Bun.resolveSync(specifier, messenger("src/ui/components/Icon.tsx")),
+    Bun.resolveSync(specifier, messenger("src/ui/primitives/Icon.tsx")),
   );
 
 const CHAT_KEY = "c".repeat(64);
@@ -171,7 +171,6 @@ function area(state: SheetState, over: r<Record<string, unknown>> = {}) {
     scope,
     original: {
       name: "Wei Jie",
-      seed: "wei",
       text: "Can someone pick up Ah Ma?",
     },
     replied: null,

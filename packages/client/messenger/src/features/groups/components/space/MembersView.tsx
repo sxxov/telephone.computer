@@ -51,11 +51,7 @@ export function MembersView(props: r<MembersViewProps>) {
         key: member.memberTenantId,
         title: member.name,
         subtitle: member.subtitle,
-        leading: {
-          kind: "avatar",
-          name: member.name,
-          seed: member.memberTenantId,
-        },
+        leading: { kind: "avatar", name: member.name },
         ...(member.removable
           ? {
               swipe: [

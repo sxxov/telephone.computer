@@ -19,12 +19,12 @@ export type RepliedQuoteProps = {
 export function RepliedQuote(props: r<RepliedQuoteProps>) {
   const theme = useTheme();
   return (
-    <View style={{ gap: theme.space.xs }}>
+    <View style={{ gap: theme.spacing[1] }}>
       <View
         style={{
           flexDirection: "row",
           alignItems: "center",
-          gap: theme.space.sm,
+          gap: theme.spacing[2],
         }}
       >
         <Icon name="reply" size="inline" tone="accent" />

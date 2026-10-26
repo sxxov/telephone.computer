@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
 import { ScrollView } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { PlainRow } from "../components/PlainRow";
-import { SectionHeader } from "../components/SectionHeader";
 import { JOBS } from "../jobs";
+import { ListSection } from "../lists/ListSection";
+import { Row } from "../lists/Row";
 import { useTheme } from "../theme/useTheme";
 import { CATALOGUE_FOLDERS } from "./registry";
 import type { CatalogueFolder, CataloguePage } from "./types";
@@ -34,7 +34,7 @@ export function CatalogueIndexScreen() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{
-        paddingBottom: theme.space.xxxl + insets.bottom,
+        paddingBottom: theme.spacing[8] + insets.bottom,
       }}
     >
       {CATALOGUE_FOLDERS.map((folder: r<CatalogueFolder>) => (
@@ -61,20 +61,17 @@ function Folder(
 ) {
   const { folder, pages } = props.folder;
   return (
-    <>
-      <SectionHeader
-        title={`src/ui/${folder} · ${String(pages.length)} pages`}
-      />
+    <ListSection title={`src/ui/${folder} · ${String(pages.length)} pages`}>
       {pages.map((page: r<CataloguePage>) => (
-        <PlainRow
+        <Row
           key={page.slug}
+          density="setting"
           title={page.title}
           subtitle={subtitleOf(page)}
-          chevron
-          divider="app"
+          trailing={{ kind: "chevron" }}
           onPress={() => props.onOpen(page)}
         />
       ))}
-    </>
+    </ListSection>
   );
 }

@@ -15,16 +15,13 @@ import {
 // glass, and glass that sits together shares one container.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
-const GlassSurface = await load("components/GlassSurface.tsx", "GlassSurface");
-const PlainRow = await load("components/PlainRow.tsx", "PlainRow");
-const Chip = await load("components/Chip.tsx", "Chip");
-const Badge = await load("components/Badge.tsx", "Badge");
-const Avatar = await load("components/Avatar.tsx", "Avatar");
-const IconTile = await load("components/IconTile.tsx", "IconTile");
-const SectionHeader = await load(
-  "components/SectionHeader.tsx",
-  "SectionHeader",
+const GlassSurface = await load(
+  "domain/conversation/parts/GlassSurface.tsx",
+  "GlassSurface",
 );
+const Row = await load("lists/Row.tsx", "Row");
+const Badge = await load("identity/Badge.tsx", "Badge");
+const Avatar = await load("identity/Avatar.tsx", "Avatar");
 const noop = () => undefined;
 
 /** Whether an element draws glass: a glass view, a SwiftUI glass effect, or a system glass button. */
@@ -133,22 +130,20 @@ test("glass surfaces take no tone, so there is no sheet or backdrop glass of the
   expect(glass?.props.glassEffectStyle).toBe("regular");
 });
 
-test("glass is never drawn on content: rows, cards and the marks in them have none, on either platform", () => {
+test("glass is never drawn on content: rows and the marks in them have none, on either platform (a chip is a button, glass on iOS by §0 R-3)", () => {
   for (const kind of ["ios", "ios-dark", "android", "android-dark"] as const) {
     useThemeKind(kind);
     const content = [
-      draw(PlainRow, {
+      draw(Row, {
+        density: "contact",
         title: "WhatsApp",
         subtitle: "+60 12-345 6789",
-        chevron: true,
-        divider: "icon",
-        leading: createElement(IconTile, { icon: "whatsapp", tone: "tint" }),
+        leading: { kind: "avatar", name: "Mum", badge: "whatsapp" },
+        trailing: { kind: "chevron" },
         onPress: noop,
       }),
-      draw(Chip, { label: "Yours", tone: "tint" }),
       draw(Badge, { count: 3 }),
-      draw(Avatar, { name: "Mum", size: 52, network: "whatsapp" }),
-      draw(SectionHeader, { title: "Memories" }),
+      draw(Avatar, { name: "Mum", size: "header", badge: "whatsapp" }),
     ];
     for (const tree of content) expect(glassIn(tree)).toEqual([]);
   }

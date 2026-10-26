@@ -1,6 +1,21 @@
-import type { Confirmation } from "../../../../ui/form/confirm";
 import { dialogs } from "../../../../ui/overlays/dialogs";
 import { deleteQuestion } from "../../text";
+
+/** One thing the person can choose in a confirmation. */
+type ConfirmAction = {
+  label: string;
+  /** `destructive` is a loss the dialog asks about: red. */
+  tone?: "default" | "destructive";
+  /** Runs after the dialog closes, with the text typed in its field ("" without one). */
+  run: (text: string) => void;
+};
+
+/** A question the screen asks before a change that cannot be undone or that gives someone more power. */
+export type Confirmation = {
+  title: string;
+  message?: string;
+  actions: readonly ConfirmAction[];
+};
 
 /**
  * Asks a confirmation in the app's dialog (`dialogs`, drawn by the host at

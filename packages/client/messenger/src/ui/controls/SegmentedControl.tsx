@@ -1,4 +1,4 @@
-import { SegmentedControl as Segments } from "../components/SegmentedControl";
+import { SegmentedControl as Segments } from "./native/SegmentsNative";
 import { useLayout } from "../primitives/layout";
 import type { Layout } from "../primitives/vocabulary";
 

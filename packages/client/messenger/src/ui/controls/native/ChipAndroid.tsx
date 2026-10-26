@@ -7,8 +7,8 @@ import {
 } from "@expo/ui/jetpack-compose";
 import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
 import type { ImageSourcePropType } from "react-native";
-import { NativeHost } from "../../components/NativeHost";
-import type { Layout } from "../../components/layout";
+import { NativeHost } from "../../primitives/NativeHost";
+import type { Layout } from "../../primitives/placement";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
@@ -137,8 +137,8 @@ export function ComposeChipPart(props: r<{ look: ChipLook }>) {
   const { look } = props;
   const size = theme.size.icon.chip.glyph;
   const glyphs: Glyphs = {
-    icon: useNativeSymbol(look.icon ?? "add", size, "foreground").android,
-    close: useNativeSymbol("close", size, "foreground").android,
+    icon: useNativeSymbol(look.icon ?? "add", size, "primary").android,
+    close: useNativeSymbol("close", size, "primary").android,
   };
   const shown: Glyphs = {
     icon: look.icon === undefined ? null : glyphs.icon,

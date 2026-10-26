@@ -18,7 +18,7 @@ export function useBubbleWidth(indented: boolean): number | undefined {
   if (theme.platform !== "ios") return undefined;
   return bubbleBudget({
     windowWidth: window.width,
-    sidePadding: theme.space.lg,
+    sidePadding: theme.spacing[4],
     avatarColumn: indented ? AVATAR_COLUMN : 0,
   });
 }

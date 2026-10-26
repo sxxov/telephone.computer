@@ -41,7 +41,7 @@ export const PATTERN_PAGES: readonly CataloguePage[] = [
   entry(
     "searchable-picker-sheet",
     "Searchable picker sheet",
-    ["SearchablePickerSheet", "PickerHost", "pickers"],
+    ["SearchablePickerSheet", "pickers", "PickedSheet"],
     SearchablePickerSheetPage,
   ),
   entry("art", "Illustration parts", ["Art"], ArtPage),

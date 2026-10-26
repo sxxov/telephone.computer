@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   contrast,
-  drawn,
   drawnSpec,
   GRAPHIC_MIN,
   OLD_TEAL,
@@ -13,7 +12,6 @@ import {
   roleLeaves,
   SCHEMES,
   spread,
-  surface,
   TEXT_MIN,
   type Platform,
 } from "./ui-colour.support";
@@ -35,7 +33,6 @@ import type {
 import {
   AVATAR,
   SPACE_ICON_TINTS,
-  TOKENS,
 } from "../../../packages/client/messenger/src/ui/theme/tokens";
 import { COLOR_OPTIONS } from "../../../packages/client/messenger/src/features/groups/icon";
 
@@ -43,8 +40,8 @@ import { COLOR_OPTIONS } from "../../../packages/client/messenger/src/features/g
 // accent, system components keep the platform's, and colour stays only where
 // it carries meaning.
 
-const NativeHost = await load("components/NativeHost.tsx", "NativeHost");
-const ToggleRow = await load("components/ToggleRow.tsx", "ToggleRow");
+const NativeHost = await load("primitives/NativeHost.tsx", "NativeHost");
+const Switch = await load("controls/Switch.tsx", "Switch");
 
 const { status, content } = COLOR_ROLES;
 /** The roles whose colour is the point: what failed, what is lost, what is offline, and each network. */
@@ -121,27 +118,18 @@ test("iOS keeps none of the system's tinted greys: the label, already black and 
   });
 });
 
-test("the accent is near-black on white and near-white on black, and primary, ring and the outgoing bubble are all it", () => {
+test("the accent is near-black on white and near-white on black, with white or near-black on it", () => {
   for (const platform of PLATFORMS) {
-    expect(TOKENS.primary[platform].light).toBe("#171717");
-    expect(TOKENS.primary[platform].dark).toBe("#EDEDED");
-    expect(TOKENS.primaryForeground[platform].light).toBe("#FFFFFF");
-    expect(TOKENS.primaryForeground[platform].dark).toBe("#0A0A0A");
-    for (const [token, base] of [
-      ["ring", "primary"],
-      ["bubbleOut", "primary"],
-      ["bubbleOutForeground", "primaryForeground"],
-    ] as const)
-      expect(TOKENS[token][platform]).toEqual(TOKENS[base][platform]);
+    expect(COLOR_ROLES.accent.fill[platform].light).toBe("#171717");
+    expect(COLOR_ROLES.accent.fill[platform].dark).toBe("#EDEDED");
+    expect(COLOR_ROLES.text.onAccent[platform].light).toBe("#FFFFFF");
+    expect(COLOR_ROLES.text.onAccent[platform].dark).toBe("#0A0A0A");
   }
-  // v1's accent and secondary fills are the ladder's quiet inset fill on both platforms,
-  // never the accent itself.
-  expect(TOKENS.accent).toBe(COLOR_ROLES.surface.screen.inset);
-  expect(TOKENS.secondary).toBe(COLOR_ROLES.surface.screen.inset);
+  // The quiet inset fill is never the accent itself, on either platform.
   for (const platform of PLATFORMS)
     for (const scheme of SCHEMES)
-      expect(TOKENS.accent[platform][scheme]).not.toBe(
-        TOKENS.primary[platform][scheme],
+      expect(COLOR_ROLES.surface.screen.inset[platform][scheme]).not.toBe(
+        COLOR_ROLES.accent.fill[platform][scheme],
       );
   // Android has no wallpaper colour: its scheme is the fixed greys, both appearances.
   expect(themeOf("android").color.surface.screen.base).toBe(
@@ -161,12 +149,12 @@ test("a native host sets no tint on iOS, so system controls keep their own colou
       ios ? "SwiftHost" : "ComposeHost",
     )[0];
     if (ios) expect(host?.props).not.toHaveProperty("seedColor");
-    else expect(host?.props.seedColor).toBe(env.theme.tokens.primary);
+    else expect(host?.props.seedColor).toBe(env.theme.color.accent.fill);
     expect(host?.props.colorScheme).toBe(env.theme.scheme);
   }
   // The theme's seed is the accent on both platforms.
   for (const kind of KINDS)
-    expect(themeOf(kind).seed).toBe(themeOf(kind).tokens.primary);
+    expect(themeOf(kind).seed).toBe(themeOf(kind).color.accent.fill);
 });
 
 test("the Space icon colours are their own palette: six hues in the contract's order, none of them the avatar's grey or the accent", () => {
@@ -181,7 +169,7 @@ test("the Space icon colours are their own palette: six hues in the contract's o
     expect(new Set(texts).size).toBe(6);
     for (const tint of theme.spaceIconTints) {
       expect(tint.background).not.toEqual(theme.avatar.background);
-      expect(tint.background).not.toEqual(theme.tokens.primary);
+      expect(tint.background).not.toEqual(theme.color.accent.fill);
     }
   }
   for (const platform of PLATFORMS)
@@ -197,7 +185,7 @@ test("the Space icon colours are their own palette: six hues in the contract's o
         // tile draws in the label colour reads on it (3:1).
         expect(contrast(text, fill)).toBeGreaterThanOrEqual(TEXT_MIN);
         expect(
-          contrast(drawn(platform, scheme, "foreground"), fill),
+          contrast(drawnSpec(platform, scheme, COLOR_ROLES.text.primary), fill),
         ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
       }
     }
@@ -211,7 +199,10 @@ test("the neutral monogram's initials read on its grey and on the page, in both 
         contrast(text, parse(AVATAR.background[platform][scheme])),
       ).toBeGreaterThanOrEqual(TEXT_MIN);
       expect(
-        contrast(text, surface(platform, scheme, "background")),
+        contrast(
+          text,
+          drawnSpec(platform, scheme, COLOR_ROLES.surface.screen.base),
+        ),
       ).toBeGreaterThanOrEqual(TEXT_MIN);
     }
   expect(AVATAR.background.ios).toEqual(AVATAR.background.android);
@@ -259,12 +250,12 @@ test("Compose is seeded in monochrome, not the wallpaper's or TonalSpot's colour
 test("a Compose host always passes a seed, because without one Android 12 and later draw the wallpaper's colours", () => {
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
-    const seed = env.theme.tokens.primary;
+    const seed = env.theme.color.accent.fill;
     const toggle = nodes(
-      draw(ToggleRow, {
-        label: "a",
+      draw(Switch, {
+        accessibilityLabel: "a",
         value: false,
-        onValueChange: () => undefined,
+        onChange: () => undefined,
       }),
       "ComposeHost",
     )[0];

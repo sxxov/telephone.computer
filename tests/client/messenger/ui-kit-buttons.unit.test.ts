@@ -49,7 +49,7 @@ async function drawOn(
     await warmNativeSymbols(
       ["add", "send", "trash", "insert", "close", "more"],
       24,
-      env.theme.tokens.foreground,
+      env.theme.color.text.primary,
     );
   const tree = draw(component, props);
   env.system.os = "ios";

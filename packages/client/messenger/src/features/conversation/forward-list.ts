@@ -8,7 +8,6 @@ import { chatsMatching } from "./forward-search";
 type ForwardItem = {
   key: string;
   name: string;
-  seed: string;
   subtitle: string;
   badge: SourceNetwork;
   kind: "person" | "group";
@@ -52,7 +51,6 @@ export function forwardItems(
     return {
       key: forwardKey(row),
       name: chatTitle(row.summary),
-      seed: row.summary.chatKey,
       subtitle: support(row, source),
       badge: row.summary.network,
       kind: row.summary.kind === "group" ? "group" : "person",

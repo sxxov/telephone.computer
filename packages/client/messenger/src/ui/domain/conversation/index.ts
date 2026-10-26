@@ -20,7 +20,7 @@ export { ReplySheet } from "./ReplySheet";
 export { ReplyStrip } from "./ReplyStrip";
 export { SelectedRow, type SelectedRowProps } from "./SelectedRow";
 export { SendAttachment, SendRow, type SendOutcome } from "./SendRow";
-export { Sparkle } from "../../components/Sparkle";
+export { Sparkle } from "./Sparkle";
 export { SuggestionList } from "./SuggestionList";
 export { SwipeToReply } from "./SwipeToReply";
 export { Timeline, type TimelineEntry } from "./Timeline";

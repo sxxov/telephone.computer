@@ -15,8 +15,8 @@ import {
   foregroundStyle,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
-import type { Layout as Placement } from "../../components/layout";
-import { NativeHost } from "../../components/NativeHost";
+import type { Layout as Placement } from "../../primitives/placement";
+import { NativeHost } from "../../primitives/NativeHost";
 import { ICONS } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
 import { useTheme } from "../../theme/useTheme";
