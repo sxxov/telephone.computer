@@ -489,7 +489,7 @@ test("nothing the connectors cannot do is listed, and a message with nothing to 
   onIos();
 });
 
-test("in a build with the preview module the same menu is its flat list: the palette, Remove Reaction, the actions and the memories as items", () => {
+test("in a build with the preview module the same menu is its list of actions: the palette, Remove Reaction, the actions and the memories as a titled section", () => {
   useThemeKind("ios");
   onIos();
   contextPreview.available = true;
@@ -506,7 +506,11 @@ test("in a build with the preview module the same menu is its flat list: the pal
   // The module lifts the bubble itself, so there is no SwiftUI host and no separate preview.
   expect(nodes(tree, "SwiftHost")).toHaveLength(0);
   const [lifted] = nodes(tree, "ContextPreviewView");
-  const listed = lifted!.props.actions as { key: string; title: string }[];
+  const listed = lifted!.props.actions as {
+    key: string;
+    title: string;
+    detail?: string;
+  }[];
   expect(listed.map((action) => action.title)).toEqual([
     "👍 Thumbs up",
     "❤️ Love",
@@ -517,9 +521,14 @@ test("in a build with the preview module the same menu is its flat list: the pal
     "Remove Reaction",
     "Reply",
     "Copy",
-    "Ah Ma's clinic check-up is every second Saturday · Yours",
-    "Mei likes tea · Shared",
+    "Ah Ma's clinic check-up is every second Saturday",
+    "Mei likes tea",
     "View all message memories…",
+  ]);
+  // The second line of a memory is its owner, under its text.
+  expect(listed.map((action) => action.detail).slice(9, 11)).toEqual([
+    "Yours",
+    "Shared",
   ]);
   const choose = lifted!.props.onActionChosen as (event: unknown) => void;
   for (const action of listed) choose({ nativeEvent: { key: action.key } });

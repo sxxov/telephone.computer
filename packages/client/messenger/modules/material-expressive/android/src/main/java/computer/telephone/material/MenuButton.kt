@@ -6,6 +6,7 @@ import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
@@ -45,7 +46,11 @@ data class MenuEntry(
   /** Drawn in the menu's destructive colour. */
   @Field val destructive: Boolean = false,
   /** Neighbouring items with the same group share one group of the menu; groups are set apart by a gap. */
-  @Field val group: String = ""
+  @Field val group: String = "",
+  /** Drawn dimmed, and takes no choice. */
+  @Field val disabled: Boolean = false,
+  /** An item without an icon keeps the icon's room, so the labels of a menu that picks one line up. */
+  @Field val keepsRoom: Boolean = false
 ) : Record
 
 @OptimizedComposeProps
@@ -53,6 +58,10 @@ data class MenuButtonProps(
   val items: List<MenuEntry> = emptyList(),
   /** What TalkBack says for the button: "More actions". */
   val description: String = "",
+  /** The trigger's words: a tonal button with these words (and `triggerIcon`) in place of the icon button; "" keeps the icon button. */
+  val label: String = "",
+  /** The leading icon of a labelled trigger, the file a Material Symbol was drawn to; "" for none. */
+  val triggerIcon: String = "",
   val containerColor: Color? = null,
   val contentColor: Color? = null,
   /** The text and icon of a destructive item (the error role). */
@@ -87,7 +96,11 @@ private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors
   val tint = if (item.destructive) colors.destructive else colors.content
   val text: @Composable () -> Unit = { Text(item.label, style = MaterialTheme.typography.bodyLarge) }
   val leading: (@Composable () -> Unit)? =
-    if (item.icon.isEmpty()) null else ({ UriIcon(item.icon, MenuDefaults.LeadingIconSize, LocalContentColor.current) })
+    when {
+      item.icon.isNotEmpty() -> ({ UriIcon(item.icon, MenuDefaults.LeadingIconSize, LocalContentColor.current) })
+      item.keepsRoom -> ({ Spacer(Modifier.size(MenuDefaults.LeadingIconSize)) })
+      else -> null
+    }
   val checked = item.checked
   if (checked == null) {
     DropdownMenuItem(
@@ -95,6 +108,7 @@ private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors
       text = text,
       shape = shapes.shape,
       leadingIcon = leading,
+      enabled = !item.disabled,
       colors = MenuDefaults.itemColors(textColor = tint, leadingIconColor = tint, trailingIconColor = tint)
     )
     return
@@ -105,6 +119,7 @@ private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors
     text = text,
     shapes = shapes,
     leadingIcon = leading,
+    enabled = !item.disabled,
     selectedLeadingIcon = { UriIcon(checkIcon, MenuDefaults.LeadingIconSize, LocalContentColor.current) },
     // An unchecked choice sits on its group's container, as an action does.
     colors = MenuDefaults.selectableItemColors(
@@ -121,9 +136,10 @@ private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors
 }
 
 /**
- * An icon button (its icon is the view's child) that drops Material 3 Expressive's menu
- * (ui.md 1.10): `DropdownMenuPopup`, anchored to the button, which places the menu, animates
- * it in from the button and dismisses it on an outside tap or Back; inside it one
+ * An icon button (its icon is the view's child), or a tonal button with words, that drops
+ * Material 3 Expressive's menu (ui.md 1.10): `DropdownMenuPopup`, anchored to the button,
+ * which places the menu, animates it in from the button and dismisses it on an outside tap
+ * or Back; inside it one
  * `DropdownMenuGroup` per group (group shapes by place, the group gap between them, level 2
  * shadow), around items whose corners follow their place in the group
  * (`MenuDefaults.itemShape`), each label in bodyLarge, with its icon, its checked state
@@ -141,11 +157,23 @@ fun FunctionalComposableScope.MenuButtonContent(props: MenuButtonProps, onSelect
   )
   val groups = groupsOf(props.items)
   Box {
-    IconButton(
-      onClick = { expanded = true },
-      modifier = Modifier.semantics { contentDescription = props.description }
-    ) {
-      Children(ComposableScope())
+    if (props.label.isEmpty()) {
+      IconButton(
+        onClick = { expanded = true },
+        modifier = Modifier.semantics { contentDescription = props.description }
+      ) {
+        Children(ComposableScope())
+      }
+    } else {
+      ExpressiveButton(
+        ButtonLook(
+          label = props.label,
+          variant = "tonal",
+          size = "small",
+          icon = props.triggerIcon,
+          description = props.description
+        )
+      ) { expanded = true }
     }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
       groups.forEachIndexed { groupIndex, group ->

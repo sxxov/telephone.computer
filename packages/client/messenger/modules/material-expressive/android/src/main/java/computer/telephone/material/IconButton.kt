@@ -5,6 +5,7 @@ package computer.telephone.material
 import android.graphics.Color
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -35,7 +36,7 @@ import expo.modules.kotlin.views.OptimizedComposeProps
 data class IconButtonProps(
   /** The icon, the file a Material Symbol was drawn to. */
   val icon: String = "",
-  /** What TalkBack says for the button. */
+  /** What TalkBack says for the button, also while it is busy: the spinner has no words of its own. */
   val description: String = "",
   /** "standard", "filled", "tonal" or "outlined". */
   val variant: String = "standard",
@@ -46,6 +47,8 @@ data class IconButtonProps(
   /** "round" or "square". */
   val shape: String = "round",
   val disabled: Boolean = false,
+  /** Its action runs: a spinner takes the place of the icon, and the button keeps its fill and colours. */
+  val busy: Boolean = false,
   val containerColor: Color? = null,
   val contentColor: Color? = null,
   /** The outline of an outlined icon button. */
@@ -100,7 +103,17 @@ fun FunctionalComposableScope.IconButtonContent(props: IconButtonProps, onPress:
   val enabled = !props.disabled
   val container = props.containerColor.toCompose() ?: ComposeColor.Unspecified
   val content = props.contentColor.toCompose() ?: ComposeColor.Unspecified
-  val icon: @Composable () -> Unit = { UriIcon(props.icon, sized.icon, LocalContentColor.current) }
+  val icon: @Composable () -> Unit = {
+    if (props.busy) {
+      CircularProgressIndicator(
+        modifier = Modifier.size(sized.icon),
+        color = LocalContentColor.current,
+        strokeWidth = SPINNER_STROKE
+      )
+    } else {
+      UriIcon(props.icon, sized.icon, LocalContentColor.current)
+    }
+  }
   when (props.variant) {
     "filled" -> FilledIconButton(
       onClick = onPress, shapes = sized.shapes, modifier = modifier, enabled = enabled,

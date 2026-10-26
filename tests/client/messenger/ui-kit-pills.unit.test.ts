@@ -113,12 +113,21 @@ test("Chip: the chosen filter takes the accent, the others are quiet (R-7)", asy
     "SwiftButton",
   );
   expect(style(quiet)).toBe("glass");
-  const [filter] = nodes(await drawOn("android", Chip, chosen), "FilterChip");
-  expect(filter?.props.selected).toBe(true);
-  expect(filter?.props.colors).toMatchObject({
+  // Android: the module's pill-shaped chip, the chosen one in the accent, an unchosen one a quiet fill with no outline.
+  const [filter] = nodes(await drawOn("android", Chip, chosen), "ChipView");
+  expect(filter?.props).toMatchObject({
+    label: "Work",
+    selected: true,
     selectedContainerColor: env.theme.color.accent.fill,
-    selectedLabelColor: env.theme.color.text.onAccent,
+    selectedContentColor: env.theme.color.text.onAccent,
+    contentColor: env.theme.color.text.primary,
+    containerColor: env.theme.color.surface.screen.inset,
   });
+  const [unchosen] = nodes(
+    await drawOn("android", Chip, { ...chosen, selected: false }),
+    "ChipView",
+  );
+  expect(unchosen?.props.selected).toBe(false);
 });
 
 test("Chip: Clear is a destructive pill with its glyph, red on both platforms (R3-58)", async () => {
@@ -215,7 +224,7 @@ test("ChipBar on Android: one Compose row of filter chips that scrolls sideways,
   expect(nodes(tree, "ComposeHost")).toHaveLength(1);
   const [row] = nodes(tree, "Row");
   expect(modifiersOf(row!).map((m) => m.$type)).toContain("horizontalScroll");
-  const chips = nodes(tree, "FilterChip");
+  const chips = nodes(tree, "ChipView");
   expect(chips.map((chip) => chip.props.selected)).toEqual([
     true,
     false,
@@ -227,7 +236,7 @@ test("ChipBar on Android: one Compose row of filter chips that scrolls sideways,
     variant: "outlined",
     size: "xsmall",
   });
-  (chips[1]?.props.onClick as () => void)();
+  (chips[1]?.props.onChipPress as () => void)();
   expect(chosen).toEqual(["work"]);
 });
 
@@ -330,7 +339,7 @@ test("bar actions on iOS: the close preset, a word kept apart from a glyph, one 
   expect(chosen).toEqual(["leave"]);
 });
 
-test("bar actions on Android: M3's menu with glyphs, checks, red items and groups; a disabled item's choice is ignored", async () => {
+test("bar actions on Android: M3's menu with glyphs, checks, red items, groups and a dimmed disabled item", async () => {
   const chosen: string[] = [];
   const tree = await drawOn("android", Bar, {
     leading: { label: "Edit", onPress: noop },
@@ -340,17 +349,23 @@ test("bar actions on Android: M3's menu with glyphs, checks, red items and group
   const [menu] = nodes(tree, "MenuButtonView");
   const items = menu?.props.items as Record<string, unknown>[];
   expect(
-    items.map((item) => [item.key, item.checked, item.destructive, item.group]),
+    items.map((item) => [
+      item.key,
+      item.checked,
+      item.destructive,
+      item.group,
+      item.disabled,
+    ]),
   ).toEqual([
-    ["newest", true, undefined, "sort"],
-    ["oldest", false, undefined, "sort"],
-    ["share", undefined, undefined, undefined],
-    ["off", undefined, undefined, undefined],
-    ["leave", undefined, true, undefined],
+    ["newest", true, undefined, "sort", undefined],
+    ["oldest", false, undefined, "sort", undefined],
+    ["share", undefined, undefined, undefined, undefined],
+    ["off", undefined, undefined, undefined, true],
+    ["leave", undefined, true, undefined, undefined],
   ]);
   expect(String(items[2]?.icon)).toContain(ICONS.share.android);
+  // The module draws the disabled item dimmed and reports no choice of it.
   const choose = menu?.props.onItemChosen as (event: unknown) => void;
-  choose({ nativeEvent: { key: "off" } });
   choose({ nativeEvent: { key: "share" } });
   expect(chosen).toEqual(["share"]);
 });

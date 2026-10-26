@@ -6,7 +6,6 @@ import {
   nodes,
   pressable,
   styleOf,
-  symbols,
   useThemeKind,
   type Component,
   type Mounted,
@@ -150,7 +149,7 @@ test("on iOS focusing the field starts search and puts Cancel beside it; Cancel 
   expect(nodes(field.tree, "Pressable")).toHaveLength(0);
 });
 
-test("on Android a touch starts search, the back arrow covers the search glyph, and the arrow or Back ends it", async () => {
+test("on Android a touch starts search, the field's leading glyph becomes the back arrow, and the arrow or Back ends it", async () => {
   useThemeKind("android");
   env.system.os = "android";
   await warmNativeSymbols(
@@ -162,16 +161,17 @@ test("on Android a touch starts search, the back arrow covers the search glyph, 
   expect(String(one(field.tree, "SearchFieldView").props.searchIcon)).toMatch(
     /^search:/,
   );
-  expect(symbols(field.tree, "back")).toHaveLength(0);
+  // At rest the leading glyph is a plain search icon: no spoken button.
+  expect(one(field.tree, "SearchFieldView").props.leadingDescription).toBe(
+    undefined,
+  );
   const root = nodes(field.tree, "View")[0]!;
   call(root, "onTouchStart");
   field.flush();
-  // The back arrow covers the search glyph, in the field's own fill.
-  const arrow = pressable(field.tree, "Close search");
-  expect(symbols(arrow, "back")).toHaveLength(1);
-  expect(styleOf(arrow).backgroundColor).toBe(
-    env.theme.color.surface.screen.inset,
-  );
+  // The module draws the back arrow as the leading glyph, a button named for leaving search.
+  const arrow = one(field.tree, "SearchFieldView");
+  expect(String(arrow.props.searchIcon)).toMatch(/^arrow_back:/);
+  expect(arrow.props.leadingDescription).toBe("Close search");
   // Back leaves search before it leaves the screen, closing the keyboard as the arrow does.
   expect(env.native.back).toHaveLength(1);
   env.native.events.length = 0;
@@ -182,7 +182,7 @@ test("on Android a touch starts search, the back arrow covers the search glyph, 
   call(root, "onTouchStart");
   field.flush();
   env.native.events.length = 0;
-  call(pressable(field.tree, "Close search"), "onPress");
+  call(one(field.tree, "SearchFieldView"), "onLeadingPress");
   field.flush();
   expect(env.native.events).toEqual(["keyboard dismissed"]);
   expect(heard).toEqual([
@@ -301,7 +301,7 @@ test("on Android leaving search draws the field afresh once, empty, which drops 
   field.update({ ...props, value: "mum" });
   field.flush();
   const key = (one(field.tree, "SearchFieldView") as { key?: unknown }).key;
-  call(pressable(field.tree, "Close search"), "onPress");
+  call(one(field.tree, "SearchFieldView"), "onLeadingPress");
   field.update({ ...props, value: "" });
   field.flush();
   native.land();
@@ -392,11 +392,25 @@ test("a screen starts search from outside the field by its handle: iOS's bar is 
   expect(held.every((made) => made === held[0])).toBe(true);
 });
 
-test("on Android the handle starts search (the module's field takes no focus from outside; a touch brings the keyboard)", () => {
+test("on Android the handle starts search and asks the module's field for the cursor, once for each ask, and not again when the field is drawn afresh", () => {
   const { screen, heard, handle } = handled("android", "header");
+  const asks = () => one(screen.tree, "SearchFieldView").props.focusRequest;
+  // Asked before the field's effects ran (a link to /search): the request is not lost, it is the field's prop.
   screen.flush();
+  expect(asks()).toBe(0);
   handle().focus();
   screen.flush();
   expect(heard).toEqual(["active true"]);
+  expect(asks()).toBe(1);
+  handle().focus();
+  screen.flush();
+  expect(asks()).toBe(2);
+  // Leaving search draws the field afresh, which must not take the cursor back.
+  call(one(screen.tree, "SearchFieldView"), "onLeadingPress");
+  screen.flush();
+  expect(asks()).toBe(0);
+  handle().focus();
+  screen.flush();
+  expect(asks()).toBe(3);
   env.system.os = "ios";
 });

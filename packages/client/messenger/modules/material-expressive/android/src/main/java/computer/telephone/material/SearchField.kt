@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +47,10 @@ data class SearchFieldProps(
   val clearIcon: String = "",
   /** What TalkBack says for the clear button. */
   val clearDescription: String = "",
+  /** The app's request for the cursor: a counter, each value above zero puts the cursor in the field (and brings the keyboard). */
+  val focusRequest: Int = 0,
+  /** What TalkBack says for the leading icon when it is a button (the back arrow of active search); "" leaves it a plain icon. */
+  val leadingDescription: String = "",
   val containerColor: Color? = null,
   val contentColor: Color? = null,
   val placeholderColor: Color? = null,
@@ -71,10 +77,16 @@ private val TEXT_END = 16.dp
 fun FunctionalComposableScope.SearchFieldContent(
   props: SearchFieldProps,
   onChange: (String) -> Unit,
-  onSubmit: (String) -> Unit
+  onSubmit: (String) -> Unit,
+  onLeadingPress: () -> Unit
 ) {
   var text by remember { mutableStateOf(props.value) }
   LaunchedEffect(props.value) { if (props.value != text) text = props.value }
+  // The app asks for the cursor (a link that opens search) with a counter, so a request made before the field
+  // is drawn is not lost: each value above zero that the field is drawn with or changes to puts the cursor in
+  // the field, which brings the keyboard.
+  val focusRequester = remember { FocusRequester() }
+  LaunchedEffect(props.focusRequest) { if (props.focusRequest > 0) focusRequester.requestFocus() }
   val scheme = MaterialTheme.colorScheme
   val content = props.contentColor.toCompose() ?: scheme.onSurface
   val style = MaterialTheme.typography.bodyLarge.copy(color = content)
@@ -87,14 +99,27 @@ fun FunctionalComposableScope.SearchFieldContent(
       .background(props.containerColor.toCompose() ?: scheme.surfaceContainerHigh),
     verticalAlignment = Alignment.CenterVertically
   ) {
-    Box(Modifier.size(FIELD_HEIGHT), contentAlignment = Alignment.Center) {
-      UriIcon(props.searchIcon, ICON_SIZE, props.iconColor.toCompose() ?: scheme.onSurface)
+    val leadingTint = props.iconColor.toCompose() ?: scheme.onSurface
+    if (props.leadingDescription.isEmpty()) {
+      Box(Modifier.size(FIELD_HEIGHT), contentAlignment = Alignment.Center) {
+        UriIcon(props.searchIcon, ICON_SIZE, leadingTint)
+      }
+    } else {
+      IconButton(
+        onClick = onLeadingPress,
+        modifier = Modifier.size(FIELD_HEIGHT).semantics { contentDescription = props.leadingDescription }
+      ) {
+        UriIcon(props.searchIcon, ICON_SIZE, leadingTint)
+      }
     }
     Spacer(Modifier.width(TEXT_START))
     BasicTextField(
       value = text,
       onValueChange = change,
-      modifier = Modifier.weight(1f).semantics { contentDescription = props.placeholder },
+      modifier = Modifier
+        .weight(1f)
+        .focusRequester(focusRequester)
+        .semantics { contentDescription = props.placeholder },
       singleLine = true,
       textStyle = style,
       cursorBrush = SolidColor(content),

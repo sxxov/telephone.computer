@@ -1,14 +1,12 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BackHandler,
   Keyboard,
-  Pressable,
   View,
   type ImageSourcePropType,
 } from "react-native";
 import { SearchFieldView } from "../../../modules/material-expressive";
 import { NativeHost } from "../primitives/NativeHost";
-import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";
 import { useNativeSymbol } from "../symbols";
 import { useTheme } from "../theme/useTheme";
@@ -25,12 +23,17 @@ function uriOf(source: r<ImageSourcePropType> | null): string {
     : "";
 }
 
-/** The field's own glyphs at the button size: search, and clear. */
+/** The field's own glyphs at the button size: search, the back arrow that ends search, and clear. */
 function useGlyphs() {
   const glyph = useTheme().size.icon.button.glyph;
   const search = useNativeSymbol("search", glyph, "primary");
+  const back = useNativeSymbol("back", glyph, "primary");
   const clear = useNativeSymbol("close", glyph, "primary");
-  return { leading: uriOf(search.android), clear: uriOf(clear.android) };
+  return {
+    search: uriOf(search.android),
+    back: uriOf(back.android),
+    clear: uriOf(clear.android),
+  };
 }
 
 /** While search is active, Android's Back leaves it (as the arrow does) before it leaves the screen. */
@@ -48,12 +51,36 @@ function useBackLeaves(active: boolean, leave: () => void) {
 }
 
 /**
+ * The request for the cursor the module's field is drawn with: a counter that
+ * counts for the drawing of the field it was asked in, so a field drawn afresh
+ * (Cancel drops its focus that way) does not take the cursor back.
+ */
+function useFocusRequest(drawn: number): {
+  request: number;
+  ask: () => void;
+} {
+  const latest = useRef(drawn);
+  latest.current = drawn;
+  const [asked, setAsked] = useState({ count: 0, drawn });
+  const ask = useCallback(
+    () =>
+      setAsked((before) => ({
+        count: before.count + 1,
+        drawn: latest.current,
+      })),
+    [],
+  );
+  return { request: asked.drawn === drawn ? asked.count : 0, ask };
+}
+
+/**
  * Android, in every placement: the module's 48 dp Material search field
  * (UL-07; M3's bar is 56, §0 R-6) drawn where it is placed, on the inset fill
  * of its surface, with its clear button. A touch on it starts search; while
- * search is active the back arrow covers its search glyph, which (like
+ * search is active its leading glyph is the back arrow, a button that (like
  * Back) ends it: the query empties and the field is drawn afresh, which drops
- * its focus and the keyboard.
+ * its focus and the keyboard. A screen's handle focuses it through the
+ * module's focus request, which brings the keyboard.
  */
 export function SearchFieldAndroid(
   props: r<SearchFieldProps & { state: SearchState }>,
@@ -64,29 +91,46 @@ export function SearchFieldAndroid(
   const glyphs = useGlyphs();
   const query = useEchoedQuery(props.value, state.change);
   const colors = searchColors(theme, props.placement);
+  const focus = useFocusRequest(query.write.drawn);
   const leave = () => {
     Keyboard.dismiss();
     query.redraw();
     state.end();
   };
   useBackLeaves(state.active, leave);
-  // The module's field takes no focus from outside it: the handle starts search, and a touch brings the keyboard.
   const { handle } = props;
+  const { ask } = focus;
   useEffect(() => {
-    attachSearch(handle, { focus: state.begin, blur: Keyboard.dismiss });
+    attachSearch(handle, {
+      focus: () => {
+        state.begin();
+        ask();
+      },
+      blur: Keyboard.dismiss,
+    });
     return () => attachSearch(handle, null);
-  }, [handle, state.begin]);
-  const size = theme.size.control.search;
+  }, [handle, state.begin, ask]);
   return (
     <View style={placement} onTouchStart={state.begin}>
-      <NativeHost matchContents={{ vertical: true }} minHeight={size}>
+      <NativeHost
+        matchContents={{ vertical: true }}
+        minHeight={theme.size.control.search}
+      >
         <SearchFieldView
           key={query.write.drawn}
+          focusRequest={focus.request}
           value={query.write.text}
           placeholder={props.placeholder}
-          searchIcon={glyphs.leading}
+          searchIcon={state.active ? glyphs.back : glyphs.search}
           clearIcon={glyphs.clear}
           clearDescription={FIELD_WORDS.clear}
+          // While search is active the leading glyph is a button that ends it.
+          {...(state.active
+            ? {
+                leadingDescription: FIELD_WORDS.leave,
+                onLeadingPress: leave,
+              }
+            : {})}
           containerColor={colors.container}
           contentColor={colors.text}
           placeholderColor={colors.placeholder}
@@ -97,29 +141,6 @@ export function SearchFieldAndroid(
           onQuerySubmit={state.submit}
         />
       </NativeHost>
-      {state.active ? (
-        // The back arrow over the field's leading glyph, in the field's own fill and capsule end. The module's
-        // view does not redraw its icon when the image changes (UriIcon keeps its first bitmap), so the arrow is
-        // drawn here; the field keeps its focus and keyboard.
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={FIELD_WORDS.leave}
-          onPress={leave}
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            width: size,
-            height: size,
-            borderRadius: theme.radius.control,
-            backgroundColor: colors.container,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Icon name="back" size="button" />
-        </Pressable>
-      ) : null}
     </View>
   );
 }

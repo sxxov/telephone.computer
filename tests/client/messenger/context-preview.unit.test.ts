@@ -53,11 +53,28 @@ test("every prop, event and action field is read by the Swift view", () => {
     title: "Delete",
     systemImage: "trash",
     destructive: true,
+    disabled: false,
+    picked: false,
+    detail: "Yours",
+    group: "end",
+    groupTitle: "Memories",
   };
   const fields = [...swift.matchAll(/@Field var (\w+)/gu)].map(
     (match) => match[1],
   );
   expect(fields).toEqual(Object.keys(action));
+});
+
+test("the menu draws groups as inline sections, a picked mark, disabled items and a second line", () => {
+  // A group of neighbouring actions is one inline section under its title, which the system sets apart with a divider.
+  expect(swift).toContain(
+    'UIMenu(title: first.groupTitle ?? "", options: .displayInline',
+  );
+  expect(swift).toContain("actions[index].group == group");
+  expect(swift).toContain("attributes.insert(.disabled)");
+  expect(swift).toContain("attributes.insert(.destructive)");
+  expect(swift).toContain("state: action.picked ? .on : .off");
+  expect(swift).toContain("subtitle: action.detail");
 });
 
 test("the lifted preview draws no shadow and no background", () => {

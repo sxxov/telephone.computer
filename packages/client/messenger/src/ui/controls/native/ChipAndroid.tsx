@@ -1,19 +1,27 @@
 import {
   AssistChip,
-  FilterChip,
   Icon as ComposeIcon,
   InputChip,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import { useContext } from "react";
 import type { ImageSourcePropType } from "react-native";
+import { ChipView } from "../../../../modules/material-expressive";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
+import {
+  resolveSurface,
+  SurfaceContext,
+} from "../../primitives/surfaceContext";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { chipInk, removeLabel, type ChipLook } from "../chipLook";
+import { useModuleIcon } from "../look";
+
+const NOTHING = () => undefined;
 
 type Glyphs = {
   icon: ImageSourcePropType | null;
@@ -45,30 +53,31 @@ function Glyph(props: r<{ source: ImageSourcePropType | null; theme: Theme }>) {
   );
 }
 
-/** A filter: Material's filter chip, the chosen one in the accent (§0 R-7, C135), the rest outlined. */
-function Filter(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
+/**
+ * A filter: Material's filter chip from the app's module, in the full (pill)
+ * shape with no outline (§0 R-7): the chosen one in the accent (C135), the
+ * rest a quiet fill, the inset tone of the surface the pill sits on.
+ */
+function Filter(props: r<{ look: ChipLook; icon: string; theme: Theme }>) {
   const { look, theme } = props;
-  const onAccent = theme.color.text.onAccent;
+  const quiet = resolveSurface(
+    theme,
+    useContext(SurfaceContext),
+    "inset",
+    undefined,
+  ).fill;
   return (
-    <FilterChip
+    <ChipView
+      label={look.label}
+      icon={props.icon}
       selected={look.selected === true}
-      {...(look.onPress === undefined ? {} : { onClick: look.onPress })}
-      colors={{
-        selectedContainerColor: theme.color.accent.fill,
-        selectedLabelColor: onAccent,
-        selectedLeadingIconColor: onAccent,
-      }}
-      modifiers={[semantics({ contentDescription: look.accessibilityLabel })]}
-    >
-      <FilterChip.Label>
-        <Words label={look.label} />
-      </FilterChip.Label>
-      {props.glyphs.icon === null ? null : (
-        <FilterChip.LeadingIcon>
-          <Glyph source={props.glyphs.icon} theme={theme} />
-        </FilterChip.LeadingIcon>
-      )}
-    </FilterChip>
+      description={look.accessibilityLabel}
+      containerColor={quiet}
+      contentColor={theme.color.text.primary}
+      selectedContainerColor={theme.color.accent.fill}
+      selectedContentColor={theme.color.text.onAccent}
+      onChipPress={look.onPress ?? NOTHING}
+    />
   );
 }
 
@@ -128,14 +137,15 @@ function Action(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
 
 /**
  * The Compose part of a pill that takes a press, for a host of its own
- * (`AndroidChip`) or the chip bar's one row: a filter chip for a filter, an
- * input chip for a removable entry, an assist chip for an action. Material
- * grows each one's touch target to 48 dp.
+ * (`AndroidChip`) or the chip bar's one row: a pill-shaped filter chip for a
+ * filter (the app's module), an input chip for a removable entry, an assist
+ * chip for an action. Material grows each one's touch target to 48 dp.
  */
 export function ComposeChipPart(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
   const size = theme.size.icon.chip.glyph;
+  const filterIcon = useModuleIcon(look.icon);
   const glyphs: Glyphs = {
     icon: useNativeSymbol(look.icon ?? "add", size, "primary").android,
     close: useNativeSymbol("close", size, "primary").android,
@@ -147,7 +157,7 @@ export function ComposeChipPart(props: r<{ look: ChipLook }>) {
   if (look.onRemove !== undefined)
     return <Entry look={look} glyphs={shown} theme={theme} />;
   if (look.selected !== undefined)
-    return <Filter look={look} glyphs={shown} theme={theme} />;
+    return <Filter look={look} icon={filterIcon} theme={theme} />;
   return <Action look={look} glyphs={shown} theme={theme} />;
 }
 

@@ -1,5 +1,3 @@
-import { CircularProgressIndicator } from "@expo/ui/jetpack-compose";
-import { size as composeSize } from "@expo/ui/jetpack-compose/modifiers";
 import { Button as SwiftButton, Image, ProgressView } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -147,22 +145,17 @@ function androidColors(theme: r<Theme>, look: r<IconLook>): MaterialColors {
   return materialColors(theme, look);
 }
 
-/** The Material icon button, or the spinner of a busy one, in its 48 dp touch target. */
+/** The Material icon button in its 48 dp touch target; a busy one shows its spinner in the same fill. */
 function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
   const theme = useTheme();
   const { look } = props;
   const icon = useModuleIcon(look.icon);
-  const spinner = theme.size.icon.buttonSmall.glyph;
   return (
     <NativeHost
       layout={props.layout}
       size={{ width: theme.size.hit, height: theme.size.hit }}
     >
-      {look.busy ? (
-        <CircularProgressIndicator
-          modifiers={[composeSize(spinner, spinner)]}
-        />
-      ) : icon === "" ? (
+      {icon === "" ? (
         // Drawn once its symbol is: the touch target keeps its room meanwhile.
         <></>
       ) : (
@@ -172,6 +165,7 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
           variant={VARIANT[look.emphasis]}
           size={look.small ? "xsmall" : "small"}
           disabled={look.disabled}
+          busy={look.busy}
           {...androidColors(theme, look)}
           onButtonPress={look.onPress}
         />

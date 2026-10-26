@@ -147,13 +147,16 @@ test("Android: filled, tonal and text at M3 Expressive's XS, S and M sizes; the 
     size: "large",
     onPress: noop,
   });
-  const [filled] = nodes(wide, "ComposeButton");
-  expect(modifiersOf(filled!).map((m) => m.$type)).toContain("fillMaxWidth");
-  expect(modifierOf(filled!, "defaultMinSize").minHeight).toBe(56);
-  expect(filled?.props.colors).toMatchObject({
+  const [filled] = nodes(wide, "ButtonView");
+  expect(filled?.props).toMatchObject({
+    variant: "filled",
+    size: "medium",
+    fillWidth: true,
     containerColor: env.theme.color.accent.fill,
     contentColor: env.theme.color.text.onAccent,
   });
+  // The words are what a screen reader says, so no separate description.
+  expect(filled?.props.description).toBeUndefined();
   expect(nodes(wide, "ComposeHost")[0]?.props.seedColor).toBe(env.theme.seed);
 });
 
@@ -197,14 +200,15 @@ test("busy shows a spinner in place of the label, keeps its colours and ignores 
   expect(modifierOf(button, "buttonStyle").style).toBe("glassProminent");
   expect(modifiersOf(button).map((m) => m.$type)).not.toContain("onTapGesture");
   (button.props.onPress as () => void)();
+  // The module draws the spinner in the button's own fill, and a press does nothing.
   const android = await drawOn("android", Button, busy);
-  expect(nodes(android, "CircularProgress")).toHaveLength(1);
-  const [filled] = nodes(android, "ComposeButton");
-  expect(filled?.props.enabled).toBe(true);
-  expect(filled?.props.colors).toMatchObject({
+  const [filled] = nodes(android, "ButtonView");
+  expect(filled?.props).toMatchObject({
+    busy: true,
+    disabled: false,
     containerColor: env.theme.color.accent.fill,
   });
-  (filled?.props.onClick as () => void)();
+  (filled?.props.onButtonPress as () => void)();
   const off = await drawOn("android", Button, {
     label: "Go",
     disabled: true,
@@ -229,13 +233,11 @@ test("a spoken label that differs from the words reaches the screen reader on bo
   };
   const ios = swiftButton(await drawOn("ios", Button, props));
   expect(modifierOf(ios, "accessibilityLabel").label).toBe("Revoke iPhone 17");
-  const [tonal] = nodes(
-    await drawOn("android", Button, props),
-    "FilledTonalButton",
-  );
-  expect(modifierOf(tonal!, "semantics").contentDescription).toBe(
-    "Revoke iPhone 17",
-  );
+  const [tonal] = nodes(await drawOn("android", Button, props), "ButtonView");
+  expect(tonal?.props).toMatchObject({
+    label: "Revoke",
+    description: "Revoke iPhone 17",
+  });
 });
 
 test("every visual prop of Button changes what it draws, on both platforms (§9.4)", async () => {
@@ -331,6 +333,25 @@ test("the suggestion's Fill is a quiet icon button with a visible fill, its glyp
   expect(view?.props.containerColor).toBeUndefined();
 });
 
+test("a busy IconButton keeps its fill and its spoken label on Android: the module draws the spinner in place of the glyph", async () => {
+  const [view] = nodes(
+    await drawOn("android", IconButton, {
+      icon: "send",
+      accessibilityLabel: "Send",
+      emphasis: "primary",
+      busy: true,
+      onPress: noop,
+    }),
+    "IconButtonView",
+  );
+  expect(view?.props).toMatchObject({
+    variant: "filled",
+    busy: true,
+    description: "Send",
+    containerColor: env.theme.color.accent.fill,
+  });
+});
+
 test("every visual prop of IconButton changes what it draws, on both platforms", async () => {
   const base = { icon: "add", accessibilityLabel: "Add", onPress: noop };
   const changes: Record<string, unknown>[] = [
@@ -403,10 +424,19 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
   ]);
   expect(text(ios)).toBe("See all plansSubscribe");
   const android = await drawOn("android", ActionArea, props);
-  expect(text(nodes(android, "FilledTonalButton")[0])).toBe("See all plans");
-  const [primary] = nodes(android, "ComposeButton");
-  expect(text(primary)).toBe("Subscribe");
-  expect(modifierOf(primary!, "defaultMinSize").minHeight).toBe(56);
+  const [secondary, primary] = nodes(android, "ButtonView");
+  expect(secondary?.props).toMatchObject({
+    label: "See all plans",
+    variant: "tonal",
+    size: "medium",
+    fillWidth: true,
+  });
+  expect(primary?.props).toMatchObject({
+    label: "Subscribe",
+    variant: "filled",
+    size: "medium",
+    fillWidth: true,
+  });
   // The area is the page's own colour: no band, no shadow, no divider.
   const area = everyNode(android)[0]!;
   expect(area.props.style).toMatchObject({
@@ -441,8 +471,8 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
   expect(modifierOf(ios, "tint").tint).toBe(env.theme.color.status.destructive);
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
   const android = await drawOn("android", ActionArea, props);
-  expect(nodes(android, "ComposeButton")[0]?.props.colors).toMatchObject({
+  expect(nodes(android, "ButtonView")[0]?.props).toMatchObject({
+    busy: true,
     containerColor: env.theme.color.status.destructive,
   });
-  expect(nodes(android, "CircularProgress")).toHaveLength(1);
 });

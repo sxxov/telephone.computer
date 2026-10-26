@@ -1,5 +1,5 @@
 import { expect, mock, test } from "bun:test";
-import { realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,8 @@ import { fileURLToPath } from "node:url";
 // (ui-native.support.ts); the samples are typed by the module's own props.
 type ButtonViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").ButtonViewProps;
+type ChipViewProps =
+  import("../../../packages/client/messenger/modules/material-expressive/types").ChipViewProps;
 type IconButtonViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").IconButtonViewProps;
 type MenuButtonProps =
@@ -27,6 +29,7 @@ type SearchFieldViewProps =
 type Drawn = { type: unknown; props: Record<string, unknown> };
 type Views = {
   ButtonView: (props: r<ButtonViewProps>) => Drawn;
+  ChipView: (props: r<ChipViewProps>) => Drawn;
   IconButtonView: (props: r<IconButtonViewProps>) => Drawn;
   SearchFieldView: (props: r<SearchFieldViewProps>) => Drawn;
 };
@@ -106,12 +109,20 @@ test("a sized button's every prop and value is read by the Kotlin view", async (
     shape: "round",
     icon: "file:///trash.png",
     disabled: false,
+    fillWidth: true,
+    busy: false,
+    description: "Delete the invite",
     containerColor: "#B3261E",
     contentColor: "#FFFFFF",
     borderColor: "#B3261E",
     onButtonPress: ignore,
   };
   expectAgreement("ButtonView", source, "ButtonProps", props);
+  // Full width fills the room it is given; busy shows the spinner over the unseen words, which keep the button's width.
+  expect(source).toContain("fillMaxWidth()");
+  expect(source).toContain("CircularProgressIndicator");
+  expect(source).toContain("Modifier.alpha(0f)");
+  expect(source).toContain("contentDescription = look.description");
   const variants: Values<ButtonViewProps["variant"]> = {
     filled: true,
     tonal: true,
@@ -131,12 +142,16 @@ test("a sized icon button's every prop and value is read by the Kotlin view", as
     width: "wide",
     shape: "square",
     disabled: true,
+    busy: true,
     containerColor: "#EEEEEE",
     contentColor: "#171717",
     borderColor: "#CCCCCC",
     onButtonPress: ignore,
   };
   expectAgreement("IconButtonView", source, "IconButtonProps", props);
+  // A busy button keeps its fill and says its description; the spinner replaces the icon only.
+  expect(source).toContain("CircularProgressIndicator");
+  expect(source).toContain("contentDescription = props.description");
   const variants: Values<IconButtonViewProps["variant"]> = {
     standard: true,
     filled: true,
@@ -151,7 +166,26 @@ test("a sized icon button's every prop and value is read by the Kotlin view", as
   expectValues(source, { ...variants, ...sizes, ...shapes, ...widths });
 });
 
-test("the menu takes icons, checked and destructive items and groups", async () => {
+test("a pill-shaped filter chip has no outline, and every prop and value is read by the Kotlin view", async () => {
+  const source = await read("Chip.kt");
+  const props: Required<ChipViewProps> = {
+    label: "Family",
+    icon: "file:///group.png",
+    selected: true,
+    description: "Family, 7 unread",
+    containerColor: "#EEEEEE",
+    contentColor: "#171717",
+    selectedContainerColor: "#171717",
+    selectedContentColor: "#FFFFFF",
+    onChipPress: ignore,
+  };
+  expectAgreement("ChipView", source, "ChipProps", props);
+  // The full shape and no border: an unchosen filter is a quiet fill, the chosen one the accent (R-7).
+  expect(source).toContain("shape = CircleShape");
+  expect(source).toContain("border = null");
+});
+
+test("the menu takes icons, checked, destructive and disabled items, kept room and groups, and a labelled trigger", async () => {
   const source = await read("MenuButton.kt");
   const item: Required<NativeMenuItem> = {
     key: "delete",
@@ -160,12 +194,16 @@ test("the menu takes icons, checked and destructive items and groups", async () 
     checked: false,
     destructive: true,
     group: "danger",
+    disabled: true,
+    keepsRoom: true,
   };
   const fields = declared(source, "MenuEntry");
   for (const key of Object.keys(item)) expect(fields).toContain(key);
   const props: Omit<Required<MenuButtonProps>, "children"> = {
     items: [item],
     description: "More actions",
+    label: "Sort by",
+    triggerIcon: "file:///sort.png",
     containerColor: "#FFFFFF",
     contentColor: "#171717",
     destructiveColor: "#B3261E",
@@ -179,6 +217,11 @@ test("the menu takes icons, checked and destructive items and groups", async () 
   expect(source).toContain("selected = checked");
   expect(source).toContain("MenuDefaults.groupShape(groupIndex, groups.size)");
   expect(source).toContain("MenuDefaults.GroupSpacing");
+  // A disabled item is Material's disabled item; room is kept by a spacer of the icon's size; words make the trigger a button.
+  expect(source).toContain("enabled = !item.disabled");
+  expect(source).toContain("item.keepsRoom -> ");
+  expect(source).toContain("props.label.isEmpty()");
+  expect(source).toContain("ExpressiveButton(");
 });
 
 test("the search field's every prop and event is read by the Kotlin view, at 48 dp", async () => {
@@ -189,15 +232,34 @@ test("the search field's every prop and event is read by the Kotlin view, at 48 
     searchIcon: "file:///search.png",
     clearIcon: "file:///close.png",
     clearDescription: "Clear",
+    focusRequest: 1,
+    leadingDescription: "Close search",
     containerColor: "#EEEEEE",
     contentColor: "#171717",
     placeholderColor: "#666666",
     iconColor: "#171717",
     onQueryChange: ignore,
     onQuerySubmit: ignore,
+    onLeadingPress: ignore,
   };
   expectAgreement("SearchFieldView", source, "SearchFieldProps", props);
   expect(source).toContain("FIELD_HEIGHT = 48.dp");
+  // The cursor is requested with a counter, so a request made before the field is drawn is not lost.
+  expect(source).toContain("LaunchedEffect(props.focusRequest)");
+  expect(source).toContain("focusRequester.requestFocus()");
+  // The leading glyph is a button only when it has words for a screen reader.
+  expect(source).toContain("props.leadingDescription.isEmpty()");
+});
+
+test("an icon is drawn again when its uri changes, and the tab row is gone", async () => {
+  const source = await read("UriIcon.kt");
+  // A produced state keeps its value when its key changes: each uri starts from its own cached bitmap.
+  expect(source).toContain(
+    "produceState(initialValue = decoded.get(uri), uri)",
+  );
+  expect(source).toContain("value = decoded.get(uri)");
+  expect(existsSync(join(kotlin, "TabRow.kt"))).toBe(false);
+  expect(definition).not.toContain("TabRowView");
 });
 
 test("each view draws the native view of its own name, with the props it was given", async () => {
@@ -225,6 +287,13 @@ test("each view draws the native view of its own name, with the props it was giv
     onButtonPress: ignore,
   });
   expect(
+    views.ChipView({
+      label: "Family",
+      selected: false,
+      onChipPress: ignore,
+    }).type,
+  ).toBe("ChipView");
+  expect(
     views.IconButtonView({
       icon: "",
       description: "More",
@@ -246,6 +315,7 @@ test("each view draws the native view of its own name, with the props it was giv
   // Each native view is looked up once, from the app's module.
   expect(asked).toEqual([
     "MaterialExpressive.ButtonView",
+    "MaterialExpressive.ChipView",
     "MaterialExpressive.IconButtonView",
     "MaterialExpressive.SearchFieldView",
   ]);

@@ -1,6 +1,6 @@
-// Material 3 Expressive components that @expo/ui 57 does not expose (DR-16, UL-07): the scrollable
-// primary tab row with badges, the expressive menu (DropdownMenuPopup and DropdownMenuGroup), sized
-// buttons and icon buttons, and a 48 dp search field.
+// Material 3 Expressive components that @expo/ui 57 does not expose (DR-16, UL-07, UL-07b): the
+// expressive menu (DropdownMenuPopup and DropdownMenuGroup), sized buttons and icon buttons, the
+// pill-shaped filter chip, and a 48 dp search field.
 // The views draw inside @expo/ui's Compose host, which supplies MaterialExpressiveTheme and the
 // monochrome seed; the Compose and Material versions are @expo/ui's own.
 buildscript {

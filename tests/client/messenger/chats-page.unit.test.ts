@@ -156,12 +156,10 @@ function barOf(tree: unknown): Record<string, unknown> {
   ) as Record<string, unknown>;
 }
 
-/** Android's pills: each filter chip's spoken name, in order. */
+/** Android's pills: each pill-shaped filter chip's spoken name, in order. */
 function chipNames(tree: unknown): string[] {
-  return nodes(tree, "FilterChip").flatMap((node: r<Node>) =>
-    (node.props.modifiers as readonly { contentDescription?: string }[]).map(
-      (modifier) => String(modifier.contentDescription ?? ""),
-    ),
+  return nodes(tree, "ChipView").map((node: r<Node>) =>
+    String(node.props.description ?? ""),
   );
 }
 
@@ -254,13 +252,13 @@ test("Android: the large title, the 48 dp search field and the pills on the page
   expect(words).toContain("Chats");
   const [field] = nodes(tree(), "SearchFieldView");
   expect(field?.props.placeholder).toBe("Search messages and memories");
-  // The pills are Compose filter chips, each with its count in its label and said as unread.
+  // The pills are the module's pill-shaped chips, each with its count in its label and said as unread.
   expect(chipNames(tree())).toEqual([
     "All, 9 unread",
     "Family, 7 unread",
     "Work, 1 unread",
   ]);
-  expect(nodes(tree(), "FilterChip.Label").map(text)).toEqual([
+  expect(nodes(tree(), "ChipView").map((node) => node.props.label)).toEqual([
     "All 9",
     "Family 7",
     "Work 1",
@@ -307,10 +305,10 @@ function pressableByModifier(tree: unknown, label: string): Node {
 
 test("a pill switches the Space and New Space opens the flow; the counts cap at 99+ and a Space still being read shows none", () => {
   const { tree, log } = page("android");
-  const family = nodes(tree(), "FilterChip").find(
-    (node: r<Node>) => text(node) === "Family 7",
+  const family = nodes(tree(), "ChipView").find(
+    (node: r<Node>) => node.props.label === "Family 7",
   );
-  (family?.props.onClick as () => void)();
+  (family?.props.onChipPress as () => void)();
   expect(log).toEqual(["select group:g-family"]);
   const busy = chatTabs(120, [group("g-family", "Family")], {
     "g-family": null,

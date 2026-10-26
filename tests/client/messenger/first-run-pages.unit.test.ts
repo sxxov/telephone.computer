@@ -567,7 +567,11 @@ test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0
       const turnOn = pressable(tree, "Turn on notifications").props
         .native as Node;
       const notNow = pressable(tree, "Not now").props.native as Node;
-      expect(turnOn.type).toBe("ComposeButton");
+      expect(turnOn.props).toMatchObject({
+        variant: "filled",
+        size: "medium",
+        fillWidth: true,
+      });
       expect(notNow.props.variant).toBe("text");
       expect(nodes(tree, "TextButton")).toHaveLength(0);
     }

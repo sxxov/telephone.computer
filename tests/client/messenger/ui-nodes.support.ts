@@ -102,13 +102,17 @@ const NATIVE_BUTTONS = [
   "IconButton",
   "FilledTonalIconButton",
   "SegmentedButton",
-  // The Material module's sized buttons, and Material's chips.
+  // The Material module's sized buttons and pill chips, and Material's chips.
   "ButtonView",
   "IconButtonView",
+  "ChipView",
   "FilterChip",
   "AssistChip",
   "InputChip",
 ];
+
+/** The Material module's controls: each is named by its `description` or its `label`. */
+const MODULE_VIEWS = ["ButtonView", "IconButtonView", "ChipView"];
 
 /** What a screen reader calls a native control: its label, or its text. */
 function nativeLabel(node: r<Node>): string {
@@ -119,7 +123,7 @@ function nativeLabel(node: r<Node>): string {
   );
   const given = named?.label ?? named?.contentDescription;
   if (typeof given === "string") return given;
-  // The Material module's icon button says its `description`.
+  // The Material module's views say their `description`.
   if (typeof node.props.description === "string") return node.props.description;
   return typeof node.props.label === "string"
     ? node.props.label
@@ -130,11 +134,12 @@ function nativeLabel(node: r<Node>): string {
 export function accessibilityLabelOf(node: r<Node>): string | undefined {
   if (typeof node.props.accessibilityLabel === "string")
     return node.props.accessibilityLabel;
-  if (
-    String(node.type) === "IconButtonView" &&
-    typeof node.props.description === "string"
-  )
-    return node.props.description;
+  // The Material module's views say their `description`, or their words.
+  if (MODULE_VIEWS.includes(String(node.type))) {
+    const { description, label } = node.props;
+    if (typeof description === "string") return description;
+    if (typeof label === "string") return label;
+  }
   const native =
     NATIVE_BUTTONS.includes(String(node.type)) &&
     modifiersOf(node).some(
@@ -175,6 +180,7 @@ function pressableOf(node: r<Node>): Node {
         node.props.onPress ??
         node.props.onClick ??
         node.props.onButtonPress ??
+        node.props.onChipPress ??
         click?.eventListener,
       children: node.props.children ?? node.props.label,
       native: node,

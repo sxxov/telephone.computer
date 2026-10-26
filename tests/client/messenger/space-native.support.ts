@@ -169,7 +169,9 @@ export function buttonOff(tree: unknown, label: string): boolean {
 export function buttonOf(tree: unknown, label: string): Node {
   const found = everyNode(tree).find((node: r<Node>) => {
     if (!NATIVE_BUTTONS.test(String(node.type))) return false;
-    if (node.props.label === label) return true;
+    // The module's button says its own words (`description`) where they differ from its label.
+    if (node.props.label === label || node.props.description === label)
+      return true;
     return modifiersOf(node).some(
       (modifier) =>
         (modifier.$type === "accessibilityLabel" && modifier.label === label) ||

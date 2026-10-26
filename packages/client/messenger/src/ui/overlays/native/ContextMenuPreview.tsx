@@ -9,12 +9,11 @@ import type { ContextOffer } from "./contextMenuTypes";
  * iOS: the app's own module (`modules/context-preview`, UL-07b) lifts the
  * content's first child as the preview, with no shadow and no background (§0
  * R-9, R3-25), under the system's menu, blur, dim and haptic. The module takes
- * one flat list of actions (title, SF Symbol, destructive), so the reactions
- * are actions of their own (the picked one carries a checkmark; the palette,
- * the section titles and a second line per item wait for the module's next
- * native build), a section's items follow the actions with the second line
- * after the first, and a disabled item's choice is ignored. The content is its
- * own preview, so `preview` is not read.
+ * a list of actions (title, SF Symbol, destructive, disabled, checked, a
+ * second line, and a group): the groups and the sections are inline sections
+ * under their titles. The reactions are actions of their own (the picked one
+ * carries the system's checkmark); the palette waits for a native one. The
+ * content is its own preview, so `preview` is not read.
  */
 export function PreviewContextMenu(
   props: r<ContextOffer & { children: ReactNode }>,

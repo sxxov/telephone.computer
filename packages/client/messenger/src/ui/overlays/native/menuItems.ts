@@ -31,18 +31,11 @@ export function menuRuns(items: readonly r<MenuItem>[]): MenuRun[] {
 export type MenuSymbols = (name: IconName) => ImageSourcePropType | null;
 
 /**
- * Android: the room an unpicked choice keeps where the picked one shows its
- * check, so every label of a menu that picks one lines up (ui.md 1.10,
- * Menus). The module draws empty room of the icon's size for a file it
- * cannot open (`UriIcon`), and this names none. A `keepsRoom` flag in the
- * module replaces it in UL-07b's batched build.
- */
-const ROOM = "room";
-
-/**
  * An item as the Material module's menu takes it: its glyph's file, its
  * check when the menu picks one (`choice`) or the item says it is picked,
- * red when it loses something, and its group.
+ * red when it loses something, dimmed when it takes no choice, and its group.
+ * In a menu that picks one, an item without a glyph keeps a glyph's room, so
+ * every label lines up with the picked one's check (ui.md 1.10, Menus).
  */
 export function nativeMenuItem(
   item: r<MenuItem>,
@@ -51,28 +44,16 @@ export function nativeMenuItem(
 ): NativeMenuItem {
   const glyph = item.icon === undefined ? "" : symbolFile(symbols(item.icon));
   const checked = choice ? item.selected === true : item.selected;
-  const icon = glyph === "" && choice && checked !== true ? ROOM : glyph;
   return {
     key: item.key,
     label: item.label,
-    ...(icon === "" ? {} : { icon }),
+    ...(glyph === "" ? {} : { icon: glyph }),
+    ...(glyph === "" && choice ? { keepsRoom: true } : {}),
     ...(checked === undefined ? {} : { checked }),
     ...(item.tone === "destructive" ? { destructive: true } : {}),
+    ...(item.disabled === true ? { disabled: true } : {}),
     ...(item.group === undefined ? {} : { group: item.group }),
   };
-}
-
-/**
- * The keys of the items that take no choice. Neither the Material module nor
- * the iOS context menu draws a disabled item yet (UL-07b adds it), so its
- * choice is ignored.
- */
-export function disabledKeys(items: readonly r<MenuItem>[]): Set<string> {
-  return new Set(
-    items
-      .filter((item: r<MenuItem>) => item.disabled === true)
-      .map((item: r<MenuItem>) => item.key),
-  );
 }
 
 /** The glyphs a menu's items need drawn on Android: theirs, and the check. */

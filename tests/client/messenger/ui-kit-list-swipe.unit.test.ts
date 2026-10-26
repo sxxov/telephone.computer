@@ -287,8 +287,8 @@ test("the list moves with the finger: it is the view that slides, and on Android
     expect(JSON.stringify(styleOf(moving).transform)).toContain("translateX");
     expect(nodes(moving, "FlashList")).toHaveLength(1);
     if (kind === "android") {
-      expect(nodes(moving, "FilterChip")).toHaveLength(0);
-      expect(nodes(tree, "FilterChip")).toHaveLength(3);
+      expect(nodes(moving, "ChipView")).toHaveLength(0);
+      expect(nodes(tree, "ChipView")).toHaveLength(3);
     }
   }
   env.system.os = "ios";

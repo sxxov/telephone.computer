@@ -240,11 +240,13 @@ const appRow = (tree: unknown, name: string) =>
 /** The Link button of an app's row, on either platform: what it says, its glyph, and its press. */
 function linkButton(tree: unknown, label: string) {
   const button = pressable(tree, label);
+  const native = button.props.native as Node;
   return {
-    words: text(button.props.native),
+    // The Material module's button says its words as a prop.
+    words: text(native) || String(native.props.label ?? ""),
     glyph:
-      nodes(button.props.native, "SwiftImage").length > 0 ||
-      nodes(button.props.native, "ComposeIcon").length > 0,
+      nodes(native, "SwiftImage").length > 0 ||
+      nodes(native, "ComposeIcon").length > 0,
     press: button.props.onPress as () => void,
   };
 }
@@ -288,9 +290,9 @@ test("Link Your Chat Apps is a native form with each app's own logo and a row fo
     expect(said(tree)).toContain("Temporarily unavailable");
     expect(
       [
-        ...nodes(tree, "SwiftButton"),
-        ...nodes(tree, "FilledTonalButton"),
-      ].filter((node) => text(node) === "Link"),
+        ...nodes(tree, "SwiftButton").map(text),
+        ...nodes(tree, "ButtonView").map((node) => node.props.label),
+      ].filter((words) => words === "Link"),
     ).toHaveLength(1);
   }
 });

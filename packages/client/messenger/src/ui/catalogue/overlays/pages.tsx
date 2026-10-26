@@ -90,10 +90,6 @@ export function MenuPage() {
           <IconButton icon="add" accessibilityLabel="Add" onPress={NOTHING} />
         </Cluster>
       </Variant>
-      <Note>
-        Android draws a trigger with words as its glyph until the Material
-        module's labelled trigger lands (UL-07b).
-      </Note>
     </Variants>
   );
 }
@@ -102,8 +98,14 @@ const CONTEXT: Omit<ContextMenuProps, "children"> = {
   id: "sample",
   items: [
     { key: "reply", label: "Reply", icon: "reply" },
-    { key: "copy", label: "Copy", icon: "copy" },
-    { key: "delete", label: "Delete", icon: "trash", tone: "destructive" },
+    { key: "copy", label: "Copy", icon: "copy", disabled: true },
+    {
+      key: "delete",
+      label: "Delete",
+      icon: "trash",
+      tone: "destructive",
+      group: "end",
+    },
   ],
   onSelect: NOTHING,
   android: { onLongPress: NOTHING, accessibilityLabel: "See you at 8" },
@@ -149,8 +151,9 @@ export function ContextMenuPage() {
     <Variants>
       <Note>
         Long-press the message: the system menu over a shadowless preview on iOS
-        (flat actions where the build has the preview module, the full SwiftUI
-        menu where it does not), selection mode on Android.
+        (the preview module's menu where the build has it, with its groups as
+        sections, a disabled item and the memories under their title; the full
+        SwiftUI menu where it does not), selection mode on Android.
       </Note>
       <Variant name="Actions">
         <ContextMenu {...CONTEXT}>

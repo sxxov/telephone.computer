@@ -4,12 +4,17 @@ package computer.telephone.material
 
 import android.graphics.Color
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonShapes
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
@@ -18,10 +23,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import expo.modules.kotlin.views.ComposeProps
 import expo.modules.kotlin.views.FunctionalComposableScope
 import expo.modules.kotlin.views.OptimizedComposeProps
@@ -29,7 +39,8 @@ import expo.modules.kotlin.views.OptimizedComposeProps
 /**
  * A Material 3 Expressive button at one of the token sizes, which `@expo/ui` 57's buttons
  * cannot take (they have no size). The colours are the caller's (a destructive button passes
- * the error roles); a colour left out keeps the variant's own.
+ * the error roles); a colour left out keeps the variant's own. It can span its room, show a
+ * spinner for a running action, and say its own words to TalkBack.
  */
 @OptimizedComposeProps
 data class ButtonProps(
@@ -43,6 +54,12 @@ data class ButtonProps(
   /** The leading icon, the file a Material Symbol was drawn to; "" for none. */
   val icon: String = "",
   val disabled: Boolean = false,
+  /** As wide as the room it is given (a bottom action), not as wide as its label. */
+  val fillWidth: Boolean = false,
+  /** Its action runs: a spinner takes the place of the label and icon, and the button keeps its width and colours. */
+  val busy: Boolean = false,
+  /** What TalkBack says where it differs from the label; "" says the label. */
+  val description: String = "",
   val containerColor: Color? = null,
   val contentColor: Color? = null,
   /** The outline of an outlined button. */
@@ -66,31 +83,67 @@ private fun buttonShapes(size: String, shape: String): ButtonShapes {
   return ButtonDefaults.shapes(shape = square, pressedShape = sized.pressedShape)
 }
 
+/** What a button draws: the props resolved once, shared by the view and the menu's labelled trigger. */
+internal class ButtonLook(
+  val label: String,
+  val variant: String,
+  val size: String,
+  val shape: String = "round",
+  val icon: String = "",
+  val enabled: Boolean = true,
+  val fillWidth: Boolean = false,
+  val busy: Boolean = false,
+  val description: String = "",
+  val container: ComposeColor = ComposeColor.Unspecified,
+  val content: ComposeColor = ComposeColor.Unspecified,
+  val border: ComposeColor? = null
+)
+
+/** The spinner's line width at a button's icon size: Material's 4 dp line is too heavy at 18 to 24 dp. */
+internal val SPINNER_STROKE = 2.dp
+
+/** The words and icon, or the spinner of a running action, which the unseen words keep the button's width for. */
 @Composable
-private fun RowScope.ButtonLabel(props: ButtonProps, height: Dp) {
-  if (props.icon.isNotEmpty()) {
-    UriIcon(props.icon, ButtonDefaults.iconSizeFor(height), LocalContentColor.current)
-    Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+private fun RowScope.ButtonLabel(look: ButtonLook, height: Dp) {
+  val words: @Composable RowScope.() -> Unit = {
+    if (look.icon.isNotEmpty()) {
+      UriIcon(look.icon, ButtonDefaults.iconSizeFor(height), LocalContentColor.current)
+      Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+    }
+    Text(
+      text = look.label,
+      style = ButtonDefaults.textStyleFor(height),
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis
+    )
   }
-  Text(
-    text = props.label,
-    style = ButtonDefaults.textStyleFor(height),
-    maxLines = 1,
-    overflow = TextOverflow.Ellipsis
-  )
+  if (!look.busy) {
+    words()
+    return
+  }
+  Box(contentAlignment = Alignment.Center) {
+    Row(modifier = Modifier.alpha(0f), verticalAlignment = Alignment.CenterVertically, content = words)
+    CircularProgressIndicator(
+      modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)),
+      color = LocalContentColor.current,
+      strokeWidth = SPINNER_STROKE
+    )
+  }
 }
 
+/** The button of one look: its variant at its size, with the size's padding, label style and pressed-shape morph. */
 @Composable
-fun FunctionalComposableScope.ButtonContent(props: ButtonProps, onPress: () -> Unit) {
-  val height = buttonHeight(props.size)
-  val shapes = buttonShapes(props.size, props.shape)
-  val padding = ButtonDefaults.contentPaddingFor(height, props.icon.isNotEmpty(), false)
-  val modifier = Modifier.heightIn(min = height)
-  val enabled = !props.disabled
-  val container = props.containerColor.toCompose() ?: ComposeColor.Unspecified
-  val content = props.contentColor.toCompose() ?: ComposeColor.Unspecified
-  val label: @Composable RowScope.() -> Unit = { ButtonLabel(props, height) }
-  when (props.variant) {
+internal fun ExpressiveButton(look: ButtonLook, onPress: () -> Unit) {
+  val height = buttonHeight(look.size)
+  val shapes = buttonShapes(look.size, look.shape)
+  val padding = ButtonDefaults.contentPaddingFor(height, look.icon.isNotEmpty(), false)
+  val sized = Modifier.heightIn(min = height).then(if (look.fillWidth) Modifier.fillMaxWidth() else Modifier)
+  val modifier = if (look.description.isEmpty()) sized else sized.semantics { contentDescription = look.description }
+  val enabled = look.enabled
+  val container = look.container
+  val content = look.content
+  val label: @Composable RowScope.() -> Unit = { ButtonLabel(look, height) }
+  when (look.variant) {
     "tonal" -> FilledTonalButton(
       onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
       colors = ButtonDefaults.filledTonalButtonColors().copy(containerColor = container, contentColor = content),
@@ -101,7 +154,7 @@ fun FunctionalComposableScope.ButtonContent(props: ButtonProps, onPress: () -> U
       OutlinedButton(
         onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
         colors = ButtonDefaults.outlinedButtonColors().copy(containerColor = container, contentColor = content),
-        border = props.borderColor.toCompose()?.takeIf { enabled }?.let { BorderStroke(border.width, it) } ?: border,
+        border = look.border?.takeIf { enabled }?.let { BorderStroke(border.width, it) } ?: border,
         contentPadding = padding, content = label
       )
     }
@@ -116,4 +169,23 @@ fun FunctionalComposableScope.ButtonContent(props: ButtonProps, onPress: () -> U
       contentPadding = padding, content = label
     )
   }
+}
+
+@Composable
+fun FunctionalComposableScope.ButtonContent(props: ButtonProps, onPress: () -> Unit) {
+  val look = ButtonLook(
+    label = props.label,
+    variant = props.variant,
+    size = props.size,
+    shape = props.shape,
+    icon = props.icon,
+    enabled = !props.disabled,
+    fillWidth = props.fillWidth,
+    busy = props.busy,
+    description = props.description,
+    container = props.containerColor.toCompose() ?: ComposeColor.Unspecified,
+    content = props.contentColor.toCompose() ?: ComposeColor.Unspecified,
+    border = props.borderColor.toCompose()
+  )
+  ExpressiveButton(look, onPress)
 }

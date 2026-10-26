@@ -145,7 +145,7 @@ test("a menu trigger with words may name itself to a screen reader when the word
   );
 });
 
-test("a menu on Android is the Material module's menu with glyphs, groups and the destructive colour; a disabled item's choice is ignored", async () => {
+test("a menu on Android is the Material module's menu with glyphs, groups, the destructive colour and a dimmed disabled item", async () => {
   const chosen: string[] = [];
   const tree = await onAndroid(Menu, {
     trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
@@ -155,31 +155,56 @@ test("a menu on Android is the Material module's menu with glyphs, groups and th
   expect(nodes(tree, "DropdownMenu")).toHaveLength(0);
   const [menu] = nodes(tree, "MenuButtonView");
   const items = menu?.props.items as Record<string, unknown>[];
-  expect(items.map((item) => [item.key, item.group, item.destructive])).toEqual(
-    [
-      ["mute", "chat", undefined],
-      ["star", "chat", undefined],
-      ["off", undefined, undefined],
-      ["leave", undefined, true],
-    ],
-  );
+  expect(
+    items.map((item) => [
+      item.key,
+      item.group,
+      item.destructive,
+      item.disabled,
+    ]),
+  ).toEqual([
+    ["mute", "chat", undefined, undefined],
+    ["star", "chat", undefined, undefined],
+    ["off", undefined, undefined, true],
+    ["leave", undefined, true, undefined],
+  ]);
   expect(items.every((item) => typeof item.icon === "string")).toBe(true);
   expect(menu?.props).toMatchObject({
     description: "More",
     containerColor: env.theme.color.surface.modal.base,
     destructiveColor: env.theme.color.status.destructive,
   });
+  // The module draws a disabled item dimmed and reports no choice of it.
   const choose = menu?.props.onItemChosen as (event: unknown) => void;
-  choose({ nativeEvent: { key: "off" } });
   choose({ nativeEvent: { key: "star" } });
   expect(chosen).toEqual(["star"]);
-  // A trigger with words shows its glyph there, and TalkBack says the words.
+  // A trigger is an icon button, with no words of its own.
+  expect(menu?.props.label).toBeUndefined();
+  // A trigger with words is the module's tonal button with those words and its glyph, in a host as wide as its words.
   const sort = await onAndroid(Menu, {
     trigger: { kind: "button", label: "Sort", icon: "sort" },
-    items: [{ key: "new", label: "Newest first" }],
+    selection: "single",
+    items: [
+      { key: "new", label: "Newest first", selected: true },
+      { key: "old", label: "Oldest first" },
+    ],
     onSelect: noop,
   });
-  expect(nodes(sort, "MenuButtonView")[0]?.props.description).toBe("Sort");
+  const [labelled] = nodes(sort, "MenuButtonView");
+  expect(labelled?.props).toMatchObject({
+    label: "Sort",
+    description: "Sort, Newest first",
+  });
+  expect(String(labelled?.props.triggerIcon)).toContain("sort");
+  expect(nodes(sort, "ComposeHost")[0]?.props.matchContents).toMatchObject({
+    horizontal: true,
+  });
+  // In a menu that picks one, the choice without a glyph keeps a glyph's room, so the labels line up.
+  const picks = labelled?.props.items as Record<string, unknown>[];
+  expect(picks.map((item) => [item.checked, item.keepsRoom])).toEqual([
+    [true, true],
+    [false, true],
+  ]);
 });
 
 test("an icon button with a menu in place of an action is the kit's menu with that button as its trigger", async () => {
@@ -228,6 +253,27 @@ test("a message's long press is the system context menu over a shadowless previe
     },
     { key: "delete", title: "Delete", systemImage: "trash", destructive: true },
   ]);
+  // A group of items is an inline section; a disabled item is dimmed and a picked one checked, by the module.
+  const [grouped] = nodes(
+    draw(ContextMenu, {
+      ...props,
+      items: [
+        { key: "copy", label: "Copy", disabled: true },
+        { key: "pin", label: "Pin", selected: true, group: "keep" },
+      ],
+    }),
+    "ContextPreviewView",
+  );
+  expect(grouped?.props.actions).toEqual([
+    { key: "copy", title: "Copy", destructive: false, disabled: true },
+    {
+      key: "pin",
+      title: "Pin",
+      destructive: false,
+      picked: true,
+      group: "keep",
+    },
+  ]);
   expect(preview?.props.cornerRadius).toBe(env.theme.radius.bubble);
   expect(text(preview)).toBe("See you at 8");
   (preview?.props.onActionChosen as (event: unknown) => void)({
@@ -245,7 +291,7 @@ test("a message's long press is the system context menu over a shadowless previe
   );
 });
 
-test("with the preview module the palette, Remove Reaction, the actions and the memories are one flat list, and each choice reaches its own handler", () => {
+test("with the preview module the palette is checked actions, the memories are a titled section with their second lines, and each choice reaches its own handler", () => {
   useThemeKind("ios");
   const chosen: string[] = [];
   const props = {
@@ -292,23 +338,47 @@ test("with the preview module the palette, Remove Reaction, the actions and the 
   const actions = preview?.props.actions as {
     key: string;
     title: string;
-    systemImage?: string;
+    picked?: boolean;
+    disabled?: boolean;
+    detail?: string;
+    group?: string;
+    groupTitle?: string;
   }[];
-  // The palette first, the picked one marked, then Remove, the actions, and the section's items with the second line after the first.
+  // The palette first, the picked one marked, then Remove, the actions, and the section's items.
   expect(actions.map((action) => action.title)).toEqual([
     "👍 Thumbs up",
     "❤️ Love",
     "Remove Reaction",
     "Reply",
     "Archive",
-    "Clinic check-up · Yours",
+    "Clinic check-up",
     "View all",
   ]);
-  expect(actions[0]?.systemImage).toBe("checkmark");
-  expect(actions[1]?.systemImage).toBeUndefined();
+  expect(actions.map((action) => action.picked)).toEqual([
+    true,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  expect(actions.find((action) => action.key === "archive")?.disabled).toBe(
+    true,
+  );
+  // The memories are one titled section, the second line under the first.
+  const memories = actions.filter((action) => action.group !== undefined);
+  expect(memories.map((action) => action.key)).toEqual(["memory:1", "all"]);
+  expect(new Set(memories.map((action) => action.group)).size).toBe(1);
+  expect(memories.map((action) => action.groupTitle)).toEqual([
+    "Memories",
+    "Memories",
+  ]);
+  expect(memories[0]?.detail).toBe("Yours");
+  // The module reports no disabled item, so each choice it reports reaches its own handler.
   const choose = preview?.props.onActionChosen as (event: unknown) => void;
-  for (const action of actions) choose({ nativeEvent: { key: action.key } });
-  // A disabled item's choice is ignored.
+  for (const action of actions)
+    if (action.disabled !== true) choose({ nativeEvent: { key: action.key } });
   expect(chosen).toEqual([
     "react 👍",
     "react ❤️",

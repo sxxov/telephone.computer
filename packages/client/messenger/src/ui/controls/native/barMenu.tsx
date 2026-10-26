@@ -5,7 +5,6 @@ import { MenuButtonView } from "../../../../modules/material-expressive";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
 import {
-  disabledKeys,
   menuRuns,
   nativeMenuItem,
   type MenuRun,
@@ -63,9 +62,8 @@ export function iosMenuChildren(
 /**
  * Android: the overflow button in the top app bar that drops M3 Expressive's
  * menu (the app's Material module), with each item's glyph, the picked
- * item's check, red items and groups. It waits for its glyph, as the bar's
- * other buttons do. The module has no disabled item, so a disabled item's
- * choice is ignored.
+ * item's check, red items, disabled items and groups. It waits for its glyph,
+ * as the bar's other buttons do.
  */
 export function AndroidBarMenu(
   props: r<{ menu: BarMenu; symbols: MenuSymbols }>,
@@ -75,7 +73,6 @@ export function AndroidBarMenu(
   const kebab = symbols("kebab");
   if (menu.items.length === 0 || kebab === null) return null;
   const check = symbolFile(symbols("check"));
-  const disabled = disabledKeys(menu.items);
   return (
     <MenuButtonView
       items={menu.items.map((item: r<MenuItem>) =>
@@ -89,10 +86,7 @@ export function AndroidBarMenu(
       selectedContentColor={color.text.primary}
       // Always a string: the view's check is not nullable, and "" draws none.
       checkIcon={check}
-      onItemChosen={(event) => {
-        const { key } = event.nativeEvent;
-        if (!disabled.has(key)) menu.onSelect(key);
-      }}
+      onItemChosen={(event) => menu.onSelect(event.nativeEvent.key)}
     >
       <ComposeIcon
         source={kebab}

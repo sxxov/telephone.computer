@@ -305,7 +305,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
   Shape: SHAPES,
 }));
-// The app's own Material 3 Expressive module (DR-16): Compose's tab row and expressive menu.
+// The app's own Material 3 Expressive module (DR-16, UL-07, UL-07b): the expressive menu, buttons, pill chip and search field.
 await mock.module(
   realpathSync(
     fileURLToPath(
@@ -316,8 +316,8 @@ await mock.module(
     ),
   ),
   () => ({
-    TabRowView: host("TabRowView"),
     MenuButtonView: host("MenuButtonView"),
+    ChipView: host("ChipView"),
     ButtonView: host("ButtonView"),
     IconButtonView: host("IconButtonView"),
     SearchFieldView: host("SearchFieldView"),

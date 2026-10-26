@@ -359,12 +359,14 @@ test("Revoke is a destructive button that says Revoke in words and names the pho
   expect(text(ios)).toBe("Revoke");
   expect(modifierOf(ios, "accessibilityLabel").label).toBe("Revoke iPhone 17");
   onPlatform("android");
-  const buttons = nodes(devices(), "FilledTonalButton");
+  const buttons = nodes(devices(), "ButtonView");
   expect(buttons).toHaveLength(1);
-  expect(text(buttons[0])).toContain("Revoke");
-  expect(modifierOf(buttons[0]!, "semantics").contentDescription).toBe(
-    "Revoke iPhone 17",
-  );
+  expect(buttons[0]?.props).toMatchObject({
+    label: "Revoke",
+    variant: "tonal",
+    description: "Revoke iPhone 17",
+    contentColor: env.theme.color.status.destructive,
+  });
 });
 
 test("devices say when they are being read, could not be read, or are all shown", () => {
@@ -504,7 +506,7 @@ test("storage shows what the cache holds, and Clear is a destructive button with
         ICONS.trash.ios,
       );
     } else {
-      expect(text(nodes(tree, "FilledTonalButton")[0])).toContain("Clear");
+      expect(nodes(tree, "ButtonView")[0]?.props.label).toBe("Clear");
     }
   }
 });

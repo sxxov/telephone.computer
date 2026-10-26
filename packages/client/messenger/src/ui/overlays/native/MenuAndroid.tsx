@@ -8,21 +8,12 @@ import type { IconName } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
 import { useBarSymbols } from "../../controls/native/barButtons";
 import { useTheme } from "../../theme/useTheme";
-import {
-  disabledKeys,
-  menuGlyphs,
-  nativeMenuItem,
-  type MenuSpec,
-} from "./menuItems";
+import { menuGlyphs, nativeMenuItem, type MenuSpec } from "./menuItems";
 
-/**
- * The trigger's glyph on Android. The module's trigger is Material's icon
- * button, so a trigger with words shows its glyph (the label is what
- * TalkBack says), or the drop-down arrow without one; a trigger with words
- * waits for the module's labelled button (UL-07b).
- */
-function triggerGlyph(spec: r<MenuSpec>): IconName {
-  return spec.icon ?? (spec.label === undefined ? "more" : "down");
+/** The trigger's glyph: its own, else the overflow dots of an icon button. A trigger with words has the glyph it was given, or none. */
+function triggerGlyph(spec: r<MenuSpec>): IconName | undefined {
+  if (spec.icon !== undefined) return spec.icon;
+  return spec.label === undefined ? "more" : undefined;
 }
 
 /**
@@ -32,9 +23,10 @@ function triggerGlyph(spec: r<MenuSpec>): IconName {
  * an outside tap or Back; a `DropdownMenuGroup` per group, with Material's
  * own level 2 shadow drawn inside the popup's window, so nothing clips it
  * (R3-32); items with their glyphs, the picked choice in the selected state
- * with its check, destructive items in the error colour. The menu is a
- * modal surface. `hosted: false` draws it in a Compose host that is there
- * already (the top app bar's).
+ * with its check, destructive items in the error colour, disabled items
+ * dimmed. The trigger is an icon button, or a tonal button with the words and
+ * glyph of a labelled trigger. The menu is a modal surface. `hosted: false`
+ * draws it in a Compose host that is there already (the top app bar's).
  */
 export function AndroidMenu(
   props: r<{ spec: MenuSpec; layout: Placement; hosted: boolean }>,
@@ -43,16 +35,23 @@ export function AndroidMenu(
   const { color } = theme;
   const { spec } = props;
   const trigger = triggerGlyph(spec);
-  const symbols = useBarSymbols([trigger, ...menuGlyphs(spec.items)]);
-  const glyph = symbols(trigger);
-  if (glyph === null) return null;
-  const disabled = disabledKeys(spec.items);
+  const symbols = useBarSymbols([
+    ...(trigger === undefined ? [] : [trigger]),
+    ...menuGlyphs(spec.items),
+  ]);
+  const glyph = trigger === undefined ? null : symbols(trigger);
+  const labelled = spec.label !== undefined;
+  // Drawn once the trigger's glyph is, as the bar's other buttons are; a labelled trigger without a glyph has none to wait for.
+  if (!labelled && glyph === null) return null;
   const menu = (
     <MenuButtonView
       items={spec.items.map((item: r<MenuItem>) =>
         nativeMenuItem(item, symbols, spec.choice),
       )}
       description={spec.accessibilityLabel}
+      {...(spec.label === undefined
+        ? {}
+        : { label: spec.label, triggerIcon: symbolFile(glyph) })}
       containerColor={color.surface.modal.base}
       contentColor={color.text.primary}
       destructiveColor={color.status.destructive}
@@ -60,23 +59,24 @@ export function AndroidMenu(
       selectedContentColor={color.text.primary}
       // Always a string: the view's check is not nullable, and "" draws none.
       checkIcon={symbolFile(symbols("check"))}
-      onItemChosen={(event) => {
-        const { key } = event.nativeEvent;
-        if (!disabled.has(key)) spec.onSelect(key);
-      }}
+      onItemChosen={(event) => spec.onSelect(event.nativeEvent.key)}
     >
-      <ComposeIcon
-        source={glyph}
-        size={theme.size.icon.button.glyph}
-        tint={androidColor(color.text.primary)}
-      />
+      {glyph === null || labelled ? null : (
+        <ComposeIcon
+          source={glyph}
+          size={theme.size.icon.button.glyph}
+          tint={androidColor(color.text.primary)}
+        />
+      )}
     </MenuButtonView>
   );
   if (!props.hosted) return menu;
   return (
     <NativeHost
       layout={props.layout}
-      size={{ width: theme.size.hit, height: theme.size.hit }}
+      {...(labelled
+        ? { minHeight: theme.size.hit, matchContents: { horizontal: true } }
+        : { size: { width: theme.size.hit, height: theme.size.hit } })}
     >
       {menu}
     </NativeHost>

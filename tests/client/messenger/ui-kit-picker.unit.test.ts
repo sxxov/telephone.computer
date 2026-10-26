@@ -107,7 +107,11 @@ test("the picker's order is title, the picked strip, the help, the search, then 
     ];
     expect(order.every((index: number) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(text(tree)).toContain("Continue");
+    // The bottom action: iOS's words are text, Android's the module's button label.
+    const buttons = nodes(tree, "ButtonView").map((node) =>
+      String(node.props.label),
+    );
+    expect(`${text(tree)} ${buttons.join(" ")}`).toContain("Continue");
   }
   onPlatform("ios");
 });

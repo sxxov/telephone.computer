@@ -185,12 +185,16 @@ test("Your Space on Android has iOS's structure (§0 R-12): a plain page, the pl
     placeOf(order, RENEWAL),
     placeOf(order, "3 chats · 2 invited"),
     placeOf(order, "Terms of Service"),
-    order.findIndex((node) => node.type === "ComposeButton"),
+    order.findIndex(
+      (node) => node.type === "ButtonView" && node.props.fillWidth === true,
+    ),
   ];
   expect([...places].sort((a, b) => a - b)).toEqual(places);
   expect(places[1]).toBeGreaterThan(0);
-  const [action] = nodes(tree, "ComposeButton");
-  expect(text(action)).not.toContain(RENEWAL);
+  const action = nodes(tree, "ButtonView").find(
+    (node) => node.props.fillWidth === true,
+  );
+  expect(String(action?.props.label)).not.toContain(RENEWAL);
   call(pressable(tree, "See all plans"));
   expect(calls).toEqual(["plans"]);
   expect(primary(tree).props.accessibilityLabel).toBe(

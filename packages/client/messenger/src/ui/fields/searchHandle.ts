@@ -3,11 +3,9 @@ import { useState } from "react";
 /** What a screen can ask of its search field from outside it. */
 export type SearchHandle = {
   /**
-   * Starts search with the cursor in the field: Compose, a link that opens
-   * search. Asked before the field is drawn, it waits for the field. Android's
-   * Material field takes no focus from outside it (the module has no focus
-   * command), so there search starts and a touch on the field brings the
-   * keyboard.
+   * Starts search with the cursor in the field, which brings the keyboard: a
+   * link that opens search. Asked before the field is drawn, it waits for the
+   * field.
    */
   focus(): void;
   /** Takes the keyboard off the field, search staying active: before another screen opens over the results. */

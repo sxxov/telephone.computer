@@ -14,6 +14,16 @@ export type ContextAction = {
   /** An SF Symbol name. */
   systemImage?: string;
   destructive?: boolean;
+  /** Drawn dimmed; the menu does not report a choice of it. */
+  disabled?: boolean;
+  /** Drawn with the system's checkmark: the person's own reaction, a picked choice. */
+  picked?: boolean;
+  /** A second line under the title. */
+  detail?: string;
+  /** Neighbouring actions with the same group are one inline section, set apart by a divider. */
+  group?: string;
+  /** The title of the section a group makes (the first action's). */
+  groupTitle?: string;
 };
 
 export type ContextPreviewProps = {

@@ -34,12 +34,21 @@ export type NativeMenuItem = {
   destructive?: boolean;
   /** Neighbouring items with the same group share one group of the menu, set apart from the next by a gap. */
   group?: string;
+  /** Drawn dimmed; the menu does not report a choice of it. */
+  disabled?: boolean;
+  /** Without an icon, keeps an icon's room, so the labels of a menu that picks one line up. */
+  keepsRoom?: boolean;
 };
 
 export type MenuButtonProps = {
   items: readonly NativeMenuItem[];
   /** What TalkBack says for the button. */
   description: string;
+  /** The trigger's words: a tonal button with these (and `triggerIcon`) in place of the icon button, whose icon is `children`. */
+  label?: string;
+  /** The leading icon of a labelled trigger. */
+  triggerIcon?: NativeIcon;
+  /** The menu's container. */
   containerColor: ColorValue;
   contentColor: ColorValue;
   /** The text and icon of a destructive item. */
@@ -70,6 +79,12 @@ export type ButtonViewProps = ControlColors & {
   /** The leading icon. */
   icon?: NativeIcon;
   disabled?: boolean;
+  /** As wide as the room it is given (a bottom action), not as wide as its label. */
+  fillWidth?: boolean;
+  /** Its action runs: a spinner takes the place of the label and icon, and the button keeps its width and colours. */
+  busy?: boolean;
+  /** What TalkBack says where it differs from the label. */
+  description?: string;
   onButtonPress: () => void;
 };
 
@@ -83,7 +98,29 @@ export type IconButtonViewProps = ControlColors & {
   width?: "narrow" | "uniform" | "wide";
   shape?: ExpressiveShape;
   disabled?: boolean;
+  /** Its action runs: a spinner takes the place of the icon, and the button keeps its fill and colours; `description` is still what TalkBack says. */
+  busy?: boolean;
   onButtonPress: () => void;
+};
+
+/**
+ * A Material filter chip as the pill bar draws it: the full (pill) shape and
+ * no outline, an unchosen chip a quiet fill and the chosen one the accent.
+ */
+export type ChipViewProps = {
+  label: string;
+  /** The leading icon. */
+  icon?: NativeIcon;
+  selected: boolean;
+  /** What TalkBack says where it differs from the label. */
+  description?: string;
+  /** The fill, and the words and icon, of an unchosen chip. */
+  containerColor?: ColorValue;
+  contentColor?: ColorValue;
+  /** The fill, and the words and icon, of the chosen chip. */
+  selectedContainerColor?: ColorValue;
+  selectedContentColor?: ColorValue;
+  onChipPress: () => void;
 };
 
 export type SearchFieldViewProps = {
@@ -94,10 +131,21 @@ export type SearchFieldViewProps = {
   clearIcon: NativeIcon;
   /** What TalkBack says for the clear button. */
   clearDescription: string;
+  /**
+   * The app's request for the cursor, as a counter: each value above zero that
+   * the field is drawn with or changes to puts the cursor in it, which brings
+   * the keyboard. A counter, not a command, so a request made before the field
+   * is drawn is not lost.
+   */
+  focusRequest?: number;
+  /** What TalkBack says for the leading icon once it is a button (the back arrow of active search); left out, it is a plain icon. */
+  leadingDescription?: string;
   containerColor?: ColorValue;
   contentColor?: ColorValue;
   placeholderColor?: ColorValue;
   iconColor?: ColorValue;
   onQueryChange: (event: r<QueryEvent>) => void;
   onQuerySubmit?: (event: r<QueryEvent>) => void;
+  /** The leading icon was pressed; only drawn as a button with `leadingDescription`. */
+  onLeadingPress?: () => void;
 };
