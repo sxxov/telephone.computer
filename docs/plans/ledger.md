@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-30 merged — 2026-10-27
+
+- **Change (UL-30a):** the old kit is gone: every `@deprecated` export (about 93) in `src/ui/components`, `src/ui/form` and the old shell files, with still-needed internals moved into the kit folders that use them; the theme's v1 token, type and spacing aliases; Avatar and ProfileHeader `seed`; `size.field`; TabCarousel and the catalogue's components pages; FormSection `callout` (FormBlock + Callout own it). PickerHost folds into DialogHost (PickedSheet, drawn before the dialog). The kit FormRow gains a `progress` trailing, used by the Space's memory reading row, which now speaks "7 percent". 341 files, −12,699 lines.
+- **Tests:** tests of deleted components removed (ui-pill-button, ui-activity, ui-search, ui-settings-primitives, ui-menus, ui-lists and the old-row tests in eight files); kit behaviour they held moved to the owner (TextField's echo and error tests, Icon, BrandArt, SheetFrame, Switch seed, the kit's no-glass and no-shadow lists).
+- **Finished in the main session** after the owner's interrupt stopped its agent (2026-10-27); `warmNativeSymbols` keeps its size, which the root passes from the theme's button role.
+- **Gate:** all 273 messenger, contracts and snapshot files each in its own process (57 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `93f0b2f7`.
+
 ## Deploy CLI (owner request, C140) — 2026-10-23
 
 - **Change:** `npm run deploy` (`scripts/deploy.ts`, `scripts/deploy/`) runs staging or production end to end: tools, logins, cloud names, every credential with guides and free live checks, the spending and licensing gates, the backend (the staging engine, moved to `scripts/deploy/backend/` and parameterized by environment), Android (upload key, signature checked) and iOS (paid team, or a free account's ad-hoc `.ipa` in a `.zip` sent by AirDrop for SideStore). Owner list: `deploy/checklist.md`; research `docs/research/2026-10-23T04-06-32.free-apple-account-sidestore.md`.
