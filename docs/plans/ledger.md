@@ -1,5 +1,10 @@
 # Planning ledger
 
+## Deploy without questions (owner request) — 2026-10-27
+
+- **Change:** every `npm run deploy` question has a flag (`scripts/deploy/flags.ts`, `--help` grouped by step); `--yes` takes defaults and saved answers but never the licensing phrase (`--licensing-review-done`); owner keys come from `.secrets/<env>/`, `--keys-from <dotenv>` or the environment (catalog keys only, missing ones only unless `--replace-keys`), never argv; a question nobody can answer exits 3 naming its flag instead of hanging on a non-TTY stdin.
+- **Gate:** guard, format:check, lint, typecheck, knip pass; tests/deploy 14 files, 143 tests (new deploy-flags e2e 16). Commit `2550d744`.
+
 ## UL-07b done — 2026-10-27
 
 - **Change:** the native follow-ups the kit waited on, each wired to its facade: Android `ChipView` (full pill, no outline, quiet unselected fill: R-7), `ButtonView` full width, busy spinner in its own fill and a spoken label, `IconButtonView` busy, `MenuButtonView` labelled trigger, disabled items and keep-room (the ROOM hack gone), `UriIcon` redecodes on a new uri (JS arrow overlay gone; the search field's back is a native button), `SearchFieldView` focus request (a counter prop: an AsyncFunction called before Compose registers fails), `TabRow.kt` deleted; iOS `ContextPreview` takes inline sections, a picked state, disabled items and a second line.
