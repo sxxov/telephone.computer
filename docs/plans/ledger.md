@@ -4,6 +4,7 @@
 
 - **Change:** the shared refusal record, the 10-minute hold, the probe lane and the admission refusal are gone; migration 0032 drops `llm_spend_limit` (0031 stays, staging applied it). A job refused for the spend limit is deferred for `LLM_SPEND_LIMIT_RETRY_MS` (30 s) with its attempt kept and its `error_code`, so its stream ticket answers `llm_budget_reached` until `run_after` and the device spends no tries; a zero-cost refused attempt writes no usage row; requests refused themselves answer 503 `llm_budget_reached` (Retry-After 30 s).
 - **Gate:** guard, format:check, lint, typecheck, typecheck:mobile, knip pass; Go `./sync/` passes; 238 covering files (api, common llm/jobs/control-db, ingest-worker, contracts, deploy, client memory-search), 220 pass in parallel and the 18 that failed under host memory pressure (some killed with signal 9) all pass alone. Commit `e73a66ec`.
+- **Evidence (staging):** redeployed from `6d16ca46` with the no-questions command; the release command migrated and `llm_spend_limit` is gone from the control DB; api and relay 2× `nrt` started with passing checks, `/health` healthy for both.
 
 ## Staging redeployed in Tokyo (C141) — 2026-10-27
 
