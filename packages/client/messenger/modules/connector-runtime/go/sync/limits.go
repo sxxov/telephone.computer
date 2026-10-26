@@ -76,6 +76,16 @@ const (
 	quotaRecheckMax = 24 * time.Hour
 )
 
+// spendHoldMin and spendHoldMax bound how long a chat's queued items wait after the API refused new paid work as
+// llm_budget_reached (C141): OpenAI's spend limit holds. The API's Retry-After is the end of its hold, at most
+// ten minutes (its probe interval). The floor keeps a hold about to end from becoming a request a second, and the
+// ceiling is also the wait when the answer names none. The refusal is no failure of the item: it waits without
+// spending an attempt, so a limit that stands for days never gives up a queued window.
+const (
+	spendHoldMin = 5 * time.Second
+	spendHoldMax = retryMax
+)
+
 // streamAttempts bounds the ticket and connect retries of one job stream,
 // each after the server's Retry-After (at most 60 s): two hours behind a
 // full queue, then the item backs off.

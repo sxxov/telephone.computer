@@ -125,6 +125,9 @@ type fakeAPI struct {
 	// quotaExhausted answers the chat's window and history enqueues
 	// quota_exhausted (C134) with this Retry-After, until the test lifts it.
 	quotaExhausted map[string]time.Duration
+	// llmHeld answers the chat's window and history enqueues llm_budget_reached (C141: OpenAI's
+	// spend limit holds) with this Retry-After, until the test lifts it.
+	llmHeld map[string]time.Duration
 	// historyPaused answers the chat's history run starts history_paused (BP-04)
 	// with this Retry-After, until the test lifts it; pausedTickets does the same
 	// for the stream tickets of the chat's history jobs.
@@ -184,7 +187,7 @@ type fakeAPI struct {
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 	api := &fakeAPI{t: t, clock: clock, lockGeneration: map[string]int64{}, lockExpires: map[string]time.Time{},
-		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{},
+		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{}, llmHeld: map[string]time.Duration{},
 		historyPaused: map[string]time.Duration{}, pausedTickets: map[string]time.Duration{},
 		registered: map[string]bool{}, jobs: map[string]*fakeJob{}, byDigest: map[string]string{},
 		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
@@ -358,6 +361,14 @@ func (f *fakeAPI) refuseQuota(w http.ResponseWriter, wait time.Duration) {
 		"resetsAt": f.clock.Now().Add(wait).UTC().Format(time.RFC3339)})
 }
 
+// refuseLlmHeld answers new paid work while OpenAI's spend limit holds: 503, the end of the hold in the body
+// and as Retry-After.
+func (f *fakeAPI) refuseLlmHeld(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())))
+	f.answer(w, 503, map[string]any{"kind": "llm_budget_reached",
+		"resetsAt": f.clock.Now().Add(wait).UTC().Format(time.RFC3339)})
+}
+
 // refuseHistoryPaused answers a history that is paused: 409, the end of the period as Retry-After.
 func (f *fakeAPI) refuseHistoryPaused(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())))
@@ -372,6 +383,10 @@ func (f *fakeAPI) enqueue(w http.ResponseWriter, key, kind string, windows []des
 	}
 	if wait, refused := f.quotaExhausted[key]; refused {
 		f.refuseQuota(w, wait)
+		return
+	}
+	if wait, held := f.llmHeld[key]; held {
+		f.refuseLlmHeld(w, wait)
 		return
 	}
 	if id, ok := f.byDigest[kind+digest]; ok {
@@ -399,6 +414,10 @@ func (f *fakeAPI) historyRun(w http.ResponseWriter, key string, body map[string]
 	}
 	if wait, paused := f.historyPaused[key]; paused {
 		f.refuseHistoryPaused(w, wait)
+		return
+	}
+	if wait, held := f.llmHeld[key]; held {
+		f.refuseLlmHeld(w, wait)
 		return
 	}
 	digest := sha256.Sum256(raw)

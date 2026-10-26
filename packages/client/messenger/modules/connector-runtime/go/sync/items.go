@@ -30,6 +30,9 @@ const (
 	// chat's history items wait for the change feed, a continue or a resume, or
 	// the period's end, and its live windows go on.
 	outcomeHistoryPaused
+	// outcomeSpendHeld: OpenAI's spend limit holds new paid work (C141, llm_budget_reached). The
+	// chat's items wait out the API's hold, spending no attempt, and then ask again.
+	outcomeSpendHeld
 	// outcomeFailed gives the item up: the API refused it for good.
 	outcomeFailed
 )
@@ -44,6 +47,15 @@ type outcome struct {
 }
 
 func done() outcome { return outcome{kind: outcomeDone} }
+
+// spendHold is how long a chat's items wait after llm_budget_reached: the API's Retry-After, within
+// spendHoldMin and spendHoldMax; an answer that names none waits the ceiling.
+func spendHold(retryAfter time.Duration) time.Duration {
+	if retryAfter <= 0 {
+		return spendHoldMax
+	}
+	return min(max(retryAfter, spendHoldMin), spendHoldMax)
+}
 func retry(code string, after time.Duration) outcome {
 	return outcome{kind: outcomeRetry, code: code, after: after}
 }
@@ -157,6 +169,11 @@ func (s *Service) settle(current *item, result outcome) {
 		err = s.park(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after), "sync.quota_exhausted", parkQuota)
 	case outcomeHistoryPaused:
 		err = s.parkHistory(ctx, current.ChatKey, now, result.hints, quotaRecheck(result.after))
+	case outcomeSpendHeld:
+		// The refusal is the API's, not this item's: every queued item of the chat waits the hold out.
+		wait := spendHold(result.after)
+		err = s.queue.postponeChat(ctx, current.ChatKey, now.Add(wait))
+		s.log("sync.spend_held", Fields{"chatKey": current.ChatKey, "kind": string(current.Kind), "durationMs": wait.Milliseconds()})
 	case outcomeLockLost:
 		err = s.queue.postpone(ctx, current.ID, now.Add(retryBase))
 	default:
@@ -240,6 +257,9 @@ func (s *Service) enqueueAnswer(result answer) outcome {
 	case "history_paused":
 		// The same wait, for the history alone.
 		return outcome{kind: outcomeHistoryPaused, after: result.RetryAfter, code: result.Kind}
+	case "llm_budget_reached":
+		// Retry-After is the end of the API's hold on new paid work (OpenAI's spend limit, C141).
+		return outcome{kind: outcomeSpendHeld, after: result.RetryAfter, code: result.Kind}
 	case "capacity_exhausted", "tenant_unavailable":
 		return retry(result.Kind, result.RetryAfter)
 	case "invalid_request":
