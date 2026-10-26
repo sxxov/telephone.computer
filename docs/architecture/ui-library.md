@@ -456,6 +456,12 @@ Kit tests pin invariants (an ActionArea has one primary, drawn prominent; a sing
 check structure and behaviour (which kit components with which data), not a look. Tests that pin one screen's look,
 such as the notification buttons' sameness, are rewritten when their screen migrates.
 
+### 9.6 The art director's pass (C142)
+No UI reaches the owner until an Opus art director, which judges design only, has passed it: first the whole app at
+once (contact sheets per platform and look, for consistency across screens), then each screen and kit page at full
+size (precise details). Each finding names its owning kit component or theme role and is fixed there; the screens
+are recaptured and reviewed again until it passes. Briefing: `docs/scratch/agents/ad-briefing.md`.
+
 ## 10. How the work is done (process)
 
 ### 10.1 Comment triage

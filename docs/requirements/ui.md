@@ -21,7 +21,7 @@ right and that sentence is out of date.
 | R-8 | On pages with a large title, back is a chevron only, without the previous title, at the system size. Pages with a centred title keep the system back. |
 | R-9 | No app-drawn shadows. Modal overlays (sheets, the reply sheet) dim what is behind them. System menus keep their own look; the iOS long-press preview drops its shadow if the system allows it. |
 | R-10 | Explanations in flows sit in callouts. |
-| R-11 | Icons are sized by role, per platform convention, never per screen. |
+| R-11 | Icons are sized by the text beside them ([C142](decisions.md)): an icon beside words is 1em of those words and grows with them; an icon on its own (icon buttons, bars, a row's leading glyph, hero) takes one standalone size per platform and grows with text. Never per screen. |
 | R-12 | Both platforms share each screen's structure; they differ only in platform conventions inside the kit. |
 | R-13 | A profile header carries its actions as buttons under the photo, on both platforms. |
 

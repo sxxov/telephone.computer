@@ -225,8 +225,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-26 | The account says how it signs in | — | orch | done | 1a179436 |
 | UL-27 | Kit polish from the screen cards | UL-22 | orch | done | 125fc1c2 |
 | UL-30 | Remove the old kit | UL-21…UL-25, UL-27 | orch | done | f6a46eeb |
-| UL-31 | Both platforms captured for the fourth review | UL-30 | orch, user | todo | |
-| UL-40 | The logic track | UL-31 | orch | todo | |
+| UL-28 | Icons follow their text (C142) | UL-30 | orch | todo | |
+| UL-31 | Both platforms captured for the fourth review | UL-30, UL-28 | orch, user | todo | |
+| UL-32 | The art director passes the app before the owner sees it (C142) | UL-31 | orch | todo | |
+| UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
 
@@ -3841,12 +3843,48 @@ Acceptance: suppressions file empty; lint and guard green; related tests green.
 
 Commit: `Remove the old kit`
 
+### UL-28 Icons follow their text (C142)
+
+Added by the orchestrator, 2026-10-27, on the owner's authorization: icons were sized by where they sit, not by the
+text beside them (Android buttons drew 24 dp glyphs beside 16 sp words, about 1.5×; small buttons 20 beside 14;
+chips 18 beside 14; iOS buttons 22 beside 17), Android icons ignored the font scale, and several kit pieces set their
+own glyph sizes (the Ask field's 24, `controls/look.ts`'s 24, the sparkle's 14, native hosts picking numbers).
+
+Steps: split the icon roles into two kinds in `theme/sizes.ts`. An icon beside words (inline, in a labelled button,
+in a small button, in a chip) is 1em of the type style of those words and grows with them on both platforms (on
+Android with the same non-linear curve as the text). An icon on its own (an icon button, a bar button, a row's
+leading glyph, a hero glyph, a tile's glyph) takes one standalone size per platform (iOS 22, Android 24; hero and
+tiles keep their roles) and grows with text on both platforms. Every glyph in the kit, React Native or native host,
+reads a role: the native helpers take a role, not a number, so no size can be passed from outside the theme; the
+bypasses above go. Catalogue: an Icons page showing every role beside its text at default and largest text, both
+platforms. Tests: the ratio of glyph to text per role on both platforms, and growth with the font scale.
+
+Acceptance: no icon size outside `theme/`; contract tests for the roles; the Icons catalogue page captured on both
+platforms.
+
+Commit: `Size icons by the text beside them`
+
+### UL-32 The art director passes the app before the owner sees it (C142)
+
+Added by the orchestrator, 2026-10-27 (C142). Steps: an Opus art director (design only, artistically pedantic;
+briefing `docs/scratch/agents/ad-briefing.md`) reviews UL-31's captures: contact sheets of the whole app per platform
+and look first (consistency across screens), then every screen and kit page at full size (precise details). Each
+finding names its owning kit component or theme role, its frames and a fix; the orchestrator cuts fix cards at those
+owners, the screens are recaptured, and the art director reviews again until it passes the app. Only then is the
+board published for the owner.
+
+Acceptance: the art director's PASS on the final captures, with its findings and their fixes recorded in the UI
+library ledger.
+
+Commit: none of its own (fix cards commit their changes).
+
 ### UL-31 Both platforms captured for the fourth review
 
 Replaces DR-10. Steps: update the Maestro flows for the new structure; capture every screen and every kit page on
-Android and iOS in light, dark and the largest text; publish the board with the Kit section for the owner.
+Android and iOS in light, dark and the largest text, after UL-28. The board is published for the owner only after
+the art director's pass (UL-32, C142).
 
-Acceptance: the board published and shared with the owner.
+Acceptance: the captures and their manifest, and the flows passing on both platforms.
 
 Commit: `Capture both platforms for the fourth review`
 

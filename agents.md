@@ -64,7 +64,7 @@ Each rule references the banned pattern it prevents.
 10. **Policy and naming.** Limits live in `limits.ts` with a rationale for each. The source network is the `Network` enum. Use the names in target §3; add a glossary row before adding a term (AP-12, AP-17).
 11. **Infrastructure.** Use the standard pieces: Hono, `packages/server/common/jobs`, `packages/server/common/llm`, `platform/retry`, `AbortSignal.timeout`/`any`. No polling (AP-13).
 12. **AI.** Prompt and model changes pass `bun run eval` thresholds. Extract per window with relevant context (AP-18).
-13. **UI.** Screens compose kit components from `src/ui` and helpers from `src/lib`, and pass data. No sizes, colours, spacing, shadows or platform branches in feature code; a missing variant goes into the kit with a catalogue entry (AP-24, [ui-library.md](docs/architecture/ui-library.md)).
+13. **UI.** Screens compose kit components from `src/ui` and helpers from `src/lib`, and pass data. No sizes, colours, spacing, shadows or platform branches in feature code; a missing variant goes into the kit with a catalogue entry (AP-24, [ui-library.md](docs/architecture/ui-library.md)). No UI reaches the owner until the art director has passed it (C142, ui-library.md §9.6).
 
 `noInlineConfig` is on: you cannot disable lint in a file. If a rule is wrong for a case, stop and ask. Never edit lint configuration, `scripts/guard.ts`, `tooling/legacy-files.json` or `tests/quarantine.json` to get past a failure unless your card says to.
 
