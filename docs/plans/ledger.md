@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-30 done — 2026-10-27
+
+- **Change (UL-30c, closes UL-30):** new lint rule `ui/kit-values` holds `src/ui` outside the theme, the catalogue and the artwork to its roles: no colour literal, no raw number on a styling key, no value made by arithmetic on roles alone (placing relative to a measurement stays). Its 15 findings became theme roles with reasons: the quote's corner and the avatar column (CONVERSATION), the drag handle's radius and an Android group's label spacing, Google's button gap, `size.line`, `NATIVE_ANCHOR` for the native dialogs, `radius.buttonLarge` for Sign in with Apple. ui-library.md §9.2 describes the rule; §5.5, §7.3, §7.7 and §7.8 follow UL-30's API.
+- **UL-30 acceptance:** `eslint-suppressions.json` is `{}` (UL-30b), the deprecated kit is deleted (UL-30a), and lint and guard are green with the kit rule on.
+- **Evidence:** tests/lint/ui-library.e2e.test.mjs 12 pass (the rule's samples, its scope and exemptions).
+- **Gate:** all 273 messenger, contracts and snapshot files each in its own process (45 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `f6a46eeb`.
+
 ## UL-30 merged — 2026-10-27
 
 - **Change (UL-30a):** the old kit is gone: every `@deprecated` export (about 93) in `src/ui/components`, `src/ui/form` and the old shell files, with still-needed internals moved into the kit folders that use them; the theme's v1 token, type and spacing aliases; Avatar and ProfileHeader `seed`; `size.field`; TabCarousel and the catalogue's components pages; FormSection `callout` (FormBlock + Callout own it). PickerHost folds into DialogHost (PickedSheet, drawn before the dialog). The kit FormRow gains a `progress` trailing, used by the Space's memory reading row, which now speaks "7 percent". 341 files, −12,699 lines.
