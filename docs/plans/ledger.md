@@ -1,5 +1,11 @@
 # Planning ledger
 
+## Staging and production in Tokyo (C141) — 2026-10-27
+
+- **Change:** both environments run in Fly `nrt` (one `REGION`); the deploy moves an app's machines from another region (clone, wait for healthy, then destroy the old ones; a rerun carries on). Turso groups are per environment (`staging`, `production`); a move to another Turso org or group drops the old group token and database credentials, so the CLI asks for a new token and makes the databases in the new group. The typed production-spending phrase is gone.
+- **Open:** the `fly machine clone`/`destroy --force` steps and worker placement in `nrt` (created without a region) are checked on the first staging run; Fly's `nrt` prices are not read yet.
+- **Gate:** guard, format:check, lint, typecheck, knip pass; tests/deploy 13 files, 127 tests (new deploy-region 9, deploy-turso-move 10). Commit `b283fb7d`.
+
 ## UL-30 done — 2026-10-27
 
 - **Change (UL-30c, closes UL-30):** new lint rule `ui/kit-values` holds `src/ui` outside the theme, the catalogue and the artwork to its roles: no colour literal, no raw number on a styling key, no value made by arithmetic on roles alone (placing relative to a measurement stays). Its 15 findings became theme roles with reasons: the quote's corner and the avatar column (CONVERSATION), the drag handle's radius and an Android group's label spacing, Google's button gap, `size.line`, `NATIVE_ANCHOR` for the native dialogs, `radius.buttonLarge` for Sign in with Apple. ui-library.md §9.2 describes the rule; §5.5, §7.3, §7.7 and §7.8 follow UL-30's API.
