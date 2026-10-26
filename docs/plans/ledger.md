@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-07b done — 2026-10-27
+
+- **Change:** the native follow-ups the kit waited on, each wired to its facade: Android `ChipView` (full pill, no outline, quiet unselected fill: R-7), `ButtonView` full width, busy spinner in its own fill and a spoken label, `IconButtonView` busy, `MenuButtonView` labelled trigger, disabled items and keep-room (the ROOM hack gone), `UriIcon` redecodes on a new uri (JS arrow overlay gone; the search field's back is a native button), `SearchFieldView` focus request (a counter prop: an AsyncFunction called before Compose registers fails), `TabRow.kt` deleted; iOS `ContextPreview` takes inline sections, a picked state, disabled items and a second line.
+- **Devices:** the iOS dev client built (arm64) and ran on the iOS 27 Simulator; the spike stays YES on the real module (no preview shadow). The Android dev build compiled and ran on emulator-5554. Kit captures for both are under docs/scratch/design-review/board/ (not on the live board). Build outputs deleted.
+- **Behaviour changes:** a busy button keeps its width and fill; disabled menu items are drawn dimmed; a labelled Android menu trigger is a tonal button with words; iOS memories in the long-press menu are a titled section; Android filter pills are full pills without outline.
+- **Evidence:** the card's run: 243 messenger and lint files each alone (2,024 pass), Simulator and emulator checks (mInputShown after the focus request and a cold `search` link).
+- **Gate:** all 273 messenger, contracts and snapshot files each in its own process (39 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass, on the tree rebased over the deploy commits. Merged tip `c1a10d48`.
+
 ## OpenAI's spend limit is the only budget (C141) — 2026-10-27
 
 - **Change:** `LLM_BUDGET_USD` is removed (env, manifest, deploy CLI, docs). The gateway reads a 429's code: `insufficient_quota`, `credit_balance_exhausted` or `*_spend|usage_limit_exceeded` is `spend_limited`, not retried. One control-DB row (`llm_spend_limit`, migration 0031) holds new paid work (503 `llm_budget_reached`) and machine assignment for 10 min after a refusal, then lets one job probe at a time; a refused job is deferred with its attempt kept and its budget grown, the worker exits 0.
