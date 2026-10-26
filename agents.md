@@ -106,7 +106,7 @@ The full list is in decisions.md. Never violate these:
 - **Group size.** A paid Space's members are capped by its plan's seats (C134; a downgrade keeps members and blocks joins). Otherwise there is no size cap: bound the work and report coverage (C19).
 - **Platforms and languages.** iOS 26+ and Android phones. English UI; English, Chinese and Malay understanding (C28, C50, C60).
 - **Model.** OpenAI, with `gpt-6-luna` for reasoning (C81).
-- **Spending.** No infrastructure money may be spent, and Fly provisioning is deferred, until the owner lifts C70/C71/C73/C80. Paid OpenAI calls are only for authorized validation (C92).
+- **Spending.** Staging (C133) and production (C141) may be provisioned on Fly and Turso. The LLM budget is the OpenAI project's own spend limit, set by the owner (C141). Paid OpenAI calls are only for authorized validation (C92).
 - **Licensing.** Connector licensing obligations are a stop gate ([connector-licensing.md](docs/requirements/connector-licensing.md)). No repository publication is authorized.
 
 ## 7. Documentation rules
