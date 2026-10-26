@@ -120,7 +120,7 @@ const ROUTES: readonly (readonly [string, Route])[] = [
         ["m1", "m2"].map((id) => ({
           id,
           state: "started",
-          region: "sin",
+          region: STAGING.region,
           checks: [{ name: "servicecheck-00-http-8080", status: "passing" }],
         })),
       ),
@@ -461,13 +461,13 @@ describe("the registration check", () => {
             {
               id: "m1",
               state: "started",
-              region: "sin",
+              region: STAGING.region,
               checks: [{ status: "passing" }],
             },
             {
               id: "m2",
               state: "stopped",
-              region: "nrt",
+              region: "sin",
               checks: [{ status: "critical" }],
             },
           ]),
@@ -487,7 +487,7 @@ describe("the registration check", () => {
       sleep: () => Promise.resolve(),
     };
     await expect(checkMachines(deps, RELAY, 2)).rejects.toThrow(
-      "m2 is stopped; m2 is in nrt; m2 has a check critical",
+      "m2 is stopped; m2 is in sin; m2 has a check critical",
     );
     rmSync(root, { recursive: true, force: true });
   });

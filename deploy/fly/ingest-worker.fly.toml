@@ -19,7 +19,7 @@
 #     Run it from the repository root. The runbook (deploy/README.md) then pins the digest.
 
 app = "telephone-computer-workers"
-primary_region = "sin"
+primary_region = "nrt"
 
 [build]
   # The ingest-worker target of the repository Dockerfile.

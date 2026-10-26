@@ -20,7 +20,7 @@ export type Environment = {
   kind: EnvironmentKind;
   apps: Record<StagingTarget, string>;
   databases: { control: string; relay: string };
-  /** The existing Turso group the databases (and the API's tenant databases) live in. */
+  /** The Turso group the databases (and the API's tenant databases) live in: one per environment, in one organization. */
   tursoGroup: string;
   /** The Fly region every standing machine runs in. */
   region: string;
@@ -28,9 +28,11 @@ export type Environment = {
   origins: { api: string; relay: string };
 };
 
-/** The existing Turso group in Tokyo that holds every database of the project (deploy/turso.md). Never created here. */
-const TURSO_GROUP = "telephone-computer";
-const STAGING_REGION = "sin";
+/**
+ * The Fly region of both environments (C141): Tokyo, the location of the Turso groups, so a database call does not
+ * cross regions (deploy/turso.md). Fly has no other region this close to them.
+ */
+export const REGION = "nrt";
 
 /** The public origin of an app on Fly's default hostname. */
 export const flyOrigin = (app: string) => `https://${app}.fly.dev`;
@@ -51,8 +53,8 @@ export const STAGING: r<Environment> = {
   kind: "staging",
   apps: STAGING_APPS,
   databases: STAGING_DATABASES,
-  tursoGroup: TURSO_GROUP,
-  region: STAGING_REGION,
+  tursoGroup: "staging",
+  region: REGION,
   origins: {
     api: flyOrigin(STAGING_APPS.api),
     relay: flyOrigin(STAGING_APPS.relay),
@@ -71,8 +73,8 @@ export const PRODUCTION: r<Environment> = {
     control: "telephone-computer-control",
     relay: "telephone-computer-relay",
   },
-  tursoGroup: TURSO_GROUP,
-  region: STAGING_REGION,
+  tursoGroup: "production",
+  region: REGION,
   origins: {
     api: flyOrigin("telephone-computer-api"),
     relay: flyOrigin("telephone-computer-relay"),

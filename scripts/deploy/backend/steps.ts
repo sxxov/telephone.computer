@@ -24,6 +24,7 @@ import { guardName, type Environment, type StagingTarget } from "./names";
 import {
   checkImportable,
   missingKeys,
+  readSecretFile,
   secretPath,
   writeSecretEntries,
   type SecretFile,
@@ -110,8 +111,9 @@ export async function createDatabase(d: r<Deps>, name: string) {
 }
 
 /**
- * Puts the database's URL and a token for it only into the secret file, for each the file does not already hold
- * (a token is minted once, never on a rerun).
+ * Puts the database's URL and a token for it only into the secret file. A URL or token the file holds is kept (a token
+ * is minted once, never on a rerun) unless the file's URL is not the one Turso reports for the database now: the file
+ * was made for another organization or group, so both are replaced and nothing of the old group's is reused.
  */
 export async function storeDatabaseCredentials(
   d: r<Deps>,
@@ -120,17 +122,25 @@ export async function storeDatabaseCredentials(
   keys: r<{ url: string; token: string }>,
 ) {
   const path = secretPath(d.settings.secretsDir, file);
-  const missing = d.x.dryRun
-    ? [keys.url, keys.token]
-    : missingKeys(path, [keys.url, keys.token]);
+  const held = d.x.dryRun ? {} : readSecretFile(path);
+  const heldUrl = held[keys.url] ?? "";
+  const url = ((await d.x.run(tursoDbUrl(database))) ?? "").trim();
+  const stale = heldUrl !== "" && url !== "" && heldUrl !== url;
+  if (stale)
+    d.x.note(
+      `${keys.url} is for another Turso group: replacing it and its token`,
+    );
+  const missing = [
+    ...(heldUrl === "" || stale ? [keys.url] : []),
+    ...(stale || (held[keys.token] ?? "") === "" ? [keys.token] : []),
+  ];
   const entries: Record<string, string> = {};
-  if (missing.includes(keys.url))
-    entries[keys.url] = ((await d.x.run(tursoDbUrl(database))) ?? "").trim();
+  if (missing.includes(keys.url)) entries[keys.url] = url;
   if (missing.includes(keys.token))
     entries[keys.token] = (
       (await d.x.run(tursoDbToken(database))) ?? ""
     ).trim();
-  await writeEntries(d, file, entries, missing);
+  await writeEntries(d, file, entries, missing, stale);
 }
 
 /** Writes `entries` into one of the environment's secret files (0600), printing only the key names. */

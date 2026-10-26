@@ -33,33 +33,76 @@ const retried = <T>(d: r<Deps>, fn: () => Promise<T>) =>
   });
 
 const Machines = type({
-  id: "string",
+  // An id becomes an argument of `fly machine destroy`, so only plain ids are accepted from the listing.
+  id: /^[a-z0-9]+$/,
   state: "string",
   region: "string",
   "checks?": type({ status: "string" }).array(),
 }).array();
+type Machine = (typeof Machines.infer)[number];
+
+/**
+ * The app's machines from `fly machine list --json`, or undefined in a dry run. An unexpected shape is an error,
+ * never "no machines".
+ */
+export async function listMachines(
+  d: r<Deps>,
+  app: string,
+): Promise<readonly Machine[] | undefined> {
+  const output = await d.x.run(flyMachines(app));
+  if (output === undefined) return undefined;
+  const machines = Machines(JSON.parse(output) as unknown);
+  if (machines instanceof type.errors)
+    throw new Error("unexpected `fly machine list --json` output");
+  return machines;
+}
+
+/** What is wrong with one machine: not started, or a check not passing; and, when `region` is given, outside it. */
+function machineProblems(machine: r<Machine>, region?: string): string[] {
+  return [
+    ...(machine.state === "started"
+      ? []
+      : [`${machine.id} is ${machine.state}`]),
+    ...(region === undefined || machine.region === region
+      ? []
+      : [`${machine.id} is in ${machine.region}`]),
+    ...(machine.checks ?? [])
+      .filter((check) => check.status !== "passing")
+      .map((check) => `${machine.id} has a check ${check.status}`),
+  ];
+}
 
 /** `fly machine list --json` must show `count` machines, all started in the environment's region with every check passing. */
 export async function checkMachines(d: r<Deps>, app: string, count: number) {
   await retried(d, async () => {
-    const output = await d.x.run(flyMachines(app));
-    if (output === undefined) return;
-    const machines = Machines(JSON.parse(output) as unknown);
-    if (machines instanceof type.errors)
-      throw new Error("unexpected `fly machine list --json` output");
-    const problems = machines.flatMap((machine) => [
-      ...(machine.state === "started"
-        ? []
-        : [`${machine.id} is ${machine.state}`]),
-      ...(machine.region === d.settings.env.region
-        ? []
-        : [`${machine.id} is in ${machine.region}`]),
-      ...(machine.checks ?? [])
-        .filter((check) => check.status !== "passing")
-        .map((check) => `${machine.id} has a check ${check.status}`),
-    ]);
+    const machines = await listMachines(d, app);
+    if (machines === undefined) return;
+    const problems = machines.flatMap((machine) =>
+      machineProblems(machine, d.settings.env.region),
+    );
     if (machines.length !== count)
       problems.push(`${machines.length} machines, expected ${count}`);
+    if (problems.length > 0) throw new Error(problems.join("; "));
+  });
+}
+
+/**
+ * At least `count` machines are in the environment's region and every one of them is started with its checks passing.
+ * Machines elsewhere are ignored: this is the wait that comes before they are destroyed.
+ */
+export async function checkMachinesInRegion(
+  d: r<Deps>,
+  app: string,
+  count: number,
+) {
+  const { region } = d.settings.env;
+  await retried(d, async () => {
+    const machines = await listMachines(d, app);
+    if (machines === undefined) return;
+    const here = machines.filter((machine) => machine.region === region);
+    const problems = here.flatMap((machine) => machineProblems(machine));
+    if (here.length < count)
+      problems.push(`${here.length} machines in ${region}, expected ${count}`);
     if (problems.length > 0) throw new Error(problems.join("; "));
   });
 }

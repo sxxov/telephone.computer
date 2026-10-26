@@ -3,7 +3,7 @@
 # Staging (C133) is the same shape in its own apps and databases. Only the app names, the internal URLs,
 # the public fly.dev origins and the Sentry environment differ. The runbook is deploy/staging/README.md.
 app = "telephone-computer-staging-api"
-primary_region = "sin"
+primary_region = "nrt"
 # main.ts drains on SIGTERM (Fly's default is SIGINT). SHUTDOWN_GRACE_MS plus the job runtime's
 # stop must fit inside kill_timeout, which tests/deploy checks.
 kill_signal = "SIGTERM"

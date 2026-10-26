@@ -4,8 +4,15 @@ import { type } from "arktype";
 import { checkHealth, checkMachines, registrationRoundTrip } from "./checks";
 import { flyBuildWorkerImage, flyDeployToken, flyScale } from "./commands";
 import { renderedFile } from "./configs";
+import { moveToRegion } from "./region";
 import { buildWorkerImage, pinWorkerImage } from "./registry";
 import { STAGING_TARGETS, type Environment, type StagingTarget } from "./names";
+import {
+  GROUP_TOKEN,
+  movedScope,
+  recordedScope,
+  retireSecrets,
+} from "./turso-scope";
 import { parseEnvFile, readFcmServiceAccount } from "../../owner-run/stack-env";
 import { SECRETS_MANIFEST, type AppSection } from "../../secrets-manifest";
 import {
@@ -135,6 +142,11 @@ function relaySteps(env: r<Environment>): Step[] {
       name: "relay/deploy",
       summary: "build and deploy the relay from the checkout",
       run: (d) => deployApp(d, "relay"),
+    },
+    {
+      name: "relay/move-region",
+      summary: `if machines run outside ${env.region}, start the same number there, wait until they are healthy, then destroy the others`,
+      run: (d) => moveToRegion(d, app, STANDING_MACHINES),
     },
     {
       name: "relay/scale",
@@ -270,6 +282,11 @@ function apiSteps(env: r<Environment>): Step[] {
       run: (d) => deployApp(d, "api"),
     },
     {
+      name: "api/move-region",
+      summary: `if machines run outside ${env.region}, start the same number there, wait until they are healthy, then destroy the others`,
+      run: (d) => moveToRegion(d, app, STANDING_MACHINES),
+    },
+    {
       name: "api/scale",
       summary: `make sure ${STANDING_MACHINES} machines run`,
       run: async (d) => void (await d.x.run(flyScale(app, STANDING_MACHINES))),
@@ -312,6 +329,14 @@ async function ownerInputs(d: r<Deps>) {
       const org = d.settings.tursoOrg ?? held.TURSO_ORGANIZATION ?? "";
       if (org === "")
         throw new Error("pass --turso-org <slug> (turso org list)");
+      // A group token saved for another organization or group is dropped, so `api/set-secrets` stops and asks for the new one.
+      if (
+        movedScope(recordedScope(d.settings.secretsDir), {
+          org,
+          group: env.tursoGroup,
+        })
+      )
+        retireSecrets(d.settings.secretsDir, [GROUP_TOKEN]);
       writeSecretEntries(path, envFileInputs(d, held));
       // The environment's own names always win over what the file held.
       writeSecretEntries(

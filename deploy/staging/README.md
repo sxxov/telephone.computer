@@ -1,16 +1,16 @@
 # Staging on Fly.io and Turso
 
-The stable staging environment the owner authorized in C133: the same three apps as [production](../README.md), under their own names, in the same region (`sin`), with their own Turso databases. Production stays deferred. `scripts/deploy-staging.ts` does the work in named, rerunnable steps; it was written for P4-02 and is run by the orchestrator with the owner's own `fly` and `turso` logins on this Mac. Its steps live in `scripts/deploy/backend/`, which `npm run deploy` ([../checklist.md](../checklist.md)) also runs for production and for names the owner chooses; every deploy renders its Fly configs from `deploy/fly/` into the checkout (`deploy/rendered/`), and for staging that render equals the committed files here.
+The stable staging environment the owner authorized in C133: the same three apps as [production](../README.md), under their own names, in the same region (`nrt`, Tokyo, C141), with their own Turso databases. Production spending is approved (C141) and has its own group. `scripts/deploy-staging.ts` does the work in named, rerunnable steps; it was written for P4-02 and is run by the orchestrator with the owner's own `fly` and `turso` logins on this Mac. Its steps live in `scripts/deploy/backend/`, which `npm run deploy` ([../checklist.md](../checklist.md)) also runs for production and for names the owner chooses; every deploy renders its Fly configs from `deploy/fly/` into the checkout (`deploy/rendered/`), and for staging that render equals the committed files here.
 
 | What | Name |
 | --- | --- |
 | Fly apps | `telephone-computer-staging-relay`, `telephone-computer-staging-workers`, `telephone-computer-staging-api` |
-| Turso databases (group `telephone-computer`, Tokyo) | `telephone-computer-staging-relay`, `telephone-computer-staging-control`, and the API's `t-<tenant>` tenant databases later |
+| Turso databases (organization `telephone-computer`, group `staging`, Tokyo) | `telephone-computer-staging-relay`, `telephone-computer-staging-control`, and the API's `t-<tenant>` tenant databases later |
 | Public origins | `https://telephone-computer-staging-relay.fly.dev`, `https://telephone-computer-staging-api.fly.dev` |
 | Fly configs | [api.fly.toml](api.fly.toml), [notification-relay.fly.toml](notification-relay.fly.toml), [ingest-worker.fly.toml](ingest-worker.fly.toml) |
 | Secrets (ignored by Git, mode 0600) | `.secrets/staging/relay.env`, `.secrets/staging/api.env` |
 
-The owner's accounts hold other projects (a Fly app `telephone-computer`, `fly-builder-*` apps, Turso groups `out-of-pitch` and `the-fame`). The script refuses any app or database whose name does not start with `telephone-computer-staging-`, checks every command against that before it runs, and names its target explicitly (`--app`, a database name) in every `fly` and `turso` command. The two commands that list the account (`fly apps list --json`, `turso db list --group telephone-computer`) are only searched for the staging names.
+The owner's Fly account holds other projects (a Fly app `telephone-computer`, `fly-builder-*` apps), and the Turso organization `telephone-computer` was made for this project (C141). The script refuses any app or database whose name does not start with `telephone-computer-staging-`, checks every command against that before it runs, and names its target explicitly (`--app`, a database name) in every `fly` and `turso` command. The two commands that list the account (`fly apps list --json`, `turso db list --group staging`) are only searched for the staging names.
 
 ## The configs cannot drift
 
@@ -24,7 +24,7 @@ All of these only read.
 fly auth whoami && turso auth whoami            # the owner's logins; the script never logs in
 fly orgs list                                   # the slug to pass as --org
 turso org list                                  # the slug for --turso-org (the API's secrets only)
-turso group show telephone-computer             # the existing group; the script never creates one
+turso group show staging                        # the group (organization telephone-computer); the script never creates one
 fly config validate --config deploy/staging/notification-relay.fly.toml   # validates against Fly's API, so it needs the login
 ls .secrets                                     # google-fcm-service-account-key.json must be there
 bun --no-env-file scripts/deploy-staging.ts --org <org> --only relay --dry-run
@@ -47,15 +47,16 @@ Without `--only` it runs relay, workers, api in that order. Each step prints wha
 | Step | Does | Skips when |
 | --- | --- | --- |
 | `relay/create-app` | `fly apps create` | the app is in `fly apps list` |
-| `relay/create-database` | `turso db create ... --group telephone-computer --wait`, then the URL and one token into `relay.env` | the group lists the database; the file holds the URL and the token |
+| `relay/create-database` | `turso db create ... --group staging --wait`, then the URL and one token into `relay.env` | the group lists the database; the file holds the URL and the token that Turso still reports for it (a URL saved for another organization or group is replaced, with its token) |
 | `secrets/generate` | the manifest's `generated` secrets into `api.env` and `relay.env`: `AUTH_SECRET`, `JOB_CAPABILITY_SECRET`, the push key pair (the relay holds the public half) | a key is already in its file; a public key that does not pair with the signing key is refused |
 | `relay/firebase-key` | the Firebase service account from `.secrets/` into `relay.env` as one line | the file holds it |
 | `relay/set-secrets` | requires every `fly-secret` key of the manifest, then `fly secrets import --stage` with the file on standard input | never; it is cheap and sets the same values |
 | `relay/addresses` | a shared IPv4 and an IPv6 address (`fly deploy` runs with `--no-public-ips`, so a dedicated IPv4 at US$2 a month cannot be allocated) | the app has them |
 | `checkout` | `git archive` of the commit into a temporary directory | never |
 | `relay/deploy` | `fly deploy --config deploy/staging/notification-relay.fly.toml --remote-only`, image labelled `stg-<commit>` | never |
+| `relay/move-region` | `fly machine list`; for machines outside `nrt`: `fly machine clone <id> --region nrt`, wait until the copies are started with their checks passing, then `fly machine destroy <id> --force` for each old one | every machine is already in `nrt` |
 | `relay/scale` | `fly scale count 2` | never (a no-op at 2) |
-| `relay/check` | `fly machine list`: two machines, started, in `sin`, every check passing; `GET /health` on the public origin from this Mac; a registration round trip | never |
+| `relay/check` | `fly machine list`: two machines, started, in `nrt`, every check passing; `GET /health` on the public origin from this Mac; a registration round trip | never |
 
 The registration round trip mints a push capability with the API's staging signing key (the relay holds the public key), `POST`s an FCM registration to `https://telephone-computer-staging-relay.fly.dev/v2/registrations`, requires the endpoint on the relay's public origin, and revokes it with its manage token. It proves the public origin works from outside Fly, the key pair agrees and the relay accepted the FCM service account; it does not reach FCM.
 
@@ -110,15 +111,28 @@ Everything below names staging apps and databases only. Never run these against 
   ```sh
   fly machine list --app telephone-computer-staging-workers -q    # destroy each: fly machine destroy <id> --app telephone-computer-staging-workers --force
   fly apps destroy telephone-computer-staging-api telephone-computer-staging-relay telephone-computer-staging-workers --yes
-  turso db list --group telephone-computer                        # then turso db destroy <name> --yes for each t-* tenant database of staging only,
-  turso db destroy telephone-computer-staging-control --yes       # which the staging API made; the group is shared, so tell them apart before destroying
+  turso db list --group staging                                   # then turso db destroy <name> --yes for each t-* tenant database,
+  turso db destroy telephone-computer-staging-control --yes       # which the staging API made; the group holds only staging's databases
   turso db destroy telephone-computer-staging-relay --yes
   ```
 
   Revoke the Turso Platform token in the dashboard, then remove `.secrets/staging/`.
 
+## Moving an environment
+
+`fly deploy` updates machines where they are, so changing `primary_region` moves nothing. After the deploy, `relay/move-region` and `api/move-region` list the app's machines and, for those outside the environment's region, start the same number there as copies (`fly machine clone`), wait until they are started with passing checks, and only then destroy the old ones (`fly machine destroy --force`). Every action looks at what the account holds, so a rerun after an interruption carries on, and a second run with every machine in the region only lists them. The plan summary and `--dry-run` show the commands; the worker app has no standing machines to move (its machines are made by the API, in the API's region).
+
+Moving to another Turso organization or group (C141) reuses nothing made for the old one:
+
+- `npm run deploy` reads the organization and group the saved answers were made for (the saved profile, and `TURSO_ORGANIZATION` and `TURSO_GROUP` in `api.env`) before it asks for the new ones. If they differ, it removes `TURSO_GROUP_API_TOKEN`, `CONTROL_DB_URL`, `CONTROL_DB_AUTH_TOKEN`, `REGISTRATION_DB_URL` and `REGISTRATION_DB_AUTH_TOKEN` from the secret files and says so (key names only). Step 5 then asks for a new group token, made in the dashboard for the new group.
+- The databases steps compare the URL a file holds with the one `turso db show --url` reports, so a URL saved for another group is replaced with a new token even when the answers did not change (`scripts/deploy-staging.ts` has no such questions).
+- `scripts/deploy-staging.ts` also drops a `TURSO_GROUP_API_TOKEN` recorded for another organization or group, and `api/set-secrets` then stops and names it until the new one is in `api.env`.
+- Nothing is copied from the old group: the new control database starts empty, so users sign in again and get new tenant databases. The old group's databases are left for the owner to delete.
+
 ## Not verified until the first run
 
+- `fly machine clone <id> --region <region> --app <app>` and `fly machine destroy <id> --force --app <app>` take these flags, and the clone starts and keeps the original's checks. The first move shows it; a different flag stops the step, with the old machines still running.
+- A worker machine made by the Machines API without a `region` lands in the API's region (`nrt`). Check `fly machine list --app telephone-computer-staging-workers` after the first job.
 - The shape of `fly apps list --json`, `fly ips list --json` and `fly machine list --json` is the documented one; a different shape stops the step with a message rather than guessing.
 - `fly deploy --no-public-ips` followed by the explicit shared IPv4 and IPv6 allocation gives the app the same addresses a plain first deploy would.
 - The Fly proxy answers `/health` on the new `*.fly.dev` name within the check's deadline (3 minutes, 8 attempts).

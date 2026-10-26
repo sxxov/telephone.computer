@@ -6,7 +6,7 @@
 # The worker is not a standing app: this app only holds the worker image, and the API's machine manager
 # creates the machines, one job each. NEVER run `fly deploy` on this file without `--build-only`.
 app = "telephone-computer-staging-workers"
-primary_region = "sin"
+primary_region = "nrt"
 
 [build]
   # The ingest-worker target of the repository Dockerfile.

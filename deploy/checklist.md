@@ -11,13 +11,12 @@ The manual runbook behind the CLI is [README.md](README.md), with [staging/READM
 
 ### A1. Decide (you)
 
-- [ ] **Production spending.** [decisions.md](../docs/requirements/decisions.md) keeps production deferred: C70, C71, C73 and C80 still apply to production. C133 lifted them for staging only.
-  - Lifting them is your decision. Record it in decisions.md as a new row: production may be provisioned, and money spent within the estimate below.
-  - The CLI also stops at a production deploy until you type `I approve production spending`.
+- [x] **Production spending.** Approved (C141, [decisions.md](../docs/requirements/decisions.md)): production may be provisioned and money spent within the estimate below. The CLI asks no spending phrase; the plan it shows before anything is created still needs your go-ahead.
 - [ ] **Licensing review, before anyone else gets the app.** The connectors are mautrix code under AGPL and MPL. The review in [connector-licensing.md](../docs/requirements/connector-licensing.md) (L03 to L06) must be done before any tester, TestFlight group, Play track or store gets a build.
   - Builds for your own devices are fine without it.
   - The CLI asks you to type `licensing review done` before it uploads anything.
-- [ ] **Region.** The default is Fly `sin` (Singapore) with Turso in Tokyo, which adds a cross-region hop of about 170 ms per database call. The other choice is Fly `nrt` (Tokyo, beside Turso). See [turso.md](turso.md), "Region and latency".
+- [x] **Region.** Fly `nrt` (Tokyo) for staging and production, beside the Turso groups in `aws-ap-northeast-1` (C141). An app already running in another region is moved by the deploy. See [turso.md](turso.md), "Region and latency".
+- [ ] **Turso organization and groups.** One Turso organization, `telephone-computer`, with a group per environment: `staging` (made) and `production` (make it before the first production deploy, or let the CLI's group question walk you through it). If you move an environment to another organization or group, the CLI removes the credentials saved for the old one and asks for a new group token.
 - [ ] **Addresses.** Keep `<app>.fly.dev`, or use your own domain.
   - Pick once: moving the API to another address later signs every user out.
 
@@ -72,6 +71,9 @@ Step 2 of the CLI lists anything missing, with the command that installs it.
 - [ ] **Run it.** `npm run deploy`, or `npm run deploy -- --env production`.
   - Enter takes the default shown in `[brackets]` or marked `(default)`.
   - Answers are saved in `.secrets/<environment>/`, owner-only and never in Git, so the next run only asks you to confirm.
+- [ ] **Moving an existing environment** (to another region, or to another Turso organization or group): answer the region and Turso questions with the new values.
+  - A new Turso organization or group: the CLI removes the group token and the database credentials saved for the old one, asks for a new group token in step 5 and makes the control and relay databases in the new group. Nothing is copied from the old group: the new control database starts empty, so users sign in again and get new tenant databases.
+  - A new region: the backend step starts the same number of machines there, waits until they pass their checks, then destroys the ones outside the region. Rerunning after an interruption carries on.
 
 What each step asks, and what to have open:
 
@@ -80,9 +82,9 @@ What each step asks, and what to have open:
 | 1. What to build | iOS: free account (SideStore), paid account, or none. Android: APK, AAB or both. Who the builds are for. Invite emails. Store billing. | your choices from A1 |
 | 2. Tools | checks this Mac (A3) | |
 | 3. Logins | checks `fly` and `turso` (A4) | |
-| 4. Cloud names | Fly organization and region; Turso organization and group; the three app names and two database names, defaulting to `telephone-computer-*` for production and `telephone-computer-staging-*` for staging; your own domains | your domain, if you use one |
+| 4. Cloud names | Fly organization and region (`nrt`); Turso organization and group (`staging` or `production`); the three app names and two database names, defaulting to `telephone-computer-*` for production and `telephone-computer-staging-*` for staging; your own domains | your domain, if you use one |
 | 5. Keys | each key in turn, with numbered steps for getting it, then a check of its form and, where it is free, a live check (OpenAI, Turso, Resend). A saved key shows only its last characters; Enter keeps it, or you replace it. | the consoles in the table below |
-| 6. The plan | the production spending gate, the licensing gate, then the whole plan to confirm | |
+| 6. The plan | the licensing gate, then the whole plan to confirm | |
 | 7. Backend | relay, worker image, then API, on Fly and Turso, with health checks. Every step skips what already exists, so a rerun is safe. | |
 | 8. Apps | Android upload key and build; iOS build; AirDrop for SideStore; what to do next | your phones |
 

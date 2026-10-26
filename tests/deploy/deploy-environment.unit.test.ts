@@ -28,7 +28,7 @@ const CUSTOM: Environment = {
   apps: { api: "tc-api", relay: "tc-push", workers: "tc-jobs" },
   databases: { control: "tc-control", relay: "tc-registrations" },
   tursoGroup: "tc-group",
-  region: "nrt",
+  region: "iad",
   origins: {
     api: "https://api.example.com",
     relay: "https://push.example.com",
@@ -73,7 +73,7 @@ describe("a production deploy", () => {
     );
     expect(output).toContain("--image-label prod-<commit>");
     expect(output).toContain(
-      "turso db create telephone-computer-control --group telephone-computer --wait",
+      "turso db create telephone-computer-control --group production --wait",
     );
     expect(output).not.toContain("staging");
   });
@@ -162,7 +162,7 @@ describe("rendered Fly configs", () => {
     ];
     for (const text of [api, relay, workers]) {
       expect(text).not.toContain("telephone-computer-");
-      expect(text).toContain('primary_region = "nrt"');
+      expect(text).toContain('primary_region = "iad"');
     }
     expect(api).toContain('app = "tc-api"');
     expect(api).toContain('AUTH_BASE_URL = "https://api.example.com"');
@@ -177,7 +177,7 @@ describe("rendered Fly configs", () => {
   });
 
   test("a rendered config still follows the fly.toml reference", async () => {
-    const config = await rendered({ ...CUSTOM, region: "sin" });
+    const config = await rendered({ ...CUSTOM, region: STAGING.region });
     for (const target of STAGING_TARGETS)
       expect(() =>
         FlyConfig.assert(Bun.TOML.parse(config(target))),

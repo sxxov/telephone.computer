@@ -2,31 +2,10 @@ import type { Environment } from "./backend/names";
 import { confirm, heading, mark, text, type Io } from "./prompt";
 import type { Profile } from "./profile";
 
-// What the owner sees before anything is created or spent: the gates only the owner can pass, and the plan.
+// What the owner sees before anything is created or spent: the licensing gate, and the plan.
 
-/** Typed to deploy production: decisions.md keeps production deferred until the owner lifts C70/C71/C73/C80. */
-const SPEND_PHRASE = "I approve production spending";
 /** Typed before a build goes to anyone else: the connector licensing review is a stop gate. */
 const LICENSING_PHRASE = "licensing review done";
-
-/** The production gate. False stops the deploy before anything is created. */
-export async function productionGate(io: r<Io>): Promise<boolean> {
-  heading(io, "Production is a spending decision");
-  for (const line of [
-    "docs/requirements/decisions.md keeps production deferred: C70, C71, C73 and C80 still hold for it (C133 lifted them for staging only).",
-    "Going on creates paid Fly machines (about US$19 to 21 a month) and Turso databases (free plan, or US$4.99 a month), and the API spends on OpenAI with your key.",
-    "Only you, the owner, can decide this. Record it in decisions.md (deploy/checklist.md, step 1) so agents know production is allowed.",
-  ])
-    io.print(mark.warn(line));
-  const typed = await text(
-    io,
-    `To go on, type exactly: ${SPEND_PHRASE} (Enter stops)`,
-    { fallback: "" },
-  );
-  if (typed === SPEND_PHRASE) return true;
-  io.print(mark.bad("stopped: nothing was created"));
-  return false;
-}
 
 /**
  * The licensing gate (docs/requirements/connector-licensing.md L03–L06, C75): no build goes beyond the owner's own
@@ -80,6 +59,7 @@ export async function reviewPlan(
   );
   for (const line of [
     `Fly organization ${profile.flyOrg}, region ${profile.region}: apps ${Object.values(env.apps).join(", ")}`,
+    `Machines of these apps that run outside ${env.region} are moved there: the same number start in ${env.region} and pass their health checks, then the others are destroyed`,
     `Turso organization ${profile.tursoOrg}, group ${profile.tursoGroup}: databases ${Object.values(env.databases).join(", ")}`,
     `The app calls ${env.origins.api}; push registrations go to ${env.origins.relay}`,
     `Features: invite emails ${profile.features.email ? "on" : "off"}, store billing ${profile.features.storeBilling ? `on (${profile.storeSlots} slots)` : "off (pilot grants)"}`,

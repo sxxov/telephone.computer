@@ -69,7 +69,7 @@ const Vm = type({
 export const FlyConfig = type({
   "+": "reject",
   app: /^[a-z0-9][a-z0-9-]{0,62}$/,
-  primary_region: "'sin'",
+  primary_region: "'nrt'",
   "kill_signal?": "'SIGTERM'",
   "kill_timeout?": "1 <= number.integer <= 300",
   build: { "+": "reject", "build-target": "string > 0" },

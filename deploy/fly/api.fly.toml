@@ -9,7 +9,7 @@
 # per-environment values are set with `fly secrets` (FLY_* names cannot go in [env]).
 
 app = "telephone-computer-api"
-primary_region = "sin"
+primary_region = "nrt"
 # main.ts drains on SIGTERM (Fly's default is SIGINT). SHUTDOWN_GRACE_MS plus the job runtime's
 # stop must fit inside kill_timeout, which tests/deploy checks.
 kill_signal = "SIGTERM"

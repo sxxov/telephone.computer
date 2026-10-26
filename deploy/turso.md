@@ -1,10 +1,10 @@
 # Turso plan
 
-Which databases the production stack uses on Turso, how each is created and reached, and what it costs. Prepared for C129; nothing here has been run, and no Turso resource is created or changed until the owner lifts C70/C71/C73/C80. The runbook that uses this plan is [README.md](README.md); the keys are in the [secrets manifest](../scripts/secrets-manifest/index.ts) ([secrets.md](secrets.md) explains it).
+Which databases the production stack uses on Turso, how each is created and reached, and what it costs. Prepared for C129. Production spending is approved (C141) and staging runs under C133. The runbook that uses this plan is [README.md](README.md); the keys are in the [secrets manifest](../scripts/secrets-manifest/index.ts) ([secrets.md](secrets.md) explains it).
 
 ## Databases
 
-All databases use Turso's libSQL engine (target section 11, C115: MVCC is a no-go) in the one existing group `telephone-computer`, location `aws-ap-northeast-1` (Tokyo; recorded in `docs/research/2026-09-28T11-41-20.revised-turso-credential-gate.md`).
+All databases use Turso's libSQL engine (target section 11, C115: MVCC is a no-go) in the Turso organization `telephone-computer`, one group per environment: `staging` and `production`, both in `aws-ap-northeast-1` (Tokyo, C141). The table below is production's; staging's databases are `telephone-computer-staging-control` and `telephone-computer-staging-relay` in the group `staging`.
 
 | Database | Name | Created by | Reached with | Used by |
 | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ All databases use Turso's libSQL engine (target section 11, C115: MVCC is a no-g
 
 The three kinds never share a database: the control DB holds identity, groups, jobs and caches and no memories; a tenant DB holds one user's memories and no group state; the relay holds push registrations and no message content. Names fit Turso's 64 character limit and cannot collide with `t-<32 hex>` tenant names.
 
-Why one group: the API's group token (`TURSO_GROUP_API_TOKEN`) can mint tokens for every database in its group, including the control and relay databases. The API already holds the control token and the relay's signing key, so a second group would not shrink what a stolen API credential reaches. A second group is the option if the owner wants the relay's database out of that token's scope; it needs a plan that allows one.
+Why one group per environment: the API's group token (`TURSO_GROUP_API_TOKEN`) can mint tokens for every database in its group, including the control and relay databases. The API already holds the control token and the relay's signing key, so a second group in the same environment would not shrink what a stolen API credential reaches. Staging's token cannot reach production's databases, because they are in another group. A group made for an environment must allow another group on the plan; the free plan's limit is the owner's to check. If an environment moves to another organization or group, nothing made for the old one is reused: the deploy CLI removes the saved group token and database credentials, asks for a new `TURSO_GROUP_API_TOKEN` and makes the databases in the new group.
 
 ## Tokens (names only)
 
@@ -36,12 +36,11 @@ The sprint token supplied under C70 should be replaced before production, not re
 
 ## Region and latency
 
-Turso's documented locations do not include Singapore: the Platform API's location list shows Tokyo (`aws-ap-northeast-1`) and Mumbai (`aws-ap-south-1`) in Asia-Pacific (read 2026-10-17, <https://docs.turso.tech/api-reference/locations/list.md>). The configs put the apps in Fly's `sin`, so each database round trip crosses Singapore to Tokyo. The ingest cost model found a window makes about 10 database round trips in sequence, which at a hosted 170 ms median would add about 1.7 s to a window (`docs/research/2026-10-14T12-21-23.ingest-cost-model.md`). Two ways to remove the cross-region hop, both the owner's call at provisioning:
+Decided (C141): both environments run in Fly's `nrt` (Tokyo), beside the Turso groups in `aws-ap-northeast-1`. Turso's documented locations do not include Singapore: the Platform API's location list shows Tokyo (`aws-ap-northeast-1`) and Mumbai (`aws-ap-south-1`) in Asia-Pacific (read 2026-10-17, <https://docs.turso.tech/api-reference/locations/list.md>). With the apps in `sin`, each database round trip would have crossed Singapore to Tokyo, and the ingest cost model found a window makes about 10 database round trips in sequence, which at a hosted 170 ms median would add about 1.7 s to a window (`docs/research/2026-10-14T12-21-23.ingest-cost-model.md`). In `nrt` that hop is gone and one location serves the whole project.
 
-- Move the apps to Fly's `nrt` (Tokyo): change `primary_region` in the three files and check the price with `fly platform regions` and the Fly pricing page; this keeps one group.
-- Keep `sin` and accept the round trip until a measured run on Fly shows it matters.
+`primary_region = "nrt"` is in the three files of [fly/](fly/) and [staging/](staging/). `fly deploy` updates machines where they are, so an app that already runs in another region is moved by the deploy CLI's `move-region` step: it starts the same number of machines in `nrt` as copies, waits until they pass their checks, then destroys the old ones ([staging/README.md](staging/README.md), "Moving an environment").
 
-Run `turso db locations` before creating anything: the live list is the authority, and a Singapore location would settle it.
+Run `turso db locations` before creating a group: the live list is the authority.
 
 ## Plan and cost
 

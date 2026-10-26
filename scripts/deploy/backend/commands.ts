@@ -112,6 +112,27 @@ export const flyMachines = (name: string): Command => ({
   target: app(name),
 });
 
+/**
+ * A copy of the machine (its image, settings and health checks) started in `region`: how an app moves region, since
+ * `fly deploy` updates machines where they are. The copy is a new machine and the original is left running.
+ */
+export const flyMachineClone = (
+  name: string,
+  machine: string,
+  region: string,
+): Command => ({
+  effect: "change",
+  argv: ["fly", "machine", "clone", machine, "--region", region, "--app", name],
+  target: app(name),
+});
+
+/** Destroys one machine of the environment's app; `--force` because it is running. Only after its replacement is healthy. */
+export const flyMachineDestroy = (name: string, machine: string): Command => ({
+  effect: "change",
+  argv: ["fly", "machine", "destroy", machine, "--force", "--app", name],
+  target: app(name),
+});
+
 /** The Machines API token the API holds: a deploy token for the worker app only. Its output is the secret. */
 export const flyDeployToken = (name: string): Command => ({
   effect: "change",

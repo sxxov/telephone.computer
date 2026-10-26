@@ -23,12 +23,14 @@ import {
   secretsDirOf,
   type Profile,
 } from "./profile";
-import { licensingGate, productionGate, reviewPlan } from "./review";
+import { licensingGate, reviewPlan } from "./review";
 import { nextSteps, shipApps, shipBackend, shipDomains } from "./ship";
 import { reportTools, whoami, type Part } from "./tools";
+import type { TursoScope } from "./backend/turso-scope";
+import { retireIfMoved, savedScopes } from "./turso-move";
 
 // `npm run deploy`: the whole deploy as one conversation. It picks the environment, checks this Mac, asks for the cloud
-// names and every credential (explaining how to make each), shows the plan and the owner's gates, then deploys the
+// names and every credential (explaining how to make each), shows the plan and the licensing gate, then deploys the
 // backend and builds the apps. Answers are saved, so a second run only asks what changed. `--dry-run` asks everything
 // and saves the answers, but creates nothing in Fly or Turso and builds nothing: it prints what it would run.
 
@@ -51,6 +53,8 @@ type Session = {
   profile: Profile;
   secretsDir: string;
   vault: Vault;
+  /** The Turso organization and group the saved secrets were made for, read before the cloud questions change them. */
+  tursoWas: readonly TursoScope[];
 };
 
 const STEPS = 8;
@@ -142,6 +146,17 @@ async function pickKind(d: r<CliDeps>): Promise<EnvironmentKind> {
   );
 }
 
+/** A move to another Turso organization or group keeps nothing that was made for the old one. */
+function retireMovedTurso(s: r<Session>) {
+  const removed = retireIfMoved(s.secretsDir, s.tursoWas, s.profile);
+  if (removed.length > 0)
+    s.d.io.print(
+      mark.warn(
+        `the Turso organization or group changed, so ${removed.join(", ")} (made for the old one) were removed: you will be asked for the new group token, and the databases are made in the new group`,
+      ),
+    );
+}
+
 /** Steps 1 to 5: everything the owner decides or supplies. False stops the run. */
 async function prepare(s: re<Session>): Promise<boolean> {
   step(s, 1, "What to build");
@@ -158,6 +173,7 @@ async function prepare(s: re<Session>): Promise<boolean> {
     { io: s.d.io, reader: runner(s, false, true), repo: s.d.repo },
     s.profile,
   );
+  retireMovedTurso(s);
   saveProfile(s.secretsDir, s.profile);
   step(s, 5, "Keys and credentials");
   await runCredentialWizard({
@@ -178,11 +194,9 @@ async function prepare(s: re<Session>): Promise<boolean> {
   return true;
 }
 
-/** Steps 6 to 8: the gates, the backend and the apps. Returns the exit code. */
+/** Steps 6 to 8: the licensing gate and the plan, the backend, and the apps. Returns the exit code. */
 async function ship(s: re<Session>): Promise<number> {
   step(s, 6, "Check the plan");
-  if (s.profile.kind === "production" && !(await productionGate(s.d.io)))
-    return 1;
   await licensingGate(s.d.io, s.profile);
   saveProfile(s.secretsDir, s.profile);
   if (
@@ -232,11 +246,13 @@ export async function runCli(d: r<CliDeps>): Promise<number> {
   });
   if (kind === undefined) return 1;
   const secretsDir = secretsDirOf(d.repo, kind);
+  const profile = loadProfile(secretsDir, kind);
   const s: Session = {
     d,
-    profile: loadProfile(secretsDir, kind),
+    profile,
     secretsDir,
     vault: openVault(secretsDir),
+    tursoWas: savedScopes(secretsDir, profile),
   };
   s.d.io.print(mark.info(`saved answers and keys: ${join(".secrets", kind)}/`));
   try {

@@ -3,7 +3,7 @@
 # Staging (C133) is the same shape in its own apps and databases. Only the app names, the internal URLs,
 # the public fly.dev origins and the Sentry environment differ. The runbook is deploy/staging/README.md.
 app = "telephone-computer-staging-relay"
-primary_region = "sin"
+primary_region = "nrt"
 kill_signal = "SIGTERM"
 kill_timeout = 30
 

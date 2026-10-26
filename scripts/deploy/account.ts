@@ -2,7 +2,7 @@ import { type } from "arktype";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { CommandFailed, type Runner } from "./backend/exec";
-import { cloudNameProblem, type StagingTarget } from "./backend/names";
+import { REGION, cloudNameProblem, type StagingTarget } from "./backend/names";
 import {
   choose,
   confirm,
@@ -96,7 +96,7 @@ async function chooseGroup(d: r<AccountDeps>, profile: wr<Profile>) {
     problem: cloudNameProblem,
   });
   instructions(d.io, "Create the group", [
-    "Pick its location near the Fly region: aws-ap-northeast-1 (Tokyo) is the nearest to Singapore; `turso db locations` lists them.",
+    "Pick the location of the Fly region: aws-ap-northeast-1 is Tokyo, beside Fly's nrt; `turso db locations` lists them.",
     `Run in another Terminal tab: turso group create ${profile.tursoGroup} --location aws-ap-northeast-1`,
     "A new group is free on Turso's free plan if it allows another group; check your plan's limit first.",
   ]);
@@ -114,9 +114,15 @@ async function chooseOrganizations(d: r<AccountDeps>, profile: wr<Profile>) {
     flyOrgs,
     profile.flyOrg,
   );
+  if (profile.region !== REGION)
+    d.io.print(
+      mark.warn(
+        `${REGION} (Tokyo, beside Turso) is the region of both environments; your saved answer is ${profile.region}. Type ${REGION} to move the apps there.`,
+      ),
+    );
   profile.region = await text(
     d.io,
-    "Fly region (sin is Singapore, nrt is Tokyo beside Turso; `fly platform regions` lists them)",
+    `Fly region (${REGION} is Tokyo, beside Turso; \`fly platform regions\` lists them)`,
     {
       fallback: profile.region,
       problem: (value) =>

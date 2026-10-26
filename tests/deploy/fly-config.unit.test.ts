@@ -3,6 +3,7 @@ import { type } from "arktype";
 import { describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { REGION } from "../../scripts/deploy/backend/names";
 import {
   FLY_FILES,
   FlyConfig,
@@ -69,7 +70,7 @@ describe("Fly configs", () => {
     const names = [api.app, relay.app, workers.app];
     expect(new Set(names).size).toBe(3);
     for (const config of [api, relay, workers]) {
-      expect(config.primary_region).toBe("sin");
+      expect<string>(config.primary_region).toBe(REGION);
       // `fly deploy` takes the Dockerfile from the working directory (the repository root).
       expect(config.build).not.toHaveProperty("dockerfile");
     }
