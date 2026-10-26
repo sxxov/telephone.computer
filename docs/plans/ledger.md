@@ -1,5 +1,10 @@
 # Planning ledger
 
+## OpenAI's spend limit retried on every call (C143) — 2026-10-27
+
+- **Change:** the shared refusal record, the 10-minute hold, the probe lane and the admission refusal are gone; migration 0032 drops `llm_spend_limit` (0031 stays, staging applied it). A job refused for the spend limit is deferred for `LLM_SPEND_LIMIT_RETRY_MS` (30 s) with its attempt kept and its `error_code`, so its stream ticket answers `llm_budget_reached` until `run_after` and the device spends no tries; a zero-cost refused attempt writes no usage row; requests refused themselves answer 503 `llm_budget_reached` (Retry-After 30 s).
+- **Gate:** guard, format:check, lint, typecheck, typecheck:mobile, knip pass; Go `./sync/` passes; 238 covering files (api, common llm/jobs/control-db, ingest-worker, contracts, deploy, client memory-search), 220 pass in parallel and the 18 that failed under host memory pressure (some killed with signal 9) all pass alone. Commit `e73a66ec`.
+
 ## Staging redeployed in Tokyo (C141) — 2026-10-27
 
 - **Change:** `npm run deploy -- --env staging --yes … --keys-from .env` (no questions) deployed `c871b128`: new Turso org `telephone-computer`, group `staging` (Tokyo) with fresh `-control` and `-relay` databases (release command migrated the control DB, `llm_spend_limit` present); relay and API each moved from 2 `sin` machines to 2 `nrt` machines by clone, health wait and destroy; worker image `w-c871b12885d7` pinned.
