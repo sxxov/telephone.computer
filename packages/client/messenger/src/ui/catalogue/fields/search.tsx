@@ -1,5 +1,11 @@
 import { useState } from "react";
-import { SearchField, Text, type SearchFieldProps } from "../../index";
+import {
+  Button,
+  SearchField,
+  Text,
+  useSearchHandle,
+  type SearchFieldProps,
+} from "../../index";
 import { Note, Variant, Variants } from "../Demo";
 
 type Placement = SearchFieldProps["placement"];
@@ -35,6 +41,29 @@ function Field(
   );
 }
 
+/** A field the screen starts from outside, as a link that opens search does: the button asks its handle for the cursor. */
+function HandledField() {
+  const [query, setQuery] = useState("");
+  const handle = useSearchHandle();
+  return (
+    <>
+      <SearchField
+        value={query}
+        onChange={setQuery}
+        placeholder="Search messages and memories"
+        placement="inPicker"
+        handle={handle}
+      />
+      <Button
+        label="Ask for the cursor"
+        emphasis="secondary"
+        size="small"
+        onPress={handle.focus}
+      />
+    </>
+  );
+}
+
 export function SearchFieldPage() {
   return (
     <Variants>
@@ -58,6 +87,9 @@ export function SearchFieldPage() {
       </Variant>
       <Variant name="In a sheet, empty">
         <Field placement="inSheet" initial="" placeholder="Search countries" />
+      </Variant>
+      <Variant name="Started from outside by its handle (the keyboard comes up)">
+        <HandledField />
       </Variant>
       <Note>
         Tap a field to start search: Cancel (iOS) or the back arrow in the field
