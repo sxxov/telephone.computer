@@ -1,5 +1,12 @@
 # Planning ledger
 
+## OpenAI's spend limit is the only budget (C141) — 2026-10-27
+
+- **Change:** `LLM_BUDGET_USD` is removed (env, manifest, deploy CLI, docs). The gateway reads a 429's code: `insufficient_quota`, `credit_balance_exhausted` or `*_spend|usage_limit_exceeded` is `spend_limited`, not retried. One control-DB row (`llm_spend_limit`, migration 0031) holds new paid work (503 `llm_budget_reached`) and machine assignment for 10 min after a refusal, then lets one job probe at a time; a refused job is deferred with its attempt kept and its budget grown, the worker exits 0.
+- **Device:** the Go sync service waits out `llm_budget_reached` on enqueues and on stream tickets (a deferred job answers it while held) without spending tries or attempts; the TS app shows its generic error on the suggestion slot and the magic-wand bar (no copy decided).
+- **Open:** OpenAI's 429 codes come from a search summary of its help page (the page refused fetches); the first real limit hit on staging confirms them.
+- **Gate:** guard, format:check, lint, typecheck, typecheck:mobile, knip pass; agent: 56 files, 309 pass (api, llm, jobs, control-db, ingest-worker, contracts, deploy); merge: 7 spend-limit files, contracts + deploy 42 files pass; Go `./sync/` failed once under host load, then passed 6 runs uncached. Commits `66ef5717`, `696e101a`, `ae30d384`.
+
 ## Staging and production in Tokyo (C141) — 2026-10-27
 
 - **Change:** both environments run in Fly `nrt` (one `REGION`); the deploy moves an app's machines from another region (clone, wait for healthy, then destroy the old ones; a rerun carries on). Turso groups are per environment (`staging`, `production`); a move to another Turso org or group drops the old group token and database credentials, so the CLI asks for a new token and makes the databases in the new group. The typed production-spending phrase is gone.
