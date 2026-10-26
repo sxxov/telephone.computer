@@ -19,6 +19,7 @@ import type { Layout as Placement } from "../primitives/placement";
 import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
+import { useGlyphBox } from "../primitives/iconSize";
 import { useLayout } from "../primitives/layout";
 import type {
   ActionTone,
@@ -91,7 +92,7 @@ export function SwiftIconButton(props: r<{ look: IconLook }>) {
   const theme = useTheme();
   const { look } = props;
   const ink = iosInk(theme, look);
-  const glyph = theme.size.icon[look.small ? "buttonSmall" : "button"].glyph;
+  const glyph = useGlyphBox(look.small ? "iconButtonSmall" : "iconButton");
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -149,7 +150,10 @@ function androidColors(theme: r<Theme>, look: r<IconLook>): MaterialColors {
 function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
   const theme = useTheme();
   const { look } = props;
-  const icon = useModuleIcon(look.icon);
+  const icon = useModuleIcon(
+    look.icon,
+    look.small ? "iconButtonSmall" : "iconButton",
+  );
   return (
     <NativeHost
       layout={props.layout}

@@ -9,13 +9,12 @@ import {
   text,
   useThemeKind,
 } from "./ui.support";
+import { glyphOf } from "./ui-glyph.support";
 import { kitModule } from "./ui-kit.support";
 
 const AppRoot = await load("screens/AppRoot.tsx", "AppRoot");
 const { BAR_SYMBOLS } =
   await import("../../../packages/client/messenger/src/ui/symbols");
-const { ANDROID_SIZES } =
-  await import("../../../packages/client/messenger/src/ui/theme/sizes");
 const overlays = await kitModule("overlays/index.ts");
 const dialogs = overlays.dialogs as {
   tell: (options: r<{ title: string; message?: string }>) => Promise<void>;
@@ -97,7 +96,7 @@ test("Android draws the bar symbols once at start, in the bar's colour; iOS draw
       [...new Set(BAR_SYMBOLS.map((name) => ICONS[name].android))].sort(),
     );
     for (const one of env.native.drawn) {
-      expect(one.size).toBe(ANDROID_SIZES.icon.button.glyph);
+      expect(one.size).toBe(glyphOf("iconButton").box);
       expect(one.color).toBe(env.theme.color.text.primary as string);
     }
   } finally {

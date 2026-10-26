@@ -1,6 +1,7 @@
 import { entry } from "../entry";
 import type { CataloguePage } from "../types";
 import { BoxPage, StackPage, SurfacePage, TouchablePage } from "./layoutPages";
+import { IconsPage } from "./iconsPage";
 import { IconPage, NativeTextPage, TextPage } from "./pages";
 
 /** The pages of `src/ui/primitives`: every variant and state of each. */
@@ -13,6 +14,7 @@ export const PRIMITIVE_PAGES: readonly CataloguePage[] = [
     NativeTextPage,
   ),
   entry("icon", "Icon", ["Icon"], IconPage),
+  entry("icons", "Icons", ["useGlyphBox", "Icon"], IconsPage),
   entry("surface", "Surface", ["Surface"], SurfacePage),
   entry("box", "Box", ["Box"], BoxPage),
   entry("stack", "Stack", ["Stack"], StackPage),

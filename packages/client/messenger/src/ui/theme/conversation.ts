@@ -16,9 +16,8 @@ export const CONVERSATION = {
     photoInnerRadius: 8,
     /** Between the text and the time on the bubble's last line. */
     timeGap: 8,
-    /** Between the time and the user's own message's mark, the mark's size, and the room under them. */
+    /** Between the time and the user's own message's mark, and the room under them. */
     metaGap: 3,
-    mark: 12,
     metaPadBottom: 2,
     /** Between a sender's name and their note. */
     nameGap: 4,

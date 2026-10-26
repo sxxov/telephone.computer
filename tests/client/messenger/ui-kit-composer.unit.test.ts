@@ -14,6 +14,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { noop } from "./ui-kit.support";
 
 // The kit's Composer (ui-library.md §7.10, ui.md 3.2): attach, the growing
@@ -21,14 +22,6 @@ import { noop } from "./ui-kit.support";
 // what is attached above it. The tests pin its rules, not its look.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
-const warmNativeSymbols = (await load(
-  "symbols.ts",
-  "warmNativeSymbols",
-)) as unknown as (
-  names: readonly string[],
-  size: number,
-  color: unknown,
-) => Promise<void>;
 
 const ITEMS = [
   { key: "photo", label: "Photo", icon: "photo" },
@@ -59,16 +52,11 @@ async function drawOn(
   const android = kind.startsWith("android");
   env.system.os = android ? "android" : "ios";
   if (android) {
-    await warmNativeSymbols(
+    await warmRoles(
       ["add", "send", "wand", "photo", "document", "location", "check"],
-      24,
       env.theme.color.text.primary,
     );
-    await warmNativeSymbols(
-      ["close", "photo"],
-      18,
-      env.theme.color.text.primary,
-    );
+    await warmRoles(["close", "photo"], env.theme.color.text.primary);
   }
   const tree = draw(Composer, { ...BASE, ...props });
   env.system.os = "ios";

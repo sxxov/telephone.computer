@@ -57,7 +57,7 @@ function Swatch(props: r<{ tone: number; chosen: boolean }>) {
           backgroundColor: tints[props.tone % tints.length]?.background,
         }}
       >
-        {props.chosen ? <Icon name="check" size="inline" /> : null}
+        {props.chosen ? <Icon name="check" size="iconButtonSmall" /> : null}
       </View>
     </View>
   );

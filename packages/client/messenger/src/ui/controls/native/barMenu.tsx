@@ -8,11 +8,11 @@ import {
   menuRuns,
   nativeMenuItem,
   type MenuRun,
-  type MenuSymbols,
 } from "../../overlays/native/menuItems";
 import type { MenuItem } from "../../primitives/vocabulary";
 import { useTheme } from "../../theme/useTheme";
 import { symbolFile } from "../look";
+import type { BarSymbols } from "./barButtons";
 
 type BarMenu = {
   accessibilityLabel: string;
@@ -66,9 +66,9 @@ export function iosMenuChildren(
  * as the bar's other buttons do.
  */
 export function AndroidBarMenu(
-  props: r<{ menu: BarMenu; symbols: MenuSymbols }>,
+  props: r<{ menu: BarMenu; symbols: BarSymbols }>,
 ) {
-  const { color, size } = useTheme();
+  const { color } = useTheme();
   const { menu, symbols } = props;
   const kebab = symbols("kebab");
   if (menu.items.length === 0 || kebab === null) return null;
@@ -90,7 +90,7 @@ export function AndroidBarMenu(
     >
       <ComposeIcon
         source={kebab}
-        size={size.icon.button.glyph}
+        size={symbols.size}
         tint={androidColor(color.text.primary)}
       />
     </MenuButtonView>

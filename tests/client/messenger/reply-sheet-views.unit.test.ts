@@ -24,12 +24,11 @@ import {
   pressedStyle,
   render,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { onAndroid, onIos } from "./native-conversation.support";
 import { message } from "./read-model.support";
 import { option } from "./suggestion-options.support";
 
-const { warmNativeSymbols } =
-  await import("../../../packages/client/messenger/src/ui/symbols");
 const SheetOptions = await loadSource(
   "features/conversation/components/SheetOptions.tsx",
   "SheetOptions",
@@ -199,11 +198,7 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
   // Android: the fact is the same pill, the chip that opens sources is Material's assist chip in a 48 dp area, and the menu is the Material module's.
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(
-    ["memory", "check"],
-    24,
-    env.theme.color.text.primary,
-  );
+  await warmRoles(["memory", "check"], env.theme.color.text.primary);
   const android = draw(SheetOptions, {
     answer: null,
     view,
@@ -230,11 +225,7 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
 test("on Android several memories list in Material's menu from the chip, each item opening its sources", async () => {
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(
-    ["memory", "check"],
-    24,
-    env.theme.color.text.primary,
-  );
+  await warmRoles(["memory", "check"], env.theme.color.text.primary);
   const calls: string[] = [];
   const view = {
     kind: "options",

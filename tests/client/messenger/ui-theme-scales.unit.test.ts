@@ -180,27 +180,59 @@ test("the touch target is 44 pt on iOS and 48 dp on Android, and no control is d
   }
 });
 
-test("icons are sized by role per platform: iOS symbols grow with a text style, Android's are fixed dp at 24, 20 and 18", () => {
-  const roles = ["inline", "row", "button", "buttonSmall", "chip", "hero"];
-  for (const theme of [IOS, ANDROID])
-    expect(Object.keys(theme.size.icon).sort()).toEqual([...roles].sort());
-  for (const icon of Object.values(ANDROID.size.icon))
-    expect(icon.scale).toBeUndefined();
-  expect(ANDROID.size.icon.button.glyph).toBe(24);
-  expect(ANDROID.size.icon.buttonSmall.glyph).toBe(20);
-  expect(ANDROID.size.icon.chip.glyph).toBe(18);
-  // Beside text an SF Symbol takes that text's scale; a hero glyph sits in its tile.
-  for (const role of [
-    "inline",
-    "row",
+test("icons are sized by role per platform: beside words they are 1em of the words' style, on their own one standalone size (C142)", () => {
+  const beside = [
+    "body",
+    "supporting",
+    "caption",
+    "micro",
     "button",
-    "buttonSmall",
-    "chip",
-  ] as const)
-    expect(IOS.size.icon[role].scale).toBeDefined();
+    "smallButton",
+  ];
+  const alone = ["iconButton", "iconButtonSmall", "row", "hero"];
   for (const theme of [IOS, ANDROID]) {
-    expect(theme.size.icon.hero.glyph).toBeLessThan(theme.size.tile.hero);
-    expect(theme.size.icon.row.glyph).toBeLessThan(theme.size.tile.row);
+    expect(Object.keys(theme.size.icon).sort()).toEqual(
+      [...beside, ...alone].sort(),
+    );
+    // A glyph beside words follows the style it is named for, on both platforms.
+    for (const role of beside)
+      expect(theme.size.icon[role as keyof typeof theme.size.icon]).toEqual({
+        kind: "text",
+        style: role as never,
+      });
+    for (const role of alone)
+      expect(theme.size.icon[role as keyof typeof theme.size.icon].kind).toBe(
+        "alone",
+      );
+  }
+  // One standalone size per platform for buttons, bars and a row's glyph; a small icon button and the hero keep theirs.
+  const glyphs = (theme: r<typeof IOS>) =>
+    Object.fromEntries(
+      alone.map((role) => [
+        role,
+        (
+          theme.size.icon[role as keyof typeof theme.size.icon] as {
+            glyph: number;
+          }
+        ).glyph,
+      ]),
+    );
+  expect(glyphs(IOS)).toEqual({
+    iconButton: 22,
+    iconButtonSmall: 17,
+    row: 22,
+    hero: 28,
+  });
+  expect(glyphs(ANDROID)).toEqual({
+    iconButton: 24,
+    iconButtonSmall: 20,
+    row: 24,
+    hero: 32,
+  });
+  for (const theme of [IOS, ANDROID]) {
+    const { hero, row } = glyphs(theme);
+    expect(hero ?? 0).toBeLessThan(theme.size.tile.hero);
+    expect(row ?? 0).toBeLessThan(theme.size.tile.row);
   }
   // `bar`: the person's own avatar as a bar button, as large as a glass bar button on iOS, M3's 32 dp on Android.
   expect(IOS.size.avatar).toEqual({

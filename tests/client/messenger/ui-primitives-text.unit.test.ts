@@ -1,5 +1,4 @@
 import { afterEach, expect, test } from "bun:test";
-import { FONT_SCALE_MAX_COMPACT } from "../../../packages/client/messenger/src/limits";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
 import { marks } from "../../../packages/client/messenger/src/ui/theme/marks";
 import {
@@ -16,6 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { glyphOf } from "./ui-glyph.support";
 
 // The text and icon primitives' contract (ui-library.md §7.1, §9.4): each
 // draws on iOS and on Android through its facade, every visual prop changes
@@ -303,44 +303,6 @@ function iconOf(props: r<Record<string, unknown>>) {
   return { box: styleOf(box), boxProps: box.props, symbol: symbol.props };
 }
 
-const ROLES = ["inline", "row", "button", "buttonSmall", "chip", "hero"];
-
-test("Icon: Android draws Material Symbols at 24 / 20 / 18 dp by role, and they keep their size at large text", () => {
-  useThemeKind("android");
-  const sizes = ROLES.map((size) => iconOf({ size }).box.width);
-  expect(sizes).toEqual([18, 24, 24, 20, 18, 32]);
-  env.window = { width: 390, height: 800, fontScale: 2 };
-  expect(ROLES.map((size) => iconOf({ size }).box.width)).toEqual(sizes);
-  // The glyph is a font, sized in sp, so it is asked for less than its box at a larger font scale.
-  expect(Number(iconOf({ size: "button" }).symbol.size)).toBeLessThan(24);
-});
-
-test("Icon: on iOS an SF Symbol scales with its role's text style, as far as the compact styles do; hero keeps its tile size", () => {
-  useThemeKind("ios");
-  const at = (fontScale: number) => {
-    env.window = { width: 390, height: 800, fontScale };
-    return ROLES.map((size) => iconOf({ size }).box.width as number);
-  };
-  const base = at(1);
-  expect(base).toEqual(
-    ROLES.map(
-      (size) =>
-        env.theme.size.icon[size as keyof typeof env.theme.size.icon].glyph,
-    ),
-  );
-  const large = at(1.3);
-  ROLES.forEach((size, index) => {
-    if (size === "hero") expect(large[index]).toBe(base[index]);
-    else expect(large[index]).toBeGreaterThan(base[index] ?? 0);
-  });
-  // The boxes around icons keep their size, so a glyph stops at the compact styles' cap; it never draws smaller than its role.
-  const capped = at(3);
-  expect(capped[ROLES.indexOf("button")]).toBe(
-    Math.round(env.theme.size.icon.button.glyph * FONT_SCALE_MAX_COMPACT),
-  );
-  expect(at(0.8)).toEqual(base);
-});
-
 test("Icon: the name picks the symbol, the tone its colour, and a label makes it an image a screen reader reads", () => {
   onEach((kind) => {
     const { text, status } = env.theme.color;
@@ -388,14 +350,14 @@ test("Icon: inside a disabled control it takes the disabled colour, whatever its
   });
 });
 
-test("useNativeIcon: a native host's glyph at the role's dp and the tone's colour", () => {
+test("useNativeIcon: a native host's glyph at the role's box and the tone's colour", () => {
   onEach((kind) => {
     let got: ReturnType<typeof useNativeIcon> | undefined;
     const probe = (props: r<Record<string, unknown>>) => {
       got = useNativeIcon("memory", props.role as string, props.tone as string);
       return null;
     };
-    mount(probe, { role: "buttonSmall", tone: "secondary" });
+    mount(probe, { role: "iconButtonSmall", tone: "secondary" });
     expect({
       kind,
       ios: got?.ios,
@@ -404,7 +366,7 @@ test("useNativeIcon: a native host's glyph at the role's dp and the tone's colou
     }).toEqual({
       kind,
       ios: ICONS.memory.ios,
-      size: env.theme.size.icon.buttonSmall.glyph,
+      size: glyphOf("iconButtonSmall").box,
       colour: env.theme.color.text.secondary,
     });
   });

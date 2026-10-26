@@ -8,12 +8,14 @@ import regular from "expo-symbols/androidWeights/regular";
 import { useEffect, useState } from "react";
 import {
   Platform,
+  useWindowDimensions,
   type ColorValue,
   type ImageSourcePropType,
 } from "react-native";
 import { ICONS, type IconName } from "./icons";
 import type { IconRole } from "./primitives/iconSize";
 import { toneColor, useControlState, type IconTone } from "./primitives/tone";
+import { glyphSizeOf, type GlyphSize } from "./theme/glyph";
 import { useTheme } from "./theme/useTheme";
 
 /**
@@ -58,13 +60,13 @@ type NativeSymbol = { ios: SFSymbol; android: ImageSourcePropType | null };
 const drawn = new Map<string, ImageSourcePropType>();
 const drawing = new Map<string, Promise<void>>();
 
-const keyOf = (name: IconName, size: number, color: string) =>
+const keyOf = (name: IconName, size: GlyphSize, color: string) =>
   `${ICONS[name].android}|${String(size)}|${color}`;
 
 async function renderNativeSymbol(
   key: string,
   name: IconName,
-  size: number,
+  size: GlyphSize,
   color: string,
 ): Promise<void> {
   const source = await unstable_getMaterialSymbolSourceAsync(
@@ -82,7 +84,7 @@ async function renderNativeSymbol(
  */
 function drawNativeSymbol(
   name: IconName,
-  size: number,
+  size: GlyphSize,
   color: string,
 ): Promise<void> {
   const key = keyOf(name, size, color);
@@ -101,14 +103,14 @@ function drawNativeSymbol(
 /**
  * Draws the symbols a native host will show before it does, at one size and
  * in one colour, so the first host that asks for them finds them drawn: the
- * root draws the bar's at the `button` role's size. Android only: on iOS the
- * system draws the SF Symbol.
+ * root draws the bar's at the `iconButton` role's size (`useGlyphSize`).
+ * Android only: on iOS the system draws the SF Symbol.
  *
  * @public Called by the root and by a bar's buttons.
  */
 export async function warmNativeSymbols(
   names: readonly IconName[],
-  size: number,
+  size: GlyphSize,
   color: r<ColorValue>,
 ): Promise<void> {
   if (Platform.OS !== "android" || typeof color !== "string") return;
@@ -127,7 +129,7 @@ export async function warmNativeSymbols(
  */
 export function nativeSymbolOf(
   name: IconName,
-  size: number,
+  size: GlyphSize,
   color: r<ColorValue>,
 ): NativeSymbol {
   const android =
@@ -137,43 +139,62 @@ export function nativeSymbolOf(
   return { ios: ICONS[name].ios, android };
 }
 
+/**
+ * The size of a glyph of a role at the text size now on the device: what a
+ * native host's symbol is drawn at (`warmNativeSymbols`, `nativeSymbolOf`).
+ * The only way to get one, so a size never comes from outside the theme.
+ */
+export function useGlyphSize(role: IconRole): GlyphSize {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return glyphSizeOf(theme, role, fontScale);
+}
+
 /** The text colour a native symbol is drawn in: the label colour, or the quiet one. */
 type SymbolTone = "primary" | "secondary";
 
 /**
- * A symbol of a semantic name in a text colour, for a native bar or control.
- * On Android the image is drawn the first time it is asked for and the caller
- * renders again when it is ready (a bar draws without the icon for that moment;
- * `warmNativeSymbols` draws the bar symbols at start). A failure to draw is
- * reported to Sentry, and the icon stays absent.
+ * A symbol of a semantic name at a size role in a text colour, for a native
+ * bar or control. `size` is the glyph's box in dp (a Compose `Icon` takes it)
+ * and the size of the SF Symbol's font on iOS. On Android the image is drawn
+ * the first time it is asked for and the caller renders again when it is ready
+ * (a bar draws without the icon for that moment; `warmNativeSymbols` draws the
+ * bar symbols at start). A failure to draw is reported to Sentry, and the icon
+ * stays absent.
  *
  * `unstable_getMaterialSymbolSourceAsync` is expo-symbols' unstable API, and
  * this module is the one place that calls it.
  */
 export function useNativeSymbol(
   name: IconName,
-  size: number,
+  role: IconRole,
   tone: SymbolTone,
-): NativeSymbol {
-  return useDrawnSymbol(name, size, useTheme().color.text[tone]);
+): NativeSymbol & { size: GlyphSize } {
+  const size = useGlyphSize(role);
+  return {
+    ...useDrawnSymbol(name, size, useTheme().color.text[tone]),
+    size,
+  };
 }
 
 /**
  * A symbol at an icon's size role and tone, for a native control (a Compose
  * `Icon`, a SwiftUI `Image`): the kit's way to draw a glyph in a native host,
  * so it matches the React Native `Icon` of the same role (ui-library.md §5.4).
- * `size` is the role's dp on Android, the size a Compose `Icon` takes; on iOS
- * the symbol takes its size from the SwiftUI text style around it. `color` is
- * the tone's, the one disabled colour inside a disabled control.
+ * `size` is the role's box at the text size now on the device: the dp a
+ * Compose `Icon` takes on Android, the SF Symbol's font size on iOS (a glyph
+ * beside words in SwiftUI takes the words' font instead, which is 1em of it
+ * natively). `color` is the tone's, the one disabled colour inside a disabled
+ * control.
  */
 export function useNativeIcon(
   name: IconName,
   role: IconRole,
   tone?: IconTone,
-): NativeSymbol & { size: number; color: ColorValue } {
+): NativeSymbol & { size: GlyphSize; color: ColorValue } {
   const theme = useTheme();
   const { disabled } = useControlState();
-  const size = theme.size.icon[role].glyph;
+  const size = useGlyphSize(role);
   const color = toneColor(theme, tone, disabled);
   return { ...useDrawnSymbol(name, size, color), size, color };
 }
@@ -181,7 +202,7 @@ export function useNativeIcon(
 /** A symbol drawn to an image in a colour, drawn again when the image is ready. */
 function useDrawnSymbol(
   name: IconName,
-  size: number,
+  size: GlyphSize,
   color: r<ColorValue>,
 ): NativeSymbol {
   const [, redraw] = useState(0);

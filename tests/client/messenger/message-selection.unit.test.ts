@@ -11,10 +11,9 @@ import {
   type Node,
 } from "./conversation.support";
 import { modifierOf, modifiersOf, mount } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule } from "./ui-kit.support";
 
-const { warmNativeSymbols } =
-  await import("../../../packages/client/messenger/src/ui/symbols");
 const SelectionBarView = await loadSource(
   "features/conversation/components/SelectionBarView.tsx",
   "SelectionBarView",
@@ -62,7 +61,7 @@ const onIos = () => {
 async function onAndroidBar(): Promise<void> {
   useThemeKind("android");
   env.system.os = "android";
-  await warmNativeSymbols(BAR_ICONS, 24, env.theme.color.text.primary);
+  await warmRoles(BAR_ICONS, env.theme.color.text.primary);
 }
 
 afterEach(() => {

@@ -76,7 +76,7 @@ function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
       {look.icon === undefined ? null : (
         <Icon
           name={look.icon}
-          size="chip"
+          size="smallButton"
           {...(look.tone === "destructive" ? { tone: "destructive" } : {})}
         />
       )}

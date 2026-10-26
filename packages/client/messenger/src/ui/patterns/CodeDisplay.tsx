@@ -50,7 +50,7 @@ function Countdown(props: r<{ expiresAt: number }>) {
         gap: theme.spacing[1.5],
       }}
     >
-      <Icon name="timer" size="inline" tone="secondary" />
+      <Icon name="timer" size="supporting" tone="secondary" />
       <Text textStyle="supporting" tone="secondary">
         {left > 0 ? countdown(left) : CODE_WORDS.expired}
       </Text>

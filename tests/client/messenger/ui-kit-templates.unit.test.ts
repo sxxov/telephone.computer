@@ -15,6 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule, words } from "./ui-kit.support";
 
 // The screen templates (ui-library.md §7.9): one header stack on both
@@ -35,13 +36,6 @@ const FormSection = (await kitModule("lists/index.ts"))
 const FormRow = (await kitModule("lists/index.ts")).FormRow as Component;
 const screensOverlay = await kitModule("overlays/index.ts");
 const primitives = await kitModule("primitives/index.ts");
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
 
 const noop = () => undefined;
 
@@ -509,7 +503,7 @@ test("a flow step: the large title on both platforms, the blocks a section apart
 
 test("a flow step with stages of its own: its back replaces the stack's back and swipe", async () => {
   onPlatform("android");
-  await warmNativeSymbols(["back"], 24, env.theme.color.text.primary);
+  await warmRoles(["back"], env.theme.color.text.primary);
   const back = () => "back";
   const tree = draw(FlowPage, { ...step, onBack: back });
   expect(barOf(tree)).toMatchObject({
@@ -549,9 +543,8 @@ const selection = {
 
 test("selection mode: Android's contextual bar holds the close and the actions; iOS's toolbar holds the actions at the bottom", async () => {
   onPlatform("android");
-  await warmNativeSymbols(
+  await warmRoles(
     ["close", "forwardMessage", "copy", "trash"],
-    24,
     env.theme.color.text.primary,
   );
   const android = draw(SelectionBar, selection);

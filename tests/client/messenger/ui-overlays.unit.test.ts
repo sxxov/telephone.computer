@@ -14,6 +14,7 @@ import {
   type Component,
   type Node,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule, noop, words } from "./ui-kit.support";
 import { keyboard } from "./ui-motion.support";
 
@@ -35,8 +36,6 @@ const IconButton = controls.IconButton as Component;
 const { snackbarSlot } = (await kitModule("overlays/snackbar.ts")) as {
   snackbarSlot: { clear: () => void };
 };
-const { warmNativeSymbols } =
-  await import("../../../packages/client/messenger/src/ui/symbols");
 
 type Choose = (options: r<Record<string, unknown>>) => Promise<string | null>;
 type Notify = (
@@ -63,9 +62,8 @@ async function onAndroid(
 ) {
   useThemeKind("android");
   env.system.os = "android";
-  await warmNativeSymbols(
+  await warmRoles(
     ["more", "kebab", "sort", "down", "check", "mute", "star", "copy", "exit"],
-    24,
     env.theme.color.text.primary,
   );
   const tree = draw(component, props);

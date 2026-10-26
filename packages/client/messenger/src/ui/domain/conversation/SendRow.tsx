@@ -18,7 +18,7 @@ export function SendAttachment(props: r<{ icon: IconName; label: string }>) {
         gap: theme.spacing[2],
       }}
     >
-      <Icon name={props.icon} size="inline" tone="onAccent" />
+      <Icon name={props.icon} size="supporting" tone="onAccent" />
       <Text textStyle="supporting" tone="onAccent">
         {props.label}
       </Text>
@@ -96,9 +96,7 @@ export function SendRow(props: r<SendRowProps>) {
           gap: row.avatarGap,
         }}
       >
-        {props.failed && (
-          <Icon name="warning" size="inline" tone="destructive" />
-        )}
+        {props.failed && <Icon name="warning" size="body" tone="destructive" />}
         {props.bubble}
       </View>
       {props.outcome !== null && <Outcome outcome={props.outcome} />}

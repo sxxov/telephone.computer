@@ -159,7 +159,7 @@ in screens' logic (`.ts` files: store names, billing) reads values from `lib/pla
 | Large title | the system large title | drawn by ScreenHeader in content (headlineMedium), collapsing into the toolbar title on scroll; the same role on every large-title page |
 | Button | `@expo/ui` Button with `glassProminent` / `glass` and `controlSize` | `@expo/ui` Button family, sized from M3 Expressive tokens through the module (UL-07) |
 | IconButton | glass circle Button | `@expo/ui` IconButton family, 40 dp in a 48 dp target |
-| Icon | SF Symbol sized from the adjacent text style | Material Symbol at 24 / 20 / 18 dp by role |
+| Icon | SF Symbol: 1em of the words beside it, or 22 pt on its own | Material Symbol: 1em of the words beside it (in sp, on the font curve), or 24 dp on its own |
 | Search | native-stack header search, `placement: "stacked"` under the large title; in sheets, the sheet's own header search or SwiftUI `searchable` | one kit SearchField at 48 dp (spiked in UL-07; fallback field in the module) |
 | Short lists and settings | `@expo/ui` Form and Section | the kit's segmented group (today's Compose renderer) |
 | Long data lists | FlashList rows drawn from list tokens | FlashList rows drawn from list tokens |
@@ -227,10 +227,14 @@ Emphasis is `strong`, a weight variant of the same style (Body 17 semibold for a
 and today's chat row have it; titleMedium-weight on Android), never a different size. Secondary text is
 `tone="secondary"` on a style, one way only.
 
-**Size roles.** Icons: `inline` (beside text: the text's SF Symbol scale; 16–20 dp), `row` (leading symbol in a row:
-the row title's style in a fixed column; 24 dp in a 40 dp circle), `button` (`.body` scale; 24 dp), `buttonSmall`
-(`.subheadline`; 20 dp), `chip` (18 dp), `hero` (a 28–32 pt glyph in a 56–64 pt tile; 32 dp in a 56–64 dp expressive
-shape). Avatars: `chatRow` 52 / 56, `list` 40, `inline` 36, `header` 96, `strip` 52. Tiles: `row`, `hero`. Controls:
+**Size roles.** Icons come in two kinds (C142, §0 R-11). Beside words a glyph is 1em of the words' type style and
+grows with them on both platforms (on Android on the system's non-linear font curve): the role is named for the style,
+`body`, `supporting`, `caption`, `micro`, `button` (a labelled button's glyph) and `smallButton` (a small button's and a
+chip's). On its own a glyph takes one standalone size per platform (22 pt iOS, 24 dp Android) that grows with the text
+up to the compact cap: `iconButton` (icon-only and bar buttons, a field's action, a tile's glyph), `row` (a row's
+leading symbol), `iconButtonSmall` (17 pt / 20 dp, in the small icon button's smaller circle) and `hero` (28 pt / 32 dp
+in a 56 dp tile). A glyph inside an avatar and an illustration's glyph keep their size. `useNativeSymbol` and
+`useNativeIcon` take a role too, so no size comes from outside the theme. Avatars: `chatRow` 52 / 56, `list` 40, `inline` 36, `header` 96, `strip` 52. Tiles: `row`, `hero`. Controls:
 button heights per size, icon button 44 pt / 40 dp, field, search, chip 32. The 44 pt / 48 dp touch target is never
 a visual size. The avatar ring takes its colour from `SurfaceContext`.
 

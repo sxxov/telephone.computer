@@ -7,7 +7,8 @@ import { Stack } from "expo-router";
 import { useEffect, useState, type ReactElement } from "react";
 import type { ImageSourcePropType } from "react-native";
 import { ICONS, type IconName } from "../../icons";
-import { nativeSymbolOf, warmNativeSymbols } from "../../symbols";
+import { nativeSymbolOf, useGlyphSize, warmNativeSymbols } from "../../symbols";
+import type { GlyphSize } from "../../theme/glyph";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
@@ -30,18 +31,25 @@ type BarItem = {
 };
 
 /**
+ * The images of several bar symbols, and the size they are drawn at (`size`,
+ * the `iconButton` role's at the text size now: what a Compose `Icon` of the
+ * bar takes).
+ */
+export type BarSymbols = ((name: IconName) => ImageSourcePropType | null) & {
+  readonly size: GlyphSize;
+};
+
+/**
  * The Android images of several bar symbols, for a bar whose buttons come
  * from a list (`useBarActions`): each is drawn once, in the label colour, at
  * the bar's size, and the bar draws again when the last one is ready. A name
  * reads null until its image is drawn, and always on iOS, where the system
  * draws the SF Symbol.
  */
-export function useBarSymbols(
-  names: readonly IconName[],
-): (name: IconName) => ImageSourcePropType | null {
+export function useBarSymbols(names: readonly IconName[]): BarSymbols {
   const theme = useTheme();
   const color = theme.color.text.primary;
-  const size = theme.size.icon.button.glyph;
+  const size = useGlyphSize("iconButton");
   const [, redraw] = useState(0);
   const key = names.join(" ");
   useEffect(() => {
@@ -57,7 +65,10 @@ export function useBarSymbols(
       live = false;
     };
   }, [key, size, color]);
-  return (name: IconName) => nativeSymbolOf(name, size, color).android;
+  return Object.assign(
+    (name: IconName) => nativeSymbolOf(name, size, color).android,
+    { size },
+  );
 }
 
 /**

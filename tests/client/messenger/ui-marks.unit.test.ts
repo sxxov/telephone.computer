@@ -12,6 +12,7 @@ import {
   touchHeight,
   useThemeKind,
 } from "./ui.support";
+import { glyphOf } from "./ui-glyph.support";
 
 const Sparkle = await load("domain/conversation/Sparkle.tsx", "Sparkle");
 
@@ -23,7 +24,8 @@ test("memory sparkles: none, one for one memory, two overlapping for several", (
   expect(symbols(draw(Sparkle, { count: 7 }), "memory")).toHaveLength(2);
   const [glyph] = symbols(draw(Sparkle, { count: 1 }), "memory");
   expect(glyph?.props).toMatchObject({
-    size: 14,
+    // The mark sits on the caption-sized name line: 1em of caption words.
+    size: glyphOf("caption").requested,
     tintColor: env.theme.color.accent.fill,
   });
 });

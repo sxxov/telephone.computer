@@ -19,6 +19,7 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import "./ui-list.support";
 import { chat, chatKeyOf, message } from "./read-model.support";
 
@@ -34,8 +35,6 @@ const SearchItemView = await loadSource(
   "features/search/components/SearchItemView.tsx",
   "SearchItemView",
 );
-const { warmNativeSymbols } =
-  await import("../../../packages/client/messenger/src/ui/symbols");
 
 const NOW = Date.parse("2026-10-17T12:00:00");
 // Dates are written as the phone writes them (its own locale and calendar), so the expected day is too.
@@ -375,7 +374,7 @@ test("on iOS Sort is a standard icon button that opens the system menu, the orde
 test("on Android the scope is Material's segmented buttons and Sort opens the Material module's menu", async () => {
   onAndroid();
   useThemeKind("android");
-  await warmNativeSymbols(["sort", "check"], 24, env.theme.color.text.primary);
+  await warmRoles(["sort", "check"], env.theme.color.text.primary);
   const { tree, calls } = results("android", ITEMS);
   const segments = nodes(tree, "SegmentedButton");
   expect(segments.map((segment) => text(segment))).toEqual([

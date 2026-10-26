@@ -148,7 +148,12 @@ function leadingButton(
     action.icon !== undefined &&
     action.avatar === undefined
   )
-    return androidLeadingGlyph(theme, action, symbols(action.icon));
+    return androidLeadingGlyph(
+      theme,
+      action,
+      symbols(action.icon),
+      symbols.size,
+    );
   return actionButton(theme, action, symbols);
 }
 

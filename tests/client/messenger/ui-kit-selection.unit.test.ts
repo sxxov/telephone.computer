@@ -12,6 +12,7 @@ import {
   type Component,
   type Node,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule, noop } from "./ui-kit.support";
 
 // The kit parts of selection mode and the message long press (UL-21): the
@@ -27,13 +28,6 @@ const { SelectedRow } = (await kitModule(
 const { ReactionsRow } = (await kitModule(
   "domain/conversation/ReactionsRow.tsx",
 )) as { ReactionsRow: Component };
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
 
 afterEach(() => {
   env.system.os = "ios";
@@ -61,9 +55,8 @@ const selection = {
 
 test("the selection bar's menu is the last button of Android's bar, and a menu item reaches onSelect", async () => {
   onPlatform("android");
-  await warmNativeSymbols(
+  await warmRoles(
     ["close", "copy", "kebab", "check", "reply", "star"],
-    24,
     env.theme.color.text.primary,
   );
   const tree = draw(SelectionBar, selection);

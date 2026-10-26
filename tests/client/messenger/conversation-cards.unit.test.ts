@@ -23,6 +23,7 @@ import {
   pressable,
   pressedStyle,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { option } from "./suggestion-options.support";
 import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
 
@@ -35,14 +36,6 @@ const RepliedQuote = await load(
   "RepliedQuote",
 );
 const IconButton = await load("controls/IconButton.tsx", "IconButton");
-const warmNativeSymbols = (await load(
-  "symbols.ts",
-  "warmNativeSymbols",
-)) as unknown as (
-  names: readonly string[],
-  size: number,
-  color: unknown,
-) => Promise<void>;
 const SendRows = await loadSource(
   "features/conversation/components/SendRows.tsx",
   "SendRows",
@@ -78,7 +71,7 @@ async function group(
   useThemeKind(kind);
   if (kind === "android") {
     onAndroid();
-    await warmNativeSymbols(["insert"], 24, env.theme.color.text.primary);
+    await warmRoles(["insert"], env.theme.color.text.primary);
   } else onIos();
   const tree = draw(InlineSuggestions, props);
   onIos();

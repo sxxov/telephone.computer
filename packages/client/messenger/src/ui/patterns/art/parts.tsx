@@ -77,7 +77,7 @@ function DiscGlyph(props: r<{ size: number; icon: IconName; fill: Fill }>) {
   return (
     <Icon
       name={props.icon}
-      size={{ points: Math.round(props.size / 2) }}
+      size={{ fits: Math.round(props.size / 2) }}
       tone={props.fill === "tint" ? "onAccent" : "onMedia"}
     />
   );

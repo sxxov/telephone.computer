@@ -205,18 +205,14 @@ function LeadingSlot(
  */
 export function AndroidContentRow(props: r<NativeRowProps>) {
   const theme = useTheme();
-  const chevron = useNativeSymbol(
-    "forward",
-    theme.size.icon.row.glyph,
-    "secondary",
-  );
+  const chevron = useNativeSymbol("forward", "row", "secondary");
   const radio = radioOf(props, theme);
   const leading = leadingOf(props);
   const trailing = trailingOf(
     props,
     theme,
     chevron.android === null ? null : (
-      <ComposeIcon source={chevron.android} size={theme.size.icon.row.glyph} />
+      <ComposeIcon source={chevron.android} size={chevron.size} />
     ),
   );
   return (

@@ -49,8 +49,6 @@ export type AskFieldProps = {
 const LABEL = "Ask for a reply";
 const HINT = "Suggests a reply as you type";
 const PLACEHOLDER = "Ask…";
-/** Material's icon size in a text field's leading and trailing slots. */
-const GLYPH = 24;
 /** M3's text field height. */
 const FIELD = 56;
 
@@ -90,7 +88,7 @@ function IosAsk(props: r<AskFieldProps>) {
         backgroundColor: theme.color.surface.modal.inset,
       }}
     >
-      <Icon name="wand" size="inline" tone="secondary" />
+      <Icon name="wand" size="body" tone="secondary" />
       <NativeHost layout={{ flex: 1 }} matchContents={{ vertical: true }}>
         <TextField
           text={field.text}
@@ -151,8 +149,8 @@ function askColors(color: r<ColorRoles>): TextFieldColors {
 function AndroidAsk(props: r<AskFieldProps>) {
   const { color } = useTheme();
   const field = useEchoedText(props.text, props.onChange);
-  const wand = useNativeSymbol("wand", GLYPH, "secondary");
-  const close = useNativeSymbol("close", GLYPH, "secondary");
+  const wand = useNativeSymbol("wand", "body", "secondary");
+  const close = useNativeSymbol("close", "iconButton", "secondary");
   return (
     <NativeHost matchContents={{ vertical: true }} minHeight={FIELD}>
       <ComposeTextField
@@ -176,7 +174,7 @@ function AndroidAsk(props: r<AskFieldProps>) {
         </ComposeTextField.Placeholder>
         <ComposeTextField.LeadingIcon>
           {wand.android === null ? null : (
-            <ComposeIcon source={wand.android} size={GLYPH} />
+            <ComposeIcon source={wand.android} size={wand.size} />
           )}
         </ComposeTextField.LeadingIcon>
         {props.text !== "" && (
@@ -186,7 +184,7 @@ function AndroidAsk(props: r<AskFieldProps>) {
               modifiers={[semantics({ contentDescription: "Clear" })]}
             >
               {close.android === null ? null : (
-                <ComposeIcon source={close.android} size={GLYPH} />
+                <ComposeIcon source={close.android} size={close.size} />
               )}
             </ComposeIconButton>
           </ComposeTextField.TrailingIcon>

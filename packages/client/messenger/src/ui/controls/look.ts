@@ -1,5 +1,6 @@
 import type { ColorValue, ImageSourcePropType } from "react-native";
 import type { IconName } from "../icons";
+import type { IconRole } from "../primitives/iconSize";
 import type { ActionTone, Emphasis } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
@@ -77,6 +78,17 @@ export function labelStyleOf(
 }
 
 /**
+ * The size role of a labelled button's glyph (C142): 1em of the label, so the
+ * role named for the label's type style. A chip's glyph is `smallButton` too.
+ */
+export function glyphRoleOf(
+  size: ButtonSize,
+  platform: Theme["platform"],
+): "button" | "smallButton" {
+  return labelStyleOf(size, platform) === "button" ? "button" : "smallButton";
+}
+
+/**
  * The fill of a prominent (primary) control: the accent (C135), or the
  * destructive colour when the action loses something.
  */
@@ -139,10 +151,14 @@ export function symbolFile(
 
 /**
  * A glyph for the Material module's views on Android: the file its symbol
- * was drawn to (the view tints it, so it is drawn once, at the bar size),
- * or "" until it is drawn and for none. iOS reads `ICONS` directly.
+ * was drawn to at the size role of the control it sits in (the view tints it
+ * and sets its own size, so the role is what the file is drawn at: sharp at
+ * that size), or "" until it is drawn and for none. iOS reads `ICONS` directly.
  */
-export function useModuleIcon(name: IconName | undefined): string {
-  const drawn = useNativeSymbol(name ?? "add", 24, "primary");
+export function useModuleIcon(
+  name: IconName | undefined,
+  role: IconRole,
+): string {
+  const drawn = useNativeSymbol(name ?? "add", role, "primary");
   return name === undefined ? "" : symbolFile(drawn.android);
 }

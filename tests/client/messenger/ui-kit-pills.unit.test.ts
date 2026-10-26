@@ -17,6 +17,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 
 // The kit's pills, switch and bar actions (ui-library.md §7.2): Chip and
 // ChipBar (§0 R-7; R3-15, R3-58), Switch, and useBarActions with the back
@@ -27,14 +28,6 @@ const ChipBar = await load("controls/index.ts", "ChipBar");
 const Switch = await load("controls/index.ts", "Switch");
 const useBarActions = await load("controls/index.ts", "useBarActions");
 const Surface = await load("primitives/Surface.tsx", "Surface");
-const warmNativeSymbols = (await load(
-  "symbols.ts",
-  "warmNativeSymbols",
-)) as unknown as (
-  names: readonly string[],
-  size: number,
-  color: unknown,
-) => Promise<void>;
 const useBar = (await load(
   "shell/ShellStack.tsx",
   "useBar",
@@ -62,8 +55,7 @@ async function drawOn(
       "search",
       "back",
     ];
-    await warmNativeSymbols(names, 24, env.theme.color.text.primary);
-    await warmNativeSymbols(names, 18, env.theme.color.text.primary);
+    await warmRoles(names, env.theme.color.text.primary);
   }
   const tree = draw(component, props);
   env.system.os = "ios";

@@ -152,7 +152,7 @@ function ComposeAddPill(
 /** Android: one Compose row of pill-shaped filter chips that scrolls sideways, the add button last. */
 function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
   const theme = useTheme();
-  const plus = useModuleIcon("add");
+  const plus = useModuleIcon("add", "iconButtonSmall");
   return (
     <NativeHost minHeight={theme.size.hit} matchContents={{ vertical: true }}>
       <Row

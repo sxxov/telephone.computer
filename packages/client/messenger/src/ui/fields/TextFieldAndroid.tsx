@@ -21,10 +21,8 @@ import type { TextFieldProps } from "./types";
 
 /** The action at the field's end: Material's icon button with its glyph, or a text button with its label. */
 function Trailing(props: r<{ action: Action; field: boolean }>) {
-  const theme = useTheme();
   const { action } = props;
-  const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol(action.icon ?? "add", glyph, "primary");
+  const symbol = useNativeSymbol(action.icon ?? "add", "iconButton", "primary");
   const enabled =
     props.field && action.disabled !== true && action.busy !== true;
   const name = semantics({
@@ -39,7 +37,7 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   return (
     <IconButton onClick={action.onPress} enabled={enabled} modifiers={[name]}>
       {symbol.android === null ? null : (
-        <ComposeIcon source={symbol.android} size={glyph} />
+        <ComposeIcon source={symbol.android} size={symbol.size} />
       )}
     </IconButton>
   );

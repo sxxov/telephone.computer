@@ -3,7 +3,12 @@ import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { DialogHost, SnackbarHost } from "../overlays";
 import { holdSplashUntil } from "../splash";
-import { BAR_SYMBOLS, loadSymbolFont, warmNativeSymbols } from "../symbols";
+import {
+  BAR_SYMBOLS,
+  loadSymbolFont,
+  useGlyphSize,
+  warmNativeSymbols,
+} from "../symbols";
 import { useTheme } from "../theme/useTheme";
 
 /**
@@ -20,7 +25,7 @@ export function holdSplashForIcons(report: (error: unknown) => void): void {
 /** The symbols bars and toolbars draw, drawn once at start (Android) in the bar's colour, so the first bar finds its icons drawn. */
 function WarmBarSymbols() {
   const theme = useTheme();
-  const size = theme.size.icon.button.glyph;
+  const size = useGlyphSize("iconButton");
   const color = theme.color.text.primary;
   useEffect(() => {
     void warmNativeSymbols(BAR_SYMBOLS, size, color);

@@ -16,6 +16,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import type { Layout as Placement } from "../../primitives/placement";
+import { useGlyphBox } from "../../primitives/iconSize";
 import { NativeHost } from "../../primitives/NativeHost";
 import { ICONS } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
@@ -66,6 +67,7 @@ function itemOf(item: r<MenuItem>, spec: r<MenuSpec>): ReactElement {
  */
 export function SwiftMenuPart(props: r<{ spec: MenuSpec }>) {
   const theme = useTheme();
+  const iconSize = useGlyphBox("iconButton");
   const { spec } = props;
   const words = spec.label;
   const glyph = spec.icon === undefined ? undefined : ICONS[spec.icon].ios;
@@ -77,7 +79,7 @@ export function SwiftMenuPart(props: r<{ spec: MenuSpec }>) {
         systemName={glyph ?? ICONS.more.ios}
         modifiers={[
           // The glyph of an icon button beside it: its size and semibold weight.
-          font({ size: theme.size.icon.button.glyph, weight: "semibold" }),
+          font({ size: iconSize, weight: "semibold" }),
           foregroundStyle(theme.color.text.primary),
         ]}
       />

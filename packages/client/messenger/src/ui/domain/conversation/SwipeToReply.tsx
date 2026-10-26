@@ -93,7 +93,7 @@ export function SwipeToReply(props: r<SwipeToReplyProps>) {
             symbol,
           ]}
         >
-          <Icon name="reply" size="button" tone="secondary" />
+          <Icon name="reply" size="iconButton" tone="secondary" />
         </Animated.View>
         <Animated.View style={moved}>{props.children}</Animated.View>
       </View>

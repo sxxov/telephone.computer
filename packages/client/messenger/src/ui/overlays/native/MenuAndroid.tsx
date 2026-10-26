@@ -64,7 +64,7 @@ export function AndroidMenu(
       {glyph === null || labelled ? null : (
         <ComposeIcon
           source={glyph}
-          size={theme.size.icon.button.glyph}
+          size={symbols.size}
           tint={androidColor(color.text.primary)}
         />
       )}

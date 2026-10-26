@@ -127,7 +127,7 @@ function Footer(props: r<{ theme: Theme; row: MemoryRowProps }>) {
         <Fact
           gap={theme.layout.item}
           text={row.space}
-          lead={<Icon name="space" size="inline" tone="secondary" />}
+          lead={<Icon name="space" size="supporting" tone="secondary" />}
         />
       )}
       {row.sources === undefined ? null : (
@@ -135,7 +135,7 @@ function Footer(props: r<{ theme: Theme; row: MemoryRowProps }>) {
           <Text textStyle="supporting" tone="secondary">
             {row.sources}
           </Text>
-          <Icon name="forward" size="inline" tone="tertiary" />
+          <Icon name="forward" size="supporting" tone="tertiary" />
         </View>
       )}
     </View>
@@ -161,7 +161,7 @@ function Words(props: r<{ theme: Theme; row: MemoryRowProps }>) {
         <Fact
           gap={theme.layout.item}
           text={row.replacedBy}
-          lead={<Icon name="replacedBy" size="inline" tone="secondary" />}
+          lead={<Icon name="replacedBy" size="supporting" tone="secondary" />}
         />
       )}
       {row.invalid === undefined ? null : (

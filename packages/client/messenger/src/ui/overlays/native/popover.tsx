@@ -22,6 +22,7 @@ import {
 import { useRef, useState } from "react";
 import type { Layout as Placement } from "../../primitives/placement";
 import { androidColor, iosHitArea } from "../../primitives/nativeModifiers";
+import { useGlyphBox } from "../../primitives/iconSize";
 import { NativeHost } from "../../primitives/NativeHost";
 import { ICONS } from "../../icons";
 import { NativeText } from "../../primitives/NativeText";
@@ -47,6 +48,7 @@ export function IosInfoPopover(
   props: r<{ explanation: Explanation; layout: Placement }>,
 ) {
   const theme = useTheme();
+  const glyph = useGlyphBox("iconButton");
   const [open, setOpen] = useState(false);
   const { explanation } = props;
   const show = () => setOpen(true);
@@ -65,7 +67,7 @@ export function IosInfoPopover(
             <Image
               systemName={ICONS.info.ios}
               modifiers={[
-                font({ size: theme.size.icon.inline.glyph }),
+                font({ size: glyph }),
                 foregroundStyle(theme.color.text.secondary),
               ]}
             />
@@ -102,8 +104,7 @@ export function AndroidInfoPopover(
   const theme = useTheme();
   const { color } = theme;
   const tooltip = useRef<TooltipBoxRef>(null);
-  const glyph = theme.size.icon.inline.glyph;
-  const info = useNativeSymbol("info", glyph, "secondary");
+  const info = useNativeSymbol("info", "iconButton", "secondary");
   const { explanation } = props;
   return (
     <NativeHost
@@ -134,7 +135,7 @@ export function AndroidInfoPopover(
           {info.android === null ? null : (
             <ComposeIcon
               source={info.android}
-              size={glyph}
+              size={info.size}
               tint={androidColor(color.text.secondary)}
             />
           )}

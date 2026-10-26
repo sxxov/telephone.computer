@@ -24,6 +24,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
 import { ICONS } from "../icons";
+import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
@@ -55,9 +56,10 @@ function fieldModifiers(
   ];
 }
 
-/** The action at the field's end: its glyph at the button size, or its label, named either way. */
+/** The action at the field's end: its glyph at the icon button size, or its label, named either way. */
 function Trailing(props: r<{ action: Action; field: boolean }>) {
   const theme = useTheme();
+  const glyph = useGlyphBox("iconButton");
   const { action } = props;
   const blocked = action.disabled === true || action.busy === true;
   const tint = blocked ? theme.color.text.disabled : theme.color.text.primary;
@@ -82,10 +84,7 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
       ) : (
         <Image
           systemName={ICONS[action.icon].ios}
-          modifiers={[
-            font({ size: theme.size.icon.button.glyph }),
-            foregroundStyle(tint),
-          ]}
+          modifiers={[font({ size: glyph }), foregroundStyle(tint)]}
         />
       )}
     </Button>

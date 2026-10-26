@@ -2,23 +2,58 @@ import { ANDROID_LAYOUT } from "./layout";
 import type { TypeStyleName } from "./typeStyles";
 
 /**
- * Size roles (ui-library.md §5.5, §0 R-11): what a kit component draws an
- * icon, an avatar, a tile or a control at, by role, never per screen. The
+ * Size roles (ui-library.md §5.5, §0 R-11, C142): what a kit component draws
+ * an icon, an avatar, a tile or a control at, by role, never per screen. The
  * touch target (`hit`) is never a visual size.
+ *
+ * An icon is one of two kinds. Beside words it is 1em of the type style of
+ * those words, so it is the words' size at every text size, on both platforms:
+ * the role is named for that style (`body`, `supporting`, `caption`, `micro`,
+ * `button` for a labelled button's glyph, `smallButton` for a small button's
+ * and a chip's). On its own it takes one standalone size per platform and
+ * grows with the text: `iconButton` (an icon-only button, a bar button, a
+ * field's action, a tile's glyph), `iconButtonSmall` (the small icon button's,
+ * in its smaller circle), `row` (a row's leading glyph) and `hero` (in a hero
+ * tile). Both kinds are drawn by `glyphMetrics` (`glyph.ts`).
  */
-type IconRole = "inline" | "row" | "button" | "buttonSmall" | "chip" | "hero";
+export type IconRole =
+  | "body"
+  | "supporting"
+  | "caption"
+  | "micro"
+  | "button"
+  | "smallButton"
+  | "iconButton"
+  | "iconButtonSmall"
+  | "row"
+  | "hero";
 
 /**
- * An icon's glyph size at the default text size, and on iOS the type style it
- * grows with (an SF Symbol scales with the text beside it). Android draws
- * Material Symbols in dp, which do not grow with the font size (ui.md 1.10).
+ * An icon's size: `text` is 1em of a type style (the words beside it);
+ * `alone` is a glyph size in points or dp at the default text size, which
+ * grows with the text but is held to the compact cap, because the circle or
+ * tile around it keeps its size.
  */
-type IconSize = { glyph: number; scale: TypeStyleName | undefined };
+type IconSpec =
+  { kind: "text"; style: TypeStyleName } | { kind: "alone"; glyph: number };
+
+const beside = (style: TypeStyleName): IconSpec => ({ kind: "text", style });
+const alone = (glyph: number): IconSpec => ({ kind: "alone", glyph });
+
+/** The icons beside words, by the style of those words: the same on both platforms, because the styles differ. */
+const BESIDE_WORDS = {
+  body: beside("body"),
+  supporting: beside("supporting"),
+  caption: beside("caption"),
+  micro: beside("micro"),
+  button: beside("button"),
+  smallButton: beside("smallButton"),
+} as const satisfies Partial<Record<IconRole, IconSpec>>;
 
 type AvatarRole = "chatRow" | "list" | "inline" | "header" | "strip" | "bar";
 
 type SizeRoles = {
-  icon: Record<IconRole, IconSize>;
+  icon: Record<IconRole, IconSpec>;
   avatar: Record<AvatarRole, number>;
   /** The container a row's leading icon sits in, and a hero icon's tile or expressive shape. */
   tile: { row: number; hero: number };
@@ -35,17 +70,14 @@ type SizeRoles = {
   };
 };
 
-const fixed = (glyph: number): IconSize => ({ glyph, scale: undefined });
-
-/** iOS: SF Symbols scale with the text style beside them (ui.md 6.10). */
+/** iOS: the standalone glyph is 22 pt (an SF Symbol at the system's bar and button size); a small icon button's 17. */
 const IOS_SIZE_ROLES: SizeRoles = {
   icon: {
-    inline: { glyph: 17, scale: "body" },
-    row: { glyph: 18, scale: "rowTitle" },
-    button: { glyph: 22, scale: "body" },
-    buttonSmall: { glyph: 17, scale: "supporting" },
-    chip: { glyph: 15, scale: "smallButton" },
-    hero: fixed(28),
+    ...BESIDE_WORDS,
+    iconButton: alone(22),
+    iconButtonSmall: alone(17),
+    row: alone(22),
+    hero: alone(28),
   },
   // `bar`: the person's avatar as a bar button fills the 44 pt glass circle beside it (DR-15).
   avatar: {
@@ -69,15 +101,14 @@ const IOS_SIZE_ROLES: SizeRoles = {
   },
 };
 
-/** Android: Material Symbols at 24 / 20 / 18 dp by role; M3 Expressive button heights (XS, S, M). */
+/** Android: the standalone glyph is Material's 24 dp (20 in a small icon button, 32 in a hero shape); M3 Expressive button heights (XS, S, M). */
 const ANDROID_SIZE_ROLES: SizeRoles = {
   icon: {
-    inline: fixed(18),
-    row: fixed(24),
-    button: fixed(24),
-    buttonSmall: fixed(20),
-    chip: fixed(18),
-    hero: fixed(32),
+    ...BESIDE_WORDS,
+    iconButton: alone(24),
+    iconButtonSmall: alone(20),
+    row: alone(24),
+    hero: alone(32),
   },
   // `bar`: M3's top app bar avatar, 32 dp in its 48 dp target.
   avatar: {

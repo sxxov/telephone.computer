@@ -12,6 +12,7 @@ import {
   useThemeKind,
 } from "./conversation.support";
 import { everyNode, load, pressable, styleOf, type Node } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 
 // The feature takes the kit's Composer from the kit's front door; the rest of the kit is not this test's, so
 // the door gives the one component the feature uses.
@@ -34,8 +35,6 @@ const Composer = await loadSource(
 );
 const { composerProps } =
   await import("../../../packages/client/messenger/src/features/composer/composer-props");
-const { warmNativeSymbols } =
-  await import("../../../packages/client/messenger/src/ui/symbols");
 
 // The composer of a chat (ui.md 3.2): the feature gives the kit's Composer the
 // draft, Send, what the chat takes and what the person is told; how it looks is
@@ -82,14 +81,12 @@ async function view(
   useThemeKind(kind);
   env.system.os = kind;
   if (kind === "android") {
-    await warmNativeSymbols(
+    await warmRoles(
       ["add", "send", "wand", "photo", "document", "location", "check"],
-      24,
       env.theme.color.text.primary,
     );
-    await warmNativeSymbols(
+    await warmRoles(
       ["close", "photo", "document", "location"],
-      18,
       env.theme.color.text.primary,
     );
   }

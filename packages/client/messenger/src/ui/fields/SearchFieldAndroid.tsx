@@ -23,12 +23,11 @@ function uriOf(source: r<ImageSourcePropType> | null): string {
     : "";
 }
 
-/** The field's own glyphs at the button size: search, the back arrow that ends search, and clear. */
+/** The field's own glyphs at the icon button size: search, the back arrow that ends search, and clear. */
 function useGlyphs() {
-  const glyph = useTheme().size.icon.button.glyph;
-  const search = useNativeSymbol("search", glyph, "primary");
-  const back = useNativeSymbol("back", glyph, "primary");
-  const clear = useNativeSymbol("close", glyph, "primary");
+  const search = useNativeSymbol("search", "iconButton", "primary");
+  const back = useNativeSymbol("back", "iconButton", "primary");
+  const clear = useNativeSymbol("close", "iconButton", "primary");
   return {
     search: uriOf(search.android),
     back: uriOf(back.android),

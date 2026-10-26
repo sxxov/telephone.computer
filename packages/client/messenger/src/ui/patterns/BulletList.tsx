@@ -25,7 +25,7 @@ export function BulletList(props: r<BulletListProps>) {
             gap: theme.spacing[2],
           }}
         >
-          <Icon name="check" size="inline" tone="secondary" />
+          <Icon name="check" size="supporting" tone="secondary" />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text textStyle="supporting">{item}</Text>
           </View>

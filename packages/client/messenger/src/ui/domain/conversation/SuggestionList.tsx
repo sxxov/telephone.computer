@@ -60,7 +60,7 @@ function SuggestionRow(
           <Text textStyle="body">{item.text}</Text>
           {item.footer}
         </View>
-        <Icon name="insert" size="inline" tone="secondary" />
+        <Icon name="insert" size="body" tone="secondary" />
       </Pressable>
     </View>
   );

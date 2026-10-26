@@ -26,7 +26,7 @@ export function MessageFile(props: r<MessageFileProps>) {
   const theme = useTheme();
   const row = (
     <Stack direction="horizontal" gap="item" align="center">
-      <Icon name="document" size="inline" tone="secondary" />
+      <Icon name="document" size="supporting" tone="secondary" />
       <Text textStyle="supporting" tone="secondary">
         {props.title}
       </Text>

@@ -14,6 +14,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { androidColor } from "../primitives/nativeModifiers";
 import { ICONS } from "../icons";
+import { useGlyphBox } from "../primitives/iconSize";
 import { useNativeSymbol } from "../symbols";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
@@ -27,6 +28,7 @@ type EntryProps = { entry: AddressEntry; onRemove: (key: string) => void };
 /** iOS: a row of the form, the address and the system's clear glyph at its end, which removes it. */
 function IosEntry(props: r<EntryProps>) {
   const theme = useTheme();
+  const glyph = useGlyphBox("iconButtonSmall");
   const { entry } = props;
   return (
     <HStack spacing={theme.spacing[3]}>
@@ -42,7 +44,7 @@ function IosEntry(props: r<EntryProps>) {
         <Image
           systemName={ICONS.clear.ios}
           modifiers={[
-            font({ size: theme.size.icon.buttonSmall.glyph }),
+            font({ size: glyph }),
             foregroundStyle(theme.color.text.tertiary),
           ]}
         />
@@ -55,8 +57,7 @@ function IosEntry(props: r<EntryProps>) {
 function AndroidEntry(props: r<EntryProps>) {
   const theme = useTheme();
   const { entry } = props;
-  const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol("close", glyph, "secondary");
+  const symbol = useNativeSymbol("close", "iconButton", "secondary");
   return (
     <ListItem colors={{ containerColor: "transparent" }}>
       <ListItem.HeadlineContent>
@@ -77,7 +78,7 @@ function AndroidEntry(props: r<EntryProps>) {
           ]}
         >
           {symbol.android === null ? null : (
-            <ComposeIcon source={symbol.android} size={glyph} />
+            <ComposeIcon source={symbol.android} size={symbol.size} />
           )}
         </IconButton>
       </ListItem.TrailingContent>

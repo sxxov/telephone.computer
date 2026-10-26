@@ -17,6 +17,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule, words } from "./ui-kit.support";
 
 // The flow templates with UL-24's variants: FlowPage's Skip, own back and
@@ -51,13 +52,6 @@ const SignInProviders = patterns.SignInProviders as Component;
 const lists = await kitModule("lists/index.ts");
 const FormSection = lists.FormSection as Component;
 const FormRow = lists.FormRow as Component;
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
 
 const noop = () => undefined;
 
@@ -122,7 +116,7 @@ test("a page opened on its own as its stack's first has a way back on iOS; in a 
   env.native.stack = { index: 0, canGoBack: true };
   expect(backOf(draw(FlowPage, PAGE))).toBeUndefined();
   onPlatform("android");
-  await warmNativeSymbols(["back"], 24, env.theme.color.text.primary);
+  await warmRoles(["back"], env.theme.color.text.primary);
   expect(backOf(draw(FlowPage, { ...PAGE, opened: true }))).toBeUndefined();
   env.native.stack = { index: 1, canGoBack: true };
   onPlatform("ios");
@@ -419,11 +413,7 @@ test("the flow's first page closes it from the bar's leading side, and quiet act
   (restore?.props.onPress as () => void)();
   expect(done).toEqual(["close", "restore"]);
   onPlatform("android");
-  await warmNativeSymbols(
-    ["close", "kebab", "check"],
-    24,
-    env.theme.color.text.primary,
-  );
+  await warmRoles(["close", "kebab", "check"], env.theme.color.text.primary);
   expect(words(draw(FlowPage, { ...PAGE, close: noop }))).toContain("Continue");
   onPlatform("ios");
 });

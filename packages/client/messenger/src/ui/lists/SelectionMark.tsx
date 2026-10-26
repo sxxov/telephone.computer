@@ -2,6 +2,7 @@ import { View } from "react-native";
 import { HIDDEN } from "../primitives/a11y";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
+import { useGlyphBox, useGlyphGrowth } from "../primitives/iconSize";
 import { CHECKBOX } from "../theme/rows";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -35,21 +36,23 @@ export function markSymbol(
  */
 function TickedBox(props: r<{ theme: Theme; disabled: boolean }>) {
   const { theme } = props;
+  const box = useGlyphBox("row");
+  const grown = useGlyphGrowth("row");
   return (
     <View
       {...HIDDEN}
       style={{
-        width: theme.size.icon.row.glyph,
-        height: theme.size.icon.row.glyph,
+        width: box,
+        height: box,
         alignItems: "center",
         justifyContent: "center",
       }}
     >
       <View
         style={{
-          width: CHECKBOX.box,
-          height: CHECKBOX.box,
-          borderRadius: CHECKBOX.corner,
+          width: CHECKBOX.box * grown,
+          height: CHECKBOX.box * grown,
+          borderRadius: CHECKBOX.corner * grown,
           alignItems: "center",
           justifyContent: "center",
           backgroundColor: props.disabled
@@ -57,7 +60,11 @@ function TickedBox(props: r<{ theme: Theme; disabled: boolean }>) {
             : theme.color.accent.fill,
         }}
       >
-        <Icon name="check" size="inline" tone="onAccent" />
+        <Icon
+          name="check"
+          size={{ fits: CHECKBOX.box * grown }}
+          tone="onAccent"
+        />
       </View>
     </View>
   );

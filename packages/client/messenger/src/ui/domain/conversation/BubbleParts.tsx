@@ -113,10 +113,10 @@ export function Meta(props: r<{ view: BubbleView }>) {
         {view.edited ? `edited ${view.time}` : view.time}
       </Text>
       {view.status !== null && (
-        // The mark is the time's size: a 12 pt glyph, below the icon roles.
+        // The mark is the time's size: 1em of the time's style.
         <Icon
           name={view.status === "sent" ? "check" : "clock"}
-          size={{ points: bubble.mark }}
+          size="micro"
           tone={view.mine ? "onAccent" : "secondary"}
         />
       )}

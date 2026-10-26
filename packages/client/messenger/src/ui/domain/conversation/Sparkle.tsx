@@ -3,12 +3,12 @@ import { plural } from "../../../lib/format/plural";
 import { useTheme } from "../../theme/useTheme";
 import { hitSlopFor } from "../../primitives/hit";
 import { Icon } from "../../primitives/Icon";
+import { useGlyphBox } from "../../primitives/iconSize";
 import type { IconTone } from "../../primitives/tone";
 import { pressFeedback } from "../../primitives/press";
 
-/** The memory mark's glyph size, and how far a second sparkle overlaps the first. */
-const SIZE = 14;
-const OVERLAP = 6;
+/** How far a second sparkle overlaps the first, as a share of a sparkle. */
+const OVERLAP = 0.45;
 
 /** The glyph tone each tone draws in. */
 const TONE_COLOR = {
@@ -33,15 +33,16 @@ export type SparkleProps = {
 /** The memory mark inside a bubble: one sparkle for one memory, two overlapping for several. */
 export function Sparkle(props: r<SparkleProps>) {
   const theme = useTheme();
+  const box = useGlyphBox("caption");
   if (props.count <= 0) return null;
   const tone = TONE_COLOR[props.tone ?? "tint"];
   const label = `${String(props.count)} ${plural(props.count, "memory", "memories")} from this message`;
   const glyphs = (
     <View style={{ flexDirection: "row" }}>
-      <Icon name="memory" size={{ points: SIZE }} tone={tone} />
+      <Icon name="memory" size="caption" tone={tone} />
       {props.count > 1 && (
-        <View style={{ marginLeft: -OVERLAP }}>
-          <Icon name="memory" size={{ points: SIZE }} tone={tone} />
+        <View style={{ marginLeft: -OVERLAP * box }}>
+          <Icon name="memory" size="caption" tone={tone} />
         </View>
       )}
     </View>
@@ -56,7 +57,7 @@ export function Sparkle(props: r<SparkleProps>) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      hitSlop={hitSlopFor(theme, { width: SIZE, height: SIZE })}
+      hitSlop={hitSlopFor(theme, { width: box, height: box })}
       onPress={props.onPress}
       {...pressFeedback(theme, {}, { borderless: true })}
     >

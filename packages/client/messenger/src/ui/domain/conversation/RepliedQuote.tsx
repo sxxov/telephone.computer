@@ -27,7 +27,7 @@ export function RepliedQuote(props: r<RepliedQuoteProps>) {
           gap: theme.spacing[2],
         }}
       >
-        <Icon name="reply" size="inline" tone="accent" />
+        <Icon name="reply" size="supporting" tone="accent" />
         <View style={{ flexShrink: 1 }}>
           <Text textStyle="supporting" strong lines={1}>
             {`${props.name} already replied`}

@@ -16,6 +16,7 @@ import {
   type Component,
   type Node,
 } from "./ui.support";
+import { glyphOf, warmRoles } from "./ui-glyph.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.8: ProfileHeader and ActionTiles, SelectableList and SelectedStrip, ChoiceCard, CodeDisplay,
@@ -140,13 +141,6 @@ const Art = patterns.Art as Record<string, unknown>;
 const { nativeFont } = (await kitModule("theme/typeStyles.ts")) as {
   nativeFont: (style: string, platform: string) => unknown;
 };
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
 
 const PLATFORMS = ["ios", "android"] as const;
 
@@ -181,27 +175,24 @@ test("iOS draws the tiles as glass buttons with the card's corners in one host a
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
 });
 
-test("each tile's glyph is at the button role and its label in the normal supporting size, never a 12 sp caption (R3-37, R3-38)", async () => {
+test("each tile's glyph is at the icon button role and its label in the normal supporting size, never a 12 sp caption (R3-37, R3-38)", async () => {
   onPlatform("ios");
   const ios = draw(ActionTiles, { actions: TILES });
   for (const image of nodes(ios, "SwiftImage"))
-    expect(modifierOf(image, "font").size).toBe(
-      env.theme.size.icon.button.glyph,
-    );
+    expect(modifierOf(image, "font").size).toBe(glyphOf("iconButton").box);
   for (const label of nodes(ios, "SwiftText"))
     expect(modifierOf(label, "font")).toMatchObject(
       nativeFont("supporting", "ios") as Record<string, unknown>,
     );
   onPlatform("android");
-  await warmNativeSymbols(
+  await warmRoles(
     ["search", "mute", "openInApp"],
-    env.theme.size.icon.button.glyph,
     env.theme.color.text.primary,
   );
   const android = draw(ActionTiles, { actions: TILES });
   expect(nodes(android, "ComposeIcon")).toHaveLength(3);
   for (const icon of nodes(android, "ComposeIcon"))
-    expect(icon.props.size).toBe(env.theme.size.icon.button.glyph);
+    expect(icon.props.size).toBe(glyphOf("iconButton").box);
   for (const label of nodes(android, "ComposeText"))
     expect(label.props.style).toEqual(nativeFont("supporting", "android"));
   onPlatform("ios");
@@ -438,11 +429,7 @@ test("copy puts the code on the clipboard, then the glyph turns to a check and s
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     // Android's icon button shows once its symbol is drawn (at the bar's 24 dp).
-    await warmNativeSymbols(
-      ["copy", "check"],
-      24,
-      env.theme.color.text.primary,
-    );
+    await warmRoles(["copy", "check"], env.theme.color.text.primary);
     env.native.copied.length = 0;
     const copies: string[] = [];
     const props = {

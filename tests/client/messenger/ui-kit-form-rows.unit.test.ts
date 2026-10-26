@@ -12,6 +12,7 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 
 // The native row renderer's contract (ui-library.md §5.4, §7.3, §9.4):
 // `FormRow` draws the shared row content as a SwiftUI row on iOS and a
@@ -28,14 +29,6 @@ const PagedSection = await load("lists/PagedSection.tsx", "PagedSection");
 const FormScreen = await load("screens/form/NativeForm.tsx", "FormScreen");
 const { ICONS } =
   await import("../../../packages/client/messenger/src/ui/icons");
-const { warmNativeSymbols } =
-  (await import("../../../packages/client/messenger/src/ui/symbols")) as {
-    warmNativeSymbols: (
-      names: readonly string[],
-      size: number,
-      color: unknown,
-    ) => Promise<void>;
-  };
 
 const noop = () => undefined;
 
@@ -193,11 +186,7 @@ test("iOS: a row's swipe actions are the system's from the trailing edge, the de
 
 test("Android: a row is Material's ListItem on its segment; a press is a click and says its words", async () => {
   onPlatform("android");
-  await warmNativeSymbols(
-    ["forward"],
-    env.theme.size.icon.row.glyph,
-    env.theme.color.text.secondary,
-  );
+  await warmRoles(["forward"], env.theme.color.text.secondary);
   let pressed = 0;
   const tree = draw(FormRow, {
     title: "Account",
@@ -529,11 +518,7 @@ test("a value row that opens a page shows its value, then the chevron, on both p
     ),
   ).not.toContain(ICONS.forward.ios);
   onPlatform("android");
-  await warmNativeSymbols(
-    ["forward"],
-    env.theme.size.icon.row.glyph,
-    env.theme.color.text.secondary,
-  );
+  await warmRoles(["forward"], env.theme.color.text.secondary);
   const android = draw(FormRow, {
     title: "View memories",
     trailing: { kind: "value", value: "12", chevron: true },

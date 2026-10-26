@@ -6,6 +6,7 @@ import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { useTheme } from "../../theme/useTheme";
 import {
+  glyphRoleOf,
   materialColors,
   useModuleIcon,
   type ButtonLook,
@@ -38,7 +39,7 @@ const VARIANT = {
 export function ComposeButtonPart(props: r<{ look: ButtonLook }>) {
   const theme = useTheme();
   const { look } = props;
-  const icon = useModuleIcon(look.icon);
+  const icon = useModuleIcon(look.icon, glyphRoleOf(look.size, "android"));
   return (
     <ButtonView
       label={look.label}

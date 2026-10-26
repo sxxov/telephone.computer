@@ -33,6 +33,7 @@ import {
 import { NativeHost } from "../../primitives/NativeHost";
 import { iosInk, materialColors, type ControlLook } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
+import { useGlyphBox } from "../../primitives/iconSize";
 import { useNativeSymbol } from "../../symbols";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
@@ -47,9 +48,10 @@ export type TileLook = ControlLook & { key: string; icon: IconName };
  */
 const LABEL = "supporting";
 
-/** iOS: one glass tile, the glyph at the button role over its label, as wide as its share of the row. */
+/** iOS: one glass tile, the glyph at the icon button role over its label, as wide as its share of the row. */
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
+  const glyph = useGlyphBox("iconButton");
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
   return (
@@ -72,7 +74,7 @@ function IosTile(props: r<{ look: TileLook }>) {
       >
         <Image
           systemName={ICONS[look.icon].ios}
-          modifiers={[font({ size: theme.size.icon.button.glyph }), ink]}
+          modifiers={[font({ size: glyph }), ink]}
         />
         <SwiftText
           modifiers={[font(nativeFont(LABEL, "ios")), ink, lineLimit(1)]}
@@ -116,12 +118,11 @@ export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
   );
 }
 
-/** Android: one tonal tile, the glyph (24 dp, the button role) over its label. */
+/** Android: one tonal tile, the glyph (the icon button role) over its label. */
 function AndroidTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const { look } = props;
-  const glyph = theme.size.icon.button.glyph;
-  const symbol = useNativeSymbol(look.icon, glyph, "primary");
+  const symbol = useNativeSymbol(look.icon, "iconButton", "primary");
   const side = theme.spacing[2];
   return (
     <FilledTonalButton
@@ -147,7 +148,7 @@ function AndroidTile(props: r<{ look: TileLook }>) {
         verticalArrangement={{ spacedBy: theme.spacing[1] }}
       >
         {symbol.android === null ? null : (
-          <ComposeIcon source={symbol.android} size={glyph} />
+          <ComposeIcon source={symbol.android} size={symbol.size} />
         )}
         <ComposeText
           maxLines={1}

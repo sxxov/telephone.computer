@@ -119,7 +119,7 @@ export function Glyph(
   return (
     <Icon
       name={props.icon}
-      size={{ points: Math.round(props.size * scale) }}
+      size={{ fits: Math.round(props.size * scale) }}
       tone={props.tone ?? "accent"}
     />
   );

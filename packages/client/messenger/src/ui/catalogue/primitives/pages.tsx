@@ -170,27 +170,17 @@ export function NativeTextPage() {
   );
 }
 
-/** The size roles (an avatar's glyph sizes are the identity pages'). */
+/** The size roles (an avatar's glyph sizes are the identity pages'; the Icons page measures them). */
 type IconRole = Extract<IconProps["size"], string>;
 
-const SIZES: readonly IconRole[] = [
-  "inline",
-  "row",
-  "button",
-  "buttonSmall",
-  "chip",
-  "hero",
-];
-
-/** The text style an icon role sits beside, to show the glyph against it. */
-const BESIDE: Record<IconRole, TypeStyleName> = {
-  inline: "body",
-  row: "rowTitle",
-  button: "button",
-  buttonSmall: "smallButton",
-  chip: "smallButton",
-  hero: "heading",
-};
+/** The text style an icon role sits beside, to show the glyph against it: its own for a glyph beside words, body for one on its own. */
+function wordsOf(
+  size: IconRole,
+  sizes: r<ReturnType<typeof useTheme>["size"]["icon"]>,
+): TypeStyleName {
+  const spec = sizes[size];
+  return spec.kind === "text" ? spec.style : "body";
+}
 
 /** One role drawn in a native host, as a Compose or SwiftUI control draws its glyph. */
 function NativeGlyph(props: r<{ size: IconRole }>) {
@@ -219,9 +209,11 @@ function NativeGlyph(props: r<{ size: IconRole }>) {
 }
 
 export function IconPage() {
+  const theme = useTheme();
+  const sizes = Object.keys(theme.size.icon) as IconRole[];
   return (
     <Variants>
-      {SIZES.map((size) => (
+      {sizes.map((size) => (
         <Variant key={size} name={`${size}: tones, beside its text`}>
           <Cluster>
             <Icon name="memory" size={size} />
@@ -230,7 +222,7 @@ export function IconPage() {
             <Icon name="trash" size={size} tone="destructive" />
             <Stack direction="horizontal" gap="item" align="center">
               <Icon name="people" size={size} />
-              <Text textStyle={BESIDE[size]}>Members</Text>
+              <Text textStyle={wordsOf(size, theme.size.icon)}>Members</Text>
             </Stack>
           </Cluster>
         </Variant>
@@ -238,7 +230,7 @@ export function IconPage() {
       <Variant name="onAccent, and disabled">
         <Cluster>
           <OnAccent>
-            <Icon name="send" size="button" tone="onAccent" />
+            <Icon name="send" size="iconButton" tone="onAccent" />
           </OnAccent>
           <Disabled>
             <Stack direction="horizontal" gap="item" align="center">
@@ -252,7 +244,7 @@ export function IconPage() {
       </Variant>
       <Variant name="In a native host (useNativeIcon), each role">
         <Cluster>
-          {SIZES.map((size) => (
+          {sizes.map((size) => (
             <NativeGlyph key={size} size={size} />
           ))}
         </Cluster>

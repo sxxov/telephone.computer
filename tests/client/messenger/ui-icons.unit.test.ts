@@ -4,15 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GROUP_ICON_GLYPHS } from "@common/contracts/http/group-icons";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
-import {
-  draw,
-  env,
-  load,
-  nodes,
-  styleOf,
-  symbols,
-  useThemeKind,
-} from "./ui.support";
+import { draw, env, load, nodes, symbols, useThemeKind } from "./ui.support";
 
 const Icon = await load("primitives/Icon.tsx", "Icon");
 
@@ -63,34 +55,6 @@ test("an icon is hidden from screen readers unless it is given a label", () => {
     accessibilityRole: "image",
     accessibilityLabel: "Info",
   });
-});
-
-test("an iOS icon grows with the text up to the compact cap and never shrinks; an Android icon keeps its dp box", () => {
-  const drawn = (kind: "ios" | "android", fontScale: number) => {
-    useThemeKind(kind);
-    env.window.fontScale = fontScale;
-    const tree = draw(Icon, { name: "bell", size: "row" });
-    const [box] = nodes(tree, "View");
-    const [symbol] = symbols(tree, "bell");
-    return {
-      box: styleOf(box!).width as number,
-      size: symbol?.props.size as number,
-    };
-  };
-  try {
-    const ios = drawn("ios", 1);
-    expect(drawn("ios", 1.2).box).toBeGreaterThan(ios.box);
-    // Past the cap of the compact text styles a fixed box still holds it.
-    expect(drawn("ios", 3).box).toBe(drawn("ios", 2).box);
-    expect(drawn("ios", 0.8).box).toBe(ios.box);
-    const android = drawn("android", 1);
-    // Material's icons are dp: the box stays, and the glyph (text React Native sizes in sp)
-    // is asked for less as the text grows, so it comes out at the box.
-    expect(drawn("android", 1.5).box).toBe(android.box);
-    expect(drawn("android", 1.5).size).toBeLessThan(android.size);
-  } finally {
-    env.window.fontScale = 1;
-  }
 });
 
 /** The names a symbol set declares, read from the pinned packages. */

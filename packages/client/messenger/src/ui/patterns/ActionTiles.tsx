@@ -29,7 +29,7 @@ export function tileLook(action: r<ActionTile>): TileLook {
 
 /**
  * A profile's actions as equal tiles in a row under its photo, on both
- * platforms (§0 R-13, R3-36): each tile is its glyph at the button role
+ * platforms (§0 R-13, R3-36): each tile is its glyph at the icon button role
  * (R3-38) over its label in the normal supporting size (R3-37). iOS: Liquid
  * Glass buttons with the card's corners (§0 R-3); Android: M3's tonal
  * buttons with the card's corners. A destructive action is red; a disabled

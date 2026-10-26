@@ -23,9 +23,11 @@ import { useModuleIcon } from "../look";
 
 const NOTHING = () => undefined;
 
+/** The chip's drawn glyphs and the size they take: 1em of the chip's words (`smallButton`). */
 type Glyphs = {
   icon: ImageSourcePropType | null;
   close: ImageSourcePropType | null;
+  size: number;
 };
 
 /** The pill's words, in the chip's label style (labelLarge). */
@@ -41,14 +43,14 @@ function Words(props: r<{ label: string }>) {
   );
 }
 
-/** A glyph in a chip's slot, at the chip icon size (18 dp); Material tints it. */
-function Glyph(props: r<{ source: ImageSourcePropType | null; theme: Theme }>) {
+/** A glyph in a chip's slot, at the size of the chip's words; Material tints it. */
+function Glyph(props: r<{ source: ImageSourcePropType | null; size: number }>) {
   if (props.source === null) return null;
   return (
     <ComposeIcon
       // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
       source={props.source as ImageSourcePropType}
-      size={props.theme.size.icon.chip.glyph}
+      size={props.size}
     />
   );
 }
@@ -85,8 +87,8 @@ function Filter(props: r<{ look: ChipLook; icon: string; theme: Theme }>) {
  * An entry with its remove mark: Material's input chip, whose trailing mark
  * removes it; the chip itself removes it too when it has no press of its own.
  */
-function Entry(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
-  const { look, theme } = props;
+function Entry(props: r<{ look: ChipLook; glyphs: Glyphs }>) {
+  const { look } = props;
   const onRemove = look.onRemove ?? (() => undefined);
   return (
     <InputChip
@@ -101,7 +103,7 @@ function Entry(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
           {/* A mark the chip's height, not an icon button, which would grow the chip to its 48 dp target. */}
           <ComposeIcon
             source={props.glyphs.close as ImageSourcePropType}
-            size={theme.size.icon.chip.glyph}
+            size={props.glyphs.size}
             modifiers={[
               clickable(onRemove),
               semantics({ contentDescription: removeLabel(look) }),
@@ -114,9 +116,9 @@ function Entry(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
 }
 
 /** An action ("Clear"): Material's assist chip, red when it loses something (R3-58). */
-function Action(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
-  const { look, theme } = props;
-  const ink = chipInk(theme, look);
+function Action(props: r<{ look: ChipLook; glyphs: Glyphs }>) {
+  const { look } = props;
+  const ink = chipInk(useTheme(), look);
   return (
     <AssistChip
       {...(look.onPress === undefined ? {} : { onClick: look.onPress })}
@@ -128,7 +130,7 @@ function Action(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
       </AssistChip.Label>
       {props.glyphs.icon === null ? null : (
         <AssistChip.LeadingIcon>
-          <Glyph source={props.glyphs.icon} theme={theme} />
+          <Glyph source={props.glyphs.icon} size={props.glyphs.size} />
         </AssistChip.LeadingIcon>
       )}
     </AssistChip>
@@ -144,21 +146,18 @@ function Action(props: r<{ look: ChipLook; glyphs: Glyphs; theme: Theme }>) {
 export function ComposeChipPart(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
-  const size = theme.size.icon.chip.glyph;
-  const filterIcon = useModuleIcon(look.icon);
-  const glyphs: Glyphs = {
-    icon: useNativeSymbol(look.icon ?? "add", size, "primary").android,
-    close: useNativeSymbol("close", size, "primary").android,
-  };
+  const filterIcon = useModuleIcon(look.icon, "smallButton");
+  const icon = useNativeSymbol(look.icon ?? "add", "smallButton", "primary");
+  const close = useNativeSymbol("close", "smallButton", "primary");
   const shown: Glyphs = {
-    icon: look.icon === undefined ? null : glyphs.icon,
-    close: glyphs.close,
+    icon: look.icon === undefined ? null : icon.android,
+    close: close.android,
+    size: icon.size,
   };
-  if (look.onRemove !== undefined)
-    return <Entry look={look} glyphs={shown} theme={theme} />;
+  if (look.onRemove !== undefined) return <Entry look={look} glyphs={shown} />;
   if (look.selected !== undefined)
     return <Filter look={look} icon={filterIcon} theme={theme} />;
-  return <Action look={look} glyphs={shown} theme={theme} />;
+  return <Action look={look} glyphs={shown} />;
 }
 
 /** A pill that takes a press, in a host of its own: as wide as its words, the 48 dp touch target tall. */

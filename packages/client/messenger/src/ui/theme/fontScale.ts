@@ -3,7 +3,8 @@
  * size in sp along a curve (`FontScaleConverterFactory`), so large sizes grow
  * less than small ones; React Native's text follows it, since it converts sp
  * through `TypedValue.applyDimension`. A size that must come out at an exact dp
- * (a Material Symbol drawn as a glyph) is asked for in the sp that maps to it.
+ * (a Material Symbol drawn as a glyph) is asked for in the sp that maps to it,
+ * and a glyph that must follow the text beside it is the dp its sp comes out at.
  */
 
 /** The sp sizes the system's tables are written for. */
@@ -64,4 +65,25 @@ export function spForDp(dp: number, fontScale: number): number {
     }
   }
   return dp;
+}
+
+/**
+ * The dp that the system draws `sp` at under `fontScale`: the curve itself,
+ * and the inverse of `spForDp`. Text of a size, and so a glyph of the same
+ * size beside it, is this many dp on screen.
+ */
+export function dpForSp(sp: number, fontScale: number): number {
+  if (fontScale < MIN_NON_LINEAR) return sp * Math.max(fontScale, 0.1);
+  const column = columnFor(fontScale);
+  const first = column[0] ?? FROM_SP[0];
+  if (sp <= FROM_SP[0]) return (sp * first) / FROM_SP[0];
+  for (let index = 1; index < FROM_SP.length; index += 1) {
+    const high = FROM_SP[index] ?? 0;
+    const low = FROM_SP[index - 1] ?? 0;
+    if (sp <= high) {
+      const share = (sp - low) / (high - low);
+      return lerp(column[index - 1] ?? 0, column[index] ?? 0, share);
+    }
+  }
+  return sp;
 }

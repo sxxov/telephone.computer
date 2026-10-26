@@ -18,6 +18,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import "./first-run-ui.support";
 import { formRows, said } from "./form-rows.support";
 import {
@@ -36,22 +37,11 @@ const source = (path: string) =>
   );
 // The code display's copy button puts the code on the clipboard, which the rig records.
 const copied = env.native.copied;
-// Android's icon buttons show once their symbols are drawn (at the bar's 24 dp).
-const { warmNativeSymbols } = (await import(source("ui/symbols.ts"))) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
+// Android's icon buttons show once their symbols are drawn (at every icon role's size).
 /** Runs on the theme's platform, with Android's bar and button symbols drawn for it. */
 const warm = () => {
   env.system.os = env.theme.platform;
-  return warmNativeSymbols(
-    ["copy", "check", "back"],
-    24,
-    env.theme.color.text.primary,
-  );
+  return warmRoles(["copy", "check", "back"], env.theme.color.text.primary);
 };
 const WhatsAppCodeStage = await loadSource(
   "features/connections/components/WhatsAppCodeStage.tsx",

@@ -59,7 +59,7 @@ export function SearchFieldIos(
           backgroundColor: colors.container,
         }}
       >
-        <Icon name="search" size="inline" />
+        <Icon name="search" size="body" />
         <TextInput
           ref={input}
           accessibilityLabel={props.placeholder}

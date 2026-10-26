@@ -43,7 +43,7 @@ function Count(props: r<{ count: number }>) {
         backgroundColor: theme.color.surface.screen.inset,
       }}
     >
-      <Icon name="memory" size="chip" tone="accent" />
+      <Icon name="memory" size="caption" tone="accent" />
       <Text textStyle="caption" strong>
         {String(props.count)}
       </Text>
@@ -64,7 +64,7 @@ function Row(props: r<ReplyStripProps>) {
   } as const;
   const content = (
     <>
-      <Icon name="reply" size="buttonSmall" tone="accent" />
+      <Icon name="reply" size="supporting" tone="accent" />
       <View
         style={{
           alignSelf: "stretch",
@@ -83,7 +83,7 @@ function Row(props: r<ReplyStripProps>) {
       </View>
       {props.expand !== null && <Count count={props.count} />}
       {props.expand !== null && (
-        <Icon name="up" size="buttonSmall" tone="secondary" />
+        <Icon name="up" size="supporting" tone="secondary" />
       )}
     </>
   );

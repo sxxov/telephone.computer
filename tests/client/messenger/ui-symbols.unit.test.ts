@@ -12,6 +12,11 @@ const holdSplashForIcons = (await load(
 )) as unknown as (report: (error: unknown) => void) => void;
 const { BAR_SYMBOLS, loadSymbolFont, nativeSymbolOf, warmNativeSymbols } =
   await import("../../../packages/client/messenger/src/ui/symbols");
+type GlyphSize =
+  import("../../../packages/client/messenger/src/ui/theme/glyph").GlyphSize;
+
+/** A size as the helpers take it: these tests pin the cache by size, so they name sizes the theme would give. */
+const px = (size: number) => size as GlyphSize;
 const { ANDROID_SIZES } =
   await import("../../../packages/client/messenger/src/ui/theme/sizes");
 
@@ -128,32 +133,32 @@ test("holdSplashForIcons holds the splash for the icon font in the tick it is ca
 
 test("on Android a bar symbol is drawn once per name, size and colour, and read back from what is drawn", async () => {
   await on("android", async () => {
-    expect(nativeSymbolOf("search", 24, "#101010").android).toBeNull();
+    expect(nativeSymbolOf("search", px(24), "#101010").android).toBeNull();
     await Promise.all([
-      warmNativeSymbols(["search", "close"], 24, "#101010"),
-      warmNativeSymbols(["search"], 24, "#101010"),
+      warmNativeSymbols(["search", "close"], px(24), "#101010"),
+      warmNativeSymbols(["search"], px(24), "#101010"),
     ]);
     // Two requests at the same time drew each symbol once.
     expect(env.native.drawn).toEqual([
       { symbol: "search", size: 24, color: "#101010" },
       { symbol: "close", size: 24, color: "#101010" },
     ]);
-    expect(nativeSymbolOf("search", 24, "#101010")).toEqual({
+    expect(nativeSymbolOf("search", px(24), "#101010")).toEqual({
       ios: "magnifyingglass",
       android: { uri: "search:24:#101010" },
     });
-    await warmNativeSymbols(["search"], 24, "#101010");
+    await warmNativeSymbols(["search"], px(24), "#101010");
     expect(env.native.drawn).toHaveLength(2);
     // Another size or colour is another image.
-    await warmNativeSymbols(["search"], 20, "#101010");
-    await warmNativeSymbols(["search"], 24, "#F0F0F0");
+    await warmNativeSymbols(["search"], px(20), "#101010");
+    await warmNativeSymbols(["search"], px(24), "#F0F0F0");
     expect(env.native.drawn.map((request) => request.size)).toEqual([
       24, 24, 20, 24,
     ]);
-    expect(nativeSymbolOf("search", 24, "#F0F0F0").android).toEqual({
+    expect(nativeSymbolOf("search", px(24), "#F0F0F0").android).toEqual({
       uri: "search:24:#F0F0F0",
     });
-    expect(nativeSymbolOf("search", 24, "#202020").android).toBeNull();
+    expect(nativeSymbolOf("search", px(24), "#202020").android).toBeNull();
   });
 });
 
@@ -163,13 +168,13 @@ test("a symbol that fails to draw is reported and not remembered, so the next re
     env.native.draw = () => Promise.reject(failure);
     env.native.reported.length = 0;
     // The request resolves: the failure goes to Sentry, not to an unhandled rejection.
-    await warmNativeSymbols(["mail"], 24, "#303030");
+    await warmNativeSymbols(["mail"], px(24), "#303030");
     expect(env.native.reported).toEqual([failure]);
-    expect(nativeSymbolOf("mail", 24, "#303030").android).toBeNull();
+    expect(nativeSymbolOf("mail", px(24), "#303030").android).toBeNull();
     env.native.draw = (symbol) => Promise.resolve({ uri: symbol });
-    await warmNativeSymbols(["mail"], 24, "#303030");
+    await warmNativeSymbols(["mail"], px(24), "#303030");
     expect(env.native.drawn).toHaveLength(2);
-    expect(nativeSymbolOf("mail", 24, "#303030").android).toEqual({
+    expect(nativeSymbolOf("mail", px(24), "#303030").android).toEqual({
       uri: "mail",
     });
   });
@@ -177,25 +182,21 @@ test("a symbol that fails to draw is reported and not remembered, so the next re
 
 test("on iOS a symbol is its SF Symbol, with nothing drawn; a colour that is not a plain value is never drawn", async () => {
   await on("ios", async () => {
-    await warmNativeSymbols(
-      BAR_SYMBOLS,
-      env.theme.size.icon.button.glyph,
-      "#101010",
-    );
+    await warmNativeSymbols(BAR_SYMBOLS, px(24), "#101010");
     expect(env.native.drawn).toEqual([]);
-    expect(nativeSymbolOf("compose", 24, "#101010")).toEqual({
+    expect(nativeSymbolOf("compose", px(24), "#101010")).toEqual({
       ios: "square.and.pencil",
       android: null,
     });
   });
   await on("android", async () => {
-    await warmNativeSymbols(["info"], 24, { semantic: ["label"] } as never);
+    await warmNativeSymbols(["info"], px(24), { semantic: ["label"] } as never);
     expect(env.native.drawn).toEqual([]);
   });
 });
 
-test("the bar symbols are names of the icon table, at Material 3's 24 dp", () => {
+test("the bar symbols are names of the icon table, drawn at the icon button role's Material 3 24 dp", () => {
   for (const name of BAR_SYMBOLS) expect(ICONS).toHaveProperty(name);
   expect(new Set(BAR_SYMBOLS).size).toBe(BAR_SYMBOLS.length);
-  expect(ANDROID_SIZES.icon.button.glyph).toBe(24);
+  expect(ANDROID_SIZES.icon.iconButton).toEqual({ kind: "alone", glyph: 24 });
 });

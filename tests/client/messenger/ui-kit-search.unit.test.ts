@@ -11,6 +11,7 @@ import {
   type Mounted,
   type Node,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 import { kitModule } from "./ui-kit.support";
 
 // The kit's one search field (ui-library.md §7.4, §0 R-6): its placements on
@@ -19,13 +20,6 @@ import { kitModule } from "./ui-kit.support";
 
 const SearchField = (await kitModule("fields/index.ts"))
   .SearchField as Component;
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
-};
 
 const one = (tree: unknown, type: string): Node => {
   const found = nodes(tree, type);
@@ -152,11 +146,7 @@ test("on iOS focusing the field starts search and puts Cancel beside it; Cancel 
 test("on Android a touch starts search, the field's leading glyph becomes the back arrow, and the arrow or Back ends it", async () => {
   useThemeKind("android");
   env.system.os = "android";
-  await warmNativeSymbols(
-    ["search", "back", "close"],
-    24,
-    env.theme.color.text.primary,
-  );
+  await warmRoles(["search", "back", "close"], env.theme.color.text.primary);
   const { field, heard } = searching("android", { value: "mum" });
   expect(String(one(field.tree, "SearchFieldView").props.searchIcon)).toMatch(
     /^search:/,

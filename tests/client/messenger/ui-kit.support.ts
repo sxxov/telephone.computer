@@ -13,6 +13,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 
 // The kit's contract tests (ui-library.md §9.4), one file per kit folder: the
 // folder exports exactly the components RFC §7 names for it, each owns a job
@@ -73,16 +74,8 @@ export type Sample = {
   hook?: boolean;
   /** A host at rest draws nothing until it is asked to show something. */
   quiet?: boolean;
-  /** Material Symbols an Android control draws to images before it shows (at the bar's 24 dp). */
+  /** Material Symbols an Android control draws to images before it shows (at every icon role's size). */
   symbols?: readonly string[];
-};
-
-const { warmNativeSymbols } = (await kitModule("symbols.ts")) as {
-  warmNativeSymbols: (
-    names: readonly string[],
-    size: number,
-    color: unknown,
-  ) => Promise<void>;
 };
 
 const asComponent = (exported: unknown, hook: boolean): Component => {
@@ -123,11 +116,7 @@ export function folderContract(
         useThemeKind(kind);
         env.system.os = kind === "android" ? "android" : "ios";
         if (kind === "android" && sample.symbols !== undefined)
-          await warmNativeSymbols(
-            sample.symbols,
-            24,
-            env.theme.color.text.primary,
-          );
+          await warmRoles(sample.symbols, env.theme.color.text.primary);
         const tree = draw(component, sample.props);
         env.system.os = "ios";
         if (sample.quiet !== true)

@@ -76,7 +76,7 @@ function chevronIcon(ios: boolean): ReactElement {
   return (
     <Icon
       name="forward"
-      size={ios ? "inline" : "row"}
+      size={ios ? "body" : "row"}
       tone={ios ? "tertiary" : "secondary"}
     />
   );

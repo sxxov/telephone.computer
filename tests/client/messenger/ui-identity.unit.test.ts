@@ -15,6 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { glyphOf } from "./ui-glyph.support";
 
 // The identity components (ui-library.md §7.6): each size and tone is a role
 // the kit resolves per platform, and every visual prop changes what is drawn
@@ -280,7 +281,7 @@ test("a hero tile and a step's number keep their filled circle on both platforms
       backgroundColor: env.theme.color.surface.screen.inset,
     });
     expect(symbols(hero, "space")[0]?.props.size).toBe(
-      env.theme.size.icon.hero.glyph,
+      glyphOf("hero").requested,
     );
     const step = draw(IconTile, { label: "2", size: "row" }) as Node;
     expect(text(step)).toBe("2");
@@ -297,7 +298,7 @@ test("a hero icon is the 12-sided cookie on both platforms (R3-40, R3-49), its t
       expect(shape?.props.d).toBe(SHAPE_PATHS.cookie12Sided);
       expect(nodes(tree, "Svg")[0]?.props.width).toBe(env.theme.size.tile.hero);
       expect(symbols(tree, "space")[0]?.props.size).toBe(
-        env.theme.size.icon.hero.glyph,
+        glyphOf("hero").requested,
       );
       return shape?.props.fill;
     });
@@ -335,7 +336,8 @@ test("a network badge and a logo say the network's name from lib/network, unless
       return nodes(logo, "Svg")[0]?.props.width;
     });
     expect(sizes).toEqual([
-      env.theme.size.icon.inline.glyph,
+      // Beside words a logo is 1em of body words, as a glyph of the same role.
+      glyphOf("body").box,
       env.theme.size.tile.row,
       env.theme.size.tile.hero,
     ]);

@@ -15,6 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { warmRoles } from "./ui-glyph.support";
 
 // The kit's button family (ui-library.md §7.2): Button, IconButton, LinkText
 // and ActionArea. The tests pin the rules (§0 R-3, R-4; R3-02, R3-04, R3-27),
@@ -24,15 +25,6 @@ const Button = await load("controls/index.ts", "Button");
 const IconButton = await load("controls/index.ts", "IconButton");
 const LinkText = await load("controls/index.ts", "LinkText");
 const ActionArea = await load("controls/index.ts", "ActionArea");
-const warmNativeSymbols = (await load(
-  "symbols.ts",
-  "warmNativeSymbols",
-)) as unknown as (
-  names: readonly string[],
-  size: number,
-  color: unknown,
-) => Promise<void>;
-
 const noop = () => undefined;
 const IOS: ThemeKind[] = ["ios", "ios-dark"];
 const ANDROID: ThemeKind[] = ["android", "android-dark"];
@@ -46,9 +38,8 @@ async function drawOn(
   useThemeKind(kind);
   env.system.os = kind.startsWith("android") ? "android" : "ios";
   if (env.system.os === "android")
-    await warmNativeSymbols(
+    await warmRoles(
       ["add", "send", "trash", "insert", "close", "more"],
-      24,
       env.theme.color.text.primary,
     );
   const tree = draw(component, props);

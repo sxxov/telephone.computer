@@ -1,14 +1,11 @@
-import { FONT_SCALE_MAX_COMPACT } from "../../limits";
-import { spForDp } from "../theme/fontScale";
+import { useWindowDimensions } from "react-native";
+import { fixedGlyph, glyphMetrics, type GlyphMetrics } from "../theme/glyph";
 import { marks } from "../theme/marks";
+import type { IconRole } from "../theme/sizes";
 import type { Theme } from "../theme/theme";
+import { useTheme } from "../theme/useTheme";
 
-/**
- * An icon's size role (ui-library.md §5.5, §0 R-11): `inline` beside text,
- * `row` leading a row, `button` and `buttonSmall` in buttons, `chip` in a
- * pill, `hero` in a hero tile.
- */
-export type IconRole = keyof Theme["size"]["icon"];
+export type { IconRole };
 
 /**
  * A glyph inside an avatar of a size role (`theme/marks.ts`): a Space's
@@ -21,59 +18,60 @@ type AvatarGlyph = {
 };
 
 /**
- * A glyph at a size in points, for a kit piece that scales itself: an
- * illustration (`patterns/art`) fits its pieces to the phone's width, and a
- * bubble's status mark is the time's size. On iOS it grows with the text as
- * far as the compact styles do. Kit only.
+ * A glyph that fills a box of its own: an illustration's piece
+ * (`patterns/art` fits its discs to the phone's width, so a glyph is a share
+ * of its disc) or a checkbox's tick (the box is a theme constant). It scales
+ * with its box, not the text, so it keeps its size at every text size. Kit only.
  */
-type Points = { points: number };
-
-/** An icon's size: a role, a glyph inside an avatar, or a glyph at a size in points. */
-export type IconSize = IconRole | AvatarGlyph | Points;
-
-/** The glyph size and, on iOS, whether it grows with the text. */
-function glyphOf(
-  theme: r<Theme>,
-  size: IconRole | r<AvatarGlyph | Points>,
-): { glyph: number; grows: boolean } {
-  if (typeof size === "string") {
-    const role = theme.size.icon[size];
-    return { glyph: role.glyph, grows: role.scale !== undefined };
-  }
-  if ("points" in size) return { glyph: size.points, grows: true };
-  const avatar = marks(theme).avatar[size.avatar];
-  // An avatar does not grow with the text, so neither does a glyph inside it.
-  return {
-    glyph: size.part === "corner" ? avatar.cornerGlyph : avatar.glyph,
-    grows: false,
-  };
-}
+type Fitted = { fits: number };
 
 /**
- * What an icon of a size is drawn at, at a font scale: the square it takes
- * and the size its symbol is asked for.
- *
- * iOS: an SF Symbol grows with the text style of its role, as far as the
- * compact text styles do (limits.ts), because the boxes around icons (an icon
- * button, a row's column) keep their size; it never draws smaller than its
- * role. A role with no style (`hero`, in a fixed tile) and a glyph inside an
- * avatar keep their size.
- *
- * Android: Material Symbols are 24 / 20 / 18 dp by role and keep their size
- * at every font size (ui.md 1.10). The symbol is a glyph of a font, which
- * React Native sizes in sp through the system's non-linear font scale, so it
- * is asked for the sp that comes out at the box (`spForDp`).
+ * An icon's size (ui-library.md §5.5, §0 R-11): a role, a glyph inside an
+ * avatar, or a glyph that fits a box of its own. Beside words it is the role named for
+ * the words' type style; on its own, a standalone role (`theme/sizes.ts`).
+ */
+export type IconSize = IconRole | AvatarGlyph | Fitted;
+
+/**
+ * What an icon of a size is drawn at, at a font scale: the square it takes and
+ * the size its symbol is asked for (`glyphMetrics`). A glyph inside an avatar
+ * and one that fits a box of its own keep their size at every text size.
  */
 export function iconMetrics(
   theme: r<Theme>,
-  size: IconRole | r<AvatarGlyph | Points>,
+  size: IconRole | r<AvatarGlyph | Fitted>,
   fontScale: number,
-): { box: number; requested: number } {
-  const { glyph, grows } = glyphOf(theme, size);
-  if (theme.platform === "android")
-    return { box: glyph, requested: spForDp(glyph, fontScale) };
-  if (!grows) return { box: glyph, requested: glyph };
-  const scale = Math.min(Math.max(fontScale, 1), FONT_SCALE_MAX_COMPACT);
-  const box = Math.round(glyph * scale);
-  return { box, requested: box };
+): GlyphMetrics {
+  if (typeof size === "string") return glyphMetrics(theme, size, fontScale);
+  if ("fits" in size) return fixedGlyph(theme, size.fits, fontScale);
+  const avatar = marks(theme).avatar[size.avatar];
+  return fixedGlyph(
+    theme,
+    size.part === "corner" ? avatar.cornerGlyph : avatar.glyph,
+    fontScale,
+  );
+}
+
+/**
+ * The square a glyph of a size takes, at the text size now on the device: for
+ * a kit piece that draws a glyph that is not an `Icon` (a network's logo beside
+ * words) at the same size.
+ */
+export function useGlyphBox(size: IconRole): number {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return iconMetrics(theme, size, fontScale).box;
+}
+
+/**
+ * How far a role's glyph has grown from its size at the default text size:
+ * for a kit piece drawn around it that must grow with it (a ticked
+ * checkbox's box, beside the unticked one's symbol).
+ */
+export function useGlyphGrowth(role: IconRole): number {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  return (
+    iconMetrics(theme, role, fontScale).box / iconMetrics(theme, role, 1).box
+  );
 }

@@ -22,6 +22,7 @@ export function androidLeadingGlyph(
   theme: r<Pick<Theme, "size" | "color">>,
   item: r<LeadingGlyph>,
   image: r<ImageSourcePropType> | null,
+  glyph: number,
 ): ReactElement | null {
   if (image === null) return null;
   const { hit } = theme.size;
@@ -39,7 +40,7 @@ export function androidLeadingGlyph(
       <ComposeIcon
         // The bar's symbol, drawn once to a file; Compose only reads it.
         source={image as ImageSourcePropType}
-        size={theme.size.icon.button.glyph}
+        size={glyph}
         tint={androidColor(
           enabled ? theme.color.text.primary : theme.color.text.disabled,
         )}
