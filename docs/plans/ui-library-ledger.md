@@ -8,9 +8,9 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 
 | ID | Cause (short) | Prevention | Cards | Status |
 | --- | --- | --- | --- | --- |
-| RC1 | Kit hands out values, not decisions | Roles only; templates own layout; lint | UL-02, UL-03, UL-10, UL-16 | doing: roles `7f825b07`, primitives `d3fc55e3`; templates UL-16 |
-| RC2 | One job, several implementations | One component per job; the import allowlist makes forks impossible | UL-03, UL-08, UL-10…UL-17 | open |
-| RC3 | Platform differences in features; platforms built by different cards | Platform inside the kit; contract tests; both-platform cards | UL-03, UL-10…UL-17 | open |
+| RC1 | Kit hands out values, not decisions | Roles only; templates own layout; lint | UL-02, UL-03, UL-10, UL-16 | done: roles `7f825b07`, primitives `d3fc55e3`, templates `58967b94`; kit value rule `f6a46eeb` |
+| RC2 | One job, several implementations | One component per job; the import allowlist makes forks impossible | UL-03, UL-08, UL-10…UL-17 | done: one owner per job (jobs.ts, contract tests), import allowlist with suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
+| RC3 | Platform differences in features; platforms built by different cards | Platform inside the kit; contract tests; both-platform cards | UL-03, UL-10…UL-17 | done: `ui/no-platform-branch` in features with suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
 | RC4 | Comments fixed literally per screen; tests pinned the look | Triage to owner; tests pin kit invariants | UL-01, every card | open |
 | RC5 | ui.md prescribes what the owner rejects | App rules in ui.md (R-1…R-13) | UL-01 | open |
 | RC6 | Kit frozen, features forked | No freeze; variants go into the kit | UL-01 (plan rules) | open |
@@ -26,29 +26,29 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 
 | ID | Job | Today | Owner | Card | Status |
 | --- | --- | --- | --- | --- | --- |
-| DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | doing: kit `2cb72b7c`; features migrate in screen cards |
-| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | doing: kit IconButton `2cb72b7c`, AvatarButtons gone `c5f1e36a`, SendButtons and AttachMenu `116a0b12`; old GlassIconButton UL-30 |
-| DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | doing: useBarActions and the back rule `2cb72b7c`; ScreenHeader UL-16 |
-| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | doing: Chats and search `2f06fd38`, Forward `116a0b12`, Choose Chats `b9b558fa`; old SearchField alias UL-30 |
-| DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
-| DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | doing: kit `30eb4992`; features migrate in screen cards |
+| DC-01 | Button | 10 kit components, 4 row-button variants, ≥8 feature forks | Button, ActionArea | UL-11 | done: kit `2cb72b7c`; every screen on it (suppressions empty `f04fa170`, old kit gone `93f0b2f7`) |
+| DC-02 | Icon button | 8 builds (SendButton ×2, AvatarButton ×2, BarButton, AttachMenu, raw Compose, GlassIconButton) | IconButton | UL-11 | done: kit IconButton `2cb72b7c`, AvatarButtons gone `c5f1e36a`, SendButtons and AttachMenu `116a0b12`, GlassIconButton gone `93f0b2f7` |
+| DC-03 | Bar actions and back | system back, useBarButton, useBarTextButton, HeaderBar, StepFrame close and menu, MetaSignInWindow bar, PageBar | bar actions, ScreenHeader | UL-11, UL-16 | done: useBarActions and the back rule `2cb72b7c`, ScreenHeader `58967b94`; suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
+| DC-04 | Search field | 6 builds in 5 components plus SpaceScreen's bare search | SearchField, ScreenHeader | UL-13, UL-16 | done: Chats and search `2f06fd38`, Forward `116a0b12`, Choose Chats `b9b558fa`, old SearchField gone `93f0b2f7` |
+| DC-05 | Selection mark | SelectMark, PickMark, SelectAllCheck, FormRow selected, FormChoiceRow, Checkbox/Radio | SelectionMark | UL-12 | done: kit `30eb4992`; suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
+| DC-06 | List row | PlainRow, ListSegment, ToggleRow, FormRow, FormNavRow, FormChoiceRow, FormToggle and ≥15 feature rows | ListItem | UL-12 | done: kit `30eb4992`; suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
 | DC-07 | Chat row | ChatRow, ChatChoice, ForwardChoice, ChooserItemView (×2), MessageResultRow | ListItem `density="chat"` | UL-12, UL-20, UL-21 | done: chats `c5f1e36a`, search results `2f06fd38`, Forward `116a0b12`, Choose Chats `b9b558fa` |
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | done: settings and chat settings `299f4004`, Space members and links `b9b558fa` |
-| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | doing: settings and chat settings `299f4004`, Spaces `b9b558fa`; old status views UL-30 |
-| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | doing: Callout `78f2750d`; Spaces' notes and banners `b9b558fa`; the rest in UL-30 |
+| DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | done: settings and chat settings `299f4004`, Spaces `b9b558fa`, old status views gone `93f0b2f7` |
+| DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | done: Callout `78f2750d`; Spaces' notes and banners `b9b558fa`; FormSection `callout` gone, FormBlock + Callout own it `93f0b2f7` |
 | DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | doing: Menu `cfa72747`; AttachMenu `116a0b12`; SourcesMenu `2f06fd38`; long-press on ContextMenu (iOS module compiled in UL-07b) |
-| DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | doing: Sheet `cfa72747`; ReplySheet `116a0b12`, memory sheet `2f06fd38`, SignInSheet `299f4004`; old Sheet aliases UL-30 |
-| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | doing: dialogs on settings, chat settings, first run, search, Spaces `b9b558fa`; ConfirmHost and presentActions aliases UL-30 |
-| DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | doing: snackbar `cfa72747`, RememberRowView gone `116a0b12`; snackbar over the keyboard UL-30 |
-| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | done `c5f1e36a` (TabCarousel only in the catalogue until UL-30) |
+| DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | done: Sheet `cfa72747`; ReplySheet `116a0b12`, memory sheet `2f06fd38`, SignInSheet `299f4004`; old Sheet and BottomSheet gone `93f0b2f7` |
+| DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | done: dialogs everywhere; ConfirmHost and presentActions gone, PickerHost folded into DialogHost `93f0b2f7` |
+| DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | done: snackbar `cfa72747`, RememberRowView gone `116a0b12`, snackbar above the keyboard `24ee7d36` |
+| DC-15 | Space switcher | TabCarousel, SpaceTabs, SpaceSwitcherIos | ChipBar | UL-11 | done `c5f1e36a`; TabCarousel deleted `93f0b2f7` |
 | DC-16 | Chip | Chip, Badge label form, SourcesChip, AttachmentChip, TimePill, NoticePill | Chip | UL-11 | doing: Chip `2cb72b7c`; network-badge slot and feature chips later |
-| DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | doing: TextField, AddressField, PhoneNumberField `97386b9c`; feature fields in screen cards |
-| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | doing: Progress, Spinner, StepProgress `78f2750d`; StepHeading gone `b9b558fa`; FormProgress alias UL-30 |
-| DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | doing: avatar, tile and hero roles `78f2750d`; feature AVATAR constants in screen cards |
+| DC-17 | Text field | FormField, FormTextField, EmailAddField ×2, EmailField, PhoneNumberField ×2, AskField | TextField, AddressField, PhoneNumberField | UL-13 | done: TextField, AddressField, PhoneNumberField `97386b9c`; suppressions empty `f04fa170`, old kit gone `93f0b2f7` |
+| DC-18 | Progress | ProgressBar, FormProgress, Loading, ActivityLabel, StepProgress, StepHeading, StepProgressSection ×2 | Progress, Spinner, StepProgress | UL-15 | done: Progress, Spinner, StepProgress `78f2750d`; StepHeading gone `b9b558fa`; FormProgress gone, FormRow `progress` trailing `93f0b2f7` |
+| DC-19 | Avatar and tile sizes | 11 AVATAR constants, 4 avatar forks, 5 hero-icon size mechanisms | Avatar, IconTile, HeroIcon | UL-15 | done: avatar, tile and hero roles `78f2750d`; no styling constants in features (suppressions empty `f04fa170`, old kit gone `93f0b2f7`) |
 | DC-20 | Page title | 5 Android mechanisms, 4 title registries, 6 inline duplicates | ScreenHeader, routes | UL-16 (one title mechanism); route table UL-40 | doing: one title recipe in the templates `58967b94`; route registries UL-40 |
 | DC-21 | Page template | FirstRunPage, StepFrame, FormScreen ×2, LargeTitle, hand ScrollViews | FlowPage, ListScreen, FormScreen, SheetScreen | UL-16 | done: templates `58967b94`; Chats, first run, new Space on them; StepFrame gone `b9b558fa` |
-| DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | doing: one Surface, relative ladder `d3fc55e3`; Bubble and ReplySheet shadows gone `116a0b12`; value rules in the kit UL-30 |
-| DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | doing: kit hosts on nativeFont `d3fc55e3`; about 10 feature sites in screen cards |
+| DC-22 | Surface, shadow, corners | 4 shadow mechanisms, 5 corner helpers, page/grouped looks | Surface, theme | UL-02, UL-10 | done: one Surface, relative ladder `d3fc55e3`; Bubble and ReplySheet shadows gone `116a0b12`; kit value rule `f6a46eeb` |
+| DC-23 | Native text styles | 29 hand-typed SwiftUI/Compose styles | NativeText, nativeFont | UL-10 | done: kit hosts on nativeFont `d3fc55e3`; features draw no native text (suppressions empty `f04fa170`, old kit gone `93f0b2f7`) |
 | DC-24 | Icon sizes | 13 values from 5 sources | Icon size roles | UL-02, UL-10 | done in the kit `d3fc55e3`; old GLYPH constants go with their components |
 | DC-25 | Memory row | MemoryResultRow, MemoriesSheetView rows, SourcesContent heading, MemoryRowView | one memory row on ListItem | UL-22 | done `2f06fd38` |
 | DC-26 | Profile header | HeaderBlock, HeaderActions, HeaderBar, ProfileGroup | ProfileHeader, ActionTiles | UL-17 | done `299f4004` |
@@ -60,7 +60,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-32 | Open system settings for a permission | 2 paths | `lib/platform` | UL-05 | done `35f122be` |
 | DC-33 | Avatar ring colour | picked per screen (`card`, `cardGrouped`, derived) | SurfaceContext | UL-15 | done `d3fc55e3` (rings read the surface behind them) |
 | DC-34 | Search filter rule | 2 rules (chooser, forward) | `matchesQuery` | UL-05 | done `35f122be` |
-| DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | doing: chats `c5f1e36a`, memories `2f06fd38`, conversation `116a0b12` |
+| DC-35 | App-specific visual components in features | Bubble, Timeline shell, ConversationHeader, Composer, inline suggestions, MediaViewer, ChatRow, MemoryRow | `src/ui/domain/*` under kit rules | UL-20, UL-21, UL-22 | done: chats `c5f1e36a`, memories `2f06fd38`, conversation `116a0b12`, gallery `299f4004` |
 | DC-36 | Inline links | LegalLinks, MessageText | LinkText | UL-11 | done: LinkText on Welcome `d3a530ec`, MessageText `116a0b12`, LegalLinks `b9b558fa` |
 | DC-37 | Searchable picker | the country sheet (a seventh search look) | SearchablePickerSheet | UL-17 | done `d3a530ec` |
 | DC-38 | Explaining a status mark | none (R3-39 asked) | InfoPopover | UL-14 | done `cfa72747` |
