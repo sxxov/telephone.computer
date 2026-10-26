@@ -1,3 +1,4 @@
+import type { Embedder } from "@server/common/llm/gateway";
 import { EMBEDDING_DIMS } from "@server/common/llm/tasks";
 import type { FlyMachines } from "@server/api/adapters/fly-machines";
 import {
@@ -75,6 +76,8 @@ type WorkerApiOptions = {
   tenantMigrationWaitMs?: number;
   /** A replica of the previous release that the worker calls it serves reach (P3-12). */
   previousRelease?: PreviousReleaseOptions;
+  /** The API's own embedder; by default the gateway on the fake embeddings endpoint. */
+  embedder?: Embedder;
 };
 /** The Fly worker app the fake pool's router replays to. */
 export const REPLAY_APP = "telephone-computer-workers";
@@ -282,7 +285,7 @@ async function launch(
     tenantMigrations(EMBEDDING_DIMS),
     options.schemaRange ?? { oldestSchema: 1, readerVersion: 1 },
     { concurrency: 2, enqueueBatchSize: 100, canaryPercent: 1 },
-    fakeEmbedder(),
+    options.embedder ?? fakeEmbedder(),
     30_000,
     undefined,
     pool,

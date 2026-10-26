@@ -6,24 +6,26 @@ import (
 	"time"
 )
 
-// OpenAI's spend limit (C141) holds new paid work: the API answers a window, a history run or an edit
-// llm_budget_reached with the end of its hold as Retry-After. That is the API's refusal, not the item's: the chat's
-// items wait the hold out without spending an attempt, and ask again when it ends.
+// OpenAI's spend limit (C141, C143). A job OpenAI refuses is accepted work: the API puts it back to run again after
+// a short delay, and answers its stream ticket llm_budget_reached with the time until then. That is the API's
+// answer, not the item's: the item waits without spending a try or an attempt, and asks again, however many times
+// the limit refuses the job. A worker refused by the limit closes the job socket 1013 and the device asks for a new
+// ticket, which that answer ends; the reconnect loop's tries are not spent by these cycles.
 
-func TestAnEnqueueRefusedForTheSpendLimitIsAHoldThatWaitsTheServersRetryAfter(t *testing.T) {
+func TestATicketRefusedForTheSpendLimitIsAHoldThatWaitsTheServersRetryAfter(t *testing.T) {
 	service := &Service{}
 	cases := []struct {
 		name  string
 		after time.Duration
 		want  time.Duration
 	}{
-		{"the server's wait", 8 * time.Minute, 8 * time.Minute},
-		{"a hold about to end", time.Second, spendHoldMin},
+		{"the server's wait", 30 * time.Second, 30 * time.Second},
+		{"a job about to run", time.Second, spendHoldMin},
 		{"no wait named", 0, spendHoldMax},
-		{"longer than the API's hold can be", 3 * time.Hour, spendHoldMax},
+		{"longer than the API's delay can be", 3 * time.Hour, spendHoldMax},
 	}
 	for _, c := range cases {
-		got := service.enqueueAnswer(answer{Kind: "llm_budget_reached", RetryAfter: c.after})
+		got := service.streamOutcome(streamResult{End: streamSpendHeld, After: c.after}, nil)
 		if got.kind != outcomeSpendHeld || got.code != "llm_budget_reached" || spendHold(got.after) != c.want {
 			t.Errorf("%s: outcome %+v waits %v, want a spend hold of %v", c.name, got, spendHold(got.after), c.want)
 		}
@@ -34,138 +36,129 @@ func TestAnEnqueueRefusedForTheSpendLimitIsAHoldThatWaitsTheServersRetryAfter(t 
 	}
 }
 
-// heldItem reads the chat's one queued item: its attempts and when it is next due.
-func heldItem(t *testing.T, service *Service) (attempts int, due int64) {
+// itemAttempts reads the attempts the chat's one item has spent.
+func itemAttempts(t *testing.T, service *Service) int {
 	t.Helper()
-	if err := service.queue.db.QueryRow(`SELECT attempts, next_attempt_at FROM sync_queue WHERE state = 'queued'`).
-		Scan(&attempts, &due); err != nil {
+	var attempts int
+	if err := service.queue.db.QueryRow(`SELECT attempts FROM sync_queue`).Scan(&attempts); err != nil {
 		t.Fatal(err)
 	}
-	return attempts, due
+	return attempts
 }
 
-func TestALiveWindowRefusedForTheSpendLimitWaitsTheHoldWithoutSpendingAnAttemptThenSyncs(t *testing.T) {
-	db, store := openTestStore(t)
-	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
-	clock := newFakeClock(time.Now().Add(time.Hour))
-	api := newFakeAPI(t, clock)
-	wait := 8 * time.Minute
-	api.llmHeld[testChat.Key()] = wait
-	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	windows := "POST " + chatPath(testChat.Key(), "/windows")
-	awaitStatus(t, hints, func() bool { return api.count(windows) == 1 && service.locks.count() == 0 })
-	status, _ := service.Status(context.Background())
-	if status.Failed != 0 {
-		t.Fatalf("a refusal for the spend limit counted as a failure: %+v", status)
-	}
-	attempts, due := heldItem(t, service)
-	if want := millis(clock.Now().Add(wait)); attempts != 0 || due != want {
-		t.Fatalf("held item has %d attempts and is due at %d, want none and %d", attempts, due, want)
-	}
-
-	// The limit is raised; the item asks again when the hold ends, and not before.
-	api.mu.Lock()
-	delete(api.llmHeld, testChat.Key())
-	api.mu.Unlock()
-	waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
-	if api.count(windows) != 1 {
-		t.Fatal("the window was sent again before the hold ended")
-	}
-	clock.Advance(wait)
-	awaitStatus(t, hints, func() bool { return itemsIn(t, db, "done") == 1 })
-	if texts := streamedTexts(api); len(texts) != 1 || texts[0] != "hello" {
-		t.Fatalf("streamed %v", texts)
-	}
+// refusedRuns is how many runs OpenAI has refused so far.
+func (f *fakeAPI) refusedRuns() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.spendRuns
 }
 
-func TestAHoldThatStandsForDaysNeverGivesUpTheItem(t *testing.T) {
-	db, store := openTestStore(t)
-	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
-	clock := newFakeClock(time.Now().Add(time.Hour))
-	api := newFakeAPI(t, clock)
-	wait := 10 * time.Minute
-	api.llmHeld[testChat.Key()] = wait
-	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	windows := "POST " + chatPath(testChat.Key(), "/windows")
-	// More refusals than an item has attempts: a day and a half of holds.
-	for round := 1; round <= maxAttempts+6; round++ {
-		awaitStatus(t, hints, func() bool { return api.count(windows) == round && service.locks.count() == 0 })
-		attempts, due := heldItem(t, service)
-		if attempts != 0 {
-			t.Fatalf("after %d refusals the item has spent %d attempts", round, attempts)
+// advanceToNext moves time on to the earliest waiter and fires it: time passes as it would, never past a wait that a
+// real clock would have fired first. It says whether anything waited.
+func (c *fakeClock) advanceToNext() bool {
+	c.mu.Lock()
+	if len(c.waiters) == 0 {
+		c.mu.Unlock()
+		return false
+	}
+	earliest := c.waiters[0].at
+	for _, waiter := range c.waiters {
+		if waiter.at.Before(earliest) {
+			earliest = waiter.at
 		}
-		waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
-		clock.Advance(wait)
 	}
-	api.mu.Lock()
-	delete(api.llmHeld, testChat.Key())
-	api.mu.Unlock()
+	step := max(earliest.Sub(c.now), 0)
+	c.mu.Unlock()
+	c.Advance(step)
+	return true
+}
+
+// advanceToNextUntil lets time pass wait by wait, only while the service is idle, until condition holds.
+func advanceToNextUntil(t *testing.T, clock *fakeClock, condition func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for !condition() {
+		if time.Now().After(deadline) {
+			t.Fatal("condition not met in time")
+		}
+		time.Sleep(2 * time.Millisecond)
+		clock.advanceToNext()
+	}
+}
+
+// A window whose job OpenAI refuses more times than the reconnect loop has tries (streamAttempts) and an item has
+// attempts (maxAttempts), over far more time than the loop's two hours, is never given up, and streams the moment
+// OpenAI accepts it. Each cycle is a run that is refused (the worker closes 1013), the new ticket answered
+// llm_budget_reached, the wait, and a ticket again.
+func TestAJobOpenAIRefusesFarMoreOftenThanTheTicketTriesIsNeverGivenUpAndThenStreams(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	rounds := streamAttempts + 20
+	api.spendRefusals = rounds
+	start := clock.Now()
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	// Time passes wait by wait, only while the service is idle: the reconnect's second, then the job's own delay.
+	advanceToNextUntil(t, clock, func() bool { return api.refusedRuns() == rounds })
+	// The refusals end; the next run streams.
+	advanceToNextUntil(t, clock, func() bool { return itemsIn(t, db, "done") == 1 })
 	awaitStatus(t, hints, func() bool { return itemsIn(t, db, "done") == 1 })
 	if status, _ := service.Status(context.Background()); status.Failed != 0 {
 		t.Fatalf("an item failed while the limit held: %+v", status)
 	}
-}
-
-func TestAHistoryRunRefusedForTheSpendLimitWaitsTheHoldAndThenStarts(t *testing.T) {
-	db, store := openTestStore(t)
-	saveBacklog(t, store, testChat, backlogSize, time.Now().Add(-time.Hour).UTC())
-	clock := newFakeClock(time.Now().Add(time.Hour))
-	api := newFakeAPI(t, clock)
-	wait := 5 * time.Minute
-	api.llmHeld[testChat.Key()] = wait
-	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	runs := "POST " + chatPath(testChat.Key(), "/history-runs")
-	awaitStatus(t, hints, func() bool { return api.count(runs) == 1 && service.locks.count() == 0 })
-	attempts, due := heldItem(t, service)
-	if want := millis(clock.Now().Add(wait)); attempts != 0 || due != want {
-		t.Fatalf("held history run has %d attempts and is due at %d, want none and %d", attempts, due, want)
+	if attempts := itemAttempts(t, service); attempts != 0 {
+		t.Fatalf("the item spent %d attempts on %d refusals", attempts, rounds)
 	}
-	api.mu.Lock()
-	delete(api.llmHeld, testChat.Key())
-	api.mu.Unlock()
-	waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
-	clock.Advance(wait)
-	awaitStatus(t, hints, func() bool { return itemsIn(t, db, "done") == 1 })
-	if api.count(runs) != 2 {
-		t.Fatalf("%d run requests, want the refused one and the one after the hold", api.count(runs))
+	if elapsed := clock.Now().Sub(start); elapsed < time.Duration(rounds)*spendRetry {
+		t.Fatalf("only %v passed over %d refusals of %v each", elapsed, rounds, spendRetry)
 	}
-}
-
-// A job the API accepted and put back to wait for OpenAI's limit (C141) is accepted work: its stream ticket is
-// refused llm_budget_reached while the hold lasts, and the device must not give the item up however long that is. The
-// ticket loop gives up after streamAttempts tries and an item after maxAttempts; a hold costs neither.
-func TestADeferredJobHeldFarLongerThanTheTicketTriesIsNeverGivenUpAndThenStreams(t *testing.T) {
-	db, store := openTestStore(t)
-	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
-	clock := newFakeClock(time.Now().Add(time.Hour))
-	api := newFakeAPI(t, clock)
-	wait := 10 * time.Minute
-	api.llmHeldTickets[testChat.Key()] = wait
-	service, hints := startTestService(t, testConfig(db, api, clock), store)
-	tickets := "POST /v2/jobs/job-1/stream-ticket"
-	// More refused tickets than the loop's tries, over more time than its two hours.
-	rounds := streamAttempts + 10
-	for round := 1; round <= rounds; round++ {
-		awaitStatus(t, hints, func() bool { return api.count(tickets) == round && service.locks.count() == 0 })
-		attempts, due := heldItem(t, service)
-		if attempts != 0 {
-			t.Fatalf("after %d refused tickets the item has spent %d attempts", round, attempts)
-		}
-		waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
-		clock.Advance(wait)
-	}
-	if status, _ := service.Status(context.Background()); status.Failed != 0 {
-		t.Fatalf("an item failed while the limit held: %+v", status)
-	}
-	// The limit is raised: the same job is streamed, and was never enqueued twice.
-	api.mu.Lock()
-	delete(api.llmHeldTickets, testChat.Key())
-	api.mu.Unlock()
-	awaitStatus(t, hints, func() bool { return itemsIn(t, db, "done") == 1 })
 	if texts := streamedTexts(api); len(texts) != 1 || texts[0] != "hello" {
 		t.Fatalf("streamed %v", texts)
 	}
+	// The same job throughout: the enqueue is idempotent, so no refusal made another job.
+	api.mu.Lock()
+	defer api.mu.Unlock()
 	if len(api.jobs) != 1 {
 		t.Fatalf("%d jobs on the server, want the one the window made", len(api.jobs))
 	}
+}
+
+// A refused run holds the item for the job's own delay: the item spends no attempt, is not failed, and asks for the
+// job's ticket again only when the job runs again.
+func TestARefusedRunHoldsTheItemUntilTheJobRunsAgain(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	api.spendRefusals = 1
+	service, _ := startTestService(t, testConfig(db, api, clock), store)
+	tickets := "POST /v2/jobs/job-1/stream-ticket"
+	// The worker closes the socket 1013; the reconnect asks again after a second and is told to wait.
+	waitUntil(t, func() bool { return clock.hasWaiter(clock.Now().Add(retryBase)) })
+	if api.refusedRuns() != 1 {
+		t.Fatalf("%d runs refused, want 1", api.refusedRuns())
+	}
+	clock.Advance(retryBase)
+	waitUntil(t, func() bool { return api.count(tickets) == 2 && service.locks.count() == 0 })
+	if status, _ := service.Status(context.Background()); status.Failed != 0 {
+		t.Fatalf("a refusal for the spend limit counted as a failure: %+v", status)
+	}
+	if attempts := itemAttempts(t, service); attempts != 0 {
+		t.Fatalf("held item has spent %d attempts", attempts)
+	}
+	var due int64
+	if err := service.queue.db.QueryRow(`SELECT next_attempt_at FROM sync_queue WHERE state = 'queued'`).Scan(&due); err != nil {
+		t.Fatal(err)
+	}
+	// Due when the job runs again: the delay, less the second the reconnect waited.
+	if want := millis(clock.Now().Add(spendRetry - retryBase)); due != want {
+		t.Fatalf("the item is due at %d, want %d", due, want)
+	}
+	waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
+	if api.count(tickets) != 2 {
+		t.Fatal("a ticket was asked for before the job runs again")
+	}
+	clock.Advance(spendRetry)
+	waitUntil(t, func() bool { return itemsIn(t, db, "done") == 1 })
 }

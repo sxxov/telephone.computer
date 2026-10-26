@@ -375,11 +375,6 @@ export interface ControlSchema extends SpaceUsageTables, InvitationTables {
     job_id: string;
     valid: 1;
   };
-  /** The one row (id 1) saying when OpenAI last refused a call for its spend limit (C141). */
-  llm_spend_limit: {
-    id: 1;
-    refused_at: number;
-  };
   change_feeds: {
     user_id: string;
     head_seq: number;

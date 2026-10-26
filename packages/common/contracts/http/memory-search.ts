@@ -7,7 +7,7 @@ import {
 } from "../limits";
 import { ChatKey } from "../primitives";
 import { OpaqueId } from "../source";
-import { Unauthenticated } from "./errors";
+import { LlmBudgetReached, Unauthenticated } from "./errors";
 import { CURSOR_MAX_LENGTH, OwnerCursor, ParsedOwnerCursor } from "./memories";
 import { MemoryCoverage, MemoryView } from "./memory-view";
 
@@ -70,7 +70,9 @@ export type MemorySearchQuery = typeof MemorySearchQuery.infer;
  * One page of a search, or of the newest memories. `next` is null after the last page; a ranked search ends at
  * `MEMORY_SEARCH_DEPTH_MAX` memories. `coverage` says how many members share chats with the caller and how many
  * were read. A query with nothing to search for (only punctuation or symbols) finds nothing, and costs no
- * embedding; `search_unavailable` means the query could not be embedded just now, and the client may ask again.
+ * embedding; `search_unavailable` means the query could not be embedded just now, and the client may ask again;
+ * `llm_budget_reached` (C143) means OpenAI refused the embedding for its spend limit, and the client asks again
+ * after `Retry-After`.
  */
 export const MemorySearchResult = type({
   "+": "reject",
@@ -81,6 +83,7 @@ export const MemorySearchResult = type({
 })
   .or({ "+": "reject", kind: "'tenant_unavailable'" })
   .or({ "+": "reject", kind: "'search_unavailable'" })
+  .or(LlmBudgetReached)
   .or(Unauthenticated);
 export type MemorySearchResult = typeof MemorySearchResult.infer;
 

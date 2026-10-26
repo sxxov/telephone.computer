@@ -275,7 +275,7 @@ class DurableJobLifecycle {
 
   /**
    * Puts a leased job back to run after `retryAfterMs` without a failure: OpenAI refused it for the project's
-   * spend limit (C141). Its attempt stays counted and its failure budget grows by one; see `deferJob`.
+   * spend limit (C141, C143). Its attempt stays counted and its failure budget grows by one; see `deferJob`.
    */
   async defer(input: r<DeferInput>, signal: AbortSignal) {
     const parsed = DeferInput.assert(input);

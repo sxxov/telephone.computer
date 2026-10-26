@@ -61,7 +61,7 @@ export type InternalJobDeps = {
   replyabilityMetrics: { targets: Counter; rejectedIds: Counter };
   /** Generated options: targets by outcome, and valid options short of SUGGESTION_OPTIONS (P3-06). */
   suggestionMetrics: { targets: Counter; shortfall: Counter };
-  /** Spend-limit refusals that workers reported (C141). */
+  /** Spend-limit refusals that workers reported (C141, C143). */
   spendLimited: Counter;
   /** Memory context: how many memories a call returns and how the owner search ranks them. */
   memoryContext: { k: number; search: OwnerSearchPolicy };

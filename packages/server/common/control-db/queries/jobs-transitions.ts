@@ -125,9 +125,10 @@ export async function releaseJob(
 
 /**
  * Puts a leased job back in the queue to run after `retryAfterMs` because OpenAI refused it for the project's
- * spend limit (C141): not a failure. The claim's attempt stays counted, so each lease keeps its own usage rows,
- * and the failure budget grows by one so the wait spends none of it. The batch carries the attempt's usage and
- * the refusal's record.
+ * spend limit (C141, C143): not a failure. The claim's attempt stays counted, so each lease keeps its own usage
+ * rows, and the failure budget grows by one so the wait spends none of it. The job's `error_code` says why it
+ * waits (`spend_limited`), which is how the stream-ticket route tells a device that the job runs again at
+ * `run_after`. The batch carries the attempt's usage, if it spent any.
  */
 export async function deferJob(
   control: ControlDb,
@@ -138,6 +139,7 @@ export async function deferJob(
     .set({
       state: sql<Job["state"]>`${requeuedState("jobs")}`,
       max_attempts: sql<number>`max_attempts + 1`,
+      error_code: "spend_limited",
       run_after: input.now + input.retryAfterMs,
       lease_owner: null,
       lease_expires_at: null,

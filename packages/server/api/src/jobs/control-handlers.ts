@@ -29,7 +29,6 @@ type HandlerOptions = Pick<
   | "provisioning"
   | "range"
   | "embedder"
-  | "budget"
   | "tenantMigrationWaitMs"
   | "email"
 >;
@@ -78,7 +77,6 @@ export function controlHandlers(
     {
       ...shared,
       embedder: options.embedder,
-      budget: options.budget,
       pageSize: EMBED_BACKFILL_PAGE_SIZE,
     },
     db,

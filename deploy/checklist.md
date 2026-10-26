@@ -94,7 +94,7 @@ The keys step 5 asks for:
 | --- | --- | --- |
 | OpenAI API key | always | platform.openai.com > a project per environment > API keys |
 | OpenAI worker key (restricted) | always; staging may reuse the API key (C133) | same project: a key with Restricted permissions (Model capabilities: Write); limit the project's models to `gpt-6-luna` and `text-embedding-3-small` |
-| Monthly OpenAI limit | production, optional | set it in the OpenAI project's settings (Limits); the app handles it (C141) |
+| Monthly OpenAI limit | production, optional | set it in the OpenAI project's settings (Limits); the app keeps no record of it, retries a refused job about every 30 s, and works again soon after the limit is raised (C141, C143) |
 | Turso Platform API token | always | app.turso.tech > Settings > API Tokens: scoped to the group, with `db:create`, `db:delete`, `db:configure`, `db:mint-token`, `db:rotate-creds` and `read` |
 | Google OAuth web client id | always | console.cloud.google.com > Google Auth Platform > Clients > Web application |
 | Google OAuth iOS client id | when iOS is built | the same page > iOS, bundle ID `computer.telephone.messenger` |

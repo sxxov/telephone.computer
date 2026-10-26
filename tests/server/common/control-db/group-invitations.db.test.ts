@@ -422,8 +422,8 @@ test("migration 0030 keeps the newest invite per Space and address, normalised, 
         row("b", "ana@example.test ", 1005),
         row("c", "ben@example.test", 1000),
       ])}`.execute(db);
-    // 0030, and 0031 after it.
-    expect(await migrateControlDb(db)).toBe(2);
+    // 0030, and 0031 and 0032 after it.
+    expect(await migrateControlDb(db)).toBe(3);
     expect(
       await db
         .selectFrom("group_invitations")

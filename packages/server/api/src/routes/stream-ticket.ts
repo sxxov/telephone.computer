@@ -12,9 +12,9 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { randomBytes } from "node:crypto";
 import type { ApiEnvironment } from "../app";
-import { budgetRefusal, type LlmBudget } from "../llm-budget";
 import { historyPausedRefusal } from "../quota";
 import { streamRetryAfter, type StreamRetryPolicy } from "./job-stream";
+import { spendLimitRefusal } from "./spend-limit-refusal";
 
 type TicketPolicy = {
   ttlMs: number;
@@ -80,8 +80,6 @@ export function createStreamTicketRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   policy: r<TicketPolicy>,
-  /** OpenAI's spend limit (C141): a job waiting for a machine while it holds is told so, not `queued`. */
-  budget: r<Pick<LlmBudget, "admit">>,
 ) {
   const routes = new Hono<ApiEnvironment>();
   routes.post("/:jobId/stream-ticket", async (context) => {
@@ -117,12 +115,11 @@ export function createStreamTicketRoutes(
     // A history job its Space or member holds back waits for the change feed, not for a machine (BP-04).
     if (issued.kind === "history_paused")
       return historyPausedRefusal(context, issued, clock.now());
-    // The API gives no job a machine while the limit holds, so a queued job waits for the hold's end, not for a
-    // place in the queue, and the device does not count tries against it (C141).
-    if (issued.kind === "queued") {
-      const check = await budget.admit();
-      if (check.kind === "reached") return budgetRefusal(context, check);
-    }
+    // A job OpenAI's spend limit put back waits for its own `run_after`, not for a place in the queue, and the
+    // device does not count tries against it however many times the limit refuses it (C141, C143). The job row
+    // says so; no replica holds anything.
+    if (issued.kind === "spend_limited")
+      return spendLimitRefusal(context, clock.now(), issued.runsAt);
     const result: IssueStreamTicketResult =
       issued.kind === "issued"
         ? { kind: "issued", ticket, expiresAt: issued.expiresAt }

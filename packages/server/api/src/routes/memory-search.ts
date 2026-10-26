@@ -26,9 +26,14 @@ import { Hono, type Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiEnvironment } from "../app";
 import type { TenantPool } from "../commit/tenant";
-import { MEMORY_ACROSS_DEADLINE_MS, MEMORY_ACROSS_POLICY } from "../limits";
+import {
+  LLM_SPEND_LIMIT_RETRY_MS,
+  MEMORY_ACROSS_DEADLINE_MS,
+  MEMORY_ACROSS_POLICY,
+} from "../limits";
 import { queryOf } from "./memories";
 import { memoryViews, requestRead, type MemoryPlaces } from "./memory-view";
+import { spendLimitRefusal } from "./spend-limit-refusal";
 
 type MemorySearchDeps = {
   access: Pick<ReturnType<typeof createMemoryAccessQueries>, "ownTenantReady">;
@@ -45,6 +50,8 @@ type Answer = Extract<MemorySearchResult, { kind: "memories" }>;
 type Searched =
   | { kind: "found"; found: AcrossFound; method: "ranked" | "newest" | "none" }
   | { kind: "tenant_unavailable" | "search_unavailable" }
+  /** OpenAI refused the query's embedding for its spend limit (C143): answered with the shared 503. */
+  | { kind: "spend_limited" }
   | InvalidMemoriesRequest;
 
 const status = {
@@ -52,6 +59,7 @@ const status = {
   invalid_request: 400,
   tenant_unavailable: 503,
   search_unavailable: 503,
+  spend_limited: 503,
 } satisfies Record<Searched["kind"], ContentfulStatusCode>;
 
 const NOTHING: AcrossFound = {
@@ -108,7 +116,10 @@ function cursorFits(query: r<MemorySearchQuery>): boolean {
     : cursor.kind === "rank";
 }
 
-/** One embedding of the typed text, with its usage recorded: the vector, or undefined when none came. */
+/**
+ * One embedding of the typed text, with its usage recorded: the vector, undefined when none came, or
+ * `spend_limited` when OpenAI refused for its spend limit, which spent nothing and so leaves no ledger row.
+ */
 async function embedQuery(
   deps: r<MemorySearchDeps>,
   control: ControlDb,
@@ -123,6 +134,7 @@ async function embedQuery(
     idempotencyKey: id,
     signal,
   });
+  if (embedded.kind === "spend_limited") return embedded.kind;
   await recordSearchUsage(
     deps,
     control,
@@ -180,6 +192,7 @@ async function search(
     { text: q, tenantId: actor },
     signal,
   );
+  if (vector === "spend_limited") return { kind: vector };
   if (vector === undefined) return { kind: "search_unavailable" };
   const found = await searchAcross(across, {
     ...scope,
@@ -260,6 +273,10 @@ export function createMemorySearchRoutes(
         : {}),
       durationMs: Math.round(performance.now() - started),
     });
+    if (result.kind === "spend_limited") {
+      const now = deps.clock.now();
+      return spendLimitRefusal(context, now, now + LLM_SPEND_LIMIT_RETRY_MS);
+    }
     if (result.kind !== "found")
       return context.json(result, status[result.kind]);
     const actor = context.get("actor").userId;

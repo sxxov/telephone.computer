@@ -38,6 +38,10 @@ func (f *fakeAPI) stream(w http.ResponseWriter, r *http.Request, id string) {
 	conn.SetReadLimit(4 << 20)
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	if f.spendRefused(job) {
+		f.refusedRun(ctx, conn, job)
+		return
+	}
 	if err := f.work(ctx, conn, job, query); err != nil {
 		// A worker that ends after its test has no test to log to: its error is kept, and the
 		// test's cleanup reports it while the test still exists.
@@ -51,6 +55,32 @@ func (f *fakeAPI) stream(w http.ResponseWriter, r *http.Request, id string) {
 	f.mu.Unlock()
 	_ = conn.Write(ctx, websocket.MessageText, []byte(`{"kind":"done","summary":{"processedCount":1}}`))
 	_ = conn.Close(websocket.StatusNormalClosure, "")
+}
+
+// spendRetry is the delay after which the API runs a job again that OpenAI refused for its spend limit (C143).
+const spendRetry = 30 * time.Second
+
+// spendRefused says whether OpenAI refuses this run of the job, and counts the refusal.
+func (f *fakeAPI) spendRefused(job *fakeJob) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.spendRefusals == 0 {
+		return false
+	}
+	f.spendRefusals--
+	f.spendRuns++
+	// The worker reports the refusal before it closes the socket: the job is back in the queue, waiting.
+	job.deferredUntil = f.clock.Now().Add(spendRetry)
+	return true
+}
+
+// refusedRun is a worker whose first model call OpenAI refuses for its spend limit: it reads the window, puts the
+// job back to wait and closes the socket 1013 (try again later), as the production worker does.
+func (f *fakeAPI) refusedRun(ctx context.Context, conn *websocket.Conn, job *fakeJob) {
+	if err := conn.Write(ctx, websocket.MessageText, []byte(`{"kind":"ready"}`)); err == nil && len(job.windows) > 0 {
+		_, _, _ = f.readWindow(ctx, conn, job.windows[0])
+	}
+	_ = conn.Close(websocket.StatusTryAgainLater, "")
 }
 
 func (f *fakeAPI) work(ctx context.Context, conn *websocket.Conn, job *fakeJob, query json.RawMessage) error {

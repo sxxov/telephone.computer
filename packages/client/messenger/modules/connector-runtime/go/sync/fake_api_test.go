@@ -106,6 +106,9 @@ type fakeJob struct {
 	unavailable int
 	// target scripts a target job (serve_test.go).
 	target *targetScript
+	// deferredUntil is when a job OpenAI's spend limit put back runs again (C143); its ticket is refused
+	// llm_budget_reached until then.
+	deferredUntil time.Time
 }
 
 // fakeAPI implements the API routes the sync service calls and a scripted
@@ -125,11 +128,11 @@ type fakeAPI struct {
 	// quotaExhausted answers the chat's window and history enqueues
 	// quota_exhausted (C134) with this Retry-After, until the test lifts it.
 	quotaExhausted map[string]time.Duration
-	// llmHeld answers the chat's window and history enqueues llm_budget_reached (C141: OpenAI's
-	// spend limit holds) with this Retry-After, until the test lifts it.
-	llmHeld map[string]time.Duration
-	// llmHeldTickets does the same for the stream tickets of the chat's queued jobs.
-	llmHeldTickets map[string]time.Duration
+	// spendRefusals is how many runs of a job OpenAI still refuses for its spend limit (C143): the fake worker
+	// reads the window, then closes the socket 1013 and the job waits spendRetry, as the API's job row does.
+	spendRefusals int
+	// spendRuns counts the runs OpenAI refused.
+	spendRuns int
 	// historyPaused answers the chat's history run starts history_paused (BP-04)
 	// with this Retry-After, until the test lifts it; pausedTickets does the same
 	// for the stream tickets of the chat's history jobs.
@@ -189,7 +192,7 @@ type fakeAPI struct {
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 	api := &fakeAPI{t: t, clock: clock, lockGeneration: map[string]int64{}, lockExpires: map[string]time.Time{},
-		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{}, llmHeld: map[string]time.Duration{}, llmHeldTickets: map[string]time.Duration{},
+		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{},
 		historyPaused: map[string]time.Duration{}, pausedTickets: map[string]time.Duration{},
 		registered: map[string]bool{}, jobs: map[string]*fakeJob{}, byDigest: map[string]string{},
 		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
@@ -363,8 +366,8 @@ func (f *fakeAPI) refuseQuota(w http.ResponseWriter, wait time.Duration) {
 		"resetsAt": f.clock.Now().Add(wait).UTC().Format(time.RFC3339)})
 }
 
-// refuseLlmHeld answers new paid work while OpenAI's spend limit holds: 503, the end of the hold in the body
-// and as Retry-After.
+// refuseLlmHeld answers the stream ticket of a job OpenAI's spend limit put back (C143): 503, the time until the
+// job runs again in the body and as Retry-After.
 func (f *fakeAPI) refuseLlmHeld(w http.ResponseWriter, wait time.Duration) {
 	w.Header().Set("Retry-After", fmt.Sprint(int(wait.Seconds())))
 	f.answer(w, 503, map[string]any{"kind": "llm_budget_reached",
@@ -385,10 +388,6 @@ func (f *fakeAPI) enqueue(w http.ResponseWriter, key, kind string, windows []des
 	}
 	if wait, refused := f.quotaExhausted[key]; refused {
 		f.refuseQuota(w, wait)
-		return
-	}
-	if wait, held := f.llmHeld[key]; held {
-		f.refuseLlmHeld(w, wait)
 		return
 	}
 	if id, ok := f.byDigest[kind+digest]; ok {
@@ -416,10 +415,6 @@ func (f *fakeAPI) historyRun(w http.ResponseWriter, key string, body map[string]
 	}
 	if wait, paused := f.historyPaused[key]; paused {
 		f.refuseHistoryPaused(w, wait)
-		return
-	}
-	if wait, held := f.llmHeld[key]; held {
-		f.refuseLlmHeld(w, wait)
 		return
 	}
 	digest := sha256.Sum256(raw)
@@ -471,8 +466,8 @@ func (f *fakeAPI) ticket(w http.ResponseWriter, id string) {
 		f.answer(w, 409, map[string]any{"kind": "job_finished"})
 	case job.kind == "history" && f.pausedTickets[job.chatKey] > 0:
 		f.refuseHistoryPaused(w, f.pausedTickets[job.chatKey])
-	case f.llmHeldTickets[job.chatKey] > 0:
-		f.refuseLlmHeld(w, f.llmHeldTickets[job.chatKey])
+	case job.deferredUntil.After(f.clock.Now()):
+		f.refuseLlmHeld(w, job.deferredUntil.Sub(f.clock.Now()))
 	case f.queuedTickets > 0:
 		f.queuedTickets--
 		w.Header().Set("Retry-After", "7")

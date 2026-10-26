@@ -26,6 +26,11 @@ type IssueResult =
   | { kind: "queued"; position: number }
   /** A history job its Space's pause or its member's own keeps from a machine (BP-04); `resetsAt` ends the period. */
   | { kind: "history_paused"; reason: "auto" | "manual"; resetsAt: number }
+  /**
+   * The job waits to run again after OpenAI refused it for the project's spend limit (C143): `runsAt` is when it
+   * is given a machine again. Not `queued`: the wait is the job's own, not a place in the queue.
+   */
+  | { kind: "spend_limited"; runsAt: number }
   | {
       kind:
         | "unknown_job"
@@ -72,12 +77,15 @@ function issueStatements(input: r<IssueInput>, order: r<AssignmentOrder>) {
     position: number | null;
     hold: number;
     resets_at: number;
+    error_code: string | null;
+    run_after: number | null;
     device_valid: number;
   }>`SELECT job.state AS job_state, job.kind AS job_kind,
       ${mayStream("job", device, input.now)} AS authorized,
       CASE WHEN job.id IS NOT NULL THEN ${queuePosition("job", order)} END AS position,
       CASE WHEN job.id IS NOT NULL THEN ${historyHold("job", input.now)} ELSE 0 END AS hold,
       CASE WHEN job.id IS NOT NULL THEN ${periodEnd(sql.ref<string | null>("job.group_id"), input.now)} END AS resets_at,
+      job.error_code AS error_code, job.run_after AS run_after,
       EXISTS (SELECT 1 FROM devices WHERE id = ${input.deviceId}
         AND user_id = ${input.tenantId} AND revoked_at IS NULL) AS device_valid
     FROM (SELECT 1) AS one
@@ -88,6 +96,7 @@ function issueStatements(input: r<IssueInput>, order: r<AssignmentOrder>) {
 
 function refusal(
   scope: r<Record<string, unknown>> | undefined,
+  now: number,
 ): Exclude<IssueResult, { kind: "issued" }> {
   if (scope?.device_valid !== 1)
     return { kind: "device_registration_required" };
@@ -108,6 +117,13 @@ function refusal(
       reason: scope.hold === 1 ? "manual" : "auto",
       resetsAt: Number(scope.resets_at),
     };
+  // A job OpenAI's spend limit put back (`deferJob`) is not given a machine before its `run_after`.
+  if (
+    state === "queued" &&
+    scope.error_code === "spend_limited" &&
+    Number(scope.run_after) > now
+  )
+    return { kind: "spend_limited", runsAt: Number(scope.run_after) };
   return { kind: "queued", position: Number(scope.position) };
 }
 
@@ -128,7 +144,7 @@ export function createStreamTicketQueries(
           issueStatements(input, order),
         );
         const row = inserted?.rows[0];
-        if (row === undefined) return refusal(scope?.rows[0]);
+        if (row === undefined) return refusal(scope?.rows[0], input.now);
         if (typeof row.machine_id !== "string")
           throw new TypeError("Machine id must be TEXT");
         return {

@@ -31,7 +31,6 @@ import {
   SUGGEST_PRIORITY,
   SUGGESTION_CONTEXT_BYTES,
 } from "../limits";
-import type { LlmBudget } from "../llm-budget";
 import type { MachinePool } from "../schedulers/machine-actions";
 import { createHistoryRoutes } from "./history";
 import { createInternalJobRoutes, type InternalJobDeps } from "./internal/jobs";
@@ -129,7 +128,6 @@ function sourceChangeRoutes(
     capacityRetryAfterSeconds: number;
     requiredSchemaVersion: number;
     tenantMigrationWaitMs: number;
-    budget: LlmBudget;
   }>,
 ) {
   return createSourceChangeRoutes(
@@ -151,7 +149,6 @@ function sourceChangeRoutes(
       schemaWait: schemaWait(jobs, worker),
     },
     db,
-    worker.budget,
   );
 }
 
@@ -173,21 +170,14 @@ function windowRoutes(
   clock: Clock,
   logger: r<ReturnType<typeof createLogger>>,
   jobs: r<WorkerJobs>,
-  worker: r<{ capacityRetryAfterSeconds: number; budget: LlmBudget }>,
+  worker: r<{ capacityRetryAfterSeconds: number }>,
 ) {
-  return createWindowRoutes(
-    createWindowQueries(db),
-    jobs,
-    clock,
-    logger,
-    {
-      priority: LIVE_WINDOW_PRIORITY,
-      rememberPriority: REMEMBER_WINDOW_PRIORITY,
-      rememberTtlMs: REMEMBER_REQUEST_TTL_MS,
-      capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
-    },
-    worker.budget,
-  );
+  return createWindowRoutes(createWindowQueries(db), jobs, clock, logger, {
+    priority: LIVE_WINDOW_PRIORITY,
+    rememberPriority: REMEMBER_WINDOW_PRIORITY,
+    rememberTtlMs: REMEMBER_REQUEST_TTL_MS,
+    capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
+  });
 }
 
 /** The source status route (M3b): which revisions the lock holder's tenant already holds. */
@@ -216,28 +206,19 @@ function suggestionRoutes(
   db: ControlDb,
   logger: r<ReturnType<typeof createLogger>>,
   jobs: r<WorkerJobs>,
-  worker: r<{ capacityRetryAfterSeconds: number; budget: LlmBudget }>,
+  worker: r<{ capacityRetryAfterSeconds: number }>,
 ) {
-  const { capacityRetryAfterSeconds, budget } = worker;
+  const { capacityRetryAfterSeconds } = worker;
   return {
-    suggestions: createSuggestionRoutes(
-      db,
-      jobs,
-      logger,
-      {
-        ...suggestionRevision(),
-        priority: SUGGEST_PRIORITY,
-        capacityRetryAfterSeconds,
-      },
-      budget,
-    ),
-    refine: createRefineRoutes(
-      db,
-      jobs,
-      logger,
-      { priority: REFINE_PRIORITY, capacityRetryAfterSeconds },
-      budget,
-    ),
+    suggestions: createSuggestionRoutes(db, jobs, logger, {
+      ...suggestionRevision(),
+      priority: SUGGEST_PRIORITY,
+      capacityRetryAfterSeconds,
+    }),
+    refine: createRefineRoutes(db, jobs, logger, {
+      priority: REFINE_PRIORITY,
+      capacityRetryAfterSeconds,
+    }),
   };
 }
 
@@ -280,8 +261,6 @@ export function createWorkerRoutes(
     registry: ReturnType<typeof createRegistry>;
     /** How long a write waits for its tenant's migration: a claim's requeue, a commit's Retry-After. */
     tenantMigrationWaitMs: number;
-    /** OpenAI's spend limit, as the API knows it: the routes that start paid worker jobs check it (C141). */
-    budget: LlmBudget;
   }>,
 ) {
   const { policy } = worker.pool;
@@ -298,7 +277,6 @@ export function createWorkerRoutes(
       ...HISTORY_POLICY,
       capacityRetryAfterSeconds: worker.capacityRetryAfterSeconds,
     },
-    worker.budget,
   );
   return {
     history: historyRoutes.chats,
@@ -319,7 +297,6 @@ export function createWorkerRoutes(
       clock,
       logger,
       ticketPolicy(policy, retry),
-      worker.budget,
     ),
     private: createInternalJobRoutes(
       {

@@ -157,8 +157,8 @@ export const YieldJob = type(Lease);
  * Why a worker job failed. `llm_unavailable`: the model provider timed out,
  * rate limited or failed; `spend_limited`: OpenAI refused for the project's
  * spend limit (C141), which is no failure of the job: `fail` puts the job back
- * to run after the probe interval without spending its attempts and records
- * the refusal for new paid work; `invalid_output`: extraction returned no usable
+ * to run again after a short delay without spending its attempts (C143);
+ * `invalid_output`: extraction returned no usable
  * output twice in one window (P2-05). `source_changed`: the commit cited a
  * source message deleted or edited since the window was read;
  * `head_conflict`, `parent_deleted`, `source_time_conflict`,

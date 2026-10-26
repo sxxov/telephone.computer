@@ -1,6 +1,5 @@
-import { LLM_LIMIT_CACHE_MS, LLM_LIMIT_PROBE_MS } from "@server/api/limits";
+import { LLM_SPEND_LIMIT_RETRY_MS } from "@server/api/limits";
 import { ticketDigest } from "@server/common/control-db/queries/job-streams";
-import { recordSpendLimit } from "@server/common/control-db/queries/llm-spend-limit";
 import type { ControlDb } from "@server/common/control-db/client";
 import { expect, test } from "bun:test";
 import {
@@ -226,48 +225,75 @@ test("a job without a machine answers queued with its position, and later positi
   }
 }, 30_000);
 
-test("a queued job answers llm_budget_reached with the hold's end while OpenAI's limit holds, and queued again after it", async () => {
+test("a job OpenAI's spend limit put back answers llm_budget_reached from its own row until it runs again, then queued, and new work is still accepted", async () => {
   const api = await startApi(1);
   try {
     const device = await phone(api, "limit-phone");
-    const busy = await requestedJob(api, "refine", device.deviceId);
-    await assignedMachine(api, busy);
-    const waiting = await requestedJob(
-      api,
-      "suggest",
-      device.deviceId,
-      api.clock.now() + 3_600_000,
-    );
-    expect(await requestTicket(device.session, waiting)).toEqual({
-      status: 503,
-      retryAfter: "1",
-      result: { kind: "queued", position: 1 },
-    });
-
-    // OpenAI refused a call; replicas notice within the cache interval. No job gets a machine until the hold
-    // ends, so the waiting job is told when to ask again instead of its place in the queue.
-    const refusedAt = api.clock.now();
-    await api.control.run(recordSpendLimit(api.control, refusedAt));
-    api.clock.advance(LLM_LIMIT_CACHE_MS);
-    expect(await requestTicket(device.session, waiting)).toEqual({
-      status: 503,
-      retryAfter: String((LLM_LIMIT_PROBE_MS - LLM_LIMIT_CACHE_MS) / 1000),
-      result: {
-        kind: "llm_budget_reached",
-        resetsAt: new Date(refusedAt + LLM_LIMIT_PROBE_MS).toISOString(),
-      },
-    });
-    // A job that already has its machine is not held back by it.
-    expect((await requestTicket(device.session, busy)).result.kind).toBe(
+    await holdUploadLock(device.session, chatKeyOf(SYNTHETIC_CHAT));
+    const jobId = await requestedJob(api, "suggest", device.deviceId);
+    const machineId = await assignedMachine(api, jobId);
+    const call = workerCall(api, jobId, machineId);
+    expect((await call("claim", {})).status).toBe(200);
+    // With its machine the job is streamed as ever.
+    expect((await requestTicket(device.session, jobId)).result.kind).toBe(
       "issued",
     );
 
-    // The hold ends: the job is queued for a machine again.
-    api.clock.advance(LLM_LIMIT_PROBE_MS - LLM_LIMIT_CACHE_MS);
-    expect(await requestTicket(device.session, waiting)).toEqual({
+    // OpenAI refused the worker's first call: the job is put back, and its machine is freed.
+    const reportedAt = api.clock.now();
+    expect(
+      await call("fail", {
+        leaseGeneration: 1,
+        retryable: true,
+        errorCode: "spend_limited",
+        usage: [],
+      }),
+    ).toEqual({ status: 200, body: { kind: "ok" } });
+    await api.until(async () => {
+      const held = await api.control.db
+        .selectFrom("worker_machines")
+        .select("machine_id")
+        .where("job_id", "=", jobId)
+        .where("state", "in", ["assigned", "running"])
+        .execute();
+      return held.length === 0;
+    });
+    const runsAt = reportedAt + LLM_SPEND_LIMIT_RETRY_MS;
+    const waiting = {
       status: 503,
+      retryAfter: String(LLM_SPEND_LIMIT_RETRY_MS / 1000),
+      result: {
+        kind: "llm_budget_reached" as const,
+        resetsAt: new Date(runsAt).toISOString(),
+      },
+    };
+    // The device is told when the job runs again, not its place in the queue, so it counts no try however often
+    // the limit refuses it. The answer comes from the job row alone.
+    expect(await requestTicket(device.session, jobId)).toEqual(waiting);
+    api.clock.advance(LLM_SPEND_LIMIT_RETRY_MS - 400);
+    expect(await requestTicket(device.session, jobId)).toEqual({
+      ...waiting,
       retryAfter: "1",
-      result: { kind: "queued", position: 1 },
+    });
+
+    // A job that was never refused, waiting for its place, is told its place as before.
+    const other = await requestedJob(
+      api,
+      "refine",
+      device.deviceId,
+      api.clock.now() + 3_600_000,
+    );
+    expect((await requestTicket(device.session, other)).result.kind).toBe(
+      "queued",
+    );
+    // No hold on new work: the window route accepts while the limit stands.
+    expect(await windowJob(device)).toBeString();
+
+    // The job runs again: it is queued for a machine like any other.
+    api.clock.advance(400);
+    expect(await requestTicket(device.session, jobId)).toMatchObject({
+      status: 503,
+      result: { kind: "queued" },
     });
   } finally {
     await api.cleanup();

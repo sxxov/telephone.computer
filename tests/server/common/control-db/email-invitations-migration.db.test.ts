@@ -51,8 +51,8 @@ test("0030 keeps every job and column, leased and queued ones included, and the 
     const rows = (await jobs.execute(db)).rows;
     expect(rows).toHaveLength(4);
 
-    // 0030, and 0031 after it.
-    expect(await migrateControlDb(db)).toBe(2);
+    // 0030, and 0031 and 0032 after it.
+    expect(await migrateControlDb(db)).toBe(3);
 
     expect((await jobs.execute(db)).rows).toEqual(rows);
     expect((await indexes.execute(db)).rows).toEqual(before);

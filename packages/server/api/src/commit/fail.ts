@@ -5,11 +5,10 @@ import type {
 import type { ControlDb } from "@server/common/control-db/client";
 import { recordUsage } from "@server/common/control-db/queries/usage";
 import type { createJobLifecycle } from "@server/common/jobs/lifecycle";
-import { recordSpendLimit } from "@server/common/control-db/queries/llm-spend-limit";
 import type { Clock } from "@server/common/platform/clock";
 import type { createLogger } from "@server/common/platform/logger";
 import type { createRegistry } from "@server/common/platform/metrics";
-import { LLM_LIMIT_PROBE_MS } from "../limits";
+import { LLM_SPEND_LIMIT_RETRY_MS } from "../limits";
 
 export type FailDeps = {
   jobs: Pick<ReturnType<typeof createJobLifecycle>, "lease" | "fail" | "defer">;
@@ -21,6 +20,24 @@ export type FailDeps = {
   >;
 };
 type Lease = { jobId: string; owner: string; leaseGeneration: number };
+type Usage = FailJob["usage"];
+
+/**
+ * A refused attempt that spent nothing leaves no ledger row: a limit that stands for days refuses each job once
+ * per `LLM_SPEND_LIMIT_RETRY_MS`, and a zero row per attempt would grow the ledger by that much for nothing. Usage
+ * the attempt did spend (an earlier call that was answered), or may have spent (unknown), is kept.
+ */
+function spentUsage(usage: r<Usage>): Usage {
+  return usage.filter(
+    (total) =>
+      !total.usageKnown ||
+      total.costMicros > 0 ||
+      total.inputTokens > 0 ||
+      total.outputTokens > 0 ||
+      total.reasoningTokens > 0 ||
+      total.cachedTokens > 0,
+  );
+}
 
 /**
  * A worker's failure (target §5.1, §6.1): the attempt's usage so far is
@@ -29,10 +46,11 @@ type Lease = { jobId: string; owner: string; leaseGeneration: number };
  * and a total that a commit of the attempt already recorded is raised to the
  * failure's, never added again; a later attempt keeps rows of its own.
  *
- * A `spend_limited` failure is no failure of the job (C141): OpenAI refused a
- * call for the project's spend limit. The same batch puts the job back to run
- * after the probe interval (see `deferJob`) and records the refusal, which
- * holds new paid work and machine assignment for every replica.
+ * A `spend_limited` failure is no failure of the job (C141, C143): OpenAI
+ * refused a call for the project's spend limit. The same batch puts the job
+ * back to run after `LLM_SPEND_LIMIT_RETRY_MS` (see `deferJob`), so the work
+ * resumes within a delay of the limit being raised; nothing else records the
+ * refusal.
  */
 export async function applyFail(
   deps: r<FailDeps>,
@@ -41,8 +59,10 @@ export async function applyFail(
   body: r<FailJob>,
   signal: AbortSignal,
 ): Promise<LeaseResult> {
+  const deferred = body.errorCode === "spend_limited";
+  const usage = deferred ? spentUsage(body.usage) : body.usage;
   let effects: ReturnType<typeof recordUsage> = [];
-  if (body.usage.length > 0) {
+  if (usage.length > 0) {
     // The lease names one claim, so the attempt read here is the one the guarded batch fails.
     const job = await deps.jobs.lease(lease, signal);
     if (job === null) return { kind: "lost" };
@@ -55,17 +75,12 @@ export async function applyFail(
         attempt: job.attempt,
         now: deps.clock.now(),
       },
-      body.usage,
+      usage,
     );
   }
-  if (body.errorCode === "spend_limited") {
-    const now = deps.clock.now();
+  if (deferred) {
     const result = await deps.jobs.defer(
-      {
-        ...lease,
-        retryAfterMs: LLM_LIMIT_PROBE_MS,
-        effects: [...effects, recordSpendLimit(control, now)],
-      },
+      { ...lease, retryAfterMs: LLM_SPEND_LIMIT_RETRY_MS, effects },
       signal,
     );
     if (result.kind === "ok") {

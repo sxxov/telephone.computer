@@ -47,3 +47,11 @@ test("memory browsing and the replyable listing keep known kinds and read newer 
     });
   }
 });
+
+test("a memory search OpenAI refused for its spend limit reads as the shared llm_budget_reached refusal (C143)", () => {
+  const refused = {
+    kind: "llm_budget_reached",
+    resetsAt: "2026-11-01T00:00:30.000Z",
+  } as const;
+  expect(parseResponse(MemorySearchResult, refused)).toEqual(refused);
+});

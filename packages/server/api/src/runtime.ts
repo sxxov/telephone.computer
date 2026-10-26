@@ -39,7 +39,6 @@ import type { Env } from "./env";
 import type { TenantProvisioning } from "./jobs/provision-tenant";
 import { controlHandlers } from "./jobs/control-handlers";
 import type { SentryReporter } from "./sentry";
-import { budgetedLlm, type LlmBudget } from "./llm-budget";
 import {
   GROUP_INVITE_POLICY,
   TENANT_MIGRATION_WAIT_MS,
@@ -99,7 +98,6 @@ type WorkerSide = {
   pool: WorkerPool;
   leaseMs: number;
   tenantMigrationWaitMs: number;
-  budget: LlmBudget;
 };
 
 /** The worker side of the app, when the API runs a machine pool. */
@@ -107,11 +105,10 @@ function workerSide(
   pool: r<WorkerPool> | undefined,
   policy: r<ControlRuntimePolicy>,
   tenantMigrationWaitMs: number,
-  budget: LlmBudget,
 ): r<WorkerSide> | undefined {
   return pool === undefined
     ? undefined
-    : { pool, leaseMs: policy.workerLeaseMs, tenantMigrationWaitMs, budget };
+    : { pool, leaseMs: policy.workerLeaseMs, tenantMigrationWaitMs };
 }
 
 /** `/ready` pings the control DB (target §7). */
@@ -228,8 +225,6 @@ export type ApiJobOptions = {
   machinePool: WorkerPool | undefined;
   /** Embeds memories for `embed_backfill`; commits must carry its model and width. */
   embedder: Embedder;
-  /** OpenAI's spend limit as the API knows it (C141): a held `embed_backfill` job waits for the hold to end, and the machine manager gives out no machines while it holds. */
-  budget: LlmBudget;
   /** How long a job whose tenant write waits for the tenant's migration is put back. */
   tenantMigrationWaitMs: number;
   /** The notification relay, when push is configured: revoked devices' registrations go (M4b). */
@@ -312,7 +307,6 @@ async function startApiJobs(
           ),
         ),
         pool: options.machinePool,
-        budget: options.budget,
         clock,
         registry,
         ...running,
@@ -379,8 +373,6 @@ export async function startApi(
   let running: Awaited<ReturnType<typeof startApiJobs>> | undefined;
   try {
     const registry = createRegistry();
-    // OpenAI's spend limit (C141): the routes that start paid jobs, the machine manager and the API's embeddings obey it.
-    const llm = budgetedLlm(db, clock, logger, registry, embedder);
     const billing = createBilling(db, clock, registry, stores, logger, range);
     running = await startApiJobs(db, clock, registry, {
       logger,
@@ -392,8 +384,7 @@ export async function startApi(
       range,
       fleetPolicy,
       machinePool,
-      embedder: llm.embedder,
-      budget: llm.budget,
+      embedder,
       tenantMigrationWaitMs,
       ...outboundServices(env, fetch, clock, logger),
       eraser: createTenantEraser(env, provisioning, db),
@@ -415,8 +406,8 @@ export async function startApi(
       },
       uploadLockTtlMs,
       running.pool,
-      llm.embedder,
-      workerSide(machinePool, policy, tenantMigrationWaitMs, llm.budget),
+      embedder,
+      workerSide(machinePool, policy, tenantMigrationWaitMs),
       sentry,
     );
     // The signed-in billing routes sit behind the session middleware; the stores' webhooks carry no session

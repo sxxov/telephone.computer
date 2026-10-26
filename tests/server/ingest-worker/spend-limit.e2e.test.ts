@@ -1,8 +1,4 @@
-import { LlmBudgetReached } from "@common/contracts/http/errors";
-import { parseResponse } from "@common/contracts/parse-response";
-import { LLM_LIMIT_CACHE_MS, LLM_LIMIT_PROBE_MS } from "@server/api/limits";
-import { readSpendLimit } from "@server/common/control-db/queries/llm-spend-limit";
-import { type } from "arktype";
+import { LLM_SPEND_LIMIT_RETRY_MS } from "@server/api/limits";
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import { holdUploadLock } from "../../support/window-streams";
@@ -10,6 +6,7 @@ import { localMachines, startWorkerApi } from "../../support/worker-api";
 import {
   SYNTHETIC_CHAT,
   chatKeyOf,
+  requestTicket,
   syntheticEvents,
   windowDescriptor,
 } from "../../support/worker-device";
@@ -24,9 +21,10 @@ import {
   type WorkerHandles,
 } from "../../support/worker-job";
 
-// OpenAI's spend limit (C141) through the production worker, the real API and a fake model endpoint that refuses
-// for the limit: the job is put back unspent and its machine ends normally, new paid work is refused and no
-// machine is given out while the limit holds; once the limit lifts the same job runs again and completes.
+// OpenAI's spend limit (C141, C143) through the production worker, the real API and a fake model endpoint that
+// refuses for the limit: the job is put back unspent after a short delay and its machine ends normally, the device
+// is told when the job runs again. While the fake keeps refusing the job is refused
+// again and again and fails nothing; once the fake accepts, the same job completes on its next run.
 
 const WORKER = fileURLToPath(
   new URL(
@@ -76,7 +74,7 @@ function jobState(api: WorkerHandles, jobId: string) {
     .executeTakeFirstOrThrow();
 }
 
-test("a job OpenAI refuses for its spend limit is held unspent, new paid work is refused, and the job completes once the limit lifts", async () => {
+test("a job OpenAI refuses for its spend limit is put back unspent, again and again, and completes on its next run once OpenAI accepts", async () => {
   const api = await startApi();
   try {
     api.llm.limit(true);
@@ -90,62 +88,55 @@ test("a job OpenAI refuses for its spend limit is held unspent, new paid work is
       attempt: 1,
       // The runtime allows one attempt per job here; the refusal gave one back.
       max_attempts: 2,
-      run_after: refusedAt + LLM_LIMIT_PROBE_MS,
-      error_code: null,
+      run_after: refusedAt + LLM_SPEND_LIMIT_RETRY_MS,
+      error_code: "spend_limited",
     });
-    expect(await readSpendLimit(api.control)).toBe(refusedAt);
-
-    // Replicas notice within the cache interval: new paid work gets the reason and when to ask again.
-    api.clock.advance(LLM_LIMIT_CACHE_MS);
-    const next = windowDescriptor(syntheticEvents(3, 100), 100);
-    const { chatKey, ...descriptor } = next;
-    const refused = await first.session(
-      `/v2/chats/${chatKey}/windows`,
-      descriptor,
-    );
-    expect(refused.status).toBe(503);
-    expect(refused.headers.get("retry-after")).toBe(
-      String(LLM_LIMIT_PROBE_MS / 1000 - LLM_LIMIT_CACHE_MS / 1000),
-    );
-    const body = parseResponse(LlmBudgetReached, await refused.json());
-    if (body instanceof type.errors || body.kind === "unsupported")
-      throw new Error("Not a budget refusal");
-    expect(body.resetsAt).toBe(
-      new Date(refusedAt + LLM_LIMIT_PROBE_MS).toISOString(),
-    );
-
-    // A job queued while the limit holds gets no machine.
-    const waiting = await enqueueWindowJob(
-      api,
-      windowDescriptor(syntheticEvents(20, 200), 200),
-    );
-    await api.until(() =>
-      Promise.resolve(
-        api.lines.some((line) => line.includes('"machine.assignment_held"')),
-      ),
-    );
+    // The refused attempt spent nothing, so the ledger has no row for it.
     expect(
-      await api.control.db
-        .selectFrom("worker_machines")
-        .select("machine_id")
-        .where("job_id", "=", waiting)
-        .execute(),
+      await api.control.db.selectFrom("usage_ledger").selectAll().execute(),
     ).toEqual([]);
-    expect((await jobRow(api, waiting)).state).toBe("queued");
-    // That job has no device behind it; it is withdrawn so that it does not hold the one probe machine below.
-    await api.control.run(
-      api.control.db
-        .updateTable("jobs")
-        .set({ state: "cancelled" })
-        .where("id", "=", waiting),
-    );
 
-    // The limit is raised and the hold ends: the manager gives the waiting jobs machines, one at a time, and the
-    // first job runs again as the same job on a second attempt.
+    // The device is told when its job runs again, which costs it no try; the answer is the job row's own.
+    expect(await requestTicket(first.session, first.jobId)).toEqual({
+      status: 503,
+      retryAfter: String(LLM_SPEND_LIMIT_RETRY_MS / 1000),
+      result: {
+        kind: "llm_budget_reached",
+        resetsAt: new Date(refusedAt + LLM_SPEND_LIMIT_RETRY_MS).toISOString(),
+      },
+    });
+
+    // While OpenAI keeps refusing, the job runs again after each delay and is put back each time, failing nothing.
+    for (let attempt = 2; attempt <= 3; attempt++) {
+      api.clock.advance(LLM_SPEND_LIMIT_RETRY_MS);
+      // The device asks again as its lock lapsed: it takes the lock anew and sends the window's descriptor again,
+      // which hands the same job the new lock; accepted work is neither dropped nor duplicated.
+      await holdUploadLock(first.session, CHAT);
+      expect(await sendWindow(first.session, first.window)).toEqual({
+        status: 200,
+        body: { kind: "existing", jobId: first.jobId },
+      });
+      const machine = await bootedMachine(api, first.jobId);
+      const socket = await connectToJob(
+        api,
+        first.session,
+        first.jobId,
+        machine.port,
+      );
+      await streamWindow(socket, first.window, first.events);
+      expect(await exitCode(api, machine.machineId)).toBe(0);
+      expect(await jobState(api, first.jobId)).toMatchObject({
+        state: "queued",
+        attempt,
+        max_attempts: attempt + 1,
+        error_code: "spend_limited",
+      });
+    }
+    expect(api.llm.refusals).toBeGreaterThanOrEqual(3);
+
+    // The limit is raised: with no step of anyone's, the job's next run completes it.
     api.llm.limit(false);
-    api.clock.advance(LLM_LIMIT_PROBE_MS);
-    // The device asks again as its lock lapsed: it takes the lock anew and sends the window's descriptor again,
-    // which hands the same job the new lock; accepted work is neither dropped nor duplicated.
+    api.clock.advance(LLM_SPEND_LIMIT_RETRY_MS);
     await holdUploadLock(first.session, CHAT);
     expect(await sendWindow(first.session, first.window)).toEqual({
       status: 200,
@@ -162,7 +153,7 @@ test("a job OpenAI refuses for its spend limit is held unspent, new paid work is
     expect(await exitCode(api, machine.machineId)).toBe(0);
     expect(await jobState(api, first.jobId)).toMatchObject({
       state: "succeeded",
-      attempt: 2,
+      attempt: 4,
     });
     expect(api.llm.calls.some((call) => call.task === "extract_window")).toBe(
       true,
@@ -170,4 +161,4 @@ test("a job OpenAI refuses for its spend limit is held unspent, new paid work is
   } finally {
     await api.cleanup();
   }
-}, 90_000);
+}, 120_000);

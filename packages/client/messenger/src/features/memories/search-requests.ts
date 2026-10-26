@@ -106,7 +106,9 @@ export async function searchMemories(
     };
   return {
     kind:
-      body.kind === "tenant_unavailable" || body.kind === "search_unavailable"
+      body.kind === "tenant_unavailable" ||
+      body.kind === "search_unavailable" ||
+      body.kind === "llm_budget_reached"
         ? "unavailable"
         : "unsupported",
   };

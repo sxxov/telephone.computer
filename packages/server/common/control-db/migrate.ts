@@ -31,6 +31,7 @@ import { historyPauseMigration } from "./migrations/0028-history-pause";
 import { pendingPlanMigration } from "./migrations/0029-pending-plan";
 import { emailInvitationsMigration } from "./migrations/0030-email-invitations";
 import { llmSpendLimitMigration } from "./migrations/0031-llm-spend-limit";
+import { dropLlmSpendLimitMigration } from "./migrations/0032-drop-llm-spend-limit";
 import type { ControlSchema } from "./schema";
 
 export async function migrateControlDb(
@@ -73,6 +74,7 @@ export async function migrateControlDb(
         "0029-pending-plan": pendingPlanMigration,
         "0030-email-invitations": emailInvitationsMigration,
         "0031-llm-spend-limit": llmSpendLimitMigration,
+        "0032-drop-llm-spend-limit": dropLlmSpendLimitMigration,
       }),
     },
   });

@@ -17,8 +17,7 @@ import {
   runTenantBatch,
   type TenantStatement,
 } from "@server/common/tenant-db/queries/statements";
-import { LLM_LIMIT_PROBE_MS } from "../limits";
-import type { LlmBudget } from "../llm-budget";
+import { LLM_SPEND_LIMIT_RETRY_MS } from "../limits";
 import {
   awaitWriteSchema,
   type SchemaWait,
@@ -32,8 +31,6 @@ import {
 type EmbedBackfillDeps = {
   pool: TenantPool;
   embedder: Embedder;
-  /** OpenAI's spend limit as the API knows it (C141); a handler built without one runs ungated. */
-  budget?: LlmBudget;
   clock: Clock;
   logger: ReturnType<typeof createLogger>;
   /** Memories embedded per gateway call and written per tenant batch. */
@@ -117,7 +114,7 @@ async function embedPage(
       signal,
     },
   );
-  // OpenAI refused for its spend limit (the embedder recorded it): no call ran, so there is no usage to keep.
+  // OpenAI refused for its spend limit (C141): no call ran, so there is no usage to keep and no ledger row.
   if (embedded.kind === "spend_limited") return { kind: "held" };
   const effects = usageEffects(deps, control, job, tenantId, embedded.usage);
   if (embedded.kind !== "ok") {
@@ -208,11 +205,6 @@ export function createEmbedBackfillHandler(
     // Enqueued for a model this replica no longer embeds with; that model's vectors are retired.
     if (model !== deps.embedder.embedding.model)
       return { kind: "failed", errorCode: "embedding_model_changed" };
-    // OpenAI's spend limit is held: the job is accepted work, so it waits for the hold to end with its attempt
-    // returned, and no model call is made.
-    const check = await deps.budget?.admit();
-    if (check?.kind === "reached")
-      return { kind: "requeue", retryAfterMs: check.retryAfterSeconds * 1000 };
     // Before the page is read or embedded: the read names the text index, and no model call is wasted.
     const writable = await awaitWriteSchema(
       deps.pool,
@@ -246,9 +238,10 @@ export function createEmbedBackfillHandler(
         page,
         signal,
       );
-      // The refusal came from this very call: the job waits for the probe interval, as one held at the start.
+      // OpenAI refused this call for its spend limit (C143): the job is accepted work, so it waits with its attempt
+      // returned and asks again after the delay; nothing else holds it.
       if (indexed.kind === "held")
-        return { kind: "requeue", retryAfterMs: LLM_LIMIT_PROBE_MS };
+        return { kind: "requeue", retryAfterMs: LLM_SPEND_LIMIT_RETRY_MS };
       if (indexed.kind === "failed") return indexed;
       effects = indexed.effects;
     }

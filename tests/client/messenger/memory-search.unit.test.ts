@@ -163,6 +163,12 @@ test("a search says when other members' memories were not all read, and what it 
     // The server answers both with 503 (memory-search.ts); the body says which.
     () => json({ kind: "tenant_unavailable" }, 503),
     () => json({ kind: "search_unavailable" }, 503),
+    // OpenAI refused the query's embedding for its spend limit (C143): asked again later, like the others.
+    () =>
+      json(
+        { kind: "llm_budget_reached", resetsAt: "2026-11-01T00:00:30.000Z" },
+        503,
+      ),
     () => json({ kind: "archived", since: 1 }, 409),
     () => json({ kind: "internal_error", requestId: "request-1" }, 503),
   ];
@@ -172,6 +178,7 @@ test("a search says when other members' memories were not all read, and what it 
   expect(await ask()).toMatchObject({ kind: "memories", partial: true });
   expect(await ask()).toMatchObject({ kind: "memories", partial: true });
   expect(await ask()).toMatchObject({ kind: "memories", partial: false });
+  expect(await ask()).toEqual({ kind: "unavailable" });
   expect(await ask()).toEqual({ kind: "unavailable" });
   expect(await ask()).toEqual({ kind: "unavailable" });
   // A kind a newer API added is not read as an answer.

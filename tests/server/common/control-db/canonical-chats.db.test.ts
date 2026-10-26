@@ -191,7 +191,7 @@ test("0010 gives every account's WhatsApp group chat the group's shared id and l
         ),
       )}`.execute(db);
 
-    expect(await migrateControlDb(db)).toBe(22);
+    expect(await migrateControlDb(db)).toBe(23);
 
     const rows = new Map(
       (

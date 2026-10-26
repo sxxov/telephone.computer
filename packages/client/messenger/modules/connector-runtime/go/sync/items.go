@@ -30,8 +30,9 @@ const (
 	// chat's history items wait for the change feed, a continue or a resume, or
 	// the period's end, and its live windows go on.
 	outcomeHistoryPaused
-	// outcomeSpendHeld: OpenAI's spend limit holds new paid work (C141, llm_budget_reached). The
-	// chat's items wait out the API's hold, spending no attempt, and then ask again.
+	// outcomeSpendHeld: OpenAI's spend limit refused the item's job and the API put it back to run again
+	// (C143, llm_budget_reached on its stream ticket). The item waits until then, spending no attempt, and
+	// asks again, however many times the limit refuses the job.
 	outcomeSpendHeld
 	// outcomeFailed gives the item up: the API refused it for good.
 	outcomeFailed
@@ -48,8 +49,8 @@ type outcome struct {
 
 func done() outcome { return outcome{kind: outcomeDone} }
 
-// spendHold is how long a chat's items wait after llm_budget_reached: the API's Retry-After, within
-// spendHoldMin and spendHoldMax; an answer that names none waits the ceiling.
+// spendHold is how long a chat's items wait after llm_budget_reached: the API's Retry-After (until its job runs
+// again), within spendHoldMin and spendHoldMax; an answer that names none waits the ceiling.
 func spendHold(retryAfter time.Duration) time.Duration {
 	if retryAfter <= 0 {
 		return spendHoldMax
@@ -257,9 +258,6 @@ func (s *Service) enqueueAnswer(result answer) outcome {
 	case "history_paused":
 		// The same wait, for the history alone.
 		return outcome{kind: outcomeHistoryPaused, after: result.RetryAfter, code: result.Kind}
-	case "llm_budget_reached":
-		// Retry-After is the end of the API's hold on new paid work (OpenAI's spend limit, C141).
-		return outcome{kind: outcomeSpendHeld, after: result.RetryAfter, code: result.Kind}
 	case "capacity_exhausted", "tenant_unavailable":
 		return retry(result.Kind, result.RetryAfter)
 	case "invalid_request":
@@ -288,8 +286,8 @@ func (s *Service) streamOutcome(result streamResult, err error) outcome {
 	case streamPaused:
 		return outcome{kind: outcomeHistoryPaused, after: result.After, code: "history_paused"}
 	case streamSpendHeld:
-		// The server keeps the job queued; the item asks again when the hold ends, and a ticket request
-		// finds the same job (the enqueue is idempotent), without a try or an attempt spent.
+		// The server keeps the job queued to run again; the item asks again then, and the enqueue finds the
+		// same job (it is idempotent), without a try or an attempt spent.
 		return outcome{kind: outcomeSpendHeld, after: result.After, code: "llm_budget_reached"}
 	}
 	switch result.Code {

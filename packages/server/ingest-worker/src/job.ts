@@ -37,8 +37,9 @@ async function finish(
       signal,
     );
     if (result.kind === "lost") return EXIT.lost;
-    // OpenAI's spend limit is no failure of the job (C141): the API put it back to run after the probe
-    // interval, so the machine ends normally, as a history job requeued from its checkpoint does.
+    // OpenAI's spend limit is no failure of the job (C141, C143): the API put it back to run again after a
+    // short delay, so the machine ends normally, as a history job requeued from its checkpoint does. The device
+    // asks for a new ticket and is told when the job runs again.
     if (outcome.code !== "spend_limited") return EXIT.failed;
     stream.close(REQUEUED_CLOSE_CODE);
     return EXIT.done;
