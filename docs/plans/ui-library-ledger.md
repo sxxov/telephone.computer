@@ -36,7 +36,7 @@ Commit columns; the orchestrator adds rows. Status: `open`, `doing`, `done` (wit
 | DC-08 | Paged section | PagedRows, Devices, Spaces, ChatApps, Members (×2) | PagedSection, usePagedRead | UL-05, UL-12 | done: settings and chat settings `299f4004`, Space members and links `b9b558fa` |
 | DC-09 | List status and empty state | 11 status components, 7 private Status views | ListStatus, EmptyState | UL-12 | done: settings and chat settings `299f4004`, Spaces `b9b558fa`, old status views gone `93f0b2f7` |
 | DC-10 | Callout and notice | ≥11 shapes (ChatsNotices, NoticePill, HistoryNotice, SpaceBannersView, PlainNote, pairing Notice …) | Callout | UL-15 | done: Callout `78f2750d`; Spaces' notes and banners `b9b558fa`; FormSection `callout` gone, FormBlock + Callout own it `93f0b2f7` |
-| DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | doing: Menu `cfa72747`; AttachMenu `116a0b12`; SourcesMenu `2f06fd38`; long-press on ContextMenu (iOS module compiled in UL-07b) |
+| DC-11 | Menu | OverflowMenu (module), SelectMenu (drawn shadow), AttachMenu and SourcesMenu (baseline), long-press | Menu, ContextMenu | UL-14 | done: Menu `cfa72747`; AttachMenu `116a0b12`; SourcesMenu `2f06fd38`; ContextMenu on context-preview, iOS module compiled and checked on the Simulator `731033fa` |
 | DC-12 | Sheet | form sheet, BottomSheet, ReplySheet, MemoriesSheetView ×2, CountrySheet, SignInSheet | Sheet | UL-14 | done: Sheet `cfa72747`; ReplySheet `116a0b12`, memory sheet `2f06fd38`, SignInSheet `299f4004`; old Sheet and BottomSheet gone `93f0b2f7` |
 | DC-13 | Confirmation | ConfirmDialog, ConfirmHost, presentActions, 13 factories, 14 Alert.alert | dialogs | UL-14 | done: dialogs everywhere; ConfirmHost and presentActions gone, PickerHost folded into DialogHost `93f0b2f7` |
 | DC-14 | Transient notice | kit Snackbar (unused; its Android native handler is missing on the dev client, UL-04), RememberRowView ×2 | snackbar | UL-14 | done: snackbar `cfa72747`, RememberRowView gone `116a0b12`, snackbar above the keyboard `24ee7d36` |
@@ -112,7 +112,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-12 | Chats on iOS against WhatsApp | ScreenHeader, Row chat density | UL-16, UL-20 | doing: built `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-13 | Chats on Android against WhatsApp | ScreenHeader details; the rounded container stays (owner, RFC §11) | UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-14 | More space between title and pills | `headerTitleToControl` | UL-07 (header measured), UL-16, UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
-| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | doing: pills on Chats `c5f1e36a`; Android pill shape and no outline in UL-07b |
+| R3-15 | Spaces as scrolling pills with add | R-7, ChipBar | UL-11, UL-20 | done in code: pills on Chats `c5f1e36a`, Android full pills with no outline `731033fa`; frames at UL-31 |
 | R3-16 | Android search bar too tall | R-6, SearchField 48 dp | UL-07 (48 dp spike), UL-13 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-17 | Remove the duplicate search icon | ScreenHeader | UL-20 | done on Android `c5f1e36a`; iOS frames wait for UL-07b |
 | R3-18 | iOS search at the top | R-6, ScreenHeader | UL-16, UL-20 | doing: built `c5f1e36a`; iOS frames wait for UL-07b |
@@ -122,7 +122,7 @@ Owner: the token, rule or component that fixes it at the root. Card: where the s
 | R3-22 | Pure greyscale greys | R-2, palette | UL-02 | open |
 | R3-23 | At the bottom, messages sit above the collapsed strip | conversation list inset | UL-21 | done in code `116a0b12`: the timeline follows its end as the strip arrives (test fails on the old code); frames at UL-31 |
 | R3-24 | Memory sheet text and spacing | Sheet, type styles | UL-14, UL-22 | done in code `2f06fd38`; Android frame pending (emulator overloaded) |
-| R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | doing: ContextMenu on context-preview `cfa72747`; iOS check waits for UL-07b |
+| R3-25 | Long-press menu without shadow | R-9, ContextMenu (iOS on `modules/context-preview`: the spike removed the shadow) | UL-07b (spike), UL-14, UL-21 | done: ContextMenu on context-preview `cfa72747`; the preview has no shadow on the iOS 27 Simulator `731033fa` |
 | R3-26 | Reply sheet: no shadow, backdrop shading | R-9, Sheet scrim | UL-14, UL-21 | done in code `116a0b12`: reply sheet on the modal surface, no shadow, the rest dimmed; `scrim: none` removed; frames at UL-31 |
 | R3-27 | Fill icon means "into the input", quiet colour | IconButton `secondary`; icon `arrow.down.to.line` / `vertical_align_bottom` | UL-11, UL-21 | done in code `116a0b12`: quiet IconButton with the Insert icon fills the composer (ui.md §3.2); frames at UL-31 |
 | R3-28 | One search bar look | R-6, SearchField | UL-13 | done in code: Forward `116a0b12`, Choose Chats `b9b558fa`; frames at UL-31 |
