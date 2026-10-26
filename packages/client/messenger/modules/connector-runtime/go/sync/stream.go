@@ -37,6 +37,10 @@ const (
 	// Space's history (or this member's) is paused (BP-04); After is the
 	// period's end.
 	streamPaused
+	// streamSpendHeld: the API gives no job a machine while OpenAI's spend limit
+	// holds (C141, llm_budget_reached); After is the hold's end. The job stays
+	// queued on the server, and the item waits the hold out and asks for its ticket again.
+	streamSpendHeld
 )
 
 type streamResult struct {
@@ -96,6 +100,9 @@ func (s *Service) streamJob(ctx context.Context, jobID string, session *streamSe
 				return streamResult{End: streamFinished}, nil
 			case "history_paused":
 				return streamResult{End: streamPaused, After: issued.RetryAfter}, nil
+			case "llm_budget_reached":
+				// Not a try: the hold can last days, and the job is accepted work that waits for it.
+				return streamResult{End: streamSpendHeld, After: issued.RetryAfter}, nil
 			case "upload_lock_required":
 				return streamResult{End: streamLockLost}, nil
 			case "unknown_job":

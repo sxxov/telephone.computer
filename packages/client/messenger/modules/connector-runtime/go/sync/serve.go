@@ -225,6 +225,8 @@ func targetStreamEnd(job TargetJob, result streamResult, refined *Refined) JobSt
 		return failedStream("unknown_job")
 	case streamLockLost:
 		return failedStream("upload_lock_required")
+	case streamSpendHeld:
+		return failedStream("llm_budget_reached")
 	}
 	return failedStream("stream_exhausted")
 }

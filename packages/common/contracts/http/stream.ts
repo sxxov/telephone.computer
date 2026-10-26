@@ -1,5 +1,5 @@
 import { type } from "arktype";
-import { HistoryPaused, Unauthenticated } from "./errors";
+import { HistoryPaused, LlmBudgetReached, Unauthenticated } from "./errors";
 
 /** Job ids are UUIDv7 tokens minted by the API. */
 export const JobId = type("string > 0")
@@ -27,7 +27,10 @@ const Queued = type({
  * comes with `Retry-After`: the job has no machine yet. `history_paused` (BP-04) is a
  * `history` job with no machine that its Space's history pause (or the member's own)
  * keeps from getting one: the device waits for the change feed instead of asking again;
- * a job that already has a machine finishes its current window.
+ * a job that already has a machine finishes its current window. `llm_budget_reached` (C141)
+ * is a job with no machine while OpenAI's spend limit holds: the API gives no job a machine
+ * then, so the device waits for `Retry-After` (the hold's end) without counting tries, and
+ * asks again for the same job; `queued` stays for a job waiting its turn.
  */
 export const IssueStreamTicketResult = type({
   "+": "reject",
@@ -37,6 +40,7 @@ export const IssueStreamTicketResult = type({
 })
   .or(Queued)
   .or(HistoryPaused)
+  .or(LlmBudgetReached)
   .or({ "+": "reject", kind: "'job_finished'" })
   .or({ "+": "reject", kind: "'unknown_job'" })
   .or({ "+": "reject", kind: "'upload_lock_required'" })

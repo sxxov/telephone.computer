@@ -366,6 +366,10 @@ describe("worker and ticket HTTP contracts", () => {
           resetsAt: "2026-11-01T00:00:00.000Z",
         },
       ],
+      [
+        IssueStreamTicketResult,
+        { kind: "llm_budget_reached", resetsAt: "2026-11-01T00:10:00.000Z" },
+      ],
       [IssueStreamTicketResult, { kind: "upload_lock_required" }],
       [JobStreamRefusal, { kind: "worker_starting" }],
       [JobStreamRefusal, { kind: "queued", position: 3 }],

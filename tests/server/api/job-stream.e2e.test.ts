@@ -1,4 +1,6 @@
+import { LLM_LIMIT_CACHE_MS, LLM_LIMIT_PROBE_MS } from "@server/api/limits";
 import { ticketDigest } from "@server/common/control-db/queries/job-streams";
+import { recordSpendLimit } from "@server/common/control-db/queries/llm-spend-limit";
 import type { ControlDb } from "@server/common/control-db/client";
 import { expect, test } from "bun:test";
 import {
@@ -219,6 +221,54 @@ test("a job without a machine answers queued with its position, and later positi
         result: { kind: "queued", position: 3 },
       },
     ]);
+  } finally {
+    await api.cleanup();
+  }
+}, 30_000);
+
+test("a queued job answers llm_budget_reached with the hold's end while OpenAI's limit holds, and queued again after it", async () => {
+  const api = await startApi(1);
+  try {
+    const device = await phone(api, "limit-phone");
+    const busy = await requestedJob(api, "refine", device.deviceId);
+    await assignedMachine(api, busy);
+    const waiting = await requestedJob(
+      api,
+      "suggest",
+      device.deviceId,
+      api.clock.now() + 3_600_000,
+    );
+    expect(await requestTicket(device.session, waiting)).toEqual({
+      status: 503,
+      retryAfter: "1",
+      result: { kind: "queued", position: 1 },
+    });
+
+    // OpenAI refused a call; replicas notice within the cache interval. No job gets a machine until the hold
+    // ends, so the waiting job is told when to ask again instead of its place in the queue.
+    const refusedAt = api.clock.now();
+    await api.control.run(recordSpendLimit(api.control, refusedAt));
+    api.clock.advance(LLM_LIMIT_CACHE_MS);
+    expect(await requestTicket(device.session, waiting)).toEqual({
+      status: 503,
+      retryAfter: String((LLM_LIMIT_PROBE_MS - LLM_LIMIT_CACHE_MS) / 1000),
+      result: {
+        kind: "llm_budget_reached",
+        resetsAt: new Date(refusedAt + LLM_LIMIT_PROBE_MS).toISOString(),
+      },
+    });
+    // A job that already has its machine is not held back by it.
+    expect((await requestTicket(device.session, busy)).result.kind).toBe(
+      "issued",
+    );
+
+    // The hold ends: the job is queued for a machine again.
+    api.clock.advance(LLM_LIMIT_PROBE_MS - LLM_LIMIT_CACHE_MS);
+    expect(await requestTicket(device.session, waiting)).toEqual({
+      status: 503,
+      retryAfter: "1",
+      result: { kind: "queued", position: 1 },
+    });
   } finally {
     await api.cleanup();
   }

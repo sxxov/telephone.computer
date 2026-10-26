@@ -241,6 +241,18 @@ function suggestionRoutes(
   };
 }
 
+/** How stream tickets live, are purged, and tell a device without a machine when to ask again. */
+function ticketPolicy(
+  policy: r<WorkerPool["policy"]>,
+  retry: r<Parameters<typeof createStreamTicketRoutes>[3]["retry"]>,
+) {
+  return {
+    ttlMs: policy.streamTicketTtlMs,
+    purgeLimit: policy.streamTicketPurgeBatch,
+    retry,
+  };
+}
+
 /**
  * The device and worker sides of worker jobs. `stream` (mounted at
  * `/v2/jobs`) reads no session and goes before the session middleware;
@@ -302,11 +314,13 @@ export function createWorkerRoutes(
     sourceStatus: sourceStatusRoutes(db, clock, logger, worker),
     sourceChanges: sourceChangeRoutes(db, clock, logger, jobs, worker),
     ...suggestionRoutes(db, logger, jobs, worker),
-    tickets: createStreamTicketRoutes(tickets, clock, logger, {
-      ttlMs: policy.streamTicketTtlMs,
-      purgeLimit: policy.streamTicketPurgeBatch,
-      retry,
-    }),
+    tickets: createStreamTicketRoutes(
+      tickets,
+      clock,
+      logger,
+      ticketPolicy(policy, retry),
+      worker.budget,
+    ),
     private: createInternalJobRoutes(
       {
         jobs,

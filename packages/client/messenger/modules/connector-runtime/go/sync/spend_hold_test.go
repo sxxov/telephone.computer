@@ -130,3 +130,42 @@ func TestAHistoryRunRefusedForTheSpendLimitWaitsTheHoldAndThenStarts(t *testing.
 		t.Fatalf("%d run requests, want the refused one and the one after the hold", api.count(runs))
 	}
 }
+
+// A job the API accepted and put back to wait for OpenAI's limit (C141) is accepted work: its stream ticket is
+// refused llm_budget_reached while the hold lasts, and the device must not give the item up however long that is. The
+// ticket loop gives up after streamAttempts tries and an item after maxAttempts; a hold costs neither.
+func TestADeferredJobHeldFarLongerThanTheTicketTriesIsNeverGivenUpAndThenStreams(t *testing.T) {
+	db, store := openTestStore(t)
+	saveMessage(t, store, "m0", time.Now().Add(-time.Hour), "hello")
+	clock := newFakeClock(time.Now().Add(time.Hour))
+	api := newFakeAPI(t, clock)
+	wait := 10 * time.Minute
+	api.llmHeldTickets[testChat.Key()] = wait
+	service, hints := startTestService(t, testConfig(db, api, clock), store)
+	tickets := "POST /v2/jobs/job-1/stream-ticket"
+	// More refused tickets than the loop's tries, over more time than its two hours.
+	rounds := streamAttempts + 10
+	for round := 1; round <= rounds; round++ {
+		awaitStatus(t, hints, func() bool { return api.count(tickets) == round && service.locks.count() == 0 })
+		attempts, due := heldItem(t, service)
+		if attempts != 0 {
+			t.Fatalf("after %d refused tickets the item has spent %d attempts", round, attempts)
+		}
+		waitUntil(t, func() bool { return clock.hasWaiter(time.UnixMilli(due)) })
+		clock.Advance(wait)
+	}
+	if status, _ := service.Status(context.Background()); status.Failed != 0 {
+		t.Fatalf("an item failed while the limit held: %+v", status)
+	}
+	// The limit is raised: the same job is streamed, and was never enqueued twice.
+	api.mu.Lock()
+	delete(api.llmHeldTickets, testChat.Key())
+	api.mu.Unlock()
+	awaitStatus(t, hints, func() bool { return itemsIn(t, db, "done") == 1 })
+	if texts := streamedTexts(api); len(texts) != 1 || texts[0] != "hello" {
+		t.Fatalf("streamed %v", texts)
+	}
+	if len(api.jobs) != 1 {
+		t.Fatalf("%d jobs on the server, want the one the window made", len(api.jobs))
+	}
+}

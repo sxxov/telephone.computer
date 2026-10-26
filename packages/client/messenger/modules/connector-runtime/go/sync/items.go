@@ -287,6 +287,10 @@ func (s *Service) streamOutcome(result streamResult, err error) outcome {
 		return retry("stream_exhausted", 0)
 	case streamPaused:
 		return outcome{kind: outcomeHistoryPaused, after: result.After, code: "history_paused"}
+	case streamSpendHeld:
+		// The server keeps the job queued; the item asks again when the hold ends, and a ticket request
+		// finds the same job (the enqueue is idempotent), without a try or an attempt spent.
+		return outcome{kind: outcomeSpendHeld, after: result.After, code: "llm_budget_reached"}
 	}
 	switch result.Code {
 	case "lease_lost", "worker_error", "not_requesting_device", "worker_silent":

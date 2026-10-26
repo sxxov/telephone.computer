@@ -128,6 +128,8 @@ type fakeAPI struct {
 	// llmHeld answers the chat's window and history enqueues llm_budget_reached (C141: OpenAI's
 	// spend limit holds) with this Retry-After, until the test lifts it.
 	llmHeld map[string]time.Duration
+	// llmHeldTickets does the same for the stream tickets of the chat's queued jobs.
+	llmHeldTickets map[string]time.Duration
 	// historyPaused answers the chat's history run starts history_paused (BP-04)
 	// with this Retry-After, until the test lifts it; pausedTickets does the same
 	// for the stream tickets of the chat's history jobs.
@@ -187,7 +189,7 @@ type fakeAPI struct {
 
 func newFakeAPI(t *testing.T, clock Clock) *fakeAPI {
 	api := &fakeAPI{t: t, clock: clock, lockGeneration: map[string]int64{}, lockExpires: map[string]time.Time{},
-		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{}, llmHeld: map[string]time.Duration{},
+		lockTTL: 30 * time.Second, otherDevice: map[string]bool{}, notEntitled: map[string]bool{}, quotaExhausted: map[string]time.Duration{}, llmHeld: map[string]time.Duration{}, llmHeldTickets: map[string]time.Duration{},
 		historyPaused: map[string]time.Duration{}, pausedTickets: map[string]time.Duration{},
 		registered: map[string]bool{}, jobs: map[string]*fakeJob{}, byDigest: map[string]string{},
 		tickets: map[string]string{}, contextReply: make(chan json.RawMessage, 1), held: map[sourceKey]bool{}}
@@ -469,6 +471,8 @@ func (f *fakeAPI) ticket(w http.ResponseWriter, id string) {
 		f.answer(w, 409, map[string]any{"kind": "job_finished"})
 	case job.kind == "history" && f.pausedTickets[job.chatKey] > 0:
 		f.refuseHistoryPaused(w, f.pausedTickets[job.chatKey])
+	case f.llmHeldTickets[job.chatKey] > 0:
+		f.refuseLlmHeld(w, f.llmHeldTickets[job.chatKey])
 	case f.queuedTickets > 0:
 		f.queuedTickets--
 		w.Header().Set("Retry-After", "7")
