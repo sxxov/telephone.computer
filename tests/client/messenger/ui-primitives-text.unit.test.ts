@@ -125,10 +125,192 @@ test("Text: the last two words of plain prose are tied on both platforms; a snip
       "words to select",
     );
     expect(words({ children: "A B C", mono: true })).toBe("A B C");
+    // A heading, and centred words, keep their last two words whatever the lines come to (AD5-3).
     expect(words({ textStyle: "heading", children: "A heading here" })).toBe(
-      "A heading here",
+      `A heading${TIED}here`,
+    );
+    expect(
+      words({
+        textStyle: "supporting",
+        align: "center",
+        children: "Centred words here",
+      }),
+    ).toBe(`Centred words${TIED}here`);
+  });
+});
+
+test("Text: a message's words (`message`) keep their own numbers and are tied only at their last pair; a number is tied to its unit in other prose and nowhere else (AD5-3, AD5-8)", () => {
+  const TIED = "\u00a0";
+  const words = (props: r<Record<string, unknown>>) =>
+    textStyleOf(Text, { textStyle: "body", ...props }).children;
+  onEach(() => {
+    expect(words({ children: "Pay 10 dollars at 8 pm", message: true })).toBe(
+      `Pay 10 dollars at 8${TIED}pm`,
+    );
+    // Prose ties a number to its unit wherever it falls, and the last pair as before.
+    expect(words({ children: "the 48 dp field is tall" })).toBe(
+      `the 48${TIED}dp field is${TIED}tall`,
+    );
+    expect(words({ children: "up to 20 MB of room" })).toBe(
+      `up to 20${TIED}MB of${TIED}room`,
+    );
+    // A noun that counts is no unit: the number may part from it.
+    expect(words({ children: "up to 10,000 messages" })).toBe(
+      `up to 10,000 messages`.replace(/ ([^ ]+)$/, `${TIED}$1`),
+    );
+    // A snippet, selectable words and a code are the person's or the system's as they are.
+    expect(words({ children: "the 48 dp field", lines: 2 })).toBe(
+      "the 48 dp field",
+    );
+    expect(words({ children: "the 48 dp field", selectable: true })).toBe(
+      "the 48 dp field",
+    );
+    expect(words({ textStyle: "heading", children: "about 48 dp" })).toBe(
+      `about 48${TIED}dp`,
     );
   });
+});
+
+/** The text the mounted component drew, and what it reports after layout. */
+function laid(
+  mounted: ReturnType<typeof mount>,
+  lines: readonly { text: string; width: number }[],
+): void {
+  const [drawn] = nodes(mounted.tree, "Text");
+  const report = drawn?.props.onTextLayout as
+    ((event: unknown) => void) | undefined;
+  report?.({ nativeEvent: { lines } });
+  mounted.flush();
+}
+
+test("Text: the last pair stays tied while it holds; a pair that broke is set as the platform sets it; one that left a short line is tried without, and comes back if the text then ends on a word alone (AD5-3)", () => {
+  const TIED = "\u00a0";
+  const sentence = "Could not prepare suggestions.";
+  const pair = `prepare${TIED}suggestions.`;
+  const tied = `Could not ${pair}`;
+  onEach(() => {
+    env.window = { ...env.window, width: 390 };
+    const mounted = mount(Text, { textStyle: "body", children: sentence });
+    const children = () => nodes(mounted.tree, "Text")[0]?.props.children;
+    const listening = () =>
+      nodes(mounted.tree, "Text")[0]?.props.onTextLayout !== undefined;
+    // iOS reads the lines once more for the balance pass: one line of nothing to balance ends it.
+    const settled = () => {
+      laid(mounted, [{ text: "x", width: 1 }]);
+      return listening();
+    };
+    expect(children()).toBe(tied);
+    // The pair broke across two lines: the platform sets the lines, and the text stops reading them.
+    laid(mounted, [
+      { text: "Could not", width: 70 },
+      { text: "prepare", width: 70 },
+      { text: "suggestions.", width: 90 },
+    ]);
+    expect(children()).toBe(sentence);
+    expect(settled()).toBe(false);
+    // A new window width asks again.
+    env.window = { ...env.window, width: 430 };
+    mounted.update({ textStyle: "body", children: sentence });
+    expect(children()).toBe(tied);
+    // Whole, but a short line before it: tried without the tie; the platform's lines end on a word alone, so the tie comes back.
+    laid(mounted, [
+      { text: "Could not", width: 70 },
+      { text: pair, width: 150 },
+    ]);
+    expect(children()).toBe(sentence);
+    expect(listening()).toBe(true);
+    // A platform may report the tied lines again once the text is drawn without the tie: that is not the text without it.
+    laid(mounted, [
+      { text: "Could not", width: 70 },
+      { text: pair, width: 150 },
+    ]);
+    expect(children()).toBe(sentence);
+    expect(listening()).toBe(true);
+    laid(mounted, [
+      { text: "Could not prepare", width: 160 },
+      { text: "suggestions.", width: 60 },
+    ]);
+    expect(children()).toBe(tied);
+    expect(settled()).toBe(false);
+    // The same, but the platform's lines do not end on a word alone: they stay.
+    env.window = { ...env.window, width: 500 };
+    mounted.update({ textStyle: "body", children: sentence });
+    laid(mounted, [
+      { text: "Could not", width: 70 },
+      { text: pair, width: 150 },
+    ]);
+    laid(mounted, [
+      { text: "Could", width: 40 },
+      { text: "not prepare", width: 100 },
+      { text: "suggestions. now", width: 120 },
+    ]);
+    expect(children()).toBe(sentence);
+    expect(settled()).toBe(false);
+  });
+});
+
+test("Text on iOS: uneven lines (a short one before the last) are set again at a narrower width, and the narrower width stays only if the lines come out the better (AD5-3)", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  env.window = { ...env.window, width: 391 };
+  const text = "Jom makan tengah hari lepas mesyuarat esok?";
+  const TIED = "\u00a0";
+  const pair = `mesyuarat${TIED}esok?`;
+  const uneven = [
+    { text: "Jom makan tengah", width: 215 },
+    { text: "hari lepas", width: 108 },
+    { text: pair, width: 190 },
+  ];
+  const orphan = [
+    { text: "Jom makan tengah", width: 215 },
+    { text: "hari lepas mesyuarat", width: 235 },
+    { text: "esok?", width: 60 },
+  ];
+  // The tie settles first (a short line before the pair: tried without it, which ends on "esok?", so the tie stays).
+  const settle = (view: ReturnType<typeof mount>) => {
+    laid(view, uneven);
+    laid(view, orphan);
+  };
+  const mounted = mount(Text, { textStyle: "body", children: text });
+  const maxWidth = () =>
+    (styleOf(nodes(mounted.tree, "Text")[0]!) as { maxWidth?: number })
+      .maxWidth;
+  expect(maxWidth()).toBeUndefined();
+  settle(mounted);
+  laid(mounted, uneven);
+  // An even share of the three lines, with room for a word: narrower than the widest.
+  expect(maxWidth()).toBe(Math.ceil(((215 + 108 + 190) / 3) * 1.12));
+  // The lines at that width: no more of them, none shorter than the shortest was: kept.
+  laid(mounted, [
+    { text: "Jom makan", width: 135 },
+    { text: "tengah hari lepas", width: 191 },
+    { text: pair, width: 190 },
+  ]);
+  expect(maxWidth()).toBe(Math.ceil(((215 + 108 + 190) / 3) * 1.12));
+  expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
+  // Another text: its narrower lines are worse (a line more), so it goes back to the platform's width.
+  env.window = { ...env.window, width: 392 };
+  mounted.update({ textStyle: "body", children: text });
+  expect(maxWidth()).toBeUndefined();
+  settle(mounted);
+  laid(mounted, uneven);
+  expect(maxWidth()).toBeDefined();
+  laid(mounted, [
+    { text: "Jom makan", width: 135 },
+    { text: "tengah hari", width: 120 },
+    { text: "lepas", width: 50 },
+    { text: pair, width: 190 },
+  ]);
+  expect(maxWidth()).toBeUndefined();
+  // Android's own breaking balances the lines: nothing is read for it.
+  useThemeKind("android");
+  env.system.os = "android";
+  const android = mount(Text, { textStyle: "body", children: text });
+  laid(android, uneven);
+  expect(
+    (styleOf(nodes(android.tree, "Text")[0]!) as { maxWidth?: number })
+      .maxWidth,
+  ).toBeUndefined();
 });
 
 test("Text: each style draws its own size, line height and weight, on both platforms", () => {
@@ -450,4 +632,47 @@ test("Icon: a glyph inside an avatar takes the avatar's role from the marks, and
     expect({ kind, sizes: drawn(1) }).toEqual({ kind, sizes: expected });
     expect({ kind, sizes: drawn(1.3) }).toEqual({ kind, sizes: expected });
   });
+});
+
+test("Text on iOS: a centred heading whose last line is a stub is set again at an even share, and stays centred; Android is left to its own breaking (AD5-3)", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  env.window = { ...env.window, width: 393 };
+  const heading = "Your Space makes its memories from the chats you pick";
+  const stub = [
+    { text: "Your Space makes its", width: 385 },
+    { text: "memories from the chats", width: 445 },
+    { text: "you pick", width: 149 },
+  ];
+  const mounted = mount(Text, {
+    textStyle: "heading",
+    align: "center",
+    children: heading,
+  });
+  const style = () =>
+    styleOf(nodes(mounted.tree, "Text")[0]!) as {
+      maxWidth?: number;
+      alignSelf?: string;
+    };
+  expect(style().maxWidth).toBeUndefined();
+  laid(mounted, stub);
+  // An even share of the three lines with room for a word, narrower than the widest, centred in its place.
+  expect(style().maxWidth).toBe(Math.ceil(((385 + 445 + 149) / 3) * 1.12));
+  expect(style().alignSelf).toBe("center");
+  // Set at that width: no more lines, the shortest not shorter than the stub was: kept, and the text stops reading.
+  laid(mounted, [
+    { text: "Your Space makes", width: 330 },
+    { text: "its memories from", width: 350 },
+    { text: "the chats you pick", width: 360 },
+  ]);
+  expect(style().maxWidth).toBe(Math.ceil(((385 + 445 + 149) / 3) * 1.12));
+  expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
+  useThemeKind("android");
+  env.system.os = "android";
+  const android = mount(Text, {
+    textStyle: "heading",
+    align: "center",
+    children: heading,
+  });
+  expect(nodes(android.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
 });

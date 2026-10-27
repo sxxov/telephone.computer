@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   AskField,
   ReplySheet,
@@ -11,12 +11,14 @@ import { useTheme } from "../../theme/useTheme";
 import { NOTHING, Variant, Variants } from "../Demo";
 
 /**
- * The reply sheet as the conversation shows it: over the screen dimmed by the
- * modal scrim (§0 R-9), so its own surface reads against the scrim and not
- * against the page it is catalogued on, which in light on Android is the
- * sheet's own tone (AD3-2). It is square-cornered, as a screen's scrim is: a
- * rounded box with the card's radius round a sheet of twice that radius left
- * the corner margin wider than the sides' (AD4-9).
+ * The reply sheet as the conversation shows it: over a dimmed screen (§0
+ * R-9), so its own surface reads against the dim and not against the page it
+ * is catalogued on, which in light on Android is the sheet's own tone (AD3-2).
+ * The dim is the sample's own, a trace of the modal scrim, so the box is a
+ * quiet step darker than the page and not a slab (AD4-9). It is
+ * square-cornered, as a screen's scrim is: a rounded box with the card's
+ * radius round a sheet of twice that radius left the corner margin wider than
+ * the sides' (AD4-9).
  */
 function OverScrim(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
@@ -28,7 +30,12 @@ function OverScrim(props: r<{ children: ReactNode }>) {
         backgroundColor: theme.color.surface.screen.base,
       }}
     >
-      <Surface level="scrim" />
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          { backgroundColor: theme.color.scrim.sample },
+        ]}
+      />
       {props.children}
     </View>
   );

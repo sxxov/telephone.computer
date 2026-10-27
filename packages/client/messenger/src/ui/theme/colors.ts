@@ -14,6 +14,7 @@ import {
   ON_MEDIA,
   PRESSED_ON_ACCENT,
   SCRIM,
+  SCRIM_SAMPLE,
   STATUS,
   type Tone,
 } from "./reference";
@@ -137,6 +138,8 @@ export const COLOR_ROLES = {
     modal: both(SCRIM),
     /** The pill behind the time on a photo. */
     media: both(MEDIA_SCRIM),
+    /** The dim of a catalogue sample of an overlay: lighter than the modal scrim, which the sample's box would show as a slab (AD4-9). */
+    sample: both(SCRIM_SAMPLE),
   },
   /** Colours the content owns. */
   content: {

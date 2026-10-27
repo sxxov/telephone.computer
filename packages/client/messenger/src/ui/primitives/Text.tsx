@@ -1,6 +1,18 @@
-import type { ReactNode } from "react";
-import { Text as NativeTextView } from "react-native";
-import { tieEnd } from "../../lib/tie";
+import { useState, type ReactNode } from "react";
+import {
+  Text as NativeTextView,
+  useWindowDimensions,
+  type TextLayoutEventData,
+} from "react-native";
+import {
+  balanceWidth,
+  evener,
+  orphaned,
+  tieLast,
+  tieNumbers,
+  tieVerdict,
+  type SetLine,
+} from "../../lib/tie";
 import { nativeFont, type TypeStyleName } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useLayout } from "./layout";
@@ -30,13 +42,20 @@ export type TextProps = {
   /** A section's or a page's title, announced as a heading. */
   heading?: boolean;
   layout?: Layout;
+  /**
+   * The words are a person's message in a bubble (AD5-3): its own words, so no
+   * number is tied to its unit, and only the last two are tied, only while the
+   * pair fits the line with room to spare. A bubble shrinks to its words, so a
+   * pair forced onto one line at a narrow measure breaks into one-word lines.
+   */
+  message?: boolean;
   /** The words, and any `LinkText` inside them. */
   children: ReactNode;
 };
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
-/** iOS: the system's label strategy; React Native's own is `none`, a plain greedy break. The last words are tied by `tiedEnd`. */
+/** iOS: the system's label strategy; React Native's own is `none`, a plain greedy break. The last words are tied by `ProseText`. */
 const LINE_BREAK_IOS = "standard";
 
 /** Whether a style sets prose, a paragraph of running words, as against a heading or a label, a short run of them. */
@@ -48,7 +67,7 @@ function isProse(style: TypeStyleName): boolean {
  * Android's line breaking, by what the text is (AD3-3, AD4-8). Balanced lines
  * (near-equal lengths) suit a short run of words: a heading, a label, centred
  * words. Prose fills its measure, each line as full as it can be, and only
- * avoids a short last line (`tiedEnd`), as iOS's does: balanced, a two-line
+ * avoids a short last line (`ProseText`), as iOS's does: balanced, a two-line
  * paragraph is cut to two half lines. A text cut to a few lines is a snippet
  * (a chat's preview, a title) and fills its first line, as Google Messages'
  * does: neither.
@@ -63,35 +82,47 @@ function androidBreak(
 }
 
 /**
- * The words of a paragraph with their last two tied, so a line that wraps
- * never leaves one word alone on its last line, on either platform (iOS's own
- * strategy leaves "discarded." alone, AD3-3; Android's has no such strategy,
- * AD4-8). Only plain prose is tied: a snippet, words a person selects, a code
- * and words with links or styled runs inside are left as they are.
+ * The words of a text that may be tied (AD3-3, AD4-8, AD5-3, AD5-8), or null
+ * for words that may not: a snippet, words a person selects, a code, and words
+ * with links or styled runs inside, which are left as they are.
  */
-function tiedEnd(props: r<TextProps>): ReactNode {
+function plainWords(props: r<TextProps>): string | null {
   const { children } = props;
   const plain =
     typeof children === "string" &&
-    isProse(props.textStyle) &&
     props.lines === undefined &&
     props.selectable !== true &&
     props.mono !== true;
-  return plain ? tieEnd(children) : children;
+  return plain ? children : null;
 }
+
+/** A number is tied to its unit, except in a message, whose words are the person's own. */
+function numbered(props: r<TextProps>, words: string): string {
+  return props.message === true ? words : tieNumbers(words);
+}
+
+/** Whether a text is a heading or centred words: short and even, they keep their last two words whatever the lines come to (AD5-3). */
+function fixedPair(props: r<TextProps>): boolean {
+  return (
+    props.align === "center" ||
+    props.textStyle === "heading" ||
+    props.textStyle === "screenTitle"
+  );
+}
+
+/** What `Drawn` is given besides the text's own props: the words as drawn and the layout it reports. */
+type DrawnProps = TextProps & {
+  words: ReactNode;
+  /** The text is set no wider than this: the balance pass's narrower measure. */
+  maxWidth?: number;
+  onTextLayout?: (event: r<{ nativeEvent: TextLayoutEventData }>) => void;
+};
 
 /** A line through the words, on both platforms. */
 const STRUCK = { textDecorationLine: "line-through" } as const;
 
-/**
- * Text in a type style and a colour role, on both platforms. On iOS it grows
- * with Dynamic Type along its style's own ramp (Body text as Body does, a
- * large title as Large Title does), up to the style's cap; on Android it
- * grows with the font size in sp. Inside a disabled control it takes the one
- * disabled colour (DC-30). Prose breaks so that no word is left alone on its
- * last line; a heading, a label or centred words break balanced (AD3-3, AD4-8).
- */
-export function Text(props: r<TextProps>) {
+/** The text itself: React Native's text in the style's type, the tone's colour and the platform's line breaking. */
+function Drawn(props: r<DrawnProps>) {
   const theme = useTheme();
   const { disabled } = useControlState();
   const placement = useLayout(props.layout);
@@ -106,6 +137,7 @@ export function Text(props: r<TextProps>) {
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       numberOfLines={props.lines}
       selectable={props.selectable}
+      onTextLayout={props.onTextLayout}
       style={[
         type,
         { color: toneColor(theme, props.tone, disabled) },
@@ -113,10 +145,204 @@ export function Text(props: r<TextProps>) {
         props.align !== undefined && { textAlign: ALIGN[props.align] },
         props.mono === true && { fontFamily: theme.font.mono },
         props.struck === true && STRUCK,
+        props.maxWidth !== undefined && { maxWidth: props.maxWidth },
+        props.maxWidth !== undefined &&
+          props.align === "center" && { alignSelf: "center" as const },
         placement,
       ]}
     >
-      {tiedEnd(props)}
+      {props.words}
     </NativeTextView>
+  );
+}
+
+/**
+ * What a prose text's tie came to for one window width, text size and words:
+ * dropped, being tried without, or kept after all. `seen` is the lines the
+ * tied text was set in, so a report of those same lines, which a platform may
+ * send again after the text is drawn without the tie, is not taken for the
+ * lines of the text without it.
+ */
+type TieState = {
+  key: string;
+  mode: "plain" | "tryPlain" | "tied";
+  seen: string;
+};
+
+/**
+ * The balance pass (AD5-3), iOS only (Android's high-quality breaking balances
+ * the lines itself): a text whose lines are uneven is laid out again at a
+ * narrower measure (`balanceWidth`) and keeps it if that is the better set
+ * (`evener`), as `text-wrap: balance` does. `base` and `seen` are the lines it
+ * was uneven in; `width` is null once the narrower measure was not kept.
+ */
+type BalanceState = {
+  key: string;
+  phase: "trying" | "done";
+  width: number | null;
+  base: readonly SetLine[];
+  seen: string;
+};
+
+type Lines = readonly SetLine[];
+
+/** The tie's mode for these words and this window: "ask" until its lines have been read. */
+function tieModeOf(
+  state: r<TieState> | null,
+  key: string,
+): TieState["mode"] | "ask" {
+  return state?.key === key ? state.mode : "ask";
+}
+
+/** The balance pass's state for these words and this window. */
+function balanceFor(
+  state: r<BalanceState> | null,
+  key: string,
+): r<BalanceState> | null {
+  return state?.key === key ? state : null;
+}
+
+/** Whether the balance pass is over for these words and this window. */
+function balanceDone(state: r<BalanceState> | null, key: string): boolean {
+  return balanceFor(state, key)?.phase === "done";
+}
+
+/** The tie's next state from the lines just set, or null when it stays (the tie holds, or is settled). */
+function nextTie(
+  state: r<TieState> | null,
+  key: string,
+  lines: r<Lines>,
+  pair: string,
+): TieState | null {
+  const sig = lines.map((line) => line.text).join("|");
+  const mode = tieModeOf(state, key);
+  if (mode === "tryPlain") {
+    if (sig === state?.seen) return null;
+    return { key, mode: orphaned(lines) ? "tied" : "plain", seen: sig };
+  }
+  const verdict = tieVerdict(lines, pair);
+  if (verdict === "kept") return null;
+  return { key, mode: verdict === "broken" ? "plain" : "tryPlain", seen: sig };
+}
+
+/** The balance pass's next state from the lines just set, or null when it stays. */
+function nextBalance(
+  state: r<BalanceState> | null,
+  key: string,
+  lines: r<Lines>,
+  lastToo = false,
+): BalanceState | null {
+  const sig = lines.map((line) => line.text).join("|");
+  if (state?.key === key && state.phase === "trying") {
+    if (sig === state.seen) return null;
+    return {
+      ...state,
+      phase: "done",
+      width: evener(state.base, lines, lastToo) ? state.width : null,
+    };
+  }
+  if (state?.key === key) return null;
+  const width = balanceWidth(lines, lastToo);
+  return width === null
+    ? { key, phase: "done", width: null, base: lines, seen: sig }
+    : { key, phase: "trying", width, base: lines, seen: sig };
+}
+
+/**
+ * Plain prose with its last two words tied, so a line that wraps never leaves
+ * one word alone on its last line, on either platform (iOS's own strategy
+ * leaves "discarded." alone, AD3-3; Android's has no such strategy, AD4-8),
+ * and its numbers tied to their units of measure (AD5-8). The tie is kept only
+ * while it serves (`tieVerdict`, AD5-3): the text is first drawn tied, and when
+ * the lines the platform set show the pair broken it is drawn again as the
+ * platform sets it; when the pair is whole but left a short line before it,
+ * the text is tried as the platform sets it, and the tie comes back if that
+ * ends on a word alone (a short line is better than an orphan). Then, on iOS,
+ * uneven lines are balanced (`BalanceState`). A new window width or text size
+ * asks again (the text's own width is no sign: a bubble's changes with the
+ * words it holds).
+ */
+function ProseText(props: r<TextProps & { words: string }>) {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  const key = `${window.fontScale}|${window.width}|${props.words}`;
+  const [tie, setTie] = useState<TieState | null>(null);
+  const [balance, setBalance] = useState<BalanceState | null>(null);
+  const tied = tieLast(props.words);
+  const mode = tieModeOf(tie, key);
+  // Words with nothing to tie (one word, or no spaces: Chinese) have no pair to keep or drop.
+  const pending =
+    tied !== props.words && (mode === "ask" || mode === "tryPlain");
+  const balancing = theme.platform === "ios" && !balanceDone(balance, key);
+  const onTextLayout = (event: r<{ nativeEvent: TextLayoutEventData }>) => {
+    const { lines } = event.nativeEvent;
+    const pair = tied.split(" ").at(-1) ?? "";
+    const next = pending ? nextTie(tie, key, lines, pair) : null;
+    if (next !== null) return setTie(next);
+    // The tie settles first; a text whose tie holds (mode "ask") is balanced from the same lines.
+    const step =
+      balancing && (!pending || mode === "ask")
+        ? nextBalance(balance, key, lines)
+        : null;
+    if (step !== null) setBalance(step);
+  };
+  const width = balanceFor(balance, key)?.width ?? null;
+  const drawnTied = tied !== props.words && (mode === "ask" || mode === "tied");
+  return (
+    <Drawn
+      {...props}
+      words={drawnTied ? tied : props.words}
+      {...(width === null ? {} : { maxWidth: width })}
+      {...(pending || balancing ? { onTextLayout } : {})}
+    />
+  );
+}
+
+/**
+ * A heading or centred words: their last two words tied whatever the lines
+ * come to, and, on iOS, balanced (AD5-3): a last line that is a stub under full
+ * ones reads as broken when centred. As the prose's balance pass, but the last
+ * line counts, and a narrower centred text stays centred.
+ */
+function FixedText(props: r<TextProps & { words: string }>) {
+  const theme = useTheme();
+  const window = useWindowDimensions();
+  const key = `${window.fontScale}|${window.width}|${props.words}`;
+  const [balance, setBalance] = useState<BalanceState | null>(null);
+  const tied = tieLast(props.words);
+  const balancing = theme.platform === "ios" && !balanceDone(balance, key);
+  const onTextLayout = (event: r<{ nativeEvent: TextLayoutEventData }>) => {
+    const step = nextBalance(balance, key, event.nativeEvent.lines, true);
+    if (step !== null) setBalance(step);
+  };
+  const width = balanceFor(balance, key)?.width ?? null;
+  return (
+    <Drawn
+      {...props}
+      words={tied}
+      {...(width === null ? {} : { maxWidth: width })}
+      {...(balancing ? { onTextLayout } : {})}
+    />
+  );
+}
+
+/**
+ * Text in a type style and a colour role, on both platforms. On iOS it grows
+ * with Dynamic Type along its style's own ramp (Body text as Body does, a
+ * large title as Large Title does), up to the style's cap; on Android it
+ * grows with the font size in sp. Inside a disabled control it takes the one
+ * disabled colour (DC-30). Prose breaks so that no word is left alone on its
+ * last line; a heading, a label or centred words break balanced (AD3-3, AD4-8).
+ */
+export function Text(props: r<TextProps>) {
+  const plain = plainWords(props);
+  if (plain === null) return <Drawn {...props} words={props.children} />;
+  const words = numbered(props, plain);
+  // No measure of the fit for these: a heading that ends on one word looks broken.
+  if (fixedPair(props)) return <FixedText {...props} words={words} />;
+  return isProse(props.textStyle) ? (
+    <ProseText {...props} words={words} />
+  ) : (
+    <Drawn {...props} words={plain} />
   );
 }

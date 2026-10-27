@@ -196,7 +196,7 @@ test("the colour roles are the RFC's groups, each with a light and a dark value 
   ]);
   for (const context of [surface.screen, surface.modal])
     expect(Object.keys(context).sort()).toEqual(["base", "inset", "raised"]);
-  expect(Object.keys(scrim).sort()).toEqual(["media", "modal"]);
+  expect(Object.keys(scrim).sort()).toEqual(["media", "modal", "sample"]);
   for (const [, spec] of LEAVES)
     for (const platform of PLATFORMS)
       for (const scheme of SCHEMES)

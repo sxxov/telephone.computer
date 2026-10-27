@@ -414,6 +414,24 @@ test("a choice card is one radio to a screen reader, with its radio mark; the ch
   onPlatform("ios");
 });
 
+test("a choice card's plan glyph is the one kind of symbol drawn at a matched ink height on iOS: person, person.2 and briefcase beside their names, never fitted anywhere else (AD4-5, AD5-2)", () => {
+  onPlatform("ios");
+  const side = (icon: string) => {
+    const [symbol] = nodes(
+      draw(ChoiceCard, { title: "Plan", icon, price: "RM 9.90 a month" }),
+      "SymbolView",
+    );
+    return (symbol?.props.style as { width: number }).width;
+  };
+  const person = side("person");
+  expect(side("people") / person).toBeGreaterThan(1.3);
+  expect(side("work") / person).toBeGreaterThan(1.1);
+  expect(side("space")).toBe(person);
+  onPlatform("android");
+  expect(side("people")).toBe(side("person"));
+  onPlatform("ios");
+});
+
 test("a summary card has no radio and no ring, one element to a screen reader; with an action of its own its button is reached on its own", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);

@@ -32,20 +32,30 @@ export function useSegment(
  * chat list's plain page, and on Android the one raised container the chat
  * list sits in.
  */
-function rowFill(
+function rowSurface(
   theme: r<Theme>,
   container: r<SurfaceInfo>,
   grouped: boolean,
-): ColorValue {
-  if (grouped)
-    return resolveSurface(theme, container, "raised", undefined).fill;
+): SurfaceInfo {
+  if (grouped) return resolveSurface(theme, container, "raised", undefined);
   if (container.scope === "modal")
-    return container.fill ?? theme.color.surface.modal.base;
+    return {
+      ...container,
+      fill: container.fill ?? theme.color.surface.modal.base,
+    };
   const { surface } = theme.color;
-  return theme.platform === "android" ? surface.screen.raised : surface.plain;
+  return {
+    ...container,
+    fill: theme.platform === "android" ? surface.screen.raised : surface.plain,
+  };
+}
+
+/** The surface a row is drawn on, as a row's contents see it: an avatar's badge is cut out of it, not out of the page (`useRing`). */
+export function useRowSurface(theme: r<Theme>, grouped: boolean): SurfaceInfo {
+  return rowSurface(theme, useContext(SurfaceContext), grouped);
 }
 
 /** A row's fill where it is drawn: grouped or full bleed, on the surface around it. */
 export function useRowFill(theme: r<Theme>, grouped: boolean): ColorValue {
-  return rowFill(theme, useContext(SurfaceContext), grouped);
+  return useRowSurface(theme, grouped).fill ?? theme.color.surface.screen.base;
 }

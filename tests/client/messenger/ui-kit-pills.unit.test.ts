@@ -302,7 +302,7 @@ test("ChipBar on iOS: while pills run past its trailing edge that edge fades int
   expect(styleOf(shown!)).toMatchObject({
     position: "absolute",
     right: 0,
-    width: env.theme.spacing[4],
+    width: env.theme.layout.chipBarEndFade,
   });
   // The first View is the fade itself; the rest are its bands.
   const bands = nodes(shown, "View").slice(1).map(styleOf);
@@ -322,18 +322,38 @@ test("ChipBar on iOS: while pills run past its trailing edge that edge fades int
   expect(fade(bar.tree)).toBeUndefined();
   scroll(0, 402);
   expect(fade(bar.tree)).toBeUndefined();
-  // Android's row has no scroll state to read, and draws none.
+});
+
+test("ChipBar on Android: the trailing edge always fades into the surface, over a trailing inset of its own length, because the Compose row has no scroll state to read (AD3-9)", () => {
   useThemeKind("android");
+  const tree = draw(ChipBar, {
+    items: SPACES,
+    selected: "work",
+    onChange: noop,
+    accessibilityLabel: "Spaces",
+  });
+  const shown = nodes(tree, "View").find(
+    (node) => node.props.pointerEvents === "none",
+  );
+  expect(shown).toBeDefined();
+  // The row's own end padding is the margin: at the end of the bar the fade lies over empty space.
+  expect(styleOf(shown!)).toMatchObject({ position: "absolute", right: 0 });
+  const bands = nodes(shown, "View").slice(1).map(styleOf);
+  expect(bands.length).toBeGreaterThan(1);
+  // 56 dp, reaching into a resting bar's last label; the row ends in an inset as long, so at the end of the bar the fade lies on empty space.
+  expect(styleOf(shown!).width).toBe(env.theme.layout.chipBarEndFade);
+  expect(styleOf(shown!).width).toBe(bands.length * env.theme.spacing[0.5]);
+  const [row] = nodes(tree, "Row");
+  expect(modifiersOf(row!).find((m) => m.$type === "padding")).toMatchObject({
+    end: env.theme.layout.chipBarEndFade,
+  });
   expect(
-    fade(
-      draw(ChipBar, {
-        items: SPACES,
-        selected: "work",
-        onChange: noop,
-        accessibilityLabel: "Spaces",
-      }),
+    bands.every(
+      (band) => band.backgroundColor === env.theme.color.surface.screen.base,
     ),
-  ).toBeUndefined();
+  ).toBe(true);
+  const opacities = bands.map((band) => band.opacity as number);
+  expect(opacities).toEqual([...opacities].sort((a, b) => a - b));
 });
 
 test("ChipBar on Android: one Compose row of filter chips that scrolls sideways, the add button last", async () => {

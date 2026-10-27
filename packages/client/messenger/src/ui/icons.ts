@@ -124,8 +124,10 @@ export type IconName = keyof typeof ICONS;
  * three plan glyphs in three sizes. These factors make the ink as high as
  * `person`'s, measured from the symbols' pictures at the plan glyph's weight
  * (heavy): 17.0 pt of ink for `person`, 17.5 for `person.2`, 19 for `briefcase`.
- * A symbol not listed is drawn at the size of its square. Only a glyph with a
- * size role takes it, not one inside an avatar, which keeps its own fit.
+ * A symbol not listed is drawn at the size of its square. Only a glyph that is
+ * `matched` takes it (the plan cards' glyphs): fitted everywhere, these two
+ * outsized every unfitted neighbour in the Space's rows, the icon picker and
+ * the benefit tiles (AD5-2), so no other symbol is drawn so.
  */
 const OPTICAL_FIT: Readonly<Partial<Record<IconName, number>>> = {
   people: 1.43,

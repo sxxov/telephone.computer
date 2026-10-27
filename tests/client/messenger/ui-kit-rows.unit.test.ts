@@ -23,6 +23,7 @@ import {
 
 const Row = await load("lists/Row.tsx", "Row");
 const ListSection = await load("lists/ListSection.tsx", "ListSection");
+const Surface = await load("primitives/Surface.tsx", "Surface");
 const SelectionMark = await load("lists/SelectionMark.tsx", "SelectionMark");
 const ListStatus = await load("lists/ListStatus.tsx", "ListStatus");
 const EmptyState = await load("lists/EmptyState.tsx", "EmptyState");
@@ -262,7 +263,22 @@ test("a section gives each row its place: one group of segments, joined by inset
       (node: r<Node>) => styleOf(node).marginHorizontal !== undefined,
     );
     expect(segments.length).toBe(3);
-    const [first, middle, last] = segments.map(styleOf);
+    // The segment's margin is on its outer view; the fill and the corners on the view inside it.
+    const [first, middle, last] = segments.map((segment: r<Node>) => ({
+      ...styleOf(segment),
+      ...styleOf(nodes(segment, "View")[1]!),
+    }));
+    // Rows that touch (iOS) are each snapped to whole pixels alone: all but the last carry their fill one hairline (1 in the rig) under them, so no pixel row of the page shows between two.
+    const strips = segments.map(
+      (segment: r<Node>) =>
+        nodes(segment, "View").filter(
+          (node: r<Node>) => styleOf(node).bottom === -1,
+        ).length,
+    );
+    expect({ kind, strips }).toEqual({
+      kind,
+      strips: kind === "ios" ? [1, 1, 0] : [0, 0, 0],
+    });
     expect(first).toMatchObject({
       backgroundColor: theme.color.surface.screen.raised,
       borderTopLeftRadius: theme.radius.segmentOuter,
@@ -286,6 +302,42 @@ test("a section gives each row its place: one group of segments, joined by inset
     });
     expect(text(tree)).toContain("Recent");
     expect(text(tree)).toContain("Last week.");
+  }
+  onPlatform("ios");
+});
+
+test("a grouped row publishes the surface it is drawn on, so the avatar's network badge is cut out of the raised group, not out of the page behind it (N3)", () => {
+  for (const kind of ["ios-dark", "android-dark"] as const) {
+    useThemeKind(kind);
+    const theme = env.theme;
+    // On a page of the base tone, as a screen draws it.
+    const tree = draw(Surface, {
+      level: "base",
+      children: createElement(ListSection, {
+        title: "Chats",
+        children: [
+          createElement(Row, {
+            key: "a",
+            density: "contact",
+            title: "Aisha",
+            leading: { kind: "avatar", name: "Aisha", badge: "whatsapp" },
+            onPress: noop,
+          }),
+        ],
+      }),
+    });
+    const rings = nodes(tree, "View").filter(
+      (node: r<Node>) =>
+        styleOf(node).borderRadius === theme.radius.control &&
+        styleOf(node).backgroundColor === theme.color.surface.screen.raised,
+    );
+    expect(rings.length).toBeGreaterThan(0);
+    const page = nodes(tree, "View").filter(
+      (node: r<Node>) =>
+        styleOf(node).borderRadius === theme.radius.control &&
+        styleOf(node).backgroundColor === theme.color.surface.screen.base,
+    );
+    expect(page).toEqual([]);
   }
   onPlatform("ios");
 });

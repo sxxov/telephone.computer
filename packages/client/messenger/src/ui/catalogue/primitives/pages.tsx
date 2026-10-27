@@ -103,6 +103,39 @@ const PROSE =
   "To make memories, messages from these chats are processed on our servers, then discarded.";
 const HEADING = "Your Space makes its memories from the chats you pick";
 
+/** A number and its unit, in a caption wide enough to wrap between them (AD5-8). */
+const TIED_NUMBER =
+  "Every field is at least 48 dp tall, so the 48 dp target holds a fingertip, and a Space may share 10,000 messages a month.";
+/** A last pair that cannot stay whole in a narrow measure (AD5-3), and a message in the same measure. */
+const TIED_NARROW = "Could not prepare suggestions.";
+const MESSAGE = "Jom makan tengah hari lepas mesyuarat esok?";
+/** The measure of a bubble's text: the rule shows its result there, not in a column narrower than the longest pair. */
+const NARROW = 215;
+/** A number parts from the noun it counts ("10,000 / messages") and stays with its unit ("48 dp"), where the line breaks between them (AD5-8). */
+const COUNTED = "Up to 10,000 messages and 48 dp of room for each one";
+
+/** Ties: a number with its unit, a last pair only where it fits, and a message's words, which keep their own numbers. */
+function TiesVariant() {
+  return (
+    <Variant name="Ties: a number stays with its unit (AD5-8); a last pair is tied only while it fits and leaves no short line before it; in a narrow measure the platform sets the lines (AD5-3)">
+      <Text textStyle="caption" tone="secondary">
+        {TIED_NUMBER}
+      </Text>
+      <View style={{ width: NARROW }}>
+        <Text textStyle="body">{TIED_NARROW}</Text>
+      </View>
+      <View style={{ width: NARROW }}>
+        <Text textStyle="body">{COUNTED}</Text>
+      </View>
+      <View style={{ width: NARROW }}>
+        <Text textStyle="body" message>
+          {MESSAGE}
+        </Text>
+      </View>
+    </Variant>
+  );
+}
+
 export function TextPage() {
   return (
     <Variants>
@@ -164,6 +197,7 @@ export function TextPage() {
           {PROSE}
         </Text>
       </Variant>
+      <TiesVariant />
       <Variant name="Mono and selectable; a heading">
         <Text textStyle="body" mono selectable>
           ABCD-1234

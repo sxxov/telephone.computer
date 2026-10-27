@@ -174,6 +174,13 @@ export const PRESSED_ON_ACCENT = {
 /** The dim behind a modal sheet or dialog, and the pill behind the time on a photo. */
 export const SCRIM = pair(greyAlpha(0, 0.32), greyAlpha(0, 0.5));
 export const MEDIA_SCRIM = pair(greyAlpha(0, 0.55), greyAlpha(0, 0.55));
+/**
+ * The dim of a catalogue sample (AD4-9): a sheet drawn in a box of its own on
+ * the page it is catalogued on, not over a conversation, needs only a trace of
+ * the modal scrim to read against. The modal scrim itself turned the box into
+ * a heavy mid-grey slab round a sheet that is nearly white.
+ */
+export const SCRIM_SAMPLE = pair(greyAlpha(0, 0.1), greyAlpha(0, 0.3));
 
 /**
  * The avatar monogram: one grey and its initials, the same on both platforms

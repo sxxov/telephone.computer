@@ -33,6 +33,7 @@ export function MessageText(props: r<MessageTextProps>) {
     <Text
       textStyle="body"
       tone={props.tone}
+      message
       {...(props.selectable === undefined
         ? {}
         : { selectable: props.selectable })}

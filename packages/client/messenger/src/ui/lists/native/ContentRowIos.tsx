@@ -32,6 +32,7 @@ import type { ColorValue } from "react-native";
 import { ICONS } from "../../icons";
 import { markSymbol } from "../SelectionMark";
 import { leadingView } from "../rowParts";
+import { OnGroup } from "./OnGroup";
 import { tieLines } from "../../../lib/tie";
 import { symbolFont } from "../../symbols";
 import type { Theme } from "../../theme/theme";
@@ -87,7 +88,9 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
     );
   return (
     <HStack modifiers={[frame({ width }), ...dim]}>
-      <RNHostView matchContents>{leadingView(leading, "list")}</RNHostView>
+      <RNHostView matchContents>
+        <OnGroup>{leadingView(leading, "list")}</OnGroup>
+      </RNHostView>
     </HStack>
   );
 }

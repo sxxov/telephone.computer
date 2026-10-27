@@ -5,7 +5,8 @@ import type { Segment } from "../primitives/vocabulary";
 import { cornerStyle, segmentRadii } from "../theme/radius";
 import type { RowMetrics } from "../theme/rows";
 import type { Theme } from "../theme/theme";
-import { useRowFill } from "./segment";
+import { SurfaceContext } from "../primitives/surfaceContext";
+import { useRowSurface } from "./segment";
 
 /**
  * The iOS hairline under a row, inset to its text and, in a group, ending at
@@ -47,39 +48,58 @@ export function RowFrame(
   }>,
 ) {
   const { theme, metrics, segment } = props;
-  const fill = useRowFill(theme, segment !== undefined);
+  const surface = useRowSurface(theme, segment !== undefined);
+  const fill = surface.fill ?? theme.color.surface.screen.base;
   if (segment === undefined)
     return (
       <View style={{ backgroundColor: fill }}>
-        {props.children}
+        <SurfaceContext value={surface}>{props.children}</SurfaceContext>
         <Separator theme={theme} inset={metrics.separatorInset} end={0} />
       </View>
     );
   const last = segment.index === segment.count - 1;
   return (
     <View
-      style={[
-        {
-          marginHorizontal: metrics.groupMargin,
-          marginBottom: last ? 0 : metrics.segmentGap,
-          backgroundColor: fill,
-          overflow: "hidden",
-        },
-        cornerStyle(
-          segmentRadii(
-            segment,
-            theme.radius.segmentOuter,
-            theme.radius.segmentInner,
-          ),
-        ),
-      ]}
+      style={{
+        marginHorizontal: metrics.groupMargin,
+        marginBottom: last ? 0 : metrics.segmentGap,
+      }}
     >
-      {props.children}
-      {last ? null : (
-        <Separator
-          theme={theme}
-          inset={metrics.separatorInset}
-          end={metrics.paddingH}
+      <View
+        style={[
+          { backgroundColor: fill, overflow: "hidden" },
+          cornerStyle(
+            segmentRadii(
+              segment,
+              theme.radius.segmentOuter,
+              theme.radius.segmentInner,
+            ),
+          ),
+        ]}
+      >
+        <SurfaceContext value={surface}>{props.children}</SurfaceContext>
+        {last ? null : (
+          <Separator
+            theme={theme}
+            inset={metrics.separatorInset}
+            end={metrics.paddingH}
+          />
+        )}
+      </View>
+      {last || metrics.segmentGap > 0 ? null : (
+        // Rows of a group touch, at fractional heights: each is snapped to whole pixels alone, and a pixel row between two of them
+        // showed the page. The row's own fill reaches one pixel below it, under the next row, which covers it.
+        <View
+          {...HIDDEN}
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            right: 0,
+            bottom: -StyleSheet.hairlineWidth,
+            left: 0,
+            height: StyleSheet.hairlineWidth,
+            backgroundColor: fill,
+          }}
         />
       )}
     </View>

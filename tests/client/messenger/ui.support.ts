@@ -257,15 +257,13 @@ await mock.module(resolved("@expo/ui"), () => ({
 // react-native-svg; each element is a host element.
 await mock.module(resolved("react-native-svg"), () => ({
   default: "Svg",
-  Svg: "Svg",
-  Circle: "Circle",
-  Defs: "Defs",
-  G: "G",
-  LinearGradient: "LinearGradient",
-  Path: "Path",
-  RadialGradient: "RadialGradient",
-  Rect: "Rect",
-  Stop: "Stop",
+  // The vector image is "SvgImage": React Native's own is "Image".
+  Image: "SvgImage",
+  ...Object.fromEntries(
+    [...["Svg", "Circle", "ClipPath", "Defs", "G", "LinearGradient", "Path"]]
+      .concat(["RadialGradient", "Rect", "Stop"])
+      .map((name: string) => [name, name]),
+  ),
 }));
 await mock.module(resolved("expo-apple-authentication"), () => ({
   AppleAuthenticationButton: "AppleAuthenticationButton",

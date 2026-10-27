@@ -22,6 +22,14 @@ export type IconProps = {
   tone?: IconTone;
   /** The glyph sits beside the strong weight of its words (a plan's glyph beside its semibold name): on iOS it takes the step above. */
   strong?: boolean;
+  /**
+   * iOS: a symbol wider than tall is drawn larger than its square, so its ink
+   * is as high as `person`'s (`opticalFit`): the three plan glyphs, `person`,
+   * `person.2` and `briefcase`, side by side beside their names (AD4-5). Only
+   * for them: among other symbols, a fitted one outsizes its neighbours in
+   * every column it shares (AD5-2), so every other symbol keeps its natural size.
+   */
+  matched?: boolean;
   /** What the glyph says on its own; without it the glyph is decoration. */
   accessibilityLabel?: string;
 };
@@ -32,7 +40,8 @@ export type IconProps = {
  * the device (`iconMetrics`). It is centred in a square of its size, so a
  * rounding of the glyph never shifts it. Beside words on iOS it takes their
  * weight (`iconWeight`). Inside a disabled control it takes the one disabled
- * colour (DC-30).
+ * colour (DC-30). Every symbol is drawn at its natural size in the square it
+ * is asked for, but the plan glyphs, which are `matched` (AD5-2).
  */
 export function Icon(props: r<IconProps>) {
   const theme = useTheme();
@@ -40,9 +49,11 @@ export function Icon(props: r<IconProps>) {
   const { fontScale } = useWindowDimensions();
   const { box, requested } = iconMetrics(theme, props.size, fontScale);
   const weight = iconWeight(theme, props.size, props.strong === true);
-  // A wide symbol is drawn larger than its square, so its ink is as high as a narrow one's (AD4-5); it overflows the square sideways, centred.
+  // A matched wide symbol is drawn larger than its square, so its ink is as high as a narrow one's (AD4-5); it overflows the square sideways, centred.
   const fit =
-    theme.platform === "ios" && typeof props.size === "string"
+    props.matched === true &&
+    theme.platform === "ios" &&
+    typeof props.size === "string"
       ? opticalFit(props.name)
       : 1;
   return (

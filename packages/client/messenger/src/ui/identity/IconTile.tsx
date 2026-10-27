@@ -20,6 +20,8 @@ export type IconTileProps = (
   tone?: TileTone;
   /** The glyph sits beside a name in the strong weight (a plan's glyph beside its semibold name): on iOS it takes the step above (AD3-1). */
   strong?: boolean;
+  /** The glyph is one of the plan glyphs, drawn at one ink height beside the plan's name (`Icon`'s `matched`, AD5-2). */
+  matched?: boolean;
 };
 
 /**
@@ -51,6 +53,7 @@ function Content(props: r<IconTileProps & { look: TileLook; bare: boolean }>) {
       size={props.size}
       tone={props.bare ? BARE_GLYPH[props.tone ?? "neutral"] : props.look.glyph}
       {...(props.strong === true ? { strong: true } : {})}
+      {...(props.matched === true ? { matched: true } : {})}
     />
   );
 }

@@ -75,8 +75,8 @@ function End(props: r<ChoiceCardProps>) {
 /** The card's glyph, in its leading column: on iOS the bare symbol on the first line's centre, on Android the tile centred on the name and price. */
 function Glyph(props: r<{ icon: IconName }>) {
   const theme = useTheme();
-  // Beside the plan's semibold name, so the glyph takes the step above its row weight (AD3-1).
-  const tile = <IconTile icon={props.icon} size="row" strong />;
+  // Beside the plan's semibold name, so the glyph takes the step above its row weight (AD3-1); the plans' three glyphs share one ink height (AD4-5).
+  const tile = <IconTile icon={props.icon} size="row" strong matched />;
   return theme.platform === "ios" ? (
     <FirstLine textStyle="rowTitle">{tile}</FirstLine>
   ) : (

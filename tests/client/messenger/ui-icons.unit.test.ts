@@ -42,29 +42,42 @@ test("an icon is the symbol of its semantic name, in its tone's colour", () => {
 });
 
 /** The side of the square the SF Symbol of an icon is drawn into, on iOS. */
-function symbolSide(name: keyof typeof ICONS, size: unknown): number {
-  const [symbol] = nodes(draw(Icon, { name, size }), "SymbolView");
+function symbolSide(
+  name: keyof typeof ICONS,
+  size: unknown,
+  matched = false,
+): number {
+  const [symbol] = nodes(
+    draw(Icon, { name, size, ...(matched ? { matched: true } : {}) }),
+    "SymbolView",
+  );
   return (symbol?.props.style as { width: number }).width;
 }
 
-test("a wide SF Symbol is drawn larger than its square on iOS, so the plan glyphs' ink is as high as a narrow one's, and Android's is not (AD4-5)", () => {
+test("only the plan glyphs, `matched`, are drawn larger than their square on iOS so their ink is as high as `person`'s; every other symbol keeps its natural size (AD4-5, AD5-2)", () => {
   useThemeKind("ios");
   const person = symbolSide("person", "row");
   // Fitted by its longer side, `person.2` and `briefcase` came out at 70 % and 85 % of `person`'s height.
-  expect(symbolSide("people", "row") / person).toBe(opticalFit("people"));
-  expect(symbolSide("work", "row") / person).toBe(opticalFit("work"));
+  expect(symbolSide("people", "row", true) / person).toBe(opticalFit("people"));
+  expect(symbolSide("work", "row", true) / person).toBe(opticalFit("work"));
   for (const name of ["people", "work"] as const) {
     expect(opticalFit(name)).toBeGreaterThan(1);
     expect(opticalFit(name)).toBeLessThan(1.6);
   }
   expect(opticalFit("person")).toBe(1);
+  // Among other symbols (the Space's rows, the icon picker, the benefit tiles, the hero) a wide symbol is not fitted: it
+  // would outsize its neighbours in every column it shares (AD5-2).
+  for (const size of ["row", "hero", "iconButton", "body"] as const) {
+    expect(symbolSide("people", size)).toBe(symbolSide("person", size));
+    expect(symbolSide("work", size)).toBe(symbolSide("person", size));
+  }
   // A glyph inside an avatar keeps its own fit; so does every symbol not listed.
   expect(symbolSide("people", { avatar: "list", part: "glyph" })).toBe(
     symbolSide("person", { avatar: "list", part: "glyph" }),
   );
-  expect(symbolSide("search", "row")).toBe(person);
+  expect(symbolSide("search", "row", true)).toBe(person);
   useThemeKind("android");
-  expect(symbolSide("people", "row")).toBe(symbolSide("person", "row"));
+  expect(symbolSide("people", "row", true)).toBe(symbolSide("person", "row"));
 });
 
 test("Requests has its own glyph, not the invite glyph that means adding (AD4-10)", () => {

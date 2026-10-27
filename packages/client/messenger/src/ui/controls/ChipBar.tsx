@@ -138,6 +138,8 @@ function useMoreAhead() {
  * the surface's colour at rising opacity, over the last of the pills. A bar
  * whose pills run past the edge says so wherever it rests, even where the
  * edge falls between two pills, which nothing else in a flat row of pills does.
+ * Both platforms draw it: iOS (16 pt) while pills lie beyond the edge, Android
+ * (56 dp) always, since its row cannot say whether they do.
  */
 function TrailingFade(
   props: r<{ fill: ColorValue; length: number; band: number }>,
@@ -185,7 +187,7 @@ function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
       {more ? (
         <TrailingFade
           fill={surface.fill}
-          length={theme.spacing[4]}
+          length={theme.layout.chipBarEndFade}
           band={theme.spacing[0.5]}
         />
       ) : null}
@@ -243,32 +245,49 @@ function ComposeAddPill(
   );
 }
 
-/** Android: one Compose row of pill-shaped filter chips that scrolls sideways, the add button last. */
+/**
+ * Android: one Compose row of pill-shaped filter chips that scrolls sideways,
+ * the add button last. The Compose row exposes no scroll position to draw a
+ * fade from, so its trailing edge always dissolves into the surface (AD3-9),
+ * over a trailing inset as long as the fade: at the end of the bar the fade
+ * lies on that empty inset and nothing shows, and wherever pills run on past
+ * the edge a resting bar dissolves the end of a label (a fade of 16 or 32 dp
+ * lay on the padding after it and only softened a pill's cap).
+ */
 function AndroidChipBar(props: r<ChipBarProps & { margin: number }>) {
   const theme = useTheme();
+  const surface = useSurface(theme);
+  const fade = theme.layout.chipBarEndFade;
   const plus = useModuleIcon("add", "iconButtonSmall");
   return (
-    <NativeHost minHeight={theme.size.hit} matchContents={{ vertical: true }}>
-      <Row
-        horizontalArrangement={{ spacedBy: theme.spacing[2] }}
-        verticalAlignment="center"
-        modifiers={[
-          // The row is as wide as the bar, so its pills start at its start and scroll inside it.
-          fillMaxWidth(),
-          horizontalScroll(),
-          composePadding(props.margin, 0, props.margin, 0),
-          semantics({ contentDescription: props.accessibilityLabel }),
-        ]}
-      >
-        {props.items.map((item: r<ChipBarItem>) => {
-          const look = itemLook(item, props);
-          return <ComposeChipPart key={look.key} look={look} />;
-        })}
-        {props.add === undefined ? null : (
-          <ComposeAddPill add={props.add} icon={plus} />
-        )}
-      </Row>
-    </NativeHost>
+    <View>
+      <NativeHost minHeight={theme.size.hit} matchContents={{ vertical: true }}>
+        <Row
+          horizontalArrangement={{ spacedBy: theme.spacing[2] }}
+          verticalAlignment="center"
+          modifiers={[
+            // The row is as wide as the bar, so its pills start at its start and scroll inside it.
+            fillMaxWidth(),
+            horizontalScroll(),
+            composePadding(props.margin, 0, fade, 0),
+            semantics({ contentDescription: props.accessibilityLabel }),
+          ]}
+        >
+          {props.items.map((item: r<ChipBarItem>) => {
+            const look = itemLook(item, props);
+            return <ComposeChipPart key={look.key} look={look} />;
+          })}
+          {props.add === undefined ? null : (
+            <ComposeAddPill add={props.add} icon={plus} />
+          )}
+        </Row>
+      </NativeHost>
+      <TrailingFade
+        fill={surface.fill}
+        length={fade}
+        band={theme.spacing[0.5]}
+      />
+    </View>
   );
 }
 

@@ -45,6 +45,15 @@ export type LayoutRoles = {
    * pill's 32, halved. The header's gaps are drawn between the controls' own edges, so this is taken off them.
    */
   pillsBarRoom: number;
+  /**
+   * How far the filter pills' bar dissolves into its surface at the trailing
+   * end (AD3-9), and, on Android, the inset its row ends in. iOS knows when
+   * more follows, so its fade is the margin's 16; Android's row cannot say, so
+   * its fade is always drawn and must reach into the last visible label at rest
+   * (the labels end 18 to 32 dp short of the edge): 56 dp, over a 56 dp inset,
+   * so at the end of the scroll it lies on empty space.
+   */
+  chipBarEndFade: number;
   /** Above and below a row's text. */
   rowPaddingV: number;
   /** Between a row's leading element and its text. */
@@ -92,6 +101,7 @@ export const IOS_LAYOUT: LayoutRoles = {
   ...HEADER,
   // A 44 pt touch target around a 32 pt pill.
   pillsBarRoom: SPACING[1.5],
+  chipBarEndFade: SPACING[4],
   rowPaddingV: SPACING[2],
   rowLeadingGap: SPACING[3],
   segmentGap: SPACING[0],
@@ -114,6 +124,7 @@ export const ANDROID_LAYOUT: LayoutRoles = {
   ...HEADER,
   // A 48 dp touch target around a 32 dp pill.
   pillsBarRoom: SPACING[2],
+  chipBarEndFade: 56,
   // M3 list items: 10 dp above and below the text, 12 dp after the leading element.
   rowPaddingV: 10,
   rowLeadingGap: SPACING[3],

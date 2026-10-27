@@ -149,12 +149,26 @@ test("a group chat's avatar is M3 Expressive's 4-sided cookie on Android, its ph
   });
   const paths = nodes(group, "Path").map((node: r<Node>) => node.props.d);
   expect(paths).toContain(SHAPE_PATHS.cookie4Sided);
-  // The photo is square under a cut-out in the colour behind the avatar, so only the shape shows it.
+  // The photo is drawn inside the shape's own path, so outside it is transparent: no cover in the page colour, which was a square plate on a card and a hairline at the box's sides.
+  const [clip] = nodes(group, "ClipPath");
+  expect(clip?.props.id).toBe("clip-cookie4Sided");
+  expect(nodes(clip, "Path").map((node: r<Node>) => node.props.d)).toEqual([
+    SHAPE_PATHS.cookie4Sided,
+  ]);
+  const [drawn] = nodes(group, "SvgImage");
+  expect(drawn?.props).toMatchObject({
+    href: { uri: "file:///tans.jpg" },
+    clipPath: "url(#clip-cookie4Sided)",
+    preserveAspectRatio: "xMidYMid slice",
+  });
+  expect(
+    nodes(group, "Path").filter(
+      (node: r<Node>) => node.props.fillRule === "evenodd",
+    ),
+  ).toHaveLength(0);
+  // The vector image reports no failure, so a hidden image of the same file does.
   const [photo] = nodes(group, "Image");
   expect(photo?.props.source).toEqual({ uri: "file:///tans.jpg" });
-  expect(
-    paths.some((d: unknown) => String(d).endsWith(SHAPE_PATHS.cookie4Sided!)),
-  ).toBe(true);
   (photo?.props.onError as () => void)();
   expect(errors).toEqual(["tans"]);
   // A person stays a circle on Android; every avatar is a circle on iOS.

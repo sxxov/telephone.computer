@@ -9,7 +9,6 @@ import { SHAPE_OF } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 import { CornerMark } from "./corner";
 import { Face } from "./Face";
-import { useRing } from "./ring";
 
 /** Where an avatar is drawn: a chat row, a list of people, beside text, a profile header, the picked strip. */
 export type AvatarSize =
@@ -96,7 +95,6 @@ function bottomMark(props: r<AvatarProps>, logo: number) {
 export function Avatar(props: r<AvatarProps>) {
   const theme = useTheme();
   const role = marks(theme).avatar[props.size];
-  const around = useRing();
   const shape =
     theme.platform === "android" ? SHAPE_OF[props.kind ?? "person"] : "circle";
   const label = spoken(props);
@@ -122,7 +120,6 @@ export function Avatar(props: r<AvatarProps>) {
         photo={props.photo}
         onPhotoError={props.onPhotoError}
         shape={shape}
-        around={around}
         glyph={unnamedGlyph(props)}
       />
       {bottom === null ? null : (

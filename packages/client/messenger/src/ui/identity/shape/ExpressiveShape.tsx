@@ -55,25 +55,3 @@ export function ExpressiveShape(props: r<ExpressiveShapeProps>) {
     </View>
   );
 }
-
-/**
- * The page colour around a shape, drawn over a square photo so the photo shows
- * through the shape alone: React Native cannot clip a view to a path, so the
- * corners outside the shape are covered in the colour behind them.
- */
-export function ShapeCutout(
-  props: r<{ shape: ShapeChoice; size: number; around: ColorValue }>,
-) {
-  const outside = `M0 0H${ART}V${ART}H0Z${SHAPE_PATHS[shapeName(props.shape)]}`;
-  return (
-    <Svg
-      {...HIDDEN}
-      width={props.size}
-      height={props.size}
-      viewBox={`0 0 ${ART} ${ART}`}
-      style={StyleSheet.absoluteFill}
-    >
-      <Path d={outside} fill={props.around} fillRule="evenodd" />
-    </Svg>
-  );
-}
