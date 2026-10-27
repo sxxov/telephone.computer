@@ -2,9 +2,16 @@ import { useState, type ReactNode } from "react";
 import { Image, StyleSheet, Text, View, type ColorValue } from "react-native";
 import { initials } from "../../lib/names";
 import { HIDDEN } from "../primitives/a11y";
-import Svg, { ClipPath, Defs, Image as SvgImage, Path } from "react-native-svg";
-import { ExpressiveShape } from "./shape/ExpressiveShape";
-import { SHAPE_PATHS, type ShapeName } from "./shape/shapeArt";
+import Svg, { Defs, Image as SvgImage } from "react-native-svg";
+import type { Cut } from "./cutout";
+import {
+  ART,
+  CLIP,
+  HOLES,
+  Holes,
+  ExpressiveShape,
+} from "./shape/ExpressiveShape";
+import type { ShapeName } from "./shape/shapeArt";
 import { marks } from "../theme/marks";
 import { useTheme } from "../theme/useTheme";
 
@@ -49,45 +56,46 @@ function Photo(props: r<{ uri: string; onError: (() => void) | undefined }>) {
 }
 
 /**
- * A photo clipped to a shape (Android's cookie for a group chat): the image is
- * drawn inside the shape's own path, so what lies outside it is transparent and
- * the avatar shows whatever it sits on in every state (a card, a pressed or
- * selected row), with no edge of its own. React Native cannot clip a view to a
- * path, and a cover in the page colour was a square plate on a card and a
- * hairline at the box's sides. The SVG image reports no failure, so a hidden
- * React Native image of the same file says when it cannot be drawn.
+ * A photo clipped to a shape, with the circles of the corner marks cut out of
+ * it (Android's cookie for a group chat, and any face with a badge): the image
+ * is drawn through the shape's own path as a clip and a mask that is clear in
+ * the cuts, so what lies outside it is transparent and the avatar shows whatever it sits on in every
+ * state (a card, a pressed or selected row), with no edge or ring of its own.
+ * React Native cannot clip a view to a path, and a cover in the page colour was
+ * a square plate on a card and a hairline at the box's sides. The SVG image
+ * reports no failure, so a hidden React Native image of the same file says
+ * when it cannot be drawn.
  */
 function ShapePhoto(
   props: r<{
     uri: string;
     shape: ShapeName;
     size: number;
+    cuts: readonly Cut[];
     onError: (() => void) | undefined;
   }>,
 ) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed === props.uri) return null;
-  const clip = `clip-${props.shape}`;
   return (
     <>
       <Svg
         {...HIDDEN}
         width={props.size}
         height={props.size}
-        viewBox="0 0 100 100"
+        viewBox={`0 0 ${ART} ${ART}`}
         style={StyleSheet.absoluteFill}
       >
         <Defs>
-          <ClipPath id={clip}>
-            <Path d={SHAPE_PATHS[props.shape]} />
-          </ClipPath>
+          <Holes shape={props.shape} size={props.size} cuts={props.cuts} />
         </Defs>
         <SvgImage
           href={{ uri: props.uri }}
-          width="100"
-          height="100"
+          width={ART}
+          height={ART}
           preserveAspectRatio="xMidYMid slice"
-          clipPath={`url(#${clip})`}
+          clipPath={`url(#${CLIP})`}
+          {...(props.cuts.length === 0 ? {} : { mask: `url(#${HOLES})` })}
         />
       </Svg>
       <Image
@@ -120,31 +128,43 @@ export type FaceProps = {
   onPhotoError?: (() => void) | undefined;
   /** A shape of Material 3 Expressive; a circle when left out. */
   shape?: ShapeName | undefined;
+  /** Circles cut out of the face, in points from its top left corner: where its corner marks sit. Nothing is painted in them. */
+  cuts?: readonly Cut[] | undefined;
   /** What sits on the face in the initials' place: a glyph. */
   glyph?: ReactNode;
 };
 
-/** The circle (or an expressive shape) with the initials or a glyph, and the photo over it. */
+/**
+ * The circle (or an expressive shape) with the initials or a glyph, and the
+ * photo over it. A face with a corner mark has the mark's circle cut out of it
+ * (`cuts`), the plate and the photo alike, so the mark reads as cut out of it on
+ * whatever lies behind the avatar. That draws the face from its shape's path
+ * (an SVG) instead of a rounded view, as a cookie always is.
+ */
 export function Face(props: r<FaceProps>) {
   const theme = useTheme();
+  const cuts = props.cuts ?? [];
   const content = props.glyph ?? (
     <Initials name={props.name} size={props.initials} ink={props.ink} />
   );
-  if (props.shape !== undefined && props.shape !== "circle")
+  const shape = props.shape ?? "circle";
+  if (shape !== "circle" || cuts.length > 0)
     return (
       <View {...HIDDEN} style={{ width: props.size, height: props.size }}>
         <ExpressiveShape
-          shape={props.shape}
+          shape={shape}
           size={props.size}
           fill={props.fill}
+          cuts={cuts}
         >
           {content}
         </ExpressiveShape>
         {props.photo === undefined ? null : (
           <ShapePhoto
             uri={props.photo}
-            shape={props.shape}
+            shape={shape}
             size={props.size}
+            cuts={cuts}
             onError={props.onPhotoError}
           />
         )}

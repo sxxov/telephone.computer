@@ -201,6 +201,11 @@ const config = {
     "./plugins/android-no-backup.cjs",
     // Android: the theme's accent is the neutral, not AppCompat's teal (C135, DR-08).
     "./plugins/android-accent.cjs",
+    // Android: the window behind the app is the page's tone, light and dark, not AppCompat's white and #303030 (AD5-4).
+    [
+      "./plugins/android-window-background.cjs",
+      { light: ANDROID_PAGE, dark: ANDROID_PAGE_DARK },
+    ],
     // Android: an end-to-end build may reach a local API over HTTP on loopback (M5).
     "./plugins/android-loopback-http.cjs",
     // Android: FCM push (M0). The google-services.json path is read at build time

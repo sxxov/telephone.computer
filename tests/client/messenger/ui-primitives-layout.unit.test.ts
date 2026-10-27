@@ -460,29 +460,34 @@ const { marks } = (await kitModule("theme/marks.ts")) as {
   marks: (theme: unknown) => { avatar: Record<string, { corner: number }> };
 };
 
-test("an avatar's corner mark is ringed in the surface it sits on, read from SurfaceContext; outside any Surface, its context's raised level", () => {
+test("an avatar's corner mark is no ring in the colour of the surface it sits on: the face is cut out for it, so any surface, a pressed row or a selected one shows through", () => {
   onEach((kind) => {
-    const { screen, modal } = env.theme.color.surface;
     const corner = marks(env.theme).avatar.list?.corner;
     const ringOf = (tree: unknown) =>
       nodes(tree, "View")
         .map((node: r<Node>) => styleOf(node))
         .find((style) => style.width === corner && style.padding !== undefined)
         ?.backgroundColor;
+    const holeOf = (tree: unknown) =>
+      nodes(nodes(tree, "Mask")[0], "Circle").map((circle: r<Node>) => ({
+        fill: circle.props.fill,
+        r: circle.props.r,
+      }));
     const avatar = el(Avatar, { name: "Ben", size: "list", addBadge: true });
     const on = (props: r<Record<string, unknown>>) =>
-      ringOf(draw(Surface, { ...props, children: avatar }));
-    expect({
-      kind,
-      rings: [
-        ringOf(draw(Avatar, { name: "Ben", size: "list", addBadge: true })),
-        on({ level: "base" }),
-        on({ level: "raised" }),
-        on({ level: "base", context: "modal" }),
-      ],
-    }).toEqual({
-      kind,
-      rings: [screen.raised, screen.base, screen.raised, modal.base],
-    });
+      draw(Surface, { ...props, children: avatar });
+    const size = env.theme.size.avatar.list;
+    const scale = 100 / size;
+    for (const tree of [
+      draw(Avatar, { name: "Ben", size: "list", addBadge: true }),
+      on({ level: "base" }),
+      on({ level: "raised" }),
+      on({ level: "base", context: "modal" }),
+    ]) {
+      expect({ kind, ring: ringOf(tree) }).toEqual({ kind, ring: undefined });
+      expect(holeOf(tree)).toEqual([
+        { fill: "black", r: ((corner ?? 0) / 2) * scale },
+      ]);
+    }
   });
 });

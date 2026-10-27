@@ -6,25 +6,24 @@ import { Icon } from "../primitives/Icon";
 import { marks } from "../theme/marks";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
-import { useRing } from "./ring";
 
 /** A mark's size and where it sits past the avatar's box. */
 type Placement = { size: number; offset: number };
 
-/** A network's logo on a ring of the colour behind it, so it reads as cut out (C137, ui.md 1.8). */
+/**
+ * A network's logo in a square of the mark's size, the gap round it left empty:
+ * the avatar it sits on has that circle cut out of it (`Face cuts`), so the logo
+ * reads as cut out of it on whatever lies behind (C137, ui.md 1.8).
+ */
 export function NetworkMark(
   props: r<{ network: SourceNetwork; size: number; logo: number }>,
 ) {
-  const theme = useTheme();
-  const ring = useRing();
   return (
     <View
       {...HIDDEN}
       style={{
         width: props.size,
         height: props.size,
-        borderRadius: theme.radius.control,
-        backgroundColor: ring,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -49,7 +48,6 @@ export function CornerMark(
   >,
 ) {
   const theme = useTheme();
-  const ring = useRing();
   const { mark } = props;
   return (
     <View
@@ -74,8 +72,6 @@ export function CornerMark(
             width: props.size,
             height: props.size,
             padding: marks(theme).ring,
-            borderRadius: theme.radius.control,
-            backgroundColor: ring,
           }}
         >
           <View

@@ -202,49 +202,145 @@ function widestOf(lines: readonly SetLine[]): number {
   );
 }
 
-/** How much wider than an even share of its lines a balanced text is set: room for the word that will not split. */
-const BALANCE_ROOM = 1.12;
+/**
+ * How much wider than the model's narrowest width a balanced text is set: room
+ * for the model's error, since it weighs every word by its characters. Too
+ * narrow shows as an extra line (`evener` says so, and `Text` tries a little
+ * wider); too wide only leaves the lines less even than they could be.
+ */
+const BALANCE_ROOM = 1.03;
+
+/** A last line under this share of the widest, in a text of `STUB_LINES` lines, is a stub that triggers the balance pass (AD5-3): half, as the orphan rule, so sibling bullets of 41 % and 43 % set as the one of 22 % does. */
+const LAST_STUB = 0.5;
 
 /**
- * A narrower width to set a text at, when its lines are uneven (AD5-3): three
- * lines or more, and one of them but the last is under `LINE_BEFORE_MIN` of the
- * widest, as in "Jom makan tengah / hari lepas / mesyuarat esok?". The width is
- * what the same lines would each take if the text were shared evenly between
- * them, with room for a word to stay whole; it is a guess, so the text is laid
- * out at it and `evener` decides whether to keep it. Null for a text that is
- * even already. A heading or centred words (`lastToo`) are judged on their last
- * line as well, and from two lines: a stub of a last line under a full one
- * reads as broken under a centred heading.
+ * A start-aligned text of exactly this many lines has its last line judged: a
+ * stub there reads as broken ("1,000,000 AI-memorised messages / a month"). A
+ * longer text keeps the measure its other lines fill: narrowing the whole block
+ * for its last line made paragraphs in one style end at different right edges.
+ */
+const STUB_LINES = 2;
+
+/**
+ * Whether a text's lines need the balance pass (AD5-3), and whether the last
+ * line counts when the result is judged. Uneven lines (one but the last under
+ * `LINE_BEFORE_MIN` of the widest, in three lines or more, as in "Jom makan
+ * tengah / hari lepas / mesyuarat esok?"), and a two-line text that ends on a
+ * stub (under `LAST_STUB`, half: "1,000,000 AI-memorised messages / a month") are
+ * balanced, the stub's last line counted. A heading or
+ * centred words (`lastToo`) are judged on every line from two, since a stub
+ * under full lines reads as broken when centred. Null for a text that is even.
+ */
+export function balanceNeed(
+  lines: readonly SetLine[],
+  lastToo = false,
+): { lastCounts: boolean } | null {
+  const widest = widestOf(lines);
+  const shortest = shortestBeforeLast(lines, lastToo);
+  const last = lines.at(-1);
+  const stub =
+    !lastToo &&
+    last !== undefined &&
+    lines.length === STUB_LINES &&
+    last.width < widest * LAST_STUB;
+  const uneven =
+    lines.length >= (lastToo ? 2 : 3) &&
+    shortest !== null &&
+    shortest < widest * LINE_BEFORE_MIN;
+  return uneven || stub ? { lastCounts: lastToo || stub } : null;
+}
+
+/** A word of a wrapped text, as modelled: how wide it is and how wide the space before it is. */
+type ModelWord = { size: number; gap: number };
+
+/** How many lines the words come to when set greedily in `limit`. */
+function linesAt(words: readonly ModelWord[], limit: number): number {
+  let count = 1;
+  let used = 0;
+  for (const word of words) {
+    if (used === 0) used = word.size;
+    else if (used + word.gap + word.size <= limit) used += word.gap + word.size;
+    else {
+      count += 1;
+      used = word.size;
+    }
+  }
+  return count;
+}
+
+/**
+ * The words of the lines the platform set, each as wide as its characters' share
+ * of its own line's width: a line's words add up to the line's measured width,
+ * and a word moved to another line keeps the width of the line it came from, which
+ * is close to what the platform would draw (glyph widths differ by a few percent).
+ */
+function modelOf(lines: readonly SetLine[]): readonly ModelWord[] {
+  return lines.flatMap((line) => {
+    const chars = line.text.trim().length;
+    const unit = chars === 0 ? 0 : line.width / chars;
+    return line.text
+      .split(/ +/)
+      .filter((word) => word !== "")
+      .map((word) => ({ size: word.length * unit, gap: unit }));
+  });
+}
+
+/**
+ * The narrowest width the lines' words can be set in without another line, as
+ * CSS `text-wrap: balance` finds it (AD5-3): the words modelled (`modelOf`) and
+ * wrapped greedily at a width searched down from the widest line to the longest
+ * word. A guess the platform's own set decides on (`evener`). Null when the
+ * words cannot be modelled (a hard break, one word), or when no narrower width
+ * keeps the lines.
+ */
+function narrowestWidth(lines: readonly SetLine[]): number | null {
+  // A hard break ends a paragraph: the words do not flow on from it, so the model would be wrong.
+  if (lines.slice(0, -1).some((line) => /\n\s*$/.test(line.text))) return null;
+  const words = modelOf(lines);
+  if (words.length < 2) return null;
+  const widest = widestOf(lines);
+  let low = Math.max(...words.map((word) => word.size));
+  let high = widest;
+  if (linesAt(words, high) > lines.length) return null;
+  while (high - low > 1) {
+    const mid = Math.floor((low + high) / 2);
+    if (linesAt(words, mid) <= lines.length) high = mid;
+    else low = mid;
+  }
+  const width = Math.ceil(high * BALANCE_ROOM);
+  return width < widest ? width : null;
+}
+
+/**
+ * A narrower width to set a text at, when its lines need balancing
+ * (`balanceNeed`): the narrowest that keeps its line count (`narrowestWidth`).
+ * It is a guess, so the text is laid out at it and `evener` decides whether to
+ * keep it. Null for a text that is even already, or that cannot be set
+ * narrower.
  */
 export function balanceWidth(
   lines: readonly SetLine[],
   lastToo = false,
 ): number | null {
-  const shortest = shortestBeforeLast(lines, lastToo);
-  if (lines.length < (lastToo ? 2 : 3) || shortest === null) return null;
-  const widest = widestOf(lines);
-  if (shortest >= widest * LINE_BEFORE_MIN) return null;
-  const share = lines.reduce(
-    (sum: number, line: SetLine) => sum + line.width,
-    0,
-  );
-  const width = Math.ceil((share / lines.length) * BALANCE_ROOM);
-  return width < widest ? width : null;
+  return balanceNeed(lines, lastToo) === null ? null : narrowestWidth(lines);
 }
+
+/** How much wider a balance attempt that came out with another line is tried again: the model weighed a word too light. */
+export const BALANCE_RETRY = 1.06;
 
 /**
  * Whether a text set at a narrower width (`after`) is better than it was
  * (`before`): no more lines, none of them but the last shorter than the
- * shortest was, and no word left alone on the last line that was not alone
- * before.
+ * shortest was (the last as well when it counts, `lastCounts`), and no word
+ * left alone on the last line that was not alone before.
  */
 export function evener(
   before: readonly SetLine[],
   after: readonly SetLine[],
-  lastToo = false,
+  lastCounts = false,
 ): boolean {
-  const was = shortestBeforeLast(before, lastToo);
-  const now = shortestBeforeLast(after, lastToo);
+  const was = shortestBeforeLast(before, lastCounts);
+  const now = shortestBeforeLast(after, lastCounts);
   return (
     after.length <= before.length &&
     (now === null || was === null || now >= was) &&

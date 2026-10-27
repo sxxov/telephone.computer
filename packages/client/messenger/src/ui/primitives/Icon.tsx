@@ -1,7 +1,7 @@
 import { SymbolView } from "expo-symbols";
 import { useWindowDimensions, View } from "react-native";
 import { HIDDEN } from "./a11y";
-import { ICONS, opticalFit, type IconName } from "../icons";
+import { ICONS, heroFit, opticalFit, type IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
 import { iconMetrics, iconWeight, type IconSize } from "./iconSize";
 import { toneColor, useControlState, type IconTone } from "./tone";
@@ -50,11 +50,14 @@ export function Icon(props: r<IconProps>) {
   const { box, requested } = iconMetrics(theme, props.size, fontScale);
   const weight = iconWeight(theme, props.size, props.strong === true);
   // A matched wide symbol is drawn larger than its square, so its ink is as high as a narrow one's (AD4-5); it overflows the square sideways, centred.
+  // A hero's wide symbol takes a smaller step, so it reads as large as the hero beside it (main-r5-merge-1).
   const fit =
-    props.matched === true &&
-    theme.platform === "ios" &&
-    typeof props.size === "string"
-      ? opticalFit(props.name)
+    theme.platform === "ios" && typeof props.size === "string"
+      ? props.matched === true
+        ? opticalFit(props.name)
+        : props.size === "hero"
+          ? heroFit(props.name)
+          : 1
       : 1;
   return (
     <View

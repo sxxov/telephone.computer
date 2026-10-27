@@ -6,6 +6,7 @@ import {
   tieNumbers,
   tieVerdict,
   orphaned,
+  balanceNeed,
   balanceWidth,
   evener,
   tieWords,
@@ -142,25 +143,29 @@ test("words that do not end in Chinese, or are too short to wrap, are left as th
   expect(tieEndChars("")).toBe("");
 });
 
-test("a text whose lines are uneven is offered a narrower width, and the narrower set is kept only if it is the better (AD5-3)", () => {
+test("a text whose lines are uneven is offered the narrowest width that keeps its lines, and the narrower set is kept only if it is the better (AD5-3)", () => {
   const line = (text: string, width: number) => ({ text, width });
   const uneven = [
     line("Jom makan tengah", 215),
     line("hari lepas", 108),
-    line("mesyuarat esok?", 190),
+    line(`mesyuarat${TIED}esok?`, 190),
   ];
   // Even already, or too few lines to have a middle one: nothing to try.
   expect(
     balanceWidth([line("a", 100), line("b", 90), line("c", 40)]),
   ).toBeNull();
   expect(balanceWidth([line("a", 215), line("b", 80)])).toBeNull();
-  // An even share of the lines with room for a word, narrower than the widest.
-  expect(balanceWidth(uneven)).toBe(Math.ceil(((215 + 108 + 190) / 3) * 1.12));
+  // The narrowest width the words keep three lines in, with room for the model's error: under the first line's 215, so
+  // "tengah" goes down, and over the 191 the better set needs.
+  const width = balanceWidth(uneven);
+  expect(width).not.toBeNull();
+  expect(width).toBeLessThan(215);
+  expect(width).toBeGreaterThanOrEqual(191);
   // Kept: no more lines, no shorter one before the last, no new orphan.
   const better = [
     line("Jom makan", 135),
     line("tengah hari lepas", 191),
-    line("mesyuarat esok?", 190),
+    line(`mesyuarat${TIED}esok?`, 190),
   ];
   expect(evener(uneven, better)).toBe(true);
   expect(evener(uneven, [...better, line("d", 50)])).toBe(false);
@@ -174,4 +179,75 @@ test("a text whose lines are uneven is offered a narrower width, and the narrowe
       line("esok?", 60),
     ]),
   ).toBe(false);
+});
+
+test("a short text that ends on a stub is balanced on both platforms, its last line counted; a longer one or a fuller last line is left alone (AD5-3)", () => {
+  const line = (text: string, width: number) => ({ text, width });
+  // "1,000,000 AI-memorised messages / a month": the last line is 22 % of the widest.
+  const stub = [
+    line("1,000,000 AI-memorised messages", 365),
+    line("a month", 82),
+  ];
+  expect(balanceNeed(stub)).toEqual({ lastCounts: true });
+  const width = balanceWidth(stub);
+  expect(width).not.toBeNull();
+  expect(width).toBeLessThan(365);
+  // The set "1,000,000 AI-memorised / messages a month" is the better one only when the last line counts.
+  const after = [
+    line("1,000,000 AI-memorised", 255),
+    line("messages a month", 190),
+  ];
+  expect(evener(stub, after, true)).toBe(true);
+  expect(
+    evener(
+      stub,
+      [
+        line("1,000,000", 110),
+        line("AI-memorised", 150),
+        line("messages a month", 190),
+      ],
+      true,
+    ),
+  ).toBe(false);
+  // A last line of 43 % (a sibling bullet, "…messages for / your chat history") is a stub too, and one over half is left alone.
+  expect(
+    balanceNeed([
+      line("A one-time gift of 10,000 messages for", 399),
+      line("your chat history", 170),
+    ]),
+  ).toEqual({ lastCounts: true });
+  // Two lines whose last is over half the first ("I can send the first half / after lunch") are left alone.
+  expect(
+    balanceNeed([
+      line("I can send the first half", 189),
+      line("after lunch", 95),
+    ]),
+  ).toBeNull();
+  // Three lines or more: only the uneven middle lines trigger it, never the last alone, so paragraphs in one style keep one right edge.
+  expect(
+    balanceNeed([
+      line("To make memories, messages", 391),
+      line("from these chats are processed", 407),
+      line("then discarded.", 150),
+    ]),
+  ).toBeNull();
+  expect(
+    balanceNeed([
+      line("a b c", 200),
+      line("d e f", 190),
+      line("g h i", 195),
+      line("j", 40),
+    ]),
+  ).toBeNull();
+  // A heading's or centred text's last line counts at any length.
+  expect(
+    balanceNeed(
+      [
+        line("Your Space makes its", 385),
+        line("memories from the chats you", 445),
+        line("pick", 149),
+      ],
+      true,
+    ),
+  ).toEqual({ lastCounts: true });
 });

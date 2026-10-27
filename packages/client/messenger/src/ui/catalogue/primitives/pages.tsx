@@ -108,13 +108,12 @@ const TIED_NUMBER =
   "Every field is at least 48 dp tall, so the 48 dp target holds a fingertip, and a Space may share 10,000 messages a month.";
 /** A last pair that cannot stay whole in a narrow measure (AD5-3), and a message in the same measure. */
 const TIED_NARROW = "Could not prepare suggestions.";
-const MESSAGE = "Jom makan tengah hari lepas mesyuarat esok?";
-/** The measure of a bubble's text: the rule shows its result there, not in a column narrower than the longest pair. */
+/** A column that holds a short sentence, narrower than a bubble's, where a last pair that cannot stay whole breaks (AD5-3). */
 const NARROW = 215;
 /** A number parts from the noun it counts ("10,000 / messages") and stays with its unit ("48 dp"), where the line breaks between them (AD5-8). */
 const COUNTED = "Up to 10,000 messages and 48 dp of room for each one";
 
-/** Ties: a number with its unit, a last pair only where it fits, and a message's words, which keep their own numbers. */
+/** Ties: a number with its unit and a last pair only where it fits (a message's words are the Bubble page's: its own width and time slot decide them). */
 function TiesVariant() {
   return (
     <Variant name="Ties: a number stays with its unit (AD5-8); a last pair is tied only while it fits and leaves no short line before it; in a narrow measure the platform sets the lines (AD5-3)">
@@ -126,11 +125,6 @@ function TiesVariant() {
       </View>
       <View style={{ width: NARROW }}>
         <Text textStyle="body">{COUNTED}</Text>
-      </View>
-      <View style={{ width: NARROW }}>
-        <Text textStyle="body" message>
-          {MESSAGE}
-        </Text>
       </View>
     </Variant>
   );

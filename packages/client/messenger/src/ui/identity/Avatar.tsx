@@ -8,6 +8,7 @@ import { marks } from "../theme/marks";
 import { SHAPE_OF } from "../theme/expressive";
 import { useTheme } from "../theme/useTheme";
 import { CornerMark } from "./corner";
+import { bottomCut, topCut, type Cut } from "./cutout";
 import { Face } from "./Face";
 
 /** Where an avatar is drawn: a chat row, a list of people, beside text, a profile header, the picked strip. */
@@ -81,13 +82,30 @@ function bottomMark(props: r<AvatarProps>, logo: number) {
   return { kind: "network" as const, network: props.badge, logo };
 }
 
+/** The circles the corner marks cut out of the face: the bottom mark's, and the remove mark's at the top. */
+function cutsOf(
+  props: r<AvatarProps>,
+  role: r<{ size: number; corner: number; cornerOffset: number }>,
+  hasBottom: boolean,
+): readonly Cut[] {
+  const corner = {
+    size: role.size,
+    mark: role.corner,
+    offset: role.cornerOffset,
+  };
+  return [
+    ...(hasBottom ? [bottomCut(corner)] : []),
+    ...(props.onRemove === undefined ? [] : [topCut(corner)]),
+  ];
+}
+
 /**
  * A person's or a chat's photo or monogram at a size role (ui.md 1.4): the
  * neutral monogram (C135) until the photo loads, the network's logo at the
  * bottom corner (R3-39), the (+) there when a photo can be set (R3-47), and a
  * remove mark at the top corner when `onRemove` is set, which makes the whole
- * avatar the button. The marks are ringed in the colour behind the avatar
- * (DC-33). A person is a circle on both platforms; on Android a group chat
+ * avatar the button. The marks are cut out of the avatar, the mark's circle and its gap round it left transparent in the
+ * plate and the photo, so what lies behind shows in every state (DC-33). A person is a circle on both platforms; on Android a group chat
  * takes M3 Expressive's 4-sided cookie, its photo seen through the shape
  * (ui.md 1.10). Every monogram is the one neutral grey (C135). A name with
  * no letter draws the person glyph instead.
@@ -100,6 +118,7 @@ export function Avatar(props: r<AvatarProps>) {
   const label = spoken(props);
   const corner = { size: role.corner, offset: role.cornerOffset };
   const bottom = bottomMark(props, role.cornerLogo);
+  const cuts = cutsOf(props, role, bottom !== null);
   const drawn = (
     <View
       {...(label === undefined
@@ -120,6 +139,7 @@ export function Avatar(props: r<AvatarProps>) {
         photo={props.photo}
         onPhotoError={props.onPhotoError}
         shape={shape}
+        cuts={cuts}
         glyph={unnamedGlyph(props)}
       />
       {bottom === null ? null : (

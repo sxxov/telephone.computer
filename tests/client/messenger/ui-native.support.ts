@@ -142,20 +142,16 @@ const modifier =
       ? (value as object | undefined)
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
-/** The SwiftUI modifiers that take a handler: the handler, as the native view would call it. */
+/** A SwiftUI modifier that takes a handler: the handler, as the native view would call it. */
+const swiftEvent = (name: string) => (handler: unknown) => ({
+  $type: name,
+  eventListener: handler,
+});
 const SWIFT_EVENTS = {
-  onAppear: (handler: () => void) => ({
-    $type: "onAppear",
-    eventListener: handler,
-  }),
-  onSubmit: (handler: () => void) => ({
-    $type: "onSubmit",
-    eventListener: handler,
-  }),
-  onTapGesture: (handler: () => void) => ({
-    $type: "onTapGesture",
-    eventListener: handler,
-  }),
+  onAppear: swiftEvent("onAppear"),
+  onGeometryChange: swiftEvent("onGeometryChange"),
+  onSubmit: swiftEvent("onSubmit"),
+  onTapGesture: swiftEvent("onTapGesture"),
 };
 /** The shapes a SwiftUI modifier takes. */
 const SWIFT_SHAPES = {

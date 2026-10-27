@@ -5,6 +5,8 @@ import {
   type TextLayoutEventData,
 } from "react-native";
 import {
+  BALANCE_RETRY,
+  balanceNeed,
   balanceWidth,
   evener,
   orphaned,
@@ -170,11 +172,14 @@ type TieState = {
 };
 
 /**
- * The balance pass (AD5-3), iOS only (Android's high-quality breaking balances
- * the lines itself): a text whose lines are uneven is laid out again at a
- * narrower measure (`balanceWidth`) and keeps it if that is the better set
- * (`evener`), as `text-wrap: balance` does. `base` and `seen` are the lines it
- * was uneven in; `width` is null once the narrower measure was not kept.
+ * The balance pass (AD5-3), on both platforms: a text whose lines are uneven,
+ * or that ends on a stub, is laid out again at the narrowest measure that keeps
+ * its lines (`balanceWidth`) and keeps it if that is the better set (`evener`),
+ * as `text-wrap: balance` does. A guess that came out with another line is
+ * tried again a little wider, up to `BALANCE_TRIES` times. `base` and `seen` are
+ * the lines it was uneven in and the last set it judged; `last` is whether the
+ * last line counts in the judgement; `width` is null once the narrower measure
+ * was not kept.
  */
 type BalanceState = {
   key: string;
@@ -182,7 +187,12 @@ type BalanceState = {
   width: number | null;
   base: readonly SetLine[];
   seen: string;
+  last: boolean;
+  tries: number;
 };
+
+/** How often the balance pass sets a text again at a measure that came out with another line. */
+const BALANCE_TRIES = 3;
 
 type Lines = readonly SetLine[];
 
@@ -225,6 +235,27 @@ function nextTie(
   return { key, mode: verdict === "broken" ? "plain" : "tryPlain", seen: sig };
 }
 
+/**
+ * A balance attempt that came out with another line than the text had: the
+ * model weighed a word too light, so it is set again a little wider, up to
+ * `BALANCE_TRIES` times; null when it should not be tried again.
+ */
+function retried(
+  state: r<BalanceState>,
+  lines: r<Lines>,
+  sig: string,
+): BalanceState | null {
+  const wider = Math.ceil((state.width ?? 0) * BALANCE_RETRY);
+  const widest = Math.max(...state.base.map((line) => line.width));
+  const again =
+    lines.length > state.base.length &&
+    state.tries < BALANCE_TRIES &&
+    wider < widest;
+  return again
+    ? { ...state, width: wider, tries: state.tries + 1, seen: sig }
+    : null;
+}
+
 /** The balance pass's next state from the lines just set, or null when it stays. */
 function nextBalance(
   state: r<BalanceState> | null,
@@ -235,17 +266,31 @@ function nextBalance(
   const sig = lines.map((line) => line.text).join("|");
   if (state?.key === key && state.phase === "trying") {
     if (sig === state.seen) return null;
-    return {
-      ...state,
-      phase: "done",
-      width: evener(state.base, lines, lastToo) ? state.width : null,
-    };
+    if (evener(state.base, lines, state.last))
+      return { ...state, phase: "done", seen: sig };
+    return (
+      retried(state, lines, sig) ?? {
+        ...state,
+        phase: "done",
+        width: null,
+        seen: sig,
+      }
+    );
   }
   if (state?.key === key) return null;
   const width = balanceWidth(lines, lastToo);
+  const last = balanceNeed(lines, lastToo)?.lastCounts ?? lastToo;
   return width === null
-    ? { key, phase: "done", width: null, base: lines, seen: sig }
-    : { key, phase: "trying", width, base: lines, seen: sig };
+    ? {
+        key,
+        phase: "done",
+        width: null,
+        base: lines,
+        seen: sig,
+        last,
+        tries: 0,
+      }
+    : { key, phase: "trying", width, base: lines, seen: sig, last, tries: 1 };
 }
 
 /**
@@ -257,13 +302,13 @@ function nextBalance(
  * the lines the platform set show the pair broken it is drawn again as the
  * platform sets it; when the pair is whole but left a short line before it,
  * the text is tried as the platform sets it, and the tie comes back if that
- * ends on a word alone (a short line is better than an orphan). Then, on iOS,
- * uneven lines are balanced (`BalanceState`). A new window width or text size
+ * ends on a word alone (a short line is better than an orphan). Then uneven
+ * lines, and a short text's stub of a last line, are balanced on both
+ * platforms (`BalanceState`). A new window width or text size
  * asks again (the text's own width is no sign: a bubble's changes with the
  * words it holds).
  */
 function ProseText(props: r<TextProps & { words: string }>) {
-  const theme = useTheme();
   const window = useWindowDimensions();
   const key = `${window.fontScale}|${window.width}|${props.words}`;
   const [tie, setTie] = useState<TieState | null>(null);
@@ -273,7 +318,7 @@ function ProseText(props: r<TextProps & { words: string }>) {
   // Words with nothing to tie (one word, or no spaces: Chinese) have no pair to keep or drop.
   const pending =
     tied !== props.words && (mode === "ask" || mode === "tryPlain");
-  const balancing = theme.platform === "ios" && !balanceDone(balance, key);
+  const balancing = !balanceDone(balance, key);
   const onTextLayout = (event: r<{ nativeEvent: TextLayoutEventData }>) => {
     const { lines } = event.nativeEvent;
     const pair = tied.split(" ").at(-1) ?? "";
@@ -300,17 +345,16 @@ function ProseText(props: r<TextProps & { words: string }>) {
 
 /**
  * A heading or centred words: their last two words tied whatever the lines
- * come to, and, on iOS, balanced (AD5-3): a last line that is a stub under full
+ * come to, and balanced (AD5-3): a last line that is a stub under full
  * ones reads as broken when centred. As the prose's balance pass, but the last
  * line counts, and a narrower centred text stays centred.
  */
 function FixedText(props: r<TextProps & { words: string }>) {
-  const theme = useTheme();
   const window = useWindowDimensions();
   const key = `${window.fontScale}|${window.width}|${props.words}`;
   const [balance, setBalance] = useState<BalanceState | null>(null);
   const tied = tieLast(props.words);
-  const balancing = theme.platform === "ios" && !balanceDone(balance, key);
+  const balancing = !balanceDone(balance, key);
   const onTextLayout = (event: r<{ nativeEvent: TextLayoutEventData }>) => {
     const step = nextBalance(balance, key, event.nativeEvent.lines, true);
     if (step !== null) setBalance(step);

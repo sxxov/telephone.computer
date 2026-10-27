@@ -23,7 +23,6 @@ import type { ReactElement } from "react";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
-import { OnGroup } from "./OnGroup";
 import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
@@ -75,7 +74,7 @@ function leadingOf(
         row.disabled === true ? [alpha(theme.state.disabledOpacity)] : []
       }
     >
-      <OnGroup>{leadingView(leading, "list", { circled: true })}</OnGroup>
+      {leadingView(leading, "list", { circled: true })}
     </RNHostView>
   );
 }

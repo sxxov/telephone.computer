@@ -306,7 +306,7 @@ test("a section gives each row its place: one group of segments, joined by inset
   onPlatform("ios");
 });
 
-test("a grouped row publishes the surface it is drawn on, so the avatar's network badge is cut out of the raised group, not out of the page behind it (N3)", () => {
+test("a grouped row's avatar has its network badge cut out of it, and no ring is painted in the group's or the page's colour round the badge (N3)", () => {
   for (const kind of ["ios-dark", "android-dark"] as const) {
     useThemeKind(kind);
     const theme = env.theme;
@@ -326,18 +326,17 @@ test("a grouped row publishes the surface it is drawn on, so the avatar's networ
         ],
       }),
     });
-    const rings = nodes(tree, "View").filter(
-      (node: r<Node>) =>
-        styleOf(node).borderRadius === theme.radius.control &&
-        styleOf(node).backgroundColor === theme.color.surface.screen.raised,
-    );
-    expect(rings.length).toBeGreaterThan(0);
-    const page = nodes(tree, "View").filter(
-      (node: r<Node>) =>
-        styleOf(node).borderRadius === theme.radius.control &&
-        styleOf(node).backgroundColor === theme.color.surface.screen.base,
-    );
-    expect(page).toEqual([]);
+    const painted = (fill: unknown) =>
+      nodes(tree, "View").filter(
+        (node: r<Node>) =>
+          styleOf(node).borderRadius === theme.radius.control &&
+          styleOf(node).backgroundColor === fill,
+      );
+    expect(painted(theme.color.surface.screen.raised)).toEqual([]);
+    expect(painted(theme.color.surface.screen.base)).toEqual([]);
+    // The face is drawn through a mask with the badge's circle cut out, so the group shows through in every state.
+    const [mask] = nodes(tree, "Mask");
+    expect(nodes(mask, "Circle")).toHaveLength(1);
   }
   onPlatform("ios");
 });

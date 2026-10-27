@@ -47,6 +47,7 @@ const { badgeCap } = (await kitModule("../lib/format/badge.ts")) as {
   badgeCap: (count: number) => string;
 };
 
+const noopPress = () => undefined;
 const PLATFORMS: readonly ThemeKind[] = ["ios", "android"];
 const ROLES: readonly AvatarRole[] = [
   "inline",
@@ -149,17 +150,36 @@ test("a group chat's avatar is M3 Expressive's 4-sided cookie on Android, its ph
   });
   const paths = nodes(group, "Path").map((node: r<Node>) => node.props.d);
   expect(paths).toContain(SHAPE_PATHS.cookie4Sided);
-  // The photo is drawn inside the shape's own path, so outside it is transparent: no cover in the page colour, which was a square plate on a card and a hairline at the box's sides.
+  // The photo is drawn through the shape's own path as a clip, so outside it is transparent: no cover in the page colour, which was a square plate on a card and a hairline at the box's sides.
   const [clip] = nodes(group, "ClipPath");
-  expect(clip?.props.id).toBe("clip-cookie4Sided");
+  expect(clip?.props.id).toBe("clip");
   expect(nodes(clip, "Path").map((node: r<Node>) => node.props.d)).toEqual([
     SHAPE_PATHS.cookie4Sided,
   ]);
+  // No corner mark, nothing cut out: no mask.
+  expect(nodes(group, "Mask")).toHaveLength(0);
   const [drawn] = nodes(group, "SvgImage");
   expect(drawn?.props).toMatchObject({
     href: { uri: "file:///tans.jpg" },
-    clipPath: "url(#clip-cookie4Sided)",
+    clipPath: "url(#clip)",
     preserveAspectRatio: "xMidYMid slice",
+  });
+  expect(drawn?.props.mask).toBeUndefined();
+  // With a badge, the photo also goes through a mask that is clear in the badge's circle.
+  const badged = draw(Avatar, {
+    name: "Tan family",
+    size: "chatRow",
+    kind: "group",
+    photo: "file:///tans.jpg",
+    badge: "whatsapp",
+  });
+  const [photoMask] = nodes(badged, "Mask").filter(
+    (node: r<Node>) => node.props.id === "holes",
+  );
+  expect(nodes(photoMask, "Circle")).toHaveLength(1);
+  expect(nodes(badged, "SvgImage")[0]?.props).toMatchObject({
+    clipPath: "url(#clip)",
+    mask: "url(#holes)",
   });
   expect(
     nodes(group, "Path").filter(
@@ -198,7 +218,7 @@ test("the person's own avatar as a bar button fills the 44 pt glass circle on iO
   }
 });
 
-test("the network's logo sits at the bottom corner on a ring of the surface behind, sized to the avatar", () => {
+test("the network's logo sits at the bottom corner, cut out of the avatar's face and not ringed in the colour behind, sized to the avatar", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
     for (const size of ["list", "header"] as const) {
@@ -209,13 +229,28 @@ test("the network's logo sits at the bottom corner on a ring of the surface behi
         right: role.cornerOffset,
         bottom: role.cornerOffset,
       });
-      const [ring] = filled(tree, env.theme.color.surface.screen.raised);
-      expect(styleOf(ring!)).toMatchObject({
-        width: role.corner,
-        height: role.corner,
+      // No ring painted in any surface's colour: what lies behind the avatar shows round the logo.
+      expect(filled(tree, env.theme.color.surface.screen.raised)).toHaveLength(
+        0,
+      );
+      expect(filled(tree, env.theme.color.surface.screen.base)).toHaveLength(0);
+      // The face is drawn through a mask with the mark's circle, and the gap round it, cut out (in the 100 box of the art).
+      const [mask] = nodes(tree, "Mask");
+      const [hole] = nodes(mask, "Circle");
+      const scale = 100 / role.size;
+      const centre = role.size - role.cornerOffset - role.corner / 2;
+      expect(hole?.props).toMatchObject({
+        fill: "black",
+        cx: centre * scale,
+        cy: centre * scale,
+        r: (role.corner / 2) * scale,
       });
     }
     expect(logos(draw(Avatar, { name: "Ben", size: "list" }))).toEqual([]);
+    // An avatar with no corner mark is a plain rounded view with nothing cut out.
+    expect(
+      nodes(draw(Avatar, { name: "Ben", size: "list" }), "Mask"),
+    ).toHaveLength(0);
   }
 });
 
@@ -244,6 +279,40 @@ test("the (+) takes the bottom corner, and onRemove makes the avatar the remove 
     expect(filled(tree, env.theme.color.accent.fill)).toHaveLength(0);
     (pressable(tree, "Remove Aisha").props.onPress as () => void)();
     expect(removed).toEqual(["Aisha"]);
+  }
+});
+
+test("a remove mark cuts its circle out of the avatar's top corner, and a badge and a remove mark together cut both (N3)", () => {
+  for (const kind of PLATFORMS) {
+    useThemeKind(kind);
+    const role = marks(env.theme).avatar.strip;
+    const scale = 100 / role.size;
+    const holes = (tree: unknown) =>
+      nodes(nodes(tree, "Mask")[0], "Circle").map((circle: r<Node>) => ({
+        cx: circle.props.cx,
+        cy: circle.props.cy,
+        r: circle.props.r,
+      }));
+    const out = role.size - role.cornerOffset - role.corner / 2;
+    const top = {
+      cx: out * scale,
+      cy: (role.cornerOffset + role.corner / 2) * scale,
+      r: (role.corner / 2) * scale,
+    };
+    const bottom = { ...top, cy: out * scale };
+    const removable = draw(Avatar, {
+      name: "Aisha",
+      size: "strip",
+      onRemove: noopPress,
+    });
+    expect(holes(removable)).toEqual([top]);
+    const both = draw(Avatar, {
+      name: "Aisha",
+      size: "strip",
+      badge: "whatsapp",
+      onRemove: noopPress,
+    });
+    expect(holes(both)).toEqual([bottom, top]);
   }
 });
 

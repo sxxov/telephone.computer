@@ -138,3 +138,20 @@ const OPTICAL_FIT: Readonly<Partial<Record<IconName, number>>> = {
 export function opticalFit(name: IconName): number {
   return OPTICAL_FIT[name] ?? 1;
 }
+
+/**
+ * iOS: the hero glyph's own fit, for the symbols that read light in the hero's
+ * disc beside the gift and the stack at their natural size (main-r5-merge-1):
+ * `person.2` is wide and low, its ink about 24 px high against the gift's 30,
+ * so a hero draws it about one point taller. A fraction of `OPTICAL_FIT`, which
+ * matches the plan trio's ink exactly where they stand side by side; in a disc
+ * of its own the glyph only needs to read as large as its neighbours' discs.
+ */
+const HERO_FIT: Readonly<Partial<Record<IconName, number>>> = {
+  people: 1.07,
+};
+
+/** How much larger a hero's SF Symbol is drawn than its square, 1 for one that reads as large as the others as it is (`HERO_FIT`). */
+export function heroFit(name: IconName): number {
+  return HERO_FIT[name] ?? 1;
+}

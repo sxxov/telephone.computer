@@ -260,8 +260,8 @@ await mock.module(resolved("react-native-svg"), () => ({
   // The vector image is "SvgImage": React Native's own is "Image".
   Image: "SvgImage",
   ...Object.fromEntries(
-    [...["Svg", "Circle", "ClipPath", "Defs", "G", "LinearGradient", "Path"]]
-      .concat(["RadialGradient", "Rect", "Stop"])
+    [...["Svg", "Circle", "ClipPath", "Defs", "G", "LinearGradient", "Mask"]]
+      .concat(["Path", "RadialGradient", "Rect", "Stop"])
       .map((name: string) => [name, name]),
   ),
 }));

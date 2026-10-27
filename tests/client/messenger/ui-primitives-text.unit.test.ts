@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { ICONS } from "../../../packages/client/messenger/src/ui/icons";
+import { balanceWidth } from "../../../packages/client/messenger/src/lib/tie";
 import { marks } from "../../../packages/client/messenger/src/ui/theme/marks";
 import {
   createElement,
@@ -278,15 +279,17 @@ test("Text on iOS: uneven lines (a short one before the last) are set again at a
   expect(maxWidth()).toBeUndefined();
   settle(mounted);
   laid(mounted, uneven);
-  // An even share of the three lines, with room for a word: narrower than the widest.
-  expect(maxWidth()).toBe(Math.ceil(((215 + 108 + 190) / 3) * 1.12));
+  // The narrowest width that keeps the three lines, with room for the model's error: narrower than the widest.
+  const narrow = balanceWidth(uneven) ?? undefined;
+  expect(narrow).toBeLessThan(215);
+  expect(maxWidth()).toBe(narrow);
   // The lines at that width: no more of them, none shorter than the shortest was: kept.
   laid(mounted, [
     { text: "Jom makan", width: 135 },
     { text: "tengah hari lepas", width: 191 },
     { text: pair, width: 190 },
   ]);
-  expect(maxWidth()).toBe(Math.ceil(((215 + 108 + 190) / 3) * 1.12));
+  expect(maxWidth()).toBe(narrow);
   expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
   // Another text: its narrower lines are worse (a line more), so it goes back to the platform's width.
   env.window = { ...env.window, width: 392 };
@@ -302,15 +305,71 @@ test("Text on iOS: uneven lines (a short one before the last) are set again at a
     { text: pair, width: 190 },
   ]);
   expect(maxWidth()).toBeUndefined();
-  // Android's own breaking balances the lines: nothing is read for it.
+  // The same pass runs on Android (AD5-3): its high-quality breaking does not even out a short line either.
   useThemeKind("android");
   env.system.os = "android";
   const android = mount(Text, { textStyle: "body", children: text });
+  settle(android);
   laid(android, uneven);
   expect(
     (styleOf(nodes(android.tree, "Text")[0]!) as { maxWidth?: number })
       .maxWidth,
-  ).toBeUndefined();
+  ).toBe(narrow);
+});
+
+test("Text: a balance attempt that came out with another line is set again a little wider, and given up when that is not narrower than the text was (AD5-3)", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  env.window = { ...env.window, width: 394 };
+  const words = "aaaa bbbb cccc dd eeee ffff gggg";
+  const uneven = [
+    { text: "aaaa bbbb cccc", width: 300 },
+    { text: "dd", width: 40 },
+    { text: "eeee ffff gggg", width: 290 },
+  ];
+  // A heading, whose last pair is tied whatever the lines come to, so only the balance pass reads its lines.
+  const mounted = mount(Text, {
+    textStyle: "heading",
+    align: "center",
+    children: words,
+  });
+  const maxWidth = () =>
+    (styleOf(nodes(mounted.tree, "Text")[0]!) as { maxWidth?: number })
+      .maxWidth;
+  laid(mounted, uneven);
+  const first = balanceWidth(uneven, true) ?? 0;
+  expect(maxWidth()).toBe(first);
+  // A line more at that width: again, 6 % wider.
+  laid(mounted, [...uneven, { text: "gggg", width: 70 }]);
+  expect(maxWidth()).toBe(Math.ceil(first * 1.06));
+  // The better set at the wider width is kept.
+  laid(mounted, [
+    { text: "aaaa bbbb", width: 200 },
+    { text: "cccc dd eeee", width: 250 },
+    { text: "ffff gggg", width: 200 },
+  ]);
+  expect(maxWidth()).toBe(Math.ceil(first * 1.06));
+  expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
+});
+
+test("Text: a short text that ends on a stub is balanced on both platforms (AD5-3)", () => {
+  const words = "1,000,000 AI-memorised messages a month";
+  const stub = [
+    { text: "1,000,000 AI-memorised messages", width: 365 },
+    { text: "a\u00a0month", width: 82 },
+  ];
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    env.system.os = kind;
+    env.window = { ...env.window, width: kind === "ios" ? 395 : 396 };
+    const mounted = mount(Text, { textStyle: "body", children: words });
+    laid(mounted, stub);
+    const maxWidth = (
+      styleOf(nodes(mounted.tree, "Text")[0]!) as { maxWidth?: number }
+    ).maxWidth;
+    expect(maxWidth).toBe(balanceWidth(stub) ?? undefined);
+    expect(maxWidth).toBeLessThan(365);
+  }
 });
 
 test("Text: each style draws its own size, line height and weight, on both platforms", () => {
@@ -634,7 +693,7 @@ test("Icon: a glyph inside an avatar takes the avatar's role from the marks, and
   });
 });
 
-test("Text on iOS: a centred heading whose last line is a stub is set again at an even share, and stays centred; Android is left to its own breaking (AD5-3)", () => {
+test("Text on iOS: a centred heading whose last line is a stub is set again at the narrowest width that keeps its lines, and stays centred; Android reads it too, and stops when its own lines are even (AD5-3)", () => {
   useThemeKind("ios");
   env.system.os = "ios";
   env.window = { ...env.window, width: 393 };
@@ -656,8 +715,10 @@ test("Text on iOS: a centred heading whose last line is a stub is set again at a
     };
   expect(style().maxWidth).toBeUndefined();
   laid(mounted, stub);
-  // An even share of the three lines with room for a word, narrower than the widest, centred in its place.
-  expect(style().maxWidth).toBe(Math.ceil(((385 + 445 + 149) / 3) * 1.12));
+  // The narrowest width that keeps the three lines, narrower than the widest, centred in its place.
+  const narrow = balanceWidth(stub, true) ?? undefined;
+  expect(narrow).toBeLessThan(445);
+  expect(style().maxWidth).toBe(narrow);
   expect(style().alignSelf).toBe("center");
   // Set at that width: no more lines, the shortest not shorter than the stub was: kept, and the text stops reading.
   laid(mounted, [
@@ -665,7 +726,7 @@ test("Text on iOS: a centred heading whose last line is a stub is set again at a
     { text: "its memories from", width: 350 },
     { text: "the chats you pick", width: 360 },
   ]);
-  expect(style().maxWidth).toBe(Math.ceil(((385 + 445 + 149) / 3) * 1.12));
+  expect(style().maxWidth).toBe(narrow);
   expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
   useThemeKind("android");
   env.system.os = "android";
@@ -674,5 +735,16 @@ test("Text on iOS: a centred heading whose last line is a stub is set again at a
     align: "center",
     children: heading,
   });
+  // Android's balanced breaking gives even lines: it reads them, finds nothing to do, and stops reading.
+  expect(nodes(android.tree, "Text")[0]?.props.onTextLayout).toBeDefined();
+  laid(android, [
+    { text: "Your Space makes", width: 330 },
+    { text: "its memories from", width: 350 },
+    { text: "the chats you pick", width: 360 },
+  ]);
   expect(nodes(android.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
+  expect(
+    (styleOf(nodes(android.tree, "Text")[0]!) as { maxWidth?: number })
+      .maxWidth,
+  ).toBeUndefined();
 });

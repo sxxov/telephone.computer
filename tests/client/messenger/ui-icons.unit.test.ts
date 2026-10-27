@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { GROUP_ICON_GLYPHS } from "@common/contracts/http/group-icons";
 import {
   ICONS,
+  heroFit,
   opticalFit,
 } from "../../../packages/client/messenger/src/ui/icons";
 import { draw, env, load, nodes, symbols, useThemeKind } from "./ui.support";
@@ -65,12 +66,21 @@ test("only the plan glyphs, `matched`, are drawn larger than their square on iOS
     expect(opticalFit(name)).toBeLessThan(1.6);
   }
   expect(opticalFit("person")).toBe(1);
-  // Among other symbols (the Space's rows, the icon picker, the benefit tiles, the hero) a wide symbol is not fitted: it
+  // Among other symbols (the Space's rows, the icon picker, the benefit tiles) a wide symbol is not fitted: it
   // would outsize its neighbours in every column it shares (AD5-2).
-  for (const size of ["row", "hero", "iconButton", "body"] as const) {
+  for (const size of ["row", "iconButton", "body"] as const) {
     expect(symbolSide("people", size)).toBe(symbolSide("person", size));
     expect(symbolSide("work", size)).toBe(symbolSide("person", size));
   }
+  // The hero's disc: the wide and low `person.2` reads light beside the gift and the stack, so it takes one point more
+  // than its square, a step smaller than the plan trio's fit (main-r5-merge-1); the others stay natural.
+  expect(symbolSide("people", "hero") / symbolSide("person", "hero")).toBe(
+    heroFit("people"),
+  );
+  expect(heroFit("people")).toBeGreaterThan(1);
+  expect(heroFit("people")).toBeLessThan(opticalFit("people"));
+  expect(heroFit("gift")).toBe(1);
+  expect(symbolSide("work", "hero")).toBe(symbolSide("person", "hero"));
   // A glyph inside an avatar keeps its own fit; so does every symbol not listed.
   expect(symbolSide("people", { avatar: "list", part: "glyph" })).toBe(
     symbolSide("person", { avatar: "list", part: "glyph" }),

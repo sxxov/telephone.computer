@@ -50,7 +50,7 @@ function rowSurface(
   };
 }
 
-/** The surface a row is drawn on, as a row's contents see it: an avatar's badge is cut out of it, not out of the page (`useRing`). */
+/** The surface a row is drawn on, as a row's contents see it. */
 export function useRowSurface(theme: r<Theme>, grouped: boolean): SurfaceInfo {
   return rowSurface(theme, useContext(SurfaceContext), grouped);
 }

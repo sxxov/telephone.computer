@@ -8,6 +8,7 @@ import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import type { AvatarSize } from "./Avatar";
 import { CornerMark } from "./corner";
+import { bottomCut } from "./cutout";
 import { Face } from "./Face";
 
 export type SpaceIconProps = {
@@ -47,6 +48,17 @@ export function SpaceIcon(props: r<SpaceIconProps>) {
       ink={tint.text}
       shape={
         theme.platform === "android" ? shapeName({ role: "space" }) : undefined
+      }
+      cuts={
+        props.addBadge === true
+          ? [
+              bottomCut({
+                size: role.size,
+                mark: role.corner,
+                offset: role.cornerOffset,
+              }),
+            ]
+          : []
       }
       glyph={
         props.look === null ? undefined : (

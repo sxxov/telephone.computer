@@ -32,7 +32,6 @@ import type { ColorValue } from "react-native";
 import { ICONS } from "../../icons";
 import { markSymbol } from "../SelectionMark";
 import { leadingView } from "../rowParts";
-import { OnGroup } from "./OnGroup";
 import { tieLines } from "../../../lib/tie";
 import { symbolFont } from "../../symbols";
 import type { Theme } from "../../theme/theme";
@@ -47,6 +46,7 @@ import {
 import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
 import { useFormSurface } from "./level";
+import { useWholePixels } from "./wholePixels";
 import type { RowSwipeAction } from "../FormRow";
 
 /**
@@ -88,9 +88,7 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
     );
   return (
     <HStack modifiers={[frame({ width }), ...dim]}>
-      <RNHostView matchContents>
-        <OnGroup>{leadingView(leading, "list")}</OnGroup>
-      </RNHostView>
+      <RNHostView matchContents>{leadingView(leading, "list")}</RNHostView>
     </HStack>
   );
 }
@@ -153,10 +151,12 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const { row, theme } = props;
   const count = row.trailing?.kind === "badge" ? row.trailing.count : 0;
   const under = useTrailingUnder(row);
+  const whole = useWholePixels();
   return (
     <HStack
       spacing={theme.layout.rowLeadingGap}
       modifiers={[
+        ...whole,
         contentShape(shapes.rectangle()),
         ...(count > 0 ? [badge(String(count))] : []),
       ]}
@@ -203,6 +203,7 @@ function SwitchRow(
   props: r<{ row: NativeRowProps; theme: Theme; fill: ColorValue }>,
 ) {
   const { row, theme } = props;
+  const whole = useWholePixels();
   if (row.trailing?.kind !== "switch") return null;
   const { value, onChange } = row.trailing;
   return (
@@ -216,7 +217,7 @@ function SwitchRow(
         ),
       ]}
     >
-      <HStack spacing={theme.layout.rowLeadingGap}>
+      <HStack spacing={theme.layout.rowLeadingGap} modifiers={whole}>
         <Leading row={row} theme={theme} />
         <Words row={row} theme={theme} />
       </HStack>
