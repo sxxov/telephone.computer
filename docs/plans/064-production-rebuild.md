@@ -252,6 +252,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-55 | Art director round 4: iOS scroll edges, bars and screens | UL-53 | orch | done | b442cfda |
 | UL-56 | Art director round 4: conversation and overlays | UL-52 | orch | done | 5b6e6864 |
 | UL-57 | Art director round 4: the kit | UL-51 | orch | done | 483ef04c |
+| UL-58 | Art director round 5: iOS scroll edges, Android bars and pickers | UL-55 | orch | todo | |
+| UL-59 | Art director round 5: conversation and overlays | UL-56 | orch | todo | |
+| UL-60 | Art director round 5: the kit | UL-57 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4127,6 +4130,55 @@ word alone (AD3-3); the chip bar never rests on a pill boundary (AD3-9).
 Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
 
 Commit: `Fix the art director's round 4 in the kit`
+
+### UL-58 Art director round 5: iOS scroll edges, Android bars and pickers (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's review 5. Files: `modules/scroll-edge/**`,
+`src/ui/screens/**`, `src/ui/controls/ActionArea.tsx`, `src/ui/patterns/SelectableList.tsx`, `src/features/**` (not
+conversation, except `src/features/conversation/components/ForwardPicker.tsx`), `app/**`, and the catalogue pages in
+`src/ui/catalogue/screens/**`. Steps: an iOS page at rest at its top draws no scroll edge over its own title or
+content, and a page that does not scroll never draws one (AD5-1, critical: One Inbox, You're All Set, First Space, Get
+a Nudge, How It Works, Create a Space, Search, the kit's Flow page and Screen header); Android large-title pages
+collapse into the small bar with the title and step the bar to its scrolled tone, with no row cut at an invisible edge
+(AD5-4); the iOS selection bar's list fades under the capsule through the bottom soft edge and ends above it (AD5-6);
+every row that shows a chat shows the chat's own avatar, photo when it has one (AD5-7: chat search, Forward To,
+Choose Chats, the Space's shared chats).
+
+Acceptance: the findings done with frames from both platforms, native changes proven in main's dev client, the gate
+green; the art director's next review decides.
+
+Commit: `Fix the art director's round 5 in scroll edges, bars and pickers`
+
+### UL-59 Art director round 5: conversation and overlays (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's review 5. Files: `src/ui/domain/**`,
+`src/ui/overlays/**`, `src/features/conversation/**` (not `ForwardPicker.tsx`), `modules/context-preview/**`,
+`src/ui/theme/states.ts`, and the catalogue pages in `src/ui/catalogue/domain/**` (not `replySheet.tsx`) and
+`src/ui/catalogue/overlays/**`. Steps: the iOS long-press lifts a reacted message with its reactions and hides the
+original's whole (AD5-9); Android restores the conversation's whole bar when selection mode ends, however it ends
+(AD5-10); the iOS menu card never lands on the composer (AD5-11); Android selection mode keeps the whole capsule below
+the bar at the largest text in both appearances, after a reaction too (AD4-19); the menu card's section header and
+its offset from the preview as the system's (AD4-14); the iOS snackbar sits on the page's lowest free edge (AD5-5).
+
+Acceptance: the findings done with frames from both platforms, native changes proven in main's dev client, the gate
+green; the art director's next review decides.
+
+Commit: `Fix the art director's round 5 in the conversation and overlays`
+
+### UL-60 Art director round 5: the kit (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's review 5. Files: `src/ui/theme/**` (not `states.ts`),
+`src/ui/controls/**` (not ActionArea.tsx), `src/ui/primitives/**`, `src/lib/tie.ts`, `src/ui/icons.ts`,
+`src/ui/symbols.ts`, `src/ui/patterns/**` (not SelectableList.tsx), `src/ui/lists/**`, `src/ui/fields/**`,
+`src/ui/identity/**`, `src/ui/feedback/**`, `modules/**` (not context-preview or scroll-edge), the catalogue pages of
+those folders and `src/ui/catalogue/domain/replySheet.tsx`. Steps: one optical rule for symbols, so no symbol outsizes
+its neighbours in a column (AD5-2); a text's last two words are tied only where the pair fits, and message text sets
+an even rag at every size (AD5-3); a number keeps its unit on its line (AD5-8); the Reply sheet sample's scrim takes a
+lighter tone (AD4-9); the Android chip bar says more follows at its end (AD3-9).
+
+Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 5 in the kit`
 
 ### UL-31 Both platforms captured for the fourth review
 
