@@ -188,7 +188,7 @@ test("iOS: the field takes its own width, the row's less the buttons beside it a
   const hit = 44;
   const gap = 8;
   // Before the row has laid out: the window less the margins it floats in. Attach and Send beside the text.
-  const margins = 24;
+  const margins = 32;
   expect(await widthOf({})).toBe(
     env.window.width - margins - 2 * hit - 2 * gap,
   );

@@ -101,7 +101,7 @@ test("the group is one surface holding the message's bubble at its top and its s
     alignSelf: "flex-start",
     overflow: "hidden",
     borderRadius: env.theme.radius.inlineCard,
-    backgroundColor: env.theme.color.surface.screen.raised,
+    backgroundColor: env.theme.color.surface.conversation.bubble,
   });
   expect(testIds(tree)[1]).toBe("bubble");
   expect(text(tree)).not.toContain("Suggested");
@@ -149,7 +149,8 @@ test("both rows carry the one Insert glyph at the same size, tone and column, sm
     const { tree } = await group({}, kind);
     const boxes = nodes(tree, "View").filter(
       (node) =>
-        styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+        styleOf(node).backgroundColor ===
+        env.theme.color.surface.conversation.reply,
     );
     expect(boxes).toHaveLength(2);
     const arrows = symbols(tree, "insert");
@@ -186,7 +187,8 @@ test("the second suggestion is the same row as the first, its lower part fading 
   // Both rows share the box: the same fill, corners and type.
   const boxes = nodes(tree, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
   );
   expect(boxes).toHaveLength(2);
   for (const box of boxes)
@@ -210,7 +212,7 @@ test("the second suggestion is the same row as the first, its lower part fading 
     preserveAspectRatio: "none",
   });
   // iOS: the token's plain value in this appearance, which the vector renderer can draw (a dynamic colour it cannot).
-  const surface = COLOR_ROLES.surface.screen.raised.ios[env.theme.scheme];
+  const surface = COLOR_ROLES.surface.conversation.bubble.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
     { offset: CONVERSATION.group.fadeFrom, stopColor: surface, stopOpacity: 0 },
@@ -495,7 +497,7 @@ test("on Android the two suggestions are segments of one M3 Expressive list in t
   // The group: M3's large shape (the theme's inline card) on the incoming bubble's surface.
   expect(styleOf(surface!)).toMatchObject({
     borderRadius: env.theme.radius.inlineCard,
-    backgroundColor: env.theme.color.surface.screen.raised,
+    backgroundColor: env.theme.color.surface.conversation.bubble,
   });
   const [list] = nodes(tree, "View").filter(
     (node) => node.props.accessibilityLabel === "Reply suggestions",
@@ -503,7 +505,8 @@ test("on Android the two suggestions are segments of one M3 Expressive list in t
   expect(styleOf(list!).gap).toBe(2);
   const boxes = nodes(tree, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
   );
   // Concentric with the group outside (the theme's inner radius), extra small where they meet.
   const outer = env.theme.radius.inlineCardInner;
@@ -521,7 +524,8 @@ test("on Android the two suggestions are segments of one M3 Expressive list in t
   const single = (await group({ suggestions: [OPTIONS[0]] }, "android")).tree;
   const [only] = nodes(single, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
   );
   expect(styleOf(only!)).toMatchObject({
     borderTopLeftRadius: outer,

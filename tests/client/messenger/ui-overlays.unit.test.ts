@@ -17,6 +17,7 @@ import {
 import { warmRoles } from "./ui-glyph.support";
 import { kitModule, noop, words } from "./ui-kit.support";
 import { keyboard } from "./ui-motion.support";
+import { NOTICE } from "../../../packages/client/messenger/src/ui/theme/notice";
 import { DRAG_HANDLE } from "../../../packages/client/messenger/src/ui/theme/expressive";
 
 // The overlays' rules (UL-14, ui-library.md §7.5): one menu on each platform
@@ -676,7 +677,7 @@ test("snackbars rest above the keyboard, and above a bottom bar that rides on it
       styleOf(
         kind === "ios"
           ? nodes(host.tree, "Animated.View")[0]!
-          : nodes(host.tree, "ComposeHost")[0]!,
+          : nodes(host.tree, "View")[0]!,
       ).bottom;
     expect(rest()).toBe(env.insets.bottom);
     try {
@@ -708,9 +709,26 @@ test("snackbars rest above the keyboard, and above a bottom bar that rides on it
 test("the snackbar host draws Material's snackbar on Android and a capsule with its action on iOS, which goes by itself", () => {
   useThemeKind("android");
   const android = draw(SnackbarHost, {});
-  expect(nodes(android, "ComposeSnackbar")[0]?.props.containerColor).toBe(
-    env.theme.color.accent.fill,
-  );
+  // The inverse surface, neutral and apart from the primary fill of the buttons beside it; the action in its quieter step (OWN-1, T17).
+  const [material] = nodes(android, "ComposeSnackbar");
+  expect(material?.props).toMatchObject({
+    containerColor: env.theme.color.inverse.surface,
+    contentColor: env.theme.color.inverse.onSurface,
+    actionContentColor: env.theme.color.inverse.action,
+  });
+  expect(env.theme.color.inverse.surface).not.toBe(env.theme.color.accent.fill);
+  // It stands on the page's 16 dp margins with no shadow: the host is wider and taller than the notice by Material's own room and cropped to it.
+  const [crop] = nodes(android, "View");
+  expect(styleOf(crop!)).toMatchObject({
+    left: env.theme.spacing[4],
+    right: env.theme.spacing[4],
+    overflow: "hidden",
+  });
+  expect(styleOf(nodes(android, "ComposeHost")[0]!)).toMatchObject({
+    left: -NOTICE.android.ring,
+    right: -NOTICE.android.ring,
+    top: -NOTICE.android.ring,
+  });
   useThemeKind("ios");
   const host = mount(SnackbarHost, {});
   host.flush();

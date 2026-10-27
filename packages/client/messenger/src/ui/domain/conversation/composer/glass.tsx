@@ -1,6 +1,8 @@
 import { Button as SwiftButton, Image } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
+  Animation,
+  animation,
   buttonStyle,
   disabled as disabledModifier,
   foregroundStyle,
@@ -73,6 +75,8 @@ export function GlassSend(
             interactive: enabled,
             ...(enabled ? { tint: theme.color.accent.fill } : {}),
           }),
+          // The tint comes and goes on the system's spring, never in one frame (OWN-2).
+          animation(Animation.smooth({ duration: 0.3 }), enabled),
         ]}
       />
     </SwiftButton>

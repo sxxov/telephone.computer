@@ -63,7 +63,8 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
           flex: 1,
           paddingHorizontal: theme.spacing[2],
           paddingVertical: theme.spacing[1],
-          backgroundColor: theme.color.surface.screen.inset,
+          // A quote sits one step above the bubble it is in: the reply step (OWN-4).
+          backgroundColor: theme.color.surface.conversation.reply,
         }}
       >
         {props.children}

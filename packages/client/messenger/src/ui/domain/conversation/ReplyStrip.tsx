@@ -41,13 +41,13 @@ export type ReplyStripProps = {
 
 /**
  * The suggestions' count in a capsule: the number alone, no decoration
- * (AD0-49, AD0-33). The strip is the inset tone on both platforms, so the
- * capsule is the raised step on it.
+ * (AD0-49, AD0-33). On the glass strip the capsule is a tinted chip, the accent
+ * with its own ink as Send is (OWN-2): a white or dark fill of the app's own
+ * vanished into the glass in light and sank below it in dark.
  */
 function Count(props: r<{ count: number }>) {
   const theme = useTheme();
   if (props.count <= 0) return null;
-  const { screen } = theme.color.surface;
   return (
     <View
       accessible={false}
@@ -58,10 +58,10 @@ function Count(props: r<{ count: number }>) {
         justifyContent: "center",
         paddingHorizontal: theme.spacing[3],
         borderRadius: strip.countHeight / 2,
-        backgroundColor: screen.raised,
+        backgroundColor: theme.color.accent.fill,
       }}
     >
-      <Text textStyle="caption" strong>
+      <Text textStyle="caption" strong tone="onAccent">
         {String(props.count)}
       </Text>
     </View>
@@ -85,8 +85,8 @@ function Controls(props: r<{ count: number }>) {
   );
 }
 
-/** The message's clone: its sender and up to two lines (ui.md 3.4); at large text the controls take a line of their own under it. */
-function Clone(props: r<ReplyStripProps & { controlsBelow: boolean }>) {
+/** The message's clone: its sender and up to two lines (ui.md 3.4); it wraps or truncates in the width the trailing controls leave. */
+function Clone(props: r<ReplyStripProps>) {
   const theme = useTheme();
   return (
     <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[1] }}>
@@ -98,9 +98,6 @@ function Clone(props: r<ReplyStripProps & { controlsBelow: boolean }>) {
           {props.text}
         </Text>
       </View>
-      {props.controlsBelow && props.expand !== null && (
-        <Controls count={props.count} />
-      )}
     </View>
   );
 }
@@ -108,13 +105,12 @@ function Clone(props: r<ReplyStripProps & { controlsBelow: boolean }>) {
 /**
  * The strip's row: the Reply glyph, the message's clone, and, with a sheet,
  * the count and the chevron. Its glyphs share one size and one tone, the
- * close button's (AD0-49). From the large-text threshold the count and the
- * chevron move under the clone, so the message keeps the width (AD0-73).
+ * close button's (AD0-49). The count and the chevron stay in one trailing
+ * cluster with close at every text size, centred on the strip; the message wraps
+ * or truncates in the width they leave (OWN-2).
  */
 function Row(props: r<ReplyStripProps>) {
   const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const controlsBelow = fontScale >= theme.layout.largeTextFrom;
   const box = {
     minHeight: Math.max(strip.minHeight, theme.size.hit),
     flexDirection: "row",
@@ -134,10 +130,8 @@ function Row(props: r<ReplyStripProps>) {
           backgroundColor: theme.color.text.secondary,
         }}
       />
-      <Clone {...props} controlsBelow={controlsBelow} />
-      {!controlsBelow && props.expand !== null && (
-        <Controls count={props.count} />
-      )}
+      <Clone {...props} />
+      {props.expand !== null && <Controls count={props.count} />}
     </>
   );
   if (props.expand === null)
@@ -168,7 +162,7 @@ function Row(props: r<ReplyStripProps>) {
 function GlassStrip(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
   const window = useWindowDimensions();
-  const [width, setWidth] = useState(window.width - 2 * theme.spacing[3]);
+  const [width, setWidth] = useState(window.width - 2 * theme.spacing[4]);
   return (
     <View
       onLayout={(event: r<LayoutChangeEvent>) =>

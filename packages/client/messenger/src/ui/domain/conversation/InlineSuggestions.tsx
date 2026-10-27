@@ -46,7 +46,8 @@ function useItemStyle(last: boolean, first = true) {
   const outer = theme.radius.inlineCardInner;
   const fill = {
     overflow: "hidden",
-    backgroundColor: theme.color.surface.screen.inset,
+    // The reply step of the conversation's ladder: the lightest in both looks (OWN-4, T14), never the inset role, which flips direction.
+    backgroundColor: theme.color.surface.conversation.reply,
   } as const;
   if (theme.platform === "ios")
     return { ...fill, borderRadius: outer } as const;
@@ -206,7 +207,7 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
         alignSelf: "flex-start",
         borderRadius: theme.radius.inlineCard,
         overflow: "hidden",
-        backgroundColor: theme.color.surface.screen.raised,
+        backgroundColor: theme.color.surface.conversation.bubble,
       }}
     >
       {props.bubble}

@@ -84,7 +84,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
   const disabled = props.disabled === true;
   const window = useWindowDimensions();
   // The row's width, read from its own layout; until then, the window less the margins it floats in.
-  const [row, setRow] = useState(window.width - 2 * theme.spacing[3]);
+  const [row, setRow] = useState(window.width - 2 * theme.spacing[4]);
   const width = textWidth(row, {
     hit,
     gap,

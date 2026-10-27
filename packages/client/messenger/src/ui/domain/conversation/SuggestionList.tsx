@@ -19,13 +19,13 @@ export type SuggestionListProps = {
   status?: SuggestionStatus;
 };
 
-/** A row's fill: raised on the sheet's modal surface, lighter than it (§0 R-1), with the card's corners. */
+/** A row's fill: the reply step of the conversation's ladder, as the inline rows (OWN-4, T14), with the card's corners. */
 function useRowFill() {
   const theme = useTheme();
   return {
     borderRadius: theme.radius.card,
     overflow: "hidden",
-    backgroundColor: theme.color.surface.modal.raised,
+    backgroundColor: theme.color.surface.conversation.reply,
   } as const;
 }
 

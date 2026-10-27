@@ -316,7 +316,11 @@ export function Bubble(props: r<BubbleProps>) {
   const room = sparkleRoom(view, props.sparkle !== null);
   const longPress = longPressOf(props.onLongPress, theme.platform);
   const box = outerBox(props, photo);
-  const surface = resolveSurface(theme, ON_SCREEN, "raised", undefined);
+  // The conversation's ladder (OWN-4, T14): an incoming bubble is the bubble step, one above the canvas, in both looks.
+  const surface = {
+    ...resolveSurface(theme, ON_SCREEN, "raised", undefined),
+    fill: theme.color.surface.conversation.bubble,
+  };
   const words = view.removed ? (
     <RemovedNotice text={view.text ?? ""} mine={view.mine} />
   ) : props.words === null ? null : (

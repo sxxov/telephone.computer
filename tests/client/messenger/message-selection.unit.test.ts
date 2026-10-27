@@ -476,7 +476,9 @@ async function androidNotice(
       return Promise.resolve(answer);
     },
   };
-  call(nodes(host.tree, "ComposeHost")[0]!, "onLayoutContent");
+  call(nodes(host.tree, "ComposeHost")[0]!, "onLayoutContent", {
+    nativeEvent: { width: 360, height: 72 },
+  });
   host.flush();
   const probe = mount(Probe, {
     row,

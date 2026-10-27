@@ -32,7 +32,7 @@ test("the fade is a native vector gradient from clear to the token's own colour,
     stop.props.stopColor,
     stop.props.stopOpacity,
   ]);
-  const colour = env.theme.color.surface.screen.raised;
+  const colour = env.theme.color.surface.conversation.bubble;
   expect(stops).toEqual([
     [colour, 0],
     [colour, 1],

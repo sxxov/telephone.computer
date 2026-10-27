@@ -555,14 +555,28 @@ test("on Android the composer sits on the page colour, which runs past the dock'
   const android = backdrop(dockOf());
   expect(styleOf(android!)).toMatchObject({
     bottom: -34,
-    backgroundColor: env.theme.color.surface.screen.base,
+    backgroundColor: env.theme.color.surface.conversation.canvas,
   });
   // It reaches past the dock's own edges on both sides and above it.
   expect(Number(styleOf(android!).left)).toBeLessThan(0);
   expect(Number(styleOf(android!).right)).toBeLessThan(0);
   expect(Number(styleOf(android!).top)).toBeLessThan(0);
+  // iOS keeps its glass over the content, over the conversation's bottom edge: the page's tone, whole from the top glass shape's top edge to the screen's bottom,
+  // ramped only over the 24 pt above it (OWN-2), never an even fade across the dock.
   useThemeKind("ios-glass");
-  expect(backdrop(dockOf())).toBeUndefined();
+  const ios = backdrop(dockOf());
+  expect(ios).toBeDefined();
+  expect(styleOf(ios!)).toMatchObject({ bottom: -34, top: 0 });
+  const [ramp] = nodes(ios, "Svg");
+  expect(ramp?.props.height).toBe(COMPOSER.ios.ramp);
+  expect(styleOf(ramp!).top).toBe(COMPOSER.ios.softAbove - COMPOSER.ios.ramp);
+  const solid = nodes(ios, "View").find(
+    (node) => styleOf(node).top === COMPOSER.ios.softAbove,
+  );
+  expect(styleOf(solid!)).toMatchObject({
+    bottom: 0,
+    backgroundColor: env.theme.color.surface.conversation.canvas,
+  });
 });
 
 test("while the sheet holds a message the dock's surroundings take the modal scrim, behind the sheet and the composer; with no hold there is none", () => {

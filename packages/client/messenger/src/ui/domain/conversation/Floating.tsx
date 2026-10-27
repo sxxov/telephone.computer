@@ -12,6 +12,7 @@ import { COMPOSER } from "../../theme/composer";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { BarUnderContext, useBarUnderState } from "./barUnder";
+import { PageFade } from "./parts/PageFade";
 
 const { float } = CONVERSATION;
 
@@ -70,10 +71,12 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   // iOS: the dock's container reaches above the glass for the system's soft edge (OWN-2); that room is empty, so the dock's height and the scrim's top leave it out.
   const soft = theme.platform === "ios" && scrollEdgeAvailable();
   const extent = soft ? COMPOSER.ios.softAbove : 0;
+  // The composer floats on the page's 16 pt margins (OWN-2), as every other row of the screen.
+  const side = theme.spacing[4];
   const behind = {
     position: "absolute",
-    left: -float.side,
-    right: -float.side,
+    left: -side,
+    right: -side,
     bottom: -props.bottom,
   } as const;
   return (
@@ -87,8 +90,8 @@ export function ComposerDock(props: r<ComposerDockProps>) {
       }
       style={{
         position: "absolute",
-        left: float.side,
-        right: float.side,
+        left: side,
+        right: side,
         bottom: props.bottom,
       }}
     >
@@ -99,10 +102,16 @@ export function ComposerDock(props: r<ComposerDockProps>) {
             behind,
             {
               top: -float.backdropAbove,
-              backgroundColor: theme.color.surface.screen.base,
+              backgroundColor: theme.color.surface.conversation.canvas,
             },
           ]}
         />
+      )}
+      {soft && (
+        // The page's tone, whole, from the glass's top edge to the screen's bottom (OWN-2).
+        <View pointerEvents="none" style={[behind, { top: 0 }]}>
+          <PageFade edge={extent} />
+        </View>
       )}
       {props.dimmed && (
         <View
@@ -159,7 +168,7 @@ export function ConversationFrame(props: r<{ children: ReactNode }>) {
   const android = theme.platform === "android";
   const bar = useBarUnderState(android);
   const scrolled = useScrolledBarTone();
-  const page = theme.color.surface.screen.base;
+  const page = theme.color.surface.conversation.canvas;
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: page }}>
       {theme.platform === "ios" ? (

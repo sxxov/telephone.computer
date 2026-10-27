@@ -107,61 +107,66 @@ export function ReplySheet(props: r<ReplySheetProps>) {
         }}
       >
         <Surface level="base" context="modal" shape="none">
-          {/*
-           * A drag down takes hold of the handle. The sheet brings the root
-           * its gesture needs, so it works wherever it is drawn (its
-           * catalogue page crashed without one); under the conversation's
-           * own root, gesture-handler keeps the outer one.
-           */}
-          <GestureHandlerRootView style={GESTURE_ROOT}>
-            <GestureDetector gesture={drag.gesture}>
-              <View>
-                <Handle
-                  onCollapse={props.onCollapse}
-                  label={props.collapseLabel}
-                />
-              </View>
-            </GestureDetector>
-          </GestureHandlerRootView>
-          {/* iOS sets a sheet's title in the middle, Android's on the leading edge, as the kit's `Sheet` does. */}
+          {/* The panel takes the bubble step of the conversation's ladder and its rows the reply step, so the sheet and the inline group are the same two tones in each look (OWN-4, T14). */}
           <View
-            style={{
-              paddingHorizontal: inset,
-              paddingBottom: theme.spacing[3],
-            }}
+            style={{ backgroundColor: theme.color.surface.conversation.bubble }}
           >
-            <Text
-              textStyle="heading"
-              heading
-              align={theme.platform === "ios" ? "center" : "start"}
-            >
-              {props.title ?? "Reply"}
-            </Text>
-          </View>
-          {props.replied !== null && (
+            {/*
+             * A drag down takes hold of the handle. The sheet brings the root
+             * its gesture needs, so it works wherever it is drawn (its
+             * catalogue page crashed without one); under the conversation's
+             * own root, gesture-handler keeps the outer one.
+             */}
+            <GestureHandlerRootView style={GESTURE_ROOT}>
+              <GestureDetector gesture={drag.gesture}>
+                <View>
+                  <Handle
+                    onCollapse={props.onCollapse}
+                    label={props.collapseLabel}
+                  />
+                </View>
+              </GestureDetector>
+            </GestureHandlerRootView>
+            {/* iOS sets a sheet's title in the middle, Android's on the leading edge, as the kit's `Sheet` does. */}
             <View
               style={{
                 paddingHorizontal: inset,
                 paddingBottom: theme.spacing[3],
-                borderBottomWidth: theme.size.line,
-                borderBottomColor: theme.color.line.separator,
-                marginHorizontal: 0,
               }}
             >
-              {props.replied}
+              <Text
+                textStyle="heading"
+                heading
+                align={theme.platform === "ios" ? "center" : "start"}
+              >
+                {props.title ?? "Reply"}
+              </Text>
             </View>
-          )}
-          <View style={{ height: theme.spacing[3] }} />
-          <ScrollView
-            // A suggestion tapped while the Ask field has the keyboard acts at once.
-            keyboardShouldPersistTaps="handled"
-            style={{ flexShrink: 1 }}
-            contentContainerStyle={{ paddingHorizontal: inset }}
-          >
-            {props.suggestions}
-          </ScrollView>
-          <View style={{ padding: inset, paddingTop: theme.spacing[3] }}>
-            {props.ask}
+            {props.replied !== null && (
+              <View
+                style={{
+                  paddingHorizontal: inset,
+                  paddingBottom: theme.spacing[3],
+                  borderBottomWidth: theme.size.line,
+                  borderBottomColor: theme.color.line.separator,
+                  marginHorizontal: 0,
+                }}
+              >
+                {props.replied}
+              </View>
+            )}
+            <View style={{ height: theme.spacing[3] }} />
+            <ScrollView
+              // A suggestion tapped while the Ask field has the keyboard acts at once.
+              keyboardShouldPersistTaps="handled"
+              style={{ flexShrink: 1 }}
+              contentContainerStyle={{ paddingHorizontal: inset }}
+            >
+              {props.suggestions}
+            </ScrollView>
+            <View style={{ padding: inset, paddingTop: theme.spacing[3] }}>
+              {props.ask}
+            </View>
           </View>
         </Surface>
       </View>

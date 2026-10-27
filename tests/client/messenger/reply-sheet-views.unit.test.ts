@@ -102,7 +102,8 @@ test("the sheet lists the suggested replies on rows raised on the modal surface,
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   const fills = nodes(tree, "View").filter(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
   );
   expect(fills).toHaveLength(3);
   expect(decorations(tree)).toEqual([]);
@@ -321,7 +322,8 @@ test("a wait that outlasted its budget says why in a row on the modal surface an
   expect(
     nodes(slow.tree, "View").some(
       (node) =>
-        styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
+        styleOf(node).backgroundColor ===
+        env.theme.color.surface.conversation.reply,
     ),
   ).toBe(true);
   // The words are announced when they appear.
@@ -690,7 +692,8 @@ test("on Android the sheet's suggestions are the same rows, with a ripple for pr
   expect(
     nodes(tree, "View").filter(
       (node) =>
-        styleOf(node).backgroundColor === env.theme.color.surface.modal.raised,
+        styleOf(node).backgroundColor ===
+        env.theme.color.surface.conversation.reply,
     ),
   ).toHaveLength(3);
   expect(decorations(tree)).toEqual([]);

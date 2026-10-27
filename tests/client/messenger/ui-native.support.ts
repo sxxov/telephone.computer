@@ -199,6 +199,8 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  animation: modifier("animation"),
+  Animation: { smooth: () => ({}) },
   keyboardType: modifier("keyboardType", "keyboardType"),
   labelsHidden: modifier("labelsHidden"),
   lineLimit: modifier("lineLimit", "limit"),

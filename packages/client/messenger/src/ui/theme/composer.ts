@@ -12,6 +12,8 @@ export const COMPOSER = {
      * strip's top sits at a third and the groups behind it are a smear, the field's top at about half.
      */
     softAbove: 72,
+    /** The page-tone ramp over this much above the top glass shape's top edge, solid below it (the AD's 16 to 24 pt). */
+    ramp: 24,
   },
   android: {
     /** M3's text field: 56 dp tall at one line, its corners half of that kept as it grows, so a taller field is a rounded rectangle, never a stretched pill. */

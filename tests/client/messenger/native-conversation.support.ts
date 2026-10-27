@@ -112,6 +112,8 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   frame: modifier("frame"),
   gaugeStyle: modifier("gaugeStyle", "style"),
   glassEffect: modifier("glassEffect"),
+  animation: modifier("animation"),
+  Animation: { smooth: () => ({}) },
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onTapGesture: (handler: () => void) => ({
     $type: "onTapGesture",

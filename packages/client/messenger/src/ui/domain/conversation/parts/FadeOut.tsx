@@ -23,8 +23,8 @@ export function FadeOut(props: r<{ from?: number }>) {
   // plain value the system draws in this appearance.
   const color =
     theme.platform === "ios"
-      ? COLOR_ROLES.surface.screen.raised.ios[theme.scheme]
-      : theme.color.surface.screen.raised;
+      ? COLOR_ROLES.surface.conversation.bubble.ios[theme.scheme]
+      : theme.color.surface.conversation.bubble;
   return (
     <Svg
       {...HIDDEN}

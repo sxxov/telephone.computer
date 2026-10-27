@@ -76,7 +76,7 @@ test("on Android the bar is the page's tone at rest and steps to its scrolled to
     const scrolled = surface.bar.screen;
     const frame = mount(ConversationFrame, { children: "Page" });
     expect(barOf(frame.tree)).toEqual({
-      headerStyle: { backgroundColor: surface.screen.base },
+      headerStyle: { backgroundColor: surface.conversation.canvas },
     });
     expect(nodes(frame.tree, "ScrollEdgeView")).toHaveLength(0);
     // A rest (or a dp of jitter) is not a scroll.
@@ -84,7 +84,7 @@ test("on Android the bar is the page's tone at rest and steps to its scrolled to
     barUnder(frame.tree).report(1);
     frame.flush();
     expect(barOf(frame.tree)).toEqual({
-      headerStyle: { backgroundColor: surface.screen.base },
+      headerStyle: { backgroundColor: surface.conversation.canvas },
     });
     barUnder(frame.tree).report(240);
     frame.flush();
@@ -96,7 +96,7 @@ test("on Android the bar is the page's tone at rest and steps to its scrolled to
     barUnder(frame.tree).report(0);
     frame.flush();
     expect(barOf(frame.tree)).toEqual({
-      headerStyle: { backgroundColor: surface.screen.base },
+      headerStyle: { backgroundColor: surface.conversation.canvas },
     });
   }
   env.system.os = "ios";

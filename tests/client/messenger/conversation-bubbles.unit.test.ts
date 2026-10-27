@@ -56,7 +56,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
   });
   // Incoming: the screen's raised step, lighter than the page (§0 R-1).
   expect(styleOf(bubbleSurface(theirs))).toMatchObject({
-    backgroundColor: env.theme.color.surface.screen.raised,
+    backgroundColor: env.theme.color.surface.conversation.bubble,
     paddingHorizontal: 13,
     paddingVertical: 9,
     borderTopLeftRadius: 18,
@@ -86,7 +86,7 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
     sparkle: null,
   });
   expect(styleOf(bubbleSurface(android)).backgroundColor).toBe(
-    env.theme.color.surface.screen.raised,
+    env.theme.color.surface.conversation.bubble,
   );
   const androidMine = draw(Bubble, {
     view: bubbleFixture({ mine: true, status: "sent" }),
@@ -104,9 +104,9 @@ test("incoming bubbles are the raised surface and the user's own the accent's mi
     sparkle: null,
   });
   expect(styleOf(bubbleSurface(dark)).backgroundColor).toBe(
-    env.theme.color.surface.screen.raised,
+    env.theme.color.surface.conversation.bubble,
   );
-  expect(env.theme.color.surface.screen.raised).not.toBe(
+  expect(env.theme.color.surface.conversation.bubble).not.toBe(
     env.theme.color.surface.screen.base,
   );
 });
@@ -193,7 +193,8 @@ test("a reply shows its quote with a 3 pt bar in the secondary label, and an unr
   expect(styleOf(bar!).backgroundColor).toBe(env.theme.color.text.secondary);
   const box = nodes(quoted, "View").find(
     (node) =>
-      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
+      styleOf(node).backgroundColor ===
+      env.theme.color.surface.conversation.reply,
   );
   expect(box).toBeDefined();
   const earlier = draw(Bubble, {
