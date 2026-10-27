@@ -248,6 +248,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-51 | Art director round 3: the kit | UL-49 | orch | done | 3db2c304 |
 | UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | done | 2a091bc5 |
 | UL-53 | Round 3 follow-ups: the scroll-edge crash and the fake chat's reactions | UL-52 | orch | done | 0373f3e0 |
+| UL-54 | The chat row's account whole | UL-51 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4063,6 +4064,17 @@ Acceptance: the Swift fix typechecked, the Go fix with `go test`, the gate green
 the merge and the capture shows both.
 
 Commit: `Fix the scroll-edge crash and the fake chat's reactions`
+
+### UL-54 The chat row's account whole (C142)
+
+Added by the orchestrator, 2026-10-27: UL-52's fix for AD0-53, which needed UL-51's `lists/Row.tsx`, applied after
+UL-51 merged. Files: `src/ui/lists/**`, `src/ui/domain/chats/**`, `src/features/chats/row.ts`, the catalogue samples and
+their tests. Steps: the chat row draws the account as its own text, shown whole or not at all, so the preview never
+ends on a dangling separator ("~Ben ·…").
+
+Acceptance: the patch applied, its tests and the gate green; the art director's next review decides.
+
+Commit: `Keep the chat row's account whole`
 
 ### UL-31 Both platforms captured for the fourth review
 
