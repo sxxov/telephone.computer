@@ -58,12 +58,12 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | `text.onAccent` (primaryForeground) | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | Text on the accent |
 | `text.onAccentSecondary` | rgba(255,255,255,0.70) / rgba(10,10,10,0.60) | the same | A quieter line on the accent: the count in the chosen pill |
 | `text.onMine` | #FFFFFF / #EDEDED | #FFFFFF / #EDEDED | Text on the person's own messages (`accent.mine`) |
-| `text.onDestructive` | #FFFFFF / #FFFFFF | #FFFFFF / #0A0A0A | The label of a filled destructive control |
+| `text.onDestructive` | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | The label of a filled destructive control |
 | `text.onMedia` (fixedForeground) | #FFFFFF | #FFFFFF | Text on a network badge or a photo |
 | `accent.fill` (primary, ring) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, selection marks, links |
 | `accent.mine` | #171717 / #3A3A3A | #171717 / #3A3A3A | The person's own messages: the accent in light, a mid-dark grey step in dark ([C144](decisions.md)) |
 | `status.destructive` | #B22922 / #FF7870 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
-| `status.destructiveFill` | systemRed: #FF3B30 / #FF453A | #BA1A1A / #FFB4AB | The fill of a filled destructive control |
+| `status.destructiveFill` | #B22922 / #FF7870 | #BA1A1A / #FFB4AB | The fill of a filled destructive control: the red of destructive words |
 | `status.failure`, `status.offline` | #B22922 / #FF7870; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
 | `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
 | `state.pressed` | #D8D8D8 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
@@ -88,7 +88,7 @@ iOS, light:
 | Separator | rgba(60,60,60,0.29) | Inset hairlines inside lists |
 | Fill | #E2E2E2 (dark #303030) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
 | Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles in light (dark: a mid-dark grey step, [C144](decisions.md)), selection checks and rings, links in content. System switches and bar items keep their system colours |
-| Destructive | #B22922 in app-drawn text; dark #FF7870 | Destructive text and glyphs the app draws. The filled destructive control, like system alerts and menus, is systemRed (#FF3B30; dark #FF453A) |
+| Destructive | #B22922 in app-drawn text; dark #FF7870 | Destructive text and glyphs the app draws, and the filled destructive control, whose label is the accent's ink (white; near-black in dark). System alerts and menus keep the system's own red |
 | Failure | #B22922 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #8F5400 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus, the composer and every button the app draws (§0 R-3) |
