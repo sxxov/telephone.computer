@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-36 done — 2026-10-27
+
+- **Change (art director round 0, screens and flows):** search scopes are filter pills with Sort at the end (new kit `SearchScopes`, AD0-39); Settings ends with Sign out (AD0-40); FlowPage orders title, subtitle, step progress, then content, and first-run pages share one rhythm (AD0-63, AD0-72); Settings and a Space take the large title on both platforms (AD0-68, AD0-110); History Imported is one group of app rows (AD0-77); a step's decline is the kit's "Skip" in the bar (AD0-78); Your Space shows its plan as the chosen card and All Plans marks the Space's plan (AD0-79); the unavailable app's row is disabled and says so (AD0-114); Select All on shared chats is a multiple-choice row (AD0-115); iOS `/search` opens Chats with the field focused; the Media strip page sits in a form (the iOS crash and the Android "ColumnView" toast).
+- **Behaviour changes:** "Not now"/"Maybe later" are "Skip" in the bar; Sign out is last in Settings; members now see the Space icon; History Imported's layout is new.
+- **Open:** AD0-54 at rest on iOS needs ActionArea's scroll-edge inset (AD0-104); AD0-113's header and AD0-40's title truncation need ProfileHeader and FormRow; Invite's first-block gap goes to round 1.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-36/; the card's run: 272 files each alone (2,141 pass).
+- **Gate:** all 274 messenger, contracts and snapshot files each in its own process (48 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `d9dc7ff8`.
+
 ## UL-37 done — 2026-10-27
 
 - **Change (art director round 0, conversation and overlays):** the Reply sheet no longer crashes (it brings its own GestureHandlerRootView); the composer dock rests with no scrim (AD0-45); the last bubble of a run carries the tail (AD0-47); a deleted message is a secondary notice (AD0-48); the reply strip's count is the number alone in one glyph size (AD0-49); inline suggestions share one edge (AD0-50); the Android message field no longer slices its text (`radius.messageField`, AD0-61); dark-mode outgoing bubbles are a mid-dark grey (`accent.mine`, `text.onMine`, C144, AD0-69); the reply strip and inline suggestions wrap at large text (AD0-73, AD0-84); the chat title takes the bar's free width (AD0-83); the iOS long-press preview lifts an opaque, corner-clipped bubble and reactions are one section (AD0-20/21, in part).
