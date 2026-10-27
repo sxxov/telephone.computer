@@ -227,7 +227,12 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-30 | Remove the old kit | UL-21…UL-25, UL-27 | orch | done | f6a46eeb |
 | UL-28 | Icons follow their text (C142) | UL-30 | orch | done | bf8c2e45 |
 | UL-31 | Both platforms captured for the fourth review | UL-30, UL-28 | orch, user | todo | |
-| UL-32 | The art director passes the app before the owner sees it (C142) | UL-31 | orch | todo | |
+| UL-32 | The art director passes the app before the owner sees it (C142) | UL-31 | orch | doing | |
+| UL-33 | Art director round 0: theme and type (AD-A) | UL-28 | orch | doing | |
+| UL-34 | Art director round 0: controls and glyphs (AD-B) | UL-28 | orch | doing | |
+| UL-35 | Art director round 0: fields, lists, patterns, identity (AD-C) | UL-28 | orch | doing | |
+| UL-36 | Art director round 0: screens and flows (AD-D) | UL-28 | orch | doing | |
+| UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | doing | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -3877,6 +3882,18 @@ Acceptance: the art director's PASS on the final captures, with its findings and
 library ledger.
 
 Commit: none of its own (fix cards commit their changes).
+
+### UL-33…UL-37 Art director round 0 fixes (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 0 (docs/scratch/design-review/ad/review-0.md:
+9 critical, 79 major, 30 minor). Five cards, one kit area each (briefing docs/scratch/agents/ad-fix-briefing.md):
+theme and type (UL-33), controls and glyphs (UL-34), fields, lists, patterns and identity (UL-35), screens and flows
+(UL-36), conversation and overlays (UL-37). Each fixes its findings at the owner, on both platforms, checks them on
+the devices, and reports; the art director re-reviews after the merges (UL-32).
+
+Acceptance: the findings of the card's area done in code, the gate green; the art director's re-review decides.
+
+Commits: `Fix the art director's round 0 in <area>`.
 
 ### UL-31 Both platforms captured for the fourth review
 
