@@ -139,6 +139,31 @@ const modifier =
       ? (value as object | undefined)
       : { [key]: value, ...(extra === undefined ? {} : { extra }) }),
   });
+/** The SwiftUI modifiers that take a handler: the handler, as the native view would call it. */
+const SWIFT_EVENTS = {
+  onAppear: (handler: () => void) => ({
+    $type: "onAppear",
+    eventListener: handler,
+  }),
+  onSubmit: (handler: () => void) => ({
+    $type: "onSubmit",
+    eventListener: handler,
+  }),
+  onTapGesture: (handler: () => void) => ({
+    $type: "onTapGesture",
+    eventListener: handler,
+  }),
+};
+/** The shapes a SwiftUI modifier takes. */
+const SWIFT_SHAPES = {
+  rectangle: () => ({ shape: "rectangle" }),
+  capsule: () => ({ shape: "capsule" }),
+  circle: () => ({ shape: "circle" }),
+  roundedRectangle: (params: unknown) => ({
+    shape: "roundedRectangle",
+    params,
+  }),
+};
 await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   headerProminence: modifier("headerProminence", "prominence"),
   accessibilityAddTraits: modifier("accessibilityAddTraits", "traits"),
@@ -170,18 +195,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listSectionSpacing: modifier("listSectionSpacing", "spacing"),
   minimumScaleFactor: modifier("minimumScaleFactor", "factor"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
-  onAppear: (handler: () => void) => ({
-    $type: "onAppear",
-    eventListener: handler,
-  }),
-  onSubmit: (handler: () => void) => ({
-    $type: "onSubmit",
-    eventListener: handler,
-  }),
-  onTapGesture: (handler: () => void) => ({
-    $type: "onTapGesture",
-    eventListener: handler,
-  }),
+  ...SWIFT_EVENTS,
   opacity: modifier("opacity", "opacity"),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
@@ -198,15 +212,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   ),
   progressViewStyle: modifier("progressViewStyle", "style"),
   scrollClipDisabled: modifier("scrollClipDisabled", "disabled"),
-  shapes: {
-    rectangle: () => ({ shape: "rectangle" }),
-    capsule: () => ({ shape: "capsule" }),
-    circle: () => ({ shape: "circle" }),
-    roundedRectangle: (params: unknown) => ({
-      shape: "roundedRectangle",
-      params,
-    }),
-  },
+  shapes: SWIFT_SHAPES,
   submitLabel: modifier("submitLabel", "submitLabel"),
   tag: modifier("tag", "tag"),
   textContentType: modifier("textContentType", "textContentType"),
