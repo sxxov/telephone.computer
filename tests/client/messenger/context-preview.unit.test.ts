@@ -52,6 +52,8 @@ test("every prop, event and action field is read by the Swift view", () => {
   const props: Omit<Required<ContextPreviewProps>, "children" | "style"> = {
     actions: [],
     cornerRadii: { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 },
+    attachedId: "reactions:m1",
+    clearOfId: "composer-dock",
     onActionChosen: ignore,
   };
   expect(swift).toContain('Name("ContextPreview")');
@@ -162,8 +164,46 @@ test("the capsule takes the card's frosted material, and the capsule and the car
     "let at = trailing ? message.maxX - width : message.minX",
   );
   expect(swift).toContain("y: message.minY - gap - paletteSize.height");
-  expect(swift).toContain("y: message.maxY + gap");
+  expect(swift).toContain("y: message.maxY + hang + cardGap");
   expect(swift).not.toContain("keepInside");
+});
+
+test("what lies with the message (its reactions' capsule) is lifted with it and hidden with the original, and the card opens under it (AD5-9)", () => {
+  // The view is found by the name the screen gave it, outside the lifted bubble.
+  expect(swift).toContain("view(withNativeId: attachedId)");
+  expect(swift).toContain('Prop("attachedId")');
+  expect(swift).toContain("private var liftedAttachment: UIView?");
+  expect(swift).toContain("attachment?.alpha = 0");
+  expect(swift).toContain("attachment?.alpha = 1");
+  // It keeps its place on the message, scaled with it: the same lift as the message's, from the message's own corner.
+  expect(swift).toContain(
+    "x: message.minX + (own.minX - from.minX) * lift, y: message.minY + (own.minY - from.minY) * lift",
+  );
+  expect(swift).toContain(
+    "copy.transform = CGAffineTransform(scaleX: self.lift, y: self.lift)",
+  );
+  // The card stands under the capsule, and the room under the message counts what the capsule hangs.
+  expect(swift).toContain(
+    "let below = hang + (card == nil ? 0 : cardGap + cardSize.height)",
+  );
+  // The card starts as far under the preview as the system's does (AD4-14).
+  expect(swift).toMatch(/private let cardGap: CGFloat = 16\.8/u);
+});
+
+test("the lifted group stays above the composer's dock: the preview and the capsule move up when the card would reach it (AD5-11)", () => {
+  expect(swift).toContain('Prop("clearOfId")');
+  expect(swift).toContain("view(withNativeId: clearOfId)");
+  expect(swift).toContain("floor.convert(floor.bounds, to: window).minY - 8");
+  expect(swift).toContain("let bottom = bottomLimit()");
+  expect(swift).toContain("let over = y + size.height + below - bottom");
+  expect(swift).toContain("if over > 0 { y = max(top, y - over) }");
+});
+
+test("a section's title sits right under the divider's own room and 13 pt above the first item, as the system's does (AD4-14)", () => {
+  const metrics = (name: string) =>
+    new RegExp(`static let ${name}: CGFloat = ([0-9.]+)`, "u").exec(swift)?.[1];
+  expect(metrics("titleAbove")).toBe("1");
+  expect(metrics("titleBelow")).toBe("13");
 });
 
 test("a touch that begins on the capsule or the card is theirs: the overlay's tap that closes the menu ignores it, so a row's choice reaches the app (Forward and Select text only closed the menu)", () => {

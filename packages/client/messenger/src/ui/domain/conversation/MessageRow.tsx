@@ -7,6 +7,8 @@ import { ReactionsMark, type ReactionCount } from "./parts/ReactionsMark";
 const { row, reactions } = CONVERSATION;
 
 export type MessageRowProps = {
+  /** The `nativeID` of the reactions' capsule: the iOS long-press menu finds it by it, to lift it with the bubble and hide it with the original (AD5-9). */
+  reactionsId?: string;
   /** The user's own message sits on the right. */
   mine: boolean;
   /** The sender's avatar beside the bubble: drawn, its place kept empty inside a run, or no column (outside a group). */
@@ -58,6 +60,11 @@ export function MessageRow(props: r<MessageRowProps>) {
       </View>
       {props.reactions !== undefined && props.reactions.length > 0 && (
         <View
+          // Part of the message: the long-press menu lifts it with the bubble and hides it with it.
+          collapsable={false}
+          {...(props.reactionsId === undefined
+            ? {}
+            : { nativeID: props.reactionsId })}
           style={{
             alignSelf: props.mine ? "flex-end" : "flex-start",
             marginTop: reactions.gap,

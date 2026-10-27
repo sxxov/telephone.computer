@@ -287,7 +287,7 @@ test("the timeline's scroll view is keyboard-controller's chat scroll view, lift
   expect(insets).toEqual([300]);
 });
 
-test("the timeline hands its anchor the padding the keyboard adds and the home indicator's room iOS adds itself", () => {
+test("the timeline hands its anchor the padding the keyboard adds, and not the home indicator's room, which the content's own padding carries (AD5-12)", () => {
   env.insets.bottom = 34;
   const seen: string[] = [];
   const real = bottomAnchor();
@@ -306,15 +306,15 @@ test("the timeline hands its anchor the padding the keyboard adds and the home i
       onInsetChange: (inset: r<{ bottom: number }>) => void;
     }
   ).onInsetChange({ bottom: 291 });
-  expect(seen).toEqual(["automatic 34", "padding 291"]);
+  // The end the list rests at (React Native's) is the end the anchor knows: the room iOS adds is in the content's padding already.
+  expect(seen).toEqual(["padding 291"]);
   shown.unmount();
-  // Android has no automatic inset.
   seen.length = 0;
   onAndroid();
   const android = timeline([message(1)], { anchor }, "android");
   const mounted = mount(Timeline, android.props);
   mounted.flush();
-  expect(seen).toEqual(["automatic 0"]);
+  expect(seen).toEqual([]);
   mounted.unmount();
   onIos();
 });

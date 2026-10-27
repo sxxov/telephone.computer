@@ -46,6 +46,10 @@ private final class OutsideTap: NSObject, UIGestureRecognizerDelegate {
 
 final class MenuPresentation {
   private let source: UIView
+  /** What lies with the message and is lifted with it: its reactions' capsule, which is part of the message (AD5-9). */
+  private let attachment: UIView?
+  /** The view the menu stays clear of at the bottom of the screen: the composer's dock (AD5-11). */
+  private let floor: UIView?
   private let window: UIWindow
   private let shape: PreviewShape
   private let reactions: [PaletteReaction]
@@ -62,20 +66,35 @@ final class MenuPresentation {
   /** How much larger the system lifts a message (a bubble 280 pt wide: 9.5%). */
   private let lift: CGFloat = 1.095
   private let lifted = UIView()
+  /** The still copy of the attachment, lifted with the message as one piece. */
+  private var liftedAttachment: UIView?
   private var palette: UIView?
   private var card: MenuCard?
   private var ended = false
 
   private let gap: CGFloat = 10
+  /**
+   * The system's card starts 16.8 pt under the preview it belongs to, 6 pt further than the palette's gap above
+   * it (measured on the system's own menu, UL-56 harness, AD4-14).
+   */
+  private let cardGap: CGFloat = 16.8
   private let edge: CGFloat = 12
   private let paletteHeight: CGFloat = 56
 
   init?(
-    source: UIView, shape: PreviewShape, items: [MenuItemSpec], reactions: [PaletteReaction],
-    onChosen: @escaping (String) -> Void, onEnd: @escaping () -> Void
+    source: UIView, attachment: UIView?, floor: UIView?, shape: PreviewShape, items: [MenuItemSpec],
+    reactions: [PaletteReaction], onChosen: @escaping (String) -> Void, onEnd: @escaping () -> Void
   ) {
     guard let window = source.window, let snapshot = source.snapshotView(afterScreenUpdates: false) else { return nil }
     self.source = source
+    // An attachment that is not on screen, or has no size, is not lifted.
+    if let attachment, attachment.window === window, !attachment.bounds.isEmpty, let copy = attachment.snapshotView(afterScreenUpdates: false) {
+      self.attachment = attachment
+      liftedAttachment = copy
+    } else {
+      self.attachment = nil
+    }
+    self.floor = floor?.window === window ? floor : nil
     self.window = window
     self.shape = shape
     self.reactions = reactions
@@ -114,6 +133,10 @@ final class MenuPresentation {
     mask.path = roundedPath(lifted.bounds, shape).cgPath
     lifted.layer.mask = mask
     overlay.addSubview(lifted)
+    if let attachment, let copy = liftedAttachment {
+      copy.frame = attachment.convert(attachment.bounds, to: window)
+      overlay.addSubview(copy)
+    }
   }
 
   /**
@@ -191,13 +214,30 @@ final class MenuPresentation {
     return window.safeAreaInsets.top
   }
 
+  /** Where the attachment stands with the message lifted to `message`: it keeps its place on the message, scaled with it. */
+  private func liftedFrame(of piece: UIView, from: CGRect, message: CGRect) -> CGRect {
+    let own = piece.convert(piece.bounds, to: window)
+    return CGRect(
+      x: message.minX + (own.minX - from.minX) * lift, y: message.minY + (own.minY - from.minY) * lift,
+      width: own.width * lift, height: own.height * lift)
+  }
+
+  /** The lowest point the menu may reach: above the home indicator, and above the composer's dock where the screen has one (AD5-11). */
+  private func bottomLimit() -> CGFloat {
+    var limit = window.bounds.maxY - window.safeAreaInsets.bottom - 8
+    if let floor, !floor.isHidden { limit = min(limit, floor.convert(floor.bounds, to: window).minY - 8) }
+    return limit
+  }
+
   /**
    * Where the message stands as lifted (larger, held inside the safe margin and the safe area), with the palette
-   * above it and the card below it. Both align to the message's own edge, as it is drawn lifted, not as it was
-   * laid out: its leading edge for another person's message and its trailing edge for the person's own, as the
-   * system aligns its menu to the preview (AD4-2).
+   * above it and the card below it, under the attachment when it has one. Both align to the message's own edge, as
+   * it is drawn lifted, not as it was laid out: its leading edge for another person's message and its trailing edge
+   * for the person's own, as the system aligns its menu to the preview (AD4-2). The whole group, message, palette,
+   * attachment and card, stays between the bar and the dock: the preview and the palette move up for it, as the
+   * system's menu does, when the card would reach the composer (AD5-11).
    */
-  private func placed() -> (message: CGRect, palette: CGRect, card: CGRect) {
+  private func placed() -> (message: CGRect, palette: CGRect, card: CGRect, attachment: CGRect?) {
     let from = source.convert(source.bounds, to: window)
     let size = CGSize(width: from.width * lift, height: from.height * lift)
     let paletteSize = reactions.isEmpty
@@ -205,24 +245,31 @@ final class MenuPresentation {
       : CGSize(width: min(CGFloat(reactions.count) * 44 + 12, window.bounds.width - 2 * edge), height: paletteHeight)
     let above = reactions.isEmpty ? 0 : paletteSize.height + gap
     let cardSize = card?.fittedSize() ?? .zero
-    let below = card == nil ? 0 : gap + cardSize.height
+    // How far the attachment reaches past the message, as lifted: under it, and to either side.
+    let reach = attachment.map { liftedFrame(of: $0, from: from, message: CGRect(origin: .zero, size: size)) }
+    let hang = max(0, (reach?.maxY ?? 0) - size.height)
+    let lead = min(0, reach?.minX ?? 0)
+    let trail = max(size.width, reach?.maxX ?? 0)
+    let below = hang + (card == nil ? 0 : cardGap + cardSize.height)
     let top = topLimit() + 8 + above
-    let bottom = window.bounds.maxY - window.safeAreaInsets.bottom - 8
+    let bottom = bottomLimit()
     var y = max(from.midY - size.height / 2, top)
     let over = y + size.height + below - bottom
     if over > 0 { y = max(top, y - over) }
     var x = from.midX - size.width / 2
-    if x < edge { x = edge } else if x + size.width > window.bounds.maxX - edge { x = window.bounds.maxX - edge - size.width }
+    if x + lead < edge { x = edge - lead } else if x + trail > window.bounds.maxX - edge { x = window.bounds.maxX - edge - trail }
     let message = CGRect(origin: CGPoint(x: x, y: y), size: size)
     let trailing = from.midX > window.bounds.midX
     func across(_ width: CGFloat) -> CGFloat {
       let at = trailing ? message.maxX - width : message.minX
       return min(max(at, edge), window.bounds.maxX - edge - width)
     }
+    let attached = attachment.map { liftedFrame(of: $0, from: from, message: message) }
     return (
       message,
       CGRect(x: across(paletteSize.width), y: message.minY - gap - paletteSize.height, width: paletteSize.width, height: paletteSize.height),
-      CGRect(x: across(cardSize.width), y: message.maxY + gap, width: cardSize.width, height: cardSize.height)
+      CGRect(x: across(cardSize.width), y: message.maxY + hang + cardGap, width: cardSize.width, height: cardSize.height),
+      attached
     )
   }
 
@@ -230,6 +277,7 @@ final class MenuPresentation {
 
   func show() {
     source.alpha = 0
+    attachment?.alpha = 0
     window.addSubview(overlay)
     let at = placed()
     var shown: [UIView] = []
@@ -261,6 +309,10 @@ final class MenuPresentation {
       self.dim.backgroundColor = self.dimColor
       self.lifted.transform = CGAffineTransform(scaleX: self.lift, y: self.lift)
       self.lifted.center = CGPoint(x: at.message.midX, y: at.message.midY)
+      if let copy = self.liftedAttachment, let place = at.attachment {
+        copy.transform = CGAffineTransform(scaleX: self.lift, y: self.lift)
+        copy.center = CGPoint(x: place.midX, y: place.midY)
+      }
       for view in shown {
         view.alpha = 1
         view.transform = .identity
@@ -281,6 +333,10 @@ final class MenuPresentation {
       self.dim.backgroundColor = UIColor.black.withAlphaComponent(0)
       self.lifted.transform = .identity
       self.lifted.frame = from
+      if let attachment = self.attachment, let copy = self.liftedAttachment {
+        copy.transform = .identity
+        copy.frame = attachment.convert(attachment.bounds, to: self.window)
+      }
       for view in [self.palette, self.card] {
         view?.alpha = 0
         view?.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
@@ -301,6 +357,7 @@ final class MenuPresentation {
 
   private func teardown() {
     source.alpha = 1
+    attachment?.alpha = 1
     overlay.removeFromSuperview()
   }
 }

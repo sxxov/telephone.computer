@@ -274,7 +274,6 @@ folderContract(
           onContentSizeChange: noop,
           onCommit: noop,
           setPadding: noop,
-          setAutomatic: noop,
           lift: noop,
           letGo: noop,
           release: noop,

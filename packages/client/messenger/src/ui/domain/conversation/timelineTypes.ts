@@ -23,7 +23,6 @@ export type TimelineAnchor = {
   onContentSizeChange(width: number, height: number): void;
   onCommit(): void;
   setPadding(bottom: number): void;
-  setAutomatic(bottom: number): void;
   lift(at: r<{ index: number; above: number }>): void;
   letGo(): void;
   release(): void;

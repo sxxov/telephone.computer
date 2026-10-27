@@ -18,6 +18,7 @@ import {
 import { onAndroid, onIos } from "./native-conversation.support";
 import { createElement, load } from "./ui.support";
 import { bubbleBudget } from "../../../packages/client/messenger/src/ui/domain/conversation/budget";
+import { reactionsViewId } from "../../../packages/client/messenger/src/features/conversation/view-ids";
 
 const Bubble = await loadSource(
   "features/conversation/components/Bubble.tsx",
@@ -621,4 +622,29 @@ test("a message's reactions show at rest in a capsule under its bubble, on the b
   expect(words(row(false, [{ emoji: "👍", count: 0, mine: false }]))).toEqual(
     [],
   );
+});
+
+test("the capsule of a message's reactions carries the name the screen gives it, so the iOS long-press menu lifts it with the bubble (AD5-9)", () => {
+  useThemeKind("ios-glass");
+  const row = (extra: r<Record<string, unknown>>) =>
+    draw(MessageRow, {
+      mine: false,
+      avatar: "none",
+      gap: "between",
+      photo: null,
+      bubble: createElement("View", { testID: "bubble" }),
+      grouped: false,
+      reactions: [{ emoji: "👍", count: 1, mine: false }],
+      ...extra,
+    });
+  const named = (tree: unknown) =>
+    nodes(tree, "View").filter((node) => node.props.nativeID !== undefined);
+  const [capsule] = named(row({ reactionsId: reactionsViewId("m7") }));
+  expect(capsule?.props.nativeID).toBe("reactions:m7");
+  // A native view of its own, never folded into its parent: the menu finds the view, not its children.
+  expect(capsule?.props.collapsable).toBe(false);
+  expect(named(row({}))).toHaveLength(0);
+  expect(
+    named(row({ reactionsId: reactionsViewId("m7"), reactions: [] })),
+  ).toHaveLength(0);
 });

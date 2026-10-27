@@ -508,6 +508,9 @@ test("in a build with the preview module the same menu is its list of actions: t
   expect(nodes(tree, "SwiftHost")).toHaveLength(0);
   const [lifted] = nodes(tree, "ContextPreviewView");
   expect(lifted!.props.cornerRadii).toEqual(corners);
+  // The message's reactions, which hang under the bubble outside it, are named for the module to lift with it, and the composer's dock for it to stay above (AD5-9, AD5-11).
+  expect(lifted!.props.attachedId).toBe("reactions:m1");
+  expect(lifted!.props.clearOfId).toBe("composer-dock");
   const listed = lifted!.props.actions as {
     key: string;
     title: string;

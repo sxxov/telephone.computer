@@ -54,7 +54,9 @@ struct PreviewCorners: Record {
  * four corner radii while the message itself stays hidden so it is not drawn twice (AD0-20), the
  * reactions are a glass capsule directly above it (AD2-12) and the menu, in the system menu's
  * measures, opens directly below it, its actions inline sections (a group, under its title), a
- * picked mark, disabled items and a second line per item.
+ * picked mark, disabled items and a second line per item. What lies with the message (its reactions'
+ * capsule) is lifted with it and hidden with it (AD5-9), and the menu stays clear of the composer's
+ * dock (AD5-11): both are views the screen names by their `nativeID`.
  */
 public final class ContextPreviewModule: Module {
   public func definition() -> ModuleDefinition {
@@ -69,6 +71,14 @@ public final class ContextPreviewModule: Module {
 
       Prop("cornerRadii") { (view: ContextPreviewView, radii: PreviewCorners) in
         view.corners = radii
+      }
+
+      Prop("attachedId") { (view: ContextPreviewView, id: String?) in
+        view.attachedId = id
+      }
+
+      Prop("clearOfId") { (view: ContextPreviewView, id: String?) in
+        view.clearOfId = id
       }
     }
   }

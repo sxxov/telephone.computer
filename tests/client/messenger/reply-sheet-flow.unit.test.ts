@@ -395,6 +395,24 @@ function dockOf(
   }).tree as Node;
 }
 
+test("the dock is a native view that carries the name the screen gives it, so the iOS long-press menu keeps its card above it (AD5-11)", () => {
+  reset();
+  for (const kind of ["ios-glass", "android"] as const) {
+    useThemeKind(kind);
+    const named = mount(ComposerDock, {
+      id: "composer-dock",
+      bottom: 34,
+      onHeight: () => undefined,
+      dimmed: false,
+      children: null,
+    }).tree as Node;
+    const [dock] = nodes(named, "View");
+    expect(dock?.props.nativeID).toBe("composer-dock");
+    expect(dock?.props.collapsable).toBe(false);
+    expect(nodes(dockOf(), "View")[0]?.props.nativeID).toBeUndefined();
+  }
+});
+
 test("while the Ask field is in use the composer's row gives way, so only one field shows; the strip stays", () => {
   reset();
   const marker = createElement("View", { testID: "strip" });

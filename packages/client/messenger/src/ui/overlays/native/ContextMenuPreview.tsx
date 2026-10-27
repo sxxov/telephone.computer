@@ -18,10 +18,21 @@ import type { ContextOffer } from "./contextMenuTypes";
  * or emoji, destructive, disabled, checked, a second line, and a group): an
  * action with an emoji is a reaction of the capsule, the picked one marked;
  * the groups and the sections of the rest are inline sections under their
- * titles. The content is its own preview, so `preview` is not read.
+ * titles. The content is its own preview, so `preview` is not read. The view
+ * named `attached` (a message's reactions, which sit under its bubble and are
+ * part of the message) is lifted with the content and hidden with it, the menu
+ * opening under it (AD5-9); the view named `clearOf` (the composer's dock) is
+ * where the lifted group stops: it moves up to keep the menu above it (AD5-11).
  */
 export function PreviewContextMenu(
-  props: r<ContextOffer & { children: ReactNode; corners?: CornerRadii }>,
+  props: r<
+    ContextOffer & {
+      children: ReactNode;
+      corners?: CornerRadii;
+      attached?: string;
+      clearOf?: string;
+    }
+  >,
 ) {
   const theme = useTheme();
   return (
@@ -29,6 +40,8 @@ export function PreviewContextMenu(
       actions={previewActions(props)}
       // The lifted copy keeps the content's own corners (635d7d97): a bubble passes its four, a content that says nothing is rounded as a bubble's outer corner.
       cornerRadii={props.corners ?? corners(theme.radius.bubble)}
+      {...(props.attached === undefined ? {} : { attachedId: props.attached })}
+      {...(props.clearOf === undefined ? {} : { clearOfId: props.clearOf })}
       onActionChosen={(event) => chooseAction(props, event.nativeEvent.key)}
     >
       {/* The module lifts its first child: one view around the content. */}

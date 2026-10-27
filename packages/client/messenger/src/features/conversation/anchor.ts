@@ -134,11 +134,13 @@ export type BottomAnchor = {
   letGo(): void;
   /**
    * A row grew above its message (Android's selection mode puts the reactions
-   * over the selected one): if its top is above the list's, the list scrolls
-   * to it, so the reactions and the message both show (AD4-19). The row is
-   * measured a commit or two later, so the check repeats for those commits.
+   * over the selected one): if its top is above the list's, or closer to it
+   * than `gap`, the list scrolls so the row's top is `gap` below it, and the
+   * reactions and the message both show whole (AD4-19). The row is measured
+   * a commit or two later and the list moves under it as it settles, so the
+   * check repeats for the next commits and scroll events.
    */
-  reveal(index: number): void;
+  reveal(index: number, gap: number): void;
   /**
    * The sheet went: the list lets its row go and goes back to where it was
    * before the hold (its end, if it showed it), unless the reader let it go.
@@ -284,6 +286,7 @@ export function bottomAnchor(): BottomAnchor {
     },
     onScroll: (event) => {
       scrolled(geometry, event);
+      revealing.scrolled();
       lifted.scrolled();
     },
     onLayout: (event) =>
@@ -311,7 +314,10 @@ export function bottomAnchor(): BottomAnchor {
       revealing.committed();
     },
     reveal: revealing.reveal,
-    letGo: lifted.letGo,
+    letGo: () => {
+      revealing.cancel();
+      lifted.letGo();
+    },
     release: () => {
       // Going back to the end, the list keeps to it through the glide and
       // what grows under it next: the reply's strip and the filled composer

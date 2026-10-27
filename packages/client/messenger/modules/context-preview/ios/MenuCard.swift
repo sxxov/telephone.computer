@@ -33,6 +33,13 @@ enum MenuMetrics {
   static let checkEdge: CGFloat = 21
   static let checkColumn: CGFloat = 12
   static let checkGap: CGFloat = 10
+  /**
+   * A section's title sits right under the divider's own room (the system's "Memories" is 20 pt under the line, its
+   * words 11 pt below it) and leaves 13 pt above the first item: the title's 9 pt higher than a 10 above and 4 below
+   * would put it, with the first item where it was (AD4-14, measured on the system's menu, UL-56 harness).
+   */
+  static let titleAbove: CGFloat = 1
+  static let titleBelow: CGFloat = 13
 }
 final class MenuCard: UIVisualEffectView {
   var onChosen: ((String) -> Void)?
@@ -119,8 +126,8 @@ private final class MenuSectionTitle: UIView {
     NSLayoutConstraint.activate([
       label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuMetrics.edge),
       label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuMetrics.edge),
-      label.topAnchor.constraint(equalTo: topAnchor, constant: 10),
-      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+      label.topAnchor.constraint(equalTo: topAnchor, constant: MenuMetrics.titleAbove),
+      label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -MenuMetrics.titleBelow),
     ])
   }
 

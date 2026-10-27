@@ -35,6 +35,8 @@ export function FloatingLayer(
 }
 
 export type ComposerDockProps = {
+  /** The `nativeID` the iOS long-press menu finds the dock by, to keep its card above it (AD5-11). */
+  id?: string;
   /** Distance from the bottom of the screen with the keyboard down: the home indicator's height or more. */
   bottom: number;
   /** The dock's height, the reply's strip or sheet included: the timeline pads its end by it. */
@@ -70,6 +72,9 @@ export function ComposerDock(props: r<ComposerDockProps>) {
   } as const;
   return (
     <View
+      // The long-press menu on iOS finds the dock by this name, to stay above it (AD5-11).
+      {...(props.id === undefined ? {} : { nativeID: props.id })}
+      collapsable={false}
       pointerEvents="box-none"
       onLayout={(event) => props.onHeight(event.nativeEvent.layout.height)}
       style={{

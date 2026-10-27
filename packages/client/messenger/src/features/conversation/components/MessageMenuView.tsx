@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import { ContextMenu } from "../../../ui";
+import { COMPOSER_DOCK_ID, reactionsViewId } from "../view-ids";
 import {
   contextItems,
   contextReactions,
@@ -39,6 +40,9 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
       onSelect={(key: string) => selectContext(menu, key)}
       preview={props.preview}
       corners={props.corners}
+      // The message's reactions go up with it, and the menu stays above the composer (iOS, AD5-9, AD5-11).
+      attached={reactionsViewId(props.id)}
+      clearOf={COMPOSER_DOCK_ID}
     >
       {props.children}
     </ContextMenu>

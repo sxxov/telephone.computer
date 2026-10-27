@@ -336,6 +336,21 @@ test("a message's long press is the system context menu over a shadowless previe
     "ContextPreviewView",
   );
   expect(tailed?.props.cornerRadii).toEqual(tail);
+  // Views that belong with the content but sit outside it (a message's reactions), and the one the menu stays above (the composer's dock), are named for the module; left out they are not passed.
+  const [named] = nodes(
+    draw(ContextMenu, {
+      ...props,
+      attached: "reactions:m1",
+      clearOf: "composer-dock",
+    }),
+    "ContextPreviewView",
+  );
+  expect(named?.props).toMatchObject({
+    attachedId: "reactions:m1",
+    clearOfId: "composer-dock",
+  });
+  expect(preview?.props).not.toHaveProperty("attachedId");
+  expect(preview?.props).not.toHaveProperty("clearOfId");
   expect(text(preview)).toBe("See you at 8");
   (preview?.props.onActionChosen as (event: unknown) => void)({
     nativeEvent: { key: "reply" },

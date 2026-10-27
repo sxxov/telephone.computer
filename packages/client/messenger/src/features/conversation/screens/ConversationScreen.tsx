@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { ConversationFrame, EmptyState } from "../../../ui";
 import { useLocalStores } from "../../../db/stores";
 import { useLinkedAccounts } from "../../connections/api";
@@ -88,9 +88,11 @@ export function ConversationScreen() {
   useNotificationFocus(target?.chatKey ?? null);
   // The chat's own Space binds suggestions and the wand, whichever tab opened it.
   const groupId = useChatGroupId(params.chatKey);
+  // Android's selection mode takes the bar over; when it ends the bar is drawn again, whole (AD5-10).
+  const [barRound, setBarRound] = useState(0);
   return (
     <ConversationFrame>
-      <Header target={target} />
+      <Header key={barRound} target={target} />
       {target === null || chat === null || stores.data === undefined ? (
         <EmptyState
           state={target === null || stores.isError ? "empty" : "loading"}
@@ -108,6 +110,7 @@ export function ConversationScreen() {
           drafts={stores.data.drafts}
           groupId={groupId}
           group={target.group}
+          onSelectionEnd={() => setBarRound((round: number) => round + 1)}
         />
       )}
     </ConversationFrame>

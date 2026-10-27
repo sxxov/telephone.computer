@@ -137,14 +137,20 @@ function useLift(
 
 /**
  * What the timeline tells its scroll view, and its anchor of the room below
- * the content: the home indicator's height, which iOS's automatic content
- * inset adds (returned, for the hold), and the keyboard's padding.
+ * the content: the keyboard's padding. The home indicator's height, which
+ * iOS's automatic content inset adds, is returned for the content's own
+ * padding and is not the anchor's: React Native scrolls a list to its end
+ * without that inset, and the padding makes the end it scrolls to clear of
+ * the indicator, so that is where the list rests and the anchor's end. Told
+ * the room as well, the anchor put its end that far past where the list
+ * rests: the list never showed its end, what it was owed by a follow never
+ * cleared, and a change under a list scrolled up (a reaction's capsule)
+ * took it to the end (AD5-12).
  */
 function useChatScroll(anchor: TimelineAnchor, keyboardOffset: number) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const automatic = theme.platform === "ios" ? insets.bottom : 0;
-  useEffect(() => anchor.setAutomatic(automatic), [anchor, automatic]);
   const onInsetChange = useCallback(
     (inset: r<{ bottom: number }>) => anchor.setPadding(inset.bottom),
     [anchor],

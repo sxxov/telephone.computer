@@ -40,6 +40,13 @@ export type ContextPreviewProps = {
   actions: readonly ContextAction[];
   /** The corners of the lifted child: the bubble's own four, its tail corner tighter than the rest. */
   cornerRadii: ContextCorners;
+  /**
+   * The `nativeID` of a view that is part of the lifted content but sits outside it (a message's reactions, under
+   * its bubble): it is lifted with the content as one piece and hidden with it, and the menu opens under it.
+   */
+  attachedId?: string;
+  /** The `nativeID` of the view the menu stays above (the composer's dock): the lifted group moves up to clear it. */
+  clearOfId?: string;
   onActionChosen: (event: r<KeyEvent>) => void;
   style?: StyleProp<ViewStyle>;
   /** The view that is lifted: the first child. */

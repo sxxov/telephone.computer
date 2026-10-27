@@ -272,8 +272,18 @@ await mock.module(resolved("expo-apple-authentication"), () => ({
   AppleAuthenticationButtonType: { SIGN_IN: 0, CONTINUE: 1, SIGN_UP: 2 },
   AppleAuthenticationButtonStyle: { WHITE: 0, WHITE_OUTLINE: 1, BLACK: 2 },
 }));
+// The hooks as the rig runs them (the module `react` is mocked by now): a focus effect is an effect of the screen on top.
+const { useEffect: runEffect } = (await import(resolved("react"))) as {
+  useEffect: (run: () => void | (() => void), deps: readonly unknown[]) => void;
+};
 await mock.module(resolved("expo-router"), () => ({
   Stack,
+  // The screen on top (`env.native.focused`) runs its focus effect, and cleans it up when another screen opens over it.
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    runEffect(
+      () => (env.native.focused ? effect() : undefined),
+      [effect, env.native.focused],
+    ),
   // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
   ThemeProvider: (props: r<{ value: unknown; children?: unknown }>) => {
     env.native.navigationThemes.push(props.value);
@@ -355,6 +365,8 @@ export const env = {
     params: {} as Record<string, string | undefined>,
     /** Where the screen under test is in its own stack, and whether the app can go back from it. */
     stack: { index: 1, canGoBack: true },
+    /** The screen under test is the screen on top: a screen opened over it leaves it mounted, unfocused. */
+    focused: true,
     /** The keyboard listeners the app is listening with, by event name. */
     keyboard: new Map<string, () => void>(),
     /** The Back listeners the app is listening with, newest last. */

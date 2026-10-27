@@ -11,6 +11,7 @@ import {
   type ConversationProps,
 } from "../model";
 import { MessageStateContext, MessageStateProvider } from "../message-state";
+import { COMPOSER_DOCK_ID } from "../view-ids";
 import { RememberProvider } from "../remember";
 import { MemoriesSheet } from "./MemoriesSheet";
 import { RememberNotice } from "./MessageMenu";
@@ -34,7 +35,7 @@ function TimelineLayer(
     const index = model.rows.findIndex(
       (row) => row.kind === "message" && row.event.messageId === selected,
     );
-    if (index >= 0) anchor.reveal(index);
+    if (index >= 0) anchor.reveal(index, layout.top);
   }, [selected, anchor]);
   return (
     <MediaReadsOpen.Provider value={model.scroll.idle}>
@@ -79,7 +80,11 @@ function TimelineLayer(
  * selection bar, and the sheet of a message's memories.
  */
 function Floating(
-  props: r<{ chat: ConversationProps; model: ConversationModel }>,
+  props: r<{
+    chat: ConversationProps;
+    model: ConversationModel;
+    onSelectionEnd: () => void;
+  }>,
 ) {
   const { model } = props;
   const { composer, timeline, scope, shown, refineFor, layout, sheet } = model;
@@ -90,6 +95,7 @@ function Floating(
     <>
       <FloatingLayer keyboardOffset={layout.keyboardOffset}>
         <ComposerDock
+          id={COMPOSER_DOCK_ID}
           bottom={layout.dock}
           onHeight={layout.setComposerHeight}
           dimmed={model.lift !== null}
@@ -133,7 +139,7 @@ function Floating(
         </ComposerDock>
       </FloatingLayer>
       <RememberNotice chat={model.env.chat} bottom={layout.bottom} />
-      <SelectionBar chat={model.env.chat} />
+      <SelectionBar chat={model.env.chat} onEnded={props.onSelectionEnd} />
       <MemoriesSheet chat={model.env.chat} />
     </>
   );
@@ -147,8 +153,12 @@ function Floating(
  * menus' Reply, a swipe to reply and the composer's wand open the reply sheet
  * above the composer; a long press opens the message's menu. A scroll of the
  * timeline of about 300 points shrinks the sheet back into its strip.
+ * `onSelectionEnd` tells the screen that Android's selection mode, which takes
+ * the bar over, has ended.
  */
-export function Conversation(props: r<ConversationProps>) {
+export function Conversation(
+  props: r<ConversationProps & { onSelectionEnd: () => void }>,
+) {
   const model = useConversation(props);
   return (
     <>
@@ -166,7 +176,11 @@ export function Conversation(props: r<ConversationProps>) {
             onReply={model.flow.reply}
           >
             <TimelineLayer chat={props} model={model} />
-            <Floating chat={props} model={model} />
+            <Floating
+              chat={props}
+              model={model}
+              onSelectionEnd={props.onSelectionEnd}
+            />
           </MessageStateProvider>
         </RememberProvider>
       </MemoriesProvider>

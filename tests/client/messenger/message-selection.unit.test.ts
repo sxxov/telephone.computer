@@ -22,6 +22,10 @@ const useSnackbarAboveComposer = (await loadSource(
   "features/conversation/remember-notice.ts",
   "useSnackbarAboveComposer",
 )) as unknown as (bottom: number) => void;
+const useSelectionEnded = (await loadSource(
+  "features/conversation/use-selection-ended.ts",
+  "useSelectionEnded",
+)) as unknown as (selecting: boolean, onEnded: () => void) => void;
 const useRememberSnackbar = (await loadSource(
   "features/conversation/remember-notice.ts",
   "useRememberSnackbar",
@@ -368,6 +372,35 @@ test("the same outcome is told once, and a changed one is told again", () => {
   expect(text(first.host.tree)).toContain("Couldn't save. Try again");
 });
 
+test("a selection that ends, whichever way, tells the conversation to draw its own bar again; one that never began tells nothing (AD5-10)", () => {
+  const ended: string[] = [];
+  const probe = (props: r<Record<string, unknown>>) => {
+    useSelectionEnded(props.selecting as boolean, () => ended.push("ended"));
+    return null;
+  };
+  // A reaction, the close button or an action ends the selection while the bar stays mounted: it goes off.
+  const first = mount(probe, { selecting: false });
+  first.flush();
+  first.update({ selecting: true });
+  first.flush();
+  expect(ended).toEqual([]);
+  first.update({ selecting: false });
+  first.flush();
+  expect(ended).toEqual(["ended"]);
+  // The screen leaving while a message is selected ends it too.
+  ended.length = 0;
+  const second = mount(probe, { selecting: true });
+  second.flush();
+  second.unmount();
+  expect(ended).toEqual(["ended"]);
+  // No selection, no news: iOS never selects.
+  ended.length = 0;
+  const idle = mount(probe, { selecting: false });
+  idle.flush();
+  idle.unmount();
+  expect(ended).toEqual([]);
+});
+
 test("while the conversation is up the snackbar rests above its composer, and drops again when the chat goes", () => {
   useThemeKind("ios");
   onIos();
@@ -386,6 +419,36 @@ test("while the conversation is up the snackbar rests above its composer, and dr
   notice.unmount();
   host.flush();
   expect(rest()).toBe(env.insets.bottom);
+  snackbarSlot.clear();
+});
+
+test("a screen opened over the conversation takes the snackbar down to its own bottom edge, and the chat gives it back on its return (AD5-5)", () => {
+  useThemeKind("ios");
+  onIos();
+  const host = mount(SnackbarHost as never, {});
+  host.flush();
+  const above = (props: r<Record<string, unknown>>) => {
+    useSnackbarAboveComposer(props.bottom as number);
+    return null;
+  };
+  const notice = mount(above, { bottom: 150 });
+  notice.flush();
+  snackbar.notify("Saved");
+  host.flush();
+  const rest = () => styleOf(nodes(host.tree, "View")[0]!).bottom;
+  expect(rest()).toBe(150);
+  // Another screen opens over the chat: it stays mounted underneath, composer and all.
+  env.native.focused = false;
+  notice.update({ bottom: 150 });
+  notice.flush();
+  host.flush();
+  expect(rest()).toBe(env.insets.bottom);
+  env.native.focused = true;
+  notice.update({ bottom: 150 });
+  notice.flush();
+  host.flush();
+  expect(rest()).toBe(150);
+  notice.unmount();
   snackbarSlot.clear();
 });
 

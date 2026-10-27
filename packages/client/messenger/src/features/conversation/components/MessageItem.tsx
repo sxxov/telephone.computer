@@ -29,6 +29,7 @@ import { MessageStateContext } from "../message-state";
 import type { SheetOpener } from "../reply-sheet";
 import type { ChatRoute } from "../routes";
 import { suggestionTarget } from "../targets";
+import { reactionsViewId } from "../view-ids";
 import { Bubble } from "./Bubble";
 import { InlineSuggestions } from "./InlineSuggestions";
 import { MemorySparkle } from "./MemorySparkle";
@@ -233,6 +234,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
   const group = groupFor(row, env, menuBubble);
   const content = (
     <MessageRow
+      reactionsId={reactionsViewId(row.event.messageId)}
       mine={row.mine}
       avatar={row.avatar}
       gap={gapOf(row)}

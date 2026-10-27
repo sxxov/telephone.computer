@@ -9,6 +9,7 @@ import {
   InfoPopover,
   ListSection,
   Menu,
+  MessageRow,
   Row,
   Sheet,
   snackbar,
@@ -212,8 +213,11 @@ export function ContextMenuPage() {
         (the preview module's menu where the build has it: the message lifted in
         its own corners with its original hidden over the dimmed page, the six
         reactions as a capsule just above it and the menu just below, its groups
-        as sections, a disabled item and the memories under their title; the
-        full SwiftUI menu where it does not), selection mode on Android.
+        as sections, a disabled item and the memories under their title; a
+        message's own reactions at rest are lifted and hidden with it and the
+        menu opens under them, and the whole group stays above the composer; the
+        full SwiftUI menu where the build lacks the module), selection mode on
+        Android.
       </Note>
       <OnConversation>
         <Variants>
@@ -226,6 +230,26 @@ export function ContextMenuPage() {
             <ContextMenu {...CONTEXT} reactions={REACTIONS} sections={MEMORIES}>
               <Message />
             </ContextMenu>
+          </Variant>
+          <Variant name="A message with reactions at rest: the capsule under it is lifted with it, and the menu opens under the capsule (iOS)">
+            <MessageRow
+              mine={false}
+              avatar="none"
+              gap="between"
+              photo={null}
+              grouped={false}
+              reactions={[{ emoji: "👍", count: 1, mine: true }]}
+              reactionsId="sample-reactions"
+              bubble={
+                <ContextMenu
+                  {...CONTEXT}
+                  reactions={REACTIONS}
+                  attached="sample-reactions"
+                >
+                  <Message />
+                </ContextMenu>
+              }
+            />
           </Variant>
         </Variants>
       </OnConversation>

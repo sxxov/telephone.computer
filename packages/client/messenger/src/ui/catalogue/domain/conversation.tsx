@@ -198,7 +198,6 @@ const STILL: TimelineAnchor = {
   onContentSizeChange: NOTHING,
   onCommit: NOTHING,
   setPadding: NOTHING,
-  setAutomatic: NOTHING,
   lift: NOTHING,
   letGo: NOTHING,
   release: NOTHING,

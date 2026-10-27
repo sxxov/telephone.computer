@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect } from "react";
 import { TRY_AGAIN } from "../../lib/copy";
 import { snackbar } from "../../ui/overlays/snackbar";
 import { rememberText, type RememberRow } from "./remember-row";
@@ -52,9 +53,12 @@ export function useRememberSnackbar(
 }
 
 /**
- * While the conversation is up its snackbars rest above the composer, which
- * reaches `bottom` up from the window's edge, not over it.
+ * While the conversation is the screen on top its snackbars rest above the
+ * composer, which reaches `bottom` up from the window's edge, not over it. A
+ * screen opened over the conversation leaves the conversation mounted under
+ * it, composer and all, and its snackbars rest on that screen's own bottom
+ * edge, so the lift is the focused conversation's alone (AD5-5).
  */
 export function useSnackbarAboveComposer(bottom: number): void {
-  useEffect(() => snackbar.liftAbove(bottom), [bottom]);
+  useFocusEffect(useCallback(() => snackbar.liftAbove(bottom), [bottom]));
 }

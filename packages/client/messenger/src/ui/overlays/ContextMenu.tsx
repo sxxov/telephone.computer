@@ -26,6 +26,14 @@ export type ContextMenuProps = ContextOffer & {
    * them. Left out, the content is rounded as a bubble's outer corner.
    */
   corners?: CornerRadii;
+  /**
+   * The `nativeID` of a view that belongs to the content but sits outside it (a
+   * message's reactions, under its bubble). iOS lifts it with the content and
+   * hides it with it, and opens the menu under it.
+   */
+  attached?: string;
+  /** The `nativeID` of the view the menu stays above (a screen's composer dock): iOS moves the lifted content up to clear it. */
+  clearOf?: string;
   /** What is long-pressed, and what iOS lifts. */
   children: ReactNode;
   /**
