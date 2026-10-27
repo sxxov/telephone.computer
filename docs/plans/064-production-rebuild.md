@@ -4277,8 +4277,8 @@ Commit: `Make the composer glass and the conversation load without jumps`
 Added by the orchestrator, 2026-10-28, from `owner-feedback-1.md`. Files: `src/ui/screens/**`,
 `src/ui/controls/ActionArea.tsx`, `src/ui/controls/barTakeover.ts`, `src/features/**` (not conversation), `app/**`,
 and the catalogue pages in `src/ui/catalogue/screens/**`. Steps: a tap navigates within 100 ms to the destination's
-skeleton, never holding the pressed row while data loads (OWN-6, the push rule); Chats, search, the Space, Chat
-Settings and Plans load through the loading convention with nothing moving when data arrives (OWN-6, after UL-64's
+skeleton, never holding the pressed row while data loads (OWN-6, the push rule); Chats, search, the Space, Settings
+(Chat apps and Devices), Chat Settings and Plans load through the loading convention with nothing moving when data arrives (OWN-6, after UL-64's
 pieces land); the iOS header keeps its title centred when the back label is long; the Choose Chats list ends cleanly
 under its search field when scrolled.
 
