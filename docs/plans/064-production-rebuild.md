@@ -247,6 +247,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-50 | Art director round 3: screens and flows | UL-49 | orch | todo | |
 | UL-51 | Art director round 3: the kit | UL-49 | orch | todo | |
 | UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | done | 2a091bc5 |
+| UL-53 | Round 3 follow-ups: the scroll-edge crash and the fake chat's reactions | UL-52 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4048,6 +4049,20 @@ dev client is rebuilt (AD2-12, AD0-21, AD0-20).
 Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
 
 Commit: `Fix the art director's round 3 in the conversation and overlays`
+
+### UL-53 Round 3 follow-ups: the scroll-edge crash and the fake chat's reactions (C142)
+
+Added by the orchestrator, 2026-10-27, from the round-3 capture. Files: `modules/scroll-edge/**`,
+`modules/connector-runtime/go/**`, their tests. Steps: the iOS app no longer crashes when a screen with a scroll edge
+mounts (the Forward screen: SIGSEGV in `ScrollEdgeView.largestScrollView`, walking the views from `didMoveToWindow`
+while UIKit is still inserting them); reacting to a message in the fake chat succeeds and the reaction reads back, so
+the conversation can be captured long-pressed on a message with reactions (today: "Couldn't react: chat app isn't
+reachable", `chat.action kind=react network=whatsapp status=unavailable`).
+
+Acceptance: the Swift fix typechecked, the Go fix with `go test`, the gate green; main's dev clients are rebuilt after
+the merge and the capture shows both.
+
+Commit: `Fix the scroll-edge crash and the fake chat's reactions`
 
 ### UL-31 Both platforms captured for the fourth review
 
