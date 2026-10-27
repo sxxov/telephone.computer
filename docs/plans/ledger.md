@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-45 done — 2026-10-27
+
+- **Change (art director round 1, native views):** the Android info popover opens below its (i) when there is no room above the app bar (AD1-20; `InfoPopoverView`, Material's RichTooltip with a position provider, in `modules/material-expressive`); the iOS header search keeps the kit's flat fill while active or pinned, from a new `modules/search-bar-fill` observer of the field's own background (AD1-26, AD1-1), and UL-41's re-apply timers and `barFill.ts` are deleted (AP-13); `scroll-edge` sets the soft bottom style.
+- **Behaviour changes:** the Android popover can open below; the iOS header field stays flat on builds with the new module (an older dev client shows the system's glass while active until the iOS rebuild).
+- **Open:** the iOS scroll edge still draws no effect for the RN page's scroll view at rest, so the opaque action band stays (AD0-104, AD0-54); no iOS dev client built (disk): UL-49 builds it and checks the edge, the pinned and active field, and the composer dock.
+- **Evidence:** frames and UIKit harness captures in docs/scratch/design-review/fixes/UL-45/; the card's run: 279 covering files each alone (2,206 pass); Kotlin compiled in Gradle, the Android dev client installed from the card's tree.
+- **Gate:** all 281 messenger, contracts and snapshot files each in its own process (81 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `491fef1e`.
+
 ## UL-44 done — 2026-10-27
 
 - **Change (art director round 1, conversation and overlays):** iOS sheets honour their detents with a grabber, the sheet tone and content from the top (AD1-29); the iOS popover wraps (AD1-30); the reply strip, composer field and its triggers and the Menu's glyph trigger are flat fills (AD1-1, AD0-28, AD0-29); the composer is opaque and its dock sits in the scroll-edge container (AD1-26); the reply sheet has one scrim, the held message whole and the title "Reply" (AD1-32); the faded second suggestion keeps legible words and a chevron (AD1-14, C137's fade kept); Android menu labels share one edge (AD1-22); the Android picker keeps its handle and title with the keyboard up (AD1-18); the dialog prompt takes the kit's field look (AD1-21); the snackbar's action sits at the far end (AD1-31, UL-41's patch); the voice glyph on voice messages (AD0-96); AD0-20, 21, 25, 103 and 116 rechecked after UL-38.

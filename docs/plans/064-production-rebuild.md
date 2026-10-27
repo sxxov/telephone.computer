@@ -239,7 +239,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-42 | Art director round 1: screens and flows | UL-37 | orch | done | b760894f |
 | UL-43 | Art director round 1: controls and glyphs | UL-38 | orch | done | 8f558f55 |
 | UL-44 | Art director round 1: conversation and overlays | UL-38 | orch | done | 7a93024a |
-| UL-45 | Art director round 1: native views | UL-41, UL-43, UL-44 | orch | todo | |
+| UL-45 | Art director round 1: native views | UL-41, UL-43, UL-44 | orch | done | 491fef1e |
 | UL-46 | Art director round 2: controls, theme, feedback, catalogue | UL-44 | orch | todo | |
 | UL-47 | Art director round 2: lists, fields, search | UL-44 | orch | todo | |
 | UL-48 | Art director round 2: screens and flows | UL-44 | orch | todo | |
