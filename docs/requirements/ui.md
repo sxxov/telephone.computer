@@ -447,7 +447,7 @@ Screens: `NewWorkspace0.dc.html` to `NewWorkspace4.dc.html`, and `Plans.dc.html`
   - A large round icon picker with the Camera icon ("Add icon" and "Remove icon"). With no icon, the circle shows the first letter of the name.
   - A field labelled "Space name", with the helper "Members see this name. You can change it any time."
   - A callout under the field (§0 R-10): "To make memories, messages from these chats are processed on our servers and by OpenAI, then discarded. Only the memories are kept, and they're shared with the members you invite."
-- Step 3, "Invite Members":
+- Step 3, "Invite People":
   - "Skip" is a text button at the top right and goes to step 4.
   - A "Share invite link" row with the caption "Anyone with the link can ask to join". Its state reads "Ready to share once your Space is made". An "Invite by email" field.
   - A section headed "Suggested from your chats", with the caption "People you have chatted with recently on your linked chat apps." A "Don't see your contact?" row opens a callout (§0 R-10): "Only people you've messaged on WhatsApp, Instagram or Messenger appear here. You can also invite anyone by email or with the invite link."
