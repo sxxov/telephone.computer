@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-48 done — 2026-10-27
+
+- **Change (art director round 2, screens and flows):** one 24 gap from the step bar to the first block, from FlowPage (AD2-13); the accent tile only on rows that add (AD2-2); Messages read takes the chats glyph (AD2-7); "Your Gift" (AD2-6); You're All Set ends on a ticked "21 messages read", the bar only while reading (AD2-10); this phone first as "This phone" / "This device" (AD2-17); Plans marks the current plan with ChoiceCard's status, and All Plans from a Space is `plans?groupId=` (AD0-79, AD2-19); header gaps on the 4-pt scale with the new `pillsBarRoom` role (AD0-16); the usage line fits one line (AD0-66); Settings uses the kit's `useSignOutLook` (AD0-98); ListScreen keeps no item in place when rows arrive above (as AD2-9).
+- **Behaviour changes:** "messages this month"; the device title drops the model; this phone first; Android Sign out in the primary tone; Sign in, Try again and Turn on notifications tiles neutral.
+- **Open:** AD0-81 and AD1-17 reproduce only when the text size changes under a running app (the iOS capture now relaunches after a look change; a `useBarRoom` candidate is in fixes/UL-48/); AD2-8's chevron is warmed at AppRoot, the root cause (the Android native row's chevron slot never updates after the symbol draws) is in lists.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-48/; the card's run: 256 messenger files each alone (2,105 pass).
+- **Gate:** all 287 messenger, contracts and snapshot files each in its own process (53 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `35559d9e`.
+
 ## UL-46 done — 2026-10-27
 
 - **Change (art director round 2, controls, theme and feedback):** a quiet control on an inset surface takes the new `surface.onInset` role, so callout actions and chips on a raised group stay visible in iOS light (AD2-1); iOS symbols are one weight step heavier than the words beside them at every weight and every standalone glyph is medium (AD2-4, AD0-9); the iOS plain snackbar shows its message (AD2-14); the kit hook `useSignOutLook` (iOS destructive red, Android primary tone) and the List section page match Settings (AD0-98); iOS `radius.sheet` 40 (AD0-17); catalogue: the on-accent sample is a circle (AD2-16), the action area picker is a ChipBar (AD0-32), the ScreenHeader page is one raised group (AD0-64), the Form block marks the current plan with ChoiceCard's status in RM (AD2-19).
