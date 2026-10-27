@@ -568,7 +568,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 ### 6.3 Navigation bar and titles
 
-- Every pushed screen uses the system navigation bar: transparent, with content scrolling under it and the system's scroll edge effect. No bar background colour, no hairline and no tint.
+- Every pushed screen uses the system navigation bar: transparent, with content scrolling under it and the system's soft scroll edge effect in the page's tone, under a pinned search field as well (the field stays opaque). A large title collapses into the inline title as the page scrolls, and shows again whenever the page rests at its top. No bar background colour, no hairline and no tint (AD4-1, AD4-3, AD1-17).
 - Top-level and long screens (Chats, Settings, Search results, a Space, first-run pages, the New Space steps) use the large title, which collapses into the inline title on scroll. Detail screens and sheets with short content use the inline title. Titles are Title Case and short (under about 15 characters where possible).
 - The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. On a page with a large title it is a chevron only, without the previous title, at the system size; a page with a centred title keeps the system back (§0 R-8).
 - A custom title view (the conversation's avatar, name and members) must fit the inline bar height at every text size and stay one tappable element with one accessibility label.
