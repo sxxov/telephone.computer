@@ -239,6 +239,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-42 | Art director round 1: screens and flows | UL-37 | orch | todo | |
 | UL-43 | Art director round 1: controls and glyphs | UL-38 | orch | done | 8f558f55 |
 | UL-44 | Art director round 1: conversation and overlays | UL-38 | orch | todo | |
+| UL-45 | Art director round 1: native views | UL-41, UL-43, UL-44 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -3931,6 +3932,21 @@ after the merges.
 Acceptance: the card's findings done in code, the gate green; the art director's next review decides.
 
 Commits: `Fix the art director's round 1 in <area>`.
+
+### UL-45 Art director round 1: native views (C142)
+
+Added by the orchestrator, 2026-10-27: the round 1 findings the TypeScript cards could not fix. Files:
+`modules/scroll-edge/**`, `modules/context-preview/**`, `modules/material-expressive/**`, and the kit components
+that pass them props. Steps: the iOS scroll edge effect draws at rest under the action area (it starts only after a
+first scroll today), and the action area goes back from UL-43's opaque band to the fade once it does (AD0-104,
+AD0-54); the pinned iOS search field keeps the kit's flat fill when the bar pins it (AD1-26, AD1-1), from a native
+observer that also replaces UL-41's re-apply timers in `barFill.ts`; and the native leftovers UL-44 reports. Needs an
+iOS dev client rebuild (about 3 GiB free disk).
+
+Acceptance: the findings done in native code, the gate green, the dev clients rebuilt; the art director's next review
+decides.
+
+Commit: `Fix the art director's round 1 in the native views`
 
 ### UL-31 Both platforms captured for the fourth review
 
