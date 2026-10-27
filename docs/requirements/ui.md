@@ -57,7 +57,7 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | `text.disabled` (disabledForeground) | rgba(60,60,60,0.60) / rgba(235,235,235,0.30) | rgba(23,23,23,0.38) / rgba(237,237,237,0.38) | Disabled labels |
 | `text.onAccent` (primaryForeground) | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | Text on the accent |
 | `text.onMedia` (fixedForeground) | #FFFFFF | #FFFFFF | Text on a network badge or a photo |
-| `accent.fill` (primary, ring, bubbleOut) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, outgoing bubbles, selection marks, links |
+| `accent.fill` (primary, ring) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, outgoing bubbles in light, selection marks, links. In dark, outgoing bubbles are a mid-dark grey step with light text ([C144](decisions.md)) |
 | `status.destructive` | #CC0014 / #FF6961 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
 | `status.failure`, `status.offline` | #B42318 / #FF8A80; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
 | `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
@@ -82,7 +82,7 @@ iOS, light:
 | Tertiary label | rgba(60,60,60,0.30) | Decoration only, never meaning |
 | Separator | rgba(60,60,60,0.29) | Inset hairlines inside lists |
 | Fill | #E2E2E2 (dark #262626) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
-| Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles, selection checks and rings, links in content. System switches and bar items keep their system colours |
+| Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles in light (dark: a mid-dark grey step, [C144](decisions.md)), selection checks and rings, links in content. System switches and bar items keep their system colours |
 | Destructive | #CC0014 in app-drawn text; dark #FF6961 | Destructive text and glyphs the app draws. System alerts and menus draw systemRed (#FF3B30) themselves, which is 3.4:1 on white |
 | Failure | #B42318 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #8F5400 | "Waiting for network" |
