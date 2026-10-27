@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-50 done — 2026-10-27
+
+- **Change (art director round 3, screens and flows):** a flow page starts its content by the bar's own height instead of the system's automatic inset, which sat One Inbox on its subtitle (AD0-81); You're All Set's picture gives up height first, then the page scrolls and ends clear (AD3-5, `flow/FitPicture.tsx`); the action area draws one 24 pt page-colour fade on both platforms and reports it, so lists and pages end clear (AD0-104 iOS); the kit ScreenHeader page keeps its large title (AD1-17, kit half); Gift's unit stays with its number, then a section gap and a tied last line (AD3-6); the ScreenHeader, Action area, Selection bar and Form screen pages show what the screens do (AD3-2, AD0-65, AD2-2).
+- **Behaviour changes:** content above an action area ends 24 pt higher; iOS fades into the action area instead of a hard band.
+- **Open:** iOS Plans at the largest text keeps an inline bar after a push over the inline Invite People (needs the scroll edge module to reset the offset when the adjusted top inset grows at rest); AD0-65 is only a sample change (a longer list still scrolls under the selection capsule).
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-50/board/; the card's run: 258 messenger files each alone (2,128 pass), new ui-flow-fit.unit.test.ts.
+- **Gate:** all 289 messenger, contracts and snapshot files each in its own process (49 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `ea33b73f`.
+
 ## UL-53 done — 2026-10-27
 
 - **Change (round 3 follow-ups):** the iOS scroll edge no longer walks the views from `didMoveToWindow` (it schedules one attach after the insertion; `layoutSubviews` still retries) and its walk skips a null entry in `subviews`, the crash on opening Forward (SIGSEGV in `largestScrollView`); the fake chat takes reactions: `admitAction` holds the account through a build-tag seam, so the fake source sends and `readReactions` reads them back.
