@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-33 done — 2026-10-27
+
+- **Change (art director round 0, theme and type):** iOS has one red per appearance in the system red's hue, with `status.destructiveFill` (system red) and a white label for filled destructive buttons (AD0-4); `state.disabledFill` is opaque and lighter than the page (AD0-10, 112); Android React Native text carries M3's tracking (AD0-12); the dark ladder is spread (fields on cards 1.29:1 in both appearances; pressed and selected share one step) (AD0-13); `display` is iOS 60/72 and Android displayLarge 57/64 (AD0-14); iOS `sectionHeader` is Title 3 bold like native list headers (AD0-15); dark Space tints are clear hues (C144, AD0-60); a raised surface on iOS's white plain page takes the inset tone (AD0-64); outgoing bubbles in dark use `accent.mine` #3A3A3A (C144, AD0-69); iOS bar titles grow with Dynamic Type (AD0-107). ui.md §1.2, §1.3, §1.10 and ui-library.md §5.5 tables follow the theme.
+- **Open:** Android native buttons still draw M3's own disabled fill (native card); catalogue page fixes (display samples, popover title, the Surface page on the plain page) go to round 1.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-33/; the card's run on the rebased tree: 244 files each alone (2,038 pass).
+- **Gate:** all 275 messenger, contracts and snapshot files each in its own process (49 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `cf5e9bdc`.
+
 ## UL-35 done — 2026-10-27
 
 - **Change (art director round 0, fields, lists, patterns, identity):** one iOS search look, the kit's flat grey (AD0-1, 82); heroes are circles on iOS and cookies on Android, one design per tone (AD0-34); one empty state (AD0-35); ChoiceCard has two edges, a filled chosen card, the price in the heading style and a `current` mark (AD0-36, 70, 80, 117); one joined phone field and greyed disabled fields on iOS (AD0-42, 58); Android fields are filled segments joined to their rows (AD0-71), the group draws their help line (AD0-109); the choice mark leads on both platforms (AD0-59); one leading column per group (AD0-74); disabled rows dim (AD0-114); the iOS index sits in the margin and Android gets a fast scroller; SelectableList starts under the bar (AD0-41, 62, 102); tile glyphs share one box and labels wrap at spaces (AD0-94, 105); IconList glyphs align to the first line (AD0-95); the All Set logos sit on one ring (`Orbit`, AD0-55); ProfileHeader takes a Space icon (AD0-113); FormRow `lines={1}` (AD0-40).
