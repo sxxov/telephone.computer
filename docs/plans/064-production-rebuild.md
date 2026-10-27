@@ -246,7 +246,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-49 | Art director round 2: native views and the conversation | UL-45 | orch | done | 25f94833 |
 | UL-50 | Art director round 3: screens and flows | UL-49 | orch | todo | |
 | UL-51 | Art director round 3: the kit | UL-49 | orch | todo | |
-| UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | todo | |
+| UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | done | 2a091bc5 |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers

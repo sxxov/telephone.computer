@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-52 done — 2026-10-27
+
+- **Change (art director round 3, conversation and overlays):** the faded suggestion keeps the solid row's height, its chevron on the Fill arrow's column (AD3-7); the reply sheet's Fill arrow takes the inline arrow's size, weight and tone (AD3-1); the Reply sheet sample sits over the modal scrim (AD3-2); the Media strip sample's neutral tile (AD2-2); Android's reactions capsule stands above the selected message, not beside it; in Swift, waiting for a dev-client build: the iOS menu card measured from the system menu (250 wide, radius 32, rows 42, leading symbols), the page dimmed as the system dims it (20% light, 47% dark, no blur, measured) and the message lifted 9.5% (AD2-12, AD0-21, AD0-20).
+- **Behaviour changes:** the iOS page behind the menu is dimmed, not blurred; the lifted message is larger; a picked row's check is leading; Android's reactions sit above the message.
+- **Open:** AD0-53 is `docs/scratch/agents/UL-52-AD0-53.patch` (it needs UL-51's `lists/Row.tsx`; applied after UL-51); reacting in the real chat fails on the e2e stack ("Couldn't react"); at the largest text Android scrolls the selected message under the bar; the iOS menu card is proven in a UIKit harness, not yet in the app.
+- **Evidence:** frames and harness captures in docs/scratch/design-review/fixes/UL-52/; the card's run: 57 covering files each alone (671 pass); Swift typechecked against the stub.
+- **Gate:** all 287 messenger, contracts and snapshot files each in its own process (59 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `2a091bc5`.
+
 ## UL-49 done — 2026-10-27
 
 - **Change (art director round 2, native views and the conversation):** the iOS reply sheet shows the held message whole with one scrim (AD1-32: RN's scrollTo stopped 34 pt short of the adjusted inset; Timeline pads it while held); the iOS composer draws whole lines (AD0-52); the faded suggestion's chevron matches the Fill arrow (AD2-5); Android ties the last characters of a CJK line (AD1-10); Android lists dissolve into the action area through a 24 dp page-colour fade (AD0-104); in code, waiting for a dev-client build: the iOS context menu as the app's glass card under a six-reaction glass capsule above the lifted preview, the page blurred, inside the safe area (AD2-12, AD0-21, AD0-20), the segmented control's system weights (AD2-3), and the fake connector reporting reactions (Go fixture).
