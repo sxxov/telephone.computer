@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-53 done — 2026-10-27
+
+- **Change (round 3 follow-ups):** the iOS scroll edge no longer walks the views from `didMoveToWindow` (it schedules one attach after the insertion; `layoutSubviews` still retries) and its walk skips a null entry in `subviews`, the crash on opening Forward (SIGSEGV in `largestScrollView`); the fake chat takes reactions: `admitAction` holds the account through a build-tag seam, so the fake source sends and `readReactions` reads them back.
+- **Behaviour changes:** fakeconnector builds only: react works, and leave, invite link and star answer "refused" instead of "unavailable"; iOS: a scroll-edge prop change applies one main-queue turn later.
+- **Open:** the view that hands out the null entry is not identified (forced in a UIKit harness: main's file crashes with the production stack, the fix survives); the dev-client rebuild and capture are the real check.
+- **Evidence:** docs/scratch/agents/ul53-harness/ (7 scenarios, results.log); `go test` `./mobile ./fakeconnector` with the fake and release tags pass, `go vet` and gofmt clean; scroll-edge.unit.test.ts (6 pass).
+- **Gate:** all 288 messenger, contracts and snapshot files each in its own process (44 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `0373f3e0`.
+
 ## UL-51 done — 2026-10-27
 
 - **Change (art director round 3, the kit):** one symbol weight mapping (`primitives/iconSize.ts`: words +1 step, standalone medium, +1 for SymbolView, which draws a step lighter than SwiftUI at the same weight, measured), the plan glyph bold beside its semibold name, SwiftUI sites on `standaloneFont()` (AD3-1); balanced line breaks on `Text` and Compose text and `tieLines()` on native row subtitles (AD3-3, AD0-66); one destructive red per appearance for fills and words (light #B22922 with white, dark #FF7870 with near-black ink; AD3-4); "Current plan" on the name's line (AD3-8); Android's message field scrolls to whole lines (AD3-10); the accent add tile distinct on Android (AD2-2); the Form section page's device rows (AD3-2).
