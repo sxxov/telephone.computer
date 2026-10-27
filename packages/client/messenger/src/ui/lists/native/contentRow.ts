@@ -15,6 +15,14 @@ export type NativeRowProps = FormRowProps & {
   onAppear?: () => void;
 };
 
+/**
+ * Whether a row's bar has nothing left to show: a finished bar fills its own
+ * track, so it reads as a rule and says nothing the row's words do not (AD0-77).
+ */
+export function progressDone(value: number | null): boolean {
+  return value !== null && value >= 1;
+}
+
 /** What a screen reader says for a row: its words, unless the screen names it. */
 export function rowSpoken(props: r<NativeRowProps>): string {
   if (props.accessibilityLabel !== undefined) return props.accessibilityLabel;

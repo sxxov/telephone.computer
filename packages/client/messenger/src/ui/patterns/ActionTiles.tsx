@@ -30,10 +30,12 @@ export function tileLook(action: r<ActionTile>): TileLook {
 /**
  * A profile's actions as equal tiles in a row under its photo, on both
  * platforms (§0 R-13, R3-36): each tile is its glyph at the icon button role
- * (R3-38) over its label in the normal supporting size (R3-37). iOS: Liquid
- * Glass buttons with the card's corners (§0 R-3); Android: M3's tonal
- * buttons with the card's corners. A destructive action is red; a disabled
- * one takes the system's disabled style.
+ * (R3-38) over its label in the normal supporting size (R3-37). Both
+ * platforms: a flat tile in the surface's inset grey with the card's corners
+ * (iOS a plain button on that fill, with no glass, rim or shadow, AD1-1;
+ * Android M3's tonal button). A destructive action is red; a disabled one is
+ * the one pale disabled fill with the disabled label, quieter than every
+ * enabled tile (AD1-3).
  */
 export function ActionTiles(props: r<ActionTilesProps>) {
   const theme = useTheme();

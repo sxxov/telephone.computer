@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput, useWindowDimensions, View } from "react-native";
 import { caretProps } from "./caret";
 import { IconButton } from "../controls/IconButton";
 import { useLayout } from "../primitives/layout";
@@ -65,6 +65,9 @@ export function SearchFieldIos(
   const placement = useLayout(props.layout);
   const colors = searchColors(theme, props.placement);
   const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
+  // The system's own search field grows with the text (about a third taller at the largest size), so this one does too: one height on a page (AD0-1).
+  const { fontScale } = useWindowDimensions();
+  const height = theme.size.control.search * Math.max(1, fontScale);
   const leave = () => {
     input.current?.blur();
     state.end();
@@ -87,7 +90,7 @@ export function SearchFieldIos(
       <View
         style={{
           flex: 1,
-          minHeight: theme.size.control.search,
+          minHeight: height,
           flexDirection: "row",
           alignItems: "center",
           gap: theme.spacing[1.5],

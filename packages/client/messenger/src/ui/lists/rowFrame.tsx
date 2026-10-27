@@ -7,15 +7,19 @@ import type { RowMetrics } from "../theme/rows";
 import type { Theme } from "../theme/theme";
 import { useRowFill } from "./segment";
 
-/** The iOS hairline under a row, inset to its text; Android sets rows apart by space. */
-function Separator(props: r<{ theme: Theme; inset: number }>) {
+/**
+ * The iOS hairline under a row, inset to its text and, in a group, ending at
+ * the group's inner padding as the native form's separators do (AD0-99), not
+ * at the group's edge; Android sets rows apart by space.
+ */
+function Separator(props: r<{ theme: Theme; inset: number; end: number }>) {
   if (props.theme.platform !== "ios") return null;
   return (
     <View
       {...HIDDEN}
       style={{
         position: "absolute",
-        right: 0,
+        right: props.end,
         bottom: 0,
         left: props.inset,
         height: StyleSheet.hairlineWidth,
@@ -48,7 +52,7 @@ export function RowFrame(
     return (
       <View style={{ backgroundColor: fill }}>
         {props.children}
-        <Separator theme={theme} inset={metrics.separatorInset} />
+        <Separator theme={theme} inset={metrics.separatorInset} end={0} />
       </View>
     );
   const last = segment.index === segment.count - 1;
@@ -71,7 +75,13 @@ export function RowFrame(
       ]}
     >
       {props.children}
-      {last ? null : <Separator theme={theme} inset={metrics.separatorInset} />}
+      {last ? null : (
+        <Separator
+          theme={theme}
+          inset={metrics.separatorInset}
+          end={metrics.paddingH}
+        />
+      )}
     </View>
   );
 }

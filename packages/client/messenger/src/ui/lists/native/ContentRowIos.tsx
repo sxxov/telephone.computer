@@ -41,6 +41,7 @@ import { useTheme } from "../../theme/useTheme";
 import { SwiftButtonPart } from "../../controls/native/ButtonIos";
 import {
   markColor,
+  progressDone,
   rowButtonLook,
   rowSpoken,
   titleColor,
@@ -53,20 +54,22 @@ import type { RowSwipeAction } from "../FormRow";
 /**
  * What leads the row, in the leading column its group shares (AD0-74): a
  * symbol at the title's style in the label colour, else the hosted avatar,
- * tile or logo, centred in the column, which is the list avatar's width when
- * any row of the group leads with one; a row with nothing to lead keeps the
- * column empty, so every title of a group starts on one edge. A row that is
- * off dims its picture.
+ * tile or logo, centred in the column, which is the list avatar's width on
+ * iOS in every group that has one (AD1-11); a row with nothing to lead keeps
+ * the column empty, so every title of a group, and of the screen, starts on
+ * one edge. A row that is off dims its picture.
  */
 function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const { row, theme } = props;
   const column = useLeadingColumn();
   const leading = row.leading;
   if (column === "none" && leading === undefined) return null;
-  const width =
-    column === "wide" ? theme.size.avatar.list : theme.size.tile.row;
+  // One column on iOS whatever leads the group: the avatar's width, so every title and separator of a screen starts on one edge (AD1-11).
+  const width = theme.size.avatar.list;
   const dim =
     row.disabled === true ? [opacity(theme.state.disabledOpacity)] : [];
+  // A choice with nothing to lead ("Select all chats") has its title right after its mark, not a hole where an avatar would be (AD1-24).
+  if (leading === undefined && row.selection !== undefined) return null;
   if (leading === undefined)
     return (
       <HStack modifiers={[frame({ width })]}>
@@ -159,7 +162,7 @@ function Trailing(props: r<{ row: NativeRowProps; theme: Theme }>) {
       {row.busy === true && (
         <ProgressView modifiers={[progressViewStyle("circular")]} />
       )}
-      {trailing?.kind === "progress" && (
+      {trailing?.kind === "progress" && !progressDone(trailing.value) && (
         <ProgressView
           {...(trailing.value === null ? {} : { value: trailing.value })}
           modifiers={[

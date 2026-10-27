@@ -8,13 +8,10 @@ import type { Layout } from "../../primitives/placement";
 
 export type AppleSignInButtonProps = {
   onPress: () => void;
-  /** A sign-in is under way; the button stops answering and dims. */
+  /** A sign-in is under way; the button ignores a press and keeps its look (AD0-10). */
   disabled?: boolean;
   layout?: Layout | undefined;
 };
-
-/** Dimmed while a sign-in is under way. */
-const BUSY_OPACITY = 0.5;
 
 /**
  * "Continue with Apple", in Apple's own artwork (the system's sign-in button
@@ -42,7 +39,6 @@ export function AppleSignInButton(props: r<AppleSignInButtonProps>) {
       style={[
         {
           height: theme.size.control.button.large,
-          opacity: disabled ? BUSY_OPACITY : 1,
         },
         props.layout,
       ]}

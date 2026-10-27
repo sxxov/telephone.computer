@@ -130,6 +130,8 @@ folderContract(
   ["Art"],
 );
 
+const lists = await kitModule("lists/index.ts");
+const LetterIndex = lists.LetterIndex as Component;
 const patterns = await kitModule("patterns/index.ts");
 const ActionTiles = patterns.ActionTiles as Component;
 const ProfileHeader = patterns.ProfileHeader as Component;
@@ -157,22 +159,37 @@ const TILES = [
   { key: "open", label: "Open in app", icon: "openInApp", onPress: noop },
 ];
 
-test("iOS draws the tiles as glass buttons with the card's corners in one host and one glass container, each an equal share of the row", () => {
+test("iOS draws the tiles as flat inset-grey buttons with the card's corners in one host, no glass, rim or shadow, each an equal share of the row (AD1-1)", () => {
   onPlatform("ios");
   const tree = draw(ActionTiles, { actions: TILES });
   expect(nodes(tree, "SwiftHost")).toHaveLength(1);
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
   const buttons = nodes(tree, "SwiftButton");
   expect(buttons).toHaveLength(3);
   for (const button of buttons) {
-    expect(modifierOf(button, "buttonStyle").style).toBe("glass");
-    expect(modifierOf(button, "buttonBorderShape")).toMatchObject({
-      shape: "roundedRectangle",
-      extra: env.theme.radius.card,
-    });
+    expect(modifierOf(button, "buttonStyle").style).toBe("plain");
+    expect(modifiersOf(button).map((modifier) => modifier.$type)).not.toContain(
+      "buttonBorderShape",
+    );
   }
-  for (const stack of nodes(tree, "VStack"))
+  for (const stack of nodes(tree, "VStack")) {
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
+    // The surface's inset grey, in the card's corners, and nothing else behind it.
+    const fills = modifiersOf(stack).filter(
+      (modifier) => modifier.$type === "background",
+    );
+    expect(fills).toHaveLength(1);
+    expect(fills[0]).toMatchObject({
+      style: env.theme.color.surface.screen.inset,
+      extra: {
+        shape: "roundedRectangle",
+        params: { cornerRadius: env.theme.radius.card },
+      },
+    });
+    expect(modifiersOf(stack).map((modifier) => modifier.$type)).not.toContain(
+      "glassEffect",
+    );
+  }
 });
 
 test("every tile centres its glyph in one fixed box, so the labels share a baseline (AD0-94), and a label of words wraps to a second line instead of being cut (AD0-105)", () => {
@@ -280,13 +297,27 @@ test("a tile presses its action, a destructive one is red and a disabled one tak
       expect(
         invite === undefined ? null : modifierOf(invite, "disabled").disabled,
       ).toBe(true);
+      // A disabled tile is the one pale disabled fill over the surface, quieter than every enabled tile (AD1-3).
+      // Each background goes behind the one before it: the disabled fill first, the surface's own colour behind it.
+      const [disabledFill, behind] = modifiersOf(
+        nodes(invite!, "VStack")[0]!,
+      ).filter((modifier) => modifier.$type === "background");
+      expect(disabledFill?.style).toBe(env.theme.color.state.disabledFill);
+      expect(behind?.style).toBe(env.theme.color.surface.screen.base);
     } else {
       const [, exit, invite] = nodes(tree, "FilledTonalButton");
       // Tonal in the one quiet grey of fields and chips (AD0-2), red when it loses something.
+      // A disabled one takes the one pale disabled fill with the disabled label, quieter than every enabled tile (AD1-3).
+      const disabled = {
+        disabledContainerColor: env.theme.color.state.disabledFill,
+        disabledContentColor: env.theme.color.text.disabled,
+      };
       expect(exit?.props.colors).toEqual({
         containerColor: env.theme.color.surface.screen.inset,
         contentColor: env.theme.color.status.destructive,
+        ...disabled,
       });
+      expect(invite?.props.colors).toMatchObject(disabled);
       expect(invite?.props.enabled).toBe(false);
     }
   }
@@ -424,7 +455,9 @@ test("name, price and features read in that order: the name strong, the price af
     selected: false,
     onPress: noop,
   });
-  const words = text(tree);
+  // The price is one phrase: its words are tied, so it never breaks mid-phrase at the large sizes (AD1-9).
+  expect(text(tree)).toContain("RM\u00A019.90\u00A0a\u00A0month");
+  const words = text(tree).replaceAll("\u00A0", " ");
   expect(words.indexOf("Space")).toBeLessThan(words.indexOf("RM 19.90"));
   expect(words.indexOf("RM 19.90")).toBeLessThan(words.indexOf("Up to 10"));
   const name = nodes(tree, "Text").find(
@@ -615,4 +648,67 @@ test("a Space's header has the Space's icon in the photo's place, with its (+) w
     expect(changed).toEqual(["icon"]);
   }
   onPlatform("ios");
+});
+
+test("the letter control is iOS's A-Z column and Android's fast scroller: a thumb and a letter bubble, never the letters (AD0-102)", () => {
+  const letters = ["A", "B", "C"];
+  onPlatform("ios");
+  const ios = draw(LetterIndex, { letters, onChange: noop });
+  expect(text(ios)).toContain("A");
+  onPlatform("android");
+  const picked: string[] = [];
+  const android = draw(LetterIndex, {
+    letters,
+    onChange: (letter: string) => picked.push(letter),
+  });
+  const scroller = everyNode(android).find(
+    (node: r<Node>) => node.props.accessibilityRole === "adjustable",
+  );
+  expect(scroller?.props.accessibilityLabel).toBe("Jump to letter");
+  expect(text(android)).not.toContain("A");
+  onPlatform("ios");
+});
+
+test("from the large-text size the current plan moves under the price and the price keeps its words together, so neither is squeezed or broken mid-phrase (AD1-9)", () => {
+  const props = {
+    title: "Personal",
+    price: "RM 9.90 a month",
+    current: true,
+    bullets: ["1 seat, just you"],
+  };
+  const at = (fontScale: number) => {
+    env.window.fontScale = fontScale;
+    return draw(ChoiceCard, props);
+  };
+  const row = (tree: unknown) =>
+    nodes(tree, "View").find(
+      (node: r<Node>) =>
+        styleOf(node).flexDirection === "row" &&
+        text(node).includes("Current plan"),
+    );
+  // At the default size it ends the top line; at the large size it follows the price in the words' column.
+  const normal = at(1);
+  const wide = at(env.theme.layout.largeTextFrom);
+  expect(text(row(normal)!).indexOf("Current plan")).toBeGreaterThan(
+    text(row(normal)!).indexOf("month"),
+  );
+  const columnOf = (tree: unknown) =>
+    nodes(tree, "View").find(
+      (node: r<Node>) =>
+        styleOf(node).flex === 1 && text(node).includes("Current plan"),
+    );
+  expect(columnOf(normal)).toBeUndefined();
+  expect(columnOf(wide)).toBeDefined();
+  expect(text(wide)).toContain("RM\u00A09.90\u00A0a\u00A0month");
+  env.window.fontScale = 1;
+});
+
+test("a point's last two words are tied so a wrapped benefit never ends on one word (AD1-10)", () => {
+  onPlatform("ios");
+  const tree = draw(IconList, {
+    items: [
+      { icon: "lock", text: "Only memories are kept, never your messages" },
+    ],
+  });
+  expect(text(tree)).toContain("never your\u00A0messages");
 });

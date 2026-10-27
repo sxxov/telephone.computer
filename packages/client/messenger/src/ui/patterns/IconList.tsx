@@ -4,6 +4,8 @@ import { HeroIcon } from "../identity/HeroIcon";
 import { IconTile } from "../identity/IconTile";
 import { Text } from "../primitives/Text";
 import { useTheme } from "../theme/useTheme";
+import { tieEnd } from "../../lib/tie";
+import { FirstLine } from "./parts/firstLine";
 
 /** One point with its glyph, and a line that says more under it. */
 type IconListItem = { icon: IconName; text: string; detail?: string };
@@ -18,9 +20,6 @@ export type IconListProps = {
   size?: "row" | "hero";
 };
 
-/** A zero-width character: a strut one line of the words tall, at the size the person reads at. */
-const STRUT = "​";
-
 /**
  * The point's glyph. A hero centres on the point's words. A row's symbol
  * lines up with the first line (AD0-95), as Callout and BulletList put theirs:
@@ -33,12 +32,7 @@ function Glyph(props: r<{ icon: IconName; size: "row" | "hero" }>) {
   if (props.size === "hero") return <HeroIcon icon={props.icon} />;
   const tile = <IconTile icon={props.icon} size="row" />;
   if (theme.platform === "android") return tile;
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
-      <Text textStyle="body">{STRUT}</Text>
-      {tile}
-    </View>
-  );
+  return <FirstLine textStyle="body">{tile}</FirstLine>;
 }
 
 /**
@@ -47,6 +41,7 @@ function Glyph(props: r<{ icon: IconName; size: "row" | "hero" }>) {
  * (a tile on Android, the bare symbol in its fixed column on iOS) beside the
  * words in the body style, and any detail under them in the secondary tone.
  * One point is one element to a screen reader; the glyph is decoration.
+ * Its words keep their last two together, so no point ends on a lone word.
  */
 export function IconList(props: r<IconListProps>) {
   const theme = useTheme();
@@ -81,10 +76,11 @@ export function IconList(props: r<IconListProps>) {
                 : {}),
             }}
           >
-            <Text textStyle="body">{item.text}</Text>
+            {/* The last two words are tied, so a wrapped point never leaves one word alone on its last line (AD1-10). */}
+            <Text textStyle="body">{tieEnd(item.text)}</Text>
             {item.detail === undefined ? null : (
               <Text textStyle="supporting" tone="secondary">
-                {item.detail}
+                {tieEnd(item.detail)}
               </Text>
             )}
           </View>

@@ -188,7 +188,9 @@ test("a text field is Material's filled field on Android with no line at rest (A
     focusedContainerColor: "transparent",
     focusedTextColor: color.text.primary,
     unfocusedLabelColor: color.text.secondary,
-    focusedIndicatorColor: color.accent.fill,
+    // Focus is the caret and the label, never a rule across the group (AD1-21).
+    focusedLabelColor: color.text.primary,
+    focusedIndicatorColor: "transparent",
     unfocusedIndicatorColor: "transparent",
     errorIndicatorColor: color.status.destructive,
     focusedPrefixColor: color.text.primary,
@@ -394,7 +396,12 @@ test("a phone number is one joined field (AD0-42): the country's flag and code w
     expect(text(tree)).toContain("🇲🇾 +60");
     expect(text(tree).split("+60")).toHaveLength(2);
     if (kind === "ios") {
-      expect(text(one(tree, "LabeledContent"))).toContain("🇲🇾 +60");
+      // The country leads the row, as on Android, and the label is the field's placeholder: no label row (AD1-5).
+      expect(nodes(tree, "LabeledContent")).toEqual([]);
+      expect(text(tree).indexOf("🇲🇾 +60")).toBe(0);
+      expect(one(tree, "SwiftTextField").props.placeholder).toBe(
+        "Phone number",
+      );
       call(one(tree, "SwiftTextField"), "onTextChange", "1234");
     } else {
       expect(text(one(tree, "TextField.LeadingIcon"))).toBe("🇲🇾 +60");

@@ -30,6 +30,7 @@ import { useTheme } from "../../theme/useTheme";
 import { ComposeButtonPart } from "../../controls/native/ButtonAndroid";
 import {
   markColor,
+  progressDone,
   rowButtonLook,
   rowSpoken,
   titleColor,
@@ -49,7 +50,8 @@ function choiceColors(theme: r<Theme>) {
  * What leads the row, hosted: an avatar, a logo, or a symbol in its 40 dp
  * circle (ui.md 1.10), all one width; a row with nothing to lead in a group
  * whose other rows lead keeps that column empty, so its title starts on the
- * others' edge (AD0-74). A row that is off dims its picture (AD0-114).
+ * others' edge (AD0-74), unless it is a choice, whose title follows its mark
+ * (AD1-24). A row that is off dims its picture (AD0-114).
  */
 function leadingOf(
   row: r<NativeRowProps>,
@@ -57,8 +59,9 @@ function leadingOf(
   column: LeadingColumn,
 ): ReactElement | null {
   const leading = row.leading;
+  // A choice with nothing to lead ("Select all chats") has its title right after its mark, not a hole where an avatar would be (AD1-24).
   if (leading === undefined)
-    return column === "none" ? null : (
+    return column === "none" || row.selection !== undefined ? null : (
       <Row modifiers={[size(theme.size.avatar.list, theme.size.avatar.list)]}>
         {null}
       </Row>
@@ -164,7 +167,9 @@ function trailingOf(
     case "chevron":
       return chevron;
     case "progress":
-      return progressOf(trailing.value, theme);
+      return progressDone(trailing.value)
+        ? null
+        : progressOf(trailing.value, theme);
     case "button":
       // The kit's small button (UL-11): M3 Expressive's tonal button, its glyph before its words, red for a loss.
       return <ComposeButtonPart look={rowButtonLook(trailing)} />;

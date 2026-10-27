@@ -6,15 +6,16 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
+  background,
   buttonStyle,
-  controlSize,
-  disabled as disabledModifier,
   font,
   foregroundStyle,
   frame,
+  shapes,
 } from "@expo/ui/swift-ui/modifiers";
 import { Pressable, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { useQuietFill } from "../../controls/look";
 import { GOOGLE_BUTTON } from "../../theme/tokens";
 import { useTheme } from "../../theme/useTheme";
 import { HIDDEN } from "../../primitives/a11y";
@@ -24,12 +25,10 @@ import { pressFeedback } from "../../primitives/press";
 import { NativeHost } from "../../primitives/NativeHost";
 import { Text } from "../../primitives/Text";
 
-// Google's sign-in button artwork: its four-colour "G", a thin edge and a
-// label, in Google's two published themes (`GOOGLE_BUTTON`). The button takes
-// the theme that matches the system appearance; everything else about it
-// (height, shape, touch area, press feedback) is the app's own. On iOS this is
-// the one bordered control in the app, and a button, not a card or a list
-// (ui.md 1.6); on Android it is a filled button with no edge.
+// Google's sign-in button artwork: its four-colour "G" and a label. Everything
+// else about it (height, shape, touch area, press feedback) is the app's own:
+// on iOS the secondary large button's flat grey capsule, on Android a filled
+// button; neither has an edge, a glass rim or a shadow (AD1-1).
 const LOGO = 20;
 /**
  * The share of the button's height Apple's own label is drawn at (measured on
@@ -70,30 +69,37 @@ function GoogleLogo() {
 }
 
 /**
- * iOS: the system Liquid Glass button (`glass`, large, a capsule) with
- * Google's "G" and the label at the Apple button's fixed size (it does not
- * grow with the text, as the system's Apple button does not), and no
- * border: glass reads on the page in
- * both appearances and follows them itself (DR-15, `16acda6d`). Google's
- * guidelines allow the "G" on a neutral button of the platform's own style.
+ * iOS: the secondary large button, a flat capsule in the surface's inset grey
+ * (the fill of every quiet control, AD1-1) with Google's "G" and the label at
+ * the Apple button's fixed size (it does not grow with the text, as the
+ * system's Apple button does not). No glass, rim or shadow: the owner rejected
+ * the rimmed glass twice (`16acda6d`, `1446c8dd`). Google's guidelines allow
+ * the "G" on a neutral button of the platform's own style. While a sign-in
+ * runs the button keeps this look and ignores a press (AD0-10): the two equal
+ * buttons never turn into one dim and one lit.
  */
 function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
   const theme = useTheme();
-  const disabled = props.disabled === true;
+  const quiet = useQuietFill(theme);
+  const waiting = props.disabled === true;
   return (
     <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
       <SwiftButton
-        onPress={props.onPress}
+        onPress={waiting ? () => undefined : props.onPress}
         modifiers={[
-          buttonStyle("glass"),
-          controlSize("large"),
-          disabledModifier(disabled),
+          buttonStyle("plain"),
           accessibilityLabel("Continue with Google"),
         ]}
       >
         <HStack
           spacing={GOOGLE_BUTTON.gap}
-          modifiers={[frame({ maxWidth: Infinity })]}
+          modifiers={[
+            frame({
+              maxWidth: Infinity,
+              minHeight: theme.size.control.button.large,
+            }),
+            background(quiet, shapes.capsule()),
+          ]}
         >
           <RNHostView matchContents>
             <GoogleLogo />
@@ -119,8 +125,8 @@ function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
 }
 
 /**
- * "Continue with Google", in Google's own button styling. On iOS it is the
- * system glass button (`IosGoogleButton`). On Android it is as
+ * "Continue with Google". On iOS it is the flat secondary capsule
+ * (`IosGoogleButton`). On Android it is as
  * tall as the bottom action's medium button (56 dp, ui.md 1.10), so the
  * welcome's sign-in reads as the page's one main action, fully rounded.
  */
@@ -139,7 +145,6 @@ export function GoogleSignInButton(props: r<GoogleSignInButtonProps>) {
           borderRadius: height / 2,
           backgroundColor: theme.color.accent.fill,
           overflow: "hidden",
-          opacity: disabled ? 0.5 : 1,
         },
         props.layout,
       ]}

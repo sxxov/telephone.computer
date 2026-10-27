@@ -25,6 +25,8 @@ export type SpinnerProps = {
   size?: SpinnerSize;
   /** The words beside it, and what a screen reader says: "Reading…". */
   label: string;
+  /** Where it sits in its room: `center` (the default), or `start`, on the edge of a left-aligned page's text (AD0-44). */
+  align?: "start" | "center";
   layout?: Layout;
 };
 
@@ -74,6 +76,7 @@ export function Spinner(props: r<SpinnerProps>) {
   const placement = useLayout(props.layout);
   const size = props.size ?? "small";
   const large = size === "large";
+  const start = props.align === "start";
   return (
     <View
       accessible
@@ -83,15 +86,19 @@ export function Spinner(props: r<SpinnerProps>) {
       style={[
         {
           flexDirection: large ? "column" : "row",
-          alignItems: "center",
-          justifyContent: "center",
+          alignItems: start && large ? "flex-start" : "center",
+          justifyContent: start ? "flex-start" : "center",
           gap: theme.layout.item,
         },
         placement,
       ]}
     >
       <Indicator size={size} />
-      <Text textStyle="supporting" tone="secondary" align="center">
+      <Text
+        textStyle="supporting"
+        tone="secondary"
+        align={start ? "start" : "center"}
+      >
         {props.label}
       </Text>
     </View>

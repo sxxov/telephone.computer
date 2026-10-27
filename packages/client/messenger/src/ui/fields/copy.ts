@@ -6,6 +6,8 @@ export const FIELD_WORDS = {
   leave: "Close search",
   /** The clear button in a search field with text. */
   clear: "Clear search",
+  /** The add control of an address field, named for a screen reader and for tests that tap it. */
+  addAddress: "Add address",
   /** A removable entry's button, for a screen reader: "Remove aisha@example.com". */
   remove: (label: string) => `Remove ${label}`,
   /** The phone number's country picker, and its name for a screen reader: "Country, Malaysia +60". */

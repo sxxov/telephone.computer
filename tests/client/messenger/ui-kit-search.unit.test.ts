@@ -70,6 +70,8 @@ test("under a large title, iOS's search is the bar's own, stacked and kept at re
     // The same flat fill as the fields drawn in place, never a rimmed glass capsule beside them (AD0-1).
     barTintColor: env.theme.color.surface.screen.inset,
     textColor: env.theme.color.text.primary,
+    // The caret and the close button are the text's colour, never the system's blue (AD1-1).
+    tintColor: env.theme.color.text.primary,
   });
   expect(nodes(ios, "TextInput")).toHaveLength(0);
   for (const placement of ["header", "inSheet", "inPicker"]) {
@@ -425,4 +427,30 @@ test("on Android the handle starts search and asks the module's field for the cu
   screen.flush();
   expect(asks()).toBe(3);
   env.system.os = "ios";
+});
+
+test("the in-place iOS search field grows with the text as the bar's own does, so one page has one search height at the largest size (AD0-1)", () => {
+  useThemeKind("ios");
+  env.window.fontScale = 1.35;
+  const tree = draw(SearchField, {
+    value: "",
+    onChange: () => undefined,
+    placeholder: "Search chats",
+    placement: "inPicker",
+  });
+  const capsule = nodes(tree, "View").find(
+    (node) => styleOf(node).minHeight !== undefined,
+  );
+  expect(styleOf(capsule!).minHeight).toBeCloseTo(44 * 1.35, 5);
+  env.window.fontScale = 1;
+});
+
+test("the bar's fill is given again as the same colour in another value, so the native bar acts on it (AD1-1)", async () => {
+  const { reapplied } = (await kitModule("fields/barFill.ts")) as {
+    reapplied: (color: unknown) => unknown;
+  };
+  const fill = env.theme.color.surface.screen.inset;
+  // Drawn alike in both appearances, yet not the value it was.
+  expect(reapplied(fill)).toEqual({ dynamic: { light: fill, dark: fill } });
+  expect(reapplied(fill)).not.toEqual(fill);
 });

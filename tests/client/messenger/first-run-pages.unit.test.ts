@@ -108,6 +108,9 @@ const Layout = (
   }
 ).default;
 
+/** A text with its no-break spaces as plain ones. */
+const plain = (value: string) => value.replaceAll("\u00A0", " ");
+
 const noop = () => undefined;
 const call = (
   node: r<Node> | undefined,
@@ -385,7 +388,8 @@ test("the welcome is the logo with its wordmark in the middle and the providers'
     alignItems: "center",
     paddingTop: env.insets.top,
   });
-  expect(text(tree)).toContain(
+  // The links' words and the last words of a benefit are tied with no-break spaces (AD0-97, AD1-10).
+  expect(plain(text(tree))).toContain(
     "By continuing you agree to the Terms of Service",
   );
   call(nodes(tree, "AppleAuthenticationButton")[0]);
@@ -404,19 +408,21 @@ test("the welcome is the logo with its wordmark in the middle and the providers'
 
 test("a sign-in under way shows the system spinner and holds the buttons, so the wait is never silent", () => {
   useThemeKind("ios");
+  const chosen: string[] = [];
   const tree = draw(WelcomePage, {
     providers: { apple: true, google: true },
     signingIn: true,
-    onChoose: noop,
+    onChoose: (provider: string) => chosen.push(provider),
   });
   expect(text(tree)).toContain("Signing in…");
   expect(nodes(tree, "ProgressView")).toHaveLength(1);
   expect(
     nodes(tree, "AppleAuthenticationButton")[0]?.props.onPress,
   ).toBeDefined();
-  expect(
-    pressable(tree, "Continue with Google").props.accessibilityState,
-  ).toEqual({ disabled: true });
+  // Neither button is dimmed to a grey slab (AD0-10): each keeps its look and the press does nothing.
+  call(nodes(tree, "AppleAuthenticationButton")[0]);
+  call(pressable(tree, "Continue with Google"));
+  expect(chosen).toEqual([]);
 });
 
 test("a sign-in that timed out or failed is the app's dialog saying why and what to do, and the first run goes on after one that worked", async () => {
@@ -699,9 +705,9 @@ test("You're All Set recaps the apps and chats, and shows the reading progress i
   useThemeKind("ios");
   const none = draw(AllSetPage, allSet(null));
   expect(titleOf(none)).toBe("You're All Set");
-  expect(text(none)).toContain("3 chat apps linked");
-  expect(text(none)).toContain("185 chats imported");
-  expect(text(none)).toContain("Memories appear as we find them");
+  expect(plain(text(none))).toContain("3 chat apps linked");
+  expect(plain(text(none))).toContain("185 chats imported");
+  expect(plain(text(none))).toContain("Memories appear as we find them");
   // No Space: nothing about reading is drawn.
   expect(nodes(none, "ProgressView")).toHaveLength(0);
   const progress = draw(AllSetPage, allSet(reading()));

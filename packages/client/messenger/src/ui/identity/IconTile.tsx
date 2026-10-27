@@ -23,13 +23,15 @@ export type IconTileProps = (
 /**
  * Whether the tile draws its fill: everywhere but a row's symbol on iOS,
  * which sits bare in the row's fixed column in the label colour (ui.md 6.8).
- * A step's number keeps its circle on both, as it is no symbol.
+ * A step's number keeps its circle on both, as it is no symbol, and so does an
+ * accent row tile, which is the accent circle (AD0-34).
  */
 function filled(theme: r<Theme>, props: r<IconTileProps>): boolean {
   return (
     theme.platform === "android" ||
     props.size === "hero" ||
-    props.label !== undefined
+    props.label !== undefined ||
+    props.tone === "accent"
   );
 }
 

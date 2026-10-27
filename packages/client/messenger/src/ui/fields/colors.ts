@@ -6,9 +6,10 @@ import type { Theme } from "../theme/theme";
  * The colours of a Material 3 filled text field, from the theme's roles: no
  * container of its own (its group's segment is the surface), the text in the
  * primary role, the label, placeholder and supporting line quiet, no line
- * under it at rest (no hairline on a form, AD0-71), the accent line with
- * focus, and the destructive role on the label, the line and the caret while
- * the field is in error. The prefix (a dialling code) reads as text.
+ * under it at rest (no hairline on a form, AD0-71) or with focus (a 2 dp
+ * rule across a joined group is no focus mark, AD1-21: the caret and the
+ * label in the primary role show it), and the destructive role on the label,
+ * the line and the caret while the field is in error. The prefix (a dialling code) reads as text.
  */
 export function textFieldColors(theme: r<Theme>): TextFieldColors {
   const { text, accent, status } = theme.color;
@@ -22,7 +23,7 @@ export function textFieldColors(theme: r<Theme>): TextFieldColors {
     unfocusedTextColor: text.primary,
     disabledTextColor: text.disabled,
     errorTextColor: text.primary,
-    focusedLabelColor: text.secondary,
+    focusedLabelColor: text.primary,
     unfocusedLabelColor: text.secondary,
     disabledLabelColor: text.disabled,
     errorLabelColor: status.destructive,
@@ -31,7 +32,7 @@ export function textFieldColors(theme: r<Theme>): TextFieldColors {
     focusedSupportingTextColor: text.secondary,
     unfocusedSupportingTextColor: text.secondary,
     errorSupportingTextColor: status.destructive,
-    focusedIndicatorColor: accent.fill,
+    focusedIndicatorColor: clear,
     unfocusedIndicatorColor: clear,
     disabledIndicatorColor: clear,
     errorIndicatorColor: status.destructive,

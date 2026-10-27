@@ -82,7 +82,11 @@ export function CornerMark(
             style={{
               flex: 1,
               borderRadius: theme.radius.control,
-              backgroundColor: theme.color.accent.fill,
+              // The (+) is the accent; the remove mark is the quiet grey, so it is never the loudest mark in a strip (AD0-92).
+              backgroundColor:
+                mark.kind === "add"
+                  ? theme.color.accent.fill
+                  : theme.color.text.secondary,
               alignItems: "center",
               justifyContent: "center",
             }}

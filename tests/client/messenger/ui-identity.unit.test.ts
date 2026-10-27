@@ -225,6 +225,9 @@ test("the (+) takes the bottom corner, and onRemove makes the avatar the remove 
     });
     expect(symbols(tree, "close")).toHaveLength(1);
     expect(corner(tree, "top")).toBeDefined();
+    // The remove mark is the quiet grey, never the loudest mark of a strip (AD0-92); the (+) keeps the accent.
+    expect(filled(tree, env.theme.color.text.secondary)).toHaveLength(1);
+    expect(filled(tree, env.theme.color.accent.fill)).toHaveLength(0);
     (pressable(tree, "Remove Aisha").props.onPress as () => void)();
     expect(removed).toEqual(["Aisha"]);
   }
@@ -249,7 +252,7 @@ test("an avatar is decoration unless it is the only name on screen, then it name
 
 const TONES = ["neutral", "accent", "destructive"] as const;
 
-test("a row's tile is a filled circle on Android and the bare symbol in the row's column on iOS, each tone its own", () => {
+test("a row's tile is a filled circle on Android; on iOS the bare symbol in the row's column, except the accent tone, which is the accent circle (AD0-34); each tone its own", () => {
   useThemeKind("android");
   const fills = TONES.map((tone) => {
     const tree = draw(IconTile, { icon: "bell", size: "row", tone }) as Node;
@@ -259,16 +262,18 @@ test("a row's tile is a filled circle on Android and the bare symbol in the row'
   });
   expect(new Set(fills).size).toBe(3);
   useThemeKind("ios");
-  const inks = TONES.map((tone) => {
+  const looks = TONES.map((tone) => {
     const tree = draw(IconTile, { icon: "bell", size: "row", tone }) as Node;
     expect(styleOf(tree)).toMatchObject({ width: env.theme.size.tile.row });
-    expect(styleOf(tree).backgroundColor).toBeUndefined();
-    return symbols(tree, "bell")[0]?.props.tintColor;
+    return {
+      fill: styleOf(tree).backgroundColor,
+      ink: symbols(tree, "bell")[0]?.props.tintColor,
+    };
   });
-  expect(inks).toEqual([
-    env.theme.color.text.primary,
-    env.theme.color.accent.fill,
-    env.theme.color.status.destructive,
+  expect(looks).toEqual([
+    { fill: undefined, ink: env.theme.color.text.primary },
+    { fill: env.theme.color.accent.fill, ink: env.theme.color.text.onAccent },
+    { fill: undefined, ink: env.theme.color.status.destructive },
   ]);
 });
 
@@ -294,7 +299,12 @@ test("a hero tile is its platform's hero (AD0-34), and a step's number keeps its
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
     const hero = draw(IconTile, { icon: "space", size: "hero" });
-    expect(heroFill(hero, kind)).toBe(env.theme.color.state.selected);
+    // The chosen grey, which Android's light page (1.17:1) lifts to the separator grey so the cookie reads (AD0-35).
+    expect(heroFill(hero, kind)).toBe(
+      kind === "android"
+        ? env.theme.color.line.separator
+        : env.theme.color.state.selected,
+    );
     expect(symbols(hero, "space")[0]?.props.size).toBe(
       glyphOf("hero").requested,
     );

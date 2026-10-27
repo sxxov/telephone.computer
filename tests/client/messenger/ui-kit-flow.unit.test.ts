@@ -7,7 +7,7 @@ import {
   draw,
   env,
   everyNode,
-  modifierOf,
+  modifiersOf,
   mount,
   nodes,
   styleOf,
@@ -263,9 +263,10 @@ test("the sign-in buttons: the terms with both pages as links, Apple where the p
   const links = everyNode(tree).filter(
     (node: r<Node>) => node.props.accessibilityRole === "link",
   );
+  // Each link's words are tied with no-break spaces, so a link never breaks across lines (AD0-97).
   expect(links.map((link: r<Node>) => text(link))).toEqual([
-    "Terms of Service",
-    "Privacy Policy",
+    "Terms\u00A0of\u00A0Service",
+    "Privacy\u00A0Policy",
   ]);
   for (const link of links) (link.props.onPress as () => void)();
   expect(opened).toEqual(["terms", "privacy"]);
@@ -287,9 +288,13 @@ test("the sign-in buttons: the terms with both pages as links, Apple where the p
     signingIn: true,
     onChoose: noop,
   });
-  expect(modifierOf(nodes(held, "SwiftButton")[0]!, "disabled").disabled).toBe(
-    true,
-  );
+  // The wait holds the button as it is (never dimmed, AD0-10): it keeps its look and takes no press.
+  const [still] = nodes(held, "SwiftButton");
+  expect(
+    modifiersOf(still!).filter((modifier) => modifier.$type === "disabled"),
+  ).toEqual([]);
+  (still?.props.onPress as () => void)();
+  expect(chosen).toEqual(["apple", "google"]);
 });
 
 const WEB = {

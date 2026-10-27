@@ -630,6 +630,8 @@ test("a progress trailing is the platform's linear bar at the row's end: determi
     width: env.theme.size.control.progress,
   });
   expect(bar(null)[0]!.props.value).toBeUndefined();
+  // A finished bar fills its own track, so it reads as a rule and says nothing the words do not (AD0-77): none is drawn.
+  expect(bar(1)).toHaveLength(0);
   const spoken = nodes(
     draw(FormRow, {
       title: "Reading your messages",
@@ -654,6 +656,7 @@ test("a progress trailing is the platform's linear bar at the row's end: determi
   expect(linear(0.45)).toHaveLength(1);
   expect(linear(0.45)[0]!.props.progress).toBe(0.45);
   expect(linear(null)[0]!.props.progress).toBeUndefined();
+  expect(linear(1)).toHaveLength(0);
   // The share is the only thing at the end: no value text, no spinner.
   const row = draw(FormRow, {
     title: "Reading your messages",
@@ -757,6 +760,56 @@ test("a group's titles start on one edge (AD0-74): its rows share one leading co
       modifiersOf(node).some((m) => m.$type === "alpha"),
     ),
   ).toHaveLength(1);
+  onPlatform("ios");
+});
+
+test("on iOS every group's leading column is the avatar's width, so the titles of a whole screen share one edge (AD1-11); a choice with nothing to lead has its title right after its mark on both platforms (AD1-24)", () => {
+  const symbols = () =>
+    draw(FormSection, {
+      children: [
+        createElement(FormRow, {
+          key: "a",
+          title: "Shared memories",
+          leading: { kind: "icon", icon: "memory" },
+        }),
+      ],
+    });
+  const choices = () =>
+    draw(FormSection, {
+      children: [
+        createElement(FormRow, {
+          key: "all",
+          title: "Select all chats",
+          selection: { kind: "multi", selected: true },
+          onPress: noop,
+        }),
+        createElement(FormRow, {
+          key: "mum",
+          title: "Mum",
+          leading: { kind: "avatar", name: "Mum" },
+          selection: { kind: "multi", selected: true },
+          onPress: noop,
+        }),
+      ],
+    });
+  const widths = (tree: unknown) =>
+    everyNode(tree)
+      .filter((node: r<Node>) =>
+        modifiersOf(node).some((m) => m.$type === "frame"),
+      )
+      .map((node: r<Node>) => modifierOf(node, "frame").width)
+      .filter((width) => width !== undefined);
+  onPlatform("ios");
+  // A group of symbols alone: the column is the avatar's, not the tile's narrower one.
+  expect(widths(symbols())).toEqual([env.theme.size.avatar.list]);
+  // Select all: no empty column of its own; only the avatar row has its column.
+  expect(widths(choices())).toEqual([env.theme.size.avatar.list]);
+  onPlatform("android");
+  const items = nodes(choices(), "ListItem");
+  expect(nodes(items[0]!, "Checkbox")).toHaveLength(1);
+  // The mark alone leads the first row; the second row's mark and avatar sit side by side in a Row.
+  expect(nodes(items[0]!, "Row")).toHaveLength(0);
+  expect(nodes(items[1]!, "Row").length).toBeGreaterThan(0);
   onPlatform("ios");
 });
 

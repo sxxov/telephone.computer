@@ -12,7 +12,13 @@ export function GiftArt() {
       <Rings fill="tint" />
       <Bubble place={{ left: 0, top: 34, width: 130 }} lines={[70]} />
       <Bubble place={{ left: 222, top: 196, width: 128 }} lines={[64]} mine />
-      <Disc place={{ left: 127, top: 92 }} size={96} icon="gift" fill="tint" />
+      <Disc
+        place={{ left: 127, top: 92 }}
+        size={96}
+        icon="gift"
+        fill="tint"
+        hero
+      />
       <Disc
         place={{ left: 232, top: 70 }}
         size={36}

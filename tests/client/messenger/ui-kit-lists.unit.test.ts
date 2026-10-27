@@ -1,4 +1,13 @@
-import { folderContract, noop } from "./ui-kit.support";
+import { expect, test } from "bun:test";
+import {
+  draw,
+  env,
+  nodes,
+  styleOf,
+  useThemeKind,
+  type Component,
+} from "./ui.support";
+import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.3: RowContent (types only), Row, FormRow, FormSection, ListSection, SelectionMark, PagedSection,
 // ListStatus, EmptyState; and LetterIndex (§5.1). GroupedList with ListHeader and ListFooter draw a long list
@@ -67,7 +76,8 @@ folderContract("lists", RFC, {
     },
     shows: "Recent searches",
   },
-  LetterIndex: { props: { letters: ["A", "B"], onChange: noop }, shows: "A" },
+  // iOS draws the letters, Android the fast scroller (AD0-102): the platforms' own look is checked in ui-kit-patterns.
+  LetterIndex: { props: { letters: ["A", "B"], onChange: noop } },
   ListFooter: {
     props: { text: "Shared memories never include other members' messages." },
     shows: "Shared memories never include other members' messages.",
@@ -106,4 +116,29 @@ folderContract("lists", RFC, {
     shows: "See you at 8",
   },
   SelectionMark: { props: { kind: "single", selected: true } },
+});
+
+const ListStatus = (await kitModule("lists/index.ts")).ListStatus as Component;
+const { sectionMetrics } = (await kitModule("theme/rows.ts")) as {
+  sectionMetrics: (theme: unknown, width: number) => { textInset: number };
+};
+
+test("a list's status is left-aligned on its section headers' edge on both platforms, not centred under them (AD0-44)", () => {
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    const edge = sectionMetrics(env.theme, env.window.width).textInset;
+    for (const state of ["loading", "empty", "failed"] as const) {
+      const tree = draw(ListStatus, {
+        state,
+        label: "Searching",
+        ...(state === "failed" ? { onRetry: noop } : {}),
+      });
+      const [outer] = nodes(tree, "View");
+      expect(styleOf(outer!)).toMatchObject({
+        alignItems: "flex-start",
+        paddingHorizontal: edge,
+      });
+    }
+  }
+  useThemeKind("ios");
 });

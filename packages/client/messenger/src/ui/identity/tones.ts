@@ -9,13 +9,28 @@ export type TileTone = "neutral" | "accent" | "destructive";
 export type TileLook = { fill: ColorValue; glyph: IconTone };
 
 /**
+ * The neutral hero's fill. On Android in light it is the separator grey, the
+ * darkest quiet grey the ladder has (1.4:1 on the page), because the chosen
+ * grey (1.17:1 on the page) left the cookie barely there (AD0-35); on iOS and
+ * in dark the chosen grey already reads (1.25:1 and 1.8:1).
+ */
+function heroFill(theme: r<Theme>): ColorValue {
+  const { line, state } = theme.color;
+  return theme.platform === "android" && theme.scheme === "light"
+    ? line.separator
+    : state.selected;
+}
+
+/**
  * The look of a tone on a tile or a hero shape, the same on both platforms
  * (C135: neutral greys, red only for a loss). A row's tile: the quiet inset
  * grey with a secondary glyph, the accent the chosen grey with the label
  * colour. A hero sits on the page, so its quiet look is the chosen grey (it
  * shows on the page tone, AD0-35) with the glyph in the label colour, and its
  * accent is the accent fill itself, so the two roles never look alike
- * (AD0-34). A loss is the destructive wash with the glyph in red.
+ * (AD0-34); a row's accent tile on iOS is the accent circle too, where the
+ * neutral row symbol is bare. A loss is the destructive wash with the glyph
+ * in red.
  */
 export function tileLook(
   theme: r<Theme>,
@@ -27,10 +42,11 @@ export function tileLook(
   switch (tone) {
     case "neutral":
       return hero
-        ? { fill: state.selected, glyph: "default" }
+        ? { fill: heroFill(theme), glyph: "default" }
         : { fill: surface.screen.inset, glyph: "secondary" };
     case "accent":
-      return hero
+      // iOS: a row's accent tile is the accent circle, as the hero is, so it is never the bare glyph the neutral row has (AD0-34).
+      return hero || theme.platform === "ios"
         ? { fill: accent.fill, glyph: "onAccent" }
         : { fill: state.selected, glyph: "default" };
     case "destructive":

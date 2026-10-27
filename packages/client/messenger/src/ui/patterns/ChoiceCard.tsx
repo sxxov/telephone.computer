@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { Button } from "../controls/Button";
 import type { IconName } from "../icons";
 import { IconTile } from "../identity/IconTile";
@@ -13,8 +13,10 @@ import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
 import type { Action } from "../primitives/vocabulary";
 import { useTheme } from "../theme/useTheme";
+import { tieWords } from "../../lib/tie";
 import { BulletList } from "./BulletList";
 import { CHOICE_WORDS } from "./copy";
+import { FirstLine } from "./parts/firstLine";
 
 export type ChoiceCardProps = {
   title: string;
@@ -44,6 +46,18 @@ function hasColumn(props: r<ChoiceCardProps>): boolean {
   );
 }
 
+/** A price this short is one phrase ("RM 39.90 a month"); a longer text ("Price shown by the store") may wrap as words do. */
+const PRICE_PHRASE_MAX = 20;
+
+/** "Current plan", the plan the Space is on now. */
+function Current() {
+  return (
+    <Text textStyle="supporting" tone="secondary">
+      {CHOICE_WORDS.current}
+    </Text>
+  );
+}
+
 /** What ends the card's top line: its radio when it is a choice, else "Current plan" for the plan the Space is on. */
 function End(props: r<ChoiceCardProps>) {
   if (props.onPress !== undefined)
@@ -54,34 +68,46 @@ function End(props: r<ChoiceCardProps>) {
         {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
       />
     );
-  if (props.current !== true) return null;
-  return (
-    <Text textStyle="supporting" tone="secondary">
-      {CHOICE_WORDS.current}
-    </Text>
+  return props.current === true ? <Current /> : null;
+}
+
+/** The card's glyph, in its leading column: on iOS the bare symbol on the first line's centre, on Android the tile centred on the name and price. */
+function Glyph(props: r<{ icon: IconName }>) {
+  const theme = useTheme();
+  const tile = <IconTile icon={props.icon} size="row" />;
+  return theme.platform === "ios" ? (
+    <FirstLine textStyle="rowTitle">{tile}</FirstLine>
+  ) : (
+    tile
   );
 }
 
 /**
  * The card's top line: its glyph in the leading column, its name over its
  * price on the content edge, and its radio. The price is the line the eye
- * takes after the name (AD0-70): the heading style in the label colour.
+ * takes after the name (AD0-70): the heading style in the label colour. From
+ * the large-text threshold "Current plan" moves under the price, and the
+ * price keeps its words together, so neither is squeezed or broken mid-phrase
+ * (AD1-9).
  */
 function Heading(props: r<ChoiceCardProps>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const below =
+    fontScale >= theme.layout.largeTextFrom &&
+    props.onPress === undefined &&
+    props.current === true;
   return (
     <View
       style={{
         flexDirection: "row",
-        alignItems: "center",
+        alignItems: theme.platform === "ios" ? "flex-start" : "center",
         gap: theme.layout.rowLeadingGap,
       }}
     >
       {hasColumn(props) ? (
         <View style={{ width: theme.size.tile.row, alignItems: "center" }}>
-          {props.icon === undefined ? null : (
-            <IconTile icon={props.icon} size="row" />
-          )}
+          {props.icon === undefined ? null : <Glyph icon={props.icon} />}
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[0.5] }}>
@@ -89,10 +115,19 @@ function Heading(props: r<ChoiceCardProps>) {
           {props.title}
         </Text>
         {props.price === undefined ? null : (
-          <Text textStyle="heading">{props.price}</Text>
+          <Text textStyle="heading">
+            {props.price.length <= PRICE_PHRASE_MAX
+              ? tieWords(props.price)
+              : props.price}
+          </Text>
         )}
+        {below ? <Current /> : null}
       </View>
-      <End {...props} />
+      {below ? null : (
+        <View style={{ alignSelf: "center" }}>
+          <End {...props} />
+        </View>
+      )}
     </View>
   );
 }

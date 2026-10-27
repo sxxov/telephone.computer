@@ -75,9 +75,9 @@ test("Continue with Apple is the system's own button: the Continue wording, blac
   expect(everyNode(tree)).toHaveLength(1);
   const style = styleOf(button!);
   expect(style.height).toBe(52);
-  expect(style.opacity).toBe(1);
   (button?.props.onPress as () => void)();
   expect(pressed).toEqual(["apple"]);
+  // While a sign-in runs it ignores a press and keeps its look: never dimmed to a grey slab beside its equal (AD0-10).
   const busy = nodes(
     draw(AppleSignInButton, {
       onPress: () => pressed.push("again"),
@@ -85,7 +85,7 @@ test("Continue with Apple is the system's own button: the Continue wording, blac
     }),
     "AppleAuthenticationButton",
   )[0];
-  expect(styleOf(busy!).opacity).toBe(0.5);
+  expect(styleOf(busy!).opacity).toBeUndefined();
   (busy?.props.onPress as () => void)();
   expect(pressed).toEqual(["apple"]);
   // On the dark page it is Apple's white button, so it never sinks into the page.
@@ -97,7 +97,7 @@ test("Continue with Apple is the system's own button: the Continue wording, blac
   expect(white?.props.buttonStyle).toBe(0);
 });
 
-test("on iOS Continue with Google is the system's Liquid Glass button with Google's G and the label, and no border", () => {
+test("on iOS Continue with Google is the secondary large button: a flat inset capsule with Google's G and the label, no glass, border or shadow (AD1-1)", () => {
   for (const kind of ["ios-glass", "ios-dark"] as const) {
     useThemeKind(kind);
     const pressed: string[] = [];
@@ -105,12 +105,21 @@ test("on iOS Continue with Google is the system's Liquid Glass button with Googl
       onPress: () => pressed.push("google"),
     });
     const [button] = nodes(tree, "SwiftButton");
-    expect(modifierOf(button!, "buttonStyle").style).toBe("glass");
-    expect(modifierOf(button!, "controlSize").size).toBe("large");
+    expect(modifierOf(button!, "buttonStyle").style).toBe("plain");
+    expect(
+      modifiersOf(button!).map((modifier) => modifier.$type),
+    ).not.toContain("glassEffect");
     expect(modifierOf(button!, "accessibilityLabel").label).toBe(
       "Continue with Google",
     );
-    expect(modifierOf(button!, "disabled").disabled).toBe(false);
+    // The capsule: the surface's inset grey, as tall as the bottom action.
+    const [row] = nodes(tree, "HStack");
+    expect(modifierOf(row!, "background").style).toBe(
+      env.theme.color.surface.screen.inset,
+    );
+    expect(modifierOf(row!, "frame").minHeight).toBe(
+      env.theme.size.control.button.large,
+    );
     expect(nodes(tree, "SwiftText").map(text)).toEqual([
       "Continue with Google",
     ]);
@@ -120,16 +129,21 @@ test("on iOS Continue with Google is the system's Liquid Glass button with Googl
       "#FBBC05",
       "#EA4335",
     ]);
-    // Glass is the button's own look: no border, fill or shadow of the app's.
     expect(decorations(tree)).toEqual([]);
     (button?.props.onPress as () => void)();
     expect(pressed).toEqual(["google"]);
   }
+  // While a sign-in runs it keeps its look and ignores a press (AD0-10).
+  const waiting: string[] = [];
   const [busy] = nodes(
-    draw(GoogleSignInButton, { onPress: noop, disabled: true }),
+    draw(GoogleSignInButton, {
+      onPress: () => waiting.push("again"),
+      disabled: true,
+    }),
     "SwiftButton",
   );
-  expect(modifierOf(busy!, "disabled").disabled).toBe(true);
+  (busy?.props.onPress as () => void)();
+  expect(waiting).toEqual([]);
 });
 
 test("on Android Continue with Google is the bottom action's medium button: borderless, filled in the primary colour, the four-colour G (1446c8dd)", () => {

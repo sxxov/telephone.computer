@@ -76,11 +76,10 @@ test("the country list is searched by a word of the name, the region or the call
   expect(searchCountries("zz")).toEqual([]);
 });
 
-/** Presses the joined field's country (AD0-42): iOS's button in the field's row, Android's text button in its leading slot. */
+/** Presses the joined field's country (AD0-42): iOS's button leading the field's row (AD1-5), Android's text button in its leading slot. */
 function pressCountry(tree: unknown, kind: "ios" | "android"): void {
   if (kind === "ios") {
-    const [row] = nodes(tree, "LabeledContent");
-    (nodes(row, "SwiftButton")[0]?.props.onPress as () => void)();
+    (nodes(tree, "SwiftButton")[0]?.props.onPress as () => void)();
     return;
   }
   const [slot] = nodes(tree, "TextField.LeadingIcon");

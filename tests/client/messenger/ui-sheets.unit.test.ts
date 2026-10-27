@@ -192,7 +192,14 @@ test("the sign-in sheet offers each provider's own button, and waits while a sig
     expect(
       nodes(busy, "AppleAuthenticationButton")[0]?.props.onPress,
     ).toBeDefined();
-    expect(pressable(busy, "Continue with Google").props.disabled).toBe(true);
+    const google = pressable(busy, "Continue with Google");
+    if (kind === "android") expect(google.props.disabled).toBe(true);
+    else {
+      // iOS keeps the button as it is (never dimmed, AD0-10) and ignores the press.
+      const before = chosen.length;
+      call(google);
+      expect(chosen).toHaveLength(before);
+    }
     expect(text(busy)).toContain("Signing in…");
   }
 });

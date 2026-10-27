@@ -93,7 +93,11 @@ export const progress = (tree: unknown, label: string) =>
       node.props.accessibilityLabel === label,
   );
 
-/** Everything a screen says: its text, and what iOS keeps in a section's title and footer. */
+/**
+ * Everything a screen says: its text, and what iOS keeps in a section's title
+ * and footer, as the person reads it (a no-break space that ties a link's or a
+ * point's last words is a plain space).
+ */
 export function said(tree: unknown): string {
   return [
     text(tree),
@@ -101,7 +105,9 @@ export function said(tree: unknown): string {
       String(section.props.title ?? ""),
       text(section.props.footer),
     ]),
-  ].join("\n");
+  ]
+    .join("\n")
+    .replaceAll("\u00A0", " ");
 }
 
 /**

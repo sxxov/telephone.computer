@@ -22,7 +22,8 @@ import {
   textInputAutocapitalization,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import type { ColorValue } from "react-native";
 import { ICONS } from "../icons";
 import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
@@ -129,10 +130,59 @@ function Picker(props: r<{ picker: FieldPicker; disabled: boolean }>) {
   );
 }
 
+/** The row's content: a joined picker or a prefix, the field, and the action at its end. One shape whatever it holds: a field drawn in a new place loses its keyboard (DR-09). */
+function FieldContent(
+  props: r<{ field: TextFieldProps; ink: ColorValue; children: ReactNode }>,
+) {
+  const theme = useTheme();
+  const { field } = props;
+  return (
+    <HStack spacing={theme.spacing[2]}>
+      {field.leadingPicker === undefined ? null : (
+        <Picker
+          picker={field.leadingPicker}
+          disabled={field.disabled === true}
+        />
+      )}
+      {field.prefix === undefined ? null : (
+        <Text modifiers={[foregroundStyle(props.ink)]}>{field.prefix}</Text>
+      )}
+      {props.children}
+      {field.trailingAction === undefined ? null : (
+        <Trailing
+          action={field.trailingAction}
+          field={field.disabled !== true}
+        />
+      )}
+    </HStack>
+  );
+}
+
+/** The field's line under it, in the footnote style: red when it says what is wrong. */
+function Line(props: r<{ text: string; error: boolean }>) {
+  const theme = useTheme();
+  return (
+    <Text
+      modifiers={[
+        font(nativeFont("caption", "ios")),
+        foregroundStyle(
+          props.error
+            ? theme.color.status.destructive
+            : theme.color.text.secondary,
+        ),
+      ]}
+    >
+      {props.text}
+    </Text>
+  );
+}
+
 /**
  * iOS: the system's labelled form row, the label and then SwiftUI's
- * `TextField`, read as one; a picker or a prefix before the field and an
- * action after it share the row. Disabled, its label and value take the
+ * `TextField`, read as one; a prefix before the field and an action after it
+ * share the row. A joined picker (a phone number's country) leads the row
+ * instead, then the field with the label as its placeholder, the order
+ * Android draws (AD1-5). Disabled, its label and value take the
  * disabled label colour (AD0-58). Its line (help, or what is wrong, in red)
  * is its group's footer, the grouped form's one place for it (AD0-109); a
  * field outside a group draws it under itself in the footnote style.
@@ -145,13 +195,15 @@ export function TextFieldIos(props: r<TextFieldProps>) {
   submit.current = props.onSubmit;
   const off = props.disabled === true;
   const ink = off ? theme.color.text.disabled : theme.color.text.primary;
+  // A field with a joined picker has no label of its own: its words are the placeholder (AD1-5).
+  const hint =
+    props.placeholder ??
+    (props.leadingPicker === undefined ? undefined : props.label);
   const field = (
     <TextField
       text={text}
       onTextChange={report}
-      {...(props.placeholder === undefined
-        ? {}
-        : { placeholder: props.placeholder })}
+      {...(hint === undefined ? {} : { placeholder: hint })}
       {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
       modifiers={[
         ...fieldModifiers(props, () => submit.current?.()),
@@ -167,40 +219,23 @@ export function TextFieldIos(props: r<TextFieldProps>) {
   const line = grouped ? undefined : own;
   return (
     <VStack alignment="leading" spacing={theme.spacing[1]}>
-      <LabeledContent
-        label={props.label}
-        modifiers={off ? [foregroundStyle(ink)] : []}
-      >
-        {/* One row shape whatever it holds: a field drawn in a new place loses its keyboard (DR-09). */}
-        <HStack spacing={theme.spacing[2]}>
-          {props.leadingPicker === undefined ? null : (
-            <Picker picker={props.leadingPicker} disabled={off} />
-          )}
-          {props.prefix === undefined ? null : (
-            <Text modifiers={[foregroundStyle(ink)]}>{props.prefix}</Text>
-          )}
-          {field}
-          {props.trailingAction === undefined ? null : (
-            <Trailing
-              action={props.trailingAction}
-              field={props.disabled !== true}
-            />
-          )}
-        </HStack>
-      </LabeledContent>
-      {line === undefined ? null : (
-        <Text
-          modifiers={[
-            font(nativeFont("caption", "ios")),
-            foregroundStyle(
-              props.error === undefined
-                ? theme.color.text.secondary
-                : theme.color.status.destructive,
-            ),
-          ]}
+      {/* A joined picker leads the row, as on Android, and the label is the field's placeholder (AD1-5): the page's title says what it is. */}
+      {props.leadingPicker === undefined ? (
+        <LabeledContent
+          label={props.label}
+          modifiers={off ? [foregroundStyle(ink)] : []}
         >
-          {line}
-        </Text>
+          <FieldContent field={props} ink={ink}>
+            {field}
+          </FieldContent>
+        </LabeledContent>
+      ) : (
+        <FieldContent field={props} ink={ink}>
+          {field}
+        </FieldContent>
+      )}
+      {line === undefined ? null : (
+        <Line text={line} error={props.error !== undefined} />
       )}
     </VStack>
   );

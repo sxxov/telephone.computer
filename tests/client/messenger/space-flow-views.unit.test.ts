@@ -143,7 +143,8 @@ test("the welcome is a flow page: the title, the picture, the three benefits wit
       onClose: () => pressed.push("close"),
       onContinue: () => pressed.push("continue"),
     });
-    const all = text(tree);
+    // A point's last two words are tied with a no-break space (AD1-10): the person reads a plain space.
+    const all = text(tree).replaceAll("\u00A0", " ");
     // iOS's large title is the bar's; Android draws it in content.
     if (kind === "android") expect(all).toContain("Create a Space");
     for (const line of BENEFITS) expect(all).toContain(line);

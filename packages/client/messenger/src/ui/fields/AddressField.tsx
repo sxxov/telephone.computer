@@ -1,3 +1,4 @@
+import { FIELD_WORDS } from "./copy";
 import { AddressEntryRow, type AddressEntry } from "./AddressEntry";
 import { TextField } from "./TextField";
 
@@ -38,6 +39,7 @@ export function AddressField(props: r<AddressFieldProps>) {
         onChange={props.onChange}
         trailingAction={{
           label: props.addLabel,
+          accessibilityLabel: FIELD_WORDS.addAddress,
           icon: "add",
           onPress: props.onAdd,
           disabled: props.value.trim() === "" || props.busy === true,

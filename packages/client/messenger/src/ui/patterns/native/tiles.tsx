@@ -13,7 +13,6 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Button as SwiftButton,
-  GlassEffectContainer,
   HStack,
   Image,
   Text as SwiftText,
@@ -21,7 +20,7 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  buttonBorderShape,
+  background,
   buttonStyle,
   disabled as disabledModifier,
   fixedSize,
@@ -32,17 +31,21 @@ import {
   minimumScaleFactor,
   multilineTextAlignment,
   padding,
+  shapes,
 } from "@expo/ui/swift-ui/modifiers";
+import type { ColorValue } from "react-native";
 import { NativeHost } from "../../primitives/NativeHost";
 import {
   iosInk,
   materialColors,
+  useDisabledFills,
   useQuietFill,
   type ControlLook,
 } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useGlyphBox } from "../../primitives/iconSize";
 import { useNativeSymbol } from "../../symbols";
+import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 
@@ -69,19 +72,38 @@ function labelLines(label: string): number {
   return label.trim().includes(" ") ? LABEL_LINES : 1;
 }
 
-/** iOS: one glass tile, the glyph at the icon button role over its label, as wide as its share of the row. */
+/** The tile's capsule: the card's corners, as wide and tall as the row gives it. */
+function tileShape(theme: r<Theme>) {
+  return shapes.roundedRectangle({ cornerRadius: theme.radius.card });
+}
+
+/**
+ * iOS: one flat tile, the glyph at the icon button role over its label, as
+ * wide as its share of the row. Its fill is the surface's inset grey, the
+ * same fill as every quiet control, with no glass, rim or shadow under it
+ * (AD1-1); a disabled tile takes the disabled fill over the surface's own
+ * colour, quieter than every enabled tile (AD1-3).
+ */
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const glyph = useGlyphBox("iconButton");
+  const quiet = useQuietFill(theme);
+  const fills = useDisabledFills(theme);
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
+  const shape = tileShape(theme);
+  // Each background goes behind the one before it, so the disabled fills are drawn reversed.
+  const fill = look.disabled
+    ? [...fills]
+        .reverse()
+        .map((colour: r<ColorValue>) => background(colour, shape))
+    : [background(quiet, shape)];
   return (
     <SwiftButton
       onPress={look.onPress}
       {...(look.tone === "destructive" ? { role: "destructive" as const } : {})}
       modifiers={[
-        buttonStyle("glass"),
-        buttonBorderShape("roundedRectangle", theme.radius.card),
+        buttonStyle("plain"),
         disabledModifier(look.disabled),
         accessibilityLabel(look.accessibilityLabel),
       ]}
@@ -92,6 +114,7 @@ function IosTile(props: r<{ look: TileLook }>) {
         modifiers={[
           frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "top" }),
           padding({ vertical: theme.spacing[2] }),
+          ...fill,
         ]}
       >
         <Image
@@ -119,9 +142,8 @@ function IosTile(props: r<{ look: TileLook }>) {
 }
 
 /**
- * iOS: the tiles as Liquid Glass buttons (§0 R-3) in one host and one glass
- * container, so neighbouring glass is drawn together, in equal shares of the
- * content's width.
+ * iOS: the tiles as flat inset-grey tiles in one host, in equal shares of the
+ * content's width: the same look as Android's tonal tiles (AD1-1).
  */
 export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
   return (
@@ -134,23 +156,21 @@ export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
 /**
  * iOS: the tiles' row as SwiftUI content, for a host (`IosTiles`) or a native
  * form's own row (`FormScreen profile`), so no host sits inside a hosted view.
- * Each tile keeps its explicit glass style, so a form row presses only the
+ * Each tile keeps its own plain button style, so a form row presses only the
  * tile under the finger.
  */
 export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
   const theme = useTheme();
   return (
-    <GlassEffectContainer spacing={theme.spacing[1]}>
-      {/* As tall as its tallest tile, which every tile then fills. */}
-      <HStack
-        spacing={theme.layout.item}
-        modifiers={[fixedSize({ horizontal: false, vertical: true })]}
-      >
-        {props.looks.map((look: r<TileLook>) => (
-          <IosTile key={look.key} look={look} />
-        ))}
-      </HStack>
-    </GlassEffectContainer>
+    // As tall as its tallest tile, which every tile then fills.
+    <HStack
+      spacing={theme.layout.item}
+      modifiers={[fixedSize({ horizontal: false, vertical: true })]}
+    >
+      {props.looks.map((look: r<TileLook>) => (
+        <IosTile key={look.key} look={look} />
+      ))}
+    </HStack>
   );
 }
 
@@ -165,7 +185,12 @@ function AndroidTile(props: r<{ look: TileLook }>) {
     <FilledTonalButton
       onClick={look.onPress}
       enabled={!look.disabled}
-      colors={materialColors(theme, look, quiet)}
+      colors={{
+        ...materialColors(theme, look, quiet),
+        // The one disabled look of every control (AD1-3): the pale fill with the disabled label, not Material's darker tonal grey.
+        disabledContainerColor: theme.color.state.disabledFill,
+        disabledContentColor: theme.color.text.disabled,
+      }}
       shape={Shape.RoundedCorner({
         cornerRadii: {
           topStart: theme.radius.card,
