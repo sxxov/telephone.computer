@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-34 done — 2026-10-27
+
+- **Change (art director round 0, controls and glyphs):** every iOS control is a kit-drawn fill over Liquid Glass with no rim: the accent for the primary, the inset grey for the rest (AD0-3); one disabled look at every emphasis, opaque, no glass (AD0-10, 37, 112); white labels on filled destructive buttons (`text.onDestructive`, AD0-4); a Chip with only a press draws the small secondary Button, and facts are labels (AD0-5, 7); entries are outline-free pills with one remove mark (AD0-6, 24, 101); Android "more" is ⋮ (AD0-8); iOS labels are semibold, tertiary drawn as secondary (AD0-11); the selected pill is flat accent and the add pill a circle (AD0-22, 23); Fill is a down-left arrow (AD0-26); the sparkle is the Remember cloud everywhere and the wand a pencil (AD0-33); Done is the accent (AD0-46); Android segmented control is M3 Expressive toggle buttons (AD0-57); buttons wrap full width at large text (AD0-105).
+- **Behaviour changes:** Chip's action form renders the small Button; facts lose their container; iOS button heights come from the theme (32/44/52); icon names `kebab` and `remember` removed.
+- **Open:** AD0-9 (iOS symbol weight), AD0-75 (segmented font) and AD0-38 on Android need native work; AD0-104's scroll-edge effect needs native or the screen templates.
+- **Evidence:** 46 frames in docs/scratch/design-review/fixes/UL-34/; the card's run: 121 files each alone (1,187 pass), new ui-kit-control-states test.
+- **Gate:** all 275 messenger, contracts and snapshot files each in its own process (56 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `68fc0059`.
+
 ## UL-36 done — 2026-10-27
 
 - **Change (art director round 0, screens and flows):** search scopes are filter pills with Sort at the end (new kit `SearchScopes`, AD0-39); Settings ends with Sign out (AD0-40); FlowPage orders title, subtitle, step progress, then content, and first-run pages share one rhythm (AD0-63, AD0-72); Settings and a Space take the large title on both platforms (AD0-68, AD0-110); History Imported is one group of app rows (AD0-77); a step's decline is the kit's "Skip" in the bar (AD0-78); Your Space shows its plan as the chosen card and All Plans marks the Space's plan (AD0-79); the unavailable app's row is disabled and says so (AD0-114); Select All on shared chats is a multiple-choice row (AD0-115); iOS `/search` opens Chats with the field focused; the Media strip page sits in a form (the iOS crash and the Android "ColumnView" toast).
