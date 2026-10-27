@@ -18,7 +18,7 @@ right and that sentence is out of date.
 | R-5 | Single choice is a radio on both platforms. Multiple choice is a leading round check on iOS and a checkbox on Android. |
 | R-6 | One search field look per platform. On list screens it sits at the top under the title and above any filter pills; pickers follow the picker's order (title, picked chats, help text, search, Select All, list). Android's is 48 dp. |
 | R-7 | Filters such as Spaces are horizontally scrolling pills with the add button as the last pill. No tabs or segmented control. A selected pill takes the accent fill. |
-| R-8 | On pages with a large title, back is a chevron only, without the previous title, at the system size. Pages with a centred title keep the system back. |
+| R-8 | On every pushed page, back is the system's chevron alone, without the previous title, at the system size (one back form everywhere; a long previous title never pushes a centred title off centre). |
 | R-9 | No app-drawn shadows. Modal overlays (sheets, the reply sheet) dim what is behind them. System menus keep their own look; the iOS long-press preview drops its shadow if the system allows it. |
 | R-10 | Explanations in flows sit in callouts. |
 | R-11 | Icons are sized by the text beside them ([C142](decisions.md)): an icon beside words is 1em of those words and grows with them; an icon on its own (icon buttons, bars, a row's leading glyph, hero) takes one standalone size per platform and grows with text. Never per screen. |
@@ -571,7 +571,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - Every pushed screen uses the system navigation bar: transparent, with content scrolling under it and the system's soft scroll edge effect in the page's tone, under a pinned search field as well (the field stays opaque). A large title collapses into the inline title as the page scrolls, and shows again whenever the page rests at its top. No bar background colour, no hairline and no tint (AD4-1, AD4-3, AD1-17).
 - Top-level and long screens (Chats, Settings, Search results, a Space, first-run pages, the New Space steps) use the large title, which collapses into the inline title on scroll. Detail screens and sheets with short content use the inline title. Titles are Title Case and short (under about 15 characters where possible).
-- The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. On a page with a large title it is a chevron only, without the previous title, at the system size; a page with a centred title keeps the system back (§0 R-8).
+- The back button is the system's, with its long-press history menu. Never a custom back control or a "Back" text button. On every pushed page it is the chevron alone, without the previous title, at the system size (§0 R-8).
 - A custom title view (the conversation's avatar, name and members) must fit the inline bar height at every text size and stay one tappable element with one accessibility label.
 
 ### 6.4 Toolbars and bar buttons
@@ -640,3 +640,4 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 - System components keep system colours. The app's own colour choices follow section 1.2 and [C135](decisions.md): the neutral accent and neutral fills, no hue. No tint on bars.
 - Light and dark follow the system. Glass follows the person's transparency setting, Reduce Transparency and Increase Contrast; custom glass must use the system API so it does too.
 - Motion is the system's: push and pop, sheet and zoom transitions, large-title collapse. Custom animations respect Reduce Motion.
+- Nothing visible moves when data arrives ([C145](decisions.md), taste T13): a tap pushes the destination within 100 ms; data-bound components draw skeletons at their final size under one synced shimmer, a loader shows only after 300 ms and stays at least 500 ms, and content replaces its skeleton by a cross-fade in place (`src/ui/feedback`).
