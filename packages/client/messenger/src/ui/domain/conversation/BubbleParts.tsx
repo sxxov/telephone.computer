@@ -35,7 +35,9 @@ export function NameLine(props: r<{ name: BubbleName }>) {
 }
 
 /**
- * A quote's frame: an accent bar and a quiet fill around its lines. A reply's
+ * A quote's frame: a bar in the secondary label (ui.md 3.2; the accent's
+ * near-black bar was the heaviest mark in its group, AD0-50) and a quiet fill
+ * around its lines. A reply's
  * quote in the timeline and the real reply in the reply sheet are both drawn
  * in it. The text in it is the label colour on the fill, never secondary text
  * (contrast).
@@ -53,7 +55,7 @@ export function QuoteFrame(props: r<{ children: ReactNode }>) {
       <View
         style={{
           width: CONVERSATION.quote.bar,
-          backgroundColor: theme.color.accent.fill,
+          backgroundColor: theme.color.text.secondary,
         }}
       />
       <View
@@ -96,10 +98,45 @@ export function QuoteBox(props: r<{ quote: Quote }>) {
   );
 }
 
+/**
+ * A deleted message's notice (AD0-48): a system state, not the person's
+ * words, so it is set apart as WhatsApp and Messages do, in the secondary
+ * label with the platform's "removed" mark at the words' size.
+ */
+export function RemovedNotice(props: r<{ text: string; mine: boolean }>) {
+  const theme = useTheme();
+  // The secondary label does not read on the person's own fill: their notice takes its text colour.
+  const tone = props.mine ? "onMine" : "secondary";
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: theme.spacing[1],
+      }}
+    >
+      {/* The mark sits on the first line, not between two (AD0-95). */}
+      <View
+        style={{
+          minHeight: theme.textStyle.body.rn.lineHeight,
+          justifyContent: "center",
+        }}
+      >
+        <Icon name="removed" size="body" tone={tone} />
+      </View>
+      <View style={{ flexShrink: 1 }}>
+        <Text textStyle="body" tone={tone}>
+          {props.text}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 /** The time at a bubble's bottom-right, with the user's own message's mark beside it. */
 export function Meta(props: r<{ view: BubbleView }>) {
   const { view } = props;
-  const tone = view.mine ? "onAccent" : "secondary";
+  const tone = view.mine ? "onMine" : "secondary";
   return (
     <View
       style={{
@@ -117,7 +154,7 @@ export function Meta(props: r<{ view: BubbleView }>) {
         <Icon
           name={view.status === "sent" ? "check" : "clock"}
           size="micro"
-          tone={view.mine ? "onAccent" : "secondary"}
+          tone={view.mine ? "onMine" : "secondary"}
         />
       )}
     </View>

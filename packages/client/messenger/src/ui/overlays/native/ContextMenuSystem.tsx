@@ -68,9 +68,13 @@ function Palette(props: r<{ reactions: ContextReactions }>) {
   );
 }
 
-/** One item: its words and SF Symbol, or two lines when it has a detail; a loss in the destructive role. */
+/** One item: its words and SF Symbol (a section's items are words only, one leading edge), or two lines when it has a detail; a loss in the destructive role. */
 function ItemButton(
-  props: r<{ item: ContextItem; onSelect: (key: string) => void }>,
+  props: r<{
+    item: ContextItem;
+    onSelect: (key: string) => void;
+    inSection?: boolean;
+  }>,
 ): ReactElement {
   const { item } = props;
   const modifiers = [disabledModifier(item.disabled === true)];
@@ -86,7 +90,7 @@ function ItemButton(
     <Button
       key={item.key}
       label={item.label}
-      {...(item.icon === undefined
+      {...(item.icon === undefined || props.inSection === true
         ? {}
         : { systemImage: ICONS[item.icon].ios })}
       {...(item.tone === "destructive" ? { role: "destructive" as const } : {})}
@@ -133,7 +137,12 @@ function Items(props: r<ContextOffer>) {
       {(props.sections ?? []).map((section: r<ContextSection>) => (
         <Section key={section.key} title={section.title}>
           {section.items.map((item: r<ContextItem>) => (
-            <ItemButton key={item.key} item={item} onSelect={props.onSelect} />
+            <ItemButton
+              key={item.key}
+              item={item}
+              onSelect={props.onSelect}
+              inSection
+            />
           ))}
         </Section>
       ))}

@@ -38,7 +38,7 @@ const Sparkle = await load("domain/conversation/Sparkle.tsx", "Sparkle");
 
 const incoming = { name: { text: "Mum", note: null } };
 
-test("incoming bubbles are the raised surface and the user's own the accent fill, 9 by 13 inside, at most 78% wide", () => {
+test("incoming bubbles are the raised surface and the user's own the accent's mine role (a grey step in dark, C144), 9 by 13 inside, at most 78% wide", () => {
   useThemeKind("ios-glass");
   const theirs = draw(Bubble, {
     view: bubbleFixture(),
@@ -60,11 +60,11 @@ test("incoming bubbles are the raised surface and the user's own the accent fill
     sparkle: null,
   });
   expect(styleOf(bubbleSurface(mine)).backgroundColor).toBe(
-    env.theme.color.accent.fill,
+    env.theme.color.accent.mine,
   );
-  // The words are drawn by the kit's text on the matching neutral.
+  // The words are drawn by the kit's text in the colour that reads on it.
   expect(styleOf(nodes(mine, "Text")[0]!).color).toBe(
-    env.theme.color.text.onAccent,
+    env.theme.color.text.onMine,
   );
   expect(styleOf(nodes(theirs, "Text")[0]!).color).toBe(
     env.theme.color.text.primary,
@@ -170,7 +170,7 @@ test("in a group the sender's name is above the first bubble of a run, in the se
   ]);
 });
 
-test("a reply shows its quote with a 3 pt accent bar, and an unreachable one says so", () => {
+test("a reply shows its quote with a 3 pt bar in the secondary label, and an unreachable one says so", () => {
   useThemeKind("ios-glass");
   const quoted = draw(Bubble, {
     view: bubbleFixture({
@@ -181,7 +181,7 @@ test("a reply shows its quote with a 3 pt accent bar, and an unreachable one say
   });
   expect(text(quoted)).toContain("Wei JieWhich clinic?");
   const bar = nodes(quoted, "View").find((node) => styleOf(node).width === 3);
-  expect(styleOf(bar!).backgroundColor).toBe(env.theme.color.accent.fill);
+  expect(styleOf(bar!).backgroundColor).toBe(env.theme.color.text.secondary);
   const box = nodes(quoted, "View").find(
     (node) =>
       styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,

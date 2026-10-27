@@ -57,9 +57,9 @@ function partsOf(
 }
 
 /** The words' tone: the opposite neutral on the user's accent, the secondary label for a removed message. */
-function toneOf(view: r<BubbleView>): "default" | "onAccent" | "secondary" {
+function toneOf(view: r<BubbleView>): "default" | "onMine" | "secondary" {
   if (view.removed) return "secondary";
-  return view.mine ? "onAccent" : "default";
+  return view.mine ? "onMine" : "default";
 }
 
 /** What a screen reader can do with the bubble's links: open each. */

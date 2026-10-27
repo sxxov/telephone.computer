@@ -22,20 +22,20 @@ const DIRECT: ConversationHeaderProps = {
   accessibilityLabel: "Ben. Open chat settings",
 };
 
-/** The title as the page's own bar shows it, with Search at the trailing side; the same view is drawn below it. */
+/** The title as the page's own bar shows it, a long name between back and Search; both samples are drawn below it at the bar's width. */
 export function ConversationHeaderPage() {
   const actions = useBarActions({
-    title: <ConversationHeader {...GROUP} />,
+    title: <ConversationHeader {...DIRECT} />,
     trailing: [{ label: "Search this chat", icon: "search", onPress: NOTHING }],
   });
   return (
     <>
       {actions}
       <Variants>
-        <Variant name="A group: the title in the bar above, drawn here">
+        <Variant name="A group">
           <ConversationHeader {...GROUP} />
         </Variant>
-        <Variant name="A direct chat with a long name, no count">
+        <Variant name="A direct chat with a long name, no count: in the bar above too">
           <ConversationHeader {...DIRECT} />
         </Variant>
       </Variants>

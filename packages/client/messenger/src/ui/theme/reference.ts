@@ -110,6 +110,14 @@ export const ANDROID_TONES: Record<Tone, Pair> = {
  */
 export const ACCENT = pair(grey(23), grey(237));
 export const ON_ACCENT = pair(grey(255), grey(10));
+/**
+ * The person's own messages (C144): the accent and its opposite neutral in
+ * light; in dark a mid-dark step of the grey ladder (between the raised
+ * #292929 and the tertiary label) with light text, never the near-white
+ * accent, which made them the brightest thing on a dim page (AD0-69).
+ */
+export const BUBBLE_MINE = pair(grey(23), grey(64));
+export const ON_BUBBLE_MINE = pair(grey(255), grey(237));
 /** Text on a fill that is the same in light and dark: a network badge, the time on a photo. */
 export const ON_MEDIA = pair(grey(255), grey(255));
 

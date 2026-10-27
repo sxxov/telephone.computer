@@ -18,8 +18,8 @@ export function SendAttachment(props: r<{ icon: IconName; label: string }>) {
         gap: theme.spacing[2],
       }}
     >
-      <Icon name={props.icon} size="supporting" tone="onAccent" />
-      <Text textStyle="supporting" tone="onAccent">
+      <Icon name={props.icon} size="supporting" tone="onMine" />
+      <Text textStyle="supporting" tone="onMine">
         {props.label}
       </Text>
     </View>

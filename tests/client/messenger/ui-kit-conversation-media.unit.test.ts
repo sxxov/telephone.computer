@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { MEDIA } from "../../../packages/client/messenger/src/ui/theme/media";
+import { screenMargin } from "../../../packages/client/messenger/src/ui/theme/layout";
 import { concentric } from "../../../packages/client/messenger/src/ui/theme/radius";
 import { noop } from "./ui-kit.support";
 import {
@@ -282,7 +283,7 @@ test("the chat's title is one button with its avatar, name, network and member c
           styleOf(node).height === env.theme.size.avatar.inline,
       ),
     ).toBe(true);
-    // It is never taller than a bar's touch target would be short, and it stops short of the bar's buttons.
+    // It is never taller than a bar's touch target would be short, and it takes the bar's width less a margin, a bar button and its gap on each side (AD0-83).
     expect(
       nodes(button, "View").some(
         (node) => styleOf(node).minHeight === env.theme.size.hit,
@@ -291,8 +292,13 @@ test("the chat's title is one button with its avatar, name, network and member c
     const room = nodes(tree, "View").find(
       (node) => styleOf(node).maxWidth !== undefined,
     )!;
+    const margin = screenMargin(
+      env.theme.layout.screenMargins,
+      env.window.width,
+    ).title;
     expect(styleOf(room).maxWidth).toBeCloseTo(
-      env.window.width * MEDIA.title.share,
+      env.window.width -
+        2 * (margin + env.theme.size.hit + env.theme.layout.item),
     );
   }
 });

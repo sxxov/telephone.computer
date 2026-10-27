@@ -376,7 +376,8 @@ test("the strip shows the reply arrow, the message, the suggestion count and a c
     "Show 3 reply suggestions for Wei Jie's message",
   )[0]!;
   expect(button.props.accessibilityRole).toBe("button");
-  expect(glyphs(tree)).toEqual(["reply", "memory", "up", "close"]);
+  // The count is the number alone: no sparkle (AD0-49).
+  expect(glyphs(tree)).toEqual(["reply", "up", "close"]);
   const words = text(tree);
   expect(words).toContain("Wei Jie");
   expect(words).toContain("Can someone pick up Ah Ma from the clinic at 11?");
@@ -388,14 +389,14 @@ test("the strip shows the reply arrow, the message, the suggestion count and a c
   expect(decorations(tree)).toEqual([]);
 });
 
-test("the strip shows the sender's name in the secondary tone over one line of the message, each cut to a line", () => {
+test("the strip shows the sender's name in the secondary tone, cut to a line, over the message, cut to two (ui.md 3.4)", () => {
   const { tree } = strip();
   const lines = nodes(tree, "Text").filter((node) => text(node) !== "3");
   expect(lines.map((node) => text(node))).toEqual([
     "Wei Jie",
     "Can someone pick up Ah Ma from the clinic at 11?",
   ]);
-  for (const line of lines) expect(line.props.numberOfLines).toBe(1);
+  expect(lines.map((line) => line.props.numberOfLines)).toEqual([1, 2]);
   expect(styleOf(lines[0]!).color).toEqual(env.theme.color.text.secondary);
   expect(styleOf(lines[1]!).color).not.toEqual(env.theme.color.text.secondary);
 });
@@ -424,12 +425,8 @@ test("the strip is an ordinary row, never a sheet: one floating control, with fu
 
 test("a strip with no count draws no capsule", () => {
   expect(glyphs(strip({ count: 0 }).tree)).toEqual(["reply", "up", "close"]);
-  expect(glyphs(strip({ count: 1 }).tree)).toEqual([
-    "reply",
-    "memory",
-    "up",
-    "close",
-  ]);
+  expect(glyphs(strip({ count: 1 }).tree)).toEqual(["reply", "up", "close"]);
+  expect(text(strip({ count: 1 }).tree)).toContain("1");
 });
 
 function ask(

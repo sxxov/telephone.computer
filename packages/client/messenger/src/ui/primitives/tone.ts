@@ -5,11 +5,18 @@ import type { Theme } from "../theme/theme";
 /**
  * The colour roles text and glyphs take: `secondary` for supporting text,
  * `tertiary` for decoration only (a chevron), `destructive` for a loss,
- * `onAccent` on the accent fill, `onMedia` on a photo's dark scrim (the time
- * pill), white in both appearances.
+ * `onAccent` on the accent fill, `onMine` on the person's own message bubble
+ * (C144), `onMedia` on a photo's dark scrim (the time pill), white in both
+ * appearances.
  */
 export type Tone =
-  "default" | "secondary" | "tertiary" | "destructive" | "onAccent" | "onMedia";
+  | "default"
+  | "secondary"
+  | "tertiary"
+  | "destructive"
+  | "onAccent"
+  | "onMine"
+  | "onMedia";
 
 /**
  * A glyph's tones: a text tone, the `accent` (a chosen or actionable
@@ -52,6 +59,8 @@ export function toneColor(
       return status.destructive;
     case "onAccent":
       return text.onAccent;
+    case "onMine":
+      return text.onMine;
     case "onMedia":
       return text.onMedia;
     case "accent":

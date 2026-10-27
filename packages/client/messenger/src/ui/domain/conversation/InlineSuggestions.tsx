@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { FadeOut } from "./parts/FadeOut";
-import { hitSlopFor } from "../../primitives/hit";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
@@ -109,9 +108,10 @@ function FirstItem(
 }
 
 /**
- * The second suggestion, the same item as the first, cut after about a line
- * and a half and fading out under a native gradient into the group's
- * surface: it says there is more, and opens the reply sheet.
+ * The second suggestion, the same item as the first: one whole line, fading
+ * out under a native gradient into the group's surface, at whatever text
+ * size (a fixed cut sliced through its letters, AD0-84). It says there is
+ * more, and opens the reply sheet.
  */
 function FadedItem(
   props: r<{ text: string; label: string; onMore: () => void }>,
@@ -119,24 +119,24 @@ function FadedItem(
   const theme = useTheme();
   const item = useItemStyle(true, false);
   return (
-    <View style={[item, { maxHeight: group.faded }]}>
+    <View style={item}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={props.label}
         accessibilityHint="Opens the reply sheet"
         onPress={props.onMore}
-        hitSlop={hitSlopFor(theme, { height: group.faded })}
         {...pressFeedback(
           theme,
           {
-            minHeight: group.faded,
+            minHeight: theme.size.hit,
+            justifyContent: "center",
             paddingHorizontal: theme.spacing[3],
             paddingVertical: group.itemPadV,
           },
           { row: true },
         )}
       >
-        <Text textStyle="body" lines={3}>
+        <Text textStyle="body" lines={1}>
           {props.text}
         </Text>
       </Pressable>
@@ -145,7 +145,12 @@ function FadedItem(
   );
 }
 
-/** What stands in the first item's place while there are no suggestions: the state in words, and its retry. */
+/**
+ * What stands in the first item's place while there are no suggestions: the
+ * state in words, on the message's own text edge, and its retry. The retry
+ * shares the line while both fit and otherwise takes the next one, at its
+ * end, so the words are never squeezed into a column (AD0-84).
+ */
 function Status(props: r<{ status: SuggestionStatus }>) {
   const theme = useTheme();
   const { retry } = props.status;
@@ -155,23 +160,26 @@ function Status(props: r<{ status: SuggestionStatus }>) {
       style={{
         minHeight: theme.size.hit,
         flexDirection: "row",
+        flexWrap: "wrap",
         alignItems: "center",
-        gap: theme.spacing[3],
-        paddingHorizontal: theme.spacing[3],
+        columnGap: theme.spacing[3],
+        paddingLeft: bubble.padH - group.inset,
       }}
     >
-      <View style={{ flex: 1 }}>
+      <View style={{ flexShrink: 1, paddingVertical: theme.spacing[2] }}>
         <Text textStyle="supporting" tone="secondary">
           {props.status.text}
         </Text>
       </View>
       {retry !== undefined && (
-        <Button
-          label={retry.label}
-          emphasis="tertiary"
-          size="small"
-          onPress={retry.onPress}
-        />
+        <View style={{ marginLeft: "auto" }}>
+          <Button
+            label={retry.label}
+            emphasis="tertiary"
+            size="small"
+            onPress={retry.onPress}
+          />
+        </View>
       )}
     </View>
   );
@@ -213,13 +221,9 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
           paddingBottom: group.inset,
         }}
       >
+        {/* The real reply on the suggestions' edges: one inset for every child of the group (AD0-50). */}
         {props.replied !== null && (
-          <View
-            style={{
-              paddingHorizontal: theme.spacing[2],
-              paddingBottom: theme.spacing[1],
-            }}
-          >
+          <View style={{ paddingBottom: theme.spacing[1] }}>
             {props.replied}
           </View>
         )}

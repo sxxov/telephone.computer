@@ -169,7 +169,8 @@ test("the sends stack as one run of the user's bubbles, with a retry only on the
   ];
   const rows = sendRows(records, IOS_RADII, true);
   expect(rows.map((row) => row.gap)).toEqual(["between", "run", "run"]);
-  expect(rows.map((row) => row.bubble.corners.bottomRight)).toEqual([6, 6, 18]);
+  // The last of the run carries the tail, as a single bubble does.
+  expect(rows.map((row) => row.bubble.corners.bottomRight)).toEqual([6, 6, 6]);
   expect(rows.map((row) => row.bubble.corners.topRight)).toEqual([18, 6, 6]);
   expect(rows.map((row) => row.retry)).toEqual([false, false, true]);
   expect(sendRows(records, IOS_RADII, false).some((row) => row.retry)).toBe(

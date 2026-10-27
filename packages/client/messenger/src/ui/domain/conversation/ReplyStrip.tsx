@@ -1,4 +1,4 @@
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import { GlassSurface } from "./parts/GlassSurface";
 import { pressFeedback } from "../../primitives/press";
 import { IconButton } from "../../controls/IconButton";
@@ -26,24 +26,29 @@ export type ReplyStripProps = {
   closeLabel: string;
 };
 
-/** The suggestions' count in a capsule: the Memory glyph and the number, nothing else. */
+/**
+ * The suggestions' count in a capsule: the number alone, no decoration
+ * (AD0-49, AD0-33). On iOS's glass the quiet inset fill shows; on Android the
+ * strip is itself the inset tone, so the capsule is the raised step on it.
+ */
 function Count(props: r<{ count: number }>) {
   const theme = useTheme();
   if (props.count <= 0) return null;
+  const { screen } = theme.color.surface;
   return (
     <View
       accessible={false}
       style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: theme.spacing[1],
+        minWidth: strip.countHeight,
         height: strip.countHeight,
+        alignItems: "center",
+        justifyContent: "center",
         paddingHorizontal: theme.spacing[3],
         borderRadius: strip.countHeight / 2,
-        backgroundColor: theme.color.surface.screen.inset,
+        backgroundColor:
+          theme.platform === "ios" ? screen.inset : screen.raised,
       }}
     >
-      <Icon name="memory" size="caption" tone="accent" />
       <Text textStyle="caption" strong>
         {String(props.count)}
       </Text>
@@ -51,9 +56,53 @@ function Count(props: r<{ count: number }>) {
   );
 }
 
-/** The strip's row: the Reply glyph, the message's clone, and, with a sheet, the count and the chevron. */
+/** With a sheet: the count and the chevron up, the strip's controls. */
+function Controls(props: r<{ count: number }>) {
+  const theme = useTheme();
+  return (
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        gap: theme.spacing[3],
+      }}
+    >
+      <Count count={props.count} />
+      <Icon name="up" size="iconButtonSmall" />
+    </View>
+  );
+}
+
+/** The message's clone: its sender and up to two lines (ui.md 3.4); at large text the controls take a line of their own under it. */
+function Clone(props: r<ReplyStripProps & { controlsBelow: boolean }>) {
+  const theme = useTheme();
+  return (
+    <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[1] }}>
+      <View>
+        <Text textStyle="supporting" strong tone="secondary" lines={1}>
+          {props.name}
+        </Text>
+        <Text textStyle="supporting" lines={2}>
+          {props.text}
+        </Text>
+      </View>
+      {props.controlsBelow && props.expand !== null && (
+        <Controls count={props.count} />
+      )}
+    </View>
+  );
+}
+
+/**
+ * The strip's row: the Reply glyph, the message's clone, and, with a sheet,
+ * the count and the chevron. Its glyphs share one size and one tone, the
+ * close button's (AD0-49). From the large-text threshold the count and the
+ * chevron move under the clone, so the message keeps the width (AD0-73).
+ */
 function Row(props: r<ReplyStripProps>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const controlsBelow = fontScale >= theme.layout.largeTextFrom;
   const box = {
     minHeight: Math.max(strip.minHeight, theme.size.hit),
     flexDirection: "row",
@@ -64,26 +113,18 @@ function Row(props: r<ReplyStripProps>) {
   } as const;
   const content = (
     <>
-      <Icon name="reply" size="supporting" tone="accent" />
+      <Icon name="reply" size="iconButtonSmall" />
       <View
         style={{
           alignSelf: "stretch",
           width: CONVERSATION.quote.bar,
           borderRadius: CONVERSATION.quote.bar,
-          backgroundColor: theme.color.accent.fill,
+          backgroundColor: theme.color.text.secondary,
         }}
       />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text textStyle="supporting" strong tone="secondary" lines={1}>
-          {props.name}
-        </Text>
-        <Text textStyle="supporting" lines={1}>
-          {props.text}
-        </Text>
-      </View>
-      {props.expand !== null && <Count count={props.count} />}
-      {props.expand !== null && (
-        <Icon name="up" size="supporting" tone="secondary" />
+      <Clone {...props} controlsBelow={controlsBelow} />
+      {!controlsBelow && props.expand !== null && (
+        <Controls count={props.count} />
       )}
     </>
   );
@@ -108,7 +149,7 @@ function Row(props: r<ReplyStripProps>) {
 /**
  * The reply's strip (ui.md 3.4), an ordinary row above the composer and the
  * one reply indicator (C137): the reply sheet shrunk back. The Reply glyph, a
- * clone of the message (its sender and a line), the number of suggestions
+ * clone of the message (its sender and two lines), the number of suggestions
  * waiting and a chevron up; tapping it brings the sheet up again. A reply with
  * no sheet shows the same strip without them. The close button at its end
  * ends the reply.
@@ -124,6 +165,7 @@ export function ReplyStrip(props: r<ReplyStripProps>) {
         <IconButton
           icon="close"
           emphasis="tertiary"
+          size="small"
           accessibilityLabel={props.closeLabel}
           onPress={props.onClose}
         />

@@ -56,6 +56,8 @@ export const ICONS = {
   selectText: { ios: "text.cursor", android: "text_select_start" },
   share: { ios: "square.and.arrow.up", android: "share" },
   trash: { ios: "trash", android: "delete" },
+  /** A message that was deleted: the platforms' "no longer here" mark, beside its notice. */
+  removed: { ios: "nosign", android: "block" },
   photo: { ios: "photo", android: "image" },
   photos: { ios: "photo.on.rectangle", android: "photo_library" },
   document: { ios: "doc.text", android: "description" },

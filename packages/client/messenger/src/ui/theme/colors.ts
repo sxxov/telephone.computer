@@ -1,12 +1,14 @@
 import {
   ACCENT,
   ANDROID_TONES,
+  BUBBLE_MINE,
   IOS_HIGH_CONTRAST,
   IOS_TONES,
   MEDIA_SCRIM,
   MONOGRAM,
   NETWORK,
   ON_ACCENT,
+  ON_BUBBLE_MINE,
   ON_MEDIA,
   PRESSED_ON_ACCENT,
   SCRIM,
@@ -70,6 +72,8 @@ export const COLOR_ROLES = {
     tertiary: tone("tertiaryLabel"),
     disabled: tone("disabledLabel"),
     onAccent: both(ON_ACCENT),
+    /** On the person's own message bubble (`accent.mine`): light in both appearances. */
+    onMine: both(ON_BUBBLE_MINE),
     /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
     onMedia: both(ON_MEDIA),
   },
@@ -77,7 +81,11 @@ export const COLOR_ROLES = {
    * The colour the app picks where it needs one (C135): primary buttons,
    * selected pills, unread badges, outgoing bubbles, selection marks, links.
    */
-  accent: { fill: both(ACCENT) },
+  accent: {
+    fill: both(ACCENT),
+    /** The person's own message bubble (C144): the accent in light, a mid-dark grey step in dark, under `text.onMine`. */
+    mine: both(BUBBLE_MINE),
+  },
   status: {
     destructive: status("destructive"),
     destructiveWash: status("destructiveWash"),

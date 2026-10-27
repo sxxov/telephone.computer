@@ -6,7 +6,8 @@ import { SurfaceContext } from "../../primitives/surfaceContext";
 import { Text } from "../../primitives/Text";
 import { Touchable } from "../../primitives/Touchable";
 import { pageSurface } from "../../screens/surfaces";
-import { MEDIA } from "../../theme/media";
+import { screenMargin } from "../../theme/layout";
+import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
 
 export type ConversationHeaderProps = {
@@ -32,20 +33,32 @@ export type ConversationHeaderProps = {
 };
 
 /**
+ * The width a title view has in the bar: the screen less, on each side, the
+ * bar's margin, one bar button (the back chevron, which the system shortens
+ * the back title to when the title needs the room, and Search) and the gap to
+ * it. The iOS title is centred, so both sides are kept; Android's starts
+ * after the back arrow and ends before Search, the same room.
+ */
+function barTitleWidth(theme: r<Theme>, width: number): number {
+  const margin = screenMargin(theme.layout.screenMargins, width).title;
+  return width - 2 * (margin + theme.size.hit + theme.layout.item);
+}
+
+/**
  * The chat's title in the bar (ui.md 3.2): the 36 avatar beside the chat's
  * name, with the network badge and the member count under the name, so it
  * fits the native bar's height. It is one button that opens the chat's
- * settings, and takes at most a share of the screen's width, so a long name
- * stops short of the back button and of the Search button. It sits on the
- * bar's page colour, which the avatar's rings take. Put it in the bar with
- * `useBarActions`' `title`.
+ * settings, and takes all the width between the back button and the Search
+ * button, where a long name ends in an ellipsis (AD0-83; it stopped at about
+ * half the bar). It sits on the bar's page colour, which the avatar's rings
+ * take. Put it in the bar with `useBarActions`' `title`.
  */
 export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const theme = useTheme();
   const screen = useWindowDimensions();
   return (
     <SurfaceContext value={pageSurface(theme, "page")}>
-      <View style={{ maxWidth: screen.width * MEDIA.title.share }}>
+      <View style={{ maxWidth: barTitleWidth(theme, screen.width) }}>
         <Touchable
           onPress={props.onPress}
           accessibilityLabel={props.accessibilityLabel}

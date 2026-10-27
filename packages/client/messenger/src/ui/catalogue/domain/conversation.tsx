@@ -1,5 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
+import { SurfaceContext } from "../../primitives/surfaceContext";
+import { pageSurface } from "../../screens/surfaces";
+import { useTheme } from "../../theme/useTheme";
 import {
   AskField,
   Bubble,
@@ -24,9 +28,34 @@ import {
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
 
+/**
+ * The conversation's page tone under a page's variants: a bubble and the
+ * inline group are raised, lighter than the page (§0 R-1), so on the
+ * catalogue's white page they would not show as they do in a chat.
+ */
+export function OnConversation(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <SurfaceContext value={pageSurface(theme, "page")}>
+      <View
+        style={{
+          padding: theme.spacing[3],
+          borderRadius: theme.radius.card,
+          backgroundColor: theme.color.surface.screen.base,
+        }}
+      >
+        {props.children}
+      </View>
+    </SurfaceContext>
+  );
+}
+
 /** A bubble's corners: the outside 18, the tail 6. */
 const IN = { topLeft: 18, topRight: 18, bottomRight: 18, bottomLeft: 6 };
 const OUT = { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 };
+/** A run of two: tight where they touch, and the last carries the tail. */
+const FIRST_IN = IN;
+const LAST_IN = { topLeft: 6, topRight: 18, bottomRight: 18, bottomLeft: 6 };
 
 function view(overrides: r<Partial<BubbleView>>): BubbleView {
   return {
@@ -47,7 +76,7 @@ function view(overrides: r<Partial<BubbleView>>): BubbleView {
 }
 
 /** The words of a sample bubble, as the conversation draws them. */
-function words(text: string, tone: "default" | "onAccent" | "secondary") {
+function words(text: string, tone: "default" | "onMine" | "secondary") {
   return () => (
     <Text textStyle="body" tone={tone}>
       {text}
@@ -77,32 +106,43 @@ const BUBBLES: readonly { name: string; view: BubbleView; sparkle?: number }[] =
       }),
     },
     {
-      name: "Removed",
+      name: "Removed: the notice, in the secondary label with the removed mark",
       view: view({ removed: true, text: "This message was deleted" }),
+    },
+    {
+      name: "The person's own, removed",
+      view: view({
+        mine: true,
+        corners: OUT,
+        removed: true,
+        text: "You deleted this message",
+      }),
     },
   ];
 
 export function BubblePage() {
   return (
-    <Variants>
-      {BUBBLES.map((sample) => (
-        <Variant key={sample.name} name={sample.name}>
-          <Bubble
-            view={sample.view}
-            words={words(
-              sample.view.text ?? "",
-              sample.view.mine ? "onAccent" : "default",
-            )}
-            media={null}
-            sparkle={
-              sample.sparkle === undefined ? null : (
-                <Sparkle count={sample.sparkle} tone="tint" />
-              )
-            }
-          />
-        </Variant>
-      ))}
-    </Variants>
+    <OnConversation>
+      <Variants>
+        {BUBBLES.map((sample) => (
+          <Variant key={sample.name} name={sample.name}>
+            <Bubble
+              view={sample.view}
+              words={words(
+                sample.view.text ?? "",
+                sample.view.mine ? "onMine" : "default",
+              )}
+              media={null}
+              sparkle={
+                sample.sparkle === undefined ? null : (
+                  <Sparkle count={sample.sparkle} tone="tint" />
+                )
+              }
+            />
+          </Variant>
+        ))}
+      </Variants>
+    </OnConversation>
   );
 }
 
@@ -121,7 +161,16 @@ const ROWS: readonly TimelineEntry<Sample>[] = [
       status: "sent",
     }),
   },
-  { kind: "message", key: "3", view: view({ text: "Booked the table" }) },
+  {
+    kind: "message",
+    key: "3",
+    view: view({ corners: FIRST_IN, text: "Booked the table" }),
+  },
+  {
+    kind: "message",
+    key: "4",
+    view: view({ corners: LAST_IN, text: "8pm, at the usual place" }),
+  },
 ];
 
 /** A list that holds nothing: the catalogue's timeline neither follows nor lifts. */
@@ -151,7 +200,7 @@ export function TimelinePage() {
             <MessageRow
               mine={row.view.mine}
               avatar="none"
-              gap="between"
+              gap={row.view.corners === LAST_IN ? "run" : "between"}
               photo={null}
               grouped={false}
               bubble={
@@ -159,7 +208,7 @@ export function TimelinePage() {
                   view={row.view}
                   words={words(
                     row.view.text ?? "",
-                    row.view.mine ? "onAccent" : "default",
+                    row.view.mine ? "onMine" : "default",
                   )}
                   media={null}
                   sparkle={null}
@@ -175,7 +224,7 @@ export function TimelinePage() {
         anchor={STILL}
         inset={{ top: 8, bottom: 8 }}
         keyboardOffset={0}
-        lift={held ? { key: "3", index: 3, above: 0 } : null}
+        lift={held ? { key: "4", index: 4, above: 0 } : null}
       />
     </ConversationFrame>
   );
@@ -192,50 +241,52 @@ export function InlineSuggestionsPage() {
     />
   );
   return (
-    <Variants>
-      <Variant name="Two suggestions: the quiet fill button, the second fading">
-        <InlineSuggestions
-          bubble={bubble}
-          shown
-          replied={null}
-          suggestions={[
-            "I can send it by 2",
-            "Let me check and get back to you",
-          ]}
-          status={null}
-          onFill={NOTHING}
-          onMore={NOTHING}
-          moreLabel="Show more reply suggestions"
-        />
-      </Variant>
-      <Variant name="A real reply first">
-        <InlineSuggestions
-          bubble={bubble}
-          shown
-          replied={<RepliedQuote name="Daniel" text="On it" />}
-          suggestions={["Thanks Daniel"]}
-          status={null}
-          onFill={NOTHING}
-          onMore={NOTHING}
-          moreLabel="Show more reply suggestions"
-        />
-      </Variant>
-      <Variant name="No suggestions yet">
-        <InlineSuggestions
-          bubble={bubble}
-          shown
-          replied={null}
-          suggestions={[]}
-          status={{
-            text: "Could not prepare suggestions.",
-            retry: { label: "Try again", onPress: NOTHING },
-          }}
-          onFill={NOTHING}
-          onMore={NOTHING}
-          moreLabel="Show more reply suggestions"
-        />
-      </Variant>
-    </Variants>
+    <OnConversation>
+      <Variants>
+        <Variant name="Two suggestions: the quiet fill button, the second fading">
+          <InlineSuggestions
+            bubble={bubble}
+            shown
+            replied={null}
+            suggestions={[
+              "I can send it by 2",
+              "Let me check and get back to you",
+            ]}
+            status={null}
+            onFill={NOTHING}
+            onMore={NOTHING}
+            moreLabel="Show more reply suggestions"
+          />
+        </Variant>
+        <Variant name="A real reply first">
+          <InlineSuggestions
+            bubble={bubble}
+            shown
+            replied={<RepliedQuote name="Daniel" text="On it" />}
+            suggestions={["Thanks Daniel"]}
+            status={null}
+            onFill={NOTHING}
+            onMore={NOTHING}
+            moreLabel="Show more reply suggestions"
+          />
+        </Variant>
+        <Variant name="No suggestions yet">
+          <InlineSuggestions
+            bubble={bubble}
+            shown
+            replied={null}
+            suggestions={[]}
+            status={{
+              text: "Could not prepare suggestions.",
+              retry: { label: "Try again", onPress: NOTHING },
+            }}
+            onFill={NOTHING}
+            onMore={NOTHING}
+            moreLabel="Show more reply suggestions"
+          />
+        </Variant>
+      </Variants>
+    </OnConversation>
   );
 }
 
@@ -317,7 +368,7 @@ export function SendRowPage() {
   const bubble = (
     <Bubble
       view={view({ mine: true, corners: OUT, text: "See you at 8" })}
-      words={words("See you at 8", "onAccent")}
+      words={words("See you at 8", "onMine")}
       media={() => <SendAttachment icon="photo" label="Photo: lunch.jpg" />}
       sparkle={null}
     />
@@ -352,12 +403,16 @@ export function SendRowPage() {
   );
 }
 
-/** The composer's dock over a dimmed page: what floats over the timeline while the reply sheet is up. */
+/**
+ * The composer's dock at rest: the reply's strip floating over the page, with
+ * no band behind it. The scrim comes only with the expanded reply sheet, and
+ * the timeline's hold dims the rest of the screen with it (AD0-45).
+ */
 export function ComposerDockPage() {
   return (
     <ConversationFrame>
       <FloatingLayer keyboardOffset={0}>
-        <ComposerDock bottom={24} onHeight={NOTHING} dimmed>
+        <ComposerDock bottom={24} onHeight={NOTHING} dimmed={false}>
           <ReplyStrip
             name="Mei"
             text="明天的会议几点开始?"

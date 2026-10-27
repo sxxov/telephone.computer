@@ -17,8 +17,9 @@ type Side = "left" | "right";
 /**
  * The corners of a bubble. Outer corners are `bubble` (18). A corner that
  * touches a neighbouring bubble of the same sender is `bubbleJoined` (6), and
- * so is a single bubble's tail corner at the bottom, on the sender's side.
- * The last bubble of a run has no tail: only its top touches.
+ * so is the tail corner at the bottom, on the sender's side, of a single
+ * bubble and of the last of a run (AD0-47, as Messages and WhatsApp draw it):
+ * on the sender's side the bottom corner is always tight.
  */
 export function bubbleCorners(
   position: StackPosition,
@@ -27,9 +28,9 @@ export function bubbleCorners(
 ): CornerRadii {
   const side: Side = mine ? "right" : "left";
   const touchesAbove = position === "middle" || position === "last";
-  const touchesBelow = position !== "last";
+  // Below, a bubble touches the next of its run or carries the tail.
   const edge = (above: boolean): number =>
-    (above ? touchesAbove : touchesBelow) ? radius.bubbleJoined : radius.bubble;
+    !above || touchesAbove ? radius.bubbleJoined : radius.bubble;
   const outer = corners(radius.bubble);
   return side === "left"
     ? { ...outer, topLeft: edge(true), bottomLeft: edge(false) }

@@ -54,7 +54,7 @@ test("a single bubble has a 6 pt tail corner on its sender's side; the rest are 
   });
 });
 
-test("stacked bubbles are 6 pt where they touch: first below, middle above and below, last above only", () => {
+test("stacked bubbles are 6 pt where they touch: first below, middle above and below; the last carries the tail", () => {
   const radius = IOS_RADII;
   // The user's side is the right.
   expect(bubbleCorners("first", true, radius)).toMatchObject({
@@ -65,10 +65,10 @@ test("stacked bubbles are 6 pt where they touch: first below, middle above and b
     topRight: 6,
     bottomRight: 6,
   });
-  // The last has no tail: the bottom is round.
+  // The last of a run carries the tail on its sender's side, as a single bubble does (AD0-47).
   expect(bubbleCorners("last", true, radius)).toMatchObject({
     topRight: 6,
-    bottomRight: 18,
+    bottomRight: 6,
   });
   // The other side is mirrored, and the far side stays 18.
   expect(bubbleCorners("middle", false, radius)).toEqual({
@@ -78,7 +78,7 @@ test("stacked bubbles are 6 pt where they touch: first below, middle above and b
     bottomLeft: 6,
   });
   expect(bubbleCorners("first", true, radius).topLeft).toBe(18);
-  expect(bubbleCorners("last", false, radius).bottomLeft).toBe(18);
+  expect(bubbleCorners("last", false, radius).bottomLeft).toBe(6);
   // Android uses the same corners.
   expect(bubbleCorners("single", true, ANDROID_RADII).bottomRight).toBe(6);
 });

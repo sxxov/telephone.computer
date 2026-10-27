@@ -13,7 +13,7 @@ const OVERLAP = 0.45;
 /** The glyph tone each tone draws in. */
 const TONE_COLOR = {
   tint: "accent",
-  onBubble: "onAccent",
+  onBubble: "onMine",
   onFixed: "onMedia",
 } as const satisfies Record<string, IconTone>;
 

@@ -13,7 +13,7 @@ import {
 import { CONVERSATION } from "../../theme/conversation";
 import { cornerStyle } from "../../theme/radius";
 import { useTheme } from "../../theme/useTheme";
-import { Meta, NameLine, QuoteBox } from "./BubbleParts";
+import { Meta, NameLine, QuoteBox, RemovedNotice } from "./BubbleParts";
 import {
   photoCorners,
   sparkleRoom,
@@ -281,10 +281,13 @@ const ON_SCREEN = { scope: "screen", level: "base", fill: null } as const;
 /**
  * One message's bubble (ui.md 3.2): an incoming one is a raised surface,
  * lighter than the page in light and dark on both platforms (§0 R-1), the
- * user's own the accent with the opposite neutral's text. Corners are the
- * bubble's outside and tight where it touches its neighbour; a photo is inset
- * with concentric corners and carries the time in a pill; the memory sparkle
- * sits inside at the top-right. No shadow (§0 R-9): the reply sheet's lift
+ * user's own the `accent.mine` role with its own text colour (the accent in
+ * light, a mid-dark grey with light text in dark, C144); a deleted message
+ * is its notice, set apart in the secondary label with the removed mark.
+ * Corners are the bubble's outside and tight where it touches its neighbour,
+ * with the tail on the sender's side under a single bubble and the last of a
+ * run; a photo is inset with concentric corners and carries the time in a
+ * pill; the memory sparkle sits inside at the top-right. No shadow (§0 R-9): the reply sheet's lift
  * sets the bubble apart by dimming what is around it (`Timeline`). A long
  * press asks for the message's options where it is given a handler. The
  * whole bubble reads as one element to a screen reader, with its actions;
@@ -299,7 +302,11 @@ export function Bubble(props: r<BubbleProps>) {
   const most = props.grouped === true ? "100%" : bubble.share;
   const width = props.width ?? most;
   const surface = resolveSurface(theme, ON_SCREEN, "raised", undefined);
-  const words = props.words === null ? null : props.words(longPress?.press);
+  const words = view.removed ? (
+    <RemovedNotice text={view.text ?? ""} mine={view.mine} />
+  ) : props.words === null ? null : (
+    props.words(longPress?.press)
+  );
   const body = { view, media: props.media, room, words };
   // A bubble with nothing to press is a view: only what acts is a button to a screen reader.
   const acts = longPress !== undefined || props.onPress !== undefined;
@@ -315,7 +322,7 @@ export function Bubble(props: r<BubbleProps>) {
           {...(longPress === undefined ? {} : { onLongPress: longPress.press })}
           {...tapOf(props.onPress)}
           style={surfaceStyle(view, photo, {
-            mine: theme.color.accent.fill,
+            mine: theme.color.accent.mine,
             theirs: surface.fill,
           })}
         >

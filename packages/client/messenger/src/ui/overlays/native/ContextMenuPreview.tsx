@@ -22,8 +22,11 @@ export function PreviewContextMenu(
   return (
     <ContextPreviewView
       actions={previewActions(props)}
-      // The lifted preview keeps the bubble's own corners.
-      cornerRadius={theme.radius.bubble}
+      // The lifted preview keeps the bubble's own corners: the module clips it
+      // to one radius, so the clip is the tightest corner a bubble has (its
+      // tail), and the bubble's own rounder corners show inside it unchanged.
+      // A clip at the outer radius rounded the tail off (635d7d97).
+      cornerRadius={theme.radius.bubbleJoined}
       onActionChosen={(event) => chooseAction(props, event.nativeEvent.key)}
     >
       {/* The module lifts its first child: one view around the content. */}

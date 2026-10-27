@@ -272,7 +272,8 @@ test("a message's long press is the system context menu over a shadowless previe
       group: "keep",
     },
   ]);
-  expect(preview?.props.cornerRadius).toBe(env.theme.radius.bubble);
+  // Clipped at the bubble's tightest corner, so its own corners show unchanged in the lift.
+  expect(preview?.props.cornerRadius).toBe(env.theme.radius.bubbleJoined);
   expect(text(preview)).toBe("See you at 8");
   (preview?.props.onActionChosen as (event: unknown) => void)({
     nativeEvent: { key: "reply" },
@@ -315,7 +316,7 @@ test("with the preview module the palette is checked actions, the memories are a
       ],
       onReact: (emoji: string) => chosen.push(`react ${emoji}`),
       remove: {
-        label: "Remove Reaction",
+        label: "Remove reaction",
         onPress: () => chosen.push("remove"),
       },
     },
@@ -346,7 +347,7 @@ test("with the preview module the palette is checked actions, the memories are a
   expect(actions.map((action) => action.title)).toEqual([
     "👍 Thumbs up",
     "❤️ Love",
-    "Remove Reaction",
+    "Remove reaction",
     "Reply",
     "Archive",
     "Clinic check-up",
@@ -364,8 +365,13 @@ test("with the preview module the palette is checked actions, the memories are a
   expect(actions.find((action) => action.key === "archive")?.disabled).toBe(
     true,
   );
+  // The reactions and their Remove are one untitled section, set apart from the actions.
+  const reactions = actions.filter((action) => action.key.startsWith("react:"));
+  expect(reactions).toHaveLength(3);
+  expect(new Set(reactions.map((action) => action.group)).size).toBe(1);
+  expect(reactions[0]?.groupTitle).toBeUndefined();
   // The memories are one titled section, the second line under the first.
-  const memories = actions.filter((action) => action.group !== undefined);
+  const memories = actions.filter((action) => action.groupTitle !== undefined);
   expect(memories.map((action) => action.key)).toEqual(["memory:1", "all"]);
   expect(new Set(memories.map((action) => action.group)).size).toBe(1);
   expect(memories.map((action) => action.groupTitle)).toEqual([

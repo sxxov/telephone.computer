@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  Bubble,
   Button,
   ContextMenu,
   dialogs,
@@ -23,6 +24,7 @@ import {
   type TellOptions,
 } from "../../index";
 import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
+import { OnConversation } from "../domain/conversation";
 
 /** The query a page opens a state with (`?open=choose`), so a capture needs no tap. */
 function useOpened(): string | undefined {
@@ -94,6 +96,39 @@ export function MenuPage() {
   );
 }
 
+/**
+ * The message the menu lifts, drawn as the conversation draws it: an opaque
+ * bubble on the conversation's page, so the lifted preview, which has no
+ * platter of its own, never shows the page through it where the system moves
+ * it to make room for the menu (AD0-20: plain text showed the row under it).
+ */
+/** The sample message's words: two lines, as wide as a bubble grows. */
+const TEXT = "See you at 8, I will bring the cake and the candles";
+
+function Message() {
+  return (
+    <Bubble
+      view={{
+        mine: false,
+        corners: { topLeft: 18, topRight: 18, bottomRight: 18, bottomLeft: 6 },
+        name: null,
+        quote: null,
+        text: TEXT,
+        removed: false,
+        time: "08:44",
+        sentAt: 0,
+        edited: false,
+        status: null,
+        photo: false,
+        label: `${TEXT}, 08:44`,
+      }}
+      words={() => <Text textStyle="body">{TEXT}</Text>}
+      media={null}
+      sparkle={null}
+    />
+  );
+}
+
 const CONTEXT: Omit<ContextMenuProps, "children"> = {
   id: "sample",
   items: [
@@ -124,7 +159,7 @@ const REACTIONS: NonNullable<ContextMenuProps["reactions"]> = {
     { emoji: "😂", label: "Laugh", accessibilityLabel: "React with Laugh" },
   ],
   onReact: NOTHING,
-  remove: { label: "Remove Reaction", onPress: NOTHING },
+  remove: { label: "Remove reaction", onPress: NOTHING },
 };
 
 const MEMORIES: NonNullable<ContextMenuProps["sections"]> = [
@@ -155,16 +190,20 @@ export function ContextMenuPage() {
         sections, a disabled item and the memories under their title; the full
         SwiftUI menu where it does not), selection mode on Android.
       </Note>
-      <Variant name="Actions">
-        <ContextMenu {...CONTEXT}>
-          <Text textStyle="body">See you at 8</Text>
-        </ContextMenu>
-      </Variant>
-      <Variant name="With the reactions palette and the message's memories">
-        <ContextMenu {...CONTEXT} reactions={REACTIONS} sections={MEMORIES}>
-          <Text textStyle="body">See you at 8</Text>
-        </ContextMenu>
-      </Variant>
+      <OnConversation>
+        <Variants>
+          <Variant name="Actions">
+            <ContextMenu {...CONTEXT}>
+              <Message />
+            </ContextMenu>
+          </Variant>
+          <Variant name="With the reactions palette and the message's memories">
+            <ContextMenu {...CONTEXT} reactions={REACTIONS} sections={MEMORIES}>
+              <Message />
+            </ContextMenu>
+          </Variant>
+        </Variants>
+      </OnConversation>
     </Variants>
   );
 }

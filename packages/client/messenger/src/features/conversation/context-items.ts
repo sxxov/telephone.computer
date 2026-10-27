@@ -21,7 +21,7 @@ import type { ReactionChoice } from "./reactions";
 // Android selection bar's actions and overflow. The words are the feature's.
 
 /** The words of the item that takes the account's reaction back. */
-const REMOVE_REACTION = "Remove Reaction";
+const REMOVE_REACTION = "Remove reaction";
 /** What a screen reader calls the palette. */
 const REACTIONS = "Reactions";
 /** The title of the section that lists the message's memories. */
@@ -65,7 +65,7 @@ export function reactionOptions(
   });
 }
 
-/** The reaction palette with the account's own picked, and Remove Reaction when it has one; undefined where the chat's source takes none. */
+/** The reaction palette with the account's own picked, and Remove reaction when it has one; undefined where the chat's source takes none. */
 export function contextReactions(
   menu: r<MessageMenu>,
 ): ContextReactions | undefined {

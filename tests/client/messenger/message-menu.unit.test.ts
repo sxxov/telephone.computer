@@ -362,7 +362,7 @@ test("the items are the reactions, then each action with its symbol, in the orde
     symbol: button.props.systemImage,
   }));
   expect(labels).toEqual([
-    { label: "Remove Reaction", symbol: ICONS.close.ios },
+    { label: "Remove reaction", symbol: ICONS.close.ios },
     { label: "Reply", symbol: ICONS.reply.ios },
     { label: "Forward", symbol: ICONS.forwardMessage.ios },
     { label: "Copy", symbol: ICONS.copy.ios },
@@ -416,12 +416,12 @@ test("the reactions are the system's palette with the account's own picked, and 
   expect(calls).toEqual(["react 😂"]);
 });
 
-test("Remove Reaction takes the account's reaction back, and is not offered when it has none", () => {
+test("Remove reaction takes the account's reaction back, and is not offered when it has none", () => {
   const { tree, calls } = iosMenu();
-  call(pressable(tree, "Remove Reaction"), "onPress");
+  call(pressable(tree, "Remove reaction"), "onPress");
   expect(calls).toEqual(["remove reaction"]);
   const none = iosMenu({ palette: { choices, selected: null, own: null } });
-  expect(text(items(none.tree))).not.toContain("Remove Reaction");
+  expect(text(items(none.tree))).not.toContain("Remove reaction");
   expect(nodes(items(none.tree), "Picker")).toHaveLength(1);
   // A chat whose source takes no reactions has no palette.
   const without = iosMenu({ palette: null });
@@ -458,10 +458,9 @@ test("the message's memories are a section inside the menu, each with its owner,
     "Mei likes tea",
     "Shared",
   ]);
-  expect(rows[2]!.props).toMatchObject({
-    label: "View all message memories…",
-    systemImage: ICONS.forward.ios,
-  });
+  // A section's items are words only: one leading edge in the menu (AD0-21).
+  expect(rows[2]!.props).toMatchObject({ label: "View all message memories…" });
+  expect(rows[2]!.props.systemImage).toBeUndefined();
   call(rows[0]!, "onPress");
   call(rows[1]!, "onPress");
   call(rows[2]!, "onPress");
@@ -489,7 +488,7 @@ test("nothing the connectors cannot do is listed, and a message with nothing to 
   onIos();
 });
 
-test("in a build with the preview module the same menu is its list of actions: the palette, Remove Reaction, the actions and the memories as a titled section", () => {
+test("in a build with the preview module the same menu is its list of actions: the palette, Remove reaction, the actions and the memories as a titled section", () => {
   useThemeKind("ios");
   onIos();
   contextPreview.available = true;
@@ -518,7 +517,7 @@ test("in a build with the preview module the same menu is its list of actions: t
     "😮 Surprised",
     "😢 Sad",
     "🙏 Folded hands",
-    "Remove Reaction",
+    "Remove reaction",
     "Reply",
     "Copy",
     "Ah Ma's clinic check-up is every second Saturday",

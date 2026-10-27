@@ -39,8 +39,8 @@ test("a sparkle on the user's own bubble is drawn light, where the tint would no
     )[0]?.props.tintColor;
   expect(glyph()).toBe(env.theme.color.accent.fill);
   expect(glyph("tint")).toBe(env.theme.color.accent.fill);
-  // The outgoing bubble is the accent, so the sparkle on it is the accent's opposite neutral.
-  expect(glyph("onBubble")).toBe(env.theme.color.text.onAccent);
+  // On the user's own bubble the sparkle takes the colour that reads on it (C144).
+  expect(glyph("onBubble")).toBe(env.theme.color.text.onMine);
 });
 
 test("a tappable sparkle is a button with a full touch area that names the memories; a plain one is an image", () => {

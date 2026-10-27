@@ -30,6 +30,9 @@ function Attach(props: r<ComposerRowProps>) {
  * Android: the row is Material's, each piece its own: the Attach button, the
  * field on a tonal capsule with the refine glyph inside it, and Send as the
  * filled icon button. The pieces line up at the bottom as the field grows.
+ * The field's corner is half its one-line height, as iOS's glass field is: a
+ * capsule at one line, a rounded rectangle beyond it, so its curves never
+ * cut the text or the refine glyph (AD0-61).
  */
 export function ComposerRowAndroid(props: r<ComposerRowProps>) {
   const theme = useTheme();
@@ -48,7 +51,7 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           flex: 1,
           flexDirection: "row",
           alignItems: "flex-end",
-          borderRadius: theme.radius.control,
+          borderRadius: theme.radius.messageField,
           backgroundColor: theme.color.surface.screen.inset,
           overflow: "hidden",
         }}

@@ -4,10 +4,10 @@ import { linkLabel, type LinkTarget, type TextPart } from "../message-links";
 export type MessageTextProps = {
   parts: readonly TextPart[];
   /**
-   * The words' colour role: `default` in an incoming bubble, `onAccent` in
+   * The words' colour role: `default` in an incoming bubble, `onMine` in
    * the person's own, `secondary` for a removed message. Links take it too.
    */
-  tone: "default" | "onAccent" | "secondary";
+  tone: "default" | "onMine" | "secondary";
   /** What a tap on a link does. */
   onOpen: (target: r<LinkTarget>) => void;
   /** A long press on a link starts the message's options too, as a long press on the rest of the bubble does. */

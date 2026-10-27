@@ -42,9 +42,9 @@ const STRIP: CalloutProps = {
   body: "Replying to Aisha: See you at 8, and bring the cake",
 };
 
-/** Typing turns Send on and a tap on it clears the field, as in the conversation. */
+/** Typing turns Send on and a tap on it clears the field, as in the conversation; it opens typed, so the page shows the state (AD0-52). */
 function Typing() {
-  const [text, setText] = useState("");
+  const [text, setText] = useState("See you at 8");
   return (
     <Composer
       {...BASE}

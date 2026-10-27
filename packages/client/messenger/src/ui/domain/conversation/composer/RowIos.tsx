@@ -104,7 +104,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
                 glassEffect({
                   glass: { variant: "regular" },
                   shape: "roundedRectangle",
-                  cornerRadius: hit / 2,
+                  cornerRadius: theme.radius.messageField,
                 }),
               ]}
             >

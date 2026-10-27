@@ -27,10 +27,15 @@ export function offersNothing(offer: r<ContextOffer>): boolean {
  * keys of items and sections are the caller's own, one set across both. A
  * group of items, and each section, is an inline section of the module's menu
  * (a section under its title, an item with its second line); the reactions
- * are plain actions, the picked one checked, until the module draws a palette.
+ * and their Remove are one inline section of their own, set apart from the
+ * actions, the picked one checked, until the module draws a palette. A
+ * section's items are words only: a glyph on one of them (the memories'
+ * "View all…") gave the menu a second leading edge (AD0-21).
  */
 const REACT = "react:";
 const REMOVE = `${REACT}remove`;
+/** The group the reactions share in the module's menu. */
+const REACTIONS = `${REACT}group`;
 
 /** The group a section's items share, apart from the caller's own group names. */
 const SECTION = "section:";
@@ -42,7 +47,9 @@ function itemAction(
   return {
     key: item.key,
     title: item.label,
-    ...(item.icon === undefined ? {} : { systemImage: ICONS[item.icon].ios }),
+    ...(item.icon === undefined || section !== undefined
+      ? {}
+      : { systemImage: ICONS[item.icon].ios }),
     destructive: item.tone === "destructive",
     ...(item.disabled === true ? { disabled: true } : {}),
     ...(item.selected === true ? { picked: true } : {}),
@@ -61,6 +68,7 @@ function reactionActions(reactions: r<ContextReactions>): ContextAction[] {
       key: `${REACT}${option.emoji}`,
       title: `${option.emoji} ${option.label}`,
       destructive: false,
+      group: REACTIONS,
       ...(option.picked === true ? { picked: true } : {}),
     })),
     ...(reactions.remove === undefined
@@ -71,6 +79,7 @@ function reactionActions(reactions: r<ContextReactions>): ContextAction[] {
             title: reactions.remove.label,
             systemImage: ICONS.close.ios,
             destructive: false,
+            group: REACTIONS,
           },
         ]),
   ];

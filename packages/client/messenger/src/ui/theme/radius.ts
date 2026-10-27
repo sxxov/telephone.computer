@@ -56,6 +56,8 @@ type RadiusRoles = {
   inlineCardJoined: number;
   /** A large button's capsule as a number, for a native button that takes one (Sign in with Apple): half its height. */
   buttonLarge: number;
+  /** The message field of the composer: a capsule at one line (half the touch target it is as tall as), the same corner as it grows (AD0-61). */
+  messageField: number;
 };
 
 /** How far a row sits inside a timeline card. */
@@ -80,6 +82,7 @@ const IOS_ROLES: RadiusRoles = {
   inlineCardInner: concentric(20, CARD_INSET),
   inlineCardJoined: M3_CORNER.extraSmall,
   buttonLarge: IOS_SIZES.control.button.large / 2,
+  messageField: IOS_SIZES.hit / 2,
 };
 
 /** Android: M3 Expressive (ui.md 1.10). */
@@ -101,6 +104,7 @@ const ANDROID_ROLES: RadiusRoles = {
   inlineCardInner: concentric(M3_CORNER.large, CARD_INSET),
   inlineCardJoined: M3_CORNER.extraSmall,
   buttonLarge: ANDROID_SIZES.control.button.large / 2,
+  messageField: ANDROID_SIZES.hit / 2,
 };
 
 /**

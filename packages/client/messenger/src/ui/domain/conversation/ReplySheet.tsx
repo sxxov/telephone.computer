@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+} from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { hitSlopFor } from "../../primitives/hit";
 import { SheetHandle } from "../../overlays/native/SheetHandle";
@@ -10,6 +13,9 @@ import { useTheme } from "../../theme/useTheme";
 import { useSheetDrag } from "./sheetDrag";
 
 const { grabber } = CONVERSATION.sheet;
+
+/** The gesture root around the handle: its own size, not the root's default of filling the screen. */
+const GESTURE_ROOT = { flex: 0 } as const;
 
 export type ReplySheetProps = {
   /** How tall the sheet may be; its suggestions scroll inside it beyond. */
@@ -98,15 +104,22 @@ export function ReplySheet(props: r<ReplySheetProps>) {
         }}
       >
         <Surface level="base" context="modal" shape="none">
-          {/* A drag down takes hold of the handle. */}
-          <GestureDetector gesture={drag.gesture}>
-            <View>
-              <Handle
-                onCollapse={props.onCollapse}
-                label={props.collapseLabel}
-              />
-            </View>
-          </GestureDetector>
+          {/*
+           * A drag down takes hold of the handle. The sheet brings the root
+           * its gesture needs, so it works wherever it is drawn (its
+           * catalogue page crashed without one); under the conversation's
+           * own root, gesture-handler keeps the outer one.
+           */}
+          <GestureHandlerRootView style={GESTURE_ROOT}>
+            <GestureDetector gesture={drag.gesture}>
+              <View>
+                <Handle
+                  onCollapse={props.onCollapse}
+                  label={props.collapseLabel}
+                />
+              </View>
+            </GestureDetector>
+          </GestureHandlerRootView>
           {props.replied !== null && (
             <View
               style={{

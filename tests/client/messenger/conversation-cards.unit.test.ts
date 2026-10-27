@@ -186,12 +186,14 @@ test("the second suggestion is the same item as the first, fading out under a na
       borderRadius: env.theme.radius.inlineCardInner,
       overflow: "hidden",
     });
-  const lines = nodes(tree, "Text").filter(
-    (node) => node.props.numberOfLines === 3,
-  );
-  expect(lines.map((line) => text(line))).toEqual([OPTIONS[0]!, OPTIONS[1]!]);
-  // The second is cut and fades: clear at its top to the group's own surface at its bottom, a native vector gradient.
-  expect(styleOf(boxes[1]!).maxHeight).toBe(40);
+  const lines = nodes(tree, "Text").map((node) => [
+    text(node),
+    node.props.numberOfLines,
+  ]);
+  expect(lines).toContainEqual([OPTIONS[0]!, 3]);
+  // The second is one whole line, never cut through its letters, and fades: clear at its top to the group's own surface at its bottom, a native vector gradient.
+  expect(lines).toContainEqual([OPTIONS[1]!, 1]);
+  expect(styleOf(boxes[1]!).maxHeight).toBeUndefined();
   const [fade] = nodes(boxes[1], "Svg");
   expect(fade?.props).toMatchObject({
     pointerEvents: "none",
