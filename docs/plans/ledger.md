@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-46 done — 2026-10-27
+
+- **Change (art director round 2, controls, theme and feedback):** a quiet control on an inset surface takes the new `surface.onInset` role, so callout actions and chips on a raised group stay visible in iOS light (AD2-1); iOS symbols are one weight step heavier than the words beside them at every weight and every standalone glyph is medium (AD2-4, AD0-9); the iOS plain snackbar shows its message (AD2-14); the kit hook `useSignOutLook` (iOS destructive red, Android primary tone) and the List section page match Settings (AD0-98); iOS `radius.sheet` 40 (AD0-17); catalogue: the on-accent sample is a circle (AD2-16), the action area picker is a ChipBar (AD0-32), the ScreenHeader page is one raised group (AD0-64), the Form block marks the current plan with ChoiceCard's status in RM (AD2-19).
+- **Behaviour changes:** heavier iOS symbols beside regular text and on standalone glyphs; white quiet controls on inset surfaces.
+- **Open:** AD1-17 reproduces only when the text size changes under a running app (a capture artefact; all three pages keep the large title after a restart); SwiftUI symbols in patterns/lists/fields and MenuIos set their own weights; the Plans screens still put "Current plan" in the title (UL-48).
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-46/; the card's run: 237 messenger unit files each alone (2,017 pass).
+- **Gate:** all 286 messenger, contracts and snapshot files each in its own process (62 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `a6df5f80`.
+
 ## UL-47 done — 2026-10-27
 
 - **Change (art director round 2, lists, fields and search):** GroupedList no longer keeps FlashList's first item fixed and pads its own top from the bar on iOS, so recent searches never lie over the scope pills (AD2-9: a late-arriving section and an inset race); from the xxL text size an iOS row puts its value, bar or button under the title at its own width (AD2-11, AD0-84, `lists/native/rowTrailingIos.tsx`); the iOS content search field takes the header's placeholder tone and magnifier size (AD2-15); RowContent and `identity/tones.ts` state the tile rule (accent only on rows that add, AD2-2); the picked strip labels a number chat by its name, never "+1" (AD2-18).
