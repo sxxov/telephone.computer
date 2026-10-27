@@ -152,9 +152,12 @@ function placeOf(order: readonly Node[], words: string): number {
   const at = order.findIndex(
     (node) =>
       node.props.accessibilityLabel === words ||
-      [node.props.children]
-        .flat()
-        .some((child) => typeof child === "string" && child.includes(words)),
+      [node.props.children].flat().some(
+        (child) =>
+          typeof child === "string" &&
+          // A row's supporting text keeps its last words tied with no-break spaces (AD3-3).
+          child.replaceAll("\u00A0", " ").includes(words),
+      ),
   );
   expect(at).toBeGreaterThanOrEqual(0);
   return at;

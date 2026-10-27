@@ -87,7 +87,12 @@ type SwiftUIFont =
   | { textStyle: SwiftUITextStyle; weight: SwiftUIWeight }
   | { size: number; weight: SwiftUIWeight };
 /** What a Compose `Text` style takes for a style. */
-type ComposeFont = { typography: TypographyStyle; fontWeight: FontWeight };
+type ComposeFont = {
+  typography: TypographyStyle;
+  fontWeight: FontWeight;
+  /** How Compose breaks its lines: balanced for a paragraph, short balanced lines for a heading or a label (AD3-3). */
+  lineBreak: "paragraph" | "heading";
+};
 
 type IosStyle = TextStyleRole & { swiftUI: SwiftUIFont };
 type AndroidStyle = TextStyleRole & { compose: ComposeFont };
@@ -200,7 +205,11 @@ function android(
     rn: rn(metrics, weight, M3_TRACKING[typography], options),
     ramp: undefined,
     strong: weight === "400" ? "500" : "600",
-    compose: { typography, fontWeight: weight },
+    compose: {
+      typography,
+      fontWeight: weight,
+      lineBreak: typography.startsWith("body") ? "paragraph" : "heading",
+    },
   };
 }
 

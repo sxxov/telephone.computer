@@ -8,7 +8,6 @@ import {
   accessibilityLabel,
   buttonStyle,
   fixedSize,
-  font,
   foregroundStyle,
   frame,
   padding,
@@ -23,7 +22,7 @@ import { useGlyphBox } from "../../primitives/iconSize";
 import { NativeHost } from "../../primitives/NativeHost";
 import { ICONS } from "../../icons";
 import { NativeText } from "../../primitives/NativeText";
-import { useGlyphSize } from "../../symbols";
+import { standaloneFont, useGlyphSize } from "../../symbols";
 import { useTheme } from "../../theme/useTheme";
 
 /** What an (i) explains, and how a screen reader names it. */
@@ -64,7 +63,7 @@ export function IosInfoPopover(
             <Image
               systemName={ICONS.info.ios}
               modifiers={[
-                font({ size: glyph }),
+                standaloneFont(glyph),
                 foregroundStyle(theme.color.text.secondary),
               ]}
             />

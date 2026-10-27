@@ -3,7 +3,6 @@ import {
   accessibilityLabel,
   buttonStyle,
   disabled as disabledModifier,
-  font,
   foregroundStyle,
   frame,
   progressViewStyle,
@@ -21,7 +20,8 @@ import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
 import { iosDisabledFill, iosFill } from "./native/iosFill";
-import { STANDALONE_WEIGHT, useGlyphBox } from "../primitives/iconSize";
+import { useGlyphBox } from "../primitives/iconSize";
+import { standaloneFont } from "../symbols";
 import { useLayout } from "../primitives/layout";
 import type {
   ActionTone,
@@ -162,7 +162,7 @@ export function SwiftIconButton(props: r<{ look: IconLook }>) {
           systemName={ICONS[look.icon].ios}
           modifiers={[
             // The one weight of a symbol on its own, as `Icon` draws it (AD2-4).
-            font({ size: glyph, weight: STANDALONE_WEIGHT }),
+            standaloneFont(glyph),
             foregroundStyle(ink),
             ...circle,
           ]}

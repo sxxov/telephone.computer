@@ -23,6 +23,8 @@ const Button = await load("controls/index.ts", "Button");
 const IconButton = await load("controls/index.ts", "IconButton");
 const useBarActions = await load("controls/index.ts", "useBarActions");
 const Icon = await load("primitives/Icon.tsx", "Icon");
+const { STANDALONE_WEIGHT, symbolWeight, viewWeight } =
+  await import("../../../packages/client/messenger/src/ui/primitives/iconSize");
 const noop = () => undefined;
 const IOS: ThemeKind[] = ["ios", "ios-dark"];
 const ANDROID: ThemeKind[] = ["android", "android-dark"];
@@ -126,7 +128,7 @@ test("iOS: every button label is the button style, semibold, so a tertiary is dr
   }
 });
 
-test("iOS: the filled destructive button's label is white in both appearances (AD0-4)", async () => {
+test("iOS: the filled destructive button's label is the ink of the destructive red, in both appearances (AD3-4)", async () => {
   for (const kind of IOS) {
     const tree = await drawOn(kind, Button, {
       label: "Delete",
@@ -138,10 +140,6 @@ test("iOS: the filled destructive button's label is white in both appearances (A
       modifierOf(nodes(tree, "SwiftText")[0]!, "foregroundStyle").style,
     ).toBe(env.theme.color.text.onDestructive);
   }
-  useThemeKind("ios-dark");
-  expect(env.theme.color.text.onDestructive).not.toBe(
-    env.theme.color.text.onAccent,
-  );
 });
 
 test("iOS: at the large text sizes a compact button keeps the width of its words, in a row or beside another, and a long label wraps within the page's content (AD0-105, AD1-16)", async () => {
@@ -181,26 +179,33 @@ test("iOS: at the large text sizes a compact button keeps the width of its words
   );
 });
 
-test("iOS: a symbol is one weight step heavier than the words beside it at every weight, and a standalone one takes the one standalone weight (AD0-9, AD2-4)", () => {
+test("iOS: a symbol is one weight step heavier than the words beside it at every weight, a standalone one takes the one standalone weight, and `Icon` asks the symbol view for the step above the SwiftUI weight so both draw one stroke (AD0-9, AD2-4, AD3-1)", () => {
   useThemeKind("ios");
-  const beside = draw(Icon, { name: "people", size: "smallButton" });
-  expect(nodes(beside, "SymbolView")[0]?.props.weight).toBe("bold");
-  // Beside regular words the symbol is no hairline: medium, the step above them.
-  const body = draw(Icon, { name: "people", size: "body" });
-  expect(nodes(body, "SymbolView")[0]?.props.weight).toBe("medium");
+  // The mapping the SwiftUI views set (`symbolFont`, `standaloneFont`): one step above the words.
+  expect(
+    (["regular", "medium", "semibold", "bold"] as const).map(symbolWeight),
+  ).toEqual(["medium", "semibold", "bold", "heavy"]);
+  expect(STANDALONE_WEIGHT).toBe("medium");
+  // `Icon` draws through expo-symbols' view, whose strokes are one step lighter: the step above each of those.
+  const weightOf = (props: r<Record<string, unknown>>) =>
+    nodes(draw(Icon, { name: "people", ...props }), "SymbolView")[0]?.props
+      .weight;
+  expect(weightOf({ size: "body" })).toBe(viewWeight(symbolWeight("regular")));
+  expect(weightOf({ size: "smallButton" })).toBe(
+    viewWeight(symbolWeight("semibold")),
+  );
   // Standalone: an icon button's glyph, a row's glyph and a chevron at a row's end are one weight.
-  for (const size of [
-    "iconButton",
-    "iconButtonSmall",
-    "row",
-    "hero",
-  ] as const) {
-    const alone = draw(Icon, { name: "people", size });
-    expect(nodes(alone, "SymbolView")[0]?.props.weight).toBe("medium");
-  }
+  for (const size of ["iconButton", "iconButtonSmall", "row", "hero"] as const)
+    expect(weightOf({ size })).toBe(viewWeight(STANDALONE_WEIGHT));
+  // Beside a name in the strong weight (a plan's glyph beside its semibold name) it takes the step above.
+  expect(weightOf({ size: "row", strong: true })).toBe(
+    viewWeight(symbolWeight("semibold")),
+  );
+  expect(weightOf({ size: "row", strong: true })).not.toBe(
+    weightOf({ size: "row" }),
+  );
   // A glyph that fills a box of its own keeps the symbol's own weight.
-  const fitted = draw(Icon, { name: "people", size: { fits: 20 } });
-  expect(nodes(fitted, "SymbolView")[0]?.props.weight).toBeUndefined();
+  expect(weightOf({ size: { fits: 20 } })).toBeUndefined();
   useThemeKind("android");
   env.system.os = "android";
   const android = draw(Icon, { name: "people", size: "smallButton" });

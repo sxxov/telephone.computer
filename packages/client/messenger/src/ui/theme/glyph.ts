@@ -53,7 +53,7 @@ export function fixedGlyph(
  * the size times the scale; on Android the dp its sp comes out at on the
  * system's curve, which React Native's text then limits to size times cap.
  */
-function grow(
+export function grow(
   theme: r<Pick<Theme, "platform">>,
   size: number,
   cap: number,

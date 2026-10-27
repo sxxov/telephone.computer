@@ -58,23 +58,25 @@ function Current() {
   );
 }
 
-/** What ends the card's top line: its radio when it is a choice, else "Current plan" for the plan the Space is on. */
+/** What ends the card's top line when it is a choice: its radio (a single choice, §0 R-5). */
 function End(props: r<ChoiceCardProps>) {
-  if (props.onPress !== undefined)
-    return (
+  if (props.onPress === undefined) return null;
+  return (
+    <View style={{ alignSelf: "center" }}>
       <SelectionMark
         kind="single"
         selected={props.selected === true}
         {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
       />
-    );
-  return props.current === true ? <Current /> : null;
+    </View>
+  );
 }
 
 /** The card's glyph, in its leading column: on iOS the bare symbol on the first line's centre, on Android the tile centred on the name and price. */
 function Glyph(props: r<{ icon: IconName }>) {
   const theme = useTheme();
-  const tile = <IconTile icon={props.icon} size="row" />;
+  // Beside the plan's semibold name, so the glyph takes the step above its row weight (AD3-1).
+  const tile = <IconTile icon={props.icon} size="row" strong />;
   return theme.platform === "ios" ? (
     <FirstLine textStyle="rowTitle">{tile}</FirstLine>
   ) : (
@@ -85,18 +87,18 @@ function Glyph(props: r<{ icon: IconName }>) {
 /**
  * The card's top line: its glyph in the leading column, its name over its
  * price on the content edge, and its radio. The price is the line the eye
- * takes after the name (AD0-70): the heading style in the label colour. From
- * the large-text threshold "Current plan" moves under the price, and the
- * price keeps its words together, so neither is squeezed or broken mid-phrase
- * (AD1-9).
+ * takes after the name (AD0-70): the heading style in the label colour.
+ * "Current plan" on a summary card is the name's own status: it ends the
+ * name's line on its first baseline and never takes the price's width
+ * (AD3-8); from the large-text threshold it moves under the price, and the
+ * price keeps its words together, so neither is squeezed or broken
+ * mid-phrase (AD1-9).
  */
 function Heading(props: r<ChoiceCardProps>) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
-  const below =
-    fontScale >= theme.layout.largeTextFrom &&
-    props.onPress === undefined &&
-    props.current === true;
+  const status = props.onPress === undefined && props.current === true;
+  const below = status && fontScale >= theme.layout.largeTextFrom;
   return (
     <View
       style={{
@@ -111,9 +113,20 @@ function Heading(props: r<ChoiceCardProps>) {
         </View>
       ) : null}
       <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[0.5] }}>
-        <Text textStyle="rowTitle" strong>
-          {props.title}
-        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "baseline",
+            gap: theme.spacing[2],
+          }}
+        >
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text textStyle="rowTitle" strong>
+              {props.title}
+            </Text>
+          </View>
+          {status && !below ? <Current /> : null}
+        </View>
         {props.price === undefined ? null : (
           <Text textStyle="heading">
             {props.price.length <= PRICE_PHRASE_MAX
@@ -123,11 +136,7 @@ function Heading(props: r<ChoiceCardProps>) {
         )}
         {below ? <Current /> : null}
       </View>
-      {below ? null : (
-        <View style={{ alignSelf: "center" }}>
-          <End {...props} />
-        </View>
-      )}
+      <End {...props} />
     </View>
   );
 }

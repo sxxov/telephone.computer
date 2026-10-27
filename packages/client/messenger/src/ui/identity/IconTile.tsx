@@ -18,6 +18,8 @@ export type IconTileProps = (
   /** `row` leads a row; `hero` heads a page, in the platform's hero shape (`HeroIcon`). */
   size: "row" | "hero";
   tone?: TileTone;
+  /** The glyph sits beside a name in the strong weight (a plan's glyph beside its semibold name): on iOS it takes the step above (AD3-1). */
+  strong?: boolean;
 };
 
 /**
@@ -48,6 +50,7 @@ function Content(props: r<IconTileProps & { look: TileLook; bare: boolean }>) {
       name={props.icon}
       size={props.size}
       tone={props.bare ? BARE_GLYPH[props.tone ?? "neutral"] : props.look.glyph}
+      {...(props.strong === true ? { strong: true } : {})}
     />
   );
 }

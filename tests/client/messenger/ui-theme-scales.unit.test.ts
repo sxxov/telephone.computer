@@ -123,6 +123,9 @@ test("a native host's text names the same style: SwiftUI's text style and weight
     expect(nativeFont(name, "android")).toEqual({
       typography: android.compose.typography,
       fontWeight: android.rn.fontWeight,
+      lineBreak: android.compose.typography.startsWith("body")
+        ? "paragraph"
+        : "heading",
     });
     expect(nativeFont(name, "android", { strong: true }).fontWeight).toBe(
       android.strong,
@@ -134,6 +137,7 @@ test("a native host's text names the same style: SwiftUI's text style and weight
   expect(nativeFont("sectionHeader", "android")).toEqual({
     typography: "titleSmall",
     fontWeight: "500",
+    lineBreak: "heading",
   });
   expect(nativeFont("caption", "ios")).toEqual({
     textStyle: "footnote",

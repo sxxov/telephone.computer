@@ -31,8 +31,16 @@ const LEADING: readonly (RowContent &
   {
     name: "tile",
     title: "Requests",
-    leading: { kind: "tile", icon: "invite", tone: "accent" },
+    leading: { kind: "tile", icon: "invite" },
     trailing: { kind: "badge", count: 3 },
+    onPress: NOTHING,
+  },
+  // The one tile that is not grey: the row that adds something (AD2-2).
+  {
+    name: "tile, a row that adds",
+    title: "Invite people",
+    leading: { kind: "tile", icon: "invite", tone: "accent" },
+    trailing: { kind: "chevron" },
     onPress: NOTHING,
   },
   {
@@ -121,12 +129,12 @@ export function FormRowPage() {
         <FormRow
           title="Reading your messages"
           subtitle="2 chats could not be read"
-          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          leading={{ kind: "tile", icon: "memory" }}
           trailing={{ kind: "progress", value: 0.45 }}
         />
         <FormRow
           title="Looking for messages"
-          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          leading={{ kind: "tile", icon: "memory" }}
           trailing={{ kind: "progress", value: null }}
         />
       </FormSection>
@@ -150,9 +158,11 @@ export function FormSectionPage() {
   return (
     <FormScreen>
       <FormSection {...SECTION}>
-        <FormRow title="iPhone 17" subtitle="This phone" />
+        {/* The device rows Settings draws (AD2-17, AD3-2): this phone first, no model; another by its model, when it was last active, and Revoke. */}
+        <FormRow title="This phone" subtitle="This device" />
         <FormRow
           title="Pixel 8"
+          subtitle="Last active 12h ago"
           trailing={{
             kind: "button",
             label: "Revoke",

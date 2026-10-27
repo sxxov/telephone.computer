@@ -32,6 +32,8 @@ import type { ColorValue } from "react-native";
 import { ICONS } from "../../icons";
 import { markSymbol } from "../SelectionMark";
 import { leadingView } from "../rowParts";
+import { tieLines } from "../../../lib/tie";
+import { symbolFont } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
@@ -76,7 +78,7 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
       <Image
         systemName={ICONS[leading.icon].ios}
         modifiers={[
-          font(nativeFont("rowTitle", "ios")),
+          symbolFont("rowTitle"),
           foregroundStyle(theme.color.text.primary),
           frame({ width }),
           ...dim,
@@ -99,7 +101,7 @@ function Mark(props: r<{ row: NativeRowProps; theme: Theme }>) {
     <Image
       systemName={ICONS[markSymbol(theme, kind, selected)].ios}
       modifiers={[
-        font(nativeFont("rowTitle", "ios")),
+        symbolFont("rowTitle"),
         foregroundStyle(markColor(theme, selected, row.disabled === true)),
       ]}
     />
@@ -131,7 +133,7 @@ function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
             ),
           ]}
         >
-          {row.subtitle}
+          {tieLines(row.subtitle)}
         </Text>
       )}
     </VStack>

@@ -14,7 +14,11 @@ import {
 } from "react-native";
 import { font, type ModifierConfig } from "@expo/ui/swift-ui/modifiers";
 import { ICONS, type IconName } from "./icons";
-import { symbolWeight, type IconRole } from "./primitives/iconSize";
+import {
+  STANDALONE_WEIGHT,
+  symbolWeight,
+  type IconRole,
+} from "./primitives/iconSize";
 import { toneColor, useControlState, type IconTone } from "./primitives/tone";
 import { glyphSizeOf, type GlyphSize } from "./theme/glyph";
 import { nativeFont, type TypeStyleName } from "./theme/typeStyles";
@@ -36,11 +40,21 @@ export function loadSymbolFont(): Promise<void> {
 /**
  * iOS: the font of an SF Symbol drawn in a SwiftUI host beside the words of a type style
  * (`Image` next to `Text`): the style's size, one weight step heavier than its label at every
- * weight (AD0-9, AD2-4), as the React Native `Icon` draws it.
+ * weight (AD0-9, AD2-4, AD3-1), as the React Native `Icon` draws it. A row's leading symbol and
+ * a selection mark take the row title's.
  */
 export function symbolFont(style: TypeStyleName): ModifierConfig {
   const label = nativeFont(style, "ios");
   return font({ ...label, weight: symbolWeight(label.weight) });
+}
+
+/**
+ * iOS: the font of an SF Symbol on its own in a SwiftUI host (an icon button's glyph, a
+ * field's action, a tile's glyph) at a size from `useGlyphBox`: the one standalone weight
+ * (ui.md 6.10, AD3-1), as the React Native `Icon` of a standalone role draws it.
+ */
+export function standaloneFont(size: number): ModifierConfig {
+  return font({ size, weight: STANDALONE_WEIGHT });
 }
 
 /** The symbols bars and toolbars draw, drawn at start; add one when a bar item uses it. */

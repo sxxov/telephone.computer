@@ -116,13 +116,13 @@ test("each app's row shows its real logo (C137), the kit's BrandLogo at the size
   }
 });
 
-/** The Android tiles' fills in a tree: the grey of an information row's tile and the accent's of an action's. */
+/** The Android tiles' fills in a tree: the grey of an information row's tile and the accent fill of an action's (AD2-2: the accent reads at 4.5:1 on every surface, so it is never near the grey). */
 function tileFills(tree: unknown) {
-  const { surface, state } = env.theme.color;
+  const { surface, accent } = env.theme.color;
   const drawn = fills(tree);
   return {
     neutral: drawn.includes(surface.screen.inset),
-    accent: drawn.includes(state.selected),
+    accent: drawn.includes(accent.fill),
   };
 }
 

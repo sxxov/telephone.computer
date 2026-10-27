@@ -24,6 +24,7 @@ import { iosFill } from "../../controls/native/iosFill";
 import { labelStyleOf, useQuietFill } from "../../controls/look";
 import { ICONS } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
+import { standaloneFont, symbolFont } from "../../symbols";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { menuRuns, type MenuRun, type MenuSpec } from "./menuItems";
@@ -81,8 +82,8 @@ function SwiftMenuTrigger(props: r<{ spec: MenuSpec }>) {
       <Image
         systemName={glyph ?? ICONS.more.ios}
         modifiers={[
-          // The glyph of an icon button beside it: its size and semibold weight.
-          font({ size: iconSize, weight: "semibold" }),
+          // The glyph of an icon button beside it: its size and its one standalone weight.
+          standaloneFont(iconSize),
           ink,
           frame({ width: side, height: side }),
           ...iosFill(fill, "circle"),
@@ -101,7 +102,10 @@ function SwiftMenuTrigger(props: r<{ spec: MenuSpec }>) {
       ]}
     >
       {glyph === undefined ? null : (
-        <Image systemName={glyph} modifiers={[typeface, ink]} />
+        <Image
+          systemName={glyph}
+          modifiers={[symbolFont(labelStyleOf("medium", "ios")), ink]}
+        />
       )}
       <SwiftText modifiers={[typeface, ink]}>{words}</SwiftText>
     </HStack>

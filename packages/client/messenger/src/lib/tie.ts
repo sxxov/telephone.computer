@@ -17,6 +17,29 @@ export function tieEnd(text: string): string {
   return `${text.slice(0, at)}${NO_BREAK}${text.slice(at + 1)}`;
 }
 
+/** From this many words a line ties its last three, not two: its last line then holds a third of it at least ("21 of 5,000,000 / messages this month"). */
+const LONG_LINE_WORDS = 6;
+
+/**
+ * Each line of a row's supporting text with its last words tied (AD0-66,
+ * AD3-3): the last two, or the last three of a line of six words or more, so
+ * a wrapped line never leaves "this month" or a time's "ago" alone on its
+ * last line, where the system's own text (SwiftUI's and Compose's) does not
+ * balance it. Lines are the text's own ("\n"); a line of three words or fewer
+ * is left as it is.
+ */
+export function tieLines(text: string): string {
+  return text
+    .split("\n")
+    .map((line: string) => {
+      const words = line.split(" ");
+      if (words.length < 3) return line;
+      const tied = words.length >= LONG_LINE_WORDS ? 3 : 2;
+      return `${words.slice(0, -tied).join(" ")} ${words.slice(-tied).join(NO_BREAK)}`;
+    })
+    .join("\n");
+}
+
 /** A word joiner: it forbids a line break between the characters either side of it and draws nothing. */
 const JOIN = "\u2060";
 

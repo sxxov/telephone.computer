@@ -175,13 +175,6 @@ export const MONOGRAM = {
 } as const;
 
 /**
- * The reds of iOS's system menus and alerts (systemRed), which the app cannot
- * change: the filled destructive button takes them too, with a white label in
- * both appearances (AD0-4). Its semibold label is held to 3:1, as large text.
- */
-export const SYSTEM_RED = pair("#FF3B30", "#FF453A");
-
-/**
  * The colours that carry meaning keep their hue. iOS has one red per
  * appearance (AD0-4): the system red's own hue, as dark (light) or as light
  * (dark) as reads at 4.5:1 on every surface and highlight, since app-drawn

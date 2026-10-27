@@ -92,7 +92,9 @@ function positions(tree: unknown, parts: readonly string[]): number[] {
         .flat()
         .filter((child) => typeof child === "string"),
     ])
-    .join("\n");
+    .join("\n")
+    // A row's supporting text keeps its last words tied with no-break spaces (AD3-3).
+    .replaceAll("\u00A0", " ");
   return parts.map((part) => {
     const at = words.indexOf(part);
     if (at < 0) throw new Error(`The page does not say ${part}`);

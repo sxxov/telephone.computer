@@ -148,12 +148,12 @@ test("the top is the plan row with the whole plan and a chevron for the owner, t
   }
 });
 
-/** Whether a tree draws an accent row tile (Android's accent is the chosen grey, its quiet tile the inset one). */
+/** Whether a tree draws an accent row tile (Android's accent is the accent fill, its quiet tile the inset grey, AD2-2). */
 function accentTile(tree: unknown): boolean {
   const drawn = everyNode(tree).map(
     (node: r<Node>) => styleOf(node).backgroundColor,
   );
-  return drawn.includes(env.theme.color.state.selected);
+  return drawn.includes(env.theme.color.accent.fill);
 }
 
 test("an accent tile marks only a row that adds: Invite people has it, while the plan, messages read and memories rows have the quiet tile (AD2-2)", () => {

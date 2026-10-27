@@ -20,6 +20,8 @@ export type IconProps = {
   size: IconSize;
   /** A text tone, or `accent` and `warning` for a glyph that carries them. */
   tone?: IconTone;
+  /** The glyph sits beside the strong weight of its words (a plan's glyph beside its semibold name): on iOS it takes the step above. */
+  strong?: boolean;
   /** What the glyph says on its own; without it the glyph is decoration. */
   accessibilityLabel?: string;
 };
@@ -37,7 +39,7 @@ export function Icon(props: r<IconProps>) {
   const { disabled } = useControlState();
   const { fontScale } = useWindowDimensions();
   const { box, requested } = iconMetrics(theme, props.size, fontScale);
-  const weight = iconWeight(theme, props.size);
+  const weight = iconWeight(theme, props.size, props.strong === true);
   return (
     <View
       {...(props.accessibilityLabel === undefined

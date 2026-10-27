@@ -359,11 +359,12 @@ test("what a bubble and an avatar hold reads on them: a sender's name on the inc
     }
 });
 
-test("iOS draws one red per appearance: failure is the destructive red, the filled destructive control is the system's own red with a white label in both appearances (AD0-4)", () => {
+test("iOS draws one red per appearance, for destructive words and for the filled destructive control, with the accent's ink on it as on Android (AD3-4)", () => {
   expect(status.failure.ios).toEqual(status.destructive.ios);
-  for (const scheme of SCHEMES)
-    expect(text.onDestructive.ios[scheme]).toBe("#FFFFFF");
-  // Android keeps M3's error and the accent's ink on it.
-  expect(status.destructiveFill.android).toEqual(status.destructive.android);
-  expect(text.onDestructive.android).toEqual(text.onAccent.android);
+  for (const platform of PLATFORMS) {
+    expect(status.destructiveFill[platform]).toEqual(
+      status.destructive[platform],
+    );
+    expect(text.onDestructive[platform]).toEqual(text.onAccent[platform]);
+  }
 });

@@ -74,6 +74,17 @@ const disabled =
       children: createElement(component, props),
     });
 
+test("Text: its lines break balanced, as each platform's own labels do (AD3-3)", () => {
+  onEach((kind) => {
+    const drawn = textStyleOf(Text, { textStyle: "supporting", children: "A" });
+    expect({
+      kind,
+      ios: drawn.lineBreakStrategyIOS,
+      android: drawn.textBreakStrategy,
+    }).toEqual({ kind, ios: "standard", android: "balanced" });
+  });
+});
+
 test("Text: each style draws its own size, line height and weight, on both platforms", () => {
   onEach((kind) => {
     const body = textStyleOf(Text, { textStyle: "body", children: "A" });
@@ -259,10 +270,12 @@ test("NativeText: the style's SwiftUI and Compose fonts, its tone, strong and a 
       expect(plain.props.style).toEqual({
         typography: "bodyLarge",
         fontWeight: "400",
+        lineBreak: "paragraph",
       });
       expect(styled.props.style).toEqual({
         typography: "bodySmall",
         fontWeight: "500",
+        lineBreak: "paragraph",
       });
       expect([plain.props.color, styled.props.color]).toEqual([
         text.primary,

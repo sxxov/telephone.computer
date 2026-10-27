@@ -109,19 +109,11 @@ test("every grey the app picks is a pure grey on both platforms (R-2): the roles
   expect(content.networkMessenger.ios.light).toBe("#0A6CF0");
 });
 
-test("iOS keeps none of the system's tinted greys: the only system colours the app names are the label, already black and white, and the red of its own menus and alerts", () => {
+test("iOS keeps none of the system's tinted greys: the only system colour the app names is the label, already black and white", () => {
   const system = roleLeaves()
     .filter(([, spec]) => (spec.ios as IosSource).system !== undefined)
     .map(([path, spec]) => [path, (spec.ios as IosSource).system]);
-  // The filled destructive control is the red the system's menus and alerts draw (AD0-4): a hue, not a grey.
-  expect(system).toEqual([
-    ["text.primary", "label"],
-    ["status.destructiveFill", "systemRed"],
-  ]);
-  expect(COLOR_ROLES.status.destructiveFill.ios).toMatchObject({
-    light: "#FF3B30",
-    dark: "#FF453A",
-  });
+  expect(system).toEqual([["text.primary", "label"]]);
   expect(COLOR_ROLES.text.primary.ios).toMatchObject({
     light: "#000000",
     dark: "#FFFFFF",

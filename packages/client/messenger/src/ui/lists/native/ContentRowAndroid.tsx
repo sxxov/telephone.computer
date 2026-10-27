@@ -23,6 +23,7 @@ import type { ReactElement } from "react";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { Badge } from "../../identity/Badge";
 import { leadingView } from "../rowParts";
+import { tieLines } from "../../../lib/tie";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
@@ -274,7 +275,7 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
       {props.subtitle !== undefined && (
         <ListItem.SupportingContent>
           <ComposeText style={nativeFont("supporting", "android")}>
-            {props.subtitle}
+            {tieLines(props.subtitle)}
           </ComposeText>
         </ListItem.SupportingContent>
       )}

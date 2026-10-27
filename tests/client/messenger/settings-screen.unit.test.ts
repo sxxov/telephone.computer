@@ -331,7 +331,8 @@ test("this phone says it is this device and has no revoke; another phone shows i
     const tree = devices({}, calls);
     // The words of each row: its title, then what is under it.
     const words = nodes(tree, kind === "ios" ? "SwiftText" : "ComposeText").map(
-      (node) => text(node),
+      // The last words of a row's supporting text are tied with no-break spaces (AD3-3).
+      (node) => text(node).replaceAll("\u00A0", " "),
     );
     expect(words).toEqual(
       expect.arrayContaining([

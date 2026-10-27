@@ -35,6 +35,12 @@ export type TextProps = {
 
 const ALIGN = { start: "left", center: "center", end: "right" } as const;
 
+/** iOS: the system's label strategy (it pushes a short last line's word up); React Native's own is `none`, a plain greedy break. */
+const LINE_BREAK_IOS = "standard";
+
+/** Android: balanced lines (the paragraph's lines of near-equal length), where React Native's `highQuality` leaves a word alone on the last line. */
+const LINE_BREAK_ANDROID = "balanced";
+
 /** A line through the words, on both platforms. */
 const STRUCK = { textDecorationLine: "line-through" } as const;
 
@@ -43,7 +49,8 @@ const STRUCK = { textDecorationLine: "line-through" } as const;
  * with Dynamic Type along its style's own ramp (Body text as Body does, a
  * large title as Large Title does), up to the style's cap; on Android it
  * grows with the font size in sp. Inside a disabled control it takes the one
- * disabled colour (DC-30).
+ * disabled colour (DC-30). Its lines break balanced, as the platform's own
+ * labels do (AD3-3).
  */
 export function Text(props: r<TextProps>) {
   const theme = useTheme();
@@ -54,6 +61,9 @@ export function Text(props: r<TextProps>) {
   return (
     <NativeTextView
       accessibilityRole={props.heading === true ? "header" : undefined}
+      // Lines of a paragraph break as the platform's own labels do: no word alone on the last line (AD3-3).
+      lineBreakStrategyIOS={LINE_BREAK_IOS}
+      textBreakStrategy={LINE_BREAK_ANDROID}
       dynamicTypeRamp={style.ramp}
       maxFontSizeMultiplier={maxFontSizeMultiplier}
       numberOfLines={props.lines}

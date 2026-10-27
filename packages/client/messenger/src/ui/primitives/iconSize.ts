@@ -57,12 +57,14 @@ export function iconMetrics(
 type SymbolWeight = "regular" | "medium" | "semibold" | "bold" | "heavy";
 
 /**
- * The weight of a symbol beside words in a weight (AD0-9, AD2-4): one step
- * heavier than the words, at every weight. A symbol is an outline, and one
+ * The weight of a symbol beside words in a weight (AD0-9, AD2-4, AD3-1): one
+ * step heavier than the words, at every weight. A symbol is an outline, and one
  * drawn at the words' own weight reads thinner than the letters beside it,
  * a hairline at the regular weight ("Shared by Mei") as a thin one beside a
  * semibold label; so regular words take a medium symbol, as a medium label
- * takes semibold, semibold takes bold, and bold heavy.
+ * takes semibold, semibold takes bold, and bold heavy. This is the one
+ * mapping: SwiftUI views set it as the symbol's font (`symbolFont`,
+ * `standaloneFont` in `symbols.ts`) and `Icon` draws it through `viewWeight`.
  */
 export function symbolWeight(
   label: "regular" | "medium" | "semibold" | "bold",
@@ -77,29 +79,57 @@ export function symbolWeight(
 }
 
 /**
- * The one weight of a symbol on its own on iOS (AD2-4): an icon button's
- * glyph, a row's leading glyph and the chevron at a row's end are drawn
- * alike, the step a symbol beside regular words takes, so the Fill arrow of a
+ * The weight of a symbol on its own on iOS (ui.md 6.10, AD2-4): an icon
+ * button's glyph, a row's leading glyph and a selection mark are drawn alike,
+ * the step a symbol beside regular words takes, so the Fill arrow of a
  * suggestion, its chevron and the same arrow in the reply sheet are one stroke.
  */
 export const STANDALONE_WEIGHT: SymbolWeight = symbolWeight("regular");
 
 /**
+ * The weight `Icon` asks expo-symbols' `SymbolView` for, to draw a symbol of
+ * `weight` (`symbolWeight`, `STANDALONE_WEIGHT`). `SymbolView` draws the
+ * symbol from a 17 pt configuration fitted into its square, and its strokes
+ * come out one weight step lighter than SwiftUI's at the same weight and size
+ * (measured on the iOS 27 Simulator, a checkmark from 11 to 22 pt: 1.9 pt at
+ * semibold in `SymbolView` against 1.9 pt at medium in SwiftUI at 15 pt, 2.75
+ * against 2.75 at 22 pt). A step heavier makes the glyph `Icon` draws and the
+ * one a SwiftUI view draws the same stroke (AD3-1).
+ *
+ * @public Read by `iconWeight` here, and by the symbol weight tests directly.
+ */
+export function viewWeight(weight: SymbolWeight): SymbolWeight {
+  const steps = {
+    regular: "medium",
+    medium: "semibold",
+    semibold: "bold",
+    bold: "heavy",
+    heavy: "heavy",
+  } as const;
+  return steps[weight];
+}
+
+/**
  * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9,
- * AD2-4): beside words, one step heavier than those words' type style
- * (`symbolWeight`); on its own, the standalone weight; inside an avatar or a
- * box of its own, the symbol's own (undefined). Android's Material Symbols
- * are drawn from one weight of the font.
+ * AD2-4, AD3-1): beside words, one step heavier than those words' type style
+ * (`symbolWeight`), or than their strong weight when the symbol sits beside a
+ * name in it (`strong`: a plan's glyph beside the plan's semibold name); on
+ * its own, the standalone weight; inside an avatar or a box of its own, the
+ * symbol's own (undefined). All through `viewWeight`, as `SymbolView` draws.
+ * Android's Material Symbols are drawn from one weight of the font.
  */
 export function iconWeight(
   theme: r<Pick<Theme, "platform" | "size">>,
   size: IconRole | r<AvatarGlyph | Fitted>,
+  strong = false,
 ): SymbolWeight | undefined {
   if (theme.platform !== "ios" || typeof size !== "string") return undefined;
   const spec = theme.size.icon[size];
-  return spec.kind === "text"
-    ? symbolWeight(nativeFont(spec.style, "ios").weight)
-    : STANDALONE_WEIGHT;
+  if (spec.kind === "text")
+    return viewWeight(
+      symbolWeight(nativeFont(spec.style, "ios", { strong }).weight),
+    );
+  return viewWeight(strong ? symbolWeight("semibold") : STANDALONE_WEIGHT);
 }
 
 /**

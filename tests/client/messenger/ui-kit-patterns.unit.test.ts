@@ -669,7 +669,7 @@ test("the letter control is iOS's A-Z column and Android's fast scroller: a thum
   onPlatform("ios");
 });
 
-test("from the large-text size the current plan moves under the price and the price keeps its words together, so neither is squeezed or broken mid-phrase (AD1-9)", () => {
+test("\"Current plan\" ends the plan's name line, never the price's; from the large-text size it moves under the price, which keeps its words together (AD3-8, AD1-9)", () => {
   const props = {
     title: "Personal",
     price: "RM 9.90 a month",
@@ -680,25 +680,22 @@ test("from the large-text size the current plan moves under the price and the pr
     env.window.fontScale = fontScale;
     return draw(ChoiceCard, props);
   };
-  const row = (tree: unknown) =>
+  // The name's line: a row aligned on its first baseline that holds the name.
+  const nameLine = (tree: unknown) =>
     nodes(tree, "View").find(
       (node: r<Node>) =>
         styleOf(node).flexDirection === "row" &&
-        text(node).includes("Current plan"),
+        styleOf(node).alignItems === "baseline" &&
+        text(node).includes("Personal"),
     );
-  // At the default size it ends the top line; at the large size it follows the price in the words' column.
   const normal = at(1);
   const wide = at(env.theme.layout.largeTextFrom);
-  expect(text(row(normal)!).indexOf("Current plan")).toBeGreaterThan(
-    text(row(normal)!).indexOf("month"),
+  expect(text(nameLine(normal)!)).toContain("Current plan");
+  expect(text(nameLine(normal)!)).not.toContain("month");
+  expect(text(nameLine(wide)!)).not.toContain("Current plan");
+  expect(text(wide).indexOf("Current plan")).toBeGreaterThan(
+    text(wide).indexOf("month"),
   );
-  const columnOf = (tree: unknown) =>
-    nodes(tree, "View").find(
-      (node: r<Node>) =>
-        styleOf(node).flex === 1 && text(node).includes("Current plan"),
-    );
-  expect(columnOf(normal)).toBeUndefined();
-  expect(columnOf(wide)).toBeDefined();
   expect(text(wide)).toContain("RM\u00A09.90\u00A0a\u00A0month");
   env.window.fontScale = 1;
 });

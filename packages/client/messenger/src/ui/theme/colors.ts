@@ -14,7 +14,6 @@ import {
   PRESSED_ON_ACCENT,
   SCRIM,
   STATUS,
-  SYSTEM_RED,
   type Tone,
 } from "./reference";
 import { both, dynamic, each, system, type Pair, type TokenSpec } from "./spec";
@@ -87,11 +86,12 @@ export const COLOR_ROLES = {
     /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
     onMedia: both(ON_MEDIA),
     /**
-     * On the filled destructive control: white in both appearances on iOS, as
-     * the system draws it (AD0-4); Android keeps M3's error and onError pairing
-     * of the accent's ink.
+     * On the filled destructive control, on both platforms: the accent's ink
+     * (white in light, near-black in dark), M3's onError pairing (AD3-4). The
+     * red under it is the red of destructive words, so it reads at 3:1 under
+     * this ink in both appearances.
      */
-    onDestructive: each(dynamic(ON_MEDIA), ON_ACCENT),
+    onDestructive: both(ON_ACCENT),
   },
   /**
    * The colour the app picks where it needs one (C135): primary buttons,
@@ -106,14 +106,13 @@ export const COLOR_ROLES = {
     /** Destructive text and glyphs the app draws: one red per appearance (AD0-4). */
     destructive: status("destructive"),
     /**
-     * The fill of a filled destructive control. iOS: the system red its menus
-     * and alerts draw (it follows Increase Contrast by itself); Android: M3's
-     * error colour, the same as the text.
+     * The fill of a filled destructive control: the destructive red of words
+     * and glyphs, on both platforms (AD3-4). iOS draws one deep red for a
+     * button and for a Revoke or a Sign out beside it, as M3's error colour
+     * does on Android; the system red (3.6:1 on white) is too light for the
+     * words, so the fill takes the red that reads as text.
      */
-    destructiveFill: each(
-      system("systemRed", SYSTEM_RED.light, SYSTEM_RED.dark),
-      STATUS.destructive.android,
-    ),
+    destructiveFill: status("destructive"),
     destructiveWash: status("destructiveWash"),
     failure: status("failure"),
     offline: status("offline"),

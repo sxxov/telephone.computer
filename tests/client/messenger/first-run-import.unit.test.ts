@@ -10,10 +10,14 @@ import {
   pressable,
   styleOf,
   symbols,
-  text,
+  text as drawnText,
   useThemeKind,
   type Node,
 } from "./ui.support";
+
+/** The words a tree says, with the no-break spaces that tie the last words of a row's supporting text read as spaces (AD3-3). */
+const text = (tree: Parameters<typeof drawnText>[0]) =>
+  drawnText(tree).replaceAll("\u00A0", " ");
 
 // FTUE08, "Importing Chats" (C131, NU-12): the import onto the phone of each
 // linked app, drawn in each phase, past its budget and before it is known.

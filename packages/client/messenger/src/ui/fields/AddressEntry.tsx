@@ -15,7 +15,7 @@ import {
 import { androidColor } from "../primitives/nativeModifiers";
 import { ICONS } from "../icons";
 import { useGlyphBox } from "../primitives/iconSize";
-import { useNativeSymbol } from "../symbols";
+import { standaloneFont, useNativeSymbol } from "../symbols";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { FIELD_WORDS } from "./copy";
@@ -44,7 +44,7 @@ function IosEntry(props: r<EntryProps>) {
         <Image
           systemName={ICONS.clear.ios}
           modifiers={[
-            font({ size: glyph }),
+            standaloneFont(glyph),
             foregroundStyle(theme.color.text.tertiary),
           ]}
         />

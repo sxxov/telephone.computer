@@ -128,8 +128,8 @@ export function prominentFill(theme: r<Theme>, tone: ActionTone): ColorValue {
  * iOS: the colour of a control's label and glyph. A disabled control's label
  * takes the disabled colour on the disabled fill (AD0-10); a prominent
  * control's label is the accent's own (the system's white would not read on
- * the light accent of dark mode), and white on the destructive red in both
- * appearances, as the system draws it (AD0-4).
+ * the light accent of dark mode), and the same ink on the destructive red
+ * (AD3-4: one red for the fill and for destructive words).
  */
 export function iosInk(theme: r<Theme>, look: r<ControlLook>): ColorValue {
   const { text, status } = theme.color;

@@ -44,7 +44,7 @@ import {
 } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useGlyphBox } from "../../primitives/iconSize";
-import { useNativeSymbol } from "../../symbols";
+import { standaloneFont, useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
@@ -120,7 +120,7 @@ function IosTile(props: r<{ look: TileLook }>) {
         <Image
           systemName={ICONS[look.icon].ios}
           modifiers={[
-            font({ size: glyph }),
+            standaloneFont(glyph),
             ink,
             frame({ width: glyph, height: glyph }),
           ]}

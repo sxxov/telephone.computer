@@ -1,7 +1,9 @@
-import { TextInput, View, useWindowDimensions } from "react-native";
+import { PixelRatio, TextInput, View, useWindowDimensions } from "react-native";
 import { caretProps } from "./caret";
 import { useLayout } from "../primitives/layout";
+import type { Theme } from "../theme/theme";
 import type { Layout } from "../primitives/vocabulary";
+import { grow } from "../theme/glyph";
 import { useTheme } from "../theme/useTheme";
 
 export type MessageInputProps = {
@@ -18,6 +20,25 @@ export type MessageInputProps = {
 };
 
 const LINES = { min: 1, max: 6 } as const;
+
+/**
+ * The height of one line as the text view draws it (AD3-10): the style's line
+ * height at the text size now on the device, which on Android follows the
+ * system's font curve, not the scale (`grow`), and which Android rounds up to a
+ * whole pixel per line. A view of a fraction of a line more or less than its
+ * lines slices the first line it scrolls to.
+ */
+function lineAt(
+  theme: r<Theme>,
+  lineHeight: number,
+  cap: number | undefined,
+  fontScale: number,
+): number {
+  const drawn = grow(theme, lineHeight, cap ?? fontScale, fontScale);
+  if (theme.platform !== "android") return drawn;
+  const density = PixelRatio.get();
+  return Math.ceil(drawn * density) / density;
+}
 
 /**
  * The growing multi-line input of the composer and Ask: the body style in the
@@ -37,8 +58,7 @@ export function MessageInput(props: r<MessageInputProps>) {
   const { maxFontSizeMultiplier, ...body } = theme.textStyle.body.rn;
   // The line as it is drawn at the text size now on the device, so the view is a whole number of lines tall at every size.
   const { fontScale } = useWindowDimensions();
-  const line =
-    body.lineHeight * Math.min(fontScale, maxFontSizeMultiplier ?? fontScale);
+  const line = lineAt(theme, body.lineHeight, maxFontSizeMultiplier, fontScale);
   const min = props.lines?.min ?? LINES.min;
   const max = Math.max(min, props.lines?.max ?? LINES.max);
   // One line sits in the middle of the touch target; more lines keep that padding.

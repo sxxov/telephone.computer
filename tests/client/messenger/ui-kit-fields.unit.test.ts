@@ -274,6 +274,24 @@ test("the message input grows with its text from its fewest lines to its most, t
   }
 });
 
+test("on Android a line of the message input is the line height at the text size the system's curve draws, so the view is whole lines tall at the largest text (AD3-10)", () => {
+  useThemeKind("android");
+  const body = env.theme.textStyle.body.rn;
+  const heightOf = (fontScale: number) => {
+    env.window.fontScale = fontScale;
+    const input = one(
+      draw(MessageInput, { value: "", onChange: noop, placeholder: "Message" }),
+      "TextInput",
+    );
+    return Number(styleOf(input).minHeight);
+  };
+  expect(heightOf(1)).toBe(body.lineHeight);
+  // At 1.3 the 24 sp line is 26.4 dp on Android's curve (not 24 times 1.3), and a line takes a whole pixel (one per dp here).
+  expect(heightOf(1.3)).toBe(27);
+  expect(heightOf(1.3)).toBeLessThan(body.lineHeight * 1.3);
+  env.window.fontScale = 1;
+});
+
 const ADDRESSES = {
   label: "Email",
   kind: "email",

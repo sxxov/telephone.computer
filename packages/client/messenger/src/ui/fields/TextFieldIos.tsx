@@ -28,6 +28,7 @@ import { ICONS } from "../icons";
 import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
+import { standaloneFont } from "../symbols";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useFieldText } from "./fieldText";
@@ -86,7 +87,7 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
       ) : (
         <Image
           systemName={ICONS[action.icon].ios}
-          modifiers={[font({ size: glyph }), foregroundStyle(tint)]}
+          modifiers={[standaloneFont(glyph), foregroundStyle(tint)]}
         />
       )}
     </Button>

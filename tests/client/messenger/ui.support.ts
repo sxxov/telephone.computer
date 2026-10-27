@@ -169,6 +169,8 @@ await mock.module(resolved("react-native"), () => ({
   },
   Keyboard: keyboard,
   useWindowDimensions: () => env.window,
+  // One pixel per point: a line height stays what the theme says.
+  PixelRatio: { get: () => 1 },
   // The system appearance and platform, for the real `useTheme` (see `realUseTheme`).
   useColorScheme: () => env.system.scheme,
   Platform: {

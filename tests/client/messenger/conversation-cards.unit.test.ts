@@ -279,8 +279,9 @@ test("the reply sheet draws the Fill arrow at the inline arrow's size and weight
       iconMetrics(env.theme, "iconButtonSmall", 1).requested,
     );
     expect(arrow?.props.tintColor).toBe(env.theme.color.text.primary);
-    // iOS: the one weight of a symbol on its own, as the icon button's glyph is drawn.
-    expect(arrow?.props.weight).toBe(kind === "ios" ? "medium" : undefined);
+    // iOS: the one weight of a symbol on its own (medium), as the icon button's glyph is drawn; the
+    // sheet's arrow is a SymbolView, which asks a step heavier to draw as heavy as SwiftUI's medium.
+    expect(arrow?.props.weight).toBe(kind === "ios" ? "semibold" : undefined);
   }
   onIos();
 });

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import {
   tieEnd,
   tieEndChars,
+  tieLines,
   tieWords,
 } from "../../../packages/client/messenger/src/lib/tie";
 
@@ -22,6 +23,19 @@ test("a text's last two words are tied, so a wrapped line never ends on one word
   expect(tieEnd("")).toBe("");
   // Only the last pair is tied: the line may still break everywhere else.
   expect(tieEnd("a b c").split(" ")).toEqual(["a", `b${TIED}c`]);
+});
+
+test("a row's supporting text keeps the last words of each line together: three of a long line, two of a short one (AD0-66, AD3-3)", () => {
+  expect(tieLines("21 of 5,000,000 messages this month")).toBe(
+    `21 of 5,000,000 messages${TIED}this${TIED}month`,
+  );
+  expect(tieLines("Last active 12h ago")).toBe(`Last active 12h${TIED}ago`);
+  expect(tieLines("1 of 100 seats used\nRenews Nov 3")).toBe(
+    `1 of 100 seats${TIED}used\nRenews Nov${TIED}3`,
+  );
+  // Fewer than three words have nothing to tie.
+  expect(tieLines("Owner")).toBe("Owner");
+  expect(tieLines("Not synced")).toBe("Not synced");
 });
 
 test("a message ending in Chinese has its last three characters joined, so no character is alone on the last line", () => {
