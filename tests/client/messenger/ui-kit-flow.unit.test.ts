@@ -212,12 +212,12 @@ test("pages sit side by side in a paging scroll view, one page heard at a time, 
   );
   expect(slides[0]?.props.accessibilityElementsHidden).toBeUndefined();
   expect(slides[1]?.props.accessibilityElementsHidden).toBe(true);
-  // The dots come after the content and before the action.
+  // The dots come after the content and after the action area, so they are drawn over the area's fade, not under it.
   const order = everyNode(shown.tree).map((node: r<Node>) =>
     String(node.props.accessibilityRole ?? node.type),
   );
   expect(order.indexOf("tablist")).toBeGreaterThan(order.indexOf("ScrollView"));
-  expect(order.lastIndexOf("tablist")).toBeLessThan(
+  expect(order.indexOf("tablist")).toBeGreaterThan(
     order.indexOf("SwiftButton"),
   );
   const third = nodes(shown.tree, "Pressable").find(

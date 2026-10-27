@@ -15,7 +15,7 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
   entry(
     "screen-header",
     "Screen header",
-    ["ScreenHeader"],
+    ["ScreenHeader", "ListSheet"],
     ScreenHeaderPage,
     "screen",
   ),

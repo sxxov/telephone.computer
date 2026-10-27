@@ -1,9 +1,10 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   ActionArea,
   ChipBar,
   ConversationHeader,
+  Surface,
   useBarActions,
   type ActionAreaProps,
   type BarActionsOptions,
@@ -12,8 +13,12 @@ import {
   ActionAreaScope,
   useActionAreaInset,
 } from "../../controls/actionInset";
+import { SurfaceContext } from "../../primitives/surfaceContext";
+import { pageSurface } from "../../screens/surfaces";
 import { useBar } from "../../shell/ShellStack";
+import { useTheme } from "../../theme/useTheme";
 import { Bleed, NOTHING, Note, PageScroll, Variant, Variants } from "../Demo";
+import { CHATS, chatRow, type SampleChat } from "../screens/samples";
 
 const BARS: Readonly<Record<string, BarActionsOptions>> = {
   close: {
@@ -146,7 +151,14 @@ function AreaContent(
             accessibilityLabel="Action areas"
           />
         </Bleed>
-        <Variant name="Content scrolls under the area and ends clear of it">
+        <Variant name="Rows scroll under the area and fade into it, as a list does on a screen">
+          <Surface level="raised">
+            {CHATS.slice(0, 9).map((chat: r<SampleChat>) => (
+              <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
+            ))}
+          </Surface>
+        </Variant>
+        <Variant name="Content ends clear of the area and of its fade">
           <Note>The last line of the page sits above the buttons.</Note>
         </Variant>
       </Variants>
@@ -154,10 +166,15 @@ function AreaContent(
   );
 }
 
-/** `?open=<name>` starts on one of the areas. */
+/**
+ * `?open=<name>` starts on one of the areas. The area stands on the page this
+ * sample is drawn on, in that page's own tone, as a screen's does: no band
+ * of another grey under the buttons, and the page's rows fade into it (AD3-2).
+ */
 export function ActionAreaPage() {
   const { open } = useLocalSearchParams<{ open?: string }>();
   const bar = useBar();
+  const theme = useTheme();
   const [shown, setShown] = useState(
     open !== undefined && open in AREAS ? open : "primary",
   );
@@ -166,7 +183,9 @@ export function ActionAreaPage() {
     <ActionAreaScope>
       <Stack.Screen options={{ title: "Action area", ...bar.standard }} />
       <AreaContent shown={shown} onShow={setShown} />
-      {area === undefined ? null : <ActionArea {...area} />}
+      <SurfaceContext value={pageSurface(theme, "plain")}>
+        {area === undefined ? null : <ActionArea {...area} />}
+      </SurfaceContext>
     </ActionAreaScope>
   );
 }

@@ -6,10 +6,11 @@ import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope } from "../controls/actionInset";
 import { EmptyState, type EmptyStateProps } from "../lists/EmptyState";
 import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
-import { resolveSurface, SurfaceContext } from "../primitives/surfaceContext";
+import { SurfaceContext } from "../primitives/surfaceContext";
 import { useTheme } from "../theme/useTheme";
 import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
+import { ListSheet } from "./ListSheet";
 import { useHeaderState, type HeaderState } from "./header/state";
 import type { ScreenHeaderProps } from "./header/types";
 import { useEndRoom } from "./room";
@@ -168,40 +169,23 @@ function ContainedList(
   props: r<ListParts & { results: ReactElement | undefined }>,
 ) {
   const theme = useTheme();
-  const raised = resolveSurface(
-    theme,
-    pageSurface(theme, "plain"),
-    "raised",
-    undefined,
-  );
-  const corner = theme.radius.sheet;
   return (
     <View style={{ flex: 1 }}>
       {/* The header keeps its place while search starts, so its field keeps its focus and keyboard. */}
       <HeaderContent header={props.header} state={props.state} />
       {props.results ?? (
-        <SurfaceContext value={raised}>
-          <View
-            style={{
-              flex: 1,
-              backgroundColor: raised.fill,
-              borderTopLeftRadius: corner,
-              borderTopRightRadius: corner,
-              overflow: "hidden",
-            }}
-          >
-            <Swiped header={props.header} searching={false}>
-              <Rows
-                {...props}
-                top={
-                  <View style={{ paddingTop: theme.layout.item }}>
-                    {props.before ?? null}
-                  </View>
-                }
-              />
-            </Swiped>
-          </View>
-        </SurfaceContext>
+        <ListSheet fill>
+          <Swiped header={props.header} searching={false}>
+            <Rows
+              {...props}
+              top={
+                <View style={{ paddingTop: theme.layout.item }}>
+                  {props.before ?? null}
+                </View>
+              }
+            />
+          </Swiped>
+        </ListSheet>
       )}
     </View>
   );

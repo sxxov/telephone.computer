@@ -89,7 +89,9 @@ function giftView(extra: r<Record<string, unknown>> = {}) {
 
 /** Each paragraph of text the page draws, in order. */
 const paragraphs = (tree: unknown) =>
-  nodes(tree, "Text").map((node: r<Node>) => text(node));
+  nodes(tree, "Text").map((node: r<Node>) =>
+    text(node).replace(/\u00a0/g, " "),
+  );
 
 test("the gift is 10,000 credits for each seat, read from the Space's own usage and never worked out by the app", () => {
   expect(IMPORT_GIFT_PER_SEAT).toBe(10_000);
@@ -179,6 +181,26 @@ test("every new Space, the first or a later one, shows the same page: the title 
     call(pressable(tree, "Got it"));
     expect(calls).toEqual(["continue"]);
     expect(decorations(tree)).toEqual([]);
+  }
+  env.system.os = "ios";
+});
+
+test("the unit stays under its number and the explanation is a page section apart from the pair, so 'credits' never reads as the paragraph's first line (AD3-6)", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    env.system.os = kind === "android" ? "android" : "ios";
+    const { tree } = giftView();
+    const count = countOf(tree, 10_000)!;
+    // The number and its unit are one block, joined: no gap between them.
+    expect(styleOf(count).gap).toBeUndefined();
+    // The block and the notice are the page's content, one `section` apart.
+    const content = nodes(tree, "View").find(
+      (node: r<Node>) =>
+        nodes(node, "View").includes(count) &&
+        styleOf(node).gap === env.theme.layout.section,
+    );
+    expect(content).toBeDefined();
+    expect(text(content).replace(/\u00a0/g, " ")).toContain(OWNER_NOTICE);
   }
   env.system.os = "ios";
 });
@@ -377,4 +399,14 @@ test("otherwise the count rises one frame at a time to the gift and stops, and l
   second.view.unmount();
   expect(cancelled).toEqual([waiting]);
   now.mockRestore();
+});
+
+test("the notice's last two words are tied, so the paragraph never ends on a word alone (AD3-6)", () => {
+  const { tree } = giftView();
+  const notice = nodes(tree, "Text")
+    .map((node: r<Node>) => text(node))
+    .find((words: string) => words.replace(/\u00a0/g, " ") === OWNER_NOTICE)!;
+  expect(notice.endsWith("extra\u00a0cost.")).toBe(true);
+  // Only the last space is tied: the rest of the paragraph breaks where the line does.
+  expect(notice.slice(0, -"extra cost.".length).includes("\u00a0")).toBe(false);
 });

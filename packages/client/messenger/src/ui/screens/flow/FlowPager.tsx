@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactElement, type ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
 import { HIDDEN } from "../../primitives/a11y";
+import { actionFade } from "../../controls/ActionArea";
 import { useActionAreaInset } from "../../controls/actionInset";
 import { PageDots } from "../../feedback/PageDots";
 import { screenMargin } from "../../theme/layout";
@@ -74,9 +75,14 @@ export function FlowPager(
   );
 }
 
-/** The page indicator, just above the action area (ui.md 1.4), whatever the content's length. */
+/**
+ * The page indicator, just above the action area (ui.md 1.4), whatever the
+ * content's length: the area's room less its fade, which the indicator rests
+ * over the top of.
+ */
 export function FlowDots(props: r<{ pages: FlowPages }>) {
-  const area = useActionAreaInset();
+  const theme = useTheme();
+  const area = Math.max(0, useActionAreaInset() - actionFade(theme));
   const { items, current, onChange } = props.pages;
   return (
     <View

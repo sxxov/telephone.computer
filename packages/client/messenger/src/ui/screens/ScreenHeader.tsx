@@ -8,6 +8,9 @@ import { pageColor, pageSurface } from "./surfaces";
 
 export type { ScreenHeaderProps } from "./header/types";
 
+/** The tone the header stands on: the page tone (the default), or a list's plain page (the chats, as `ListScreen`'s `plain`). */
+type ScreenHeaderSurface = { surface?: "plain" | "page" };
+
 /**
  * The one header stack, on both platforms: bar, large title, search, pills,
  * then content, with the header roles between them (RFC §5.4, §7.9; UL-07's
@@ -23,15 +26,23 @@ export type { ScreenHeaderProps } from "./header/types";
  * active the title and the pills give way to the results.
  *
  * Alone it draws in place, at the top of a screen's content on the page
- * tone; the templates (`ListScreen`, `FormScreen`) place it themselves.
+ * tone, or on a list's plain page (`surface`); the templates (`ListScreen`,
+ * `FormScreen`) place it themselves.
  */
-export function ScreenHeader(props: r<ScreenHeaderProps>) {
+export function ScreenHeader(
+  props: r<ScreenHeaderProps & ScreenHeaderSurface>,
+) {
   const theme = useTheme();
-  const state = useHeaderState(props);
+  const { surface = "page", ...header } = props;
+  const state = useHeaderState(header);
   return (
-    <SurfaceContext value={pageSurface(theme, "page")}>
-      <HeaderBar header={props} state={state} page={pageColor(theme, "page")} />
-      <HeaderContent header={props} state={state} />
+    <SurfaceContext value={pageSurface(theme, surface)}>
+      <HeaderBar
+        header={header}
+        state={state}
+        page={pageColor(theme, surface)}
+      />
+      <HeaderContent header={header} state={state} />
     </SurfaceContext>
   );
 }

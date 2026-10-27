@@ -253,7 +253,7 @@ test("a list's empty state, its status at the end, the next page, and the end cl
   expect(rows.props.onEndReached).toBe(more);
   expect(words(reading.tree)).toContain("Reading members…");
   expect(words(reading.tree)).toContain("Invite people");
-  // The area reports its height; the rows' end then leaves that room.
+  // The area reports its height with its fade (24 above it); the rows' end then leaves that room.
   const area = nodes(reading.tree, "View").find(
     (node: r<Node>) => styleOf(node).position === "absolute",
   )!;
@@ -262,7 +262,8 @@ test("a list's empty state, its status at the end, the next page, and the end cl
   });
   reading.update(props);
   const end = nodes(reading.tree, "View").filter(
-    (node: r<Node>) => styleOf(node).paddingBottom === 120,
+    (node: r<Node>) =>
+      styleOf(node).paddingBottom === 120 + env.theme.spacing[6],
   );
   expect(end).toHaveLength(1);
 });

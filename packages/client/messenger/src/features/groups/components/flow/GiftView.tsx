@@ -1,5 +1,6 @@
 import { FlowPage, Spinner, Stack, Text } from "../../../../ui";
 import { reading } from "../../../../lib/copy";
+import { tieEnd } from "../../../../lib/tie";
 import type { SpaceGift } from "../../../sync/usage-status";
 import { creditsText, GIFT_CAPTION, giftLabel, giftNotice } from "../../gift";
 import { GiftArt } from "./GiftArt";
@@ -77,7 +78,8 @@ function Words(props: r<{ gift: r<SpaceGift> }>) {
           {...(title === undefined ? {} : { tone: "secondary" as const })}
           align="center"
         >
-          {paragraph}
+          {/* The last two words are tied, so the paragraph never ends on "cost." alone (AD3-6). */}
+          {tieEnd(paragraph)}
         </Text>
       ))}
     </Stack>
@@ -105,13 +107,16 @@ export function GiftView(props: r<GiftViewProps>) {
         },
       }}
     >
-      {gift.kind === "gift" ? (
-        <Count credits={gift.credits} shown={props.shown} />
-      ) : null}
-      {gift.kind === "reading" ? (
-        <Spinner label={reading("your gift")} />
-      ) : null}
-      <Words gift={gift} />
+      {/* The number and its unit are one block, the explanation another, a page `section` apart (AD3-6, as the picture is from the number). */}
+      <Stack gap="section">
+        {gift.kind === "gift" ? (
+          <Count credits={gift.credits} shown={props.shown} />
+        ) : null}
+        {gift.kind === "reading" ? (
+          <Spinner label={reading("your gift")} />
+        ) : null}
+        <Words gift={gift} />
+      </Stack>
     </FlowPage>
   );
 }

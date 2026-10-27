@@ -10,12 +10,13 @@ import {
   ScreenHeader,
   SelectionBar,
   SheetScreen,
-  Surface,
   type FormScreenProps,
   type ListScreenProps,
   type SelectionBarProps,
   type SheetScreenProps,
 } from "../../index";
+import { useBarRoom } from "../../screens/header/barRoom";
+import { ListSheet } from "../../screens/ListSheet";
 import { useTheme } from "../../theme/useTheme";
 import { NOTHING } from "../Demo";
 import { sampleClock } from "../sampleTime";
@@ -30,36 +31,42 @@ import {
 } from "./samples";
 
 /**
- * The header stack alone, at the top of a page's content, over a few chats:
- * the large title, search and pills (`?display=inline`: the centred title
- * alone; `?display=inline&below=1`: the same with the content starting below
- * the bar, as Forward To's pinned picker does). A tap on the search field
- * shows its active state: the title and pills give way.
+ * The header stack alone, at the top of a page's content, over a few chats
+ * as the chats page draws them (AD3-2): on iOS the plain page with full-bleed
+ * rows, on Android the page tone with one raised container under the header
+ * (`ListSheet`). `?display=inline`: the centred title alone;
+ * `?display=inline&below=1`: the same with the content starting below the
+ * bar, as Forward To's pinned picker does. A tap on the search field shows
+ * its active state: the title and pills give way.
  */
 export function ScreenHeaderPage() {
   const header = useChatsHeader();
   const query = useQuery();
   const inline = query.display === "inline";
+  const android = useTheme().platform === "android";
+  // The page starts under the bar by the bar's own height, as the templates do, not by the system's inset adjustment (AD1-17).
+  const bar = useBarRoom(inline && query.below === "1");
+  const rows = CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
+    <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
+  ));
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic">
+    <ScrollView
+      onLayout={bar.onLayout}
+      contentInsetAdjustmentBehavior="never"
+      // The sheet under the header runs to the bottom edge, as the chats page's does.
+      contentContainerStyle={{ flexGrow: 1, paddingTop: bar.room }}
+    >
       {inline ? (
         <ScreenHeader
           title="Message info"
           display="inline"
+          surface="plain"
           {...(query.below === "1" ? { opaque: true } : {})}
         />
       ) : (
-        <ScreenHeader {...header} />
+        <ScreenHeader {...header} surface="plain" />
       )}
-      {/* The rows as a page on the page tone draws them: one rounded raised group under the header, never a square-edged slab that no screen draws (AD0-64). */}
-      <Surface
-        level="raised"
-        layout={{ margin: { horizontal: "screenMargin", top: "item" } }}
-      >
-        {CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
-          <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
-        ))}
-      </Surface>
+      {android ? <ListSheet fill>{rows}</ListSheet> : rows}
     </ScrollView>
   );
 }
@@ -174,7 +181,7 @@ function SettingsSections() {
       <FormSection title="Memories">
         <FormRow
           title="View memories"
-          leading={{ kind: "tile", icon: "memory", tone: "accent" }}
+          leading={{ kind: "tile", icon: "memory" }}
           trailing={{ kind: "value", value: "12", chevron: true }}
           onPress={NOTHING}
         />
@@ -275,11 +282,16 @@ const BAR: SelectionBarProps = {
   onClose: NOTHING,
 };
 
-/** Selection mode over a list: the bar takes the count, the close and the actions. */
+/**
+ * Selection mode over a list: the bar takes the count, the close and the
+ * actions. The sample's rows all fit above the bottom bar, so no row is read
+ * through its glass at rest (AD0-65); a longer list scrolls under it as under
+ * any system toolbar, and ends clear of it.
+ */
 export function SelectionBarPage() {
   const list: ListScreenProps<SampleChat> = {
     header: { title: "Chats", display: "inline" },
-    items: CHATS,
+    items: CHATS.slice(0, 5),
     keyOf: (chat) => chat.id,
     renderItem: pickedChatRow,
   };

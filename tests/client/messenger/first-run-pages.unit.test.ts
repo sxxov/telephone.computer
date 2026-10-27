@@ -129,7 +129,13 @@ const toolbar = (tree: unknown, placement: "left" | "right") =>
   );
 
 /** The primary button, the last pressable on the page. */
-const primary = (tree: unknown) => nodes(tree, "Pressable").at(-1)!;
+// The page indicator's dots come after the action area (drawn over its fade), so the primary is the last Pressable that is not a dot.
+const primary = (tree: unknown) =>
+  nodes(tree, "Pressable")
+    .filter(
+      (node) => !String(node.props.accessibilityLabel).startsWith("Page "),
+    )
+    .at(-1)!;
 
 // ---------------------------------------------------------------- the bar
 
