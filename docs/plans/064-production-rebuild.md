@@ -225,7 +225,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-26 | The account says how it signs in | — | orch | done | 1a179436 |
 | UL-27 | Kit polish from the screen cards | UL-22 | orch | done | 125fc1c2 |
 | UL-30 | Remove the old kit | UL-21…UL-25, UL-27 | orch | done | f6a46eeb |
-| UL-28 | Icons follow their text (C142) | UL-30 | orch | todo | |
+| UL-28 | Icons follow their text (C142) | UL-30 | orch | done | bf8c2e45 |
 | UL-31 | Both platforms captured for the fourth review | UL-30, UL-28 | orch, user | todo | |
 | UL-32 | The art director passes the app before the owner sees it (C142) | UL-31 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |

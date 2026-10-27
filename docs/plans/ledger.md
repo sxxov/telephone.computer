@@ -1,5 +1,11 @@
 # Planning ledger
 
+## UL-28 done — 2026-10-27
+
+- **Change:** icons are sized by the text beside them (C142, ui.md R-11). Beside words a glyph is 1em of the words' type style (body, supporting, caption, micro, button, smallButton) and grows with them on both platforms (Android asked for in sp, on the system's non-linear curve); on its own a glyph takes one standalone size per platform (22 pt iOS, 24 dp Android: iconButton, iconButtonSmall, row, hero) and grows with text to the compact cap. Native helpers take a role, so no size comes from outside the theme; the Ask field's 24, look.ts's 24, the sparkle's 14, the bubble's status mark and the native hosts' computed sizes are gone. New Icons catalogue page with a measured ratio per role.
+- **Evidence:** the card's run: the messenger test directory each file alone (248 files) and the new ui-icon-roles test; device captures of the Icons page follow in the round-4 pass.
+- **Gate:** all 274 messenger, contracts and snapshot files each in its own process (54 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `bf8c2e45`.
+
 ## OpenAI's spend limit retried on every call (C143) — 2026-10-27
 
 - **Change:** the shared refusal record, the 10-minute hold, the probe lane and the admission refusal are gone; migration 0032 drops `llm_spend_limit` (0031 stays, staging applied it). A job refused for the spend limit is deferred for `LLM_SPEND_LIMIT_RETRY_MS` (30 s) with its attempt kept and its `error_code`, so its stream ticket answers `llm_budget_reached` until `run_after` and the device spends no tries; a zero-cost refused attempt writes no usage row; requests refused themselves answer 503 `llm_budget_reached` (Retry-After 30 s).
