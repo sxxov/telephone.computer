@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-39 done — 2026-10-27
+
+- **Change (art director round 1, theme, type, catalogue, formats):** the light disabled fill is as far from the page as from white (iOS #F9F9F9, Android #F7F7F7, AD1-8; decided A: the most visible fill that stays lighter than the page); light Space fills are deeper in the same hues (AD1-15); the native iOS display is 60 and the display samples are numbers (AD0-14); iOS has one card radius (inlineCard 18), a joined bubble corner 6, and the unused menu radius roles are gone (AD0-17); every catalogue time and date goes through `lib/format` (`catalogue/sampleTime.ts`, AD0-88); the iOS Surface page sits on a grouped page; the Letter index page is a note on Android (AD0-102).
+- **Open:** `catalogue/overlays/pages.tsx` still has a literal "08:44" (to `sampleClock(8, 44)`); iOS `sheet` radius 30 stays while ReplySheet and ContainedList draw with it.
+- **Evidence:** 84 frames in docs/scratch/design-review/fixes/UL-39/; the card's run: 245 files each alone (2,046 pass), new ui-catalogue-samples test.
+- **Gate:** all 279 messenger, contracts and snapshot files each in its own process (84 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `fa36de65`.
+
 ## UL-38 done — 2026-10-27
 
 - **Change (art director round 0, native views):** the iOS long-press preview is a still copy clipped to the bubble's four radii, with the real bubble hidden while the menu is open, and reactions are a native palette (AD0-20, 21); Android menus are one group with dividers (AD0-25); an Android pill's count has its own quiet slot (AD0-38); the conversation bar has no band (soft scroll edge on the timeline) and the web page's bar takes the page tone (AD0-51); new modules `segmented-control` (iOS titles grow with Dynamic Type, AD0-75) and `scroll-edge` (iOS content fades under the action area, AD0-104); Android route sheets open at one detent below the status bar and the sign-in sheet fits its content (AD0-103, 116); disabled native buttons draw the kit's opaque fill on both platforms.
