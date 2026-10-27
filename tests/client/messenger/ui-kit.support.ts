@@ -158,7 +158,8 @@ export function iosStyleOf(button: unknown): string {
   if (!modifiers.some((m) => m.$type === "glassEffect")) return "flat";
   const fill = modifiers.find((m) => m.$type === "background")?.style;
   const { accent, status } = env.theme.color;
-  return fill === accent.fill || fill === status.destructive
+  // A prominent control is the accent or the destructive fill (the system red on iOS, AD0-4).
+  return fill === accent.fill || fill === status.destructiveFill
     ? "glassProminent"
     : "glass";
 }

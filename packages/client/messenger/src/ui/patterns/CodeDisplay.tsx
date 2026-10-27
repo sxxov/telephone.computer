@@ -61,7 +61,8 @@ function Countdown(props: r<{ expiresAt: number }>) {
 /**
  * A code the person reads out or types elsewhere (the WhatsApp link code), on
  * a raised card with the same room above and below (R3-05): the code in the
- * display style's fixed-width face, centred between the copy button and an
+ * large title's size in the fixed-width face (the display style is for one
+ * big number, and nine characters of it would not fit), centred between the copy button and an
  * equal space, so it stays in the middle; under it, its countdown. The copy
  * glyph becomes a check once copied (DC-31). A screen reader hears the code
  * one character at a time.
@@ -90,7 +91,7 @@ export function CodeDisplay(props: r<CodeDisplayProps>) {
             accessibilityLabel={spelled(props.value)}
             style={{ flex: 1, minWidth: 0 }}
           >
-            <Text textStyle="display" mono selectable align="center">
+            <Text textStyle="screenTitle" mono selectable align="center">
               {props.value}
             </Text>
           </View>

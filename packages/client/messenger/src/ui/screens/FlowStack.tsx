@@ -2,8 +2,10 @@ import {
   Stack as Router,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
+import { useWindowDimensions } from "react-native";
 import { useBar } from "../shell/ShellStack";
 import type { Theme } from "../theme/theme";
+import { barTitleFonts } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { pageColor } from "./surfaces";
 
@@ -40,15 +42,18 @@ type FlowStackProps = { routes: readonly FlowRoute[] };
  * the bar's colours. iOS draws its own bar material and tint, and its status
  * bar follows the appearance by itself; Android's top app bar is the page
  * colour and flat, with no shadow line (ui.md 1.10), and holds no title
- * until a page's large title has scrolled under it (`FlowPage`).
+ * until a page's large title has scrolled under it (`FlowPage`). Titles
+ * grow with Dynamic Type (`barTitleFonts`).
  */
-function flowOptions(theme: r<Theme>): BarOptions {
+function flowOptions(theme: r<Theme>, fontScale: number): BarOptions {
   const page = pageColor(theme, "page") as string;
+  const fonts = barTitleFonts(theme.platform, fontScale);
+  const title = theme.color.text.primary as string;
   const shared: BarOptions = {
     contentStyle: { backgroundColor: page },
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: theme.color.text.primary as string },
-    headerLargeTitleStyle: { color: theme.color.text.primary as string },
+    headerTitleStyle: { color: title, ...fonts?.title },
+    headerLargeTitleStyle: { color: title, ...fonts?.largeTitle },
   };
   if (theme.platform === "ios") return shared;
   return {
@@ -70,8 +75,11 @@ function flowOptions(theme: r<Theme>): BarOptions {
 export function FlowStack(props: r<FlowStackProps>) {
   const theme = useTheme();
   const bar = useBar();
+  const { fontScale } = useWindowDimensions();
   return (
-    <Router screenOptions={{ ...bar.largeTitle, ...flowOptions(theme) }}>
+    <Router
+      screenOptions={{ ...bar.largeTitle, ...flowOptions(theme, fontScale) }}
+    >
       {props.routes.map((route: r<FlowRoute>) => (
         <Router.Screen
           key={route.name}

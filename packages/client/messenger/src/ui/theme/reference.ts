@@ -47,17 +47,33 @@ export type Tone =
  * raised groups and inset fills; a sheet is the page tone in light and a step
  * up in dark, with its own raised and inset steps. Shared by both platforms,
  * except iOS's light page and its plain chat list.
+ *
+ * Few steps, each one the eye separates (AD0-13): an inset fill differs from
+ * the raised surface it sits on by about 1.3:1 in both appearances (a field on
+ * a card in dark was 1.11:1), and the one highlight step (a chosen item, an
+ * accent tile, a pressed iOS row) sits 10 levels past the fill. The photo
+ * placeholder and the avatar monogram are the fill, so a pressed row never
+ * hides an avatar. Dark mode's steps stop at 58, where secondary text and the
+ * reds still read at 4.5:1 on every one of them.
  */
 const LADDER = {
   page: pair(grey(242), grey(0)),
   raised: pair(grey(255), grey(28)),
-  fill: pair(grey(226), grey(38)),
+  fill: pair(grey(226), grey(48)),
   sheet: pair(grey(242), grey(28)),
-  sheetRaised: pair(grey(255), grey(41)),
-  sheetFill: pair(grey(226), grey(49)),
-  selected: pair(grey(220), grey(51)),
-  placeholder: pair(grey(229), grey(44)),
+  sheetRaised: pair(grey(255), grey(38)),
+  sheetFill: pair(grey(226), grey(56)),
+  selected: pair(grey(216), grey(58)),
+  placeholder: pair(grey(226), grey(48)),
 } as const;
+
+/**
+ * A disabled control's fill, on both platforms (AD0-10, AD0-112), opaque:
+ * quieter than every enabled control and never between the page and the
+ * enabled tonal fill. In light it is lighter than the page and clearly lighter
+ * than the tonal grey; in dark it sits nearer the page than the fill does.
+ */
+const DISABLED_FILL = pair(grey(245), grey(20));
 
 /**
  * iOS's tones: neutral stand-ins for the system's grey colours, which lean
@@ -67,14 +83,15 @@ const LADDER = {
 export const IOS_TONES: Record<Tone, Pair> = {
   ...LADDER,
   plain: pair(grey(255), grey(0)),
-  pressed: pair(grey(229), grey(58)),
+  // A pressed row takes the highlight step, a step past the fill, as the system's own row highlight is.
+  pressed: LADDER.selected,
   label: pair(grey(0), grey(255)),
   // The system's secondary label is 0.60 over white, 3.4:1; 0.78 reads at 4.5:1 on every fill.
   secondaryLabel: pair(greyAlpha(60, 0.78), greyAlpha(235, 0.6)),
   tertiaryLabel: pair(greyAlpha(60, 0.3), greyAlpha(235, 0.3)),
   disabledLabel: pair(greyAlpha(60, 0.6), greyAlpha(235, 0.3)),
   separator: pair(greyAlpha(60, 0.29), greyAlpha(84, 0.65)),
-  disabledFill: pair(greyAlpha(120, 0.16), greyAlpha(120, 0.32)),
+  disabledFill: DISABLED_FILL,
 };
 
 /** What Increase Contrast draws on iOS for the text tones that are not system colours. */
@@ -100,7 +117,7 @@ export const ANDROID_TONES: Record<Tone, Pair> = {
   tertiaryLabel: pair(grey(115), grey(138)),
   disabledLabel: pair(greyAlpha(23, 0.38), greyAlpha(237, 0.38)),
   separator: pair(grey(202), grey(51)),
-  disabledFill: pair(greyAlpha(23, 0.12), greyAlpha(237, 0.12)),
+  disabledFill: DISABLED_FILL,
 };
 
 /**
@@ -112,11 +129,11 @@ export const ACCENT = pair(grey(23), grey(237));
 export const ON_ACCENT = pair(grey(255), grey(10));
 /**
  * The person's own messages (C144): the accent and its opposite neutral in
- * light; in dark a mid-dark step of the grey ladder (between the raised
- * #292929 and the tertiary label) with light text, never the near-white
+ * light; in dark the ladder's highlight step (#3A3A3A, clearly above the
+ * incoming bubble's raised #1C1C1C) with light text, never the near-white
  * accent, which made them the brightest thing on a dim page (AD0-69).
  */
-export const BUBBLE_MINE = pair(grey(23), grey(64));
+export const BUBBLE_MINE = pair(grey(23), LADDER.selected.dark);
 export const ON_BUBBLE_MINE = pair(grey(255), grey(237));
 
 /** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */
@@ -137,31 +154,42 @@ export const PRESSED_ON_ACCENT = {
 export const SCRIM = pair(greyAlpha(0, 0.32), greyAlpha(0, 0.5));
 export const MEDIA_SCRIM = pair(greyAlpha(0, 0.55), greyAlpha(0, 0.55));
 
-/** The avatar monogram: one grey and its initials, the same on both platforms (C135). */
+/**
+ * The avatar monogram: one grey and its initials, the same on both platforms
+ * (C135). The grey is the ladder's fill, a step away from the highlight a
+ * pressed row takes (AD0-13).
+ */
 export const MONOGRAM = {
-  fill: pair(grey(229), grey(58)),
+  fill: LADDER.fill,
   initials: pair(grey(60), grey(235)),
 } as const;
 
 /**
- * The colours that carry meaning keep their hue. iOS's system red is 3.4:1 on
- * white, so its light value is darker; each has an Increase Contrast pair.
+ * The reds of iOS's system menus and alerts (systemRed), which the app cannot
+ * change: the filled destructive button takes them too, with a white label in
+ * both appearances (AD0-4). Its semibold label is held to 3:1, as large text.
  */
+export const SYSTEM_RED = pair("#FF3B30", "#FF453A");
+
+/**
+ * The colours that carry meaning keep their hue. iOS has one red per
+ * appearance (AD0-4): the system red's own hue, as dark (light) or as light
+ * (dark) as reads at 4.5:1 on every surface and highlight, since app-drawn
+ * red text sits in rows; "failure" is that red. Each has an Increase Contrast
+ * pair.
+ */
+const IOS_RED = {
+  ios: pair("#B22922", "#FF7870"),
+  iosHigh: pair("#96231C", "#FF9C95"),
+} as const;
+
 export const STATUS = {
-  destructive: {
-    ios: pair("#CC0014", "#FF6961"),
-    iosHigh: pair("#A3000F", "#FF9C95"),
-    android: pair("#BA1A1A", "#FFB4AB"),
-  },
+  destructive: { ...IOS_RED, android: pair("#BA1A1A", "#FFB4AB") },
   destructiveWash: {
-    ios: pair("rgba(204,0,20,0.12)", "rgba(255,105,97,0.18)"),
+    ios: pair("rgba(178,41,34,0.12)", "rgba(255,120,112,0.18)"),
     android: pair("rgba(186,26,26,0.12)", "rgba(255,180,171,0.16)"),
   },
-  failure: {
-    ios: pair("#B42318", "#FF8A80"),
-    iosHigh: pair("#8F1A10", "#FFA399"),
-    android: pair("#BA1A1A", "#FFB4AB"),
-  },
+  failure: { ...IOS_RED, android: pair("#BA1A1A", "#FFB4AB") },
   offline: {
     ios: pair("#8F5400", "#FFB454"),
     iosHigh: pair("#6E4000", "#FFCB85"),
@@ -179,19 +207,20 @@ export const NETWORK = {
 /**
  * The colours a person can give a Space icon, in the order of the contract's
  * `GROUP_ICON_COLORS`: the person's content, not the app's brand (C135), so
- * they keep their hues. Light is a pale fill with dark text, dark a deep fill
- * with pale text.
+ * they keep their hues (C144). Light is a pale fill with dark text; dark is a
+ * clear, saturated mid-tone of the same hue with pale text, never a muddy
+ * brown, maroon or navy (AD0-60).
  */
 export const SPACE_ICON_COLOURS: readonly {
   readonly fill: Pair;
   readonly text: Pair;
 }[] = [
-  { fill: pair("#E4ECF7", "#1F3047"), text: pair("#24456E", "#B9D1F2") },
-  { fill: pair("#F6E7DC", "#46301F"), text: pair("#7A3E14", "#F0C9A8") },
-  { fill: pair("#E3F1E6", "#1E3A26"), text: pair("#1F5A2E", "#B4DFBF") },
-  { fill: pair("#EFE5F5", "#3A2748"), text: pair("#5A2D78", "#DCC0EE") },
-  { fill: pair("#F5E9E9", "#472626"), text: pair("#7A2323", "#EFBFBF") },
-  { fill: pair("#E6EEF0", "#1F3A40"), text: pair("#21505A", "#B5DAE2") },
+  { fill: pair("#E4ECF7", "#2960AE"), text: pair("#24456E", "#CCE1FF") },
+  { fill: pair("#F6E7DC", "#AA470E"), text: pair("#7A3E14", "#FFDFCC") },
+  { fill: pair("#E3F1E6", "#2E7A45"), text: pair("#1F5A2E", "#CCFFDB") },
+  { fill: pair("#EFE5F5", "#733B9B"), text: pair("#5A2D78", "#EACCFF") },
+  { fill: pair("#F5E9E9", "#A3334F"), text: pair("#7A2323", "#FFCCD9") },
+  { fill: pair("#E6EEF0", "#20777E"), text: pair("#21505A", "#CCFBFF") },
 ];
 
 /**

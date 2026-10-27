@@ -107,25 +107,51 @@ const RAMP: Record<SwiftUITextStyle, DynamicTypeRamp> = {
   caption2: "caption2",
 };
 
-type Options = r<{ letterSpacing?: number; compact?: boolean }>;
+type Options = r<{ compact?: boolean }>;
 
 function rn(
-  size: number,
-  line: number,
+  metrics: readonly [number, number],
   weight: FontWeight,
+  letterSpacing: number,
   options: Options,
 ): TypeStyle {
   return {
-    fontSize: size,
-    lineHeight: line,
+    fontSize: metrics[0],
+    lineHeight: metrics[1],
     fontWeight: weight,
-    letterSpacing: options.letterSpacing ?? 0,
+    letterSpacing,
     maxFontSizeMultiplier:
       options.compact === true ? FONT_SCALE_MAX_COMPACT : FONT_SCALE_MAX,
   };
 }
 
-/** iOS: strong is semibold on a regular style, bold on one that is already heavy. */
+/**
+ * Material 3's tracking of each typography, in sp: what Compose draws text
+ * with, so React Native text in the same style is set alike (AD0-12).
+ */
+const M3_TRACKING: Record<TypographyStyle, number> = {
+  displayLarge: -0.25,
+  displayMedium: 0,
+  displaySmall: 0,
+  headlineLarge: 0,
+  headlineMedium: 0,
+  headlineSmall: 0,
+  titleLarge: 0,
+  titleMedium: 0.15,
+  titleSmall: 0.1,
+  bodyLarge: 0.5,
+  bodyMedium: 0.25,
+  bodySmall: 0.4,
+  labelLarge: 0.1,
+  labelMedium: 0.5,
+  labelSmall: 0.5,
+};
+
+/**
+ * iOS: strong is semibold on a regular style, bold on one that is already
+ * heavy. No style sets its own tracking: the system font's own, which it
+ * varies with the size, stands for every style (AD0-12).
+ */
 function ios(
   textStyle: SwiftUITextStyle,
   metrics: readonly [number, number],
@@ -134,14 +160,14 @@ function ios(
 ): IosStyle {
   const regular = weight === "regular" || weight === "medium";
   return {
-    rn: rn(metrics[0], metrics[1], WEIGHT[weight], options),
+    rn: rn(metrics, WEIGHT[weight], 0, options),
     ramp: RAMP[textStyle],
     strong: regular ? "600" : "700",
     swiftUI: { textStyle, weight },
   };
 }
 
-/** Android: strong is M3's emphasized weight, 500 on a regular style and 600 on a medium one. */
+/** Android: strong is M3's emphasized weight, 500 on a regular style and 600 on a medium one; tracking is M3's. */
 function android(
   typography: TypographyStyle,
   metrics: readonly [number, number],
@@ -149,29 +175,32 @@ function android(
   options: Options = {},
 ): AndroidStyle {
   return {
-    rn: rn(metrics[0], metrics[1], weight, options),
+    rn: rn(metrics, weight, M3_TRACKING[typography], options),
     ramp: undefined,
     strong: weight === "400" ? "500" : "600",
     compose: { typography, fontWeight: weight },
   };
 }
 
-/** iOS: the system text styles at the default size (ui.md 1.3). */
+/**
+ * iOS: the system text styles at the default size (ui.md 1.3). `display` is
+ * the one style past the system's scale: a big number about 1.8 times the
+ * large title, growing on the Large Title ramp (AD0-14). A section header is
+ * the native grouped list's own, Title 3 bold, so React Native lists and
+ * native forms draw one header, clearly above a row's title (AD0-15).
+ */
 export const IOS_TYPE_STYLES: Record<TypeStyleName, IosStyle> = {
-  screenTitle: ios("largeTitle", [34, 41], "bold", { letterSpacing: 0.2 }),
+  screenTitle: ios("largeTitle", [34, 41], "bold"),
   heading: ios("title2", [22, 28], "semibold"),
-  display: ios("largeTitle", [34, 41], "bold", { compact: true }),
-  sectionHeader: ios("headline", [17, 22], "semibold"),
+  display: ios("largeTitle", [60, 72], "bold", { compact: true }),
+  sectionHeader: ios("title3", [20, 25], "bold"),
   rowTitle: ios("body", [17, 22], "regular"),
   body: ios("body", [17, 22], "regular"),
   supporting: ios("subheadline", [15, 20], "regular"),
   button: ios("headline", [17, 22], "semibold"),
   smallButton: ios("subheadline", [15, 20], "semibold"),
   caption: ios("footnote", [13, 18], "regular"),
-  micro: ios("caption2", [11, 13], "semibold", {
-    letterSpacing: 0.3,
-    compact: true,
-  }),
+  micro: ios("caption2", [11, 13], "semibold", { compact: true }),
   // The system draws its own segment labels; this is what the kit draws in their place.
   tabLabel: ios("subheadline", [15, 20], "semibold", { compact: true }),
 };
@@ -179,12 +208,13 @@ export const IOS_TYPE_STYLES: Record<TypeStyleName, IosStyle> = {
 /**
  * Android: the M3 type scale in sp (ui.md 1.10). `button` is the medium
  * button's titleMedium, the size of every bottom action; small buttons and
- * chips take labelLarge (`smallButton`).
+ * chips take labelLarge (`smallButton`). `display` is displayLarge, about
+ * twice the large title (AD0-14).
  */
 export const ANDROID_TYPE_STYLES: Record<TypeStyleName, AndroidStyle> = {
   screenTitle: android("headlineMedium", [28, 36], "400"),
   heading: android("titleLarge", [22, 28], "400"),
-  display: android("displaySmall", [36, 44], "400", { compact: true }),
+  display: android("displayLarge", [57, 64], "400", { compact: true }),
   sectionHeader: android("titleSmall", [14, 20], "500"),
   rowTitle: android("bodyLarge", [16, 24], "400"),
   body: android("bodyLarge", [16, 24], "400"),
@@ -225,4 +255,61 @@ export function nativeFont(
   return strong
     ? { ...swiftUI, weight: weight === "700" ? "bold" : "semibold" }
     : swiftUI;
+}
+
+/**
+ * The iOS content size categories as React Native's font scale reports them
+ * (extra small to the largest accessibility size), and the sizes the system
+ * draws Large Title and Headline at in each.
+ */
+const IOS_FONT_SCALES = [
+  0.823, 0.882, 0.941, 1, 1.118, 1.235, 1.353, 1.786, 2.143, 2.643, 3.143,
+  3.571,
+] as const;
+const LARGE_TITLE_RAMP = [31, 32, 33, 34, 36, 38, 40, 44, 48, 52, 56, 60];
+const HEADLINE_RAMP = [14, 15, 16, 17, 19, 21, 23, 28, 33, 40, 47, 53];
+/** The bar's own title stops at the largest standard size: the bar does not grow. */
+const LARGEST_STANDARD = 6;
+
+/** The category of a font scale: the nearest one. */
+function categoryOf(fontScale: number): number {
+  let nearest = 0;
+  IOS_FONT_SCALES.forEach((scale: number, index: number) => {
+    const best = IOS_FONT_SCALES[nearest] ?? 1;
+    if (Math.abs(scale - fontScale) < Math.abs(best - fontScale))
+      nearest = index;
+  });
+  return nearest;
+}
+
+type BarFont = { fontSize: number; fontWeight: FontWeight };
+
+/**
+ * The fonts of the navigation bar's titles on iOS at a font scale (AD0-107).
+ * The native stack draws them at a fixed size once a title colour is set, so
+ * the theme hands it the size the system would draw: the large title on the
+ * Large Title ramp, up to `screenTitle`'s cap, as every large title the kit
+ * draws grows; the inline title on Headline's, up to the largest standard
+ * size. Android's top app bar sets its title in sp and grows by itself, so it
+ * takes none.
+ */
+export function barTitleFonts(
+  platform: "ios" | "android",
+  fontScale: number,
+): { title: BarFont; largeTitle: BarFont } | undefined {
+  if (platform === "android") return undefined;
+  const category = categoryOf(fontScale);
+  // The inline title is Headline, as the kit's `button` style is.
+  const { screenTitle, button } = IOS_TYPE_STYLES;
+  const base = screenTitle.rn.fontSize;
+  const large = LARGE_TITLE_RAMP[category] ?? base;
+  const inline =
+    HEADLINE_RAMP[Math.min(category, LARGEST_STANDARD)] ?? button.rn.fontSize;
+  return {
+    title: { fontSize: inline, fontWeight: button.rn.fontWeight },
+    largeTitle: {
+      fontSize: Math.min(large, base * screenTitle.rn.maxFontSizeMultiplier),
+      fontWeight: screenTitle.rn.fontWeight,
+    },
+  };
 }

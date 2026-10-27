@@ -132,6 +132,30 @@ test("a callout is raised on a page, and on something already raised takes the i
   }
 });
 
+test("on the iOS plain page in light nothing is lighter than the white, so a raised surface takes the inset tone; on the black one in dark, and on Android's plain page (the page), it stays raised (AD0-64)", () => {
+  for (const kind of KINDS) {
+    useThemeKind(kind);
+    const { surface } = env.theme.color;
+    const plain = { scope: "screen", level: "base", fill: surface.plain };
+    const tree = draw(
+      () =>
+        createElement(SurfaceContext, {
+          value: plain,
+          children: createElement(Callout, { body: "Opening connections" }),
+        }),
+      {},
+    );
+    expect(fills(tree)[0]).toEqual(
+      kind === "ios" ? surface.screen.inset : surface.screen.raised,
+    );
+    // On the page itself a raised surface is still raised, on both platforms.
+    const callout = createElement(Callout, { body: "Older messages arrive." });
+    expect(fills(on("base", undefined, callout))[1]).toEqual(
+      surface.screen.raised,
+    );
+  }
+});
+
 test("a catalogue page publishes the plain page it draws on, so a ring or a cut-out resolves to the fill shown", () => {
   useThemeKind("ios");
   const context = SurfaceContext as { _currentValue: { fill: unknown } };

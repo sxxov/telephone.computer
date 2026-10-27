@@ -14,6 +14,7 @@ import {
   PRESSED_ON_ACCENT,
   SCRIM,
   STATUS,
+  SYSTEM_RED,
   type Tone,
 } from "./reference";
 import { both, dynamic, each, system, type Pair, type TokenSpec } from "./spec";
@@ -80,9 +81,9 @@ export const COLOR_ROLES = {
     /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
     onMedia: both(ON_MEDIA),
     /**
-     * On the filled destructive button: white in both appearances on iOS, as
-     * the system draws on its red (AD0-4); on Android the accent's own, as
-     * Material's onError is dark on the light error colour of dark mode.
+     * On the filled destructive control: white in both appearances on iOS, as
+     * the system draws it (AD0-4); Android keeps M3's error and onError pairing
+     * of the accent's ink.
      */
     onDestructive: each(dynamic(ON_MEDIA), ON_ACCENT),
   },
@@ -96,7 +97,17 @@ export const COLOR_ROLES = {
     mine: both(BUBBLE_MINE),
   },
   status: {
+    /** Destructive text and glyphs the app draws: one red per appearance (AD0-4). */
     destructive: status("destructive"),
+    /**
+     * The fill of a filled destructive control. iOS: the system red its menus
+     * and alerts draw (it follows Increase Contrast by itself); Android: M3's
+     * error colour, the same as the text.
+     */
+    destructiveFill: each(
+      system("systemRed", SYSTEM_RED.light, SYSTEM_RED.dark),
+      STATUS.destructive.android,
+    ),
     destructiveWash: status("destructiveWash"),
     failure: status("failure"),
     offline: status("offline"),

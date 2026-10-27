@@ -47,23 +47,28 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | `surface.plain` (backgroundList) | #FFFFFF / #000000 | the page: #EEEEEE / #000000 | The iOS chat list, with nothing raised on it. Android has no plain page |
 | `surface.screen.base` (background, backgroundGrouped) | #F2F2F2 / #000000 | #EEEEEE / #000000 | Every page, the conversation's included |
 | `surface.screen.raised` (card, cardGrouped, bubbleIn) | #FFFFFF / #1C1C1C | #FFFFFF / #1C1C1C | Groups, cards, incoming bubbles, the Android chats container |
-| `surface.screen.inset` (muted, secondary, accent, floating) | #E2E2E2 / #262626 | #E2E2E2 / #262626 | Fields, the search field, chips and quiet fills |
+| `surface.screen.inset` (muted, secondary, accent, floating) | #E2E2E2 / #303030 | #E2E2E2 / #303030 | Fields, the search field, chips and quiet fills |
 | `surface.modal.base` (popover) | #F2F2F2 / #1C1C1C | #EEEEEE / #1C1C1C | Sheets, dialogs and menus: the page tone in light, a step up in dark |
-| `surface.modal.raised` | #FFFFFF / #292929 | #FFFFFF / #292929 | Groups and cards in a sheet |
-| `surface.modal.inset` | #E2E2E2 / #313131 | #E2E2E2 / #313131 | Fields in a sheet |
+| `surface.modal.raised` | #FFFFFF / #262626 | #FFFFFF / #262626 | Groups and cards in a sheet |
+| `surface.modal.inset` | #E2E2E2 / #383838 | #E2E2E2 / #383838 | Fields in a sheet |
 | `text.primary` (foreground) | label: #000000 / #FFFFFF | #171717 / #EDEDED | Titles, row titles, body text |
 | `text.secondary` (mutedForeground) | rgba(60,60,60,0.78) / rgba(235,235,235,0.60) | #4A4A4A / #A3A3A3 | Previews, captions, supporting text |
 | `text.tertiary` (subtle) | rgba(60,60,60,0.30) / rgba(235,235,235,0.30) | #737373 / #8A8A8A | Decoration only: chevrons, disabled glyphs |
 | `text.disabled` (disabledForeground) | rgba(60,60,60,0.60) / rgba(235,235,235,0.30) | rgba(23,23,23,0.38) / rgba(237,237,237,0.38) | Disabled labels |
 | `text.onAccent` (primaryForeground) | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | Text on the accent |
+| `text.onAccentSecondary` | rgba(255,255,255,0.70) / rgba(10,10,10,0.60) | the same | A quieter line on the accent: the count in the chosen pill |
+| `text.onMine` | #FFFFFF / #EDEDED | #FFFFFF / #EDEDED | Text on the person's own messages (`accent.mine`) |
+| `text.onDestructive` | #FFFFFF / #FFFFFF | #FFFFFF / #0A0A0A | The label of a filled destructive control |
 | `text.onMedia` (fixedForeground) | #FFFFFF | #FFFFFF | Text on a network badge or a photo |
-| `accent.fill` (primary, ring) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, outgoing bubbles in light, selection marks, links. In dark, outgoing bubbles are a mid-dark grey step with light text ([C144](decisions.md)) |
-| `status.destructive` | #CC0014 / #FF6961 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
-| `status.failure`, `status.offline` | #B42318 / #FF8A80; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
+| `accent.fill` (primary, ring) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, selection marks, links |
+| `accent.mine` | #171717 / #3A3A3A | #171717 / #3A3A3A | The person's own messages: the accent in light, a mid-dark grey step in dark ([C144](decisions.md)) |
+| `status.destructive` | #B22922 / #FF7870 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
+| `status.destructiveFill` | systemRed: #FF3B30 / #FF453A | #BA1A1A / #FFB4AB | The fill of a filled destructive control |
+| `status.failure`, `status.offline` | #B22922 / #FF7870; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
 | `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
-| `state.pressed` | #E5E5E5 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
-| `state.selected` (container) | #DCDCDC / #333333 | #DCDCDC / #333333 | A menu's picked item, an icon container |
-| `state.disabledFill` (disabled) | rgba(120,120,120,0.16) / rgba(120,120,120,0.32) | rgba(23,23,23,0.12) / rgba(237,237,237,0.12) | A disabled control's fill |
+| `state.pressed` | #D8D8D8 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
+| `state.selected` (container) | #D8D8D8 / #3A3A3A | #D8D8D8 / #3A3A3A | A menu's picked item, an icon container |
+| `state.disabledFill` (disabled) | #F5F5F5 / #141414 | #F5F5F5 / #141414 | A disabled control's fill |
 | `scrim.modal`, `scrim.media` | rgba(0,0,0,0.32) / rgba(0,0,0,0.50); rgba(0,0,0,0.55) | the same | Behind a modal sheet or dialog (§0 R-9); the pill behind a photo's time |
 
 The values are theme v2's (`src/ui/theme/reference.ts`, roles in `colors.ts`, UL-02). The ladder is pinned by a test: a raised surface is lighter than its base in both contexts, light and dark (§0 R-1), and every grey the app picks is pure greyscale on both platforms (§0 R-2); system bars, menus, alerts and the keyboard keep their own colours.
@@ -81,10 +86,10 @@ iOS, light:
 | Secondary label | rgba(60,60,60,0.78); dark rgba(235,235,235,0.60) | Previews, captions, menu section titles. 0.78 keeps 4.5:1 on every fill, where the system's 0.60 is 3.4:1 on white |
 | Tertiary label | rgba(60,60,60,0.30) | Decoration only, never meaning |
 | Separator | rgba(60,60,60,0.29) | Inset hairlines inside lists |
-| Fill | #E2E2E2 (dark #262626) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
+| Fill | #E2E2E2 (dark #303030) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
 | Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles in light (dark: a mid-dark grey step, [C144](decisions.md)), selection checks and rings, links in content. System switches and bar items keep their system colours |
-| Destructive | #CC0014 in app-drawn text; dark #FF6961 | Destructive text and glyphs the app draws. System alerts and menus draw systemRed (#FF3B30) themselves, which is 3.4:1 on white |
-| Failure | #B42318 | "Not sent · Retry", "Couldn't send", Retry |
+| Destructive | #B22922 in app-drawn text; dark #FF7870 | Destructive text and glyphs the app draws. The filled destructive control, like system alerts and menus, is systemRed (#FF3B30; dark #FF453A) |
+| Failure | #B22922 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #8F5400 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus, the composer and every button the app draws (§0 R-3) |
 
@@ -96,7 +101,7 @@ Android, light (monochrome Material 3; exact greys are set by the NU-17 tokens a
 | Groups, cards and the chats container | #FFFFFF, M3's surfaceContainerLowest (`surface.screen.raised`), lighter than the page (§0 R-1) |
 | Fields and quiet fills | #E2E2E2 (`surface.screen.inset`) |
 | Primary / on primary | #171717 / #FFFFFF (dark: #EDEDED / #0A0A0A) |
-| Selected item, icon container | #DCDCDC (`state.selected`) |
+| Selected item, icon container | #D8D8D8 (`state.selected`) |
 | On surface / on surface variant | #171717 / #4A4A4A |
 | Outline variant | #CACACA, dividers only |
 
@@ -106,7 +111,7 @@ Both platforms:
 - Avatar initials are weight 600 on a neutral grey, as the system's monograms are: dark grey initials on a light grey (about #E5E5EA / #3C3C43) in light mode, light on dark grey (about #3A3A3C / #EBEBF5) in dark mode. There is no per-person colour.
 - Photo placeholders use a neutral grey (about #E5E5EA; dark #2C2C2E).
 
-The avatar and photo greys are pure greyscale (§0 R-2): the monogram is #E5E5E5 with #3C3C3C initials (dark #3A3A3A with #EBEBEB), and the photo placeholder #E5E5E5 (dark #2C2C2C), on both platforms.
+The avatar and photo greys are pure greyscale (§0 R-2): the monogram is #E2E2E2 with #3C3C3C initials (dark #303030 with #EBEBEB), and the photo placeholder #E2E2E2 (dark #303030), on both platforms.
 
 ### 1.3 Type scale
 
@@ -116,9 +121,9 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | --- | --- | --- | --- | --- |
 | `screenTitle` | Large Title | 34 / 41 | Bold | Every large title, first-run and flow steps included; the system large title wherever there is a bar |
 | `heading` | Title 2 | 22 / 28 | Semibold | Headings in sheets, dialogs and first-run feature pages |
-| `display` | Large Title | 34 / 41 | Bold | One big number (the gift) |
+| `display` | Large Title ramp | 60 / 72 | Bold | One big number (the gift) |
 | (nav title) | Headline | 17 / 22 | Semibold | The bar title, drawn by the system |
-| `sectionHeader` | Headline | 17 / 22 | Semibold | Sentence-case list section headers |
+| `sectionHeader` | Title 3 | 20 / 25 | Bold | Sentence-case list section headers |
 | `rowTitle` | Body | 17 / 22 | Regular; strong Semibold | A list item's headline; a person's or chat's name is `rowTitle` strong |
 | `body` | Body | 17 / 22 | Regular | Body text and first-run subtitles |
 | `supporting` | Subheadline | 15 / 20 | Regular | Chat previews and supporting text |
@@ -199,7 +204,7 @@ Android is Material 3 Expressive at Google's best practice, in the monochrome pa
 | --- | --- | --- | --- | --- |
 | `screenTitle` | headlineMedium | 28 / 36 | 400 | Every large title: the large top app bar, first-run and flow steps |
 | `heading` | titleLarge | 22 / 28 | 400 | The small top app bar title, sheet and dialog headlines |
-| `display` | displaySmall | 36 / 44 | 400 | One large number, such as the gift amount |
+| `display` | displayLarge | 57 / 64 | 400 | One large number, such as the gift amount |
 | `sectionHeader` | titleSmall | 14 / 20 | 500 | List section headers |
 | `rowTitle` | bodyLarge | 16 / 24 | 400; strong 500 | List item headlines; a person's or chat's name is strong |
 | `body` | bodyLarge | 16 / 24 | 400 | Body text |
@@ -233,10 +238,10 @@ The expressive shapes (Material's `MaterialShapes`, drawn by `ExpressiveShape` f
 | --- | --- | --- | --- | --- |
 | `surface.screen.base` | #EEEEEE | #000000 | surfaceContainer (light) | background, backgroundGrouped, backgroundList |
 | `surface.screen.raised` | #FFFFFF | #1C1C1C | surfaceContainerLowest (light), surfaceContainer (dark) | card, cardGrouped, bubbleIn |
-| `surface.screen.inset` | #E2E2E2 | #262626 | surfaceContainerHigh | muted, secondary, accent, floating |
+| `surface.screen.inset` | #E2E2E2 | #303030 | surfaceContainerHigh | muted, secondary, accent, floating |
 | `surface.modal.base` | #EEEEEE | #1C1C1C | the sheet, dialog and menu container | popover |
-| `surface.modal.raised` / `surface.modal.inset` | #FFFFFF / #E2E2E2 | #292929 / #313131 | groups and fields in a sheet | |
-| `state.selected` | #DCDCDC | #333333 | tertiaryContainer | container |
+| `surface.modal.raised` / `surface.modal.inset` | #FFFFFF / #E2E2E2 | #262626 / #383838 | groups and fields in a sheet | |
+| `state.selected` | #D8D8D8 | #3A3A3A | tertiaryContainer | container |
 | `text.primary` | #171717 | #EDEDED | onSurface | foreground |
 | `text.secondary` | #4A4A4A | #A3A3A3 | onSurfaceVariant | mutedForeground |
 | `text.tertiary` / `line.separator` | #737373 / #CACACA | #8A8A8A / #333333 | outline / outlineVariant | subtle / border |

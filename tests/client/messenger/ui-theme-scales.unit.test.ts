@@ -13,6 +13,7 @@ import {
 } from "../../../packages/client/messenger/src/ui/theme/radius";
 import {
   ANDROID_TYPE_STYLES,
+  barTitleFonts,
   IOS_TYPE_STYLES,
   nativeFont,
   type TypeStyleName,
@@ -51,7 +52,7 @@ test("the type styles are the RFC's twelve, on both platforms, and the theme han
 
 test("iOS text grows with the Dynamic Type style its SwiftUI twin names, on the system's sizes; Android has no ramp and scales sp", () => {
   const SAME_RAMP = { title: "title1", caption: "caption1" } as const;
-  const scale = new Set([34, 28, 22, 17, 15, 13, 11]);
+  const scale = new Set([34, 28, 22, 20, 17, 15, 13, 11]);
   for (const name of STYLES) {
     const style = IOS_TYPE_STYLES[name];
     const textStyle = style.swiftUI.textStyle;
@@ -60,7 +61,9 @@ test("iOS text grows with the Dynamic Type style its SwiftUI twin names, on the 
         ? SAME_RAMP[textStyle as keyof typeof SAME_RAMP]
         : textStyle,
     );
-    expect(scale.has(style.rn.fontSize)).toBe(true);
+    // The display number is the one size past the system's scale (AD0-14); it grows on the Large Title ramp.
+    if (name === "display") expect(style.ramp).toBe("largeTitle");
+    else expect(scale.has(style.rn.fontSize), name).toBe(true);
     expect(style.rn.lineHeight).toBeGreaterThan(style.rn.fontSize);
     expect(ANDROID_TYPE_STYLES[name].ramp).toBeUndefined();
   }
@@ -124,6 +127,80 @@ test("a native host's text names the same style: SwiftUI's text style and weight
     textStyle: "footnote",
     weight: "regular",
   });
+});
+
+test("a big number is a display: about twice the screen title and the largest style, on both platforms (AD0-14)", () => {
+  for (const styles of [IOS_TYPE_STYLES, ANDROID_TYPE_STYLES]) {
+    const display = styles.display.rn.fontSize;
+    const title = styles.screenTitle.rn.fontSize;
+    expect(display / title).toBeGreaterThanOrEqual(1.6);
+    expect(display / title).toBeLessThanOrEqual(2.1);
+    for (const name of STYLES)
+      if (name !== "display")
+        expect(styles[name].rn.fontSize).toBeLessThan(display);
+  }
+  expect(ANDROID_TYPE_STYLES.display.compose.typography).toBe("displayLarge");
+});
+
+/** Material 3's tracking per typography, in sp, as Compose draws text. */
+const M3_TRACKING: Record<string, number> = {
+  displayLarge: -0.25,
+  headlineMedium: 0,
+  titleLarge: 0,
+  titleMedium: 0.15,
+  titleSmall: 0.1,
+  bodyLarge: 0.5,
+  bodyMedium: 0.25,
+  bodySmall: 0.4,
+  labelLarge: 0.1,
+  labelSmall: 0.5,
+};
+
+test("one tracking per style and renderer (AD0-12): iOS sets none, so the system font's own stands; Android sets M3's, so React Native and Compose draw a style alike", () => {
+  for (const name of STYLES) {
+    expect(IOS_TYPE_STYLES[name].rn.letterSpacing, name).toBe(0);
+    const android = ANDROID_TYPE_STYLES[name];
+    const tracking = M3_TRACKING[android.compose.typography];
+    expect(tracking, name).toBeDefined();
+    expect(android.rn.letterSpacing, name).toBe(tracking ?? Number.NaN);
+  }
+});
+
+test("an iOS section header is the native grouped list's, Title 3 bold, set above a row's title; Android's is titleSmall, quieter than its rows (AD0-15)", () => {
+  const header = IOS_TYPE_STYLES.sectionHeader;
+  expect(header.swiftUI).toEqual({ textStyle: "title3", weight: "bold" });
+  expect(header.rn).toMatchObject({ fontSize: 20, fontWeight: "700" });
+  expect(header.rn.fontSize).toBeGreaterThan(
+    IOS_TYPE_STYLES.rowTitle.rn.fontSize,
+  );
+  expect(ANDROID_TYPE_STYLES.sectionHeader.rn.fontSize).toBeLessThan(
+    ANDROID_TYPE_STYLES.rowTitle.rn.fontSize,
+  );
+});
+
+test("the bar's titles grow with Dynamic Type on iOS (AD0-107): the large title on Large Title's ramp, the inline one on Headline's up to the largest standard size; Android's bar grows by itself", () => {
+  expect(barTitleFonts("android", 1.5)).toBeUndefined();
+  expect(barTitleFonts("ios", 1)).toEqual({
+    title: { fontSize: 17, fontWeight: "600" },
+    largeTitle: { fontSize: 34, fontWeight: "700" },
+  });
+  // The largest standard size (xxxLarge), and the largest accessibility size.
+  expect(barTitleFonts("ios", 1.353)?.largeTitle.fontSize).toBe(40);
+  expect(barTitleFonts("ios", 1.353)?.title.fontSize).toBe(23);
+  expect(barTitleFonts("ios", 3.571)?.largeTitle.fontSize).toBe(60);
+  expect(barTitleFonts("ios", 3.571)?.title.fontSize).toBe(23);
+  expect(barTitleFonts("ios", 0.823)?.largeTitle.fontSize).toBe(31);
+  // It never shrinks as the text grows, and stays within the large title's own cap.
+  let last = 0;
+  for (const scale of [0.823, 0.941, 1, 1.118, 1.235, 1.786, 2.643, 3.571]) {
+    const size = barTitleFonts("ios", scale)?.largeTitle.fontSize ?? 0;
+    expect(size).toBeGreaterThanOrEqual(last);
+    expect(size).toBeLessThanOrEqual(
+      IOS_TYPE_STYLES.screenTitle.rn.fontSize *
+        IOS_TYPE_STYLES.screenTitle.rn.maxFontSizeMultiplier,
+    );
+    last = size;
+  }
 });
 
 test("one spacing scale, the same on both platforms", () => {

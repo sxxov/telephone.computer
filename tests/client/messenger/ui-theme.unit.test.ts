@@ -78,6 +78,13 @@ const PAIRS: readonly (readonly [
   ["status.failure", status.failure, SURFACES, TEXT_MIN],
   ["status.offline", status.offline, SURFACES, TEXT_MIN],
   ["text.onAccent", text.onAccent, [["accent.fill", accent.fill]], TEXT_MIN],
+  // A filled destructive control's semibold label is large text: 3:1 (AD0-4).
+  [
+    "text.onDestructive",
+    text.onDestructive,
+    [["status.destructiveFill", status.destructiveFill]],
+    GRAPHIC_MIN,
+  ],
   // A chosen item and a pressed row keep their text readable.
   [
     "text.primary",
@@ -345,4 +352,13 @@ test("what a bubble and an avatar hold reads on them: a sender's name on the inc
       expect(tint.background.ios[scheme]).toBe(tint.background.android[scheme]);
       expect(tint.text.ios[scheme]).toBe(tint.text.android[scheme]);
     }
+});
+
+test("iOS draws one red per appearance: failure is the destructive red, the filled destructive control is the system's own red with a white label in both appearances (AD0-4)", () => {
+  expect(status.failure.ios).toEqual(status.destructive.ios);
+  for (const scheme of SCHEMES)
+    expect(text.onDestructive.ios[scheme]).toBe("#FFFFFF");
+  // Android keeps M3's error and the accent's ink on it.
+  expect(status.destructiveFill.android).toEqual(status.destructive.android);
+  expect(text.onDestructive.android).toEqual(text.onAccent.android);
 });

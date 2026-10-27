@@ -96,11 +96,12 @@ export function glyphRoleOf(
 
 /**
  * The fill of a prominent (primary) control: the accent (C135), or the
- * destructive colour when the action loses something.
+ * destructive fill when the action loses something (on iOS the system red its
+ * menus and alerts draw, AD0-4).
  */
 export function prominentFill(theme: r<Theme>, tone: ActionTone): ColorValue {
   return tone === "destructive"
-    ? theme.color.status.destructive
+    ? theme.color.status.destructiveFill
     : theme.color.accent.fill;
 }
 

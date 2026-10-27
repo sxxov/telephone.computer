@@ -53,7 +53,12 @@ export function useSurface(theme: r<Theme>): ResolvedSurface {
  * explicit pairs (§5.5). `raised` inside something raised steps up once more,
  * to the modal context's raised tone, so it is still lighter in dark mode (in
  * light mode white is the top of the ladder). `context` starts a modal
- * context without a scrim (a sheet at a half detent, a menu).
+ * context without a scrim (a sheet at a half detent, a menu). On the plain
+ * page in light (the iOS chat list's white) nothing is lighter than the page,
+ * so a raised surface there takes the inset tone and still shows as a card
+ * (AD0-64); in dark the plain page is black and a raised card reads on it as
+ * on the page, with what it holds a step lighter again. Android's plain page
+ * is the page, so it never meets this.
  */
 export function resolveSurface(
   theme: r<Theme>,
@@ -63,6 +68,14 @@ export function resolveSurface(
 ): ResolvedSurface {
   if (level === "scrim")
     return { scope: "modal", level, fill: theme.color.scrim.modal };
+  const { plain, screen } = theme.color.surface;
+  const onWhite =
+    theme.scheme === "light" &&
+    plain !== screen.base &&
+    container.level === "base" &&
+    container.fill === plain;
+  if (level === "raised" && onWhite && context === undefined)
+    return { scope: "screen", level: "inset", fill: screen.inset };
   const nested =
     level === "raised" && container.level === "raised" && context === undefined;
   const scope = nested ? "modal" : (context ?? container.scope);

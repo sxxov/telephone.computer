@@ -4,7 +4,7 @@
      test holds them equal, so change a colour there first. -->
 <resources>
     <color name="pairing_surface">#1C1C1C</color>
-    <color name="pairing_code_container">#292929</color>
+    <color name="pairing_code_container">#262626</color>
     <color name="pairing_on_code_container">#EDEDED</color>
     <color name="pairing_on_surface">#EDEDED</color>
     <color name="pairing_on_surface_variant">#A3A3A3</color>

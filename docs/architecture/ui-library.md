@@ -190,10 +190,10 @@ the container it is in. There are two contexts with explicit pairs, pinned by a 
 
 | Context | Base (page) | Raised (groups, cards, bubbles) | Inset (fields, quiet fills) |
 | --- | --- | --- | --- |
-| Screen, light | iOS #F2F2F2, Android #EEEEEE | #FFFFFF | #E8E8E8 |
-| Screen, dark | #000000 | #1C1C1C | #262626 |
-| Modal (sheets, dialogs, menus), light | iOS #F2F2F2, Android #EEEEEE (the sheet's own base) | #FFFFFF | #E8E8E8 |
-| Modal, dark | #1C1C1C | #2C2C2C | #363636 |
+| Screen, light | iOS #F2F2F2, Android #EEEEEE | #FFFFFF | #E2E2E2 |
+| Screen, dark | #000000 | #1C1C1C | #303030 |
+| Modal (sheets, dialogs, menus), light | iOS #F2F2F2, Android #EEEEEE (the sheet's own base) | #FFFFFF | #E2E2E2 |
+| Modal, dark | #1C1C1C | #262626 | #383838 |
 
 So a sheet that holds groups has the page tone with white groups in light mode, and lifts a step in dark mode, as
 iOS's elevated system colours do. A full-bleed list page (the iOS chat list) uses `plain` (#FFFFFF / #000000) with no raised level under it. The
@@ -212,8 +212,8 @@ hosts matches React Native text (`nativeFont(style)`).
 | --- | --- | --- | --- |
 | `screenTitle` | Large Title 34/41 bold | headlineMedium 28/36 | every large title, flow steps included |
 | `heading` | Title 2 22/28 semibold | titleLarge 22/28 | sheet and dialog headings |
-| `display` | 34 bold | displaySmall 36/44 | one big number (Gift) |
-| `sectionHeader` | Headline 17/22 semibold | titleSmall 14/20 500 | list section headers |
+| `display` | 60/72 bold (Large Title ramp) | displayLarge 57/64 | one big number (Gift) |
+| `sectionHeader` | Title 3 20/25 bold | titleSmall 14/20 500 | list section headers |
 | `rowTitle` | Body 17/22 | bodyLarge 16/24 | list item headline |
 | `body` | Body 17/22 | bodyLarge 16/24 | prose |
 | `supporting` | Subheadline 15/20 | bodyMedium 14/20 | previews, supporting text |

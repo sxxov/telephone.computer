@@ -21,7 +21,7 @@ import { load, themeOf } from "./ui.support";
 // the page tone in light and a step up in dark, with its own raised and inset
 // steps. Each step is one the eye separates.
 
-const { surface, state } = COLOR_ROLES;
+const { surface, state, content } = COLOR_ROLES;
 const CONTEXTS = { screen: surface.screen, modal: surface.modal } as const;
 
 /**
@@ -114,4 +114,66 @@ test("a chosen item and a pressed row read on every surface they are drawn on", 
           `pressed on ${where}`,
         ).toBeGreaterThanOrEqual(MIN_STEP);
     }
+});
+
+/** A grey's level (0 to 255): the ladder's greys are pure greyscale. */
+const level = (platform: Platform, scheme: Scheme, spec: r<TokenSpec>) =>
+  drawn(platform, scheme, spec)[0];
+
+test("few steps the eye separates (AD0-13): a field sits on its group by about the light ladder's 1.3:1 in dark too, and the highlight is 10 levels past the fill", () => {
+  for (const { platform, scheme, context, levels } of EVERY) {
+    const where = `${platform} ${scheme} ${context}`;
+    expect(
+      step(
+        drawn(platform, scheme, levels.inset),
+        drawn(platform, scheme, levels.raised),
+      ),
+      `inset on raised, ${where}`,
+    ).toBeGreaterThanOrEqual(1.25);
+  }
+  for (const platform of PLATFORMS)
+    for (const scheme of SCHEMES) {
+      const where = `${platform} ${scheme}`;
+      const selected = level(platform, scheme, state.selected);
+      expect(
+        Math.abs(selected - level(platform, scheme, surface.screen.inset)),
+        `selected and the fill, ${where}`,
+      ).toBeGreaterThanOrEqual(10);
+      // The photo placeholder and the monogram are the fill, not near-duplicates of it.
+      expect(content.photoPlaceholder[platform][scheme]).toBe(
+        surface.screen.inset[platform][scheme],
+      );
+      expect(content.avatarFill[platform][scheme]).toBe(
+        surface.screen.inset[platform][scheme],
+      );
+    }
+  // iOS draws a pressed row as the highlight, so an avatar on a pressed row stays visible.
+  for (const scheme of SCHEMES)
+    expect(
+      Math.abs(
+        level("ios", scheme, state.pressed) -
+          level("ios", scheme, content.avatarFill),
+      ),
+    ).toBeGreaterThanOrEqual(10);
+});
+
+test("a disabled fill is opaque and quieter than every enabled fill: in light lighter than the page and clearly lighter than the tonal fill (never between them), in dark nearer its surface than the fill is (AD0-10, AD0-112)", () => {
+  for (const { platform, scheme, context, levels } of EVERY) {
+    const disabled = drawn(platform, scheme, state.disabledFill);
+    expect(disabled[3]).toBe(1);
+    for (const under of ["base", "raised"] as const) {
+      const where = `${platform} ${scheme} ${context} ${under}`;
+      const surfaceUnder = drawn(platform, scheme, levels[under]);
+      expect(step(disabled, surfaceUnder), where).toBeLessThan(
+        step(drawn(platform, scheme, levels.inset), surfaceUnder),
+      );
+    }
+    if (scheme === "light") {
+      const page = drawn(platform, scheme, levels.base);
+      expect(luminance(disabled)).toBeGreaterThan(luminance(page));
+      expect(
+        step(disabled, drawn(platform, scheme, levels.inset)),
+      ).toBeGreaterThanOrEqual(MIN_STEP);
+    }
+  }
 });

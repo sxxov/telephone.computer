@@ -488,13 +488,22 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
   };
   const ios = swiftButton(await drawOn("ios", ActionArea, props));
   expect(iosStyleOf(ios)).toBe("glassProminent");
+  // The destructive fill: the system red of iOS's own menus and alerts (AD0-4).
   expect(modifierOf(nodes(ios, "HStack")[0]!, "background").style).toBe(
-    env.theme.color.status.destructive,
+    env.theme.color.status.destructiveFill,
   );
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
+  // Its label is white on the red in both appearances, never the accent's dark ink.
+  const idle = await drawOn("ios", ActionArea, {
+    primary: { ...props.primary, busy: false },
+  });
+  expect(
+    modifierOf(nodes(idle, "SwiftText")[0]!, "foregroundStyle").style,
+  ).toBe(env.theme.color.text.onDestructive);
   const android = await drawOn("android", ActionArea, props);
   expect(nodes(android, "ButtonView")[0]?.props).toMatchObject({
     busy: true,
-    containerColor: env.theme.color.status.destructive,
+    containerColor: env.theme.color.status.destructiveFill,
+    contentColor: env.theme.color.text.onDestructive,
   });
 });

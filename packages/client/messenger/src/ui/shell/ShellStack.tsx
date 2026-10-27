@@ -6,8 +6,10 @@ import {
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
 import { useMemo, type ReactNode } from "react";
+import { useWindowDimensions } from "react-native";
 import { ANDROID_RADII } from "../theme/radius";
 import type { Theme } from "../theme/theme";
+import { barTitleFonts } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { LARGE_TITLE_BACK } from "../controls/native/barButtons";
 
@@ -23,18 +25,23 @@ import { LARGE_TITLE_BACK } from "../controls/native/barButtons";
  * - the bar's items: on iOS no tint is set, so bar buttons and the back chevron
  *   are the system's own monochrome glass (C135); on Android the Material top
  *   app bar draws its icons in the foreground colour, flat, with no shadow
- *   line. A title is always the label colour, never the accent.
+ *   line. A title is always the label colour, never the accent, and grows
+ *   with Dynamic Type as the system's own titles do (`barTitleFonts`).
  */
-function shellOptions(theme: r<Theme>): BarOptions {
+function shellOptions(theme: r<Theme>, fontScale: number): BarOptions {
   const ios = theme.platform === "ios";
+  const fonts = barTitleFonts(theme.platform, fontScale);
   return {
     contentStyle: { backgroundColor: theme.color.surface.plain },
     ...(ios
       ? {}
       : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
     headerBackButtonMenuEnabled: true,
-    headerTitleStyle: { color: theme.color.text.primary },
-    headerLargeTitleStyle: { color: theme.color.text.primary },
+    headerTitleStyle: { color: theme.color.text.primary, ...fonts?.title },
+    headerLargeTitleStyle: {
+      color: theme.color.text.primary,
+      ...fonts?.largeTitle,
+    },
     // iOS draws its own bar material and tint. The Android top app bar is the
     // page colour and flat, with no shadow line under it (M3, ui.md 1.10).
     ...(ios
@@ -66,9 +73,12 @@ function navigationTheme(scheme: Theme["scheme"]) {
  */
 export function ShellStack(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
   return (
     <ThemeProvider value={navigationTheme(theme.scheme)}>
-      <Stack screenOptions={shellOptions(theme)}>{props.children}</Stack>
+      <Stack screenOptions={shellOptions(theme, fontScale)}>
+        {props.children}
+      </Stack>
     </ThemeProvider>
   );
 }

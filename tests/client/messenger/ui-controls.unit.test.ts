@@ -165,9 +165,10 @@ test("press feedback: iOS highlights a pressed row and dims anything else, Andro
   expect(
     pressFeedback(env.theme, box, { row: true }).style({ pressed: true }),
   ).toEqual([box, { backgroundColor: env.theme.color.state.pressed }]);
-  // The highlight is the app's own pure grey pair, so it adapts to dark by itself.
+  // The highlight is the app's own pure grey pair, so it adapts to dark by itself: the ladder's
+  // highlight step, a step past the fill and the avatar's grey (AD0-13).
   expect<unknown>(env.theme.color.state.pressed).toEqual({
-    dynamic: { light: "#E5E5E5", dark: "#3A3A3A" },
+    dynamic: { light: "#D8D8D8", dark: "#3A3A3A" },
   });
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
