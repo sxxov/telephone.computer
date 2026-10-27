@@ -120,11 +120,18 @@ test("Android's selected row is the quiet fill across the whole width, out past 
     children: createElement("View", { testID: "row" }),
   });
   const [highlight] = nodes(incoming, "View");
-  // The fill bleeds out past the timeline's side margin by exactly that margin.
+  // The fill bleeds out past the timeline's side margin by exactly that margin; the message keeps the margin as its own padding.
   const style = styleOf(highlight!);
-  expect(style.paddingHorizontal).toBeGreaterThan(0);
-  expect(style.marginHorizontal).toBe(-(style.paddingHorizontal as number));
-  expect(style.backgroundColor).toBe(env.theme.color.surface.screen.inset);
+  expect(style.marginHorizontal).toBeLessThan(0);
+  expect(style.backgroundColor).toBe(
+    env.theme.state.selectedBand[env.theme.scheme],
+  );
+  expect(
+    nodes(incoming, "View").some(
+      (node: r<Node>) =>
+        styleOf(node).paddingHorizontal === -(style.marginHorizontal as number),
+    ),
+  ).toBe(true);
   // The mark is checked and sits at the left, over the whole height of the row.
   expect(iconNames(incoming)).toContain("check");
   const holder = nodes(incoming, "View").find(
@@ -213,4 +220,53 @@ test("the reactions row draws no shadow, names each button, and marks the picked
     layout: { align: "end" },
   });
   expect(styleOf(nodes(end, "View")[0]!).alignSelf).toBe("flex-end");
+});
+
+/** The relative luminance of a `#RRGGBB` grey, for the order of tones. */
+function level(hex: string): number {
+  return Number.parseInt(hex.slice(1, 3), 16);
+}
+
+test("in dark the selected band sits below the bubble and the reactions capsule, which rests lighter than the band (AD4-18)", async () => {
+  const { STATE_ROLES } =
+    (await import("../../../packages/client/messenger/src/ui/theme/states")) as {
+      STATE_ROLES: { selectedBand: { light: string; dark: string } };
+    };
+  const { ANDROID_TONES } =
+    (await import("../../../packages/client/messenger/src/ui/theme/reference")) as {
+      ANDROID_TONES: Record<string, { light: string; dark: string }>;
+    };
+  const band = STATE_ROLES.selectedBand;
+  // Raised things are lighter than what they sit on in dark, as in light: the bubble (raised) and the capsule (the modal's raised).
+  expect(level(band.dark)).toBeLessThan(level(ANDROID_TONES.raised!.dark));
+  expect(level(ANDROID_TONES.raised!.dark)).toBeLessThan(
+    level(ANDROID_TONES.sheetRaised!.dark),
+  );
+  expect(level(band.dark)).toBeGreaterThan(level(ANDROID_TONES.page!.dark));
+  expect(level(band.light)).toBeLessThan(level(ANDROID_TONES.raised!.light));
+  expect(level(band.light)).toBeLessThan(level(ANDROID_TONES.page!.light));
+});
+
+test("the selected row's mark sits on the 16 dp margin, as the captions do, and the reactions start where the bubble does (AD4-12)", () => {
+  onPlatform("android");
+  const row = draw(SelectedRow, {
+    mine: false,
+    avatar: true,
+    above: createElement("View", { testID: "above" }),
+    children: createElement("View", { testID: "row" }),
+  });
+  const holder = nodes(row, "View").find(
+    (node: r<Node>) => styleOf(node).position === "absolute",
+  );
+  // The mark's holder is in a view that reaches the screen's edge, with no padding in the way.
+  const edge = nodes(row, "View").find((node: r<Node>) =>
+    nodes(node, "View").includes(holder!),
+  );
+  expect(styleOf(edge!).paddingHorizontal).toBeUndefined();
+  expect(styleOf(edge!).paddingLeft).toBeUndefined();
+  // The capsule moves with the message, by a transform, and starts after the avatar column.
+  const moved = nodes(row, "View").filter(
+    (node: r<Node>) => styleOf(node).transform !== undefined,
+  );
+  expect(moved.length).toBe(2);
 });

@@ -36,6 +36,12 @@ export const CONVERSATION = {
     photoHeaderGap: 5,
     photoCaptionGap: 6,
   },
+  reactions: {
+    /** A message's reactions at rest sit this far under its bubble, start this far in from the bubble's edge (its own side padding), and are this tall above and below their words. */
+    gap: 2,
+    inset: 13,
+    padV: 3,
+  },
   quote: {
     /** The quote's bar at its leading edge. */
     bar: 3,
@@ -82,8 +88,12 @@ export const CONVERSATION = {
     drag: { startY: 8, failX: 24, rise: 32 },
   },
   selection: {
-    /** Android's selected row: its checkbox sits this far from the screen's edge, and an incoming message moves right by `markRoom` to make room for it. */
-    markInset: 8,
+    /**
+     * Android's selected row: its checkbox's touch area starts this far from the screen's edge, which puts the box
+     * itself on the 16 dp margin the captions and bubbles keep (the box sits 3 dp inside its 24 dp area; AD4-12),
+     * and an incoming message moves right by `markRoom` to make room for it.
+     */
+    markInset: 13,
     markRoom: 36,
     /** The reactions above a selected message: the room inside their capsule, around the buttons. */
     reactionsInset: 4,

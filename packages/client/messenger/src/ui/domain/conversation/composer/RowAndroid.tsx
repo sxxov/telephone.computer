@@ -61,6 +61,7 @@ export function ComposerRowAndroid(props: r<ComposerRowProps>) {
           onChange={props.onChange}
           placeholder={props.placeholder}
           layout={{ flex: "fill" }}
+          beforeAccessory={refine !== undefined}
           {...(props.disabled === true ? { disabled: true } : {})}
         />
         {refine === undefined ? null : (

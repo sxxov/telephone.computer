@@ -11,7 +11,7 @@ export {
 export { InlineSuggestions } from "./InlineSuggestions";
 export { ComposerDock, ConversationFrame, FloatingLayer } from "./Floating";
 export { MediaViewer, type MediaViewerProps } from "./MediaViewer";
-export { MessageRow } from "./MessageRow";
+export { MessageRow, type ReactionCount } from "./MessageRow";
 export { MessageFile } from "./MessageFile";
 export { MessagePhoto, type MessagePhotoProps } from "./MessagePhoto";
 export { ReactionsRow, type ReactionsRowProps } from "./ReactionsRow";

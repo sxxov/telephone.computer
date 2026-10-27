@@ -14,6 +14,11 @@ export type MessageInputProps = {
   /** Sends from the keyboard, where the platform offers it. */
   onSubmit?: () => void;
   disabled?: boolean;
+  /**
+   * A button follows the text in the same field (the composer's refine glyph): the text runs up to it, keeping
+   * only a small gap, not the field's side padding, which would wrap a short message a column early (AD4-15).
+   */
+  beforeAccessory?: boolean;
   /** The lines it shows when empty (1) and grows to before it scrolls (6). */
   lines?: { min?: number; max?: number };
   layout?: Layout;
@@ -89,7 +94,11 @@ export function MessageInput(props: r<MessageInputProps>) {
           minHeight: min * line,
           maxHeight: max * line,
           paddingVertical: 0,
-          paddingHorizontal: theme.spacing[4],
+          paddingLeft: theme.spacing[4],
+          paddingRight:
+            props.beforeAccessory === true
+              ? theme.spacing[1]
+              : theme.spacing[4],
           textAlignVertical: "top",
         }}
       />

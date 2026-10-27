@@ -13,6 +13,7 @@
  */
 
 import { lifter, type HoldTarget } from "./hold";
+import { revealer } from "./reveal";
 
 /** A list's scroll offset from the top, its visible height, its content's height and the inset below it. */
 type ListGeometry = {
@@ -131,6 +132,13 @@ export type BottomAnchor = {
   onCommit(): void;
   /** The reader scrolled the list while it held a row: it lets the row go, and goes back nowhere. */
   letGo(): void;
+  /**
+   * A row grew above its message (Android's selection mode puts the reactions
+   * over the selected one): if its top is above the list's, the list scrolls
+   * to it, so the reactions and the message both show (AD4-19). The row is
+   * measured a commit or two later, so the check repeats for those commits.
+   */
+  reveal(index: number): void;
   /**
    * The sheet went: the list lets its row go and goes back to where it was
    * before the hold (its end, if it showed it), unless the reader let it go.
@@ -254,6 +262,7 @@ export function bottomAnchor(): BottomAnchor {
     atEnd: false,
   };
   const lifted = lifter(geometry, () => list);
+  const revealing = revealer(geometry, () => list, lifted.holding);
   const settle = (height: number, contentHeight: number) => {
     if (lifted.holding()) {
       const changed =
@@ -297,7 +306,11 @@ export function bottomAnchor(): BottomAnchor {
       recheck(geometry);
     },
     lift: lifted.lift,
-    onCommit: lifted.committed,
+    onCommit: () => {
+      lifted.committed();
+      revealing.committed();
+    },
+    reveal: revealing.reveal,
     letGo: lifted.letGo,
     release: () => {
       // Going back to the end, the list keeps to it through the glide and

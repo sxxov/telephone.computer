@@ -236,9 +236,9 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
             )}
           </Held>
         )}
-        // React Native scrolls only as far as the content and its own inset reach, not the system's automatic one: holding the newest message above the sheet needs that room as content too (AD1-32).
+        // React Native's scroll to the end, which FlashList and the anchor use and which the list rests at, reaches the content and the scroll view's own inset, not the adjusted inset the home indicator adds on iOS (AD1-32): the list rested that far short of the true end, the home indicator's height, and its last row sat under the composer (AD4-11). That room is content too, so the end React Native scrolls to is clear of the composer.
         contentContainerStyle={{
-          paddingBottom: props.inset.bottom + (held === null ? 0 : automatic),
+          paddingBottom: props.inset.bottom + automatic,
         }}
         maintainVisibleContentPosition={FROM_BOTTOM}
         onStartReached={props.onOlder}

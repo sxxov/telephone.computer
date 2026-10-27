@@ -574,3 +574,51 @@ test("a photo's frame keeps one size while it is read and once it draws, and a p
   expect(text(failedTwice)).toContain("Photo not available");
   expect(nodes(failedTwice, "Image")).toHaveLength(0);
 });
+
+test("a message's reactions show at rest in a capsule under its bubble, on the bubble's side, and the row grows for them (C135, AD4 reactions at rest)", () => {
+  useThemeKind("ios-glass");
+  const row = (mine: boolean, reactions: readonly object[], avatar = "none") =>
+    draw(MessageRow, {
+      mine,
+      avatar,
+      gap: "between",
+      photo: null,
+      bubble: createElement("View", { testID: "bubble" }),
+      grouped: false,
+      reactions,
+    });
+  const words = (tree: unknown) =>
+    nodes(tree, "Text").map((node) => text(node));
+  // Emoji together, the total only when more than one reaction was given.
+  const two = row(false, [
+    { emoji: "👍", count: 1, mine: true },
+    { emoji: "❤️", count: 2, mine: false },
+  ]);
+  expect(words(two)).toEqual(["👍❤️", "3"]);
+  expect(words(row(false, [{ emoji: "😂", count: 1, mine: false }]))).toEqual([
+    "😂",
+  ]);
+  // A screen reader hears them named.
+  const labelled = nodes(two, "View").find(
+    (node) => typeof node.props.accessibilityLabel === "string",
+  );
+  expect(labelled?.props.accessibilityLabel).toBe("Reactions: 👍, ❤️ 2");
+  // The capsule is on the bubble's side: the person's own on the right, another's on the left after the avatar column.
+  const placed = (tree: unknown) =>
+    styleOf(
+      nodes(tree, "View").find(
+        (node) => styleOf(node).alignSelf !== undefined,
+      )!,
+    );
+  expect(
+    placed(row(true, [{ emoji: "👍", count: 1, mine: false }])),
+  ).toMatchObject({ alignSelf: "flex-end", marginRight: 13 });
+  expect(
+    placed(row(false, [{ emoji: "👍", count: 1, mine: false }], "shown")),
+  ).toMatchObject({ alignSelf: "flex-start", marginLeft: 13 + 44 });
+  // No reaction, nothing drawn: the row is the bubble's alone.
+  expect(words(row(false, []))).toEqual([]);
+  expect(words(row(false, [{ emoji: "👍", count: 0, mine: false }]))).toEqual(
+    [],
+  );
+});

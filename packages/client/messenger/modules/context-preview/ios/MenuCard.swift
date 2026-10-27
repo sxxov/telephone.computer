@@ -25,6 +25,14 @@ enum MenuMetrics {
   static let disabledAlpha: CGFloat = 0.32
   /** The check of a picked row: about 10 pt wide and a little heavier than a symbol, as the system draws it. */
   static let checkConfiguration = UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)
+  /** The system's line pitch for the words of an item at the body size, 20 pt (an item of several lines sets them closer than a label does). */
+  static let linePitch: CGFloat = 20
+  /** Between an item's words and its second line. */
+  static let detailGap: CGFloat = 2.7
+  /** A menu whose rows carry no symbol, only a check on the picked one, keeps a narrow column for it: the check centred 27 in and the words 43 in (AD4-14). */
+  static let checkEdge: CGFloat = 21
+  static let checkColumn: CGFloat = 12
+  static let checkGap: CGFloat = 10
 }
 final class MenuCard: UIVisualEffectView {
   var onChosen: ((String) -> Void)?
@@ -59,6 +67,8 @@ final class MenuCard: UIVisualEffectView {
   }
 
   private func build(_ items: [MenuItemSpec]) {
+    // No row has a symbol: the leading column is the check's alone, as the system's own menu sets it.
+    let checksOnly = items.allSatisfy { $0.systemImage == nil }
     var group: String?
     for (index, item) in items.enumerated() {
       if index > 0, item.group != group {
@@ -68,7 +78,7 @@ final class MenuCard: UIVisualEffectView {
         stack.addArrangedSubview(MenuSectionTitle(title))
       }
       group = item.group
-      let row = MenuRow(item)
+      let row = MenuRow(item, checksOnly: checksOnly)
       row.addAction(UIAction { [weak self] _ in self?.onChosen?(item.key) }, for: .touchUpInside)
       stack.addArrangedSubview(row)
     }
@@ -122,7 +132,7 @@ private final class MenuSectionTitle: UIView {
 private final class MenuRow: UIControl {
   private let tint: UIColor
 
-  init(_ item: MenuItemSpec) {
+  init(_ item: MenuItemSpec, checksOnly: Bool) {
     tint = item.destructive ? .systemRed : .label
     super.init(frame: .zero)
     isEnabled = !item.disabled
@@ -137,17 +147,26 @@ private final class MenuRow: UIControl {
     icon.tintColor = tint
     icon.contentMode = .center
     icon.setContentHuggingPriority(.required, for: .horizontal)
-    icon.widthAnchor.constraint(equalToConstant: MenuMetrics.symbolColumn).isActive = true
+    icon.widthAnchor.constraint(equalToConstant: checksOnly ? MenuMetrics.checkColumn : MenuMetrics.symbolColumn).isActive = true
 
     let title = UILabel()
-    title.text = item.title
-    title.font = .preferredFont(forTextStyle: .body)
+    let titleFont = UIFont.preferredFont(forTextStyle: .body)
+    title.font = titleFont
     title.adjustsFontForContentSizeCategory = true
     title.textColor = tint
     title.numberOfLines = 0
+    // The system sets an item's lines 20 pt apart at the body size, closer than a label's own pitch.
+    // A label adds the font's own leading to the height it is given, so that much less is asked for.
+    let pitch = MenuMetrics.linePitch * titleFont.pointSize / 17 - titleFont.leading
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.minimumLineHeight = pitch
+    paragraph.maximumLineHeight = pitch
+    title.attributedText = NSAttributedString(string: item.title, attributes: [.paragraphStyle: paragraph, .font: titleFont, .foregroundColor: tint])
 
     let words = UIStackView(arrangedSubviews: [title])
     words.axis = .vertical
+    // The system keeps a second line 2.7 pt further under the words than a stack would (measured, UL-56).
+    words.spacing = MenuMetrics.detailGap
     if let detail = item.detail {
       let line = UILabel()
       line.text = detail
@@ -160,12 +179,12 @@ private final class MenuRow: UIControl {
     let row = UIStackView(arrangedSubviews: [icon, words])
     row.axis = .horizontal
     row.alignment = .center
-    row.spacing = MenuMetrics.symbolGap
+    row.spacing = checksOnly ? MenuMetrics.checkGap : MenuMetrics.symbolGap
     row.isUserInteractionEnabled = false
     row.translatesAutoresizingMaskIntoConstraints = false
     addSubview(row)
     NSLayoutConstraint.activate([
-      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: MenuMetrics.edge),
+      row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: checksOnly ? MenuMetrics.checkEdge : MenuMetrics.edge),
       row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -MenuMetrics.edge),
       row.topAnchor.constraint(equalTo: topAnchor, constant: 10),
       row.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
@@ -178,5 +197,12 @@ private final class MenuRow: UIControl {
 
   override var isHighlighted: Bool {
     didSet { backgroundColor = isHighlighted ? UIColor.label.withAlphaComponent(0.08) : .clear }
+  }
+
+  /** A screen reader's double tap, and an automated tap by name, choose the row as a touch does. */
+  override func accessibilityActivate() -> Bool {
+    guard isEnabled else { return false }
+    sendActions(for: .touchUpInside)
+    return true
   }
 }

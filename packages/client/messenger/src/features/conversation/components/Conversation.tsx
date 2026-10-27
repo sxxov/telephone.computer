@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { ComposerDock, FloatingLayer } from "../../../ui";
 import { ChatComposer } from "./ChatComposer";
 import { MediaReadsOpen } from "../../media/api";
@@ -10,7 +10,7 @@ import {
   type ConversationModel,
   type ConversationProps,
 } from "../model";
-import { MessageStateProvider } from "../message-state";
+import { MessageStateContext, MessageStateProvider } from "../message-state";
 import { RememberProvider } from "../remember";
 import { MemoriesSheet } from "./MemoriesSheet";
 import { RememberNotice } from "./MessageMenu";
@@ -25,6 +25,17 @@ function TimelineLayer(
 ) {
   const { model } = props;
   const { timeline, layout } = model;
+  // A selected message's reactions stand above it: the list shows them with it, not under the bar (AD4-19).
+  const { selection } = useContext(MessageStateContext);
+  const selected = selection?.event.messageId ?? null;
+  const { anchor } = model;
+  useEffect(() => {
+    if (selected === null) return;
+    const index = model.rows.findIndex(
+      (row) => row.kind === "message" && row.event.messageId === selected,
+    );
+    if (index >= 0) anchor.reveal(index);
+  }, [selected, anchor]);
   return (
     <MediaReadsOpen.Provider value={model.scroll.idle}>
       <ComposerTextContext value={model.composer.text}>

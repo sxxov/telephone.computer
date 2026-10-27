@@ -297,6 +297,18 @@ test("the Attach menu offers what the chat takes, and choosing an item gives bac
   expect(chosen).toEqual(["file"]);
 });
 
+test("the field's words run up to the refine glyph, keeping a small gap, not the field's side padding; with no glyph the padding is the same both sides (AD4-15)", async () => {
+  for (const kind of [...IOS, ...ANDROID]) {
+    const style = async (props: r<Record<string, unknown>>) =>
+      styleOf(nodes(await drawOn(kind, props), "TextInput")[0]!);
+    const withGlyph = await style({});
+    expect(withGlyph.paddingLeft).toBe(env.theme.spacing[4]);
+    expect(withGlyph.paddingRight).toBe(env.theme.spacing[1]);
+    const bare = await style({ refine: undefined });
+    expect(bare.paddingRight).toBe(env.theme.spacing[4]);
+  }
+});
+
 test("a chat that takes no kind of attachment has no Attach button, and no refine means no glyph", async () => {
   for (const kind of [...IOS, ...ANDROID]) {
     const bare = await drawOn(kind, {

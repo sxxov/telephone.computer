@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 import { HIDDEN } from "../../primitives/a11y";
 import { CONVERSATION } from "../../theme/conversation";
+import { ReactionsMark, type ReactionCount } from "./parts/ReactionsMark";
 
-const { row } = CONVERSATION;
+const { row, reactions } = CONVERSATION;
 
 export type MessageRowProps = {
   /** The user's own message sits on the right. */
@@ -18,14 +19,19 @@ export type MessageRowProps = {
   bubble: ReactNode;
   /** The bubble is an inline group (C137): the avatar sits at the group's top, beside the message. */
   grouped: boolean;
+  /** What people reacted to the message with: shown at rest in a capsule under the bubble (C135). */
+  reactions?: readonly ReactionCount[];
 };
+
+export type { ReactionCount };
 
 /**
  * One message in the timeline (ui.md 3.2). The user's bubbles sit on the
  * right; incoming ones on the left, in a group after the avatar column, with
  * the avatar at the bottom of the run's last bubble (at the top of an inline
  * group, beside its message). The room above the row is small inside a run
- * and larger between runs.
+ * and larger between runs. The reactions it carries sit under the bubble, on
+ * its own side, so the row is that much taller and nothing moves when one comes.
  */
 export function MessageRow(props: r<MessageRowProps>) {
   return (
@@ -50,6 +56,22 @@ export function MessageRow(props: r<MessageRowProps>) {
         )}
         {props.bubble}
       </View>
+      {props.reactions !== undefined && props.reactions.length > 0 && (
+        <View
+          style={{
+            alignSelf: props.mine ? "flex-end" : "flex-start",
+            marginTop: reactions.gap,
+            // Level with the bubble's words: after the avatar column in a group, and in from the edge by the bubble's padding.
+            marginLeft: props.mine
+              ? 0
+              : reactions.inset +
+                (props.avatar === "none" ? 0 : row.avatarColumn),
+            marginRight: props.mine ? reactions.inset : 0,
+          }}
+        >
+          <ReactionsMark reactions={props.reactions} />
+        </View>
+      )}
     </View>
   );
 }

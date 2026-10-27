@@ -119,6 +119,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
                     onChange={props.onChange}
                     placeholder={props.placeholder}
                     disabled={disabled}
+                    beforeAccessory={refine !== undefined}
                   />
                 </View>
               </RNHostView>

@@ -241,6 +241,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       }
       bubble={group ?? menuBubble}
       grouped={group !== null}
+      reactions={state.reactionsOf(row.event.messageId)}
     />
   );
   return (

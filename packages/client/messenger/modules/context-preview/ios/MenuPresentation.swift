@@ -27,6 +27,23 @@ struct PreviewShape {
  * `performPrimaryAction()` on a control nor on a button presents its menu, measured on iOS 27), so
  * the card is the app's own (`MenuCard`).
  */
+/**
+ * Keeps the overlay's tap for what lies outside the menu: a touch that begins on the capsule or the card is theirs
+ * (a row of the card, a reaction), and must not also be the tap that ends the menu, which took the touch from them:
+ * Forward, Select text and the card's other rows did nothing but close the menu (UL-56).
+ */
+private final class OutsideTap: NSObject, UIGestureRecognizerDelegate {
+  weak var palette: UIView?
+  weak var card: UIView?
+
+  func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+    for piece in [palette, card] {
+      if let piece, touch.view?.isDescendant(of: piece) == true { return false }
+    }
+    return true
+  }
+}
+
 final class MenuPresentation {
   private let source: UIView
   private let window: UIWindow
@@ -36,6 +53,7 @@ final class MenuPresentation {
   private let onEnd: () -> Void
 
   private let overlay = UIView()
+  private let outside = OutsideTap()
   private let dim = UIView()
   /** The system's own dim behind a menu: black at 20% in light and 47% in dark. */
   private let dimColor = UIColor { traits in
@@ -44,7 +62,7 @@ final class MenuPresentation {
   /** How much larger the system lifts a message (a bubble 280 pt wide: 9.5%). */
   private let lift: CGFloat = 1.095
   private let lifted = UIView()
-  private var palette: UIVisualEffectView?
+  private var palette: UIView?
   private var card: MenuCard?
   private var ended = false
 
@@ -85,7 +103,9 @@ final class MenuPresentation {
     dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     dim.backgroundColor = UIColor.black.withAlphaComponent(0)
     overlay.addSubview(dim)
-    overlay.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tappedOutside)))
+    let tap = UITapGestureRecognizer(target: self, action: #selector(tappedOutside))
+    tap.delegate = outside
+    overlay.addGestureRecognizer(tap)
 
     lifted.frame = from
     snapshot.frame = lifted.bounds
@@ -96,10 +116,31 @@ final class MenuPresentation {
     overlay.addSubview(lifted)
   }
 
-  /** The palette: a glass capsule of the reactions, the person's own marked, each as wide as a touch target. */
-  private func makePalette() -> UIVisualEffectView {
+  /**
+   * The palette: a capsule of the reactions, each as wide as a touch target, in the card's own glass over a blur.
+   * Clear glass lets the message behind it read through (AD4-2); the page is only dimmed, never blurred, so the
+   * blur under the glass is what turns whatever lies under the capsule into tone, as the card's size does for it.
+   */
+  private func makePalette() -> UIView {
+    let holder = UIView()
+    let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    blur.layer.cornerCurve = .continuous
+    blur.clipsToBounds = true
+    blur.translatesAutoresizingMaskIntoConstraints = false
     let capsule = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     capsule.cornerConfiguration = .capsule()
+    capsule.translatesAutoresizingMaskIntoConstraints = false
+    holder.addSubview(blur)
+    holder.addSubview(capsule)
+    for view in [blur, capsule] {
+      NSLayoutConstraint.activate([
+        view.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+        view.trailingAnchor.constraint(equalTo: holder.trailingAnchor),
+        view.topAnchor.constraint(equalTo: holder.topAnchor),
+        view.bottomAnchor.constraint(equalTo: holder.bottomAnchor),
+      ])
+    }
+    blur.layer.cornerRadius = paletteHeight / 2
     let row = UIStackView(arrangedSubviews: reactions.map(makeButton))
     row.axis = .horizontal
     row.distribution = .fillEqually
@@ -111,7 +152,7 @@ final class MenuPresentation {
       row.topAnchor.constraint(equalTo: capsule.contentView.topAnchor, constant: 6),
       row.bottomAnchor.constraint(equalTo: capsule.contentView.bottomAnchor, constant: -6),
     ])
-    return capsule
+    return holder
   }
 
   private func makeButton(_ reaction: PaletteReaction) -> UIButton {
@@ -150,9 +191,15 @@ final class MenuPresentation {
     return window.safeAreaInsets.top
   }
 
-  /** Where the message stands, with the palette above it and the card below it: the message moves only as far as the safe area takes. */
+  /**
+   * Where the message stands as lifted (larger, held inside the safe margin and the safe area), with the palette
+   * above it and the card below it. Both align to the message's own edge, as it is drawn lifted, not as it was
+   * laid out: its leading edge for another person's message and its trailing edge for the person's own, as the
+   * system aligns its menu to the preview (AD4-2).
+   */
   private func placed() -> (message: CGRect, palette: CGRect, card: CGRect) {
     let from = source.convert(source.bounds, to: window)
+    let size = CGSize(width: from.width * lift, height: from.height * lift)
     let paletteSize = reactions.isEmpty
       ? CGSize.zero
       : CGSize(width: min(CGFloat(reactions.count) * 44 + 12, window.bounds.width - 2 * edge), height: paletteHeight)
@@ -161,18 +208,20 @@ final class MenuPresentation {
     let below = card == nil ? 0 : gap + cardSize.height
     let top = topLimit() + 8 + above
     let bottom = window.bounds.maxY - window.safeAreaInsets.bottom - 8
-    var y = max(from.minY, top)
-    let over = y + from.height + below - bottom
+    var y = max(from.midY - size.height / 2, top)
+    let over = y + size.height + below - bottom
     if over > 0 { y = max(top, y - over) }
-    let message = CGRect(x: from.minX, y: y, width: from.width, height: from.height)
+    var x = from.midX - size.width / 2
+    if x < edge { x = edge } else if x + size.width > window.bounds.maxX - edge { x = window.bounds.maxX - edge - size.width }
+    let message = CGRect(origin: CGPoint(x: x, y: y), size: size)
     let trailing = from.midX > window.bounds.midX
     func across(_ width: CGFloat) -> CGFloat {
-      let x = trailing ? message.maxX - width : message.minX
-      return min(max(x, edge), window.bounds.maxX - edge - width)
+      let at = trailing ? message.maxX - width : message.minX
+      return min(max(at, edge), window.bounds.maxX - edge - width)
     }
     return (
       message,
-      CGRect(x: across(paletteSize.width), y: y - above, width: paletteSize.width, height: paletteSize.height),
+      CGRect(x: across(paletteSize.width), y: message.minY - gap - paletteSize.height, width: paletteSize.width, height: paletteSize.height),
       CGRect(x: across(cardSize.width), y: message.maxY + gap, width: cardSize.width, height: cardSize.height)
     )
   }
@@ -196,6 +245,8 @@ final class MenuPresentation {
       overlay.addSubview(card)
       shown.append(card)
     }
+    outside.palette = palette
+    outside.card = card
     for view in shown {
       view.alpha = 0
       view.transform = CGAffineTransform(scaleX: 0.7, y: 0.7)
@@ -208,24 +259,13 @@ final class MenuPresentation {
       options: [.allowUserInteraction]
     ) {
       self.dim.backgroundColor = self.dimColor
-      self.lifted.frame = at.message
       self.lifted.transform = CGAffineTransform(scaleX: self.lift, y: self.lift)
-      self.lifted.center.x += self.keepInside(at.message)
+      self.lifted.center = CGPoint(x: at.message.midX, y: at.message.midY)
       for view in shown {
         view.alpha = 1
         view.transform = .identity
       }
     }
-  }
-
-  /** How far the lifted message moves sideways so that, larger, it stays inside the safe margin as the system keeps it. */
-  private func keepInside(_ message: CGRect) -> CGFloat {
-    let half = message.width * lift / 2
-    let low = message.midX - half
-    let high = message.midX + half
-    if low < edge { return edge - low }
-    if high > window.bounds.maxX - edge { return window.bounds.maxX - edge - high }
-    return 0
   }
 
   @objc private func tappedOutside() { finish() }

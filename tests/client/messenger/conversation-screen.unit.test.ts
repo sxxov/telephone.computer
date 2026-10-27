@@ -115,7 +115,7 @@ test("the timeline opens at the newest message and reads older pages from the to
   expect(loads()).toBe(2);
 });
 
-test("while the reply sheet holds a message, the list's content gets the home indicator's height as well, which iOS's scroll to its end would not reach (AD1-32)", () => {
+test("the list's content gets the home indicator's height as well, which iOS's scroll to its end would not reach: held over the reply sheet (AD1-32) and at rest above the composer (AD4-11)", () => {
   const events = [message(1), message(2)];
   const lift = { key: "k", index: 2, above: 300 };
   const style = (kind: "ios-glass" | "android", given: unknown) =>
@@ -123,7 +123,7 @@ test("while the reply sheet holds a message, the list's content gets the home in
       .contentContainerStyle;
   // The scroll view's own clamp is the content and its contentInset, not the adjusted inset the home indicator adds.
   expect(style("ios-glass", lift)).toEqual({ paddingBottom: 100 + 34 });
-  expect(style("ios-glass", null)).toEqual({ paddingBottom: 100 });
+  expect(style("ios-glass", null)).toEqual({ paddingBottom: 100 + 34 });
   // Android has no automatic inset.
   expect(style("android", lift)).toEqual({ paddingBottom: 100 });
 });
@@ -165,9 +165,9 @@ test("the timeline draws a day label for a day row and the screen's bubble for a
 
 test("the timeline's content starts below the floating header and ends above the floating composer, with the screen's sides", () => {
   const { element, rows } = timeline([message(1)]);
-  // The list pads its end by the composer; the start and the sides are the kit's rows' own.
+  // The list pads its end by the composer and, on iOS, the home indicator's room, which the scroll to its end does not reach (AD4-11); the start and the sides are the kit's rows' own.
   expect(list(element).props.contentContainerStyle).toEqual({
-    paddingBottom: 100,
+    paddingBottom: 100 + 34,
   });
   const start = draw(() => list(element).props.ListHeaderComponent, {});
   expect(

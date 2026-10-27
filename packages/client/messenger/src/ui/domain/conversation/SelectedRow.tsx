@@ -41,16 +41,21 @@ export function SelectedRow(props: r<SelectedRowProps>) {
     <View
       style={{
         marginHorizontal: -side,
-        paddingHorizontal: side,
-        backgroundColor: theme.color.surface.screen.inset,
+        backgroundColor: theme.state.selectedBand[theme.scheme],
       }}
     >
       {props.above === undefined ? null : (
-        <View style={[moved, { paddingLeft: reactionsStart }]}>
+        <View
+          style={[
+            moved,
+            { paddingHorizontal: side, paddingLeft: side + reactionsStart },
+          ]}
+        >
           {props.above}
         </View>
       )}
       <View>
+        {/* The row reaches the screen's edge, so the mark's offset from it puts the box on the margin (AD4-12). */}
         <View
           style={{
             position: "absolute",
@@ -62,7 +67,9 @@ export function SelectedRow(props: r<SelectedRowProps>) {
         >
           <SelectionMark kind="multi" selected />
         </View>
-        <View style={moved}>{props.children}</View>
+        <View style={[moved, { paddingHorizontal: side }]}>
+          {props.children}
+        </View>
       </View>
     </View>
   );

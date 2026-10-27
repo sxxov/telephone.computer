@@ -149,6 +149,14 @@ export const ON_BUBBLE_MINE = pair(grey(255), grey(237));
 /** The label on the filled destructive control on iOS: white in both appearances (AD4-7). */
 export const ON_DESTRUCTIVE_IOS = pair(grey(255), grey(255));
 
+/**
+ * The band behind a selected message in Android's selection mode (C137): the
+ * inset grey in light; in dark a faint lift from the black page, below the
+ * incoming bubble's raised step and the reactions capsule, because a raised
+ * thing is lighter than what it sits on (AD4-18).
+ */
+export const SELECTED_BAND = pair(grey(226), grey(18));
+
 /** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */
 export const ON_ACCENT_SECONDARY = pair(
   greyAlpha(255, 0.7),

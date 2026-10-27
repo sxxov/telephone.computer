@@ -141,7 +141,52 @@ test("the page behind the menu is dimmed as the system's own menu dims it, with 
   );
   expect(swift).toContain("self.dim.backgroundColor = self.dimColor");
   expect(swift).toContain("private let lift: CGFloat = 1.095");
-  expect(swift).not.toContain("UIBlurEffect");
+  // The page is never blurred: the one blur is the capsule's own material, under its glass (AD4-2).
+  expect(swift.match(/UIBlurEffect/gu)?.length ?? 0).toBe(1);
+});
+
+test("the capsule takes the card's frosted material, and the capsule and the card align to the message as it is lifted (AD4-2)", () => {
+  // Clear glass let the message behind it read through: a blur under the glass turns what lies there into tone.
+  expect(swift).toContain(
+    "UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))",
+  );
+  const palette = swift.slice(swift.indexOf("private func makePalette"));
+  expect(palette.indexOf("holder.addSubview(blur)")).toBeLessThan(
+    palette.indexOf("holder.addSubview(capsule)"),
+  );
+  // The message is placed at its lifted size, and both pieces align to that rectangle's leading edge (trailing for the person's own), not to its layout frame: the lift is about its centre, which put them 13 pt inside the message.
+  expect(swift).toContain(
+    "let size = CGSize(width: from.width * lift, height: from.height * lift)",
+  );
+  expect(swift).toContain(
+    "let at = trailing ? message.maxX - width : message.minX",
+  );
+  expect(swift).toContain("y: message.minY - gap - paletteSize.height");
+  expect(swift).toContain("y: message.maxY + gap");
+  expect(swift).not.toContain("keepInside");
+});
+
+test("a touch that begins on the capsule or the card is theirs: the overlay's tap that closes the menu ignores it, so a row's choice reaches the app (Forward and Select text only closed the menu)", () => {
+  expect(swift).toContain("tap.delegate = outside");
+  expect(swift).toContain("touch.view?.isDescendant(of: piece) == true");
+  expect(swift).toContain("outside.palette = palette");
+  expect(swift).toContain("outside.card = card");
+  // A screen reader's activation, and an automated tap by name, choose a row as a touch does.
+  expect(swift).toContain("override func accessibilityActivate() -> Bool");
+  expect(swift).toContain("sendActions(for: .touchUpInside)");
+});
+
+test("a card item of several lines sets them on the system's 20 pt pitch, a second line sits 2.7 pt further under, and a checks-only menu keeps the narrow check column (AD4-14)", () => {
+  const metrics = (name: string) =>
+    new RegExp(`static let ${name}: CGFloat = ([0-9.]+)`, "u").exec(swift)?.[1];
+  expect(metrics("linePitch")).toBe("20");
+  expect(metrics("detailGap")).toBe("2.7");
+  expect(swift).toContain("paragraph.maximumLineHeight = pitch");
+  // The check is centred 27 in and the words start 43 in when no row has a symbol.
+  expect(swift).toContain("items.allSatisfy { $0.systemImage == nil }");
+  expect(metrics("checkEdge")).toBe("21");
+  expect(metrics("checkColumn")).toBe("12");
+  expect(metrics("checkGap")).toBe("10");
 });
 
 test("the menu card has the system menu's measures (AD2-12, AD0-21)", () => {

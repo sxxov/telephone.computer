@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import type { ReactNode } from "react";
 import { View } from "react-native";
+import type { ReactionCount } from "../../domain/conversation";
 import { SurfaceContext } from "../../primitives/surfaceContext";
 import { pageSurface } from "../../screens/surfaces";
 import { useTheme } from "../../theme/useTheme";
@@ -147,11 +148,25 @@ export function BubblePage() {
   );
 }
 
-type Sample = { kind: "message"; key: string; view: BubbleView };
+type Sample = {
+  kind: "message";
+  key: string;
+  view: BubbleView;
+  /** What people reacted with: shown at rest under the bubble. */
+  reactions?: readonly ReactionCount[];
+};
 
 const ROWS: readonly TimelineEntry<Sample>[] = [
   { kind: "day", key: "day", label: sampleRelativeDay(0) },
-  { kind: "message", key: "1", view: view({ text: "Dinner on Friday?" }) },
+  {
+    kind: "message",
+    key: "1",
+    view: view({ text: "Dinner on Friday?" }),
+    reactions: [
+      { emoji: "👍", count: 1, mine: true },
+      { emoji: "❤️", count: 2, mine: false },
+    ],
+  },
   {
     kind: "message",
     key: "2",
@@ -161,6 +176,7 @@ const ROWS: readonly TimelineEntry<Sample>[] = [
       text: "Yes, 8 works",
       status: "sent",
     }),
+    reactions: [{ emoji: "😂", count: 1, mine: false }],
   },
   {
     kind: "message",
@@ -204,6 +220,9 @@ export function TimelinePage() {
               gap={row.view.corners === LAST_IN ? "run" : "between"}
               photo={null}
               grouped={false}
+              {...(row.reactions === undefined
+                ? {}
+                : { reactions: row.reactions })}
               bubble={
                 <Bubble
                   view={row.view}
