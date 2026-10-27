@@ -234,6 +234,11 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-36 | Art director round 0: screens and flows (AD-D) | UL-28 | orch | done | d9dc7ff8 |
 | UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | done | 6c9325ea |
 | UL-38 | Art director round 0: native views | UL-33…UL-37 | orch | todo | |
+| UL-39 | Art director round 1: theme, type, catalogue, formats | UL-37 | orch | todo | |
+| UL-41 | Art director round 1: fields, lists, patterns, identity | UL-37 | orch | todo | |
+| UL-42 | Art director round 1: screens and flows | UL-37 | orch | todo | |
+| UL-43 | Art director round 1: controls and glyphs | UL-38 | orch | todo | |
+| UL-44 | Art director round 1: conversation and overlays | UL-38 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -3912,6 +3917,20 @@ Acceptance: the findings done in native code or the screen templates, the gate g
 art director's next review decides.
 
 Commit: `Fix the art director's round 0 in the native views`
+
+### UL-39, UL-41…UL-44 Art director round 1 fixes (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 1 (docs/scratch/design-review/ad/review-1.md:
+FAIL, 9 critical, 32 major, 43 minor open; 58 of round 0's findings fixed). Five cards by kit area, as in round 0
+(briefing docs/scratch/agents/ad-fix-briefing-1.md): theme, type, catalogue and formats (UL-39), fields, lists,
+patterns and identity (UL-41), screens and flows (UL-42), controls and glyphs (UL-43) and conversation and overlays
+(UL-44). UL-43 and UL-44 start after UL-38, which changes the same files. Each fixes every critical and major finding
+in its list at the owner, on both platforms, and the minor ones at the same owner; the art director reviews again
+after the merges.
+
+Acceptance: the card's findings done in code, the gate green; the art director's next review decides.
+
+Commits: `Fix the art director's round 1 in <area>`.
 
 ### UL-31 Both platforms captured for the fourth review
 
