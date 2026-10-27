@@ -255,6 +255,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-58 | Art director round 5: iOS scroll edges, Android bars and pickers | UL-55 | orch | done | a463ae68 |
 | UL-59 | Art director round 5: conversation and overlays | UL-56 | orch | done | 61aa49d4 |
 | UL-60 | Art director round 5: the kit | UL-57 | orch | done | 5dcd33df |
+| UL-61 | Art director checks: scroll edges, bars and screens | UL-58 | orch | todo | |
+| UL-62 | Art director checks: the conversation | UL-59 | orch | todo | |
+| UL-63 | Art director checks: the kit | UL-60 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4179,6 +4182,53 @@ lighter tone (AD4-9); the Android chip bar says more follows at its end (AD3-9).
 Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
 
 Commit: `Fix the art director's round 5 in the kit`
+
+### UL-61 Art director checks: scroll edges, bars and screens (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-58..60 (`docs/scratch/design-review/checks/`,
+listed in `docs/scratch/agents/followups-round5.md`). Files: `modules/scroll-edge/**`, `src/ui/screens/**` (not
+`index.ts`), `src/ui/controls/ActionArea.tsx`, `src/ui/controls/barTakeover.ts`, `src/features/**` (not conversation),
+`app/**`, the catalogue pages in `src/ui/catalogue/screens/**`, and a call in `src/ui/domain/conversation/Floating.tsx`.
+Steps: the iOS composer dock's soft edge reaches above the field, so nothing runs crisp into the gap above it (major);
+a bar takeover counts only the focused screen; the action area lifts the snackbar above its button; the selection
+floor's fade starts where the list ends; a first-run page opened by link never shows a route name as its back title;
+a dark sheet's scrolled bar stays apart from its raised groups; a person's name is set one way everywhere (number or
+contact name as the title, "~name" secondary).
+
+Acceptance: each step passes an art director check (`docs/scratch/agents/ad-check-protocol.md`), the gate green.
+
+Commit: `Fix the art director's checks in scroll edges, bars and screens`
+
+### UL-62 Art director checks: the conversation (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-58..60. Files: `src/ui/domain/**` (not
+`Floating.tsx`'s scroll edge call), `src/ui/overlays/**`, `src/features/conversation/**`,
+`modules/context-preview/**`, `src/ui/theme/states.ts`, the catalogue pages in `src/ui/catalogue/domain/**` and
+`src/ui/catalogue/overlays/**`, and the export lines for `useScrolledBarTone` in `src/ui/screens/index.ts` and
+`src/ui/index.ts`. Steps: a message's text and time take the bubble's full inner width, so the largest text sets an
+even rag with no word alone; the Reply sheet's short state keeps the sheet's corner radius; the conversation's first
+line sits clear of the taller header at the largest text; the Android conversation and selection bars take the
+scrolled bar tone when content runs under them.
+
+Acceptance: each step passes an art director check, native changes proven in main's dev client, the gate green.
+
+Commit: `Fix the art director's checks in the conversation`
+
+### UL-63 Art director checks: the kit (C142)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-58..60. Files: `src/ui/theme/**` (not
+`states.ts`), `src/ui/controls/**` (not ActionArea.tsx or barTakeover.ts), `src/ui/primitives/**`, `src/lib/tie.ts`,
+`src/ui/icons.ts`, `src/ui/symbols.ts`, `src/ui/patterns/**`, `src/ui/lists/**`, `src/ui/fields/**`,
+`src/ui/identity/**`, `src/ui/feedback/**`, `modules/**` (not context-preview or scroll-edge), the app's native theme
+configuration, and the catalogue pages of those folders. Steps: a list row's trailing date is never clipped at the
+largest text (major); the iOS grouped rows draw no seam under their separators (major); the avatar cuts the badge's
+ring out instead of painting it; text balances to the narrowest width that keeps its line count, and a short last line
+of up to three lines triggers it on both platforms; the Ties sample sits at the bubble's measure; the Android chip bar
+fades only while more follows; the Android dark window background is the page tone.
+
+Acceptance: each step passes an art director check, the gate green; Kotlin listed under "Needs a build".
+
+Commit: `Fix the art director's checks in the kit`
 
 ### UL-31 Both platforms captured for the fourth review
 
