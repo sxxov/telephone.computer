@@ -53,6 +53,12 @@ export const COLOR_ROLES = {
    */
   surface: {
     plain: tone("plain"),
+    /**
+     * The fill of a quiet control on an inset surface (AD2-1): a callout on the
+     * plain page, a chip group, whose container is the inset grey itself, would
+     * leave the control's capsule the same grey as what holds it.
+     */
+    onInset: tone("onFill"),
     screen: {
       base: tone("page"),
       raised: tone("raised"),

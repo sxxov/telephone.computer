@@ -188,7 +188,12 @@ test("the colour roles are the RFC's groups, each with a light and a dark value 
       "content",
     ].sort(),
   );
-  expect(Object.keys(surface).sort()).toEqual(["modal", "plain", "screen"]);
+  expect(Object.keys(surface).sort()).toEqual([
+    "modal",
+    "onInset",
+    "plain",
+    "screen",
+  ]);
   for (const context of [surface.screen, surface.modal])
     expect(Object.keys(context).sort()).toEqual(["base", "inset", "raised"]);
   expect(Object.keys(scrim).sort()).toEqual(["media", "modal"]);

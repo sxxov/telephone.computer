@@ -67,6 +67,25 @@ test("raised is lighter than its base in both contexts, light and dark, on both 
   }
 });
 
+test("a quiet control on an inset surface takes a fill set apart from every inset fill, so its capsule shows on a callout or a chip group (AD2-1)", () => {
+  for (const { platform, scheme, context, levels } of EVERY) {
+    expect(
+      step(
+        drawn(platform, scheme, surface.onInset),
+        drawn(platform, scheme, levels.inset),
+      ),
+      `${platform} ${scheme} ${context} control on inset`,
+    ).toBeGreaterThanOrEqual(MIN_STEP);
+  }
+  // In light it is the top of the ladder, white; in dark a step up from the highest inset fill.
+  for (const platform of PLATFORMS) {
+    expect(luminance(drawn(platform, "light", surface.onInset))).toBe(1);
+    expect(luminance(drawn(platform, "dark", surface.onInset))).toBeGreaterThan(
+      luminance(drawn(platform, "dark", surface.modal.inset)),
+    );
+  }
+});
+
 test("an inset fill is set apart from both the base and the raised surface of its context", () => {
   for (const { platform, scheme, context, levels } of EVERY) {
     const inset = drawn(platform, scheme, levels.inset);

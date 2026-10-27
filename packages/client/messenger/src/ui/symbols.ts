@@ -35,8 +35,8 @@ export function loadSymbolFont(): Promise<void> {
 
 /**
  * iOS: the font of an SF Symbol drawn in a SwiftUI host beside the words of a type style
- * (`Image` next to `Text`): the style's size, one weight step heavier than its label when
- * that is semibold or bold (AD0-9), as the React Native `Icon` draws it.
+ * (`Image` next to `Text`): the style's size, one weight step heavier than its label at every
+ * weight (AD0-9, AD2-4), as the React Native `Icon` draws it.
  */
 export function symbolFont(style: TypeStyleName): ModifierConfig {
   const label = nativeFont(style, "ios");

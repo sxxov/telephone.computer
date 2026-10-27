@@ -48,7 +48,7 @@ function samples(style: TextProps["textStyle"]): readonly [string, string] {
 const LONG =
   "A long line that is cut short at the end of its last line, as a row title or a preview is when the words run on";
 
-/** The accent fill, which `onAccent` text and glyphs sit on. */
+/** The accent fill, which `onAccent` text sits on. */
 function OnAccent(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
   return (
@@ -58,6 +58,30 @@ function OnAccent(props: r<{ children: ReactNode }>) {
         backgroundColor: theme.color.accent.fill,
         borderRadius: theme.radius.card,
         padding: theme.spacing[3],
+      }}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+/**
+ * The accent fill an `onAccent` glyph sits on: the circle of the primary icon
+ * button it stands for (Send), never a rounded square (AD2-16).
+ */
+function OnAccentCircle(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  const side = theme.size.control.iconButton;
+  return (
+    <View
+      style={{
+        alignSelf: "flex-start",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: theme.color.accent.fill,
+        borderRadius: theme.radius.control,
+        width: side,
+        height: side,
       }}
     >
       {props.children}
@@ -240,9 +264,9 @@ export function IconPage() {
       ))}
       <Variant name="onAccent, and disabled">
         <Cluster>
-          <OnAccent>
+          <OnAccentCircle>
             <Icon name="send" size="iconButton" tone="onAccent" />
-          </OnAccent>
+          </OnAccentCircle>
           <Disabled>
             <Stack direction="horizontal" gap="item" align="center">
               <Icon name="trash" size="button" tone="destructive" />

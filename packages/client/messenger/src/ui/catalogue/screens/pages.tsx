@@ -10,6 +10,7 @@ import {
   ScreenHeader,
   SelectionBar,
   SheetScreen,
+  Surface,
   type FormScreenProps,
   type ListScreenProps,
   type SelectionBarProps,
@@ -50,9 +51,15 @@ export function ScreenHeaderPage() {
       ) : (
         <ScreenHeader {...header} />
       )}
-      {CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
-        <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
-      ))}
+      {/* The rows as a page on the page tone draws them: one rounded raised group under the header, never a square-edged slab that no screen draws (AD0-64). */}
+      <Surface
+        level="raised"
+        layout={{ margin: { horizontal: "screenMargin", top: "item" } }}
+      >
+        {CHATS.slice(0, 6).map((chat: r<SampleChat>) => (
+          <Fragment key={chat.id}>{chatRow(chat)}</Fragment>
+        ))}
+      </Surface>
     </ScrollView>
   );
 }

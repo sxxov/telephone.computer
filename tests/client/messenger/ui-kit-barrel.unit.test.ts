@@ -78,5 +78,6 @@ test("the hooks folder exports the kit's hooks that have landed", async () => {
     "useAnnounce",
     "useNow",
     "useReducedMotion",
+    "useSignOutLook",
   ]);
 });

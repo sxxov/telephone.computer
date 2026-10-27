@@ -2,7 +2,7 @@ import { Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import {
   ActionArea,
-  Chip,
+  ChipBar,
   ConversationHeader,
   useBarActions,
   type ActionAreaProps,
@@ -13,7 +13,7 @@ import {
   useActionAreaInset,
 } from "../../controls/actionInset";
 import { useBar } from "../../shell/ShellStack";
-import { Cluster, NOTHING, Note, PageScroll, Variant, Variants } from "../Demo";
+import { Bleed, NOTHING, Note, PageScroll, Variant, Variants } from "../Demo";
 
 const BARS: Readonly<Record<string, BarActionsOptions>> = {
   close: {
@@ -134,16 +134,18 @@ function AreaContent(
         <Note>
           One area per screen, at its bottom; pick which one this page shows.
         </Note>
-        <Cluster>
-          {Object.keys(AREAS).map((name: string) => (
-            <Chip
-              key={name}
-              label={name}
-              selected={name === props.shown}
-              onPress={() => props.onShow(name)}
-            />
-          ))}
-        </Cluster>
+        {/* Filters are scrolling pills (R3-15): one row, so no wrapped rows to space (AD0-32). */}
+        <Bleed>
+          <ChipBar
+            items={Object.keys(AREAS).map((name: string) => ({
+              key: name,
+              label: name,
+            }))}
+            selected={props.shown}
+            onChange={props.onShow}
+            accessibilityLabel="Action areas"
+          />
+        </Bleed>
         <Variant name="Content scrolls under the area and ends clear of it">
           <Note>The last line of the page sits above the buttons.</Note>
         </Variant>

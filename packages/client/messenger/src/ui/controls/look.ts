@@ -193,10 +193,18 @@ export function disabledColors(
     : { ...content, disabledContainerColor: theme.color.state.disabledFill };
 }
 
-/** The inset fill of the surface a control sits on: a tonal control's container, a quiet pill's fill. */
+/**
+ * The inset fill of the surface a control sits on: a tonal control's container,
+ * a quiet pill's fill. On a surface that is itself the inset grey (a callout or
+ * a chip group on the plain page, where nothing is lighter than the page, so a
+ * raised surface takes the inset tone) that fill would be the container's own
+ * and the capsule would vanish, leaving a button as loose bold text (AD2-1): the
+ * control takes `surface.onInset` there, white in light, on both platforms.
+ */
 export function useQuietFill(theme: r<Theme>): ColorValue {
-  return resolveSurface(theme, useContext(SurfaceContext), "inset", undefined)
-    .fill;
+  const container = useContext(SurfaceContext);
+  if (container.level === "inset") return theme.color.surface.onInset;
+  return resolveSurface(theme, container, "inset", undefined).fill;
 }
 
 /**

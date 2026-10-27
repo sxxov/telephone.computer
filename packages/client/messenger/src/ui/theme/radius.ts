@@ -70,6 +70,12 @@ const CARD_INSET = 6;
  */
 const IOS_CARD = 18;
 const IOS_JOINED = 6;
+/**
+ * The top corners of the one sheet the app draws itself on iOS (the reply sheet), so it
+ * reads as the system's own sheets beside it: measured on the Simulator's sheet at the
+ * same scale, whose corner is about a third rounder than the 30 this was (AD0-17).
+ */
+const IOS_SHEET = 40;
 
 const IOS_ROLES: RadiusRoles = {
   control: FULL,
@@ -78,7 +84,7 @@ const IOS_ROLES: RadiusRoles = {
   card: IOS_CARD,
   segmentOuter: IOS_CARD,
   segmentInner: 0,
-  sheet: 30,
+  sheet: IOS_SHEET,
   bubble: 18,
   bubbleJoined: IOS_JOINED,
   thumbnail: 12,

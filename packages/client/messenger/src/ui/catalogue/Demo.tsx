@@ -28,6 +28,16 @@ export function Variants(props: r<{ children: ReactNode }>) {
   return <View style={{ gap: theme.spacing[4] }}>{props.children}</View>;
 }
 
+/** A bar runs edge to edge on a screen: the demo undoes the page's side padding around it. */
+export function Bleed(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  return (
+    <View style={{ marginHorizontal: -theme.spacing[4] }}>
+      {props.children}
+    </View>
+  );
+}
+
 /** Drawings side by side, wrapping onto the next line. */
 export function Cluster(props: r<{ children: ReactNode }>) {
   const theme = useTheme();

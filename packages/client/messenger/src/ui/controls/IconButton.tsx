@@ -21,7 +21,7 @@ import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
 import { iosDisabledFill, iosFill } from "./native/iosFill";
-import { symbolWeight, useGlyphBox } from "../primitives/iconSize";
+import { STANDALONE_WEIGHT, useGlyphBox } from "../primitives/iconSize";
 import { useLayout } from "../primitives/layout";
 import type {
   ActionTone,
@@ -161,8 +161,8 @@ export function SwiftIconButton(props: r<{ look: IconLook }>) {
         <Image
           systemName={ICONS[look.icon].ios}
           modifiers={[
-            // One weight step heavier than the semibold labels of the buttons beside it (AD0-9).
-            font({ size: glyph, weight: symbolWeight("semibold") }),
+            // The one weight of a symbol on its own, as `Icon` draws it (AD2-4).
+            font({ size: glyph, weight: STANDALONE_WEIGHT }),
             foregroundStyle(ink),
             ...circle,
           ]}

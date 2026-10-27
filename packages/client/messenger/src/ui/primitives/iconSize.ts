@@ -53,27 +53,42 @@ export function iconMetrics(
   );
 }
 
-/** The weights an SF Symbol is drawn at beside words. */
+/** The weights an SF Symbol is drawn at. */
 type SymbolWeight = "regular" | "medium" | "semibold" | "bold" | "heavy";
 
 /**
- * The weight of a symbol beside words in a weight (AD0-9, decided in round 1):
- * one step heavier than a semibold or bold label, because a symbol drawn at the
- * words' own weight reads thinner than the letters beside it; a regular or
- * medium label keeps the symbol at its own weight.
+ * The weight of a symbol beside words in a weight (AD0-9, AD2-4): one step
+ * heavier than the words, at every weight. A symbol is an outline, and one
+ * drawn at the words' own weight reads thinner than the letters beside it,
+ * a hairline at the regular weight ("Shared by Mei") as a thin one beside a
+ * semibold label; so regular words take a medium symbol, as a medium label
+ * takes semibold, semibold takes bold, and bold heavy.
  */
 export function symbolWeight(
   label: "regular" | "medium" | "semibold" | "bold",
 ): SymbolWeight {
-  if (label === "semibold") return "bold";
-  return label === "bold" ? "heavy" : label;
+  const steps = {
+    regular: "medium",
+    medium: "semibold",
+    semibold: "bold",
+    bold: "heavy",
+  } as const;
+  return steps[label];
 }
 
 /**
- * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9):
- * beside words, one step heavier than those words' type style when that is
- * semibold or bold (`symbolWeight`); on its own, or inside an avatar or a box
- * of its own, the symbol's own weight (undefined). Android's Material Symbols
+ * The one weight of a symbol on its own on iOS (AD2-4): an icon button's
+ * glyph, a row's leading glyph and the chevron at a row's end are drawn
+ * alike, the step a symbol beside regular words takes, so the Fill arrow of a
+ * suggestion, its chevron and the same arrow in the reply sheet are one stroke.
+ */
+export const STANDALONE_WEIGHT: SymbolWeight = symbolWeight("regular");
+
+/**
+ * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9,
+ * AD2-4): beside words, one step heavier than those words' type style
+ * (`symbolWeight`); on its own, the standalone weight; inside an avatar or a
+ * box of its own, the symbol's own (undefined). Android's Material Symbols
  * are drawn from one weight of the font.
  */
 export function iconWeight(
@@ -84,7 +99,7 @@ export function iconWeight(
   const spec = theme.size.icon[size];
   return spec.kind === "text"
     ? symbolWeight(nativeFont(spec.style, "ios").weight)
-    : undefined;
+    : STANDALONE_WEIGHT;
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   ListSection,
   Row,
   SelectionMark,
+  useSignOutLook,
   type ListSectionProps,
   type RowProps,
   type SelectionMarkProps,
@@ -218,6 +219,7 @@ const ACCOUNT: Omit<ListSectionProps, "children"> = {
 
 /** Groups of setting rows under their titles and notes: every leading and trailing kind, and the tones. */
 export function ListSectionPage() {
+  const signOut = useSignOutLook();
   return (
     <ListPage>
       <ListSection {...ACCOUNT}>
@@ -256,15 +258,29 @@ export function ListSectionPage() {
           }}
         />
       </ListSection>
+      {/* The tones as Settings draws them: Sign out by `useSignOutLook` (AD0-98), a loss in red, each with its tile. */}
       <ListSection title="Tones">
-        <Row density="setting" title="Sign out" onPress={NOTHING} />
+        <Row
+          density="setting"
+          title="Sign out"
+          tone={signOut.tone}
+          leading={{ kind: "tile", icon: "exit", tone: signOut.tile }}
+          onPress={NOTHING}
+        />
         <Row
           density="setting"
           title="Delete account"
           tone="destructive"
+          leading={{ kind: "tile", icon: "trash", tone: "destructive" }}
           onPress={NOTHING}
         />
-        <Row density="setting" title="Export" disabled onPress={NOTHING} />
+        <Row
+          density="setting"
+          title="Export"
+          disabled
+          leading={{ kind: "tile", icon: "share", tone: "neutral" }}
+          onPress={NOTHING}
+        />
       </ListSection>
       <ListSection title="One row">
         <Row

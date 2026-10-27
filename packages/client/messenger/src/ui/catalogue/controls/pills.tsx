@@ -12,7 +12,7 @@ import {
   type SegmentedControlProps,
   type SwitchProps,
 } from "../../index";
-import { Cluster, NOTHING, Variant, Variants } from "../Demo";
+import { Bleed, Cluster, NOTHING, Variant, Variants } from "../Demo";
 
 type ChipRow = { name: string; chips: readonly ChipProps[] };
 
@@ -64,7 +64,7 @@ export function ChipPage() {
           </Cluster>
         </Variant>
       ))}
-      <Variant name="On a raised group: the group's inset tone">
+      <Variant name="On a raised group: its inset tone, or white where the group is itself the inset grey (the iOS plain page)">
         <Surface level="raised" shape="card" padding="item">
           <Cluster>
             {PRESSED_PILLS.map((chip: r<ChipProps>) => (
@@ -83,16 +83,6 @@ export function ChipPage() {
         </Surface>
       </Variant>
     </Variants>
-  );
-}
-
-/** A bar runs edge to edge on a screen: the demo undoes the page's side padding around it. */
-function Bleed(props: r<{ children: ReactNode }>) {
-  const theme = useTheme();
-  return (
-    <View style={{ marginHorizontal: -theme.spacing[4] }}>
-      {props.children}
-    </View>
   );
 }
 

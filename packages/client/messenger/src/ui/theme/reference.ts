@@ -31,6 +31,7 @@ export type Tone =
   | "sheet"
   | "sheetRaised"
   | "sheetFill"
+  | "onFill"
   | "selected"
   | "pressed"
   | "label"
@@ -63,6 +64,9 @@ const LADDER = {
   sheet: pair(grey(242), grey(28)),
   sheetRaised: pair(grey(255), grey(38)),
   sheetFill: pair(grey(226), grey(56)),
+  // A control on an inset fill (AD2-1): the quiet fill it would draw is the container's own grey there, so it takes
+  // this one, set apart from every inset fill by the same 1.2:1 or more, white in light and a step up in dark.
+  onFill: pair(grey(255), grey(68)),
   selected: pair(grey(216), grey(58)),
   placeholder: pair(grey(226), grey(48)),
 } as const;

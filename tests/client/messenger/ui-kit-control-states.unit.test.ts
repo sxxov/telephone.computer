@@ -181,14 +181,26 @@ test("iOS: at the large text sizes a compact button keeps the width of its words
   );
 });
 
-test("iOS: a symbol beside a semibold label is one weight step heavier; beside regular words it takes theirs; a standalone one keeps its own (AD0-9)", () => {
+test("iOS: a symbol is one weight step heavier than the words beside it at every weight, and a standalone one takes the one standalone weight (AD0-9, AD2-4)", () => {
   useThemeKind("ios");
   const beside = draw(Icon, { name: "people", size: "smallButton" });
   expect(nodes(beside, "SymbolView")[0]?.props.weight).toBe("bold");
+  // Beside regular words the symbol is no hairline: medium, the step above them.
   const body = draw(Icon, { name: "people", size: "body" });
-  expect(nodes(body, "SymbolView")[0]?.props.weight).toBe("regular");
-  const alone = draw(Icon, { name: "people", size: "row" });
-  expect(nodes(alone, "SymbolView")[0]?.props.weight).toBeUndefined();
+  expect(nodes(body, "SymbolView")[0]?.props.weight).toBe("medium");
+  // Standalone: an icon button's glyph, a row's glyph and a chevron at a row's end are one weight.
+  for (const size of [
+    "iconButton",
+    "iconButtonSmall",
+    "row",
+    "hero",
+  ] as const) {
+    const alone = draw(Icon, { name: "people", size });
+    expect(nodes(alone, "SymbolView")[0]?.props.weight).toBe("medium");
+  }
+  // A glyph that fills a box of its own keeps the symbol's own weight.
+  const fitted = draw(Icon, { name: "people", size: { fits: 20 } });
+  expect(nodes(fitted, "SymbolView")[0]?.props.weight).toBeUndefined();
   useThemeKind("android");
   env.system.os = "android";
   const android = draw(Icon, { name: "people", size: "smallButton" });
@@ -260,7 +272,7 @@ test("iOS: the prominent bar button is tinted with the accent and its own ink, n
   });
 });
 
-test("iOS: a glyph in a button or a pill is one weight step heavier than its semibold label, the glyph of an icon button too (AD0-9)", async () => {
+test("iOS: a glyph in a button or a pill is one weight step heavier than its semibold label; the glyph of an icon button is the standalone weight (AD0-9, AD2-4)", async () => {
   for (const kind of IOS) {
     const withIcon = await drawOn(kind, Button, {
       label: "Link",
@@ -273,13 +285,14 @@ test("iOS: a glyph in a button or a pill is one weight step heavier than its sem
     expect(modifierOf(nodes(withIcon, "SwiftText")[0]!, "font").weight).toBe(
       "semibold",
     );
+    // An icon button's glyph is on its own, the standalone weight `Icon` draws (AD2-4).
     const alone = await drawOn(kind, IconButton, {
       icon: "send",
       accessibilityLabel: "Send",
       onPress: noop,
     });
     expect(modifierOf(nodes(alone, "SwiftImage")[0]!, "font").weight).toBe(
-      "bold",
+      "medium",
     );
   }
 });

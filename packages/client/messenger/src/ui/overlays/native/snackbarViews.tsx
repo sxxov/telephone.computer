@@ -121,10 +121,9 @@ export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
         style={{
           backgroundColor: color.accent.fill,
           borderRadius: radius.control,
-          // A message with an action spans the margins, so its action sits at the capsule's far end, as Android's does (AD1-31).
-          ...(action === undefined
-            ? {}
-            : { alignSelf: "stretch", marginHorizontal: spacing[4] }),
+          // The capsule keeps the screen's margins. With an action it spans them, so the action sits at its far end, as Android's does (AD1-31).
+          marginHorizontal: spacing[4],
+          ...(action === undefined ? {} : { alignSelf: "stretch" }),
         }}
       >
         <Stack
@@ -133,8 +132,15 @@ export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
           align="center"
           padding={{ horizontal: "section", vertical: "item" }}
         >
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text textStyle="supporting" tone="onAccent">
+          {/* With no action the message sizes the capsule: `flex: 1` in a capsule with no width of its own takes none, and drew it empty (AD2-14). */}
+          <View
+            style={
+              action === undefined
+                ? { flexShrink: 1 }
+                : { flex: 1, minWidth: 0 }
+            }
+          >
+            <Text textStyle="supporting" tone="onAccent" lines={2}>
               {message.text}
             </Text>
           </View>
