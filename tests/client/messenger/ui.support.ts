@@ -238,7 +238,6 @@ await mock.module(resolved("expo-glass-effect"), () => ({
 }));
 await mock.module(resolved("react-native-safe-area-context"), () => ({
   SafeAreaProvider: "SafeAreaProvider",
-  SafeAreaView: "SafeAreaView",
   useSafeAreaInsets: () => env.insets,
 }));
 // The clipboard: each text the app copies is recorded in `env.native.copied`, and what the system answers is

@@ -47,3 +47,12 @@ await mock.module(resolved("@shopify/flash-list"), () => ({
     };
   },
 }));
+
+// The native stack's header height, which a pinned column reads to start under
+// a transparent bar: none outside a navigator, as in a test.
+const { createContext } = (await import(resolved("react"))) as {
+  createContext: (value: unknown) => unknown;
+};
+await mock.module(resolved("expo-router/react-navigation"), () => ({
+  HeaderHeightContext: createContext(undefined),
+}));

@@ -145,9 +145,9 @@ export function IconTilePage() {
 }
 
 const HEROES: readonly (HeroIconProps & { name: string })[] = [
-  { name: "Accent (default)", icon: "space" },
-  { name: "Neutral", icon: "memory", tone: "neutral" },
-  { name: "Destructive", icon: "warning", tone: "destructive" },
+  { name: "Neutral (default)", icon: "space" },
+  { name: "Accent", icon: "space", tone: "accent" },
+  { name: "Destructive", icon: "alert", tone: "destructive" },
   { name: "A plan", icon: "people" },
   { name: "A gift", icon: "gift" },
 ];

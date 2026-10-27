@@ -31,6 +31,12 @@ import { Text } from "../../primitives/Text";
 // the one bordered control in the app, and a button, not a card or a list
 // (ui.md 1.6); on Android it is a filled button with no edge.
 const LOGO = 20;
+/**
+ * The share of the button's height Apple's own label is drawn at (measured on
+ * the iOS 27 Simulator: a 22 pt medium label on the 52 pt button), which the
+ * Google label takes so the two equal buttons read in one size (AD0-106).
+ */
+const APPLE_LABEL_SHARE = 0.43;
 
 export type GoogleSignInButtonProps = {
   onPress: () => void;
@@ -92,12 +98,14 @@ function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
           <RNHostView matchContents>
             <GoogleLogo />
           </RNHostView>
-          {/* A fixed size, as the Apple button's label is: the two equal buttons keep one label size at every text size (AD0-106). */}
+          {/* Apple's label size and weight, fixed as Apple's is: the two equal buttons keep one label size at every text size (AD0-106). */}
           <SwiftText
             modifiers={[
               font({
-                size: theme.textStyle.button.rn.fontSize,
-                weight: "semibold",
+                size: Math.round(
+                  theme.size.control.button.large * APPLE_LABEL_SHARE,
+                ),
+                weight: "medium",
               }),
               foregroundStyle(theme.color.text.primary),
             ]}

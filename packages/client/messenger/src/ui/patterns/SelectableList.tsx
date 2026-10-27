@@ -1,5 +1,6 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import {
+  useContext,
   useMemo,
   useRef,
   useState,
@@ -12,10 +13,8 @@ import {
   useWindowDimensions,
   type NativeScrollEvent,
 } from "react-native";
-import {
-  SafeAreaView,
-  useSafeAreaInsets,
-} from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { HeaderHeightContext } from "expo-router/react-navigation";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout, type CalloutProps } from "../feedback/Callout";
@@ -268,6 +267,25 @@ function letterControl(
   );
 }
 
+/**
+ * The room the list leaves for its host's bar (AD0-62): under a transparent
+ * bar, which the page runs under (its top at the window's top), the bar's
+ * height; under an opaque bar, which the page starts below, or none, nothing.
+ * So it never draws under the bar or the status bar, whoever hosts it.
+ */
+function useBarRoom() {
+  const header = useContext(HeaderHeightContext) ?? 0;
+  const root = useRef<View>(null);
+  const [top, setTop] = useState<number | null>(null);
+  const onLayout = () =>
+    root.current?.measureInWindow((_x: number, y: number) => setTop(y));
+  return {
+    root,
+    onLayout,
+    room: top === null ? 0 : Math.max(0, header - top),
+  };
+}
+
 /** A pick of one is a single choice (a radio); any other a multiple one. */
 function kindOf(max: number | undefined): "single" | "multi" {
   return max === 1 ? "single" : "multi";
@@ -346,7 +364,7 @@ function List(
   if (props.index === undefined || props.items.length === 0) return list;
   return (
     <Indexed
-      above={area}
+      above={area + theme.layout.section}
       index={letterControl(theme, {
         letters: props.index,
         entries,
@@ -386,16 +404,19 @@ export function SelectableList(props: r<SelectableListProps>) {
     const item = byKey.get(key);
     return item === undefined ? [] : [item];
   });
-  // It starts under its host's bar, whatever the bar is: a transparent bar's
-  // height is the top of its safe area, an opaque one leaves none (AD0-62).
+  const bar = useBarRoom();
   const page = (
-    <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
+    <View
+      ref={bar.root}
+      onLayout={bar.onLayout}
+      style={{ flex: 1, paddingTop: bar.room }}
+    >
       <Top {...props} strip={strip} onRemove={toggle} />
       <View style={{ flex: 1 }}>
         <List {...props} onToggle={toggle} />
       </View>
       {props.action === undefined ? null : <ActionArea {...props.action} />}
-    </SafeAreaView>
+    </View>
   );
   // Without an action of its own it is part of a page (FlowPage) whose action area's scope it reads.
   return props.action === undefined ? (
