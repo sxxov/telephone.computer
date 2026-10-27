@@ -38,6 +38,9 @@ function shellOptions(theme: r<Theme>, fontScale: number): BarOptions {
       ? {}
       : { statusBarStyle: theme.scheme === "dark" ? "light" : "dark" }),
     headerBackButtonMenuEnabled: true,
+    // One back for every pushed page: the chevron alone, so a title stays on the screen's centre whatever the previous
+    // page's title is (a long label beside it pushed the title 73 pt off centre; the art director, UL-66).
+    ...(ios ? { headerBackButtonDisplayMode: "minimal" } : {}),
     headerTitleStyle: { color: theme.color.text.primary, ...fonts?.title },
     headerLargeTitleStyle: {
       color: theme.color.text.primary,

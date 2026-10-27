@@ -50,16 +50,6 @@ startMonitoring();
 holdSplashForIcons(reportError);
 
 /**
- * The back label of a page opened over a conversation (iOS): "Chat", as the conversation's route is titled, never the
- * chat's name the conversation sets as its own title: a long name beside the chevron pushed the page's centred title
- * off the screen's centre (73 pt behind "Space icon picker"; UL-66).
- */
-const BEHIND_CHAT = { headerBackTitle: "Chat" } as const;
-
-/** A page two steps from a conversation, or one whose previous page's title can be any length: the chevron alone. */
-const CHEVRON = { headerBackButtonDisplayMode: "minimal" } as const;
-
-/**
  * The screens that use the platform's own header, by route and title (M14).
  * The lists opened from chat settings keep its look (`grouped`: Google's
  * Settings look on Android, DR-08), and so does Forward To, a list of chats
@@ -70,23 +60,20 @@ const HEADER_SCREENS = [
     name: "chat-gallery/[chatKey]",
     title: "Media, Links and Docs",
     look: "form",
-    back: CHEVRON,
   },
   {
     name: "message-info",
     title: "Message Info",
     look: "plain",
-    back: BEHIND_CHAT,
   },
-  { name: "forward", title: "Forward To", look: "form", back: BEHIND_CHAT },
+  { name: "forward", title: "Forward To", look: "form" },
   {
     name: "chat-starred/[chatKey]",
     title: "Starred Messages",
     look: "form",
-    back: CHEVRON,
   },
   // A search of one chat is a screen pushed over its conversation (Search of every chat is the bar on Chats), its results in Google's Settings look on Android.
-  { name: "search/index", title: "Search", look: "search", back: BEHIND_CHAT },
+  { name: "search/index", title: "Search", look: "search" },
 ] as const;
 
 /**
@@ -118,7 +105,7 @@ function headerScreens(bar: r<HeaderLooks>) {
     <Stack.Screen
       key={screen.name}
       name={screen.name}
-      options={{ title: screen.title, ...looks[screen.look], ...screen.back }}
+      options={{ title: screen.title, ...looks[screen.look] }}
     />
   ));
 }
@@ -219,7 +206,7 @@ function Routes() {
       {/* Chat settings are a native form below the platform's bar, in Google's Settings look on Android; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
-        options={{ title: "Chat Settings", ...bar.form, ...BEHIND_CHAT }}
+        options={{ title: "Chat Settings", ...bar.form }}
       />
       {headerScreens(bar)}
       {/* The photo viewer is the whole screen over the conversation, with the platform's bar over the photo. */}
@@ -267,7 +254,7 @@ function Routes() {
       />
       <Stack.Screen
         name="ui-catalogue/[component]"
-        options={{ title: "Component", ...bar.standard, ...CHEVRON }}
+        options={{ title: "Component", ...bar.standard }}
       />
     </ShellStack>
   );
