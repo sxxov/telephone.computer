@@ -5,6 +5,7 @@ import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
+import { HeroIcon } from "./HeroIcon";
 import { BARE_GLYPH, tileLook, type TileLook, type TileTone } from "./tones";
 
 export type { TileTone } from "./tones";
@@ -14,7 +15,7 @@ export type IconTileProps = (
   /** A short label in place of a glyph: a step's number. */
   | { label: string; icon?: never }
 ) & {
-  /** `row` leads a row; `hero` heads a page (use `HeroIcon` for the hero shape). */
+  /** `row` leads a row; `hero` heads a page, in the platform's hero shape (`HeroIcon`). */
   size: "row" | "hero";
   tone?: TileTone;
 };
@@ -52,14 +53,18 @@ function Content(props: r<IconTileProps & { look: TileLook; bare: boolean }>) {
 /**
  * A glyph on a tile at a size role (R-11): a row's leading symbol (a 24 dp
  * glyph in a 40 dp circle on Android; on iOS the bare symbol in the row's
- * fixed 30 pt column, ui.md 6.8) or a hero glyph in a circle. The tone is
+ * fixed 30 pt column, ui.md 6.8) or a hero glyph in the hero shape of its
+ * platform (`HeroIcon`: a circle on iOS, the cookie on Android). The tone is
  * the same grey on both platforms, red only for a loss. It is decoration:
  * the row's title says what it is.
  */
 export function IconTile(props: r<IconTileProps>) {
   const theme = useTheme();
   const tone = props.tone ?? "neutral";
-  const look = tileLook(theme, tone);
+  // A hero glyph is the one hero of the app, in its platform's shape (AD0-34).
+  if (props.size === "hero" && props.icon !== undefined)
+    return <HeroIcon icon={props.icon} tone={tone} />;
+  const look = tileLook(theme, tone, props.size);
   const box = theme.size.tile[props.size];
   const fill = filled(theme, props);
   return (

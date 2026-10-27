@@ -8,6 +8,7 @@ import {
   mount,
   nodes,
   pressable,
+  styleOf,
   text,
   useThemeKind,
   type Component,
@@ -23,17 +24,18 @@ const patterns = await kitModule("patterns/index.ts");
 const SelectableList = patterns.SelectableList as Component;
 const SelectedStrip = patterns.SelectedStrip as Component;
 const PickerSheet = patterns.SearchablePickerSheet as Component;
-const { nextPicks, entriesOf, jumpIndex } = (await kitModule(
-  "patterns/selection.ts",
-)) as {
-  nextPicks: (
-    selected: readonly string[],
-    key: string,
-    max: number | undefined,
-  ) => readonly string[];
-  entriesOf: (items: readonly unknown[]) => Record<string, unknown>[];
-  jumpIndex: (entries: readonly unknown[], letter: string) => number | null;
-};
+const { nextPicks, entriesOf, jumpIndex, shareIndex, shareLetter } =
+  (await kitModule("patterns/selection.ts")) as {
+    nextPicks: (
+      selected: readonly string[],
+      key: string,
+      max: number | undefined,
+    ) => readonly string[];
+    entriesOf: (items: readonly unknown[]) => Record<string, unknown>[];
+    jumpIndex: (entries: readonly unknown[], letter: string) => number | null;
+    shareIndex: (entries: readonly unknown[], share: number) => number;
+    shareLetter: (entries: readonly unknown[], share: number) => string | null;
+  };
 
 const PLATFORMS = ["ios", "android"] as const;
 
@@ -429,24 +431,40 @@ test("in a flow, a callout takes the empty strip's place (R3-41) and gives way t
   onPlatform("ios");
 });
 
-test("the A–Z index sits in a column of its own beside the list, and a letter jumps to the first group at or after it, # to the last", () => {
+test("a long list by letter has its letter control in the list's right margin above the bottom action (AD0-41): iOS's A–Z index, Android's fast scroller (AD0-102), whose drag shows the letter under it", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     const letters = ["A", "B", "C", "#"];
-    const tree = draw(SelectableList, picker({ index: letters }));
-    const [strip] = everyNode(tree).filter(
-      (node: r<Node>) => node.props.accessibilityLabel === "Jump to letter",
-    );
-    expect(strip).toBeDefined();
-    // The list and the index are siblings in one row, so no row's mark lies under a letter.
-    const row = everyNode(tree).find(
+    const mounted = mount(SelectableList, picker({ index: letters }));
+    const strip = () =>
+      everyNode(mounted.tree).find(
+        (node: r<Node>) => node.props.accessibilityLabel === "Jump to letter",
+      )!;
+    expect(strip()).toBeDefined();
+    // Laid over the list's right edge, never in a column that pulls the rows in.
+    const over = everyNode(mounted.tree).find(
       (node: r<Node>) =>
-        nodes(node, "FlashList").length === 1 &&
-        everyNode(node).includes(strip!) &&
-        (node.props.style as { flexDirection?: string } | undefined)
-          ?.flexDirection === "row",
+        styleOf(node).position === "absolute" &&
+        styleOf(node).right === 0 &&
+        everyNode(node).includes(strip()),
     );
-    expect(row).toBeDefined();
+    expect(over).toBeDefined();
+    expect(nodes(over, "FlashList")).toHaveLength(0);
+    if (kind === "ios") expect(text(strip())).toBe("ABC#");
+    else {
+      // No column of letters: a thumb, and while it is dragged the bubble with the letter under it.
+      expect(text(strip())).toBe("");
+      const handler = (name: string) =>
+        strip().props[name] as (event?: unknown) => unknown;
+      handler("onLayout")({ nativeEvent: { layout: { height: 300 } } });
+      mounted.update(picker({ index: letters }));
+      handler("onPanResponderGrant")({ nativeEvent: { locationY: 300 } });
+      mounted.update(picker({ index: letters }));
+      expect(text(strip())).toBe("B");
+      handler("onPanResponderRelease")();
+      mounted.update(picker({ index: letters }));
+      expect(text(strip())).toBe("");
+    }
     expect(
       everyNode(draw(SelectableList, picker({ index: letters, items: [] })))
         .map((node: r<Node>) => node.props.accessibilityLabel)
@@ -463,5 +481,11 @@ test("the A–Z index sits in a column of its own beside the list, and a letter 
   expect(jumpIndex(entries, "C")).toBe(5);
   expect(jumpIndex(entries, "#")).toBe(7);
   expect(jumpIndex([], "A")).toBeNull();
+  // The fast scroller's share of the list: its entry, and the letter it sits under.
+  expect(shareIndex(entries, 0)).toBe(0);
+  expect(shareIndex(entries, 1)).toBe(entries.length - 1);
+  expect(shareLetter(entries, 1)).toBe("#");
+  expect(shareLetter(entries, 0.5)).toBe("B");
+  expect(shareLetter([], 0.5)).toBeNull();
   onPlatform("ios");
 });

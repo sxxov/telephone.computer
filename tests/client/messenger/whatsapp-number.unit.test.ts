@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 import "./ui.support";
-import { formRows } from "./form-rows.support";
 import {
   dialText,
   flagOf,
@@ -9,7 +8,7 @@ import {
   type Country,
 } from "../../../packages/client/messenger/src/features/connections/countries";
 import { initialStage } from "../../../packages/client/messenger/src/features/connections/whatsapp-stages";
-import { draw, loadSource, useThemeKind } from "./ui.support";
+import { draw, loadSource, nodes, useThemeKind } from "./ui.support";
 
 // The WhatsApp number (C137, DR-03): the country with its flag, from the
 // kit's searchable country picker, Malaysia first, and the number after its
@@ -77,7 +76,18 @@ test("the country list is searched by a word of the name, the region or the call
   expect(searchCountries("zz")).toEqual([]);
 });
 
-test("the country row asks the kit's picker for a country, flags and codes included, Malaysia picked; the one chosen goes to the stage", async () => {
+/** Presses the joined field's country (AD0-42): iOS's button in the field's row, Android's text button in its leading slot. */
+function pressCountry(tree: unknown, kind: "ios" | "android"): void {
+  if (kind === "ios") {
+    const [row] = nodes(tree, "LabeledContent");
+    (nodes(row, "SwiftButton")[0]?.props.onPress as () => void)();
+    return;
+  }
+  const [slot] = nodes(tree, "TextField.LeadingIcon");
+  (nodes(slot, "TextButton")[0]?.props.onClick as () => void)();
+}
+
+test("the field's country asks the kit's picker for a country, flags and codes included, Malaysia picked; the one chosen goes to the stage", async () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
     const dispatched: unknown[] = [];
@@ -91,9 +101,7 @@ test("the country row asks the kit's picker for a country, flags and codes inclu
     const stop = pickerSlot.subscribe((request) => {
       if (request !== null) asked.push(request);
     });
-    formRows(tree)
-      .find((row) => row.label.startsWith("Country"))
-      ?.press?.();
+    pressCountry(tree, kind);
     expect(asked).toHaveLength(1);
     const [pick] = asked;
     expect(pick?.selected).toBe("MY");

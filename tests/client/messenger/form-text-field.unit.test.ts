@@ -187,7 +187,7 @@ test("on Android letters typed faster than the app echoes them are all kept: no 
   const type = (letters: string) => {
     for (const letter of letters) {
       inField += letter;
-      call(one(shown.tree, "OutlinedTextField"), "onValueChange", inField);
+      call(one(shown.tree, "TextField"), "onValueChange", inField);
     }
   };
   const render = (value: string) => {
@@ -262,15 +262,15 @@ test("on Android the field is Material 3's outlined text field with its label, p
     placeholder: "Your name",
     error: "That name could not be saved.",
   });
-  const field = one(tree, "OutlinedTextField");
+  const field = one(tree, "TextField");
   expect(field.props).toMatchObject({
     singleLine: true,
     enabled: true,
     isError: true,
   });
-  expect(text(one(tree, "OutlinedTextField.Label"))).toBe("Name");
-  expect(text(one(tree, "OutlinedTextField.Placeholder"))).toBe("Your name");
-  const supporting = one(tree, "OutlinedTextField.SupportingText");
+  expect(text(one(tree, "TextField.Label"))).toBe("Name");
+  expect(text(one(tree, "TextField.Placeholder"))).toBe("Your name");
+  const supporting = one(tree, "TextField.SupportingText");
   expect(text(supporting)).toBe("That name could not be saved.");
   expect(nodes(supporting, "ComposeText")[0]?.props.color).toBe(
     env.theme.color.status.destructive,
@@ -282,14 +282,14 @@ test("on Android the field is Material 3's outlined text field with its label, p
     errorIndicatorColor: env.theme.color.status.destructive,
   });
   const quiet = draw(TextField, NAME);
-  expect(one(quiet, "OutlinedTextField").props.isError).toBe(false);
-  expect(nodes(quiet, "OutlinedTextField.SupportingText")).toHaveLength(0);
-  expect(nodes(quiet, "OutlinedTextField.Placeholder")).toHaveLength(0);
+  expect(one(quiet, "TextField").props.isError).toBe(false);
+  expect(nodes(quiet, "TextField.SupportingText")).toHaveLength(0);
+  expect(nodes(quiet, "TextField.Placeholder")).toHaveLength(0);
 });
 
 test("on Android the phone number asks for the phone keyboard and the national-number autofill, the name for capitals on words and the name autofill", () => {
   useThemeKind("android");
-  const phone = one(draw(TextField, PHONE), "OutlinedTextField");
+  const phone = one(draw(TextField, PHONE), "TextField");
   expect(phone.props).toMatchObject({
     maxLength: 20,
     keyboardOptions: {
@@ -299,7 +299,7 @@ test("on Android the phone number asks for the phone keyboard and the national-n
     },
   });
   expect(modifierOf(phone, "semantics").contentType).toBe("tel-national");
-  const name = one(draw(TextField, NAME), "OutlinedTextField");
+  const name = one(draw(TextField, NAME), "TextField");
   expect(name.props.keyboardOptions).toMatchObject({
     capitalization: "words",
     keyboardType: "text",
@@ -317,27 +317,31 @@ test("on Android the keyboard's Done goes on only when the screen can, typing is
       onChange: (value: string) => events.push(`typed ${value}`),
       onSubmit: () => events.push("done"),
     }),
-    "OutlinedTextField",
+    "TextField",
   );
   call(field, "onValueChange", "Aisha");
   (field.props.keyboardActions as { onDone: () => void }).onDone();
   expect(events).toEqual(["typed Aisha", "done"]);
   // Without a handler the platform's own Done closes the keyboard, so none is given.
-  const idle = one(draw(TextField, NAME), "OutlinedTextField");
+  const idle = one(draw(TextField, NAME), "TextField");
   expect(idle.props.keyboardActions).toBeUndefined();
   expect(
-    one(draw(TextField, { ...NAME, disabled: true }), "OutlinedTextField").props
+    one(draw(TextField, { ...NAME, disabled: true }), "TextField").props
       .enabled,
   ).toBe(false);
 });
 
-test("a section of fields draws no card on Android, where the outlined fields sit on the page, and keeps its title and footer; iOS draws its own section either way", () => {
+test("a section of fields draws each field as a filled segment of one card on Android (AD0-71), with the field's line and the footer under it; iOS draws its own section with the line as its footer (AD0-109)", () => {
   const section = (extra: r<Record<string, unknown>>) =>
     draw(FormSection, {
       title: "Your WhatsApp number",
       footer: "We never message your contacts.",
       children: [
-        createElement(TextField, { ...NAME, key: "a" }),
+        createElement(TextField, {
+          ...NAME,
+          key: "a",
+          supporting: "Shown to people you invite.",
+        }),
         createElement(TextField, { ...PHONE, key: "b" }),
       ],
       ...extra,
@@ -347,15 +351,25 @@ test("a section of fields draws no card on Android, where the outlined fields si
       types(node).some((type) => type === "clip" || type === "background"),
     );
   useThemeKind("android");
-  const flat = section({ fields: true });
-  expect(carded(flat)).toEqual([]);
-  expect(nodes(flat, "OutlinedTextField")).toHaveLength(2);
-  expect(text(flat)).toContain("Your WhatsApp number");
-  expect(text(flat)).toContain("We never message your contacts.");
-  // Rows of a section that is not of fields are segments of a card.
+  const fields = section({ fields: true });
+  expect(carded(fields)).toHaveLength(2);
+  expect(nodes(fields, "TextField")).toHaveLength(2);
+  // The group draws the field's line once, under the rows, and the field draws none of its own.
+  expect(nodes(fields, "TextField.SupportingText")).toHaveLength(0);
+  expect(text(fields)).toContain("Your WhatsApp number");
+  expect(text(fields)).toContain("Shown to people you invite.");
+  expect(text(fields)).toContain("We never message your contacts.");
+  expect(text(fields).indexOf("Shown to people you invite.")).toBeLessThan(
+    text(fields).indexOf("We never message your contacts."),
+  );
   expect(carded(section({}))).toHaveLength(2);
   useThemeKind("ios");
   const ios = section({ fields: true });
   expect(nodes(ios, "Section")).toHaveLength(1);
-  expect(nodes(ios, "Section")[0]?.props.title).toBe("Your WhatsApp number");
+  const sheet = nodes(ios, "Section")[0];
+  expect(sheet?.props.title).toBe("Your WhatsApp number");
+  expect(text(sheet?.props.footer)).toContain("Shown to people you invite.");
+  expect(text(sheet?.props.footer)).toContain(
+    "We never message your contacts.",
+  );
 });

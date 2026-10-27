@@ -3,15 +3,15 @@ import type { ColorValue } from "react-native";
 import type { Theme } from "../theme/theme";
 
 /**
- * The colours of a Material 3 text field, from the theme's roles: no container
- * of its own (the form is the surface), the text in the primary role, the
- * label, placeholder and supporting line quiet, the outline a separator that
- * turns to the accent with focus, and the destructive role on the label, the
- * line, the outline and the caret while the field is in error. The prefix (a
- * dialling code) reads as text.
+ * The colours of a Material 3 filled text field, from the theme's roles: no
+ * container of its own (its group's segment is the surface), the text in the
+ * primary role, the label, placeholder and supporting line quiet, no line
+ * under it at rest (no hairline on a form, AD0-71), the accent line with
+ * focus, and the destructive role on the label, the line and the caret while
+ * the field is in error. The prefix (a dialling code) reads as text.
  */
 export function textFieldColors(theme: r<Theme>): TextFieldColors {
-  const { text, accent, status, line } = theme.color;
+  const { text, accent, status } = theme.color;
   const clear = "transparent";
   return {
     focusedContainerColor: clear,
@@ -32,7 +32,8 @@ export function textFieldColors(theme: r<Theme>): TextFieldColors {
     unfocusedSupportingTextColor: text.secondary,
     errorSupportingTextColor: status.destructive,
     focusedIndicatorColor: accent.fill,
-    unfocusedIndicatorColor: line.separator,
+    unfocusedIndicatorColor: clear,
+    disabledIndicatorColor: clear,
     errorIndicatorColor: status.destructive,
     cursorColor: accent.fill,
     errorCursorColor: status.destructive,
@@ -62,8 +63,11 @@ export type SearchColors = {
 /**
  * The search field's colours: the quiet inset fill of the surface it sits on
  * (the modal ladder inside a sheet), the text in the primary role, the
- * placeholder in the secondary one, and the glyphs as the text. One set for
- * every placement, so the look is one per platform (§0 R-6).
+ * placeholder in the secondary one on Android and the tertiary one on iOS
+ * (the system search field's lighter placeholder, which the bar's own field
+ * draws), and the glyphs as the text. One set for every placement, so the
+ * look is one per platform (§0 R-6, AD0-1); on iOS the bar's own field takes
+ * the same fill (`SearchHeaderIos`).
  */
 export function searchColors(
   theme: r<Theme>,
@@ -74,7 +78,7 @@ export function searchColors(
     container:
       placement === "inSheet" ? surface.modal.inset : surface.screen.inset,
     text: text.primary,
-    placeholder: text.secondary,
+    placeholder: theme.platform === "ios" ? text.tertiary : text.secondary,
     icon: text.primary,
   };
 }

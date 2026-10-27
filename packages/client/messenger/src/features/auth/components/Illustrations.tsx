@@ -11,6 +11,7 @@ const {
   Glyph,
   InlineDisc,
   Message,
+  Orbit,
   Panel,
   People,
   Person,
@@ -205,9 +206,7 @@ export function AllSetArt() {
         fill="tint"
         hero
       />
-      <AppLogo place={{ left: 70, top: 40 }} network="whatsapp" />
-      <AppLogo place={{ left: 250, top: 70 }} network="instagram" />
-      <AppLogo place={{ left: 150, top: 220 }} network="facebook_messenger" />
+      <Orbit networks={["whatsapp", "instagram", "facebook_messenger"]} />
     </ArtFrame>
   );
 }

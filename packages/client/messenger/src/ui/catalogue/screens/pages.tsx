@@ -20,6 +20,7 @@ import { NOTHING } from "../Demo";
 import {
   CHATS,
   chatRow,
+  pickedChatRow,
   personRow,
   useChatsHeader,
   useQuery,
@@ -272,7 +273,7 @@ export function SelectionBarPage() {
     header: { title: "Chats", display: "inline" },
     items: CHATS,
     keyOf: (chat) => chat.id,
-    renderItem: chatRow,
+    renderItem: pickedChatRow,
   };
   return (
     <>

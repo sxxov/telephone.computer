@@ -72,8 +72,8 @@ function TickedBox(props: r<{ theme: Theme; disabled: boolean }>) {
 
 /**
  * A choice's mark, drawn per §0 R-5. The kit places it (a row's `selection`):
- * a radio leads the row on both platforms, a multiple choice leads it on iOS
- * and trails it on Android (`markPlacement`). A chosen mark is in the label
+ * it leads the row on both platforms, a radio or a multiple choice alike
+ * (§0 R-12, `19515505`). A chosen mark is in the label
  * colour; an empty one is quiet, and a disabled one quieter. It is decoration:
  * the row says what it is and whether it is chosen. A native form row draws
  * the platform's own control instead (`FormRow`).

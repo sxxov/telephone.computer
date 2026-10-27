@@ -89,22 +89,25 @@ test("Space Details: step 2 of 4, the icon with the (+) that chooses one (R3-47,
     const field =
       kind === "ios"
         ? nodes(tree, "SwiftTextField")[0]
-        : nodes(tree, "OutlinedTextField")[0];
+        : nodes(tree, "TextField")[0];
     const label =
       kind === "ios"
         ? nodes(tree, "LabeledContent")[0]?.props.label
-        : text(nodes(tree, "OutlinedTextField.Label")[0]);
+        : text(nodes(tree, "TextField.Label")[0]);
     expect(label).toBe("Space name");
     expect(said(tree)).toContain(
       "Members see this name. You can change it any time.",
     );
     if (kind === "ios") call(field!, "onTextChange", "Fam");
     else call(field!, "onValueChange", "Fam");
-    // The note is a callout after the field, with its lock.
-    const all = said(tree);
-    expect(all.indexOf(SHARING_NOTE)).toBeGreaterThan(
-      all.indexOf("Members see this name."),
+    // The note is a callout after the field, with its lock (the field's own line is its group's, AD0-109).
+    const flat = everyNode(tree);
+    const noteAt = flat.reduce(
+      (last: number, node, index: number) =>
+        text(node).includes(SHARING_NOTE) ? index : last,
+      -1,
     );
+    expect(noteAt).toBeGreaterThan(flat.indexOf(field!));
     expect(symbols(tree, "lock")).toHaveLength(1);
     // Choosing starts from the first glyph on the first colour.
     expect(calls).toEqual(["icon space blue", "name Fam"]);
@@ -124,10 +127,7 @@ test("Continue waits for a name, and an unconfirmed creation fixes the name it w
     const waiting = detailsView({ pendingName: "Family" });
     if (kind === "ios")
       expect(disabled(nodes(waiting.tree, "SwiftTextField")[0]!)).toBe(true);
-    else
-      expect(nodes(waiting.tree, "OutlinedTextField")[0]?.props.enabled).toBe(
-        false,
-      );
+    else expect(nodes(waiting.tree, "TextField")[0]?.props.enabled).toBe(false);
     expect(said(waiting.tree)).toContain("Creating “Family” was not confirmed");
     expect(said(waiting.tree)).toContain("only one Space is made");
     expect(said(waiting.tree)).not.toContain("You can change it any time");
@@ -240,7 +240,7 @@ test("an address typed is added with the field's add action or the keyboard's re
     const view = inviteView();
     const ios = kind === "ios";
     const field = () =>
-      nodes(view.tree, ios ? "SwiftTextField" : "OutlinedTextField")[0]!;
+      nodes(view.tree, ios ? "SwiftTextField" : "TextField")[0]!;
     const type = (words: string) => {
       call(field(), ios ? "onTextChange" : "onValueChange", words);
       view.page.update(view.props);

@@ -1,7 +1,21 @@
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
-import { useMemo, useRef, useState } from "react";
-import { View, useWindowDimensions } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  Animated,
+  View,
+  useWindowDimensions,
+  type NativeScrollEvent,
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout, type CalloutProps } from "../feedback/Callout";
@@ -11,16 +25,21 @@ import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
 import { Row } from "../lists/Row";
 import { Text } from "../primitives/Text";
 import { screenMargin } from "../theme/layout";
+import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import {
   entriesOf,
   headerIndices,
   jumpIndex,
   nextPicks,
+  scrolledShare,
+  shareIndex,
+  shareLetter,
   type Entry,
   type SelectableItem,
 } from "./selection";
 import { SelectedStrip, StripRoom } from "./SelectedStrip";
+import { FastScroller } from "./parts/fastScroller";
 import { GroupHeader, SelectAllRow, type SelectAll } from "./parts/selectable";
 
 export type SelectableListProps = {
@@ -55,9 +74,10 @@ export type SelectableListProps = {
    */
   callout?: CalloutProps;
   /**
-   * The A–Z index (`LetterIndex`) in its own column beside the list, so no
-   * row's mark sits under it: a letter jumps to the first group at or after
-   * it. For a long list grouped by first letter (Choose Chats).
+   * The A–Z index (`LetterIndex`) in the list's right margin on iOS, above the
+   * bottom action: a letter jumps to the first group at or after it. For a
+   * long list grouped by first letter (Choose Chats). Android has its sticky
+   * letter headers instead (AD0-102).
    */
   index?: readonly string[];
   /** What the list is doing: in the rows' place when there are none (reading, no match), else at its end. */
@@ -185,6 +205,74 @@ function isOff(
   );
 }
 
+/**
+ * The list with its letter control in its right margin (iOS's A–Z index,
+ * Android's fast scroller), so the rows keep the edge of the search and the
+ * help above them (AD0-41), ending `above` the bottom of the list (the bottom
+ * action's room), never under the action.
+ */
+function Indexed(
+  props: r<{ index: ReactNode; above: number; children: ReactNode }>,
+) {
+  return (
+    <View style={{ flex: 1 }}>
+      {props.children}
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: "absolute",
+          top: 0,
+          right: 0,
+          bottom: props.above,
+          justifyContent: "center",
+        }}
+      >
+        {props.index}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The list's letter control: iOS's A–Z index; Android's fast scroller beside
+ * its sticky letter headers (AD0-102), which follows the scroll (`progress`)
+ * and moves the list to the share of it the thumb is dragged to. A letter of
+ * the index jumps to the first group at or after it.
+ */
+function letterControl(
+  theme: r<Theme>,
+  control: r<{
+    letters: readonly string[];
+    entries: readonly Entry[];
+    progress: Animated.Value;
+    list: RefObject<FlashListRef<Entry> | null>;
+  }>,
+): ReactNode {
+  const go = (index: number | null) => {
+    if (index !== null)
+      void control.list.current?.scrollToIndex({ index, animated: false });
+  };
+  if (theme.platform === "ios")
+    return (
+      <LetterIndex
+        letters={control.letters}
+        onChange={(letter: string) => go(jumpIndex(control.entries, letter))}
+      />
+    );
+  return (
+    <FastScroller
+      progress={control.progress}
+      letterAt={(share: number) => shareLetter(control.entries, share)}
+      onScrub={(share: number) => go(shareIndex(control.entries, share))}
+    />
+  );
+}
+
+/** A pick of one is a single choice (a radio); any other a multiple one. */
+function kindOf(max: number | undefined): "single" | "multi" {
+  return max === 1 ? "single" : "multi";
+}
+
 /** The scrolling part: Select All, then the rows under their group headers, then what the list is doing. */
 function List(
   props: r<SelectableListProps & { onToggle: (key: string) => void }>,
@@ -197,8 +285,7 @@ function List(
   // layout: asked for them on its first frame it throws "not enough layouts", so they start with the first layout.
   const [loaded, setLoaded] = useState(false);
   const entries = useMemo(() => entriesOf(props.items), [props.items]);
-  const picked = new Set(props.selected);
-  const kind = props.max === 1 ? "single" : "multi";
+  const [picked, kind] = [new Set(props.selected), kindOf(props.max)];
   const sticky = theme.platform === "android" && loaded;
   // The rows redraw when the picks or the list's being off change.
   const redraw = useMemo(
@@ -206,11 +293,7 @@ function List(
     [props.selected, props.disabled],
   );
   const listRef = useRef<FlashListRef<Entry>>(null);
-  const jump = (letter: string) => {
-    const index = jumpIndex(entries, letter);
-    if (index !== null)
-      void listRef.current?.scrollToIndex({ index, animated: false });
-  };
+  const progress = useRef(new Animated.Value(0)).current;
   const list = (
     <FlashList
       ref={listRef}
@@ -238,6 +321,10 @@ function List(
         : { onEndReached: props.onEndReached })}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      onScroll={(event: r<{ nativeEvent: NativeScrollEvent }>) =>
+        progress.setValue(scrolledShare(event.nativeEvent))
+      }
+      scrollEventThrottle={16}
       contentContainerStyle={{
         paddingBottom: inset + theme.layout.section,
       }}
@@ -258,12 +345,17 @@ function List(
   );
   if (props.index === undefined || props.items.length === 0) return list;
   return (
-    <View style={{ flex: 1, flexDirection: "row" }}>
-      <View style={{ flex: 1 }}>{list}</View>
-      <View style={{ justifyContent: "center" }}>
-        <LetterIndex letters={props.index} onChange={jump} />
-      </View>
-    </View>
+    <Indexed
+      above={area}
+      index={letterControl(theme, {
+        letters: props.index,
+        entries,
+        progress,
+        list: listRef,
+      })}
+    >
+      {list}
+    </Indexed>
   );
 }
 
@@ -277,7 +369,9 @@ function List(
  * check on iOS and a checkbox on Android), and what the list is doing; the
  * bottom action floats over its end. Rows past `max` are off until a pick is
  * taken out. In a flow, a callout takes the empty strip's place, and a long
- * list grouped by letter has the A–Z index in a column of its own.
+ * list grouped by letter has the A–Z index in the list's right margin on iOS
+ * (Android's sticky letter headers do that job). It never draws above its
+ * host's bar or the status bar.
  */
 export function SelectableList(props: r<SelectableListProps>) {
   const toggle = (key: string) =>
@@ -292,14 +386,16 @@ export function SelectableList(props: r<SelectableListProps>) {
     const item = byKey.get(key);
     return item === undefined ? [] : [item];
   });
+  // It starts under its host's bar, whatever the bar is: a transparent bar's
+  // height is the top of its safe area, an opaque one leaves none (AD0-62).
   const page = (
-    <View style={{ flex: 1 }}>
+    <SafeAreaView edges={["top"]} style={{ flex: 1 }}>
       <Top {...props} strip={strip} onRemove={toggle} />
       <View style={{ flex: 1 }}>
         <List {...props} onToggle={toggle} />
       </View>
       {props.action === undefined ? null : <ActionArea {...props.action} />}
-    </View>
+    </SafeAreaView>
   );
   // Without an action of its own it is part of a page (FlowPage) whose action area's scope it reads.
   return props.action === undefined ? (

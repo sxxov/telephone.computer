@@ -154,6 +154,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   contentShape: modifier("contentShape"),
   controlSize: modifier("controlSize", "size"),
   disabled: modifier("disabled", "disabled"),
+  fixedSize: modifier("fixedSize"),
   font: modifier("font"),
   foregroundStyle: modifier("foregroundStyle", "style"),
   frame: modifier("frame"),
@@ -180,6 +181,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
     $type: "onTapGesture",
     eventListener: handler,
   }),
+  opacity: modifier("opacity", "opacity"),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
   presentationBackgroundInteraction: modifier(
@@ -226,6 +228,16 @@ const SHAPES = {
   }),
   Pill: () => ({ shape: "pill" }),
 };
+/** The slots of Material's text fields, filled and outlined. */
+const FIELD_SLOTS = [
+  "Label",
+  "Placeholder",
+  "SupportingText",
+  "LeadingIcon",
+  "TrailingIcon",
+  "Prefix",
+];
+
 await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   Host: host("ComposeHost"),
   Box: host("Box"),
@@ -250,15 +262,8 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
     "ConfirmButton",
     "DismissButton",
   ]),
-  TextField: compound("TextField", ["Label", "Placeholder", "SupportingText"]),
-  OutlinedTextField: compound("OutlinedTextField", [
-    "Label",
-    "Placeholder",
-    "SupportingText",
-    "LeadingIcon",
-    "TrailingIcon",
-    "Prefix",
-  ]),
+  TextField: compound("TextField", FIELD_SLOTS),
+  OutlinedTextField: compound("OutlinedTextField", FIELD_SLOTS),
   // Material's modal bottom sheet, drawn while the screen keeps it in the tree, with its drag handle slot.
   ModalBottomSheet: compound("ModalBottomSheet", ["DragHandle"]),
   // What a text field keeps for itself: its first text, and the stand-in is that text.
@@ -345,6 +350,7 @@ await mock.module(
 );
 
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
+  alpha: modifier("alpha", "alpha"),
   background: modifier("background", "color"),
   clickable: (handler: () => void, options?: unknown) => ({
     $type: "clickable",

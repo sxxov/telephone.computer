@@ -28,3 +28,8 @@ export const SIGN_IN_WORDS = {
   and: "and",
   privacy: "Privacy Policy",
 } as const;
+
+/** The words a plan's card says itself. */
+export const CHOICE_WORDS = {
+  current: "Current plan",
+} as const;

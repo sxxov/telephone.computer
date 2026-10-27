@@ -556,8 +556,7 @@ test("a whole number filled in or pasted sets the country and leaves the nationa
   const android = page("android");
   expect(said(android)).toContain("+65");
   expect(
-    (nodes(android, "OutlinedTextField")[0]?.props.value as { state: string })
-      .state,
+    (nodes(android, "TextField")[0]?.props.value as { state: string }).state,
   ).toBe("81234567");
 });
 

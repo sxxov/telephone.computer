@@ -155,20 +155,6 @@ export function sectionMetrics(
   };
 }
 
-/**
- * Where a choice's mark sits in a row (§0 R-5): a radio leads the row on both
- * platforms; a multiple choice is a leading round check on iOS and a trailing
- * checkbox on Android, as Material's list items place it.
- */
-export function markPlacement(
-  theme: r<Theme>,
-  kind: "single" | "multi",
-): "leading" | "trailing" {
-  return kind === "multi" && theme.platform === "android"
-    ? "trailing"
-    : "leading";
-}
-
 /** The size of a swipe action's button: as tall as the row, this wide. */
 export function swipeActionWidth(theme: r<Theme>): number {
   return theme.size.avatar.chatRow + theme.spacing[6];

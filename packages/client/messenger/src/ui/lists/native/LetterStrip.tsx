@@ -4,11 +4,15 @@ import { useTheme } from "../../theme/useTheme";
 import { HIDDEN } from "../../primitives/a11y";
 import type { Layout } from "../../primitives/placement";
 
-/** The strip is 28 points wide; a letter is 15 tall, as iOS's own index is. */
-const WIDTH = 28;
+/**
+ * The strip is as wide as the list's 16 point margin, so it sits in the
+ * margin beside the rows, never over them (AD0-41); a letter is 15 tall, as
+ * iOS's own index is.
+ */
+const WIDTH = 16;
 const LETTER_HEIGHT = 15;
 /** The strip takes touches this far to its left too, so it is 44 points wide to a finger. */
-const REACH = 16;
+const REACH = 28;
 
 export type LetterIndexProps = {
   /** The letters, top to bottom: "A" to "Z", then "#". */

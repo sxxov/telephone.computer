@@ -343,8 +343,8 @@ const EMPTIES: readonly (EmptyStateProps & { name: string })[] = [
   {
     name: "Failed",
     state: "failed",
-    icon: "warning",
     title: "Couldn't read your chats",
+    body: "Check your connection, then try again.",
     action: { label: "Try again", onPress: NOTHING },
   },
 ];

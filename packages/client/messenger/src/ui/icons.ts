@@ -40,6 +40,8 @@ export const ICONS = {
   radioOff: { ios: "circle", android: "radio_button_unchecked" },
   clock: { ios: "clock", android: "schedule" },
   warning: { ios: "exclamationmark.circle.fill", android: "error" },
+  // A bare "!" for a glyph that already sits in a shape (a failed empty state's hero, AD0-35).
+  alert: { ios: "exclamationmark", android: "priority_high" },
   info: { ios: "info.circle", android: "info" },
   lock: { ios: "lock.fill", android: "lock" },
   offline: { ios: "wifi.slash", android: "wifi_off" },

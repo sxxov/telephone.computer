@@ -97,15 +97,28 @@ function QuietButton(props: r<{ action: Action }>) {
   );
 }
 
-/** The callout's actions: one, or two side by side when it asks a choice. */
+/**
+ * The callout's actions: one, or two side by side when it asks a choice. The
+ * first label starts on the words' edge and the card ends as far under the
+ * labels as it starts above the words (AD0-119): on Android the row is pulled
+ * back by the text buttons' own padding.
+ */
 function Actions(props: r<{ action?: Action; secondaryAction?: Action }>) {
   const theme = useTheme();
+  const pull = marks(theme).calloutActions;
   const actions = [props.action, props.secondaryAction].filter(
     (action): action is r<Action> => action !== undefined,
   );
   if (actions.length === 0) return null;
   return (
-    <View style={{ flexDirection: "row", gap: theme.layout.item }}>
+    <View
+      style={{
+        flexDirection: "row",
+        gap: theme.layout.item,
+        marginLeft: -pull.start,
+        marginBottom: -pull.bottom,
+      }}
+    >
       {actions.map((action: r<Action>) => (
         <QuietButton key={action.label} action={action} />
       ))}

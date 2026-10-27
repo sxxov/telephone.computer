@@ -302,7 +302,7 @@ function invitePage(extra: r<Record<string, unknown>> = {}) {
 function type(page: r<{ tree: unknown }>, words: string) {
   const ios = nodes(page.tree, "SwiftTextField")[0];
   if (ios !== undefined) call(ios, "onTextChange", words);
-  else call(nodes(page.tree, "OutlinedTextField")[0]!, "onValueChange", words);
+  else call(nodes(page.tree, "TextField")[0]!, "onValueChange", words);
 }
 
 test("the invite page is the address field joined to its removable addresses, then the row that shares the link, on both platforms", () => {
@@ -310,15 +310,19 @@ test("the invite page is the address field joined to its removable addresses, th
     useThemeKind(kind);
     const { calls, page, props } = invitePage();
     // The field, then the addresses right under it, in one group headed "Invite by email".
-    const order = JSON.stringify(page.tree);
-    const field = kind === "ios" ? "SwiftTextField" : "OutlinedTextField";
+    const field = kind === "ios" ? "SwiftTextField" : "TextField";
     expect(nodes(page.tree, field)).toHaveLength(1);
-    expect(order.indexOf(`"${field}"`)).toBeLessThan(
-      order.indexOf("mei@example.com"),
+    const flat = everyNode(page.tree);
+    const at = (words: string) =>
+      flat.reduce(
+        (last: number, node, index: number) =>
+          text(node).includes(words) ? index : last,
+        -1,
+      );
+    expect(flat.indexOf(nodes(page.tree, field)[0]!)).toBeLessThan(
+      at("mei@example.com"),
     );
-    expect(order.indexOf("mei@example.com")).toBeLessThan(
-      order.indexOf("ada@example.com"),
-    );
+    expect(at("mei@example.com")).toBeLessThan(at("ada@example.com"));
     expect(said(page.tree)).toContain("Invite by email");
     expect(said(page.tree)).toContain("Invites go out as you add them.");
     // An address typed is added with the field's action, and the field empties once it is taken.

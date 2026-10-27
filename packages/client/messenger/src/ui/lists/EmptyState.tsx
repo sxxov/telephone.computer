@@ -17,14 +17,15 @@ export type EmptyStateProps = {
   action?: Action;
 };
 
-/** The symbol a failed read shows when the screen names none. */
-const FAILED_ICON: IconName = "warning";
+/** The symbol a failed read shows when the screen names none: a bare "!", as the hero's shape is its circle (AD0-35). */
+const FAILED_ICON: IconName = "alert";
 
 /**
  * A whole page's or list's "nothing here", centred in the room it is given:
- * the hero icon, the title (Heading), the body (Body, secondary) and one
- * action. `empty` invites the person to start something, so its action is
- * the prominent one; `failed` shows the warning symbol unless the screen
+ * the hero icon (the quiet hero, which shows on the page tone), the title
+ * (Heading, the same role on both platforms), the body (Body, secondary) and
+ * one action. `empty` invites the person to start something, so its action is
+ * the prominent one; `failed` shows a bare "!" in the hero unless the screen
  * names another, and its action (try again) is a secondary button; `loading`
  * is the large spinner with the title as its words. One line of a list's end
  * is a `ListStatus`.

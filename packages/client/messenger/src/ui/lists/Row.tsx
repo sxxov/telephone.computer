@@ -5,10 +5,12 @@ import {
   type AccessibilityActionEvent,
 } from "react-native";
 import { Badge } from "../identity/Badge";
+import { ExpressiveShape } from "../identity/shape/ExpressiveShape";
+import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
 import type { Segment } from "../primitives/vocabulary";
-import { markPlacement, rowMetrics, type RowDensity } from "../theme/rows";
+import { rowMetrics, type RowDensity } from "../theme/rows";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import type {
@@ -153,6 +155,33 @@ function SubtitleLine(props: r<{ theme: Theme; row: RowProps; gap: number }>) {
   );
 }
 
+/**
+ * Android's picked chat in selection mode (ui.md 1.10, AD0-65): the avatar's
+ * place shows M3 Expressive's soft burst in the accent with a check, as
+ * Google Messages marks a picked conversation.
+ */
+function PickedAvatar(props: r<{ size: number; theme: Theme }>) {
+  return (
+    <ExpressiveShape
+      shape="softBurst"
+      size={props.size}
+      fill={props.theme.color.accent.fill}
+    >
+      <Icon name="check" size="row" tone="onAccent" />
+    </ExpressiveShape>
+  );
+}
+
+/** Whether a row's multiple choice is drawn on its avatar: Android's chat list in selection mode. */
+function marksAvatar(theme: r<Theme>, row: r<RowProps>): boolean {
+  return (
+    theme.platform === "android" &&
+    row.density === "chat" &&
+    row.selection?.kind === "multi" &&
+    row.leading?.kind === "avatar"
+  );
+}
+
 /** The row's content in a line: its mark, what leads it, its two lines, and what trails it. */
 function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
   const { theme, row } = props;
@@ -163,17 +192,15 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
     props.width,
   );
   const selection = row.selection;
+  const onAvatar = marksAvatar(theme, row);
   const mark =
-    selection === undefined ? null : (
+    selection === undefined || onAvatar ? null : (
       <SelectionMark
         kind={selection.kind}
         selected={selection.selected}
         {...(row.disabled === undefined ? {} : { disabled: row.disabled })}
       />
     );
-  const leads =
-    selection !== undefined &&
-    markPlacement(theme, selection.kind) === "leading";
   return (
     <View
       style={{
@@ -185,13 +212,15 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
         paddingVertical: metrics.paddingV,
       }}
     >
-      {leads ? mark : null}
-      {row.leading === undefined
-        ? null
-        : leadingView(row.leading, metrics.avatar, {
-            width: metrics.leadingWidth,
-            circled: theme.platform === "android",
-          })}
+      {mark}
+      {onAvatar && selection?.selected === true ? (
+        <PickedAvatar size={theme.size.avatar[metrics.avatar]} theme={theme} />
+      ) : row.leading === undefined ? null : (
+        leadingView(row.leading, metrics.avatar, {
+          width: metrics.leadingWidth,
+          circled: theme.platform === "android",
+        })
+      )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <TitleLine row={row} strong={metrics.strong} gap={theme.layout.item} />
         <SubtitleLine theme={theme} row={row} gap={theme.layout.item} />
@@ -199,7 +228,6 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
       {row.trailing === undefined
         ? null
         : trailingView(theme, row.trailing, row.title)}
-      {leads ? null : mark}
     </View>
   );
 }

@@ -3,6 +3,13 @@ import type { SearchPlacement } from "./colors";
 import type { TextFieldKind } from "./kinds";
 import type { SearchHandle } from "./searchHandle";
 
+/** A picker joined to a field's start: what it shows ("🇲🇾 +60"), what a screen reader says, and its press. */
+export type FieldPicker = {
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+};
+
 /**
  * A text field is a row of a native form (`FormSection`): it has no layout of
  * its own, because the form places its rows.
@@ -15,6 +22,12 @@ export type TextFieldProps = {
   placeholder?: string;
   /** Fixed text before the value: a country's dialling code. */
   prefix?: string;
+  /**
+   * A picker at the field's start that says what the value is in, joined to
+   * it: a phone number's country, its flag and dialling code with the
+   * picker's mark (AD0-42). A press opens the picker.
+   */
+  leadingPicker?: FieldPicker;
   /** A button at the field's end: "Add". With an `icon` it is drawn as the glyph, named by its label. */
   trailingAction?: Action;
   /** A line under the field that helps. */

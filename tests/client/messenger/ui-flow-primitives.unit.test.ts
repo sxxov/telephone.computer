@@ -145,9 +145,9 @@ test("the letter index is one adjustable strip: a touch jumps to the letter unde
     accessibilityRole: "adjustable",
     accessibilityLabel: "Jump to letter",
   });
-  // As dense as the system's: 28 wide, a letter 15 tall, touchable 16 further out.
-  expect(styleOf(strip()).width).toBe(28);
-  expect(strip().props.hitSlop).toEqual({ left: 16 });
+  // In the list's 16 pt margin, beside the rows (AD0-41); a letter 15 tall; touchable 28 further out, 44 in all.
+  expect(styleOf(strip()).width).toBe(16);
+  expect(strip().props.hitSlop).toEqual({ left: 28 });
   const marks = nodes(mounted.tree, "Text");
   expect(marks.map((node) => text(node))).toEqual(letters);
   expect(styleOf(marks[0]!)).toMatchObject({

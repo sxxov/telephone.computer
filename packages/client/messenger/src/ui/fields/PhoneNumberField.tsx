@@ -1,6 +1,5 @@
-import { FormRow } from "../lists/FormRow";
 import { pickers } from "../patterns/pickers";
-import { FIELD_WORDS } from "./copy";
+import { FIELD_WORDS, regionFlag } from "./copy";
 import { TextField } from "./TextField";
 
 /** A country, as the picker lists it: its region code ("MY"), name and dialling code ("+60"). */
@@ -20,11 +19,11 @@ export type PhoneNumberFieldProps = {
 };
 
 /**
- * A phone number with its country, as rows of one native form group: the
- * country (its name and dialling code; a press opens the searchable country
- * picker, `SearchablePickerSheet`, through `pickers` so the sheet is never
- * one of the form's rows) over the number's text field, whose prefix is the
- * country's dialling code.
+ * A phone number with its country as one joined field (AD0-42, `a618ac57`):
+ * the country's flag and dialling code with the picker's mark at the field's
+ * start, then the number. A press on the country opens the searchable country
+ * picker (`SearchablePickerSheet`, through `pickers`, so the sheet is never one
+ * of the form's rows). The dialling code is shown once.
  */
 export function PhoneNumberField(props: r<PhoneNumberFieldProps>) {
   const country = props.countries.find(
@@ -46,29 +45,29 @@ export function PhoneNumberField(props: r<PhoneNumberFieldProps>) {
       props.onChange({ country: chosen, number: props.value.number });
   };
   return (
-    <>
-      <FormRow
-        title={FIELD_WORDS.country}
-        trailing={{
-          kind: "value",
-          value: country === undefined ? "" : `${country.name} ${country.dial}`,
-        }}
-        onPress={() => void pick()}
-      />
-      <TextField
-        label={props.label}
-        kind="phone"
-        value={props.value.number}
-        onChange={(number: string) =>
-          props.onChange({ country: props.value.country, number })
-        }
-        {...(country === undefined ? {} : { prefix: country.dial })}
-        {...(props.supporting === undefined
-          ? {}
-          : { supporting: props.supporting })}
-        {...(props.error === undefined ? {} : { error: props.error })}
-        {...(props.onSubmit === undefined ? {} : { onSubmit: props.onSubmit })}
-      />
-    </>
+    <TextField
+      label={props.label}
+      kind="phone"
+      value={props.value.number}
+      onChange={(number: string) =>
+        props.onChange({ country: props.value.country, number })
+      }
+      leadingPicker={{
+        label:
+          country === undefined
+            ? FIELD_WORDS.country
+            : `${regionFlag(country.code)} ${country.dial}`,
+        accessibilityLabel:
+          country === undefined
+            ? FIELD_WORDS.country
+            : FIELD_WORDS.countryOf(country.name, country.dial),
+        onPress: () => void pick(),
+      }}
+      {...(props.supporting === undefined
+        ? {}
+        : { supporting: props.supporting })}
+      {...(props.error === undefined ? {} : { error: props.error })}
+      {...(props.onSubmit === undefined ? {} : { onSubmit: props.onSubmit })}
+    />
   );
 }

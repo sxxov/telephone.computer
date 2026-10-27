@@ -23,6 +23,7 @@ import {
   frame,
   listRowBackground,
   onAppear,
+  opacity,
   progressViewStyle,
   shapes,
   tint,
@@ -43,14 +44,33 @@ import {
   titleColor,
   type NativeRowProps,
 } from "./contentRow";
+import { useLeadingColumn } from "./leadingColumn";
 import { useFormSurface } from "./level";
 import type { RowSwipeAction } from "../FormRow";
 
-/** What leads the row: a symbol in the fixed column, at the title's style, in the label colour; else the hosted avatar, tile or logo. */
+/**
+ * What leads the row, in the leading column its group shares (AD0-74): a
+ * symbol at the title's style in the label colour, else the hosted avatar,
+ * tile or logo, centred in the column, which is the list avatar's width when
+ * any row of the group leads with one; a row with nothing to lead keeps the
+ * column empty, so every title of a group starts on one edge. A row that is
+ * off dims its picture.
+ */
 function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const { row, theme } = props;
+  const column = useLeadingColumn();
   const leading = row.leading;
-  if (leading === undefined) return null;
+  if (column === "none" && leading === undefined) return null;
+  const width =
+    column === "wide" ? theme.size.avatar.list : theme.size.tile.row;
+  const dim =
+    row.disabled === true ? [opacity(theme.state.disabledOpacity)] : [];
+  if (leading === undefined)
+    return (
+      <HStack modifiers={[frame({ width })]}>
+        <Spacer />
+      </HStack>
+    );
   if (leading.kind === "icon")
     return (
       <Image
@@ -58,11 +78,16 @@ function Leading(props: r<{ row: NativeRowProps; theme: Theme }>) {
         modifiers={[
           font(nativeFont("rowTitle", "ios")),
           foregroundStyle(theme.color.text.primary),
-          frame({ width: theme.size.tile.row }),
+          frame({ width }),
+          ...dim,
         ]}
       />
     );
-  return <RNHostView matchContents>{leadingView(leading, "list")}</RNHostView>;
+  return (
+    <HStack modifiers={[frame({ width }), ...dim]}>
+      <RNHostView matchContents>{leadingView(leading, "list")}</RNHostView>
+    </HStack>
+  );
 }
 
 /** The choice's mark (§0 R-5): an SF Symbol radio, or the round check, leading the row. */
@@ -98,7 +123,11 @@ function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
         <Text
           modifiers={[
             font(nativeFont("supporting", "ios")),
-            foregroundStyle(theme.color.text.secondary),
+            foregroundStyle(
+              row.disabled === true
+                ? theme.color.text.disabled
+                : theme.color.text.secondary,
+            ),
           ]}
         >
           {row.subtitle}

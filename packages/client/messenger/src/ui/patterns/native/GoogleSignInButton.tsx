@@ -65,7 +65,9 @@ function GoogleLogo() {
 
 /**
  * iOS: the system Liquid Glass button (`glass`, large, a capsule) with
- * Google's "G" and the label, and no border: glass reads on the page in
+ * Google's "G" and the label at the Apple button's fixed size (it does not
+ * grow with the text, as the system's Apple button does not), and no
+ * border: glass reads on the page in
  * both appearances and follows them itself (DR-15, `16acda6d`). Google's
  * guidelines allow the "G" on a neutral button of the platform's own style.
  */
@@ -90,9 +92,13 @@ function IosGoogleButton(props: r<GoogleSignInButtonProps>) {
           <RNHostView matchContents>
             <GoogleLogo />
           </RNHostView>
+          {/* A fixed size, as the Apple button's label is: the two equal buttons keep one label size at every text size (AD0-106). */}
           <SwiftText
             modifiers={[
-              font({ textStyle: "headline" }),
+              font({
+                size: theme.textStyle.button.rn.fontSize,
+                weight: "semibold",
+              }),
               foregroundStyle(theme.color.text.primary),
             ]}
           >

@@ -8,10 +8,23 @@ export const FIELD_WORDS = {
   clear: "Clear search",
   /** A removable entry's button, for a screen reader: "Remove aisha@example.com". */
   remove: (label: string) => `Remove ${label}`,
-  /** The phone number's country row, and the picker it opens. */
+  /** The phone number's country picker, and its name for a screen reader: "Country, Malaysia +60". */
   country: "Country",
+  countryOf: (name: string, dial: string) => `Country, ${name} ${dial}`,
   /** The search over the countries in their picker. */
   searchCountries: "Search countries",
   /** The countries picker when nothing matches the search. */
   noCountry: "No countries match your search.",
 } as const;
+
+/** The regional indicator for "A": a region's two letters, each offset from it, spell its flag. */
+const REGIONAL_A = 0x1f1e6;
+
+/** A region's flag from its ISO 3166 code ("MY" → 🇲🇾). */
+export function regionFlag(code: string): string {
+  return String.fromCodePoint(
+    ...[...code.toUpperCase()].map(
+      (letter: string) => REGIONAL_A + letter.charCodeAt(0) - "A".charCodeAt(0),
+    ),
+  );
+}

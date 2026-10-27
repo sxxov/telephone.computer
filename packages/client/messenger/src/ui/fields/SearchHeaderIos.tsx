@@ -1,5 +1,7 @@
 import { Stack } from "expo-router";
 import { useEffect, useMemo, useRef, type ComponentProps } from "react";
+import { useTheme } from "../theme/useTheme";
+import { searchColors } from "./colors";
 import { attachSearch } from "./searchHandle";
 import { useEchoedQuery, type SearchState } from "./searchState";
 import type { SearchFieldProps } from "./types";
@@ -46,14 +48,17 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
  * title's baseline and 10 pt above the content). It draws nothing where it is
  * placed: the screen's header draws it. Focusing it hides the bar, so the
  * title gives way to the results, which stay usable (`obscureBackground`
- * off); Cancel ends the search. The system's own colours (§0 R-2: bars keep
- * their materials). A value the app sets (a recent search, an empty query) is
- * written to the bar; its own echo is not.
+ * off); Cancel ends the search. Its field takes the kit's search fill and
+ * text colour (the pure inset grey, §0 R-2), so it is the same flat capsule
+ * as the fields drawn in sheets and pickers, never a rimmed glass one beside
+ * a flat one (§0 R-6, AD0-1). A value the app sets (a recent search, an
+ * empty query) is written to the bar; its own echo is not.
  */
 export function SearchHeaderIos(
   props: r<SearchFieldProps & { state: SearchState }>,
 ) {
   const bar = useBarRef(props.handle);
+  const colors = searchColors(useTheme(), "header");
   const { state } = props;
   // What the bar shows: the last text it reported, or the last the app wrote to it.
   const inBar = useRef(props.value);
@@ -86,6 +91,8 @@ export function SearchHeaderIos(
       placement="stacked"
       hideWhenScrolling={false}
       obscureBackground={false}
+      barTintColor={colors.container}
+      textColor={colors.text}
       autoCapitalize="none"
       {...handlers}
     />

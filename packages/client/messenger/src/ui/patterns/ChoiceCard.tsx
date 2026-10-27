@@ -3,13 +3,18 @@ import { Button } from "../controls/Button";
 import type { IconName } from "../icons";
 import { IconTile } from "../identity/IconTile";
 import { SelectionMark } from "../lists/SelectionMark";
-import { Surface } from "../primitives/Surface";
+import { usePadding } from "../primitives/layout";
+import {
+  resolveSurface,
+  SurfaceContext,
+  useSurface,
+} from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
 import type { Action } from "../primitives/vocabulary";
-import { PATTERN_ROLES } from "../theme/patterns";
 import { useTheme } from "../theme/useTheme";
 import { BulletList } from "./BulletList";
+import { CHOICE_WORDS } from "./copy";
 
 export type ChoiceCardProps = {
   title: string;
@@ -20,16 +25,48 @@ export type ChoiceCardProps = {
   /**
    * The card is one choice among others: chosen or not, with its radio.
    * Without `onPress` it is the one plan a page sums up (Your Space's plan):
-   * the same card, with no radio and no ring.
+   * the same card, with no radio.
    */
   selected?: boolean;
   onPress?: () => void;
   disabled?: boolean;
+  /** The plan the Space is on now: "Current plan" at the card's end, in the radio's place on a summary card. */
+  current?: boolean;
   /** A summary card's own action, under what it includes: "Upgrade to Team" on a Space's Plans page. */
   action?: Action;
 };
 
-/** The card's top line: its glyph, its name over its price, and its radio. */
+/** Whether the card has a leading column: its glyph, or the checks of what it includes. */
+function hasColumn(props: r<ChoiceCardProps>): boolean {
+  return (
+    props.icon !== undefined ||
+    (props.bullets !== undefined && props.bullets.length > 0)
+  );
+}
+
+/** What ends the card's top line: its radio when it is a choice, else "Current plan" for the plan the Space is on. */
+function End(props: r<ChoiceCardProps>) {
+  if (props.onPress !== undefined)
+    return (
+      <SelectionMark
+        kind="single"
+        selected={props.selected === true}
+        {...(props.disabled === undefined ? {} : { disabled: props.disabled })}
+      />
+    );
+  if (props.current !== true) return null;
+  return (
+    <Text textStyle="supporting" tone="secondary">
+      {CHOICE_WORDS.current}
+    </Text>
+  );
+}
+
+/**
+ * The card's top line: its glyph in the leading column, its name over its
+ * price on the content edge, and its radio. The price is the line the eye
+ * takes after the name (AD0-70): the heading style in the label colour.
+ */
 function Heading(props: r<ChoiceCardProps>) {
   const theme = useTheme();
   return (
@@ -40,28 +77,22 @@ function Heading(props: r<ChoiceCardProps>) {
         gap: theme.layout.rowLeadingGap,
       }}
     >
-      {props.icon === undefined ? null : (
-        <IconTile icon={props.icon} size="row" />
-      )}
+      {hasColumn(props) ? (
+        <View style={{ width: theme.size.tile.row, alignItems: "center" }}>
+          {props.icon === undefined ? null : (
+            <IconTile icon={props.icon} size="row" />
+          )}
+        </View>
+      ) : null}
       <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[0.5] }}>
         <Text textStyle="rowTitle" strong>
           {props.title}
         </Text>
         {props.price === undefined ? null : (
-          <Text textStyle="body" tone="secondary">
-            {props.price}
-          </Text>
+          <Text textStyle="heading">{props.price}</Text>
         )}
       </View>
-      {props.onPress === undefined ? null : (
-        <SelectionMark
-          kind="single"
-          selected={props.selected === true}
-          {...(props.disabled === undefined
-            ? {}
-            : { disabled: props.disabled })}
-        />
-      )}
+      <End {...props} />
     </View>
   );
 }
@@ -86,44 +117,61 @@ function CardAction(props: r<Action>) {
   );
 }
 
-/** The card itself: the heading over what it includes, on a raised surface inside its ring. */
+/**
+ * The card itself: the heading over what it includes, on a raised surface in
+ * the page's margins (no ring: a chosen card is the chosen fill with its radio
+ * on, AD0-80). A disabled card keeps the raised fill; its words and marks take
+ * the disabled label colour, so it is quieter than the others, never heavier.
+ */
 function Card(props: r<ChoiceCardProps>) {
   const theme = useTheme();
+  const raised = resolveSurface(theme, useSurface(theme), "raised", undefined);
+  const padding = usePadding({ horizontal: "screenMargin" });
+  const column = hasColumn(props);
   return (
-    // The ring is the accent behind the card, showing round its edge; a border is never drawn (§0 R-9).
-    <View
-      style={{
-        borderRadius: theme.radius.card,
-        padding: PATTERN_ROLES.choiceRing,
-        backgroundColor:
-          props.selected === true ? theme.color.accent.fill : "transparent",
-      }}
-    >
-      <Surface level="raised" padding={{ horizontal: "screenMargin" }}>
-        <View
-          style={{
+    <SurfaceContext value={raised}>
+      <View
+        style={[
+          {
+            borderRadius: theme.radius.card,
+            overflow: "hidden",
+            backgroundColor:
+              props.selected === true
+                ? theme.color.state.selected
+                : raised.fill,
             paddingVertical: theme.spacing[4],
             gap: theme.spacing[3],
-          }}
-        >
-          <Heading {...props} />
-          {props.bullets === undefined || props.bullets.length === 0 ? null : (
-            <BulletList items={props.bullets} />
-          )}
-          {props.action === undefined ? null : <CardAction {...props.action} />}
-        </View>
-      </Surface>
-    </View>
+          },
+          padding,
+        ]}
+      >
+        <Heading {...props} />
+        {props.bullets === undefined || props.bullets.length === 0 ? null : (
+          <BulletList items={props.bullets} inColumn={column} />
+        )}
+        {props.action === undefined ? null : (
+          // On the content edge, after an empty leading column.
+          <View
+            style={{ flexDirection: "row", gap: theme.layout.rowLeadingGap }}
+          >
+            {column ? <View style={{ width: theme.size.tile.row }} /> : null}
+            <CardAction {...props.action} />
+          </View>
+        )}
+      </View>
+    </SurfaceContext>
   );
 }
 
 /**
  * A choice drawn as a card, a plan to pick (R3-55), the same structure on
- * both platforms (§0 R-12, R3-50): on a raised card, its glyph, its name in
- * the row title's strong weight over its price, its radio at the end (a
- * single choice, §0 R-5), and what it includes as a checked list under them,
- * so name, price and features read in that order (R3-56). The chosen card
- * has the accent ring. The whole card is the radio to a screen reader.
+ * both platforms (§0 R-12, R3-50): on a raised card in the page's margins,
+ * its glyph, its name in the row title's strong weight over its price in the
+ * heading style, its radio at the end (a single choice, §0 R-5), and what it
+ * includes as a checked list under them, so name, price and features read in
+ * that order (R3-56, AD0-70). Glyph and checks share one column, name, price
+ * and every point's words the next (AD0-36). The chosen card takes the chosen
+ * fill (AD0-80). The whole card is the radio to a screen reader.
  * Without `onPress` it sums up the one plan a page is about, with no radio,
  * and may carry an action of its own (a Space's Plans page: Upgrade).
  */

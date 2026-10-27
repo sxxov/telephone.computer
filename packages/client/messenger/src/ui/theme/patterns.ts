@@ -25,4 +25,8 @@ export const PATTERN_ROLES = {
   mediaGap: SPACING[0.5],
   /** The newest photos a group's row shows above its title (ui.md 3.5: "a strip of four square photo tiles"). */
   mediaStripSlots: 4,
+  /** Android's fast-scroll thumb beside a long list grouped by letter (AD0-102): Material's 4 by 48 dp pill, as Contacts draws it. */
+  fastScrollThumb: { width: 4, height: 48 },
+  /** The letter bubble beside the thumb while it is dragged: the hero tile's size. */
+  fastScrollBubble: SPACING[4] * 3 + SPACING[2],
 } as const;

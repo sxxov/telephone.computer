@@ -24,10 +24,12 @@ import {
   buttonBorderShape,
   buttonStyle,
   disabled as disabledModifier,
+  fixedSize,
   font,
   foregroundStyle,
   frame,
   lineLimit,
+  multilineTextAlignment,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
 import { NativeHost } from "../../primitives/NativeHost";
@@ -53,6 +55,9 @@ export type TileLook = ControlLook & { key: string; icon: IconName };
  */
 const LABEL = "supporting";
 
+/** A label wraps to a second line at the large text sizes instead of being cut (AD0-105, ui.md 6.11). */
+const LABEL_LINES = 2;
+
 /** iOS: one glass tile, the glyph at the icon button role over its label, as wide as its share of the row. */
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
@@ -70,19 +75,29 @@ function IosTile(props: r<{ look: TileLook }>) {
         accessibilityLabel(look.accessibilityLabel),
       ]}
     >
+      {/* Every glyph centred in one fixed box, so the labels hang from one line (AD0-94); a tile as tall as its row. */}
       <VStack
         spacing={theme.spacing[1]}
         modifiers={[
-          frame({ maxWidth: Infinity }),
+          frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "top" }),
           padding({ vertical: theme.spacing[2] }),
         ]}
       >
         <Image
           systemName={ICONS[look.icon].ios}
-          modifiers={[font({ size: glyph }), ink]}
+          modifiers={[
+            font({ size: glyph }),
+            ink,
+            frame({ width: glyph, height: glyph }),
+          ]}
         />
         <SwiftText
-          modifiers={[font(nativeFont(LABEL, "ios")), ink, lineLimit(1)]}
+          modifiers={[
+            font(nativeFont(LABEL, "ios")),
+            ink,
+            lineLimit(LABEL_LINES),
+            multilineTextAlignment("center"),
+          ]}
         >
           {look.label}
         </SwiftText>
@@ -114,7 +129,11 @@ export function IosTileRow(props: r<{ looks: readonly TileLook[] }>) {
   const theme = useTheme();
   return (
     <GlassEffectContainer spacing={theme.spacing[1]}>
-      <HStack spacing={theme.layout.item}>
+      {/* As tall as its tallest tile, which every tile then fills. */}
+      <HStack
+        spacing={theme.layout.item}
+        modifiers={[fixedSize({ horizontal: false, vertical: true })]}
+      >
         {props.looks.map((look: r<TileLook>) => (
           <IosTile key={look.key} look={look} />
         ))}
@@ -157,9 +176,9 @@ function AndroidTile(props: r<{ look: TileLook }>) {
           <ComposeIcon source={symbol.android} size={symbol.size} />
         )}
         <ComposeText
-          maxLines={1}
+          maxLines={LABEL_LINES}
           overflow="ellipsis"
-          style={nativeFont(LABEL, "android")}
+          style={{ ...nativeFont(LABEL, "android"), textAlign: "center" }}
         >
           {look.label}
         </ComposeText>

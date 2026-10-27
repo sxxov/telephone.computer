@@ -191,7 +191,7 @@ test("Android's chat row is M3's 72 dp list item: the 56 dp avatar 8 dp from its
   onPlatform("ios");
 });
 
-test("§0 R-5: a radio leads the row on both platforms; a multiple choice leads it on iOS as a round check and trails it on Android as a checkbox", () => {
+test("§0 R-5, R-12: the mark leads the row on both platforms: a radio, iOS's round check or Android's checkbox (AD0-59)", () => {
   const order = (kind: "single" | "multi", selected: boolean) => {
     const tree = draw(Row, {
       density: "contact",
@@ -209,9 +209,9 @@ test("§0 R-5: a radio leads the row on both platforms; a multiple choice leads 
   expect(order("multi", false)).toEqual(["radioOff", "forward"]);
   onPlatform("android");
   expect(order("single", true)).toEqual(["radioOn", "forward"]);
-  // A ticked Android checkbox is Compose's filled box with its check, as the native row draws it.
-  expect(order("multi", true)).toEqual(["forward", "check"]);
-  expect(order("multi", false)).toEqual(["forward", "checkboxOff"]);
+  // A ticked Android checkbox is Compose's filled box with its check, as the native row draws it; it leads (AD0-59).
+  expect(order("multi", true)).toEqual(["check", "forward"]);
+  expect(order("multi", false)).toEqual(["checkboxOff", "forward"]);
   onPlatform("ios");
 });
 
@@ -546,4 +546,29 @@ test("EmptyState: empty with its action, a failure with the warning symbol by de
   }
   onPlatform("ios");
   expect(themeOf("ios")).toBeDefined();
+});
+
+test("Android's chat list in selection mode marks a picked chat on its avatar, M3 Expressive's soft burst with a check (AD0-65, ui.md 1.10); iOS leads with the round check", () => {
+  const chat = (selected: boolean) =>
+    draw(Row, {
+      density: "chat",
+      title: "Mum",
+      leading: { kind: "avatar", name: "Mum" },
+      selection: { kind: "multi", selected },
+      onPress: noop,
+    });
+  onPlatform("android");
+  const picked = chat(true);
+  expect(nodes(picked, "Path")).toHaveLength(1);
+  expect(nodes(picked, "Path")[0]?.props.fill).toBe(
+    env.theme.color.accent.fill,
+  );
+  expect(iconNames(picked)).toEqual(["check"]);
+  // Not picked: the chat's own avatar, and no checkbox beside it.
+  const open = chat(false);
+  expect(nodes(open, "Path")).toHaveLength(0);
+  expect(iconNames(open)).toEqual([]);
+  expect(text(open)).toContain("M");
+  onPlatform("ios");
+  expect(iconNames(chat(true))).toEqual(["checkCircle"]);
 });

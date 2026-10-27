@@ -1,7 +1,8 @@
 import {
   Icon as ComposeIcon,
   IconButton,
-  OutlinedTextField,
+  Row,
+  TextField as ComposeField,
   Text as ComposeText,
   TextButton,
 } from "@expo/ui/jetpack-compose";
@@ -10,6 +11,7 @@ import {
   padding,
   semantics,
 } from "@expo/ui/jetpack-compose/modifiers";
+import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { androidColor } from "../primitives/nativeModifiers";
 import type { Action } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
@@ -17,7 +19,7 @@ import { useTheme } from "../theme/useTheme";
 import { textFieldColors } from "./colors";
 import { useFieldText } from "./fieldText";
 import { KINDS } from "./kinds";
-import type { TextFieldProps } from "./types";
+import type { FieldPicker, TextFieldProps } from "./types";
 
 /** The action at the field's end: Material's icon button with its glyph, or a text button with its label. */
 function Trailing(props: r<{ action: Action; field: boolean }>) {
@@ -43,22 +45,57 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
   );
 }
 
+/** The picker joined to the field's start (AD0-42): what it shows and the dropdown mark, one text button that opens it. */
+function Picker(props: r<{ picker: FieldPicker; enabled: boolean }>) {
+  const theme = useTheme();
+  const { picker } = props;
+  const mark = useNativeSymbol("down", "body", "secondary");
+  return (
+    <TextButton
+      onClick={picker.onPress}
+      enabled={props.enabled}
+      modifiers={[semantics({ contentDescription: picker.accessibilityLabel })]}
+    >
+      <Row
+        verticalAlignment="center"
+        horizontalArrangement={{ spacedBy: theme.spacing[1] }}
+      >
+        <ComposeText color={androidColor(theme.color.text.primary)}>
+          {picker.label}
+        </ComposeText>
+        {mark.android === null ? null : (
+          <ComposeIcon source={mark.android} size={mark.size} />
+        )}
+      </Row>
+    </TextButton>
+  );
+}
+
 /**
- * Android: Material 3's outlined text field, coloured from the roles
- * (`textFieldColors`): its label, placeholder, prefix, trailing action and
- * supporting line, and the error state. The kind sets the keyboard, the
- * capitals and the autofill content type.
+ * Android: Material 3's filled text field on its group's raised segment
+ * (AD0-71: one surface and one radius family on a form page, no outlined box
+ * on the page), coloured from the roles (`textFieldColors`): its label,
+ * placeholder, picker or prefix, trailing action, and the error state. Its
+ * line (help, or what is wrong) is Material's supporting text under the
+ * field's segment, which its group draws (AD0-109); a field outside a group
+ * draws it itself. The kind sets the keyboard, the capitals and the autofill
+ * content type.
  */
 export function TextFieldAndroid(props: r<TextFieldProps>) {
   const theme = useTheme();
   const { text, report } = useFieldText(props.value, props.onChange);
+  const grouped = useGroupDrawsLine();
   const kind = KINDS[props.kind ?? "text"].android;
   const line =
     props.error === undefined || props.error === ""
       ? props.supporting
       : props.error;
+  const lineColor =
+    props.error === undefined
+      ? theme.color.text.secondary
+      : theme.color.status.destructive;
   return (
-    <OutlinedTextField
+    <ComposeField
       value={text}
       onValueChange={report}
       singleLine
@@ -82,43 +119,43 @@ export function TextFieldAndroid(props: r<TextFieldProps>) {
           : [semantics({ contentType: kind.content })]),
       ]}
     >
-      <OutlinedTextField.Label>
+      <ComposeField.Label>
         <ComposeText>{props.label}</ComposeText>
-      </OutlinedTextField.Label>
+      </ComposeField.Label>
       {props.placeholder === undefined ? null : (
-        <OutlinedTextField.Placeholder>
+        <ComposeField.Placeholder>
           <ComposeText>{props.placeholder}</ComposeText>
-        </OutlinedTextField.Placeholder>
+        </ComposeField.Placeholder>
+      )}
+      {props.leadingPicker === undefined ? null : (
+        <ComposeField.LeadingIcon>
+          <Picker
+            picker={props.leadingPicker}
+            enabled={props.disabled !== true}
+          />
+        </ComposeField.LeadingIcon>
       )}
       {props.prefix === undefined ? null : (
-        <OutlinedTextField.Prefix>
+        <ComposeField.Prefix>
           {/* A dialling code reads apart from the number after it. */}
           <ComposeText modifiers={[padding(0, 0, theme.spacing[1], 0)]}>
             {props.prefix}
           </ComposeText>
-        </OutlinedTextField.Prefix>
+        </ComposeField.Prefix>
       )}
       {props.trailingAction === undefined ? null : (
-        <OutlinedTextField.TrailingIcon>
+        <ComposeField.TrailingIcon>
           <Trailing
             action={props.trailingAction}
             field={props.disabled !== true}
           />
-        </OutlinedTextField.TrailingIcon>
+        </ComposeField.TrailingIcon>
       )}
-      {line === undefined ? null : (
-        <OutlinedTextField.SupportingText>
-          <ComposeText
-            color={androidColor(
-              props.error === undefined
-                ? theme.color.text.secondary
-                : theme.color.status.destructive,
-            )}
-          >
-            {line}
-          </ComposeText>
-        </OutlinedTextField.SupportingText>
+      {grouped || line === undefined ? null : (
+        <ComposeField.SupportingText>
+          <ComposeText color={androidColor(lineColor)}>{line}</ComposeText>
+        </ComposeField.SupportingText>
       )}
-    </OutlinedTextField>
+    </ComposeField>
   );
 }

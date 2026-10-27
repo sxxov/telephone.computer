@@ -84,3 +84,39 @@ export function jumpIndex(
   );
   return (found ?? last).index;
 }
+
+/** How far a list is scrolled, from 0 at its top to 1 at its end. */
+export function scrolledShare(
+  scroll: r<{
+    contentOffset: { y: number };
+    contentSize: { height: number };
+    layoutMeasurement: { height: number };
+  }>,
+): number {
+  const room = scroll.contentSize.height - scroll.layoutMeasurement.height;
+  return room <= 0
+    ? 0
+    : Math.min(1, Math.max(0, scroll.contentOffset.y / room));
+}
+
+/** The entry at a share of the list's length. */
+export function shareIndex(
+  entries: readonly r<Entry>[],
+  share: number,
+): number {
+  return Math.round(
+    Math.min(1, Math.max(0, share)) * Math.max(0, entries.length - 1),
+  );
+}
+
+/** The letter of the group the entry at a share of the list sits under, or null before any header. */
+export function shareLetter(
+  entries: readonly r<Entry>[],
+  share: number,
+): string | null {
+  for (let index = shareIndex(entries, share); index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry?.kind === "header") return entry.title;
+  }
+  return null;
+}

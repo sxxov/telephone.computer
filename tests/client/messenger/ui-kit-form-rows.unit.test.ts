@@ -208,7 +208,7 @@ test("Android: a row is Material's ListItem on its segment; a press is a click a
   expect(nodes(tree, "ComposeIcon").length).toBe(1);
 });
 
-test("Android §0 R-5: a single choice leads with Material's RadioButton and a multiple one trails with its Checkbox; the row is the control", () => {
+test("Android §0 R-5, R-12: a single choice leads with Material's RadioButton and a multiple one leads with its Checkbox (AD0-59); the row is the control", () => {
   onPlatform("android");
   const choice = (kind: "single" | "multi") =>
     draw(FormRow, {
@@ -223,8 +223,9 @@ test("Android §0 R-5: a single choice leads with Material's RadioButton and a m
     { selected: true, role: "radioButton" },
   );
   const multi = choice("multi");
-  const trailing = nodes(multi, "ListItem.TrailingContent")[0]!;
-  expect(nodes(trailing, "Checkbox")[0]!.props.value).toBe(true);
+  const lead = nodes(multi, "ListItem.LeadingContent")[0]!;
+  expect(nodes(lead, "Checkbox")[0]!.props.value).toBe(true);
+  expect(nodes(multi, "ListItem.TrailingContent")).toHaveLength(0);
   expect(modifierOf(nodes(multi, "ListItem")[0]!, "selectable")).toMatchObject({
     role: "checkbox",
   });
@@ -530,7 +531,7 @@ test("a value row that opens a page shows its value, then the chevron, on both p
   onPlatform("ios");
 });
 
-test("FormSection with fields draws no card around its text fields on Android, and the same Section on iOS", () => {
+test("FormSection with fields draws each field as a segment of its card on Android, as a row is (AD0-71), and the same Section on iOS", () => {
   onPlatform("android");
   const field = createElement("View", { key: "a", testID: "field" });
   const segments = (fields: boolean) =>
@@ -539,7 +540,7 @@ test("FormSection with fields draws no card around its text fields on Android, a
       "Column",
     ).filter((node) => modifiersOf(node).some((m) => m.$type === "background"));
   expect(segments(false).length).toBe(1);
-  expect(segments(true).length).toBe(0);
+  expect(segments(true).length).toBe(1);
   onPlatform("ios");
   expect(
     nodes(
@@ -704,5 +705,57 @@ test("PagedSection's lead row comes before its items and its callout after them,
     (lead as () => void)();
     expect(invited).toBe(1);
   }
+  onPlatform("ios");
+});
+
+test("a group's titles start on one edge (AD0-74): its rows share one leading column, as wide as an avatar when one leads, empty on a row with nothing to lead; a row that is off dims its picture and its words (AD0-114)", () => {
+  const group = (off: boolean) =>
+    draw(FormSection, {
+      children: [
+        createElement(FormRow, {
+          key: "a",
+          title: "Invite people",
+          leading: { kind: "icon", icon: "invite" },
+        }),
+        createElement(FormRow, {
+          key: "b",
+          title: "You",
+          subtitle: "Owner",
+          leading: { kind: "avatar", name: "You" },
+          disabled: off,
+        }),
+        createElement(FormRow, { key: "c", title: "New messages" }),
+      ],
+    });
+  onPlatform("ios");
+  const ios = group(false);
+  const width = env.theme.size.avatar.list;
+  const widths = everyNode(ios)
+    .filter((node: r<Node>) =>
+      modifiersOf(node).some((m) => m.$type === "frame"),
+    )
+    .map((node: r<Node>) => modifierOf(node, "frame").width);
+  // The symbol, the avatar's room and the empty column: one width.
+  expect(widths.filter((each) => each === width)).toHaveLength(3);
+  const dimmed = everyNode(group(true)).filter((node: r<Node>) =>
+    modifiersOf(node).some((m) => m.$type === "opacity"),
+  );
+  expect(dimmed).toHaveLength(1);
+  expect(modifierOf(dimmed[0]!, "opacity").opacity).toBe(
+    env.theme.state.disabledOpacity,
+  );
+  onPlatform("android");
+  const android = group(true);
+  // Every row leads, the plain one with an empty column of the same width.
+  expect(nodes(android, "ListItem.LeadingContent")).toHaveLength(3);
+  const off = nodes(android, "ListItem")[1]!;
+  expect(off.props.colors).toMatchObject({
+    supportingContentColor: env.theme.color.text.disabled,
+  });
+  expect(
+    everyNode(android).filter((node: r<Node>) =>
+      modifiersOf(node).some((m) => m.$type === "alpha"),
+    ),
+  ).toHaveLength(1);
   onPlatform("ios");
 });

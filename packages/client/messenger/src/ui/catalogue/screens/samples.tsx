@@ -62,6 +62,24 @@ export function chatRow(chat: r<SampleChat>) {
   );
 }
 
+/** The chats picked in selection mode's samples: the first two, as "2 selected" says. */
+const PICKED = new Set(["0", "1"]);
+
+/** A sample chat in selection mode: its mark (Android: the picked avatar; iOS: the leading round check). */
+export function pickedChatRow(chat: r<SampleChat>) {
+  return (
+    <Row
+      density="chat"
+      title={chat.title}
+      subtitle={chat.preview}
+      leading={{ kind: "avatar", name: chat.title }}
+      selection={{ kind: "multi", selected: PICKED.has(chat.id) }}
+      meta={{ time: chat.time }}
+      onPress={NOTHING}
+    />
+  );
+}
+
 /** A sample person as the contact density's row, a segment of one group. */
 export function personRow(chat: r<SampleChat>, index: number, count: number) {
   return (

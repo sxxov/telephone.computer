@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
-import { env } from "./ui.support";
+import { env, everyNode, styleOf } from "./ui.support";
 
 // What an icon role is drawn at, and the symbols drawn to images for Android
 // controls, for tests of kit pieces that draw glyphs (C142).
@@ -46,4 +46,25 @@ export async function warmRoles(
   };
   for (const role of Object.keys(env.theme.size.icon))
     await warmNativeSymbols(names, glyphOf(role).box, color);
+}
+
+/**
+ * The heroes in a tree in their platform's shape (AD0-34): on Android the
+ * 12-sided cookie's paths (`cookie` is its path), on iOS the circles at the
+ * hero tile's size.
+ */
+export function heroShapes(tree: unknown, cookie: string): number {
+  if (env.theme.platform === "android")
+    return everyNode(tree).filter(
+      (node) => node.type === "Path" && node.props.d === cookie,
+    ).length;
+  const side = env.theme.size.tile.hero;
+  return everyNode(tree).filter((node) => {
+    const style = styleOf(node);
+    return (
+      style.width === side &&
+      style.height === side &&
+      style.borderRadius === env.theme.radius.control
+    );
+  }).length;
 }

@@ -13,10 +13,33 @@ export type IconListProps = {
   /**
    * `row` (the default): the glyph as a row's leading symbol. `hero`: the
    * benefits that are a page's point (a new Space's welcome), each glyph a
-   * `HeroIcon` in the hero shape on both platforms (R3-40, ui.md 1.10).
+   * `HeroIcon` in the platform's hero shape (R3-40, AD0-34).
    */
   size?: "row" | "hero";
 };
+
+/** A zero-width character: a strut one line of the words tall, at the size the person reads at. */
+const STRUT = "​";
+
+/**
+ * The point's glyph. A hero centres on the point's words. A row's symbol
+ * lines up with the first line (AD0-95), as Callout and BulletList put theirs:
+ * on iOS the bare symbol is centred on a strut one body line tall; on Android
+ * it is the 40 dp circle at the top, the words centred on it while they fit
+ * one line (Material's list item).
+ */
+function Glyph(props: r<{ icon: IconName; size: "row" | "hero" }>) {
+  const theme = useTheme();
+  if (props.size === "hero") return <HeroIcon icon={props.icon} />;
+  const tile = <IconTile icon={props.icon} size="row" />;
+  if (theme.platform === "android") return tile;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      <Text textStyle="body">{STRUT}</Text>
+      {tile}
+    </View>
+  );
+}
 
 /**
  * Benefits or facts, each with its glyph (the welcome pages, the summary of
@@ -27,6 +50,9 @@ export type IconListProps = {
  */
 export function IconList(props: r<IconListProps>) {
   const theme = useTheme();
+  const size = props.size ?? "row";
+  const hero = size === "hero";
+  const circled = !hero && theme.platform === "android";
   return (
     <View style={{ gap: theme.spacing[4] }}>
       {props.items.map((item: r<IconListItem>) => (
@@ -40,16 +66,21 @@ export function IconList(props: r<IconListProps>) {
           }
           style={{
             flexDirection: "row",
-            alignItems: item.detail === undefined ? "center" : "flex-start",
+            alignItems: hero ? "center" : "flex-start",
             gap: theme.layout.rowLeadingGap,
           }}
         >
-          {props.size === "hero" ? (
-            <HeroIcon icon={item.icon} tone="neutral" />
-          ) : (
-            <IconTile icon={item.icon} size="row" />
-          )}
-          <View style={{ flex: 1, minWidth: 0, gap: theme.spacing[0.5] }}>
+          <Glyph icon={item.icon} size={size} />
+          <View
+            style={{
+              flex: 1,
+              minWidth: 0,
+              gap: theme.spacing[0.5],
+              ...(circled
+                ? { minHeight: theme.size.tile.row, justifyContent: "center" }
+                : {}),
+            }}
+          >
             <Text textStyle="body">{item.text}</Text>
             {item.detail === undefined ? null : (
               <Text textStyle="supporting" tone="secondary">

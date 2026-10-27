@@ -177,7 +177,7 @@ export function SelectionMarkPage() {
           </Cluster>
         </View>
       </Block>
-      <Block name="Multiple choice: a leading round check on iOS, a trailing checkbox on Android">
+      <Block name="Multiple choice: a leading round check on iOS, a leading checkbox on Android">
         <ListSection>
           {PEOPLE.map((name: string) => (
             <Row

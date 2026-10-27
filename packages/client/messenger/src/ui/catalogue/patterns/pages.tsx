@@ -126,7 +126,7 @@ export function ChoiceCardPage() {
   const [plan, setPlan] = useState("space");
   return (
     <Variants>
-      <Variant name="Two plans, one chosen (the accent ring and the radio)">
+      <Variant name="Two plans, one chosen (the chosen fill and the radio)">
         <ChoiceCard
           title="Space"
           icon="space"
@@ -150,6 +150,15 @@ export function ChoiceCardPage() {
       </Variant>
       <Variant name="No glyph, no features, off">
         <ChoiceCard {...UNPRICED} />
+      </Variant>
+      <Variant name="The plan a Space is on, summed up">
+        <ChoiceCard
+          title="Personal"
+          icon="person"
+          price="RM 9.90 a month"
+          bullets={["1 seat, just you", "50,000 AI-memorised messages a month"]}
+          current
+        />
       </Variant>
     </Variants>
   );

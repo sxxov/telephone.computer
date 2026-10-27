@@ -141,9 +141,9 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
     // The field carries the name's keyboard, capitals and autofill.
     const field = nodes(
       tree,
-      kind === "ios" ? "SwiftTextField" : "OutlinedTextField",
+      kind === "ios" ? "SwiftTextField" : "TextField",
     )[0]!;
-    // Android draws no card on this page: the field is outlined on the page.
+    // Android: the field is the one filled segment of its group, never an outlined box on the page (AD0-71).
     if (kind === "android")
       expect(
         everyNode(tree).filter(
@@ -151,7 +151,7 @@ test("About You is a native form: the words spaced under the bar, the photo's ci
             node.type === "Column" &&
             modifiersOf(node).some((modifier) => modifier.$type === "clip"),
         ),
-      ).toHaveLength(0);
+      ).toHaveLength(1);
     expect(
       kind === "ios"
         ? modifierOf(field, "textContentType").textContentType
@@ -203,7 +203,7 @@ test("a name that could not be saved says why under the field, in the error stat
     const failed = draw(AboutYouScreen, {});
     expect(said(failed)).toContain("That name cannot be used. Try another.");
     if (kind === "android")
-      expect(one(failed, "OutlinedTextField").props.isError).toBe(true);
+      expect(one(failed, "TextField").props.isError).toBe(true);
   }
   save.error = new Error("offline");
   useThemeKind("ios");

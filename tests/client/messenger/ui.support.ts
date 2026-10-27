@@ -5,7 +5,7 @@ import type { Theme } from "../../../packages/client/messenger/src/ui/theme/them
 import { stackNavigation } from "./navigation.support";
 import { inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
-import { render, textAncestor } from "./ui-nodes.support";
+import { everyNode, render, styleOf, textAncestor } from "./ui-nodes.support";
 import { type Href, Stack, hrefPath } from "./ui-router.support";
 // Loaded for what they put in place: the hooks, the native controls and the kit's virtualised list.
 import "./ui-native.support";
@@ -65,6 +65,9 @@ const animate =
     },
   });
 
+/** React Native's `StyleSheet.absoluteFill`. */
+const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
+
 const animated = {
   View: "Animated.View",
   Value: MotionValue,
@@ -117,13 +120,7 @@ await mock.module(resolved("react-native"), () => ({
   StyleSheet: {
     create: (styles: unknown) => styles,
     hairlineWidth: 1,
-    absoluteFill: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-    },
+    absoluteFill: FILL,
   },
   // The system alert with a text field: each call is recorded in `env.native.prompts`.
   Alert: {
@@ -241,6 +238,7 @@ await mock.module(resolved("expo-glass-effect"), () => ({
 }));
 await mock.module(resolved("react-native-safe-area-context"), () => ({
   SafeAreaProvider: "SafeAreaProvider",
+  SafeAreaView: "SafeAreaView",
   useSafeAreaInsets: () => env.insets,
 }));
 // The clipboard: each text the app copies is recorded in `env.native.copied`, and what the system answers is

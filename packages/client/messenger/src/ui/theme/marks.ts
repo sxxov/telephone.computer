@@ -56,6 +56,14 @@ export type MarkRoles = {
   };
   /** Between "Step 2 of 4" and its bar. */
   stepGap: number;
+  /**
+   * How far a callout's quiet actions are pulled back so their labels start
+   * on its words' edge and the card's bottom matches its top (AD0-119): an
+   * Android text button's own side padding (12 dp at XS) and the room its
+   * 48 dp target leaves under the label; none on iOS, whose glass pills
+   * already line up.
+   */
+  calloutActions: { start: number; bottom: number };
 };
 
 /** The share of an avatar its initials and a Space's glyph take (today's look). */
@@ -124,6 +132,7 @@ const IOS_MARKS: MarkRoles = {
   avatar: avatarMarks(IOS_SIZES.avatar),
   count: { height: 20, padding: SPACING[1.5] },
   spinner: { small: 20, large: 48, stroke: 0 },
+  calloutActions: { start: 0, bottom: 0 },
 };
 
 /** Android: the unread count at 20 dp in labelSmall; the circular indicator and M3 Expressive's 48 dp loading indicator. */
@@ -134,6 +143,7 @@ const ANDROID_MARKS: MarkRoles = {
   // beside a 56 dp chat avatar it reads as a dot (R3-13).
   count: { height: 20, padding: SPACING[1.5] },
   spinner: { small: 20, large: 48, stroke: 3 },
+  calloutActions: { start: SPACING[3], bottom: 14 },
 };
 
 /** The identity and feedback roles of the theme's platform. */

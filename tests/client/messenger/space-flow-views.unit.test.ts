@@ -235,7 +235,7 @@ function listEnds(tree: unknown): string {
     .join(" ");
 }
 
-test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41), the help, the kit's search (R3-44), Select All, the chats under their letters with the A–Z index, and Continue that waits", () => {
+test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41), the help, the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
   for (const kind of KINDS) {
     onPlatform(kind);
     const none = chooseView();
@@ -266,6 +266,7 @@ test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41
       "group:T",
       ROWS[1]!.chatKey,
     ]);
+    // The letter control: iOS's A–Z index, Android's fast scroller (AD0-102).
     expect(labels(none.tree)).toContain("Jump to letter");
     expect(pressable(none.tree, "Continue").props.accessibilityState).toEqual(
       expect.objectContaining({ disabled: true }),

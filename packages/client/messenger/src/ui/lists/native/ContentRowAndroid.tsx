@@ -11,9 +11,11 @@ import {
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
 import {
+  alpha,
   clickable,
   selectable,
   semantics,
+  size,
   toggleable,
   width,
 } from "@expo/ui/jetpack-compose/modifiers";
@@ -33,6 +35,7 @@ import {
   titleColor,
   type NativeRowProps,
 } from "./contentRow";
+import { useLeadingColumn, type LeadingColumn } from "./leadingColumn";
 
 /** The colours of a choice control: the accent when chosen, the secondary tone when not. */
 function choiceColors(theme: r<Theme>) {
@@ -42,21 +45,55 @@ function choiceColors(theme: r<Theme>) {
   };
 }
 
-/** What leads the row, hosted: an avatar, a logo, or a symbol in its 40 dp circle (ui.md 1.10). */
-function leadingOf(row: r<NativeRowProps>): ReactElement | null {
+/**
+ * What leads the row, hosted: an avatar, a logo, or a symbol in its 40 dp
+ * circle (ui.md 1.10), all one width; a row with nothing to lead in a group
+ * whose other rows lead keeps that column empty, so its title starts on the
+ * others' edge (AD0-74). A row that is off dims its picture (AD0-114).
+ */
+function leadingOf(
+  row: r<NativeRowProps>,
+  theme: r<Theme>,
+  column: LeadingColumn,
+): ReactElement | null {
   const leading = row.leading;
-  if (leading === undefined) return null;
+  if (leading === undefined)
+    return column === "none" ? null : (
+      <Row modifiers={[size(theme.size.avatar.list, theme.size.avatar.list)]}>
+        {null}
+      </Row>
+    );
   return (
-    <RNHostView matchContents>
+    <RNHostView
+      matchContents
+      modifiers={
+        row.disabled === true ? [alpha(theme.state.disabledOpacity)] : []
+      }
+    >
       {leadingView(leading, "list", { circled: true })}
     </RNHostView>
   );
 }
 
-/** A radio leads the row (§0 R-5): Material's `RadioButton`, drawn only; the row is the control. */
-function radioOf(row: r<NativeRowProps>, theme: r<Theme>): ReactElement | null {
-  if (row.selection?.kind !== "single") return null;
+/**
+ * The choice's mark leads the row (§0 R-5, R-12): Material's `RadioButton`
+ * or `Checkbox`, drawn only; the row is the control.
+ */
+function markOf(row: r<NativeRowProps>, theme: r<Theme>): ReactElement | null {
+  if (row.selection === undefined) return null;
   const colors = choiceColors(theme);
+  if (row.selection.kind === "multi")
+    return (
+      <Checkbox
+        value={row.selection.selected}
+        enabled={row.disabled !== true}
+        colors={{
+          checkedColor: colors.selected,
+          checkmarkColor: androidColor(theme.color.text.onAccent),
+          uncheckedColor: colors.unselected,
+        }}
+      />
+    );
   return (
     <RadioButton
       selected={row.selection.selected}
@@ -100,30 +137,17 @@ function progressOf(value: number | null, theme: r<Theme>): ReactElement {
   );
 }
 
-/** What trails the row: a value, a count, a spinner or bar, M3's chevron, its button, a switch or a checkbox. */
+/** What trails the row: a value, a count, a spinner or bar, M3's chevron, its button or a switch. */
 function trailingOf(
   row: r<NativeRowProps>,
   theme: r<Theme>,
   chevron: r<ReactElement> | null,
 ): ReactElement | null {
   const trailing = row.trailing;
-  const colors = choiceColors(theme);
   if (row.busy === true)
     return (
       <CircularProgressIndicator
         color={androidColor(theme.color.text.primary)}
-      />
-    );
-  if (row.selection?.kind === "multi")
-    return (
-      <Checkbox
-        value={row.selection.selected}
-        enabled={row.disabled !== true}
-        colors={{
-          checkedColor: colors.selected,
-          checkmarkColor: androidColor(theme.color.text.onAccent),
-          uncheckedColor: colors.unselected,
-        }}
       />
     );
   switch (trailing?.kind) {
@@ -175,22 +199,22 @@ function pressOf(row: r<NativeRowProps>) {
   return [clickable(row.onPress)];
 }
 
-/** The leading slot: the radio and what leads the row, side by side. */
+/** The leading slot: the choice's mark and what leads the row, side by side. */
 function LeadingSlot(
   props: r<{
-    radio: ReactElement | null;
+    mark: ReactElement | null;
     leading: ReactElement | null;
     gap: number;
   }>,
 ) {
-  if (props.radio === null) return props.leading;
-  if (props.leading === null) return props.radio;
+  if (props.mark === null) return props.leading;
+  if (props.leading === null) return props.mark;
   return (
     <Row
       verticalAlignment="center"
       horizontalArrangement={{ spacedBy: props.gap }}
     >
-      {props.radio}
+      {props.mark}
       {props.leading}
     </Row>
   );
@@ -206,8 +230,8 @@ function LeadingSlot(
 export function AndroidContentRow(props: r<NativeRowProps>) {
   const theme = useTheme();
   const chevron = useNativeSymbol("forward", "row", "secondary");
-  const radio = radioOf(props, theme);
-  const leading = leadingOf(props);
+  const mark = markOf(props, theme);
+  const leading = leadingOf(props, theme, useLeadingColumn());
   const trailing = trailingOf(
     props,
     theme,
@@ -220,7 +244,11 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
       colors={{
         containerColor: "transparent",
         contentColor: androidColor(titleColor(theme, props)),
-        supportingContentColor: androidColor(theme.color.text.secondary),
+        supportingContentColor: androidColor(
+          props.disabled === true
+            ? theme.color.text.disabled
+            : theme.color.text.secondary,
+        ),
         trailingContentColor: androidColor(theme.color.text.secondary),
       }}
       modifiers={[
@@ -240,10 +268,10 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
           </ComposeText>
         </ListItem.SupportingContent>
       )}
-      {(radio !== null || leading !== null) && (
+      {(mark !== null || leading !== null) && (
         <ListItem.LeadingContent>
           <LeadingSlot
-            radio={radio}
+            mark={mark}
             leading={leading}
             gap={theme.layout.rowLeadingGap}
           />

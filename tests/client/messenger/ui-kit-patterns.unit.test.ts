@@ -175,6 +175,34 @@ test("iOS draws the tiles as glass buttons with the card's corners in one host a
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
 });
 
+test("every tile centres its glyph in one fixed box, so the labels share a baseline (AD0-94), and a label wraps to a second line instead of being cut (AD0-105)", () => {
+  onPlatform("ios");
+  const ios = draw(ActionTiles, { actions: TILES });
+  const box = glyphOf("iconButton").box;
+  for (const image of nodes(ios, "SwiftImage"))
+    expect(modifierOf(image, "frame")).toMatchObject({
+      width: box,
+      height: box,
+    });
+  for (const label of nodes(ios, "SwiftText")) {
+    expect(modifierOf(label, "lineLimit").limit).toBe(2);
+    expect(modifierOf(label, "multilineTextAlignment").alignment).toBe(
+      "center",
+    );
+  }
+  // The row is as tall as its tallest tile, which every tile fills.
+  expect(modifierOf(nodes(ios, "HStack")[0]!, "fixedSize")).toMatchObject({
+    vertical: true,
+  });
+  onPlatform("android");
+  for (const label of nodes(
+    draw(ActionTiles, { actions: TILES }),
+    "ComposeText",
+  ))
+    expect(label.props.maxLines).toBe(2);
+  onPlatform("ios");
+});
+
 test("each tile's glyph is at the icon button role and its label in the normal supporting size, never a 12 sp caption (R3-37, R3-38)", async () => {
   onPlatform("ios");
   const ios = draw(ActionTiles, { actions: TILES });
@@ -194,7 +222,9 @@ test("each tile's glyph is at the icon button role and its label in the normal s
   for (const icon of nodes(android, "ComposeIcon"))
     expect(icon.props.size).toBe(glyphOf("iconButton").box);
   for (const label of nodes(android, "ComposeText"))
-    expect(label.props.style).toEqual(nativeFont("supporting", "android"));
+    expect(label.props.style).toMatchObject(
+      nativeFont("supporting", "android") as Record<string, unknown>,
+    );
   onPlatform("ios");
 });
 
@@ -301,15 +331,17 @@ test("a profile header is the photo at the header size, the name as a heading, t
   onPlatform("ios");
 });
 
-/** The view behind a choice card that shows round its edge as the ring. */
-function ringOf(tree: unknown): Record<string, unknown> {
-  const ring = everyNode(tree).find(
-    (node: r<Node>) => node.type === "View" && "padding" in styleOf(node),
+/** The card's own fill: the view with the card's corners. */
+function cardOf(tree: unknown): Record<string, unknown> {
+  const card = everyNode(tree).find(
+    (node: r<Node>) =>
+      node.type === "View" &&
+      styleOf(node).borderRadius === env.theme.radius.card,
   );
-  return ring === undefined ? {} : styleOf(ring);
+  return card === undefined ? {} : styleOf(card);
 }
 
-test("a choice card is one radio to a screen reader, with its radio mark, and the chosen card has the accent ring", () => {
+test("a choice card is one radio to a screen reader, with its radio mark; the chosen card takes the chosen fill, never a ring (AD0-80)", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     const pressed: string[] = [];
@@ -328,8 +360,17 @@ test("a choice card is one radio to a screen reader, with its radio mark, and th
     expect(radio.props.accessibilityState).toMatchObject({ checked: true });
     expect(iconNames(chosen)).toContain("radioOn");
     expect(iconNames(card(false))).toContain("radioOff");
-    expect(ringOf(chosen).backgroundColor).toBe(env.theme.color.accent.fill);
-    expect(ringOf(card(false)).backgroundColor).toBe("transparent");
+    expect(cardOf(chosen).backgroundColor).toBe(env.theme.color.state.selected);
+    expect(cardOf(card(false)).backgroundColor).toBe(
+      env.theme.color.surface.screen.raised,
+    );
+    // No view behind the card shows round its edge.
+    expect(
+      everyNode(chosen).filter(
+        (node: r<Node>) =>
+          styleOf(node).backgroundColor === env.theme.color.accent.fill,
+      ),
+    ).toEqual([]);
     expect(text(chosen)).toContain("Up to 10 members");
     press(radio);
     expect(pressed).toEqual(["space"]);
@@ -494,7 +535,7 @@ test("each point of an icon list or a bullet list is one element to a screen rea
   onPlatform("ios");
 });
 
-test("an icon list of a page's point draws each glyph as a hero in the hero shape on both platforms (R3-40), the words unchanged", () => {
+test("an icon list of a page's point draws each glyph as a hero in its platform's hero shape (R3-40, AD0-34), the words unchanged", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     const items = [
@@ -503,9 +544,19 @@ test("an icon list of a page's point draws each glyph as a hero in the hero shap
     ];
     const hero = draw(IconList, { items, size: "hero" });
     const row = draw(IconList, { items });
-    const shapes = (tree: unknown) => nodes(tree, "Path").length;
-    expect(shapes(hero)).toBeGreaterThanOrEqual(2);
-    expect(text(hero)).toBe(text(row));
+    // The cookie on Android; the hero's circle on iOS.
+    const shapes = (tree: unknown) =>
+      kind === "android"
+        ? nodes(tree, "Path").length
+        : everyNode(tree).filter(
+            (node: r<Node>) =>
+              styleOf(node).width === env.theme.size.tile.hero &&
+              styleOf(node).borderRadius === env.theme.radius.control,
+          ).length;
+    expect(shapes(hero)).toBe(2);
+    expect(shapes(row)).toBe(0);
+    // The row's glyph stands on a zero-width strut one line tall (AD0-95), which says nothing.
+    expect(text(hero)).toBe(text(row).replaceAll("\u200B", ""));
     expect(iconNames(hero)).toEqual(["people", "lock"]);
   }
   onPlatform("ios");
@@ -523,6 +574,7 @@ test("the illustration parts keep ArtParts' names, with the people, messages, ph
       "Glyph",
       "InlineDisc",
       "Message",
+      "Orbit",
       "Panel",
       "People",
       "Person",

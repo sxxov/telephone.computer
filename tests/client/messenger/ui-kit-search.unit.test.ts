@@ -6,6 +6,7 @@ import {
   nodes,
   pressable,
   styleOf,
+  text,
   useThemeKind,
   type Component,
   type Mounted,
@@ -66,6 +67,9 @@ test("under a large title, iOS's search is the bar's own, stacked and kept at re
     placement: "stacked",
     hideWhenScrolling: false,
     obscureBackground: false,
+    // The same flat fill as the fields drawn in place, never a rimmed glass capsule beside them (AD0-1).
+    barTintColor: env.theme.color.surface.screen.inset,
+    textColor: env.theme.color.text.primary,
   });
   expect(nodes(ios, "TextInput")).toHaveLength(0);
   for (const placement of ["header", "inSheet", "inPicker"]) {
@@ -120,6 +124,24 @@ test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt 
     expect(nodes(tree, "SymbolView")[0]?.props.name).toBeDefined();
     // At rest there is no Cancel.
     expect(nodes(tree, "Pressable")).toHaveLength(0);
+    // Empty, the kit draws the placeholder on one line, ending in an ellipsis at any text size (AD0-82).
+    const empty = draw(SearchField, {
+      value: "",
+      onChange: () => undefined,
+      placeholder: "Search messages and memories",
+      placement,
+    });
+    const words = nodes(empty, "Text").find(
+      (node) => text(node) === "Search messages and memories",
+    );
+    expect(words?.props.numberOfLines).toBe(1);
+    expect(styleOf(words!).color).toBe(env.theme.color.text.tertiary);
+    expect(one(empty, "TextInput").props.placeholderTextColor).toBe(
+      "transparent",
+    );
+    expect(
+      nodes(tree, "Text").some((node) => text(node) === "Search chats"),
+    ).toBe(false);
   }
 });
 

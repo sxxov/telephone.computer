@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
+import { heroShapes } from "./ui-glyph.support";
 import { call, formRows, primary, said } from "./space-native.support";
 import { feature } from "./chats.support";
 import {
@@ -99,13 +100,13 @@ test("a Space's icon and its picker take the 9-sided cookie on Android and stay 
   );
 });
 
-test("the New Space welcome's benefits are hero glyphs in the hero shape on both platforms (R3-40), beside the apps' logos", () => {
+test("the New Space welcome's benefits are hero glyphs in the platform's hero shape (R3-40, AD0-34), beside the apps' logos", () => {
   for (const kind of ["android", "ios"] as const) {
     useThemeKind(kind);
     const tree = draw(WelcomeView, { onClose: noop, onContinue: noop });
-    expect(
-      drawn(tree).filter((d) => d === SHAPE_PATHS.cookie12Sided).length,
-    ).toBeGreaterThanOrEqual(3);
+    expect(heroShapes(tree, SHAPE_PATHS.cookie12Sided)).toBeGreaterThanOrEqual(
+      3,
+    );
     expect(logos(tree)).toEqual(
       expect.arrayContaining(["whatsapp", "instagram", "facebook_messenger"]),
     );
@@ -202,7 +203,7 @@ test("Your Space on Android has iOS's structure (§0 R-12): a plain page, the pl
   );
 });
 
-test("All Plans on Android: every plan a card with its icon and a radio, the chosen one ringed, on the same plain page as iOS", () => {
+test("All Plans on Android: every plan a card with its icon and a radio, the chosen one in the chosen fill, on the same plain page as iOS", () => {
   for (const kind of ["android", "ios"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
@@ -232,10 +233,14 @@ test("All Plans on Android: every plan a card with its icon and a radio, the cho
           (card.props.accessibilityState as { checked?: boolean }).checked,
       ),
     ).toEqual([true, false, false]);
-    // The chosen card's ring is the accent behind it; the others have none.
+    // The chosen card takes the chosen fill, the others the raised one; no ring (AD0-80).
     expect(
       cards.map((card) => styleOf(nodes(card, "View")[0]!).backgroundColor),
-    ).toEqual([env.theme.color.accent.fill, "transparent", "transparent"]);
+    ).toEqual([
+      env.theme.color.state.selected,
+      env.theme.color.surface.screen.raised,
+      env.theme.color.surface.screen.raised,
+    ]);
     for (const icon of ["person", "people", "work"] as const)
       expect(symbols(tree, icon)).toHaveLength(1);
     call(cards[2]!);
@@ -281,7 +286,7 @@ test("the invite page has one structure on both platforms (§0 R-12): the field 
       onContinue: noop,
     });
     // The field and both addresses are in one group: iOS's one section, Android's one segment.
-    const fieldType = kind === "ios" ? "SwiftTextField" : "OutlinedTextField";
+    const fieldType = kind === "ios" ? "SwiftTextField" : "TextField";
     const field = nodes(tree, fieldType)[0]!;
     const groups = nodes(tree, kind === "ios" ? "Section" : "Column").filter(
       (group) => nodes(group, fieldType).includes(field),

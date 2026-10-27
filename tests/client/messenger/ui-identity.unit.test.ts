@@ -272,14 +272,29 @@ test("a row's tile is a filled circle on Android and the bare symbol in the row'
   ]);
 });
 
-test("a hero tile and a step's number keep their filled circle on both platforms", () => {
+/** A hero's fill: the circle's on iOS, the cookie's on Android, which also checks the shape of each. */
+function heroFill(tree: unknown, kind: (typeof PLATFORMS)[number]): unknown {
+  if (kind === "android") {
+    const [shape] = nodes(tree, "Path");
+    expect(shape?.props.d).toBe(SHAPE_PATHS.cookie12Sided);
+    expect(nodes(tree, "Svg")[0]?.props.width).toBe(env.theme.size.tile.hero);
+    return shape?.props.fill;
+  }
+  expect(nodes(tree, "Path")).toHaveLength(0);
+  const circle = styleOf(tree as Node);
+  expect(circle).toMatchObject({
+    width: env.theme.size.tile.hero,
+    height: env.theme.size.tile.hero,
+    borderRadius: env.theme.radius.control,
+  });
+  return circle.backgroundColor;
+}
+
+test("a hero tile is its platform's hero (AD0-34), and a step's number keeps its filled circle on both platforms", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
-    const hero = draw(IconTile, { icon: "space", size: "hero" }) as Node;
-    expect(styleOf(hero)).toMatchObject({
-      width: env.theme.size.tile.hero,
-      backgroundColor: env.theme.color.surface.screen.inset,
-    });
+    const hero = draw(IconTile, { icon: "space", size: "hero" });
+    expect(heroFill(hero, kind)).toBe(env.theme.color.state.selected);
     expect(symbols(hero, "space")[0]?.props.size).toBe(
       glyphOf("hero").requested,
     );
@@ -289,18 +304,15 @@ test("a hero tile and a step's number keep their filled circle on both platforms
   }
 });
 
-test("a hero icon is the 12-sided cookie on both platforms (R3-40, R3-49), its tone in its fill", () => {
+test("a hero icon is a circle on iOS and the 12-sided cookie on Android (AD0-34, ui.md 1.10), each tone its own fill", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
     const fills = TONES.map((tone) => {
       const tree = draw(HeroIcon, { icon: "space", tone });
-      const [shape] = nodes(tree, "Path");
-      expect(shape?.props.d).toBe(SHAPE_PATHS.cookie12Sided);
-      expect(nodes(tree, "Svg")[0]?.props.width).toBe(env.theme.size.tile.hero);
       expect(symbols(tree, "space")[0]?.props.size).toBe(
         glyphOf("hero").requested,
       );
-      return shape?.props.fill;
+      return heroFill(tree, kind);
     });
     expect(new Set(fills).size).toBe(3);
   }

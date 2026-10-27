@@ -157,7 +157,7 @@ test("a text field is the system's labelled row on iOS: the prefix, the field an
   expect(nodes(plain, "SwiftButton")).toHaveLength(0);
 });
 
-test("a text field is Material's outlined field on Android, coloured from the roles, with its prefix, trailing action, supporting line and error", () => {
+test("a text field is Material's filled field on Android with no line at rest (AD0-71), coloured from the roles, with its prefix, trailing action, supporting line and error", () => {
   useThemeKind("android");
   const pressed: string[] = [];
   const tree = draw(TextField, {
@@ -165,20 +165,20 @@ test("a text field is Material's outlined field on Android, coloured from the ro
     error: "Too short",
     trailingAction: { label: "Paste", onPress: () => pressed.push("paste") },
   });
-  const field = one(tree, "OutlinedTextField");
+  const field = one(tree, "TextField");
   expect(field.props).toMatchObject({
     singleLine: true,
     isError: true,
     maxLength: 20,
     keyboardOptions: { keyboardType: "phone", capitalization: "none" },
   });
-  expect(text(one(tree, "OutlinedTextField.Prefix"))).toBe("+60");
-  expect(text(one(tree, "OutlinedTextField.Placeholder"))).toBe("12 345 6789");
-  const paste = one(one(tree, "OutlinedTextField.TrailingIcon"), "TextButton");
+  expect(text(one(tree, "TextField.Prefix"))).toBe("+60");
+  expect(text(one(tree, "TextField.Placeholder"))).toBe("12 345 6789");
+  const paste = one(one(tree, "TextField.TrailingIcon"), "TextButton");
   expect(text(paste)).toBe("Paste");
   call(paste, "onClick");
   expect(pressed).toEqual(["paste"]);
-  const line = one(tree, "OutlinedTextField.SupportingText");
+  const line = one(tree, "TextField.SupportingText");
   expect(text(line)).toBe("Too short");
   expect(nodes(line, "ComposeText")[0]?.props.color).toBe(
     env.theme.color.status.destructive,
@@ -189,7 +189,7 @@ test("a text field is Material's outlined field on Android, coloured from the ro
     focusedTextColor: color.text.primary,
     unfocusedLabelColor: color.text.secondary,
     focusedIndicatorColor: color.accent.fill,
-    unfocusedIndicatorColor: color.line.separator,
+    unfocusedIndicatorColor: "transparent",
     errorIndicatorColor: color.status.destructive,
     focusedPrefixColor: color.text.primary,
   });
@@ -199,7 +199,7 @@ test("a text field is Material's outlined field on Android, coloured from the ro
     disabled: true,
     trailingAction: { label: "Add number", icon: "add", onPress: noop },
   });
-  expect(one(icon, "OutlinedTextField").props.enabled).toBe(false);
+  expect(one(icon, "TextField").props.enabled).toBe(false);
   const button = one(icon, "IconButton");
   expect(modifierOf(button, "semantics").contentDescription).toBe("Add number");
   expect(button.props.enabled).toBe(false);
@@ -219,7 +219,7 @@ test("each kind of text field asks both platforms for its keyboard, capitals and
     useThemeKind("ios");
     const ios = one(draw(TextField, props), "SwiftTextField");
     useThemeKind("android");
-    const android = one(draw(TextField, props), "OutlinedTextField");
+    const android = one(draw(TextField, props), "TextField");
     const keyboard = android.props.keyboardOptions as Record<string, string>;
     expect({
       kind,
@@ -296,11 +296,11 @@ test("an address field's list is joined to it: one section holds the field and e
         }),
       ],
     });
-    const field = kind === "ios" ? "SwiftTextField" : "OutlinedTextField";
+    const field = kind === "ios" ? "SwiftTextField" : "TextField";
     expect(nodes(section, field)).toHaveLength(1);
     // The field comes first, the addresses right under it, in one group.
-    const order = JSON.stringify(section);
-    expect(order.indexOf(`"${field}"`)).toBeLessThan(
+    const order = text(section);
+    expect(order.indexOf("Email")).toBeLessThan(
       order.indexOf("aisha@example.com"),
     );
     expect(order.indexOf("aisha@example.com")).toBeLessThan(
@@ -326,7 +326,7 @@ test("an address field adds with its action or the return key, and its action wa
       const field = one(typed, "SwiftTextField");
       (modifierOf(field, "onSubmit").eventListener as () => void)();
     } else {
-      const field = one(typed, "OutlinedTextField");
+      const field = one(typed, "TextField");
       (field.props.keyboardActions as { onDone: () => void }).onDone();
     }
     press(add);
@@ -354,7 +354,7 @@ test("an address field that is sending an add waits: its action takes no press a
       )?.();
     else
       (
-        one(sending, "OutlinedTextField").props.keyboardActions as
+        one(sending, "TextField").props.keyboardActions as
           { onDone?: () => void } | undefined
       )?.onDone?.();
     expect(added).toEqual([]);
@@ -376,7 +376,7 @@ const { pickerSlot } = (await kitModule("patterns/pickers.ts")) as {
   };
 };
 
-test("a phone number is its country over the number, whose prefix is the country's code; the country picker (asked beside the form) changes the country and keeps the number", async () => {
+test("a phone number is one joined field (AD0-42): the country's flag and code with the picker's mark, then the number; the country picker (asked beside the form) changes the country and keeps the number", async () => {
   const countries = [
     { code: "MY", name: "Malaysia", dial: "+60" },
     { code: "SG", name: "Singapore", dial: "+65" },
@@ -390,26 +390,25 @@ test("a phone number is its country over the number, whose prefix is the country
       onChange: (value: unknown) => changes.push(value),
       countries,
     });
-    expect(text(tree)).toContain("Malaysia +60");
+    // The code is shown once, with the country's flag, at the field's start.
+    expect(text(tree)).toContain("🇲🇾 +60");
+    expect(text(tree).split("+60")).toHaveLength(2);
     if (kind === "ios") {
-      expect(text(one(tree, "LabeledContent"))).toContain("+60");
+      expect(text(one(tree, "LabeledContent"))).toContain("🇲🇾 +60");
       call(one(tree, "SwiftTextField"), "onTextChange", "1234");
     } else {
-      expect(text(one(tree, "OutlinedTextField.Prefix"))).toBe("+60");
-      call(one(tree, "OutlinedTextField"), "onValueChange", "1234");
+      expect(text(one(tree, "TextField.LeadingIcon"))).toBe("🇲🇾 +60");
+      call(one(tree, "TextField"), "onValueChange", "1234");
     }
     expect(changes).toEqual([{ country: "MY", number: "1234" }]);
-    // The field's group holds its two rows only: the sheet is drawn by the host beside the form.
+    // The field is one row: the sheet is drawn by the host beside the form.
     expect(nodes(tree, "FlashList")).toEqual([]);
+    expect(nodes(tree, "ListItem")).toEqual([]);
     const shown: (r<PickRequest> | null)[] = [];
     const stop = pickerSlot.subscribe((request) => shown.push(request));
-    // iOS: the row is a plain SwiftUI button; Android: a list item pressed through its `clickable`.
-    if (kind === "ios") press(labelled(tree, "Country"));
-    else
-      (
-        modifierOf(one(tree, "ListItem"), "clickable")
-          .eventListener as () => void
-      )();
+    // iOS: the country is a plain SwiftUI button; Android: a text button in the field's leading slot.
+    if (kind === "ios") press(labelled(tree, "Country, Malaysia +60"));
+    else call(one(one(tree, "TextField.LeadingIcon"), "TextButton"), "onClick");
     const request = shown.at(-1);
     expect(request?.title).toBe("Country");
     expect(request?.selected).toBe("MY");
@@ -431,7 +430,7 @@ test("a field the app writes to shows the app's value, and the field's own echo 
   nativeTexts.length = 0;
   const writes = () => nativeTexts.flatMap((state) => state.writes);
   const shown = mount(TextField, { label: "Name", value: "", onChange: noop });
-  call(one(shown.tree, "OutlinedTextField"), "onValueChange", "Ai");
+  call(one(shown.tree, "TextField"), "onValueChange", "Ai");
   shown.update({ label: "Name", value: "Ai", onChange: noop });
   shown.flush();
   expect(writes()).toEqual([]);

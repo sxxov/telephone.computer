@@ -6,8 +6,9 @@ import {
   padding,
   Shapes,
 } from "@expo/ui/jetpack-compose/modifiers";
-import { Section, Text } from "@expo/ui/swift-ui";
+import { Section, Text, VStack } from "@expo/ui/swift-ui";
 import {
+  foregroundStyle,
   headerProminence,
   listRowBackground,
 } from "@expo/ui/swift-ui/modifiers";
@@ -19,6 +20,8 @@ import { composeCorners, segmentRadii } from "../../theme/radius";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
+import { FieldLineContext, fieldLineOf, type FieldLine } from "./fieldLine";
+import { LeadingColumnContext, leadingColumnOf } from "./leadingColumn";
 import { useFormSurface } from "./level";
 
 export type FormSectionProps = {
@@ -26,24 +29,26 @@ export type FormSectionProps = {
   /** A caption under the rows, in the quiet colour. */
   footer?: string;
   /**
-   * The rows are text fields (`FormTextField`, a picker that looks like one).
-   * Android draws Material's outlined fields on the page itself, so the section
-   * has no card around them; iOS rows are a form's own and need no telling.
+   * The rows are text fields (`TextField`, `PhoneNumberField`,
+   * `AddressField`): each is a filled segment of the group on Android, as a
+   * row is, and a form row on iOS, so the group draws them as it draws rows
+   * (AD0-71); the flag says what the group holds.
    */
   fields?: boolean;
   /** Rows: `FormRow`, `FormToggle`, `FormField` and `FormCustom` elements, or arrays of them. */
   children: ReactNode;
 };
 
-/** A row's place in its group: a field keeps the page, a row is a segment raised on it, its corners by its place. */
+/**
+ * A row's place in its group: a segment raised on the page, its corners by
+ * its place, fields included (AD0-71: one surface and one radius family, the
+ * field filled on its segment, never an outlined box on the page).
+ */
 function segmentModifiers(
   theme: r<Theme>,
-  fields: boolean,
   segment: r<{ index: number; count: number }>,
   fill: r<ColorValue>,
 ) {
-  if (fields)
-    return [fillMaxWidth(), padding(0, theme.spacing[1], 0, theme.spacing[1])];
   return [
     fillMaxWidth(),
     // M3's segmentedShapes: large outside the group, extra small between segments.
@@ -62,7 +67,35 @@ function segmentModifiers(
   ];
 }
 
-function AndroidSection(props: r<FormSectionProps>) {
+/** The colour of a field's line: red when it says what is wrong, else the secondary tone. */
+function lineColor(theme: r<Theme>, line: r<FieldLine>): ColorValue {
+  return line.error
+    ? theme.color.status.destructive
+    : theme.color.text.secondary;
+}
+
+/** Android: a group's caption line under its rows: a field's line 4 dp under it (M3's supporting text), a footer 8 dp. */
+function AndroidCaption(
+  props: r<{ text: string; color: ColorValue; gap: number }>,
+) {
+  const theme = useTheme();
+  return (
+    <Column
+      modifiers={[padding(theme.spacing[4], props.gap, theme.spacing[4], 0)]}
+    >
+      <ComposeText
+        color={androidColor(props.color)}
+        style={nativeFont("caption", "android")}
+      >
+        {props.text}
+      </ComposeText>
+    </Column>
+  );
+}
+
+function AndroidSection(
+  props: r<FormSectionProps & { line: FieldLine | null }>,
+) {
   const theme = useTheme();
   const { color } = theme;
   // The segments are raised on the form's page (§0 R-1): Google's Settings look.
@@ -96,7 +129,6 @@ function AndroidSection(props: r<FormSectionProps>) {
           key={isValidElement(row) && row.key !== null ? row.key : index}
           modifiers={segmentModifiers(
             theme,
-            props.fields === true,
             { index, count: rows.length },
             segment,
           )}
@@ -104,22 +136,41 @@ function AndroidSection(props: r<FormSectionProps>) {
           {row}
         </Column>
       ))}
+      {props.line !== null && (
+        <AndroidCaption
+          key="line"
+          text={props.line.text}
+          color={lineColor(theme, props.line)}
+          gap={theme.spacing[1]}
+        />
+      )}
       {props.footer !== undefined && (
-        <Column
+        <AndroidCaption
           key="footer"
-          modifiers={[
-            padding(theme.spacing[4], GROUP_LABEL.gap, theme.spacing[4], 0),
-          ]}
-        >
-          <ComposeText
-            color={androidColor(color.text.secondary)}
-            style={nativeFont("caption", "android")}
-          >
-            {props.footer}
-          </ComposeText>
-        </Column>
+          text={props.footer}
+          color={color.text.secondary}
+          gap={GROUP_LABEL.gap}
+        />
       )}
     </>
+  );
+}
+
+/** iOS: the section's footer: a field's line (in red when it says what is wrong) over the group's own note. */
+function iosFooter(
+  theme: r<Theme>,
+  footer: string | undefined,
+  line: r<FieldLine> | null,
+): ReactNode {
+  if (line === null)
+    return footer === undefined ? undefined : <Text>{footer}</Text>;
+  return (
+    <VStack alignment="leading" spacing={theme.layout.item}>
+      <Text modifiers={[foregroundStyle(lineColor(theme, line))]}>
+        {line.text}
+      </Text>
+      {footer === undefined ? null : <Text>{footer}</Text>}
+    </VStack>
   );
 }
 
@@ -132,22 +183,32 @@ function AndroidSection(props: r<FormSectionProps>) {
  * prominence, so it reads as `ListSection`'s header does.
  */
 export function FormSection(props: r<FormSectionProps>) {
-  const android = useTheme().platform === "android";
+  const theme = useTheme();
   const { raised } = useFormSurface();
-  if (android) return <AndroidSection {...props} />;
+  const line = fieldLineOf(props);
+  const column = leadingColumnOf(props);
+  const footer = iosFooter(theme, props.footer, line);
   return (
-    <Section
-      modifiers={[
-        listRowBackground(raised),
-        // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
-        ...(props.title === undefined ? [] : [headerProminence("increased")]),
-      ]}
-      {...(props.title === undefined ? {} : { title: props.title })}
-      {...(props.footer === undefined
-        ? {}
-        : { footer: <Text>{props.footer}</Text> })}
-    >
-      {props.children}
-    </Section>
+    <FieldLineContext value={line !== null}>
+      <LeadingColumnContext value={column}>
+        {theme.platform === "android" ? (
+          <AndroidSection {...props} line={line} />
+        ) : (
+          <Section
+            modifiers={[
+              listRowBackground(raised),
+              // The header in sentence case at the section header's weight, never small capitals (ui.md 6.8), as `ListSection` draws it.
+              ...(props.title === undefined
+                ? []
+                : [headerProminence("increased")]),
+            ]}
+            {...(props.title === undefined ? {} : { title: props.title })}
+            {...(footer === undefined ? {} : { footer })}
+          >
+            {props.children}
+          </Section>
+        )}
+      </LeadingColumnContext>
+    </FieldLineContext>
   );
 }

@@ -11,6 +11,7 @@ import {
 } from "../../../packages/client/messenger/src/features/auth/notification-permission";
 import { fact, importsOf, settings, told } from "./first-run-ui.support";
 import { barButton } from "./form-rows.support";
+import { SHAPE_PATHS } from "../../../packages/client/messenger/src/ui/identity/shape/shapeArt";
 import {
   draw,
   env,
@@ -28,6 +29,7 @@ import {
   type Node,
 } from "./ui.support";
 import { iosStyleOf } from "./ui-kit.support";
+import { heroShapes } from "./ui-glyph.support";
 
 // The first run's pages on the platform's own components (C132, NU-12): what
 // each asks of the native bar, the pager, the notification question on both
@@ -717,10 +719,11 @@ test("You're All Set recaps the apps and chats, and shows the reading progress i
   });
 });
 
-test("You're All Set draws its three points as hero icons, as a new Space's welcome does: the hero shape on both platforms, one look for the job", () => {
+test("You're All Set draws its three points as hero icons, as a new Space's welcome does: the platform's hero shape (AD0-34), one look for the job", () => {
   for (const kind of ["ios", "android"] as const) {
     useThemeKind(kind);
-    const shapes = (tree: unknown) => nodes(tree, "Path").length;
+    const shapes = (tree: unknown) =>
+      heroShapes(tree, SHAPE_PATHS.cookie12Sided);
     // The picture's own shapes aside, each point adds the hero icon's.
     expect(shapes(draw(AllSetPage, allSet(null)))).toBe(
       shapes(draw(AllSetArt, {})) + 3,

@@ -3,7 +3,15 @@ import { Icon } from "../primitives/Icon";
 import { Text } from "../primitives/Text";
 import { useTheme } from "../theme/useTheme";
 
-export type BulletListProps = { items: readonly string[] };
+export type BulletListProps = {
+  items: readonly string[];
+  /**
+   * The checks sit centred in a row's leading column (the glyph column of a
+   * plan's card), so every point's words start on the edge of the title
+   * beside that glyph: a card has two edges, not three (AD0-36).
+   */
+  inColumn?: boolean;
+};
 
 /**
  * A short list of points, a plan's features: each a check at the inline size
@@ -12,6 +20,7 @@ export type BulletListProps = { items: readonly string[] };
  */
 export function BulletList(props: r<BulletListProps>) {
   const theme = useTheme();
+  const column = props.inColumn === true;
   return (
     <View style={{ gap: theme.spacing[1.5] }}>
       {props.items.map((item: string) => (
@@ -22,10 +31,18 @@ export function BulletList(props: r<BulletListProps>) {
           style={{
             flexDirection: "row",
             alignItems: "flex-start",
-            gap: theme.spacing[2],
+            gap: column ? theme.layout.rowLeadingGap : theme.spacing[2],
           }}
         >
-          <Icon name="check" size="supporting" tone="secondary" />
+          <View
+            style={
+              column
+                ? { width: theme.size.tile.row, alignItems: "center" }
+                : undefined
+            }
+          >
+            <Icon name="check" size="supporting" tone="secondary" />
+          </View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text textStyle="supporting">{item}</Text>
           </View>

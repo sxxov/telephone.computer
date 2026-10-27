@@ -24,13 +24,14 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { useRef } from "react";
 import { ICONS } from "../icons";
+import { useGroupDrawsLine } from "../lists/native/fieldLine";
 import { useGlyphBox } from "../primitives/iconSize";
 import type { Action } from "../primitives/vocabulary";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { useFieldText } from "./fieldText";
 import { KINDS } from "./kinds";
-import type { TextFieldProps } from "./types";
+import type { FieldPicker, TextFieldProps } from "./types";
 
 /** The field's own modifiers: how it is found, its keyboard, capitals, autofill, return key and state. */
 function fieldModifiers(
@@ -92,16 +93,58 @@ function Trailing(props: r<{ action: Action; field: boolean }>) {
 }
 
 /**
+ * The picker joined to the field's start (AD0-42): what it shows, then the
+ * system picker's mark, in the label colour, one button that opens it.
+ */
+function Picker(props: r<{ picker: FieldPicker; disabled: boolean }>) {
+  const theme = useTheme();
+  const { picker } = props;
+  const tint = props.disabled
+    ? theme.color.text.disabled
+    : theme.color.text.primary;
+  return (
+    <Button
+      onPress={picker.onPress}
+      modifiers={[
+        buttonStyle("plain"),
+        disabledModifier(props.disabled),
+        accessibilityLabel(picker.accessibilityLabel),
+      ]}
+    >
+      <HStack spacing={theme.spacing[1]}>
+        <Text
+          modifiers={[font(nativeFont("body", "ios")), foregroundStyle(tint)]}
+        >
+          {picker.label}
+        </Text>
+        <Image
+          systemName={ICONS.down.ios}
+          modifiers={[
+            font(nativeFont("caption", "ios", { strong: true })),
+            foregroundStyle(theme.color.text.tertiary),
+          ]}
+        />
+      </HStack>
+    </Button>
+  );
+}
+
+/**
  * iOS: the system's labelled form row, the label and then SwiftUI's
- * `TextField`, read as one; a prefix before the field and an action after it
- * share the row. The line under it is the footnote style, in the destructive
- * role while the field is in error.
+ * `TextField`, read as one; a picker or a prefix before the field and an
+ * action after it share the row. Disabled, its label and value take the
+ * disabled label colour (AD0-58). Its line (help, or what is wrong, in red)
+ * is its group's footer, the grouped form's one place for it (AD0-109); a
+ * field outside a group draws it under itself in the footnote style.
  */
 export function TextFieldIos(props: r<TextFieldProps>) {
   const theme = useTheme();
   const { text, report } = useFieldText(props.value, props.onChange);
+  const grouped = useGroupDrawsLine();
   const submit = useRef(props.onSubmit);
   submit.current = props.onSubmit;
+  const off = props.disabled === true;
+  const ink = off ? theme.color.text.disabled : theme.color.text.primary;
   const field = (
     <TextField
       text={text}
@@ -110,23 +153,31 @@ export function TextFieldIos(props: r<TextFieldProps>) {
         ? {}
         : { placeholder: props.placeholder })}
       {...(props.maxLength === undefined ? {} : { maxLength: props.maxLength })}
-      modifiers={fieldModifiers(props, () => submit.current?.())}
+      modifiers={[
+        ...fieldModifiers(props, () => submit.current?.()),
+        foregroundStyle(ink),
+      ]}
     />
   );
   // An error with no words marks the field and colours its supporting line.
-  const line =
+  const own =
     props.error === undefined || props.error === ""
       ? props.supporting
       : props.error;
+  const line = grouped ? undefined : own;
   return (
     <VStack alignment="leading" spacing={theme.spacing[1]}>
-      <LabeledContent label={props.label}>
+      <LabeledContent
+        label={props.label}
+        modifiers={off ? [foregroundStyle(ink)] : []}
+      >
         {/* One row shape whatever it holds: a field drawn in a new place loses its keyboard (DR-09). */}
         <HStack spacing={theme.spacing[2]}>
+          {props.leadingPicker === undefined ? null : (
+            <Picker picker={props.leadingPicker} disabled={off} />
+          )}
           {props.prefix === undefined ? null : (
-            <Text modifiers={[foregroundStyle(theme.color.text.primary)]}>
-              {props.prefix}
-            </Text>
+            <Text modifiers={[foregroundStyle(ink)]}>{props.prefix}</Text>
           )}
           {field}
           {props.trailingAction === undefined ? null : (

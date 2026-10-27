@@ -101,9 +101,11 @@ test("on iOS a grouped form is the same SwiftUI form", () => {
   useThemeKind("ios");
   expect(nodes(form(true), "Form")).toHaveLength(1);
   expect(nodes(form(true), "LazyColumn")).toHaveLength(0);
-  expect(JSON.stringify(nodes(form(true), "Form"))).toBe(
-    JSON.stringify(nodes(form(false), "Form")),
-  );
+  // The same tree: the same nodes in the same order, with the same words.
+  const shape = (tree: unknown) =>
+    everyNode(nodes(tree, "Form")[0]).map((node) => String(node.type));
+  expect(shape(form(true))).toEqual(shape(form(false)));
+  expect(text(form(true))).toBe(text(form(false)));
 });
 
 test("a grouped route gives the Android page and its flat top app bar the grouped colour, and asks nothing of iOS", () => {

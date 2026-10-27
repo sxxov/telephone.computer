@@ -320,18 +320,20 @@ export function Bubble(
   );
 }
 
+/** The soft rings' places in the 350 by 280 design: concentric round its middle. */
+const RINGS = [
+  { left: 40, top: 5, size: 270, alpha: 0.05 },
+  { left: 75, top: 40, size: 200, alpha: 0.07 },
+  { left: 107, top: 72, size: 136, alpha: 0.09 },
+] as const;
+
 /** Soft rings round the middle of a picture, in one colour. */
 export function Rings(props: r<{ fill: Fill }>) {
   const theme = useTheme();
   const scale = useArtScale();
-  const rings = [
-    { left: 40, top: 5, size: 270, alpha: 0.05 },
-    { left: 75, top: 40, size: 200, alpha: 0.07 },
-    { left: 107, top: 72, size: 136, alpha: 0.09 },
-  ];
   return (
     <>
-      {rings.map((ring: r<(typeof rings)[number]>) => (
+      {RINGS.map((ring: r<(typeof RINGS)[number]>) => (
         <View
           key={ring.size}
           style={{
@@ -346,6 +348,41 @@ export function Rings(props: r<{ fill: Fill }>) {
           }}
         />
       ))}
+    </>
+  );
+}
+
+/** An app's mark in an orbit, in design points. */
+const ORBIT_LOGO = 44;
+/** Where the first mark of an orbit sits: ten o'clock, in degrees from three o'clock, clockwise. */
+const ORBIT_START = -150;
+
+/**
+ * Linked apps' own logos on the middle ring at even angles (AD0-55): the
+ * first at ten o'clock, each next one a full turn divided by their number
+ * further round, so three sit 120 degrees apart on one ring.
+ */
+export function Orbit(props: r<{ networks: readonly SourceNetwork[] }>) {
+  const ring = RINGS[1];
+  const radius = ring.size / 2;
+  const middle = { x: ring.left + radius, y: ring.top + radius };
+  const step = 360 / Math.max(1, props.networks.length);
+  return (
+    <>
+      {props.networks.map((network: SourceNetwork, index: number) => {
+        const angle = ((ORBIT_START + index * step) * Math.PI) / 180;
+        return (
+          <AppLogo
+            key={network}
+            network={network}
+            size={ORBIT_LOGO}
+            place={{
+              left: middle.x + radius * Math.cos(angle) - ORBIT_LOGO / 2,
+              top: middle.y + radius * Math.sin(angle) - ORBIT_LOGO / 2,
+            }}
+          />
+        );
+      })}
     </>
   );
 }
