@@ -14,7 +14,7 @@ import { unreadIn } from "../groups/view";
 import { NETWORKS } from "../../lib/network";
 import { usePagedRead, type PagedRead } from "../../lib/query/usePagedRead";
 import { useReadModel } from "../../native/context";
-import { chatListQuery } from "../../native/queries";
+import { chatListQuery, timelineQuery } from "../../native/queries";
 import { applyChange, applyMediaChange } from "../../native/changes";
 import { CHATS_READ_BUDGET_MS } from "../../limits";
 import { reportStuck } from "../../stuck-report";
@@ -39,6 +39,31 @@ export function useReadModelChanges(): void {
       media.remove();
     };
   }, [client, readModel]);
+}
+
+/**
+ * Starts a chat's first page of messages reading at the tap that opens it, not when its screen mounts: the push rule
+ * has the screen up in the frame after the tap, and the page the timeline asks for is already being read (or read), so
+ * the conversation fills as soon as its content mounts. The same query as the timeline's, so it is one read.
+ */
+export function useStartChatRead(
+  accounts: readonly r<LinkedLocalAccount>[],
+): (row: r<ChatListRow>) => void {
+  const client = useQueryClient();
+  const readModel = useReadModel();
+  return useCallback(
+    (row: r<ChatListRow>) => {
+      const connection = accounts.find(
+        (account: r<LinkedLocalAccount>) =>
+          account.connection.network === row.summary.network,
+      )?.connection;
+      if (connection === undefined) return;
+      void client.prefetchInfiniteQuery(
+        timelineQuery(readModel, connection, row.chatKey),
+      );
+    },
+    [accounts, client, readModel],
+  );
 }
 
 // TanStack types the page params of a spread options object as unknown.

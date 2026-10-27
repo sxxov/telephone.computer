@@ -18,7 +18,7 @@ import {
   useExistingView,
   useGroupView,
 } from "../../groups/hooks/useGroupView";
-import { useChatList, useChatTabs } from "../api";
+import { useChatList, useChatTabs, useStartChatRead } from "../api";
 import { ChatsNotices } from "../components/ChatsNotices";
 import { ChatsPage, type ChatsAccount } from "../components/ChatsPage";
 import { GroupUnread } from "../components/GroupUnread";
@@ -58,6 +58,7 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
   const search = useChatsSearch(opensSearch(params.search));
   const linked = useLinkedAccounts();
   const chats = useChatList(linked.accounts);
+  const startRead = useStartChatRead(linked.accounts);
   const view = useGroupView();
   const paid = usePaidAccount();
   const groups = useUsableGroups(paid);
@@ -122,12 +123,13 @@ export function ChatsScreen(props: r<ChatsScreenProps>) {
           onLoadMore: chats.loadMore,
         }}
         {...(unlinked ? { onLink: openLinking } : {})}
-        onOpen={(row: r<ChatListRow>) =>
+        onOpen={(row: r<ChatListRow>) => {
+          startRead(row);
           router.push({
             pathname: "/chats/[chatKey]",
             params: { chatKey: row.chatKey, network: row.summary.network },
-          })
-        }
+          });
+        }}
         onScrollingChange={setScrolling}
       />
     </MediaReadsOpen.Provider>
