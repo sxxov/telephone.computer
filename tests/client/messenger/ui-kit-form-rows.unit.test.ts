@@ -132,11 +132,11 @@ test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the
       onPress: noop,
     },
   });
-  // The kit's small button (UL-11): Liquid Glass, red for a loss.
+  // The kit's small button (UL-11): the quiet flat fill, red for a loss.
   const button = nodes(revoke, "SwiftButton").find((node) =>
     text(node).includes("Revoke"),
   )!;
-  expect(iosStyleOf(button)).toBe("glass");
+  expect(iosStyleOf(button)).toBe("quiet");
   expect(button.props.role).toBe("destructive");
   expect(
     nodes(draw(FormRow, { title: "Exporting", busy: true }), "ProgressView")

@@ -12,8 +12,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,9 +37,38 @@ private fun decode(uri: String): ImageBitmap? {
   return bitmap.asImageBitmap().also { decoded.put(uri, it) }
 }
 
+/**
+ * The glyphs the module draws itself, named `builtin:<name>` in place of a file: the filled
+ * ones the Material Symbols font (outlined only) does not have. The filled paper plane is
+ * Material's own "Send" (AD0-31); Google Messages sends with it.
+ */
+private val SEND: ImageVector =
+  ImageVector.Builder(
+    name = "send",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f
+  ).path(fill = SolidColor(Color.Black)) {
+    moveTo(2.01f, 21f)
+    lineTo(23f, 12f)
+    lineTo(2.01f, 3f)
+    lineTo(2f, 10f)
+    lineToRelative(15f, 2f)
+    lineToRelative(-15f, 2f)
+    close()
+  }.build()
+
+private fun builtin(uri: String): ImageVector? = if (uri == "builtin:send") SEND else null
+
 /** The icon drawn from [uri] at [size] in [tint]; empty room of that size until it is decoded or when there is none. */
 @Composable
 internal fun UriIcon(uri: String, size: Dp, tint: Color) {
+  val vector = builtin(uri)
+  if (vector != null) {
+    Icon(imageVector = vector, contentDescription = null, tint = tint, modifier = Modifier.size(size))
+    return
+  }
   // Keyed by the uri: a state keeps its value when the key changes, so each uri starts from its own cached bitmap.
   val bitmap by produceState(initialValue = decoded.get(uri), uri) {
     value = decoded.get(uri)

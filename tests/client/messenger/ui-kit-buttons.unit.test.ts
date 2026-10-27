@@ -15,7 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
-import { iosStyleOf } from "./ui-kit.support";
+import { drawsGlass, iosStyleOf } from "./ui-kit.support";
 import { scrollEdge } from "./ui-native.support";
 import { warmRoles } from "./ui-glyph.support";
 
@@ -68,7 +68,7 @@ function swiftButton(tree: unknown): Node {
 /** The drawn tree as text, without functions, so two drawings can be compared. */
 const shape = (tree: unknown): string => JSON.stringify(tree);
 
-test("iOS: every button is Liquid Glass, the primary prominent glass in the accent, the rest glass (R-3)", async () => {
+test("iOS: every button is a flat fill, the primary prominent in the accent, the rest the inset fill, and none draws glass, a rim or a shadow (R-3, AD1-1)", async () => {
   for (const kind of IOS) {
     const primary = swiftButton(
       await drawOn(kind, Button, {
@@ -77,7 +77,8 @@ test("iOS: every button is Liquid Glass, the primary prominent glass in the acce
         onPress: noop,
       }),
     );
-    expect(iosStyleOf(primary)).toBe("glassProminent");
+    expect(iosStyleOf(primary)).toBe("prominent");
+    expect(drawsGlass(primary)).toBe(false);
     expect(modifierOf(nodes(primary, "HStack")[0]!, "background").style).toBe(
       env.theme.color.accent.fill,
     );
@@ -92,8 +93,9 @@ test("iOS: every button is Liquid Glass, the primary prominent glass in the acce
       expect({
         emphasis,
         style: iosStyleOf(other),
-      }).toEqual({ emphasis, style: "glass" });
-      // The quiet fill over its glass, so on white it reads as a filled control, not a bordered pill (AD0-3).
+      }).toEqual({ emphasis, style: "quiet" });
+      // The quiet fill alone, so on white it reads as a filled control, not a bordered pill with a shadow (AD0-3, AD1-1).
+      expect(drawsGlass(other)).toBe(false);
       expect(modifierOf(nodes(other, "HStack")[0]!, "background").style).toBe(
         env.theme.color.surface.screen.inset,
       );
@@ -207,11 +209,17 @@ test("busy shows a spinner in place of the label, keeps its colours and ignores 
   };
   const ios = await drawOn("ios", Button, busy);
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
-  expect(text(ios)).toBe("");
+  // The words stay in the capsule, unseen, under the spinner: a busy button keeps its width (AD0-30).
+  expect(text(ios)).toBe("Saving");
+  const unseen = nodes(ios, "HStack").find((node: r<Node>) =>
+    modifiersOf(node).some((m) => m.$type === "opacity"),
+  );
+  expect(unseen && modifierOf(unseen, "opacity").opacity).toBe(0);
+  expect(unseen && text(unseen)).toBe("Saving");
   const button = swiftButton(ios);
   // Not the dimmed disabled style: the prominent glass stays, and a press does nothing.
   expect(modifierOf(button, "disabled").disabled).toBe(false);
-  expect(iosStyleOf(button)).toBe("glassProminent");
+  expect(iosStyleOf(button)).toBe("prominent");
   expect(modifiersOf(button).map((m) => m.$type)).not.toContain("onTapGesture");
   (button.props.onPress as () => void)();
   // The module draws the spinner in the button's own fill, and a press does nothing.
@@ -281,10 +289,10 @@ test("every visual prop of Button changes what it draws, on both platforms (§9.
   }
 });
 
-test("IconButton: a glass circle on iOS, prominent for the primary, the glyph alone for the tertiary; Material's icon buttons on Android", async () => {
+test("IconButton: a flat filled circle on iOS, prominent for the primary, the glyph alone for the tertiary; Material's icon buttons on Android", async () => {
   const styles = {
-    primary: "glassProminent",
-    secondary: "glass",
+    primary: "prominent",
+    secondary: "quiet",
     tertiary: "plain",
   };
   for (const [emphasis, style] of Object.entries(styles)) {
@@ -341,7 +349,7 @@ test("the suggestion's Fill is a quiet icon button with a visible fill, its glyp
   });
   const props = { icon: "insert", accessibilityLabel: "Fill", onPress: noop };
   const ios = swiftButton(await drawOn("ios", IconButton, props));
-  expect(iosStyleOf(ios)).toBe("glass");
+  expect(iosStyleOf(ios)).toBe("quiet");
   const image = nodes(ios, "SwiftImage")[0]!;
   expect(modifierOf(image, "foregroundStyle").style).toBe(
     env.theme.color.text.primary,
@@ -431,14 +439,11 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
     secondary: { label: "See all plans", onPress: noop },
   };
   const ios = await drawOn("ios", ActionArea, props);
-  // Both in one host, inside one glass container, the secondary first.
+  // Both in one host, the secondary first, flat fills.
   expect(nodes(ios, "SwiftHost")).toHaveLength(1);
-  expect(nodes(ios, "GlassEffectContainer")).toHaveLength(1);
+  expect(drawsGlass(ios)).toBe(false);
   const buttons = nodes(ios, "SwiftButton");
-  expect(buttons.map((b) => iosStyleOf(b))).toEqual([
-    "glass",
-    "glassProminent",
-  ]);
+  expect(buttons.map((b) => iosStyleOf(b))).toEqual(["quiet", "prominent"]);
   expect(buttons.map((b) => capsuleHeight(b))).toEqual([
     env.theme.size.control.button.large,
     env.theme.size.control.button.large,
@@ -464,7 +469,7 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
     backgroundColor: env.theme.color.surface.screen.base,
     position: "absolute",
   });
-  // A text secondary is the tertiary emphasis: a text button on Android, quieter glass on iOS.
+  // A text secondary is the tertiary emphasis: a text button on Android, drawn as the secondary on iOS.
   const quiet = {
     ...props,
     secondary: { ...props.secondary, emphasis: "tertiary" },
@@ -475,17 +480,22 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
   ).toBe("text");
   const quietIos = nodes(await drawOn("ios", ActionArea, quiet), "SwiftButton");
   expect(capsuleHeight(quietIos[0])).toBe(env.theme.size.control.button.medium);
-  expect(iosStyleOf(quietIos[1]!)).toBe("glassProminent");
+  expect(iosStyleOf(quietIos[1]!)).toBe("prominent");
 });
 
-test("ActionArea: on iOS the glass sits in the module's scroll edge container, so the page fades under it as under the system's bars; Android and a build without the module draw none (AD0-104)", async () => {
+test("ActionArea: on iOS the area sits in the module's scroll edge container, down to the screen's bottom edge, so the page fades under it as under the system's bars; Android and a build without the module draw none (AD0-104)", async () => {
   const props = { primary: { label: "Continue", onPress: noop } };
   scrollEdge.available = true;
   const ios = await drawOn("ios", ActionArea, props);
   const [edge] = nodes(ios, "ScrollEdgeView");
-  // The container holds the glass host: the glass it holds is what shapes the edge.
+  // The container holds the buttons' host and carries the area's own padding, the room under the buttons included.
   expect(nodes(edge, "SwiftHost")).toHaveLength(1);
-  expect(nodes(edge, "GlassEffectContainer")).toHaveLength(1);
+  // The area is the page's own colour, so the page's content never runs through, around or below the buttons.
+  expect(edge?.props.style).toMatchObject({
+    paddingHorizontal: expect.any(Number),
+    paddingBottom: expect.any(Number),
+    backgroundColor: env.theme.color.surface.screen.base,
+  });
   expect(
     nodes(await drawOn("android", ActionArea, props), "ScrollEdgeView"),
   ).toHaveLength(0);
@@ -506,9 +516,10 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
     },
   };
   const ios = swiftButton(await drawOn("ios", ActionArea, props));
-  expect(iosStyleOf(ios)).toBe("glassProminent");
+  expect(iosStyleOf(ios)).toBe("prominent");
   // The destructive fill: the system red of iOS's own menus and alerts (AD0-4).
-  expect(modifierOf(nodes(ios, "HStack")[0]!, "background").style).toBe(
+  // A busy button's capsule is a stack of its unseen words and its spinner.
+  expect(modifierOf(nodes(ios, "ZStack")[0]!, "background").style).toBe(
     env.theme.color.status.destructiveFill,
   );
   expect(nodes(ios, "ProgressView")).toHaveLength(1);

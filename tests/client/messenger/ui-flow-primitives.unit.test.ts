@@ -129,7 +129,7 @@ test("iOS draws the system segmented control from the app's module, its titles i
   env.window = { ...env.window, fontScale: 1 };
 });
 
-test("on Android a segmented control is M3 Expressive's button group: toggle buttons sharing the width, the chosen one in the accent, no outline (AD0-57)", () => {
+test("on Android a segmented control is M3 Expressive's connected button group: the segments sharing the width, the chosen one in the accent, no outline, the outer ends full in every state (AD0-57, AD1-4)", () => {
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
@@ -139,36 +139,33 @@ test("on Android a segmented control is M3 Expressive's button group: toggle but
       selected: "yearly",
       onSelect: (key: string) => chosen.push(key),
     });
-    // The host is at least the 48 dp touch area and grows with the text, and the row is named for the group.
+    // The host is at least the 48 dp touch area and grows with the text.
     expect(nodes(tree, "ComposeHost")[0]?.props.style).toEqual([
       undefined,
       undefined,
       { minHeight: 48 },
     ]);
-    const [row] = nodes(tree, "Row");
-    expect(modifierOf(row!, "semantics").contentDescription).toBe(
-      "Billing period",
-    );
     expect(nodes(tree, "SegmentedButton")).toHaveLength(0);
-    const buttons = nodes(tree, "ToggleButton");
-    expect(buttons.map((button) => button.props.checked)).toEqual([
-      false,
-      true,
-    ]);
-    expect(buttons.map((button) => text(button))).toEqual([
-      "Monthly",
-      "Yearly · Save [X]%",
-    ]);
-    for (const button of buttons) {
-      expect(modifierOf(button, "weight").weight).toBe(1);
-      expect(button.props.colors).toEqual({
-        containerColor: env.theme.color.surface.screen.inset,
-        contentColor: env.theme.color.text.primary,
-        checkedContainerColor: env.theme.color.accent.fill,
-        checkedContentColor: env.theme.color.text.onAccent,
-      });
-    }
-    (buttons[0]?.props.onCheckedChange as () => void)();
+    expect(nodes(tree, "ToggleButton")).toHaveLength(0);
+    const [group] = nodes(tree, "ConnectedButtonGroupView");
+    // The group is named for a screen reader, and each segment's words are its own.
+    expect(group?.props).toMatchObject({
+      description: "Billing period",
+      selected: "yearly",
+      segments: OPTIONS.map((option: r<{ key: string; label: string }>) => ({
+        key: option.key,
+        label: option.label,
+      })),
+      containerColor: env.theme.color.surface.screen.inset,
+      contentColor: env.theme.color.text.primary,
+      selectedContainerColor: env.theme.color.accent.fill,
+      selectedContentColor: env.theme.color.text.onAccent,
+    });
+    (
+      group?.props.onSegmentChosen as (
+        event: r<{ nativeEvent: { key: string } }>,
+      ) => void
+    )({ nativeEvent: { key: "monthly" } });
     expect(chosen).toEqual(["monthly"]);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);

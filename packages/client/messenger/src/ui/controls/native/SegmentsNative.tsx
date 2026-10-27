@@ -1,16 +1,7 @@
-import {
-  Row,
-  Text as ComposeText,
-  ToggleButton,
-} from "@expo/ui/jetpack-compose";
-import {
-  fillMaxWidth,
-  semantics,
-  weight,
-} from "@expo/ui/jetpack-compose/modifiers";
 import { Picker, Text as SwiftText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { useWindowDimensions } from "react-native";
+import { ConnectedButtonGroupView } from "../../../../modules/material-expressive";
 import {
   SegmentedControlView,
   segmentedControlAvailable,
@@ -32,10 +23,12 @@ export type SegmentedControlProps = {
 };
 
 /**
- * Android: M3 Expressive's button group (AD0-57), in place of the old
- * outlined segmented button: one toggle button per choice, side by side and
- * sharing the width, the quiet fill with the chosen one in the accent, no
- * outline; the chosen one changes shape, as Expressive's toggle buttons do.
+ * Android: M3 Expressive's connected button group of toggle buttons (AD0-57,
+ * AD1-4), from the app's Material module: one toggle button per choice, side
+ * by side and sharing the width, the quiet fill with the chosen one in the
+ * accent, no outline. The group's outer ends are full in every state and the
+ * chosen button is full all round, so choosing one rounds it further and never
+ * less, as Expressive's connected groups do.
  */
 function AndroidSegments(props: r<SegmentedControlProps>) {
   const theme = useTheme();
@@ -43,33 +36,16 @@ function AndroidSegments(props: r<SegmentedControlProps>) {
   const quiet = useQuietFill(theme);
   return (
     <NativeHost layout={props.layout} minHeight={theme.size.hit}>
-      <Row
-        horizontalArrangement={{ spacedBy: theme.spacing[0.5] }}
-        verticalAlignment="center"
-        modifiers={[
-          fillMaxWidth(),
-          semantics({ contentDescription: props.label }),
-        ]}
-      >
-        {props.options.map((option: r<SegmentOption>) => (
-          <ToggleButton
-            key={option.key}
-            checked={option.key === props.selected}
-            onCheckedChange={() => props.onSelect(option.key)}
-            colors={{
-              containerColor: quiet,
-              contentColor: color.text.primary,
-              checkedContainerColor: color.accent.fill,
-              checkedContentColor: color.text.onAccent,
-            }}
-            modifiers={[weight(1)]}
-          >
-            <ComposeText maxLines={1} overflow="ellipsis">
-              {option.label}
-            </ComposeText>
-          </ToggleButton>
-        ))}
-      </Row>
+      <ConnectedButtonGroupView
+        segments={props.options}
+        selected={props.selected}
+        description={props.label}
+        containerColor={quiet}
+        contentColor={color.text.primary}
+        selectedContainerColor={color.accent.fill}
+        selectedContentColor={color.text.onAccent}
+        onSegmentChosen={(event) => props.onSelect(event.nativeEvent.key)}
+      />
     </NativeHost>
   );
 }

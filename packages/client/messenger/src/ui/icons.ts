@@ -43,7 +43,8 @@ export const ICONS = {
   // A bare "!" for a glyph that already sits in a shape (a failed empty state's hero, AD0-35).
   alert: { ios: "exclamationmark", android: "priority_high" },
   info: { ios: "info.circle", android: "info" },
-  lock: { ios: "lock.fill", android: "lock" },
+  // The outline lock, like every other row glyph (AD1-28).
+  lock: { ios: "lock", android: "lock" },
   offline: { ios: "wifi.slash", android: "wifi_off" },
   // Memories, and Remember this (C137): the cloud the owner chose, the "cloud/thinking-looking icon"; never a
   // sparkle, which the owner removed as decoration (AD0-33).

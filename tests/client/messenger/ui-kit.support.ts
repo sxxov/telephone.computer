@@ -54,11 +54,11 @@ export function words(tree: unknown): string {
       .map((prop: string) => node.props[prop])
       .filter((value: unknown): value is string => typeof value === "string"),
     accessibilityLabelOf(node) ?? "",
-    // The titles of a native control that takes its words as a list (the segmented control, UL-38).
+    // The titles of a native control that takes its words as a list (the segmented control, UL-38; Android's connected button group, UL-43).
     ...(Array.isArray(node.props.segments)
-      ? (node.props.segments as readonly { title: string }[]).map(
-          (segment) => segment.title,
-        )
+      ? (
+          node.props.segments as readonly { title?: string; label?: string }[]
+        ).map((segment) => segment.title ?? segment.label ?? "")
       : []),
     // What TalkBack says for a Compose control that names itself (a switch).
     ...modifiersOf(node)
@@ -146,12 +146,11 @@ export function folderContract(
 export const noop = () => undefined;
 
 /**
- * The emphasis an iOS kit control draws, named as the system's glass styles
- * (§0 R-3): "glassProminent" for a fill in the accent or the destructive red
- * over glass, "glass" for the quiet fill over glass, "flat" for a fill with
- * no glass (a disabled control, the chosen pill), else the button's own
- * style ("borderless", "plain"). The kit draws each control's fill itself
- * (AD0-3), so a test reads the emphasis from what is drawn.
+ * The emphasis an iOS kit control draws, read from its fill: "prominent" for a
+ * fill in the accent or the destructive red, "quiet" for any other fill (the
+ * surface's inset, the disabled fill), else the button's own style
+ * ("borderless", "plain"). The kit draws each control's fill itself, flat
+ * (AD0-3, AD1-1), so a test reads the emphasis from what is drawn.
  */
 export function iosStyleOf(button: unknown): string {
   const node = button as Node;
@@ -160,12 +159,17 @@ export function iosStyleOf(button: unknown): string {
   );
   if (filled === undefined)
     return String(modifierOf(node, "buttonStyle").style);
-  const modifiers = modifiersOf(filled);
-  if (!modifiers.some((m) => m.$type === "glassEffect")) return "flat";
-  const fill = modifiers.find((m) => m.$type === "background")?.style;
+  const fill = modifiersOf(filled).find((m) => m.$type === "background")?.style;
   const { accent, status } = env.theme.color;
   // A prominent control is the accent or the destructive fill (the system red on iOS, AD0-4).
   return fill === accent.fill || fill === status.destructiveFill
-    ? "glassProminent"
-    : "glass";
+    ? "prominent"
+    : "quiet";
+}
+
+/** Whether anything a control draws on iOS is Liquid Glass: the kit's fills are flat (AD1-1), so none is. */
+export function drawsGlass(tree: unknown): boolean {
+  return everyNode(tree as Node).some((candidate: r<Node>) =>
+    modifiersOf(candidate).some((m) => m.$type === "glassEffect"),
+  );
 }

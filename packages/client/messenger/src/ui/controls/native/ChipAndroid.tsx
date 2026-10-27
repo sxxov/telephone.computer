@@ -2,6 +2,7 @@ import {
   Icon as ComposeIcon,
   Row,
   Shape,
+  Spacer,
   Surface,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
@@ -10,6 +11,7 @@ import {
   defaultMinSize,
   padding,
   semantics,
+  width,
 } from "@expo/ui/jetpack-compose/modifiers";
 import type { ColorValue, ImageSourcePropType } from "react-native";
 import { ChipView } from "../../../../modules/material-expressive";
@@ -81,7 +83,6 @@ function Entry(
       modifiers={[semantics({ contentDescription: look.accessibilityLabel })]}
     >
       <Row
-        horizontalArrangement={{ spacedBy: theme.spacing[2] }}
         verticalAlignment="center"
         modifiers={[
           defaultMinSize({ minHeight: theme.size.control.chip }),
@@ -89,11 +90,15 @@ function Entry(
         ]}
       >
         {props.icon === null ? null : (
-          <ComposeIcon
-            // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
-            source={props.icon as ImageSourcePropType}
-            size={props.size}
-          />
+          <>
+            <ComposeIcon
+              // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
+              source={props.icon as ImageSourcePropType}
+              size={props.size}
+            />
+            {/* The drawn glyph keeps room inside its box: 4 dp more is the 8 dp a button leaves (AD0-19). */}
+            <Spacer modifiers={[width(theme.spacing[1])]} />
+          </>
         )}
         <ComposeText
           maxLines={1}
@@ -105,15 +110,18 @@ function Entry(
         </ComposeText>
         {props.close === null ? null : (
           // A mark the chip's height, not an icon button, which would grow the chip to its 48 dp target.
-          <ComposeIcon
-            // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
-            source={props.close as ImageSourcePropType}
-            size={props.size}
-            modifiers={[
-              clickable(onRemove),
-              semantics({ contentDescription: removeLabel(look) }),
-            ]}
-          />
+          <>
+            <Spacer modifiers={[width(theme.spacing[2])]} />
+            <ComposeIcon
+              // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
+              source={props.close as ImageSourcePropType}
+              size={props.size}
+              modifiers={[
+                clickable(onRemove),
+                semantics({ contentDescription: removeLabel(look) }),
+              ]}
+            />
+          </>
         )}
       </Row>
     </Surface>

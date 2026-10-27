@@ -2,6 +2,7 @@ package computer.telephone.material
 
 import android.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +47,13 @@ data class ChipProps(
   /** The count's tone: the caller picks it for the chip's state, quieter than the words. */
   val countColor: Color? = null
 ) : ComposeProps
+
+/**
+ * What a chip's icon gives back of the 8 dp Material puts between it and the words (AD0-19): the
+ * drawn glyph keeps room of its own inside its box, so the words stood about 10 dp from the
+ * glyph the eye sees, where a button's stand 8.
+ */
+private val ICON_TRIM = 2.dp
 
 /** The gap between a chip's label and its count: the chip's own icon-to-label gap. */
 private val COUNT_GAP = 4.dp
@@ -83,7 +92,14 @@ fun FunctionalComposableScope.ChipContent(props: ChipProps, onPress: () -> Unit)
     selectedLeadingIconColor = selectedContent
   )
   val leading: (@Composable () -> Unit)? =
-    if (props.icon.isEmpty()) null else ({ UriIcon(props.icon, FilterChipDefaults.IconSize, LocalContentColor.current) })
+    if (props.icon.isEmpty()) null else ({
+      Box(
+        Modifier.layout { measurable, constraints ->
+          val placeable = measurable.measure(constraints)
+          layout(placeable.width - ICON_TRIM.roundToPx(), placeable.height) { placeable.place(0, 0) }
+        }
+      ) { UriIcon(props.icon, FilterChipDefaults.IconSize, LocalContentColor.current) }
+    })
   FilterChip(
     selected = props.selected,
     onClick = onPress,

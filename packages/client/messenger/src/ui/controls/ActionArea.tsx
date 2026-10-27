@@ -1,4 +1,4 @@
-import { GlassEffectContainer, VStack } from "@expo/ui/swift-ui";
+import { VStack } from "@expo/ui/swift-ui";
 import {
   View,
   useWindowDimensions,
@@ -54,31 +54,44 @@ function looksOf(props: r<ActionAreaProps>): {
 }
 
 /**
- * iOS: the glass floats over the content with nothing around it, inside the
- * layout margins just above the home indicator (ui.md 1.7); both buttons are
- * drawn in one SwiftUI host inside one glass container, so neighbouring glass
- * is drawn together. The host sits in the module's scroll edge container
- * (AD0-104), so the page's content fades under the glass as under the
- * system's own bars and never runs through it; a build without the module
- * draws the host alone.
+ * iOS: the buttons inside the layout margins just above the home indicator
+ * (ui.md 1.7), both in one SwiftUI host, on an opaque area of the page's own
+ * colour that runs to the screen's bottom edge, as Android's does: no band, as
+ * its colour is the page's, and the page's content never runs through the
+ * button, around it or below it (AD0-104, AD1-2, AD0-54). The page's rows end
+ * a step above the buttons, where the area begins. The area is also the
+ * container of the module's scroll edge effect, which the system draws once the
+ * page has scrolled; a build without the module draws the same area as a view.
  */
-function IosArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
+function IosArea(
+  props: r<{
+    looks: ReturnType<typeof looksOf>;
+    bottom: number;
+    margin: number;
+    page: ColorValue;
+  }>,
+) {
   const theme = useTheme();
   const { primary, secondary } = props.looks;
+  const area = {
+    gap: theme.spacing[2],
+    paddingHorizontal: props.margin,
+    paddingTop: theme.layout.actionArea,
+    paddingBottom: props.bottom + theme.spacing[2],
+    backgroundColor: props.page,
+  } as const;
   const buttons = (
     <NativeHost matchContents={{ vertical: true }}>
-      <GlassEffectContainer spacing={theme.spacing[1]}>
-        <VStack spacing={theme.spacing[2]}>
-          {secondary === null ? null : <SwiftButtonPart look={secondary} />}
-          <SwiftButtonPart look={primary} />
-        </VStack>
-      </GlassEffectContainer>
+      <VStack spacing={theme.spacing[2]}>
+        {secondary === null ? null : <SwiftButtonPart look={secondary} />}
+        <SwiftButtonPart look={primary} />
+      </VStack>
     </NativeHost>
   );
   return scrollEdgeAvailable() ? (
-    <ScrollEdgeView>{buttons}</ScrollEdgeView>
+    <ScrollEdgeView style={area}>{buttons}</ScrollEdgeView>
   ) : (
-    buttons
+    <View style={area}>{buttons}</View>
   );
 }
 
@@ -98,12 +111,12 @@ function AndroidArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
   );
 }
 
-/** Where the area sits: floating over the content on iOS, an opaque band of the page's own colour on Android. */
+/** Where the area sits: at the screen's bottom, over the content; iOS pads and fills it in `IosArea`, Android here, in the page's own colour. */
 function areaStyle(
   theme: r<Theme>,
-  place: r<{ bottom: number; margin: number; page: ColorValue }>,
+  place: r<{ bottom: number; page: ColorValue }>,
 ) {
-  const { bottom, margin } = place;
+  const { bottom } = place;
   const edge = theme.layout.actionArea;
   const common = {
     position: "absolute",
@@ -112,12 +125,7 @@ function areaStyle(
     bottom: 0,
     gap: theme.spacing[2],
   } as const;
-  if (theme.platform === "ios")
-    return {
-      ...common,
-      paddingHorizontal: margin,
-      paddingBottom: bottom + theme.spacing[2],
-    };
+  if (theme.platform === "ios") return common;
   return {
     ...common,
     paddingHorizontal: edge,
@@ -130,9 +138,9 @@ function areaStyle(
 
 /**
  * The bottom of a screen: one primary action, always prominent (§0 R-4), and
- * an optional secondary above it. iOS: `glassProminent` in the accent and a
- * `glass` secondary (or a quieter glass text action), floating over the
- * content, which scrolls under it. Android: M3 Expressive's medium filled
+ * an optional secondary above it. iOS: the primary in the accent and a
+ * secondary in the inset fill (or a quieter text action), floating over the
+ * content, which ends above it. Android: M3 Expressive's medium filled
  * button, full width inside the margins, 16 dp above the navigation bar, a
  * tonal or text secondary above it, on the page's own colour with no band,
  * shadow or divider (ui.md 1.10). It reports the room it takes to its
@@ -148,19 +156,21 @@ export function ActionArea(props: r<ActionAreaProps>) {
   const page = useSurface(theme).fill;
   return (
     <View
-      style={areaStyle(theme, { bottom: insets.bottom, margin, page })}
+      style={areaStyle(theme, { bottom: insets.bottom, page })}
       onLayout={(event: r<LayoutChangeEvent>) =>
-        // The content's end sits a step above the area's top on iOS, where the area has no top padding.
-        report(
-          event.nativeEvent.layout.height +
-            (theme.platform === "ios" ? theme.layout.actionArea : 0),
-        )
+        // The area's own top padding is the step between the content's end and the buttons.
+        report(event.nativeEvent.layout.height)
       }
     >
       {theme.platform === "android" ? (
         <AndroidArea looks={looks} />
       ) : (
-        <IosArea looks={looks} />
+        <IosArea
+          looks={looks}
+          bottom={insets.bottom}
+          margin={margin}
+          page={page}
+        />
       )}
     </View>
   );

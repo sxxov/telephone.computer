@@ -83,6 +83,25 @@ export function labelStyleOf(
   return size === "small" ? "smallButton" : "button";
 }
 
+/** How wide a letter of a button's label runs, as a share of its font size: semibold system text, with room to spare. */
+const LETTER_EM = 0.6;
+
+/**
+ * Whether a button's label needs more than `room` points on one line at the text size now on the device, so
+ * its words wrap (iOS draws text only inside a width it is given). An estimate from the letters, made before
+ * the label is drawn; a label near the edge is the only one it can misjudge.
+ */
+export function labelWraps(
+  label: string,
+  style: r<{ fontSize: number; maxFontSizeMultiplier: number }>,
+  fontScale: number,
+  room: number,
+): boolean {
+  const size =
+    style.fontSize * Math.min(fontScale, style.maxFontSizeMultiplier);
+  return label.length * size * LETTER_EM > room;
+}
+
 /**
  * The size role of a labelled button's glyph (C142): 1em of the label, so the
  * role named for the label's type style. A chip's glyph is `smallButton` too.
@@ -199,6 +218,12 @@ export function symbolFile(
 }
 
 /**
+ * The glyphs the Material module draws itself, filled, because the symbol font draws outlines
+ * only (AD0-31): the module reads the name in place of a file.
+ */
+const BUILT_IN: Partial<Record<IconName, string>> = { send: "builtin:send" };
+
+/**
  * A glyph for the Material module's views on Android: the file its symbol
  * was drawn to at the size role of the control it sits in (the view tints it
  * and sets its own size, so the role is what the file is drawn at: sharp at
@@ -209,5 +234,6 @@ export function useModuleIcon(
   role: IconRole,
 ): string {
   const drawn = useNativeSymbol(name ?? "add", role, "primary");
-  return name === undefined ? "" : symbolFile(drawn.android);
+  if (name === undefined) return "";
+  return BUILT_IN[name] ?? symbolFile(drawn.android);
 }

@@ -13,7 +13,7 @@ right and that sentence is out of date.
 | --- | --- |
 | R-1 | A raised surface (list group, card, incoming bubble) is lighter than what it sits on, in light and dark, on both platforms, inside sheets too: a sheet that holds groups takes the page tone, and its groups are lighter. |
 | R-2 | Greys are pure greyscale wherever the app picks a colour, on both platforms (iOS included). System bars, menus, alerts and the keyboard keep their own materials. |
-| R-3 | Every button the app draws on iOS is Liquid Glass: the one primary `glassProminent`, the others `glass`, in content too. |
+| R-3 | Every button the app draws on iOS has the system's button look: the one primary a prominent fill in the accent, the others a flat fill in the surface's inset tone, in content too. The fills carry no glass material, because the glass drew a grey rim and a soft shadow under every fill on white, the border and shadow the owner rejected (art director round 1, AD1-1). Bar buttons, menus, the composer and other system components keep the system's own glass. |
 | R-4 | Each screen has one primary action, always drawn prominent. |
 | R-5 | Single choice is a radio on both platforms. Multiple choice is a leading round check on iOS and a checkbox on Android. |
 | R-6 | One search field look per platform. On list screens it sits at the top under the title and above any filter pills; pickers follow the picker's order (title, picked chats, help text, search, Select All, list). Android's is 48 dp. |
@@ -161,7 +161,7 @@ Each style also names its SwiftUI text style and weight and its Compose typograp
 
 ### 1.6 Surfaces and shadows
 
-- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Every button the app draws on iOS is glass too, in content as well (§0 R-3). Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass, except for the buttons of §0 R-3.
+- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Every button the app draws on iOS is a flat fill, in content as well (§0 R-3). Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass, except for the buttons of §0 R-3.
 - Grouped lists are the platform's: inset grouped on iOS, M3 Expressive segmented list groups on Android (section 1.10). A group is lighter than the page it sits on, in light and dark, on both platforms, and inside sheets too (§0 R-1).
 - The app draws no shadows, on custom views, cards or sheets (§0 R-9). System menus keep their own look ([C132](decisions.md)), and the iOS long-press preview drops its shadow where the system allows it. A modal overlay (a sheet, the reply sheet) dims what is behind it. The 2px rings on avatars and network badges are rings, not shadows.
 - No plain white box with a hairline border. One exception: the Google sign-in button keeps a white fill and a 1px hairline, because that is Google's official artwork. It is a button, not a card, option, list or sheet.
@@ -172,7 +172,7 @@ Each style also names its SwiftUI text style and weight and its Compose typograp
 - On iOS, the primary button is the system prominent glass button (`glassProminent`) in the accent. It spans the layout margins and sits just above the home indicator safe area. No bar or card sits around it.
 - Content scrolls under it with the platform's scroll edge effect.
 - Each screen has one primary button, always drawn prominent (§0 R-4). A secondary action is the system glass button stacked above the primary, or a bar button.
-- On iOS every other button the app draws is a glass button too, in content as well: a row's Retry, Invite, Revoke or Clear, and any "text button" or "link control" that section 3 names in content (bar buttons are the system's own) (§0 R-3).
+- On iOS every other button the app draws is a flat inset-fill button too, in content as well: a row's Retry, Invite, Revoke or Clear, and any "text button" or "link control" that section 3 names in content (bar buttons are the system's own) (§0 R-3).
 - A disabled button uses the system's disabled style.
 - Close buttons in sheets and modal flows are the system close button (the Close symbol) in the sheet's bar, never a "Cancel" text button. System confirmations keep text buttons such as Cancel and Delete.
 - On Android, the primary button is an M3 Expressive filled button in the primary colour, fully rounded, in the medium size, under the bottom action rule of section 1.10.
@@ -562,7 +562,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - Glass is the control layer that floats over content: navigation bars, toolbars and their buttons, the search field, sheets, menus, popovers, alerts, the composer and the floating primary button. The system draws it for system components. Every button the app draws is glass too (§0 R-3).
 - Content never uses glass: list rows, cards, message bubbles, the timeline, settings headers, empty states and illustrations. A button in content is not content in this sense: it is glass (§0 R-3). Content uses the page colours of section 1.2 and, where a quiet fill is needed, the app's greyscale fills (§0 R-2) or the standard materials.
-- Custom glass is the composer and every button the app draws, floating or in content (§0 R-3, a deliberate departure from Apple's guideline that glass is only for the control layer). Draw it with SwiftUI through `@expo/ui` (`glassEffect` with `interactive`, or the `glass` and `glassProminent` button styles), so it reacts to touch and follows the transparency, Reduce Transparency and Increase Contrast settings. Neighbouring glass pieces sit in one `GlassEffectContainer`, so they merge and morph together. Never glass inside glass, and never a second glass layer on a sheet's own glass, except for the buttons of §0 R-3.
+- Custom glass is the composer (§0 R-3: the buttons the app draws are flat fills, because glass drew a rim and a shadow under them on white, AD1-1). Draw it with SwiftUI through `@expo/ui` (`glassEffect` with `interactive`), so it reacts to touch and follows the transparency, Reduce Transparency and Increase Contrast settings. Neighbouring glass pieces sit in one `GlassEffectContainer`, so they merge and morph together. Never glass inside glass, and never a second glass layer on a sheet's own glass, except for the buttons of §0 R-3.
 - Use the regular glass variant. The clear variant is only for controls over photos or video, such as the photo viewer.
 - No custom shadows, borders or gradients on glass. The one gradient the owner asked for is the faded second suggestion ([C137](decisions.md)), drawn natively.
 
@@ -583,8 +583,8 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 ### 6.5 Buttons
 
-- The floating primary button is `glassProminent` in the accent (section 1.7), capsule, the large control size, inset to the layout margins, above the home indicator, with content scrolling under it. A secondary is `glass`, stacked above it in the same glass container, or a bar button.
-- Buttons inside content (a row's Link, Retry, Invite, Revoke) are glass too: `glass`, with `glassProminent` only for the screen's one primary (§0 R-3, R-4).
+- The floating primary button is a prominent fill in the accent (section 1.7, §0 R-3), capsule, the large control size, inset to the layout margins, above the home indicator, with content fading under it: the area's container runs to the screen's bottom edge, so the system's scroll edge effect covers the strip under the buttons too. A secondary is the inset fill, stacked above it, or a bar button.
+- Buttons inside content (a row's Link, Retry, Invite, Revoke) are flat fills too: the inset fill, with the accent only for the screen's one primary (§0 R-3, R-4).
 - Disabled buttons use the system's disabled style; a button never hides its label to show it is disabled.
 - A floating button always receives touches over a list: nothing (the search field, a toolbar, the list) may cover it or sit above it in hit testing.
 
@@ -622,7 +622,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.10 SF Symbols
 
 - Every icon is an SF Symbol from `src/ui/icons.ts`. Use the symbol's monochrome or hierarchical rendering in the label or secondary label colour; no multicolour symbols and no coloured backgrounds.
-- A symbol's weight matches the text beside it (semibold beside a semibold title or button) and its size follows that text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
+- A symbol is one weight step heavier than a semibold or bold label beside it (bold beside semibold; art director round 1, AD0-9), and takes the weight of regular or medium words, and its size follows that text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
 - Use the filled variant only where the system does (a selected state, a badge); outlines elsewhere.
 - Symbol animations (bounce, replace) only to confirm an action the person just took, and never when Reduce Motion is on.
 

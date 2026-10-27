@@ -7,7 +7,6 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import {
   Button as SwiftButton,
-  GlassEffectContainer,
   HStack,
   Image,
   ScrollView,
@@ -15,7 +14,6 @@ import {
 import {
   accessibilityLabel,
   buttonStyle,
-  font,
   foregroundStyle,
   frame,
   padding,
@@ -29,7 +27,7 @@ import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { spaceOf } from "../primitives/layout";
 import type { Theme } from "../theme/theme";
-import { nativeFont } from "../theme/typeStyles";
+import { symbolFont } from "../symbols";
 import { useTheme } from "../theme/useTheme";
 import { ComposeChipPart } from "./native/ChipAndroid";
 import { pillFill, SwiftChipPart } from "./native/ChipIos";
@@ -78,7 +76,7 @@ function itemLook(
 
 /**
  * iOS: the add button, last in the bar (AD0-23): a circle of the pills'
- * height in an unchosen pill's tinted glass, its plus 1em of the pills' words.
+ * height in an unchosen pill's quiet fill, its plus 1em of the pills' words.
  */
 function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
   const theme = useTheme();
@@ -97,7 +95,7 @@ function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
       <Image
         systemName={ICONS.add.ios}
         modifiers={[
-          font(nativeFont("smallButton", "ios")),
+          symbolFont("smallButton"),
           foregroundStyle(theme.color.text.primary),
           frame({ width: side, height: side }),
           ...pillFill(theme, false, quiet, "circle"),
@@ -108,9 +106,8 @@ function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
 }
 
 /**
- * iOS: one SwiftUI host, a horizontal scroll view of glass capsules in one
- * glass container, so neighbouring pills share the glass and the chosen one
- * moves between them; the scroll does not clip the glass at its edges.
+ * iOS: one SwiftUI host, a horizontal scroll view of flat capsules, the
+ * chosen one the accent; the scroll does not clip at its edges.
  */
 function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
   const theme = useTheme();
@@ -121,18 +118,16 @@ function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
         showsIndicators={false}
         modifiers={[scrollClipDisabled()]}
       >
-        <GlassEffectContainer spacing={theme.spacing[2]}>
-          <HStack
-            spacing={theme.spacing[2]}
-            modifiers={[padding({ horizontal: props.margin })]}
-          >
-            {props.items.map((item: r<ChipBarItem>) => {
-              const look = itemLook(item, props);
-              return <SwiftChipPart key={look.key} look={look} />;
-            })}
-            {props.add === undefined ? null : <SwiftAddPill add={props.add} />}
-          </HStack>
-        </GlassEffectContainer>
+        <HStack
+          spacing={theme.spacing[2]}
+          modifiers={[padding({ horizontal: props.margin })]}
+        >
+          {props.items.map((item: r<ChipBarItem>) => {
+            const look = itemLook(item, props);
+            return <SwiftChipPart key={look.key} look={look} />;
+          })}
+          {props.add === undefined ? null : <SwiftAddPill add={props.add} />}
+        </HStack>
       </ScrollView>
     </NativeHost>
   );

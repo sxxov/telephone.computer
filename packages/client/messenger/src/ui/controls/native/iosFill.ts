@@ -1,6 +1,5 @@
 import {
   background,
-  glassEffect,
   shapes,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
@@ -10,31 +9,19 @@ import type { ColorValue } from "react-native";
 export type IosOutline = "capsule" | "circle";
 
 /**
- * The fill of a control the kit draws on iOS (AD0-3): its colour as the
- * control's own content over its Liquid Glass (§0 R-3), so the glass gives
- * the press and the depth but never the grey rim that reads as a border on a
- * white surface. `glass: false` draws the fill alone: the chosen pill (R-7)
- * and every disabled control.
+ * The fill of a control the kit draws on iOS (AD0-3, AD1-1): its colour as a
+ * flat shape behind the control's content, with no Liquid Glass under it. The
+ * glass drew a grey rim and a soft shadow under every fill on a white surface,
+ * the border and shadow the owner rejected twice (§0 R-9), and grew and greyed
+ * a pressed pill (AD1-33). The press is the plain button's own dimming.
  */
 export function iosFill(
   fill: r<ColorValue>,
   outline: IosOutline,
-  glass: boolean,
 ): ModifierConfig[] {
   const shape = outline === "circle" ? shapes.circle() : shapes.capsule();
-  return [
-    background(fill, shape),
-    ...(glass
-      ? [
-          glassEffect({
-            glass: { variant: "regular", interactive: true, tint: fill },
-            shape: outline,
-          }),
-        ]
-      : []),
-  ];
+  return [background(fill, shape)];
 }
-
 /**
  * The fill of a disabled control (AD0-10, AD0-104): its fills drawn lowest
  * first, with no glass, so the disabled fill sits over the surface's own

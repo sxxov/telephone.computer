@@ -4,6 +4,7 @@ import {
   Image,
   ProgressView,
   Text as SwiftText,
+  ZStack,
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -13,6 +14,7 @@ import {
   foregroundStyle,
   frame,
   multilineTextAlignment,
+  opacity,
   padding,
   progressViewStyle,
   tint,
@@ -23,12 +25,15 @@ import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
 import { iosHitArea } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
+import { spaceOf } from "../../primitives/layout";
+import { symbolFont } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import {
   iosInk,
   labelStyleOf,
+  labelWraps,
   prominentFill,
   useDisabledFills,
   useQuietFill,
@@ -82,7 +87,6 @@ function capsule(
           ? prominentFill(theme, look.tone)
           : colors.quiet,
         "capsule",
-        true,
       );
   return [
     padding({ horizontal: theme.spacing[SIDE[look.size]] }),
@@ -94,40 +98,76 @@ function capsule(
 type LabelProps = {
   look: ButtonLook;
   theme: Theme;
-  /** As wide as the button's room: the bottom action, and any button at the large text sizes, whose words wrap. */
+  /** As wide as the button's room: the bottom action, whose words wrap. */
   wide: boolean;
+  /** The most a compact button's words may take before they wrap: the width of the page's content. */
+  bound: number;
   colors: Colors;
 };
 
-/** The glyph and the words, or the spinner of a busy button, in the button's capsule. */
-function Label(props: r<LabelProps>) {
+/** The glyph and the words of a button, in its type style. */
+function Words(props: r<LabelProps>) {
   const { look, theme } = props;
-  const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
-  const shape = capsule(theme, look, props.colors);
-  const ink = iosInk(theme, look);
-  if (look.busy)
-    return (
-      <HStack modifiers={[...wide, ...shape]}>
-        <ProgressView modifiers={[progressViewStyle("circular"), tint(ink)]} />
-      </HStack>
-    );
   // Every emphasis in the button style (semibold): with §0 R-3 a tertiary is drawn as a secondary (AD0-11).
-  const typeface = font(nativeFont(labelStyleOf(look.size, "ios"), "ios"));
-  const colour = foregroundStyle(ink);
+  const style = labelStyleOf(look.size, "ios");
+  const typeface = font(nativeFont(style, "ios"));
+  const colour = foregroundStyle(iosInk(theme, look));
+  // A compact button hugs its words, and a label longer than the page's content wraps at its words: the room a
+  // label needs is estimated (`labelWraps`), as SwiftUI wraps text only inside a width it is given.
+  const { fontScale } = useWindowDimensions();
+  const most = props.bound - 2 * theme.spacing[SIDE[look.size]];
+  const room =
+    props.wide ||
+    !labelWraps(look.label, theme.textStyle[style].rn, fontScale, most)
+      ? []
+      : [frame({ width: most })];
   return (
-    <HStack spacing={theme.spacing[1.5]} modifiers={[...wide, ...shape]}>
+    <HStack spacing={theme.spacing[1.5]}>
       {look.icon === undefined ? null : (
         <Image
           systemName={ICONS[look.icon].ios}
-          modifiers={[typeface, colour]}
+          // One weight step heavier than the semibold label beside it (AD0-9).
+          modifiers={[symbolFont(style), colour]}
         />
       )}
       <SwiftText
-        modifiers={[typeface, colour, multilineTextAlignment("center")]}
+        modifiers={[
+          typeface,
+          colour,
+          multilineTextAlignment("center"),
+          ...room,
+        ]}
       >
         {look.label}
       </SwiftText>
     </HStack>
+  );
+}
+
+/**
+ * The glyph and the words, or the spinner of a busy button, in the button's
+ * capsule. A busy button keeps its width (AD0-30): its words stay in the
+ * capsule, unseen, and the spinner sits over them in the words' colour.
+ */
+function Label(props: r<LabelProps>) {
+  const { look, theme } = props;
+  const wide = props.wide ? [frame({ maxWidth: Infinity })] : [];
+  const shape = capsule(theme, look, props.colors);
+  if (!look.busy)
+    return (
+      <HStack modifiers={[...wide, ...shape]}>
+        <Words {...props} />
+      </HStack>
+    );
+  return (
+    <ZStack modifiers={[...wide, ...shape]}>
+      <HStack modifiers={[opacity(0)]}>
+        <Words {...props} />
+      </HStack>
+      <ProgressView
+        modifiers={[progressViewStyle("circular"), tint(iosInk(theme, look))]}
+      />
+    </ZStack>
   );
 }
 
@@ -144,6 +184,8 @@ export function SwiftButtonPart(
 ) {
   const theme = useTheme();
   const { look } = props;
+  const { width } = useWindowDimensions();
+  const bound = width - 2 * (spaceOf(theme, "screenMargin", width) ?? 0);
   const colors = { quiet: useQuietFill(theme), fills: useDisabledFills(theme) };
   return (
     <SwiftButton
@@ -164,6 +206,7 @@ export function SwiftButtonPart(
         look={look}
         theme={theme}
         wide={props.wide ?? look.size === "large"}
+        bound={bound}
         colors={colors}
       />
     </SwiftButton>
@@ -172,15 +215,13 @@ export function SwiftButtonPart(
 
 /**
  * The iOS button in a host of its own: as wide as its layout for the bottom
- * action, else as wide as its label. From the large text sizes it takes the
- * width of its layout and its words wrap, so a long label is never cut off
- * or run off the screen (ui.md 6.11, AD0-105).
+ * action, else as wide as its words, at every text size (AD1-16). A compact
+ * button never takes its width from its layout: in a row or beside a
+ * neighbour its layout has none to give, and its words were drawn one letter
+ * to a line. A label longer than the page's content wraps at its words.
  */
 export function IosButton(props: r<{ look: ButtonLook; layout: Layout }>) {
-  const theme = useTheme();
-  const { fontScale } = useWindowDimensions();
-  const wide =
-    props.look.size === "large" || fontScale >= theme.layout.largeTextFrom;
+  const wide = props.look.size === "large";
   return (
     <NativeHost
       layout={props.layout}

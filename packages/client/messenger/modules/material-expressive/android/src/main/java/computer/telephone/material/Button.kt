@@ -105,6 +105,13 @@ internal class ButtonLook(
   val border: ComposeColor? = null
 )
 
+/**
+ * The room between a button's icon and its words (AD0-19): 4 dp for every size. The symbol's
+ * drawn glyph keeps about 4 dp of its own room inside its box, so the words stand 8 dp from the
+ * glyph the eye sees, as the XS button draws it; the sizes' own 8 dp read as 12.
+ */
+internal val ICON_GAP = 4.dp
+
 /** The spinner's line width at a button's icon size: Material's 4 dp line is too heavy at 18 to 24 dp. */
 internal val SPINNER_STROKE = 2.dp
 
@@ -114,7 +121,7 @@ private fun RowScope.ButtonLabel(look: ButtonLook, height: Dp) {
   val words: @Composable RowScope.() -> Unit = {
     if (look.icon.isNotEmpty()) {
       UriIcon(look.icon, ButtonDefaults.iconSizeFor(height), LocalContentColor.current)
-      Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+      Spacer(Modifier.width(ICON_GAP))
     }
     Text(
       text = look.label,

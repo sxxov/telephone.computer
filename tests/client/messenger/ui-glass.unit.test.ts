@@ -78,7 +78,7 @@ function stacked(over: r<Record<string, unknown>> = {}) {
   });
 }
 
-test("the composer's row is one glass group in one SwiftUI host; the pieces above it draw no glass of their own but the chip's", () => {
+test("the composer's row is one glass group in one SwiftUI host; the pieces above it, the chip included, draw no glass of their own (AD1-1)", () => {
   useThemeKind("ios");
   const tree = stacked();
   // React Native glass is not used: the row's glass is the host's, so the attach menu, the field's capsule and Send blend.
@@ -90,10 +90,11 @@ test("the composer's row is one glass group in one SwiftUI host; the pieces abov
   expect(rows).toHaveLength(1);
   expect(rows[0]?.props.spacing).toBe(8);
   // The attach button, the field's capsule and Send are inside it, in one row aligned at the bottom.
+  // Send is the kit's flat accent circle (AD1-1): the attach menu and the field are its two glass pieces.
   const [row] = nodes(rows[0], "HStack");
   expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
-  expect(glassIn(rows[0]).length).toBe(3);
-  // The chip is its own host with its own container, and the notice is a surface, not glass.
+  expect(glassIn(rows[0]).length).toBe(2);
+  // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass.
   expect(nodes(tree, "SwiftHost")).toHaveLength(2);
 });
 
@@ -110,7 +111,7 @@ test("no glass is drawn inside other glass, in the composer on either platform",
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const tree = stacked();
-    expect(glassIn(tree).length).toBeGreaterThan(3);
+    expect(glassIn(tree).length).toBeGreaterThanOrEqual(2);
     expect(glassInsideGlass(tree)).toEqual([]);
   }
   useThemeKind("android");

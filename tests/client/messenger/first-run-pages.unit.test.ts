@@ -572,7 +572,7 @@ test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0
         "Turn on notifications",
       ]);
       expect(buttons.map((button) => iosStyleOf(button))).toEqual([
-        "glassProminent",
+        "prominent",
       ]);
     } else {
       const turnOn = pressable(tree, "Turn on notifications").props

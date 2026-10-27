@@ -69,12 +69,12 @@ async function drawOn(
 const style = (node: r<Node> | undefined) =>
   node === undefined ? undefined : modifierOf(node, "buttonStyle").style;
 
-/** The fill a pill's frame draws on iOS: its colour, and whether glass sits under it. */
+/** The fill a pill's frame draws on iOS: its colour, flat; a pill with glass under it (AD1-1) is a failure. */
 const iosFill = (node: r<Node> | undefined) => {
   const modifiers = modifiersOf(node!);
   const fill = modifiers.find((m) => m.$type === "background")?.style;
   return modifiers.some((m) => m.$type === "glassEffect")
-    ? { glassTint: fill }
+    ? { glass: fill }
     : { flat: fill };
 };
 
@@ -105,14 +105,14 @@ test("Chip: a pill's quiet fill is the inset tone of the surface it sits on, so 
         }),
       });
       if (android) return nodes(tree, "ChipView")[0]?.props.containerColor;
-      return iosFill(nodes(tree, "HStack")[0]).glassTint;
+      return iosFill(nodes(tree, "HStack")[0]).flat;
     };
     expect(await fillOn(undefined)).toBe(surface.screen.inset);
     expect(await fillOn("modal")).toBe(surface.modal.inset);
   }
 });
 
-test("Chip: the chosen filter is the flat accent with no glass; the others are glass tinted with the quiet fill (R-7, AD0-3, AD0-22)", async () => {
+test("Chip: the chosen filter is the flat accent; the others are the flat quiet fill; no pill draws glass, a rim or a shadow (R-7, AD0-3, AD0-22, AD1-1)", async () => {
   const chosen = { label: "Work", selected: true, onPress: noop };
   const ios = await drawOn("ios", Chip, chosen);
   const [button] = nodes(ios, "SwiftButton");
@@ -128,7 +128,7 @@ test("Chip: the chosen filter is the flat accent with no glass; the others are g
   );
   const quiet = await drawOn("ios", Chip, { ...chosen, selected: false });
   expect(iosFill(nodes(quiet, "HStack")[0])).toEqual({
-    glassTint: env.theme.color.surface.screen.inset,
+    flat: env.theme.color.surface.screen.inset,
   });
   // Android: the module's pill-shaped chip, the chosen one in the accent, an unchosen one a quiet fill with no outline.
   const [filter] = nodes(await drawOn("android", Chip, chosen), "ChipView");
@@ -157,7 +157,7 @@ test("Chip: a small action is the small secondary Button, so Clear is one contro
   const ios = await drawOn("ios", Chip, clear);
   const [button] = nodes(ios, "SwiftButton");
   expect(button?.props.role).toBe("destructive");
-  expect(iosStyleOf(button)).toBe("glass");
+  expect(iosStyleOf(button)).toBe("quiet");
   expect(modifierOf(nodes(ios, "HStack")[0]!, "frame").minHeight).toBe(
     env.theme.size.control.button.small,
   );
@@ -188,10 +188,10 @@ test("Chip: an entry's remove mark sits inside the pill, is its own button, and 
   const ios = await drawOn("ios", Chip, entry);
   const buttons = nodes(ios, "SwiftButton");
   expect(buttons).toHaveLength(2);
-  // One glass pill holds both: the words and the mark.
+  // One flat pill holds both: the words and the mark.
   const [pill] = nodes(ios, "HStack");
   expect(nodes(pill, "SwiftButton")).toHaveLength(2);
-  expect(iosFill(pill).glassTint).toBe(env.theme.color.surface.screen.inset);
+  expect(iosFill(pill).flat).toBe(env.theme.color.surface.screen.inset);
   expect(modifierOf(buttons[1]!, "accessibilityLabel").label).toBe(
     "Remove Mei",
   );
@@ -222,7 +222,7 @@ const SPACES = [
   { key: "family", label: "Family", icon: "home" },
 ];
 
-test("ChipBar on iOS: one host, a sideways scroll of glass pills in one glass container, unclipped, the add pill last", async () => {
+test("ChipBar on iOS: one host, a sideways scroll of flat pills, unclipped, the add pill last", async () => {
   const chosen: string[] = [];
   const tree = await drawOn("ios", ChipBar, {
     items: SPACES,
@@ -240,7 +240,7 @@ test("ChipBar on iOS: one host, a sideways scroll of glass pills in one glass co
   expect(modifiersOf(scroll!).map((m) => m.$type)).toContain(
     "scrollClipDisabled",
   );
-  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(1);
+  expect(nodes(tree, "GlassEffectContainer")).toHaveLength(0);
   const buttons = nodes(tree, "SwiftButton");
   // A count follows its label in the quieter grey (AD0-38); the chosen pill is the flat accent.
   expect(buttons.map((b) => modifierOf(b, "accessibilityLabel").label)).toEqual(
@@ -254,20 +254,21 @@ test("ChipBar on iOS: one host, a sideways scroll of glass pills in one glass co
   expect(
     buttons.slice(0, 3).map((b) => iosFill(nodes(b, "HStack")[0])),
   ).toEqual([
-    { glassTint: env.theme.color.surface.screen.inset },
+    { flat: env.theme.color.surface.screen.inset },
     { flat: env.theme.color.accent.fill },
-    { glassTint: env.theme.color.surface.screen.inset },
+    { flat: env.theme.color.surface.screen.inset },
   ]);
-  // The add pill: a circle of the pills' height in an unchosen pill's glass (AD0-23).
+  // The add pill: a circle of the pills' height in an unchosen pill's flat fill (AD0-23).
   const [plus] = nodes(buttons[3], "SwiftImage");
   expect(modifierOf(plus!, "frame")).toMatchObject({
     width: env.theme.size.control.chip,
     height: env.theme.size.control.chip,
   });
-  expect(modifierOf(plus!, "glassEffect")).toMatchObject({
-    shape: "circle",
-    glass: { tint: env.theme.color.surface.screen.inset },
+  expect(modifierOf(plus!, "background")).toMatchObject({
+    style: env.theme.color.surface.screen.inset,
+    extra: { shape: "circle" },
   });
+  expect(modifiersOf(plus!).map((m) => m.$type)).not.toContain("glassEffect");
   (buttons[2]?.props.onPress as () => void)();
   expect(chosen).toEqual(["family"]);
 });
@@ -489,7 +490,7 @@ test("the back rule: a page with a large title has the chevron alone on iOS (R-8
   expect(android.largeTitle).toEqual({});
 });
 
-test("the bar's leading action can be the person's avatar: a round button in the platform's target, the avatar filling iOS's glass circle with no glass of its own", async () => {
+test("the bar's leading action can be the person's avatar: a round button in the platform's target, sitting in the same system glass circle as the bar's other buttons on iOS (AD0-87)", async () => {
   for (const [kind, size] of [
     ["ios", 44],
     ["android", 32],
@@ -506,7 +507,8 @@ test("the bar's leading action can be the person's avatar: a round button in the
       (node: r<Node>) => node.props.placement === "left",
     );
     const [item] = nodes(left, "Stack.Toolbar.View");
-    expect(item?.props.hidesSharedBackground).toBe(kind === "ios");
+    // The system's shared glass stays behind it: the bar's two corners are one treatment.
+    expect(item?.props.hidesSharedBackground).toBeUndefined();
     expect(text(item)).toBe("AR");
     const avatar = nodes(item, "View").find(
       (node: r<Node>) => styleOf(node).width === size,

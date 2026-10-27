@@ -152,8 +152,8 @@ test("that button is the kit's icon button: secondary, small, with the insert gl
   const ios = (await group({}, "ios")).tree;
   const inGroup = pressable(ios, FILL).props.native as Node;
   expect(inGroup.type).toBe(reference("ios").type);
-  // iOS: the system's glass style (the quiet one; the prominent style is Send's) and the insert glyph.
-  expect(iosStyleOf(inGroup)).toBe("glass");
+  // iOS: the kit's quiet fill (the prominent one is Send's) and the insert glyph.
+  expect(iosStyleOf(inGroup)).toBe("quiet");
   const kinds = (node: r<Node>) =>
     modifiersOf(node).map((modifier) => modifier.$type);
   expect(kinds(inGroup)).toEqual(kinds(reference("ios")));

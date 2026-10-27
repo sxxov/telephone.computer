@@ -21,7 +21,7 @@ import { iosHitArea } from "../primitives/nativeModifiers";
 import { ICONS, type IconName } from "../icons";
 import { Menu } from "../overlays/Menu";
 import { iosDisabledFill, iosFill } from "./native/iosFill";
-import { useGlyphBox } from "../primitives/iconSize";
+import { symbolWeight, useGlyphBox } from "../primitives/iconSize";
 import { useLayout } from "../primitives/layout";
 import type {
   ActionTone,
@@ -64,8 +64,8 @@ export type IconButtonProps = IconButtonPress & {
   /** Required: the button shows no words, so this is all a screen reader has. */
   accessibilityLabel: string;
   /**
-   * `primary` is filled (Send); `secondary` (the default) is glass on iOS and
-   * tonal on Android, a quiet button with a visible fill (the suggestion's
+   * `primary` is filled (Send); `secondary` (the default) is the inset fill on
+   * iOS and tonal on Android, a quiet button with a visible fill (the suggestion's
    * Fill, R3-27); `tertiary` is the glyph alone, for a mark inside a field or a pill.
    */
   emphasis?: Emphasis;
@@ -91,11 +91,11 @@ function iosGlyphInk(theme: r<Theme>, look: r<IconLook>): ColorValue {
 }
 
 /**
- * iOS: an icon button's circle (AD0-3, AD0-10, AD0-28): the theme's size for
- * its size, filled with the accent (the primary) or the surface's inset fill
- * (a secondary) over Liquid Glass (§0 R-3), so at both sizes it is a visible
- * filled circle with no grey rim; disabled, the disabled fill over the
- * surface's colour with no glass. A tertiary is the glyph alone.
+ * iOS: an icon button's circle (AD0-3, AD0-10, AD0-28, AD1-1): the theme's size
+ * for its size, filled flat with the accent (the primary) or the surface's
+ * inset fill (a secondary), so at both sizes it is a visible filled circle with
+ * no rim and no shadow; disabled, the disabled fill over the surface's colour.
+ * A tertiary is the glyph alone.
  */
 function iosCircle(
   theme: r<Theme>,
@@ -114,7 +114,6 @@ function iosCircle(
           ? prominentFill(theme, look.tone)
           : colors.quiet,
         "circle",
-        true,
       );
   return [frame({ width: side, height: side }), ...fill];
 }
@@ -130,11 +129,11 @@ function iosDisabledCircle(
 }
 
 /**
- * The SwiftUI button of an icon button on iOS: a filled glass circle in the
- * accent or the quiet fill, or the glyph alone (tertiary) in the secondary
- * grey. It has no host, so a row that shares one glass container with other
- * SwiftUI parts (the composer's) places it itself, as the chip bar places
- * its pills; alone it gets one from `IosIconButton`.
+ * The SwiftUI button of an icon button on iOS: a filled circle in the accent
+ * or the quiet fill, or the glyph alone (tertiary) in the secondary grey. It
+ * has no host, so a row that shares one glass container with other SwiftUI
+ * parts (the composer's) places it itself, as the chip bar places its pills;
+ * alone it gets one from `IosIconButton`.
  */
 export function SwiftIconButton(props: r<{ look: IconLook }>) {
   const theme = useTheme();
@@ -162,8 +161,8 @@ export function SwiftIconButton(props: r<{ look: IconLook }>) {
         <Image
           systemName={ICONS[look.icon].ios}
           modifiers={[
-            // The glyph's weight matches the semibold labels of the buttons beside it.
-            font({ size: glyph, weight: "semibold" }),
+            // One weight step heavier than the semibold labels of the buttons beside it (AD0-9).
+            font({ size: glyph, weight: symbolWeight("semibold") }),
             foregroundStyle(ink),
             ...circle,
           ]}
@@ -244,7 +243,7 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
 
 /**
  * A button that is a glyph, in the platform's touch target (44 pt, 48 dp)
- * whatever its drawn size: a Liquid Glass circle on iOS (§0 R-3), M3
+ * whatever its drawn size: a filled circle on iOS (AD1-1), M3
  * Expressive's icon button on Android. With `menu` in place of `onPress` it
  * opens that menu: the hook-in is the kit's `Menu`, which owns the trigger
  * of every menu (UL-14), so emphasis, size and busy do not apply to it.

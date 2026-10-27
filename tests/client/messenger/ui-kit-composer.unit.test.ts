@@ -119,7 +119,7 @@ test("iOS: the row is one SwiftUI host and one glass container; Send is the prom
     const styles = nodes(tree, "SwiftButton")
       .filter((button) => !("label" in button.props))
       .map((button) => iosStyleOf(button));
-    expect(styles).toEqual(["plain", "glassProminent"]);
+    expect(styles).toEqual(["plain", "prominent"]);
     expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("glass");
     // The field's capsule is glass, and no glass sits inside it but the field's own pieces.
     const [capsule] = nodes(tree, "HStack").filter((stack) =>
@@ -129,8 +129,7 @@ test("iOS: the row is one SwiftUI host and one glass container; Send is the prom
     expect(
       nodes(capsule, "SwiftButton").every(
         (button) =>
-          iosStyleOf(button) !== "glass" &&
-          iosStyleOf(button) !== "glassProminent",
+          iosStyleOf(button) !== "quiet" && iosStyleOf(button) !== "prominent",
       ),
     ).toBe(true);
   }

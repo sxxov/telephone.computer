@@ -121,9 +121,9 @@ test("with a store listing Update is the one prominent button and Back to chats 
   (update.props.onPress as () => void)();
   (back.props.onPress as () => void)();
   expect(calls).toEqual(["update", "back"]);
-  // The screen's one primary is Update (R-4); going back is the glass one beside it.
-  expect(iosStyleOf(update.props.native as Node)).toBe("glassProminent");
-  expect(iosStyleOf(back.props.native as Node)).toBe("glass");
+  // The screen's one primary is Update (R-4); going back is the quiet one beside it.
+  expect(iosStyleOf(update.props.native as Node)).toBe("prominent");
+  expect(iosStyleOf(back.props.native as Node)).toBe("quiet");
   // Nothing says the link is missing.
   expect(words(tree)).not.toContain("no store link");
   // The same two buttons on Android.
@@ -151,7 +151,7 @@ test("without a store listing there is no Update, Back to chats is the one prima
     iosStyleOf(
       pressable(view({ storeUrl: null }), "Back to chats").props.native as Node,
     ),
-  ).toBe("glassProminent");
+  ).toBe("prominent");
 });
 
 test("a store that could not be opened is said, and the button stays", () => {

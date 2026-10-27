@@ -53,21 +53,37 @@ export function iconMetrics(
   );
 }
 
+/** The weights an SF Symbol is drawn at beside words. */
+type SymbolWeight = "regular" | "medium" | "semibold" | "bold" | "heavy";
+
+/**
+ * The weight of a symbol beside words in a weight (AD0-9, decided in round 1):
+ * one step heavier than a semibold or bold label, because a symbol drawn at the
+ * words' own weight reads thinner than the letters beside it; a regular or
+ * medium label keeps the symbol at its own weight.
+ */
+export function symbolWeight(
+  label: "regular" | "medium" | "semibold" | "bold",
+): SymbolWeight {
+  if (label === "semibold") return "bold";
+  return label === "bold" ? "heavy" : label;
+}
+
 /**
  * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9):
- * beside words, the weight of those words' type style, so a glyph beside a
- * semibold label is semibold; on its own, or inside an avatar or a box of its
- * own, the symbol's own weight (undefined). Android's Material Symbols are
- * drawn from one weight of the font.
+ * beside words, one step heavier than those words' type style when that is
+ * semibold or bold (`symbolWeight`); on its own, or inside an avatar or a box
+ * of its own, the symbol's own weight (undefined). Android's Material Symbols
+ * are drawn from one weight of the font.
  */
 export function iconWeight(
   theme: r<Pick<Theme, "platform" | "size">>,
   size: IconRole | r<AvatarGlyph | Fitted>,
-): "regular" | "medium" | "semibold" | "bold" | undefined {
+): SymbolWeight | undefined {
   if (theme.platform !== "ios" || typeof size !== "string") return undefined;
   const spec = theme.size.icon[size];
   return spec.kind === "text"
-    ? nativeFont(spec.style, "ios").weight
+    ? symbolWeight(nativeFont(spec.style, "ios").weight)
     : undefined;
 }
 

@@ -14,6 +14,9 @@ class KeyEvent(@Field val key: String = "") : Record
 /** A button was pressed. */
 class PressEvent : Record
 
+/** A segment of the connected button group was chosen. */
+class SegmentEvent(@Field val key: String = "") : Record
+
 /** The leading icon of the search field was pressed. */
 class LeadingPressEvent : Record
 
@@ -22,8 +25,8 @@ class QueryEvent(@Field val query: String = "") : Record
 
 /**
  * Material 3 Expressive components that `@expo/ui` 57 does not expose (DR-16, UL-07, UL-07b):
- * the menu, buttons and icon buttons at the Expressive sizes, the pill-shaped filter chip, and a
- * 48 dp search field. Each view is drawn inside `@expo/ui`'s Compose host, which supplies
+ * the menu, buttons and icon buttons at the Expressive sizes, the pill-shaped filter chip, the
+ * connected button group and a 48 dp search field. Each view is drawn inside `@expo/ui`'s Compose host, which supplies
  * `MaterialExpressiveTheme`, the monochrome scheme and the content colour.
  */
 class MaterialExpressiveModule : Module() {
@@ -59,6 +62,14 @@ class MaterialExpressiveModule : Module() {
 
       Content { props ->
         ChipContent(props) { onChipPress(PressEvent()) }
+      }
+    }
+
+    View<SegmentedControlProps>("SegmentedControlView") {
+      val onSegmentChosen by Event<SegmentEvent>()
+
+      Content { props ->
+        SegmentedControlContent(props) { key -> onSegmentChosen(SegmentEvent(key)) }
       }
     }
 

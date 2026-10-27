@@ -12,10 +12,12 @@ import {
   type ColorValue,
   type ImageSourcePropType,
 } from "react-native";
+import { font, type ModifierConfig } from "@expo/ui/swift-ui/modifiers";
 import { ICONS, type IconName } from "./icons";
-import type { IconRole } from "./primitives/iconSize";
+import { symbolWeight, type IconRole } from "./primitives/iconSize";
 import { toneColor, useControlState, type IconTone } from "./primitives/tone";
 import { glyphSizeOf, type GlyphSize } from "./theme/glyph";
+import { nativeFont, type TypeStyleName } from "./theme/typeStyles";
 import { useTheme } from "./theme/useTheme";
 
 /**
@@ -29,6 +31,16 @@ import { useTheme } from "./theme/useTheme";
 export function loadSymbolFont(): Promise<void> {
   if (Platform.OS !== "android") return Promise.resolve();
   return loadAsync({ [regular.name]: regular.font });
+}
+
+/**
+ * iOS: the font of an SF Symbol drawn in a SwiftUI host beside the words of a type style
+ * (`Image` next to `Text`): the style's size, one weight step heavier than its label when
+ * that is semibold or bold (AD0-9), as the React Native `Icon` draws it.
+ */
+export function symbolFont(style: TypeStyleName): ModifierConfig {
+  const label = nativeFont(style, "ios");
+  return font({ ...label, weight: symbolWeight(label.weight) });
 }
 
 /** The symbols bars and toolbars draw, drawn at start; add one when a bar item uses it. */

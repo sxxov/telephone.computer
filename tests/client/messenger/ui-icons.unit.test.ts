@@ -94,6 +94,12 @@ test("the table covers every Space glyph the contract offers and the network bad
   ]);
 });
 
+test("Encryption's lock is the outline glyph, like every other row glyph, and a voice message has a glyph of its own, not the document's (AD1-28, AD0-96)", () => {
+  expect(ICONS.lock.ios).toBe("lock");
+  expect(ICONS.voice).toEqual({ ios: "waveform", android: "graphic_eq" });
+  expect(ICONS.voice).not.toEqual(ICONS.document);
+});
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     if (entry.name === "node_modules" || entry.name === ".expo") return [];

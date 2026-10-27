@@ -144,25 +144,47 @@ test("iOS: the filled destructive button's label is white in both appearances (A
   );
 });
 
-test("iOS: from the large text sizes a button spans its layout and its words wrap, so a long label never runs off (AD0-105)", async () => {
+test("iOS: at the large text sizes a compact button keeps the width of its words, in a row or beside another, and a long label wraps within the page's content (AD0-105, AD1-16)", async () => {
   const props = { label: "A long label", onPress: noop };
   const compact = await drawOn("ios", Button, props);
   expect(nodes(compact, "SwiftHost")[0]?.props.matchContents).toBe(true);
   useThemeKind("ios");
   env.window.fontScale = env.theme.layout.largeTextFrom;
-  const large = await drawOn("ios", Button, props);
-  expect(nodes(large, "SwiftHost")[0]?.props.matchContents).toEqual({
+  for (const size of ["small", "medium"] as const) {
+    const large = await drawOn("ios", Button, { ...props, size });
+    // The host takes its width from the words: a layout with no width to give (a row, a centred child) never collapses it.
+    expect(nodes(large, "SwiftHost")[0]?.props.matchContents).toBe(true);
+    // A short label has no room set: the capsule hugs it.
+    expect(
+      modifiersOf(nodes(large, "SwiftText")[0]!).map((m) => m.$type),
+    ).not.toContain("frame");
+    // A label longer than the page's content wraps at its words, in the page's content width, never at a neighbour's.
+    const long = await drawOn("ios", Button, {
+      ...props,
+      size,
+      label:
+        "A label that is far longer than a page of this width can hold on one line",
+    });
+    const bound =
+      env.window.width - 2 * (env.theme.layout.screenMargins.list as number);
+    expect(
+      modifierOf(nodes(long, "SwiftText")[0]!, "frame").width,
+    ).toBeLessThan(bound);
+  }
+  // The bottom action spans its layout and its words wrap.
+  const bottom = await drawOn("ios", Button, { ...props, size: "large" });
+  expect(nodes(bottom, "SwiftHost")[0]?.props.matchContents).toEqual({
     vertical: true,
   });
-  expect(modifierOf(nodes(large, "HStack")[0]!, "frame").maxWidth).toBe(
+  expect(modifierOf(nodes(bottom, "HStack")[0]!, "frame").maxWidth).toBe(
     Infinity,
   );
 });
 
-test("iOS: a symbol beside words takes their weight; a standalone one keeps its own (AD0-9)", () => {
+test("iOS: a symbol beside a semibold label is one weight step heavier; beside regular words it takes theirs; a standalone one keeps its own (AD0-9)", () => {
   useThemeKind("ios");
   const beside = draw(Icon, { name: "people", size: "smallButton" });
-  expect(nodes(beside, "SymbolView")[0]?.props.weight).toBe("semibold");
+  expect(nodes(beside, "SymbolView")[0]?.props.weight).toBe("bold");
   const body = draw(Icon, { name: "people", size: "body" });
   expect(nodes(body, "SymbolView")[0]?.props.weight).toBe("regular");
   const alone = draw(Icon, { name: "people", size: "row" });
@@ -236,4 +258,45 @@ test("iOS: the prominent bar button is tinted with the accent and its own ink, n
     tintColor: env.theme.color.accent.fill,
     style: { color: env.theme.color.text.onAccent },
   });
+});
+
+test("iOS: a glyph in a button or a pill is one weight step heavier than its semibold label, the glyph of an icon button too (AD0-9)", async () => {
+  for (const kind of IOS) {
+    const withIcon = await drawOn(kind, Button, {
+      label: "Link",
+      icon: "add",
+      onPress: noop,
+    });
+    expect(modifierOf(nodes(withIcon, "SwiftImage")[0]!, "font").weight).toBe(
+      "bold",
+    );
+    expect(modifierOf(nodes(withIcon, "SwiftText")[0]!, "font").weight).toBe(
+      "semibold",
+    );
+    const alone = await drawOn(kind, IconButton, {
+      icon: "send",
+      accessibilityLabel: "Send",
+      onPress: noop,
+    });
+    expect(modifierOf(nodes(alone, "SwiftImage")[0]!, "font").weight).toBe(
+      "bold",
+    );
+  }
+});
+
+test("Android: the send button draws the module's own filled paper plane, every other glyph the drawn symbol (AD0-31)", async () => {
+  await warmRoles(["send", "add"], env.theme.color.text.primary);
+  const send = await drawOn("android", IconButton, {
+    icon: "send",
+    accessibilityLabel: "Send",
+    emphasis: "primary",
+    onPress: noop,
+  });
+  expect(nodes(send, "IconButtonView")[0]?.props.icon).toBe("builtin:send");
+  const add = await drawOn("android", IconButton, {
+    icon: "add",
+    accessibilityLabel: "Add",
+    onPress: noop,
+  });
+  expect(nodes(add, "IconButtonView")[0]?.props.icon).not.toBe("builtin:send");
 });

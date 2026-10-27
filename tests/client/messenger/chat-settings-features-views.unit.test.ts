@@ -563,10 +563,12 @@ test("the gallery's scope is the native segmented control: Media, Links and Docs
           label: text(node),
           key: modifierOf(node, "tag").tag as string,
         }))
-      : nodes(tree, "ToggleButton").map((node) => ({
-          label: text(node),
-          key: "",
-        }));
+      : (
+          nodes(tree, "ConnectedButtonGroupView")[0]?.props.segments as {
+            key: string;
+            label: string;
+          }[]
+        ).map((segment) => ({ label: segment.label, key: segment.key }));
   for (const kind of KINDS) {
     useThemeKind(kind);
     picked.length = 0;
@@ -594,18 +596,22 @@ test("the gallery's scope is the native segmented control: Media, Links and Docs
       choose("elsewhere");
       expect(picked).toEqual(["docs", "media", "links"]);
     } else {
-      // M3 Expressive's button group (AD0-57): one toggle button per shelf, the chosen one checked.
-      expect(
-        modifierOf(nodes(tree, "Row")[0]!, "semantics").contentDescription,
-      ).toBe("Show");
-      const buttons = nodes(tree, "ToggleButton");
-      expect(buttons.map((node) => node.props.checked)).toEqual([
-        false,
-        true,
-        false,
+      // M3 Expressive's connected button group (AD0-57, AD1-4): one segment per shelf, the chosen one marked.
+      const [group] = nodes(tree, "ConnectedButtonGroupView");
+      expect(group?.props).toMatchObject({
+        description: "Show",
+        selected: "links",
+      });
+      expect(options(tree, kind).map((option) => option.key)).toEqual([
+        "media",
+        "links",
+        "docs",
       ]);
-      call(buttons[2]!, "onCheckedChange");
-      call(buttons[0]!, "onCheckedChange");
+      const choose = group?.props.onSegmentChosen as (
+        event: r<{ nativeEvent: { key: string } }>,
+      ) => void;
+      choose({ nativeEvent: { key: "docs" } });
+      choose({ nativeEvent: { key: "media" } });
       expect(picked).toEqual(["docs", "media"]);
     }
     // Before the first read each shelf is named without a count.

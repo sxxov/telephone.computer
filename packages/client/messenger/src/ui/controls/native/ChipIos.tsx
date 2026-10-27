@@ -1,6 +1,5 @@
 import {
   Button as SwiftButton,
-  GlassEffectContainer,
   HStack,
   Image,
   Text as SwiftText,
@@ -21,6 +20,7 @@ import type { Layout } from "../../primitives/placement";
 import { iosHitArea } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
 import type { Theme } from "../../theme/theme";
+import { symbolFont } from "../../symbols";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
 import { chipInk, countInk, removeLabel, type ChipLook } from "../chipLook";
@@ -28,10 +28,10 @@ import { useQuietFill } from "../look";
 import { iosFill, type IosOutline } from "./iosFill";
 
 /**
- * The fill of a pill (AD0-3, AD0-22): the chosen filter is the flat accent,
- * with no glass and no rim (§0 R-7); every other pill is the surface's inset
- * fill over its Liquid Glass (R-3), so on white it reads as a filled
- * control, as Android's quiet fill does, and not as a bordered pill.
+ * The fill of a pill (AD0-3, AD0-22, AD1-1): the chosen filter is the flat
+ * accent (§0 R-7); every other pill is the surface's inset fill, flat as well,
+ * so on white it reads as a filled control, as Android's quiet fill does, with
+ * no rim or shadow, and a pressed pill keeps its shape (AD1-33).
  */
 export function pillFill(
   theme: r<Theme>,
@@ -39,9 +39,7 @@ export function pillFill(
   quiet: r<ColorValue>,
   outline: IosOutline,
 ): ModifierConfig[] {
-  return chosen
-    ? iosFill(theme.color.accent.fill, outline, false)
-    : iosFill(quiet, outline, true);
+  return iosFill(chosen ? theme.color.accent.fill : quiet, outline);
 }
 
 /** The pill's frame: the chip height of the theme, its words a step in from the ends. */
@@ -60,7 +58,10 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
   return (
     <>
       {look.icon === undefined ? null : (
-        <Image systemName={ICONS[look.icon].ios} modifiers={[typeface, ink]} />
+        <Image
+          systemName={ICONS[look.icon].ios}
+          modifiers={[symbolFont("smallButton"), ink]}
+        />
       )}
       <SwiftText modifiers={[typeface, ink]}>{look.label}</SwiftText>
       {look.count === undefined ? null : (
@@ -74,7 +75,7 @@ function Words(props: r<{ look: ChipLook; theme: Theme }>) {
   );
 }
 
-/** A filter pill: one press, its glass or the chosen accent around its words. */
+/** A filter pill: one press, its quiet fill or the chosen accent around its words. */
 function FilterPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
   const theme = useTheme();
   const { look } = props;
@@ -104,7 +105,7 @@ function FilterPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
 }
 
 /**
- * An entry: one glass pill with its words and, inside it at the end, the one
+ * An entry: one pill with its words and, inside it at the end, the one
  * remove mark (AD0-24, AD0-101), the grey filled circle-x at the size of the
  * words. The words press the entry (or remove it, when it has no press of
  * its own); the mark removes it.
@@ -114,7 +115,6 @@ function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
   const { look } = props;
   const onRemove = look.onRemove ?? (() => undefined);
   const onPress = look.onPress ?? onRemove;
-  const typeface = font(nativeFont("smallButton", "ios"));
   return (
     <HStack
       spacing={theme.spacing[1]}
@@ -143,7 +143,10 @@ function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
       >
         <Image
           systemName={ICONS.remove.ios}
-          modifiers={[typeface, foregroundStyle(theme.color.text.secondary)]}
+          modifiers={[
+            symbolFont("smallButton"),
+            foregroundStyle(theme.color.text.secondary),
+          ]}
         />
       </SwiftButton>
     </HStack>
@@ -152,9 +155,8 @@ function EntryPill(props: r<{ look: ChipLook; quiet: ColorValue }>) {
 
 /**
  * The SwiftUI part of a pill that takes a press, for a host of its own
- * (`IosChip`) or the chip bar's one glass container: a filter, its glass
- * tinted with the surface's inset fill or, chosen, the flat accent; or an
- * entry with its remove mark inside it.
+ * (`IosChip`) or the chip bar's one row: a filter in the surface's inset fill
+ * or, chosen, the flat accent; or an entry with its remove mark inside it.
  */
 export function SwiftChipPart(props: r<{ look: ChipLook }>) {
   const quiet = useQuietFill(useTheme());
@@ -167,12 +169,9 @@ export function SwiftChipPart(props: r<{ look: ChipLook }>) {
 
 /** A pill that takes a press, in a host of its own, as wide as its words. */
 export function IosChip(props: r<{ look: ChipLook; layout: Layout }>) {
-  const theme = useTheme();
   return (
     <NativeHost layout={props.layout} matchContents>
-      <GlassEffectContainer spacing={theme.spacing[1]}>
-        <SwiftChipPart look={props.look} />
-      </GlassEffectContainer>
+      <SwiftChipPart look={props.look} />
     </NativeHost>
   );
 }

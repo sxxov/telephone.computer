@@ -16,6 +16,8 @@ type ButtonViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").ButtonViewProps;
 type ChipViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").ChipViewProps;
+type ConnectedButtonGroupViewProps =
+  import("../../../packages/client/messenger/modules/material-expressive/types").ConnectedButtonGroupViewProps;
 type IconButtonViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").IconButtonViewProps;
 type MenuButtonProps =
@@ -128,6 +130,9 @@ test("a sized button's every prop and value is read by the Kotlin view", async (
   expect(source).toContain("CircularProgressIndicator");
   expect(source).toContain("Modifier.alpha(0f)");
   expect(source).toContain("contentDescription = look.description");
+  // One gap between the icon and the words at every size (AD0-19), not each size's own.
+  expect(source).toContain("Spacer(Modifier.width(ICON_GAP))");
+  expect(source).not.toContain("iconSpacingFor");
   const variants: Values<ButtonViewProps["variant"]> = {
     filled: true,
     tonal: true,
@@ -335,4 +340,41 @@ test("each view draws the native view of its own name, with the props it was giv
     "MaterialExpressive.IconButtonView",
     "MaterialExpressive.SearchFieldView",
   ]);
+});
+
+test("a connected button group's every prop and event is read by the Kotlin view, in the connected shapes (AD1-4)", async () => {
+  const source = await read("SegmentedControl.kt");
+  const props: Required<ConnectedButtonGroupViewProps> = {
+    segments: [
+      { key: "month", label: "Monthly" },
+      { key: "year", label: "Yearly" },
+    ],
+    selected: "month",
+    description: "Billing period",
+    containerColor: "#E2E2E2",
+    contentColor: "#000000",
+    selectedContainerColor: "#111111",
+    selectedContentColor: "#FFFFFF",
+    onSegmentChosen: ignore,
+  };
+  expectAgreement(
+    "SegmentedControlView",
+    source,
+    "SegmentedControlProps",
+    props,
+  );
+  // Each segment's own two fields.
+  expect(declared(source, "SegmentEntry")).toEqual(["key", "label"]);
+  // The group's outer ends stay full in every state and the chosen one is full all round: Material's connected shapes,
+  // not the default toggle button's, whose chosen corner is square.
+  expect(source).toContain("connectedLeadingButtonShapes()");
+  expect(source).toContain("connectedMiddleButtonShapes()");
+  expect(source).toContain("connectedTrailingButtonShapes()");
+  expect(source).toContain("ButtonGroupDefaults.ConnectedSpaceBetween");
+});
+
+test("the module draws the filled paper plane itself, for the send button (AD0-31)", async () => {
+  const source = await read("UriIcon.kt");
+  expect(source).toContain('"builtin:send"');
+  expect(source).toContain("ImageVector.Builder");
 });

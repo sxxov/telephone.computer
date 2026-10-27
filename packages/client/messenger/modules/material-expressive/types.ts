@@ -130,6 +130,29 @@ export type ChipViewProps = {
   onChipPress: () => void;
 };
 
+/** One choice of a connected button group. */
+type NativeSegment = { key: string; label: string };
+
+/**
+ * Material 3 Expressive's connected button group of toggle buttons: the choices
+ * share the width, the group's outer ends are full in every state, and the
+ * chosen button is full all round (AD1-4).
+ */
+export type ConnectedButtonGroupViewProps = {
+  segments: readonly NativeSegment[];
+  /** The key of the chosen segment. */
+  selected: string;
+  /** What TalkBack says for the group. */
+  description: string;
+  /** The fill and words of an unchosen segment. */
+  containerColor?: ColorValue;
+  contentColor?: ColorValue;
+  /** The fill and words of the chosen segment. */
+  selectedContainerColor?: ColorValue;
+  selectedContentColor?: ColorValue;
+  onSegmentChosen: (event: r<KeyEvent>) => void;
+};
+
 export type SearchFieldViewProps = {
   /** The text; a change from the app (clearing it) replaces what was typed. */
   value: string;

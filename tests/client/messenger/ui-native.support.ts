@@ -89,6 +89,7 @@ await mock.module(resolved("@expo/ui/swift-ui"), () => ({
   HStack: host("HStack"),
   GlassEffectContainer: host("GlassEffectContainer"),
   VStack: host("VStack"),
+  ZStack: host("ZStack"),
   Image: host("SwiftImage"),
   Picker: host("Picker"),
   ProgressView: host("ProgressView"),
@@ -322,7 +323,6 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   FilterChip: compound("FilterChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
-  // Material's surface (the kit's entry pill): its shape, colours and press.
   Surface: host("ComposeSurface"),
   Shape: SHAPES,
 }));
@@ -336,13 +336,12 @@ await mock.module(
       ),
     ),
   ),
-  () => ({
-    MenuButtonView: host("MenuButtonView"),
-    ChipView: host("ChipView"),
-    ButtonView: host("ButtonView"),
-    IconButtonView: host("IconButtonView"),
-    SearchFieldView: host("SearchFieldView"),
-  }),
+  () =>
+    Object.fromEntries(
+      "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView"
+        .split(" ")
+        .map((name) => [name, host(name)]),
+    ),
 );
 // The app's own iOS module for the message long-press menu (UL-07b): the system context menu over its child.
 await mock.module(

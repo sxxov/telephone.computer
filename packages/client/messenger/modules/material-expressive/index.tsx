@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import type {
   ButtonViewProps,
   ChipViewProps,
+  ConnectedButtonGroupViewProps,
   IconButtonViewProps,
   MenuButtonProps,
   SearchFieldViewProps,
@@ -11,6 +12,7 @@ import type {
 export type {
   ButtonViewProps,
   ChipViewProps,
+  ConnectedButtonGroupViewProps,
   ExpressiveSize,
   IconButtonViewProps,
   MenuButtonProps,
@@ -63,6 +65,20 @@ export function ChipView(props: r<ChipViewProps>) {
 /** A Material 3 Expressive icon button at a token size, in a 48 dp touch target. */
 export function IconButtonView(props: r<IconButtonViewProps>) {
   const View = nativeView<r<IconButtonViewProps>>("IconButtonView");
+  return <View {...props} />;
+}
+
+/**
+ * Material 3 Expressive's connected button group of toggle buttons, as the
+ * billing period toggle draws it: full outer ends in every state, the chosen
+ * button full all round.
+ */
+export function ConnectedButtonGroupView(
+  props: r<ConnectedButtonGroupViewProps>,
+) {
+  const View = nativeView<r<ConnectedButtonGroupViewProps>>(
+    "SegmentedControlView",
+  );
   return <View {...props} />;
 }
 
