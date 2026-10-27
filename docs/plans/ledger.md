@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-49 done — 2026-10-27
+
+- **Change (art director round 2, native views and the conversation):** the iOS reply sheet shows the held message whole with one scrim (AD1-32: RN's scrollTo stopped 34 pt short of the adjusted inset; Timeline pads it while held); the iOS composer draws whole lines (AD0-52); the faded suggestion's chevron matches the Fill arrow (AD2-5); Android ties the last characters of a CJK line (AD1-10); Android lists dissolve into the action area through a 24 dp page-colour fade (AD0-104); in code, waiting for a dev-client build: the iOS context menu as the app's glass card under a six-reaction glass capsule above the lifted preview, the page blurred, inside the safe area (AD2-12, AD0-21, AD0-20), the segmented control's system weights (AD2-3), and the fake connector reporting reactions (Go fixture).
+- **Behaviour changes:** the iOS long-press menu is the app's own card, not the system menu (iOS 27 cannot open a system menu at a placed preview); reactions are six, no "+".
+- **Open:** no dev client built (disk): iOS menu, palette, segmented weights, UL-45's search fill and the scroll edge are unverified in the app; the iOS scroll edge still draws nothing for the RN page, so the opaque band stays (AD0-104 iOS, AD0-65); AD0-53 needs the chat row to draw the account as its own shrinking text; the long press has no VoiceOver action.
+- **Evidence:** frames and UIKit harness captures in docs/scratch/design-review/fixes/UL-49/; the card's run: 250 messenger files each alone (2,097 pass); go test fakeconnector and mobile pass; Swift typechecked against the stub.
+- **Gate:** all 287 messenger, contracts and snapshot files each in its own process (48 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `25f94833`.
+
 ## UL-48 done — 2026-10-27
 
 - **Change (art director round 2, screens and flows):** one 24 gap from the step bar to the first block, from FlowPage (AD2-13); the accent tile only on rows that add (AD2-2); Messages read takes the chats glyph (AD2-7); "Your Gift" (AD2-6); You're All Set ends on a ticked "21 messages read", the bar only while reading (AD2-10); this phone first as "This phone" / "This device" (AD2-17); Plans marks the current plan with ChoiceCard's status, and All Plans from a Space is `plans?groupId=` (AD0-79, AD2-19); header gaps on the 4-pt scale with the new `pillsBarRoom` role (AD0-16); the usage line fits one line (AD0-66); Settings uses the kit's `useSignOutLook` (AD0-98); ListScreen keeps no item in place when rows arrive above (as AD2-9).
