@@ -240,6 +240,10 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-43 | Art director round 1: controls and glyphs | UL-38 | orch | done | 8f558f55 |
 | UL-44 | Art director round 1: conversation and overlays | UL-38 | orch | done | 7a93024a |
 | UL-45 | Art director round 1: native views | UL-41, UL-43, UL-44 | orch | todo | |
+| UL-46 | Art director round 2: controls, theme, feedback, catalogue | UL-44 | orch | todo | |
+| UL-47 | Art director round 2: lists, fields, search | UL-44 | orch | todo | |
+| UL-48 | Art director round 2: screens and flows | UL-44 | orch | todo | |
+| UL-49 | Art director round 2: native views and the conversation | UL-45 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -3947,6 +3951,57 @@ Acceptance: the findings done in native code, the gate green, the dev clients re
 decides.
 
 Commit: `Fix the art director's round 1 in the native views`
+
+### UL-46 Art director round 2: controls, theme, feedback, catalogue (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 2. Files: `src/ui/theme/**`,
+`src/ui/controls/**`, `src/ui/icons.ts`, `src/ui/symbols.ts`, `src/ui/primitives/Icon*`, `src/ui/feedback/**`,
+`src/ui/catalogue/**`, the snackbar (`src/ui/overlays/SnackbarHost.tsx`, `overlays/native/snackbarViews.tsx`).
+Steps: the secondary fill reads on an inset grey container (AD2-1); a symbol takes the weight of
+the text beside it (AD2-4, AD0-9); the iOS plain snackbar shows its message (AD2-14); the catalogue's on-accent sample,
+action area and ScreenHeader pages (AD2-16, AD0-32, AD0-64); the List section page shows Sign out as Settings does
+(AD0-98).
+
+Acceptance: the findings done in code with frames, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 2 in controls, theme and feedback`
+
+### UL-47 Art director round 2: lists, fields, search (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 2. Files: `src/ui/lists/**`, `src/ui/fields/**`
+except `SearchHeaderIos.tsx` and `barFill.ts` (UL-45), `src/ui/patterns/**`, `src/ui/identity/**`, and the search
+feature's screens. Steps: recent searches as a titled section under the scope pills, never over them (AD2-9); at the
+largest text a row's trailing value or action moves under its title (AD2-11); one iOS search field look in content
+and in the header (AD2-15); the failed paged section row at the largest text (AD0-84).
+
+Acceptance: the findings done in code with frames, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 2 in lists, fields and search`
+
+### UL-48 Art director round 2: screens and flows (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 2. Files: `src/ui/screens/**`, `src/features/**`
+(not the search screens or `Message*.tsx`), `app/**`. Steps: AD0-81, AD1-17, AD0-79, AD2-2, AD2-6, AD2-7, AD2-8,
+AD2-10, AD2-13, AD2-17, AD0-16, AD0-66, AD0-98 (Settings' half).
+
+Acceptance: the findings done in code with frames, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 2 in screens and flows`
+
+### UL-49 Art director round 2: native views and the conversation (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 2. Runs after UL-45. Files: `modules/**`,
+`src/ui/domain/**`, `src/ui/overlays/**`, `src/features/conversation/components/Message*.tsx`. Steps: the iOS reactions
+palette as its own capsule above the preview, in the conversation too (AD2-12, AD0-21); the reply sheet shows the
+whole message with one scrim (AD1-32); the timeline behind the iOS menu (AD0-20); the iOS segmented control's system
+weights (AD2-3); the composer's first line (AD0-52); the chat row's dangling dot (AD0-53); the suggestion chevron
+(AD2-5); the Chinese line break (AD1-10); the Android end of a list under the action area (AD0-104) and whatever
+UL-45 leaves. Needs dev client rebuilds.
+
+Acceptance: the findings done in code with frames, the gate green, the dev clients rebuilt; the art director's next
+review decides.
+
+Commit: `Fix the art director's round 2 in the native views and the conversation`
 
 ### UL-31 Both platforms captured for the fourth review
 
