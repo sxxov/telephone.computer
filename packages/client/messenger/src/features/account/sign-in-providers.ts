@@ -12,5 +12,5 @@ export const SHEET_PROVIDERS = {
 
 /** A sign-in that failed, in the app's dialog: the reason, and what to do about it. */
 export function tellSignInFailure(message: string): void {
-  void dialogs.tell({ title: "Couldn't Sign In", message });
+  void dialogs.tell({ title: "Couldn't sign in", message });
 }

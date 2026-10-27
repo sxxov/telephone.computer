@@ -16,10 +16,19 @@ type ContentProps = {
   inForm?: boolean;
 };
 
+/**
+ * The gap from the title to the first control under it: never smaller than the gap between one control and the
+ * next, so the title is the element set apart most (AD0-16, R3-14).
+ */
+function titleGap(theme: r<Theme>): number {
+  const { headerTitleToControl, headerControlGap } = theme.layout;
+  return Math.max(headerTitleToControl, headerControlGap);
+}
+
 /** The gap above the pills: from the search field, from the title, or none at the top. */
 function pillsGap(theme: r<Theme>, search: boolean, title: boolean): number {
   if (search) return theme.layout.headerControlGap;
-  return title ? theme.layout.headerTitleToControl : 0;
+  return title ? titleGap(theme) : 0;
 }
 
 /**
@@ -66,7 +75,7 @@ function AndroidHeader(props: r<ContentProps>) {
       {state.search === undefined ? null : (
         <View
           style={{
-            marginTop: title ? layout.headerTitleToControl : 0,
+            marginTop: title ? titleGap(theme) : 0,
             paddingHorizontal: margins.list,
           }}
         >

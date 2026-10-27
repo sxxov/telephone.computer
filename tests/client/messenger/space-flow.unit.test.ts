@@ -85,10 +85,10 @@ test("the flow goes welcome, then four numbered steps, each a route of the neste
     "Create a Space",
     "Choose Chats",
     "Space Details",
-    "Invite Members",
+    "Invite People",
     "Your Space",
     "All Plans",
-    "Welcome",
+    "Your gift",
   ]);
 });
 

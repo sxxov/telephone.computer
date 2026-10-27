@@ -246,15 +246,18 @@ test("a killed app resumes on the step it was on: every step opens its own route
 function pager(pageNumber: number) {
   const chosen: number[] = [];
   let done = 0;
+  let left = 0;
   const props = {
     page: pageNumber,
     onPage: (next: number) => chosen.push(next),
     onDone: () => done++,
+    onLeave: () => left++,
   };
   return {
     mounted: mount(HowItWorksPage, props),
     chosen,
     done: () => done,
+    left: () => left,
     props,
   };
 }
@@ -270,7 +273,12 @@ test("How It Works is a real pager: three pages side by side, a title per page i
     const { mounted } = pager(index);
     titles.push(titleOf(mounted.tree));
     expect(primary(mounted.tree).props.accessibilityLabel).toBe(label);
-    expect(toolbar(mounted.tree, "right") === undefined).toBe(index === 2);
+    const skip = nodes(mounted.tree, "Stack.Toolbar.Button").find(
+      (node) => text(node) === "Skip",
+    );
+    expect(skip === undefined).toBe(index === 2);
+    // The bar is one for the whole pager (AD1-25): Back on every page, so its corners never empty out.
+    expect(barButton(mounted.tree, "Back")).toBeDefined();
   }
   expect(titles).toEqual([
     "One Inbox",
@@ -300,6 +308,18 @@ test("How It Works is a real pager: three pages side by side, a title per page i
     true,
   ]);
   expect(text(pages[0])).toContain("WhatsApp, Instagram and Messenger");
+});
+
+test("Back pages back from every page after the first and leaves the pager from the first (AD1-25)", () => {
+  useThemeKind("ios");
+  const second = pager(1);
+  call(barButton(second.mounted.tree, "Back"));
+  expect(second.chosen).toEqual([0]);
+  expect(second.left()).toBe(0);
+  const first = pager(0);
+  call(barButton(first.mounted.tree, "Back"));
+  expect(first.chosen).toEqual([]);
+  expect(first.left()).toBe(1);
 });
 
 test("the page indicator and the buttons move the pager, a swipe that settles on a page reports it (the page's own scroll does not), and the last page's button goes on", () => {
@@ -440,7 +460,7 @@ test("a sign-in that timed out or failed is the app's dialog saying why and what
   );
   expect(told).toEqual([
     {
-      title: "Couldn't Sign In",
+      title: "Couldn't sign in",
       message:
         "The account service did not answer. Check your connection and try again.",
     },
@@ -451,7 +471,7 @@ test("a sign-in that timed out or failed is the app's dialog saying why and what
     code: "INVALID_TOKEN",
   });
   expect(told.at(-1)).toEqual({
-    title: "Couldn't Sign In",
+    title: "Couldn't sign in",
     message: "That sign-in could not be verified. Try again.",
   });
   // A cancelled prompt says nothing; a sign-in that worked goes on to How It Works.

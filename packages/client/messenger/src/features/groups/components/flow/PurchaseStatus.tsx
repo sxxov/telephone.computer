@@ -12,6 +12,15 @@ type PurchaseStatusProps = {
   status: string;
 };
 
+/** Whether there is anything to say under the plans: a wait, a note or an answer. */
+export function showsPurchaseStatus(props: r<PurchaseStatusProps>): boolean {
+  return (
+    (props.subscribing && props.stuck === null) ||
+    props.note !== "" ||
+    props.status !== ""
+  );
+}
+
 /**
  * What a plan page says under its plans (§0 R-10): the system spinner while the Space is being made (past its
  * budget, the reason and the way on replace it), what a restore found or the person is waiting on as a callout,

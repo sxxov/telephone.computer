@@ -25,6 +25,7 @@ const FormRow = await load("lists/FormRow.tsx", "FormRow");
 const FormSection = await load("lists/native/SectionNative.tsx", "FormSection");
 const FormCustom = await load("lists/native/FormCustom.tsx", "FormCustom");
 const FormScreen = await load("screens/form/NativeForm.tsx", "FormScreen");
+const FormPlain = await load("screens/form/FormPlain.tsx", "FormPlain");
 
 const noop = () => undefined;
 const call = (node: r<Node>, prop = "onPress", ...args: readonly unknown[]) =>
@@ -157,6 +158,21 @@ test("a form fills its screen in a host, ends above the bottom action (iOS: runs
       .filter((width) => width !== undefined);
   expect(iosWidth({ bare: true })).toEqual([env.window.width - 32]);
   expect(iosWidth({ bare: true, full: true })).toEqual([env.window.width]);
+});
+
+test("Android: a plain block (a card, a callout) has the gap a group has above it, so it is never 2 dp under the block before it; the block at the top has none (AD0-109)", () => {
+  useThemeKind("android");
+  const block = createElement("View", { testID: "block" });
+  const top = (flags: r<Record<string, boolean>>) =>
+    modifiersOf(one(draw(FormPlain, { ...flags, children: block }), "Column"))
+      .filter((modifier) => modifier.$type === "padding")
+      .map((modifier) => modifier.top);
+  expect(top({})).toEqual([
+    env.theme.layout.section - 2 * env.theme.layout.segmentGap,
+  ]);
+  expect(top({ flush: true })).toEqual(top({}));
+  expect(top({ lead: true })).toEqual([]);
+  useThemeKind("ios");
 });
 
 test("a long list is drawn a window at a time: the first hundred rows, then a hundred more with each page", () => {

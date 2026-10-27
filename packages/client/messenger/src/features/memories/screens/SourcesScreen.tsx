@@ -14,12 +14,13 @@ import {
 import { memoriesUnavailableText } from "../text";
 
 /** What the sheet says when it has no memory to show: the spinner while it reads, words otherwise. */
-function Status(props: r<{ text: string; waiting?: boolean }>) {
+function Status(props: r<{ text: string; body?: string; waiting?: boolean }>) {
   return (
     <EmptyState
       state={props.waiting === true ? "loading" : "empty"}
       icon="memory"
       title={props.text}
+      {...(props.body === undefined ? {} : { body: props.body })}
     />
   );
 }
@@ -70,7 +71,10 @@ export function SourcesScreen() {
   return (
     <SheetScreen title="Sources" onClose={() => router.back()}>
       {route === null ? (
-        <Status text="Open sources from a memory in Search." />
+        <Status
+          text="No memory to show"
+          body="Open sources from a memory in Search."
+        />
       ) : paid.kind !== "ready" ? (
         <Status text={memoriesUnavailableText(paid.kind)} />
       ) : (

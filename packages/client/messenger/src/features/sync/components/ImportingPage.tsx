@@ -29,7 +29,8 @@ function Body(props: r<Pick<ImportingPageProps, "imports">>) {
         />
       </FormBlock>
     );
-  return <ImportGroup apps={imports.apps} />;
+  // The footnote is about the apps' group, so it is the group's footer (AD0-76).
+  return <ImportGroup apps={imports.apps} footer={imports.footnote} />;
 }
 
 /**
@@ -48,7 +49,7 @@ export function ImportingPage(props: r<ImportingPageProps>) {
       title={imports.title}
       subtitle={imports.subtitle}
       form
-      note={imports.footnote}
+      {...(none ? { note: imports.footnote } : {})}
       action={{
         primary: { label: imports.primaryLabel, onPress: props.onContinue },
         ...(none

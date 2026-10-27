@@ -267,38 +267,39 @@ function rowsOf(titles: readonly string[]): readonly ChatListRow[] {
     .rows as readonly ChatListRow[];
 }
 
-test("the picker lists the chats with their chat app, a group's marked, the chat the message came from too but off, narrowed by the search", () => {
+test("the picker lists the chats with their chat app, a group's marked, the chat the message came from too but off, narrowed by the search, in name order under their letters as Choose Chats lists them (AD1-19)", () => {
   const rows = rowsOf(["Mum", "group:Family", "Work friends"]);
   const [mum, family] = rows;
   const everything = forwardItems(rows, "", "no-such-chat");
   expect(everything.map((item) => item.name)).toEqual([
-    "Mum",
     "Family",
+    "Mum",
     "Work friends",
   ]);
+  expect(everything.map((item) => item.group)).toEqual(["F", "M", "W"]);
   expect(everything.map((item) => item.subtitle)).toEqual([
-    "WhatsApp",
     "Group · WhatsApp",
+    "WhatsApp",
     "WhatsApp",
   ]);
   expect(everything.map((item) => item.kind)).toEqual([
-    "person",
     "group",
+    "person",
     "person",
   ]);
   expect(everything.every((item) => item.badge === "whatsapp")).toBe(true);
-  expect(everything[0]).toMatchObject({ key: forwardKey(mum!) });
+  expect(everything[1]).toMatchObject({ key: forwardKey(mum!) });
   expect(everything.some((item) => item.disabled)).toBe(false);
   // The chat the message is from is listed, off, and says so; the others can be picked.
   const fromFamily = forwardItems(rows, "", family!.chatKey);
   expect(fromFamily.map((item) => item.name)).toEqual([
-    "Mum",
     "Family",
+    "Mum",
     "Work friends",
   ]);
-  expect(fromFamily.map((item) => item.disabled)).toEqual([false, true, false]);
-  expect(fromFamily[1]?.subtitle).toBe("The message is from this chat");
-  expect(fromFamily[0]?.subtitle).toBe("WhatsApp");
+  expect(fromFamily.map((item) => item.disabled)).toEqual([true, false, false]);
+  expect(fromFamily[0]?.subtitle).toBe("The message is from this chat");
+  expect(fromFamily[1]?.subtitle).toBe("WhatsApp");
   // The search narrows by title, ignoring case, and the source is in it like any chat.
   expect(
     forwardItems(rows, "FRIEND", mum!.chatKey).map((item) => item.name),

@@ -149,9 +149,8 @@ test("each of the five states says its own words, with the month's figures under
     exhausted: "Stopped for insufficient monthly usage",
   });
   const rows = ownerRows();
-  expect(rows.up_to_date!.subtitle).toBe(
-    "37,700 of 50,000 messages used this month · Resets Nov 3",
-  );
+  // The month's use is the plan row's line on the Space's screen, so it is said once (AD0-66).
+  expect(rows.up_to_date!.subtitle).toBe("Monthly quota resets Nov 3");
   expect(rows.analysing!.subtitle).toBe(rows.up_to_date!.subtitle);
   expect(rows.auto_paused!.subtitle).toBe(
     "History used 35,000 messages. 30,000 of 50,000 are left this month. 3 chats waiting.",

@@ -60,7 +60,7 @@ export function SharedChatsList(
   const status = statusOf(list, reading("more shared chats"));
   return (
     <ListScreen
-      header={{ title: "Shared memories", display: "inline" }}
+      header={{ title: "Shared Memories", display: "inline" }}
       surface="page"
       before={
         <Callout

@@ -80,7 +80,7 @@ const COPY = {
   primaryLabel: "Continue",
   donePrimaryLabel: "Done",
   footnote:
-    "Your chats are read on this phone. Memories appear as they are found.",
+    "Your chats are read on this phone. Memories appear as they are found.",
 } as const;
 
 function countOf(fact: r<SetupFact> | undefined, name: string): number {

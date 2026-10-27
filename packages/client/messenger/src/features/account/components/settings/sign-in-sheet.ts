@@ -1,4 +1,5 @@
 import type { NativeStackNavigationOptions } from "expo-router";
+import { SOMETHING_WENT_WRONG } from "../../../../lib/copy";
 import { failureText } from "../../messages";
 import type { SignInOutcome } from "../../sign-in";
 
@@ -37,7 +38,7 @@ export function signInSheetStep(outcome: r<SignInOutcome>): SignInSheetStep {
     case "failed":
       return {
         kind: "failed",
-        message: failureText(outcome.code, "Could not sign in."),
+        message: failureText(outcome.code, SOMETHING_WENT_WRONG),
       };
   }
 }

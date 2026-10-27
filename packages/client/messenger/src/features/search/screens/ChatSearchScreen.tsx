@@ -21,9 +21,11 @@ const NO_ROWS: readonly string[] = [];
  * Search in one chat (`/search?chatKey=…`, ui.md 3.7): a screen pushed over
  * the conversation with the kit's search field at its top, the same look as
  * Chats' (§0 R-6), focused as it appears; the placeholder names the chat.
- * `scope` opens it on Messages or Memories. Leaving search (Cancel, the
- * field's back arrow) goes back to the conversation, and a message result
- * returns to it at that message's chat.
+ * `scope` opens it on Messages or Memories. Its results are the page from
+ * the start (the scopes, the hint and the newest memories under the field,
+ * on both platforms), not only once the field is active (AD1-27). Leaving
+ * search (Cancel, the field's back arrow) goes back to the conversation, and
+ * a message result returns to it at that message's chat.
  */
 export function ChatSearchScreen() {
   const params = useLocalSearchParams<RouteParams>();
@@ -66,6 +68,7 @@ export function ChatSearchScreen() {
       }}
       surface="page"
       searchResults={<SearchResults search={search} go={go} />}
+      searchOnly
       items={NO_ROWS}
       keyOf={(row: string) => row}
       renderItem={() => <></>}

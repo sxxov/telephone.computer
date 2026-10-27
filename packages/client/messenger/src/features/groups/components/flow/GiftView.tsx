@@ -31,38 +31,71 @@ function Count(props: r<{ credits: number; shown: number }>) {
   );
 }
 
+/** The words under the picture: a title and a body, or, with the gift, the owner's notice alone. */
+type GiftWords = { title?: string; body: readonly string[] };
+
 /** The words under the count: the owner's notice, or why there is no count. */
-function paragraphsOf(gift: r<SpaceGift>): readonly string[] {
+function wordsOf(gift: r<SpaceGift>): GiftWords {
   switch (gift.kind) {
     case "reading":
-      return [];
+      return { body: [] };
     case "failed":
-      return [
-        "Your Space is ready.",
-        "We could not read your gift just now. It is on your Space, and Settings shows its usage.",
-      ];
+      return {
+        title: "Your Space is ready.",
+        body: [
+          "We could not read your gift just now. It is on your Space, and Settings shows its usage.",
+        ],
+      };
     case "none":
-      return [
-        "Your Space is ready.",
-        "Its usage and sync status are in Settings.",
-      ];
+      return {
+        title: "Your Space is ready.",
+        body: ["Its usage and sync status are in Settings."],
+      };
     case "gift":
-      return giftNotice(gift.credits);
+      return { body: giftNotice(gift.credits) };
   }
 }
 
 /**
+ * The words, centred with the picture and the count above them, so the page keeps one axis (AD1-23): the notice
+ * under the number, or, when there is no number, a title and a body in `EmptyState`'s roles (AD1-13).
+ */
+function Words(props: r<{ gift: r<SpaceGift> }>) {
+  const { title, body } = wordsOf(props.gift);
+  if (title === undefined && body.length === 0) return null;
+  return (
+    <Stack gap="item" align="center">
+      {title === undefined ? null : (
+        <Text textStyle="heading" align="center" heading>
+          {title}
+        </Text>
+      )}
+      {body.map((paragraph: string) => (
+        <Text
+          key={paragraph}
+          textStyle="body"
+          {...(title === undefined ? {} : { tone: "secondary" as const })}
+          align="center"
+        >
+          {paragraph}
+        </Text>
+      ))}
+    </Stack>
+  );
+}
+
+/**
  * The page after a new Space's purchase (C134), one page for every Space
- * (C137): the title "Welcome" in the standard large title (R3-09, R3-11), a
- * picture, the gift as one big number that rises to it, and the owner's
- * notice (R3-10). The Space is made, so the route has no way back (the
- * flow's stack, `back: false`): Got it is the way on.
+ * (C137): the title "Your gift" in the standard large title (R3-09, R3-11,
+ * AD0-91), a picture, the gift as one big number that rises to it, and the
+ * owner's notice (R3-10), all on one centred axis. The Space is made, so the
+ * route has no way back (the flow's stack, `back: false`): Got it is the way on.
  */
 export function GiftView(props: r<GiftViewProps>) {
   const { gift } = props;
   return (
     <FlowPage
-      title="Welcome"
+      title="Your gift"
       illustration={<GiftArt />}
       action={{
         primary: {
@@ -78,13 +111,7 @@ export function GiftView(props: r<GiftViewProps>) {
       {gift.kind === "reading" ? (
         <Spinner label={reading("your gift")} />
       ) : null}
-      <Stack gap="item">
-        {paragraphsOf(gift).map((paragraph: string) => (
-          <Text key={paragraph} textStyle="body">
-            {paragraph}
-          </Text>
-        ))}
-      </Stack>
+      <Words gift={gift} />
     </FlowPage>
   );
 }

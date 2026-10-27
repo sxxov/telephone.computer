@@ -128,8 +128,10 @@ test("Android: the large title is drawn in content in screenTitle, then the 48 d
   const margins = everyNode(tree).map(
     (node: r<Node>) => styleOf(node).marginTop,
   );
-  // The field 16 under the title's baseline (8 from its line box), the pills 10 under the field.
-  expect(margins).toContain(layout.headerTitleToControl);
+  // The field under the title no nearer than the pills are under the field (AD0-16): the larger of the two roles.
+  expect(margins).toContain(
+    Math.max(layout.headerTitleToControl, layout.headerControlGap),
+  );
   expect(margins).toContain(layout.headerControlGap);
   expect(layout.headerTitleToControl).toBe(8);
   expect(layout.headerControlGap).toBe(10);
@@ -566,7 +568,18 @@ test("selection mode: Android's contextual bar holds the close and the actions; 
     (node: r<Node>) => node.props.placement === "bottom",
   )!;
   expect(labels(bottom)).toEqual(["Forward", "Copy", "Delete"]);
-  expect(nodes(bottom, "Stack.Toolbar.Spacer")).toHaveLength(2);
+  // One flexible space on each side and none between the actions, so they are one capsule (AD0-65).
+  const parts = everyNode(bottom)
+    .map((node: r<Node>) => String(node.type))
+    .filter((type: string) => type.startsWith("Stack.Toolbar."))
+    .filter((type: string) => type !== "Stack.Toolbar");
+  expect(parts).toEqual([
+    "Stack.Toolbar.Spacer",
+    "Stack.Toolbar.Button",
+    "Stack.Toolbar.Button",
+    "Stack.Toolbar.Button",
+    "Stack.Toolbar.Spacer",
+  ]);
   const remove = nodes(bottom, "Stack.Toolbar.Button")[2]!;
   expect(remove.props.tintColor).toBe(env.theme.color.status.destructive);
   expect(labels(ios)).toContain("Close");

@@ -43,16 +43,16 @@ export function giftHref(groupId: string, share: boolean) {
  * The flow's screens as the nested stack declares them: the route file's name
  * in `app/groups/new` and its title, the bar's first frame (each page draws
  * its own as a `FlowPage`). All Plans and the import gift are no numbered
- * step; the gift, after the Space is made, has no way back (R3-09: "Welcome").
+ * step; the gift, after the Space is made, has no way back (R3-09, AD0-91: "Your gift"). The invite step has the one name the Space's own invite page has (AD0-66: `INVITE_TITLE`).
  */
 export const FLOW_SCREENS = [
   { name: "index", title: "Create a Space" },
   { name: "chats", title: "Choose Chats" },
   { name: "details", title: "Space Details" },
-  { name: "invite", title: "Invite Members" },
+  { name: "invite", title: "Invite People" },
   { name: "plan", title: "Your Space" },
   { name: "plans", title: "All Plans" },
-  { name: "gift", title: "Welcome", back: false },
+  { name: "gift", title: "Your gift", back: false },
 ] as const;
 
 /** A step's place in the flow, as `FlowPage` draws it: "Step 2 of 4". */

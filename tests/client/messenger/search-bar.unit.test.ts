@@ -373,6 +373,20 @@ test("search in one chat is a pushed screen with the kit's search field, which n
   ).toHaveLength(1);
 });
 
+test("search in one chat opens on its results (the scopes, the hint, the newest memories), not on a blank page, before the field is active (AD1-27)", () => {
+  reset();
+  env.native.params = { chatKey: "c".repeat(64), network: "whatsapp" };
+  const screen = mount(ChatSearchScreen, {});
+  screen.flush();
+  // No focus event yet: iOS's own field activates only once it is on screen.
+  expect(nodes(screen.tree, "FlashList").length).toBeGreaterThan(0);
+  expect(
+    nodes(screen.tree, "View").filter(
+      (node) => node.props.accessibilityLabel === "Search scope",
+    ),
+  ).toHaveLength(1);
+});
+
 test("cancelling a search of one chat goes back to the conversation, and a message result returns to its chat", () => {
   reset();
   env.native.params = { chatKey: "c".repeat(64), network: "whatsapp" };

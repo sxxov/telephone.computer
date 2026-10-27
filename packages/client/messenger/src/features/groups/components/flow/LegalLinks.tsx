@@ -20,12 +20,13 @@ const NOT_YET: Readonly<Record<LegalPage, string>> = {
 
 /**
  * The Terms of Service and Privacy Policy as links at the foot of a plan page (the stores ask for both beside an
- * auto-renewing subscription), not buttons (C137, DC-36). Until the pages are published, a link says so under them.
+ * auto-renewing subscription), not buttons (C137, DC-36), on the page's left edge like every other block of a plan
+ * page (AD1-6). Until the pages are published, a link says so under them.
  */
 export function LegalLinks(props: r<LegalLinksProps>) {
   return (
-    <Stack gap="item" align="center">
-      <Stack direction="horizontal" gap="item" justify="center" wrap>
+    <Stack gap="item">
+      <Stack direction="horizontal" gap="item" wrap>
         {LINKS.map((link: r<(typeof LINKS)[number]>) => (
           <LinkText
             key={link.page}
@@ -35,7 +36,7 @@ export function LegalLinks(props: r<LegalLinksProps>) {
         ))}
       </Stack>
       {props.legal === null ? null : (
-        <Text textStyle="caption" tone="secondary" align="center">
+        <Text textStyle="caption" tone="secondary">
           {NOT_YET[props.legal]}
         </Text>
       )}
@@ -49,8 +50,8 @@ export function LegalLinks(props: r<LegalLinksProps>) {
  */
 export function EnterpriseLink(props: r<{ onContact: () => void }>) {
   return (
-    <Stack gap="item" align="center">
-      <Text textStyle="supporting" tone="secondary" align="center">
+    <Stack gap="item" align="start">
+      <Text textStyle="supporting" tone="secondary">
         Enterprise: more seats, custom limits and an invoice, set up for you.
       </Text>
       <LinkText

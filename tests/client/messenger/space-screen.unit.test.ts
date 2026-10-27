@@ -154,7 +154,7 @@ test("the memory reading is a row under the plan: how many messages are read and
     // Under the plan row, above the memories row.
     expect(labels(reading())).toEqual([
       MANAGE_LABEL,
-      "1,240 of 18,000 messages read, 7 percent",
+      "Messages read, 1,240 of 18,000, 7 percent",
       "Shared memories",
     ]);
     // The first messages are still being found: the row waits instead of saying 0%.
@@ -170,7 +170,7 @@ test("the memory reading is a row under the plan: how many messages are read and
         { ...coverage(100, 60), failed: 12, unavailable: 3 },
       ]),
     )[1];
-    expect(failed).toContain("60 of 100 messages read");
+    expect(failed).toContain("Messages read, 60 of 100");
     expect(failed).toContain("15 messages could not be read");
     // Done is all of them.
     expect(
@@ -309,7 +309,7 @@ test("the invite page is the address field joined to its removable addresses, th
   for (const kind of KINDS) {
     useThemeKind(kind);
     const { calls, page, props } = invitePage();
-    // The field, then the addresses right under it, in one group headed "Invite by email".
+    // The field, then the addresses right under it, in one group with no heading of its own: the field is labelled Email.
     const field = kind === "ios" ? "SwiftTextField" : "TextField";
     expect(nodes(page.tree, field)).toHaveLength(1);
     const flat = everyNode(page.tree);
@@ -323,7 +323,7 @@ test("the invite page is the address field joined to its removable addresses, th
       at("mei@example.com"),
     );
     expect(at("mei@example.com")).toBeLessThan(at("ada@example.com"));
-    expect(said(page.tree)).toContain("Invite by email");
+    expect(said(page.tree)).not.toContain("Invite by email");
     expect(said(page.tree)).toContain("Invites go out as you add them.");
     // An address typed is added with the field's action, and the field empties once it is taken.
     type(page, " Ben@Example.com ");

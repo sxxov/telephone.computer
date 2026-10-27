@@ -1,4 +1,13 @@
-import { Button, Callout, FlowPage, Row, Text } from "../../../../ui";
+import {
+  Button,
+  Callout,
+  FlowPage,
+  FormBlock,
+  FormRow,
+  FormSection,
+  Stack,
+  Text,
+} from "../../../../ui";
 import { TRY_AGAIN } from "../../../../lib/copy";
 import type { SpaceIconLook } from "../../icon";
 import { subscribeLabel, type PlanOffer } from "../../plans";
@@ -6,7 +15,7 @@ import { stepOf } from "../../steps";
 import type { SubscribeStuck } from "../../hooks/createHandlers";
 import { LegalLinks, type LegalPage } from "./LegalLinks";
 import { PlanCard } from "./PlanSections";
-import { PurchaseStatus } from "./PurchaseStatus";
+import { PurchaseStatus, showsPurchaseStatus } from "./PurchaseStatus";
 
 export type SubscriptionViewProps = {
   name: string;
@@ -47,8 +56,9 @@ function actionLabel(props: r<SubscriptionViewProps>): string {
 }
 
 /** When the chosen plan is too small for who was invited: the reason as a warning, and the plan that fits as one tap. */
-function SeatsCallout(props: r<{ seats: SubscriptionViewProps["seats"] }>) {
-  if (props.seats === null) return null;
+function SeatsCallout(
+  props: r<{ seats: NonNullable<SubscriptionViewProps["seats"]> }>,
+) {
   return (
     <Callout
       tone="warning"
@@ -66,18 +76,22 @@ const RESTORE = "restore";
 
 /**
  * Step 4, Your Space (C137, the business's most important page), the same blocks in the same order on both
- * platforms (§0 R-12): the plan as a card with its icon, name, store price and what it includes (R3-49, R3-50,
- * R3-56), a warning when it has no seat for who was invited with the plan that fits one tap away (§0 R-10), See
- * all plans, what a try or a restore came to, the renewal terms, the Space the plan is for (R3-51) and the legal
+ * platforms (§0 R-12), as one flow page of native blocks, so every block keeps the page's one margin and one left
+ * edge (AD0-70, AD1-6): the plan as a card with its icon, name, store price and what it includes (R3-49, R3-50,
+ * R3-56); a warning when it has no seat for who was invited, with the plan that fits one tap away (§0 R-10); See
+ * all plans, the secondary button on both platforms, which stretches to the card's width so that, from the large
+ * text sizes, where a button takes its layout's width, it wraps its words instead of collapsing; what a try or a
+ * restore came to; the renewal terms; the Space the plan is for, at the end of the page (R3-51); and the legal
  * links at the foot. Subscribe, with the price on it, is the one primary; Skip (the one word and place of every
- * flow page's decline, AD0-78) and the overflow menu (Restore purchase) are the bar's. Nothing is preselected that the person did not choose but the plan that fits who they
- * invited, and the price is the store's own.
+ * flow page's decline, AD0-78) and the overflow menu (Restore purchase) are the bar's. Nothing is preselected that
+ * the person did not choose but the plan that fits who they invited, and the price is the store's own.
  */
 export function SubscriptionView(props: r<SubscriptionViewProps>) {
   return (
     <FlowPage
       title="Your Space"
       step={stepOf("plan")}
+      form
       skip={{ onPress: props.onNotNow }}
       menu={{
         items: [{ key: RESTORE, label: "Restore purchase" }],
@@ -92,31 +106,49 @@ export function SubscriptionView(props: r<SubscriptionViewProps>) {
       }}
     >
       {/* The plan being bought, drawn as the chosen choice (AD0-79); choosing another is All Plans'. */}
-      <PlanCard offer={props.plan} selected onPress={props.onPlans} />
-      <SeatsCallout seats={props.seats} />
-      <Button
-        label="See all plans"
-        emphasis="tertiary"
-        onPress={props.onPlans}
-        layout={{ align: "center" }}
-      />
-      <PurchaseStatus
-        subscribing={props.subscribing}
-        stuck={props.stuck}
-        note={props.note}
-        status={props.status}
-      />
-      <Text textStyle="caption" tone="secondary">
-        {props.renewal}
-      </Text>
-      <Row
-        density="setting"
-        segment={{ index: 0, count: 1 }}
-        leading={{ kind: "space", name: props.name, look: props.icon }}
-        title={props.name}
-        subtitle={props.summary}
-      />
-      <LegalLinks legal={props.legal} onLegal={props.onLegal} />
+      <FormBlock>
+        <PlanCard offer={props.plan} selected onPress={props.onPlans} />
+      </FormBlock>
+      {props.seats === null ? null : (
+        <FormBlock>
+          <SeatsCallout seats={props.seats} />
+        </FormBlock>
+      )}
+      <FormBlock>
+        <Button
+          label="See all plans"
+          emphasis="secondary"
+          onPress={props.onPlans}
+          layout={{ align: "stretch" }}
+        />
+      </FormBlock>
+      {showsPurchaseStatus(props) ? (
+        <FormBlock>
+          <Stack gap="item">
+            <PurchaseStatus
+              subscribing={props.subscribing}
+              stuck={props.stuck}
+              note={props.note}
+              status={props.status}
+            />
+          </Stack>
+        </FormBlock>
+      ) : null}
+      <FormBlock>
+        <Text textStyle="caption" tone="secondary">
+          {props.renewal}
+        </Text>
+      </FormBlock>
+      <FormSection>
+        <FormRow
+          leading={{ kind: "space", name: props.name, look: props.icon }}
+          title={props.name}
+          subtitle={props.summary}
+        />
+      </FormSection>
+      <FormBlock>
+        <LegalLinks legal={props.legal} onLegal={props.onLegal} />
+      </FormBlock>
     </FlowPage>
   );
 }

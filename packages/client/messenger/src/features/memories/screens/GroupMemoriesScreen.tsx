@@ -28,16 +28,23 @@ type RouteParams = {
 /** Nothing to list: a shared-memories screen that cannot show memories, and why. */
 const NO_ROWS: readonly string[] = [];
 
-/** A shared-memories screen that cannot show memories, and why, in the list's place. */
-function MemoriesStatus(props: r<{ text: string }>) {
+/**
+ * A shared-memories screen that cannot show memories, and why, in the list's place: a short title that names the
+ * state and, when there is something to do about it, the instruction as its body (`EmptyState`'s two roles, AD0-86).
+ */
+function MemoriesStatus(props: r<{ title: string; body?: string }>) {
   return (
     <ListScreen
-      header={{ title: "Shared memories", display: "inline" }}
+      header={{ title: "Shared Memories", display: "inline" }}
       surface="page"
       items={NO_ROWS}
       keyOf={(row: string) => row}
       renderItem={() => <></>}
-      empty={{ icon: "memory", title: props.text }}
+      empty={{
+        icon: "memory",
+        title: props.title,
+        ...(props.body === undefined ? {} : { body: props.body }),
+      }}
     />
   );
 }
@@ -106,9 +113,14 @@ export function GroupMemoriesScreen() {
   const params = useLocalSearchParams<RouteParams>();
   const paid = usePaidAccount();
   if (!OpaqueId.allows(params.groupId))
-    return <MemoriesStatus text="Open shared memories from a paid group." />;
+    return (
+      <MemoriesStatus
+        title="No shared memories here"
+        body="Open shared memories from a paid Space."
+      />
+    );
   if (paid.kind !== "ready")
-    return <MemoriesStatus text={accountText(paid.kind)} />;
+    return <MemoriesStatus title={accountText(paid.kind)} />;
   return OpaqueId.allows(params.assignmentId) ? (
     <SharedMemories
       account={paid.account}

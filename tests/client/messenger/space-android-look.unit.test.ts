@@ -166,11 +166,11 @@ const radios = (tree: unknown) =>
     (node) => node.props.accessibilityRole === "radio",
   );
 
-test("Your Space on Android has iOS's structure (§0 R-12): a plain page, the plan's icon at the row size on a card with no hero cookie, the terms in the page, the Space at its end, and only Subscribe in the action area", () => {
+test("Your Space on Android has iOS's structure (§0 R-12): one flow page of blocks in the page's margins, the plan's icon at the row size on a card with no hero cookie, the terms in the page, the Space at its end, and only Subscribe in the action area", () => {
   useThemeKind("android");
   const { calls, tree } = subscriptionView();
-  // No native list and no expressive hero shape: the page is the kit's plain flow page.
-  expect(nodes(tree, "LazyColumn")).toHaveLength(0);
+  // The page is the flow's form on both platforms, so the Space's group is drawn as every flow page's groups are
+  // (AD0-70), and no expressive hero shape draws the plan's icon.
   expect(drawn(tree)).not.toContain(SHAPE_PATHS.cookie12Sided);
   // The plan's icon once, and a check a feature.
   expect(symbols(tree, "people")).toHaveLength(1);

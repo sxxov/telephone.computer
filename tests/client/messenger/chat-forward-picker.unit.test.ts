@@ -106,6 +106,27 @@ test("the bar says Forward To and the content starts below it; the search is a f
   onPlatform("ios");
 });
 
+test("the chats sit under their letters with the A–Z index, as Choose Chats' do (R3-20, AD1-19)", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const grouped = CHATS.map((chat, index) => ({
+      ...chat,
+      group: index === 0 ? "M" : "F",
+    }));
+    const tree = draw(ForwardPicker, props({ items: grouped }));
+    // Each letter is a header entry of the list, then its chats.
+    expect(
+      (listOf(tree).data as { key: string }[]).map((entry) => entry.key),
+    ).toEqual(["group:M", "whatsapp:a", "group:F", "whatsapp:b"]);
+    expect(
+      everyNode(tree).some(
+        (node) => node.props.accessibilityLabel === "Jump to letter",
+      ),
+    ).toBe(true);
+  }
+  onPlatform("ios");
+});
+
 test("typing in the search field reports the query, which the screen narrows the chats by", () => {
   onPlatform("ios");
   const log: string[] = [];

@@ -35,6 +35,12 @@ export type ListScreenProps<Item> = {
   before?: ReactElement;
   /** What the page shows in the rows' place while search is active: the header's search results. */
   searchResults?: ReactElement;
+  /**
+   * The page is search itself (one chat's search): its results are the page
+   * whether or not the bar's field is active, so iOS, whose system field only
+   * activates once it is on screen, never opens on a blank page (AD1-27).
+   */
+  searchOnly?: boolean;
   /** What the page shows while it has no items, centred in the room under the header. */
   empty?: EmptyStateProps;
   /** The list's state after its rows: reading more, or failed. */
@@ -267,7 +273,10 @@ function ListBody(props: r<ListBodyProps>) {
     topKey: android ? props.header.filters?.selected : undefined,
   };
   const contained = android && surface === "plain";
-  const results = state.searching ? props.searchResults : undefined;
+  const results =
+    state.searching || props.searchOnly === true
+      ? props.searchResults
+      : undefined;
   return (
     <SurfaceContext value={pageSurface(theme, surface)}>
       <HeaderBar

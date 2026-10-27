@@ -5,9 +5,9 @@ import { notOnThisPhone } from "../../../lib";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
 import { dialogs } from "../../../ui";
-import { useChatList } from "../../chats/api";
 import type { ChatListRow } from "../../chats/merge";
 import { useLinkedAccounts } from "../../connections/api";
+import { useEveryChat } from "../../groups/hooks/useEveryChat";
 import { useConversationTarget, type ConversationTarget } from "../api";
 import { ForwardPicker } from "../components/ForwardPicker";
 import { ScreenStatus } from "../components/ScreenStatus";
@@ -78,8 +78,8 @@ function usePick(): ForwardPick {
 function Forwarding(
   props: r<{ source: ConversationTarget; messageId: string }>,
 ) {
-  const linked = useLinkedAccounts();
-  const chats = useChatList(linked.accounts);
+  // Every chat is read, so the letters and the index sit over the whole list as they do on Choose Chats (AD1-19).
+  const { chats } = useEveryChat();
   const [query, setQuery] = useState("");
   // The chat picked stays marked while it is confirmed and sent, and the chats are off meanwhile.
   const [picked, setPicked] = useState<readonly string[]>([]);

@@ -32,7 +32,6 @@ export function WhatsAppNumberStage(
       title="Link WhatsApp"
       subtitle="Enter the number you use on WhatsApp. We show you what to do next."
       form
-      note="We only use your number to get your link code from WhatsApp. We never message your contacts."
       action={{
         primary: {
           label: "Continue",
@@ -44,6 +43,9 @@ export function WhatsAppNumberStage(
       <FormSection fields>
         <PhoneNumberField
           label="Phone number"
+          // The note is about the number, so it is the field's own supporting line, at the field's inset as About You's
+          // is (AD0-76, AD0-109); the last two words are tied so one never stands alone.
+          supporting="We only use your number to get your link code from WhatsApp. We never message your contacts."
           countries={CHOICES}
           value={{ country: state.country.region, number: state.national }}
           onChange={(value: r<{ country: string; number: string }>) => {

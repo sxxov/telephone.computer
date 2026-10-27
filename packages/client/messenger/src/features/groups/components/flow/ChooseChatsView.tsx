@@ -60,13 +60,15 @@ function statusOf(
 /**
  * Step 1, "Choose Chats", as a picker (ui.md 3.9, §0 R-6): the title and
  * "Step 1 of 4" pinned under the bar; the picks as a strip that never
- * scrolls (R3-42), or while there are none a callout that says one is needed
- * (R3-41); what picking means under them (R3-43); the kit's search (R3-44);
+ * scrolls (R3-42), or while there are none a callout (R3-41) that says what
+ * picking means, which is the help (R3-43) under the picks once there are
+ * some: the page's one explanation (AD0-85); the kit's search (R3-44);
  * Select All, which includes chats linked later; the chats under their
  * letters with the A–Z index; and Continue, which waits for one chat.
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
   const status = statusOf(props);
+  const nonePicked = props.picked.length === 0 && !props.all;
   return (
     <FlowPage
       title="Choose Chats"
@@ -76,7 +78,10 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
         selected: props.picked,
         picked: props.pickedChats,
         onChange: props.onPick,
-        help: PICK_HELP,
+        // One explanation (AD0-85): while nothing is picked it is the callout in the strip's place (R3-41), and
+        // once something is picked, the help under the strip (R3-43). No "pick at least one" before the person
+        // has tried to go on: the disabled Continue says it.
+        ...(nonePicked ? {} : { help: PICK_HELP }),
         search: {
           value: props.query,
           onChange: props.onSearch,
@@ -89,14 +94,7 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
           onChange: props.onAll,
         },
         index: INDEX_LETTERS,
-        ...(props.picked.length === 0 && !props.all
-          ? {
-              callout: {
-                tone: "info",
-                body: "No chats selected yet. Pick at least one to continue.",
-              },
-            }
-          : {}),
+        ...(nonePicked ? { callout: { tone: "info", body: PICK_HELP } } : {}),
         ...(status === undefined ? {} : { status }),
       }}
       action={{

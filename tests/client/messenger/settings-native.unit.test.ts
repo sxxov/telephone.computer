@@ -423,7 +423,7 @@ test("signing in from Settings is a native sheet over it, half height or full wi
   });
   expect(signInSheetStep({ kind: "failed", code: "boom" })).toEqual({
     kind: "failed",
-    message: "Could not sign in.",
+    message: "Something went wrong. Try again.",
   });
 });
 
@@ -461,13 +461,13 @@ test("the sign-in screen is the kit's sheet titled Sign In: a sign-in that goes 
     // A sign-in the API refused says why, in the app's dialog, and the sheet stays.
     options.onSuccess!({ kind: "failed", code: "INVALID_TOKEN" });
     expect(showing()).toMatchObject({
-      title: "Couldn't Sign In",
+      title: "Couldn't sign in",
       message: "That sign-in could not be verified. Try again.",
     });
     showing()?.onCancel();
     // So does one that threw.
     options.onError!(new Error("offline"));
-    expect(showing()?.message).toBe("Could not sign in. Try again.");
+    expect(showing()?.message).toBe("Something went wrong. Try again.");
     showing()?.onCancel();
     expect(env.native.routes).toEqual([]);
     // Signed in: the sheet closes, to the Settings under it.

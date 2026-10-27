@@ -352,6 +352,6 @@ test("a cancelled provider prompt changes nothing, and a failure says why in wor
     afterSignIn({ kind: "failed", code: "status_500" }, "apple", 0),
   ).toEqual({
     kind: "failed",
-    message: "Could not sign in.",
+    message: "Something went wrong. Try again.",
   });
 });

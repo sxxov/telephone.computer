@@ -1,48 +1,44 @@
 import {
   Callout,
-  FormBlock,
-  SpaceIcon,
+  Sheet,
   SpaceIconPicker,
   Stack,
   type SpaceIconChoice,
 } from "../../../../ui";
 import { type ReadyAccount } from "../../api";
 import { useSetGroupIcon } from "../../hooks/useSetGroupIcon";
-import { chooseIcon, COLOR_OPTIONS, GLYPH_OPTIONS, iconLook } from "../../icon";
+import { chooseIcon, COLOR_OPTIONS, GLYPH_OPTIONS } from "../../icon";
 import type { GroupItem } from "../../requests";
 import { errorText } from "../../text";
 
 /**
- * The Space's icon, at the top of its page (AD0-113): for its owner to
- * change, the kit's Space icon picker, the one Space Details has, with what
- * the change failed with under it; for everyone else the icon itself, at the
- * same size.
+ * The Space's icon to change, for its owner (AD0-113): the Space's page opens on its profile header, whose icon
+ * carries the (+) that opens this sheet (R3-47), with the kit's Space icon picker, the one Space Details has, and
+ * what the change failed with under it. The header behind the sheet shows the choice at once; the Space's own
+ * icon follows once the server has it.
  */
-export function SpaceIconSection(
-  props: r<{ account: ReadyAccount; group: GroupItem }>,
+export function SpaceIconSheet(
+  props: r<{
+    account: ReadyAccount;
+    group: GroupItem;
+    open: boolean;
+    onDismiss: () => void;
+  }>,
 ) {
   const { group } = props;
   const set = useSetGroupIcon(props.account, group.groupId);
-  if (group.role !== "owner" || group.status === "expired")
-    return (
-      <FormBlock>
-        <Stack align="center">
-          <SpaceIcon
-            look={iconLook(group.icon)}
-            name={group.name}
-            size="header"
-          />
-        </Stack>
-      </FormBlock>
-    );
-  // The choice shows at once; the Space's own icon follows once the server has it.
   const value: SpaceIconChoice | null = set.isPending
     ? (set.variables ?? null)
     : (group.icon ?? null);
   const failed = set.isError || set.data === "not_authorized";
   return (
-    <>
-      <FormBlock>
+    <Sheet
+      open={props.open}
+      onDismiss={props.onDismiss}
+      title="Space icon"
+      detents={["large"]}
+    >
+      <Stack gap="item">
         <SpaceIconPicker
           name={group.name}
           glyphs={GLYPH_OPTIONS}
@@ -50,9 +46,7 @@ export function SpaceIconSection(
           value={value}
           onChange={(choice) => chooseIcon(choice, (icon) => set.mutate(icon))}
         />
-      </FormBlock>
-      {failed && (
-        <FormBlock>
+        {failed && (
           <Callout
             tone="destructive"
             body={
@@ -61,8 +55,8 @@ export function SpaceIconSection(
                 : "Only the Space's owner can change its icon."
             }
           />
-        </FormBlock>
-      )}
-    </>
+        )}
+      </Stack>
+    </Sheet>
   );
 }

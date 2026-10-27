@@ -31,11 +31,12 @@ function historyLine(status: r<UsageStatus>): string {
     : "History is up to date.";
 }
 
-/** What the status shows with its figures: the month's use, or what is held back and until when. */
+/**
+ * What the status shows with its figures: when the month's quota resets, or what is held back and until when. The
+ * month's use itself is the plan row's line on the Space's screen, said once (AD0-66).
+ */
 function figuresLine(status: r<UsageStatus>, timeZone?: string): string {
   const { figures } = status;
-  const used = Math.max(0, figures.quota - figures.quotaLeft);
-  const month = `${grouped(used)} of ${grouped(figures.quota)} messages used this month`;
   const resets = formatMonthDay(
     figures.resetsAt,
     timeZone === undefined ? {} : { timeZone },
@@ -45,7 +46,7 @@ function figuresLine(status: r<UsageStatus>, timeZone?: string): string {
   switch (status.state) {
     case "up_to_date":
     case "analysing":
-      return `${month} · Resets ${resets}`;
+      return `Monthly quota resets ${resets}`;
     case "manually_paused":
       return `You paused history. ${leftLine(status, resets)}`;
     case "auto_paused":

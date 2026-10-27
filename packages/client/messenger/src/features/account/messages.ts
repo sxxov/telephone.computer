@@ -1,5 +1,5 @@
 import { ApiError } from "../../api/client";
-import { updateTheApp } from "../../lib/copy";
+import { SOMETHING_WENT_WRONG, updateTheApp } from "../../lib/copy";
 
 const messages: Record<string, string> = {
   unavailable: "Signing in with that provider is not available on this phone.",
@@ -18,5 +18,5 @@ export function errorText(error: unknown): string {
     return "The account service did not answer. Check your connection and try again.";
   if (error instanceof ApiError)
     return "The account service is unavailable. Try again.";
-  return "Could not sign in. Try again.";
+  return SOMETHING_WENT_WRONG;
 }

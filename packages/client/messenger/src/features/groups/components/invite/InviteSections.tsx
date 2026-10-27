@@ -32,16 +32,20 @@ export type InviteSectionsProps = {
 };
 
 const LINK_NOTE =
-  "Anyone with the link can join until it expires. Send it in any app.";
+  "Anyone with the link can join until it expires. Send it in any app.";
 
-/** The address field joined to its removable list of addresses (R3-53), the field keeping what is typed. */
+/**
+ * The address field joined to its removable list of addresses (R3-53), the field keeping what is typed. The group
+ * has no heading of its own: the field is labelled "Email", so a heading would only say it twice and set the page's
+ * first block lower than every other flow page's (AD0 round-1 note on Invite's first-block gap).
+ */
 function Addresses(props: r<InviteSectionsProps>) {
   const [typed, setTyped] = useState("");
   const add = () => {
     if (typed.trim() !== "" && props.onAdd(typed)) setTyped("");
   };
   return (
-    <FormSection title="Invite by email" footer={props.footer} fields>
+    <FormSection footer={props.footer} fields>
       <AddressField
         label="Email"
         kind="email"

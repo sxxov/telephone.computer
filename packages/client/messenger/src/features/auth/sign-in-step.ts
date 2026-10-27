@@ -1,4 +1,5 @@
 import type { AuthProvider } from "@common/contracts/http/auth";
+import { SOMETHING_WENT_WRONG } from "../../lib/copy";
 import { failureText } from "../account/messages";
 import type { SignInOutcome } from "../account/sign-in";
 import { pathAfterSignIn } from "./first-run";
@@ -32,7 +33,7 @@ export function afterSignIn(
     case "failed":
       return {
         kind: "failed",
-        message: failureText(outcome.code, "Could not sign in."),
+        message: failureText(outcome.code, SOMETHING_WENT_WRONG),
       };
     case "done": {
       const next = pathAfterSignIn(linkedCount);

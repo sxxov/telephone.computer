@@ -26,6 +26,8 @@ function deviceRow(device: r<DeviceView>, revoking: boolean) {
   return {
     key: device.key,
     title: device.title,
+    // A device's name is a name given to a thing: one line, ending in an ellipsis, never wrapping mid-identifier (AD0-40).
+    lines: 1 as const,
     leading: { kind: "tile" as const, icon: "phone" as const },
     ...(device.current
       ? { subtitle: "This device" }

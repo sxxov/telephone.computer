@@ -18,20 +18,20 @@ export type { SelectionBarProps };
 const SELECTING = { headerBackVisible: false, gestureEnabled: false } as const;
 
 /**
- * iOS: the selection toolbar at the bottom, the actions spread across it
- * with flexible space between them, as Mail and Photos have it. Each item is
- * a direct child of the toolbar, which iOS reads from its children's props.
+ * iOS: the selection toolbar at the bottom, the actions together in one
+ * capsule (the system groups buttons that sit next to each other, and splits
+ * them where a spacer is), with one flexible space on each side, so they sit
+ * in the middle of the bar and not as separate glass circles over the last
+ * row (AD0-65). Each item is a direct child of the toolbar, which iOS reads
+ * from its children's props.
  */
 function IosToolbar(
   props: r<{ actions: readonly SelectionAction[]; menu?: SelectionMenu }>,
 ) {
   const theme = useTheme();
   const { menu } = props;
-  const items = props.actions.flatMap(
-    (action: r<SelectionAction>, index: number): ReactElement[] => [
-      ...(index === 0
-        ? []
-        : [<Router.Toolbar.Spacer key={`space-${action.key}`} />]),
+  const items = props.actions.map(
+    (action: r<SelectionAction>): ReactElement => (
       <Router.Toolbar.Button
         key={action.key}
         icon={ICONS[action.icon].ios}
@@ -41,14 +41,13 @@ function IosToolbar(
         {...(action.tone === "destructive"
           ? { tintColor: theme.color.status.destructive }
           : {})}
-      />,
-    ],
+      />
+    ),
   );
   const more =
     menu === undefined || menu.items.length === 0
       ? []
       : [
-          <Router.Toolbar.Spacer key="space-menu" />,
           <Router.Toolbar.Menu
             key="menu"
             icon={ICONS.more.ios}
@@ -58,7 +57,14 @@ function IosToolbar(
           </Router.Toolbar.Menu>,
         ];
   return (
-    <Router.Toolbar placement="bottom">{[...items, ...more]}</Router.Toolbar>
+    <Router.Toolbar placement="bottom">
+      {[
+        <Router.Toolbar.Spacer key="space-start" />,
+        ...items,
+        ...more,
+        <Router.Toolbar.Spacer key="space-end" />,
+      ]}
+    </Router.Toolbar>
   );
 }
 

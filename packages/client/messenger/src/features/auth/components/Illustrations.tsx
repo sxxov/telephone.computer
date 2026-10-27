@@ -48,7 +48,7 @@ export function InboxArt() {
       <AppLogo place={{ left: 153, top: 0 }} network="instagram" />
       <AppLogo place={{ left: 276, top: 0 }} network="facebook_messenger" />
       <Panel
-        place={{ left: 10, top: 76, width: 330, height: 204 }}
+        place={{ left: 0, top: 76, width: 350, height: 204 }}
         radius={22}
         gap={16}
       >
@@ -172,20 +172,23 @@ function MemoryLine(props: r<{ width: number }>) {
 export function FirstSpaceArt() {
   return (
     <ArtFrame>
+      {/* The card spans the picture, as every block of a flow page spans the margins (AD0-100), and its content
+          fills it evenly, so no third of it is left empty (AD0-89). */}
       <Panel
-        place={{ left: 10, top: 0, width: 330, height: 280 }}
+        place={{ left: 0, top: 0, width: 350, height: 280 }}
         radius={22}
-        gap={20}
+        padding={30}
+        gap={28}
       >
         <Row gap={12} center>
-          <InlineDisc size={44} icon="people" fill="tint" />
+          <InlineDisc size={52} icon="people" fill="tint" />
           <Column gap={8}>
             <Bar width={70} strong tone="primary" />
             <Bar width={110} />
           </Column>
         </Row>
-        <People count={4} size={36} />
-        <Column gap={14}>
+        <People count={4} size={44} />
+        <Column gap={18}>
           <MemoryLine width={210} />
           <MemoryLine width={190} />
         </Column>

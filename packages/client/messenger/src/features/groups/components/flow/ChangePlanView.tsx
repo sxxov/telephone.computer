@@ -1,5 +1,12 @@
 import type { StorePlanId } from "@common/contracts/plans";
-import { FormRow, FormScreen, FormSection } from "../../../../ui";
+import {
+  Callout,
+  FormBlock,
+  FormRow,
+  FormScreen,
+  FormSection,
+  Stack,
+} from "../../../../ui";
 import {
   changePlanNote,
   fixedPlanNote,
@@ -33,22 +40,21 @@ export type ChangePlanViewProps = {
   onContact: () => void;
 };
 
-/** What the last change came to or is waiting on, and what went wrong with it, with their glyphs. */
+/**
+ * What the last change came to or is waiting on, and what went wrong with it: explanations, so callouts, as every
+ * other explanation in the app is (§0 R-10, AD1-7).
+ */
 function ChangeOutcome(props: r<{ note: string; status: string }>) {
   if (props.note === "" && props.status === "") return null;
   return (
-    <FormSection>
-      {props.note === "" ? null : (
-        <FormRow leading={{ kind: "icon", icon: "info" }} title={props.note} />
-      )}
-      {props.status === "" ? null : (
-        <FormRow
-          leading={{ kind: "icon", icon: "warning" }}
-          tone="destructive"
-          title={props.status}
-        />
-      )}
-    </FormSection>
+    <FormBlock>
+      <Stack gap="item">
+        {props.note === "" ? null : <Callout tone="info" body={props.note} />}
+        {props.status === "" ? null : (
+          <Callout tone="destructive" body={props.status} />
+        )}
+      </Stack>
+    </FormBlock>
   );
 }
 
@@ -57,7 +63,7 @@ function ChangeOutcome(props: r<{ note: string; status: string }>) {
  * with their icons and the store's prices, the one the Space has now named so. Every other plan has a row to
  * upgrade or downgrade to it, bought in the store's own sheet (BP-07); a downgrade shows until the renewal. Then
  * Enterprise, and the store's own page for the subscription. A Space with no store subscription of this phone's
- * store says why its plan cannot be changed here, in one line.
+ * store says why its plan cannot be changed here, in one line, in a callout (AD1-7).
  */
 export function ChangePlanView(props: r<ChangePlanViewProps>) {
   const { mode, platform } = props;
@@ -70,12 +76,9 @@ export function ChangePlanView(props: r<ChangePlanViewProps>) {
       />
       <ChangeOutcome note={props.note} status={props.status} />
       {mode.kind === "fixed" ? (
-        <FormSection>
-          <FormRow
-            leading={{ kind: "icon", icon: "info" }}
-            title={fixedPlanNote(mode.reason, platform)}
-          />
-        </FormSection>
+        <FormBlock>
+          <Callout tone="info" body={fixedPlanNote(mode.reason, platform)} />
+        </FormBlock>
       ) : null}
       {mode.kind === "store" ? (
         <FormSection footer={changePlanNote(platform)}>

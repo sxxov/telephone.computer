@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { dialogs } from "../../../ui";
 import { useSignInWithProvider } from "../../account/api";
 import { errorText } from "../../account/messages";
+import { tellSignInFailure } from "../../account/sign-in-providers";
 import type { SignInOutcome } from "../../account/sign-in";
 import { useLinkedAccounts } from "../../connections/api";
 import { WelcomePage } from "../components/WelcomePage";
@@ -12,11 +13,6 @@ import { LEGAL_NOT_YET, type LegalPage } from "../legal";
 import { profileDraft } from "../profile";
 import { signInProviders } from "../providers";
 import { afterSignIn } from "../sign-in-step";
-
-/** A sign-in that failed, in the app's dialog: the reason, and what to do about it. */
-function showFailure(message: string): void {
-  void dialogs.tell({ title: "Couldn't Sign In", message });
-}
 
 /** A legal page the person asked for, which is not published yet: says when it will be. */
 function showLegal(page: LegalPage): void {
@@ -37,7 +33,7 @@ export function WelcomeScreen() {
       case "stay":
         return;
       case "failed":
-        showFailure(next.message);
+        tellSignInFailure(next.message);
         return;
       case "go":
         if (next.name !== null)
@@ -50,7 +46,7 @@ export function WelcomeScreen() {
   const choose = (provider: AuthProvider) => {
     signIn.mutate(provider, {
       onSuccess: (outcome: r<SignInOutcome>) => finished(outcome, provider),
-      onError: (error: unknown) => showFailure(errorText(error)),
+      onError: (error: unknown) => tellSignInFailure(errorText(error)),
     });
   };
   return (

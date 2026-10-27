@@ -59,7 +59,7 @@ const labels = (tree: unknown) =>
     .map((node: r<Node>) => node.props.accessibilityLabel)
     .filter((label: unknown): label is string => typeof label === "string");
 
-test("the flow's stack declares each step with its title once, the gift as Welcome with no way back to the steps behind it", () => {
+test("the flow's stack declares each step with its title once, the gift as Your gift with no way back to the steps behind it", () => {
   onPlatform("ios");
   const screens = nodes(draw(Layout, {}), "Stack.Screen");
   expect(screens.map((screen) => screen.props.name)).toEqual([
@@ -78,10 +78,10 @@ test("the flow's stack declares each step with its title once, the gift as Welco
     "Create a Space",
     "Choose Chats",
     "Space Details",
-    "Invite Members",
+    "Invite People",
     "Your Space",
     "All Plans",
-    "Welcome",
+    "Your gift",
   ]);
   // Back is the system's on every step; only the gift, after the Space is made, has none.
   for (const option of options.slice(0, -1)) {
@@ -236,18 +236,18 @@ function listEnds(tree: unknown): string {
     .join(" ");
 }
 
-test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41), the help, the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
+test("Choose Chats: step 1 of 4 pinned, one callout while nothing is picked (R3-41, AD0-85) that is the help (R3-43), the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
   for (const kind of KINDS) {
     onPlatform(kind);
     const none = chooseView();
     const all = text(none.tree);
     expect(labels(none.tree)).toContain("Step 1 of 4");
-    expect(all).toContain(
-      "No chats selected yet. Pick at least one to continue.",
-    );
-    // The order of the picker (§0 R-6): the callout in the strip's place, the help under it, then the search.
-    const help = all.indexOf("Your Space makes its memories");
-    expect(all.indexOf("Pick at least one to continue.")).toBeLessThan(help);
+    // One explanation, not a validation message above a second paragraph (AD0-85): the callout says what picking means.
+    expect(all).toContain("Your Space makes its memories");
+    expect(all).not.toContain("No chats selected yet");
+    expect(all).not.toContain("Pick at least one to continue.");
+    expect(all.split("Your Space makes its memories")).toHaveLength(2);
+    // The order of the picker (§0 R-6): the callout in the strip's place, then the search.
     const search = everyNode(none.tree).findIndex(
       (node: r<Node>) => node.props.placeholder === "Search chats",
     );
@@ -272,7 +272,7 @@ test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41
     expect(pressable(none.tree, "Continue").props.accessibilityState).toEqual(
       expect.objectContaining({ disabled: true }),
     );
-    // Picks: the strip has them (each removable), the callout gives way, and Continue goes on.
+    // Picks: the strip has them (each removable), the callout gives way to the help under the strip, and Continue goes on.
     const mum = CHATS.find((chat) => chat.name === "Mum")!;
     const some = chooseView({
       picked: [mum.key],
@@ -280,6 +280,9 @@ test("Choose Chats: step 1 of 4 pinned, a callout while nothing is picked (R3-41
       canContinue: true,
     });
     expect(text(some.tree)).not.toContain("Pick at least one to continue.");
+    expect(text(some.tree).split("Your Space makes its memories")).toHaveLength(
+      2,
+    );
     call(pressable(some.tree, "Remove Mum"));
     expect(some.calls).toEqual(["pick "]);
     call(pressable(some.tree, "Continue"));

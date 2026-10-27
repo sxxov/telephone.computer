@@ -257,6 +257,8 @@ function PickerBody(
  * page's margins; the footnote is its last. Its sections are a `section`
  * apart, as a plain page's blocks are (AD0-72). The native list reports no
  * scroll, so Android's title scrolls away with it and the toolbar keeps none.
+ * The callout and the footnote are flush blocks, on the page's one margin as
+ * the groups are (AD0-100).
  */
 function FormBody(props: r<FlowPageProps>) {
   const theme = useTheme();
@@ -272,7 +274,7 @@ function FormBody(props: r<FlowPageProps>) {
       </FormPlain>
       {children}
       {callout === undefined ? null : (
-        <FormPlain>
+        <FormPlain flush>
           <Callout {...callout} />
         </FormPlain>
       )}

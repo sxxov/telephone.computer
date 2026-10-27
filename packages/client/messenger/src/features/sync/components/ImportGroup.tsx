@@ -39,13 +39,17 @@ function ImportRow(props: r<{ app: PhoneImport }>) {
  * native bar while it runs (indeterminate until chats arrive) or "Imported"
  * once it is done, with the counts alone under the name. An import stuck
  * past its budget says why under its name, and what to do in a callout
- * after the group, in place of a bar that would only go on spinning.
+ * after the group, in place of a bar that would only go on spinning. The
+ * page's footnote is the group's footer: one inset and one gap, as Link Your
+ * Chat Apps' is (AD0-76).
  */
-export function ImportGroup(props: r<{ apps: readonly PhoneImport[] }>) {
+export function ImportGroup(
+  props: r<{ apps: readonly PhoneImport[]; footer: string }>,
+) {
   const stuck = props.apps.filter((app: r<PhoneImport>) => app.stuck !== null);
   return (
     <>
-      <FormSection>
+      <FormSection footer={props.footer}>
         {props.apps.map((app: r<PhoneImport>) => (
           <ImportRow key={app.network} app={app} />
         ))}

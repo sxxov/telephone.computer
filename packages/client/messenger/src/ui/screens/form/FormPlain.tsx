@@ -1,5 +1,8 @@
 import { Column } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  fillMaxWidth,
+  padding as composePadding,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { Section, VStack } from "@expo/ui/swift-ui";
 import {
   frame,
@@ -10,6 +13,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { GROUP_LABEL } from "../../theme/expressive";
 import { screenMargin } from "../../theme/layout";
 import { useTheme } from "../../theme/useTheme";
 import { FormCustom } from "../../lists/native/FormCustom";
@@ -64,7 +68,19 @@ export function FormPlain(
       <View style={{ paddingHorizontal: padding }}>{props.children}</View>
     </FormCustom>
   );
-  if (!ios) return <Column modifiers={[fillMaxWidth()]}>{content}</Column>;
+  // Android: a block has the gap a group has above it (M3 Expressive's 24 dp between groups), so a callout or a
+  // card after a group or another block is never 2 dp under it (AD0-109); the block at the top has none.
+  if (!ios)
+    return (
+      <Column
+        modifiers={[
+          fillMaxWidth(),
+          ...(lead ? [] : [composePadding(0, GROUP_LABEL.top, 0, 0)]),
+        ]}
+      >
+        {content}
+      </Column>
+    );
   return (
     <Section
       modifiers={[

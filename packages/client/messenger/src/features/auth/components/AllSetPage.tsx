@@ -34,8 +34,10 @@ function Reading(props: r<{ memories: MemoryProgress }>) {
 
 /**
  * The page of FTUE11, "You're All Set": what was set up, each point with its
- * check, and "Open my chats". Once a Space was created it also shows how far
- * its messages have been read for memories.
+ * check, and "Open my chats". Once a Space was created, how far its messages
+ * have been read for memories takes the place of the checklist's third point,
+ * which it says in numbers: the page is no longer than it was, so nothing of
+ * it runs under the button at rest (AD0-54).
  */
 export function AllSetPage(props: r<AllSetPageProps>) {
   const { memories } = props;
@@ -51,7 +53,14 @@ export function AllSetPage(props: r<AllSetPageProps>) {
         items={[
           { icon: "check", text: linkedChatAppsText(props.apps) },
           { icon: "check", text: importedChatsText(props.chats) },
-          { icon: "check", text: "Memories appear as we find them" },
+          ...(memories === null
+            ? [
+                {
+                  icon: "check" as const,
+                  text: "Memories appear as we find them",
+                },
+              ]
+            : []),
         ]}
       />
       {memories === null ? null : <Reading memories={memories} />}

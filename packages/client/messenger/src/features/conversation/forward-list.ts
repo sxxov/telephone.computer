@@ -1,6 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { chatTitle, networkLabel, reading } from "../../lib";
 import type { ChatListRow } from "../chats/merge";
+import { chatSections, type ChooserSection } from "../groups/chooser";
 import type { ForwardPlan } from "./forward";
 import { chatsMatching } from "./forward-search";
 
@@ -11,6 +12,8 @@ type ForwardItem = {
   subtitle: string;
   badge: SourceNetwork;
   kind: "person" | "group";
+  /** The letter the chat sorts under, as Choose Chats' list has it (AD1-19). */
+  group: string;
   /** The chat the message came from: listed, so the person sees it is there, but it cannot be picked. */
   disabled: boolean;
 };
@@ -37,26 +40,31 @@ function support(row: r<ChatListRow>, source: boolean): string {
 }
 
 /**
- * The chats the message can go to, as the picker lists them: the loaded
- * chats whose title has what the person searched. The chat the message came
- * from is listed too, but off (it is already there).
+ * The chats the message can go to, as the picker lists them, the way Choose
+ * Chats lists its chats (AD1-19): the loaded chats whose title has what the
+ * person searched, in name order under the letter each starts with. The chat
+ * the message came from is listed too, but off (it is already there).
  */
 export function forwardItems(
   rows: readonly r<ChatListRow>[],
   query: string,
   sourceChatKey: string,
 ): readonly ForwardItem[] {
-  return chatsMatching(rows, query).map((row: r<ChatListRow>): ForwardItem => {
-    const source = row.chatKey === sourceChatKey;
-    return {
-      key: forwardKey(row),
-      name: chatTitle(row.summary),
-      subtitle: support(row, source),
-      badge: row.summary.network,
-      kind: row.summary.kind === "group" ? "group" : "person",
-      disabled: source,
-    };
-  });
+  return chatSections(chatsMatching(rows, query), "").flatMap(
+    (section: r<ChooserSection>) =>
+      section.rows.map((row: r<ChatListRow>): ForwardItem => {
+        const source = row.chatKey === sourceChatKey;
+        return {
+          key: forwardKey(row),
+          name: chatTitle(row.summary),
+          subtitle: support(row, source),
+          badge: row.summary.network,
+          kind: row.summary.kind === "group" ? "group" : "person",
+          group: section.letter,
+          disabled: source,
+        };
+      }),
+  );
 }
 
 /** How the chat list reads, as the picker's status needs it. */

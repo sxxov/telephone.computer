@@ -1,3 +1,4 @@
+import { INDEX_LETTERS } from "../../groups/chooser";
 import {
   ScreenHeader,
   SelectableList,
@@ -25,10 +26,11 @@ type ForwardPickerProps = {
 
 /**
  * Forward To (ui.md 3.3): the chats to send one message to, as the kit's
- * picker with a single choice (C130: one chat at a time). The bar carries the
- * title and the content starts below it; the search is the field at the top
- * (R3-19), then the chats, then what the list is doing. A tap on a chat is
- * the pick; the screen confirms it.
+ * picker with a single choice (C130: one chat at a time, so a radio), listed
+ * as Choose Chats lists its chats: under their letters, with the A–Z index
+ * (R3-20, AD1-19). The bar carries the title and the content starts below
+ * it; the search is the field at the top (R3-19), then the chats, then what
+ * the list is doing. A tap on a chat is the pick; the screen confirms it.
  */
 export function ForwardPicker(props: r<ForwardPickerProps>) {
   return (
@@ -42,6 +44,7 @@ export function ForwardPicker(props: r<ForwardPickerProps>) {
           if (key !== undefined) props.onPick(key);
         }}
         max={1}
+        index={INDEX_LETTERS}
         disabled={props.disabled}
         search={{
           value: props.query,

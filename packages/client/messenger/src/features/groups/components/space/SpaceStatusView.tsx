@@ -1,4 +1,5 @@
 import { FormRow, FormSection, type FormRowProps } from "../../../../ui";
+import { grouped } from "../../../../lib/format";
 import type { MemoryProgress } from "../../../sync/memory-progress";
 import type { SpacePlanRow } from "../../space-plan";
 
@@ -15,19 +16,25 @@ export type SpaceStatusViewProps = {
 };
 
 /**
- * How far reading the messages for memories has come, as a row: the words,
- * what could not be read under them, and a bar at its end for the share read;
- * the bar waits while the first messages are still being found.
+ * How far reading the messages for memories has come, as a row: the words
+ * "Messages read" over the count and what could not be read, and a bar at
+ * its end for the share read, so the title is short and never wraps beside
+ * the bar at the largest text (AD0-108); the bar waits, and the words say
+ * so, while the first messages are still being found.
  */
 function progressRow(progress: r<MemoryProgress>): FormRowProps {
+  const waiting = progress.state === "waiting";
+  const count = `${grouped(progress.read)} of ${grouped(progress.found)}`;
+  const subtitle = waiting
+    ? undefined
+    : progress.note === null
+      ? count
+      : `${count} · ${progress.note}`;
   return {
-    title: progress.text,
+    title: waiting ? progress.text : "Messages read",
     leading: { kind: "tile", icon: "memory", tone: "accent" },
-    ...(progress.note === null ? {} : { subtitle: progress.note }),
-    trailing: {
-      kind: "progress",
-      value: progress.state === "waiting" ? null : progress.fraction,
-    },
+    ...(subtitle === undefined ? {} : { subtitle }),
+    trailing: { kind: "progress", value: waiting ? null : progress.fraction },
   };
 }
 

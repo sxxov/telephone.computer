@@ -13,6 +13,7 @@ export function HowItWorksScreen() {
       onPage={(wanted: number) =>
         setPage(reducePage(page, { type: "goto", page: wanted }))
       }
+      onLeave={() => router.back()}
       onDone={() => router.push(pathAfter("how-it-works"))}
     />
   );

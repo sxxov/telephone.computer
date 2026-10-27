@@ -1,5 +1,6 @@
 import { FlowPage } from "../../../../ui";
 import { stepOf } from "../../steps";
+import { INVITE_TITLE } from "../../text";
 import {
   InviteSections,
   type InviteSectionsProps,
@@ -26,7 +27,7 @@ const FLOW_INVITE_FOOTER =
 export function InviteView(props: r<InviteViewProps>) {
   return (
     <FlowPage
-      title="Invite Members"
+      title={INVITE_TITLE}
       step={stepOf("invite")}
       form
       skip={{ onPress: props.onSkip }}

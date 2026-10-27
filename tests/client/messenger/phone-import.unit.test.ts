@@ -321,7 +321,7 @@ test("the screen's copy is data, and the footnote says where the chats are read"
       "Newest chats first. You can start using the app while this runs.",
     primaryLabel: "Continue",
     footnote:
-      "Your chats are read on this phone. Memories appear as they are found.",
+      "Your chats are read on this phone. Memories appear as they are found.",
   });
   // Nothing to finish before an app is linked, so nothing is done.
   expect(imports()).toMatchObject({ done: false, title: "Importing Chats" });
