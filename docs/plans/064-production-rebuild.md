@@ -233,6 +233,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-35 | Art director round 0: fields, lists, patterns, identity (AD-C) | UL-28 | orch | done | b5aea93e |
 | UL-36 | Art director round 0: screens and flows (AD-D) | UL-28 | orch | done | d9dc7ff8 |
 | UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | done | 6c9325ea |
+| UL-38 | Art director round 0: native views | UL-33…UL-37 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -3894,6 +3895,23 @@ the devices, and reports; the art director re-reviews after the merges (UL-32).
 Acceptance: the findings of the card's area done in code, the gate green; the art director's re-review decides.
 
 Commits: `Fix the art director's round 0 in <area>`.
+
+### UL-38 Art director round 0: native views (C142)
+
+Added by the orchestrator, 2026-10-27: the round 0 findings the five cards could not fix in TypeScript. Files:
+`modules/context-preview/**`, `modules/material-expressive/**`, and the kit components that pass them props. Steps:
+the iOS long-press preview hides its source while the menu is open, clips to the bubble's four corner radii and shows
+reactions as a palette section (AD0-20, AD0-21); Android menus are one group with dividers, no creased or cut-off
+shadows (AD0-25); iOS symbols take the weight of the label beside them (AD0-9); the iOS segmented control's titles
+grow with Dynamic Type (AD0-75); an Android pill's count sits in its own slot (AD0-38); Android native buttons draw the
+kit's disabled fill; the conversation bar has no lighter band (AD0-51); Android sheets open at their content height
+and keep the handle below the status bar (AD0-103, AD0-116); content under the floating action area fades at the
+scroll edge (AD0-104). Each fix is checked on both dev clients, rebuilt from the card's tree.
+
+Acceptance: the findings done in native code or the screen templates, the gate green, both dev clients rebuilt; the
+art director's next review decides.
+
+Commit: `Fix the art director's round 0 in the native views`
 
 ### UL-31 Both platforms captured for the fourth review
 
