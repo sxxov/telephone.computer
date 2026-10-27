@@ -258,6 +258,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-61 | Art director checks: scroll edges, bars and screens | UL-58 | orch | todo | |
 | UL-62 | Art director checks: the conversation | UL-59 | orch | todo | |
 | UL-63 | Art director checks: the kit | UL-60 | orch | todo | |
+| UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | todo | |
+| UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | todo | |
+| UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4229,6 +4232,59 @@ fades only while more follows; the Android dark window background is the page to
 Acceptance: each step passes an art director check, the gate green; Kotlin listed under "Needs a build".
 
 Commit: `Fix the art director's checks in the kit`
+
+### UL-64 Owner feedback 1: the kit (C145)
+
+Added by the orchestrator, 2026-10-28, from the owner's feedback as the art director wrote it up
+(`docs/scratch/design-review/ad/owner-feedback-1.md`, OWN-1 … OWN-8; decision C145). Files: `src/ui/theme/**`,
+`src/ui/feedback/**`, `src/ui/fields/**`, `src/ui/icons.ts`, `src/ui/symbols.ts`, `src/ui/primitives/**`,
+`src/ui/controls/**` (not ActionArea.tsx or barTakeover.ts), `src/ui/patterns/**`, `src/ui/lists/**`,
+`src/ui/identity/**`, `modules/**` (not context-preview or scroll-edge), and those folders' catalogue pages. Steps: the
+loading convention's kit pieces (`Skeleton` with its line, circle and block, one synced `Shimmer`, `Loader`, `Reveal`,
+motion values in `theme/motion.ts`) and a catalogue page that shows each skeleton beside its real component at the
+same size (OWN-6); the conversation's three-step ladder as theme roles, replies the lightest in both looks (OWN-4); the
+Android scrolled bar one step lighter than the page (OWN-8); the message field holds only its text, and the Ask field's
+glyph is one meaning on both platforms (OWN-3); the Insert glyph at about 0.6 em in the secondary label (OWN-5); the
+Android snackbar's `inverseSurface` apart from primary (OWN-1). Land the kit pieces and roles first: UL-65 and UL-66
+build on them.
+
+Acceptance: each step passes an art director check (`docs/scratch/agents/ad-check-protocol.md`), with the transition
+frames, tone samples or glyph crops the check now requires; the gate green.
+
+Commit: `Add the loading convention and the owner's kit changes`
+
+### UL-65 Owner feedback 1: the glass composer, snackbar and suggestions (C145)
+
+Added by the orchestrator, 2026-10-28, from `owner-feedback-1.md`. Files: `src/ui/domain/**`, `src/ui/overlays/**`,
+`src/features/conversation/**`, `modules/context-preview/**`, `modules/scroll-edge/**`, `src/ui/theme/states.ts`, and
+the catalogue pages in `src/ui/catalogue/domain/**` and `src/ui/catalogue/overlays/**`. Steps: the iOS composer's
+field, (+) and send are Liquid Glass in one container, with the bottom soft edge covering the whole composer layer and
+the reply strip, and the Android counterpart in M3 (OWN-2); the snackbar is a glass capsule on iOS and the M3
+snackbar on the page margins with no shadow on Android (OWN-1); both suggestions carry the same smaller Insert glyph
+and both put their text in the field (OWN-5); the timeline, the inline group, the quote and the reply sheet take the
+conversation ladder's roles (OWN-4, after UL-64's roles land); the conversation loads without a jump: suggestion groups
+reserved at their final size at first paint, reactions and marks in the first paint, the anchor rule, the reply
+sheet's waiting rows at their final size (OWN-6, after UL-64's pieces land); the timeline avatar aligns to the bottom of
+every message.
+
+Acceptance: each step passes an art director check with its transition frames (10 per second) where it moves or
+loads; native changes proven in main's dev client; the gate green.
+
+Commit: `Make the composer glass and the conversation load without jumps`
+
+### UL-66 Owner feedback 1: screens push on tap and load without jumps (C145)
+
+Added by the orchestrator, 2026-10-28, from `owner-feedback-1.md`. Files: `src/ui/screens/**`,
+`src/ui/controls/ActionArea.tsx`, `src/ui/controls/barTakeover.ts`, `src/features/**` (not conversation), `app/**`,
+and the catalogue pages in `src/ui/catalogue/screens/**`. Steps: a tap navigates within 100 ms to the destination's
+skeleton, never holding the pressed row while data loads (OWN-6, the push rule); Chats, search, the Space, Chat
+Settings and Plans load through the loading convention with nothing moving when data arrives (OWN-6, after UL-64's
+pieces land); the iOS header keeps its title centred when the back label is long; the Choose Chats list ends cleanly
+under its search field when scrolled.
+
+Acceptance: each step passes an art director check with its load sequence (10 per second); the gate green.
+
+Commit: `Push screens on tap and load them without jumps`
 
 ### UL-31 Both platforms captured for the fourth review
 
