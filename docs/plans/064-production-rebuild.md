@@ -253,7 +253,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-56 | Art director round 4: conversation and overlays | UL-52 | orch | done | 5b6e6864 |
 | UL-57 | Art director round 4: the kit | UL-51 | orch | done | 483ef04c |
 | UL-58 | Art director round 5: iOS scroll edges, Android bars and pickers | UL-55 | orch | todo | |
-| UL-59 | Art director round 5: conversation and overlays | UL-56 | orch | todo | |
+| UL-59 | Art director round 5: conversation and overlays | UL-56 | orch | done | 61aa49d4 |
 | UL-60 | Art director round 5: the kit | UL-57 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
