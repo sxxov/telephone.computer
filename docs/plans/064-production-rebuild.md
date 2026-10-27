@@ -232,7 +232,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-34 | Art director round 0: controls and glyphs (AD-B) | UL-28 | orch | doing | |
 | UL-35 | Art director round 0: fields, lists, patterns, identity (AD-C) | UL-28 | orch | doing | |
 | UL-36 | Art director round 0: screens and flows (AD-D) | UL-28 | orch | doing | |
-| UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | doing | |
+| UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | done | 6c9325ea |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers

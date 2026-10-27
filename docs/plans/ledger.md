@@ -1,5 +1,12 @@
 # Planning ledger
 
+## UL-37 done — 2026-10-27
+
+- **Change (art director round 0, conversation and overlays):** the Reply sheet no longer crashes (it brings its own GestureHandlerRootView); the composer dock rests with no scrim (AD0-45); the last bubble of a run carries the tail (AD0-47); a deleted message is a secondary notice (AD0-48); the reply strip's count is the number alone in one glyph size (AD0-49); inline suggestions share one edge (AD0-50); the Android message field no longer slices its text (`radius.messageField`, AD0-61); dark-mode outgoing bubbles are a mid-dark grey (`accent.mine`, `text.onMine`, C144, AD0-69); the reply strip and inline suggestions wrap at large text (AD0-73, AD0-84); the chat title takes the bar's free width (AD0-83); the iOS long-press preview lifts an opaque, corner-clipped bubble and reactions are one section (AD0-20/21, in part).
+- **Open:** AD0-20/21 need Swift (hide the source under the preview, four corner radii, a palette reaction strip) and AD0-25 Kotlin (one menu group with dividers): a native card follows. AD0-51 (the bar's band) and AD0-103/116 (Android sheet height and top inset) need native or SheetScreen work.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-37/ (both platforms, light, dark, large); the card's run: 133 covering files each alone (1,262 pass).
+- **Gate:** all 274 messenger, contracts and snapshot files each in its own process (80 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `6c9325ea`.
+
 ## UL-28 done — 2026-10-27
 
 - **Change:** icons are sized by the text beside them (C142, ui.md R-11). Beside words a glyph is 1em of the words' type style (body, supporting, caption, micro, button, smallButton) and grows with them on both platforms (Android asked for in sp, on the system's non-linear curve); on its own a glyph takes one standalone size per platform (22 pt iOS, 24 dp Android: iconButton, iconButtonSmall, row, hero) and grows with text to the compact cap. Native helpers take a role, so no size comes from outside the theme; the Ask field's 24, look.ts's 24, the sparkle's 14, the bubble's status mark and the native hosts' computed sizes are gone. New Icons catalogue page with a measured ratio per role.
