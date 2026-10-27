@@ -12,6 +12,7 @@ import {
   chooserChats,
   toggledKey,
 } from "../chooser";
+import { chatPhotos } from "../../chats/avatar";
 import { useEveryChat } from "../hooks/useEveryChat";
 import { useFlowNavigation } from "../hooks/useFlowNavigation";
 import { updateDraft, useGroupDraft } from "../hooks/useGroupDraft";
@@ -54,6 +55,7 @@ export function ChooseChatsScreen() {
       query={query}
       onSearch={setQuery}
       read={reading}
+      usePhoto={chatPhotos(chats.rows, (row) => row.chatKey)}
       onRetry={chats.retry}
       canContinue={canContinueFromChats(draft)}
       onContinue={nav.next}

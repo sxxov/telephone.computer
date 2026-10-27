@@ -11,6 +11,8 @@ import { useTheme } from "../theme/useTheme";
 import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
 import { ListSheet } from "./ListSheet";
+import { SelectionBar } from "./SelectionBar";
+import type { SelectionBarProps } from "./selectionTypes";
 import { useHeaderState, type HeaderState } from "./header/state";
 import type { ScreenHeaderProps } from "./header/types";
 import { useEndRoom } from "./room";
@@ -53,6 +55,11 @@ export type ListScreenProps<Item> = {
   /** The rows started or stopped moving under the finger or by momentum: reads that wait for a still list. */
   onScrollingChange?: (scrolling: boolean) => void;
   action?: ActionAreaProps;
+  /**
+   * Selection mode over the rows: the bar takes the count, the close and the actions, and on iOS the rows fade into
+   * the page under its capsule and end above it (AD5-6).
+   */
+  selection?: Omit<SelectionBarProps, "floor">;
 };
 
 /** The rows with their item type erased: the list only hands each item back to the screen's own functions. */
@@ -178,6 +185,7 @@ function ContainedList(
           <Swiped header={props.header} searching={false}>
             <Rows
               {...props}
+              state={{ ...props.state, onScroll: noScroll }}
               top={
                 <View style={{ paddingTop: theme.layout.item }}>
                   {props.before ?? null}
@@ -223,6 +231,9 @@ function Swiped(
 
 /** A swipe with no filters to move between chooses nothing. */
 function noChange(): void {}
+
+/** The rows of a contained list scroll inside their container, never under the bar: the bar and its title stay as they are. */
+function noScroll(): void {}
 
 /** While search is active its results take the rows' place, under the header. */
 function Searching(props: r<ListParts & { results: ReactElement }>) {
@@ -292,6 +303,9 @@ function ListBody(props: r<ListBodyProps>) {
           </Swiped>
         )}
         {props.action === undefined ? null : <ActionArea {...props.action} />}
+        {props.selection === undefined ? null : (
+          <SelectionBar {...props.selection} floor />
+        )}
       </HeaderBar>
     </SurfaceContext>
   );

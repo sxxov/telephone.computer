@@ -10,7 +10,7 @@ import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
-import { useHeaderState } from "./header/state";
+import { leadTrack, useHeaderState } from "./header/state";
 import type { ScreenHeaderProps } from "./header/types";
 import { pageColor } from "./surfaces";
 
@@ -57,7 +57,7 @@ function FormBody(props: r<FormScreenProps>) {
         {...(props.action === undefined ? {} : { bottomInset: area })}
       >
         {props.header !== undefined && hasLead(theme, props.header) ? (
-          <FormPlain lead>
+          <FormPlain lead track={leadTrack(state)}>
             <HeaderContent header={props.header} state={state} inForm />
           </FormPlain>
         ) : null}

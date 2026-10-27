@@ -4,9 +4,12 @@ import {
   draw,
   env,
   everyNode,
+  mount,
   modifierOf,
+  modifiersOf,
   nodes,
   styleOf,
+  text,
   useThemeKind,
   type Component,
   type Node,
@@ -167,4 +170,138 @@ test("every large-title page asks for the soft scroll edge under its bar: the ro
   // An opaque bar has nothing scrolling under it.
   const pinned = draw(FormScreen, form({ title: "Pick", opaque: true }));
   expect(barOf(pinned).scrollEdgeEffects).toBeUndefined();
+});
+
+/** The native list's lead block of an Android form: the column that tells the header where it sits (AD5-4). */
+function leadOf(tree: unknown): r<Node> {
+  const column = nodes(tree, "Column").find((node: r<Node>) =>
+    modifiersOf(node).some(
+      (one: r<{ $type: string }>) => one.$type === "onGloballyPositioned",
+    ),
+  );
+  if (column === undefined) throw new Error("No lead block tracks the list");
+  return column;
+}
+
+/** The large title laid out in the list's first block: the bar learns where it ends. */
+function titleLaidOut(tree: unknown, title: string): void {
+  const view = everyNode(tree).find(
+    (node: r<Node>) =>
+      typeof node.props.onLayout === "function" && text(node) === title,
+  );
+  if (view === undefined) throw new Error(`No ${title} title in content`);
+  (view.props.onLayout as (event: unknown) => void)({
+    nativeEvent: { layout: { y: 16, height: 36 } },
+  });
+}
+
+/** Plays the list's events for the lead block: where it is placed, or that it is gone. */
+function listMoves(tree: unknown) {
+  const events = (type: string) =>
+    modifierOf(leadOf(tree), type).eventListener as (value: unknown) => void;
+  return {
+    placed: (y: number) => events("onGloballyPositioned")({ y }),
+    visible: (visible: boolean) => events("onVisibilityChanged")(visible),
+  };
+}
+
+test("Android: the native list tells the bar how far it scrolled through its first block, and the large title moves into the bar and the bar steps up one container as content passes under it (AD5-4)", () => {
+  onPlatform("android");
+  const page = mount(FormScreen, form({ title: "Settings" }));
+  const bar = () => barOf(page.tree);
+  // At rest: no title in the bar, the page's own tone.
+  expect(bar()).toMatchObject({ headerTitle: "" });
+  const rest = (bar().headerStyle as { backgroundColor: unknown })
+    .backgroundColor;
+  titleLaidOut(page.tree, "Settings");
+  const moves = listMoves(page.tree);
+  moves.placed(80);
+  page.flush();
+  expect(bar()).toMatchObject({ headerTitle: "" });
+  // A few dp of scroll: content is under the bar, and the large title still shows in the page.
+  moves.placed(70);
+  page.flush();
+  const lifted = (bar().headerStyle as { backgroundColor: unknown })
+    .backgroundColor;
+  expect(bar().headerTitle).toBe("");
+  expect(lifted).not.toEqual(rest);
+  // The title has gone under the bar: the bar has it.
+  listMoves(page.tree).placed(-200);
+  page.flush();
+  expect(bar()).toMatchObject({ headerTitle: "Settings" });
+  expect(
+    (bar().headerStyle as { backgroundColor: unknown }).backgroundColor,
+  ).toEqual(lifted);
+  // Back at the top, the bar is the page's again.
+  listMoves(page.tree).placed(80);
+  page.flush();
+  expect(bar()).toMatchObject({ headerTitle: "" });
+  expect(
+    (bar().headerStyle as { backgroundColor: unknown }).backgroundColor,
+  ).toEqual(rest);
+});
+
+test("Android: a list scrolled so fast that its first block left the screen before it passed the bar counts as scrolled; a block that never rested does not (AD5-4)", () => {
+  onPlatform("android");
+  const page = mount(FormScreen, form({ title: "Settings" }));
+  // Not placed yet: leaving is not scrolling.
+  listMoves(page.tree).visible(false);
+  page.flush();
+  expect(barOf(page.tree)).toMatchObject({ headerTitle: "" });
+  titleLaidOut(page.tree, "Settings");
+  listMoves(page.tree).placed(80);
+  listMoves(page.tree).placed(10);
+  listMoves(page.tree).visible(false);
+  page.flush();
+  expect(barOf(page.tree)).toMatchObject({ headerTitle: "Settings" });
+});
+
+test("iOS pages do not track a list's first block, and Android's contained list never moves its bar (AD5-4)", () => {
+  onPlatform("ios");
+  expect(() => leadOf(draw(FormScreen, form({ title: "Settings" })))).toThrow();
+  onPlatform("android");
+  // The chats' rows scroll inside their container under the page's own header, never under the bar.
+  const list = mount(ListScreen, { ...rows, header: { title: "Chats" } });
+  const scroll = nodes(list.tree, "FlashList")[0]!.props.onScroll as (
+    event: unknown,
+  ) => void;
+  scroll({ nativeEvent: { contentOffset: { y: 4000 } } });
+  list.flush();
+  expect(barOf(list.tree)).toMatchObject({ headerTitle: "" });
+});
+
+test("a list's selection mode is its bar with the capsule's floor, measured for the list's scope (AD5-6)", () => {
+  onPlatform("ios");
+  const selection = {
+    title: "2 selected",
+    actions: [],
+    onClose: noop,
+  };
+  const page = mount(ListScreen, {
+    ...rows,
+    header: { title: "Chats", display: "inline" },
+    selection,
+  });
+  expect(barOf(page.tree)).toMatchObject({ headerTitle: "2 selected" });
+  // The floor's own height is what it tells the list: its room and the 24 pt fade over it.
+  const floor = nodes(page.tree, "View").find(
+    (node: r<Node>) =>
+      styleOf(node).position === "absolute" &&
+      styleOf(node).bottom === 0 &&
+      typeof node.props.onLayout === "function",
+  );
+  expect(floor).toBeDefined();
+  // The floor reports its measured height (and the fade over it) to the list's scope, as the bottom action does.
+  expect(() =>
+    (floor!.props.onLayout as (event: unknown) => void)({
+      nativeEvent: { layout: { height: 90 } },
+    }),
+  ).not.toThrow();
+  // Without a selection the list has no floor.
+  expect(
+    nodes(
+      draw(ListScreen, { ...rows, header: { title: "Chats" } }),
+      "ScrollEdgeView",
+    ).filter((node: r<Node>) => node.props.edge === undefined),
+  ).toHaveLength(0);
 });

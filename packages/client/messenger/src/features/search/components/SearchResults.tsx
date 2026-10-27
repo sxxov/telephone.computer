@@ -33,6 +33,7 @@ export function SearchResults(props: r<SearchResultsProps>) {
             first={item.key === first}
             actions={{
               query: search.state.query,
+              inChat: search.chatName !== null,
               now,
               onRestore: search.restore,
               onShowAllRecents: search.showAllRecents,

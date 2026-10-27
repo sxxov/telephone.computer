@@ -1,6 +1,7 @@
 import type { LocalConnection } from "@common/contracts/connector";
 import type { SearchMatch } from "@common/contracts/native/search";
 import type { SourceNetwork } from "@common/contracts/source";
+import type { ChatListRow } from "../chats/merge";
 
 /** One connection's matches as loaded so far, in the native order. */
 export interface ConnectionMatches {
@@ -14,7 +15,11 @@ export interface ConnectionMatches {
 export interface SearchRow {
   readonly key: string;
   readonly network: SourceNetwork;
+  /** The connection the match was read from, which reads its sender's profile and photo. */
+  readonly connection?: r<LocalConnection>;
   readonly match: r<SearchMatch>;
+  /** The chat as the phone lists it, when it is among the chats read so far: its row draws the chat's own photo (AD5-7). */
+  readonly chat?: r<ChatListRow>;
 }
 
 export interface MergedMatches {
@@ -59,7 +64,8 @@ export function mergeMatches(
       return { rows, waiting };
     const network = stream.connection.network;
     const key = `${network}:${head.chatKey}:${head.event.sequence}`;
-    if (!placed.has(key)) rows.push({ key, network, match: head });
+    if (!placed.has(key))
+      rows.push({ key, network, connection: stream.connection, match: head });
     placed.add(key);
     next[best] = (next[best] ?? 0) + 1;
   }

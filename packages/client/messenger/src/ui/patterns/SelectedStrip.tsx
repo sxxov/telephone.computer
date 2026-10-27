@@ -24,19 +24,41 @@ export type SelectedStripProps = {
   onRemove: (key: string) => void;
   /** What the strip says while nothing is picked; it keeps its height, so nothing under it moves (C137). */
   placeholder?: string;
+  /**
+   * The photo of a pick by its key, as a hook each pick calls as it draws: the same photo its row draws in the list
+   * (a chat has one picture on every screen, AD5-7). Without it a pick draws its item's own `photo`.
+   */
+  usePhoto?: (key: string) => { photo?: string; onPhotoError?: () => void };
 };
 
+/** A strip with no photo reader draws what its items hold. */
+function noPhoto(): { photo?: string; onPhotoError?: () => void } {
+  return {};
+}
+
 /** One pick: its avatar with the remove mark (the avatar is the button), its short name under it (`pickLabel`). */
-function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
+function Pick(
+  props: r<{
+    item: SelectedItem;
+    onRemove?: () => void;
+    usePhoto?: SelectedStripProps["usePhoto"];
+  }>,
+) {
   const theme = useTheme();
   const { item } = props;
+  const usePhoto = props.usePhoto ?? noPhoto;
+  const read = usePhoto(item.key);
+  const photo = read.photo ?? item.photo;
   return (
     <View style={{ alignItems: "center", gap: theme.spacing[1] }}>
       <Avatar
         name={item.name}
         size="strip"
         {...(props.onRemove === undefined ? {} : { onRemove: props.onRemove })}
-        {...(item.photo === undefined ? {} : { photo: item.photo })}
+        {...(photo === undefined ? {} : { photo })}
+        {...(read.onPhotoError === undefined
+          ? {}
+          : { onPhotoError: read.onPhotoError })}
         {...(item.badge === undefined ? {} : { badge: item.badge })}
         {...(item.kind === undefined ? {} : { kind: item.kind })}
       />
@@ -108,6 +130,9 @@ export function SelectedStrip(props: r<SelectedStripProps>) {
           key={item.key}
           item={item}
           onRemove={() => props.onRemove(item.key)}
+          {...(props.usePhoto === undefined
+            ? {}
+            : { usePhoto: props.usePhoto })}
         />
       ))}
     </ScrollView>

@@ -401,6 +401,19 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
   horizontalScroll: modifier("horizontalScroll"),
   matchParentSize: modifier("matchParentSize"),
+  // The native list's events the header reads its scroll from (AD5-4): the handler and the options as given.
+  onGloballyPositioned: (handler: (layout: unknown) => void) => ({
+    $type: "onGloballyPositioned",
+    eventListener: handler,
+  }),
+  onVisibilityChanged: (
+    handler: (visible: boolean) => void,
+    options?: unknown,
+  ) => ({
+    $type: "onVisibilityChanged",
+    eventListener: handler,
+    ...(options as object | undefined),
+  }),
   menuAnchor: modifier("menuAnchor"),
   IntrinsicSize: { Min: "min", Max: "max" },
   padding: (start: number, top: number, end: number, bottom: number) => ({

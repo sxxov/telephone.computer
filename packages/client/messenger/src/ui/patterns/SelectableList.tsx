@@ -85,8 +85,18 @@ export type SelectableListProps = {
   status?: ListStatusProps;
   /** The end of the list came into view: read the next page. */
   onEndReached?: () => void;
+  /**
+   * The photo of an item's avatar, by its key, as a hook each row calls as it draws (a photo is read from its source
+   * for the rows on screen only). Without it the rows draw the items' own `photo`s.
+   */
+  usePhoto?: (key: string) => { photo?: string; onPhotoError?: () => void };
   action?: ActionAreaProps;
 };
+
+/** A list with no photo reader draws what its items hold. */
+function noPhoto(): { photo?: string; onPhotoError?: () => void } {
+  return {};
+}
 
 /** The picks, or while there are none the callout (in the strip's room) or the placeholder. */
 function Strip(
@@ -107,6 +117,7 @@ function Strip(
     <SelectedStrip
       items={props.strip}
       onRemove={props.onRemove}
+      {...(props.usePhoto === undefined ? {} : { usePhoto: props.usePhoto })}
       {...(props.stripPlaceholder === undefined
         ? {}
         : { placeholder: props.stripPlaceholder })}
@@ -175,9 +186,13 @@ function ItemRow(
     picked: boolean;
     off: boolean;
     onToggle: (key: string) => void;
+    usePhoto: SelectableListProps["usePhoto"];
   }>,
 ) {
   const { item, segment } = props.entry;
+  const usePhoto = props.usePhoto ?? noPhoto;
+  const read = usePhoto(item.key);
+  const photo = read.photo ?? item.photo;
   return (
     <Row
       density="contact"
@@ -186,7 +201,10 @@ function ItemRow(
       leading={{
         kind: "avatar",
         name: item.name,
-        ...(item.photo === undefined ? {} : { photo: item.photo }),
+        ...(photo === undefined ? {} : { photo }),
+        ...(read.onPhotoError === undefined
+          ? {}
+          : { onPhotoError: read.onPhotoError }),
         ...(item.badge === undefined ? {} : { badge: item.badge }),
         ...(item.kind === "group" ? { group: true } : {}),
       }}
@@ -303,6 +321,16 @@ function kindOf(max: number | undefined): "single" | "multi" {
   return max === 1 ? "single" : "multi";
 }
 
+/** What the list is doing: in the rows' place when there are none, else at their end. */
+function statusEnds(props: r<SelectableListProps>) {
+  const { status } = props;
+  const shown = status === undefined ? null : <ListStatus {...status} />;
+  return {
+    ListEmptyComponent: shown,
+    ListFooterComponent: props.items.length === 0 ? null : shown,
+  };
+}
+
 /** The scrolling part: Select All, then the rows under their group headers, then what the list is doing. */
 function List(
   props: r<SelectableListProps & { onToggle: (key: string) => void }>,
@@ -341,6 +369,7 @@ function List(
             picked={picked.has(item.item.key)}
             off={isOff(props, item.item, picked.has(item.item.key))}
             onToggle={props.onToggle}
+            usePhoto={props.usePhoto}
           />
         )
       }
@@ -363,14 +392,7 @@ function List(
           <SelectAllRow {...props.selectAll} />
         )
       }
-      ListEmptyComponent={
-        props.status === undefined ? null : <ListStatus {...props.status} />
-      }
-      ListFooterComponent={
-        props.status === undefined || props.items.length === 0 ? null : (
-          <ListStatus {...props.status} />
-        )
-      }
+      {...statusEnds(props)}
     />
   );
   if (props.index === undefined || props.items.length === 0) return list;

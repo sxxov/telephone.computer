@@ -22,7 +22,7 @@ import { FlowDots } from "./flow/FlowPager";
 import type { FlowPageProps } from "./flow/types";
 import { HeaderBar } from "./header/HeaderBar";
 import { useBarRoom } from "./header/barRoom";
-import { useHeaderState, type HeaderState } from "./header/state";
+import { leadTrack, useHeaderState, type HeaderState } from "./header/state";
 import { pageColor, pageSurface } from "./surfaces";
 
 export type { FlowPageProps } from "./flow/types";
@@ -130,10 +130,10 @@ function PickerBody(
  * The callout and the footnote are flush blocks, on the page's one margin as
  * the groups are (AD0-100).
  */
-function FormBody(props: r<FlowPageProps>) {
+function FormBody(props: r<FlowPageProps & { state: HeaderState }>) {
   const theme = useTheme();
   const area = useActionAreaInset();
-  const { children, note, callout, ...lead } = props;
+  const { children, note, callout, state, ...lead } = props;
   // The step progress is the lead's last block: nothing of the form's own comes between it and the first section.
   const endsInStep =
     props.step !== undefined &&
@@ -141,9 +141,9 @@ function FormBody(props: r<FlowPageProps>) {
     (props.illustration === undefined || props.pages !== undefined);
   return (
     <NativeForm bottomInset={area} sectionGap={theme.layout.section}>
-      <FormPlain lead tight={endsInStep}>
+      <FormPlain lead tight={endsInStep} track={leadTrack(state)}>
         <View>
-          <Title title={props.title} state={null} />
+          <Title title={props.title} state={state} inForm />
           <Blocks {...lead} />
         </View>
       </FormPlain>
@@ -166,10 +166,7 @@ function FormBody(props: r<FlowPageProps>) {
 function Body(props: r<FlowPageProps & { state: HeaderState }>) {
   if (props.picker !== undefined)
     return <PickerBody {...props} picker={props.picker} />;
-  if (props.form === true) {
-    const { state, ...form } = props;
-    return <FormBody {...form} />;
-  }
+  if (props.form === true) return <FormBody {...props} />;
   return <PlainBody {...props} />;
 }
 

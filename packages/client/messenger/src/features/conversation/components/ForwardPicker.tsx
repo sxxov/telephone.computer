@@ -22,6 +22,8 @@ type ForwardPickerProps = {
   onEndReached?: () => void;
   /** No chat can be picked now: the message is not ready, or one is being sent. */
   disabled: boolean;
+  /** The photo of a chat by its key, read as its row draws (the chat's own picture, as Chats shows it, AD5-7). */
+  usePhoto?: SelectableListProps["usePhoto"];
 };
 
 /**
@@ -46,6 +48,7 @@ export function ForwardPicker(props: r<ForwardPickerProps>) {
         max={1}
         index={INDEX_LETTERS}
         disabled={props.disabled}
+        {...(props.usePhoto === undefined ? {} : { usePhoto: props.usePhoto })}
         search={{
           value: props.query,
           onChange: props.onQuery,

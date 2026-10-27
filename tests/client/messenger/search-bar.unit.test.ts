@@ -22,6 +22,7 @@ import {
 } from "./ui.support";
 import { chat, message } from "./read-model.support";
 import "./ui-list.support";
+import "./chat-photo.support";
 
 // Search on Chats and in one chat (ui.md 3.6, 3.7): the kit's search field
 // under the Chats title, which activates in place (its look and its own

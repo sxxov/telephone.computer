@@ -82,6 +82,8 @@ export type ChooserChat = {
   key: string;
   name: string;
   badge: ChatListRow["summary"]["network"];
+  /** A group chat takes the group's shape on Android, as it does in Chats (AD5-7). */
+  kind: "person" | "group";
   subtitle: string;
   group: string;
 };
@@ -93,6 +95,7 @@ export function chooserChat(row: r<ChatListRow>): ChooserChat {
     key: row.chatKey,
     name,
     badge: row.summary.network,
+    kind: row.summary.kind === "group" ? "group" : "person",
     subtitle: chatSubtitle(row),
     group: sectionLetter(name),
   };

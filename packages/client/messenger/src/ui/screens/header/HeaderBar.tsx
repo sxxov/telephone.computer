@@ -13,6 +13,7 @@ import { SearchField } from "../../fields/SearchField";
 import { LARGE_TITLE_BACK } from "../../controls/native/barButtons";
 import type { Theme } from "../../theme/theme";
 import { useTheme } from "../../theme/useTheme";
+import { useScrolledBarTone } from "../barTone";
 import type { HeaderState } from "./state";
 import type { ScreenHeaderProps } from "./types";
 
@@ -48,6 +49,8 @@ type BarLook = {
   display: ScreenHeaderProps["display"];
   /** Android: the large title has scrolled under the bar, which now shows it. */
   collapsed: boolean;
+  /** Android: content has scrolled under the bar, which takes this tone in the page's place (AD5-4). */
+  scrolled: { under: boolean; tone: ColorValue };
   /** Search is active: on Android the toolbar gives way, so the field's back arrow is the only way out (as WhatsApp's). */
   searching: boolean;
   /** The page's colour behind the bar and the content. */
@@ -64,7 +67,10 @@ type BarLook = {
  * Android: the native stack's Material toolbar (back, predictive back and
  * actions) on the page's colour, flat; a large title is drawn in content in
  * `screenTitle`, so the toolbar shows no title until that one has scrolled
- * under it. While search is active the toolbar is hidden: the field moves to
+ * under it, and, as M3's large top app bar does, it steps one container up
+ * from the page (`surfaceContainerHigh`) while content is under it, so the
+ * edge where rows are cut is the bar's own, never an invisible one (AD5-4).
+ * While search is active the toolbar is hidden: the field moves to
  * the top and its back arrow leaves search, as WhatsApp's does.
  */
 function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
@@ -86,7 +92,11 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
     title: look.title,
     headerShown: !look.searching,
     headerTitle: large && !look.collapsed ? "" : look.title,
-    headerStyle: { backgroundColor: page },
+    headerStyle: {
+      backgroundColor: look.scrolled.under
+        ? (look.scrolled.tone as string)
+        : page,
+    },
     headerShadowVisible: false,
     contentStyle: { backgroundColor: page },
   };
@@ -115,6 +125,7 @@ export function HeaderBar(
 ) {
   const theme = useTheme();
   const { header, state } = props;
+  const tone = useScrolledBarTone();
   const actions = useBarActions(header.actions ?? NO_ACTIONS);
   // A toolbar's buttons show the bar (the router sets `headerShown`), so they are left out while it gives way.
   const hidden = theme.platform === "android" && state.searching;
@@ -127,6 +138,7 @@ export function HeaderBar(
             title: header.title,
             display: header.display,
             collapsed: state.collapsed,
+            scrolled: { under: state.under, tone },
             searching: state.searching,
             page: props.page,
             opaque: header.opaque === true,

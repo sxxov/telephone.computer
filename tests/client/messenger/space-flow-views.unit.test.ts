@@ -236,6 +236,43 @@ function listEnds(tree: unknown): string {
     .join(" ");
 }
 
+test("Choose Chats draws each chat as Chats does: its photo from the picker's reader and its shape from its kind (AD5-7)", () => {
+  onPlatform("ios");
+  const [mum, , badminton] = ROWS;
+  const [group] = chooserChats(
+    chatSections(
+      rowsOf([chatWith(9, 10, { title: "Family", kind: "group" })]),
+      "",
+    ),
+  );
+  expect(group?.kind).toBe("group");
+  expect(CHATS.map((chat) => chat.kind)).toEqual([
+    "person",
+    "person",
+    "person",
+  ]);
+  const photos = new Map([[mum!.chatKey, "file:///mum.jpg"]]);
+  const { tree } = chooseView({
+    usePhoto: (key: string) =>
+      photos.has(key) ? { photo: photos.get(key) } : {},
+  });
+  const [list] = nodes(tree, "FlashList").filter(
+    (node: r<Node>) => node.props.horizontal !== true,
+  );
+  const drawn = (key: string) => {
+    const entry = (list!.props.data as { key: string }[]).find(
+      (one) => one.key === key,
+    );
+    const render = list!.props.renderItem as (info: unknown) => unknown;
+    return nodes(
+      draw(() => render({ item: entry }) as never, {}),
+      "Image",
+    ).map((image) => image.props.source);
+  };
+  expect(drawn(mum!.chatKey)).toEqual([{ uri: "file:///mum.jpg" }]);
+  expect(drawn(badminton!.chatKey)).toEqual([]);
+});
+
 test("Choose Chats: step 1 of 4 pinned, one callout that stays once something is picked (R3-41, AD0-85, AD4-16), the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
   for (const kind of KINDS) {
     onPlatform(kind);

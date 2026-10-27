@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
+import { photoErrors, photoOf } from "./chat-photo.support";
 import {
   buttonOff,
   call,
@@ -671,6 +672,22 @@ test("the shared chats are a section of their own: Select All, then each chat, e
         true,
       ]);
   }
+});
+
+test("a shared chat draws the chat's own photo, as Chats does, and one that fails to draw is read again (AD5-7)", () => {
+  useThemeKind("ios");
+  const chats = rowsOf([
+    chatWith(1, 50, { title: "Mum", avatar: "photo-1" }),
+    chatWith(2, 40, { title: "Tan family" }),
+  ]);
+  const { tree } = chatsView({}, { items: chats });
+  const images = nodes(tree, "Image");
+  expect(images.map((image) => image.props.source)).toEqual([
+    { uri: photoOf("photo-1") },
+  ]);
+  photoErrors.length = 0;
+  (images[0]!.props.onError as () => void)();
+  expect(photoErrors).toEqual(["photo-1"]);
 });
 
 test("a member sees the chats but cannot change them, and Select All on says every chat is shared", () => {

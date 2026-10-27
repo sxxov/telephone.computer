@@ -146,11 +146,17 @@ export function Blocks(props: r<FlowPageProps & { fit?: PictureFit }>) {
  * draws the system's large title, and the blocks start the measured 16 pt
  * under its baseline.
  */
-export function Title(props: r<{ title: string; state: HeaderState | null }>) {
+export function Title(
+  props: r<{
+    title: string;
+    state: HeaderState | null;
+    /** In a native form, whose list already opens with its own small top padding. */
+    inForm?: boolean;
+  }>,
+) {
   const theme = useTheme();
   if (theme.platform === "ios") return null;
-  // In a native form (no header state) the list already opens with its own small top padding.
-  const formTop = props.state === null ? theme.spacing[2] : 0;
+  const formTop = props.inForm === true ? theme.spacing[2] : 0;
   return (
     <View
       {...(props.state === null ? {} : { onLayout: props.state.onTitleLayout })}

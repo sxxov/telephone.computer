@@ -1,10 +1,19 @@
 import { Stack as Router } from "expo-router";
 import { useEffect, type ReactElement } from "react";
-import { BackHandler } from "react-native";
+import { BackHandler, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ScrollEdgeView,
+  scrollEdgeAvailable,
+} from "../../../modules/scroll-edge";
+import { actionFade, pageFade } from "../controls/ActionArea";
+import { useInsetReport } from "../controls/actionInset";
 import { useBarActions } from "../controls/BarActions";
 import { barTakeover } from "../controls/barTakeover";
 import { iosMenuChildren } from "../controls/native/barMenu";
 import { ICONS } from "../icons";
+import { useSurface } from "../primitives/surfaceContext";
+import { useScrolledBarTone } from "./barTone";
 import { useTheme } from "../theme/useTheme";
 import type {
   SelectionAction,
@@ -68,6 +77,46 @@ function IosToolbar(
   );
 }
 
+/**
+ * iOS: the floor under the capsule of a list's selection mode (AD5-6). The system's bottom toolbar floats over the
+ * page with no edge effect of its own in the app's pages, so a long list ran crisp under and around the glass. The
+ * floor is what the bottom action has: the page's own colour from where the capsule's room begins to the screen's
+ * edge, with the 24 pt fade above it, so rows dissolve into the page before they reach the capsule, inside the
+ * module's scroll edge container; and it reports the fade (with the home inset, which the list's own inset counts) to
+ * the list's scope. The list's own automatic inset already clears the system's toolbar, so the last row ends above the
+ * capsule by the toolbar's own room and the fade is all the floor adds (AD5-6: adding the capsule's room again left a
+ * gap taller than a row). The capsule is the system's, 48 pt tall, with 8 pt of the page between it and its fade.
+ */
+function IosFloor() {
+  const theme = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  const report = useInsetReport();
+  const page = useSurface(theme).fill;
+  const fade = actionFade(theme);
+  const fill = { flex: 1, backgroundColor: page } as const;
+  return (
+    <View
+      pointerEvents="none"
+      onLayout={() => report(bottom + fade)}
+      style={{
+        position: "absolute",
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height:
+          bottom + theme.spacing[10] + theme.spacing[2] + theme.spacing[2],
+      }}
+    >
+      {pageFade({ page, height: fade, band: theme.spacing[0.5] })}
+      {scrollEdgeAvailable() ? (
+        <ScrollEdgeView style={fill} pointerEvents="none" />
+      ) : (
+        <View style={fill} />
+      )}
+    </View>
+  );
+}
+
 /** Android's Back leaves selection mode instead of the screen. */
 function useBackLeaves(onClose: () => void): void {
   useEffect(() => {
@@ -96,6 +145,8 @@ export function SelectionBar(props: r<SelectionBarProps>) {
     barTakeover.enter();
     return barTakeover.leave;
   }, []);
+  const page = useSurface(theme).fill;
+  const scrolled = useScrolledBarTone();
   const bar = useBarActions({
     close: props.onClose,
     ...(android
@@ -114,7 +165,20 @@ export function SelectionBar(props: r<SelectionBarProps>) {
   });
   return (
     <>
-      <Router.Screen options={{ headerTitle: props.title, ...SELECTING }} />
+      <Router.Screen
+        options={{
+          headerTitle: props.title,
+          ...SELECTING,
+          // Android: the bar over scrolling content takes the scrolled tone while content is under it (AD5-4).
+          ...(android && props.under !== undefined
+            ? {
+                headerStyle: {
+                  backgroundColor: (props.under ? scrolled : page) as string,
+                },
+              }
+            : {}),
+        }}
+      />
       {bar}
       {android ? null : (
         <IosToolbar
@@ -122,6 +186,7 @@ export function SelectionBar(props: r<SelectionBarProps>) {
           {...(props.menu === undefined ? {} : { menu: props.menu })}
         />
       )}
+      {android || props.floor !== true ? null : <IosFloor />}
     </>
   );
 }

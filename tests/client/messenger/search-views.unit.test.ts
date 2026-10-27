@@ -1,4 +1,5 @@
-import { expect, test } from "bun:test";
+import { expect, mock, test } from "bun:test";
+import { fileURLToPath } from "node:url";
 import type { MemoryResult } from "../../../packages/client/messenger/src/features/memories/results";
 import type { SearchItem } from "../../../packages/client/messenger/src/features/search/items";
 import type { SearchRow } from "../../../packages/client/messenger/src/features/search/merge";
@@ -21,11 +22,30 @@ import {
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
 import "./ui-list.support";
-import { chat, chatKeyOf, message } from "./read-model.support";
+import { photoOf } from "./chat-photo.support";
+import { chat, chatKeyOf, connection, message } from "./read-model.support";
+import { mergeChats } from "../../../packages/client/messenger/src/features/chats/merge";
 
 // Search's results on the kit (UL-22, ui.md 3.6): which kit parts each item
 // of the list is drawn with, with which words, and what pressing it does. The
 // kit's own contract tests pin how those parts look.
+
+// Who sent a match is read from the read model: here the sender's name and photo come from a fixed profile.
+await mock.module(
+  fileURLToPath(
+    new URL(
+      "../../../packages/client/messenger/src/features/search/sender.ts",
+      import.meta.url,
+    ),
+  ),
+  () => ({
+    useResultSender: () => ({
+      name: "Mei Lin",
+      photo: "file:///mei.jpg",
+      onPhotoError: () => undefined,
+    }),
+  }),
+);
 
 const SearchResults = await loadSource(
   "features/search/components/SearchResults.tsx",
@@ -85,13 +105,14 @@ function searchRow(over: r<Record<string, unknown>> = {}): SearchRow {
 }
 
 /** One item drawn as the list draws it, with what its presses did in `calls`. */
-function item(entry: r<SearchItem>, first = false) {
+function item(entry: r<SearchItem>, first = false, inChat = false) {
   const calls: string[] = [];
   const tree = draw(SearchItemView, {
     item: entry,
     first,
     actions: {
       query: "clinic",
+      inChat: inChat,
       now: NOW,
       onRestore: (said: string) => calls.push(`restore ${said}`),
       onShowAllRecents: () => calls.push("all recents"),
@@ -191,6 +212,94 @@ test("a message is a row at the chat density: the chat's avatar with its network
     ...ONE,
   });
   expect(words(removed.tree)).toContain("Message removed");
+});
+
+test("a message result draws its chat's own photo and shape, as Chats does, when the chat is among those the phone lists (AD5-7)", () => {
+  useThemeKind("ios");
+  const [listed] = mergeChats([
+    {
+      connection: { version: 1 as const, ...connection("whatsapp") },
+      chats: [
+        {
+          ...chat("whatsapp", 1, 50),
+          title: "Tan family",
+          avatar: "photo-1",
+          kind: "group" as const,
+        },
+      ],
+      more: false,
+    },
+  ]).rows;
+  const withChat = item({
+    kind: "message",
+    key: "message:1",
+    row: { ...searchRow(), chat: listed! },
+    ...ONE,
+  });
+  expect(nodes(withChat.tree, "Image").map((one) => one.props.source)).toEqual([
+    { uri: photoOf("photo-1") },
+  ]);
+  // A chat the phone has not listed yet is drawn as its monogram.
+  const without = item({
+    kind: "message",
+    key: "message:2",
+    row: searchRow(),
+    ...ONE,
+  });
+  expect(nodes(without.tree, "Image")).toHaveLength(0);
+});
+
+test("in a group chat's own search each result leads with its sender's name and avatar, not the chat's; elsewhere the chat leads (AD5-7)", () => {
+  useThemeKind("ios");
+  const [listed] = mergeChats([
+    {
+      connection: { version: 1 as const, ...connection("whatsapp") },
+      chats: [
+        {
+          ...chat("whatsapp", 1, 50),
+          title: "Tan family",
+          kind: "group" as const,
+        },
+      ],
+      more: false,
+    },
+  ]).rows;
+  const entry = {
+    kind: "message",
+    key: "message:1",
+    row: { ...searchRow(), chat: listed! },
+    ...ONE,
+  } as const;
+  const inGroup = item(entry, false, true);
+  expect(words(inGroup.tree)).toContain("Mei Lin");
+  expect(words(inGroup.tree)).not.toContain("Tan family");
+  expect(nodes(inGroup.tree, "Image").map((one) => one.props.source)).toEqual([
+    { uri: "file:///mei.jpg" },
+  ]);
+  // No network badge: every result is from this one chat.
+  expect(logos(inGroup.tree)).toEqual([]);
+  press(
+    pressable(
+      inGroup.tree,
+      `Mei Lin, ${CLOCK}. Can someone pick up Ah Ma from the clinic at 11?`,
+    ),
+  );
+  expect(inGroup.calls).toEqual(["open whatsapp:1:9"]);
+  // Searching every chat, the chat leads; so does a direct chat's own search.
+  expect(words(item(entry).tree)).toContain("Tan family");
+  const [direct] = mergeChats([
+    {
+      connection: { version: 1 as const, ...connection("whatsapp") },
+      chats: [chat("whatsapp", 2, 50)],
+      more: false,
+    },
+  ]).rows;
+  expect(
+    words(
+      item({ ...entry, row: { ...searchRow(), chat: direct! } }, false, true)
+        .tree,
+    ),
+  ).toContain("Tan family");
 });
 
 test("recent searches, View all recent searches… and the View all rows do what they say", () => {

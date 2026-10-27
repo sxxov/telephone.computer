@@ -9,6 +9,7 @@ import type { MemoryChat } from "../memories/results";
 import { useMemoryResults } from "../memories/search-api";
 import { memoriesUnavailableText } from "../memories/text";
 import { useMessageSearch, type MessageSearch } from "./api";
+import type { SearchRow } from "./merge";
 import {
   searchItems,
   type MemoriesFound,
@@ -27,6 +28,23 @@ import {
 
 /** What a Search route names: the chat to search, if any, and the scope it opens on. */
 export type SearchRoute = ScopeRoute & { readonly tab: SearchTab };
+
+/** The messages found, each with its chat as the phone lists it, so its row draws the chat's own photo (AD5-7). */
+function withChats(
+  rows: readonly r<SearchRow>[],
+  chats: readonly r<ChatListRow>[],
+): readonly r<SearchRow>[] {
+  const byChat = new Map(
+    chats.map((chat: r<ChatListRow>) => [
+      `${chat.summary.network}:${chat.chatKey}`,
+      chat,
+    ]),
+  );
+  return rows.map((row: r<SearchRow>) => {
+    const chat = byChat.get(`${row.network}:${row.match.chatKey}`);
+    return chat === undefined ? row : { ...row, chat };
+  });
+}
 
 type SearchData = {
   readonly scopeChat: MemoryChat | null;
@@ -66,7 +84,7 @@ function useSearchData(
       ),
     [active, chatList.rows],
   );
-  const messages = useMessageSearch(
+  const found = useMessageSearch(
     linked.accounts,
     state.tab === "memories" || !active ? "" : state.query,
     scopeChat === null || scopeChat.chatKey === null
@@ -74,7 +92,11 @@ function useSearchData(
       : { chatKey: scopeChat.chatKey, network: scopeChat.network },
     state.sort === "oldest" ? SEARCH_SORTED_ROWS_MAX : SEARCH_SCREEN_ROWS,
   );
-  const found = useMemoryResults(
+  const messages = useMemo(
+    () => ({ ...found, rows: withChats(found.rows, chatList.rows) }),
+    [found, chatList.rows],
+  );
+  const memoryFound = useMemoryResults(
     paid,
     scopeChat === null ? null : scopeChat.chatKey,
     state.query,
@@ -85,7 +107,7 @@ function useSearchData(
     scopeChat,
     messages,
     memories: {
-      ...found,
+      ...memoryFound,
       unavailable:
         paid.kind === "ready" ? null : memoriesUnavailableText(paid.kind),
     },

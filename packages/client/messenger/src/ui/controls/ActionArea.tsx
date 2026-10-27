@@ -1,4 +1,5 @@
 import { VStack } from "@expo/ui/swift-ui";
+import type { ReactElement } from "react";
 import {
   View,
   useWindowDimensions,
@@ -188,6 +189,13 @@ function Fade(props: r<{ page: ColorValue; height: number; band: number }>) {
       ))}
     </View>
   );
+}
+
+/** The fade of the page's colour that ends content above a floating bottom: the area's own, for the selection bar's floor too (AD5-6). */
+export function pageFade(
+  props: r<{ page: ColorValue; height: number; band: number }>,
+): ReactElement {
+  return <Fade {...props} />;
 }
 
 /**

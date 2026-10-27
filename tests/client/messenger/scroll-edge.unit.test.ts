@@ -117,6 +117,39 @@ test("with the top edge the container marks the page's scroll view soft under th
   );
 });
 
+test("the top edge effect is drawn only while content has passed under the bar: hidden at rest at the page's top, a page that does not scroll never draws one (AD5-1)", () => {
+  const settle = swift.slice(
+    swift.indexOf("private func settleTopEffect("),
+    swift.indexOf("private func checkInsetSoon()"),
+  );
+  // At rest (the offset at or above the adjusted inset, a pull past the top too) the effect is hidden, and shown otherwise.
+  expect(settle).toContain(
+    "scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 0.5",
+  );
+  expect(settle).toContain("scroll.topEdgeEffect.isHidden = resting");
+  // It follows the page's own scrolling: the offset is watched, and the style stays soft for when it shows.
+  expect(swift).toContain("scroll.observe(\\.contentOffset");
+  expect(swift).toContain("self.settleTopEffect(scroll)");
+  // The page's other changes (the bar's inset, the first look) settle it too, in case the navigator applied its style again.
+  const check = swift.slice(
+    swift.indexOf("private func checkInset("),
+    swift.indexOf("private func settleAfterTransition()"),
+  );
+  expect(check).toContain("settleTopEffect(scroll)");
+  // The offset's observation is ended while the page is alive, before it is let go, as the content size's is (UL-55).
+  const letGo = swift.slice(
+    swift.indexOf("private func letGo()"),
+    swift.indexOf("private func attach()"),
+  );
+  expect(letGo.indexOf("offsetObservation?.invalidate()")).toBeGreaterThan(-1);
+  expect(letGo.indexOf("offsetObservation?.invalidate()")).toBeLessThan(
+    letGo.indexOf("page = nil"),
+  );
+  expect(swift).toContain(
+    "deinit {\n    observation?.invalidate()\n    offsetObservation?.invalidate()",
+  );
+});
+
 test("the page's scroll view is found outward from the container, never inside it, and a page without one is not searched for ever", () => {
   expect(swift).toContain("ancestor = root.superview");
   expect(swift).toContain("if view === self { continue }");

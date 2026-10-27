@@ -11,7 +11,11 @@ import UIKit
  * With `edge` "top" the container is a mark at the top of the page, not a holder of controls: it gives the
  * page's scroll view the soft top edge effect under the bar (AD0-51). The bar's own `automatic` style drew
  * a lighter band with a hard edge and a divider where the page runs under it. The mark also keeps the bar's large
- * title showing while the page rests at its top, which a page pushed over an inline bar lost (AD1-17).
+ * title showing while the page rests at its top, which a page pushed over an inline bar lost (AD1-17). And the
+ * soft effect is drawn only while content has passed under the bar: a page whose scroll view starts under the bar
+ * (the app pads its own blocks below the large title, so the system sees content under the bar at rest) drew it at
+ * rest over its large title, its search pills and its first block, and a page that does not scroll never has any
+ * content to show under the bar (AD5-1).
  */
 public final class ScrollEdgeModule: Module {
   public func definition() -> ModuleDefinition {
@@ -62,9 +66,15 @@ final class ScrollEdgeView: ExpoView {
   private var insetCheckQueued = false
   /** The top edge's page: its adjusted top inset at the last look, so a growth of it is seen as one. */
   private var lastTop: CGFloat = 0
+  /**
+   * What the top edge's page is watched through, so its top edge effect is shown only while the page is scrolled
+   * (AD5-1). Ended with `letGo()` before the page is let go, as the bottom container's observation is.
+   */
+  private var offsetObservation: NSKeyValueObservation?
 
   deinit {
     observation?.invalidate()
+    offsetObservation?.invalidate()
   }
 
   override func didMoveToWindow() {
@@ -113,6 +123,8 @@ final class ScrollEdgeView: ExpoView {
   private func letGo() {
     observation?.invalidate()
     observation = nil
+    offsetObservation?.invalidate()
+    offsetObservation = nil
     if let old = interaction {
       removeInteraction(old)
       interaction = nil
@@ -131,11 +143,16 @@ final class ScrollEdgeView: ExpoView {
         letGo()
         page = scroll
         lastTop = scroll.adjustedContentInset.top
+        offsetObservation = scroll.observe(\.contentOffset, options: [.new]) { [weak self, weak scroll] _, _ in
+          guard let self, let scroll, self.page === scroll else { return }
+          self.settleTopEffect(scroll)
+        }
         settleAfterTransition()
       }
       if scroll.topEdgeEffect.style != UIScrollEdgeEffect.Style.soft {
         scroll.topEdgeEffect.style = UIScrollEdgeEffect.Style.soft
       }
+      settleTopEffect(scroll)
       return
     }
     if page === scroll, interaction != nil {
@@ -176,6 +193,20 @@ final class ScrollEdgeView: ExpoView {
     }
   }
 
+  /**
+   * The top edge effect is shown while content has passed under the bar, and only then (AD5-1). At rest at its top
+   * (the offset at or above the adjusted inset: a pull past the top too) nothing is under the bar to fade, whatever
+   * the system thinks of a scroll view that starts under it, so the effect is hidden: the large title, the search
+   * pills and the first block stay crisp. A page that does not scroll rests for good, so it never draws one. The
+   * style stays soft, so the effect that shows once the page is scrolled is the soft one in the page tone (AD4-3).
+   */
+  private func settleTopEffect(_ scroll: UIScrollView) {
+    let resting = scroll.contentOffset.y <= -scroll.adjustedContentInset.top + 0.5
+    if scroll.topEdgeEffect.isHidden != resting {
+      scroll.topEdgeEffect.isHidden = resting
+    }
+  }
+
   /** Reads the page's inset after the bar's change has reached it, never from inside the change. */
   private func checkInsetSoon() {
     guard edge == "top", !insetCheckQueued else { return }
@@ -198,6 +229,7 @@ final class ScrollEdgeView: ExpoView {
    */
   private func checkInset(settled: Bool = false) {
     guard edge == "top", let scroll = page else { return }
+    settleTopEffect(scroll)
     let top = scroll.adjustedContentInset.top
     let before = lastTop
     lastTop = top

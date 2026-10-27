@@ -5,6 +5,7 @@ import { notOnThisPhone } from "../../../lib";
 import { useReadModel } from "../../../native/context";
 import { mediaQuery, messageQuery } from "../../../native/queries";
 import { dialogs } from "../../../ui";
+import { chatPhotos } from "../../chats/avatar";
 import type { ChatListRow } from "../../chats/merge";
 import { useLinkedAccounts } from "../../connections/api";
 import { useEveryChat } from "../../groups/hooks/useEveryChat";
@@ -112,6 +113,7 @@ function Forwarding(
       query={query}
       onQuery={setQuery}
       disabled={plan.kind !== "ready" || picked.length > 0}
+      usePhoto={chatPhotos(chats.rows, forwardKey)}
       onPick={choose}
       {...(note === undefined ? {} : { note })}
       {...(status === undefined ? {} : { status })}

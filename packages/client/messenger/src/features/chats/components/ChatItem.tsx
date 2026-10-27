@@ -1,5 +1,5 @@
 import { ChatRow } from "../../../ui";
-import { useMediaImage } from "../../media/api";
+import { useChatAvatar } from "../avatar";
 import type { ChatListRow } from "../merge";
 import { chatRowData } from "../row";
 
@@ -15,19 +15,11 @@ export type ChatItemProps = {
  * more), and the press that opens the chat.
  */
 export function ChatItem(props: r<ChatItemProps>) {
-  const image = useMediaImage(
-    props.row.account.connection,
-    props.row.summary.avatar,
-  );
-  const data = chatRowData(props.row, props.now);
+  const avatar = useChatAvatar(props.row);
   return (
     <ChatRow
-      {...data}
-      avatar={{
-        ...data.avatar,
-        ...(image.uri === null ? {} : { photo: image.uri }),
-        onPhotoError: image.onError,
-      }}
+      {...chatRowData(props.row, props.now)}
+      avatar={avatar}
       onPress={() => props.onOpen(props.row)}
     />
   );

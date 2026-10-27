@@ -174,6 +174,24 @@ test("each chat is a single choice (a radio) with its avatar, name and chat app;
   onPlatform("ios");
 });
 
+test("each chat is drawn with its own photo, as Chats draws it: the picker's reader is asked for each row's chat (AD5-7)", () => {
+  onPlatform("ios");
+  const asked: string[] = [];
+  const tree = draw(
+    ForwardPicker,
+    props({
+      usePhoto: (key: string) => {
+        asked.push(key);
+        return key === "whatsapp:a" ? { photo: "file:///mum.jpg" } : {};
+      },
+    }),
+  );
+  const [image] = nodes(rowAt(tree, 0), "Image");
+  expect(image?.props.source).toEqual({ uri: "file:///mum.jpg" });
+  expect(nodes(rowAt(tree, 1), "Image")).toHaveLength(0);
+  expect(new Set(asked)).toEqual(new Set(["whatsapp:a", "whatsapp:b"]));
+});
+
 test("a tap on a chat is the pick, and replaces the chat picked before", () => {
   onPlatform("ios");
   const log: string[] = [];

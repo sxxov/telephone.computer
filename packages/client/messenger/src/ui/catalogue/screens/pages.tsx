@@ -8,7 +8,6 @@ import {
   FormSection,
   ListScreen,
   ScreenHeader,
-  SelectionBar,
   SheetScreen,
   type FormScreenProps,
   type ListScreenProps,
@@ -295,10 +294,5 @@ export function SelectionBarPage() {
     keyOf: (chat) => chat.id,
     renderItem: pickedChatRow,
   };
-  return (
-    <>
-      <ListScreen {...list} />
-      <SelectionBar {...BAR} />
-    </>
-  );
+  return <ListScreen {...list} selection={BAR} />;
 }

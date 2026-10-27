@@ -29,6 +29,10 @@ const { ReactionsRow } = (await kitModule(
   "domain/conversation/ReactionsRow.tsx",
 )) as { ReactionsRow: Component };
 
+const { SurfaceContext: modalContext } = (await kitModule(
+  "primitives/surfaceContext.ts",
+)) as { SurfaceContext: Component };
+
 afterEach(() => {
   env.system.os = "ios";
 });
@@ -93,6 +97,93 @@ test("on iOS the menu follows the actions in the bottom toolbar, with its groups
   expect(nodes(menu, "Stack.Toolbar.Menu")).toHaveLength(2);
   const without = draw(SelectionBar, { ...selection, menu: undefined });
   expect(nodes(without, "Stack.Toolbar.Menu")).toHaveLength(0);
+});
+
+test("over a list on iOS the capsule has a floor: the page's tone under it with the 24 pt fade above, inside the scroll edge container, and the list's room above it (AD5-6)", () => {
+  onPlatform("ios");
+  const bar = draw(SelectionBar, { ...selection, floor: true });
+  const container = nodes(bar, "ScrollEdgeView");
+  expect(container).toHaveLength(1);
+  expect(styleOf(container[0]!)).toMatchObject({
+    flex: 1,
+    backgroundColor: env.theme.color.surface.screen.base,
+  });
+  // The fade is the bottom action's: thin bands of the page's tone at rising opacity, the 24 pt step.
+  const bands = nodes(bar, "View").filter(
+    (node: r<Node>) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.base &&
+      typeof styleOf(node).opacity === "number",
+  );
+  expect(bands).toHaveLength(12);
+  expect(bands.map((band: r<Node>) => styleOf(band).opacity as number)).toEqual(
+    [...bands.map((band: r<Node>) => styleOf(band).opacity as number)].sort(
+      (a: number, b: number) => a - b,
+    ),
+  );
+  // It takes no touches, and only a list's selection has it: the toolbar alone is a bare bar.
+  const floor = nodes(bar, "View").find(
+    (node: r<Node>) =>
+      styleOf(node).position === "absolute" && styleOf(node).bottom === 0,
+  );
+  expect(floor?.props.pointerEvents).toBe("none");
+  expect(nodes(draw(SelectionBar, selection), "ScrollEdgeView")).toHaveLength(
+    0,
+  );
+  // Android's bar is the toolbar: no floor.
+  onPlatform("android");
+  expect(
+    nodes(draw(SelectionBar, { ...selection, floor: true }), "ScrollEdgeView"),
+  ).toHaveLength(0);
+});
+
+test("Android: a selection bar over scrolling content steps to the scrolled tone while content is under it, and keeps the screen's own colour when it is not told (AD5-4)", () => {
+  onPlatform("android");
+  const barOf = (props: r<Record<string, unknown>>) =>
+    Object.assign(
+      {},
+      ...nodes(draw(SelectionBar, props), "Stack.Screen").map(
+        (node: r<Node>) => node.props.options as Record<string, unknown>,
+      ),
+    ) as { headerStyle?: { backgroundColor: unknown } };
+  const color = env.theme.color.surface.screen;
+  expect(barOf(selection).headerStyle).toBeUndefined();
+  expect(barOf({ ...selection, under: false }).headerStyle).toEqual({
+    backgroundColor: color.base,
+  });
+  expect(barOf({ ...selection, under: true }).headerStyle).toEqual({
+    backgroundColor: color.inset,
+  });
+  // In dark the step is one notch above the cards (#262626 over #1C1C1C), not the field's heavier inset grey.
+  useThemeKind("android-dark");
+  expect(barOf({ ...selection, under: true }).headerStyle).toEqual({
+    backgroundColor: env.theme.color.surface.modal.raised,
+  });
+  expect(env.theme.color.surface.modal.raised).not.toEqual(
+    env.theme.color.surface.screen.inset,
+  );
+  // A sheet page in dark already has the raised grey for its groups: its bar goes one step past them, not equal.
+  const sheetBar = draw(
+    () =>
+      createElement(modalContext, {
+        value: { scope: "modal", level: "base", fill: null },
+        children: createElement(SelectionBar, { ...selection, under: true }),
+      }),
+    {},
+  );
+  const sheetOptions = nodes(sheetBar, "Stack.Screen")
+    .map((node: r<Node>) => node.props.options as Record<string, unknown>)
+    .find((options) => options.headerStyle !== undefined) as {
+    headerStyle: { backgroundColor: unknown };
+  };
+  expect(sheetOptions.headerStyle.backgroundColor).toEqual(
+    env.theme.color.surface.screen.inset,
+  );
+  expect(sheetOptions.headerStyle.backgroundColor).not.toEqual(
+    env.theme.color.surface.modal.raised,
+  );
+  // iOS's bar is the system's: it is never given a colour.
+  onPlatform("ios");
+  expect(barOf({ ...selection, under: true }).headerStyle).toBeUndefined();
 });
 
 test("Back leaves selection mode instead of the screen, and the listener goes with the bar", () => {

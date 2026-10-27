@@ -9,12 +9,14 @@ import type { MemoryResult } from "../../memories/results";
 import { memoryRowOf } from "../../memories/memory-row";
 import type { NoteAction, SearchItem } from "../items";
 import type { SearchRow } from "../merge";
-import { MessageResultRow } from "./MessageResultRow";
+import { MessageResultRow, SenderResultRow } from "./MessageResultRow";
 
 /** What the list's rows do when pressed, and what they need to draw. */
 export type SearchItemActions = {
   /** The words searched for, marked in message snippets. */
   query: string;
+  /** The search is of one chat. */
+  inChat: boolean;
   now: number;
   onRestore: (text: string) => void;
   onShowAllRecents: () => void;
@@ -90,9 +92,14 @@ export function SearchItemView(
           onPress={actions.onShowAllRecents}
         />
       );
-    case "message":
+    case "message": {
+      // In a group chat's own search every result is from that chat: the sender is who tells them apart.
+      const Result =
+        actions.inChat && item.row.chat?.summary.kind === "group"
+          ? SenderResultRow
+          : MessageResultRow;
       return (
-        <MessageResultRow
+        <Result
           row={item.row}
           query={actions.query}
           now={actions.now}
@@ -100,6 +107,7 @@ export function SearchItemView(
           onOpen={actions.onOpenMessage}
         />
       );
+    }
     case "memory":
       return (
         <MemoryRow

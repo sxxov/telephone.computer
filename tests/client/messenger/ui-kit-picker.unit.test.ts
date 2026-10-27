@@ -276,6 +276,48 @@ test("rows sit under their group's header, each a segment of its group; Android'
   onPlatform("ios");
 });
 
+test("a row's photo is read as the row draws, by the picker's reader: the chat's own picture on every screen that lists chats (AD5-7)", () => {
+  onPlatform("ios");
+  const asked: string[] = [];
+  const failed: string[] = [];
+  const props = picker({
+    usePhoto: (key: string) => {
+      asked.push(key);
+      return key === "aisha"
+        ? { photo: "file:///aisha.jpg", onPhotoError: () => failed.push(key) }
+        : {};
+    },
+  });
+  const shown = mount(SelectableList, props);
+  // The header is entry 0; Aisha's row is the next, Ahmad's after it, with no photo.
+  const aisha = itemAt(shown.tree, 1);
+  const [image] = nodes(aisha, "Image");
+  expect(image?.props.source).toEqual({ uri: "file:///aisha.jpg" });
+  (image?.props.onError as () => void)();
+  expect(failed).toEqual(["aisha"]);
+  expect(nodes(itemAt(shown.tree, 2), "Image")).toHaveLength(0);
+  // Each row asked for its own chat's photo.
+  expect(asked).toContain("aisha");
+  expect(asked).toContain("ahmad");
+});
+
+test("a pick in the strip draws the same photo as its row: the strip reads it through the picker's reader too (AD5-7)", () => {
+  onPlatform("ios");
+  const tree = draw(
+    SelectableList,
+    picker({
+      selected: ["aisha"],
+      usePhoto: (key: string) =>
+        key === "aisha" ? { photo: "file:///aisha.jpg" } : {},
+    }),
+  );
+  const [strip] = nodes(tree, "ScrollView").filter(
+    (node: r<Node>) => node.props.horizontal === true,
+  );
+  const [image] = nodes(strip, "Image");
+  expect(image?.props.source).toEqual({ uri: "file:///aisha.jpg" });
+});
+
 test("what the list is doing shows in the rows' place when there are none, else at its end", () => {
   onPlatform("ios");
   const status = { state: "empty", label: "No chats match your search." };

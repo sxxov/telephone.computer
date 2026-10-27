@@ -22,6 +22,8 @@ export type ChooseChatsViewProps = {
   onSearch: (query: string) => void;
   read: ChatsRead;
   onRetry: () => void;
+  /** The photo of a chat by its key, read as its row draws (the chat's own picture, as Chats shows it). */
+  usePhoto: SelectableListProps["usePhoto"];
   /** At least one chat is chosen, or Select All is on. */
   canContinue: boolean;
   onContinue: () => void;
@@ -92,6 +94,7 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
           onChange: props.onAll,
         },
         index: INDEX_LETTERS,
+        ...(props.usePhoto === undefined ? {} : { usePhoto: props.usePhoto }),
         callout: { tone: "info", body: PICK_HELP },
         ...(status === undefined ? {} : { status }),
       }}

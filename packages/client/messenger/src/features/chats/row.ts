@@ -5,7 +5,7 @@ import {
   labelMain,
   networkLabel,
 } from "../../lib";
-import type { SourceNetwork } from "@common/contracts/source";
+import { chatAvatarData, type ChatAvatar } from "./avatar";
 import { previewText } from "./format";
 import type { ChatListRow } from "./merge";
 
@@ -18,11 +18,7 @@ type ChatRowData = {
   sender?: string;
   time?: string;
   unread: number;
-  avatar: {
-    name: string;
-    badge: SourceNetwork;
-    kind: "person" | "group";
-  };
+  avatar: ChatAvatar;
   accessibilityLabel: string;
 };
 
@@ -77,11 +73,7 @@ export function chatRowData(row: r<ChatListRow>, now: number): ChatRowData {
       ? {}
       : { time: formatTimeOrDay(summary.lastEvent.sentAt, { now }) }),
     unread: summary.unreadCount,
-    avatar: {
-      name: chatTitle(summary),
-      badge: summary.network,
-      kind: summary.kind === "group" ? "group" : "person",
-    },
+    avatar: chatAvatarData(row),
     accessibilityLabel: spokenRow(row, now),
   };
 }

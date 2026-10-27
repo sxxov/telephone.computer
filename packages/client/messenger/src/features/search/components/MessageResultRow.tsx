@@ -1,7 +1,9 @@
 import { chatTitle, formatTimeOrDay, networkLabel } from "../../../lib";
 import { Row, type RowProps } from "../../../ui";
+import { chatAvatarData, useChatPhoto } from "../../chats/avatar";
 import { messageText } from "../../chats/format";
 import type { SearchRow } from "../merge";
+import { useResultSender, type ResultSender } from "../sender";
 import { snippetParts } from "../snippet";
 
 export type MessageResultRowProps = {
@@ -12,6 +14,8 @@ export type MessageResultRowProps = {
   now: number;
   segment: RowProps["segment"];
   onOpen: (row: r<SearchRow>) => void;
+  /** The sender leads the row, in the chat's place: a group chat's own search (AD5-7), where the chat is known. */
+  by?: ResultSender;
 };
 
 /**
@@ -22,7 +26,11 @@ export type MessageResultRowProps = {
  */
 export function MessageResultRow(props: r<MessageResultRowProps>) {
   const { match, network } = props.row;
-  const chat = chatTitle(match);
+  const chat = props.by?.name ?? chatTitle(match);
+  // The chat's own picture, as Chats draws it, when the chat is among those the phone lists (AD5-7).
+  const photo = useChatPhoto(props.row.chat);
+  const shape =
+    props.row.chat === undefined ? undefined : chatAvatarData(props.row.chat);
   const sent = formatTimeOrDay(match.event.sentAt, { now: props.now });
   const text = messageText(match.event);
   return (
@@ -30,11 +38,26 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
       density="chat"
       title={chat}
       lines={1}
-      leading={{
-        kind: "avatar",
-        name: chat,
-        badge: network,
-      }}
+      leading={
+        props.by === undefined
+          ? {
+              kind: "avatar",
+              name: chat,
+              badge: network,
+              ...(shape?.kind === "group" ? { group: true } : {}),
+              ...photo,
+            }
+          : {
+              kind: "avatar",
+              name: chat,
+              ...(props.by.photo === undefined
+                ? {}
+                : { photo: props.by.photo }),
+              ...(props.by.onPhotoError === undefined
+                ? {}
+                : { onPhotoError: props.by.onPhotoError }),
+            }
+      }
       subtitle={snippetParts(text, props.query).map(
         (part: r<{ text: string; match: boolean }>) => ({
           text: part.text,
@@ -43,8 +66,13 @@ export function MessageResultRow(props: r<MessageResultRowProps>) {
       )}
       {...(sent === "" ? {} : { meta: { time: sent } })}
       {...(props.segment === undefined ? {} : { segment: props.segment })}
-      accessibilityLabel={`${chat}, ${networkLabel(network)}${sent === "" ? "" : `, ${sent}`}. ${text}`}
+      accessibilityLabel={`${chat}${props.by === undefined ? `, ${networkLabel(network)}` : ""}${sent === "" ? "" : `, ${sent}`}. ${text}`}
       onPress={() => props.onOpen(props.row)}
     />
   );
+}
+
+/** A matching message in a group chat's own search: its sender's name and avatar lead the row, not the chat's (AD5-7). */
+export function SenderResultRow(props: r<MessageResultRowProps>) {
+  return <MessageResultRow {...props} by={useResultSender(props.row)} />;
 }

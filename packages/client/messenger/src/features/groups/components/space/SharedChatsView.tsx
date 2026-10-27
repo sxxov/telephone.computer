@@ -1,5 +1,6 @@
 import { chatTitle } from "../../../../lib/names";
-import { PagedSection, type PagedSectionProps } from "../../../../ui";
+import { FormRow, PagedSection, type PagedSectionProps } from "../../../../ui";
+import { useChatAvatar } from "../../../chats/avatar";
 import type { ChatListRow } from "../../../chats/merge";
 import { chatSubtitle } from "../../chooser";
 
@@ -20,6 +21,32 @@ export type SharedChatsViewProps = {
   /** What the section says when no chat fits: no match, or no chats. */
   empty: string;
 };
+
+/** One shared chat: its own avatar, as Chats draws it (AD5-7), and the mark of its choice. */
+function SharedChatRow(
+  props: r<{
+    row: ChatListRow;
+    selected: boolean;
+    locked: boolean;
+    onToggle: () => void;
+  }>,
+) {
+  const { kind, ...avatar } = useChatAvatar(props.row);
+  return (
+    <FormRow
+      title={chatTitle(props.row.summary)}
+      subtitle={chatSubtitle(props.row)}
+      leading={{
+        kind: "avatar",
+        ...avatar,
+        ...(kind === "group" ? { group: true } : {}),
+      }}
+      selection={{ kind: "multi", selected: props.selected }}
+      disabled={props.locked}
+      onPress={props.onToggle}
+    />
+  );
+}
 
 const FOOTER =
   "Members see memories from the shared chats, never the messages.";
@@ -49,19 +76,15 @@ export function SharedChatsView(props: r<SharedChatsViewProps>) {
       {...(props.status === ""
         ? {}
         : { callout: { tone: "destructive", body: props.status } })}
-      row={(row: r<ChatListRow>) => ({
-        key: `${row.summary.network}:${row.chatKey}`,
-        title: chatTitle(row.summary),
-        subtitle: chatSubtitle(row),
-        leading: {
-          kind: "avatar",
-          name: chatTitle(row.summary),
-          badge: row.summary.network,
-        },
-        selection: { kind: "multi", selected: props.isSelected(row.chatKey) },
-        disabled: props.locked,
-        onPress: () => props.onToggle(row),
-      })}
+      item={(row: r<ChatListRow>) => (
+        <SharedChatRow
+          key={`${row.summary.network}:${row.chatKey}`}
+          row={row}
+          selected={props.isSelected(row.chatKey)}
+          locked={props.locked}
+          onToggle={() => props.onToggle(row)}
+        />
+      )}
     />
   );
 }

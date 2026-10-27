@@ -36,4 +36,16 @@ export type SelectionBarProps = {
   menu?: SelectionMenu;
   /** Leaves selection mode. */
   onClose: () => void;
+  /**
+   * iOS: the bar is over a list that scrolls under its capsule (a list screen's selection mode), so the list fades
+   * into the page's tone under the capsule and ends above it, as it does under a bottom action (AD5-6). A bar over a
+   * page that draws its own floor leaves it off.
+   */
+  floor?: boolean;
+  /**
+   * Android: content scrolls under the bar (the screen reads it from its list), so the bar steps to its scrolled
+   * container tone while it does and rests on the page's tone otherwise, as every bar over scrolling content does
+   * (AD5-4); without it the bar keeps the colour the screen gave it. iOS's bar is the system's.
+   */
+  under?: boolean;
 };

@@ -1,6 +1,8 @@
 import { Column } from "@expo/ui/jetpack-compose";
 import {
   fillMaxWidth,
+  onGloballyPositioned,
+  onVisibilityChanged,
   padding as composePadding,
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Section, VStack } from "@expo/ui/swift-ui";
@@ -18,6 +20,12 @@ import { GROUP_LABEL } from "../../theme/expressive";
 import { screenMargin } from "../../theme/layout";
 import { useTheme } from "../../theme/useTheme";
 import { FormCustom } from "../../lists/native/FormCustom";
+
+/**
+ * A visibility change counts as the block being gone once at most this fraction of it is on screen: a block under
+ * the bar a hair is still there.
+ */
+const GONE_BELOW = 0.01;
 
 /** The row takes the whole width: the content pads itself. */
 const NO_INSETS = { top: 0, leading: 0, bottom: 0, trailing: 0 } as const;
@@ -59,6 +67,14 @@ export function FormPlain(
      * as the other steps' first blocks are (AD2-13).
      */
     tight?: boolean;
+    /**
+     * Android: the list's own scroll is not reported, so a lead block tells where it sits in the window (dp from the
+     * top) as the list moves it, and when it has left the screen: the header reads the scroll from them (AD5-4).
+     */
+    track?: {
+      onPlaced: (layout: r<{ y: number }>) => void;
+      onGone: () => void;
+    };
   }>,
 ) {
   const { platform, layout, spacing } = useTheme();
@@ -81,17 +97,32 @@ export function FormPlain(
   );
   // Android: a block has the gap a group has above it (M3 Expressive's 24 dp between groups), so a callout or a
   // card after a group or another block is never 2 dp under it (AD0-109); the block at the top has none.
-  if (!ios)
+  if (!ios) {
+    const { track } = props;
     return (
       <Column
         modifiers={[
           fillMaxWidth(),
           ...(lead ? [] : [composePadding(0, GROUP_LABEL.top, 0, 0)]),
+          ...(track === undefined
+            ? []
+            : [
+                onGloballyPositioned((placed: r<{ y: number }>) =>
+                  track.onPlaced(placed),
+                ),
+                onVisibilityChanged(
+                  (visible: boolean) => {
+                    if (!visible) track.onGone();
+                  },
+                  { minFractionVisible: GONE_BELOW },
+                ),
+              ]),
         ]}
       >
         {content}
       </Column>
     );
+  }
   return (
     <Section
       modifiers={[
