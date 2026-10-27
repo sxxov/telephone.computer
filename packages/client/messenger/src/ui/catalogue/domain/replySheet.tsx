@@ -4,7 +4,6 @@ import {
   AskField,
   ReplySheet,
   RepliedQuote,
-  Surface,
   SuggestionList,
 } from "../../index";
 import { useTheme } from "../../theme/useTheme";
@@ -18,7 +17,8 @@ import { NOTHING, Variant, Variants } from "../Demo";
  * quiet step darker than the page and not a slab (AD4-9). It is
  * square-cornered, as a screen's scrim is: a rounded box with the card's
  * radius round a sheet of twice that radius left the corner margin wider than
- * the sides' (AD4-9).
+ * the sides' (AD4-9). Every state of the sheet is the sheet itself, so its
+ * short state has the sheet's corners, not a card's.
  */
 function OverScrim(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
@@ -79,13 +79,30 @@ export function ReplySheetPage() {
       </Variant>
       <Variant name="Asking, with no suggestions">
         <OverScrim>
-          <Surface level="base" context="modal" shape="card" padding="item">
-            <SuggestionList
-              items={[]}
-              onPick={NOTHING}
-              status={{ text: "Preparing suggestions…" }}
-            />
-          </Surface>
+          <ReplySheet
+            maxHeight={560}
+            onLayout={NOTHING}
+            onCollapse={NOTHING}
+            collapseLabel="Hide reply suggestions"
+            replied={null}
+            suggestions={
+              <SuggestionList
+                items={[]}
+                onPick={NOTHING}
+                status={{ text: "Preparing suggestions…" }}
+              />
+            }
+            ask={
+              <AskField
+                text="What about Friday?"
+                state={{ status: "asking", reason: null }}
+                autoFocus={false}
+                onChange={NOTHING}
+                onSubmit={NOTHING}
+                onFocus={NOTHING}
+              />
+            }
+          />
         </OverScrim>
       </Variant>
     </Variants>

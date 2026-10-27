@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import {
   draw,
   env,
+  everyNode,
+  mount,
   nodes,
   useThemeKind,
   type Component,
@@ -52,13 +54,63 @@ test("on iOS a conversation's bar is transparent with the soft scroll edge effec
   }
 });
 
-test("on Android the frame asks nothing of the bar: the top app bar is the page's own colour and flat", () => {
+/** What the frame offers its timeline: whether messages are under the bar, and the way to tell it so (the provider's value). */
+function barUnder(tree: unknown): {
+  under: boolean;
+  report: (offset: number) => void;
+} {
+  const provider = everyNode(tree).find(
+    (node: r<Node>) =>
+      typeof (node.props.value as { report?: unknown } | undefined)?.report ===
+      "function",
+  );
+  return (provider as Node).props.value as ReturnType<typeof barUnder>;
+}
+
+test("on Android the bar is the page's tone at rest and steps to its scrolled tone once the timeline has scrolled under it, as the page headers do (AD4-19)", () => {
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     env.system.os = "android";
-    const tree = draw(ConversationFrame, { children: "Page" });
-    expect(barOf(tree)).toEqual({});
-    expect(nodes(tree, "ScrollEdgeView")).toHaveLength(0);
+    const { surface } = env.theme.color;
+    const scrolled =
+      kind === "android" ? surface.screen.inset : surface.modal.raised;
+    const frame = mount(ConversationFrame, { children: "Page" });
+    expect(barOf(frame.tree)).toEqual({
+      headerStyle: { backgroundColor: surface.screen.base },
+    });
+    expect(nodes(frame.tree, "ScrollEdgeView")).toHaveLength(0);
+    // A rest (or a dp of jitter) is not a scroll.
+    barUnder(frame.tree).report(0);
+    barUnder(frame.tree).report(1);
+    frame.flush();
+    expect(barOf(frame.tree)).toEqual({
+      headerStyle: { backgroundColor: surface.screen.base },
+    });
+    barUnder(frame.tree).report(240);
+    frame.flush();
+    expect(barUnder(frame.tree).under).toBe(true);
+    expect(barOf(frame.tree)).toEqual({
+      headerStyle: { backgroundColor: scrolled },
+    });
+    // Back at the top of the timeline the bar is the page's again.
+    barUnder(frame.tree).report(0);
+    frame.flush();
+    expect(barOf(frame.tree)).toEqual({
+      headerStyle: { backgroundColor: surface.screen.base },
+    });
   }
   env.system.os = "ios";
+});
+
+test("on iOS the frame keeps no scrolled tone: the system's edge effect fades what runs under the bar", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  const frame = mount(ConversationFrame, { children: "Page" });
+  barUnder(frame.tree).report(240);
+  frame.flush();
+  expect(barUnder(frame.tree).under).toBe(false);
+  expect(barOf(frame.tree)).toEqual({
+    headerTransparent: true,
+    scrollEdgeEffects: { top: "soft" },
+  });
 });

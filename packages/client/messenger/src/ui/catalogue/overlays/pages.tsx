@@ -23,6 +23,7 @@ import {
   type PromptOptions,
   type SheetProps,
   type TellOptions,
+  useBubbleWidth,
 } from "../../index";
 import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
 import { OnConversation } from "../domain/conversation";
@@ -115,11 +116,19 @@ const SAMPLE_CORNERS = {
   bottomLeft: 6,
 } as const;
 
+/**
+ * The sample takes the width the conversation gives a bubble the menu hosts (iOS: a native view that sizes to its
+ * content, so a percentage of the row would have nothing to take 78% of), not a share of whatever wraps it: a message
+ * with reactions sits in a row beside nothing and set at a narrower measure than the same message above it, four
+ * lines for two (the art director's check of main, AD5-3).
+ */
 function Message() {
   // The time as the phone writes it (AD0-88), the same formatter the conversation uses.
   const time = sampleClock(8, 44);
+  const width = useBubbleWidth(false);
   return (
     <Bubble
+      {...(width === undefined ? {} : { width })}
       view={{
         mine: false,
         corners: SAMPLE_CORNERS,

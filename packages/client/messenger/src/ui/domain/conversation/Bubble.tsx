@@ -4,6 +4,7 @@ import {
   View,
   type AccessibilityActionEvent,
   type ColorValue,
+  type DimensionValue,
 } from "react-native";
 import { haptic } from "../../../lib/platform/haptic";
 import {
@@ -52,7 +53,10 @@ export type BubbleProps = {
    * has no parent width for a share; otherwise the bubble takes 78% of its row.
    */
   width?: number;
-  /** The bubble is the top of its inline group (C137): it takes the group's whole width. */
+  /**
+   * The bubble is the top of its inline group (C137): it takes the group's whole width, which is its `width` where that
+   * is given (a bubble hosted by a native view has no parent to take the group's width from).
+   */
   grouped?: boolean;
   /** A tap on the bubble, and what a screen reader says it does. */
   onPress?: { run: () => void; hint: string };
@@ -275,6 +279,18 @@ function surfaceStyle(
   ];
 }
 
+/**
+ * The bubble's outer box: at most its width, and exactly that for a photo and for the top of an inline group hosted by
+ * a native view, which is the group's whole width (the screen gives it the group's own), so its time ends on the
+ * cards' edge, and it keeps that width while the reply sheet is up and the group is not drawn (AD5-3).
+ */
+function outerBox(props: r<BubbleProps>, photo: boolean) {
+  const most = props.grouped === true ? "100%" : bubble.share;
+  const width: DimensionValue = props.width ?? most;
+  const exact = photo || (props.grouped === true && props.width !== undefined);
+  return exact ? { width } : { maxWidth: width };
+}
+
 /** The screen's raised step: an incoming bubble's fill, and what its content sits on. */
 const ON_SCREEN = { scope: "screen", level: "base", fill: null } as const;
 
@@ -299,8 +315,7 @@ export function Bubble(props: r<BubbleProps>) {
   const photo = view.photo && props.media !== null;
   const room = sparkleRoom(view, props.sparkle !== null);
   const longPress = longPressOf(props.onLongPress, theme.platform);
-  const most = props.grouped === true ? "100%" : bubble.share;
-  const width = props.width ?? most;
+  const box = outerBox(props, photo);
   const surface = resolveSurface(theme, ON_SCREEN, "raised", undefined);
   const words = view.removed ? (
     <RemovedNotice text={view.text ?? ""} mine={view.mine} />
@@ -312,7 +327,7 @@ export function Bubble(props: r<BubbleProps>) {
   const acts = longPress !== undefined || props.onPress !== undefined;
   const Surface = acts ? Pressable : View;
   return (
-    <View style={photo ? { width } : { maxWidth: width }}>
+    <View style={box}>
       <SurfaceContext value={surface}>
         <Surface
           accessible

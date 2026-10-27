@@ -2,6 +2,7 @@ import type { SourceNetwork } from "@common/contracts/source";
 import {
   ConversationHeader as ChatTitleView,
   useBarActions,
+  useBarUnder,
 } from "../../../ui";
 import { countText } from "../../../lib/format";
 import type { MediaImage } from "../../media/api";
@@ -38,7 +39,7 @@ function titleLabel(chat: r<ChatTitle>): string {
 }
 
 /** The kit's title view for a chat, from what the screen read of it. */
-function titleOf(chat: r<ChatTitle>, onPress: () => void) {
+function titleOf(chat: r<ChatTitle>, onPress: () => void, under: boolean) {
   const members = membersText(chat.memberCount);
   return (
     <ChatTitleView
@@ -52,6 +53,7 @@ function titleOf(chat: r<ChatTitle>, onPress: () => void) {
         onPhotoError: chat.image.onError,
       }}
       onPress={onPress}
+      under={under}
       {...(members === null ? {} : { members })}
     />
   );
@@ -66,11 +68,13 @@ function titleOf(chat: r<ChatTitle>, onPress: () => void) {
  */
 export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const { chat } = props;
+  // Android: the bar takes its scrolled tone while messages run under it, and its title view follows.
+  const under = useBarUnder();
   const bar = useBarActions(
     chat === null
       ? {}
       : {
-          title: titleOf(chat, props.onOpenSettings),
+          title: titleOf(chat, props.onOpenSettings, under),
           trailing: [
             {
               label: "Search this chat",

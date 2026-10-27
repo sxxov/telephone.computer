@@ -35,7 +35,8 @@ function TimelineLayer(
     const index = model.rows.findIndex(
       (row) => row.kind === "message" && row.event.messageId === selected,
     );
-    if (index >= 0) anchor.reveal(index, layout.top);
+    // The selected row's band (its capsule has its own room above it) starts at the bar's edge: no sliver of the message above shows between them.
+    if (index >= 0) anchor.reveal(index, 0);
   }, [selected, anchor]);
   return (
     <MediaReadsOpen.Provider value={model.scroll.idle}>

@@ -560,6 +560,20 @@ test("under the field: that an answer is coming while an ask is out, and why non
     },
   });
   expect(text(failed.tree)).toContain("No answer came. Try again");
+  // The status takes no room of its own while there is nothing to say, and sits 8 under the field (the sheet's row gap) when there is.
+  const gap = env.theme.spacing[2];
+  const under = (tree: unknown) =>
+    nodes(tree, "View").filter(
+      (node) => styleOf(node).paddingHorizontal === env.theme.spacing[3],
+    );
+  expect(styleOf(nodes(failed.tree, "View")[0]!).gap).toBe(gap);
+  expect(under(failed.tree)).toHaveLength(1);
+  expect(
+    under(
+      ask({ state: { answer: null, status: "asking", reason: null } }).tree,
+    ),
+  ).toHaveLength(1);
+  expect(under(ask().tree)).toHaveLength(0);
   expect(
     text(ask({ state: { answer: "x", status: "waiting", reason: null } }).tree),
   ).toBe("");

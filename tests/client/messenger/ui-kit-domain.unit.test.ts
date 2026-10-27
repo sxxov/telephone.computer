@@ -55,6 +55,7 @@ folderContract(
     "SuggestionList",
     "SwipeToReply",
     "Timeline",
+    "useBarUnder",
     "useBubbleWidth",
   ],
   {
@@ -284,6 +285,7 @@ folderContract(
       },
       shows: "Hello",
     },
+    useBarUnder: { props: {}, hook: true, quiet: true },
     useBubbleWidth: { props: { indented: true }, hook: true, quiet: true },
   },
 );

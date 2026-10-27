@@ -251,6 +251,9 @@ test("Android's selected row is the quiet fill across the whole width, out past 
   // The fill bleeds out past the timeline's side margin by exactly that margin; the message keeps the margin as its own padding.
   const style = styleOf(highlight!);
   expect(style.marginHorizontal).toBeLessThan(0);
+  // The band keeps 8 under its lowest element, as the reactions capsule has above it, over the next row's own gap: the rows below do not move.
+  expect(style.paddingBottom).toBe(8);
+  expect(style.marginBottom).toBe(-8);
   expect(style.backgroundColor).toBe(
     env.theme.state.selectedBand[env.theme.scheme],
   );
@@ -307,6 +310,11 @@ test("the reactions above a selected message are the row's own part, over the me
     );
     expect(ids).toEqual(["reactions", "row"]);
     expect(styleOf(wrapper!).flexDirection).toBeUndefined();
+    // The capsule has 8 of room above it inside the band, so it never touches the message above the row (the check of AD4-19).
+    const capsule = nodes(tree, "View").find(
+      (node: r<Node>) => holds(node, "reactions") && !holds(node, "row"),
+    );
+    expect(styleOf(capsule!).paddingTop).toBe(env.theme.spacing[2]);
   }
 });
 

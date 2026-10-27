@@ -7,8 +7,10 @@ import {
 } from "../../../../modules/scroll-edge";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
+import { useScrolledBarTone } from "../../screens/barTone";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
+import { BarUnderContext, useBarUnderState } from "./barUnder";
 
 const { float } = CONVERSATION;
 
@@ -132,18 +134,31 @@ const CONVERSATION_BAR = {
 
 /**
  * A conversation's page: the screen's base tone, the bar's soft edge on iOS,
- * and the root the timeline's swipe to reply and the reply sheet's drag need
- * (gesture-handler gestures).
+ * the bar's scrolled tone on Android (the timeline tells the frame when
+ * messages run under the bar, and what sits in the bar follows through
+ * `useBarUnder`), and the root the timeline's swipe to reply and the reply
+ * sheet's drag need (gesture-handler gestures).
  */
 export function ConversationFrame(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
+  const android = theme.platform === "android";
+  const bar = useBarUnderState(android);
+  const scrolled = useScrolledBarTone();
+  const page = theme.color.surface.screen.base;
   return (
-    <GestureHandlerRootView
-      style={{ flex: 1, backgroundColor: theme.color.surface.screen.base }}
-    >
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: page }}>
       {theme.platform === "ios" ? (
         <Router.Screen options={CONVERSATION_BAR} />
-      ) : null}
+      ) : (
+        // The page colour is a theme role; the navigator only reads it.
+        <Router.Screen
+          options={{
+            headerStyle: {
+              backgroundColor: (bar.under ? scrolled : page) as string,
+            },
+          }}
+        />
+      )}
       {theme.platform === "ios" && scrollEdgeAvailable() ? (
         // The screen option reaches only a scroll view that is the first descendant; the timeline's is not, so the page marks its own.
         <ScrollEdgeView
@@ -158,7 +173,7 @@ export function ConversationFrame(props: r<{ children: ReactNode }>) {
           }}
         />
       ) : null}
-      {props.children}
+      <BarUnderContext value={bar}>{props.children}</BarUnderContext>
     </GestureHandlerRootView>
   );
 }

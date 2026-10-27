@@ -20,6 +20,12 @@ export type InlineSuggestionsProps = {
    * nothing to show, the bubble stands alone at a bubble's width.
    */
   shown: boolean;
+  /**
+   * The group's width in points, where its bubble is drawn inside a native view that sizes to its content (iOS's
+   * context menu host): the bubble at its top is given the same width (`Bubble`'s `width`), so its time ends on the
+   * cards' edge. Left out, the group is its share of the row and the bubble fills it.
+   */
+  width?: number;
   /** The real reply ("Daniel already replied"), first; null when there is none. */
   replied: ReactNode;
   /** The first two suggestions' words; the second fades out. */
@@ -235,7 +241,7 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     <View
       testID="inline-suggestions"
       style={{
-        width: bubble.share,
+        width: props.width ?? bubble.share,
         alignSelf: "flex-start",
         borderRadius: theme.radius.inlineCard,
         overflow: "hidden",

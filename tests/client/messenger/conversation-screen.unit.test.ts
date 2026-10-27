@@ -30,6 +30,10 @@ const ChatScrollContext = (await loadSource(
   "ui/domain/conversation/ChatScrollView.tsx",
   "ChatScrollContext",
 )) as unknown as object;
+const BarUnderContext = (await loadSource(
+  "ui/domain/conversation/barUnder.ts",
+  "BarUnderContext",
+)) as unknown as object;
 const ChatScrollView = await loadSource(
   "ui/domain/conversation/ChatScrollView.tsx",
   "ChatScrollView",
@@ -266,6 +270,26 @@ test("dragging the timeline follows the finger with the keyboard, and it hands i
     onScrollBeginDrag: scroll.onScrollBeginDrag,
     onMomentumScrollEnd: scroll.onMomentumScrollEnd,
   });
+});
+
+test("the timeline hands each scroll event to its anchor and tells the conversation's bar how far it has scrolled (Android's bar steps to its scrolled tone, AD4-19)", () => {
+  const seen: string[] = [];
+  const real = bottomAnchor();
+  const anchor = {
+    ...real,
+    onScroll: (event: r<{ nativeEvent: { contentOffset: { y: number } } }>) =>
+      seen.push(`anchor ${String(event.nativeEvent.contentOffset.y)}`),
+  };
+  provide(BarUnderContext, {
+    under: false,
+    report: (offset: number) => seen.push(`bar ${String(offset)}`),
+  });
+  const { element } = timeline([message(1)], { anchor });
+  call(list(element), "onScroll", {
+    nativeEvent: { contentOffset: { y: 240 } },
+  });
+  expect(seen).toEqual(["anchor 240", "bar 240"]);
+  provide(BarUnderContext, { under: false, report: () => undefined });
 });
 
 test("the timeline's scroll view is keyboard-controller's chat scroll view, lifting with the keyboard by the offset the timeline gave it", () => {

@@ -208,6 +208,7 @@ export {
   SuggestionList,
   SwipeToReply,
   Timeline,
+  useBarUnder,
   useBubbleWidth,
   type BubbleAction,
   type BubbleView,

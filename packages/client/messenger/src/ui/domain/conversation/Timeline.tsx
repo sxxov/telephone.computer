@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import {
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "../../controls/Button";
 import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
+import { BarUnderContext } from "./barUnder";
 import { ChatScrollContext, ChatScrollView } from "./ChatScrollView";
 import { Held, type HeldPlace } from "./Held";
 import type {
@@ -159,7 +161,14 @@ function useChatScroll(anchor: TimelineAnchor, keyboardOffset: number) {
     () => ({ offset: keyboardOffset, onInsetChange }),
     [keyboardOffset, onInsetChange],
   );
-  return { scroll, automatic };
+  // The anchor reads the list's scroll events, and the frame's bar is told how far it has scrolled, so it steps to its
+  // scrolled tone once messages run under it (Android).
+  const bar = useContext(BarUnderContext);
+  const onScroll = (event: Parameters<TimelineAnchor["onScroll"]>[0]) => {
+    anchor.onScroll(event);
+    bar.report(event.nativeEvent.contentOffset.y);
+  };
+  return { scroll, automatic, onScroll };
 }
 
 /** Where a row stands in the hold: none while nothing is held. */
@@ -201,7 +210,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
 ) {
   const theme = useTheme();
   const { anchor } = props;
-  const { scroll, automatic } = useChatScroll(anchor, props.keyboardOffset);
+  const chat = useChatScroll(anchor, props.keyboardOffset);
   const { held, letGo } = useLift(anchor, props.lift);
   // `r<>` of a type parameter is opaque to TypeScript: each row of `r<{ rows: Message[] }>` is an `r<Message>`.
   const rows = props.rows as readonly r<TimelineEntry<Message>>[];
@@ -212,7 +221,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
   );
   const side = theme.spacing[4];
   const list = (
-    <ChatScrollContext value={scroll}>
+    <ChatScrollContext value={chat.scroll}>
       <FlashList
         {...props.scroll}
         onScrollBeginDrag={(event) => {
@@ -223,7 +232,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         // iOS starts the messages below the transparent bar.
         contentInsetAdjustmentBehavior="automatic"
         ref={anchor.attach}
-        onScroll={anchor.onScroll}
+        onScroll={chat.onScroll}
         onLayout={anchor.onLayout}
         onContentSizeChange={anchor.onContentSizeChange}
         onCommitLayoutEffect={anchor.onCommit}
@@ -244,7 +253,7 @@ export function Timeline<Message extends { kind: "message"; key: string }>(
         )}
         // React Native's scroll to the end, which FlashList and the anchor use and which the list rests at, reaches the content and the scroll view's own inset, not the adjusted inset the home indicator adds on iOS (AD1-32): the list rested that far short of the true end, the home indicator's height, and its last row sat under the composer (AD4-11). That room is content too, so the end React Native scrolls to is clear of the composer.
         contentContainerStyle={{
-          paddingBottom: props.inset.bottom + automatic,
+          paddingBottom: props.inset.bottom + chat.automatic,
         }}
         maintainVisibleContentPosition={FROM_BOTTOM}
         onStartReached={props.onOlder}

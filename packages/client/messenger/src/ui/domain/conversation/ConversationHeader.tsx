@@ -5,6 +5,7 @@ import { NetworkBadge } from "../../identity/NetworkBadge";
 import { SurfaceContext } from "../../primitives/surfaceContext";
 import { Text } from "../../primitives/Text";
 import { Touchable } from "../../primitives/Touchable";
+import { useScrolledBarTone } from "../../screens/barTone";
 import { pageSurface } from "../../screens/surfaces";
 import { screenMargin } from "../../theme/layout";
 import type { Theme } from "../../theme/theme";
@@ -30,6 +31,8 @@ export type ConversationHeaderProps = {
   onPress: () => void;
   /** What a screen reader says for the whole title: the chat, its size, and what it opens. */
   accessibilityLabel: string;
+  /** Android: content is under the bar, which has taken its scrolled tone (`useBarUnder`), so the avatar's rings take it too. */
+  under?: boolean;
 };
 
 /**
@@ -50,14 +53,19 @@ function barTitleWidth(theme: r<Theme>, width: number): number {
  * fits the native bar's height. It is one button that opens the chat's
  * settings, and takes all the width between the back button and the Search
  * button, where a long name ends in an ellipsis (AD0-83; it stopped at about
- * half the bar). It sits on the bar's page colour, which the avatar's rings
- * take. Put it in the bar with `useBarActions`' `title`.
+ * half the bar). It sits on the bar's page colour, or its scrolled tone while
+ * content is under the bar, which the avatar's rings take. Put it in the bar
+ * with `useBarActions`' `title`.
  */
 export function ConversationHeader(props: r<ConversationHeaderProps>) {
   const theme = useTheme();
   const screen = useWindowDimensions();
+  const scrolled = useScrolledBarTone();
+  const page = pageSurface(theme, "page");
   return (
-    <SurfaceContext value={pageSurface(theme, "page")}>
+    <SurfaceContext
+      value={props.under === true ? { ...page, fill: scrolled } : page}
+    >
       <View style={{ maxWidth: barTitleWidth(theme, screen.width) }}>
         <Touchable
           onPress={props.onPress}

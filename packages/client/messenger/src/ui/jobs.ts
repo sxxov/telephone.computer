@@ -257,6 +257,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
       job: "A bubble's width where a native menu hosts it",
       owner: "useBubbleWidth",
     },
+    {
+      job: "Whether messages run under the conversation's bar (Android)",
+      owner: "useBarUnder",
+    },
   ],
   "domain/memories": [{ job: "One memory in any list", owner: "MemoryRow" }],
   "domain/gallery": [

@@ -33,6 +33,14 @@ const MessageMedia = await loadSource(
   "MessageMedia",
 );
 const Sparkle = await load("domain/conversation/Sparkle.tsx", "Sparkle");
+const InlineSuggestions = await load(
+  "domain/conversation/InlineSuggestions.tsx",
+  "InlineSuggestions",
+);
+const useBubbleWidth = (await load(
+  "domain/conversation/bubbleBudget.ts",
+  "useBubbleWidth",
+)) as unknown as (indented: boolean, group?: boolean) => number | undefined;
 
 // A message's bubble (ui.md 3.2): colours, concentric corners, the sender's
 // name, the memory sparkle inside it, the photo and its time pill.
@@ -327,6 +335,58 @@ test("a bubble in the context menu's host has no parent to take 78% of, so its w
       "View",
     )[0]?.props.style,
   ).toEqual({ maxWidth: "78%" });
+});
+
+test("a bubble at the top of an inline group hosted by a native view is the group's whole width, so its time ends on the cards' edge (AD5-3)", () => {
+  // The group is 78% of the row with the avatar column inside it, where a plain bubble beside the avatar is 78% of what is left: 279 against 244 at 390.
+  let width: number | undefined;
+  let plain: number | undefined;
+  const probe = () => {
+    width = useBubbleWidth(true, true);
+    plain = useBubbleWidth(true);
+    return null;
+  };
+  useThemeKind("ios-glass");
+  draw(probe, {});
+  expect(width).toBe(279);
+  expect(plain).toBe(244);
+  useThemeKind("android");
+  draw(probe, {});
+  expect(width).toBeUndefined();
+
+  useThemeKind("ios-glass");
+  const group = (shown: boolean, hosted: number | undefined) => {
+    const bubble = createElement(Bubble, {
+      view: bubbleFixture(),
+      media: null,
+      sparkle: null,
+      grouped: true,
+      ...(hosted === undefined ? {} : { width: hosted }),
+    });
+    return draw(InlineSuggestions, {
+      bubble,
+      shown,
+      ...(hosted === undefined ? {} : { width: hosted }),
+      replied: null,
+      suggestions: [],
+      status: null,
+      onFill: () => undefined,
+      onMore: () => undefined,
+      moreLabel: "Show more reply suggestions",
+    });
+  };
+  // Shown: the group and its bubble are the same width, the bubble exactly (not at most), so the time sits on the trailing padding.
+  const shown = nodes(group(true, 279), "View");
+  expect(shown[0]?.props.style).toMatchObject({ width: 279 });
+  expect(shown[1]?.props.style).toEqual({ width: 279 });
+  // Not shown (the reply sheet is up for the message, which is held over the sheet): the same width, so its lines never change.
+  expect(nodes(group(false, 279), "View")[1]?.props.style).toEqual({
+    width: 279,
+  });
+  // Without a hosted width (Android, the catalogue) the group is its share of the row and the bubble fills it.
+  const share = nodes(group(true, undefined), "View");
+  expect(share[0]?.props.style).toMatchObject({ width: "78%" });
+  expect(share[1]?.props.style).toEqual({ maxWidth: "100%" });
 });
 
 test("a photo fills the bubble at the message width, inset 3 with concentric corners, and carries the time when it has no caption", () => {

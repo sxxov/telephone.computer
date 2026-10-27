@@ -314,6 +314,11 @@ test("a real reply comes first, after the message, as '<Name> already replied' w
   );
   expect(body).toContain("I'm near there, I can go");
   expect(glyphs(tree)[0]).toBe("reply");
+  // The state the row tells is never cut off mid-word at the largest text: its header may take a second line, never an ellipsis after the verb's start.
+  const header = nodes(tree, "Text").find((node: r<Node>) =>
+    text(node).includes("already replied"),
+  );
+  expect(header?.props.numberOfLines).toBe(2);
   // Without a real reply there is no such row: nothing is inferred.
   expect(text((await group()).tree)).not.toContain("already replied");
 });

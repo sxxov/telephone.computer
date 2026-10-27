@@ -52,16 +52,28 @@ const PLACEHOLDER = "Ask…";
 /** M3's text field height. */
 const FIELD = 56;
 
-/** What the field says under itself: that an answer is coming, or why none came. */
+/**
+ * What the field says under itself: that an answer is coming, or why none came. It is nothing while there is nothing
+ * to say, so the field has no room reserved under it, and 8 from the field when there is (the field's own gap to its
+ * status, as the sheet's rows keep from each other).
+ */
 function Note(props: r<{ state: AskState }>) {
+  const theme = useTheme();
   const { state } = props;
-  if (state.status === "asking") return <Spinner label="Asking…" />;
-  if (state.status !== "failed" || state.reason === null) return null;
+  const words =
+    state.status === "failed" && state.reason !== null ? state.reason : null;
+  if (state.status !== "asking" && words === null) return null;
   return (
-    <View accessibilityLiveRegion="polite">
-      <Text textStyle="caption" tone="secondary">
-        {state.reason}
-      </Text>
+    <View style={{ paddingHorizontal: theme.spacing[3] }}>
+      {state.status === "asking" ? (
+        <Spinner label="Asking…" />
+      ) : (
+        <View accessibilityLiveRegion="polite">
+          <Text textStyle="caption" tone="secondary">
+            {words}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -205,15 +217,13 @@ function AndroidAsk(props: r<AskFieldProps>) {
 export function AskField(props: r<AskFieldProps>) {
   const theme = useTheme();
   return (
-    <View style={{ gap: theme.spacing[1] }}>
+    <View style={{ gap: theme.spacing[2] }}>
       {theme.platform === "ios" ? (
         <IosAsk {...props} />
       ) : (
         <AndroidAsk {...props} />
       )}
-      <View style={{ paddingHorizontal: theme.spacing[3] }}>
-        <Note state={props.state} />
-      </View>
+      <Note state={props.state} />
     </View>
   );
 }

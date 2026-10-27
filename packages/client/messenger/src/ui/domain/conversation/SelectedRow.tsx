@@ -41,6 +41,9 @@ export function SelectedRow(props: r<SelectedRowProps>) {
     <View
       style={{
         marginHorizontal: -side,
+        // The band paints the room between runs under the row too (8 under its lowest element, the message or its reaction chip, as the capsule has above it), without moving the rows below: the next row's own gap lies under it (the check of AD4-19).
+        paddingBottom: CONVERSATION.row.betweenRuns,
+        marginBottom: -CONVERSATION.row.betweenRuns,
         backgroundColor: theme.state.selectedBand[theme.scheme],
       }}
     >
@@ -48,7 +51,12 @@ export function SelectedRow(props: r<SelectedRowProps>) {
         <View
           style={[
             moved,
-            { paddingHorizontal: side, paddingLeft: side + reactionsStart },
+            {
+              paddingHorizontal: side,
+              paddingLeft: side + reactionsStart,
+              // The capsule keeps clear of the message above the row (AD4-19's check): 8 inside the band.
+              paddingTop: theme.spacing[2],
+            },
           ]}
         >
           {props.above}

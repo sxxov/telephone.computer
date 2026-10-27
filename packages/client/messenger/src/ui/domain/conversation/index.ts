@@ -1,5 +1,6 @@
 // The conversation's own components (ui-library.md §7.10), owned by UL-21.
 export { Bubble, type BubbleAction } from "./Bubble";
+export { useBarUnder } from "./barUnder";
 export { useBubbleWidth } from "./bubbleBudget";
 export type { BubbleView, PhotoFrame } from "./bubbleTypes";
 export { AskField } from "./AskField";

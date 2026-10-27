@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   InlineSuggestions as SuggestionGroup,
   RepliedQuote,
+  useBubbleWidth,
 } from "../../../ui";
 import { showMore } from "../../../lib/copy";
 import { useSuggestionSlot, type SuggestionScope } from "../../suggestions/api";
@@ -36,6 +37,8 @@ export type InlineSuggestionsProps = {
 export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
   const slot = useSuggestionSlot(props.scope, props.target);
   const { view } = slot;
+  // Where the bubble is hosted natively (iOS) it takes the group's width, so its time ends on the cards' edge.
+  const width = useBubbleWidth(false, true);
   const shown =
     props.replySheet.expandedKey !== props.target.targetKey &&
     (view.kind !== "neutral" || props.replied !== null);
@@ -47,6 +50,7 @@ export function InlineSuggestions(props: r<InlineSuggestionsProps>) {
     <SuggestionGroup
       bubble={props.bubble}
       shown={shown}
+      {...(width === undefined ? {} : { width })}
       replied={
         props.replied === null ? null : (
           <RepliedQuote name={props.replied.name} text={props.replied.text} />
