@@ -334,7 +334,7 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 
 Screens: `LongPress.dc.html` (content reference).
 
-- **iOS:** a long-press opens the message's menu ([C132](decisions.md), art director AD2-12). The page behind it is blurred, as the system's own menu does it, and the pressed bubble is lifted from its place as a still copy in the bubble's own four corners (a tail corner stays tight) with no shadow; the bubble in the list is hidden while the menu is open, so the message is never drawn twice. The whole stack is inside the safe area, nothing over the bar, and it moves only as far as that takes. Top to bottom:
+- **iOS:** a long-press opens the message's menu ([C132](decisions.md), art director AD2-12). The page behind it is dimmed as the system's own menu dims it (black at 20% in light and 47% in dark, with no blur, measured against the system menu), and the pressed bubble is lifted from its place as a still copy in the bubble's own four corners (a tail corner stays tight) with no shadow; the bubble in the list is hidden while the menu is open, so the message is never drawn twice. The whole stack is inside the safe area, nothing over the bar, and it moves only as far as that takes. Top to bottom:
   1. **Reactions,** where the chat's source takes them: their own glass capsule directly above the lifted bubble, on the bubble's side, with WhatsApp's six reaction emoji (👍 ❤️ 😂 😮 😢 🙏) on every network, the account's own reaction shown picked. A reaction someone sends shows the emoji they used. It is the same capsule as Android's reactions row, which sits above the selected bubble there.
   2. **The bubble.**
   3. **The menu,** a glass card the app draws in the system menu's look, directly below the bubble (the system opens a context menu only beside the preview it lifts itself, with the reactions inside it, so it cannot be placed under a preview of ours; checked on iOS 27). When the account has reacted, a "Remove reaction" item leads the actions. **Actions:** the ones the chat's source can carry out, each with its symbol: Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
@@ -600,7 +600,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 
 - Every menu is the system menu: a pull-down from a bar button or a row, or a context menu on long press. Each item has its SF Symbol at the leading side, destructive items use the destructive role, and related items are grouped with separators or titled sections.
 - A menu that picks one value (Sort: Relevance, Newest first, Oldest first) marks the picked item with the system checkmark (an item in the on state), never a custom glyph.
-- A message's long press blurs the page and lifts the bubble ([C132](decisions.md), AD2-12): the reactions are a capsule directly above it, the app's menu card (actions, then the Memories section) directly below it.
+- A message's long press dims the page and lifts the bubble ([C132](decisions.md), AD2-12): the reactions are a capsule directly above it, the app's menu card (actions, then the Memories section) directly below it.
 - Confirmations are the system alert or a confirmation dialog anchored to the control that asked. Destructive confirmations put the destructive button in the destructive role and keep Cancel.
 
 ### 6.8 Lists and forms
