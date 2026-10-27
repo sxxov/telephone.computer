@@ -257,7 +257,12 @@ export function AndroidContentRow(props: r<NativeRowProps>) {
       ]}
     >
       <ListItem.HeadlineContent>
-        <ComposeText style={nativeFont("rowTitle", "android")}>
+        <ComposeText
+          style={nativeFont("rowTitle", "android")}
+          {...(props.lines === 1
+            ? { maxLines: 1, overflow: "ellipsis" as const }
+            : {})}
+        >
           {props.title}
         </ComposeText>
       </ListItem.HeadlineContent>

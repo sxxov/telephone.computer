@@ -1,6 +1,7 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import { View } from "react-native";
 import { Avatar } from "../identity/Avatar";
+import { SpaceIcon, type SpaceIconProps } from "../identity/SpaceIcon";
 import { Text } from "../primitives/Text";
 import { Touchable } from "../primitives/Touchable";
 import { useTheme } from "../theme/useTheme";
@@ -22,14 +23,28 @@ export type ProfileHeaderProps = {
   kind?: "person" | "group";
   /** The network at the photo's corner. */
   badge?: SourceNetwork;
-  /** The photo can be changed: the (+) at its corner, and pressing it changes it (R3-47). */
+  /**
+   * A Space's header (AD0-113): the Space's icon (its glyph on its colour, or
+   * null for its initial) in the photo's place, so a Space opens with its
+   * icon, name, member count and actions as a person's profile does.
+   */
+  spaceLook?: SpaceIconProps["look"];
+  /** The photo (or the Space's icon) can be changed: the (+) at its corner, and pressing it changes it (R3-47). */
   onPhotoPress?: () => void;
   actions?: readonly ActionTile[];
 };
 
-/** The photo, pressable when it can be changed. */
+/** The photo, or a Space's icon, pressable when it can be changed. */
 function Photo(props: r<ProfileHeaderProps>) {
-  const avatar = (
+  const space = props.spaceLook !== undefined;
+  const avatar = space ? (
+    <SpaceIcon
+      look={props.spaceLook ?? null}
+      name={props.name}
+      size="header"
+      addBadge={props.onPhotoPress !== undefined}
+    />
+  ) : (
     <Avatar
       name={props.photoName ?? props.name}
       size="header"
@@ -46,7 +61,7 @@ function Photo(props: r<ProfileHeaderProps>) {
   return (
     <Touchable
       onPress={props.onPhotoPress}
-      accessibilityLabel={`Change photo, ${props.name}`}
+      accessibilityLabel={`${space ? "Change icon" : "Change photo"}, ${props.name}`}
     >
       {avatar}
     </Touchable>
@@ -55,8 +70,8 @@ function Photo(props: r<ProfileHeaderProps>) {
 
 /**
  * A person's, chat's or Space's header, the same structure on both platforms
- * (§0 R-12): the photo at the header size with its network or (+) at the
- * corner, the name centred under it as a heading, the subtitle in the
+ * (§0 R-12): the photo (or a Space's icon) at the header size with its
+ * network or (+) at the corner, the name centred under it as a heading, the subtitle in the
  * secondary tone, then its actions as equal tiles across the content's width
  * (`ActionTiles`, §0 R-13). Its container gives it its side margins.
  */

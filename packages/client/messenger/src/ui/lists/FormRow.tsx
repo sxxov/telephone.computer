@@ -13,6 +13,12 @@ export type RowSwipeAction = {
 export type FormRowProps = Omit<RowContent, "trailing"> & {
   /** What sits at the row's end; a bar for how far something has come is a native row's only. */
   trailing?: RowTrailing | TrailingProgress;
+  /**
+   * The title's lines at most: `1` for a title that is a name given to a
+   * thing (a device's name, AD0-40), which keeps one line and ends in an
+   * ellipsis, never wrapping mid-word. Without it the title wraps.
+   */
+  lines?: 1;
   /** Without it the row is information, or acts through its trailing button or switch. */
   onPress?: () => void;
   disabled?: boolean;

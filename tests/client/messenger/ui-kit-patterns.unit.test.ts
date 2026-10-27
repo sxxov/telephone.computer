@@ -175,7 +175,7 @@ test("iOS draws the tiles as glass buttons with the card's corners in one host a
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
 });
 
-test("every tile centres its glyph in one fixed box, so the labels share a baseline (AD0-94), and a label wraps to a second line instead of being cut (AD0-105)", () => {
+test("every tile centres its glyph in one fixed box, so the labels share a baseline (AD0-94), and a label of words wraps to a second line instead of being cut (AD0-105)", () => {
   onPlatform("ios");
   const ios = draw(ActionTiles, { actions: TILES });
   const box = glyphOf("iconButton").box;
@@ -184,12 +184,16 @@ test("every tile centres its glyph in one fixed box, so the labels share a basel
       width: box,
       height: box,
     });
-  for (const label of nodes(ios, "SwiftText")) {
-    expect(modifierOf(label, "lineLimit").limit).toBe(2);
+  // Words wrap to two lines; a single word keeps one and never breaks inside.
+  expect(
+    nodes(ios, "SwiftText").map(
+      (label) => modifierOf(label, "lineLimit").limit,
+    ),
+  ).toEqual([1, 1, 2]);
+  for (const label of nodes(ios, "SwiftText"))
     expect(modifierOf(label, "multilineTextAlignment").alignment).toBe(
       "center",
     );
-  }
   // The row is as tall as its tallest tile, which every tile fills.
   expect(modifierOf(nodes(ios, "HStack")[0]!, "fixedSize")).toMatchObject({
     vertical: true,
@@ -589,6 +593,26 @@ test("the illustration parts keep ArtParts' names, with the people, messages, ph
     const frame = draw(Art.ArtFrame as Component, { children: null });
     const box = styleOf(frame as Node);
     expect(Number(box.width) / Number(box.height)).toBeCloseTo(350 / 280);
+  }
+  onPlatform("ios");
+});
+
+test("a Space's header has the Space's icon in the photo's place, with its (+) when it can be changed, then its name, members and actions (AD0-113)", () => {
+  for (const kind of PLATFORMS) {
+    onPlatform(kind);
+    const changed: string[] = [];
+    const tree = draw(ProfileHeader, {
+      name: "Family",
+      subtitle: "4 members",
+      spaceLook: { icon: "home", tone: 0 },
+      onPhotoPress: () => changed.push("icon"),
+      actions: TILES,
+    });
+    expect(iconNames(tree)).toContain("home");
+    expect(text(tree)).toContain("Family");
+    expect(text(tree)).toContain("4 members");
+    (pressable(tree, "Change icon, Family").props.onPress as () => void)();
+    expect(changed).toEqual(["icon"]);
   }
   onPlatform("ios");
 });

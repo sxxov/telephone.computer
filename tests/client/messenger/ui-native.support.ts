@@ -168,6 +168,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   listRowSeparator: modifier("listRowSeparator", "visibility"),
   listSectionMargins: modifier("listSectionMargins"),
   listSectionSpacing: modifier("listSectionSpacing", "spacing"),
+  minimumScaleFactor: modifier("minimumScaleFactor", "factor"),
   multilineTextAlignment: modifier("multilineTextAlignment", "alignment"),
   onAppear: (handler: () => void) => ({
     $type: "onAppear",
@@ -184,6 +185,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   opacity: modifier("opacity", "opacity"),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
+  truncationMode: modifier("truncationMode", "mode"),
   presentationBackgroundInteraction: modifier(
     "presentationBackgroundInteraction",
     "interaction",

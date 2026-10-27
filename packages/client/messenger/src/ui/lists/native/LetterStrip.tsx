@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { createContext, useContext, useRef, useState } from "react";
 import { PanResponder, Text as NativeTextView, View } from "react-native";
 import { useTheme } from "../../theme/useTheme";
 import { HIDDEN } from "../../primitives/a11y";
@@ -11,6 +11,22 @@ import type { Layout } from "../../primitives/placement";
  */
 const WIDTH = 16;
 const LETTER_HEIGHT = 15;
+/** The tightest a letter is set when the strip has too little room for 15 each: the letters' own size. */
+const MIN_PITCH = 11;
+
+/**
+ * Kit only: the height the strip has (its list's room above the bottom
+ * action), so a strip with too little room for every letter at 15 sets them
+ * closer instead of running under the action (AD0-41). None: as tall as needed.
+ */
+export const IndexRoomContext = createContext<number | null>(null);
+
+/** How tall each letter is: 15, or less when the strip's room is short. */
+function usePitch(count: number): number {
+  const room = useContext(IndexRoomContext);
+  if (room === null || count === 0) return LETTER_HEIGHT;
+  return Math.min(LETTER_HEIGHT, Math.max(MIN_PITCH, room / count));
+}
 /** The strip takes touches this far to its left too, so it is 44 points wide to a finger. */
 const REACH = 28;
 
@@ -23,8 +39,12 @@ export type LetterIndexProps = {
 };
 
 /** The letter at `y` points from the strip's top, or the nearest end. */
-function letterAt(letters: readonly string[], y: number): string | undefined {
-  const index = Math.floor(y / LETTER_HEIGHT);
+function letterAt(
+  letters: readonly string[],
+  y: number,
+  pitch: number,
+): string | undefined {
+  const index = Math.floor(y / pitch);
   return letters[Math.min(letters.length - 1, Math.max(0, index))];
 }
 
@@ -33,11 +53,11 @@ function letterAt(letters: readonly string[], y: number): string | undefined {
  * under the finger and follows it, whether the person is touching, the letter
  * last jumped to, and the step an assistive technology takes (one letter).
  */
-function useScrub(props: r<LetterIndexProps>) {
+function useScrub(props: r<LetterIndexProps>, pitch: number) {
   const [touching, setTouching] = useState(false);
   const [current, setCurrent] = useState<string | null>(null);
-  const latest = useRef(props);
-  latest.current = props;
+  const latest = useRef({ ...props, pitch });
+  latest.current = { ...props, pitch };
   const shown = useRef<string | null>(null);
   const select = (letter: string | undefined) => {
     if (letter === undefined || letter === shown.current) return;
@@ -49,7 +69,8 @@ function useScrub(props: r<LetterIndexProps>) {
     setTouching(false);
     shown.current = null;
   };
-  const at = (y: number) => select(letterAt(latest.current.letters, y));
+  const at = (y: number) =>
+    select(letterAt(latest.current.letters, y, latest.current.pitch));
   const responder = (useRef<ReturnType<typeof PanResponder.create> | null>(
     null,
   ).current ??= PanResponder.create({
@@ -83,7 +104,8 @@ function useScrub(props: r<LetterIndexProps>) {
  */
 export function LetterIndex(props: r<LetterIndexProps>) {
   const theme = useTheme();
-  const scrub = useScrub(props);
+  const pitch = usePitch(props.letters.length);
+  const scrub = useScrub(props, pitch);
   const style = theme.textStyle.micro;
   const { maxFontSizeMultiplier, ...type } = style.rn;
   return (
@@ -117,7 +139,7 @@ export function LetterIndex(props: r<LetterIndexProps>) {
           pointerEvents="none"
           style={{
             width: WIDTH,
-            height: LETTER_HEIGHT,
+            height: pitch,
             alignItems: "center",
             justifyContent: "center",
           }}

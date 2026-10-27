@@ -759,3 +759,28 @@ test("a group's titles start on one edge (AD0-74): its rows share one leading co
   ).toHaveLength(1);
   onPlatform("ios");
 });
+
+test("a row whose title is a thing's name (a device) keeps it on one line with an ellipsis on both platforms (AD0-40); other titles wrap", () => {
+  const row = (lines?: 1) =>
+    draw(FormRow, {
+      title: "Aisha's iPhone 17 Pro Max (work)",
+      ...(lines === undefined ? {} : { lines }),
+    });
+  onPlatform("ios");
+  const title = (tree: unknown) =>
+    nodes(tree, "SwiftText").find(
+      (node: r<Node>) => text(node) === "Aisha's iPhone 17 Pro Max (work)",
+    )!;
+  expect(modifierOf(title(row(1)), "lineLimit").limit).toBe(1);
+  expect(modifierOf(title(row(1)), "truncationMode").mode).toBe("tail");
+  expect(modifiersOf(title(row())).some((m) => m.$type === "lineLimit")).toBe(
+    false,
+  );
+  onPlatform("android");
+  const [compose] = nodes(
+    nodes(row(1), "ListItem.HeadlineContent")[0],
+    "ComposeText",
+  );
+  expect(compose?.props).toMatchObject({ maxLines: 1, overflow: "ellipsis" });
+  onPlatform("ios");
+});

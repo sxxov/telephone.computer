@@ -66,6 +66,23 @@ export function ProfileHeaderPage() {
           ]}
         />
       </Variant>
+      <Variant name="A Space: its icon you can change, members and actions">
+        <ProfileHeader
+          name="Family"
+          subtitle="4 members"
+          spaceLook={{ icon: "home", tone: 0 }}
+          onPhotoPress={NOTHING}
+          actions={[
+            SEARCH,
+            {
+              key: "invite",
+              label: "Invite",
+              icon: "invite",
+              onPress: NOTHING,
+            },
+          ]}
+        />
+      </Variant>
       <Variant name="Name alone">
         <ProfileHeader name="Work" />
       </Variant>

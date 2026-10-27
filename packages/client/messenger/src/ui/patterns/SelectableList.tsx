@@ -11,6 +11,7 @@ import {
   Animated,
   View,
   useWindowDimensions,
+  type LayoutChangeEvent,
   type NativeScrollEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +21,7 @@ import { ActionAreaScope, useActionAreaInset } from "../controls/actionInset";
 import { Callout, type CalloutProps } from "../feedback/Callout";
 import { SearchField, type SearchFieldProps } from "../fields/SearchField";
 import { LetterIndex } from "../lists/LetterIndex";
+import { IndexRoomContext } from "../lists/native/LetterStrip";
 import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
 import { Row } from "../lists/Row";
 import { Text } from "../primitives/Text";
@@ -213,11 +215,15 @@ function isOff(
 function Indexed(
   props: r<{ index: ReactNode; above: number; children: ReactNode }>,
 ) {
+  const [room, setRoom] = useState<number | null>(null);
   return (
     <View style={{ flex: 1 }}>
       {props.children}
       <View
         pointerEvents="box-none"
+        onLayout={(event: r<LayoutChangeEvent>) =>
+          setRoom(event.nativeEvent.layout.height)
+        }
         style={{
           position: "absolute",
           top: 0,
@@ -226,7 +232,7 @@ function Indexed(
           justifyContent: "center",
         }}
       >
-        {props.index}
+        <IndexRoomContext value={room}>{props.index}</IndexRoomContext>
       </View>
     </View>
   );
@@ -269,20 +275,20 @@ function letterControl(
 
 /**
  * The room the list leaves for its host's bar (AD0-62): under a transparent
- * bar, which the page runs under (its top at the window's top), the bar's
- * height; under an opaque bar, which the page starts below, or none, nothing.
+ * bar the page runs the window's whole height, under the bar, so it leaves the
+ * bar's height; under an opaque bar the page is already that much shorter
+ * (and in a sheet or below a pinned title shorter still), so it leaves none.
  * So it never draws under the bar or the status bar, whoever hosts it.
  */
 function useBarRoom() {
   const header = useContext(HeaderHeightContext) ?? 0;
-  const root = useRef<View>(null);
-  const [top, setTop] = useState<number | null>(null);
-  const onLayout = () =>
-    root.current?.measureInWindow((_x: number, y: number) => setTop(y));
+  const { height: window } = useWindowDimensions();
+  const [height, setHeight] = useState<number | null>(null);
+  const onLayout = (event: r<LayoutChangeEvent>) =>
+    setHeight(event.nativeEvent.layout.height);
   return {
-    root,
     onLayout,
-    room: top === null ? 0 : Math.max(0, header - top),
+    room: height === null ? 0 : Math.max(0, header - (window - height)),
   };
 }
 
@@ -406,11 +412,7 @@ export function SelectableList(props: r<SelectableListProps>) {
   });
   const bar = useBarRoom();
   const page = (
-    <View
-      ref={bar.root}
-      onLayout={bar.onLayout}
-      style={{ flex: 1, paddingTop: bar.room }}
-    >
+    <View onLayout={bar.onLayout} style={{ flex: 1, paddingTop: bar.room }}>
       <Top {...props} strip={strip} onRemove={toggle} />
       <View style={{ flex: 1 }}>
         <List {...props} onToggle={toggle} />

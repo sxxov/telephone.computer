@@ -29,6 +29,7 @@ import {
   foregroundStyle,
   frame,
   lineLimit,
+  minimumScaleFactor,
   multilineTextAlignment,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
@@ -55,8 +56,18 @@ export type TileLook = ControlLook & { key: string; icon: IconName };
  */
 const LABEL = "supporting";
 
-/** A label wraps to a second line at the large text sizes instead of being cut (AD0-105, ui.md 6.11). */
+/**
+ * A label of several words wraps to a second line at the large text sizes
+ * instead of being cut (AD0-105, ui.md 6.11); a single word keeps one line and
+ * shrinks a little before it would break mid-word.
+ */
 const LABEL_LINES = 2;
+const LABEL_MIN_SCALE = 0.75;
+
+/** The lines a label may take: two for words, one for a single word, which never breaks inside. */
+function labelLines(label: string): number {
+  return label.trim().includes(" ") ? LABEL_LINES : 1;
+}
 
 /** iOS: one glass tile, the glyph at the icon button role over its label, as wide as its share of the row. */
 function IosTile(props: r<{ look: TileLook }>) {
@@ -95,7 +106,8 @@ function IosTile(props: r<{ look: TileLook }>) {
           modifiers={[
             font(nativeFont(LABEL, "ios")),
             ink,
-            lineLimit(LABEL_LINES),
+            lineLimit(labelLines(look.label)),
+            minimumScaleFactor(LABEL_MIN_SCALE),
             multilineTextAlignment("center"),
           ]}
         >

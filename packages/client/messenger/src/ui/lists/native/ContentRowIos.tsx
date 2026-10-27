@@ -21,12 +21,14 @@ import {
   font,
   foregroundStyle,
   frame,
+  lineLimit,
   listRowBackground,
   onAppear,
   opacity,
   progressViewStyle,
   shapes,
   tint,
+  truncationMode,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ColorValue } from "react-native";
@@ -115,6 +117,7 @@ function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
         modifiers={[
           font(nativeFont("rowTitle", "ios")),
           foregroundStyle(titleColor(theme, row)),
+          ...(row.lines === 1 ? [lineLimit(1), truncationMode("tail")] : []),
         ]}
       >
         {row.title}
