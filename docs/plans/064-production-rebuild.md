@@ -258,7 +258,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-61 | Art director checks: scroll edges, bars and screens | UL-58 | orch | done | 07d56894 |
 | UL-62 | Art director checks: the conversation | UL-59 | orch | done | 24c0f6b5 |
 | UL-63 | Art director checks: the kit | UL-60 | orch | done | 5cdffbdc |
-| UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | todo | |
+| UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | done | 61565fce |
 | UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | done | 6f9b1d91 |
 | UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
 | UL-40 | The logic track | UL-32 | orch | todo | |
