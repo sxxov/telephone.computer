@@ -133,7 +133,7 @@ Text uses the platform's text styles, so it follows Dynamic Type on iOS and the 
 | `micro` | Caption 2 | 11 / 13 | Semibold | Badge numerals, times inside bubbles |
 | `tabLabel` | Subheadline (the system draws its own segments) | 15 / 20 | Semibold | Segment labels |
 
-Each style also names its SwiftUI text style and weight and its Compose typography, so text in a native host matches (`src/ui/theme/typeStyles.ts`, `nativeFont`). `strong` is the same style one weight heavier, never another size: semibold on a regular style, bold on a semibold one. The text buttons of the `smallButton` line are glass buttons on iOS (§0 R-3).
+Each style also names its SwiftUI text style and weight and its Compose typography, so text in a native host matches (`src/ui/theme/typeStyles.ts`, `nativeFont`). `strong` is the same style one weight heavier, never another size: semibold on a regular style, bold on a semibold one. The text buttons of the `smallButton` line are the flat buttons of §0 R-3 on iOS.
 
 - No small all-caps labels, anywhere.
 - First-run screens use only the Large Title, Title 2, Body, Subheadline and Footnote styles.
@@ -622,7 +622,7 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.10 SF Symbols
 
 - Every icon is an SF Symbol from `src/ui/icons.ts`. Use the symbol's monochrome or hierarchical rendering in the label or secondary label colour; no multicolour symbols and no coloured backgrounds.
-- A symbol is one weight step heavier than a semibold or bold label beside it (bold beside semibold; art director round 1, AD0-9), and takes the weight of regular or medium words, and its size follows that text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
+- On iOS a symbol is one weight step heavier than the words beside it, at every weight (medium beside regular, bold beside semibold): an SF Symbol at the text's own weight draws a hairline beside it (art director rounds 1 and 2, AD0-9, AD2-4). A standalone symbol (an icon button, a row's leading glyph) is medium. Its size follows the text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
 - Use the filled variant only where the system does (a selected state, a badge); outlines elsewhere.
 - Symbol animations (bounce, replace) only to confirm an action the person just took, and never when Reduce Motion is on.
 
