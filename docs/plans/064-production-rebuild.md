@@ -260,7 +260,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-63 | Art director checks: the kit | UL-60 | orch | done | 5cdffbdc |
 | UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | todo | |
 | UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | todo | |
-| UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | todo | |
+| UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
