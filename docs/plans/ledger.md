@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-51 done — 2026-10-27
+
+- **Change (art director round 3, the kit):** one symbol weight mapping (`primitives/iconSize.ts`: words +1 step, standalone medium, +1 for SymbolView, which draws a step lighter than SwiftUI at the same weight, measured), the plan glyph bold beside its semibold name, SwiftUI sites on `standaloneFont()` (AD3-1); balanced line breaks on `Text` and Compose text and `tieLines()` on native row subtitles (AD3-3, AD0-66); one destructive red per appearance for fills and words (light #B22922 with white, dark #FF7870 with near-black ink; AD3-4); "Current plan" on the name's line (AD3-8); Android's message field scrolls to whole lines (AD3-10); the accent add tile distinct on Android (AD2-2); the Form section page's device rows (AD3-2).
+- **Behaviour changes:** the iOS destructive fill is no longer systemRed; in dark it is the light red with a dark label; Android's add tile is the accent disc.
+- **Open:** AD3-9 (the iOS chip bar resting on a pill boundary) has no fix in the bar alone; Gift's "cost." needs the screen to tie its end (UL-50); ui.md still names systemRed for the fill.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-51/ from main's 19:11 iOS client and the emulator; the card's run: 257 messenger files (2,120 pass) and brand-art (10 pass).
+- **Gate:** all 288 messenger, contracts and snapshot files each in its own process (49 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `3db2c304`.
+
 ## UL-52 done — 2026-10-27
 
 - **Change (art director round 3, conversation and overlays):** the faded suggestion keeps the solid row's height, its chevron on the Fill arrow's column (AD3-7); the reply sheet's Fill arrow takes the inline arrow's size, weight and tone (AD3-1); the Reply sheet sample sits over the modal scrim (AD3-2); the Media strip sample's neutral tile (AD2-2); Android's reactions capsule stands above the selected message, not beside it; in Swift, waiting for a dev-client build: the iOS menu card measured from the system menu (250 wide, radius 32, rows 42, leading symbols), the page dimmed as the system dims it (20% light, 47% dark, no blur, measured) and the message lifted 9.5% (AD2-12, AD0-21, AD0-20).
