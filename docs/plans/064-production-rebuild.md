@@ -244,6 +244,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-47 | Art director round 2: lists, fields, search | UL-44 | orch | done | b3116de4 |
 | UL-48 | Art director round 2: screens and flows | UL-44 | orch | done | 35559d9e |
 | UL-49 | Art director round 2: native views and the conversation | UL-45 | orch | done | 25f94833 |
+| UL-50 | Art director round 3: screens and flows | UL-49 | orch | todo | |
+| UL-51 | Art director round 3: the kit | UL-49 | orch | todo | |
+| UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4002,6 +4005,49 @@ Acceptance: the findings done in code with frames, the gate green, the dev clien
 review decides.
 
 Commit: `Fix the art director's round 2 in the native views and the conversation`
+
+### UL-50 Art director round 3: screens and flows (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 3. Files: `src/ui/screens/**`,
+`src/ui/controls/ActionArea.tsx`, `src/features/**` (not conversation), `app/**`, the catalogue pages in
+`src/ui/catalogue/screens/**` and the Action area page. Steps: One Inbox's title clear of its subtitle on iOS (AD0-81);
+You're All Set fits above the action area at every text size (AD3-5); the iOS action area ends content with the
+page-colour fade Android draws (AD0-104); Plans and the ScreenHeader page keep the large title at the largest text on
+iOS (AD1-17); Your Gift's unit under its number, then a paragraph gap (AD3-6); the selection bar clear of the last row
+(AD0-65); the ScreenHeader, Action area and Form screen pages show what the screens do (AD3-2, AD2-2).
+
+Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 3 in screens and flows`
+
+### UL-51 Art director round 3: the kit (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 3. Files: `src/ui/theme/**`, `src/ui/controls/**`
+(not ActionArea.tsx), `src/ui/primitives/**`, `src/ui/icons.ts`, `src/ui/symbols.ts`, `src/ui/patterns/**`,
+`src/ui/lists/**`, `src/ui/fields/**`, `src/ui/identity/**`, `modules/**` (not context-preview), and the catalogue pages
+of those folders. Steps: the symbols SwiftUI draws follow the weight rule of ui.md 6.10 (AD3-1); balanced line breaks,
+no word alone on a last line, a time never split from its unit (AD3-3, AD0-66); one destructive red on iOS (AD3-4);
+"Current plan" off the price's line (AD3-8); the chip bar never rests on a pill boundary (AD3-9); Android's message
+field scrolls to whole lines (AD3-10); Android's add tile distinct from the neutral one (AD2-2); the Form section page
+shows the decided device rows (AD3-2).
+
+Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 3 in the kit`
+
+### UL-52 Art director round 3: conversation and overlays (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 3. Files: `src/ui/domain/**`, `src/ui/overlays/**`,
+`src/features/conversation/**`, `modules/context-preview/**`, and the catalogue pages in `src/ui/catalogue/domain/**`
+and `src/ui/catalogue/overlays/**`. Steps: the faded suggestion row at the solid row's height, its glyphs on one column
+(AD3-7); one tone and weight for the Fill arrow, inline and in the reply sheet (AD3-1); the chat row's preview never
+ends on a separator (AD0-53); the Android Reply sheet sample on its own surface in light (AD3-2); the Media strip
+sample's neutral tile (AD2-2); the iOS long-press card and reaction capsule measured against the system menu once main's
+dev client is rebuilt (AD2-12, AD0-21, AD0-20).
+
+Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 3 in the conversation and overlays`
 
 ### UL-31 Both platforms captured for the fourth review
 
