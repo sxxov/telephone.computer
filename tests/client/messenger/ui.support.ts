@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
 import { stackNavigation } from "./navigation.support";
+import { animated, easing } from "./ui-animated.support";
 import { allSlots, inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
 import { everyNode, render, styleOf, textAncestor } from "./ui-nodes.support";
@@ -29,52 +30,8 @@ const anchor = messenger("src/ui/primitives/Icon.tsx");
 const resolved = (specifier: string) =>
   realpathSync(Bun.resolveSync(specifier, anchor));
 
-/** A value an animation moves: setting it is recorded in `env.native.motion` as "set -120". */
-class MotionValue {
-  value: number;
-  constructor(initial: number) {
-    this.value = initial;
-  }
-  setValue(next: number) {
-    this.value = next;
-    env.native.motion.push(`set ${String(Math.round(next * 100) / 100)}`);
-  }
-  /** A value read through a mapping: the mapping, and what it gives for the value now (clamped, linear between the stops). */
-  interpolate(config: r<{ inputRange: number[]; outputRange: number[] }>) {
-    const at = (value: number): number => {
-      const [x0 = 0, x1 = 0] = config.inputRange;
-      const [y0 = 0, y1 = 0] = config.outputRange;
-      if (x1 === x0) return y0;
-      const t = Math.min(1, Math.max(0, (value - x0) / (x1 - x0)));
-      return y0 + t * (y1 - y0);
-    };
-    return { interpolation: config, current: at(this.value) };
-  }
-}
-
-type MotionConfig = r<{ toValue: number; useNativeDriver: boolean }>;
-
-/** An animation of one kind: starting it is recorded, as "timing -390 native" or "spring 0 native", and it ends at once (`env.native.finishes` false ends it unfinished, as a new touch would). */
-const animate =
-  (kind: string) => (value: wr<MotionValue>, config: MotionConfig) => ({
-    start: (done?: (result: r<{ finished: boolean }>) => void) => {
-      env.native.motion.push(
-        `${kind} ${String(config.toValue)} ${config.useNativeDriver ? "native" : "js"}`,
-      );
-      value.value = config.toValue;
-      done?.({ finished: env.native.finishes });
-    },
-  });
-
 /** React Native's `StyleSheet.absoluteFill`. */
 const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 };
-
-const animated = {
-  View: "Animated.View",
-  Value: MotionValue,
-  timing: animate("timing"),
-  spring: animate("spring"),
-};
 
 /** The system's accessibility settings: Reduce Motion is `env.native.reduceMotion`, and a change is fired through `env.native.accessibility`. */
 const accessibilityInfo = {
@@ -117,6 +74,7 @@ await mock.module(resolved("react-native"), () => ({
   KeyboardAvoidingView: "KeyboardAvoidingView",
   TextInput: "TextInput",
   Animated: animated,
+  Easing: easing,
   AccessibilityInfo: accessibilityInfo,
   StyleSheet: {
     create: (styles: unknown) => styles,

@@ -6,22 +6,17 @@ import { useTheme } from "../theme/useTheme";
 
 /**
  * The tone an Android top app bar takes while content is under it (AD5-4), so the edge where content is cut is the
- * bar's own and never an invisible one, as M3's bars step from surface to surfaceContainer. In light it is one
- * container step above the page's own (`surfaceContainerHigh` over the page's surfaceContainer). In dark it is one
- * notch above the cards that sit on the page (the sheets' raised grey over the cards' raised grey): the field's inset
- * grey is too heavy there, the brightest surface on the screen (the art director's check). A sheet's page takes the
- * sheet's own step in light, and in dark the step past its groups. Any bar over scrolling content takes it, not only a large-title page's: the header stack
- * reads it for its bar, and a screen with a bar of its own (the conversation's) reads it through `useScrolledBarTone`.
+ * bar's own and never an invisible one, as M3's bars step from surface to surfaceContainer. It is one step lighter
+ * than the page it sits on, in light and in dark (OWN-8, T14: raised is lighter; light's was a step darker): the
+ * theme's `surface.bar` roles, a screen's page and a sheet's. A screen with a bar of its own reads them through
+ * `useScrolledBarTone`; the conversation's canvas has its own (`surface.bar.conversation`).
  */
 function scrolledBarTone(
   theme: r<Theme>,
   scope: "screen" | "modal",
 ): ColorValue {
-  const { surface } = theme.color;
-  // In dark a sheet's groups are already the raised grey, so a sheet page's bar goes one step past them (never equal).
-  if (theme.scheme === "dark")
-    return scope === "modal" ? surface.screen.inset : surface.modal.raised;
-  return scope === "modal" ? surface.modal.inset : surface.screen.inset;
+  const { bar } = theme.color.surface;
+  return scope === "modal" ? bar.modal : bar.screen;
 }
 
 /**

@@ -145,6 +145,7 @@ test("each platform and appearance picks its own theme, and iOS colours are one 
       "radius",
       "size",
       "motion",
+      "skeleton",
       "state",
       "font",
       "seed",
@@ -186,9 +187,13 @@ test("the colour roles are the RFC's groups, each with a light and a dark value 
       "state",
       "scrim",
       "content",
+      "skeleton",
+      "inverse",
     ].sort(),
   );
   expect(Object.keys(surface).sort()).toEqual([
+    "bar",
+    "conversation",
     "modal",
     "onInset",
     "plain",

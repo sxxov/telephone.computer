@@ -3,6 +3,7 @@ import {
   ANDROID_TONES,
   BUBBLE_MINE,
   IOS_HIGH_CONTRAST,
+  INVERSE,
   IOS_TONES,
   MEDIA_SCRIM,
   MONOGRAM,
@@ -15,6 +16,7 @@ import {
   PRESSED_ON_ACCENT,
   SCRIM,
   SCRIM_SAMPLE,
+  SKELETON,
   STATUS,
   type Tone,
 } from "./reference";
@@ -70,6 +72,29 @@ export const COLOR_ROLES = {
       raised: tone("sheetRaised"),
       inset: tone("sheetFill"),
     },
+    /**
+     * The conversation's ladder (OWN-4, T14): the lightest step is the most
+     * raised, in light and in dark, the same on both platforms. `canvas` is the
+     * timeline's page, `bubble` an incoming message and the inline group's
+     * surface (and the reply sheet's panel), `reply` a reply: a suggestion, the
+     * quote of a message already replied to, the sheet's option rows. A reply
+     * never takes `screen.inset`, whose direction flips between the looks.
+     */
+    conversation: {
+      canvas: tone("canvas"),
+      bubble: tone("bubble"),
+      reply: tone("reply"),
+    },
+    /**
+     * A top app bar while content is under it (OWN-8): one step lighter than the
+     * page it sits on, in both looks. `screen` is a screen's page, `modal` a
+     * sheet's, `conversation` the timeline's canvas (the bubble step).
+     */
+    bar: {
+      screen: tone("barRaised"),
+      modal: tone("barRaisedSheet"),
+      conversation: tone("barConversation"),
+    },
   },
   /** Text and glyphs. `tertiary` is decoration only (chevrons), never meaning. */
   text: {
@@ -117,6 +142,19 @@ export const COLOR_ROLES = {
     destructiveWash: status("destructiveWash"),
     failure: status("failure"),
     offline: status("offline"),
+  },
+  /**
+   * The inverse surface of a transient notice (OWN-1, T17): Android's snackbar, apart from the primary fill. The
+   * container, the words on it and its action (M3's inverseSurface, inverseOnSurface, inversePrimary).
+   */
+  inverse: {
+    surface: both(INVERSE.surface),
+    onSurface: both(INVERSE.onSurface),
+    action: both(INVERSE.action),
+  },
+  /** What stands for content that is still arriving (OWN-6): the ink of a placeholder (the shimmer's band is `theme.skeleton`). */
+  skeleton: {
+    ink: each(dynamic(SKELETON.ink.ios), SKELETON.ink.android),
   },
   line: {
     /** Inset hairlines inside a list and dividers: decoration only. */

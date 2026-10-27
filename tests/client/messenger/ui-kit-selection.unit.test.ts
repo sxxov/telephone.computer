@@ -155,8 +155,9 @@ test("Android: a selection bar over scrolling content steps to the scrolled tone
   expect(barOf({ ...selection, under: false }).headerStyle).toEqual({
     backgroundColor: color.base,
   });
+  // One step lighter than the page in light too (OWN-8), where it was a step darker (#E2E2E2 on #EEEEEE).
   expect(barOf({ ...selection, under: true }).headerStyle).toEqual({
-    backgroundColor: color.inset,
+    backgroundColor: env.theme.color.surface.bar.screen,
   });
   // In dark the step is one notch above the cards (#262626 over #1C1C1C), not the field's heavier inset grey.
   useThemeKind("android-dark");

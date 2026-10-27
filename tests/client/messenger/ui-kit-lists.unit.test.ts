@@ -26,6 +26,7 @@ const RFC = [
   "ListStatus",
   "PagedSection",
   "Row",
+  "RowSkeleton",
   "SelectionMark",
 ];
 
@@ -114,6 +115,9 @@ folderContract("lists", RFC, {
       onPress: noop,
     },
     shows: "See you at 8",
+  },
+  RowSkeleton: {
+    props: { density: "chat", leading: "avatar", subtitle: true, time: true },
   },
   SelectionMark: { props: { kind: "single", selected: true } },
 });

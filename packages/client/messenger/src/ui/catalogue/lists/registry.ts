@@ -11,6 +11,7 @@ import { FormBlockPage } from "./blockPage";
 import { LetterIndexPage } from "./letterIndexPage";
 import { GroupedListPage } from "./groupedPage";
 import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
+import { RowSkeletonPage } from "./skeletonPage";
 
 /** The pages of `src/ui/lists`: every component, density and state (UL-12). */
 export const LIST_PAGES: readonly CataloguePage[] = [
@@ -22,6 +23,7 @@ export const LIST_PAGES: readonly CataloguePage[] = [
     RowPage,
     "form",
   ),
+  entry("row-skeleton", "Row skeleton", ["RowSkeleton"], RowSkeletonPage),
   entry("form-row", "Form row", ["FormRow"], FormRowPage, "form"),
   entry(
     "form-section",

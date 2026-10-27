@@ -41,8 +41,8 @@ export type MarkRoles = {
   count: { height: number; padding: number };
   /** A page indicator's dot and the distance from one dot's centre to the next. */
   dot: { size: number; pitch: number };
-  /** The small spinner beside words, the large one alone, and Android's circular stroke. */
-  spinner: { small: number; large: number; stroke: number };
+  /** The small spinner beside words and the large one alone. */
+  spinner: { small: number; large: number };
   /**
    * Inside a callout: its padding, the icon's gap to the words, the gap
    * between its parts, and the shape of its picture until the picture says
@@ -126,23 +126,23 @@ const SHARED = {
   stepGap: SPACING[2],
 } as const;
 
-/** iOS: the unread count of Mail and Messages; the system's spinners in hosts of the same size as Android's. */
+/** iOS: the unread count of Mail and Messages; the system's spinners in hosts of the same size as Android's (the small one is the system's small size, 16 pt, about the height of the caption it sits beside, T2). */
 const IOS_MARKS: MarkRoles = {
   ...SHARED,
   avatar: avatarMarks(IOS_SIZES.avatar),
   count: { height: 20, padding: SPACING[1.5] },
-  spinner: { small: 20, large: 48, stroke: 0 },
+  spinner: { small: 16, large: 48 },
   calloutActions: { start: 0, bottom: 0 },
 };
 
-/** Android: the unread count at 20 dp in labelSmall; the circular indicator and M3 Expressive's 48 dp loading indicator. */
+/** Android: the unread count at 20 dp in labelSmall; M3 Expressive's loading indicator, 20 dp beside words (its shape fills about 80 % of its box) and 48 dp alone. */
 const ANDROID_MARKS: MarkRoles = {
   ...SHARED,
   avatar: avatarMarks(ANDROID_SIZES.avatar),
   // A list's unread count is 20 dp, as iOS's and WhatsApp's: M3's 16 dp large badge sits on a navigation icon, and
   // beside a 56 dp chat avatar it reads as a dot (R3-13).
   count: { height: 20, padding: SPACING[1.5] },
-  spinner: { small: 20, large: 48, stroke: 3 },
+  spinner: { small: 20, large: 48 },
   calloutActions: { start: SPACING[3], bottom: 14 },
 };
 

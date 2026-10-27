@@ -181,10 +181,12 @@ test("a spinner is small beside its words or large above them, one busy element 
       const [spin] = nodes(large, "ProgressView");
       expect(modifierOf(spin!, "controlSize").size).toBe("large");
     } else {
-      expect(nodes(small, "CircularProgress")[0]?.props.strokeWidth).toBe(
-        roles.stroke,
-      );
-      expect(nodes(large, "LoadingIndicator")).toHaveLength(1);
+      // M3 Expressive's loading indicator at both sizes, in the tone of the words beside it (T15), never the classic ring.
+      expect(nodes(small, "CircularProgress")).toHaveLength(0);
+      for (const tree of [small, large])
+        expect(nodes(tree, "LoadingIndicator")[0]?.props.color).toBe(
+          env.theme.color.text.secondary,
+        );
     }
   }
 });

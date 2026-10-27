@@ -352,6 +352,17 @@ test("Text: a balance attempt that came out with another line is set again a lit
   expect(nodes(mounted.tree, "Text")[0]?.props.onTextLayout).toBeUndefined();
 });
 
+test("Text: a text size set while the app runs is its own view, laid out as at a cold start (OWN-6, UL-64)", () => {
+  env.window = { ...env.window, fontScale: 1 };
+  const first = mount(Text, { textStyle: "body", children: "Settings" });
+  const keyOf = () =>
+    (nodes(first.tree, "Text")[0] as unknown as { key: unknown }).key;
+  const before = keyOf();
+  env.window = { ...env.window, fontScale: 1.3 };
+  first.update({ textStyle: "body", children: "Settings" });
+  expect(keyOf()).not.toBe(before);
+});
+
 test("Text: a short text that ends on a stub is balanced on both platforms (AD5-3)", () => {
   const words = "1,000,000 AI-memorised messages a month";
   const stub = [

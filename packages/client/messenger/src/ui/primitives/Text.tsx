@@ -130,8 +130,12 @@ function Drawn(props: r<DrawnProps>) {
   const placement = useLayout(props.layout);
   const style = theme.textStyle[props.textStyle];
   const { maxFontSizeMultiplier, ...type } = style.rn;
+  // A change of the system's text size while the app runs does not lay a text out again on iOS (the view keeps its
+  // old frame: descenders cut, lines of the old size), so each size is its own view, as at a cold start.
+  const { fontScale } = useWindowDimensions();
   return (
     <NativeTextView
+      key={fontScale}
       accessibilityRole={props.heading === true ? "header" : undefined}
       lineBreakStrategyIOS={LINE_BREAK_IOS}
       textBreakStrategy={androidBreak(props)}

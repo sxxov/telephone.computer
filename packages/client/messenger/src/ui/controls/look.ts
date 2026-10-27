@@ -208,6 +208,18 @@ export function useQuietFill(theme: r<Theme>): ColorValue {
 }
 
 /**
+ * The raised fill of the surface a tappable control sits on, for a control the owner reads as one more row of its group
+ * (the profile's action tiles, T14): lighter than its page in light and in dark (white over the grouped page, the
+ * dark raised step over black), the same tone as the grouped rows beside it, never the inset grey, whose direction flips between the looks
+ * and is for fields and quiet fills. On the iOS plain page, where nothing is lighter than the page, it is the inset
+ * grey, as every raised surface there is (`resolveSurface`).
+ */
+export function useRaisedFill(theme: r<Theme>): ColorValue {
+  const container = useContext(SurfaceContext);
+  return resolveSurface(theme, container, "raised", undefined).fill;
+}
+
+/**
  * The one disabled look of every control (AD0-10, AD0-112): the disabled
  * fill, drawn over the colour of the surface the control sits on, so it is
  * opaque and content never shows through it (AD0-104). Lowest first.

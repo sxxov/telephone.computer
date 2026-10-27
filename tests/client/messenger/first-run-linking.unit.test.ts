@@ -80,7 +80,7 @@ test("while the code is asked for the page waits on the system spinner, with the
     expect(text(tree)).toContain("Asking WhatsApp for your code…");
     expect(
       nodes(tree, "ProgressView").length +
-        nodes(tree, "CircularProgress").length,
+        nodes(tree, "LoadingIndicator").length,
     ).toBe(1);
     expect(nodes(tree, "Pressable").at(-1)?.props.accessibilityState).toEqual({
       disabled: true,

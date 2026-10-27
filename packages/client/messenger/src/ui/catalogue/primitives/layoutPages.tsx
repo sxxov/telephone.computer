@@ -18,6 +18,7 @@ import { pageColor, pageSurface } from "../../screens/surfaces";
 import { useTheme } from "../../theme/useTheme";
 import { NOTHING, Note, Variant, Variants } from "../Demo";
 import { Disabled } from "./pages";
+import { BarTones, ConversationLadder } from "./conversationLadder";
 
 const LEVELS: readonly SurfaceProps["level"][] = ["raised", "inset"];
 
@@ -104,6 +105,8 @@ export function SurfacePage() {
           </Box>
         </Box>
       </Variant>
+      <ConversationLadder />
+      {theme.platform === "android" ? <BarTones /> : null}
       <Variant name="Shape none, section padding">
         <Surface level="raised" shape="none" padding="section">
           <Text textStyle="body">Square, section padding</Text>

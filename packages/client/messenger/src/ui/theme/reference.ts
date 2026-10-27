@@ -31,6 +31,12 @@ export type Tone =
   | "sheet"
   | "sheetRaised"
   | "sheetFill"
+  | "canvas"
+  | "bubble"
+  | "reply"
+  | "barRaised"
+  | "barRaisedSheet"
+  | "barConversation"
   | "onFill"
   | "selected"
   | "pressed"
@@ -69,6 +75,22 @@ const LADDER = {
   onFill: pair(grey(255), grey(68)),
   selected: pair(grey(216), grey(58)),
   placeholder: pair(grey(226), grey(48)),
+  // The conversation's three-step ladder (OWN-4, C145): the same order in both looks, lightest on top. The canvas is the
+  // timeline's page (the grouped-list step: system gray5 made pure in light), a bubble is one step up (gray6), and a
+  // reply (a suggestion, the quote of a message already replied to, the reply sheet's option rows) is the top step:
+  // white in light, #303030 in dark. Each step is about 4.5 L* from the next in light and 7 in dark.
+  canvas: pair(grey(229), grey(0)),
+  bubble: pair(grey(242), grey(28)),
+  reply: pair(grey(255), grey(48)),
+  // The tone of a top app bar while content is under it (OWN-8): one step lighter than the page it sits on, in both
+  // looks. In light that is a step short of the white of raised cards (so the bar's foot still reads against a card
+  // under it); in dark the bar is the sheets' raised grey (a notch above the cards on the page).
+  barRaised: pair(grey(248), grey(38)),
+  // On a sheet's page: light as above; dark the step past the sheet's groups.
+  barRaisedSheet: pair(grey(248), grey(48)),
+  // On the conversation's canvas: the bubble step in light (one above the canvas); in dark the screen bar's #262626,
+  // not the bubble's #1C1C1C, which an incoming bubble sliding under the bar would merge into (UL-64-OWN-8 check).
+  barConversation: pair(grey(242), grey(38)),
 } as const;
 
 /**
@@ -156,6 +178,32 @@ export const ON_DESTRUCTIVE_IOS = pair(grey(255), grey(255));
  * thing is lighter than what it sits on (AD4-18).
  */
 export const SELECTED_BAND = pair(grey(226), grey(18));
+
+/**
+ * Material 3's inverse surface (OWN-1, C145): a transient notice on Android (the snackbar) is neutral grey, never the
+ * primary fill of the buttons beside it (#171717 in light, #EDEDED in dark, which the notice used to equal). Its words
+ * and its action read at 4.5:1 or more on it: the action is M3's inversePrimary, the quieter step of the same grey.
+ */
+export const INVERSE = {
+  surface: pair(grey(49), grey(227)),
+  onSurface: pair(grey(242), grey(48)),
+  action: pair(grey(198), grey(94)),
+} as const;
+
+/**
+ * A skeleton placeholder (OWN-6, C145) stands for ink, so it takes ink's direction (T14): the label colour at 10 % in
+ * light, 14 % in dark, over whatever surface it is on. A pure grey, never a surface step of its own. The shimmer's
+ * band lifts it, by about 8 L* in light and 10 in dark: white laid over the placeholder, at the peak strength that
+ * makes that lift on the page's white (light) or on the dark raised grey. The band is a gradient the shimmer draws
+ * with SVG, which takes a plain colour and an opacity, never a dynamic colour: so it is white at `band`'s opacity.
+ */
+export const SKELETON = {
+  ink: {
+    ios: pair(greyAlpha(0, 0.1), greyAlpha(255, 0.14)),
+    android: pair(greyAlpha(23, 0.1), greyAlpha(237, 0.14)),
+  },
+  band: { color: "#FFFFFF", opacity: { light: 0.8, dark: 0.15 } },
+} as const;
 
 /** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */
 export const ON_ACCENT_SECONDARY = pair(

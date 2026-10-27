@@ -36,6 +36,33 @@ export const MOTION_ROLES = {
     /** A number counting up to its value. */
     countUp: 1200,
   },
+  /**
+   * What stands for content that is still arriving (OWN-6, C145): one shimmer per
+   * screen, sweeping every skeleton at once; the cross-fade in place that
+   * replaces a skeleton with its content; the loader for a region whose shape is
+   * unknown. The system's own transitions stay the system's.
+   */
+  loading: {
+    shimmer: {
+      /** The band travels leading to trailing across the region in `sweep`, then rests `rest`, then again. */
+      sweep: 1200,
+      rest: 400,
+      /** The band's width as a share of the region's width. */
+      band: 0.4,
+    },
+    /**
+     * Reduce Motion: the band does not travel; every placeholder breathes between
+     * `low` and full opacity, one breath (there and back) in `period`.
+     */
+    breath: { low: 0.7, period: 1600 },
+    /** A skeleton's content replaces it by a cross-fade of this length, in place: no move, size or scale. */
+    reveal: 200,
+    /**
+     * A loader appears only once the wait has lasted `showAfter`, so a quick
+     * answer never flashes one, and once shown stays at least `minShown`.
+     */
+    loader: { showAfter: 300, minShown: 500 },
+  },
 } as const;
 
 /**

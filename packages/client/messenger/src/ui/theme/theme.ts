@@ -14,6 +14,7 @@ import {
   type AvatarTint,
   type ColorRoles,
 } from "./palette";
+import { SKELETON } from "./reference";
 import {
   ANDROID_RADII,
   ANDROID_SIZES,
@@ -52,6 +53,8 @@ export type Theme = {
   /** The size roles: icons, avatars, tiles, controls and the touch target. */
   size: Sizes;
   motion: typeof MOTION_ROLES;
+  /** The shimmer's band over a placeholder: this plain colour at this opacity at its peak, drawn as an SVG gradient (OWN-6). */
+  skeleton: { bandColor: string; bandOpacity: number };
   /** The state layers' values that are not colours (the colours are `color.state`). */
   state: StateRoles;
   /** The fixed-width face, for a code the person reads out. */
@@ -89,6 +92,10 @@ function build(
     radius: ios ? IOS_RADII : ANDROID_RADII,
     size: ios ? IOS_SIZES : ANDROID_SIZES,
     motion: MOTION_ROLES,
+    skeleton: {
+      bandColor: SKELETON.band.color,
+      bandOpacity: SKELETON.band.opacity[scheme],
+    },
     state: STATE_ROLES,
     font: { mono: MONO_FONT[platform] },
     seed: color.accent.fill,

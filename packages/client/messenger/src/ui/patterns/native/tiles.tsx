@@ -39,7 +39,7 @@ import {
   iosInk,
   materialColors,
   useDisabledFills,
-  useQuietFill,
+  useRaisedFill,
   type ControlLook,
 } from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
@@ -79,15 +79,16 @@ function tileShape(theme: r<Theme>) {
 
 /**
  * iOS: one flat tile, the glyph at the icon button role over its label, as
- * wide as its share of the row. Its fill is the surface's inset grey, the
- * same fill as every quiet control, with no glass, rim or shadow under it
- * (AD1-1); a disabled tile takes the disabled fill over the surface's own
+ * wide as its share of the row. Its fill is the surface's raised tone, the
+ * grouped rows' own (white in light, the dark raised step in dark: a tappable
+ * control is lighter than its page in both looks, T14), with no glass, rim or shadow under
+ * it (AD1-1); a disabled tile takes the disabled fill over the surface's own
  * colour, quieter than every enabled tile (AD1-3).
  */
 function IosTile(props: r<{ look: TileLook }>) {
   const theme = useTheme();
   const glyph = useGlyphBox("iconButton");
-  const quiet = useQuietFill(theme);
+  const raised = useRaisedFill(theme);
   const fills = useDisabledFills(theme);
   const { look } = props;
   const ink = foregroundStyle(iosInk(theme, look));
@@ -97,7 +98,7 @@ function IosTile(props: r<{ look: TileLook }>) {
     ? [...fills]
         .reverse()
         .map((colour: r<ColorValue>) => background(colour, shape))
-    : [background(quiet, shape)];
+    : [background(raised, shape)];
   return (
     <SwiftButton
       onPress={look.onPress}
@@ -142,7 +143,7 @@ function IosTile(props: r<{ look: TileLook }>) {
 }
 
 /**
- * iOS: the tiles as flat inset-grey tiles in one host, in equal shares of the
+ * iOS: the tiles as flat raised tiles in one host, in equal shares of the
  * content's width: the same look as Android's tonal tiles (AD1-1).
  */
 export function IosTiles(props: r<{ looks: readonly TileLook[] }>) {
@@ -180,13 +181,13 @@ function AndroidTile(props: r<{ look: TileLook }>) {
   const { look } = props;
   const symbol = useNativeSymbol(look.icon, "iconButton", "primary");
   const side = theme.spacing[2];
-  const quiet = useQuietFill(theme);
+  const raised = useRaisedFill(theme);
   return (
     <FilledTonalButton
       onClick={look.onPress}
       enabled={!look.disabled}
       colors={{
-        ...materialColors(theme, look, quiet),
+        ...materialColors(theme, look, raised),
         // The one disabled look of every control (AD1-3): the pale fill with the disabled label, not Material's darker tonal grey.
         disabledContainerColor: theme.color.state.disabledFill,
         disabledContentColor: theme.color.text.disabled,

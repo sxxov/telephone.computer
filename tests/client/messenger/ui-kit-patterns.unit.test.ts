@@ -160,7 +160,7 @@ const TILES = [
   { key: "open", label: "Open in app", icon: "openInApp", onPress: noop },
 ];
 
-test("iOS draws the tiles as flat inset-grey buttons with the card's corners in one host, no glass, rim or shadow, each an equal share of the row (AD1-1)", () => {
+test("iOS draws the tiles as flat raised buttons with the card's corners in one host, no glass, rim or shadow, each an equal share of the row (AD1-1)", () => {
   onPlatform("ios");
   const tree = draw(ActionTiles, { actions: TILES });
   expect(nodes(tree, "SwiftHost")).toHaveLength(1);
@@ -175,13 +175,13 @@ test("iOS draws the tiles as flat inset-grey buttons with the card's corners in 
   }
   for (const stack of nodes(tree, "VStack")) {
     expect(modifierOf(stack, "frame").maxWidth).toBe(Infinity);
-    // The surface's inset grey, in the card's corners, and nothing else behind it.
+    // The surface's raised tone (the grouped rows', lighter than the page in both looks, T14), in the card's corners, and nothing else behind it.
     const fills = modifiersOf(stack).filter(
       (modifier) => modifier.$type === "background",
     );
     expect(fills).toHaveLength(1);
     expect(fills[0]).toMatchObject({
-      style: env.theme.color.surface.screen.inset,
+      style: env.theme.color.surface.screen.raised,
       extra: {
         shape: "roundedRectangle",
         params: { cornerRadius: env.theme.radius.card },
@@ -307,14 +307,14 @@ test("a tile presses its action, a destructive one is red and a disabled one tak
       expect(behind?.style).toBe(env.theme.color.surface.screen.base);
     } else {
       const [, exit, invite] = nodes(tree, "FilledTonalButton");
-      // Tonal in the one quiet grey of fields and chips (AD0-2), red when it loses something.
+      // Tonal in the raised tone of the grouped rows (T14), red when it loses something.
       // A disabled one takes the one pale disabled fill with the disabled label, quieter than every enabled tile (AD1-3).
       const disabled = {
         disabledContainerColor: env.theme.color.state.disabledFill,
         disabledContentColor: env.theme.color.text.disabled,
       };
       expect(exit?.props.colors).toEqual({
-        containerColor: env.theme.color.surface.screen.inset,
+        containerColor: env.theme.color.surface.screen.raised,
         contentColor: env.theme.color.status.destructive,
         ...disabled,
       });

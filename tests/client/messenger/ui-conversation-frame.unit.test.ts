@@ -72,8 +72,8 @@ test("on Android the bar is the page's tone at rest and steps to its scrolled to
     useThemeKind(kind);
     env.system.os = "android";
     const { surface } = env.theme.color;
-    const scrolled =
-      kind === "android" ? surface.screen.inset : surface.modal.raised;
+    // One step lighter than the page in both looks (OWN-8): the theme's bar role.
+    const scrolled = surface.bar.screen;
     const frame = mount(ConversationFrame, { children: "Page" });
     expect(barOf(frame.tree)).toEqual({
       headerStyle: { backgroundColor: surface.screen.base },

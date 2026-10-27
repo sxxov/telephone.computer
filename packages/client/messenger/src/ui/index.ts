@@ -51,6 +51,7 @@ export {
   ListStatus,
   PagedSection,
   Row,
+  RowSkeleton,
   SelectionMark,
   type EmptyStateProps,
   type FormBlockProps,
@@ -122,8 +123,12 @@ export {
 
 export {
   Callout,
+  Loader,
   PageDots,
   Progress,
+  Reveal,
+  Shimmer,
+  Skeleton,
   Spinner,
   StepProgress,
   type CalloutProps,

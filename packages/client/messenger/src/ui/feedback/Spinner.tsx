@@ -1,7 +1,4 @@
-import {
-  CircularProgressIndicator,
-  LoadingIndicator,
-} from "@expo/ui/jetpack-compose";
+import { LoadingIndicator } from "@expo/ui/jetpack-compose";
 import { size as composeSize } from "@expo/ui/jetpack-compose/modifiers";
 import { ProgressView } from "@expo/ui/swift-ui";
 import {
@@ -31,15 +28,16 @@ export type SpinnerProps = {
 };
 
 /**
- * The native indicator: iOS's spinner (large alone on a page), Android's
- * circular indicator beside words and M3 Expressive's loading indicator (the
- * morphing shape) alone, in the accent. It draws its own motion.
+ * The native indicator: iOS's spinner, and on Android M3 Expressive's loading
+ * indicator (the morphing shape) at both sizes, in the secondary tone of the
+ * words beside it, so its ink is no heavier than their stems (T15). iOS's is the
+ * system's own grey. It draws its own motion.
  */
 function Indicator(props: r<{ size: SpinnerSize }>) {
   const theme = useTheme();
   const roles = marks(theme).spinner;
   const box = roles[props.size];
-  const ink = theme.color.accent.fill;
+  const ink = theme.color.text.secondary;
   return (
     <View {...HIDDEN}>
       <NativeHost size={{ width: box, height: box }}>
@@ -47,18 +45,12 @@ function Indicator(props: r<{ size: SpinnerSize }>) {
           <ProgressView
             modifiers={[
               progressViewStyle("circular"),
-              controlSize(props.size === "large" ? "large" : "regular"),
+              controlSize(props.size === "large" ? "large" : "small"),
               tint(ink),
             ]}
           />
-        ) : props.size === "large" ? (
-          <LoadingIndicator color={ink} modifiers={[composeSize(box, box)]} />
         ) : (
-          <CircularProgressIndicator
-            color={ink}
-            strokeWidth={roles.stroke}
-            modifiers={[composeSize(box, box)]}
-          />
+          <LoadingIndicator color={ink} modifiers={[composeSize(box, box)]} />
         )}
       </NativeHost>
     </View>

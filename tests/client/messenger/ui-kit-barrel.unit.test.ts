@@ -28,7 +28,7 @@ const KIT_ONLY = ["NativeText", "DialogHost", "SnackbarHost"];
 const SERVICES = ["dialogs", "pickers", "snackbar"];
 
 /** Namespaces of parts a screen composes: the illustration parts. */
-const PARTS = ["Art"];
+const PARTS = ["Art", "Skeleton"];
 
 test("the barrel exports every folder's components and hooks and the services, and nothing else", async () => {
   const barrel = await kitModule("index.ts");

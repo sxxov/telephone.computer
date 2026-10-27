@@ -63,6 +63,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
   ],
   lists: [
     { job: "A row of a long, virtualised list", owner: "Row" },
+    {
+      job: "A row's placeholder while its data arrives, at the row's size",
+      owner: "RowSkeleton",
+    },
     { job: "A row of a short native group or settings", owner: "FormRow" },
     { job: "A native group of rows", owner: "FormSection" },
     {
@@ -133,6 +137,22 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     { job: "An explanation, notice or banner", owner: "Callout" },
     { job: "A linear progress bar", owner: "Progress" },
     { job: "Waiting that cannot be measured", owner: "Spinner" },
+    {
+      job: "A region whose shape is unknown, or an action in flight: never flashes",
+      owner: "Loader",
+    },
+    {
+      job: "The placeholders of content that is still arriving, in its final size",
+      owner: "Skeleton",
+    },
+    {
+      job: "One shimmer sweeping every skeleton of a region at once",
+      owner: "Shimmer",
+    },
+    {
+      job: "Content replacing its skeleton: a cross-fade in place",
+      owner: "Reveal",
+    },
     { job: "Where a person is in a flow", owner: "StepProgress" },
     { job: "The dots under a set of pages", owner: "PageDots" },
   ],
