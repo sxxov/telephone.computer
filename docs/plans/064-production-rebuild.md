@@ -249,6 +249,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-52 | Art director round 3: conversation and overlays | UL-49 | orch | done | 2a091bc5 |
 | UL-53 | Round 3 follow-ups: the scroll-edge crash and the fake chat's reactions | UL-52 | orch | done | 0373f3e0 |
 | UL-54 | The chat row's account whole | UL-51 | orch | done | b0ed1c53 |
+| UL-55 | Art director round 4: iOS scroll edges, bars and screens | UL-53 | orch | todo | |
+| UL-56 | Art director round 4: conversation and overlays | UL-52 | orch | todo | |
+| UL-57 | Art director round 4: the kit | UL-51 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4075,6 +4078,55 @@ ends on a dangling separator ("~Ben ·…").
 Acceptance: the patch applied, its tests and the gate green; the art director's next review decides.
 
 Commit: `Keep the chat row's account whole`
+
+### UL-55 Art director round 4: iOS scroll edges, bars and screens (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 4 and the round-4 capture. Files:
+`modules/scroll-edge/**`, `src/ui/screens/**`, `src/ui/controls/ActionArea.tsx`, `src/features/**` (not
+conversation), `app/**`, and the catalogue pages in `src/ui/catalogue/screens/**`. Steps: the iOS app no longer
+crashes when a scroll edge changes its page's scroll view (SIGSEGV in KVO removal from `ScrollEdgeView.attach`, four
+times in the round-4 capture); the scrolled iOS Space collapses its large title and fades its rows under the bar and
+the pinned field (AD4-1); every iOS large-title page scrolls one way, with no white band over a grey page (AD4-3); the
+iOS Space has no void under its search field (AD4-6); iOS Plans keeps its large title at the largest text (AD1-17);
+Create a Space's logos stay on the margin (AD4-13); Choose Chats keeps its callout once a chat is picked (AD4-16);
+Android pages end their last line above the gesture handle (AD4-17); the selection bar page's capsule clears a long
+list (AD0-65).
+
+Acceptance: the findings done with frames from both platforms, the native fix proven in main's dev client, the gate
+green; the art director's next review decides.
+
+Commit: `Fix the art director's round 4 in scroll edges, bars and screens`
+
+### UL-56 Art director round 4: conversation and overlays (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 4. Files: `src/ui/domain/**`,
+`src/ui/overlays/**`, `src/features/conversation/**`, `modules/context-preview/**`, `src/ui/theme/states.ts`, and the
+catalogue pages in `src/ui/catalogue/domain/**` and `src/ui/catalogue/overlays/**`. Steps: the iOS reactions capsule
+takes the menu card's material, and the capsule and card align to the lifted message (AD4-2); the card's multi-line
+items and checks-only column as the system's (AD4-14); the iOS timeline rests its last row clear of the composer
+(AD4-11); Android selection mode keeps its checkbox on the margin (AD4-12), raises the capsule and bubble above the
+band in dark (AD4-18) and keeps the capsule below the bar at the largest text (AD4-19); the composer wraps only at the
+pencil (AD4-15); the Reply sheet sample's corners nest (AD4-9); a message's reactions show at rest.
+
+Acceptance: the findings done with frames from both platforms, the native fix proven in main's dev client, the gate
+green; the art director's next review decides.
+
+Commit: `Fix the art director's round 4 in the conversation and overlays`
+
+### UL-57 Art director round 4: the kit (C142)
+
+Added by the orchestrator, 2026-10-27, from the art director's review 4. Files: `src/ui/theme/**` (not `states.ts`),
+`src/ui/controls/**` (not ActionArea.tsx), `src/ui/primitives/**`, `src/ui/icons.ts`, `src/ui/symbols.ts`,
+`src/ui/patterns/**`, `src/ui/lists/**`, `src/ui/fields/**`, `src/ui/identity/**`, `src/ui/feedback/**`, `modules/**`
+(not context-preview or scroll-edge), and the catalogue pages of those folders. Steps: the content search field draws
+the bar's magnifier (AD4-4); the plan glyphs match optically (AD4-5); the iOS dark destructive fill carries a white
+label (AD4-7); Android breaks prose only to avoid a short last line (AD4-8); Requests has its own glyph (AD4-10); the
+feature checks and the chip's person take the weight rule (AD3-1); the callout and Android footnotes end without a
+word alone (AD3-3); the chip bar never rests on a pill boundary (AD3-9).
+
+Acceptance: the findings done with frames from both platforms, the gate green; the art director's next review decides.
+
+Commit: `Fix the art director's round 4 in the kit`
 
 ### UL-31 Both platforms captured for the fourth review
 
