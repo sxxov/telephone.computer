@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-44 done — 2026-10-27
+
+- **Change (art director round 1, conversation and overlays):** iOS sheets honour their detents with a grabber, the sheet tone and content from the top (AD1-29); the iOS popover wraps (AD1-30); the reply strip, composer field and its triggers and the Menu's glyph trigger are flat fills (AD1-1, AD0-28, AD0-29); the composer is opaque and its dock sits in the scroll-edge container (AD1-26); the reply sheet has one scrim, the held message whole and the title "Reply" (AD1-32); the faded second suggestion keeps legible words and a chevron (AD1-14, C137's fade kept); Android menu labels share one edge (AD1-22); the Android picker keeps its handle and title with the keyboard up (AD1-18); the dialog prompt takes the kit's field look (AD1-21); the snackbar's action sits at the far end (AD1-31, UL-41's patch); the voice glyph on voice messages (AD0-96); AD0-20, 21, 25, 103 and 116 rechecked after UL-38.
+- **Behaviour changes:** iOS sheets honour detents; the searchable picker opens large; the reply sheet is titled; `GlassSurface` and the expo-glass-effect dependency are removed.
+- **Open:** AD1-20 (Android popover opens above; native round 1); AD0-52 and AD0-53 (fields and lists).
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-44/; the card's run: 134 covering files each alone (1,319 pass).
+- **Gate:** all 280 messenger, contracts and snapshot files each in its own process (51 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `7a93024a`.
+
 ## UL-42 done — 2026-10-27
 
 - **Change (art director round 1, screens and flows):** Your Space is one left-aligned form page with See all plans a secondary button (AD1-6, AD0-70); All Plans' notes are callouts and the Space's plan is marked current (AD1-7, AD0-79); Gift is "Your gift", its states composed (AD1-13, AD1-23, AD0-91); Forward To is the Choose Chats picker with letters and the index, one chat (AD1-19); How It Works has one bar (AD1-25); iOS chat search opens on scopes, a hint and newest memories (AD1-27); one-line device names (AD0-40); You're All Set ends above its button (AD0-54); one selection toolbar capsule (AD0-65); copy: "Invite People", "Shared Memories", sign-in failure, the usage line once (AD0-66); help lines at the field, the importing footnote, the Android 24 dp block gap, tied last words (AD0-76, AD0-109); one explanation on Choose Chats (AD0-85); short memories titles (AD0-86); illustration cards and the callout at the margins (AD0-89, AD0-100); Create a Space subtitle (AD0-90); Invite's first-block gap; "Messages read" with no widow (AD0-108); a Space opens with its profile header (AD0-113).
