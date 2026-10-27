@@ -9,6 +9,7 @@ import {
   listRowSeparator,
   listSectionSpacing,
   scrollContentBackground,
+  scrollEdgeEffectStyle,
 } from "@expo/ui/swift-ui/modifiers";
 import type { ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -121,6 +122,7 @@ export function FormScreen(props: r<FormScreenProps>) {
             modifiers={[
               scrollContentBackground("hidden"),
               swiftBackground(page),
+              scrollEdgeEffectStyle("soft", "top"),
               ...(props.sectionGap === undefined
                 ? []
                 : [listSectionSpacing(props.sectionGap)]),

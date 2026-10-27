@@ -69,9 +69,9 @@ export type SelectableListProps = {
   /** What the strip says while nothing is picked; it keeps its height. */
   stripPlaceholder?: string;
   /**
-   * In a flow, what the strip's place says while nothing is picked, as a
-   * callout (§0 R-10, R3-41): "Pick at least one to continue". It takes the
-   * placeholder's place and the strip's room.
+   * In a flow, an explanation as a callout (§0 R-10, R3-41). While nothing is
+   * picked it takes the placeholder's place and the strip's room; once
+   * something is picked it stays, under the strip (AD4-16).
    */
   callout?: CalloutProps;
   /**
@@ -137,6 +137,12 @@ function Top(
         </View>
       )}
       {multi ? <Strip {...props} /> : null}
+      {/* The callout stays once something is picked, under the strip: the page keeps its one explanation and its component (AD4-16). */}
+      {multi && props.strip.length > 0 && props.callout !== undefined ? (
+        <View style={{ paddingHorizontal: margins.list }}>
+          <Callout {...props.callout} />
+        </View>
+      ) : null}
       {props.help === undefined ? null : (
         <View
           style={{

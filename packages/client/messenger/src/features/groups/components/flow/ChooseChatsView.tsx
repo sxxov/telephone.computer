@@ -27,7 +27,7 @@ export type ChooseChatsViewProps = {
   onContinue: () => void;
 };
 
-/** What picking means (C136's privacy wording), under the picks (R3-43). */
+/** What picking means (C136's privacy wording): the page's one explanation, a callout (AD4-16). */
 const PICK_HELP =
   "Your Space makes its memories from the chats you pick here. Members see those memories, never the messages.";
 
@@ -60,15 +60,14 @@ function statusOf(
 /**
  * Step 1, "Choose Chats", as a picker (ui.md 3.9, §0 R-6): the title and
  * "Step 1 of 4" pinned under the bar; the picks as a strip that never
- * scrolls (R3-42), or while there are none a callout (R3-41) that says what
- * picking means, which is the help (R3-43) under the picks once there are
- * some: the page's one explanation (AD0-85); the kit's search (R3-44);
+ * scrolls (R3-42), with the callout (R3-41) that says what picking means in
+ * its place while there are none and under it once there are some: the page's
+ * one explanation (AD0-85, AD4-16); the kit's search (R3-44);
  * Select All, which includes chats linked later; the chats under their
  * letters with the A–Z index; and Continue, which waits for one chat.
  */
 export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
   const status = statusOf(props);
-  const nonePicked = props.picked.length === 0 && !props.all;
   return (
     <FlowPage
       title="Choose Chats"
@@ -78,10 +77,9 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
         selected: props.picked,
         picked: props.pickedChats,
         onChange: props.onPick,
-        // One explanation (AD0-85): while nothing is picked it is the callout in the strip's place (R3-41), and
-        // once something is picked, the help under the strip (R3-43). No "pick at least one" before the person
-        // has tried to go on: the disabled Continue says it.
-        ...(nonePicked ? {} : { help: PICK_HELP }),
+        // One explanation (AD0-85), one component: the callout in the strip's place while nothing is picked
+        // (R3-41), and the same callout under the strip once something is (AD4-16). No "pick at least one" before
+        // the person has tried to go on: the disabled Continue says it.
         search: {
           value: props.query,
           onChange: props.onSearch,
@@ -94,7 +92,7 @@ export function ChooseChatsView(props: r<ChooseChatsViewProps>) {
           onChange: props.onAll,
         },
         index: INDEX_LETTERS,
-        ...(nonePicked ? { callout: { tone: "info", body: PICK_HELP } } : {}),
+        callout: { tone: "info", body: PICK_HELP },
         ...(status === undefined ? {} : { status }),
       }}
       action={{

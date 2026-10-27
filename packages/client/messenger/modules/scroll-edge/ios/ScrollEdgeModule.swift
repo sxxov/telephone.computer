@@ -10,7 +10,8 @@ import UIKit
  *
  * With `edge` "top" the container is a mark at the top of the page, not a holder of controls: it gives the
  * page's scroll view the soft top edge effect under the bar (AD0-51). The bar's own `automatic` style drew
- * a lighter band with a hard edge and a divider where the page runs under it.
+ * a lighter band with a hard edge and a divider where the page runs under it. The mark also keeps the bar's large
+ * title showing while the page rests at its top, which a page pushed over an inline bar lost (AD1-17).
  */
 public final class ScrollEdgeModule: Module {
   public func definition() -> ModuleDefinition {
@@ -44,15 +45,35 @@ final class ScrollEdgeView: ExpoView {
   var insets = "keep"
   var effect = "soft"
   private var interaction: UIScrollEdgeElementContainerInteraction?
-  private weak var softened: UIScrollView?
-  /** What the page's scroll view is watched through, so the bottom effect is asked for again when its content changes size. */
-  private var observations: [NSKeyValueObservation] = []
+  /**
+   * The page's scroll view, held strongly for as long as this container watches it. The bottom container watches its
+   * content size through KVO, and the app crashed in the removal of such an observation when the page it watched had
+   * been replaced (SIGSEGV in `removeObserver:forKeyPath:`, from this view's `attach()`, UL-55; the cause was not
+   * reproduced outside the app). A KVO observation is ended while the observed object is alive and known: `letGo()`
+   * ends it first and only then lets the page go, on every path that changes or drops the page (a switch, leaving the
+   * window, the view's own deinit), so no observation outlives a controlled removal.
+   */
+  private var page: UIScrollView?
+  /** What the bottom container's page is watched through, so the bottom effect is asked for again when its content changes size. */
+  private var observation: NSKeyValueObservation?
   /** How many times the page was searched without finding its scroll view: a page without one is not searched for ever. */
   private var misses = 0
   private var attachQueued = false
+  private var insetCheckQueued = false
+  /** The top edge's page: its adjusted top inset at the last look, so a growth of it is seen as one. */
+  private var lastTop: CGFloat = 0
+
+  deinit {
+    observation?.invalidate()
+  }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
+    // Out of the window the page is let go while it is surely alive: its own view may be destroyed any time after.
+    guard window != nil else {
+      letGo()
+      return
+    }
     misses = 0
     // UIKit calls this from inside the insertion that moved the view (`_addSubview:positioned:relativeTo:`), while the
     // views around it are half changed: reading them here crashed the app when the Forward screen opened (UL-53). The
@@ -63,8 +84,18 @@ final class ScrollEdgeView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    if let held = page, held.window == nil {
+      // The page's own view left the window under this container (replaced): let it go now, and look for the new one.
+      letGo()
+      misses = 0
+    }
     // The page's scroll view may be mounted after this container: look again on the first layouts until it is found.
-    if interaction == nil, softened == nil, misses < 8 { attach() }
+    if page == nil, misses < 8 { attach() } else { checkInsetSoon() }
+  }
+
+  override func safeAreaInsetsDidChange() {
+    super.safeAreaInsetsDidChange()
+    checkInsetSoon()
   }
 
   /** Looks for the page after the current UIKit work is done, never from inside it. */
@@ -78,6 +109,17 @@ final class ScrollEdgeView: ExpoView {
     }
   }
 
+  /** Ends the observation of the page while it is alive, then lets the page and its interaction go. */
+  private func letGo() {
+    observation?.invalidate()
+    observation = nil
+    if let old = interaction {
+      removeInteraction(old)
+      interaction = nil
+    }
+    page = nil
+  }
+
   private func attach() {
     guard window != nil else { return }
     guard let scroll = pageScrollView() else {
@@ -85,26 +127,30 @@ final class ScrollEdgeView: ExpoView {
       return
     }
     if edge == "top" {
-      if softened !== scroll {
+      if page !== scroll {
+        letGo()
+        page = scroll
+        lastTop = scroll.adjustedContentInset.top
+        settleAfterTransition()
+      }
+      if scroll.topEdgeEffect.style != UIScrollEdgeEffect.Style.soft {
         scroll.topEdgeEffect.style = UIScrollEdgeEffect.Style.soft
-        softened = scroll
       }
       return
     }
-    if interaction?.scrollView === scroll {
+    if page === scroll, interaction != nil {
       softenBottom()
       return
     }
-    if let old = interaction { removeInteraction(old) }
+    letGo()
     let next = UIScrollEdgeElementContainerInteraction()
     next.scrollView = scroll
     next.edge = .bottom
     addInteraction(next)
     interaction = next
+    page = scroll
     // The page's rows arrive after this container is mounted: the style is asked for again as its content changes size.
-    observations = [
-      scroll.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.softenBottom() },
-    ]
+    observation = scroll.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.softenBottom() }
     softenBottom()
   }
 
@@ -116,7 +162,7 @@ final class ScrollEdgeView: ExpoView {
    * iOS action area stays an opaque band until that is solved; this style is the part that is known to work.
    */
   private func softenBottom() {
-    guard let scroll = interaction?.scrollView else { return }
+    guard edge != "top", let scroll = page else { return }
     switch insets {
     case "automatic": scroll.contentInsetAdjustmentBehavior = .automatic
     case "scrollableAxes": scroll.contentInsetAdjustmentBehavior = .scrollableAxes
@@ -128,6 +174,66 @@ final class ScrollEdgeView: ExpoView {
     case "automatic": scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.automatic
     default: scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft
     }
+  }
+
+  /** Reads the page's inset after the bar's change has reached it, never from inside the change. */
+  private func checkInsetSoon() {
+    guard edge == "top", !insetCheckQueued else { return }
+    insetCheckQueued = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.insetCheckQueued = false
+      self.checkInset()
+    }
+  }
+
+  /**
+   * The bar shows its large title whenever the page rests at its top (AD1-17). A page pushed over an inline bar
+   * (Plans after Invite People, at the largest text) was left with the inline bar: the bar decides while the push
+   * ends, from where the page's offset is then, and the page's list (a SwiftUI form) settles on its top inset only
+   * after that, without telling the bar. The bar re-reads the page when the offset changes by a scroll: so once the
+   * push is over, a page at rest at its top is moved one point and put back, which shows the large title, and a page
+   * whose inset grew while its offset stayed on the old top follows the inset. A page the person has scrolled, or that
+   * a finger or momentum moves, is never touched.
+   */
+  private func checkInset(settled: Bool = false) {
+    guard edge == "top", let scroll = page else { return }
+    let top = scroll.adjustedContentInset.top
+    let before = lastTop
+    lastTop = top
+    guard !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+    let x = scroll.contentOffset.x
+    if top > before + 0.5, abs(scroll.contentOffset.y + before) < 1 {
+      scroll.setContentOffset(CGPoint(x: x, y: -top), animated: false)
+      return
+    }
+    guard settled, abs(scroll.contentOffset.y + top) < 1 else { return }
+    scroll.setContentOffset(CGPoint(x: x, y: -top - 1), animated: false)
+    DispatchQueue.main.async { [weak self, weak scroll] in
+      guard let self, let scroll, self.page === scroll else { return }
+      guard !scroll.isTracking, !scroll.isDragging, !scroll.isDecelerating else { return }
+      let now = scroll.adjustedContentInset.top
+      self.lastTop = now
+      scroll.setContentOffset(CGPoint(x: x, y: -now), animated: false)
+    }
+  }
+
+  /** Looks at the page's top again once the push or pop that brought the screen is over, which is when the bar decides. */
+  private func settleAfterTransition() {
+    guard let coordinator = screenController()?.transitionCoordinator else { return }
+    coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+      DispatchQueue.main.async { self?.checkInset(settled: true) }
+    }
+  }
+
+  /** The view controller of the screen this container is on: the nearest above it. */
+  private func screenController() -> UIViewController? {
+    var responder: UIResponder? = self
+    while let next = responder?.next {
+      if let controller = next as? UIViewController { return controller }
+      responder = next
+    }
+    return nil
   }
 
   /**

@@ -2,7 +2,12 @@ import {
   Stack as Router,
   type NativeStackNavigationOptions as BarOptions,
 } from "expo-router";
-import type { ColorValue } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, type ColorValue } from "react-native";
+import {
+  ScrollEdgeView,
+  scrollEdgeAvailable,
+} from "../../../../modules/scroll-edge";
 import { useBarActions } from "../../controls/BarActions";
 import { SearchField } from "../../fields/SearchField";
 import { LARGE_TITLE_BACK } from "../../controls/native/barButtons";
@@ -11,8 +16,25 @@ import { useTheme } from "../../theme/useTheme";
 import type { HeaderState } from "./state";
 import type { ScreenHeaderProps } from "./types";
 
-/** iOS 26 and later draw a scroll edge effect under the bar, only where content scrolls beneath it. */
-const SCROLL_EDGE = { top: "automatic" } as const;
+/**
+ * iOS 26 and later draw a scroll edge effect under the bar, only where content scrolls beneath it. It is the soft
+ * one on every large-title page: the page's tone fading content out under the bar. `automatic` drew a lighter band
+ * with a hard edge over a grey page (AD4-3).
+ */
+const SCROLL_EDGE = { top: "soft" } as const;
+
+/**
+ * The mark that tells the iOS scroll edge module where the page's top is: a hairline at the top of the screen, which
+ * makes the edge under the bar soft on any page's scroll view and keeps a page at rest at its top when the bar grows to
+ * its large title (AD1-17). It takes no touches.
+ */
+const TOP_MARK = {
+  position: "absolute",
+  top: 0,
+  left: 0,
+  right: 0,
+  height: StyleSheet.hairlineWidth,
+} as const;
 
 /** A header without bar buttons. */
 const NO_ACTIONS = {} as const;
@@ -74,7 +96,11 @@ function barOptions(theme: r<Theme>, look: r<BarLook>): BarOptions {
  * The bar part of the header stack: the route's bar options, the bar's
  * buttons (`actions`) and, on iOS, the bar's own search stacked under the
  * large title (`SearchField` `placement="header"` draws nothing in place
- * there). It renders anywhere in the screen's tree.
+ * there, but its native observer is a view). It wraps the page's content and
+ * draws its views after it, never before: the system finds the page's scroll
+ * view by following the screen's first child down, and an observer that came
+ * first ended that search, so the large title never collapsed, no edge effect
+ * was drawn under the bar and the form's top inset was wrong (AD4-1, AD4-6).
  */
 export function HeaderBar(
   props: r<{
@@ -83,6 +109,8 @@ export function HeaderBar(
     page: ColorValue;
     /** A page with stages of its own: its own back replaces the stack's back and swipe. */
     ownBack?: boolean;
+    /** The page's content: the bar's views come after it. */
+    children?: ReactNode;
   }>,
 ) {
   const theme = useTheme();
@@ -106,6 +134,13 @@ export function HeaderBar(
           ...(props.ownBack === true ? OWN_BACK : {}),
         }}
       />
+      {props.children}
+      {theme.platform === "ios" &&
+      header.display !== "inline" &&
+      header.opaque !== true &&
+      scrollEdgeAvailable() ? (
+        <ScrollEdgeView edge="top" pointerEvents="none" style={TOP_MARK} />
+      ) : null}
       {theme.platform === "ios" && state.search !== undefined ? (
         <SearchField {...state.search} placement="header" />
       ) : null}

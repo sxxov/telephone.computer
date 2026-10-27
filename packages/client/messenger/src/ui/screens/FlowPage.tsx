@@ -191,17 +191,18 @@ function FlowBody(props: r<FlowPageProps>) {
         state={state}
         page={pageColor(theme, "page")}
         ownBack={props.onBack !== undefined}
-      />
-      <FlowBar
-        back={back}
-        close={props.close}
-        skip={props.skip}
-        menu={props.menu}
-      />
-      <Body {...props} state={state} />
-      <ActionArea {...props.action} />
-      {/* After the area, so the indicator is drawn over the area's fade, not under it. */}
-      {props.pages === undefined ? null : <FlowDots pages={props.pages} />}
+      >
+        <FlowBar
+          back={back}
+          close={props.close}
+          skip={props.skip}
+          menu={props.menu}
+        />
+        <Body {...props} state={state} />
+        <ActionArea {...props.action} />
+        {/* After the area, so the indicator is drawn over the area's fade, not under it. */}
+        {props.pages === undefined ? null : <FlowDots pages={props.pages} />}
+      </HeaderBar>
     </SurfaceContext>
   );
 }

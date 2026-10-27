@@ -154,7 +154,7 @@ test("`opaque`: on iOS the bar is not transparent and the content starts below i
   );
   expect(under).toMatchObject({
     headerTransparent: true,
-    scrollEdgeEffects: { top: "automatic" },
+    scrollEdgeEffects: { top: "soft" },
   });
   const below = barOf(
     draw(ScreenHeader, {

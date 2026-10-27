@@ -85,8 +85,8 @@ test("a page taller than the room above its action area draws the picture smalle
   const shrunk = pictureOf(page);
   expect(styleOf(shrunk.box).height).toBeCloseTo(190, 0);
   expect(styleOf(shrunk.box).overflow).toBe("hidden");
-  // The picture itself keeps its own layout and is scaled from its top, so the page's axis stays.
-  expect(styleOf(shrunk.inner).transformOrigin).toBe("top");
+  // The picture itself keeps its own layout and is scaled from its top and leading edge, so what it draws at its edge stays on the page's margin (AD4-13).
+  expect(styleOf(shrunk.inner).transformOrigin).toBe("top left");
   // When even the smallest picture does not fit, it stops there and the page scrolls.
   lay(page, { viewport: 800, blocks: room(800) + 400, picture: 280 });
   expect(styleOf(pictureOf(page).box).height).toBeCloseTo(280 * 0.55, 0);

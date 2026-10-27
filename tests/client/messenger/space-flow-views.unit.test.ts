@@ -236,7 +236,7 @@ function listEnds(tree: unknown): string {
     .join(" ");
 }
 
-test("Choose Chats: step 1 of 4 pinned, one callout while nothing is picked (R3-41, AD0-85) that is the help (R3-43), the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
+test("Choose Chats: step 1 of 4 pinned, one callout that stays once something is picked (R3-41, AD0-85, AD4-16), the kit's search (R3-44), Select All, the chats under their letters with the letter control, and Continue that waits", () => {
   for (const kind of KINDS) {
     onPlatform(kind);
     const none = chooseView();
@@ -272,7 +272,7 @@ test("Choose Chats: step 1 of 4 pinned, one callout while nothing is picked (R3-
     expect(pressable(none.tree, "Continue").props.accessibilityState).toEqual(
       expect.objectContaining({ disabled: true }),
     );
-    // Picks: the strip has them (each removable), the callout gives way to the help under the strip, and Continue goes on.
+    // Picks: the strip has them (each removable), the callout stays under it as the same component, and Continue goes on.
     const mum = CHATS.find((chat) => chat.name === "Mum")!;
     const some = chooseView({
       picked: [mum.key],

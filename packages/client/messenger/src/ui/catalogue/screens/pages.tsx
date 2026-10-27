@@ -284,14 +284,14 @@ const BAR: SelectionBarProps = {
 
 /**
  * Selection mode over a list: the bar takes the count, the close and the
- * actions. The sample's rows all fit above the bottom bar, so no row is read
- * through its glass at rest (AD0-65); a longer list scrolls under it as under
- * any system toolbar, and ends clear of it.
+ * actions. The sample is a list longer than the screen (AD0-65): its rows
+ * scroll under the bottom capsule as under any system toolbar, and its last
+ * row rests above it at the end.
  */
 export function SelectionBarPage() {
   const list: ListScreenProps<SampleChat> = {
     header: { title: "Chats", display: "inline" },
-    items: CHATS.slice(0, 5),
+    items: CHATS,
     keyOf: (chat) => chat.id,
     renderItem: pickedChatRow,
   };

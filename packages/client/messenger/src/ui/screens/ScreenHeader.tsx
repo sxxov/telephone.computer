@@ -37,12 +37,9 @@ export function ScreenHeader(
   const state = useHeaderState(header);
   return (
     <SurfaceContext value={pageSurface(theme, surface)}>
-      <HeaderBar
-        header={header}
-        state={state}
-        page={pageColor(theme, surface)}
-      />
-      <HeaderContent header={header} state={state} />
+      <HeaderBar header={header} state={state} page={pageColor(theme, surface)}>
+        <HeaderContent header={header} state={state} />
+      </HeaderBar>
     </SurfaceContext>
   );
 }

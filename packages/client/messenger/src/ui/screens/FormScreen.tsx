@@ -51,11 +51,8 @@ function FormBody(props: r<FormScreenProps>) {
   // A form inside a sheet is on the sheet's modal base.
   const scope = useContext(SurfaceContext).scope;
   const page = pageColor(theme, scope === "modal" ? "modal" : "page");
-  return (
+  const form = (
     <>
-      {props.header === undefined ? null : (
-        <HeaderBar header={props.header} state={state} page={page} />
-      )}
       <NativeForm
         {...(props.action === undefined ? {} : { bottomInset: area })}
       >
@@ -71,6 +68,14 @@ function FormBody(props: r<FormScreenProps>) {
       </NativeForm>
       {props.action === undefined ? null : <ActionArea {...props.action} />}
     </>
+  );
+  // The bar's views come after the form, never before it (see `HeaderBar`).
+  return props.header === undefined ? (
+    form
+  ) : (
+    <HeaderBar header={props.header} state={state} page={page}>
+      {form}
+    </HeaderBar>
   );
 }
 

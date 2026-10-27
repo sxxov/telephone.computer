@@ -35,6 +35,70 @@ test("the container carries the system's scroll edge interaction for the bottom 
   expect(swift).toContain("removeInteraction(old)");
 });
 
+test("the page's scroll view is held strongly while it is observed, and its observation is ended while it is alive: on a switch, when the container leaves the window and on its own deinit (the KVO removal crash, UL-55)", () => {
+  // One observation, not an array that is let go with whatever holds it: the old page is let go only after it ended.
+  expect(swift).toContain("private var page: UIScrollView?");
+  expect(swift).toContain("private var observation: NSKeyValueObservation?");
+  expect(swift).not.toContain("[NSKeyValueObservation]");
+  const letGo = swift.slice(
+    swift.indexOf("private func letGo()"),
+    swift.indexOf("private func attach()"),
+  );
+  expect(letGo.indexOf("observation?.invalidate()")).toBeGreaterThan(-1);
+  expect(letGo.indexOf("observation?.invalidate()")).toBeLessThan(
+    letGo.indexOf("page = nil"),
+  );
+  expect(letGo).toContain("removeInteraction(old)");
+  // Every path that changes or drops the page goes through it.
+  const attach = swift.slice(
+    swift.indexOf("private func attach()"),
+    swift.indexOf("private func softenBottom()"),
+  );
+  expect(attach.indexOf("letGo()")).toBeLessThan(
+    attach.indexOf("addInteraction(next)"),
+  );
+  const moved = swift.slice(
+    swift.indexOf("override func didMoveToWindow()"),
+    swift.indexOf("override func layoutSubviews()"),
+  );
+  expect(moved).toContain("guard window != nil else {");
+  expect(moved).toContain("letGo()");
+  const laidOut = swift.slice(
+    swift.indexOf("override func layoutSubviews()"),
+    swift.indexOf("override func safeAreaInsetsDidChange()"),
+  );
+  expect(laidOut).toContain("held.window == nil");
+  expect(swift).toContain("deinit {\n    observation?.invalidate()");
+});
+
+test("a page at rest at its top shows the bar's large title: once the push is over it is moved a point and put back, and an inset that grew follows; a page a finger or momentum moves is never touched (AD1-17)", () => {
+  expect(swift).toContain("override func safeAreaInsetsDidChange()");
+  const check = swift.slice(
+    swift.indexOf("private func checkInset("),
+    swift.indexOf("private func settleAfterTransition()"),
+  );
+  expect(check).toContain("scroll.adjustedContentInset.top");
+  expect(check).toContain("top > before + 0.5");
+  expect(check).toContain("abs(scroll.contentOffset.y + before) < 1");
+  expect(check).toContain("abs(scroll.contentOffset.y + top) < 1");
+  expect(check).toContain("!scroll.isTracking, !scroll.isDragging");
+  expect(check).toContain("!scroll.isDecelerating");
+  expect(check).toContain("y: -top - 1");
+  // The point goes back on the next main queue turn, when the bar has read the page.
+  expect(check).toContain("DispatchQueue.main.async");
+  // It waits for the bar's decision: the end of the push or pop that brought the screen, not a clock.
+  const settle = swift.slice(
+    swift.indexOf("private func settleAfterTransition()"),
+    swift.indexOf("private func screenController()"),
+  );
+  expect(settle).toContain("transitionCoordinator");
+  expect(settle).toContain("checkInset(settled: true)");
+  expect(swift).not.toContain("asyncAfter");
+  // It reads the inset after the bar's change has reached the page, never from inside the change, and only for the top mark.
+  expect(swift).toContain("insetCheckQueued");
+  expect(swift).toContain('guard edge == "top", !insetCheckQueued');
+});
+
 test("the bottom edge effect is soft, asked for as the page's content changes size: the interaction's own automatic style drew nothing under the controls (AD0-104, AD0-54)", () => {
   expect(swift).toContain(
     "scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft",

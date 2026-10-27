@@ -4,6 +4,7 @@ import {
 } from "../../../packages/client/messenger/src/ui/icons";
 import { BRAND_ART } from "../../../packages/client/messenger/src/ui/identity/art/brandShapes";
 import type { Modifier } from "./ui-native.support";
+import { inPart } from "./ui-react.support";
 
 // What a test reads of a rendered tree: its host elements, their text and
 // style, and the native controls as the buttons a person presses.
@@ -30,11 +31,15 @@ function isContext(type: unknown): type is ReactContext {
  * one (what the stand-in `useContext` reads), and the value before put back.
  * The provider stays in the tree, as React keeps it, so a test can read it.
  */
-function provided(context: wr<ReactContext>, props: r<Node["props"]>): unknown {
+function provided(
+  context: wr<ReactContext>,
+  props: r<Node["props"]>,
+  at: string,
+): unknown {
   const outer = context._currentValue;
   context._currentValue = props.value;
   try {
-    return render(props.children);
+    return render(props.children, at);
   } finally {
     context._currentValue = outer;
   }
@@ -48,34 +53,46 @@ function provided(context: wr<ReactContext>, props: r<Node["props"]>): unknown {
 export const textAncestor = { _currentValue: false };
 
 /** The children of a `Text` element, rendered as inside a text (a `LinkText` is then a span of it). */
-function insideText(children: unknown): unknown {
+function insideText(children: unknown, at: string): unknown {
   const outer = textAncestor._currentValue;
   textAncestor._currentValue = true;
   try {
-    return render(children);
+    return render(children, at);
   } finally {
     textAncestor._currentValue = outer;
   }
 }
 
-/** Calls function components down to host elements. */
-export function render(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(render);
+/**
+ * Calls function components down to host elements. `at` is where the value sits in the tree: a component's hooks keep
+ * their cells by it (`inPart`), so what is drawn before a component never moves them.
+ */
+export function render(value: unknown, at = ""): unknown {
+  if (Array.isArray(value))
+    return value.map((item: unknown, index: number) =>
+      render(item, `${at}.${String(index)}`),
+    );
   if (!isNode(value)) return value;
-  if (typeof value.type === "function")
+  const here = `${at}/${typeof value.type === "function" ? value.type.name : String(value.type)}`;
+  if (typeof value.type === "function") {
+    const component = value.type as (props: unknown) => unknown;
     return keyed(
-      render((value.type as (props: unknown) => unknown)(value.props)),
+      render(
+        inPart(here, () => component(value.props)),
+        here,
+      ),
       value,
     );
+  }
   const node = {
     type: value.type,
     props: {
       ...value.props,
       children: isContext(value.type)
-        ? provided(value.type, value.props)
+        ? provided(value.type, value.props, here)
         : value.type === "Text"
-          ? insideText(value.props.children)
-          : render(value.props.children),
+          ? insideText(value.props.children, here)
+          : render(value.props.children, here),
     },
   };
   return keyed(node, value);

@@ -273,25 +273,26 @@ function ListBody(props: r<ListBodyProps>) {
         header={props.header}
         state={state}
         page={pageColor(theme, surface)}
-      />
-      {contained ? (
-        <ContainedList {...parts} results={results} />
-      ) : results !== undefined ? (
-        <Searching {...parts} results={results} />
-      ) : (
-        <Swiped header={props.header} searching={state.searching}>
-          <Rows
-            {...parts}
-            top={
-              <View>
-                <HeaderContent header={props.header} state={state} />
-                {props.before ?? null}
-              </View>
-            }
-          />
-        </Swiped>
-      )}
-      {props.action === undefined ? null : <ActionArea {...props.action} />}
+      >
+        {contained ? (
+          <ContainedList {...parts} results={results} />
+        ) : results !== undefined ? (
+          <Searching {...parts} results={results} />
+        ) : (
+          <Swiped header={props.header} searching={state.searching}>
+            <Rows
+              {...parts}
+              top={
+                <View>
+                  <HeaderContent header={props.header} state={state} />
+                  {props.before ?? null}
+                </View>
+              }
+            />
+          </Swiped>
+        )}
+        {props.action === undefined ? null : <ActionArea {...props.action} />}
+      </HeaderBar>
     </SurfaceContext>
   );
 }

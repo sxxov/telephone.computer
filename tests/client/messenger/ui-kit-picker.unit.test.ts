@@ -402,7 +402,7 @@ test("a pick asked through `pickers` draws in the host beside the form, searches
   onPlatform("ios");
 });
 
-test("in a flow, a callout takes the empty strip's place (R3-41) and gives way to the picks; the strip keeps the picks a search leaves out", () => {
+test("in a flow, a callout takes the empty strip's place (R3-41) and stays under the picks (AD4-16); the strip keeps the picks a search leaves out", () => {
   for (const kind of PLATFORMS) {
     onPlatform(kind);
     const callout = {
@@ -413,7 +413,12 @@ test("in a flow, a callout takes the empty strip's place (R3-41) and gives way t
     expect(text(none)).toContain("Pick at least one to continue.");
     expect(text(none)).not.toContain("Chats you pick show here.");
     const some = draw(SelectableList, picker({ callout }));
-    expect(text(some)).not.toContain("Pick at least one to continue.");
+    // One component in both states: the callout stays, under the strip of picks.
+    expect(text(some)).toContain("Pick at least one to continue.");
+    expect(text(some).indexOf("Ben")).toBeGreaterThan(-1);
+    expect(text(some).indexOf("Ben")).toBeLessThan(
+      text(some).indexOf("Pick at least one to continue."),
+    );
     // A search narrowed the list to Ben; Aisha, picked, stays in the strip.
     const narrowed = draw(
       SelectableList,

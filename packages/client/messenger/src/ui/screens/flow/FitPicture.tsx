@@ -55,9 +55,11 @@ export function usePictureFit(
 
 /**
  * The picture at the height `fit` gives it: its own box, drawn as large as the
- * page leaves room for, scaled from its top and centre so its axis stays the
- * page's. A transform does not move the layout, so the box around it takes the
- * smaller height and the blocks under it move up.
+ * page leaves room for, scaled from its top and leading edge, so what the
+ * picture draws at its edge (the row of chat apps' logos under a Space's
+ * welcome) stays where it was, on the page's margin, as the words and tiles
+ * around it do (AD4-13). A transform does not move the layout, so the box
+ * around it takes the smaller height and the blocks under it move up.
  */
 export function FitPicture(
   props: r<{ fit: PictureFit; children: ReactElement | undefined }>,
@@ -81,7 +83,7 @@ export function FitPicture(
         style={
           scale === 1
             ? undefined
-            : { transform: [{ scale }], transformOrigin: "top" }
+            : { transform: [{ scale }], transformOrigin: "top left" }
         }
       >
         {props.children}

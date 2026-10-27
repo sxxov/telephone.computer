@@ -3,7 +3,7 @@ import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Theme } from "../../../packages/client/messenger/src/ui/theme/theme";
 import { stackNavigation } from "./navigation.support";
-import { inRig, newRig } from "./ui-react.support";
+import { allSlots, inRig, newRig } from "./ui-react.support";
 import type { PromptButton, PromptCall } from "./ui-native.support";
 import { everyNode, render, styleOf, textAncestor } from "./ui-nodes.support";
 import { type Href, Stack, hrefPath } from "./ui-router.support";
@@ -490,7 +490,7 @@ export function mount(
       throw new Error("A rig kept rendering");
     },
     unmount() {
-      for (const slot of own.slots) slot.cleanup?.();
+      for (const slot of allSlots(own)) slot.cleanup?.();
     },
   };
   return {
