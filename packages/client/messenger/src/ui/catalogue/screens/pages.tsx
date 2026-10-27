@@ -142,10 +142,29 @@ function EmptyList() {
   return <ListScreen {...list} />;
 }
 
-/** `?surface=page`: groups on the page tone; `?state=empty`: the empty state; else the chats. */
+/** A list whose rows are still being read: placeholder rows of the chat row's shape fill the window under one shimmer. */
+function LoadingList() {
+  const list: ListScreenProps<SampleChat> = {
+    header: { title: "Chats" },
+    items: [],
+    keyOf: (chat) => chat.id,
+    renderItem: chatRow,
+    skeleton: {
+      density: "chat",
+      leading: "avatar",
+      subtitle: true,
+      time: true,
+      label: "Loading chats",
+    },
+  };
+  return <ListScreen {...list} />;
+}
+
+/** `?surface=page`: groups on the page tone; `?state=empty`: the empty state; `?state=loading`: the rows' placeholders; else the chats. */
 export function ListScreenPage() {
   const query = useQuery();
   if (query.state === "empty") return <EmptyList />;
+  if (query.state === "loading") return <LoadingList />;
   return query.surface === "page" ? <PeopleList /> : <ChatsList />;
 }
 

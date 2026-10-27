@@ -11,6 +11,7 @@ import { useTheme } from "../theme/useTheme";
 import { HeaderBar } from "./header/HeaderBar";
 import { HeaderContent } from "./header/HeaderContent";
 import { ListSheet } from "./ListSheet";
+import { ListSkeleton, type ListSkeletonShape } from "./ListSkeleton";
 import { SelectionBar } from "./SelectionBar";
 import type { SelectionBarProps } from "./selectionTypes";
 import { useHeaderState, type HeaderState } from "./header/state";
@@ -46,6 +47,11 @@ export type ListScreenProps<Item> = {
   searchOnly?: boolean;
   /** What the page shows while it has no items, centred in the room under the header. */
   empty?: EmptyStateProps;
+  /**
+   * The rows are still being read: placeholder rows of this shape fill the room instead of `empty` (the list
+   * keeps the size it will have, and nothing moves when the rows arrive).
+   */
+  skeleton?: ListSkeletonShape;
   /** The list's state after its rows: reading more, or failed. */
   status?: ListStatusProps;
   /** The person scrolled near the end: read the next page. */
@@ -75,6 +81,7 @@ type ListParts = {
   header: ScreenHeaderProps;
   before: ReactElement | undefined;
   empty: EmptyStateProps | undefined;
+  skeleton: ListSkeletonShape | undefined;
   status: ListStatusProps | undefined;
   onEndReached: (() => void) | undefined;
   onScrollingChange: ((scrolling: boolean) => void) | undefined;
@@ -112,6 +119,13 @@ function movingHandlers(report: ((scrolling: boolean) => void) | undefined) {
 
 /** The list holds no item in place when others arrive above it: it is read from its top (AD2-9's cause, FlashList's default). */
 const KEEP_NOTHING = { disabled: true } as const;
+
+/** What takes the rows' place while there are none: placeholder rows while they are read, else the empty state. */
+function emptyOf(props: r<ListParts>): ReactElement | null {
+  if (props.skeleton !== undefined)
+    return <ListSkeleton shape={props.skeleton} />;
+  return props.empty === undefined ? null : <EmptyState {...props.empty} />;
+}
 
 /** The virtualised rows, with what comes before them, their empty state and their end. */
 function Rows(props: r<ListParts & { top: ReactElement | null }>) {
@@ -161,9 +175,7 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
             onEndReachedThreshold: END_THRESHOLD,
           })}
       ListHeaderComponent={props.top}
-      ListEmptyComponent={
-        props.empty === undefined ? null : <EmptyState {...props.empty} />
-      }
+      ListEmptyComponent={emptyOf(props)}
       ListFooterComponent={<ListEnd status={props.status} />}
     />
   );
@@ -268,6 +280,7 @@ function ListBody(props: r<ListBodyProps>) {
     header: props.header,
     before: props.before,
     empty: props.empty,
+    skeleton: props.skeleton,
     status: props.status,
     onEndReached: props.onEndReached,
     onScrollingChange: props.onScrollingChange,

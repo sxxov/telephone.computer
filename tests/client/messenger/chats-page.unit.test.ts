@@ -435,7 +435,7 @@ test("the list reads the next page at its end, offers More chats for assistive t
   );
 });
 
-test("with no rows the list says it is reading while chats are still read, offers Try again past the budget, and otherwise says what is empty", () => {
+test("with no rows the list shows placeholder rows while chats are still read, offers Try again past the budget, and otherwise says what is empty", () => {
   const list = pageProps([]).list as Record<string, unknown>;
   const words = (overrides: r<Record<string, unknown>>) =>
     everyNode(
@@ -447,9 +447,13 @@ test("with no rows the list says it is reading while chats are still read, offer
       .map((node: r<Node>) => accessibilityLabelOf(node) ?? text(node))
       .join("|");
   onPlatform("ios");
-  expect(words({ reading: "reading" })).toContain("Reading chats…");
-  expect(words({ hasMore: true })).toContain("Reading chats…");
-  expect(words({ hasMore: true })).not.toContain("More chats");
+  // While chats are read the list is placeholder rows under one shimmer region, never a line of words the rows replace.
+  for (const state of [{ reading: "reading" }, { hasMore: true }]) {
+    expect(words(state)).toContain("Loading chats");
+    expect(words(state)).not.toContain("Reading chats…");
+    expect(words(state)).not.toContain("More chats");
+    expect(words(state)).not.toContain("No chats on this phone yet.");
+  }
   expect(words({})).toContain("No chats on this phone yet.");
   const log: string[] = [];
   const overdue = draw(

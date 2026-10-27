@@ -22,7 +22,13 @@ export const SCREEN_PAGES: readonly CataloguePage[] = [
   ),
   entry("search-scopes", "Search scopes", ["SearchScopes"], SearchScopesPage),
   entry("pushed-screen", "Pushed screen", ["PushedScreen"], PushedScreenPage),
-  entry("list-screen", "List screen", ["ListScreen"], ListScreenPage, "screen"),
+  entry(
+    "list-screen",
+    "List screen",
+    ["ListScreen", "ListSkeleton"],
+    ListScreenPage,
+    "screen",
+  ),
   entry(
     "form-screen",
     "Form screen",

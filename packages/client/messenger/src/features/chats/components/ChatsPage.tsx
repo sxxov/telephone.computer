@@ -6,7 +6,7 @@ import {
   type ListStatusProps,
   type SearchFieldProps,
 } from "../../../ui";
-import { reading, TRY_AGAIN } from "../../../lib";
+import { TRY_AGAIN } from "../../../lib";
 import type { ChatList } from "../api";
 import type { ChatListRow } from "../merge";
 import { ChatItem } from "./ChatItem";
@@ -51,18 +51,33 @@ export type ChatsPageProps = {
   onScrollingChange: (scrolling: boolean) => void;
 };
 
-/** What the list says, with the spinner, while it has no rows and chats are still being read. */
-const READING = reading("chats");
+/** What the rows will be like while they are read: the chat row's placeholders fill the room (OWN-6). */
+const CHAT_ROWS = {
+  density: "chat",
+  leading: "avatar",
+  subtitle: true,
+  time: true,
+  label: "Loading chats",
+} as const;
 
 /** What it says when the first read is past its budget; the person can ask again. */
 const OVERDUE =
   "Reading your chats from this phone is taking longer than it should.";
 
+/** Whether chats are still being read into an empty list (the first read, or pages the list waits on). */
+function waiting(props: r<ChatsPageProps>): boolean {
+  const { list } = props;
+  return (
+    props.rows.length === 0 &&
+    list.reading !== "overdue" &&
+    (list.reading === "reading" || list.hasMore || list.loadingMore)
+  );
+}
+
 /**
- * The list's state in place of its rows: still reading (the first read, or
- * pages the list waits on, so "More chats" never shows over a blank list),
- * past its budget with Try again, or empty, with the way to link a chat app
- * when none is linked.
+ * The list's state in place of its rows: past its budget with Try again, or empty, with the way to link a chat app
+ * when none is linked. While chats are being read it is placeholder rows instead (`CHAT_ROWS`), never a line of words
+ * the rows would replace.
  */
 function emptyOf(props: r<ChatsPageProps>): EmptyStateProps {
   const { list } = props;
@@ -72,8 +87,6 @@ function emptyOf(props: r<ChatsPageProps>): EmptyStateProps {
       title: OVERDUE,
       action: { label: TRY_AGAIN, onPress: list.onRetry },
     };
-  if (list.reading === "reading" || list.hasMore || list.loadingMore)
-    return { state: "loading", title: READING };
   return {
     icon: "chats",
     title: list.empty,
@@ -142,7 +155,9 @@ export function ChatsPage(props: r<ChatsPageProps>) {
       renderItem={(row: r<ChatListRow>) => (
         <ChatItem row={row} now={props.now} onOpen={props.onOpen} />
       )}
-      empty={emptyOf(props)}
+      {...(waiting(props)
+        ? { skeleton: CHAT_ROWS }
+        : { empty: emptyOf(props) })}
       {...(status === undefined ? {} : { status })}
       {...(list.hasMore && !list.loadingMore
         ? { onEndReached: list.onLoadMore }
