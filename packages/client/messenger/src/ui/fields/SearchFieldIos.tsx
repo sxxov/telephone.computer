@@ -15,7 +15,8 @@ import type { SearchFieldProps } from "./types";
 /**
  * The placeholder, drawn by the kit over the empty input where the system's
  * would be, so it ends in an ellipsis inside the field at every text size
- * (AD0-82): after a hidden magnifier's room, in the tertiary role.
+ * (AD0-82): after a hidden magnifier's room (the glyph's own box), in the secondary role, the
+ * system field's placeholder grey (AD2-15).
  */
 function Placeholder(props: r<{ words: string }>) {
   const theme = useTheme();
@@ -35,10 +36,10 @@ function Placeholder(props: r<{ words: string }>) {
         }}
       >
         <View style={{ opacity: 0 }}>
-          <Icon name="search" size="body" />
+          <Icon name="search" size="iconButton" />
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text textStyle="body" tone="tertiary" lines={1}>
+          <Text textStyle="body" tone="secondary" lines={1}>
             {props.words}
           </Text>
         </View>
@@ -50,9 +51,10 @@ function Placeholder(props: r<{ words: string }>) {
 /**
  * iOS, in a sheet or above a picker's list: the system search field's look,
  * drawn where it is placed, so it matches the bar's own under a large title
- * (§0 R-6): a 44 pt capsule on the inset fill of its surface, the magnifier,
- * the placeholder in the tertiary role (ending in an ellipsis when it does not
- * fit) and the system clear button while
+ * (§0 R-6): a 44 pt capsule on the inset fill of its surface, the magnifier
+ * in the 22 pt box the system's field gives it (the standalone glyph size, so
+ * the placeholder starts where the bar's does, AD2-15), the placeholder in the secondary
+ * role (ending in an ellipsis when it does not fit) and the system clear button while
  * editing. Focusing it starts search and puts the glass Cancel button beside
  * it, which ends search and closes the keyboard.
  */
@@ -99,7 +101,7 @@ export function SearchFieldIos(
           backgroundColor: colors.container,
         }}
       >
-        <Icon name="search" size="body" />
+        <Icon name="search" size="iconButton" />
         {props.value === "" ? <Placeholder words={props.placeholder} /> : null}
         <TextInput
           ref={input}

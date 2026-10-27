@@ -1,12 +1,12 @@
 import type { SourceNetwork } from "@common/contracts/source";
 import type { ReactNode } from "react";
 import { ScrollView, View, useWindowDimensions } from "react-native";
-import { shortName } from "../../lib/names";
 import { HIDDEN } from "../primitives/a11y";
 import { Avatar } from "../identity/Avatar";
 import { Text } from "../primitives/Text";
 import { spaceOf } from "../primitives/layout";
 import { PATTERN_ROLES } from "../theme/patterns";
+import { pickLabel } from "./pickLabel";
 import { useTheme } from "../theme/useTheme";
 
 /** A picked chat or person in the strip. */
@@ -26,7 +26,7 @@ export type SelectedStripProps = {
   placeholder?: string;
 };
 
-/** One pick: its avatar with the remove mark (the avatar is the button), its first name under it. */
+/** One pick: its avatar with the remove mark (the avatar is the button), its short name under it (`pickLabel`). */
 function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
   const theme = useTheme();
   const { item } = props;
@@ -42,7 +42,7 @@ function Pick(props: r<{ item: SelectedItem; onRemove?: () => void }>) {
       />
       <View {...HIDDEN} style={{ maxWidth: PATTERN_ROLES.stripName }}>
         <Text textStyle="caption" tone="secondary" lines={1} align="center">
-          {shortName(item.name)}
+          {pickLabel(item.name)}
         </Text>
       </View>
     </View>

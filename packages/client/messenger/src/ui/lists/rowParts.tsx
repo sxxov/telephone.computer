@@ -83,12 +83,39 @@ function chevronIcon(ios: boolean): ReactElement {
 }
 
 /**
+ * A row's trailing slot split for large text (AD2-11): on iOS, from the
+ * layout's `largeTextFrom`, a value or a button goes under the row's words at
+ * its own width (`under`), as the system's accessibility layout does, so it
+ * never squeezes the title nor breaks its own words, and the chevron, a switch
+ * or a count stay at the row's end (`end`). Below it, and on Android, whose
+ * Material list items keep their trailing content at the end at every text
+ * size, everything stays at the end.
+ */
+export function trailingParts(
+  theme: r<Theme>,
+  trailing: r<RowTrailing>,
+  title: string,
+  fontScale: number,
+): { under?: ReactElement; end?: ReactElement } {
+  const ios = theme.platform === "ios";
+  const large = ios && fontScale >= theme.layout.largeTextFrom;
+  if (large && trailing.kind === "button")
+    return { under: trailingView(theme, trailing, title) };
+  if (large && trailing.kind === "value")
+    return {
+      under: valueText(ios, trailing.value),
+      ...(trailing.chevron === true ? { end: chevronIcon(ios) } : {}),
+    };
+  return { end: trailingView(theme, trailing, title) };
+}
+
+/**
  * The element a row's trailing slot draws; a switch is named by the row's
  * title. A value is the platform's trailing text: Body on iOS, M3's
  * bodyMedium on Android, in the secondary tone. A chevron is the iOS
  * disclosure indicator, or M3's 24 dp trailing icon.
  */
-export function trailingView(
+function trailingView(
   theme: r<Theme>,
   trailing: r<RowTrailing>,
   title: string,

@@ -1,0 +1,111 @@
+import { Image, ProgressView, Text } from "@expo/ui/swift-ui";
+import {
+  font,
+  foregroundStyle,
+  frame,
+  progressViewStyle,
+  tint,
+} from "@expo/ui/swift-ui/modifiers";
+import { useWindowDimensions } from "react-native";
+import { ICONS } from "../../icons";
+import { SwiftButtonPart } from "../../controls/native/ButtonIos";
+import type { Theme } from "../../theme/theme";
+import { nativeFont } from "../../theme/typeStyles";
+import { useTheme } from "../../theme/useTheme";
+import { progressDone, rowButtonLook, type NativeRowProps } from "./contentRow";
+
+/**
+ * Whether a row's value, bar or button goes under its title (AD2-11): from
+ * the layout's large-text threshold, as the system's accessibility layout
+ * does, because beside a title it squeezes the title into a column or breaks
+ * its own words ("Re-voke"). A row with nothing of those keeps one line.
+ */
+export function useTrailingUnder(row: r<NativeRowProps>): boolean {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const kind = row.trailing?.kind;
+  return (
+    fontScale >= theme.layout.largeTextFrom &&
+    (kind === "value" || kind === "progress" || kind === "button")
+  );
+}
+
+type TrailingProps = { row: NativeRowProps; theme: Theme };
+
+/** The row's value, in the title's size and the secondary tone. */
+function Value(props: r<TrailingProps>) {
+  const { row, theme } = props;
+  if (row.trailing?.kind !== "value") return null;
+  return (
+    <Text
+      modifiers={[
+        font(nativeFont("rowTitle", "ios")),
+        foregroundStyle(theme.color.text.secondary),
+      ]}
+    >
+      {row.trailing.value}
+    </Text>
+  );
+}
+
+/** How far something has come, as a bar; a finished one shows nothing (AD0-77). */
+function Bar(props: r<TrailingProps>) {
+  const { row, theme } = props;
+  const trailing = row.trailing;
+  if (trailing?.kind !== "progress" || progressDone(trailing.value))
+    return null;
+  return (
+    <ProgressView
+      {...(trailing.value === null ? {} : { value: trailing.value })}
+      modifiers={[
+        progressViewStyle("linear"),
+        tint(theme.color.accent.fill),
+        frame({ width: theme.size.control.progress }),
+      ]}
+    />
+  );
+}
+
+/** The row's own button: the kit's small one, Liquid Glass (§0 R-3), its glyph before its words, red for a loss. */
+function RowButton(props: r<TrailingProps>) {
+  const trailing = props.row.trailing;
+  if (trailing?.kind !== "button") return null;
+  return <SwiftButtonPart look={rowButtonLook(trailing)} />;
+}
+
+/** Which part of a row's trailing content is drawn: all of it at the row's end, or the half that goes under the title, or the half that stays at the end. */
+export type TrailingPart = "all" | "under" | "end";
+
+/**
+ * What trails the row, in one order: its value, a spinner, a bar, the
+ * disclosure chevron, then its button. At the row's end beside the title; from
+ * large text (`useTrailingUnder`) the value, bar and button go under the title
+ * at their own width (`under`) and the spinner and chevron stay at the end.
+ */
+export function Trailing(props: r<TrailingProps & { part: TrailingPart }>) {
+  const { row, theme, part } = props;
+  const trailing = row.trailing;
+  const under = part !== "end";
+  const end = part !== "under";
+  return (
+    <>
+      {under && <Value row={row} theme={theme} />}
+      {end && row.busy === true && (
+        <ProgressView modifiers={[progressViewStyle("circular")]} />
+      )}
+      {under && <Bar row={row} theme={theme} />}
+      {end &&
+        (trailing?.kind === "chevron" ||
+          (trailing?.kind === "value" && trailing.chevron === true)) && (
+          <Image
+            systemName={ICONS.forward.ios}
+            modifiers={[
+              font(nativeFont("caption", "ios", { strong: true })),
+              foregroundStyle(theme.color.text.tertiary),
+            ]}
+          />
+        )}
+      {under && <RowButton row={row} theme={theme} />}
+    </>
+  );
+}

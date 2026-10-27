@@ -21,7 +21,7 @@ import type {
 } from "./RowContent";
 import { RowFrame } from "./rowFrame";
 import { useRowFill, useSegment } from "./segment";
-import { leadingView, trailingView } from "./rowParts";
+import { leadingView, trailingParts } from "./rowParts";
 import { SelectionMark } from "./SelectionMark";
 import { SwipeRow, swipeOrder, type SwipeAction } from "./SwipeRow";
 
@@ -193,6 +193,11 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
   );
   const selection = row.selection;
   const onAvatar = marksAvatar(theme, row);
+  const { fontScale } = useWindowDimensions();
+  const trailing =
+    row.trailing === undefined
+      ? undefined
+      : trailingParts(theme, row.trailing, row.title, fontScale);
   const mark =
     selection === undefined || onAvatar ? null : (
       <SelectionMark
@@ -224,10 +229,15 @@ function RowBody(props: r<{ theme: Theme; row: RowProps; width: number }>) {
       <View style={{ flex: 1, minWidth: 0 }}>
         <TitleLine row={row} strong={metrics.strong} gap={theme.layout.item} />
         <SubtitleLine theme={theme} row={row} gap={theme.layout.item} />
+        {trailing?.under === undefined ? null : (
+          <View
+            style={{ alignSelf: "flex-start", paddingTop: theme.spacing[1] }}
+          >
+            {trailing.under}
+          </View>
+        )}
       </View>
-      {row.trailing === undefined
-        ? null
-        : trailingView(theme, row.trailing, row.title)}
+      {trailing?.end}
     </View>
   );
 }

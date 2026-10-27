@@ -2,7 +2,6 @@ import {
   Button,
   HStack,
   Image,
-  ProgressView,
   RNHostView,
   Spacer,
   Text,
@@ -25,9 +24,7 @@ import {
   listRowBackground,
   onAppear,
   opacity,
-  progressViewStyle,
   shapes,
-  tint,
   truncationMode,
   type ModifierConfig,
 } from "@expo/ui/swift-ui/modifiers";
@@ -38,15 +35,13 @@ import { leadingView } from "../rowParts";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
-import { SwiftButtonPart } from "../../controls/native/ButtonIos";
 import {
   markColor,
-  progressDone,
-  rowButtonLook,
   rowSpoken,
   titleColor,
   type NativeRowProps,
 } from "./contentRow";
+import { Trailing, useTrailingUnder } from "./rowTrailingIos";
 import { useLeadingColumn } from "./leadingColumn";
 import { useFormSurface } from "./level";
 import type { RowSwipeAction } from "../FormRow";
@@ -143,57 +138,16 @@ function Words(props: r<{ row: NativeRowProps; theme: Theme }>) {
   );
 }
 
-/** What trails the row: its value, a spinner or bar, the disclosure chevron, or its button. */
-function Trailing(props: r<{ row: NativeRowProps; theme: Theme }>) {
-  const { row, theme } = props;
-  const trailing = row.trailing;
-  return (
-    <>
-      {trailing?.kind === "value" && (
-        <Text
-          modifiers={[
-            font(nativeFont("rowTitle", "ios")),
-            foregroundStyle(theme.color.text.secondary),
-          ]}
-        >
-          {trailing.value}
-        </Text>
-      )}
-      {row.busy === true && (
-        <ProgressView modifiers={[progressViewStyle("circular")]} />
-      )}
-      {trailing?.kind === "progress" && !progressDone(trailing.value) && (
-        <ProgressView
-          {...(trailing.value === null ? {} : { value: trailing.value })}
-          modifiers={[
-            progressViewStyle("linear"),
-            tint(theme.color.accent.fill),
-            frame({ width: theme.size.control.progress }),
-          ]}
-        />
-      )}
-      {(trailing?.kind === "chevron" ||
-        (trailing?.kind === "value" && trailing.chevron === true)) && (
-        <Image
-          systemName={ICONS.forward.ios}
-          modifiers={[
-            font(nativeFont("caption", "ios", { strong: true })),
-            foregroundStyle(theme.color.text.tertiary),
-          ]}
-        />
-      )}
-      {trailing?.kind === "button" && (
-        // The kit's small button (UL-11): Liquid Glass (§0 R-3), its glyph before its words, red for a loss.
-        <SwiftButtonPart look={rowButtonLook(trailing)} />
-      )}
-    </>
-  );
-}
-
-/** The row's line: mark, leading, words, then what trails it; a count is the list's own badge. */
+/**
+ * The row's line: mark, leading, words, then what trails it; a count is the
+ * list's own badge. From large text a value, bar or button goes under the
+ * words at its own width (AD2-11), so the title keeps the row's width and a
+ * button keeps its words whole; the chevron and a spinner stay at the end.
+ */
 function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
   const { row, theme } = props;
   const count = row.trailing?.kind === "badge" ? row.trailing.count : 0;
+  const under = useTrailingUnder(row);
   return (
     <HStack
       spacing={theme.layout.rowLeadingGap}
@@ -204,9 +158,16 @@ function Content(props: r<{ row: NativeRowProps; theme: Theme }>) {
     >
       <Mark row={row} theme={theme} />
       <Leading row={row} theme={theme} />
-      <Words row={row} theme={theme} />
+      {under ? (
+        <VStack alignment="leading" spacing={theme.spacing[1]}>
+          <Words row={row} theme={theme} />
+          <Trailing row={row} theme={theme} part="under" />
+        </VStack>
+      ) : (
+        <Words row={row} theme={theme} />
+      )}
       <Spacer />
-      <Trailing row={row} theme={theme} />
+      <Trailing row={row} theme={theme} part={under ? "end" : "all"} />
     </HStack>
   );
 }

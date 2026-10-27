@@ -25,7 +25,16 @@ export type RowLeading =
     }
   /** A symbol in the row's fixed leading column. */
   | { kind: "icon"; icon: IconName }
-  /** A symbol on a tile. */
+  /**
+   * A symbol on a tile. The tone says what the row does, and is the same
+   * rule on both platforms (AD2-2): `neutral` (the default) for every row that
+   * informs or navigates, the quiet grey tile, bare on iOS; `accent` only for
+   * a row that adds something (Invite people, Link a chat app, New Space),
+   * the one filled mark in its group, so the action reads before the
+   * information; `destructive` for a row that loses something. A row never
+   * takes `accent` to look important: a page of accent tiles ranks its
+   * information above its actions.
+   */
   | { kind: "tile"; icon: IconName; tone?: TileTone }
   /** A network's own logo: a source to link or a chat app. */
   | { kind: "logo"; network: SourceNetwork }
@@ -93,6 +102,11 @@ export type RowContent = {
   leading?: RowLeading;
   selection?: RowSelection;
   trailing?: RowTrailing;
-  /** `destructive` draws the title red: the row's action loses something. */
+  /**
+   * `destructive` draws the title red: the row's action loses something. A
+   * row's tones are these two for its title, and its tile's three
+   * (`RowLeading` `tile`): the title is red for a loss only, and the accent
+   * tile marks only a row that adds.
+   */
   tone?: "default" | "destructive";
 };

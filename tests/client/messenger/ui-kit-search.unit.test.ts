@@ -138,7 +138,8 @@ test("in a sheet and above a picker, iOS draws the bar's look in place: a 44 pt 
       (node) => text(node) === "Search messages and memories",
     );
     expect(words?.props.numberOfLines).toBe(1);
-    expect(styleOf(words!).color).toBe(env.theme.color.text.tertiary);
+    // The secondary role, the system search field's own placeholder grey, the same as the header's (AD2-15).
+    expect(styleOf(words!).color).toBe(env.theme.color.text.secondary);
     expect(one(empty, "TextInput").props.placeholderTextColor).toBe(
       "transparent",
     );

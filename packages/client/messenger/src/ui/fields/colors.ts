@@ -64,11 +64,11 @@ export type SearchColors = {
 /**
  * The search field's colours: the quiet inset fill of the surface it sits on
  * (the modal ladder inside a sheet), the text in the primary role, the
- * placeholder in the secondary one on Android and the tertiary one on iOS
- * (the system search field's lighter placeholder, which the bar's own field
- * draws), and the glyphs as the text. One set for every placement, so the
- * look is one per platform (§0 R-6, AD0-1); on iOS the bar's own field takes
- * the same fill (`SearchHeaderIos`).
+ * placeholder in the secondary role on both platforms (the system search
+ * field's own grey, which the bar's field draws; a lighter one read as a
+ * second field beside it, AD2-15), and the glyphs as the text. One set for
+ * every placement, so the look is one per platform (§0 R-6, AD0-1); on iOS
+ * the bar's own field takes the same fill (`SearchHeaderIos`).
  */
 export function searchColors(
   theme: r<Theme>,
@@ -79,7 +79,7 @@ export function searchColors(
     container:
       placement === "inSheet" ? surface.modal.inset : surface.screen.inset,
     text: text.primary,
-    placeholder: theme.platform === "ios" ? text.tertiary : text.secondary,
+    placeholder: text.secondary,
     icon: text.primary,
   };
 }

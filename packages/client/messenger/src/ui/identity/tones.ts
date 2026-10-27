@@ -2,7 +2,11 @@ import type { ColorValue } from "react-native";
 import type { IconTone } from "../primitives/tone";
 import type { Theme } from "../theme/theme";
 
-/** A tile's colour: the quiet grey, the accent for an action, or red for a loss. */
+/**
+ * A tile's colour: the quiet grey for a row that informs or navigates (the
+ * default), the accent only for a row that adds something (AD2-2, as
+ * `RowLeading` says), or red for a loss.
+ */
 export type TileTone = "neutral" | "accent" | "destructive";
 
 /** A tile's fill and the colour of the glyph on it. */
