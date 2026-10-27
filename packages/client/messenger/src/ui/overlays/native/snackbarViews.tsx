@@ -93,7 +93,7 @@ export function AndroidSnackbar(props: r<MessageProps>) {
  * unless a test passes its own clock.
  */
 export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
-  const { color, radius } = useTheme();
+  const { color, radius, spacing } = useTheme();
   const { message, onGone } = props;
   const timers = props.timers ?? systemTimers;
   useEffect(() => {
@@ -121,17 +121,23 @@ export function IosSnackbar(props: r<MessageProps & { timers?: Timers }>) {
         style={{
           backgroundColor: color.accent.fill,
           borderRadius: radius.control,
+          // A message with an action spans the margins, so its action sits at the capsule's far end, as Android's does (AD1-31).
+          ...(action === undefined
+            ? {}
+            : { alignSelf: "stretch", marginHorizontal: spacing[4] }),
         }}
       >
         <Stack
           direction="horizontal"
-          gap="item"
+          gap="section"
           align="center"
           padding={{ horizontal: "section", vertical: "item" }}
         >
-          <Text textStyle="supporting" tone="onAccent">
-            {message.text}
-          </Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text textStyle="supporting" tone="onAccent">
+              {message.text}
+            </Text>
+          </View>
           {action === undefined ? null : (
             <Touchable
               onPress={() => {

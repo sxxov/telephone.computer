@@ -8,7 +8,8 @@ const FADE = "fade";
 
 /**
  * The one fade the owner asked for (C137): a native linear gradient over what
- * it covers, clear at the top to the raised surface at the bottom, drawn by the
+ * it covers, clear down to its middle, then to the raised surface at the
+ * bottom, so the words in the upper half stay legible; drawn by the
  * platform's vector renderer (react-native-svg), not a CSS gradient. Both
  * stops are the surface's own colour, at opacity 0 and 1, so the fade never
  * passes through grey, and it follows light and dark with it. It takes
@@ -36,8 +37,8 @@ export function FadeOut() {
     >
       <Defs>
         <LinearGradient id={FADE} x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={color} stopOpacity={0} />
-          <Stop offset="0.85" stopColor={color} stopOpacity={1} />
+          <Stop offset="0.5" stopColor={color} stopOpacity={0} />
+          <Stop offset="1" stopColor={color} stopOpacity={1} />
         </LinearGradient>
       </Defs>
       <Path d="M0 0H1V1H0Z" fill={`url(#${FADE})`} />

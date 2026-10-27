@@ -22,62 +22,16 @@ import {
   type ThemeKind,
 } from "./ui.support";
 
-const GlassSurface = await load(
-  "domain/conversation/parts/GlassSurface.tsx",
-  "GlassSurface",
-);
 const Button = await load("controls/Button.tsx", "Button");
 const IconButton = await load("controls/IconButton.tsx", "IconButton");
 
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
 const noop = () => undefined;
 
-test("glass is the native iOS 26 effect with its content inside it", () => {
-  useThemeKind("ios");
-  const content = createElement("View", { testID: "content" });
-  const tree = draw(GlassSurface, { radius: 22, children: content });
-  const [glass] = nodes(tree, "GlassView");
-  expect(glass?.props).toMatchObject({ glassEffectStyle: "regular" });
-  expect(styleOf(glass!)).toMatchObject({
-    borderTopLeftRadius: 22,
-    overflow: "hidden",
-  });
-  // The content is the glass's own child, not a sibling over a layer that cannot take a touch.
-  expect(nodes(glass?.props.children, "View")[0]?.props.testID).toBe("content");
-  expect(glass?.props.pointerEvents).toBeUndefined();
-  expect(glass?.props.accessibilityElementsHidden).toBeUndefined();
-  expect(glass?.props.tintColor).toBeUndefined();
-  expect(styleOf(glass!).backgroundColor).toBeUndefined();
-});
-
-test("iOS draws glass in light and in dark, and leaves Reduce Transparency to the system", () => {
-  for (const kind of ["ios", "ios-dark"] as const) {
-    useThemeKind(kind);
-    const tree = draw(GlassSurface, { children: "x" });
-    expect(nodes(tree, "GlassView")).toHaveLength(1);
-    // No opaque stand-in is drawn behind it.
-    expect(styleOf(nodes(tree, "GlassView")[0]!).backgroundColor).toBe(
-      undefined,
-    );
-  }
-});
-
-test("on Android a glass surface is a Material tonal surface, the ladder's quiet fill, in light and in dark", () => {
-  for (const kind of ["android", "android-dark"] as const) {
-    useThemeKind(kind);
-    const tree = draw(GlassSurface, {});
-    expect(nodes(tree, "GlassView")).toHaveLength(0);
-    expect(styleOf(nodes(tree, "View")[0]!).backgroundColor).toBe(
-      env.theme.color.surface.screen.inset,
-    );
-  }
-});
-
 test("no surface or button draws a shadow, border or elevation, on any platform", () => {
   for (const kind of KINDS) {
     useThemeKind(kind);
     for (const tree of [
-      draw(GlassSurface, { children: "x" }),
       draw(Button, { label: "Continue", emphasis: "primary", onPress: noop }),
       draw(Button, { label: "Skip", emphasis: "secondary", onPress: noop }),
       draw(IconButton, {
@@ -88,30 +42,6 @@ test("no surface or button draws a shadow, border or elevation, on any platform"
     ])
       expect(decorations(tree)).toEqual([]);
   }
-});
-
-test("a surface takes one radius for all corners, or each corner's own, and a placement", () => {
-  useThemeKind("android");
-  const rounded = draw(GlassSurface, {
-    radius: { topLeft: 28, topRight: 28, bottomRight: 0, bottomLeft: 0 },
-    layout: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  });
-  expect(styleOf(nodes(rounded, "View")[0]!)).toMatchObject({
-    borderTopLeftRadius: 28,
-    borderBottomLeftRadius: 0,
-    position: "absolute",
-    bottom: 0,
-  });
-  useThemeKind("ios");
-  const glass = draw(GlassSurface, {
-    radius: 20,
-    layout: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  });
-  expect(styleOf(nodes(glass, "GlassView")[0]!)).toMatchObject({
-    borderTopLeftRadius: 20,
-    position: "absolute",
-    bottom: 0,
-  });
 });
 
 test("the touch area reaches 44 pt on iOS and 48 dp on Android, from the theme", () => {

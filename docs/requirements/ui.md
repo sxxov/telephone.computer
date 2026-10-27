@@ -161,7 +161,7 @@ Each style also names its SwiftUI text style and weight and its Compose typograp
 
 ### 1.6 Surfaces and shadows
 
-- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, uses the system glass (`expo-glass-effect`), and neighbouring glass pieces share one glass container. Every button the app draws on iOS is a flat fill, in content as well (§0 R-3). Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass, except for the buttons of §0 R-3.
+- Surfaces are the platform's. On iOS, system components bring their own materials and Liquid Glass. A custom floating control, such as the composer, is flat: its field and the reply strip are opaque fills in the inset tone, with no rim and no shadow, so the timeline never reads through them (C142, art director AD1-1, AD1-26); the page's scroll edge effect fades the timeline out under the composer. Every button the app draws on iOS is a flat fill, in content as well (§0 R-3). Glass is never used for content (list rows, cards in a list, the timeline) and never inside other glass, except for the buttons of §0 R-3.
 - Grouped lists are the platform's: inset grouped on iOS, M3 Expressive segmented list groups on Android (section 1.10). A group is lighter than the page it sits on, in light and dark, on both platforms, and inside sheets too (§0 R-1).
 - The app draws no shadows, on custom views, cards or sheets (§0 R-9). System menus keep their own look ([C132](decisions.md)), and the iOS long-press preview drops its shadow where the system allows it. A modal overlay (a sheet, the reply sheet) dims what is behind it. The 2px rings on avatars and network badges are rings, not shadows.
 - No plain white box with a hairline border. One exception: the Google sign-in button keeps a white fill and a 1px hairline, because that is Google's official artwork. It is a button, not a card, option, list or sheet.
@@ -316,7 +316,7 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 - Inline suggestion group ([C137](decisions.md)): under an incoming message that needs a reply, one opaque surface in the incoming bubble's colour (not glass) holds the message itself and two suggestions laid out as message list items, with no caption and no sparkle. It replaces the "Needs reply" pill.
   - When the message has a real reply, meaning an explicit reply link from the connector, a "Daniel already replied" row with its quote comes first, as in the reply sheet. The row uses the Reply icon.
   - The first suggestion is shown in full. Tapping its text, or its button, puts it in the composer as a reply to the message; nothing here sends (§0 R-3 quiet button, the Insert icon meaning "into the message field", round 3 R3-27). Sending is the composer's send.
-  - The second suggestion looks the same but fades out under a gradient; tapping it opens the reply sheet.
+  - The second suggestion looks the same but fades out under a gradient that starts below its words, with the strip's chevron up at its end; tapping it opens the reply sheet.
   - The group is hidden while the reply sheet is open for that message.
 - Composer: floating above the keyboard, or above the home indicator safe area when the keyboard is down. It moves with the keyboard, and dragging the timeline down dismisses the keyboard interactively. On iOS its pieces are one glass group; on Android an M3 surface. From left to right: an attach button (Plus icon, accessibility label "Attach"), the text field (placeholder "Message"), a refine button (Wand icon, accessibility label "Refine with a prompt"), and send (Send icon). Send is disabled until the field has text. Sending is always an explicit tap. There is no mic.
 - Send states for an outgoing message:
@@ -356,7 +356,7 @@ Screens: `LongPress.dc.html` (content reference).
 Screens: `Suggestions.dc.html` (expanded) and `SuggestionsCollapsed.dc.html` (collapsed).
 
 - The reply sheet has two states ([C137](decisions.md)). Expanded, it takes over from the inline group: a panel in the composer's layer with a drag handle, above the composer, which stays visible, and it follows the keyboard. It dims what is behind it and draws no shadow (§0 R-9). It is drawn by the app, since the platform sheets open in their own window over the composer (DR-05). Collapsed, it is a strip: an ordinary row above the composer.
-- Expanded content, top to bottom:
+- Expanded content, top to bottom: a title ("Reply", centred on iOS, as every sheet has one, AD1-32); then
   1. The target message, attached at the top of the sheet.
   2. A real reply row, when one exists: the Reply icon, "Daniel already replied", and Daniel's reply in a small quote. There is no caption.
   3. A divider.

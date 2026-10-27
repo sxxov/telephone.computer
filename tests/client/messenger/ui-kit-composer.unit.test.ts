@@ -109,7 +109,7 @@ test("the row is the Attach menu, the field, the refine glyph and Send, in that 
   }
 });
 
-test("iOS: the row is one SwiftUI host and one glass container; Send is the prominent button, Attach and the glyph are not prominent", async () => {
+test("iOS: the row is one SwiftUI host and one container; Send is the prominent button, Attach and the glyph are not prominent, and the field is an opaque inset", async () => {
   for (const kind of IOS) {
     const tree = await drawOn(kind, { canSend: true });
     expect(nodes(tree, "SwiftHost")).toHaveLength(1);
@@ -120,12 +120,21 @@ test("iOS: the row is one SwiftUI host and one glass container; Send is the prom
       .filter((button) => !("label" in button.props))
       .map((button) => iosStyleOf(button));
     expect(styles).toEqual(["plain", "prominent"]);
-    expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("glass");
-    // The field's capsule is glass, and no glass sits inside it but the field's own pieces.
+    // Attach is the system menu on the kit's flat circle, not the system's glass button (AD1-1).
+    expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("plain");
+    // The field is an opaque inset capsule of the host's own, never glass: text scrolled behind it must not read through (AD1-26).
     const [capsule] = nodes(tree, "HStack").filter((stack) =>
-      modifiersOf(stack).some((modifier) => modifier.$type === "glassEffect"),
+      modifiersOf(stack).some((modifier) => modifier.$type === "background"),
     );
     expect(capsule).toBeDefined();
+    expect(
+      modifiersOf(capsule!).some(
+        (modifier) => modifier.$type === "glassEffect",
+      ),
+    ).toBe(false);
+    expect(modifierOf(capsule!, "background").style).toBe(
+      env.theme.color.surface.screen.inset,
+    );
     expect(
       nodes(capsule, "SwiftButton").every(
         (button) =>

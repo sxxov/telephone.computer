@@ -4,6 +4,7 @@ import { FadeOut } from "./parts/FadeOut";
 import { pressFeedback } from "../../primitives/press";
 import { Button } from "../../controls/Button";
 import { IconButton } from "../../controls/IconButton";
+import { Icon } from "../../primitives/Icon";
 import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
@@ -108,10 +109,13 @@ function FirstItem(
 }
 
 /**
- * The second suggestion, the same item as the first: one whole line, fading
- * out under a native gradient into the group's surface, at whatever text
- * size (a fixed cut sliced through its letters, AD0-84). It says there is
- * more, and opens the reply sheet.
+ * The second suggestion, the same item as the first (C137): its whole first
+ * line in the text's own tone, and the row dissolving into the group's surface
+ * under a native gradient that starts below the words, at whatever text size
+ * (a fixed cut sliced through its letters, AD0-84). It says there is more, and
+ * opens the reply sheet; the chevron up at its end is the strip's own, the
+ * mark of "brings the sheet up", so the row reads as a control and not as a
+ * dead, disabled line (AD1-14).
  */
 function FadedItem(
   props: r<{ text: string; label: string; onMore: () => void }>,
@@ -129,16 +133,28 @@ function FadedItem(
           theme,
           {
             minHeight: theme.size.hit,
-            justifyContent: "center",
             paddingHorizontal: theme.spacing[3],
-            paddingVertical: group.itemPadV,
+            paddingTop: group.itemPadV,
+            // The words sit in the upper part of the row; the fade takes the rest.
+            paddingBottom: group.itemPadV + theme.spacing[2],
           },
           { row: true },
         )}
       >
-        <Text textStyle="body" lines={1}>
-          {props.text}
-        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: theme.spacing[3],
+          }}
+        >
+          <View style={{ flex: 1 }}>
+            <Text textStyle="body" lines={1}>
+              {props.text}
+            </Text>
+          </View>
+          <Icon name="up" size="body" tone="secondary" />
+        </View>
       </Pressable>
       <FadeOut />
     </View>

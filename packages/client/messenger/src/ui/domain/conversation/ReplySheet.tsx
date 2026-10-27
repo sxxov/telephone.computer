@@ -8,6 +8,7 @@ import Animated from "react-native-reanimated";
 import { hitSlopFor } from "../../primitives/hit";
 import { SheetHandle } from "../../overlays/native/SheetHandle";
 import { Surface } from "../../primitives/Surface";
+import { Text } from "../../primitives/Text";
 import { CONVERSATION } from "../../theme/conversation";
 import { useTheme } from "../../theme/useTheme";
 import { useSheetDrag } from "./sheetDrag";
@@ -18,6 +19,8 @@ const { grabber } = CONVERSATION.sheet;
 const GESTURE_ROOT = { flex: 0 } as const;
 
 export type ReplySheetProps = {
+  /** The sheet's title, a fixed word of the product, never the person's or the message's: "Reply" by default (AD1-32). */
+  title?: string;
   /** How tall the sheet may be; its suggestions scroll inside it beyond. */
   maxHeight: number;
   /** The real reply, first, with a divider under it; null when there is none. */
@@ -81,8 +84,8 @@ function Handle(props: r<{ onCollapse: () => void; label: string }>) {
  * modal base with the sheet's corners, and draws no shadow: the timeline
  * behind it is dimmed by the modal scrim around the message it answers
  * (`Timeline`'s hold, §0 R-9, R3-26). Top to bottom: the drag handle, the
- * real reply with a divider under it, the suggestions (scrolling when they
- * need more room), and the "Ask…" field. Dragging the handle down about 300
+ * title, the real reply with a divider under it, the suggestions (scrolling
+ * when they need more room), and the "Ask…" field. Dragging the handle down about 300
  * points, a flick, or a tap on it shrinks the sheet back into its strip; it
  * rises into place as it appears.
  */
@@ -120,6 +123,21 @@ export function ReplySheet(props: r<ReplySheetProps>) {
               </View>
             </GestureDetector>
           </GestureHandlerRootView>
+          {/* iOS sets a sheet's title in the middle, Android's on the leading edge, as the kit's `Sheet` does. */}
+          <View
+            style={{
+              paddingHorizontal: inset,
+              paddingBottom: theme.spacing[3],
+            }}
+          >
+            <Text
+              textStyle="heading"
+              heading
+              align={theme.platform === "ios" ? "center" : "start"}
+            >
+              {props.title ?? "Reply"}
+            </Text>
+          </View>
           {props.replied !== null && (
             <View
               style={{

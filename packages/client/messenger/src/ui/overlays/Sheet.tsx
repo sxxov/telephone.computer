@@ -1,10 +1,18 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { View } from "react-native";
 import { Box } from "../primitives/Box";
 import { Stack } from "../primitives/Stack";
 import { Surface } from "../primitives/Surface";
 import { Text } from "../primitives/Text";
 import { useTheme } from "../theme/useTheme";
-import { SheetFrame, type SheetDetent } from "./native/sheetFrame";
+import {
+  SheetFrame,
+  SheetRoomContext,
+  useSheetRoom,
+  type SheetDetent,
+} from "./native/sheetFrame";
+
+export { useSheetRoom } from "./native/sheetFrame";
 
 export type SheetProps = {
   open: boolean;
@@ -23,6 +31,64 @@ export type SheetProps = {
 };
 
 /**
+ * What is inside the sheet: the modal surface, its heading and its content.
+ * It is drawn inside the frame, so it reads the room the frame leaves it.
+ */
+function SheetBody(props: r<SheetProps>) {
+  const theme = useTheme();
+  // Android's drag handle stands in a 48 dp area of its own above the content; iOS's grabber floats over it.
+  const ios = theme.platform === "ios";
+  const top = ios ? "section" : "none";
+  const groups = props.groups === true;
+  // What is left of the frame's room for the content once the title and the padding are taken off (AD1-18).
+  const room = useSheetRoom();
+  const [titleHeight, setTitleHeight] = useState(0);
+  const contentRoom =
+    room === null
+      ? null
+      : Math.max(
+          room -
+            (ios ? theme.layout.section : 0) -
+            titleHeight -
+            theme.layout.item -
+            theme.layout.section,
+          0,
+        );
+  const title =
+    props.title === undefined ? null : (
+      // iOS sets a sheet's title in the middle, as the system's sheets do; Android's stays on the leading edge (AD1-29).
+      <View
+        onLayout={(event) => setTitleHeight(event.nativeEvent.layout.height)}
+      >
+        <Text textStyle="heading" heading {...(ios ? { align: "center" } : {})}>
+          {props.title}
+        </Text>
+      </View>
+    );
+  return (
+    <Surface level="base" context="modal">
+      <Stack
+        gap="item"
+        padding={{
+          horizontal: groups ? "none" : "screenMargin",
+          top,
+          bottom: "section",
+        }}
+      >
+        {groups && title !== null ? (
+          <Box padding={{ horizontal: "screenMargin" }}>{title}</Box>
+        ) : (
+          title
+        )}
+        <SheetRoomContext.Provider value={contentRoom}>
+          {props.children}
+        </SheetRoomContext.Provider>
+      </Stack>
+    </Surface>
+  );
+}
+
+/**
  * A sheet over the screen (DC-12), the one sheet of the app that is not a
  * route: SwiftUI's sheet with the grabber on iOS, Material's modal bottom
  * sheet with its handle on Android; detents; the modal surface with its
@@ -33,38 +99,13 @@ export type SheetProps = {
  * that is a route takes `SheetScreen` instead.
  */
 export function Sheet(props: r<SheetProps>) {
-  // Android's drag handle stands in a 48 dp area of its own above the content; iOS's grabber floats over it.
-  const top = useTheme().platform === "android" ? "none" : "section";
-  const groups = props.groups === true;
-  const title =
-    props.title === undefined ? null : (
-      <Text textStyle="heading" heading>
-        {props.title}
-      </Text>
-    );
   return (
     <SheetFrame
       open={props.open}
       onDismiss={props.onDismiss}
       {...(props.detents === undefined ? {} : { detents: props.detents })}
     >
-      <Surface level="base" context="modal">
-        <Stack
-          gap="item"
-          padding={{
-            horizontal: groups ? "none" : "screenMargin",
-            top,
-            bottom: "section",
-          }}
-        >
-          {groups && title !== null ? (
-            <Box padding={{ horizontal: "screenMargin" }}>{title}</Box>
-          ) : (
-            title
-          )}
-          {props.children}
-        </Stack>
-      </Surface>
+      <SheetBody {...props} />
     </SheetFrame>
   );
 }

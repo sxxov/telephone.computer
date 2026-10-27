@@ -1,5 +1,4 @@
 import { Pressable, useWindowDimensions, View } from "react-native";
-import { GlassSurface } from "./parts/GlassSurface";
 import { pressFeedback } from "../../primitives/press";
 import { IconButton } from "../../controls/IconButton";
 import { Icon } from "../../primitives/Icon";
@@ -28,8 +27,8 @@ export type ReplyStripProps = {
 
 /**
  * The suggestions' count in a capsule: the number alone, no decoration
- * (AD0-49, AD0-33). On iOS's glass the quiet inset fill shows; on Android the
- * strip is itself the inset tone, so the capsule is the raised step on it.
+ * (AD0-49, AD0-33). The strip is the inset tone on both platforms, so the
+ * capsule is the raised step on it.
  */
 function Count(props: r<{ count: number }>) {
   const theme = useTheme();
@@ -45,8 +44,7 @@ function Count(props: r<{ count: number }>) {
         justifyContent: "center",
         paddingHorizontal: theme.spacing[3],
         borderRadius: strip.countHeight / 2,
-        backgroundColor:
-          theme.platform === "ios" ? screen.inset : screen.raised,
+        backgroundColor: screen.raised,
       }}
     >
       <Text textStyle="caption" strong>
@@ -156,20 +154,27 @@ function Row(props: r<ReplyStripProps>) {
  */
 export function ReplyStrip(props: r<ReplyStripProps>) {
   const theme = useTheme();
+  // The inset tone of every field, flat on both platforms: no glass, rim or shadow (AD1-1).
   return (
-    <GlassSurface radius={theme.radius.card}>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Row {...props} />
-        </View>
-        <IconButton
-          icon="close"
-          emphasis="tertiary"
-          size="small"
-          accessibilityLabel={props.closeLabel}
-          onPress={props.onClose}
-        />
+    <View
+      style={{
+        flexDirection: "row",
+        alignItems: "center",
+        borderRadius: theme.radius.card,
+        overflow: "hidden",
+        backgroundColor: theme.color.surface.screen.inset,
+      }}
+    >
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Row {...props} />
       </View>
-    </GlassSurface>
+      <IconButton
+        icon="close"
+        emphasis="tertiary"
+        size="small"
+        accessibilityLabel={props.closeLabel}
+        onPress={props.onClose}
+      />
+    </View>
   );
 }

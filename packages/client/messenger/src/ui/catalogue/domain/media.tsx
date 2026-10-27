@@ -127,7 +127,7 @@ export function MessageFilePage() {
   return (
     <Variants>
       <Variant name="Only named">
-        <MessageFile title="Voice message" />
+        <MessageFile title="Voice message" icon="voice" />
       </Variant>
       <Variant name="Opens in the system's viewer">
         <MessageFile title="File" openLabel="Open File" onOpen={NOTHING} />

@@ -1,5 +1,5 @@
 import { GlassEffectContainer, HStack, RNHostView } from "@expo/ui/swift-ui";
-import { frame, glassEffect } from "@expo/ui/swift-ui/modifiers";
+import { background, frame, shapes } from "@expo/ui/swift-ui/modifiers";
 import { useState } from "react";
 import {
   useWindowDimensions,
@@ -8,6 +8,7 @@ import {
 } from "react-native";
 import { NativeHost } from "../../../primitives/NativeHost";
 import { iconLook, SwiftIconButton } from "../../../controls/IconButton";
+import { useQuietFill } from "../../../controls/look";
 import { MessageInput } from "../../../fields/MessageInput";
 import { SwiftMenuPart } from "../../../overlays/native/MenuIos";
 import { menuSpec } from "../../../overlays/native/menuItems";
@@ -15,7 +16,7 @@ import { useTheme } from "../../../theme/useTheme";
 import { attachForm, NOTHING } from "./attach";
 import type { ComposerRowProps } from "./types";
 
-/** The Attach part: the system menu on a glass circle, or the same circle switched off. */
+/** The Attach part: the system menu on the kit's flat circle, or the same circle switched off. */
 function Attach(props: r<ComposerRowProps>) {
   const form = attachForm(props);
   const { attach } = props;
@@ -61,12 +62,12 @@ function textWidth(
 }
 
 /**
- * iOS: the row is one Liquid Glass group in one SwiftUI host, so its pieces
- * are native glass that reacts to touch and blends with its neighbours: the
- * Attach button (a glass circle with the system menu), the field on a glass
- * capsule with the refine glyph inside it (the text input is React Native's,
- * hosted in the capsule), and Send as the prominent glass button. The host
- * takes its height from the field, which grows with what is typed.
+ * iOS: the row is one group in one SwiftUI host, so its pieces are laid out
+ * together: the Attach button (the kit's flat circle with the system menu),
+ * the field on an opaque inset fill with the refine glyph inside it (the text
+ * input is React Native's, hosted in the field), and Send as the prominent
+ * button. The host takes its height from the field, which grows with what is
+ * typed.
  */
 export function ComposerRowIos(props: r<ComposerRowProps>) {
   const theme = useTheme();
@@ -74,6 +75,7 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
   const hit = theme.size.hit;
   const gap = theme.layout.item;
   const disabled = props.disabled === true;
+  const field = useQuietFill(theme);
   const window = useWindowDimensions();
   // The row's width, read from its own layout; until then, the window less the margins it floats in.
   const [row, setRow] = useState(window.width - 2 * theme.spacing[3]);
@@ -101,11 +103,13 @@ export function ComposerRowIos(props: r<ComposerRowProps>) {
               spacing={0}
               modifiers={[
                 frame({ minHeight: hit }),
-                glassEffect({
-                  glass: { variant: "regular" },
-                  shape: "roundedRectangle",
-                  cornerRadius: theme.radius.messageField,
-                }),
+                // An opaque inset field like every other: text scrolled behind a glass one read through it (AD1-1, AD1-26).
+                background(
+                  field,
+                  shapes.roundedRectangle({
+                    cornerRadius: theme.radius.messageField,
+                  }),
+                ),
               ]}
             >
               <RNHostView matchContents={{ vertical: true }}>

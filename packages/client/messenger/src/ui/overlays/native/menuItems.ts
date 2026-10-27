@@ -31,16 +31,37 @@ export function menuRuns(items: readonly r<MenuItem>[]): MenuRun[] {
 export type MenuSymbols = (name: IconName) => ImageSourcePropType | null;
 
 /**
+ * Whether any item of a menu leads with something: a glyph, or a check (the
+ * picked item of a menu that picks one, or an item that says whether it is
+ * picked). Then every item keeps that leading slot, so the labels of the whole
+ * menu stand on one edge (AD1-22).
+ */
+export function menuLeads(
+  items: readonly r<MenuItem>[],
+  choice: boolean,
+): boolean {
+  return (
+    choice ||
+    items.some(
+      (item: r<MenuItem>) =>
+        item.icon !== undefined || item.selected !== undefined,
+    )
+  );
+}
+
+/**
  * An item as the Material module's menu takes it: its glyph's file, its
  * check when the menu picks one (`choice`) or the item says it is picked,
  * red when it loses something, dimmed when it takes no choice, and its group.
- * In a menu that picks one, an item without a glyph keeps a glyph's room, so
- * every label lines up with the picked one's check (ui.md 1.10, Menus).
+ * In a menu where any item leads with a glyph or a check (`leads`, from
+ * `menuLeads`), an item without one keeps a glyph's room, so every label lines
+ * up with the others' (ui.md 1.10, Menus).
  */
 export function nativeMenuItem(
   item: r<MenuItem>,
   symbols: MenuSymbols,
   choice: boolean,
+  leads: boolean = choice,
 ): NativeMenuItem {
   const glyph = item.icon === undefined ? "" : symbolFile(symbols(item.icon));
   const checked = choice ? item.selected === true : item.selected;
@@ -48,7 +69,7 @@ export function nativeMenuItem(
     key: item.key,
     label: item.label,
     ...(glyph === "" ? {} : { icon: glyph }),
-    ...(glyph === "" && choice ? { keepsRoom: true } : {}),
+    ...(glyph === "" && leads ? { keepsRoom: true } : {}),
     ...(checked === undefined ? {} : { checked }),
     ...(item.tone === "destructive" ? { destructive: true } : {}),
     ...(item.disabled === true ? { disabled: true } : {}),

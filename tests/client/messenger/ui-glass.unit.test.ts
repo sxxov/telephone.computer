@@ -15,10 +15,6 @@ import {
 // glass, and glass that sits together shares one container.
 
 const Composer = await load("domain/conversation/Composer.tsx", "Composer");
-const GlassSurface = await load(
-  "domain/conversation/parts/GlassSurface.tsx",
-  "GlassSurface",
-);
 const Row = await load("lists/Row.tsx", "Row");
 const Badge = await load("identity/Badge.tsx", "Badge");
 const Avatar = await load("identity/Avatar.tsx", "Avatar");
@@ -78,10 +74,10 @@ function stacked(over: r<Record<string, unknown>> = {}) {
   });
 }
 
-test("the composer's row is one glass group in one SwiftUI host; the pieces above it, the chip included, draw no glass of their own (AD1-1)", () => {
+test("the composer's row is one group in one SwiftUI host, its field opaque and flat; the pieces above it draw no glass of their own (AD1-1, AD1-26)", () => {
   useThemeKind("ios");
   const tree = stacked();
-  // React Native glass is not used: the row's glass is the host's, so the attach menu, the field's capsule and Send blend.
+  // React Native glass is not used, and the row draws none of its own: it is one SwiftUI group.
   expect(nodes(tree, "GlassContainer")).toHaveLength(0);
   expect(nodes(tree, "GlassView")).toHaveLength(0);
   const rows = nodes(tree, "GlassEffectContainer").filter(
@@ -90,10 +86,10 @@ test("the composer's row is one glass group in one SwiftUI host; the pieces abov
   expect(rows).toHaveLength(1);
   expect(rows[0]?.props.spacing).toBe(8);
   // The attach button, the field's capsule and Send are inside it, in one row aligned at the bottom.
-  // Send is the kit's flat accent circle (AD1-1): the attach menu and the field are its two glass pieces.
   const [row] = nodes(rows[0], "HStack");
   expect(row?.props).toMatchObject({ alignment: "bottom", spacing: 8 });
-  expect(glassIn(rows[0]).length).toBe(2);
+  // The field is an opaque inset (AD1-26); Attach and Send are the kit's flat circles (AD1-1).
+  expect(glassIn(rows[0]).length).toBe(0);
   // The chip is its own host, flat like every kit fill, and the notice is a surface, not glass.
   expect(nodes(tree, "SwiftHost")).toHaveLength(2);
 });
@@ -111,7 +107,8 @@ test("no glass is drawn inside other glass, in the composer on either platform",
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const tree = stacked();
-    expect(glassIn(tree).length).toBeGreaterThanOrEqual(2);
+    // The composer draws no glass at all now (AD1-1, AD1-26), so none can sit inside another.
+    expect(glassIn(tree).length).toBe(0);
     expect(glassInsideGlass(tree)).toEqual([]);
   }
   useThemeKind("android");
@@ -119,17 +116,6 @@ test("no glass is drawn inside other glass, in the composer on either platform",
   // Android has no glass: Material surfaces, in a plain column.
   expect(glassIn(android)).toEqual([]);
   expect(nodes(android, "GlassContainer")).toHaveLength(0);
-});
-
-test("glass surfaces take no tone, so there is no sheet or backdrop glass of the app's own", () => {
-  useThemeKind("ios");
-  const [glass] = nodes(
-    draw(GlassSurface, { tone: "tint", radius: 20, children: "x" }),
-    "GlassView",
-  );
-  // The same plain glass whatever is asked: no tint, no stand-in fill.
-  expect(glass?.props.tintColor).toBeUndefined();
-  expect(glass?.props.glassEffectStyle).toBe("regular");
 });
 
 test("glass is never drawn on content: rows and the marks in them have none, on either platform (a chip is a button, glass on iOS by §0 R-3)", () => {

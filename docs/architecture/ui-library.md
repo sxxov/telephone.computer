@@ -117,7 +117,7 @@ Dependency rule: `app/` and the `.tsx` files in `src/features/*/{screens,compone
 (§9.1): `src/ui/index.ts`, `src/lib/index.ts`, React, expo-router's navigation hooks and `Stack.Screen` options,
 TanStack Query, the contracts packages, and their own feature's modules. `src/ui` may import `src/lib`; `src/lib`
 imports nothing from `src/ui` or React Native views. Native UI sources (`@expo/ui/*`, the local modules,
-react-native-screens header and search APIs, `expo-glass-effect`, FlashList, gesture handler) are imported only inside
+react-native-screens header and search APIs, FlashList, gesture handler) are imported only inside
 `src/ui`. `src/ui/index.ts` does not export `useTheme`, the platform or raw scales, so a screen cannot pick a token
 even by mistake. `src/ui/components/Avatar.tsx`'s import from `features/media` moves to `lib/names.ts`.
 

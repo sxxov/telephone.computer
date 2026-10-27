@@ -210,6 +210,10 @@ test("an attachment that is not a photo is named, and a handler makes it a butto
     const named = draw(MessageFile, { title: "Voice message" });
     expect(text(named)).toBe("Voice message");
     expect(iconNames(named)).toEqual(["document"]);
+    // Its glyph can say what it is: a voice message's waveform (AD0-96).
+    expect(
+      iconNames(draw(MessageFile, { title: "Voice message", icon: "voice" })),
+    ).toEqual(["voice"]);
     expect(nodes(named, "Pressable")).toHaveLength(0);
     let opened = 0;
     const file = draw(MessageFile, {

@@ -517,7 +517,14 @@ test("a drawn photo is labelled Photo and a photo that failed says why; other at
   expect(text(failed)).toContain("Photo too large to show here");
   const voice = draw(MessageMedia, { kind: "voice", image: null, frame });
   expect(text(voice)).toBe("Voice message");
-  expect(glyphs(voice)).toEqual(["document"]);
+  // A voice message or audio has the waveform, not the document glyph (AD0-96); a file keeps the document.
+  expect(glyphs(voice)).toEqual(["voice"]);
+  expect(
+    glyphs(draw(MessageMedia, { kind: "audio", image: null, frame })),
+  ).toEqual(["voice"]);
+  expect(
+    glyphs(draw(MessageMedia, { kind: "file", image: null, frame })),
+  ).toEqual(["document"]);
   expect(labelled(drawn, "Photo")).toHaveLength(1);
 });
 

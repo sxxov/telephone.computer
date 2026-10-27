@@ -25,6 +25,7 @@ import {
 } from "../../index";
 import { Cluster, NOTHING, Note, Variant, Variants } from "../Demo";
 import { OnConversation } from "../domain/conversation";
+import { sampleClock } from "../sampleTime";
 
 /** The query a page opens a state with (`?open=choose`), so a capture needs no tap. */
 function useOpened(): string | undefined {
@@ -114,6 +115,8 @@ const SAMPLE_CORNERS = {
 } as const;
 
 function Message() {
+  // The time as the phone writes it (AD0-88), the same formatter the conversation uses.
+  const time = sampleClock(8, 44);
   return (
     <Bubble
       view={{
@@ -123,12 +126,12 @@ function Message() {
         quote: null,
         text: TEXT,
         removed: false,
-        time: "08:44",
+        time,
         sentAt: 0,
         edited: false,
         status: null,
         photo: false,
-        label: `${TEXT}, 08:44`,
+        label: `${TEXT}, ${time}`,
       }}
       words={() => <Text textStyle="body">{TEXT}</Text>}
       media={null}

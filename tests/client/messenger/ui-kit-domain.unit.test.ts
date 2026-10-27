@@ -1,4 +1,13 @@
-import { createElement } from "./ui.support";
+import { expect, test } from "bun:test";
+import {
+  createElement,
+  draw,
+  nodes,
+  styleOf,
+  text,
+  useThemeKind,
+  type Component,
+} from "./ui.support";
 import { folderContract, kitModule, noop } from "./ui-kit.support";
 
 // RFC §7.10: ChatRow; Bubble, the Timeline shell, ConversationHeader, Composer, the inline suggestions,
@@ -315,4 +324,30 @@ folderContract("domain/gallery", ["MediaGrid", "MediaStrip", "MediaTile"], {
     },
     shows: "Video, 0:42",
   },
+});
+
+// The reply sheet is titled, as every sheet is (AD1-32): a fixed word, in the middle on iOS and at the leading edge on Android.
+const conversation = await kitModule("domain/conversation/index.ts");
+const SHEET = {
+  maxHeight: 400,
+  replied: null,
+  suggestions: "Yes",
+  ask: "Ask",
+  onCollapse: noop,
+  collapseLabel: "Hide reply suggestions",
+  onLayout: noop,
+};
+
+test("the reply sheet has a title, centred on iOS and on the leading edge on Android, which a caller may name but never needs to", () => {
+  useThemeKind("ios");
+  const ios = draw(conversation.ReplySheet as Component, SHEET);
+  const heading = nodes(ios, "Text").find((node) => text(node) === "Reply");
+  expect(styleOf(heading!).textAlign).toBe("center");
+  useThemeKind("android");
+  const android = draw(conversation.ReplySheet as Component, {
+    ...SHEET,
+    title: "Answer",
+  });
+  const named = nodes(android, "Text").find((node) => text(node) === "Answer");
+  expect(styleOf(named!).textAlign).toBe("left");
 });

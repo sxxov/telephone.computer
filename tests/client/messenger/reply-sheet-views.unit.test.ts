@@ -143,8 +143,10 @@ test("an option that came from memories says how many; one memory opens its sour
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
     "From 2 memories. Lists its memories",
   );
-  expect(menu!.props.label).toBe("From 2 memories");
-  expect(menu!.props.systemImage).toBe("cloud");
+  // Its trigger is the kit's flat capsule with the words and the Memory symbol (AD1-1).
+  expect(menu!.props.label).toMatchObject({
+    props: { spec: { label: "From 2 memories", icon: "memory" } },
+  });
   const items = nodes(menu, "SwiftButton");
   expect(items.map((item) => item.props.label)).toEqual([
     "Memory 1",
@@ -191,9 +193,8 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
   expect(text(open)).toBe("From 1 memory");
   // The menu's trigger, with the same symbol.
   const [menu] = nodes(tree, "SwiftMenu");
-  expect(menu?.props).toMatchObject({
-    label: "From 2 memories",
-    systemImage: "cloud",
+  expect(menu?.props.label).toMatchObject({
+    props: { spec: { label: "From 2 memories", icon: "memory" } },
   });
   // Android: the fact is the same label, the chip that opens sources the small tonal button in a 48 dp area, and the menu is the Material module's.
   onAndroid();
@@ -409,11 +410,16 @@ test("the strip shows the sender's name in the secondary tone, cut to a line, ov
 
 test("the strip is an ordinary row, never a sheet: one floating control, with full touch targets and press feedback", () => {
   const { tree } = strip();
-  // A floating control like the reply bar: one glass row, nothing drawn as a sheet.
-  expect(nodes(tree, "GlassView")).toHaveLength(1);
-  expect(styleOf(nodes(tree, "GlassView")[0]!).borderTopLeftRadius).toBe(
-    env.theme.radius.card,
+  // A flat inset row on both platforms (no glass, rim or shadow, AD1-1), nothing drawn as a sheet.
+  expect(nodes(tree, "GlassView")).toHaveLength(0);
+  const surface = nodes(tree, "View").find(
+    (node) =>
+      styleOf(node).backgroundColor === env.theme.color.surface.screen.inset,
   );
+  expect(styleOf(surface!)).toMatchObject({
+    borderRadius: env.theme.radius.card,
+    overflow: "hidden",
+  });
   expect(nodes(tree, "ScrollView")).toHaveLength(0);
   expect(nodes(tree, "GestureDetector")).toHaveLength(0);
   const button = labelled(

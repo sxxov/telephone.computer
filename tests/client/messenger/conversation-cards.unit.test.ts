@@ -193,7 +193,7 @@ test("the second suggestion is the same item as the first, fading out under a na
     node.props.numberOfLines,
   ]);
   expect(lines).toContainEqual([OPTIONS[0]!, 3]);
-  // The second is one whole line, never cut through its letters, and fades: clear at its top to the group's own surface at its bottom, a native vector gradient.
+  // The second is one whole line, never cut through its letters, and fades: clear down to its middle, then to the group's own surface at its bottom, a native vector gradient (the words stay legible, AD1-14).
   expect(lines).toContainEqual([OPTIONS[1]!, 1]);
   expect(styleOf(boxes[1]!).maxHeight).toBeUndefined();
   const [fade] = nodes(boxes[1], "Svg");
@@ -206,12 +206,15 @@ test("the second suggestion is the same item as the first, fading out under a na
   const surface = COLOR_ROLES.surface.screen.raised.ios[env.theme.scheme];
   const stops = nodes(fade, "Stop").map((stop) => stop.props);
   expect(stops).toEqual([
-    { offset: "0", stopColor: surface, stopOpacity: 0 },
-    { offset: "0.85", stopColor: surface, stopOpacity: 1 },
+    { offset: "0.5", stopColor: surface, stopOpacity: 0 },
+    { offset: "1", stopColor: surface, stopOpacity: 1 },
   ]);
   expect(nodes(fade, "Path")[0]?.props.fill).toBe("url(#fade)");
   // Only the second item fades.
   expect(nodes(boxes[0], "Svg")).toHaveLength(0);
+  // The row says what it does: the strip's own chevron up, "brings the sheet up", is at its end (AD1-14).
+  expect(nodes(boxes[1], "SymbolView")).toHaveLength(1);
+  expect(nodes(boxes[0], "SymbolView")).toHaveLength(0);
 });
 
 test("the items have press feedback: iOS highlights a pressed one, Android ripples", async () => {

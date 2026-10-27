@@ -363,15 +363,16 @@ function drawnRows(tree: unknown): Place[] {
     const scrims = views.filter(
       (node) => styleOf(node).backgroundColor === scrim,
     );
-    if (scrims.length === 0) return "none";
-    // The rows after the held one keep their place but are not drawn, touched or read out.
+    // The rows after the held one keep their place but are not drawn, touched or read out, and carry no scrim of their own: the dock's one scrim dims what is under the sheet (AD1-32).
     const covered = views.find((node) => styleOf(node).opacity === 0);
     if (covered !== undefined) {
+      expect(scrims).toHaveLength(0);
       const row = views.find((node) => node.props.pointerEvents === "none");
       expect(row?.props.accessibilityElementsHidden).toBe(true);
       expect(row?.props.importantForAccessibility).toBe("no-hide-descendants");
       return "covered";
     }
+    if (scrims.length === 0) return "none";
     // The held row has the scrim under its content; the rows above it, over theirs.
     const content = views.findIndex(
       (node) => node.props.testID !== undefined || text(node) !== "",
@@ -380,7 +381,7 @@ function drawnRows(tree: unknown): Place[] {
   });
 }
 
-test("the timeline holds the sheet's message: the modal scrim over the rows above it and under it, the rows after it hidden; it lets go when the reader drags, and goes back when the sheet goes", () => {
+test("the timeline holds the sheet's message: the modal scrim over the rows above it and under it, the rows after it hidden with no scrim of their own; it lets go when the reader drags, and goes back when the sheet goes", () => {
   useThemeKind("ios-glass");
   const index = indexOf(second.messageId);
   const held = timeline({ key: second.targetKey, index, above: 320 });

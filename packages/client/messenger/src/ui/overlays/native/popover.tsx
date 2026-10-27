@@ -14,6 +14,7 @@ import {
 import {
   accessibilityLabel,
   buttonStyle,
+  fixedSize,
   font,
   foregroundStyle,
   frame,
@@ -80,6 +81,8 @@ export function IosInfoPopover(
             modifiers={[
               padding({ all: theme.spacing[6] }),
               frame({ maxWidth: READABLE_WIDTH, alignment: "leading" }),
+              // The popover takes the height its wrapped text needs: it is sized from the content's ideal size, which was one line (AD1-30).
+              fixedSize({ horizontal: false, vertical: true }),
             ]}
           >
             <NativeText textStyle="sectionHeader">

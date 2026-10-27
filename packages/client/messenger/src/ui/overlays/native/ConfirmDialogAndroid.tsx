@@ -3,12 +3,16 @@ import {
   Column,
   FlowRow,
   Host,
+  Shape,
   Text as ComposeText,
   TextButton,
   TextField,
   useNativeState,
+  type TextFieldColors,
 } from "@expo/ui/jetpack-compose";
 import { fillMaxWidth } from "@expo/ui/jetpack-compose/modifiers";
+import { textFieldColors } from "../../fields/colors";
+import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { NATIVE_ANCHOR } from "../../theme/sizes";
 import { useTheme } from "../../theme/useTheme";
@@ -19,14 +23,44 @@ import type {
   ConfirmDialogProps,
 } from "./ConfirmDialog";
 
-/** The text field of a dialog that asks for text: Material's `TextField`, which keeps its own text and reports each change. */
+/**
+ * The dialog field's colours: the kit's text field (`textFieldColors`) on the
+ * modal's inset tone, a flat fill with no line under it at rest or in focus;
+ * focus shows in the caret and the label (AD1-21).
+ */
+function dialogFieldColors(theme: r<Theme>): TextFieldColors {
+  const inset = theme.color.surface.modal.inset;
+  const clear = "transparent";
+  return {
+    ...textFieldColors(theme),
+    focusedContainerColor: inset,
+    unfocusedContainerColor: inset,
+    disabledContainerColor: inset,
+    errorContainerColor: inset,
+    focusedLabelColor: theme.color.text.primary,
+    focusedIndicatorColor: clear,
+  };
+}
+
+/** The text field of a dialog that asks for text: Material's `TextField` in the kit's field look, which keeps its own text and reports each change. */
 function Field(props: r<{ field: ConfirmDialogField }>) {
+  const theme = useTheme();
   const value = useNativeState(props.field.value);
+  const radius = theme.radius.card;
   return (
     <TextField
       value={value}
       onValueChange={props.field.onChangeText}
       singleLine
+      colors={dialogFieldColors(theme)}
+      shape={Shape.RoundedCorner({
+        cornerRadii: {
+          topStart: radius,
+          topEnd: radius,
+          bottomStart: radius,
+          bottomEnd: radius,
+        },
+      })}
       keyboardOptions={{
         capitalization: props.field.autoCapitalize ?? "sentences",
         autoCorrectEnabled: false,

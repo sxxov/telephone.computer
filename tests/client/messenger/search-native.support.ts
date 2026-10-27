@@ -109,6 +109,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   padding: modifier("padding"),
   pickerStyle: modifier("pickerStyle", "style"),
+  presentationBackground: modifier("presentationBackground", "style"),
   presentationDetents: modifier("presentationDetents", "detents"),
   presentationDragIndicator: modifier(
     "presentationDragIndicator",

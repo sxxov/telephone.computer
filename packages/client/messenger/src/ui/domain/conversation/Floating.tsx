@@ -42,7 +42,11 @@ export type ComposerDockProps = {
   /**
    * The reply sheet is up: the dock's surroundings take the modal scrim, as
    * the timeline around the held message does (§0 R-9, R3-26), so the sheet
-   * and the composer stand out by tone, with no shadow.
+   * and the composer stand out by tone, with no shadow. It starts where the
+   * held message ends, the gap above the dock (`backdropAbove`, the room the
+   * timeline keeps between its content and the composer) included: one scrim
+   * over the page, with no bright line between the message and the sheet and
+   * never a second scrim over the message or its band (AD1-32).
    */
   dimmed: boolean;
   children: ReactNode;
@@ -53,7 +57,8 @@ export type ComposerDockProps = {
  * composer under it, 12 from the screen's sides. Android: the composer's
  * pieces sit on the page colour, which runs to the screen's edges and bottom,
  * so the timeline scrolls behind an opaque area as under a bottom app bar
- * (M3); iOS keeps its glass over the content.
+ * (M3); on iOS the composer's fields are opaque and the page's scroll edge
+ * effect fades the timeline out under it.
  */
 export function ComposerDock(props: r<ComposerDockProps>) {
   const theme = useTheme();
@@ -61,7 +66,6 @@ export function ComposerDock(props: r<ComposerDockProps>) {
     position: "absolute",
     left: -float.side,
     right: -float.side,
-    top: -float.backdropAbove,
     bottom: -props.bottom,
   } as const;
   return (
@@ -78,16 +82,33 @@ export function ComposerDock(props: r<ComposerDockProps>) {
       {theme.platform === "android" && (
         <View
           pointerEvents="none"
-          style={[behind, { backgroundColor: theme.color.surface.screen.base }]}
+          style={[
+            behind,
+            {
+              top: -float.backdropAbove,
+              backgroundColor: theme.color.surface.screen.base,
+            },
+          ]}
         />
       )}
       {props.dimmed && (
         <View
           pointerEvents="none"
-          style={[behind, { backgroundColor: theme.color.scrim.modal }]}
+          style={[
+            behind,
+            {
+              top: -float.backdropAbove,
+              backgroundColor: theme.color.scrim.modal,
+            },
+          ]}
         />
       )}
-      {props.children}
+      {theme.platform === "ios" && scrollEdgeAvailable() ? (
+        // The timeline fades out under the composer, as under the system's own bars, so no message reads through or beside it (AD1-26).
+        <ScrollEdgeView>{props.children}</ScrollEdgeView>
+      ) : (
+        props.children
+      )}
     </View>
   );
 }

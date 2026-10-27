@@ -232,10 +232,6 @@ await mock.module(resolved("@sentry/react-native"), () => ({
   },
   wrap: (root: unknown) => root,
 }));
-await mock.module(resolved("expo-glass-effect"), () => ({
-  GlassView: "GlassView",
-  GlassContainer: "GlassContainer",
-}));
 await mock.module(resolved("react-native-safe-area-context"), () => ({
   SafeAreaProvider: "SafeAreaProvider",
   useSafeAreaInsets: () => env.insets,

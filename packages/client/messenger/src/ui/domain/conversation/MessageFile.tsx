@@ -5,9 +5,14 @@ import { Text } from "../../primitives/Text";
 import { Touchable } from "../../primitives/Touchable";
 import { useTheme } from "../../theme/useTheme";
 
+/** The glyph before the name: a document, or a voice message's waveform (AD0-96). */
+type MessageFileIcon = "document" | "voice";
+
 export type MessageFileProps = {
   /** What it is, or what is happening to it while it is on its way: "Voice message", "Opening…". */
   title: string;
+  /** What it is, as a glyph: a document by default. */
+  icon?: MessageFileIcon;
   /** Opens it in the system's viewer; without it the attachment is only named. */
   onOpen?: () => void;
   /** What a screen reader says for the button that opens it: "Open Voice message". */
@@ -26,7 +31,11 @@ export function MessageFile(props: r<MessageFileProps>) {
   const theme = useTheme();
   const row = (
     <Stack direction="horizontal" gap="item" align="center">
-      <Icon name="document" size="supporting" tone="secondary" />
+      <Icon
+        name={props.icon ?? "document"}
+        size="supporting"
+        tone="secondary"
+      />
       <Text textStyle="supporting" tone="secondary">
         {props.title}
       </Text>

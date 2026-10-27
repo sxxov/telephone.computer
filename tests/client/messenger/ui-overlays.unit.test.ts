@@ -17,6 +17,7 @@ import {
 import { warmRoles } from "./ui-glyph.support";
 import { kitModule, noop, words } from "./ui-kit.support";
 import { keyboard } from "./ui-motion.support";
+import { DRAG_HANDLE } from "../../../packages/client/messenger/src/ui/theme/expressive";
 
 // The overlays' rules (UL-14, ui-library.md §7.5): one menu on each platform
 // (the system menu, the Material module's), the message long press on the
@@ -71,7 +72,7 @@ async function onAndroid(
   return tree;
 }
 
-test("a menu on iOS is the system menu on a glass trigger: groups are sections, a loss is destructive, a choice is the system's checked toggle", () => {
+test("a menu on iOS is the system menu on the kit's flat trigger, not glass: groups are sections, a loss is destructive, a choice is the system's checked toggle", () => {
   useThemeKind("ios");
   const chosen: string[] = [];
   const tree = draw(Menu, {
@@ -80,8 +81,11 @@ test("a menu on iOS is the system menu on a glass trigger: groups are sections, 
     onSelect: (key: string) => chosen.push(key),
   });
   const [menu] = nodes(tree, "SwiftMenu");
-  expect(modifierOf(menu!, "buttonStyle").style).toBe("glass");
-  expect(modifierOf(menu!, "buttonBorderShape").shape).toBe("circle");
+  // The trigger is the kit's flat fill (AD1-1), so the system's glass button style is not asked for.
+  expect(modifierOf(menu!, "buttonStyle").style).toBe("plain");
+  expect(menu?.props.label).toMatchObject({
+    props: { spec: { icon: "more", label: undefined } },
+  });
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe("More");
   const [section] = nodes(menu, "Section");
   expect(nodes(section, "SwiftButton").map((b) => b.props.label)).toEqual([
@@ -107,8 +111,9 @@ test("a menu on iOS is the system menu on a glass trigger: groups are sections, 
     onSelect: noop,
   });
   const [capsule] = nodes(sort, "SwiftMenu");
-  expect(capsule?.props.label).toBe("Sort");
-  expect(modifierOf(capsule!, "buttonBorderShape").shape).toBe("capsule");
+  expect(capsule?.props.label).toMatchObject({
+    props: { spec: { label: "Sort", icon: "sort" } },
+  });
   expect(modifierOf(capsule!, "accessibilityLabel").label).toBe(
     "Sort, Newest first",
   );
@@ -137,7 +142,9 @@ test("a menu trigger with words may name itself to a screen reader when the word
     onSelect: noop,
   });
   const [menu] = nodes(tree, "SwiftMenu");
-  expect(menu?.props.label).toBe("From 2 memories");
+  expect(menu?.props.label).toMatchObject({
+    props: { spec: { label: "From 2 memories", icon: "memory" } },
+  });
   expect(modifierOf(menu!, "accessibilityLabel").label).toBe(
     "From 2 memories. Lists its memories",
   );
@@ -203,6 +210,44 @@ test("a menu on Android is the Material module's menu with glyphs, groups, the d
     [true, true],
     [false, true],
   ]);
+});
+
+test("on Android a menu where any item leads with a check or a glyph keeps that slot in every item, so the labels of each group stand on one edge (AD1-22)", async () => {
+  // Newest first is picked (a check), Oldest first is not, and Share leads with a glyph; Restore purchase has neither.
+  const mixed = await onAndroid(Menu, {
+    trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
+    items: [
+      { key: "new", label: "Newest first", selected: true, group: "sort" },
+      { key: "old", label: "Oldest first", selected: false, group: "sort" },
+      { key: "star", label: "Star", icon: "star", group: "more" },
+      { key: "restore", label: "Restore purchase", group: "more" },
+    ],
+    onSelect: noop,
+  });
+  const items = nodes(mixed, "MenuButtonView")[0]?.props.items as Record<
+    string,
+    unknown
+  >[];
+  expect(items.map((item) => [item.key, item.keepsRoom])).toEqual([
+    ["new", true],
+    ["old", true],
+    ["star", undefined],
+    ["restore", true],
+  ]);
+  // A menu of plain actions keeps no slot: nothing to line up.
+  const plain = await onAndroid(Menu, {
+    trigger: { kind: "icon", icon: "more", accessibilityLabel: "More" },
+    items: [
+      { key: "a", label: "Copy link" },
+      { key: "b", label: "Restore purchase" },
+    ],
+    onSelect: noop,
+  });
+  const labels = nodes(plain, "MenuButtonView")[0]?.props.items as Record<
+    string,
+    unknown
+  >[];
+  expect(labels.every((item) => item.keepsRoom === undefined)).toBe(true);
 });
 
 test("an icon button with a menu in place of an action is the kit's menu with that button as its trigger", async () => {
@@ -475,11 +520,10 @@ test("an info popover is a named (i) that opens the system popover on iOS and Ma
   });
 });
 
+// The presentation modifiers belong on the Group inside the sheet: on the sheet itself they reach the host, not the presentation (AD1-29).
+const presented = (tree: unknown) => nodes(tree, "SwiftGroup")[0]!;
 const background = (tree: unknown): unknown =>
-  modifierOf(
-    nodes(tree, "BottomSheet")[0]!,
-    "presentationBackgroundInteraction",
-  ).interaction;
+  modifierOf(presented(tree), "presentationBackgroundInteraction").interaction;
 
 test("a sheet has its heading on both platforms, on the modal surface, and dims what is behind at every height (no undimmed option, §0 R-9)", () => {
   const props = {
@@ -492,12 +536,31 @@ test("a sheet has its heading on both platforms, on the modal surface, and dims 
   const ios = draw(Sheet, props);
   expect(text(ios)).toContain("Sources");
   expect(background(ios)).toBe("disabled");
+  expect(modifierOf(presented(ios), "presentationDetents").detents).toEqual([
+    "medium",
+    "large",
+  ]);
+  // The grabber and the sheet's own tone (so its groups can be lighter than it) are asked for, and the content fills the sheet from its top.
   expect(
-    modifierOf(nodes(ios, "BottomSheet")[0]!, "presentationDetents").detents,
-  ).toEqual(["medium", "large"]);
-  expect(background(draw(Sheet, { ...props, detents: ["fit"] }))).toBe(
-    "disabled",
+    modifierOf(presented(ios), "presentationDragIndicator").visibility,
+  ).toBe("visible");
+  expect(modifierOf(presented(ios), "presentationBackground").style).toBe(
+    env.theme.color.surface.modal.base,
   );
+  const [fill] = nodes(ios, "VStack");
+  expect(modifierOf(fill!, "frame")).toMatchObject({
+    maxWidth: Infinity,
+    maxHeight: Infinity,
+    alignment: "top",
+  });
+  const fit = draw(Sheet, { ...props, detents: ["fit"] });
+  expect(background(fit)).toBe("disabled");
+  // A fit sheet takes its content's height from the system, and its content does not fill the height.
+  expect(nodes(fit, "BottomSheet")[0]?.props.fitToContents).toBe(true);
+  expect(() => modifierOf(presented(fit), "presentationDetents")).toThrow();
+  expect(
+    modifierOf(nodes(fit, "VStack")[0]!, "frame").maxHeight,
+  ).toBeUndefined();
   useThemeKind("android-dark");
   const android = draw(Sheet, { ...props, detents: ["large"] });
   expect(nodes(android, "ModalBottomSheet")[0]?.props).toMatchObject({
@@ -508,6 +571,21 @@ test("a sheet has its heading on both platforms, on the modal surface, and dims 
   });
   expect(text(android)).toContain("Sources");
   expect(draw(Sheet, { ...props, open: false })).toBeNull();
+});
+
+test("on Android a sheet's content may take the window less the status bar, the drag handle and the keyboard, so it stops under the status bar with its handle and title in view, and says what is left to its content (AD1-18)", () => {
+  useThemeKind("android");
+  const tree = draw(Sheet, {
+    open: true,
+    title: "Country",
+    onDismiss: noop,
+    children: "Rows",
+  });
+  const [host] = nodes(tree, "ComposeRNHostView");
+  const [box] = nodes(host, "View");
+  expect(styleOf(box!).maxHeight).toBe(
+    env.window.height - env.insets.top - DRAG_HANDLE.area,
+  );
 });
 
 test("a choice asked through the dialogs service is drawn by the root host, its choices side by side on Android while they fit", async () => {
@@ -615,6 +693,15 @@ test("the snackbar host draws Material's snackbar on Android and a capsule with 
   });
   host.flush();
   expect(text(host.tree)).toContain("Memory deleted");
+  // A message with an action spans the margins and the action sits at the capsule's far end, set apart from the words (AD1-31).
+  const capsule = nodes(host.tree, "View").find(
+    (node: r<Node>) =>
+      styleOf(node).backgroundColor === env.theme.color.accent.fill,
+  );
+  expect(styleOf(capsule!)).toMatchObject({
+    alignSelf: "stretch",
+    marginHorizontal: env.theme.spacing[4],
+  });
   const action = nodes(host.tree, "Pressable").find(
     (node: r<Node>) => text(node) === "Undo",
   );

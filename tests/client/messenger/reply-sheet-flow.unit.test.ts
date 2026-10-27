@@ -22,6 +22,7 @@ import {
   mount,
 } from "./ui.support";
 import { message } from "./read-model.support";
+import { CONVERSATION } from "../../../packages/client/messenger/src/ui/theme/conversation";
 import { option } from "./suggestion-options.support";
 
 // The reply sheet through the conversation's floating area (C137): it takes
@@ -553,8 +554,9 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     const held = dockOf({ dimmed: true, strip: marker });
     const [dim] = scrim(held);
     expect(scrim(held)).toHaveLength(1);
-    // It takes no touches, spans the dock's width and bottom, and is drawn before (under) the strip and the field.
+    // It takes no touches, spans the dock's width and bottom from the gap above the dock (where the held message ends, so no bright line shows between them, and no second scrim covers the message, AD1-32), and is drawn before (under) the strip and the field.
     expect(styleOf(dim!).position).toBe("absolute");
+    expect(styleOf(dim!).top).toBe(-CONVERSATION.float.backdropAbove);
     expect(Number(styleOf(dim!).left)).toBeLessThan(0);
     expect(Number(styleOf(dim!).right)).toBeLessThan(0);
     const views = nodes(held, "View");
@@ -562,6 +564,20 @@ test("while the sheet holds a message the dock's surroundings take the modal scr
     expect(views.indexOf(dim!)).toBeLessThan(views.indexOf(strip));
     expect(scrim(dockOf({ strip: marker }))).toHaveLength(0);
   }
+});
+
+test("on iOS the dock sits in the scroll edge container, so the timeline fades out under the composer; Android has its opaque page band instead (AD1-26)", () => {
+  reset();
+  const marker = createElement("View", { testID: "strip" });
+  useThemeKind("ios-glass");
+  const ios = dockOf({ strip: marker });
+  const [edge] = nodes(ios, "ScrollEdgeView");
+  expect(edge).toBeDefined();
+  expect(
+    nodes(edge, "View").some((node) => node.props.testID === "strip"),
+  ).toBe(true);
+  useThemeKind("android");
+  expect(nodes(dockOf({ strip: marker }), "ScrollEdgeView")).toHaveLength(0);
 });
 
 test("the root layout has no reply sheet route: the sheet is part of the conversation", () => {

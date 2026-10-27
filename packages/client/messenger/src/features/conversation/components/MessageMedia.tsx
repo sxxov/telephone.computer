@@ -27,6 +27,10 @@ function NamedFile(props: r<MessageMediaProps>) {
   return (
     <MessageFile
       title={busy ? "Opening…" : label}
+      // A voice message or audio is a waveform, not a document (AD0-96).
+      icon={
+        props.kind === "voice" || props.kind === "audio" ? "voice" : "document"
+      }
       openLabel={`Open ${label}`}
       busy={busy}
       {...(props.onOpen === undefined ? {} : { onOpen: props.onOpen })}

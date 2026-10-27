@@ -5,6 +5,7 @@ import { MenuButtonView } from "../../../../modules/material-expressive";
 import { androidColor } from "../../primitives/nativeModifiers";
 import { ICONS } from "../../icons";
 import {
+  menuLeads,
   menuRuns,
   nativeMenuItem,
   type MenuRun,
@@ -73,10 +74,11 @@ export function AndroidBarMenu(
   const more = symbols("more");
   if (menu.items.length === 0 || more === null) return null;
   const check = symbolFile(symbols("check"));
+  const leads = menuLeads(menu.items, false);
   return (
     <MenuButtonView
       items={menu.items.map((item: r<MenuItem>) =>
-        nativeMenuItem(item, symbols, false),
+        nativeMenuItem(item, symbols, false, leads),
       )}
       description={menu.accessibilityLabel}
       containerColor={color.surface.modal.base}

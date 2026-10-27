@@ -8,7 +8,12 @@ import type { IconName } from "../../icons";
 import type { MenuItem } from "../../primitives/vocabulary";
 import { useBarSymbols } from "../../controls/native/barButtons";
 import { useTheme } from "../../theme/useTheme";
-import { menuGlyphs, nativeMenuItem, type MenuSpec } from "./menuItems";
+import {
+  menuGlyphs,
+  menuLeads,
+  nativeMenuItem,
+  type MenuSpec,
+} from "./menuItems";
 
 /** The trigger's glyph: its own, else the overflow dots of an icon button. A trigger with words has the glyph it was given, or none. */
 function triggerGlyph(spec: r<MenuSpec>): IconName | undefined {
@@ -42,12 +47,13 @@ export function AndroidMenu(
   ]);
   const glyph = trigger === undefined ? null : symbols(trigger);
   const labelled = spec.label !== undefined;
+  const leads = menuLeads(spec.items, spec.choice);
   // Drawn once the trigger's glyph is, as the bar's other buttons are; a labelled trigger without a glyph has none to wait for.
   if (!labelled && glyph === null) return null;
   const menu = (
     <MenuButtonView
       items={spec.items.map((item: r<MenuItem>) =>
-        nativeMenuItem(item, symbols, spec.choice),
+        nativeMenuItem(item, symbols, spec.choice, leads),
       )}
       description={spec.accessibilityLabel}
       {...(spec.label === undefined

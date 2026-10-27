@@ -141,6 +141,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   tag: modifier("tag", "tag"),
   tint: modifier("tint", "tint"),
   lineLimit: modifier("lineLimit", "limit"),
+  presentationBackground: modifier("presentationBackground", "style"),
   presentationDetents: modifier("presentationDetents", "detents"),
   presentationDragIndicator: modifier(
     "presentationDragIndicator",

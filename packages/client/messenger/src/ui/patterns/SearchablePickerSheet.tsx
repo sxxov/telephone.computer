@@ -3,7 +3,7 @@ import { View, useWindowDimensions } from "react-native";
 import { SearchField } from "../fields/SearchField";
 import { ListStatus } from "../lists/ListStatus";
 import { Row } from "../lists/Row";
-import { Sheet } from "../overlays/Sheet";
+import { Sheet, useSheetRoom } from "../overlays/Sheet";
 import type { Segment } from "../primitives/vocabulary";
 import { screenMargin } from "../theme/layout";
 import { PATTERN_ROLES } from "../theme/patterns";
@@ -61,6 +61,51 @@ function ChoiceRow(
 }
 
 /**
+ * The choices that match, as one virtualised group of rows. Its height is the
+ * room the sheet has left under the search field: with the keyboard up the
+ * sheet stops under the status bar with its handle and title in view, and the
+ * list shrinks (AD1-18); where the sheet has no known room, a share of the
+ * window.
+ */
+function Choices(props: r<SearchablePickerSheetProps>) {
+  const theme = useTheme();
+  const { height } = useWindowDimensions();
+  const room = useSheetRoom();
+  const share = height * PATTERN_ROLES.sheetListShare;
+  const left =
+    room === null
+      ? share
+      : Math.max(room - theme.size.hit - theme.layout.item, 0);
+  return (
+    <View style={{ height: left }}>
+      <FlashList
+        data={props.choices}
+        extraData={props.selected}
+        keyExtractor={(choice: r<PickerChoice>) => choice.key}
+        renderItem={({
+          item,
+          index,
+        }: r<{ item: PickerChoice; index: number }>) => (
+          <ChoiceRow
+            choice={item}
+            selected={item.key === props.selected}
+            segment={{ index, count: props.choices.length }}
+            onPress={() => props.onChange(item.key)}
+          />
+        )}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        ListEmptyComponent={
+          props.empty === undefined ? null : (
+            <ListStatus state="empty" label={props.empty} />
+          )
+        }
+      />
+    </View>
+  );
+}
+
+/**
  * A long single choice in a sheet (a country): the sheet's title, the search
  * field drawn for a sheet (`inSheet`, one search look, §0 R-6) and under it
  * the choices that match, which scroll on their own as a virtualised list,
@@ -69,40 +114,21 @@ function ChoiceRow(
  */
 export function SearchablePickerSheet(props: r<SearchablePickerSheetProps>) {
   const theme = useTheme();
-  const { width, height } = useWindowDimensions();
+  const { width } = useWindowDimensions();
   const margin = screenMargin(theme.layout.screenMargins, width).list;
   return (
-    <Sheet open={props.open} onDismiss={props.onDismiss} title={props.title}>
+    <Sheet
+      open={props.open}
+      onDismiss={props.onDismiss}
+      title={props.title}
+      detents={["large"]}
+    >
       <View style={{ gap: theme.layout.item }}>
         {/* In the margins the rows' group takes, so the field lines up with the rows under it. */}
         <View style={{ paddingHorizontal: margin }}>
           <SearchField {...props.search} placement="inSheet" />
         </View>
-        <View style={{ height: height * PATTERN_ROLES.sheetListShare }}>
-          <FlashList
-            data={props.choices}
-            extraData={props.selected}
-            keyExtractor={(choice: r<PickerChoice>) => choice.key}
-            renderItem={({
-              item,
-              index,
-            }: r<{ item: PickerChoice; index: number }>) => (
-              <ChoiceRow
-                choice={item}
-                selected={item.key === props.selected}
-                segment={{ index, count: props.choices.length }}
-                onPress={() => props.onChange(item.key)}
-              />
-            )}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            ListEmptyComponent={
-              props.empty === undefined ? null : (
-                <ListStatus state="empty" label={props.empty} />
-              )
-            }
-          />
-        </View>
+        <Choices {...props} />
       </View>
     </Sheet>
   );
