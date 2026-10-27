@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-35 done — 2026-10-27
+
+- **Change (art director round 0, fields, lists, patterns, identity):** one iOS search look, the kit's flat grey (AD0-1, 82); heroes are circles on iOS and cookies on Android, one design per tone (AD0-34); one empty state (AD0-35); ChoiceCard has two edges, a filled chosen card, the price in the heading style and a `current` mark (AD0-36, 70, 80, 117); one joined phone field and greyed disabled fields on iOS (AD0-42, 58); Android fields are filled segments joined to their rows (AD0-71), the group draws their help line (AD0-109); the choice mark leads on both platforms (AD0-59); one leading column per group (AD0-74); disabled rows dim (AD0-114); the iOS index sits in the margin and Android gets a fast scroller; SelectableList starts under the bar (AD0-41, 62, 102); tile glyphs share one box and labels wrap at spaces (AD0-94, 105); IconList glyphs align to the first line (AD0-95); the All Set logos sit on one ring (`Orbit`, AD0-55); ProfileHeader takes a Space icon (AD0-113); FormRow `lines={1}` (AD0-40).
+- **Behaviour changes:** the Android checkbox leads; Android chat selection shows the burst avatar; the Android A–Z index is a fast scroller; the phone field's Country row is gone (picked from the field); field lines moved to the group.
+- **Open (round 1):** AD0-100 and AD0-76's page note (screens); the pale Android empty-state shape; accent and neutral row tiles alike on iOS; index letters tight at the largest text.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-35/; the card's run: 274 files each alone (2,166 pass).
+- **Gate:** all 275 messenger, contracts and snapshot files each in its own process (47 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `b5aea93e`.
+
 ## UL-34 done — 2026-10-27
 
 - **Change (art director round 0, controls and glyphs):** every iOS control is a kit-drawn fill over Liquid Glass with no rim: the accent for the primary, the inset grey for the rest (AD0-3); one disabled look at every emphasis, opaque, no glass (AD0-10, 37, 112); white labels on filled destructive buttons (`text.onDestructive`, AD0-4); a Chip with only a press draws the small secondary Button, and facts are labels (AD0-5, 7); entries are outline-free pills with one remove mark (AD0-6, 24, 101); Android "more" is ⋮ (AD0-8); iOS labels are semibold, tertiary drawn as secondary (AD0-11); the selected pill is flat accent and the add pill a circle (AD0-22, 23); Fill is a down-left arrow (AD0-26); the sparkle is the Remember cloud everywhere and the wand a pencil (AD0-33); Done is the accent (AD0-46); Android segmented control is M3 Expressive toggle buttons (AD0-57); buttons wrap full width at large text (AD0-105).

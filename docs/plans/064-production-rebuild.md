@@ -230,7 +230,7 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-32 | The art director passes the app before the owner sees it (C142) | UL-31 | orch | doing | |
 | UL-33 | Art director round 0: theme and type (AD-A) | UL-28 | orch | doing | |
 | UL-34 | Art director round 0: controls and glyphs (AD-B) | UL-28 | orch | done | 68fc0059 |
-| UL-35 | Art director round 0: fields, lists, patterns, identity (AD-C) | UL-28 | orch | doing | |
+| UL-35 | Art director round 0: fields, lists, patterns, identity (AD-C) | UL-28 | orch | done | b5aea93e |
 | UL-36 | Art director round 0: screens and flows (AD-D) | UL-28 | orch | done | d9dc7ff8 |
 | UL-37 | Art director round 0: conversation and overlays (AD-E) | UL-28 | orch | done | 6c9325ea |
 | UL-40 | The logic track | UL-32 | orch | todo | |
