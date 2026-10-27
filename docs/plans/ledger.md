@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-54 done — 2026-10-27
+
+- **Change (AD0-53):** the chat row draws the account as its own text after the note (`lists/TitleAccount.tsx`, Row's `titleAccount`), shown whole or not at all from hidden measures at the device's text size, so the title line never ends on "~Ben ·…"; UL-52's patch, applied after UL-51 merged.
+- **Behaviour changes:** a chat row whose title and account do not both fit drops the account and lets the title take the ellipsis.
+- **Open:** each row with an account lays its title out twice (a hidden copy for the measure); only rows that show an account pay it.
+- **Evidence:** UL-52's frames `*-kit--chat-row` in docs/scratch/design-review/fixes/UL-52/; chat-row-data and the new ui-title-account tests pass.
+- **Gate:** all 290 messenger, contracts and snapshot files each in its own process (61 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `b0ed1c53`.
+
 ## UL-50 done — 2026-10-27
 
 - **Change (art director round 3, screens and flows):** a flow page starts its content by the bar's own height instead of the system's automatic inset, which sat One Inbox on its subtitle (AD0-81); You're All Set's picture gives up height first, then the page scrolls and ends clear (AD3-5, `flow/FitPicture.tsx`); the action area draws one 24 pt page-colour fade on both platforms and reports it, so lists and pages end clear (AD0-104 iOS); the kit ScreenHeader page keeps its large title (AD1-17, kit half); Gift's unit stays with its number, then a section gap and a tied last line (AD3-6); the ScreenHeader, Action area, Selection bar and Form screen pages show what the screens do (AD3-2, AD0-65, AD2-2).
