@@ -486,7 +486,7 @@ test("on Android the title has the same parts, and Search is drawn from its Mate
       title,
       "Tan family, 6 members. Open chat settings",
     )[0]!;
-    expect(text(button)).toBe("TFTan family6 members");
+    expect(text(button)).toBe("Tan family6 members");
     expect(logos(title)).toEqual(["whatsapp"]);
     // The bar button waits for its image, then carries it.
     const shown = mount(ConversationHeader, {

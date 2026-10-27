@@ -316,7 +316,7 @@ test("a chat without a count shows no count, and the name is cut to one line", (
       accessibilityLabel: "Tan family. Open chat settings",
     }),
   );
-  expect(text(tree)).toBe("TFTan family");
+  expect(text(tree)).toBe("Tan family");
   const name = nodes(tree, "Text").find((node) => text(node) === "Tan family")!;
   expect(name.props.numberOfLines).toBe(1);
 });

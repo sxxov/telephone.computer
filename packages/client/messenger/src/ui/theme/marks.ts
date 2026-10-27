@@ -131,7 +131,7 @@ const IOS_MARKS: MarkRoles = {
   ...SHARED,
   avatar: avatarMarks(IOS_SIZES.avatar),
   count: { height: 20, padding: SPACING[1.5] },
-  spinner: { small: 16, large: 48 },
+  spinner: { small: 16, large: 36 },
   calloutActions: { start: 0, bottom: 0 },
 };
 
@@ -142,7 +142,7 @@ const ANDROID_MARKS: MarkRoles = {
   // A list's unread count is 20 dp, as iOS's and WhatsApp's: M3's 16 dp large badge sits on a navigation icon, and
   // beside a 56 dp chat avatar it reads as a dot (R3-13).
   count: { height: 20, padding: SPACING[1.5] },
-  spinner: { small: 20, large: 48 },
+  spinner: { small: 20, large: 40 },
   calloutActions: { start: SPACING[3], bottom: 14 },
 };
 

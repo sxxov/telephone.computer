@@ -114,7 +114,8 @@ function IosTile(props: r<{ look: TileLook }>) {
         spacing={theme.spacing[1]}
         modifiers={[
           frame({ maxWidth: Infinity, maxHeight: Infinity, alignment: "top" }),
-          padding({ vertical: theme.spacing[2] }),
+          // A side inset as well as the vertical one, so the words never touch the tile's edge at the largest text.
+          padding({ horizontal: theme.spacing[2], vertical: theme.spacing[2] }),
           ...fill,
         ]}
       >

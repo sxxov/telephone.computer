@@ -201,7 +201,12 @@ function IosPills(
 ) {
   const theme = useTheme();
   return (
-    <NativeHost matchContents={{ vertical: true }}>
+    // The row is as tall as its pills from the first paint, before the native view has measured: a bar that starts
+    // at no height and grows moves everything under it (OWN-6, T13).
+    <NativeHost
+      minHeight={theme.size.control.chip}
+      matchContents={{ vertical: true }}
+    >
       <ScrollView
         axes="horizontal"
         showsIndicators={false}

@@ -120,7 +120,7 @@ test("an avatar without a name to draw (an account with none yet, a bare number)
   }
 });
 
-test("a photo draws over the monogram, and one that fails to load leaves the monogram", () => {
+test("a photo fades in over a plate with no initials, and one that fails to load shows the monogram instead (OWN-6, T13)", () => {
   for (const kind of PLATFORMS) {
     useThemeKind(kind);
     const avatar = mount(Avatar, {
@@ -130,11 +130,22 @@ test("a photo draws over the monogram, and one that fails to load leaves the mon
     });
     const [photo] = nodes(avatar.tree, "Image");
     expect(photo?.props.source).toEqual({ uri: "file:///aisha.jpg" });
-    expect(text(avatar.tree)).toBe("A");
-    (photo?.props.onError as () => void)();
+    // On its way: the plate alone, never initials first and the photo after.
+    expect(text(avatar.tree)).toBe("");
+    (photo?.props.onLoad as () => void)();
     avatar.flush();
-    expect(nodes(avatar.tree, "Image")).toHaveLength(0);
-    expect(text(avatar.tree)).toBe("A");
+    expect(text(avatar.tree)).toBe("");
+    expect(nodes(avatar.tree, "Image")).toHaveLength(1);
+    // A photo that cannot be drawn: the monogram stands in its place.
+    const broken = mount(Avatar, {
+      name: "Aisha",
+      size: "chatRow",
+      photo: "file:///gone.jpg",
+    });
+    (nodes(broken.tree, "Image")[0]?.props.onError as () => void)();
+    broken.flush();
+    expect(nodes(broken.tree, "Image")).toHaveLength(0);
+    expect(text(broken.tree)).toBe("A");
   }
 });
 

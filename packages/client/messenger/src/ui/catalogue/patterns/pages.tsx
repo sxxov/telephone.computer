@@ -91,43 +91,45 @@ export function ProfileHeaderPage() {
   );
 }
 
+/**
+ * The profile's action tiles, on the grouped page they live on (Chat Settings, a Space): every variant sits on it, so
+ * the tiles are the raised step of the rows beside them, lighter than the page in both looks (T14). No frame offers
+ * them on the plain page, where nothing is lighter than the page.
+ */
 export function ActionTilesPage() {
   return (
-    <Variants>
-      <Variant name="On a grouped page (Chat Settings): the tiles are the raised step of the rows beside them, lighter than the page in both looks (T14)">
-        <OnGroupedPage>
+    <OnGroupedPage>
+      <Variants>
+        <Variant name="Three actions">
           <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
-        </OnGroupedPage>
-      </Variant>
-      <Variant name="Three actions">
-        <ActionTiles actions={[SEARCH, MUTE, OPEN]} />
-      </Variant>
-      <Variant name="Two actions">
-        <ActionTiles actions={[SEARCH, MUTE]} />
-      </Variant>
-      <Variant name="Four, one off and one destructive">
-        <ActionTiles
-          actions={[
-            SEARCH,
-            MUTE,
-            {
-              key: "invite",
-              label: "Invite",
-              icon: "invite",
-              disabled: true,
-              onPress: NOTHING,
-            },
-            {
-              key: "exit",
-              label: "Exit",
-              icon: "exit",
-              tone: "destructive",
-              onPress: NOTHING,
-            },
-          ]}
-        />
-      </Variant>
-    </Variants>
+        </Variant>
+        <Variant name="Two actions">
+          <ActionTiles actions={[SEARCH, MUTE]} />
+        </Variant>
+        <Variant name="Four, one off and one destructive">
+          <ActionTiles
+            actions={[
+              SEARCH,
+              MUTE,
+              {
+                key: "invite",
+                label: "Invite",
+                icon: "invite",
+                disabled: true,
+                onPress: NOTHING,
+              },
+              {
+                key: "exit",
+                label: "Exit",
+                icon: "exit",
+                tone: "destructive",
+                onPress: NOTHING,
+              },
+            ]}
+          />
+        </Variant>
+      </Variants>
+    </OnGroupedPage>
   );
 }
 

@@ -1,5 +1,12 @@
-import { useState, type ReactNode } from "react";
-import { Image, StyleSheet, Text, View, type ColorValue } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import {
+  Animated,
+  Image,
+  StyleSheet,
+  Text,
+  View,
+  type ColorValue,
+} from "react-native";
 import { initials } from "../../lib/names";
 import { HIDDEN } from "../primitives/a11y";
 import Svg, { Defs, Image as SvgImage } from "react-native-svg";
@@ -13,6 +20,7 @@ import {
 } from "./shape/ExpressiveShape";
 import type { ShapeName } from "./shape/shapeArt";
 import { marks } from "../theme/marks";
+import { MOTION_ROLES } from "../theme/motion";
 import { useTheme } from "../theme/useTheme";
 
 /** The initials of a name, in the monogram's ink at a fixed size: the avatar does not grow with the text. */
@@ -33,25 +41,59 @@ function Initials(props: r<{ name: string; size: number; ink: ColorValue }>) {
   );
 }
 
+/** Where a face's photo is: on its way, drawn, or one that could not be (the monogram then stands in its place). */
+type PhotoState = "loading" | "loaded" | "failed";
+
+/**
+ * A photo fades in over the plate once it has loaded (OWN-6, T13): the plate shows no initials while the photo is on
+ * its way, so a face is replaced once, by its photo, never initials then photo. The fade is the kit's reveal, in
+ * place. The fade value belongs to the photo's file: a new file starts clear again.
+ */
+function useFade() {
+  const fade = useRef(new Animated.Value(0));
+  const start = () => {
+    Animated.timing(fade.current, {
+      toValue: 1,
+      duration: MOTION_ROLES.loading.reveal,
+      useNativeDriver: true,
+    }).start();
+  };
+  return { opacity: fade.current, start };
+}
+
 /**
  * A photo over what is under it, once it has loaded; a photo that fails to
  * load leaves what is under it (the monogram) in its place and says so
  * (`onError`), so its owner can read the file again.
  */
-function Photo(props: r<{ uri: string; onError: (() => void) | undefined }>) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === props.uri) return null;
+function Photo(
+  props: r<{
+    uri: string;
+    onState: (state: PhotoState) => void;
+    onError: (() => void) | undefined;
+  }>,
+) {
+  const fade = useFade();
   return (
-    <Image
-      key={props.uri}
+    <Animated.View
       {...HIDDEN}
-      source={{ uri: props.uri }}
-      style={StyleSheet.absoluteFill}
-      onError={() => {
-        setFailed(props.uri);
-        props.onError?.();
-      }}
-    />
+      style={[StyleSheet.absoluteFill, { opacity: fade.opacity }]}
+    >
+      <Image
+        key={props.uri}
+        {...HIDDEN}
+        source={{ uri: props.uri }}
+        style={StyleSheet.absoluteFill}
+        onLoad={() => {
+          fade.start();
+          props.onState("loaded");
+        }}
+        onError={() => {
+          props.onState("failed");
+          props.onError?.();
+        }}
+      />
+    </Animated.View>
   );
 }
 
@@ -72,32 +114,37 @@ function ShapePhoto(
     shape: ShapeName;
     size: number;
     cuts: readonly Cut[];
+    onState: (state: PhotoState) => void;
     onError: (() => void) | undefined;
   }>,
 ) {
-  const [failed, setFailed] = useState<string | null>(null);
-  if (failed === props.uri) return null;
+  const fade = useFade();
   return (
     <>
-      <Svg
+      <Animated.View
         {...HIDDEN}
-        width={props.size}
-        height={props.size}
-        viewBox={`0 0 ${ART} ${ART}`}
-        style={StyleSheet.absoluteFill}
+        style={[StyleSheet.absoluteFill, { opacity: fade.opacity }]}
       >
-        <Defs>
-          <Holes shape={props.shape} size={props.size} cuts={props.cuts} />
-        </Defs>
-        <SvgImage
-          href={{ uri: props.uri }}
-          width={ART}
-          height={ART}
-          preserveAspectRatio="xMidYMid slice"
-          clipPath={`url(#${CLIP})`}
-          {...(props.cuts.length === 0 ? {} : { mask: `url(#${HOLES})` })}
-        />
-      </Svg>
+        <Svg
+          {...HIDDEN}
+          width={props.size}
+          height={props.size}
+          viewBox={`0 0 ${ART} ${ART}`}
+          style={StyleSheet.absoluteFill}
+        >
+          <Defs>
+            <Holes shape={props.shape} size={props.size} cuts={props.cuts} />
+          </Defs>
+          <SvgImage
+            href={{ uri: props.uri }}
+            width={ART}
+            height={ART}
+            preserveAspectRatio="xMidYMid slice"
+            clipPath={`url(#${CLIP})`}
+            {...(props.cuts.length === 0 ? {} : { mask: `url(#${HOLES})` })}
+          />
+        </Svg>
+      </Animated.View>
       <Image
         key={props.uri}
         {...HIDDEN}
@@ -108,8 +155,12 @@ function ShapePhoto(
           height: StyleSheet.hairlineWidth,
           opacity: 0,
         }}
+        onLoad={() => {
+          fade.start();
+          props.onState("loaded");
+        }}
         onError={() => {
-          setFailed(props.uri);
+          props.onState("failed");
           props.onError?.();
         }}
       />
@@ -144,9 +195,27 @@ export type FaceProps = {
 export function Face(props: r<FaceProps>) {
   const theme = useTheme();
   const cuts = props.cuts ?? [];
-  const content = props.glyph ?? (
-    <Initials name={props.name} size={props.initials} ink={props.ink} />
-  );
+  // The photo's state belongs to its file: a new file is on its way again.
+  const [reported, setReported] = useState<{
+    uri: string;
+    state: PhotoState;
+  } | null>(null);
+  const photoState: PhotoState | "none" =
+    props.photo === undefined
+      ? "none"
+      : reported?.uri === props.photo
+        ? reported.state
+        : "loading";
+  const onState = (state: PhotoState) => {
+    if (props.photo !== undefined) setReported({ uri: props.photo, state });
+  };
+  // No initials while a photo is on its way (the plate stands for it): initials only for a face with no photo or one that failed.
+  const showMonogram = photoState === "none" || photoState === "failed";
+  const content = showMonogram
+    ? (props.glyph ?? (
+        <Initials name={props.name} size={props.initials} ink={props.ink} />
+      ))
+    : null;
   const shape = props.shape ?? "circle";
   if (shape !== "circle" || cuts.length > 0)
     return (
@@ -159,12 +228,13 @@ export function Face(props: r<FaceProps>) {
         >
           {content}
         </ExpressiveShape>
-        {props.photo === undefined ? null : (
+        {props.photo === undefined || photoState === "failed" ? null : (
           <ShapePhoto
             uri={props.photo}
             shape={shape}
             size={props.size}
             cuts={cuts}
+            onState={onState}
             onError={props.onPhotoError}
           />
         )}
@@ -184,8 +254,12 @@ export function Face(props: r<FaceProps>) {
       }}
     >
       {content}
-      {props.photo === undefined ? null : (
-        <Photo uri={props.photo} onError={props.onPhotoError} />
+      {props.photo === undefined || photoState === "failed" ? null : (
+        <Photo
+          uri={props.photo}
+          onState={onState}
+          onError={props.onPhotoError}
+        />
       )}
     </View>
   );
