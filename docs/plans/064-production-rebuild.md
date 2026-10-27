@@ -261,6 +261,9 @@ Statuses: `todo`, `doing`, `blocked`, `done`. The executor is who should do it: 
 | UL-64 | Owner feedback 1: the kit (loading convention, conversation ladder, field) | UL-63 | orch | done | 61565fce |
 | UL-65 | Owner feedback 1: the glass composer, snackbar and suggestions | UL-62 | orch | done | 6f9b1d91 |
 | UL-66 | Owner feedback 1: screens push on tap and load without jumps | UL-61 | orch | done | 05376cfc |
+| UL-67 | Owner feedback 1, part 2: the conversation | UL-65 | orch | todo | |
+| UL-68 | Owner feedback 1, part 2: the kit | UL-64 | orch | todo | |
+| UL-69 | Owner feedback 1, part 2: screens load without jumps | UL-66 | orch | todo | |
 | UL-40 | The logic track | UL-32 | orch | todo | |
 
 ## Blockers
@@ -4285,6 +4288,57 @@ under its search field when scrolled.
 Acceptance: each step passes an art director check with its load sequence (10 per second); the gate green.
 
 Commit: `Push screens on tap and load them without jumps`
+
+### UL-67 Owner feedback 1, part 2: the conversation (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-64..66 (`docs/scratch/agents/followups-round5.md`,
+`docs/scratch/design-review/checks/UL-65-*`, `UL-66-OWN6-push-1`). Files: `src/ui/domain/**`, `src/ui/overlays/**`,
+`src/features/conversation/**`, `src/features/composer/**`, `src/ui/fields/MessageInput.tsx`, `modules/context-preview/**`,
+`modules/scroll-edge/**`, `src/ui/theme/states.ts`, the call in `app/chats/[chatKey].tsx`, and the catalogue pages in
+`src/ui/catalogue/domain/**` and `src/ui/catalogue/overlays/**`. Steps: the reply strip's count in Send's tinted glass, the
+strip morphing out of the field with the timeline on the same spring, the field growing to text set as the screen opens,
+and the page-tone rule at the conversation's top edge (OWN-2); the conversation loads without a jump: final header and
+composer from the first frame (send capability "not known yet" kept apart from "no"), no loading or empty text before
+the first local page, suggestion groups reserved at their final size, reactions and marks in the first paint, the
+anchor rule, the reply sheet's waiting rows, line breaks fixed after first paint (OWN-6); Android: the second
+suggestion's fade to the row's end and one trailing inset, the inline rows on the ladder (OWN-4, OWN-5); the snackbar and
+the Android composer checked (OWN-1, OWN-2); "This chat is not on this phone." in the kit's empty-state layout.
+
+Acceptance: each step passes an art director check with its transition frames, tone samples or glyph crops; native
+changes proven in main's dev client; the gate green.
+
+Commit: `Finish the glass composer and load the conversation without jumps`
+
+### UL-68 Owner feedback 1, part 2: the kit (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-64..66. Files: `src/ui/theme/**` (not
+`states.ts`), `src/ui/feedback/**`, `src/ui/fields/**` (not `MessageInput.tsx`), `src/ui/icons.ts`, `src/ui/symbols.ts`,
+`src/ui/primitives/**`, `src/ui/controls/**` (not ActionArea.tsx or barTakeover.ts), `src/ui/patterns/**`, `src/ui/lists/**`,
+`src/ui/identity/**`, `src/lib/tie.ts`, `modules/**` (not context-preview or scroll-edge), and those folders' catalogue
+pages. Steps: the skeleton options the screens need first (a `PagedSection` skeleton of its final rows, `Skeleton`s for a
+plan price and a Space header), committed early; secondary buttons on a raised row keep one elevation direction (Revoke,
+Clear); Choose Chats' list ends cleanly under its field; a row's caption takes the full column when nothing is on its
+right, and a trailing control does not make its row taller; one glyph for one meaning (Sync status against selection);
+native rows set a person's name in two roles; the 2-line search prefers a sentence end; the Insert glyph sized by ink on
+Android; the Android chip bar fades only while more follows (Kotlin, needs a build).
+
+Acceptance: each step passes an art director check; the gate green; Kotlin listed under "Needs a build".
+
+Commit: `Finish the owner's kit changes`
+
+### UL-69 Owner feedback 1, part 2: screens load without jumps (C145)
+
+Added by the orchestrator, 2026-10-28, from the art director's checks on UL-64..66. Files: `src/ui/screens/**`,
+`src/ui/controls/ActionArea.tsx`, `src/ui/controls/barTakeover.ts`, `src/ui/shell/**`, `src/features/**` (not conversation
+or composer), `app/**` (not the conversation's call), and the catalogue pages in `src/ui/catalogue/screens/**`. Steps:
+Chats reveals its rows in place, draws its pill counts at first paint, and floats its connections notice over the
+content; search, the Space, Settings, Chat Settings and Plans load through the convention with nothing moving; the
+pushed page takes its destination's tone; a first-run page opened by link over Search no longer jumps; the kit list
+screen's loading sample is the loaded layout with skeleton rows.
+
+Acceptance: each step passes an art director check with its load sequence; the gate green.
+
+Commit: `Load every screen without jumps`
 
 ### UL-31 Both platforms captured for the fourth review
 
