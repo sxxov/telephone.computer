@@ -58,12 +58,12 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | `text.onAccent` (primaryForeground) | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | Text on the accent |
 | `text.onAccentSecondary` | rgba(255,255,255,0.70) / rgba(10,10,10,0.60) | the same | A quieter line on the accent: the count in the chosen pill |
 | `text.onMine` | #FFFFFF / #EDEDED | #FFFFFF / #EDEDED | Text on the person's own messages (`accent.mine`) |
-| `text.onDestructive` | #FFFFFF / #0A0A0A | #FFFFFF / #0A0A0A | The label of a filled destructive control |
+| `text.onDestructive` | #FFFFFF / #FFFFFF | #FFFFFF / #0A0A0A | The label of a filled destructive control: white on iOS in both appearances |
 | `text.onMedia` (fixedForeground) | #FFFFFF | #FFFFFF | Text on a network badge or a photo |
 | `accent.fill` (primary, ring) | #171717 / #EDEDED | #171717 / #EDEDED | Primary buttons, the selected pill, unread badges, selection marks, links |
 | `accent.mine` | #171717 / #3A3A3A | #171717 / #3A3A3A | The person's own messages: the accent in light, a mid-dark grey step in dark ([C144](decisions.md)) |
 | `status.destructive` | #B22922 / #FF7870 | #BA1A1A / #FFB4AB | Destructive text and glyphs the app draws |
-| `status.destructiveFill` | #B22922 / #FF7870 | #BA1A1A / #FFB4AB | The fill of a filled destructive control: the red of destructive words |
+| `status.destructiveFill` | #B22922 / #D63B33 (Increase Contrast #96231C / #C4322B) | #BA1A1A / #FFB4AB | The fill of a filled destructive control and a destructive swipe action: in light the red of destructive words; in iOS dark the same hue deeper, under a white label (4.6:1) |
 | `status.failure`, `status.offline` | #B22922 / #FF7870; #8F5400 / #FFB454 | #BA1A1A / #FFB4AB; #8F5400 / #FFB454 | "Couldn't send", Retry; "Waiting for network" |
 | `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
 | `state.pressed` | #D8D8D8 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
@@ -88,7 +88,7 @@ iOS, light:
 | Separator | rgba(60,60,60,0.29) | Inset hairlines inside lists |
 | Fill | #E2E2E2 (dark #303030) | Search capsule, chips, quote boxes and other quiet fills (`surface.screen.inset`) |
 | Accent | #171717 (dark: #EDEDED) | Primary buttons, the selected pill, unread badges, outgoing bubbles in light (dark: a mid-dark grey step, [C144](decisions.md)), selection checks and rings, links in content. System switches and bar items keep their system colours |
-| Destructive | #B22922 in app-drawn text; dark #FF7870 | Destructive text and glyphs the app draws, and the filled destructive control, whose label is the accent's ink (white; near-black in dark). System alerts and menus keep the system's own red |
+| Destructive | #B22922 in app-drawn text; dark #FF7870 | Destructive text and glyphs the app draws. The filled destructive control is #B22922 in light and the same hue deeper in dark (#D63B33), both under a white label. System alerts and menus keep the system's own red |
 | Failure | #B22922 | "Not sent · Retry", "Couldn't send", Retry |
 | Offline | #8F5400 | "Waiting for network" |
 | Glass | Drawn by the system | Bars, toolbars, sheets, popovers, menus, the composer and every button the app draws (§0 R-3) |
@@ -622,13 +622,14 @@ Written in DR-02 from [C132](decisions.md), [C135](decisions.md) and [C137](deci
 ### 6.10 SF Symbols
 
 - Every icon is an SF Symbol from `src/ui/icons.ts`. Use the symbol's monochrome or hierarchical rendering in the label or secondary label colour; no multicolour symbols and no coloured backgrounds.
-- On iOS a symbol is one weight step heavier than the words beside it, at every weight (medium beside regular, bold beside semibold): an SF Symbol at the text's own weight draws a hairline beside it (art director rounds 1 and 2, AD0-9, AD2-4). A standalone symbol (an icon button, a row's leading glyph) is medium. Its size follows the text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
+- On iOS a symbol is heavier than the words beside it: semibold beside regular words (an outline symbol one step up is still about 17% thinner than the letters' stems, AD3-1), bold beside semibold words; an SF Symbol at the text's own weight draws a hairline beside it (art director rounds 1 and 2, AD0-9, AD2-4). A standalone symbol (an icon button, a row's leading glyph) is medium. A wide symbol (`person.2`, `briefcase`) is drawn larger than its square so its ink is as tall as `person`'s (AD4-5). The content search field draws the bar's own magnifier: regular weight, 16.3 pt of ink in the 22 pt column (AD4-4). Its size follows the text's style, so it scales with Dynamic Type. Bars, menus and context menus size their symbols themselves.
 - Use the filled variant only where the system does (a selected state, a badge); outlines elsewhere.
 - Symbol animations (bounce, replace) only to confirm an action the person just took, and never when Reduce Motion is on.
 
 ### 6.11 Dynamic Type and touch
 
 - All text uses the text styles of section 1.3 and scales from the smallest size to the largest accessibility size (AX5). Nothing truncates that the person needs to read: titles and body wrap; only previews and one-line metadata truncate with an ellipsis.
+- Prose fills its measure, each line as full as it can be, and ties its last two words so no word stands alone on its last line; headings, labels and centred words break into balanced lines; a clamped snippet (a chat's preview) fills its first line. Android breaks the same way (AD3-3, AD4-8).
 - At the accessibility sizes, horizontal arrangements (row value beside title, buttons side by side, avatar beside two lines) stack vertically.
 - Every control has at least a 44 × 44 pt hit area. A smaller visual keeps that hit area.
 - Check each screen at the default size, at extra-extra-extra-large and at AX5, in light and dark.
