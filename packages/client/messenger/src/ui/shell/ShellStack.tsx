@@ -7,6 +7,7 @@ import {
 } from "expo-router";
 import { useMemo, type ReactNode } from "react";
 import { useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ANDROID_RADII } from "../theme/radius";
 import type { Theme } from "../theme/theme";
 import { barTitleFonts } from "../theme/typeStyles";
@@ -99,8 +100,12 @@ const SCROLL_EDGE = { top: "automatic" } as const;
  * page colour, so the bar and the page are one surface; iOS asks nothing.
  * `sheet` is a form sheet route's look on Android (ui.md 1.10, DR-13):
  * surfaceContainerLow with M3's extra large top corners (the screen's own
- * background is the modal surface); iOS keeps the system's sheet. On both it dims
- * what is behind at every detent, the half height included (§0 R-9).
+ * background is the modal surface), opening at the one height that keeps its
+ * top edge, and so its handle, under the status bar (AD0-116): the native
+ * sheet lays its content out at its tallest detent and slides it down for a
+ * shorter one, so a half-height detent hid whatever the content centred
+ * (AD0-103). iOS keeps the system's sheet. On both it dims what is behind at
+ * every detent (§0 R-9).
  * `form` is the route of a native form (`FormScreen`): `grouped` on Android,
  * and on iOS the transparent bar of `standard`, since the form insets its
  * rows under the bar itself and scrolls under it with the edge effect (ui.md
@@ -111,12 +116,17 @@ export function useBar(): {
   largeTitle: BarOptions;
   grouped: BarOptions;
   sheet: BarOptions;
+  sheetFit: BarOptions;
   form: BarOptions;
 } {
   const theme = useTheme();
   const ios = theme.platform === "ios";
   const page = theme.color.surface.screen.base;
   const sheet = theme.color.surface.modal.base;
+  const { height } = useWindowDimensions();
+  const top = useSafeAreaInsets().top;
+  // The sheet's one height: the screen less the status bar (a fraction of the screen, as the native sheet takes it).
+  const tallest = height > 0 ? 1 - top / height : 1;
   return useMemo(() => {
     const grouped: BarOptions = ios
       ? {}
@@ -127,6 +137,14 @@ export function useBar(): {
     const standard: BarOptions = ios
       ? { headerTransparent: true, scrollEdgeEffects: SCROLL_EDGE }
       : {};
+    const sheetOptions: BarOptions = ios
+      ? { sheetLargestUndimmedDetentIndex: "none" }
+      : {
+          contentStyle: { backgroundColor: sheet },
+          sheetCornerRadius: ANDROID_RADII.sheet,
+          sheetAllowedDetents: [tallest],
+          sheetLargestUndimmedDetentIndex: "none",
+        };
     return {
       standard,
       largeTitle: ios
@@ -140,13 +158,11 @@ export function useBar(): {
         : LARGE_TITLE_BACK.android,
       grouped,
       form: ios ? standard : grouped,
-      sheet: ios
-        ? { sheetLargestUndimmedDetentIndex: "none" }
-        : {
-            contentStyle: { backgroundColor: sheet },
-            sheetCornerRadius: ANDROID_RADII.sheet,
-            sheetLargestUndimmedDetentIndex: "none",
-          },
+      sheet: sheetOptions,
+      // A sheet of a few rows that scroll nothing: as tall as its content on Android (the page's `SheetScreen` `fit`); iOS keeps its detents.
+      sheetFit: ios
+        ? sheetOptions
+        : { ...sheetOptions, sheetAllowedDetents: "fitToContents" },
     };
-  }, [ios, page, sheet]);
+  }, [ios, page, sheet, tallest]);
 }

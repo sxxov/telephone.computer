@@ -75,7 +75,9 @@ test("a disabled button is one look at every emphasis: the disabled fill over it
       expect(modifierOf(button, "disabled").disabled).toBe(true);
       expect(modifiersOf(button).some((m) => m.$type === "tint")).toBe(false);
       const { state, surface, text } = env.theme.color;
-      expect(backgrounds(nodes(tree, "HStack")[0], "style")).toEqual([
+      // The fill is on the button itself, not in its label: the system dims a disabled button's label, which made a fill inside it see-through (AD0-104).
+      expect(backgrounds(nodes(tree, "HStack")[0], "style")).toEqual([]);
+      expect(backgrounds(button, "style")).toEqual([
         state.disabledFill,
         surface.screen.base,
       ]);
@@ -91,19 +93,19 @@ test("a disabled button is one look at every emphasis: the disabled fill over it
         disabled: true,
         onPress: noop,
       });
-      // Material's disabled text button, which draws no container, on the disabled capsule.
+      // The control draws the disabled look itself: the disabled fill and label, whatever the emphasis, with no capsule behind it.
       const [view] = nodes(tree, "ButtonView");
-      expect(view?.props).toMatchObject({ variant: "text", disabled: true });
-      const capsule = nodes(tree, "Box").find((box: r<Node>) =>
-        modifiersOf(box).some((m) => m.$type === "matchParentSize"),
-      );
-      expect(backgrounds(capsule, "color")).toEqual([
-        env.theme.color.surface.screen.base,
-        env.theme.color.state.disabledFill,
-      ]);
+      expect(view?.props).toMatchObject({
+        variant: emphasis === "primary" ? "filled" : "tonal",
+        disabled: true,
+        disabledContainerColor: env.theme.color.state.disabledFill,
+        disabledContentColor: env.theme.color.text.disabled,
+      });
+      // Only the host's own box: no capsule behind the button.
+      expect(nodes(tree, "Box")).toHaveLength(1);
     }
   }
-  // An enabled button draws no capsule of its own.
+  // An enabled button carries the same disabled colours for the moment it is disabled, and draws no capsule either.
   const enabled = await drawOn("android", Button, {
     label: "Continue",
     onPress: noop,
@@ -195,20 +197,30 @@ test("a disabled filled icon button is the disabled circle on both platforms (AD
   };
   const ios = await drawOn("ios", IconButton, props);
   expect(modifierOf(swiftButton(ios), "buttonStyle").style).toBe("plain");
-  expect(backgrounds(nodes(ios, "SwiftImage")[0], "style")).toEqual([
+  // The circle is the button's, not its label's, which the system dims (AD0-10).
+  expect(backgrounds(nodes(ios, "SwiftImage")[0], "style")).toEqual([]);
+  expect(backgrounds(swiftButton(ios), "style")).toEqual([
     env.theme.color.state.disabledFill,
     env.theme.color.surface.screen.base,
   ]);
   const android = await drawOn("android", IconButton, props);
   const [view] = nodes(android, "IconButtonView");
-  expect(view?.props).toMatchObject({ variant: "standard", disabled: true });
-  const disc = nodes(android, "Box").find((box: r<Node>) =>
-    modifiersOf(box).some((m) => m.$type === "matchParentSize"),
-  );
-  expect(backgrounds(disc, "color")).toEqual([
-    env.theme.color.surface.screen.base,
-    env.theme.color.state.disabledFill,
-  ]);
+  // Material's icon button draws the disabled fill itself (AD0-112), so there is no disc behind it.
+  expect(view?.props).toMatchObject({
+    variant: "filled",
+    disabled: true,
+    disabledContainerColor: env.theme.color.state.disabledFill,
+    disabledContentColor: env.theme.color.text.disabled,
+  });
+  expect(nodes(android, "Box")).toHaveLength(1);
+  // A standard (tertiary) one has no container to fill: only its glyph is disabled.
+  const standard = await drawOn("android", IconButton, {
+    ...props,
+    emphasis: "tertiary",
+  });
+  const [bare] = nodes(standard, "IconButtonView");
+  expect(bare?.props.disabledContainerColor).toBeUndefined();
+  expect(bare?.props.disabledContentColor).toBe(env.theme.color.text.disabled);
 });
 
 test("iOS: the prominent bar button is tinted with the accent and its own ink, never the system blue (AD0-46)", async () => {

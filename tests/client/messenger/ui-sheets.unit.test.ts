@@ -28,7 +28,7 @@ const SheetScreen = await load("screens/SheetScreen.tsx", "SheetScreen");
 const useBar = (await load(
   "shell/ShellStack.tsx",
   "useBar",
-)) as unknown as () => Record<"sheet", Record<string, unknown>>;
+)) as unknown as () => Record<"sheet" | "sheetFit", Record<string, unknown>>;
 const SignInSheet = await feature(
   "account/components/settings/SignInSheet.tsx",
   "SignInSheet",
@@ -58,17 +58,28 @@ test("a sheet route on Android is the modal surface with M3's 28 dp top corners,
   expect(useBar().sheet).toEqual({
     contentStyle: { backgroundColor: MODAL.light },
     sheetCornerRadius: 28,
+    // One height, the screen less the status bar: the handle never sits in the status bar (AD0-116), and the sheet's content is laid out at the height it is seen at, not at a taller one slid down (AD0-103).
+    sheetAllowedDetents: [1 - env.insets.top / env.window.height],
     sheetLargestUndimmedDetentIndex: "none",
   });
+  expect(env.insets.top).toBeGreaterThan(0);
+  expect(useBar().sheet.sheetAllowedDetents).toHaveLength(1);
   useThemeKind("android-dark");
   expect(useBar().sheet).toMatchObject({
     contentStyle: { backgroundColor: MODAL.dark },
   });
+  // A sheet of a few rows that scroll nothing (Sign In) is as tall as its content on Android.
+  expect(useBar().sheetFit).toMatchObject({
+    sheetAllowedDetents: "fitToContents",
+    sheetCornerRadius: 28,
+  });
   useThemeKind("ios");
   expect(useBar().sheet).toEqual({ sheetLargestUndimmedDetentIndex: "none" });
+  // iOS keeps the system's detents either way.
+  expect(useBar().sheetFit).toEqual(useBar().sheet);
   // Sources and Sign In are the app's sheet routes, and both take it.
   expect(routeOf("memories/sources")).toContain("...bar.sheet");
-  expect(routeOf("settings/sign-in")).toContain("...bar.sheet");
+  expect(routeOf("settings/sign-in")).toContain("...bar.sheetFit");
 });
 
 test("the kit's sheet frame is the modal surface on Android, in light and dark", () => {
@@ -111,7 +122,27 @@ test("a sheet screen is the modal surface on Android, in light and dark, and the
       ),
     ).toBe(true);
   }
+  // `fit` (Android): the sheet and its body take their content's height, with the navigation bar's room under it; a sheet that fills its height does not.
+  useThemeKind("android");
+  const filled = draw(SheetScreen, { title: "Sign In", children: "Body" });
+  const fits = draw(SheetScreen, {
+    title: "Sign In",
+    fit: true,
+    children: "Body",
+  });
+  const body = (tree: unknown) =>
+    nodes(tree, "View").find((node) => node.props.children === "Body");
+  expect(styleOf(body(filled)!).flex).toBe(1);
+  expect(styleOf(body(fits)!)).toEqual({ paddingBottom: env.insets.bottom });
   useThemeKind("ios");
+  // iOS has detents of its own: `fit` changes nothing there.
+  expect(
+    styleOf(
+      body(
+        draw(SheetScreen, { title: "Sign In", fit: true, children: "Body" }),
+      )!,
+    ).flex,
+  ).toBe(1);
   const ios = draw(SheetScreen, { title: "Sign In", children: "Body" });
   expect(options(ios).contentStyle.backgroundColor).toBe(
     env.theme.color.surface.modal.base,

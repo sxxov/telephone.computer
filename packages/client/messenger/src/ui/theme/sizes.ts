@@ -65,6 +65,8 @@ type SizeRoles = {
     field: number;
     search: number;
     chip: number;
+    /** The segmented control's height at the default text size; it grows with the titles (UL-38). */
+    segmented: number;
     /** The width of the progress bar at the end of a native row. */
     progress: number;
   };
@@ -97,6 +99,7 @@ const IOS_SIZE_ROLES: SizeRoles = {
     field: 44,
     search: 44,
     chip: 32,
+    segmented: 32,
     progress: 72,
   },
 };
@@ -129,6 +132,7 @@ const ANDROID_SIZE_ROLES: SizeRoles = {
     // R-6: 48 dp, short of M3's 56.
     search: 48,
     chip: 32,
+    segmented: 40,
     progress: 72,
   },
 };

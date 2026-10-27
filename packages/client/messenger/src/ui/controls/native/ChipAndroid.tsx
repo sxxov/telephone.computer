@@ -20,12 +20,7 @@ import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
-import {
-  chipInk,
-  labelWithCount,
-  removeLabel,
-  type ChipLook,
-} from "../chipLook";
+import { chipInk, countInk, removeLabel, type ChipLook } from "../chipLook";
 import { useModuleIcon, useQuietFill } from "../look";
 
 const NOTHING = () => undefined;
@@ -33,8 +28,8 @@ const NOTHING = () => undefined;
 /**
  * A filter: Material's filter chip from the app's module, in the full (pill)
  * shape with no outline (§0 R-7): the chosen one in the accent (C135), the
- * rest a quiet fill, the inset tone of the surface the pill sits on. The
- * module draws one line of words, so a count follows the label in it.
+ * rest a quiet fill, the inset tone of the surface the pill sits on. A count
+ * has a slot of its own after the label, in a quieter tone (AD0-38).
  */
 function Filter(
   props: r<{ look: ChipLook; icon: string; theme: Theme; quiet: ColorValue }>,
@@ -42,7 +37,8 @@ function Filter(
   const { look, theme } = props;
   return (
     <ChipView
-      label={labelWithCount(look)}
+      label={look.label}
+      {...(look.count === undefined ? {} : { count: look.count })}
       icon={props.icon}
       selected={look.selected === true}
       description={look.accessibilityLabel}
@@ -50,6 +46,7 @@ function Filter(
       contentColor={theme.color.text.primary}
       selectedContainerColor={theme.color.accent.fill}
       selectedContentColor={theme.color.text.onAccent}
+      countColor={countInk(theme, look)}
       onChipPress={look.onPress ?? NOTHING}
     />
   );

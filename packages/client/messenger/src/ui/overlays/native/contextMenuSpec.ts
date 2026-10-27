@@ -21,16 +21,17 @@ export function offersNothing(offer: r<ContextOffer>): boolean {
 }
 
 /**
- * The shadowless module draws one list of actions, so the reactions and the
- * sections' items become actions in the order the system menu shows them. A
- * reaction's key is `react:` and its emoji (`react:remove` takes it back); the
- * keys of items and sections are the caller's own, one set across both. A
- * group of items, and each section, is an inline section of the module's menu
- * (a section under its title, an item with its second line); the reactions
- * and their Remove are one inline section of their own, set apart from the
- * actions, the picked one checked, until the module draws a palette. A
- * section's items are words only: a glyph on one of them (the memories'
- * "View all…") gave the menu a second leading edge (AD0-21).
+ * The module draws one list of actions, so the reactions and the sections'
+ * items become actions in the order the system menu shows them. A reaction's
+ * key is `react:` and its emoji (`react:remove` takes it back); the keys of
+ * items and sections are the caller's own, one set across both. A group of
+ * items, and each section, is an inline section of the module's menu (a
+ * section under its title, an item with its second line). The reactions are
+ * one palette section of their own, each an emoji with the picked one marked
+ * (AD0-21); Remove, for a reaction outside the palette, is an item of the
+ * first group of actions. A section's items are words only: a glyph on one of
+ * them (the memories' "View all…") gave the menu a second leading edge
+ * (AD0-21).
  */
 const REACT = "react:";
 const REMOVE = `${REACT}remove`;
@@ -62,33 +63,40 @@ function itemAction(
   };
 }
 
-function reactionActions(reactions: r<ContextReactions>): ContextAction[] {
-  return [
-    ...reactions.options.map((option: r<ReactionOption>): ContextAction => ({
-      key: `${REACT}${option.emoji}`,
-      title: `${option.emoji} ${option.label}`,
-      destructive: false,
-      group: REACTIONS,
-      ...(option.picked === true ? { picked: true } : {}),
-    })),
-    ...(reactions.remove === undefined
-      ? []
-      : [
-          {
-            key: REMOVE,
-            title: reactions.remove.label,
-            systemImage: ICONS.close.ios,
-            destructive: false,
-            group: REACTIONS,
-          },
-        ]),
-  ];
+/** The palette: an emoji per reaction, spoken as the reaction's own label, the picked one marked. */
+function paletteActions(reactions: r<ContextReactions>): ContextAction[] {
+  return reactions.options.map((option: r<ReactionOption>): ContextAction => ({
+    key: `${REACT}${option.emoji}`,
+    title: option.accessibilityLabel,
+    emoji: option.emoji,
+    destructive: false,
+    group: REACTIONS,
+    ...(option.picked === true ? { picked: true } : {}),
+  }));
 }
 
-/** The offer as the module's actions: reactions, remove, items, then each section's items. */
+/** Taking the reaction back: an item that joins the first group of actions, so no section of its own separates it from them. */
+function removeAction(
+  remove: r<NonNullable<ContextReactions["remove"]>>,
+  group: string | undefined,
+): ContextAction {
+  return {
+    key: REMOVE,
+    title: remove.label,
+    systemImage: ICONS.close.ios,
+    destructive: false,
+    ...(group === undefined ? {} : { group }),
+  };
+}
+
+/** The offer as the module's actions: the palette, remove, items, then each section's items. */
 export function previewActions(offer: r<ContextOffer>): ContextAction[] {
+  const remove = offer.reactions?.remove;
   return [
-    ...(offer.reactions === undefined ? [] : reactionActions(offer.reactions)),
+    ...(offer.reactions === undefined ? [] : paletteActions(offer.reactions)),
+    ...(remove === undefined
+      ? []
+      : [removeAction(remove, offer.items[0]?.group)]),
     ...offer.items.map((item: r<MenuItem>) => itemAction(item)),
     ...(offer.sections ?? []).flatMap((section: r<ContextSection>) =>
       section.items.map((item: r<ContextItem>) => itemAction(item, section)),

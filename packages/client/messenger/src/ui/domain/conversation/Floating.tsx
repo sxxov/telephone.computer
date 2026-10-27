@@ -1,5 +1,10 @@
+import { Stack as Router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import {
+  ScrollEdgeView,
+  scrollEdgeAvailable,
+} from "../../../../modules/scroll-edge";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { CONVERSATION } from "../../theme/conversation";
@@ -88,8 +93,21 @@ export function ComposerDock(props: r<ComposerDockProps>) {
 }
 
 /**
- * A conversation's page: the screen's base tone, and the root the timeline's
- * swipe to reply and the reply sheet's drag need (gesture-handler gestures).
+ * iOS: the bar over a conversation is transparent with the system's soft
+ * scroll edge effect (AD0-51). The `automatic` style drew a lighter band with
+ * a hard edge and a divider under the bar, which read as a white title bar
+ * over the page (`d3063726`); `soft` fades what scrolls under the bar into
+ * the page's own tone and draws nothing where nothing does.
+ */
+const CONVERSATION_BAR = {
+  headerTransparent: true,
+  scrollEdgeEffects: { top: "soft" },
+} as const;
+
+/**
+ * A conversation's page: the screen's base tone, the bar's soft edge on iOS,
+ * and the root the timeline's swipe to reply and the reply sheet's drag need
+ * (gesture-handler gestures).
  */
 export function ConversationFrame(props: r<{ children: ReactNode }>) {
   const theme = useTheme();
@@ -97,6 +115,23 @@ export function ConversationFrame(props: r<{ children: ReactNode }>) {
     <GestureHandlerRootView
       style={{ flex: 1, backgroundColor: theme.color.surface.screen.base }}
     >
+      {theme.platform === "ios" ? (
+        <Router.Screen options={CONVERSATION_BAR} />
+      ) : null}
+      {theme.platform === "ios" && scrollEdgeAvailable() ? (
+        // The screen option reaches only a scroll view that is the first descendant; the timeline's is not, so the page marks its own.
+        <ScrollEdgeView
+          edge="top"
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            left: 0,
+            right: 0,
+            height: StyleSheet.hairlineWidth,
+          }}
+        />
+      ) : null}
       {props.children}
     </GestureHandlerRootView>
   );

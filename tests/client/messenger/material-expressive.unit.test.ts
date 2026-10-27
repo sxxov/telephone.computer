@@ -114,10 +114,15 @@ test("a sized button's every prop and value is read by the Kotlin view", async (
     description: "Delete the invite",
     containerColor: "#B3261E",
     contentColor: "#FFFFFF",
+    disabledContainerColor: "#F5F5F5",
+    disabledContentColor: "#999999",
     borderColor: "#B3261E",
     onButtonPress: ignore,
   };
   expectAgreement("ButtonView", source, "ButtonProps", props);
+  // The one disabled look is Material's own disabled colours, set by the app (AD0-112): no capsule is drawn behind the button.
+  expect(source).toContain("disabledContainerColor = look.disabledContainer");
+  expect(source).toContain("disabledContentColor = look.disabledContent");
   // Full width fills the room it is given; busy shows the spinner over the unseen words, which keep the button's width.
   expect(source).toContain("fillMaxWidth()");
   expect(source).toContain("CircularProgressIndicator");
@@ -145,10 +150,14 @@ test("a sized icon button's every prop and value is read by the Kotlin view", as
     busy: true,
     containerColor: "#EEEEEE",
     contentColor: "#171717",
+    disabledContainerColor: "#F5F5F5",
+    disabledContentColor: "#999999",
     borderColor: "#CCCCCC",
     onButtonPress: ignore,
   };
   expectAgreement("IconButtonView", source, "IconButtonProps", props);
+  expect(source).toContain("disabledContainerColor = disabledContainer");
+  expect(source).toContain("disabledContentColor = disabledContent");
   // A busy button keeps its fill and says its description; the spinner replaces the icon only.
   expect(source).toContain("CircularProgressIndicator");
   expect(source).toContain("contentDescription = props.description");
@@ -170,6 +179,7 @@ test("a pill-shaped filter chip has no outline, and every prop and value is read
   const source = await read("Chip.kt");
   const props: Required<ChipViewProps> = {
     label: "Family",
+    count: "7",
     icon: "file:///group.png",
     selected: true,
     description: "Family, 7 unread",
@@ -177,9 +187,13 @@ test("a pill-shaped filter chip has no outline, and every prop and value is read
     contentColor: "#171717",
     selectedContainerColor: "#171717",
     selectedContentColor: "#FFFFFF",
+    countColor: "#666666",
     onChipPress: ignore,
   };
   expectAgreement("ChipView", source, "ChipProps", props);
+  // The count is a slot of its own after the words, in its own tone (AD0-38).
+  expect(source).toContain("color = tone");
+  expect(source).toContain("Text(text = props.count");
   // The full shape and no border: an unchosen filter is a quiet fill, the chosen one the accent (R-7).
   expect(source).toContain("shape = CircleShape");
   expect(source).toContain("border = null");
@@ -213,10 +227,12 @@ test("the menu takes icons, checked, destructive and disabled items, kept room a
     onItemChosen: ignore,
   };
   expectAgreement("MenuButtonView", source, "MenuButtonProps", props);
-  // A checked item is Material's selectable item; groups are Material's menu groups with the gap between them.
+  // A checked item is Material's selectable item; runs of items are one Material menu group with a divider between them (AD0-25), not a group each with a gap that their shadows fall across.
   expect(source).toContain("selected = checked");
-  expect(source).toContain("MenuDefaults.groupShape(groupIndex, groups.size)");
-  expect(source).toContain("MenuDefaults.GroupSpacing");
+  expect(source).toContain("MenuDefaults.groupShape(0, 1)");
+  expect(source).toContain("HorizontalDivider(");
+  expect(source).not.toContain("MenuDefaults.GroupSpacing");
+  expect(source.match(/DropdownMenuGroup\(/gu)).toHaveLength(1);
   // A disabled item is Material's disabled item; room is kept by a spacer of the icon's size; words make the trigger a button.
   expect(source).toContain("enabled = !item.disabled");
   expect(source).toContain("item.keepsRoom -> ");

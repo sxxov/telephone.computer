@@ -105,12 +105,20 @@ export function MenuPage() {
 /** The sample message's words: two lines, as wide as a bubble grows. */
 const TEXT = "See you at 8, I will bring the cake and the candles";
 
+/** The sample bubble's corners: a tail corner at the bottom left, as an incoming message's last bubble has. */
+const SAMPLE_CORNERS = {
+  topLeft: 18,
+  topRight: 18,
+  bottomRight: 18,
+  bottomLeft: 6,
+} as const;
+
 function Message() {
   return (
     <Bubble
       view={{
         mine: false,
-        corners: { topLeft: 18, topRight: 18, bottomRight: 18, bottomLeft: 6 },
+        corners: SAMPLE_CORNERS,
         name: null,
         quote: null,
         text: TEXT,
@@ -131,6 +139,7 @@ function Message() {
 
 const CONTEXT: Omit<ContextMenuProps, "children"> = {
   id: "sample",
+  corners: SAMPLE_CORNERS,
   items: [
     { key: "reply", label: "Reply", icon: "reply" },
     { key: "copy", label: "Copy", icon: "copy", disabled: true },
@@ -186,9 +195,11 @@ export function ContextMenuPage() {
     <Variants>
       <Note>
         Long-press the message: the system menu over a shadowless preview on iOS
-        (the preview module's menu where the build has it, with its groups as
-        sections, a disabled item and the memories under their title; the full
-        SwiftUI menu where it does not), selection mode on Android.
+        (the preview module's menu where the build has it: the message lifted in
+        its own corners with its original hidden, the reactions as a palette of
+        emoji, its groups as sections, a disabled item and the memories under
+        their title; the full SwiftUI menu where it does not), selection mode on
+        Android.
       </Note>
       <OnConversation>
         <Variants>

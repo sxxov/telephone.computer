@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import { realpathSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -31,16 +31,27 @@ const module = fileURLToPath(
     import.meta.url,
   ),
 );
-const swift = await readFile(
-  join(module, "ios/ContextPreviewModule.swift"),
-  "utf8",
+const files = (await readdir(join(module, "ios"))).filter((name) =>
+  name.endsWith(".swift"),
 );
+const swift = (
+  await Promise.all(
+    files.sort().map((name) => readFile(join(module, "ios", name), "utf8")),
+  )
+).join("\n");
+/** The fields of one record of the Swift. */
+const fieldsOf = (record: string) =>
+  [
+    ...(swift.match(
+      new RegExp(`struct ${record}: Record \\{[^}]*\\}`, "u"),
+    ) ?? [""])[0]!.matchAll(/@Field var (\w+)/gu),
+  ].map((match) => match[1]);
 const ignore = () => undefined;
 
 test("every prop, event and action field is read by the Swift view", () => {
   const props: Omit<Required<ContextPreviewProps>, "children" | "style"> = {
     actions: [],
-    cornerRadius: 18,
+    cornerRadii: { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 },
     onActionChosen: ignore,
   };
   expect(swift).toContain('Name("ContextPreview")');
@@ -52,6 +63,7 @@ test("every prop, event and action field is read by the Swift view", () => {
     key: "delete",
     title: "Delete",
     systemImage: "trash",
+    emoji: "👍",
     destructive: true,
     disabled: false,
     picked: false,
@@ -59,22 +71,61 @@ test("every prop, event and action field is read by the Swift view", () => {
     group: "end",
     groupTitle: "Memories",
   };
-  const fields = [...swift.matchAll(/@Field var (\w+)/gu)].map(
-    (match) => match[1],
-  );
-  expect(fields).toEqual(Object.keys(action));
+  expect(fieldsOf("ContextAction")).toEqual(Object.keys(action));
+  // The four corners of the lifted content, in the order React Native names them.
+  expect(fieldsOf("PreviewCorners")).toEqual(Object.keys(props.cornerRadii));
 });
 
 test("the menu draws groups as inline sections, a picked mark, disabled items and a second line", () => {
   // A group of neighbouring actions is one inline section under its title, which the system sets apart with a divider.
-  expect(swift).toContain(
-    'UIMenu(title: first.groupTitle ?? "", options: .displayInline',
-  );
+  expect(swift).toContain('title: first.groupTitle ?? ""');
+  expect(swift).toContain(".displayInline");
   expect(swift).toContain("actions[index].group == group");
   expect(swift).toContain("attributes.insert(.disabled)");
   expect(swift).toContain("attributes.insert(.destructive)");
   expect(swift).toContain("state: action.picked ? .on : .off");
   expect(swift).toContain("subtitle: action.detail");
+});
+
+test("a section whose actions all carry an emoji is a palette of emoji images that keep their colours (AD0-21)", () => {
+  expect(swift).toContain(".displayAsPalette");
+  expect(swift).toContain("allSatisfy");
+  expect(swift).toContain("emojiImage(");
+  // A template image would be tinted flat: an emoji is drawn as it is.
+  expect(swift).toContain(".withRenderingMode(.alwaysOriginal)");
+});
+
+test("an item without a symbol keeps the column of the others' symbols with an empty image, so a menu has one leading edge (AD0-21)", () => {
+  expect(swift).toContain("actions.contains { $0.systemImage != nil }");
+  expect(swift).toContain(
+    "imageOf(action) ?? (reservesImage ? emptyImage : nil)",
+  );
+  expect(swift).toContain("UIGraphicsImageRenderer(size: size).image { _ in }");
+});
+
+test("the content is lifted as a still copy and hidden while the menu is up, so it is not drawn twice (AD0-20)", () => {
+  // UIKit shows a targeted preview's view live and never hides it: the copy is the preview, the content is hidden.
+  expect(swift).toContain("snapshotView(afterScreenUpdates: false)");
+  expect(swift).toContain(
+    "UITargetedPreview(view: copy, parameters: parameters(for: copy.bounds), target: place)",
+  );
+  expect(swift).toContain("willDisplayMenuFor");
+  expect(swift).toContain("content.alpha = 0");
+  // It comes back when the menu is gone, and when the view leaves the screen with the menu up (no end is reported then).
+  expect(swift).toContain("willEndFor");
+  expect(swift).toContain("hiddenContent?.alpha = 1");
+  expect(swift).toContain("if newWindow == nil { showContent() }");
+  // The lifted and the landing copy are two, as a targeted preview's view can be used once.
+  expect(swift).toContain("preview(of: liftCopy)");
+  expect(swift).toContain("preview(of: landCopy)");
+});
+
+test("the lifted copy is clipped to the content's four corner radii, each held to what the content can take (AD0-20)", () => {
+  expect(swift).toContain(
+    "parameters.visiblePath = roundedPath(bounds, corners)",
+  );
+  for (const corner of ["topLeft", "topRight", "bottomRight", "bottomLeft"])
+    expect(swift).toContain(`min(CGFloat(radii.${corner}), room)`);
 });
 
 test("the lifted preview draws no shadow and no background", () => {
@@ -105,13 +156,13 @@ test("the view draws the module's native view once, with the props it was given"
   const { asked, views } = await moduleWith(["ContextPreview"]);
   const props = {
     actions: [{ key: "copy", title: "Copy" }],
-    cornerRadius: 18,
+    cornerRadii: { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 },
     onActionChosen: ignore,
     children: null,
   };
   const element = views.ContextPreviewView(props);
   expect(element.type).toBe("ContextPreview");
-  expect(element.props).toMatchObject({ cornerRadius: 18 });
+  expect(element.props).toMatchObject({ cornerRadii: props.cornerRadii });
   views.ContextPreviewView(props);
   expect(asked).toEqual(["ContextPreview"]);
 });

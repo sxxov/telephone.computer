@@ -10,6 +10,11 @@ import {
 } from "@expo/ui/jetpack-compose/modifiers";
 import { Picker, Text as SwiftText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
+import { useWindowDimensions } from "react-native";
+import {
+  SegmentedControlView,
+  segmentedControlAvailable,
+} from "../../../../modules/segmented-control";
 import { useTheme } from "../../theme/useTheme";
 import type { Layout } from "../../primitives/placement";
 import { NativeHost } from "../../primitives/NativeHost";
@@ -70,13 +75,45 @@ function AndroidSegments(props: r<SegmentedControlProps>) {
 }
 
 /**
+ * iOS, in a build that has the app's module: the system segmented control
+ * with its titles in the `tabLabel` role at the text size now on the device
+ * (AD0-75), and its height growing with them. SwiftUI's own picker draws
+ * every title at a fixed 13 pt, so at the larger text sizes the labels were
+ * the smallest text on the page.
+ */
+function IosSegments(props: r<SegmentedControlProps>) {
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const label = theme.textStyle.tabLabel.rn;
+  // The titles grow as the role's text does, up to its own cap, and so does the control around them.
+  const grown = Math.min(fontScale, label.maxFontSizeMultiplier);
+  return (
+    <SegmentedControlView
+      segments={props.options.map((option: r<SegmentOption>) => ({
+        key: option.key,
+        title: option.label,
+      }))}
+      selected={props.selected}
+      fontSize={label.fontSize * grown}
+      fontWeight="semibold"
+      scheme={theme.scheme}
+      accessibilityLabel={props.label}
+      onSegmentChosen={(event) => props.onSelect(event.nativeEvent.key)}
+      style={[props.layout, { height: theme.size.control.segmented * grown }]}
+    />
+  );
+}
+
+/**
  * Two or three choices side by side, one selected: the system segmented
- * picker on iOS (its sliding thumb and its glass); M3 Expressive's button
- * group on Android. Each option's key is its tag.
+ * control on iOS (its sliding thumb and its glass; SwiftUI's picker where the
+ * build has no module for the titles' size); M3 Expressive's button group on
+ * Android. Each option's key is its tag.
  */
 export function SegmentedControl(props: r<SegmentedControlProps>) {
   const theme = useTheme();
   if (theme.platform === "android") return <AndroidSegments {...props} />;
+  if (segmentedControlAvailable()) return <IosSegments {...props} />;
   return (
     <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
       <Picker

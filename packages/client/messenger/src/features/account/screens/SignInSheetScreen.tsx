@@ -29,7 +29,7 @@ export function SignInSheetScreen() {
     });
   };
   return (
-    <SheetScreen title="Sign In">
+    <SheetScreen title="Sign In" fit>
       {bar}
       <SignInSheet
         providers={SHEET_PROVIDERS}

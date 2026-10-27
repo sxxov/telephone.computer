@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,6 +63,9 @@ data class ButtonProps(
   val description: String = "",
   val containerColor: Color? = null,
   val contentColor: Color? = null,
+  /** The fill and the words of the button while it is disabled: the app's one disabled look, whatever the variant (AD0-112). */
+  val disabledContainerColor: Color? = null,
+  val disabledContentColor: Color? = null,
   /** The outline of an outlined button. */
   val borderColor: Color? = null
 ) : ComposeProps
@@ -96,6 +100,8 @@ internal class ButtonLook(
   val description: String = "",
   val container: ComposeColor = ComposeColor.Unspecified,
   val content: ComposeColor = ComposeColor.Unspecified,
+  val disabledContainer: ComposeColor = ComposeColor.Unspecified,
+  val disabledContent: ComposeColor = ComposeColor.Unspecified,
   val border: ComposeColor? = null
 )
 
@@ -131,6 +137,15 @@ private fun RowScope.ButtonLabel(look: ButtonLook, height: Dp) {
   }
 }
 
+/** The variant's colours with the look's own where it sets one: enabled, and the one disabled look (AD0-112). */
+private fun ButtonColors.inLook(look: ButtonLook): ButtonColors =
+  copy(
+    containerColor = look.container,
+    contentColor = look.content,
+    disabledContainerColor = look.disabledContainer,
+    disabledContentColor = look.disabledContent
+  )
+
 /** The button of one look: its variant at its size, with the size's padding, label style and pressed-shape morph. */
 @Composable
 internal fun ExpressiveButton(look: ButtonLook, onPress: () -> Unit) {
@@ -140,32 +155,30 @@ internal fun ExpressiveButton(look: ButtonLook, onPress: () -> Unit) {
   val sized = Modifier.heightIn(min = height).then(if (look.fillWidth) Modifier.fillMaxWidth() else Modifier)
   val modifier = if (look.description.isEmpty()) sized else sized.semantics { contentDescription = look.description }
   val enabled = look.enabled
-  val container = look.container
-  val content = look.content
   val label: @Composable RowScope.() -> Unit = { ButtonLabel(look, height) }
   when (look.variant) {
     "tonal" -> FilledTonalButton(
       onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
-      colors = ButtonDefaults.filledTonalButtonColors().copy(containerColor = container, contentColor = content),
+      colors = ButtonDefaults.filledTonalButtonColors().inLook(look),
       contentPadding = padding, content = label
     )
     "outlined" -> {
       val border = ButtonDefaults.outlinedButtonBorder(enabled)
       OutlinedButton(
         onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
-        colors = ButtonDefaults.outlinedButtonColors().copy(containerColor = container, contentColor = content),
+        colors = ButtonDefaults.outlinedButtonColors().inLook(look),
         border = look.border?.takeIf { enabled }?.let { BorderStroke(border.width, it) } ?: border,
         contentPadding = padding, content = label
       )
     }
     "text" -> TextButton(
       onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
-      colors = ButtonDefaults.textButtonColors().copy(containerColor = container, contentColor = content),
+      colors = ButtonDefaults.textButtonColors().inLook(look),
       contentPadding = padding, content = label
     )
     else -> androidx.compose.material3.Button(
       onClick = onPress, shapes = shapes, modifier = modifier, enabled = enabled,
-      colors = ButtonDefaults.buttonColors().copy(containerColor = container, contentColor = content),
+      colors = ButtonDefaults.buttonColors().inLook(look),
       contentPadding = padding, content = label
     )
   }
@@ -185,6 +198,8 @@ fun FunctionalComposableScope.ButtonContent(props: ButtonProps, onPress: () -> U
     description = props.description,
     container = props.containerColor.toCompose() ?: ComposeColor.Unspecified,
     content = props.contentColor.toCompose() ?: ComposeColor.Unspecified,
+    disabledContainer = props.disabledContainerColor.toCompose() ?: ComposeColor.Unspecified,
+    disabledContent = props.disabledContentColor.toCompose() ?: ComposeColor.Unspecified,
     border = props.borderColor.toCompose()
   )
   ExpressiveButton(look, onPress)

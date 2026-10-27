@@ -496,27 +496,31 @@ test("in a build with the preview module the same menu is its list of actions: t
     memories: { entries, count: 5 },
     actions: ["reply", "copy"],
   });
+  const corners = { topLeft: 18, topRight: 18, bottomRight: 18, bottomLeft: 6 };
   const tree = draw(MessageMenuView, {
     menu,
     id: "m1",
+    corners,
     preview: createElement("View", { testID: "preview" }),
     children: createElement("View", { testID: "bubble" }),
   });
-  // The module lifts the bubble itself, so there is no SwiftUI host and no separate preview.
+  // The module lifts the bubble itself, so there is no SwiftUI host and no separate preview, and it keeps the bubble's own four corners (AD0-20).
   expect(nodes(tree, "SwiftHost")).toHaveLength(0);
   const [lifted] = nodes(tree, "ContextPreviewView");
+  expect(lifted!.props.cornerRadii).toEqual(corners);
   const listed = lifted!.props.actions as {
     key: string;
     title: string;
     detail?: string;
   }[];
+  // The reactions are a palette of emoji, each spoken as its own label (the person's own says it takes it back).
   expect(listed.map((action) => action.title)).toEqual([
-    "👍 Thumbs up",
-    "❤️ Love",
-    "😂 Laugh",
-    "😮 Surprised",
-    "😢 Sad",
-    "🙏 Folded hands",
+    "Remove Thumbs up reaction",
+    "React with Love",
+    "React with Laugh",
+    "React with Surprised",
+    "React with Sad",
+    "React with Folded hands",
     "Remove reaction",
     "Reply",
     "Copy",

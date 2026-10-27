@@ -20,8 +20,9 @@ function triggerGlyph(spec: r<MenuSpec>): IconName | undefined {
  * Android: M3 Expressive's menu from the app's Material module (§5.4), the
  * one Android menu: Compose's `DropdownMenuPopup` anchored to its icon
  * button, which places the menu, grows it from the button and closes it on
- * an outside tap or Back; a `DropdownMenuGroup` per group, with Material's
- * own level 2 shadow drawn inside the popup's window, so nothing clips it
+ * an outside tap or Back; one `DropdownMenuGroup` with M3's divider between
+ * runs of items (AD0-25), with Material's own level 2 shadow drawn inside the
+ * popup's window, so nothing clips it and no group's shadow falls on the next
  * (R3-32); items with their glyphs, the picked choice in the selected state
  * with its check, destructive items in the error colour, disabled items
  * dimmed. The trigger is an icon button, or a tonal button with the words and

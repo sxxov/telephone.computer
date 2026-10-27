@@ -272,8 +272,25 @@ test("a message's long press is the system context menu over a shadowless previe
       group: "keep",
     },
   ]);
-  // Clipped at the bubble's tightest corner, so its own corners show unchanged in the lift.
-  expect(preview?.props.cornerRadius).toBe(env.theme.radius.bubbleJoined);
+  // Content that says nothing of its corners is lifted rounded as a bubble's outer corner; a bubble passes its own four.
+  const { bubble, bubbleJoined } = env.theme.radius;
+  expect(preview?.props.cornerRadii).toEqual({
+    topLeft: bubble,
+    topRight: bubble,
+    bottomRight: bubble,
+    bottomLeft: bubble,
+  });
+  const tail = {
+    topLeft: bubble,
+    topRight: bubble,
+    bottomRight: bubble,
+    bottomLeft: bubbleJoined,
+  };
+  const [tailed] = nodes(
+    draw(ContextMenu, { ...props, corners: tail }),
+    "ContextPreviewView",
+  );
+  expect(tailed?.props.cornerRadii).toEqual(tail);
   expect(text(preview)).toBe("See you at 8");
   (preview?.props.onActionChosen as (event: unknown) => void)({
     nativeEvent: { key: "reply" },
@@ -343,10 +360,10 @@ test("with the preview module the palette is checked actions, the memories are a
     group?: string;
     groupTitle?: string;
   }[];
-  // The palette first, the picked one marked, then Remove, the actions, and the section's items.
+  // The palette first, each an emoji spoken as its own label and the picked one marked, then Remove, the actions, and the section's items.
   expect(actions.map((action) => action.title)).toEqual([
-    "👍 Thumbs up",
-    "❤️ Love",
+    "Remove Thumbs up reaction",
+    "React with Love",
     "Remove reaction",
     "Reply",
     "Archive",
@@ -365,11 +382,32 @@ test("with the preview module the palette is checked actions, the memories are a
   expect(actions.find((action) => action.key === "archive")?.disabled).toBe(
     true,
   );
-  // The reactions and their Remove are one untitled section, set apart from the actions.
-  const reactions = actions.filter((action) => action.key.startsWith("react:"));
-  expect(reactions).toHaveLength(3);
+  // The reactions are one untitled palette section of emoji, set apart from the actions (AD0-21).
+  const reactions = actions.filter(
+    (action) => (action as { emoji?: string }).emoji !== undefined,
+  );
+  expect(
+    reactions.map((action) => (action as { emoji?: string }).emoji),
+  ).toEqual(["👍", "❤️"]);
   expect(new Set(reactions.map((action) => action.group)).size).toBe(1);
   expect(reactions[0]?.groupTitle).toBeUndefined();
+  // Remove is an item, not a palette entry, and takes the first action's group (none here) so no section of its own sets it apart.
+  const remove = actions.find((action) => action.key === "react:remove");
+  expect(remove).toMatchObject({ title: "Remove reaction" });
+  expect(remove?.group).toBeUndefined();
+  expect((remove as { emoji?: string }).emoji).toBeUndefined();
+  const [grouped] = nodes(
+    draw(ContextMenu, {
+      ...props,
+      items: [{ key: "reply", label: "Reply", group: "act" }],
+    }),
+    "ContextPreviewView",
+  );
+  expect(
+    (grouped?.props.actions as { key: string; group?: string }[]).find(
+      (action) => action.key === "react:remove",
+    )?.group,
+  ).toBe("act");
   // The memories are one titled section, the second line under the first.
   const memories = actions.filter((action) => action.groupTitle !== undefined);
   expect(memories.map((action) => action.key)).toEqual(["memory:1", "all"]);

@@ -51,6 +51,9 @@ data class IconButtonProps(
   val busy: Boolean = false,
   val containerColor: Color? = null,
   val contentColor: Color? = null,
+  /** The fill and the glyph of the button while it is disabled: the app's one disabled look (AD0-112). */
+  val disabledContainerColor: Color? = null,
+  val disabledContentColor: Color? = null,
   /** The outline of an outlined icon button. */
   val borderColor: Color? = null
 ) : ComposeProps
@@ -103,6 +106,8 @@ fun FunctionalComposableScope.IconButtonContent(props: IconButtonProps, onPress:
   val enabled = !props.disabled
   val container = props.containerColor.toCompose() ?: ComposeColor.Unspecified
   val content = props.contentColor.toCompose() ?: ComposeColor.Unspecified
+  val disabledContainer = props.disabledContainerColor.toCompose() ?: ComposeColor.Unspecified
+  val disabledContent = props.disabledContentColor.toCompose() ?: ComposeColor.Unspecified
   val icon: @Composable () -> Unit = {
     if (props.busy) {
       CircularProgressIndicator(
@@ -117,17 +122,17 @@ fun FunctionalComposableScope.IconButtonContent(props: IconButtonProps, onPress:
   when (props.variant) {
     "filled" -> FilledIconButton(
       onClick = onPress, shapes = sized.shapes, modifier = modifier, enabled = enabled,
-      colors = IconButtonDefaults.filledIconButtonColors().copy(containerColor = container, contentColor = content),
+      colors = IconButtonDefaults.filledIconButtonColors().copy(containerColor = container, contentColor = content, disabledContainerColor = disabledContainer, disabledContentColor = disabledContent),
       content = icon
     )
     "tonal" -> FilledTonalIconButton(
       onClick = onPress, shapes = sized.shapes, modifier = modifier, enabled = enabled,
-      colors = IconButtonDefaults.filledTonalIconButtonColors().copy(containerColor = container, contentColor = content),
+      colors = IconButtonDefaults.filledTonalIconButtonColors().copy(containerColor = container, contentColor = content, disabledContainerColor = disabledContainer, disabledContentColor = disabledContent),
       content = icon
     )
     "outlined" -> OutlinedIconButton(
       onClick = onPress, shapes = sized.shapes, modifier = modifier, enabled = enabled,
-      colors = IconButtonDefaults.outlinedIconButtonColors().copy(containerColor = container, contentColor = content),
+      colors = IconButtonDefaults.outlinedIconButtonColors().copy(containerColor = container, contentColor = content, disabledContainerColor = disabledContainer, disabledContentColor = disabledContent),
       border = BorderStroke(
         OUTLINE_WIDTH,
         props.borderColor.toCompose()?.takeIf { enabled } ?: MaterialTheme.colorScheme.outlineVariant
@@ -136,7 +141,7 @@ fun FunctionalComposableScope.IconButtonContent(props: IconButtonProps, onPress:
     )
     else -> IconButton(
       onClick = onPress, shapes = sized.shapes, modifier = modifier, enabled = enabled,
-      colors = IconButtonDefaults.iconButtonColors().copy(containerColor = container, contentColor = content),
+      colors = IconButtonDefaults.iconButtonColors().copy(containerColor = container, contentColor = content, disabledContainerColor = disabledContainer, disabledContentColor = disabledContent),
       content = icon
     )
   }

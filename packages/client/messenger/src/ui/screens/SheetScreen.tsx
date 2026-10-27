@@ -4,6 +4,7 @@ import {
 } from "expo-router";
 import type { ReactNode } from "react";
 import { useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SheetHandle } from "../overlays/native/SheetHandle";
 import { ActionArea, type ActionAreaProps } from "../controls/ActionArea";
 import { useBarActions } from "../controls/BarActions";
@@ -26,6 +27,13 @@ export type SheetScreenProps = {
    */
   onClose?: () => void;
   action?: ActionAreaProps;
+  /**
+   * Android: the sheet is as tall as its content, so a sheet of a few rows has
+   * no void under them; its route asks for the same (`useBar().sheetFit`). Only
+   * for a body that scrolls nothing and holds nothing that fills the height.
+   * iOS keeps its detents.
+   */
+  fit?: boolean;
 };
 
 /**
@@ -94,13 +102,18 @@ export function SheetScreen(props: r<SheetScreenProps>) {
     props.onClose === undefined ? NO_ACTIONS : { close: props.onClose },
   );
   const ios = theme.platform === "ios";
+  const fit = !ios && props.fit === true;
+  // A sheet as tall as its content ends under the navigation bar: its content keeps clear of it.
+  const bottom = useSafeAreaInsets().bottom;
   return (
-    <Surface level="base" context="modal" layout={{ flex: "fill" }}>
+    <Surface level="base" context="modal" layout={fit ? {} : { flex: "fill" }}>
       <ActionAreaScope>
         <Router.Screen options={sheetOptions(theme, props.title)} />
         {ios && props.onClose !== undefined ? close : null}
         {ios ? null : <AndroidTop title={props.title} />}
-        <View style={{ flex: 1 }}>{props.children}</View>
+        <View style={fit ? { paddingBottom: bottom } : { flex: 1 }}>
+          {props.children}
+        </View>
         {props.action === undefined ? null : <ActionArea {...props.action} />}
       </ActionAreaScope>
     </Surface>

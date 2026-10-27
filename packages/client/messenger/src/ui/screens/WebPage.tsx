@@ -1,5 +1,5 @@
 import { Stack as Router } from "expo-router";
-import { View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions, type ColorValue } from "react-native";
 import { WebView } from "react-native-webview";
 import { useBarActions } from "../controls/BarActions";
 import { Callout } from "../feedback/Callout";
@@ -38,8 +38,17 @@ export type WebPageProps = {
   testID?: string;
 };
 
-/** The bar: the host as an inline title, the close glyph leading, Done trailing; the back button and swipe give way. */
-function WebBar(props: r<Pick<WebPageProps, "title" | "close" | "done">>) {
+/**
+ * The bar: the host as an inline title, the close glyph leading, Done
+ * trailing; the back button and swipe give way. It is opaque, over a page that
+ * is not scrolled under it, so it takes the page's own tone, with no divider
+ * (AD0-51): the system's white bar over a grey page read as a stray band.
+ */
+function WebBar(
+  props: r<
+    Pick<WebPageProps, "title" | "close" | "done"> & { page: ColorValue }
+  >,
+) {
   const actions = useBarActions({
     leading: { ...props.close, icon: "close" },
     trailing: [{ ...props.done, emphasis: "primary" }],
@@ -52,6 +61,9 @@ function WebBar(props: r<Pick<WebPageProps, "title" | "close" | "done">>) {
           headerTitle: props.title,
           headerLargeTitleEnabled: false,
           headerTransparent: false,
+          // The page tone is a theme role; the navigator only reads it.
+          headerStyle: { backgroundColor: props.page as string },
+          headerShadowVisible: false,
           headerBackVisible: false,
           gestureEnabled: false,
         }}
@@ -81,7 +93,12 @@ export function WebPage(props: r<WebPageProps>) {
   return (
     <SurfaceContext value={pageSurface(theme, "page")}>
       <View style={{ flex: 1, backgroundColor: page }}>
-        <WebBar title={props.title} close={props.close} done={props.done} />
+        <WebBar
+          title={props.title}
+          close={props.close}
+          done={props.done}
+          page={page}
+        />
         {props.notice === undefined ? null : (
           <View
             style={{

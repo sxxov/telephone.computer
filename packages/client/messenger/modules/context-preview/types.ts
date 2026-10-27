@@ -13,6 +13,8 @@ export type ContextAction = {
   title: string;
   /** An SF Symbol name. */
   systemImage?: string;
+  /** An emoji drawn as the action's image: neighbouring actions of one group that all have one are a palette, one row of emoji. */
+  emoji?: string;
   destructive?: boolean;
   /** Drawn dimmed; the menu does not report a choice of it. */
   disabled?: boolean;
@@ -26,10 +28,18 @@ export type ContextAction = {
   groupTitle?: string;
 };
 
+/** The four corner radii of the lifted child, in points. */
+type ContextCorners = {
+  topLeft: number;
+  topRight: number;
+  bottomRight: number;
+  bottomLeft: number;
+};
+
 export type ContextPreviewProps = {
   actions: readonly ContextAction[];
-  /** The corner radius of the lifted child, in points: the bubble's own. */
-  cornerRadius: number;
+  /** The corners of the lifted child: the bubble's own four, its tail corner tighter than the rest. */
+  cornerRadii: ContextCorners;
   onActionChosen: (event: r<KeyEvent>) => void;
   style?: StyleProp<ViewStyle>;
   /** The view that is lifted: the first child. */

@@ -4,6 +4,7 @@ import { usePaidAccount } from "../../groups/api";
 import { useRememberRequest } from "../../memories/remember";
 import { useChatSpaces } from "../../memories/search-api";
 import { reactionOptions } from "../context-items";
+import type { BubbleView } from "../bubble-view";
 import type { MenuPress } from "../message-menu";
 import { useMessageMenu } from "../message-menu-actions";
 import { MessageStateContext } from "../message-state";
@@ -30,6 +31,8 @@ export function MessageContextMenu(
     press: MenuPress;
     /** The bubble as the menu previews it. */
     preview: ReactElement;
+    /** The bubble's four corners: the menu lifts it in them. */
+    corners: r<BubbleView["corners"]>;
     /** The bubble in the timeline. */
     children: ReactElement;
   }>,
@@ -44,6 +47,7 @@ export function MessageContextMenu(
       menu={menu}
       id={props.press.event.messageId}
       preview={props.preview}
+      corners={props.corners}
     >
       {props.children}
     </MessageMenuView>

@@ -6,6 +6,7 @@ import {
   contextSections,
   selectContext,
 } from "../context-items";
+import type { BubbleView } from "../bubble-view";
 import type { MessageMenu } from "../message-menu-actions";
 
 export type MessageMenuViewProps = {
@@ -16,6 +17,8 @@ export type MessageMenuViewProps = {
   children: ReactElement;
   /** The bubble as the menu shows it above the items. */
   preview: ReactElement;
+  /** The bubble's four corners: iOS lifts it in them. */
+  corners: r<BubbleView["corners"]>;
 };
 
 /**
@@ -35,6 +38,7 @@ export function MessageMenuView(props: r<MessageMenuViewProps>) {
       {...(reactions === undefined ? {} : { reactions })}
       onSelect={(key: string) => selectContext(menu, key)}
       preview={props.preview}
+      corners={props.corners}
     >
       {props.children}
     </ContextMenu>

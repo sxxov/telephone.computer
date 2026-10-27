@@ -5,9 +5,11 @@ import type { ContextPreviewProps } from "./types";
 export type { ContextPreviewProps } from "./types";
 
 /**
- * The system's long-press menu over its first child, lifted with no shadow
- * and no background (UL-07b), from the app's own Expo module (iOS only). The
- * native view is looked up on first use, so Android never asks for it.
+ * The system's long-press menu over its first child, which is lifted as a
+ * still copy with no shadow and no background, in its own four corners, while
+ * the child itself stays hidden (UL-07b, UL-38), from the app's own Expo
+ * module (iOS only). The native view is looked up on first use, so Android
+ * never asks for it.
  */
 const views = new Map<string, ComponentType<r<ContextPreviewProps>>>();
 

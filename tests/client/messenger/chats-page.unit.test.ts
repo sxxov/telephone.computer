@@ -252,16 +252,21 @@ test("Android: the large title, the 48 dp search field and the pills on the page
   expect(words).toContain("Chats");
   const [field] = nodes(tree(), "SearchFieldView");
   expect(field?.props.placeholder).toBe("Search messages and memories");
-  // The pills are the module's pill-shaped chips, each with its count in its label and said as unread.
+  // The pills are the module's pill-shaped chips, each with its count in a slot of its own (AD0-38) and said as unread.
   expect(chipNames(tree())).toEqual([
     "All, 9 unread",
     "Family, 7 unread",
     "Work, 1 unread",
   ]);
-  expect(nodes(tree(), "ChipView").map((node) => node.props.label)).toEqual([
-    "All 9",
-    "Family 7",
-    "Work 1",
+  expect(
+    nodes(tree(), "ChipView").map((node) => [
+      node.props.label,
+      node.props.count,
+    ]),
+  ).toEqual([
+    ["All", "9"],
+    ["Family", "7"],
+    ["Work", "1"],
   ]);
   env.system.os = "ios";
 });
@@ -306,7 +311,7 @@ function pressableByModifier(tree: unknown, label: string): Node {
 test("a pill switches the Space and New Space opens the flow; the counts cap at 99+ and a Space still being read shows none", () => {
   const { tree, log } = page("android");
   const family = nodes(tree(), "ChipView").find(
-    (node: r<Node>) => node.props.label === "Family 7",
+    (node: r<Node>) => node.props.label === "Family",
   );
   (family?.props.onChipPress as () => void)();
   expect(log).toEqual(["select group:g-family"]);

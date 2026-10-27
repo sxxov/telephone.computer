@@ -16,6 +16,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import { iosStyleOf } from "./ui-kit.support";
+import { scrollEdge } from "./ui-native.support";
 import { warmRoles } from "./ui-glyph.support";
 
 // The kit's button family (ui-library.md §7.2): Button, IconButton, LinkText
@@ -475,6 +476,24 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
   const quietIos = nodes(await drawOn("ios", ActionArea, quiet), "SwiftButton");
   expect(capsuleHeight(quietIos[0])).toBe(env.theme.size.control.button.medium);
   expect(iosStyleOf(quietIos[1]!)).toBe("glassProminent");
+});
+
+test("ActionArea: on iOS the glass sits in the module's scroll edge container, so the page fades under it as under the system's bars; Android and a build without the module draw none (AD0-104)", async () => {
+  const props = { primary: { label: "Continue", onPress: noop } };
+  scrollEdge.available = true;
+  const ios = await drawOn("ios", ActionArea, props);
+  const [edge] = nodes(ios, "ScrollEdgeView");
+  // The container holds the glass host: the glass it holds is what shapes the edge.
+  expect(nodes(edge, "SwiftHost")).toHaveLength(1);
+  expect(nodes(edge, "GlassEffectContainer")).toHaveLength(1);
+  expect(
+    nodes(await drawOn("android", ActionArea, props), "ScrollEdgeView"),
+  ).toHaveLength(0);
+  scrollEdge.available = false;
+  const old = await drawOn("ios", ActionArea, props);
+  expect(nodes(old, "ScrollEdgeView")).toHaveLength(0);
+  expect(nodes(old, "SwiftHost")).toHaveLength(1);
+  scrollEdge.available = true;
 });
 
 test("ActionArea: a destructive primary is still the prominent one, in red; busy shows its spinner", async () => {

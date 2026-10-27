@@ -98,6 +98,8 @@ function MenuBubble(
     selected: boolean;
     bubble: ReactElement;
     preview: ReactElement;
+    /** The bubble's four corners: the menu lifts it in them. */
+    corners: r<BubbleView["corners"]>;
   }>,
 ) {
   const { env, press } = props;
@@ -106,7 +108,12 @@ function MenuBubble(
       {props.selected && (
         <SelectedReactions chat={env.chat} press={press} mine={press.mine} />
       )}
-      <MessageContextMenu chat={env.chat} press={press} preview={props.preview}>
+      <MessageContextMenu
+        chat={env.chat}
+        press={press}
+        preview={props.preview}
+        corners={props.corners}
+      >
         {props.bubble}
       </MessageContextMenu>
     </>
@@ -193,6 +200,7 @@ export function MessageItem(props: r<{ row: Row; env: ItemEnv }>) {
       press={press}
       selected={selected}
       bubble={bubble}
+      corners={view.corners}
       preview={
         <Bubble
           view={view}

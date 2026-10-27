@@ -1,0 +1,107 @@
+import ExpoModulesCore
+import UIKit
+
+/**
+ * A container for the controls that float over the bottom of a page (UL-38, AD0-104). iOS 26 fades
+ * what scrolls under its bars into the page through a scroll edge effect, and a scroll view takes
+ * that effect from any container of floating views that carries a `UIScrollEdgeElementContainerInteraction`
+ * pointing at it. Without it the page's rows and letters ran straight through and under the bottom
+ * action. The scroll view is the page's own: the largest one beside the container that its frame overlaps.
+ *
+ * With `edge` "top" the container is a mark at the top of the page, not a holder of controls: it gives the
+ * page's scroll view the soft top edge effect under the bar (AD0-51). The bar's own `automatic` style drew
+ * a lighter band with a hard edge and a divider where the page runs under it.
+ */
+public final class ScrollEdgeModule: Module {
+  public func definition() -> ModuleDefinition {
+    Name("ScrollEdge")
+
+    View(ScrollEdgeView.self) {
+      Prop("edge") { (view: ScrollEdgeView, edge: String) in
+        view.edge = edge
+      }
+
+      OnViewDidUpdateProps { view in
+        view.attach()
+      }
+    }
+  }
+}
+
+final class ScrollEdgeView: ExpoView {
+  /** "bottom": controls over the bottom of the page shape its edge effect; "top": the page's top edge effect is soft. */
+  var edge = "bottom"
+  private var interaction: UIScrollEdgeElementContainerInteraction?
+  private weak var softened: UIScrollView?
+  /** How many times the page was searched without finding its scroll view: a page without one is not searched for ever. */
+  private var misses = 0
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    misses = 0
+    attach()
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    // The page's scroll view may be mounted after this container: look again on the first layouts until it is found.
+    if interaction == nil, softened == nil, misses < 8 { attach() }
+  }
+
+  func attach() {
+    guard window != nil else { return }
+    guard let scroll = pageScrollView() else {
+      misses += 1
+      return
+    }
+    if edge == "top" {
+      if softened !== scroll {
+        scroll.topEdgeEffect.style = UIScrollEdgeEffect.Style.soft
+        softened = scroll
+      }
+      return
+    }
+    if interaction?.scrollView === scroll { return }
+    if let old = interaction { removeInteraction(old) }
+    let next = UIScrollEdgeElementContainerInteraction()
+    next.scrollView = scroll
+    next.edge = .bottom
+    addInteraction(next)
+    interaction = next
+  }
+
+  /**
+   * The page's scroll view: from the nearest ancestor that holds one beside this container, the largest
+   * whose frame this container overlaps. Searching outward from here keeps to this screen: a screen
+   * under a sheet is in another branch of the window's views.
+   */
+  private func pageScrollView() -> UIScrollView? {
+    guard let window else { return nil }
+    let mine = convert(bounds, to: window)
+    var ancestor = superview
+    while let root = ancestor {
+      if let found = largestScrollView(in: root, overlapping: mine, in: window) { return found }
+      ancestor = root.superview
+    }
+    return nil
+  }
+
+  private func largestScrollView(in root: UIView, overlapping mine: CGRect, in window: UIWindow) -> UIScrollView? {
+    var best: UIScrollView?
+    var bestArea: CGFloat = 0
+    var pending: [UIView] = [root]
+    while let view = pending.popLast() {
+      if view === self { continue }
+      if let scroll = view as? UIScrollView, scroll.bounds.height > mine.height * 2 {
+        let frame = scroll.convert(scroll.bounds, to: window)
+        let area = frame.width * frame.height
+        if frame.intersection(mine).height > 0, area > bestArea {
+          best = scroll
+          bestArea = area
+        }
+      }
+      pending.append(contentsOf: view.subviews)
+    }
+    return best
+  }
+}

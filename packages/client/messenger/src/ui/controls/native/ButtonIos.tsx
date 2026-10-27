@@ -37,6 +37,20 @@ import {
 } from "../look";
 import { iosDisabledFill, iosFill } from "./iosFill";
 
+/**
+ * The fill of a disabled button (AD0-10, AD0-104), on the button itself and
+ * not in its label: SwiftUI dims a disabled button's label to a fraction of
+ * its opacity, which turned a fill drawn inside it into a see-through one,
+ * and the page's rows ran through it. Outside, the disabled fill over the
+ * surface's colour stays whole, and only the words are dimmed.
+ */
+function disabledFill(
+  look: r<ButtonLook>,
+  colors: r<Colors>,
+): ModifierConfig[] {
+  return look.disabled ? iosDisabledFill(colors.fills, "capsule") : [];
+}
+
 /** The side padding of each button size: a row's capsule, content's, and the bottom action's. */
 const SIDE = {
   small: 3,
@@ -60,8 +74,9 @@ function capsule(
   look: r<ButtonLook>,
   colors: r<Colors>,
 ): ModifierConfig[] {
+  // A disabled button's fill is drawn outside the button (`disabledFill`): inside it the system's dimming would make it see-through.
   const fill = look.disabled
-    ? iosDisabledFill(colors.fills, "capsule")
+    ? []
     : iosFill(
         look.emphasis === "primary"
           ? prominentFill(theme, look.tone)
@@ -137,6 +152,7 @@ export function SwiftButtonPart(
       modifiers={[
         buttonStyle("plain"),
         disabledModifier(look.disabled),
+        ...disabledFill(look, colors),
         accessibilityLabel(look.accessibilityLabel),
         // A small or content button is shorter than 44 pt: it sits in a frame of the touch target, which presses it.
         ...(look.size === "large"

@@ -6,6 +6,10 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  ScrollEdgeView,
+  scrollEdgeAvailable,
+} from "../../../modules/scroll-edge";
 import { NativeHost } from "../primitives/NativeHost";
 import { spaceOf } from "../primitives/layout";
 import { useSurface } from "../primitives/surfaceContext";
@@ -53,12 +57,15 @@ function looksOf(props: r<ActionAreaProps>): {
  * iOS: the glass floats over the content with nothing around it, inside the
  * layout margins just above the home indicator (ui.md 1.7); both buttons are
  * drawn in one SwiftUI host inside one glass container, so neighbouring glass
- * is drawn together.
+ * is drawn together. The host sits in the module's scroll edge container
+ * (AD0-104), so the page's content fades under the glass as under the
+ * system's own bars and never runs through it; a build without the module
+ * draws the host alone.
  */
 function IosArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
   const theme = useTheme();
   const { primary, secondary } = props.looks;
-  return (
+  const buttons = (
     <NativeHost matchContents={{ vertical: true }}>
       <GlassEffectContainer spacing={theme.spacing[1]}>
         <VStack spacing={theme.spacing[2]}>
@@ -67,6 +74,11 @@ function IosArea(props: r<{ looks: ReturnType<typeof looksOf> }>) {
         </VStack>
       </GlassEffectContainer>
     </NativeHost>
+  );
+  return scrollEdgeAvailable() ? (
+    <ScrollEdgeView>{buttons}</ScrollEdgeView>
+  ) : (
+    buttons
   );
 }
 

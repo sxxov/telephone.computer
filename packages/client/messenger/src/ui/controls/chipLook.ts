@@ -34,11 +34,6 @@ export function countInk(theme: r<Theme>, look: r<ChipLook>): ColorValue {
     : theme.color.text.secondary;
 }
 
-/** The label and its count as one string, for a native pill that draws one line of words (Android's). */
-export function labelWithCount(look: r<ChipLook>): string {
-  return look.count === undefined ? look.label : `${look.label} ${look.count}`;
-}
-
 /** What a screen reader says to remove an entry: "Remove aisha@example.com". */
 export function removeLabel(look: r<ChipLook>): string {
   return `Remove ${look.label}`;

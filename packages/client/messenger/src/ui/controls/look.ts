@@ -124,6 +124,8 @@ export function iosInk(theme: r<Theme>, look: r<ControlLook>): ColorValue {
 export type MaterialColors = {
   containerColor?: ColorValue;
   contentColor?: ColorValue;
+  disabledContainerColor?: ColorValue;
+  disabledContentColor?: ColorValue;
 };
 
 /**
@@ -131,7 +133,7 @@ export type MaterialColors = {
  * accent; tonal takes `quiet`, the inset fill of the surface it sits on, so a
  * tonal control and a field are the same grey and it always has a visible
  * fill (R3-02, AD0-2); text takes the accent's ink. A destructive control is
- * drawn in the error colour. A disabled control is drawn by the renderer.
+ * drawn in the error colour. A disabled control takes `disabledColors`.
  */
 export function materialColors(
   theme: r<Theme>,
@@ -154,6 +156,22 @@ export function materialColors(
   return look.emphasis === "tertiary"
     ? { contentColor: ink }
     : { containerColor: quiet, contentColor: ink };
+}
+
+/**
+ * The one disabled look of a Material control, drawn by the control itself
+ * (AD0-112): the opaque disabled fill and the disabled label or glyph, the
+ * same for every emphasis. A control that has no container passes
+ * `containerless` and gets the label's colour alone.
+ */
+export function disabledColors(
+  theme: r<Theme>,
+  containerless = false,
+): Pick<MaterialColors, "disabledContainerColor" | "disabledContentColor"> {
+  const content = { disabledContentColor: theme.color.text.disabled };
+  return containerless
+    ? content
+    : { ...content, disabledContainerColor: theme.color.state.disabledFill };
 }
 
 /** The inset fill of the surface a control sits on: a tonal control's container, a quiet pill's fill. */

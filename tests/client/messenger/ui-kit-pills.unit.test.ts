@@ -290,8 +290,14 @@ test("ChipBar on Android: one Compose row of filter chips that scrolls sideways,
     false,
     false,
   ]);
-  // The count rides in the module's one line of words.
-  expect(chips[0]?.props.label).toBe("All 12");
+  // The count has a slot of its own in a quieter tone (AD0-38), not a word of the name.
+  expect(chips[0]?.props).toMatchObject({
+    label: "All",
+    count: "12",
+    // The chosen pill's count is the accent's quieter ink.
+    countColor: env.theme.color.text.onAccentSecondary,
+  });
+  expect(chips[1]?.props.countColor).toBe(env.theme.color.text.secondary);
   // The add button: a tonal circle of the chips' height in their quiet fill, no outline (AD0-23).
   const [add] = nodes(tree, "IconButtonView");
   expect(add?.props).toMatchObject({

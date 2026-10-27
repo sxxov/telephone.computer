@@ -54,6 +54,12 @@ export function words(tree: unknown): string {
       .map((prop: string) => node.props[prop])
       .filter((value: unknown): value is string => typeof value === "string"),
     accessibilityLabelOf(node) ?? "",
+    // The titles of a native control that takes its words as a list (the segmented control, UL-38).
+    ...(Array.isArray(node.props.segments)
+      ? (node.props.segments as readonly { title: string }[]).map(
+          (segment) => segment.title,
+        )
+      : []),
     // What TalkBack says for a Compose control that names itself (a switch).
     ...modifiersOf(node)
       .filter((modifier) => modifier.$type === "semantics")

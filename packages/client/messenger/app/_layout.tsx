@@ -217,7 +217,7 @@ function Routes() {
       />
       <Stack.Screen
         name="settings/sign-in"
-        options={{ ...SIGN_IN_SHEET, ...bar.sheet }}
+        options={{ ...SIGN_IN_SHEET, ...bar.sheetFit }}
       />
       {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
       <Stack.Screen name="onboarding" options={{ headerShown: false }} />

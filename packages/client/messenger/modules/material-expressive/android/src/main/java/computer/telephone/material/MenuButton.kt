@@ -5,12 +5,13 @@ package computer.telephone.material
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 import expo.modules.kotlin.types.OptimizedRecord
@@ -45,7 +47,7 @@ data class MenuEntry(
   @Field val checked: Boolean? = null,
   /** Drawn in the menu's destructive colour. */
   @Field val destructive: Boolean = false,
-  /** Neighbouring items with the same group share one group of the menu; groups are set apart by a gap. */
+  /** Neighbouring items with the same group are one run of the menu; runs are set apart by a divider inside the one container. */
   @Field val group: String = "",
   /** Drawn dimmed, and takes no choice. */
   @Field val disabled: Boolean = false,
@@ -73,6 +75,9 @@ data class MenuButtonProps(
   val checkIcon: String = ""
 ) : ComposeProps
 
+/** The room above and below the divider between two runs of a menu. */
+private val DIVIDER_ROOM = 2.dp
+
 /** The colours every item of one menu draws with. */
 private class MenuColors(
   val content: ComposeColor,
@@ -81,15 +86,9 @@ private class MenuColors(
   val selectedContent: ComposeColor
 )
 
-/** The items in runs of the same group, in order. */
-internal fun groupsOf(items: List<MenuEntry>): List<List<MenuEntry>> {
-  val groups = mutableListOf<MutableList<MenuEntry>>()
-  for (item in items) {
-    val last = groups.lastOrNull()
-    if (last != null && last.first().group == item.group) last.add(item) else groups.add(mutableListOf(item))
-  }
-  return groups
-}
+/** Whether the item at `index` starts a run: neighbours with the same group are one run, set apart by a divider. */
+internal fun startsRun(items: List<MenuEntry>, index: Int): Boolean =
+  index > 0 && items[index - 1].group != items[index].group
 
 @Composable
 private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors, checkIcon: String, onChoose: () -> Unit) {
@@ -140,10 +139,10 @@ private fun MenuItem(item: MenuEntry, shapes: MenuItemShapes, colors: MenuColors
  * Material 3 Expressive's menu (ui.md 1.10): `DropdownMenuPopup`, anchored to the button,
  * which places the menu, animates it in from the button and dismisses it on an outside tap
  * or Back; inside it one
- * `DropdownMenuGroup` per group (group shapes by place, the group gap between them, level 2
- * shadow), around items whose corners follow their place in the group
- * (`MenuDefaults.itemShape`), each label in bodyLarge, with its icon, its checked state
- * (Material's selectable item) or the destructive colour when it has one.
+ * `DropdownMenuGroup` (one shape, level 2 shadow) with M3's divider between runs of items, around
+ * items whose corners follow their place in the menu (`MenuDefaults.itemShape`), each label in
+ * bodyLarge, with its icon, its checked state (Material's selectable item) or the destructive
+ * colour when it has one.
  */
 @Composable
 fun FunctionalComposableScope.MenuButtonContent(props: MenuButtonProps, onSelect: (String) -> Unit) {
@@ -155,7 +154,6 @@ fun FunctionalComposableScope.MenuButtonContent(props: MenuButtonProps, onSelect
     selectedContainer = props.selectedContainerColor.toCompose() ?: scheme.tertiaryContainer,
     selectedContent = props.selectedContentColor.toCompose() ?: scheme.onTertiaryContainer
   )
-  val groups = groupsOf(props.items)
   Box {
     if (props.label.isEmpty()) {
       IconButton(
@@ -176,17 +174,18 @@ fun FunctionalComposableScope.MenuButtonContent(props: MenuButtonProps, onSelect
       ) { expanded = true }
     }
     DropdownMenuPopup(expanded = expanded, onDismissRequest = { expanded = false }) {
-      groups.forEachIndexed { groupIndex, group ->
-        if (groupIndex > 0) Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-        DropdownMenuGroup(
-          shapes = MenuDefaults.groupShape(groupIndex, groups.size),
-          containerColor = props.containerColor.toCompose() ?: MenuDefaults.groupStandardContainerColor
-        ) {
-          group.forEachIndexed { index, item ->
-            MenuItem(item, MenuDefaults.itemShape(index, group.size), colors, props.checkIcon) {
-              expanded = false
-              onSelect(item.key)
-            }
+      // One container with a divider between runs (AD0-25): a group per run left each group's shadow
+      // falling on the next, creased between them and cut short at the edge. The items' corners follow
+      // their place in the whole menu, so the container's own corners are the first and last item's.
+      DropdownMenuGroup(
+        shapes = MenuDefaults.groupShape(0, 1),
+        containerColor = props.containerColor.toCompose() ?: MenuDefaults.groupStandardContainerColor
+      ) {
+        props.items.forEachIndexed { index, item ->
+          if (startsRun(props.items, index)) HorizontalDivider(modifier = Modifier.padding(vertical = DIVIDER_ROOM))
+          MenuItem(item, MenuDefaults.itemShape(index, props.items.size), colors, props.checkIcon) {
+            expanded = false
+            onSelect(item.key)
           }
         }
       }

@@ -1,10 +1,3 @@
-import { Box } from "@expo/ui/jetpack-compose";
-import {
-  background as composeBackground,
-  clip,
-  matchParentSize,
-  padding as composePadding,
-} from "@expo/ui/jetpack-compose/modifiers";
 import { Button as SwiftButton, Image, ProgressView } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -22,7 +15,6 @@ import {
   IconButtonView,
   type IconButtonViewProps,
 } from "../../../modules/material-expressive";
-import { hitSlopFor } from "../primitives/hit";
 import { NativeHost } from "../primitives/NativeHost";
 import type { Layout as Placement } from "../primitives/placement";
 import { iosHitArea } from "../primitives/nativeModifiers";
@@ -41,6 +33,7 @@ import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
 import {
   controlLook,
+  disabledColors,
   iosInk,
   materialColors,
   prominentFill,
@@ -113,8 +106,9 @@ function iosCircle(
   const side = look.small
     ? theme.size.control.iconButtonSmall
     : theme.size.control.iconButton;
+  // A disabled one's fill is drawn on the button itself (`iosDisabledCircle`): the system dims a disabled button's label, and a fill inside it went see-through.
   const fill = look.disabled
-    ? iosDisabledFill(colors.fills, "circle")
+    ? []
     : iosFill(
         look.emphasis === "primary"
           ? prominentFill(theme, look.tone)
@@ -123,6 +117,16 @@ function iosCircle(
         true,
       );
   return [frame({ width: side, height: side }), ...fill];
+}
+
+/** The fill of a disabled icon button's circle, on the button (AD0-10): whole, where the dimmed label's would be see-through. */
+function iosDisabledCircle(
+  look: r<IconLook>,
+  fills: readonly ColorValue[],
+): ModifierConfig[] {
+  return look.disabled && look.emphasis !== "tertiary"
+    ? iosDisabledFill(fills, "circle")
+    : [];
 }
 
 /**
@@ -137,16 +141,15 @@ export function SwiftIconButton(props: r<{ look: IconLook }>) {
   const { look } = props;
   const ink = iosGlyphInk(theme, look);
   const glyph = useGlyphBox(look.small ? "iconButtonSmall" : "iconButton");
-  const circle = iosCircle(theme, look, {
-    quiet: useQuietFill(theme),
-    fills: useDisabledFills(theme),
-  });
+  const fills = useDisabledFills(theme);
+  const circle = iosCircle(theme, look, { quiet: useQuietFill(theme), fills });
   return (
     <SwiftButton
       onPress={look.onPress}
       modifiers={[
         buttonStyle("plain"),
         disabledModifier(look.disabled),
+        ...iosDisabledCircle(look, fills),
         accessibilityLabel(look.accessibilityLabel),
         ...iosHitArea(theme.size.hit, look.onPress, !look.blocked),
       ]}
@@ -186,45 +189,26 @@ const VARIANT: Record<Emphasis, IconButtonViewProps["variant"]> = {
   tertiary: "standard",
 };
 
-/** The Material colours of an icon button: a standard (tertiary) one keeps its own glyph colour unless it loses something. */
+/**
+ * The Material colours of an icon button: a standard (tertiary) one keeps its
+ * own glyph colour unless it loses something. Disabled, a filled or tonal one
+ * draws the kit's one disabled fill itself (AD0-112), a standard one only the
+ * disabled glyph.
+ */
 function androidColors(
   theme: r<Theme>,
   look: r<IconLook>,
   quiet: r<ColorValue>,
 ): MaterialColors {
-  if (look.emphasis === "tertiary" && look.tone === "default") return {};
-  return materialColors(theme, look, quiet);
-}
-
-/**
- * Android: the disabled circle behind a filled or tonal icon button (AD0-112),
- * the disabled fill over the surface's colour, the circle's size inside the
- * 48 dp target. A standard (tertiary) one has no container.
- */
-function DisabledDisc(
-  props: r<{ theme: Theme; small: boolean; fills: readonly ColorValue[] }>,
-) {
-  const { theme } = props;
-  const side = props.small
-    ? theme.size.control.iconButtonSmall
-    : theme.size.control.iconButton;
-  const room = hitSlopFor(theme, { height: side }).top;
-  return (
-    <Box
-      modifiers={[
-        matchParentSize(),
-        composePadding(room, room, room, room),
-        clip({ type: "circle" }),
-        ...props.fills.map((fill: r<ColorValue>) => composeBackground(fill)),
-      ]}
-    />
-  );
+  const disabled = disabledColors(theme, look.emphasis === "tertiary");
+  if (look.emphasis === "tertiary" && look.tone === "default") return disabled;
+  return { ...materialColors(theme, look, quiet), ...disabled };
 }
 
 /**
  * The Material icon button in its 48 dp touch target; a busy one shows its
- * spinner in the same fill. A disabled filled or tonal one is the standard
- * icon button, disabled, on the disabled circle.
+ * spinner in the same fill. A disabled filled or tonal one draws the kit's
+ * disabled fill itself.
  */
 function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
   const theme = useTheme();
@@ -234,20 +218,6 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
     look.small ? "iconButtonSmall" : "iconButton",
   );
   const quiet = useQuietFill(theme);
-  const fills = useDisabledFills(theme);
-  const disc = look.disabled && look.emphasis !== "tertiary";
-  const button = (
-    <IconButtonView
-      icon={icon}
-      description={look.accessibilityLabel}
-      variant={disc ? "standard" : VARIANT[look.emphasis]}
-      size={look.small ? "xsmall" : "small"}
-      disabled={look.disabled}
-      busy={look.busy}
-      {...androidColors(theme, look, quiet)}
-      onButtonPress={look.onPress}
-    />
-  );
   return (
     <NativeHost
       layout={props.layout}
@@ -256,13 +226,17 @@ function AndroidIconButton(props: r<{ look: IconLook; layout: Placement }>) {
       {icon === "" ? (
         // Drawn once its symbol is: the touch target keeps its room meanwhile.
         <></>
-      ) : disc ? (
-        <Box contentAlignment="center">
-          <DisabledDisc theme={theme} small={look.small} fills={fills} />
-          {button}
-        </Box>
       ) : (
-        button
+        <IconButtonView
+          icon={icon}
+          description={look.accessibilityLabel}
+          variant={VARIANT[look.emphasis]}
+          size={look.small ? "xsmall" : "small"}
+          disabled={look.disabled}
+          busy={look.busy}
+          {...androidColors(theme, look, quiet)}
+          onButtonPress={look.onPress}
+        />
       )}
     </NativeHost>
   );

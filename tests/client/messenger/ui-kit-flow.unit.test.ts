@@ -316,6 +316,15 @@ test("a web page is titled by its host with no large title and no back, the clos
     headerBackVisible: false,
     gestureEnabled: false,
   });
+  // The bar is the page's own tone, with no divider: the system's white bar over a grey page read as a stray band (AD0-51).
+  const page = nodes(tree, "WebView")[0]?.props.style as {
+    backgroundColor: unknown;
+  };
+  expect(barOf(tree)).toMatchObject({
+    headerTransparent: false,
+    headerStyle: { backgroundColor: page.backgroundColor },
+    headerShadowVisible: false,
+  });
   const [close] = nodes(toolbar(tree, "left"), "Stack.Toolbar.Button");
   expect(close?.props.accessibilityLabel).toBe("Cancel sign-in");
   const [finish] = nodes(toolbar(tree, "right"), "Stack.Toolbar.Button");

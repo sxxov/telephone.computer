@@ -21,6 +21,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import { words } from "./ui-kit.support";
+import { segmentedControl } from "./ui-native.support";
 
 // The primitives the new Space flow adds or extends (UI-07): the selection
 // mark, progress, segmented control, the
@@ -46,7 +47,8 @@ const OPTIONS = [
   { key: "yearly", label: "Yearly · Save [X]%" },
 ];
 
-test("a segmented control is the system segmented picker on iOS, each option tagged with its key", () => {
+test("a segmented control is the system segmented picker on iOS where the build has no module for the titles' size, each option tagged with its key", () => {
+  segmentedControl.available = false;
   for (const kind of ["ios", "ios-dark"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
@@ -82,6 +84,49 @@ test("a segmented control is the system segmented picker on iOS, each option tag
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);
   }
+});
+
+test("iOS draws the system segmented control from the app's module, its titles in the tabLabel role at the text size now on the device and its height with them (AD0-75)", () => {
+  segmentedControl.available = true;
+  for (const kind of ["ios", "ios-dark"] as const) {
+    useThemeKind(kind);
+    for (const fontScale of [1, 1.235, 3.571]) {
+      env.window = { ...env.window, fontScale };
+      const chosen: string[] = [];
+      const tree = draw(SegmentedControl, {
+        label: "Billing period",
+        options: OPTIONS,
+        selected: "monthly",
+        onSelect: (key: string) => chosen.push(key),
+        layout: { marginTop: 8 },
+      });
+      const [control] = nodes(tree, "SegmentedControlView");
+      const label = env.theme.textStyle.tabLabel.rn;
+      // The titles grow as the role's text does, up to the role's own cap, and the control grows around them.
+      const grown = Math.min(fontScale, label.maxFontSizeMultiplier);
+      expect(control?.props).toMatchObject({
+        segments: [
+          { key: "monthly", title: "Monthly" },
+          { key: "yearly", title: "Yearly · Save [X]%" },
+        ],
+        selected: "monthly",
+        fontSize: label.fontSize * grown,
+        fontWeight: "semibold",
+        scheme: kind === "ios" ? "light" : "dark",
+        accessibilityLabel: "Billing period",
+        style: [
+          { marginTop: 8 },
+          { height: env.theme.size.control.segmented * grown },
+        ],
+      });
+      call(control!, "onSegmentChosen", { nativeEvent: { key: "yearly" } });
+      expect(chosen).toEqual(["yearly"]);
+      // No SwiftUI host and no picker: the native view is the whole control.
+      expect(nodes(tree, "Picker")).toHaveLength(0);
+      expect(nodes(tree, "SwiftHost")).toHaveLength(0);
+    }
+  }
+  env.window = { ...env.window, fontScale: 1 };
 });
 
 test("on Android a segmented control is M3 Expressive's button group: toggle buttons sharing the width, the chosen one in the accent, no outline (AD0-57)", () => {

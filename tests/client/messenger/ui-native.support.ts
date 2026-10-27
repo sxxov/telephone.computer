@@ -53,6 +53,9 @@ const compound = (type: string, parts: readonly string[]) =>
  * the system menu that draws without it sets this false, and true again after.
  */
 export const contextPreview = { available: true };
+/** Whether the build has the app's iOS modules for the segmented control (UL-38) and the scroll edge container: tests flip them. */
+export const segmentedControl = { available: true };
+export const scrollEdge = { available: true };
 
 /** What a native text field keeps: its text, and every text written to it from the app, in order. */
 export type NativeText = {
@@ -354,6 +357,36 @@ await mock.module(
   () => ({
     ContextPreviewView: host("ContextPreviewView"),
     contextPreviewAvailable: () => contextPreview.available,
+  }),
+);
+
+// The app's own iOS modules (UL-38): the segmented control with titles that follow the text size, and the container that gives the page's scroll view its bottom edge effect.
+await mock.module(
+  realpathSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/modules/segmented-control/index.tsx",
+        import.meta.url,
+      ),
+    ),
+  ),
+  () => ({
+    SegmentedControlView: host("SegmentedControlView"),
+    segmentedControlAvailable: () => segmentedControl.available,
+  }),
+);
+await mock.module(
+  realpathSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/modules/scroll-edge/index.tsx",
+        import.meta.url,
+      ),
+    ),
+  ),
+  () => ({
+    ScrollEdgeView: host("ScrollEdgeView"),
+    scrollEdgeAvailable: () => scrollEdge.available,
   }),
 );
 

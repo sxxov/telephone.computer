@@ -1,6 +1,8 @@
 package computer.telephone.material
 
 import android.graphics.Color
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -8,11 +10,13 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import expo.modules.kotlin.views.ComposeProps
 import expo.modules.kotlin.views.FunctionalComposableScope
 import expo.modules.kotlin.views.OptimizedComposeProps
@@ -25,6 +29,8 @@ import expo.modules.kotlin.views.OptimizedComposeProps
 @OptimizedComposeProps
 data class ChipProps(
   val label: String = "",
+  /** A count after the label, in a slot of its own and a quieter tone than the name (AD0-38); "" for none. */
+  val count: String = "",
   /** The leading icon, the file a Material Symbol was drawn to; "" for none. */
   val icon: String = "",
   val selected: Boolean = false,
@@ -35,8 +41,34 @@ data class ChipProps(
   val contentColor: Color? = null,
   /** The fill, and the words and icon, of the chosen chip. */
   val selectedContainerColor: Color? = null,
-  val selectedContentColor: Color? = null
+  val selectedContentColor: Color? = null,
+  /** The count's tone: the caller picks it for the chip's state, quieter than the words. */
+  val countColor: Color? = null
 ) : ComposeProps
+
+/** The gap between a chip's label and its count: the chip's own icon-to-label gap. */
+private val COUNT_GAP = 4.dp
+
+/** The words and, in a slot of its own after them, the count in its own tone. */
+@Composable
+private fun ChipWords(props: ChipProps) {
+  val style = MaterialTheme.typography.labelLarge
+  if (props.count.isEmpty()) {
+    Text(text = props.label, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    return
+  }
+  val tone = props.countColor.toCompose() ?: ComposeColor.Unspecified
+  Row(horizontalArrangement = Arrangement.spacedBy(COUNT_GAP), verticalAlignment = Alignment.CenterVertically) {
+    Text(
+      text = props.label,
+      style = style,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      modifier = Modifier.weight(1f, fill = false)
+    )
+    Text(text = props.count, style = style, color = tone, maxLines = 1)
+  }
+}
 
 @Composable
 fun FunctionalComposableScope.ChipContent(props: ChipProps, onPress: () -> Unit) {
@@ -55,14 +87,7 @@ fun FunctionalComposableScope.ChipContent(props: ChipProps, onPress: () -> Unit)
   FilterChip(
     selected = props.selected,
     onClick = onPress,
-    label = {
-      Text(
-        text = props.label,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-      )
-    },
+    label = { ChipWords(props) },
     modifier = if (props.description.isEmpty()) Modifier else Modifier.semantics { contentDescription = props.description },
     leadingIcon = leading,
     shape = CircleShape,

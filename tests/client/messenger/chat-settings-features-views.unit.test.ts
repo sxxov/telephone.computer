@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import "./ui.support";
 import { formRows, pressRow, rowOf, said } from "./space-native.support";
+import { segmentedControl } from "./ui-native.support";
 import { feature } from "./chats.support";
 import { NO_FEATURES } from "./chat-features.support";
 import { message } from "./read-model.support";
@@ -545,6 +546,8 @@ test("a starred message is a row with its words, who sent it in a group, and its
 });
 
 test("the gallery's scope is the native segmented control: Media, Links and Docs each with its count, and a tap picks one", () => {
+  // iOS draws SwiftUI's picker where the build has no module for the titles' size (the module's own control is tested with the kit's).
+  segmentedControl.available = false;
   const picked: string[] = [];
   const scopes = (extra: r<Record<string, unknown>> = {}) =>
     draw(GalleryScopes, {

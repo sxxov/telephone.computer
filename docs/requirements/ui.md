@@ -260,9 +260,9 @@ Compose controls compute the same roles from the seed through the patched `Schem
 
 **Bottom actions.** One rule for every screen with a bottom action (first run, flows, sheets): the action sits on the page's own colour, with no band, no tonal shading, no shadow and no divider. It is an M3 Expressive filled button in the medium size (56 dp, label titleMedium), full width inside the 16 dp margins, 16 dp above the navigation bar; a secondary action is a text button stacked above it. Content scrolls behind the action area, which is opaque in the page colour, and the last content ends 16 dp above the button. Page dots and a terms line sit above the buttons in the same area.
 
-**Sheets.** Every bottom sheet shows M3's drag handle: a 32 x 4 dp pill in onSurfaceVariant, centred in a 48 dp tall area at the top of the sheet. The native stack's form sheet draws none on Android, so the sheet's content starts with the kit's `SheetHandle`.
+**Sheets.** Every bottom sheet shows M3's drag handle: a 32 x 4 dp pill in onSurfaceVariant, centred in a 48 dp tall area at the top of the sheet. The native stack's form sheet draws none on Android, so the sheet's content starts with the kit's `SheetHandle`. A sheet route opens at one height, the screen less the status bar, so its handle never sits in the status bar and its content is laid out at the height it is seen at (the native sheet lays content out at its tallest detent and slides it down for a shorter one, which hid a centred empty state).
 
-**Menus.** A menu that picks one option shows the selected item in tertiaryContainer with the medium shape and a leading check, and every item keeps the same leading space, so labels line up whether or not an item is selected. Items are 44 dp or taller, bodyLarge.
+**Menus.** A menu that picks one option shows the selected item in tertiaryContainer with the medium shape and a leading check, and every item keeps the same leading space, so labels line up whether or not an item is selected. Items are 44 dp or taller, bodyLarge. Runs of items are one container with M3's divider between them, not a container each with a gap: separate groups cast their shadows on each other, creased between them and cut short at the edge.
 
 **Icons.** Material Symbols at 24 dp (20 dp in dense controls), drawn centred in their box. Android icons are dp, not sp: they do not grow with the font size, as Material's own do, while the text and the touch target grow around them.
 
@@ -334,8 +334,8 @@ Screens: `Conversation.dc.html`. Related: `ChatSearch.dc.html`, `ChatSettings.dc
 
 Screens: `LongPress.dc.html` (content reference).
 
-- **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The preview drops its shadow where the system allows it (§0 R-9). The menu reads, top to bottom:
-  1. **Reactions,** where the chat's source takes them: a palette row of WhatsApp's six reaction emoji (👍 ❤️ 😂 😮 😢 🙏) on every network, with the account's own reaction shown picked. A reaction someone sends shows the emoji they used. When the account has reacted, a "Remove Reaction" item follows the palette.
+- **iOS:** a long-press opens the system context menu ([C132](decisions.md)). The pressed bubble is its preview, and the system draws the lift, the blur, the dim and the haptic. The preview drops its shadow where the system allows it (§0 R-9). It is a still copy of the bubble in the bubble's own four corners (a tail corner stays tight), and the bubble in the list is hidden while the menu is open, so the message is never drawn twice. The menu reads, top to bottom:
+  1. **Reactions,** where the chat's source takes them: a palette row of WhatsApp's six reaction emoji (👍 ❤️ 😂 😮 😢 🙏) on every network (the system's palette section of the menu), with the account's own reaction shown picked. A reaction someone sends shows the emoji they used. When the account has reacted, a "Remove Reaction" item follows the palette.
   2. **Actions:** the ones the chat's source can carry out, each with its symbol. These are Reply, Forward, Copy, Message info, Remember this (Memory symbol), and Star or Unstar.
   3. **Memories:** a section titled "Memories" with one item per memory (a line of its text and its owner), then "View all message memories…" when there are more.
 - **Android:** a long-press selects the message (selection mode), highlighted in the conversation.

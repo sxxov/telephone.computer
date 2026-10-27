@@ -32,7 +32,7 @@ export type NativeMenuItem = {
   checked?: boolean;
   /** Drawn in the menu's `destructiveColor`. */
   destructive?: boolean;
-  /** Neighbouring items with the same group share one group of the menu, set apart from the next by a gap. */
+  /** Neighbouring items with the same group are one run of the menu, set apart from the next by a divider in the one container. */
   group?: string;
   /** Drawn dimmed; the menu does not report a choice of it. */
   disabled?: boolean;
@@ -67,6 +67,9 @@ export type MenuButtonProps = {
 type ControlColors = {
   containerColor?: ColorValue;
   contentColor?: ColorValue;
+  /** The fill and the words or glyph while disabled: the app's one disabled look, drawn by the control itself (AD0-112). */
+  disabledContainerColor?: ColorValue;
+  disabledContentColor?: ColorValue;
   /** The outline of an outlined variant. */
   borderColor?: ColorValue;
 };
@@ -109,6 +112,8 @@ export type IconButtonViewProps = ControlColors & {
  */
 export type ChipViewProps = {
   label: string;
+  /** A count after the label, in a slot of its own in the quieter `countColor`. */
+  count?: string;
   /** The leading icon. */
   icon?: NativeIcon;
   selected: boolean;
@@ -120,6 +125,8 @@ export type ChipViewProps = {
   /** The fill, and the words and icon, of the chosen chip. */
   selectedContainerColor?: ColorValue;
   selectedContentColor?: ColorValue;
+  /** The count's tone for the chip's state (the caller picks it, quieter than the words). */
+  countColor?: ColorValue;
   onChipPress: () => void;
 };
 

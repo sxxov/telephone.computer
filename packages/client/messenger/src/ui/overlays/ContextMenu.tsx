@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { Pressable } from "react-native";
 import { contextPreviewAvailable } from "../../../modules/context-preview";
+import type { CornerRadii } from "../theme/radius";
 import { useTheme } from "../theme/useTheme";
 import { PreviewContextMenu } from "./native/ContextMenuPreview";
 import { SystemContextMenu } from "./native/ContextMenuSystem";
@@ -19,6 +20,12 @@ export type ContextMenuProps = ContextOffer & {
    * module is missing from draws it; the module lifts the content itself.
    */
   preview?: ReactElement;
+  /**
+   * The four corners of the content as the menu lifts it (a bubble's own, its
+   * tail corner tighter than the rest); the module's preview is clipped to
+   * them. Left out, the content is rounded as a bubble's outer corner.
+   */
+  corners?: CornerRadii;
   /** What is long-pressed, and what iOS lifts. */
   children: ReactNode;
   /**
@@ -50,11 +57,11 @@ function IosContextMenu(props: r<ContextMenuProps>) {
  * nothing to offer the content is drawn alone.
  *
  * iOS: the system context menu over the content as its preview. Where the
- * build has the app's module (`modules/context-preview`, R3-25) the preview is
- * lifted without the system's shadow, but its menu is one flat list: the
- * palette, the section titles and the second lines are not drawn as such (see
- * `PreviewContextMenu`). Without the module the system's SwiftUI menu draws
- * them all, shadow included (`SystemContextMenu`). Android: no menu; a long
+ * build has the app's module (`modules/context-preview`, R3-25, UL-38) a still
+ * copy of the content is lifted without the system's shadow, in its own
+ * corners, with the content hidden under it, and the reactions are a palette
+ * of emoji (see `PreviewContextMenu`). Without the module the system's SwiftUI
+ * menu draws them all, shadow included (`SystemContextMenu`). Android: no menu; a long
  * press runs `android.onLongPress`, which starts the feature's selection mode.
  */
 export function ContextMenu(props: r<ContextMenuProps>) {
