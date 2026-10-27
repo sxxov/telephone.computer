@@ -23,6 +23,7 @@ import {
   pressable,
   pressedStyle,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 import { option } from "./suggestion-options.support";
 import { COLOR_ROLES } from "../../../packages/client/messenger/src/ui/theme/colors";
@@ -152,12 +153,13 @@ test("that button is the kit's icon button: secondary, small, with the insert gl
   const inGroup = pressable(ios, FILL).props.native as Node;
   expect(inGroup.type).toBe(reference("ios").type);
   // iOS: the system's glass style (the quiet one; the prominent style is Send's) and the insert glyph.
-  expect(modifierOf(inGroup, "buttonStyle").style).toBe("glass");
+  expect(iosStyleOf(inGroup)).toBe("glass");
   const kinds = (node: r<Node>) =>
     modifiersOf(node).map((modifier) => modifier.$type);
   expect(kinds(inGroup)).toEqual(kinds(reference("ios")));
-  expect(modifierOf(inGroup, "controlSize")).toEqual(
-    modifierOf(reference("ios"), "controlSize"),
+  // The small circle, the same as the kit's own small icon button.
+  expect(modifierOf(nodes(inGroup, "SwiftImage")[0]!, "frame")).toEqual(
+    modifierOf(nodes(reference("ios"), "SwiftImage")[0]!, "frame"),
   );
   expect(glyphs(inGroup)).toEqual(["insert"]);
   // Android: Material's tonal icon button, not the filled one that Send is.

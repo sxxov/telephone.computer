@@ -65,7 +65,7 @@ function symbolsOf(options: r<BarActionsOptions>): IconName[] {
   ];
   return [
     ...(options.close === undefined ? [] : ["close" as const]),
-    ...(options.menu === undefined ? [] : ["kebab" as const, "check" as const]),
+    ...(options.menu === undefined ? [] : ["more" as const, "check" as const]),
     ...actions.flatMap((action: r<BarAction>) =>
       action.icon === undefined ? [] : [action.icon],
     ),

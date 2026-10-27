@@ -196,6 +196,8 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   scrollClipDisabled: modifier("scrollClipDisabled", "disabled"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
+    capsule: () => ({ shape: "capsule" }),
+    circle: () => ({ shape: "circle" }),
     roundedRectangle: (params: unknown) => ({
       shape: "roundedRectangle",
       params,
@@ -304,6 +306,8 @@ await mock.module(resolved("@expo/ui/jetpack-compose"), () => ({
   FilterChip: compound("FilterChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   AssistChip: compound("AssistChip", ["Label", "LeadingIcon", "TrailingIcon"]),
   InputChip: compound("InputChip", ["Label", "Avatar", "TrailingIcon"]),
+  // Material's surface (the kit's entry pill): its shape, colours and press.
+  Surface: host("ComposeSurface"),
   Shape: SHAPES,
 }));
 // The app's own Material 3 Expressive module (DR-16, UL-07, UL-07b): the expressive menu, buttons, pill chip and search field.
@@ -358,6 +362,7 @@ await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   fillMaxSize: modifier("fillMaxSize", "fraction"),
   fillMaxWidth: modifier("fillMaxWidth", "fraction"),
   horizontalScroll: modifier("horizontalScroll"),
+  matchParentSize: modifier("matchParentSize"),
   menuAnchor: modifier("menuAnchor"),
   IntrinsicSize: { Min: "min", Max: "max" },
   padding: (start: number, top: number, end: number, bottom: number) => ({

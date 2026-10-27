@@ -56,7 +56,7 @@ const selection = {
 test("the selection bar's menu is the last button of Android's bar, and a menu item reaches onSelect", async () => {
   onPlatform("android");
   await warmRoles(
-    ["close", "copy", "kebab", "check", "reply", "star"],
+    ["close", "copy", "more", "check", "reply", "star"],
     env.theme.color.text.primary,
   );
   const tree = draw(SelectionBar, selection);

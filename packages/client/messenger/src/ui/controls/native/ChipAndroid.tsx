@@ -1,80 +1,52 @@
 import {
-  AssistChip,
   Icon as ComposeIcon,
-  InputChip,
+  Row,
+  Shape,
+  Surface,
   Text as ComposeText,
 } from "@expo/ui/jetpack-compose";
-import { clickable, semantics } from "@expo/ui/jetpack-compose/modifiers";
-import { useContext } from "react";
-import type { ImageSourcePropType } from "react-native";
+import {
+  clickable,
+  defaultMinSize,
+  padding,
+  semantics,
+} from "@expo/ui/jetpack-compose/modifiers";
+import type { ColorValue, ImageSourcePropType } from "react-native";
 import { ChipView } from "../../../../modules/material-expressive";
 import { NativeHost } from "../../primitives/NativeHost";
 import type { Layout } from "../../primitives/placement";
-import {
-  resolveSurface,
-  SurfaceContext,
-} from "../../primitives/surfaceContext";
+import { androidColor } from "../../primitives/nativeModifiers";
 import { useNativeSymbol } from "../../symbols";
 import type { Theme } from "../../theme/theme";
 import { nativeFont } from "../../theme/typeStyles";
 import { useTheme } from "../../theme/useTheme";
-import { chipInk, removeLabel, type ChipLook } from "../chipLook";
-import { useModuleIcon } from "../look";
+import {
+  chipInk,
+  labelWithCount,
+  removeLabel,
+  type ChipLook,
+} from "../chipLook";
+import { useModuleIcon, useQuietFill } from "../look";
 
 const NOTHING = () => undefined;
-
-/** The chip's drawn glyphs and the size they take: 1em of the chip's words (`smallButton`). */
-type Glyphs = {
-  icon: ImageSourcePropType | null;
-  close: ImageSourcePropType | null;
-  size: number;
-};
-
-/** The pill's words, in the chip's label style (labelLarge). */
-function Words(props: r<{ label: string }>) {
-  return (
-    <ComposeText
-      maxLines={1}
-      overflow="ellipsis"
-      style={nativeFont("smallButton", "android")}
-    >
-      {props.label}
-    </ComposeText>
-  );
-}
-
-/** A glyph in a chip's slot, at the size of the chip's words; Material tints it. */
-function Glyph(props: r<{ source: ImageSourcePropType | null; size: number }>) {
-  if (props.source === null) return null;
-  return (
-    <ComposeIcon
-      // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
-      source={props.source as ImageSourcePropType}
-      size={props.size}
-    />
-  );
-}
 
 /**
  * A filter: Material's filter chip from the app's module, in the full (pill)
  * shape with no outline (§0 R-7): the chosen one in the accent (C135), the
- * rest a quiet fill, the inset tone of the surface the pill sits on.
+ * rest a quiet fill, the inset tone of the surface the pill sits on. The
+ * module draws one line of words, so a count follows the label in it.
  */
-function Filter(props: r<{ look: ChipLook; icon: string; theme: Theme }>) {
+function Filter(
+  props: r<{ look: ChipLook; icon: string; theme: Theme; quiet: ColorValue }>,
+) {
   const { look, theme } = props;
-  const quiet = resolveSurface(
-    theme,
-    useContext(SurfaceContext),
-    "inset",
-    undefined,
-  ).fill;
   return (
     <ChipView
-      label={look.label}
+      label={labelWithCount(look)}
       icon={props.icon}
       selected={look.selected === true}
       description={look.accessibilityLabel}
-      containerColor={quiet}
+      containerColor={props.quiet}
       contentColor={theme.color.text.primary}
       selectedContainerColor={theme.color.accent.fill}
       selectedContentColor={theme.color.text.onAccent}
@@ -84,80 +56,97 @@ function Filter(props: r<{ look: ChipLook; icon: string; theme: Theme }>) {
 }
 
 /**
- * An entry with its remove mark: Material's input chip, whose trailing mark
- * removes it; the chip itself removes it too when it has no press of its own.
+ * An entry (AD0-6, AD0-24, AD0-111): a pill like every other chip, full
+ * corners, the quiet fill and no outline, with its glyph and words and,
+ * inside it at the end, the one remove mark (AD0-101), 1em of the words. The pill presses the
+ * entry, or removes it when it has no press of its own; the mark removes it.
  */
-function Entry(props: r<{ look: ChipLook; glyphs: Glyphs }>) {
+function Entry(
+  props: r<{
+    look: ChipLook;
+    icon: ImageSourcePropType | null;
+    close: ImageSourcePropType | null;
+    size: number;
+    quiet: ColorValue;
+  }>,
+) {
+  const theme = useTheme();
   const { look } = props;
-  const onRemove = look.onRemove ?? (() => undefined);
+  const onRemove = look.onRemove ?? NOTHING;
+  const ink = chipInk(theme, look);
+  const side = theme.spacing[3];
   return (
-    <InputChip
+    <Surface
+      shape={Shape.Pill({})}
+      color={props.quiet}
+      contentColor={ink}
       onClick={look.onPress ?? onRemove}
       modifiers={[semantics({ contentDescription: look.accessibilityLabel })]}
     >
-      <InputChip.Label>
-        <Words label={look.label} />
-      </InputChip.Label>
-      {props.glyphs.close === null ? null : (
-        <InputChip.TrailingIcon>
-          {/* A mark the chip's height, not an icon button, which would grow the chip to its 48 dp target. */}
+      <Row
+        horizontalArrangement={{ spacedBy: theme.spacing[2] }}
+        verticalAlignment="center"
+        modifiers={[
+          defaultMinSize({ minHeight: theme.size.control.chip }),
+          padding(side, 0, theme.spacing[2], 0),
+        ]}
+      >
+        {props.icon === null ? null : (
           <ComposeIcon
-            source={props.glyphs.close as ImageSourcePropType}
-            size={props.glyphs.size}
+            // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
+            source={props.icon as ImageSourcePropType}
+            size={props.size}
+          />
+        )}
+        <ComposeText
+          maxLines={1}
+          overflow="ellipsis"
+          color={androidColor(ink)}
+          style={nativeFont("smallButton", "android")}
+        >
+          {look.label}
+        </ComposeText>
+        {props.close === null ? null : (
+          // A mark the chip's height, not an icon button, which would grow the chip to its 48 dp target.
+          <ComposeIcon
+            // Compose reads the drawn symbol and never writes it; `r<>` only marks it readonly here.
+            source={props.close as ImageSourcePropType}
+            size={props.size}
             modifiers={[
               clickable(onRemove),
               semantics({ contentDescription: removeLabel(look) }),
             ]}
           />
-        </InputChip.TrailingIcon>
-      )}
-    </InputChip>
-  );
-}
-
-/** An action ("Clear"): Material's assist chip, red when it loses something (R3-58). */
-function Action(props: r<{ look: ChipLook; glyphs: Glyphs }>) {
-  const { look } = props;
-  const ink = chipInk(useTheme(), look);
-  return (
-    <AssistChip
-      {...(look.onPress === undefined ? {} : { onClick: look.onPress })}
-      colors={{ labelColor: ink, leadingIconContentColor: ink }}
-      modifiers={[semantics({ contentDescription: look.accessibilityLabel })]}
-    >
-      <AssistChip.Label>
-        <Words label={look.label} />
-      </AssistChip.Label>
-      {props.glyphs.icon === null ? null : (
-        <AssistChip.LeadingIcon>
-          <Glyph source={props.glyphs.icon} size={props.glyphs.size} />
-        </AssistChip.LeadingIcon>
-      )}
-    </AssistChip>
+        )}
+      </Row>
+    </Surface>
   );
 }
 
 /**
  * The Compose part of a pill that takes a press, for a host of its own
  * (`AndroidChip`) or the chip bar's one row: a pill-shaped filter chip for a
- * filter (the app's module), an input chip for a removable entry, an assist
- * chip for an action. Material grows each one's touch target to 48 dp.
+ * filter (the app's module), or an entry pill with its remove mark. Every
+ * chip is a full pill in the quiet fill with no outline (AD0-6).
  */
 export function ComposeChipPart(props: r<{ look: ChipLook }>) {
   const theme = useTheme();
   const { look } = props;
+  const quiet = useQuietFill(theme);
   const filterIcon = useModuleIcon(look.icon, "smallButton");
+  const close = useNativeSymbol("remove", "smallButton", "secondary");
   const icon = useNativeSymbol(look.icon ?? "add", "smallButton", "primary");
-  const close = useNativeSymbol("close", "smallButton", "primary");
-  const shown: Glyphs = {
-    icon: look.icon === undefined ? null : icon.android,
-    close: close.android,
-    size: icon.size,
-  };
-  if (look.onRemove !== undefined) return <Entry look={look} glyphs={shown} />;
-  if (look.selected !== undefined)
-    return <Filter look={look} icon={filterIcon} theme={theme} />;
-  return <Action look={look} glyphs={shown} />;
+  if (look.onRemove !== undefined)
+    return (
+      <Entry
+        look={look}
+        icon={look.icon === undefined ? null : icon.android}
+        close={close.android}
+        size={close.size}
+        quiet={quiet}
+      />
+    );
+  return <Filter look={look} icon={filterIcon} theme={theme} quiet={quiet} />;
 }
 
 /** A pill that takes a press, in a host of its own: as wide as its words, the 48 dp touch target tall. */

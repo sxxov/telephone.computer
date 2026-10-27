@@ -1,14 +1,19 @@
 import {
-  SegmentedButton,
-  SingleChoiceSegmentedButtonRow,
+  Row,
   Text as ComposeText,
+  ToggleButton,
 } from "@expo/ui/jetpack-compose";
-import { fillMaxWidth, semantics } from "@expo/ui/jetpack-compose/modifiers";
+import {
+  fillMaxWidth,
+  semantics,
+  weight,
+} from "@expo/ui/jetpack-compose/modifiers";
 import { Picker, Text as SwiftText } from "@expo/ui/swift-ui";
 import { pickerStyle, tag } from "@expo/ui/swift-ui/modifiers";
 import { useTheme } from "../../theme/useTheme";
 import type { Layout } from "../../primitives/placement";
 import { NativeHost } from "../../primitives/NativeHost";
+import { useQuietFill } from "../look";
 
 export type SegmentOption = { key: string; label: string };
 
@@ -22,45 +27,56 @@ export type SegmentedControlProps = {
 };
 
 /**
+ * Android: M3 Expressive's button group (AD0-57), in place of the old
+ * outlined segmented button: one toggle button per choice, side by side and
+ * sharing the width, the quiet fill with the chosen one in the accent, no
+ * outline; the chosen one changes shape, as Expressive's toggle buttons do.
+ */
+function AndroidSegments(props: r<SegmentedControlProps>) {
+  const theme = useTheme();
+  const { color } = theme;
+  const quiet = useQuietFill(theme);
+  return (
+    <NativeHost layout={props.layout} minHeight={theme.size.hit}>
+      <Row
+        horizontalArrangement={{ spacedBy: theme.spacing[0.5] }}
+        verticalAlignment="center"
+        modifiers={[
+          fillMaxWidth(),
+          semantics({ contentDescription: props.label }),
+        ]}
+      >
+        {props.options.map((option: r<SegmentOption>) => (
+          <ToggleButton
+            key={option.key}
+            checked={option.key === props.selected}
+            onCheckedChange={() => props.onSelect(option.key)}
+            colors={{
+              containerColor: quiet,
+              contentColor: color.text.primary,
+              checkedContainerColor: color.accent.fill,
+              checkedContentColor: color.text.onAccent,
+            }}
+            modifiers={[weight(1)]}
+          >
+            <ComposeText maxLines={1} overflow="ellipsis">
+              {option.label}
+            </ComposeText>
+          </ToggleButton>
+        ))}
+      </Row>
+    </NativeHost>
+  );
+}
+
+/**
  * Two or three choices side by side, one selected: the system segmented
- * picker on iOS (its sliding thumb and its glass), Material 3's single-choice
- * segmented button row on Android. Each option's key is its tag.
+ * picker on iOS (its sliding thumb and its glass); M3 Expressive's button
+ * group on Android. Each option's key is its tag.
  */
 export function SegmentedControl(props: r<SegmentedControlProps>) {
   const theme = useTheme();
-  const { color } = theme;
-  if (theme.platform === "android")
-    return (
-      <NativeHost layout={props.layout} minHeight={theme.size.hit}>
-        <SingleChoiceSegmentedButtonRow
-          modifiers={[
-            fillMaxWidth(),
-            semantics({ contentDescription: props.label }),
-          ]}
-        >
-          {props.options.map((option: r<SegmentOption>) => (
-            <SegmentedButton
-              key={option.key}
-              selected={option.key === props.selected}
-              onClick={() => props.onSelect(option.key)}
-              colors={{
-                activeContainerColor: color.surface.screen.inset,
-                activeContentColor: color.text.primary,
-                inactiveContentColor: color.text.primary,
-                activeBorderColor: color.line.separator,
-                inactiveBorderColor: color.line.separator,
-              }}
-            >
-              <SegmentedButton.Label>
-                <ComposeText maxLines={1} overflow="ellipsis">
-                  {option.label}
-                </ComposeText>
-              </SegmentedButton.Label>
-            </SegmentedButton>
-          ))}
-        </SingleChoiceSegmentedButtonRow>
-      </NativeHost>
-    );
+  if (theme.platform === "android") return <AndroidSegments {...props} />;
   return (
     <NativeHost layout={props.layout} matchContents={{ vertical: true }}>
       <Picker

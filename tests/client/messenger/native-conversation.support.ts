@@ -130,6 +130,7 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   }),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
+    circle: () => ({ shape: "circle" }),
     roundedRectangle: (params: unknown) => ({
       shape: "roundedRectangle",
       params,

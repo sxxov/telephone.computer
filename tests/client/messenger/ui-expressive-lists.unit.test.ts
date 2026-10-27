@@ -40,10 +40,11 @@ test("the fade is a native vector gradient from clear to the token's own colour,
 });
 
 test("Remember this's cloud and the chats glyph are in the icon table, and the cloud is drawn for the bar at start", () => {
-  expect(ICONS.remember).toEqual({ ios: "cloud", android: "cloud" });
+  // Memories and Remember this share the owner's cloud; no sparkle (AD0-33).
+  expect(ICONS.memory).toEqual({ ios: "cloud", android: "cloud" });
   expect(ICONS.chats).toEqual({
     ios: "bubble.left.and.bubble.right",
     android: "forum",
   });
-  expect(BAR_SYMBOLS).toContain("remember");
+  expect(BAR_SYMBOLS).toContain("memory");
 });

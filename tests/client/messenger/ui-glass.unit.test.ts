@@ -45,11 +45,12 @@ const glassInsideGlass = (tree: unknown) =>
 
 /** A composer with every piece that floats above its row: the reply's strip (a stand-in of the conversation's), a notice and an attachment. */
 function stacked(over: r<Record<string, unknown>> = {}) {
+  // A draft, so Send is the enabled glass (a disabled control is the flat disabled look, AD0-10).
   return draw(Composer, {
-    text: "",
+    text: "On my way",
     onChange: noop,
     placeholder: "Message",
-    canSend: false,
+    canSend: true,
     onSend: noop,
     sendLabel: "Send",
     attach: {

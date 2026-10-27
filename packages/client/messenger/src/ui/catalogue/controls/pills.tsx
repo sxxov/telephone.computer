@@ -18,7 +18,7 @@ type ChipRow = { name: string; chips: readonly ChipProps[] };
 
 const CHIP_ROWS: readonly ChipRow[] = [
   {
-    name: "A fact (no press): plain, with an icon",
+    name: "A fact (no press): a label in the secondary grey, no container",
     chips: [{ label: "Yours" }, { label: "Shared by Mei", icon: "person" }],
   },
   {
@@ -30,20 +30,26 @@ const CHIP_ROWS: readonly ChipRow[] = [
     ],
   },
   {
-    name: "Actions: plain, with an icon, destructive (Clear, R3-58)",
+    name: "A small action is the small secondary Button (the red Clear is on the Button page)",
     chips: [
       { label: "Sources", onPress: NOTHING },
       { label: "Add", icon: "add", onPress: NOTHING },
-      { label: "Clear", icon: "trash", tone: "destructive", onPress: NOTHING },
     ],
   },
   {
-    name: "Removable entries: remove only, press and remove",
+    name: "Removable entries, the remove mark inside: remove only, press and remove",
     chips: [
       { label: "aisha@example.com", onRemove: NOTHING },
       { label: "Mei", onPress: NOTHING, onRemove: NOTHING },
     ],
   },
+];
+
+/** The pills that take a press, for the samples on other surfaces. */
+const PRESSED_PILLS: readonly ChipProps[] = [
+  { label: "All", selected: true, onPress: NOTHING },
+  { label: "Work", selected: false, onPress: NOTHING },
+  { label: "Mei", onPress: NOTHING, onRemove: NOTHING },
 ];
 
 export function ChipPage() {
@@ -58,11 +64,21 @@ export function ChipPage() {
           </Cluster>
         </Variant>
       ))}
-      <Variant name="A fact in a sheet: the inset tone of the sheet's own pair">
+      <Variant name="On a raised group: the group's inset tone">
+        <Surface level="raised" shape="card" padding="item">
+          <Cluster>
+            {PRESSED_PILLS.map((chip: r<ChipProps>) => (
+              <Chip key={chip.label} {...chip} />
+            ))}
+          </Cluster>
+        </Surface>
+      </Variant>
+      <Variant name="In a sheet: the inset tone of the sheet's own pair">
         <Surface level="base" context="modal" shape="card" padding="item">
           <Cluster>
-            <Chip label="Yours" />
-            <Chip label="Shared by Mei" icon="person" />
+            {PRESSED_PILLS.map((chip: r<ChipProps>) => (
+              <Chip key={chip.label} {...chip} />
+            ))}
           </Cluster>
         </Surface>
       </Variant>

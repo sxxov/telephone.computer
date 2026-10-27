@@ -27,6 +27,7 @@ import {
   type Component,
   type Node,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 
 // The first run's pages on the platform's own components (C132, NU-12): what
 // each asks of the native bar, the pager, the notification question on both
@@ -562,9 +563,9 @@ test('Get a Nudge shows the system\'s prompt from its one prominent primary (§0
       expect(buttons.map((button) => text(button))).toEqual([
         "Turn on notifications",
       ]);
-      expect(
-        buttons.map((button) => modifierOf(button, "buttonStyle").style),
-      ).toEqual(["glassProminent"]);
+      expect(buttons.map((button) => iosStyleOf(button))).toEqual([
+        "glassProminent",
+      ]);
     } else {
       const turnOn = pressable(tree, "Turn on notifications").props
         .native as Node;

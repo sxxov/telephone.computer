@@ -413,7 +413,7 @@ test("the flow's first page closes it from the bar's leading side, and quiet act
   (restore?.props.onPress as () => void)();
   expect(done).toEqual(["close", "restore"]);
   onPlatform("android");
-  await warmRoles(["close", "kebab", "check"], env.theme.color.text.primary);
+  await warmRoles(["close", "more", "check"], env.theme.color.text.primary);
   expect(words(draw(FlowPage, { ...PAGE, close: noop }))).toContain("Continue");
   onPlatform("ios");
 });

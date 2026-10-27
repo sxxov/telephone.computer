@@ -84,7 +84,7 @@ test("a segmented control is the system segmented picker on iOS, each option tag
   }
 });
 
-test("on Android a segmented control is Material's single-choice segmented button row, one selected", () => {
+test("on Android a segmented control is M3 Expressive's button group: toggle buttons sharing the width, the chosen one in the accent, no outline (AD0-57)", () => {
   for (const kind of ["android", "android-dark"] as const) {
     useThemeKind(kind);
     const chosen: string[] = [];
@@ -100,12 +100,13 @@ test("on Android a segmented control is Material's single-choice segmented butto
       undefined,
       { minHeight: 48 },
     ]);
-    const [row] = nodes(tree, "SegmentedButtonRow");
+    const [row] = nodes(tree, "Row");
     expect(modifierOf(row!, "semantics").contentDescription).toBe(
       "Billing period",
     );
-    const buttons = nodes(tree, "SegmentedButton");
-    expect(buttons.map((button) => button.props.selected)).toEqual([
+    expect(nodes(tree, "SegmentedButton")).toHaveLength(0);
+    const buttons = nodes(tree, "ToggleButton");
+    expect(buttons.map((button) => button.props.checked)).toEqual([
       false,
       true,
     ]);
@@ -113,11 +114,16 @@ test("on Android a segmented control is Material's single-choice segmented butto
       "Monthly",
       "Yearly · Save [X]%",
     ]);
-    expect(buttons[0]?.props.colors).toMatchObject({
-      activeContainerColor: env.theme.color.surface.screen.inset,
-      inactiveContentColor: env.theme.color.text.primary,
-    });
-    (buttons[0]?.props.onClick as () => void)();
+    for (const button of buttons) {
+      expect(modifierOf(button, "weight").weight).toBe(1);
+      expect(button.props.colors).toEqual({
+        containerColor: env.theme.color.surface.screen.inset,
+        contentColor: env.theme.color.text.primary,
+        checkedContainerColor: env.theme.color.accent.fill,
+        checkedContentColor: env.theme.color.text.onAccent,
+      });
+    }
+    (buttons[0]?.props.onCheckedChange as () => void)();
     expect(chosen).toEqual(["monthly"]);
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     expect(decorations(tree)).toEqual([]);

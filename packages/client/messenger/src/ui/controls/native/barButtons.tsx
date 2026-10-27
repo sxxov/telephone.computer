@@ -104,7 +104,8 @@ type BarTextItem = {
   disabled?: boolean;
   /**
    * The bar's one primary action (Done, Save; ui.md 6.4): the system's
-   * prominent bar button on iOS, a filled button in the accent on Android.
+   * prominent bar button tinted with the accent on iOS (not the system
+   * blue, AD0-46), a filled button in the accent on Android.
    */
   prominent?: boolean;
 };
@@ -124,7 +125,14 @@ export function barTextButton(
         accessibilityLabel={item.label}
         disabled={disabled}
         onPress={item.onPress}
-        {...(prominent ? { variant: "prominent" as const } : {})}
+        // The prominent button in the accent with its own ink, never the system blue (AD0-46).
+        {...(prominent
+          ? {
+              variant: "prominent" as const,
+              tintColor: color.accent.fill,
+              style: { color: color.text.onAccent },
+            }
+          : {})}
       >
         {item.label}
       </Stack.Toolbar.Button>

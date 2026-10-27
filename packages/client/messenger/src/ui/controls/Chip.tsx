@@ -1,16 +1,15 @@
-import { useContext } from "react";
 import { View } from "react-native";
 import type { Layout as Placement } from "../primitives/placement";
 import type { IconName } from "../icons";
 import { Icon } from "../primitives/Icon";
 import { useLayout } from "../primitives/layout";
-import { resolveSurface, SurfaceContext } from "../primitives/surfaceContext";
 import { Text } from "../primitives/Text";
 import type { ActionTone, Layout } from "../primitives/vocabulary";
 import { useTheme } from "../theme/useTheme";
+import { Button } from "./Button";
 import { AndroidChip } from "./native/ChipAndroid";
 import { IosChip } from "./native/ChipIos";
-import { pressable, type ChipLook } from "./chipLook";
+import type { ChipLook } from "./chipLook";
 
 export type ChipProps = {
   label: string;
@@ -40,21 +39,14 @@ function chipLook(props: r<ChipProps>): ChipLook {
 }
 
 /**
- * A pill that states a fact ("Yours", a source): no press, so no native
- * control; a quiet capsule drawn from the roles on both platforms, at the
- * chip height, as a list row can hold many of them. Its fill is the inset
- * tone of the surface it sits on (`SurfaceContext`), so in a sheet it takes
- * the modal pair's.
+ * A fact ("Yours", "Shared by Mei"): a label, not a control (AD0-7), so on
+ * both platforms it has no container, nothing that a tappable pill shares:
+ * its glyph and words in the secondary grey, the glyph 1em of the words.
  */
-function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
+function Fact(props: r<{ look: ChipLook; layout: Placement }>) {
   const theme = useTheme();
   const { look } = props;
-  const fill = resolveSurface(
-    theme,
-    useContext(SurfaceContext),
-    "inset",
-    undefined,
-  ).fill;
+  const tone = look.tone === "destructive" ? "destructive" : "secondary";
   return (
     <View
       accessible
@@ -65,26 +57,14 @@ function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
           flexDirection: "row",
           alignItems: "center",
           gap: theme.spacing[1],
-          minHeight: theme.size.control.chip,
-          paddingHorizontal: theme.spacing[3],
-          borderRadius: theme.radius.chip,
-          backgroundColor: fill,
         },
         props.layout,
       ]}
     >
       {look.icon === undefined ? null : (
-        <Icon
-          name={look.icon}
-          size="smallButton"
-          {...(look.tone === "destructive" ? { tone: "destructive" } : {})}
-        />
+        <Icon name={look.icon} size="supporting" tone={tone} />
       )}
-      <Text
-        textStyle="smallButton"
-        {...(look.tone === "destructive" ? { tone: "destructive" } : {})}
-        lines={1}
-      >
+      <Text textStyle="supporting" tone={tone} lines={1}>
         {look.label}
       </Text>
     </View>
@@ -92,17 +72,36 @@ function FactChip(props: r<{ look: ChipLook; layout: Placement }>) {
 }
 
 /**
- * A pill: a filter, a removable entry, a small action, or a fact. iOS: a
- * small Liquid Glass capsule, the chosen filter in the accent's prominent
- * glass (§0 R-3, R-7). Android: Material's filter, input and assist chips,
- * the chosen filter in the accent. A fact takes no press and is drawn
- * without a native host.
+ * A pill: a filter or a removable entry, or a fact. iOS: a Liquid Glass
+ * capsule tinted with the surface's inset fill, the chosen filter the flat
+ * accent (§0 R-3, R-7). Android: a full pill in the quiet fill with no
+ * outline, the chosen filter in the accent. An entry's remove mark sits
+ * inside it. A fact is a label with no container. A small action ("Sources",
+ * "+ Add", the red "Clear") is one control on every page, the small
+ * secondary `Button` (AD0-5): a pill with a press and no state draws it.
  */
 export function Chip(props: r<ChipProps>) {
   const theme = useTheme();
   const layout = useLayout(props.layout);
   const look = chipLook(props);
-  if (!pressable(look)) return <FactChip look={look} layout={layout} />;
+  if (look.onPress === undefined && look.onRemove === undefined)
+    return <Fact look={look} layout={layout} />;
+  const action =
+    look.selected === undefined && look.onRemove === undefined
+      ? look.onPress
+      : undefined;
+  if (action !== undefined)
+    return (
+      <Button
+        label={look.label}
+        onPress={action}
+        size="small"
+        tone={look.tone}
+        accessibilityLabel={look.accessibilityLabel}
+        {...(look.icon === undefined ? {} : { icon: look.icon })}
+        {...(props.layout === undefined ? {} : { layout: props.layout })}
+      />
+    );
   return theme.platform === "android" ? (
     <AndroidChip look={look} layout={layout} />
   ) : (

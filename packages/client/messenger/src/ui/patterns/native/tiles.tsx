@@ -31,7 +31,12 @@ import {
   padding,
 } from "@expo/ui/swift-ui/modifiers";
 import { NativeHost } from "../../primitives/NativeHost";
-import { iosInk, materialColors, type ControlLook } from "../../controls/look";
+import {
+  iosInk,
+  materialColors,
+  useQuietFill,
+  type ControlLook,
+} from "../../controls/look";
 import { ICONS, type IconName } from "../../icons";
 import { useGlyphBox } from "../../primitives/iconSize";
 import { useNativeSymbol } from "../../symbols";
@@ -124,11 +129,12 @@ function AndroidTile(props: r<{ look: TileLook }>) {
   const { look } = props;
   const symbol = useNativeSymbol(look.icon, "iconButton", "primary");
   const side = theme.spacing[2];
+  const quiet = useQuietFill(theme);
   return (
     <FilledTonalButton
       onClick={look.onPress}
       enabled={!look.disabled}
-      colors={materialColors(theme, look)}
+      colors={materialColors(theme, look, quiet)}
       shape={Shape.RoundedCorner({
         cornerRadii: {
           topStart: theme.radius.card,

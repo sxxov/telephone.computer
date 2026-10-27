@@ -2,6 +2,7 @@ import {
   Button,
   IconButton,
   LinkText,
+  Surface,
   Text,
   type ButtonProps,
   type IconButtonProps,
@@ -42,22 +43,23 @@ const BUTTON_ROWS: readonly Row[] = [
     ],
   },
   {
-    name: "Tertiary: medium, small",
+    name: "Tertiary: medium, small (drawn as the secondary on iOS, §0 R-3)",
     buttons: [
       { label: "Restore purchase", emphasis: "tertiary", ...press },
       { label: "Copy code", emphasis: "tertiary", size: "small", ...press },
     ],
   },
   {
-    name: "Destructive: primary, secondary, tertiary",
+    name: "Destructive: primary, secondary, small with an icon",
     buttons: [
       { label: "Delete", emphasis: "primary", tone: "destructive", ...press },
       { label: "Revoke", tone: "destructive", size: "small", ...press },
+      // The one Clear of the kit (R3-58, AD0-5): the small secondary, red, with its glyph.
       {
         label: "Clear",
-        emphasis: "tertiary",
         tone: "destructive",
         icon: "trash",
+        size: "small",
         ...press,
       },
     ],
@@ -102,6 +104,15 @@ export function ButtonPage() {
           </Cluster>
         </Variant>
       ))}
+      <Variant name="On a raised group (white on iOS): secondary, small, disabled">
+        <Surface level="raised" shape="card" padding="item">
+          <Cluster>
+            <Button label="Retry" {...press} />
+            <Button label="Invite" size="small" {...press} />
+            <Button label="Continue" disabled {...press} />
+          </Cluster>
+        </Surface>
+      </Variant>
     </Variants>
   );
 }

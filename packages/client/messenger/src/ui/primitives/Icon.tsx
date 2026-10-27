@@ -3,7 +3,7 @@ import { useWindowDimensions, View } from "react-native";
 import { HIDDEN } from "./a11y";
 import { ICONS, type IconName } from "../icons";
 import { useTheme } from "../theme/useTheme";
-import { iconMetrics, type IconSize } from "./iconSize";
+import { iconMetrics, iconWeight, type IconSize } from "./iconSize";
 import { toneColor, useControlState, type IconTone } from "./tone";
 
 export type IconProps = {
@@ -28,14 +28,16 @@ export type IconProps = {
  * A symbol from a semantic name at a size role: an SF Symbol on iOS, a
  * Material Symbol on Android, drawn at the role's size at the text size now on
  * the device (`iconMetrics`). It is centred in a square of its size, so a
- * rounding of the glyph never shifts it. Inside a disabled control it takes
- * the one disabled colour (DC-30).
+ * rounding of the glyph never shifts it. Beside words on iOS it takes their
+ * weight (`iconWeight`). Inside a disabled control it takes the one disabled
+ * colour (DC-30).
  */
 export function Icon(props: r<IconProps>) {
   const theme = useTheme();
   const { disabled } = useControlState();
   const { fontScale } = useWindowDimensions();
   const { box, requested } = iconMetrics(theme, props.size, fontScale);
+  const weight = iconWeight(theme, props.size);
   return (
     <View
       {...(props.accessibilityLabel === undefined
@@ -50,6 +52,7 @@ export function Icon(props: r<IconProps>) {
       <SymbolView
         name={ICONS[props.name]}
         size={requested}
+        {...(weight === undefined ? {} : { weight })}
         style={{
           width: box,
           height: box,

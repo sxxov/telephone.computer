@@ -248,7 +248,9 @@ test("a tile presses its action, a destructive one is red and a disabled one tak
       ).toBe(true);
     } else {
       const [, exit, invite] = nodes(tree, "FilledTonalButton");
+      // Tonal in the one quiet grey of fields and chips (AD0-2), red when it loses something.
       expect(exit?.props.colors).toEqual({
+        containerColor: env.theme.color.surface.screen.inset,
         contentColor: env.theme.color.status.destructive,
       });
       expect(invite?.props.enabled).toBe(false);

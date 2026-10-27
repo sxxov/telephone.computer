@@ -7,18 +7,15 @@ import type { Theme } from "../theme/theme";
 export type ChipLook = {
   label: string;
   icon: IconName | undefined;
-  /** A filter's state; left out for a pill that is not a filter (an action, an entry, a fact). */
+  /** A filter's state; left out for a pill that is not a filter (an entry). */
   selected: boolean | undefined;
   tone: ActionTone;
   onPress: (() => void) | undefined;
   onRemove: (() => void) | undefined;
   accessibilityLabel: string;
+  /** A count after the label, quieter than it so it never reads as part of the name (AD0-38): "Work 3". */
+  count?: string | undefined;
 };
-
-/** A pill that takes a press: a filter, an action or a removable entry. A pill without one is a fact. */
-export function pressable(look: r<ChipLook>): boolean {
-  return look.onPress !== undefined || look.onRemove !== undefined;
-}
 
 /**
  * The colour of a pill's words and glyph: on the accent when it is the
@@ -28,6 +25,18 @@ export function chipInk(theme: r<Theme>, look: r<ChipLook>): ColorValue {
   if (look.selected === true) return theme.color.text.onAccent;
   if (look.tone === "destructive") return theme.color.status.destructive;
   return theme.color.text.primary;
+}
+
+/** The colour of a pill's count: the secondary grey, or the accent's quieter ink on the chosen pill. */
+export function countInk(theme: r<Theme>, look: r<ChipLook>): ColorValue {
+  return look.selected === true
+    ? theme.color.text.onAccentSecondary
+    : theme.color.text.secondary;
+}
+
+/** The label and its count as one string, for a native pill that draws one line of words (Android's). */
+export function labelWithCount(look: r<ChipLook>): string {
+  return look.count === undefined ? look.label : `${look.label} ${look.count}`;
 }
 
 /** What a screen reader says to remove an entry: "Remove aisha@example.com". */

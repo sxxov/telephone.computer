@@ -3,6 +3,7 @@ import { fixedGlyph, glyphMetrics, type GlyphMetrics } from "../theme/glyph";
 import { marks } from "../theme/marks";
 import type { IconRole } from "../theme/sizes";
 import type { Theme } from "../theme/theme";
+import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 
 export type { IconRole };
@@ -50,6 +51,24 @@ export function iconMetrics(
     size.part === "corner" ? avatar.cornerGlyph : avatar.glyph,
     fontScale,
   );
+}
+
+/**
+ * The weight an SF Symbol of a size is drawn at on iOS (ui.md 6.10, AD0-9):
+ * beside words, the weight of those words' type style, so a glyph beside a
+ * semibold label is semibold; on its own, or inside an avatar or a box of its
+ * own, the symbol's own weight (undefined). Android's Material Symbols are
+ * drawn from one weight of the font.
+ */
+export function iconWeight(
+  theme: r<Pick<Theme, "platform" | "size">>,
+  size: IconRole | r<AvatarGlyph | Fitted>,
+): "regular" | "medium" | "semibold" | "bold" | undefined {
+  if (theme.platform !== "ios" || typeof size !== "string") return undefined;
+  const spec = theme.size.icon[size];
+  return spec.kind === "text"
+    ? nativeFont(spec.style, "ios").weight
+    : undefined;
 }
 
 /**

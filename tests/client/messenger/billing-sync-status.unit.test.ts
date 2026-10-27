@@ -24,6 +24,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 import type { SpaceUsage } from "@common/contracts/http/usage";
 import type { ReadSyncStatusResponse } from "@common/contracts/native/sync";
 import {
@@ -526,11 +527,7 @@ test("the Chats banner's actions are the callout's quiet buttons: plain glass on
   const ios = draw(HistoryNotice, props);
   const buttons = nodes(ios, "SwiftButton");
   expect(buttons).toHaveLength(2);
-  for (const button of buttons)
-    expect(
-      modifiersOf(button).find((modifier) => modifier.$type === "buttonStyle")
-        ?.style,
-    ).toBe("glass");
+  for (const button of buttons) expect(iosStyleOf(button)).toBe("glass");
   useThemeKind("android");
   env.system.os = "android";
   const android = draw(HistoryNotice, props);

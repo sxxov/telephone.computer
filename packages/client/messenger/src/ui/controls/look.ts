@@ -1,6 +1,12 @@
+import { useContext } from "react";
 import type { ColorValue, ImageSourcePropType } from "react-native";
 import type { IconName } from "../icons";
 import type { IconRole } from "../primitives/iconSize";
+import {
+  resolveSurface,
+  SurfaceContext,
+  useSurface,
+} from "../primitives/surfaceContext";
 import type { ActionTone, Emphasis } from "../primitives/vocabulary";
 import { useNativeSymbol } from "../symbols";
 import type { Theme } from "../theme/theme";
@@ -99,15 +105,17 @@ export function prominentFill(theme: r<Theme>, tone: ActionTone): ColorValue {
 }
 
 /**
- * iOS: the colour of a control's label and glyph. The system's disabled
- * style dims the glass, and the label takes the disabled colour with it; a
- * prominent control's label is the accent's own (the system's white would
- * not read on the light accent of dark mode).
+ * iOS: the colour of a control's label and glyph. A disabled control's label
+ * takes the disabled colour on the disabled fill (AD0-10); a prominent
+ * control's label is the accent's own (the system's white would not read on
+ * the light accent of dark mode), and white on the destructive red in both
+ * appearances, as the system draws it (AD0-4).
  */
 export function iosInk(theme: r<Theme>, look: r<ControlLook>): ColorValue {
   const { text, status } = theme.color;
   if (look.disabled) return text.disabled;
-  if (look.emphasis === "primary") return text.onAccent;
+  if (look.emphasis === "primary")
+    return look.tone === "destructive" ? text.onDestructive : text.onAccent;
   return look.tone === "destructive" ? status.destructive : text.primary;
 }
 
@@ -119,25 +127,47 @@ export type MaterialColors = {
 
 /**
  * Android: the colours of a filled, tonal or text control. Filled takes the
- * accent; tonal keeps Material's own secondary container from the host's
- * monochrome scheme, so it always has a visible fill (R3-02); text takes the
- * accent's ink. A destructive control is drawn in the error colour. Disabled
- * colours are always Material's own.
+ * accent; tonal takes `quiet`, the inset fill of the surface it sits on, so a
+ * tonal control and a field are the same grey and it always has a visible
+ * fill (R3-02, AD0-2); text takes the accent's ink. A destructive control is
+ * drawn in the error colour. A disabled control is drawn by the renderer.
  */
 export function materialColors(
   theme: r<Theme>,
   look: r<ControlLook>,
+  quiet: r<ColorValue>,
 ): MaterialColors {
   const destructive = look.tone === "destructive";
   if (look.emphasis === "primary")
     return {
       containerColor: prominentFill(theme, look.tone),
-      contentColor: theme.color.text.onAccent,
+      contentColor: destructive
+        ? theme.color.text.onDestructive
+        : theme.color.text.onAccent,
     };
-  if (destructive) return { contentColor: theme.color.status.destructive };
+  const ink = destructive
+    ? theme.color.status.destructive
+    : look.emphasis === "tertiary"
+      ? theme.color.accent.fill
+      : theme.color.text.primary;
   return look.emphasis === "tertiary"
-    ? { contentColor: theme.color.accent.fill }
-    : {};
+    ? { contentColor: ink }
+    : { containerColor: quiet, contentColor: ink };
+}
+
+/** The inset fill of the surface a control sits on: a tonal control's container, a quiet pill's fill. */
+export function useQuietFill(theme: r<Theme>): ColorValue {
+  return resolveSurface(theme, useContext(SurfaceContext), "inset", undefined)
+    .fill;
+}
+
+/**
+ * The one disabled look of every control (AD0-10, AD0-112): the disabled
+ * fill, drawn over the colour of the surface the control sits on, so it is
+ * opaque and content never shows through it (AD0-104). Lowest first.
+ */
+export function useDisabledFills(theme: r<Theme>): readonly ColorValue[] {
+  return [useSurface(theme).fill, theme.color.state.disabledFill];
 }
 
 /** The file a Material Symbol was drawn to, as the Material module's views take an icon ("" until drawn). */

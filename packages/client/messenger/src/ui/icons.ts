@@ -22,12 +22,15 @@ export const ICONS = {
   down: { ios: "chevron.down", android: "expand_more" },
   close: { ios: "xmark", android: "close" },
   clear: { ios: "xmark.circle.fill", android: "cancel" },
+  // Remove this entry (an added address, a removable pill, a picked chat): one mark per platform (AD0-101), the
+  // grey filled circle-x of the system's own clear buttons on iOS, the x of Material's input chip on Android.
+  remove: { ios: "xmark.circle.fill", android: "close" },
   search: { ios: "magnifyingglass", android: "search" },
   add: { ios: "plus", android: "add" },
   compose: { ios: "square.and.pencil", android: "edit_square" },
   newGroup: { ios: "rectangle.stack.badge.plus", android: "library_add" },
-  more: { ios: "ellipsis", android: "more_horiz" },
-  kebab: { ios: "ellipsis", android: "more_vert" },
+  // More actions: the overflow of each platform, everywhere (AD0-8).
+  more: { ios: "ellipsis", android: "more_vert" },
   sort: { ios: "arrow.up.arrow.down", android: "sort" },
   check: { ios: "checkmark", android: "check" },
   checkCircle: { ios: "checkmark.circle.fill", android: "check_circle" },
@@ -40,12 +43,15 @@ export const ICONS = {
   info: { ios: "info.circle", android: "info" },
   lock: { ios: "lock.fill", android: "lock" },
   offline: { ios: "wifi.slash", android: "wifi_off" },
-  memory: { ios: "sparkles", android: "auto_awesome" },
-  // Remember this (C137): a cloud, the owner's "cloud/thinking-looking icon".
-  remember: { ios: "cloud", android: "cloud" },
-  wand: { ios: "wand.and.sparkles", android: "auto_fix_high" },
+  // Memories, and Remember this (C137): the cloud the owner chose, the "cloud/thinking-looking icon"; never a
+  // sparkle, which the owner removed as decoration (AD0-33).
+  memory: { ios: "cloud", android: "cloud" },
+  // Refine the draft (the composer's Ask field): a pencil on a line, rewriting text; no sparkle (AD0-33).
+  wand: { ios: "pencil.line", android: "edit_note" },
   send: { ios: "arrow.up", android: "send" },
-  insert: { ios: "arrow.down.to.line", android: "vertical_align_bottom" },
+  // Fill the suggestion into the composer (R3-27): the corner arrow both systems show beside a search
+  // suggestion, turned toward the field below; not the download arrow (AD0-26).
+  insert: { ios: "arrow.down.left", android: "south_west" },
   replacedBy: {
     ios: "arrow.turn.down.right",
     android: "subdirectory_arrow_right",
@@ -61,6 +67,8 @@ export const ICONS = {
   photo: { ios: "photo", android: "image" },
   photos: { ios: "photo.on.rectangle", android: "photo_library" },
   document: { ios: "doc.text", android: "description" },
+  // A voice message: a waveform, not the document glyph (AD0-96).
+  voice: { ios: "waveform", android: "graphic_eq" },
   location: { ios: "mappin", android: "location_on" },
   camera: { ios: "camera", android: "photo_camera" },
   star: { ios: "star", android: "star" },

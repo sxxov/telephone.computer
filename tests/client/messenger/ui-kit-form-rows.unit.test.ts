@@ -12,6 +12,7 @@ import {
   useThemeKind,
   type Node,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 
 // The native row renderer's contract (ui-library.md §5.4, §7.3, §9.4):
@@ -135,7 +136,7 @@ test("iOS: a switch row is SwiftUI's Toggle in the system colour; a count is the
   const button = nodes(revoke, "SwiftButton").find((node) =>
     text(node).includes("Revoke"),
   )!;
-  expect(modifierOf(button, "buttonStyle")).toMatchObject({ style: "glass" });
+  expect(iosStyleOf(button)).toBe("glass");
   expect(button.props.role).toBe("destructive");
   expect(
     nodes(draw(FormRow, { title: "Exporting", busy: true }), "ProgressView")

@@ -560,7 +560,7 @@ test("the gallery's scope is the native segmented control: Media, Links and Docs
           label: text(node),
           key: modifierOf(node, "tag").tag as string,
         }))
-      : nodes(tree, "SegmentedButton").map((node) => ({
+      : nodes(tree, "ToggleButton").map((node) => ({
           label: text(node),
           key: "",
         }));
@@ -591,18 +591,18 @@ test("the gallery's scope is the native segmented control: Media, Links and Docs
       choose("elsewhere");
       expect(picked).toEqual(["docs", "media", "links"]);
     } else {
+      // M3 Expressive's button group (AD0-57): one toggle button per shelf, the chosen one checked.
       expect(
-        modifierOf(nodes(tree, "SegmentedButtonRow")[0]!, "semantics")
-          .contentDescription,
+        modifierOf(nodes(tree, "Row")[0]!, "semantics").contentDescription,
       ).toBe("Show");
-      const buttons = nodes(tree, "SegmentedButton");
-      expect(buttons.map((node) => node.props.selected)).toEqual([
+      const buttons = nodes(tree, "ToggleButton");
+      expect(buttons.map((node) => node.props.checked)).toEqual([
         false,
         true,
         false,
       ]);
-      call(buttons[2]!, "onClick");
-      call(buttons[0]!, "onClick");
+      call(buttons[2]!, "onCheckedChange");
+      call(buttons[0]!, "onCheckedChange");
       expect(picked).toEqual(["docs", "media"]);
     }
     // Before the first read each shelf is named without a count.

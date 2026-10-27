@@ -95,7 +95,9 @@ test("iOS: the header is the system bar with its large title, the chevron-only b
   });
   // The title is the bar's, never drawn again in content; the pills are content, with the list's gap under them.
   expect(withText(tree, "Chats")).toHaveLength(0);
-  expect(words(tree)).toContain("Family 7");
+  // The count follows the name as words of its own, quieter than it (AD0-38).
+  expect(words(tree)).toContain("Family7");
+  expect(words(tree)).toContain("Family, 7 unread");
   expect(
     nodes(tree, "View").some(
       (node: r<Node>) =>

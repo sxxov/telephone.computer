@@ -114,6 +114,8 @@ await mock.module(resolved("@expo/ui/swift-ui/modifiers"), () => ({
   progressViewStyle: modifier("progressViewStyle", "style"),
   shapes: {
     rectangle: () => ({ shape: "rectangle" }),
+    capsule: () => ({ shape: "capsule" }),
+    circle: () => ({ shape: "circle" }),
     roundedRectangle: (params: unknown) => ({
       shape: "roundedRectangle",
       params,

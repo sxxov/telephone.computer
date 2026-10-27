@@ -43,12 +43,11 @@ const BAR_ICONS = [
   "reply",
   "copy",
   "forwardMessage",
-  "remember",
   "memory",
   "selectText",
   "info",
   "star",
-  "kebab",
+  "more",
   "check",
   "close",
 ] as const;

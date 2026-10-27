@@ -109,6 +109,9 @@ const NATIVE_BUTTONS = [
   "FilterChip",
   "AssistChip",
   "InputChip",
+  // Material's pressable surface (the kit's entry pill) and Expressive's toggle buttons (the segmented group).
+  "ComposeSurface",
+  "ToggleButton",
 ];
 
 /** The Material module's controls: each is named by its `description` or its `label`. */
@@ -150,6 +153,18 @@ export function accessibilityLabelOf(node: r<Node>): string | undefined {
   return native ? nativeLabel(node) : undefined;
 }
 
+/** The handler a native control calls when pressed, whichever prop its kind takes. */
+function pressOf(node: r<Node>, click: r<Modifier> | undefined): unknown {
+  return (
+    node.props.onPress ??
+    node.props.onClick ??
+    node.props.onButtonPress ??
+    node.props.onChipPress ??
+    node.props.onCheckedChange ??
+    click?.eventListener
+  );
+}
+
 /** The press a native control takes, as the `Pressable` a screen reader would find in its place. */
 function pressableOf(node: r<Node>): Node {
   const click = modifiersOf(node).find(
@@ -166,22 +181,21 @@ function pressableOf(node: r<Node>): Node {
         candidate.$type === "disabled" && candidate.disabled === true,
     );
   // A segment of a segmented control is a radio, as the control draws it for a screen reader.
-  const segment = node.type === "SegmentedButton";
+  const segment =
+    node.type === "SegmentedButton" || node.type === "ToggleButton";
   return {
     type: "Pressable",
     props: {
       accessibilityRole: segment ? "radio" : "button",
       accessibilityLabel: nativeLabel(node),
       accessibilityState: segment
-        ? { checked: node.props.selected === true }
+        ? {
+            checked:
+              node.props.selected === true || node.props.checked === true,
+          }
         : { disabled },
       disabled,
-      onPress:
-        node.props.onPress ??
-        node.props.onClick ??
-        node.props.onButtonPress ??
-        node.props.onChipPress ??
-        click?.eventListener,
+      onPress: pressOf(node, click),
       children: node.props.children ?? node.props.label,
       native: node,
     },

@@ -14,11 +14,10 @@ import {
 } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
-  buttonBorderShape,
   buttonStyle,
-  controlSize,
   font,
   foregroundStyle,
+  frame,
   padding,
   scrollClipDisabled,
 } from "@expo/ui/swift-ui/modifiers";
@@ -33,16 +32,16 @@ import type { Theme } from "../theme/theme";
 import { nativeFont } from "../theme/typeStyles";
 import { useTheme } from "../theme/useTheme";
 import { ComposeChipPart } from "./native/ChipAndroid";
-import { SwiftChipPart } from "./native/ChipIos";
+import { pillFill, SwiftChipPart } from "./native/ChipIos";
 import type { ChipLook } from "./chipLook";
-import { useModuleIcon } from "./look";
+import { useModuleIcon, useQuietFill } from "./look";
 
 /** One pill of the bar. */
 type ChipBarItem = {
   key: string;
   label: string;
   icon?: IconName;
-  /** Unread items behind the pill, drawn inside its label ("Work 3"); zero draws none. */
+  /** Unread items behind the pill, drawn after its label in a quieter tone ("Work 3"); zero draws none. */
   count?: number;
 };
 
@@ -57,7 +56,7 @@ export type ChipBarProps = {
   accessibilityLabel: string;
 };
 
-/** A bar item as a filter pill: its count inside its label, and said as unread. */
+/** A bar item as a filter pill: its count after its label, quieter than the name (AD0-38), and said as unread. */
 function itemLook(
   item: r<ChipBarItem>,
   props: r<ChipBarProps>,
@@ -65,7 +64,8 @@ function itemLook(
   const count = item.count ?? 0;
   return {
     key: item.key,
-    label: count > 0 ? `${item.label} ${badgeCap(count)}` : item.label,
+    label: item.label,
+    count: count > 0 ? badgeCap(count) : undefined,
     icon: item.icon,
     selected: item.key === props.selected,
     tone: "default",
@@ -76,17 +76,20 @@ function itemLook(
   };
 }
 
-/** iOS: the round glass pill with a plus, last in the bar. */
+/**
+ * iOS: the add button, last in the bar (AD0-23): a circle of the pills'
+ * height in an unchosen pill's tinted glass, its plus 1em of the pills' words.
+ */
 function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
   const theme = useTheme();
+  const quiet = useQuietFill(theme);
   const { add } = props;
+  const side = theme.size.control.chip;
   return (
     <SwiftButton
       onPress={add.onPress}
       modifiers={[
-        buttonStyle("glass"),
-        buttonBorderShape("circle"),
-        controlSize("small"),
+        buttonStyle("plain"),
         accessibilityLabel(add.label),
         ...iosHitArea(theme.size.hit, add.onPress, true),
       ]}
@@ -96,6 +99,8 @@ function SwiftAddPill(props: r<{ add: NonNullable<ChipBarProps["add"]> }>) {
         modifiers={[
           font(nativeFont("smallButton", "ios")),
           foregroundStyle(theme.color.text.primary),
+          frame({ width: side, height: side }),
+          ...pillFill(theme, false, quiet, "circle"),
         ]}
       />
     </SwiftButton>
@@ -133,17 +138,24 @@ function IosChipBar(props: r<ChipBarProps & { margin: number }>) {
   );
 }
 
-/** Android: the outlined round icon button with a plus, the chips' height, last in the row. */
+/**
+ * Android: the add button, last in the row (AD0-23): Material's tonal icon
+ * button, a circle of the chips' height in their quiet fill, no outline.
+ */
 function ComposeAddPill(
   props: r<{ add: NonNullable<ChipBarProps["add"]>; icon: string }>,
 ) {
+  const theme = useTheme();
+  const quiet = useQuietFill(theme);
   if (props.icon === "") return null;
   return (
     <IconButtonView
       icon={props.icon}
       description={props.add.label}
-      variant="outlined"
+      variant="tonal"
       size="xsmall"
+      containerColor={quiet}
+      contentColor={theme.color.text.primary}
       onButtonPress={props.add.onPress}
     />
   );
@@ -186,8 +198,8 @@ function useMargin(theme: r<Theme>): number {
 
 /**
  * Filters as a horizontally scrolling row of pills, the add button last
- * (§0 R-7): the chosen one in the accent, the rest quiet, counts inside the
- * labels. It runs edge to edge, its first pill at the screen margin. A
+ * (§0 R-7): the chosen one in the accent, the rest quiet, counts after the
+ * labels in a quieter tone. It runs edge to edge, its first pill at the screen margin. A
  * sideways drag on it scrolls it and is never the page's swipe between
  * filters: the row claims the drag first.
  */

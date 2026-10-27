@@ -15,7 +15,7 @@ import {
   type ThemeKind,
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
-import { noop } from "./ui-kit.support";
+import { iosStyleOf, noop } from "./ui-kit.support";
 
 // The kit's Composer (ui-library.md §7.10, ui.md 3.2): attach, the growing
 // field, refine and Send in one row, with the reply's strip, the notices and
@@ -118,11 +118,9 @@ test("iOS: the row is one SwiftUI host and one glass container; Send is the prom
     expect(nodes(tree, "GlassView")).toHaveLength(0);
     const styles = nodes(tree, "SwiftButton")
       .filter((button) => !("label" in button.props))
-      .map((button) => modifierOf(button, "buttonStyle").style);
-    expect(styles).toEqual(["borderless", "glassProminent"]);
-    expect(modifierOf(nodes(tree, "SwiftMenu")[0]!, "buttonStyle").style).toBe(
-      "glass",
-    );
+      .map((button) => iosStyleOf(button));
+    expect(styles).toEqual(["plain", "glassProminent"]);
+    expect(iosStyleOf(nodes(tree, "SwiftMenu")[0]!)).toBe("glass");
     // The field's capsule is glass, and no glass sits inside it but the field's own pieces.
     const [capsule] = nodes(tree, "HStack").filter((stack) =>
       modifiersOf(stack).some((modifier) => modifier.$type === "glassEffect"),
@@ -131,8 +129,8 @@ test("iOS: the row is one SwiftUI host and one glass container; Send is the prom
     expect(
       nodes(capsule, "SwiftButton").every(
         (button) =>
-          modifierOf(button, "buttonStyle").style !== "glass" &&
-          modifierOf(button, "buttonStyle").style !== "glassProminent",
+          iosStyleOf(button) !== "glass" &&
+          iosStyleOf(button) !== "glassProminent",
       ),
     ).toBe(true);
   }

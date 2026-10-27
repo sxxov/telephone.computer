@@ -75,7 +75,7 @@ export function menuActions(
  * The words and symbol of each action, on the iOS menu and the Android bar
  * alike. "Select text" opens the message's words to select a part of them
  * (the owner asked what a bare "Select" meant, C137). Remember this has the
- * kit's cloud (`remember`), not the memory sparkle (C137).
+ * kit's memory glyph, the owner's cloud (C137, AD0-33).
  */
 export const ACTION_ITEMS: Readonly<
   Record<MenuAction, { readonly label: string; readonly icon: IconName }>
@@ -85,7 +85,7 @@ export const ACTION_ITEMS: Readonly<
   copy: { label: "Copy", icon: "copy" },
   select: { label: "Select text", icon: "selectText" },
   info: { label: "Message info", icon: "info" },
-  remember: { label: "Remember this", icon: "remember" },
+  remember: { label: "Remember this", icon: "memory" },
   star: { label: "Star", icon: "star" },
   unstar: { label: "Unstar", icon: "star" },
 };

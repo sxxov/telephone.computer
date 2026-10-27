@@ -144,15 +144,15 @@ test("an option that came from memories says how many; one memory opens its sour
     "From 2 memories. Lists its memories",
   );
   expect(menu!.props.label).toBe("From 2 memories");
-  expect(menu!.props.systemImage).toBe("sparkles");
+  expect(menu!.props.systemImage).toBe("cloud");
   const items = nodes(menu, "SwiftButton");
   expect(items.map((item) => item.props.label)).toEqual([
     "Memory 1",
     "Memory 2",
   ]);
   expect(items.map((item) => item.props.systemImage)).toEqual([
-    "sparkles",
-    "sparkles",
+    "cloud",
+    "cloud",
   ]);
   call(items[1]!, "onPress");
   expect(calls.at(-1)).toBe("source me mem-2");
@@ -187,15 +187,15 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
     minWidth: 44,
     minHeight: 44,
   });
-  expect(nodes(open, "SwiftImage")[0]?.props.systemName).toBe("sparkles");
+  expect(nodes(open, "SwiftImage")[0]?.props.systemName).toBe("cloud");
   expect(text(open)).toBe("From 1 memory");
   // The menu's trigger, with the same symbol.
   const [menu] = nodes(tree, "SwiftMenu");
   expect(menu?.props).toMatchObject({
     label: "From 2 memories",
-    systemImage: "sparkles",
+    systemImage: "cloud",
   });
-  // Android: the fact is the same pill, the chip that opens sources is Material's assist chip in a 48 dp area, and the menu is the Material module's.
+  // Android: the fact is the same label, the chip that opens sources the small tonal button in a 48 dp area, and the menu is the Material module's.
   onAndroid();
   useThemeKind("android");
   await warmRoles(["memory", "check"], env.theme.color.text.primary);
@@ -207,17 +207,23 @@ test("the memories line is a chip with the Memory symbol: a fact when it only co
     onRetry: () => undefined,
   });
   expect(labelled(android, "From 3 memories")).toHaveLength(1);
-  const [assist] = nodes(android, "AssistChip");
-  expect(modifierOf(assist!, "semantics").contentDescription).toBe(
-    "From 1 memory. Opens its sources",
+  // A small action is the kit's one small action, the small tonal button (AD0-5), in its 48 dp host.
+  const opener = nodes(android, "ButtonView").find(
+    (node) => node.props.description === "From 1 memory. Opens its sources",
   );
-  const [box] = nodes(android, "Box").filter(
-    (node) => nodes(node, "AssistChip").length > 0,
-  );
-  expect(modifiersOf(box!)).toContainEqual({
-    $type: "defaultMinSize",
-    minHeight: 48,
+  expect(opener?.props).toMatchObject({
+    label: "From 1 memory",
+    variant: "tonal",
+    size: "xsmall",
   });
+  expect(
+    nodes(android, "ComposeHost").some((host) =>
+      (host.props.style as unknown[]).some(
+        (style) =>
+          (style as { minHeight?: number } | undefined)?.minHeight === 48,
+      ),
+    ),
+  ).toBe(true);
   expect(nodes(android, "MenuButtonView")).toHaveLength(1);
   onIos();
 });

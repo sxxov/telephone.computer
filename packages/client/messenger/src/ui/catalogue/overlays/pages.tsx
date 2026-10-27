@@ -85,7 +85,7 @@ export function MenuPage() {
       <Variant name="IconButton's menu form, beside a plain icon button">
         <Cluster>
           <IconButton
-            icon="kebab"
+            icon="more"
             accessibilityLabel="More actions"
             menu={{ items: ACTIONS, onSelect: NOTHING }}
           />

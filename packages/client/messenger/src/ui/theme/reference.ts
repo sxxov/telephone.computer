@@ -118,6 +118,12 @@ export const ON_ACCENT = pair(grey(255), grey(10));
  */
 export const BUBBLE_MINE = pair(grey(23), grey(64));
 export const ON_BUBBLE_MINE = pair(grey(255), grey(237));
+
+/** A quieter line on the accent fill (the count in the chosen pill, AD0-38): the accent's own ink, set back. */
+export const ON_ACCENT_SECONDARY = pair(
+  greyAlpha(255, 0.7),
+  greyAlpha(10, 0.6),
+);
 /** Text on a fill that is the same in light and dark: a network badge, the time on a photo. */
 export const ON_MEDIA = pair(grey(255), grey(255));
 

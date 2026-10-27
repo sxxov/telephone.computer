@@ -63,7 +63,7 @@ async function onAndroid(
   useThemeKind("android");
   env.system.os = "android";
   await warmRoles(
-    ["more", "kebab", "sort", "down", "check", "mute", "star", "copy", "exit"],
+    ["more", "sort", "down", "check", "mute", "star", "copy", "exit"],
     env.theme.color.text.primary,
   );
   const tree = draw(component, props);

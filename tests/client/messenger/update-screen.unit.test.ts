@@ -14,6 +14,7 @@ import {
   type Mounted,
   type Node,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 import { said } from "./form-rows.support";
 
 // The update screen opens when the API says this app version is too old (426).
@@ -121,12 +122,8 @@ test("with a store listing Update is the one prominent button and Back to chats 
   (back.props.onPress as () => void)();
   expect(calls).toEqual(["update", "back"]);
   // The screen's one primary is Update (R-4); going back is the glass one beside it.
-  expect(modifierOf(update.props.native as Node, "buttonStyle").style).toBe(
-    "glassProminent",
-  );
-  expect(modifierOf(back.props.native as Node, "buttonStyle").style).toBe(
-    "glass",
-  );
+  expect(iosStyleOf(update.props.native as Node)).toBe("glassProminent");
+  expect(iosStyleOf(back.props.native as Node)).toBe("glass");
   // Nothing says the link is missing.
   expect(words(tree)).not.toContain("no store link");
   // The same two buttons on Android.
@@ -151,10 +148,9 @@ test("without a store listing there is no Update, Back to chats is the one prima
   }
   useThemeKind("ios-glass");
   expect(
-    modifierOf(
+    iosStyleOf(
       pressable(view({ storeUrl: null }), "Back to chats").props.native as Node,
-      "buttonStyle",
-    ).style,
+    ),
   ).toBe("glassProminent");
 });
 

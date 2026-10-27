@@ -5,6 +5,7 @@ import {
   draw,
   env,
   everyNode,
+  modifierOf,
   modifiersOf,
   nodes,
   text,
@@ -137,3 +138,27 @@ export function folderContract(
 
 /** What a press or a change does in a sample: nothing. */
 export const noop = () => undefined;
+
+/**
+ * The emphasis an iOS kit control draws, named as the system's glass styles
+ * (§0 R-3): "glassProminent" for a fill in the accent or the destructive red
+ * over glass, "glass" for the quiet fill over glass, "flat" for a fill with
+ * no glass (a disabled control, the chosen pill), else the button's own
+ * style ("borderless", "plain"). The kit draws each control's fill itself
+ * (AD0-3), so a test reads the emphasis from what is drawn.
+ */
+export function iosStyleOf(button: unknown): string {
+  const node = button as Node;
+  const filled = everyNode(node).find((candidate: r<Node>) =>
+    modifiersOf(candidate).some((m) => m.$type === "background"),
+  );
+  if (filled === undefined)
+    return String(modifierOf(node, "buttonStyle").style);
+  const modifiers = modifiersOf(filled);
+  if (!modifiers.some((m) => m.$type === "glassEffect")) return "flat";
+  const fill = modifiers.find((m) => m.$type === "background")?.style;
+  const { accent, status } = env.theme.color;
+  return fill === accent.fill || fill === status.destructive
+    ? "glassProminent"
+    : "glass";
+}

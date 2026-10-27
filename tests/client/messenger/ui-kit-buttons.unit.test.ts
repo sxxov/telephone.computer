@@ -15,6 +15,7 @@ import {
   type Node,
   type ThemeKind,
 } from "./ui.support";
+import { iosStyleOf } from "./ui-kit.support";
 import { warmRoles } from "./ui-glyph.support";
 
 // The kit's button family (ui-library.md §7.2): Button, IconButton, LinkText
@@ -47,6 +48,13 @@ async function drawOn(
   return tree;
 }
 
+/** The height of the capsule an iOS button draws: its label's frame with a minimum height. */
+function capsuleHeight(tree: unknown): unknown {
+  return modifiersOf(nodes(tree, "HStack")[0]!).find(
+    (m) => m.$type === "frame" && m.minHeight !== undefined,
+  )?.minHeight;
+}
+
 /** The system button of a SwiftUI tree: the one with a button style. */
 function swiftButton(tree: unknown): Node {
   const found = nodes(tree, "SwiftButton").find((node: r<Node>) =>
@@ -68,8 +76,10 @@ test("iOS: every button is Liquid Glass, the primary prominent glass in the acce
         onPress: noop,
       }),
     );
-    expect(modifierOf(primary, "buttonStyle").style).toBe("glassProminent");
-    expect(modifierOf(primary, "tint").tint).toBe(env.theme.color.accent.fill);
+    expect(iosStyleOf(primary)).toBe("glassProminent");
+    expect(modifierOf(nodes(primary, "HStack")[0]!, "background").style).toBe(
+      env.theme.color.accent.fill,
+    );
     for (const emphasis of ["secondary", "tertiary", undefined]) {
       const other = swiftButton(
         await drawOn(kind, Button, {
@@ -80,23 +90,33 @@ test("iOS: every button is Liquid Glass, the primary prominent glass in the acce
       );
       expect({
         emphasis,
-        style: modifierOf(other, "buttonStyle").style,
+        style: iosStyleOf(other),
       }).toEqual({ emphasis, style: "glass" });
-      expect(modifiersOf(other).some((m) => m.$type === "tint")).toBe(false);
+      // The quiet fill over its glass, so on white it reads as a filled control, not a bordered pill (AD0-3).
+      expect(modifierOf(nodes(other, "HStack")[0]!, "background").style).toBe(
+        env.theme.color.surface.screen.inset,
+      );
     }
   }
 });
 
-test("iOS: sizes are the system's control sizes; the bottom action spans its layout, the rest keep a 44 pt target", async () => {
-  const sizes = { small: "small", medium: "regular", large: "large" };
-  for (const [size, control] of Object.entries(sizes)) {
+test("iOS: each size is the theme's capsule height, the same at every state; the bottom action spans its layout, the rest keep a 44 pt target", async () => {
+  for (const size of ["small", "medium", "large"] as const) {
     const tree = await drawOn("ios", Button, {
       label: "Go",
       size,
       onPress: noop,
     });
     const button = swiftButton(tree);
-    expect(modifierOf(button, "controlSize").size).toBe(control);
+    const height = env.theme.size.control.button[size];
+    expect(capsuleHeight(tree)).toBe(height);
+    const off = await drawOn("ios", Button, {
+      label: "Go",
+      size,
+      disabled: true,
+      onPress: noop,
+    });
+    expect(capsuleHeight(off)).toBe(height);
     const hit = modifiersOf(button).find((m) => m.$type === "frame");
     if (size === "large") {
       expect(hit).toBeUndefined();
@@ -129,9 +149,11 @@ test("Android: filled, tonal and text at M3 Expressive's XS, S and M sizes; the 
     "ButtonView",
   );
   expect(small?.props.size).toBe("xsmall");
-  // A row-end button is tonal with Material's own fill, so it always has a visible background (R3-02).
+  // A row-end button is tonal with a visible fill (R3-02), the same quiet grey as a field (AD0-2).
   expect(small?.props.variant).toBe("tonal");
-  expect(small?.props.containerColor).toBeUndefined();
+  expect(small?.props.containerColor).toBe(
+    env.theme.color.surface.screen.inset,
+  );
   const wide = await drawOn("android", Button, {
     label: "Continue",
     emphasis: "primary",
@@ -188,7 +210,7 @@ test("busy shows a spinner in place of the label, keeps its colours and ignores 
   const button = swiftButton(ios);
   // Not the dimmed disabled style: the prominent glass stays, and a press does nothing.
   expect(modifierOf(button, "disabled").disabled).toBe(false);
-  expect(modifierOf(button, "buttonStyle").style).toBe("glassProminent");
+  expect(iosStyleOf(button)).toBe("glassProminent");
   expect(modifiersOf(button).map((m) => m.$type)).not.toContain("onTapGesture");
   (button.props.onPress as () => void)();
   // The module draws the spinner in the button's own fill, and a press does nothing.
@@ -245,13 +267,16 @@ test("every visual prop of Button changes what it draws, on both platforms (§9.
   ];
   for (const kind of [...IOS, ...ANDROID]) {
     const plain = shape(await drawOn(kind, Button, base));
-    for (const change of changes)
+    for (const change of changes) {
+      // iOS draws a tertiary as the secondary, its one glass look (§0 R-3, AD0-11); Android's is the text button.
+      const same = kind.startsWith("ios") && change.emphasis === "tertiary";
       expect({
         kind,
         change,
         same:
           shape(await drawOn(kind, Button, { ...base, ...change })) === plain,
-      }).toEqual({ kind, change, same: false });
+      }).toEqual({ kind, change, same });
+    }
   }
 });
 
@@ -259,7 +284,7 @@ test("IconButton: a glass circle on iOS, prominent for the primary, the glyph al
   const styles = {
     primary: "glassProminent",
     secondary: "glass",
-    tertiary: "borderless",
+    tertiary: "plain",
   };
   for (const [emphasis, style] of Object.entries(styles)) {
     const button = swiftButton(
@@ -270,8 +295,11 @@ test("IconButton: a glass circle on iOS, prominent for the primary, the glyph al
         onPress: noop,
       }),
     );
-    expect(modifierOf(button, "buttonStyle").style).toBe(style);
-    expect(modifierOf(button, "buttonBorderShape").shape).toBe("circle");
+    expect(iosStyleOf(button)).toBe(style);
+    if (emphasis !== "tertiary")
+      expect(
+        modifierOf(nodes(button, "SwiftImage")[0]!, "background").extra,
+      ).toEqual({ shape: "circle" });
     // Whatever it draws, its touch target is 44 pt.
     expect(modifierOf(button, "frame")).toMatchObject({
       minWidth: 44,
@@ -305,13 +333,14 @@ test("IconButton: a glass circle on iOS, prominent for the primary, the glyph al
 });
 
 test("the suggestion's Fill is a quiet icon button with a visible fill, its glyph meaning into the input (R3-27)", async () => {
+  // The corner arrow of a search suggestion, turned toward the field below; not the download glyph (AD0-26).
   expect(ICONS.insert).toEqual({
-    ios: "arrow.down.to.line",
-    android: "vertical_align_bottom",
+    ios: "arrow.down.left",
+    android: "south_west",
   });
   const props = { icon: "insert", accessibilityLabel: "Fill", onPress: noop };
   const ios = swiftButton(await drawOn("ios", IconButton, props));
-  expect(modifierOf(ios, "buttonStyle").style).toBe("glass");
+  expect(iosStyleOf(ios)).toBe("glass");
   const image = nodes(ios, "SwiftImage")[0]!;
   expect(modifierOf(image, "foregroundStyle").style).toBe(
     env.theme.color.text.primary,
@@ -321,7 +350,7 @@ test("the suggestion's Fill is a quiet icon button with a visible fill, its glyp
     "IconButtonView",
   );
   expect(view?.props.variant).toBe("tonal");
-  expect(view?.props.containerColor).toBeUndefined();
+  expect(view?.props.containerColor).toBe(env.theme.color.surface.screen.inset);
 });
 
 test("a busy IconButton keeps its fill and its spoken label on Android: the module draws the spinner in place of the glyph", async () => {
@@ -405,13 +434,13 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
   expect(nodes(ios, "SwiftHost")).toHaveLength(1);
   expect(nodes(ios, "GlassEffectContainer")).toHaveLength(1);
   const buttons = nodes(ios, "SwiftButton");
-  expect(buttons.map((b) => modifierOf(b, "buttonStyle").style)).toEqual([
+  expect(buttons.map((b) => iosStyleOf(b))).toEqual([
     "glass",
     "glassProminent",
   ]);
-  expect(buttons.map((b) => modifierOf(b, "controlSize").size)).toEqual([
-    "large",
-    "large",
+  expect(buttons.map((b) => capsuleHeight(b))).toEqual([
+    env.theme.size.control.button.large,
+    env.theme.size.control.button.large,
   ]);
   expect(text(ios)).toBe("See all plansSubscribe");
   const android = await drawOn("android", ActionArea, props);
@@ -444,8 +473,8 @@ test("ActionArea: one primary, always prominent and full width, the secondary ab
       .variant,
   ).toBe("text");
   const quietIos = nodes(await drawOn("ios", ActionArea, quiet), "SwiftButton");
-  expect(modifierOf(quietIos[0]!, "controlSize").size).toBe("regular");
-  expect(modifierOf(quietIos[1]!, "buttonStyle").style).toBe("glassProminent");
+  expect(capsuleHeight(quietIos[0])).toBe(env.theme.size.control.button.medium);
+  expect(iosStyleOf(quietIos[1]!)).toBe("glassProminent");
 });
 
 test("ActionArea: a destructive primary is still the prominent one, in red; busy shows its spinner", async () => {
@@ -458,8 +487,10 @@ test("ActionArea: a destructive primary is still the prominent one, in red; busy
     },
   };
   const ios = swiftButton(await drawOn("ios", ActionArea, props));
-  expect(modifierOf(ios, "buttonStyle").style).toBe("glassProminent");
-  expect(modifierOf(ios, "tint").tint).toBe(env.theme.color.status.destructive);
+  expect(iosStyleOf(ios)).toBe("glassProminent");
+  expect(modifierOf(nodes(ios, "HStack")[0]!, "background").style).toBe(
+    env.theme.color.status.destructive,
+  );
   expect(nodes(ios, "ProgressView")).toHaveLength(1);
   const android = await drawOn("android", ActionArea, props);
   expect(nodes(android, "ButtonView")[0]?.props).toMatchObject({

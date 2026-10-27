@@ -70,8 +70,8 @@ export function AndroidBarMenu(
 ) {
   const { color } = useTheme();
   const { menu, symbols } = props;
-  const kebab = symbols("kebab");
-  if (menu.items.length === 0 || kebab === null) return null;
+  const more = symbols("more");
+  if (menu.items.length === 0 || more === null) return null;
   const check = symbolFile(symbols("check"));
   return (
     <MenuButtonView
@@ -89,7 +89,7 @@ export function AndroidBarMenu(
       onItemChosen={(event) => menu.onSelect(event.nativeEvent.key)}
     >
       <ComposeIcon
-        source={kebab}
+        source={more}
         size={symbols.size}
         tint={androidColor(color.text.primary)}
       />

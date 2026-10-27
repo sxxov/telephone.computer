@@ -8,6 +8,7 @@ import {
   MONOGRAM,
   NETWORK,
   ON_ACCENT,
+  ON_ACCENT_SECONDARY,
   ON_BUBBLE_MINE,
   ON_MEDIA,
   PRESSED_ON_ACCENT,
@@ -74,8 +75,16 @@ export const COLOR_ROLES = {
     onAccent: both(ON_ACCENT),
     /** On the person's own message bubble (`accent.mine`): light in both appearances. */
     onMine: both(ON_BUBBLE_MINE),
+    /** A quieter line on the accent fill: the count in the chosen pill. */
+    onAccentSecondary: both(ON_ACCENT_SECONDARY),
     /** On a fill that is the same in light and dark: a network badge, the time on a photo. */
     onMedia: both(ON_MEDIA),
+    /**
+     * On the filled destructive button: white in both appearances on iOS, as
+     * the system draws on its red (AD0-4); on Android the accent's own, as
+     * Material's onError is dark on the light error colour of dark mode.
+     */
+    onDestructive: each(dynamic(ON_MEDIA), ON_ACCENT),
   },
   /**
    * The colour the app picks where it needs one (C135): primary buttons,

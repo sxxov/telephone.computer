@@ -39,7 +39,6 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "compose",
   "newGroup",
   "more",
-  "kebab",
   "sort",
   "add",
   "info",
@@ -48,7 +47,6 @@ export const BAR_SYMBOLS: readonly IconName[] = [
   "copy",
   "forwardMessage",
   "memory",
-  "remember",
   "share",
 ];
 
