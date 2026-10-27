@@ -3,6 +3,8 @@ import type { SelectedItem } from "./SelectedStrip";
 
 /** A chat or person the list offers; items with the same `group` sit together under it (a letter). */
 export type SelectableItem = SelectedItem & {
+  /** The lighter part a person's name ends with ("~Ben" after a number); `name` is the whole, its title is the name less this. */
+  note?: string;
   subtitle?: string;
   group?: string;
   /** Listed, but not pickable: its row is off (Forward lists the chat the message came from). */

@@ -1,8 +1,8 @@
 import {
   badgeCap,
+  chatNameParts,
   chatTitle,
   formatTimeOrDay,
-  labelMain,
   networkLabel,
 } from "../../lib";
 import { chatAvatarData, type ChatAvatar } from "./avatar";
@@ -21,14 +21,6 @@ type ChatRowData = {
   avatar: ChatAvatar;
   accessibilityLabel: string;
 };
-
-/** The name a chat is listed under: a direct chat whose title carries a note keeps the note apart. */
-function listedName(row: r<ChatListRow>): string {
-  const { summary } = row;
-  return summary.titleNote === null || summary.title === null
-    ? chatTitle(summary)
-    : labelMain({ text: summary.title, note: summary.titleNote });
-}
 
 /**
  * What a screen reader says for a chat: the name, the network, the account
@@ -63,9 +55,10 @@ function spokenRow(row: r<ChatListRow>, now: number): string {
  */
 export function chatRowData(row: r<ChatListRow>, now: number): ChatRowData {
   const { summary } = row;
+  const name = chatNameParts(summary);
   return {
-    title: listedName(row),
-    ...(summary.titleNote === null ? {} : { note: summary.titleNote }),
+    title: name.main,
+    ...(name.note === undefined ? {} : { note: name.note }),
     ...(row.accountLabel === null ? {} : { account: row.accountLabel }),
     preview: previewText(summary.lastEvent),
     ...(summary.lastSender === null ? {} : { sender: summary.lastSender }),

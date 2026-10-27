@@ -1,4 +1,4 @@
-import { chatTitle, matchesQuery } from "../../lib/names";
+import { chatNameParts, chatTitle, matchesQuery } from "../../lib/names";
 import { networkLabel } from "../../lib/network";
 import type { ChatListRow } from "../chats/merge";
 
@@ -80,7 +80,10 @@ export function chatsByName(
 /** A chat as the picker lists it: its key, its name and source, and the letter it sits under. */
 export type ChooserChat = {
   key: string;
+  /** The whole name, for the monogram and the strip. */
   name: string;
+  /** The lighter part a direct chat's name ends with ("~Ben" after the number), which its row sets in the secondary role (AD5-7). */
+  note?: string;
   badge: ChatListRow["summary"]["network"];
   /** A group chat takes the group's shape on Android, as it does in Chats (AD5-7). */
   kind: "person" | "group";
@@ -91,9 +94,11 @@ export type ChooserChat = {
 /** A chat as the picker draws it. */
 export function chooserChat(row: r<ChatListRow>): ChooserChat {
   const name = chatTitle(row.summary);
+  const { note } = chatNameParts(row.summary);
   return {
     key: row.chatKey,
     name,
+    ...(note === undefined ? {} : { note }),
     badge: row.summary.network,
     kind: row.summary.kind === "group" ? "group" : "person",
     subtitle: chatSubtitle(row),

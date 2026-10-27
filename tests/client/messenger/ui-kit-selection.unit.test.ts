@@ -33,8 +33,13 @@ const { SurfaceContext: modalContext } = (await kitModule(
   "primitives/surfaceContext.ts",
 )) as { SurfaceContext: Component };
 
+const { barTakeover } = (await kitModule("controls/barTakeover.ts")) as {
+  barTakeover: { watch: (listener: () => void) => () => void };
+};
+
 afterEach(() => {
   env.system.os = "ios";
+  env.native.focused = true;
 });
 
 function onPlatform(kind: "ios" | "android") {
@@ -202,6 +207,38 @@ test("Back leaves selection mode instead of the screen, and the listener goes wi
   expect(closed).toBe(1);
   bar.unmount();
   expect(env.native.back).not.toContain(listener);
+});
+
+test("only the screen on top takes the bar over: a selection bar left under another screen has given the bar back and keeps its Back, and takes both again on the return (AD5-10)", () => {
+  onPlatform("android");
+  const given: string[] = [];
+  const stop = barTakeover.watch(() => given.push("given"));
+  const backs = env.native.back.length;
+  const bar = mount(SelectionBar, selection);
+  bar.flush();
+  expect(env.native.back).toHaveLength(backs + 1);
+  expect(nodes(bar.tree, "Stack.Screen")).not.toHaveLength(0);
+  // A page opens over the screen: its selection bar is mounted still, but no longer the bar's: the title places get the bar back at once, and Back is the page's.
+  env.native.focused = false;
+  bar.update(selection);
+  bar.flush();
+  expect(given).toEqual(["given"]);
+  expect(env.native.back).toHaveLength(backs);
+  // It sets no options for a screen that is covered (the takeover's end has just given the screen's own back).
+  expect(nodes(bar.tree, "Stack.Screen")).toHaveLength(0);
+  // The page goes: the selection bar sets its title and hides back again, and takes Back.
+  env.native.focused = true;
+  bar.update(selection);
+  bar.flush();
+  expect(given).toEqual(["given"]);
+  expect(env.native.back).toHaveLength(backs + 1);
+  const options = nodes(bar.tree, "Stack.Screen").map(
+    (node: r<Node>) => node.props.options as Record<string, unknown>,
+  );
+  expect(options.some((set) => set.headerBackVisible === false)).toBe(true);
+  bar.unmount();
+  stop();
+  expect(given).toEqual(["given", "given"]);
 });
 
 test("Android's selected row is the quiet fill across the whole width, out past the timeline's margin, with the checked mark at its left (C137)", () => {

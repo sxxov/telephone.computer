@@ -70,6 +70,9 @@ await mock.module(
     ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
     DarkTheme: { dark: true },
     DefaultTheme: { dark: false },
+    // The kit's focus hooks (an action area's snackbar lift, a selection bar's takeover): the screen under test is the one on top.
+    useFocusEffect: () => undefined,
+    useIsFocused: () => true,
     useRouter: () => ({
       push: (target: unknown) => env.native.routes.push(`push ${href(target)}`),
       back: () => env.native.routes.push("back"),

@@ -64,7 +64,10 @@ function PlainBody(props: r<FlowPageProps & { state: HeaderState }>) {
       automaticallyAdjustKeyboardInsets
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      onScroll={props.state.onScroll}
+      onScroll={(event: Parameters<HeaderState["onScroll"]>[0]) => {
+        bar.onScroll(event);
+        props.state.onScroll(event);
+      }}
       scrollEventThrottle={SCROLL_THROTTLE}
       contentContainerStyle={{
         paddingTop: bar.room,

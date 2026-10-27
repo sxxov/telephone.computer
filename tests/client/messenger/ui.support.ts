@@ -282,6 +282,8 @@ await mock.module(resolved("expo-router"), () => ({
       () => (env.native.focused ? effect() : undefined),
       [effect, env.native.focused],
     ),
+  // Whether the screen under test is the screen on top.
+  useIsFocused: () => env.native.focused,
   // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
   ThemeProvider: (props: r<{ value: unknown; children?: unknown }>) => {
     env.native.navigationThemes.push(props.value);

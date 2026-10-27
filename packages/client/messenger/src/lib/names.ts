@@ -60,6 +60,30 @@ export function labelMain(label: r<PersonLabel>): string {
     : label.text.slice(0, label.text.length - label.note.length).trimEnd();
 }
 
+/**
+ * A person's name in the two roles the app sets it in everywhere (AD5-7): `main`, the number or the contact's name,
+ * in the title role, and `note`, the "~push name" beside it, in the secondary role, or undefined. A caller passes both
+ * to the kit's row (`title`, `titleNote`) and never the label's whole text as one run.
+ */
+export type NameParts = { main: string; note?: string };
+
+/** A person's label in its two roles. */
+export function nameParts(label: r<PersonLabel>): NameParts {
+  return label.note === null
+    ? { main: label.text }
+    : { main: labelMain(label), note: label.note };
+}
+
+/** A chat's name in its two roles: a direct chat's title carries its note (`titleNote`) as its own part. */
+export function chatNameParts(
+  chat: r<Titled & { readonly titleNote?: string | null }>,
+): NameParts {
+  const title = chatTitle(chat);
+  return chat.title === null || (chat.titleNote ?? null) === null
+    ? { main: title }
+    : nameParts({ text: title, note: chat.titleNote ?? null });
+}
+
 /** Up to two initials of a name, for a chat or person with no photo. */
 export function initials(name: string): string {
   const firsts = name

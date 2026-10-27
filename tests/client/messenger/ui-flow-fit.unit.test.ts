@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   createElement,
   env,
@@ -18,6 +20,21 @@ import { kitModule } from "./ui-kit.support";
 
 const screens = await kitModule("screens/index.ts");
 const FlowPage = screens.FlowPage as Component;
+
+// The native stack's header height as the kit's list support stands it in: a test sets the value a page reads.
+const { HeaderHeightContext } = (await import(
+  realpathSync(
+    Bun.resolveSync(
+      "expo-router/react-navigation",
+      fileURLToPath(
+        new URL(
+          "../../../packages/client/messenger/src/ui/primitives/Icon.tsx",
+          import.meta.url,
+        ),
+      ),
+    ),
+  )
+)) as { HeaderHeightContext: { _currentValue: number | undefined } };
 
 const noop = () => undefined;
 
@@ -122,4 +139,35 @@ test("a plain flow page leaves its top to the bar's own height, not to the syste
     );
   }
   env.system.os = "ios";
+});
+
+test("the room under the bar is the bar's height now until the page has scrolled: a bar measured twice as tall at first leaves no hole, and the tallest is kept once the large title can collapse (UL-61)", () => {
+  useThemeKind("ios");
+  env.system.os = "ios";
+  const room = (page: ReturnType<typeof mount>) =>
+    (
+      nodes(page.tree, "ScrollView")[0]?.props.contentContainerStyle as {
+        paddingTop: number;
+      }
+    ).paddingTop;
+  const was = HeaderHeightContext._currentValue;
+  // A page opened by link over Search: its bar is first reported 274 tall, then 168.
+  HeaderHeightContext._currentValue = 274;
+  const page = mount(FlowPage, PAGE);
+  page.flush();
+  expect(room(page)).toBe(274);
+  HeaderHeightContext._currentValue = 168;
+  page.update(PAGE);
+  page.flush();
+  expect(room(page)).toBe(168);
+  // The page scrolls and its large title collapses: the room keeps the tallest, so the content never moves.
+  const [scroll] = nodes(page.tree, "ScrollView");
+  (scroll?.props.onScroll as (event: unknown) => void)({
+    nativeEvent: { contentOffset: { y: 30 } },
+  });
+  HeaderHeightContext._currentValue = 100;
+  page.update(PAGE);
+  page.flush();
+  expect(room(page)).toBe(168);
+  HeaderHeightContext._currentValue = was;
 });

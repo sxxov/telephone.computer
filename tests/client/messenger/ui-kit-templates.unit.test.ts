@@ -329,6 +329,13 @@ test("a list's callouts sit above its rows, and while search is active its resul
   onPlatform("ios");
 });
 
+test("the list's scroll indicator ends where its end room does, so it keeps clear of the fade a bottom floor or action area draws under the rows (AD5-6)", () => {
+  onPlatform("ios");
+  // The room is what the floor or the area reports on layout, so a list drawn without either has none to keep clear of.
+  const rows = nodes(draw(ListScreen, people()), "FlashList")[0]!;
+  expect(rows.props.scrollIndicatorInsets).toEqual({ bottom: 0 });
+});
+
 test("an empty list's state takes the room under the header and centres in it; the rows say when they start and stop moving", () => {
   onPlatform("android");
   const heard: string[] = [];

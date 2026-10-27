@@ -1,4 +1,4 @@
-import { Stack as Router } from "expo-router";
+import { Stack as Router, useIsFocused } from "expo-router";
 import { useEffect, type ReactElement } from "react";
 import { BackHandler, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -103,8 +103,7 @@ function IosFloor() {
         left: 0,
         right: 0,
         bottom: 0,
-        height:
-          bottom + theme.spacing[10] + theme.spacing[2] + theme.spacing[2],
+        height: bottom + theme.layout.bottomToolbar,
       }}
     >
       {pageFade({ page, height: fade, band: theme.spacing[0.5] })}
@@ -117,15 +116,25 @@ function IosFloor() {
   );
 }
 
-/** Android's Back leaves selection mode instead of the screen. */
-function useBackLeaves(onClose: () => void): void {
+/**
+ * The bar's takeover and Android's Back, while this screen is the one on top: only the focused screen's bar counts
+ * (`barTakeover`), so a selection bar left mounted under another screen (a page opened over a selecting list or
+ * conversation) never holds the bar from the screen that ended its own selection (AD5-10), and never takes the Back
+ * of the screen opened over it. Back leaves selection mode instead of the screen.
+ */
+function useTakesBar(onClose: () => void, focused: boolean): void {
   useEffect(() => {
+    if (!focused) return undefined;
+    barTakeover.enter();
     const listener = BackHandler.addEventListener("hardwareBackPress", () => {
       onClose();
       return true;
     });
-    return () => listener.remove();
-  }, [onClose]);
+    return () => {
+      listener.remove();
+      barTakeover.leave();
+    };
+  }, [onClose, focused]);
 }
 
 /**
@@ -139,12 +148,9 @@ function useBackLeaves(onClose: () => void): void {
 export function SelectionBar(props: r<SelectionBarProps>) {
   const theme = useTheme();
   const android = theme.platform === "android";
-  useBackLeaves(props.onClose);
-  // The bar is the selection's while it is mounted; the screen's title and back come back as it goes.
-  useEffect(() => {
-    barTakeover.enter();
-    return barTakeover.leave;
-  }, []);
+  // The bar is the selection's while it is mounted on the screen on top; the screen's title and back come back as it goes.
+  const focused = useIsFocused();
+  useTakesBar(props.onClose, focused);
   const page = useSurface(theme).fill;
   const scrolled = useScrolledBarTone();
   const bar = useBarActions({
@@ -165,21 +171,28 @@ export function SelectionBar(props: r<SelectionBarProps>) {
   });
   return (
     <>
-      <Router.Screen
-        options={{
-          headerTitle: props.title,
-          ...SELECTING,
-          // Android: the bar over scrolling content takes the scrolled tone while content is under it (AD5-4).
-          ...(android && props.under !== undefined
-            ? {
-                headerStyle: {
-                  backgroundColor: (props.under ? scrolled : page) as string,
-                },
-              }
-            : {}),
-        }}
-      />
-      {bar}
+      {/* Covered by another screen the bar sets nothing: the takeover's end already gave the screen's options back, and coming back sets these again. */}
+      {focused ? (
+        <>
+          <Router.Screen
+            options={{
+              headerTitle: props.title,
+              ...SELECTING,
+              // Android: the bar over scrolling content takes the scrolled tone while content is under it (AD5-4).
+              ...(android && props.under !== undefined
+                ? {
+                    headerStyle: {
+                      backgroundColor: (props.under
+                        ? scrolled
+                        : page) as string,
+                    },
+                  }
+                : {}),
+            }}
+          />
+          {bar}
+        </>
+      ) : null}
       {android ? null : (
         <IosToolbar
           actions={props.actions}

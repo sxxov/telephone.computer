@@ -7,6 +7,7 @@ import {
   load,
   modifierOf,
   modifiersOf,
+  mount,
   nodes,
   styleOf,
   text,
@@ -28,6 +29,12 @@ const Button = await load("controls/index.ts", "Button");
 const IconButton = await load("controls/index.ts", "IconButton");
 const LinkText = await load("controls/index.ts", "LinkText");
 const ActionArea = await load("controls/index.ts", "ActionArea");
+const { snackbarLiftSlot } =
+  (await import("../../../packages/client/messenger/src/ui/overlays/snackbar")) as {
+    snackbarLiftSlot: {
+      subscribe: (listener: (value: number | null) => void) => () => void;
+    };
+  };
 const noop = () => undefined;
 const IOS: ThemeKind[] = ["ios", "ios-dark"];
 const ANDROID: ThemeKind[] = ["android", "android-dark"];
@@ -535,6 +542,36 @@ test("ActionArea: on both platforms a list under the area fades into it, in the 
     );
     expect(nodes(area, "Svg")).toHaveLength(0);
   }
+});
+
+test("ActionArea: while its screen is on top it tells the snackbar how far it reaches, so a notice rests above the primary button and never covers it (AD5-5)", async () => {
+  const lifts: (number | null)[] = [];
+  const stop = snackbarLiftSlot.subscribe((value) => lifts.push(value));
+  const props = { primary: { label: "Save", onPress: noop } };
+  for (const kind of ["ios", "android"] as const) {
+    useThemeKind(kind);
+    lifts.length = 0;
+    const area = mount(ActionArea, props);
+    area.flush();
+    // Before its layout is known it reaches nowhere.
+    expect(lifts).toEqual([]);
+    const laidOut = everyNode(area.tree)[0]!.props.onLayout as (
+      event: r<{ nativeEvent: { layout: { height: number } } }>,
+    ) => void;
+    laidOut({ nativeEvent: { layout: { height: 132 } } });
+    area.update(props);
+    area.flush();
+    // The area's own height: the notice rests on its top edge, over the area's top padding, which is the step above the button.
+    expect(lifts.at(-1)).toBe(132);
+    // A page opened over it leaves it mounted, and its notices rest on that page's own edge.
+    env.native.focused = false;
+    area.update(props);
+    area.flush();
+    expect(lifts.at(-1)).toBeNull();
+    env.native.focused = true;
+    area.unmount();
+  }
+  stop();
 });
 
 test("ActionArea: a destructive primary is still the prominent one, in red; busy shows its spinner", async () => {

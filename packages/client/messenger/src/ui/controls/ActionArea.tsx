@@ -1,5 +1,6 @@
 import { VStack } from "@expo/ui/swift-ui";
-import type { ReactElement } from "react";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useState, type ReactElement } from "react";
 import {
   View,
   useWindowDimensions,
@@ -11,6 +12,7 @@ import {
   ScrollEdgeView,
   scrollEdgeAvailable,
 } from "../../../modules/scroll-edge";
+import { snackbar } from "../overlays/snackbar";
 import { HIDDEN } from "../primitives/a11y";
 import { NativeHost } from "../primitives/NativeHost";
 import { spaceOf } from "../primitives/layout";
@@ -208,7 +210,10 @@ export function pageFade(
  * shadow or divider (ui.md 1.10). Both end the content above them in the
  * page's colour, the 24 pt fade (`actionFade`). It reports the room it takes,
  * fade included, to its `ActionAreaScope`, so the content above it ends clear
- * of the area and of its fade.
+ * of the area and of its fade. While its screen is on top it also tells the
+ * snackbar how far it reaches (`snackbar.liftAbove`), so a snackbar rests
+ * above the area's primary button, on the area's own top padding, and never
+ * covers it.
  */
 export function ActionArea(props: r<ActionAreaProps>) {
   const theme = useTheme();
@@ -219,13 +224,22 @@ export function ActionArea(props: r<ActionAreaProps>) {
   const margin = spaceOf(theme, "screenMargin", width) ?? 0;
   const page = useSurface(theme).fill;
   const fade = actionFade(theme);
+  const [reach, setReach] = useState(0);
+  useFocusEffect(
+    useCallback(
+      () => (reach > 0 ? snackbar.liftAbove(reach) : undefined),
+      [reach],
+    ),
+  );
   return (
     <View
       style={areaStyle(theme, { bottom: insets.bottom, page })}
-      onLayout={(event: r<LayoutChangeEvent>) =>
+      onLayout={(event: r<LayoutChangeEvent>) => {
+        const { height } = event.nativeEvent.layout;
+        setReach(height);
         // The area's own top padding is the step between the fade's end and the buttons.
-        report(event.nativeEvent.layout.height + fade)
-      }
+        report(height + fade);
+      }}
     >
       {/* The list under the area fades into it instead of being cut through by its edge (AD0-104). */}
       <Fade page={page} height={fade} band={theme.spacing[0.5]} />

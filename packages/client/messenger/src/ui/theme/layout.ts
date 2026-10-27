@@ -66,6 +66,13 @@ export type LayoutRoles = {
   item: number;
   /** Around the bottom action: its margins and the room above the system bar. */
   actionArea: number;
+  /**
+   * iOS: the room the system's bottom toolbar (selection mode's capsule) takes above the home indicator, in the page's
+   * scroll inset: 87 pt less the 34 pt home indicator on the iPhone 17 Pro, as the art director measured it
+   * (UL-61). The list ends this far above the home indicator (plus its own fade), and the selection floor's page-tone
+   * fill covers the same room, so its fade starts where the list ends. Android has no bottom toolbar: 0.
+   */
+  bottomToolbar: number;
   /** A field and the list it feeds are joined (R3-53). */
   fieldToList: number;
   /**
@@ -108,6 +115,7 @@ export const IOS_LAYOUT: LayoutRoles = {
   section: SPACING[8],
   item: SPACING[2],
   actionArea: SPACING[4],
+  bottomToolbar: 53,
   fieldToList: SPACING[0],
   // Dynamic Type's xxL, the second size above the default Large.
   largeTextFrom: 1.235,
@@ -132,6 +140,7 @@ export const ANDROID_LAYOUT: LayoutRoles = {
   section: SPACING[6],
   item: SPACING[2],
   actionArea: SPACING[4],
+  bottomToolbar: SPACING[0],
   fieldToList: SPACING[0],
   // The system's first font size above Default ("Large"); M3's segmented labels are already tight at Default.
   largeTextFrom: 1.15,

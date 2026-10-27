@@ -3,6 +3,9 @@ import { useContext, useRef, useState } from "react";
 import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { useTheme } from "../../theme/useTheme";
 
+/** A scroll event, as far as the room reads it. */
+type ScrollEvent = { nativeEvent: { contentOffset: { y: number } } };
+
 /**
  * The room a scrolling page leaves at its top for the bar of its host
  * (AD0-81, AD1-17). Under a transparent bar (iOS) the page runs under the bar,
@@ -24,10 +27,19 @@ import { useTheme } from "../../theme/useTheme";
  * content never moves as it collapses. Android's bar is the toolbar, over a
  * page that starts below it: no room.
  *
- * Put `onLayout` on the page's scroll view (it measures its height).
+ * The bar collapses only as the page scrolls, so until the page has scrolled
+ * the room is the bar's height now, not the tallest it was: a page opened by
+ * link over another one (Search) was first given a bar twice its height while
+ * its own was measured (274 pt, then 168), and the tallest kept the room that
+ * large, a hole of 100 pt between its title and its words (UL-61).
+ *
+ * Put `onLayout` and `onScroll` on the page's scroll view (it measures its
+ * height, and says when the page has scrolled).
  */
 export function useBarRoom(opaque = false): {
   onLayout: (event: r<LayoutChangeEvent>) => void;
+  /** The page's scroll events: the bar can collapse from the first one. */
+  onScroll: (event: r<ScrollEvent>) => void;
   room: number;
   /** The page's own height, once laid out. */
   height: number | null;
@@ -35,9 +47,10 @@ export function useBarRoom(opaque = false): {
   const reported = useContext(HeaderHeightContext) ?? 0;
   const { height: window, fontScale } = useWindowDimensions();
   const peak = useRef({ key: "", height: 0 });
+  const scrolled = useRef(false);
   const key = `${String(fontScale)}|${String(window)}`;
   peak.current =
-    peak.current.key === key
+    peak.current.key === key && scrolled.current
       ? { key, height: Math.max(peak.current.height, reported) }
       : { key, height: reported };
   const [height, setHeight] = useState<number | null>(null);
@@ -45,6 +58,9 @@ export function useBarRoom(opaque = false): {
   return {
     onLayout: (event: r<LayoutChangeEvent>) =>
       setHeight(event.nativeEvent.layout.height),
+    onScroll: (event: r<ScrollEvent>) => {
+      if (event.nativeEvent.contentOffset.y > 1) scrolled.current = true;
+    },
     height,
     room: ios && !opaque ? peak.current.height : 0,
   };

@@ -25,6 +25,7 @@ import { IndexRoomContext } from "../lists/native/LetterStrip";
 import { ListStatus, type ListStatusProps } from "../lists/ListStatus";
 import { Row } from "../lists/Row";
 import { Text } from "../primitives/Text";
+import { labelMain } from "../../lib/names";
 import { screenMargin } from "../theme/layout";
 import type { Theme } from "../theme/theme";
 import { useTheme } from "../theme/useTheme";
@@ -196,7 +197,8 @@ function ItemRow(
   return (
     <Row
       density="contact"
-      title={item.name}
+      title={labelMain({ text: item.name, note: item.note ?? null })}
+      {...(item.note === undefined ? {} : { titleNote: item.note })}
       {...(item.subtitle === undefined ? {} : { subtitle: item.subtitle })}
       leading={{
         kind: "avatar",

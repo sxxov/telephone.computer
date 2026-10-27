@@ -3,11 +3,13 @@
  * while: it sets its own title and hides back, and the navigator keeps those
  * options after it goes. When the last one leaves, every title place
  * (`useBarTitle`) sets its screen's options again, so the chat's title and
- * back come back.
+ * back come back. Only the screen on top takes the bar: a bar that stays
+ * mounted under a screen opened over it has left (see `SelectionBar`), so it
+ * never keeps the count above zero for the screen that ended its own takeover.
  */
 const takeovers = { count: 0, listeners: new Set<() => void>() };
 
-/** Selection mode's bar (`SelectionBar`) takes the bar over while it is mounted, and gives it back as it goes. */
+/** Selection mode's bar (`SelectionBar`) takes the bar over while its screen is on top, and gives it back as it goes or is covered. */
 export const barTakeover = {
   enter(): void {
     takeovers.count += 1;

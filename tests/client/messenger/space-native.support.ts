@@ -46,6 +46,9 @@ const Stack = Object.assign(stackPart("Stack"), {
 });
 await mock.module(resolved("expo-router"), () => ({
   Stack,
+  // The kit's focus hooks (an action area's snackbar lift, a selection bar's takeover): the screen under test is the one on top.
+  useFocusEffect: () => undefined,
+  useIsFocused: () => true,
   // The navigator's theme (ShellStack): the provider draws its children, and each theme says only whether it is dark.
   ThemeProvider: (props: r<{ children?: unknown }>) => props.children,
   DarkTheme: { dark: true },

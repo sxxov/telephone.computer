@@ -66,6 +66,16 @@ const HEADER_SCREENS = [
   { name: "chat-starred/[chatKey]", title: "Starred Messages", form: true },
 ] as const;
 
+/**
+ * The first run's route in this stack: no bar of its own, and never its route name as a title or a back title if one
+ * is drawn at all while a link opens a page over another screen (UL-61).
+ */
+const ONBOARDING_ROUTE = {
+  headerShown: false,
+  title: "",
+  headerBackButtonDisplayMode: "minimal",
+} as const;
+
 /** The route of each, as an element, for the stack to list: the lists that scroll under the iOS bar take `form` (`grouped` on Android). */
 function headerScreens(form: r<BarOptions>) {
   return HEADER_SCREENS.map((screen) => (
@@ -220,7 +230,7 @@ function Routes() {
         options={{ ...SIGN_IN_SHEET, ...bar.sheetFit }}
       />
       {/* The first run and linking a chat app are a stack of their own (`app/onboarding/_layout.tsx`), which declares its bars, so this stack's is off. */}
-      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+      <Stack.Screen name="onboarding" options={ONBOARDING_ROUTE} />
       {/* The one title is the bar's; the screen draws none. */}
       <Stack.Screen name="update" options={{ title: "Update" }} />
       {/* The UI kit's pages, for developers: an index, and one page per component, which sets its own title and scrolls under the platform's bar. */}

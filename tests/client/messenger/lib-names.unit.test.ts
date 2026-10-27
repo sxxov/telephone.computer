@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import {
+  chatNameParts,
   chatTitle,
   initials,
   labelMain,
+  nameParts,
   matchesQuery,
   senderLabel,
   shortName,
@@ -93,4 +95,31 @@ test("every network has one label, and the networks are listed in the order list
     "Messenger",
     "Instagram",
   ]);
+});
+
+test("a person's name is told in two roles everywhere: the number or contact's name, and the lighter ~push name beside it (AD5-7)", () => {
+  expect(nameParts({ text: "Mei", note: null })).toEqual({ main: "Mei" });
+  expect(
+    nameParts(
+      senderLabel("u1", profile({ phone: "+1 555-010-0006", pushName: "Ben" })),
+    ),
+  ).toEqual({ main: "+1 555-010-0006", note: "~Ben" });
+  // A direct chat's title carries the note as its own part; a chat without one is its title alone, or its id.
+  expect(
+    chatNameParts({
+      title: "+1 555-010-0006 ~Ben",
+      titleNote: "~Ben",
+      conversationId: "c1",
+    }),
+  ).toEqual({ main: "+1 555-010-0006", note: "~Ben" });
+  expect(
+    chatNameParts({
+      title: "Tan family",
+      titleNote: null,
+      conversationId: "c1",
+    }),
+  ).toEqual({ main: "Tan family" });
+  expect(chatNameParts({ title: null, conversationId: "c1" })).toEqual({
+    main: "c1",
+  });
 });

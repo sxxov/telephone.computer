@@ -182,5 +182,22 @@ test("Chats, the conversation and Update declare the native bar, and the routes 
   );
   expect(routeOf("chat-settings/[chatKey]")).not.toContain("headerShown");
   // The first run and linking declare their bars in a stack of their own.
-  expect(routeOf("onboarding")).toContain("headerShown: false");
+  expect(routeOf("onboarding")).toContain("ONBOARDING_ROUTE");
+  // That route has no bar of its own and never falls back to its route name, as a title or as a back title (UL-61).
+  const layout = readFileSync(
+    fileURLToPath(
+      new URL(
+        "../../../packages/client/messenger/app/_layout.tsx",
+        import.meta.url,
+      ),
+    ),
+    "utf8",
+  );
+  const route = layout.slice(
+    layout.indexOf("const ONBOARDING_ROUTE = {"),
+    layout.indexOf("} as const;", layout.indexOf("const ONBOARDING_ROUTE")),
+  );
+  expect(route).toContain("headerShown: false");
+  expect(route).toContain('title: ""');
+  expect(route).toContain('headerBackButtonDisplayMode: "minimal"');
 });

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { senderLabel } from "../../lib";
+import { nameParts, senderLabel, type NameParts } from "../../lib";
 import { useReadModel } from "../../native/context";
 import { profilesQuery } from "../../native/queries";
 import { unopenedConnection } from "../../native/read-model";
@@ -9,7 +9,8 @@ import type { SearchRow } from "./merge";
 
 /** Who sent a matching message: the name the app gives them and their photo once it is read. */
 export type ResultSender = {
-  name: string;
+  /** The name in its two roles: the number or contact name, and the "~push name" beside it (AD5-7). */
+  name: NameParts;
   photo?: string;
   onPhotoError?: () => void;
 };
@@ -32,7 +33,7 @@ export function useResultSender(row: r<SearchRow>): ResultSender {
   const profile = profilesBySender(profiles.data ?? []).get(senderId);
   const image = useMediaImage(connection ?? null, profile?.avatar ?? null);
   return {
-    name: senderLabel(senderId, profile).text,
+    name: nameParts(senderLabel(senderId, profile)),
     ...(image.uri === null ? {} : { photo: image.uri }),
     onPhotoError: image.onError,
   };

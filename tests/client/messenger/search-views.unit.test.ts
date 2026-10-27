@@ -40,7 +40,7 @@ await mock.module(
   ),
   () => ({
     useResultSender: () => ({
-      name: "Mei Lin",
+      name: { main: "Mei Lin" },
       photo: "file:///mei.jpg",
       onPhotoError: () => undefined,
     }),
@@ -300,6 +300,43 @@ test("in a group chat's own search each result leads with its sender's name and 
         .tree,
     ),
   ).toContain("Tan family");
+});
+
+test('a person\'s name is set as Chats sets it: the number in the title role and the "~push name" lighter beside it, never one run (AD5-7)', () => {
+  useThemeKind("ios");
+  const [listed] = mergeChats([
+    {
+      connection: { version: 1 as const, ...connection("whatsapp") },
+      chats: [
+        {
+          ...chat("whatsapp", 3, 50),
+          title: "+1 555-010-0006 ~Ben",
+          titleNote: "~Ben",
+        },
+      ],
+      more: false,
+    },
+  ]).rows;
+  const row = searchRow();
+  const tree = item({
+    kind: "message",
+    key: "message:3",
+    row: {
+      ...row,
+      match: { ...row.match, title: "+1 555-010-0006 ~Ben" },
+      chat: listed!,
+    },
+    ...ONE,
+  }).tree;
+  // The note is its own, lighter text after the number; the number is the title's own words.
+  const note = everyNode(tree).find((node) => text(node) === " ~Ben");
+  expect(note).toBeDefined();
+  expect(styleOf(note!).color).toBe(env.theme.color.text.secondary);
+  const title = everyNode(tree).find(
+    (node) => text(node) === "+1 555-010-0006 ~Ben",
+  );
+  expect(title).toBeDefined();
+  expect(styleOf(title!).color).not.toBe(env.theme.color.text.secondary);
 });
 
 test("recent searches, View all recent searches… and the View all rows do what they say", () => {

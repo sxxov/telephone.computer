@@ -318,6 +318,34 @@ test("a pick in the strip draws the same photo as its row: the strip reads it th
   expect(image?.props.source).toEqual({ uri: "file:///aisha.jpg" });
 });
 
+test("a person's name is set as Chats sets it: a row's title is the number or contact name and the note after it is its own lighter text, while the monogram and the strip keep the whole name (AD5-7)", () => {
+  onPlatform("ios");
+  const shown = mount(
+    SelectableList,
+    picker({
+      items: [
+        {
+          key: "ben",
+          name: "+1 555-010-0006 ~Ben",
+          note: "~Ben",
+          subtitle: "WhatsApp",
+          group: "#",
+        },
+      ],
+      selected: [],
+    }),
+  );
+  const row = itemAt(shown.tree, 1);
+  const note = everyNode(row).find((node) => text(node) === " ~Ben");
+  expect(note).toBeDefined();
+  expect(styleOf(note!).color).toBe(env.theme.color.text.secondary);
+  expect(
+    everyNode(row).some((node) => text(node) === "+1 555-010-0006 ~Ben"),
+  ).toBe(true);
+  // The monogram reads the whole name's letters ("B" from "~Ben"), as the strip's pick does.
+  expect(text(row)).toContain("B");
+});
+
 test("what the list is doing shows in the rows' place when there are none, else at its end", () => {
   onPlatform("ios");
   const status = { state: "empty", label: "No chats match your search." };

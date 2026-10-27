@@ -126,6 +126,8 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
   const latest = useRef(rows);
   latest.current = rows;
   const { reveal } = props;
+  // iOS: the scroll indicator ends where the list's end room does, not under the bottom floor's fade (the room is the floor's or the action area's fade, the system's own inset aside).
+  const room = useEndRoom();
   useEffect(() => {
     if (reveal === undefined) return;
     const shown = latest.current;
@@ -146,6 +148,7 @@ function Rows(props: r<ListParts & { top: ReactElement | null }>) {
       // under the bar: a page of rows is read from its top.
       maintainVisibleContentPosition={KEEP_NOTHING}
       keyboardShouldPersistTaps="handled"
+      scrollIndicatorInsets={{ bottom: room }}
       onScroll={props.state.onScroll}
       scrollEventThrottle={SCROLL_THROTTLE}
       {...movingHandlers(props.onScrollingChange)}

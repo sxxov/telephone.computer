@@ -16,6 +16,7 @@ import {
 } from "../../index";
 import { useBarRoom } from "../../screens/header/barRoom";
 import { ListSheet } from "../../screens/ListSheet";
+import { snackbar } from "../../overlays/snackbar";
 import { useTheme } from "../../theme/useTheme";
 import { NOTHING } from "../Demo";
 import { sampleClock } from "../sampleTime";
@@ -218,7 +219,13 @@ export function FormScreenPage() {
       ? CHAT_PAGE
       : {
           header: { title: "Settings" },
-          action: { primary: { label: "Save", onPress: NOTHING } },
+          // Save tells with a notice, which rests above the action area's button (the area's reach is the snackbar's lift).
+          action: {
+            primary: {
+              label: "Save",
+              onPress: () => snackbar.notify("Saved to your settings"),
+            },
+          },
         };
   return (
     <FormScreen {...page}>
