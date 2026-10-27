@@ -50,6 +50,16 @@ startMonitoring();
 holdSplashForIcons(reportError);
 
 /**
+ * The back label of a page opened over a conversation (iOS): "Chat", as the conversation's route is titled, never the
+ * chat's name the conversation sets as its own title: a long name beside the chevron pushed the page's centred title
+ * off the screen's centre (73 pt behind "Space icon picker"; UL-66).
+ */
+const BEHIND_CHAT = { headerBackTitle: "Chat" } as const;
+
+/** A page two steps from a conversation, or one whose previous page's title can be any length: the chevron alone. */
+const CHEVRON = { headerBackButtonDisplayMode: "minimal" } as const;
+
+/**
  * The screens that use the platform's own header, by route and title (M14).
  * The lists opened from chat settings keep its look (`grouped`: Google's
  * Settings look on Android, DR-08), and so does Forward To, a list of chats
@@ -59,11 +69,24 @@ const HEADER_SCREENS = [
   {
     name: "chat-gallery/[chatKey]",
     title: "Media, Links and Docs",
-    form: true,
+    look: "form",
+    back: CHEVRON,
   },
-  { name: "message-info", title: "Message Info", form: false },
-  { name: "forward", title: "Forward To", form: true },
-  { name: "chat-starred/[chatKey]", title: "Starred Messages", form: true },
+  {
+    name: "message-info",
+    title: "Message Info",
+    look: "plain",
+    back: BEHIND_CHAT,
+  },
+  { name: "forward", title: "Forward To", look: "form", back: BEHIND_CHAT },
+  {
+    name: "chat-starred/[chatKey]",
+    title: "Starred Messages",
+    look: "form",
+    back: CHEVRON,
+  },
+  // A search of one chat is a screen pushed over its conversation (Search of every chat is the bar on Chats), its results in Google's Settings look on Android.
+  { name: "search/index", title: "Search", look: "search", back: BEHIND_CHAT },
 ] as const;
 
 /**
@@ -76,17 +99,26 @@ const ONBOARDING_ROUTE = {
   headerBackButtonDisplayMode: "minimal",
 } as const;
 
+/** The bar options of each look a header screen takes, as `useBar` gives them. */
+type HeaderLooks = {
+  form: BarOptions;
+  standard: BarOptions;
+  grouped: BarOptions;
+};
+
 /** The route of each, as an element, for the stack to list: the lists that scroll under the iOS bar take `form` (`grouped` on Android). */
-function headerScreens(form: r<BarOptions>) {
+function headerScreens(bar: r<HeaderLooks>) {
+  // The stack's options type is mutable but expo-router only reads it.
+  const looks = {
+    form: bar.form as BarOptions,
+    plain: {},
+    search: { ...(bar.standard as BarOptions), ...(bar.grouped as BarOptions) },
+  };
   return HEADER_SCREENS.map((screen) => (
     <Stack.Screen
       key={screen.name}
       name={screen.name}
-      options={{
-        title: screen.title,
-        // The stack's options type is mutable but expo-router only reads it.
-        ...(screen.form ? (form as BarOptions) : {}),
-      }}
+      options={{ title: screen.title, ...looks[screen.look], ...screen.back }}
     />
   ));
 }
@@ -187,18 +219,13 @@ function Routes() {
       {/* Chat settings are a native form below the platform's bar, in Google's Settings look on Android; its back button returns to the conversation, and the avatar block is the form's first row. */}
       <Stack.Screen
         name="chat-settings/[chatKey]"
-        options={{ title: "Chat Settings", ...bar.form }}
+        options={{ title: "Chat Settings", ...bar.form, ...BEHIND_CHAT }}
       />
-      {headerScreens(bar.form)}
+      {headerScreens(bar)}
       {/* The photo viewer is the whole screen over the conversation, with the platform's bar over the photo. */}
       <Stack.Screen
         name="media/photo"
         options={{ ...MEDIA_VIEWER, ...bar.standard }}
-      />
-      {/* Search of every chat is the search bar on Chats (this route opens it); a search of one chat is a screen pushed over its conversation, with a search bar of its own, its results in Google's Settings look on Android. */}
-      <Stack.Screen
-        name="search/index"
-        options={{ title: "Search", ...bar.standard, ...bar.grouped }}
       />
       {/* The sources of a memory are the platform's sheet over Search, half height or full. */}
       <Stack.Screen
@@ -240,7 +267,7 @@ function Routes() {
       />
       <Stack.Screen
         name="ui-catalogue/[component]"
-        options={{ title: "Component", ...bar.standard }}
+        options={{ title: "Component", ...bar.standard, ...CHEVRON }}
       />
     </ShellStack>
   );

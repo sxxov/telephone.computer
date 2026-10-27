@@ -175,6 +175,10 @@ export const JOBS: Readonly<Record<KitFolder, readonly KitJob[]>> = {
     },
     { job: "Someone else's page inside the app: a sign-in", owner: "WebPage" },
     { job: "A route shown as a sheet", owner: "SheetScreen" },
+    {
+      job: "A pushed route's first frame: its skeleton, before its content mounts",
+      owner: "PushedScreen",
+    },
     { job: "The bar of selection mode", owner: "SelectionBar" },
     {
       job: "What every route runs in: safe areas, keyboard, the service hosts",

@@ -28,6 +28,23 @@ const NAMES = [
   "Dentist",
 ];
 
+/** The names above that are group chats: their avatars take the group's shape (Android's rounded square), as in the app. */
+const GROUPS = new Set([
+  "Tan family",
+  "Office — Q4 launch",
+  "Badminton Thursdays",
+  "Book club",
+]);
+
+/** A sample chat's avatar: a person's circle, or a group's shape. */
+function avatarOf(title: string) {
+  return {
+    kind: "avatar",
+    name: title,
+    ...(GROUPS.has(title) ? { group: true } : {}),
+  } as const;
+}
+
 const PREVIEWS = [
   "See you at 8, I'll bring the durian",
   "Ah Ma's birthday dinner is on Saturday",
@@ -56,7 +73,7 @@ export function chatRow(chat: r<SampleChat>) {
       density="chat"
       title={chat.title}
       subtitle={chat.preview}
-      leading={{ kind: "avatar", name: chat.title }}
+      leading={avatarOf(chat.title)}
       meta={{
         time: chat.time,
         ...(chat.badge === undefined ? {} : { badge: chat.badge }),
@@ -76,7 +93,7 @@ export function pickedChatRow(chat: r<SampleChat>) {
       density="chat"
       title={chat.title}
       subtitle={chat.preview}
-      leading={{ kind: "avatar", name: chat.title }}
+      leading={avatarOf(chat.title)}
       selection={{ kind: "multi", selected: PICKED.has(chat.id) }}
       meta={{ time: chat.time }}
       onPress={NOTHING}
@@ -91,7 +108,7 @@ export function personRow(chat: r<SampleChat>, index: number, count: number) {
       density="contact"
       title={chat.title}
       subtitle="WhatsApp"
-      leading={{ kind: "avatar", name: chat.title }}
+      leading={avatarOf(chat.title)}
       segment={{ index, count }}
       onPress={NOTHING}
     />

@@ -84,8 +84,12 @@ export function ShellStack(props: r<{ children: ReactNode }>) {
   );
 }
 
-/** iOS 26 draws a scroll edge effect under a bar, only where content scrolls beneath it. */
-const SCROLL_EDGE = { top: "automatic" } as const;
+/**
+ * iOS 26 draws a scroll edge effect under a bar, only where content scrolls beneath it. It is the soft one on every
+ * page: the page's tone fading content out under the bar. `automatic` drew a frosted band with a 1 px rule at the
+ * bar's foot over a scrolled kit page (the art director's checks on the Context menu page, AD4-3's class).
+ */
+const SCROLL_EDGE = { top: "soft" } as const;
 
 /**
  * The route options of a screen whose list scrolls under the native bar (ui.md

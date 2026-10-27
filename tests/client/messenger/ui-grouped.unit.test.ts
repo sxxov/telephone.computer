@@ -141,11 +141,11 @@ test("Settings, chat settings and the lists opened from it take the look: their 
   for (const name of ["chat-gallery/[chatKey]", "chat-starred/[chatKey]"])
     expect(layout).toMatch(
       new RegExp(
-        `name: "${name.replace(/[[\]]/gu, "\\$&")}",[^}]*form: true`,
+        `name: "${name.replace(/[[\]]/gu, "\\$&")}",[^}]*look: "form"`,
         "u",
       ),
     );
-  expect(layout).toContain("{headerScreens(bar.form)}");
+  expect(layout).toContain("{headerScreens(bar)}");
   // Each screen is the kit's `FormScreen` from its public API: the page is the route's, so the screen asks for no grouped page of its own.
   for (const screen of [
     "src/features/account/screens/SettingsScreen.tsx",

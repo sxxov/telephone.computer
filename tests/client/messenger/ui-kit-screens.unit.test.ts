@@ -12,6 +12,7 @@ const RFC = [
   "FlowStack",
   "FormScreen",
   "ListScreen",
+  "PushedScreen",
   "ScreenHeader",
   "SearchScopes",
   "SelectionBar",
@@ -39,6 +40,12 @@ folderContract("screens", RFC, {
   // The navigator: its routes are the stack's children, and a bar option set is a hook's data, not a drawing.
   ShellStack: { props: { children: "Routes" }, shows: "Routes" },
   useBar: { props: {}, hook: true, quiet: true },
+  // A pushed route draws its skeleton first and its content once the push has ended.
+  PushedScreen: {
+    props: { skeleton: "Skeleton", children: "Content" },
+    quiet: true,
+    shows: "Skeleton",
+  },
   // It takes the hold and returns: nothing is drawn.
   holdSplashForIcons: { props: {}, quiet: true },
   BrandPage: {
