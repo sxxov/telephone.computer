@@ -6,6 +6,7 @@ import {
   type MemoryRowProps,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { sampleDay, sampleWhen } from "../sampleTime";
 
 const CHATS: readonly (ChatRowProps & { name: string })[] = [
   {
@@ -13,7 +14,7 @@ const CHATS: readonly (ChatRowProps & { name: string })[] = [
     title: "Family",
     preview: "see you at 8, and bring the cake",
     sender: "Aisha",
-    time: "09:41",
+    time: sampleWhen(0, 9, 41),
     unread: 3,
     avatar: { name: "Family", badge: "whatsapp", kind: "group" },
     onPress: NOTHING,
@@ -23,7 +24,7 @@ const CHATS: readonly (ChatRowProps & { name: string })[] = [
     title: "+1 555-010-0006",
     note: "~Ben · Work phone",
     preview: "Thanks, I will collect it this evening",
-    time: "Oct 17",
+    time: sampleWhen(10, 16, 5),
     unread: 1,
     avatar: { name: "Ben", badge: "whatsapp" },
     onPress: NOTHING,
@@ -32,7 +33,7 @@ const CHATS: readonly (ChatRowProps & { name: string })[] = [
     name: "Read",
     title: "Ben",
     preview: "Thanks!",
-    time: "Yesterday",
+    time: sampleWhen(1, 21, 15),
     avatar: { name: "Ben", badge: "instagram" },
     onPress: NOTHING,
   },
@@ -66,7 +67,7 @@ const MEMORIES: readonly (MemoryRowProps & {
     name: "In search: yours",
     text: "Dinner on Friday at 8, at the usual place",
     owner: "Yours",
-    source: { title: "Tan family · 12 Oct", network: "whatsapp" },
+    source: { title: `Tan family · ${sampleDay(15)}`, network: "whatsapp" },
     space: "Family Space",
     sources: "2 sources",
     onPress: NOTHING,
@@ -75,7 +76,7 @@ const MEMORIES: readonly (MemoryRowProps & {
     name: "Shared, and replaced",
     text: "Court 3 is booked for Saturday",
     owner: "Shared by Mei",
-    source: { title: "Badminton · 9 Oct", network: "instagram" },
+    source: { title: `Badminton · ${sampleDay(18)}`, network: "instagram" },
     replacedBy: "Replaced by “Court 5 is booked for Saturday”",
     sources: "1 source",
     onPress: NOTHING,
@@ -94,7 +95,7 @@ const MEMORIES: readonly (MemoryRowProps & {
     size: "heading",
     text: "Dinner on Friday at 8",
     owner: "Yours",
-    source: { title: "Family Space · 12 Oct" },
+    source: { title: `Family Space · ${sampleDay(15)}` },
   },
 ];
 

@@ -4,11 +4,11 @@ import {
   EmptyStatePage,
   FormRowPage,
   FormSectionPage,
-  LetterIndexPage,
   ListStatusPage,
   PagedSectionPage,
 } from "./pages";
 import { FormBlockPage } from "./blockPage";
+import { LetterIndexPage } from "./letterIndexPage";
 import { GroupedListPage } from "./groupedPage";
 import { ListSectionPage, RowPage, SelectionMarkPage } from "./rowPages";
 

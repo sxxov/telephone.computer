@@ -34,6 +34,17 @@ const STYLES: readonly TextProps["textStyle"][] = [
 
 const TONES = ["default", "secondary", "tertiary", "destructive"] as const;
 
+/**
+ * What a style shows on its page: words, and for `display` a number, which is
+ * what the style is for (a big number over a small unit) and fits the screen's
+ * width at the largest text, in a native host too, where a line does not wrap.
+ */
+function samples(style: TextProps["textStyle"]): readonly [string, string] {
+  return style === "display"
+    ? ["12,480", "7,300"]
+    : ["Dinner on Friday", "Aisha Rahman"];
+}
+
 const LONG =
   "A long line that is cut short at the end of its last line, as a row title or a preview is when the words run on";
 
@@ -68,9 +79,9 @@ export function TextPage() {
     <Variants>
       {STYLES.map((style) => (
         <Variant key={style} name={`${style}, regular and strong`}>
-          <Text textStyle={style}>Dinner on Friday</Text>
+          <Text textStyle={style}>{samples(style)[0]}</Text>
           <Text textStyle={style} strong>
-            Aisha Rahman
+            {samples(style)[1]}
           </Text>
         </Variant>
       ))}
@@ -134,11 +145,11 @@ export function NativeTextPage() {
       {STYLES.map((style) => (
         <Variant key={style} name={style}>
           <NativeHost matchContents>
-            <NativeText textStyle={style}>Dinner on Friday</NativeText>
+            <NativeText textStyle={style}>{samples(style)[0]}</NativeText>
           </NativeHost>
           <NativeHost matchContents>
             <NativeText textStyle={style} strong>
-              Aisha Rahman
+              {samples(style)[1]}
             </NativeText>
           </NativeHost>
         </Variant>

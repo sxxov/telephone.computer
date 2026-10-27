@@ -38,12 +38,12 @@ type RadiusRoles = {
   /** A list group's outside corners and the corners between its segments. */
   segmentOuter: number;
   segmentInner: number;
-  /** A sheet or a dialog. */
+  /**
+   * The top corners of a container the app draws like a sheet: a dialog on
+   * Android, the contained chat list and the reply sheet on iOS. The system's
+   * own sheets draw their own corners, and so do Material's menus (Compose).
+   */
   sheet: number;
-  /** A menu's container, its items, and an item at the container's edge or picked. */
-  menu: number;
-  menuItem: number;
-  menuItemOuter: number;
   /** A bubble's outer corner, and one that touches a neighbouring bubble or is its tail. */
   bubble: number;
   bubbleJoined: number;
@@ -63,24 +63,28 @@ type RadiusRoles = {
 /** How far a row sits inside a timeline card. */
 const CARD_INSET = 6;
 
-/** iOS: cards 18, capsules for controls; the system draws its own menus and sheets. */
+/**
+ * iOS: one card radius (18) for cards, list groups and the timeline's cards,
+ * and capsules for controls. The system draws its own menus, alerts and
+ * sheets, and the app writes none of their radii (AD0-17).
+ */
+const IOS_CARD = 18;
+const IOS_JOINED = 6;
+
 const IOS_ROLES: RadiusRoles = {
   control: FULL,
   field: 12,
   chip: FULL,
-  card: 18,
-  segmentOuter: 18,
+  card: IOS_CARD,
+  segmentOuter: IOS_CARD,
   segmentInner: 0,
   sheet: 30,
-  menu: M3_CORNER.large,
-  menuItem: M3_CORNER.extraSmall,
-  menuItemOuter: M3_CORNER.medium,
   bubble: 18,
-  bubbleJoined: 6,
+  bubbleJoined: IOS_JOINED,
   thumbnail: 12,
-  inlineCard: 20,
-  inlineCardInner: concentric(20, CARD_INSET),
-  inlineCardJoined: M3_CORNER.extraSmall,
+  inlineCard: IOS_CARD,
+  inlineCardInner: concentric(IOS_CARD, CARD_INSET),
+  inlineCardJoined: IOS_JOINED,
   buttonLarge: IOS_SIZES.control.button.large / 2,
   messageField: IOS_SIZES.hit / 2,
 };
@@ -94,9 +98,6 @@ const ANDROID_ROLES: RadiusRoles = {
   segmentOuter: M3_CORNER.large,
   segmentInner: M3_CORNER.extraSmall,
   sheet: M3_CORNER.extraLarge,
-  menu: M3_CORNER.large,
-  menuItem: M3_CORNER.extraSmall,
-  menuItemOuter: M3_CORNER.medium,
   bubble: 18,
   bubbleJoined: 6,
   thumbnail: M3_CORNER.small,

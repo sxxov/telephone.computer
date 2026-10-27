@@ -13,6 +13,7 @@ import { useBar } from "../../shell/ShellStack";
 import { corners } from "../../theme/radius";
 import { NOTHING, Variant, Variants } from "../Demo";
 import { SAMPLE_PICTURE } from "../sampleImage";
+import { sampleClock } from "../sampleTime";
 
 const VIEWERS: Readonly<Record<string, MediaViewerProps>> = {
   photo: {
@@ -62,7 +63,7 @@ const FRAME = {
     bottomRight: 15,
     bottomLeft: 3,
   }),
-  pill: "08:46",
+  pill: sampleClock(8, 46),
 };
 
 const PHOTOS: readonly (MessagePhotoProps & { name: string })[] = [

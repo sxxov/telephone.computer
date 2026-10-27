@@ -68,12 +68,18 @@ const LADDER = {
 } as const;
 
 /**
- * A disabled control's fill, on both platforms (AD0-10, AD0-112), opaque:
- * quieter than every enabled control and never between the page and the
- * enabled tonal fill. In light it is lighter than the page and clearly lighter
- * than the tonal grey; in dark it sits nearer the page than the fill does.
+ * A disabled control's fill, on both platforms (AD0-10, AD0-112, AD1-8),
+ * opaque: quieter than every enabled control and never between the page and
+ * the enabled tonal fill, or a disabled primary reads as a secondary with a
+ * faint label. In light it is lighter than the page, as far from it as from
+ * white, so its capsule is as plain on the page as on a white group: that is
+ * the most a fill can separate there (the page is only 1.16:1 from white on
+ * Android, 1.12:1 on iOS). In dark it sits nearer the page than the fill does.
  */
-const DISABLED_FILL = pair(grey(245), grey(20));
+const DISABLED_FILL = {
+  ios: pair(grey(249), grey(20)),
+  android: pair(grey(247), grey(20)),
+} as const;
 
 /**
  * iOS's tones: neutral stand-ins for the system's grey colours, which lean
@@ -91,7 +97,7 @@ export const IOS_TONES: Record<Tone, Pair> = {
   tertiaryLabel: pair(greyAlpha(60, 0.3), greyAlpha(235, 0.3)),
   disabledLabel: pair(greyAlpha(60, 0.6), greyAlpha(235, 0.3)),
   separator: pair(greyAlpha(60, 0.29), greyAlpha(84, 0.65)),
-  disabledFill: DISABLED_FILL,
+  disabledFill: DISABLED_FILL.ios,
 };
 
 /** What Increase Contrast draws on iOS for the text tones that are not system colours. */
@@ -117,7 +123,7 @@ export const ANDROID_TONES: Record<Tone, Pair> = {
   tertiaryLabel: pair(grey(115), grey(138)),
   disabledLabel: pair(greyAlpha(23, 0.38), greyAlpha(237, 0.38)),
   separator: pair(grey(202), grey(51)),
-  disabledFill: DISABLED_FILL,
+  disabledFill: DISABLED_FILL.android,
 };
 
 /**
@@ -207,20 +213,21 @@ export const NETWORK = {
 /**
  * The colours a person can give a Space icon, in the order of the contract's
  * `GROUP_ICON_COLORS`: the person's content, not the app's brand (C135), so
- * they keep their hues (C144). Light is a pale fill with dark text; dark is a
- * clear, saturated mid-tone of the same hue with pale text, never a muddy
- * brown, maroon or navy (AD0-60).
+ * they keep their hues (C144). Light is a soft fill, deep enough to read as a
+ * shape on the page (about 1.2:1 against Android's, 1.25:1 against iOS's, 1.4:1
+ * against white; AD1-15), with dark text; dark is a clear, saturated mid-tone
+ * of the same hue with pale text, never a muddy brown, maroon or navy (AD0-60).
  */
 export const SPACE_ICON_COLOURS: readonly {
   readonly fill: Pair;
   readonly text: Pair;
 }[] = [
-  { fill: pair("#E4ECF7", "#2960AE"), text: pair("#24456E", "#CCE1FF") },
-  { fill: pair("#F6E7DC", "#AA470E"), text: pair("#7A3E14", "#FFDFCC") },
-  { fill: pair("#E3F1E6", "#2E7A45"), text: pair("#1F5A2E", "#CCFFDB") },
-  { fill: pair("#EFE5F5", "#733B9B"), text: pair("#5A2D78", "#EACCFF") },
-  { fill: pair("#F5E9E9", "#A3334F"), text: pair("#7A2323", "#FFCCD9") },
-  { fill: pair("#E6EEF0", "#20777E"), text: pair("#21505A", "#CCFBFF") },
+  { fill: pair("#CBDBF3", "#2960AE"), text: pair("#24456E", "#CCE1FF") },
+  { fill: pair("#F5D3C0", "#AA470E"), text: pair("#7A3E14", "#FFDFCC") },
+  { fill: pair("#BCE4C6", "#2E7A45"), text: pair("#1F5A2E", "#CCFFDB") },
+  { fill: pair("#E7D3F0", "#733B9B"), text: pair("#5A2D78", "#EACCFF") },
+  { fill: pair("#F4D1DA", "#A3334F"), text: pair("#7A2323", "#FFCCD9") },
+  { fill: pair("#BAE1E5", "#20777E"), text: pair("#21505A", "#CCFBFF") },
 ];
 
 /**

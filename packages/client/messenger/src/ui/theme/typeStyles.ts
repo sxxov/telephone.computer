@@ -77,8 +77,15 @@ type SwiftUITextStyle =
   | "caption"
   | "caption2";
 
-/** What SwiftUI's `font` modifier takes for a style. */
-type SwiftUIFont = { textStyle: SwiftUITextStyle; weight: SwiftUIWeight };
+/**
+ * What SwiftUI's `font` modifier takes for a style: a text style, which grows
+ * with Dynamic Type, or, for the one style past the system's scale (`display`),
+ * a point size, which does not grow (the modifier scales a size only for a
+ * custom font family).
+ */
+type SwiftUIFont =
+  | { textStyle: SwiftUITextStyle; weight: SwiftUIWeight }
+  | { size: number; weight: SwiftUIWeight };
 /** What a Compose `Text` style takes for a style. */
 type ComposeFont = { typography: TypographyStyle; fontWeight: FontWeight };
 
@@ -167,6 +174,21 @@ function ios(
   };
 }
 
+/**
+ * iOS's `display`: React Native draws it on the Large Title ramp at 60, but
+ * SwiftUI has no text style past Large Title (34), so a native host draws the
+ * same size fixed, in the same weight (AD0-14).
+ */
+function iosDisplay(
+  metrics: readonly [number, number],
+  weight: SwiftUIWeight,
+): IosStyle {
+  return {
+    ...ios("largeTitle", metrics, weight, { compact: true }),
+    swiftUI: { size: metrics[0], weight },
+  };
+}
+
 /** Android: strong is M3's emphasized weight, 500 on a regular style and 600 on a medium one; tracking is M3's. */
 function android(
   typography: TypographyStyle,
@@ -192,7 +214,7 @@ function android(
 export const IOS_TYPE_STYLES: Record<TypeStyleName, IosStyle> = {
   screenTitle: ios("largeTitle", [34, 41], "bold"),
   heading: ios("title2", [22, 28], "semibold"),
-  display: ios("largeTitle", [60, 72], "bold", { compact: true }),
+  display: iosDisplay([60, 72], "bold"),
   sectionHeader: ios("title3", [20, 25], "bold"),
   rowTitle: ios("body", [17, 22], "regular"),
   body: ios("body", [17, 22], "regular"),

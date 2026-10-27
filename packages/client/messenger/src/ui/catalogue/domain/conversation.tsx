@@ -27,6 +27,7 @@ import {
   type TimelineEntry,
 } from "../../index";
 import { NOTHING, Variant, Variants } from "../Demo";
+import { sampleClock, sampleRelativeDay } from "../sampleTime";
 
 /**
  * The conversation's page tone under a page's variants: a bubble and the
@@ -57,6 +58,9 @@ const OUT = { topLeft: 18, topRight: 18, bottomRight: 6, bottomLeft: 18 };
 const FIRST_IN = IN;
 const LAST_IN = { topLeft: 6, topRight: 18, bottomRight: 18, bottomLeft: 6 };
 
+/** When the sample messages were sent, as the phone writes a time. */
+const SENT = sampleClock(8, 44);
+
 function view(overrides: r<Partial<BubbleView>>): BubbleView {
   return {
     mine: false,
@@ -65,12 +69,12 @@ function view(overrides: r<Partial<BubbleView>>): BubbleView {
     quote: null,
     text: "Lunch at 12, bring the durian",
     removed: false,
-    time: "08:44",
+    time: SENT,
     sentAt: 0,
     edited: false,
     status: null,
     photo: false,
-    label: "Lunch at 12, bring the durian, 08:44",
+    label: `Lunch at 12, bring the durian, ${SENT}`,
     ...overrides,
   };
 }
@@ -149,7 +153,7 @@ export function BubblePage() {
 type Sample = { kind: "message"; key: string; view: BubbleView };
 
 const ROWS: readonly TimelineEntry<Sample>[] = [
-  { kind: "day", key: "day", label: "Today" },
+  { kind: "day", key: "day", label: sampleRelativeDay(0) },
   { kind: "message", key: "1", view: view({ text: "Dinner on Friday?" }) },
   {
     kind: "message",

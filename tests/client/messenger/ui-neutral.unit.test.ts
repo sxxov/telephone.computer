@@ -52,6 +52,8 @@ const MEANING: readonly TokenSpec[] = [
   content.networkMessenger,
 ];
 const KINDS: ThemeKind[] = ["ios", "ios-dark", "android", "android-dark"];
+/** The least a Space icon's container is set from the surface it sits on, so its shape reads (AD1-15). */
+const SHAPE_MIN = 1.15;
 
 /** Every colour a role is drawn from: both platforms, both appearances, and an iOS Increase Contrast value. */
 function valuesOf(spec: r<TokenSpec>): { platform: Platform; value: string }[] {
@@ -195,6 +197,15 @@ test("the Space icon colours are their own palette: six hues in the contract's o
         expect(
           contrast(drawnSpec(platform, scheme, COLOR_ROLES.text.primary), fill),
         ).toBeGreaterThanOrEqual(GRAPHIC_MIN);
+        // The container reads as a shape on the page and on a raised group, in both appearances (AD1-15).
+        for (const surface of [
+          COLOR_ROLES.surface.screen.base,
+          COLOR_ROLES.surface.screen.raised,
+        ])
+          expect(
+            contrast(fill, drawnSpec(platform, scheme, surface)),
+            `${platform} ${scheme}`,
+          ).toBeGreaterThanOrEqual(SHAPE_MIN);
       }
     }
 });

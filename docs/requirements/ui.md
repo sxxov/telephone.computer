@@ -68,7 +68,7 @@ Colours come from one design system of semantic tokens in the style of shadcn an
 | `line.separator` (border) | rgba(60,60,60,0.29) / rgba(84,84,84,0.65) | #CACACA / #333333 | Inset hairlines and dividers |
 | `state.pressed` | #D8D8D8 / #3A3A3A | rgba(23,23,23,0.10) / rgba(237,237,237,0.10) | A pressed row's highlight; Android's ripple |
 | `state.selected` (container) | #D8D8D8 / #3A3A3A | #D8D8D8 / #3A3A3A | A menu's picked item, an icon container |
-| `state.disabledFill` (disabled) | #F5F5F5 / #141414 | #F5F5F5 / #141414 | A disabled control's fill |
+| `state.disabledFill` (disabled) | #F9F9F9 / #141414 | #F7F7F7 / #141414 | A disabled control's fill: opaque, lighter than the page and as far from it as from white in light |
 | `scrim.modal`, `scrim.media` | rgba(0,0,0,0.32) / rgba(0,0,0,0.50); rgba(0,0,0,0.55) | the same | Behind a modal sheet or dialog (§0 R-9); the pill behind a photo's time |
 
 The values are theme v2's (`src/ui/theme/reference.ts`, roles in `colors.ts`, UL-02). The ladder is pinned by a test: a raised surface is lighter than its base in both contexts, light and dark (§0 R-1), and every grey the app picks is pure greyscale on both platforms (§0 R-2); system bars, menus, alerts and the keyboard keep their own colours.
@@ -224,7 +224,7 @@ Emphasis is the same size at weight 500 to 600 (M3's emphasized styles), never a
 | Segmented list group | large (16) outside, extra small (4) between segments (`segmentOuter`, `segmentInner`) |
 | Card, bubble group, inline group | large (16) (`card`) |
 | Bottom sheet, dialog | extra large (28) at the top / all round (`sheet`) |
-| Menu | large (16) container; items extra small (4), the first and last medium (12) at the outside, the selected item medium (12) (`menu`, `menuItem`, `menuItemOuter`) |
+| Menu | Compose's Expressive menu draws its own shapes (large container, small item corners); the theme has no role for it |
 | Buttons, icon buttons, the search field, chips and pills | full (`control`, `chip`); the FAB large (16) |
 | Text field | extra small (4) (`field`) |
 

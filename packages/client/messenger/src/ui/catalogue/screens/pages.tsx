@@ -17,6 +17,7 @@ import {
 } from "../../index";
 import { useTheme } from "../../theme/useTheme";
 import { NOTHING } from "../Demo";
+import { sampleClock } from "../sampleTime";
 import {
   CHATS,
   chatRow,
@@ -159,7 +160,7 @@ function SettingsSections() {
         <FormRow
           title="Quiet hours"
           leading={{ kind: "icon", icon: "clock" }}
-          trailing={{ kind: "value", value: "22:00" }}
+          trailing={{ kind: "value", value: sampleClock(22, 0) }}
           onPress={NOTHING}
         />
       </FormSection>

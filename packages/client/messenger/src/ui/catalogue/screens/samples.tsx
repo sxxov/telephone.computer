@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Row, type ScreenHeaderProps } from "../../index";
 import { NOTHING } from "../Demo";
+import { sampleWhen } from "../sampleTime";
 
 /** A chat of the sample list. */
 export type SampleChat = {
@@ -40,7 +41,10 @@ export const CHATS: readonly SampleChat[] = NAMES.map(
     id: String(index),
     title,
     preview: PREVIEWS[index % PREVIEWS.length] ?? "",
-    time: index < 3 ? `09:${String(41 - index * 7)}` : "Yesterday",
+    time:
+      index < 3
+        ? sampleWhen(0, 9, 41 - index * 7)
+        : sampleWhen(index - 2, 18, 0),
     ...(index < 2 ? { badge: 3 - index } : {}),
   }),
 );

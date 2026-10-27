@@ -6,14 +6,12 @@ import {
   FormRow,
   FormScreen,
   FormSection,
-  LetterIndex,
   ListStatus,
   PagedSection,
   TextField,
   type EmptyStateProps,
   type FormRowProps,
   type FormSectionProps,
-  type LetterIndexProps,
   type ListStatusProps,
   type PagedSectionProps,
   type RowContent,
@@ -357,24 +355,6 @@ export function EmptyStatePage() {
           <EmptyState {...empty} />
         </Variant>
       ))}
-    </Variants>
-  );
-}
-
-const LETTERS: LetterIndexProps["letters"] = [
-  "A",
-  "B",
-  "C",
-  "D",
-  "E",
-  "F",
-  "#",
-];
-
-export function LetterIndexPage() {
-  return (
-    <Variants>
-      <LetterIndex letters={LETTERS} onChange={NOTHING} />
     </Variants>
   );
 }

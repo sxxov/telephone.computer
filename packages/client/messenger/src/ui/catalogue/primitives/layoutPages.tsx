@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+import { View } from "react-native";
 import {
   Box,
   Icon,
@@ -11,6 +13,9 @@ import {
   type SurfaceProps,
   type TouchableProps,
 } from "../../index";
+import { SurfaceContext } from "../../primitives/surfaceContext";
+import { pageColor, pageSurface } from "../../screens/surfaces";
+import { useTheme } from "../../theme/useTheme";
 import { NOTHING, Note, Variant, Variants } from "../Demo";
 import { Disabled } from "./pages";
 
@@ -32,7 +37,31 @@ function Holding(props: r<{ name: string }>) {
   );
 }
 
+/**
+ * A grouped page's own tone, which this page's levels sit on: the catalogue's
+ * scroll is the plain page (white on iOS), where nothing is lighter than the
+ * page, so a raised surface there takes the inset tone (§0 R-1).
+ */
+function OnGroupedPage(props: r<{ children: ReactNode }>) {
+  const theme = useTheme();
+  const page = pageSurface(theme, "page");
+  return (
+    <SurfaceContext value={page}>
+      <View
+        style={{
+          backgroundColor: pageColor(theme, "page"),
+          borderRadius: theme.radius.card,
+          padding: theme.spacing[3],
+        }}
+      >
+        {props.children}
+      </View>
+    </SurfaceContext>
+  );
+}
+
 export function SurfacePage() {
+  const theme = useTheme();
   return (
     <Variants>
       <Note>
@@ -40,13 +69,24 @@ export function SurfacePage() {
         sits on, in light and dark (R-1); raised in a raised card steps up again
         (white is the top in light). No shadows.
       </Note>
-      <Variant name="Screen: raised and inset on the page">
-        <Holding name="On the page" />
+      <Variant name="Screen: raised and inset on the page (a grouped page)">
+        <OnGroupedPage>
+          <Holding name="On the page" />
+        </OnGroupedPage>
       </Variant>
-      <Variant name="Screen: inset and raised inside a raised card">
-        <Surface level="raised" padding="item">
-          <Holding name="A raised card" />
-        </Surface>
+      {theme.platform === "ios" ? (
+        <Variant name="Screen: the plain page (the chat list): nothing is lighter, so inset is all it holds">
+          <Surface level="inset" padding="item">
+            <Text textStyle="body">inset</Text>
+          </Surface>
+        </Variant>
+      ) : null}
+      <Variant name="Screen: inset and raised inside a raised card (on a grouped page)">
+        <OnGroupedPage>
+          <Surface level="raised" padding="item">
+            <Holding name="A raised card" />
+          </Surface>
+        </OnGroupedPage>
       </Variant>
       <Variant name="A dialog over the dimmed screen: the scrim, then the modal context">
         <Box>

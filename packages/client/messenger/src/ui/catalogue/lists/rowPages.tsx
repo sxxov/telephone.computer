@@ -12,6 +12,7 @@ import {
 import { Text } from "../../primitives/Text";
 import { useTheme } from "../../theme/useTheme";
 import { Cluster, NOTHING, Variant } from "../Demo";
+import { sampleWhen } from "../sampleTime";
 
 /**
  * A list page as a screen draws one: full width on the page's surface, so a
@@ -84,7 +85,7 @@ const CHATS: readonly (RowProps & { key: string })[] = [
     subtitleLead: "Aisha",
     lines: 2,
     leading: { kind: "avatar", name: "Family", badge: "whatsapp", group: true },
-    meta: { time: "09:41", badge: 2 },
+    meta: { time: sampleWhen(0, 9, 41), badge: 2 },
     onPress: NOTHING,
   },
   {
@@ -94,7 +95,7 @@ const CHATS: readonly (RowProps & { key: string })[] = [
     titleNote: "~Ben",
     subtitle: "Photo",
     leading: { kind: "avatar", name: "Ben Tan", badge: "instagram" },
-    meta: { time: "Yesterday" },
+    meta: { time: sampleWhen(1, 18, 20) },
     swipe: SWIPE,
     onPress: NOTHING,
   },
@@ -104,7 +105,7 @@ const CHATS: readonly (RowProps & { key: string })[] = [
     title: "Mei Ling",
     subtitle: "Thanks!",
     leading: { kind: "avatar", name: "Mei Ling" },
-    meta: { time: "Mon", badge: 12 },
+    meta: { time: sampleWhen(7, 12, 5), badge: 12 },
     onPress: NOTHING,
   },
 ];

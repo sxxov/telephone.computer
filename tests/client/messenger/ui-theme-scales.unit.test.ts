@@ -55,15 +55,27 @@ test("iOS text grows with the Dynamic Type style its SwiftUI twin names, on the 
   const scale = new Set([34, 28, 22, 20, 17, 15, 13, 11]);
   for (const name of STYLES) {
     const style = IOS_TYPE_STYLES[name];
-    const textStyle = style.swiftUI.textStyle;
-    expect<string | undefined>(style.ramp).toBe(
-      textStyle in SAME_RAMP
-        ? SAME_RAMP[textStyle as keyof typeof SAME_RAMP]
-        : textStyle,
-    );
-    // The display number is the one size past the system's scale (AD0-14); it grows on the Large Title ramp.
-    if (name === "display") expect(style.ramp).toBe("largeTitle");
-    else expect(scale.has(style.rn.fontSize), name).toBe(true);
+    // The display number is the one size past the system's scale (AD0-14): React Native grows it on the Large
+    // Title ramp, and a SwiftUI host draws the same size fixed, for SwiftUI has no text style past Large Title.
+    if (name === "display") {
+      expect(style.ramp).toBe("largeTitle");
+      expect(style.swiftUI).toEqual({
+        size: style.rn.fontSize,
+        weight: "bold",
+      });
+      expect(style.rn.fontSize).toBeGreaterThan(34);
+    } else {
+      const { swiftUI } = style;
+      if (!("textStyle" in swiftUI))
+        throw new Error(`${name} has no text style`);
+      const { textStyle } = swiftUI;
+      expect<string | undefined>(style.ramp).toBe(
+        textStyle in SAME_RAMP
+          ? SAME_RAMP[textStyle as keyof typeof SAME_RAMP]
+          : textStyle,
+      );
+      expect(scale.has(style.rn.fontSize), name).toBe(true);
+    }
     expect(style.rn.lineHeight).toBeGreaterThan(style.rn.fontSize);
     expect(ANDROID_TYPE_STYLES[name].ramp).toBeUndefined();
   }
@@ -328,7 +340,9 @@ test("an inset shape's radius is the outer radius minus the inset, never below s
   expect(concentric(18, 3)).toBe(15);
   expect(concentric(6, 3)).toBe(3);
   expect(concentric(2, 6)).toBe(0);
-  expect(IOS.radius.inlineCardInner).toBe(14);
+  // iOS has one card radius, the timeline's cards included (AD0-17); its inner row corner is concentric at the card inset.
+  expect(IOS.radius.inlineCard).toBe(IOS.radius.card);
+  expect(IOS.radius.inlineCardInner).toBe(12);
   // Controls and pills are capsules on both platforms; a bubble's corners are the same on both.
   for (const theme of [IOS, ANDROID]) {
     expect(theme.radius.control).toBeGreaterThanOrEqual(theme.size.hit);

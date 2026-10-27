@@ -30,6 +30,9 @@ const CONTEXTS = { screen: surface.screen, modal: surface.modal } as const;
  */
 const MIN_STEP = 1.1;
 
+/** The least a light disabled fill is set from the page and from white: a disabled capsule must show. */
+const MIN_DISABLED_STEP = 1.05;
+
 /** How far apart two opaque colours are in lightness, as a luminance ratio (at least 1). */
 function step(a: r<Rgba>, b: r<Rgba>): number {
   const [high, low] = [luminance(a), luminance(b)].sort(
@@ -174,6 +177,16 @@ test("a disabled fill is opaque and quieter than every enabled fill: in light li
       expect(
         step(disabled, drawn(platform, scheme, levels.inset)),
       ).toBeGreaterThanOrEqual(MIN_STEP);
+      // Its capsule reads on the page and on a white group alike (AD1-8): it is as far from white as from the
+      // page, the most one fill can be, for the page is only 1.1:1 from white.
+      expect(
+        step(disabled, page),
+        `${platform} on the page`,
+      ).toBeGreaterThanOrEqual(MIN_DISABLED_STEP);
+      expect(
+        step(disabled, drawn(platform, scheme, levels.raised)),
+        `${platform} on white`,
+      ).toBeGreaterThanOrEqual(MIN_DISABLED_STEP);
     }
   }
 });
