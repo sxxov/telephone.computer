@@ -339,7 +339,7 @@ await mock.module(
   ),
   () =>
     Object.fromEntries(
-      "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView"
+      "MenuButtonView ChipView ButtonView IconButtonView SearchFieldView ConnectedButtonGroupView InfoPopoverView"
         .split(" ")
         .map((name) => [name, host(name)]),
     ),
@@ -389,7 +389,6 @@ await mock.module(
     scrollEdgeAvailable: () => scrollEdge.available,
   }),
 );
-
 await mock.module(resolved("@expo/ui/jetpack-compose/modifiers"), () => ({
   alpha: modifier("alpha", "alpha"),
   background: modifier("background", "color"),

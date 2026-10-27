@@ -1,15 +1,10 @@
 import { Stack } from "expo-router";
-import type { ColorValue } from "react-native";
+import { useEffect, useMemo, useRef, type ComponentProps } from "react";
 import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
-import { systemTimers } from "../../timers";
+  SearchBarFillView,
+  searchBarFillAvailable,
+} from "../../../modules/search-bar-fill";
 import { useTheme } from "../theme/useTheme";
-import { reapplied } from "./barFill";
 import { searchColors } from "./colors";
 import { attachSearch } from "./searchHandle";
 import { useEchoedQuery, type SearchState } from "./searchState";
@@ -51,38 +46,6 @@ function useBarRef(handle: SearchFieldProps["handle"]) {
 }
 
 /**
- * When, after search starts, the kit gives the field its fill again: the
- * system draws its own glass over the field while the bar opens and the
- * keyboard rises (about a third of a second, longer with the keyboard), and
- * each of these moments is one the system may have drawn last.
- */
-const REAPPLY_AT_MS = [120, 300, 600, 1000] as const;
-
-/**
- * The field's fill: the kit's, and while search is active the same fill given
- * again at `REAPPLY_AT_MS` (alternating with its twin, so each is a change the
- * native bar acts on), so the active field is the flat inset grey of the field
- * at rest, never the system's rimmed white glass (AD1-1). One-shot timers
- * after an event, not polling.
- */
-function useBarFill(fill: r<ColorValue>, active: boolean): ColorValue {
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    if (!active) {
-      setStep(0);
-      return undefined;
-    }
-    const cancels = REAPPLY_AT_MS.map((ms: number, index: number) =>
-      systemTimers.after(ms, () => setStep(index + 1)),
-    );
-    return () => {
-      for (const cancel of cancels) cancel();
-    };
-  }, [active]);
-  return step % 2 === 1 ? reapplied(fill) : fill;
-}
-
-/**
  * iOS, under a large title: the navigation bar's own search field
  * (`Stack.SearchBar`), stacked under the title and kept there at rest
  * (`hideWhenScrolling={false}`; UL-07 measured it 44 pt, 16 pt under the
@@ -101,7 +64,6 @@ export function SearchHeaderIos(
   const bar = useBarRef(props.handle);
   const colors = searchColors(useTheme(), "header");
   const { state } = props;
-  const fill = useBarFill(colors.container, state.active);
   // What the bar shows: the last text it reported, or the last the app wrote to it.
   const inBar = useRef(props.value);
   const query = useEchoedQuery(props.value, state.change);
@@ -127,18 +89,28 @@ export function SearchHeaderIos(
     [state.begin, state.end, state.submit, report],
   );
   return (
-    <Stack.SearchBar
-      ref={bar}
-      placeholder={props.placeholder}
-      placement="stacked"
-      hideWhenScrolling={false}
-      obscureBackground={false}
-      barTintColor={fill}
-      textColor={colors.text}
-      // The caret and the close button take the text's own colour, never the system's blue (AD1-1).
-      tintColor={colors.text}
-      autoCapitalize="none"
-      {...handlers}
-    />
+    <>
+      <Stack.SearchBar
+        ref={bar}
+        placeholder={props.placeholder}
+        placement="stacked"
+        hideWhenScrolling={false}
+        obscureBackground={false}
+        barTintColor={colors.container}
+        textColor={colors.text}
+        // The caret and the close button take the text's own colour, never the system's blue (AD1-1).
+        tintColor={colors.text}
+        autoCapitalize="none"
+        {...handlers}
+      />
+      {searchBarFillAvailable() ? (
+        // Keeps the field on that fill whenever the system draws its glass over it: as search starts, and as a scrolled page pins the field (AD1-1, AD1-26).
+        <SearchBarFillView
+          fill={colors.container}
+          pointerEvents="none"
+          style={{ position: "absolute", width: 0, height: 0 }}
+        />
+      ) : null}
+    </>
   );
 }

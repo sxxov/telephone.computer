@@ -35,6 +35,16 @@ test("the container carries the system's scroll edge interaction for the bottom 
   expect(swift).toContain("removeInteraction(old)");
 });
 
+test("the bottom edge effect is soft, asked for as the page's content changes size: the interaction's own automatic style drew nothing under the controls (AD0-104, AD0-54)", () => {
+  expect(swift).toContain(
+    "scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft",
+  );
+  expect(swift).toContain("scroll.observe(\\.contentSize");
+  // No clock: the style follows the page's own changes.
+  expect(swift).not.toContain("asyncAfter");
+  expect(swift).not.toContain("Timer");
+});
+
 test("with the top edge the container marks the page's scroll view soft under the bar, and holds no interaction (AD0-51)", () => {
   expect(swift).toContain('Prop("edge")');
   expect(swift).toContain('if edge == "top" {');

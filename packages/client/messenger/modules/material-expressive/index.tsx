@@ -5,6 +5,7 @@ import type {
   ChipViewProps,
   ConnectedButtonGroupViewProps,
   IconButtonViewProps,
+  InfoPopoverViewProps,
   MenuButtonProps,
   SearchFieldViewProps,
 } from "./types";
@@ -15,6 +16,7 @@ export type {
   ConnectedButtonGroupViewProps,
   ExpressiveSize,
   IconButtonViewProps,
+  InfoPopoverViewProps,
   MenuButtonProps,
   NativeMenuItem,
   SearchFieldViewProps,
@@ -89,5 +91,14 @@ export function ConnectedButtonGroupView(
  */
 export function SearchFieldView(props: r<SearchFieldViewProps>) {
   const View = nativeView<r<SearchFieldViewProps>>("SearchFieldView");
+  return <View {...props} />;
+}
+
+/**
+ * The (i) beside a status mark with Material's rich tooltip, which opens below
+ * the (i) when there is no room above it in the page (UL-45, AD1-20).
+ */
+export function InfoPopoverView(props: r<InfoPopoverViewProps>) {
+  const View = nativeView<r<InfoPopoverViewProps>>("InfoPopoverView");
   return <View {...props} />;
 }

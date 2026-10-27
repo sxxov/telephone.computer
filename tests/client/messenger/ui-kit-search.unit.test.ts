@@ -14,6 +14,7 @@ import {
 } from "./ui.support";
 import { warmRoles } from "./ui-glyph.support";
 import { kitModule } from "./ui-kit.support";
+import { searchBarFill } from "./ui-ios-search.support";
 
 // The kit's one search field (ui-library.md §7.4, §0 R-6): its placements on
 // both platforms, its one active state, and a controlled query that a native
@@ -445,12 +446,34 @@ test("the in-place iOS search field grows with the text as the bar's own does, s
   env.window.fontScale = 1;
 });
 
-test("the bar's fill is given again as the same colour in another value, so the native bar acts on it (AD1-1)", async () => {
-  const { reapplied } = (await kitModule("fields/barFill.ts")) as {
-    reapplied: (color: unknown) => unknown;
+test("a native observer keeps the bar's field on the kit's fill whenever the system draws over it, and a build without the module draws the bar as before (AD1-1, AD1-26)", () => {
+  const props = {
+    value: "",
+    onChange: () => undefined,
+    placeholder: "Search chats",
+    placement: "header",
   };
-  const fill = env.theme.color.surface.screen.inset;
-  // Drawn alike in both appearances, yet not the value it was.
-  expect(reapplied(fill)).toEqual({ dynamic: { light: fill, dark: fill } });
-  expect(reapplied(fill)).not.toEqual(fill);
+  useThemeKind("ios");
+  const ios = draw(SearchField, props);
+  const observer = one(ios, "SearchBarFillView");
+  expect(observer.props).toMatchObject({
+    fill: env.theme.color.surface.screen.inset,
+    pointerEvents: "none",
+  });
+  // It draws nothing and takes no room beside the bar.
+  expect(styleOf(observer)).toMatchObject({
+    position: "absolute",
+    width: 0,
+    height: 0,
+  });
+  // The bar is still given the fill, for a build that has no observer.
+  searchBarFill.available = false;
+  const without = draw(SearchField, props);
+  expect(nodes(without, "SearchBarFillView")).toHaveLength(0);
+  expect(one(without, "Stack.SearchBar").props.barTintColor).toBe(
+    env.theme.color.surface.screen.inset,
+  );
+  searchBarFill.available = true;
+  useThemeKind("android");
+  expect(nodes(draw(SearchField, props), "SearchBarFillView")).toHaveLength(0);
 });

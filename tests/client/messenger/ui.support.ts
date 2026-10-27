@@ -9,6 +9,7 @@ import { everyNode, render, styleOf, textAncestor } from "./ui-nodes.support";
 import { type Href, Stack, hrefPath } from "./ui-router.support";
 // Loaded for what they put in place: the hooks, the native controls and the kit's virtualised list.
 import "./ui-native.support";
+import "./ui-ios-search.support";
 import "./ui-motion.support";
 import "./ui-list.support";
 

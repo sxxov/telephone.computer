@@ -179,3 +179,32 @@ export type SearchFieldViewProps = {
   /** The leading icon was pressed; only drawn as a button with `leadingDescription`. */
   onLeadingPress?: () => void;
 };
+
+/**
+ * The (i) beside a status mark and the rich tooltip it opens (UL-45, AD1-20):
+ * Material's own `TooltipBox` and `RichTooltip`, placed above the (i) unless
+ * the page's content area has no room for it there, then below.
+ */
+export type InfoPopoverViewProps = {
+  /** The heading of the explanation. */
+  title: string;
+  /** The explanation. */
+  body: string;
+  /** What TalkBack says for the (i): "About sync status". */
+  description: string;
+  /** The (i), the file a Material Symbol was drawn to; the view tints it with `iconColor`. */
+  icon: NativeIcon;
+  /** The (i)'s glyph box, in dp. */
+  iconSize: number;
+  iconColor?: ColorValue;
+  /** The popover's surface and its words. */
+  containerColor?: ColorValue;
+  titleColor?: ColorValue;
+  contentColor?: ColorValue;
+  /**
+   * The room at the top of the window that is not the page's, in dp: the
+   * status bar and the top app bar. The popover opens below the (i) when it
+   * would reach into it.
+   */
+  clearTop: number;
+};

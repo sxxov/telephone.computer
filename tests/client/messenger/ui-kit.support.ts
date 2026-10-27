@@ -50,7 +50,7 @@ export const JOBS = (await kitModule("jobs.ts")).JOBS as Jobs;
 /** Every string a rendered tree shows or names: its text, its nodes' labels and titles, and what a screen reader calls its controls. */
 export function words(tree: unknown): string {
   const named = everyNode(tree).flatMap((node: r<Node>) => [
-    ...["label", "title", "placeholder", "message"]
+    ...["label", "title", "placeholder", "message", "description"]
       .map((prop: string) => node.props[prop])
       .filter((value: unknown): value is string => typeof value === "string"),
     accessibilityLabelOf(node) ?? "",

@@ -20,6 +20,8 @@ type ConnectedButtonGroupViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").ConnectedButtonGroupViewProps;
 type IconButtonViewProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").IconButtonViewProps;
+type InfoPopoverViewProps =
+  import("../../../packages/client/messenger/modules/material-expressive/types").InfoPopoverViewProps;
 type MenuButtonProps =
   import("../../../packages/client/messenger/modules/material-expressive/types").MenuButtonProps;
 type NativeMenuItem =
@@ -33,6 +35,7 @@ type Views = {
   ButtonView: (props: r<ButtonViewProps>) => Drawn;
   ChipView: (props: r<ChipViewProps>) => Drawn;
   IconButtonView: (props: r<IconButtonViewProps>) => Drawn;
+  InfoPopoverView: (props: r<InfoPopoverViewProps>) => Drawn;
   SearchFieldView: (props: r<SearchFieldViewProps>) => Drawn;
 };
 
@@ -333,12 +336,23 @@ test("each view draws the native view of its own name, with the props it was giv
       onQueryChange: ignore,
     }).type,
   ).toBe("SearchFieldView");
+  expect(
+    views.InfoPopoverView({
+      title: "Sync",
+      body: "Words",
+      description: "About sync",
+      icon: "",
+      iconSize: 24,
+      clearTop: 0,
+    }).type,
+  ).toBe("InfoPopoverView");
   // Each native view is looked up once, from the app's module.
   expect(asked).toEqual([
     "MaterialExpressive.ButtonView",
     "MaterialExpressive.ChipView",
     "MaterialExpressive.IconButtonView",
     "MaterialExpressive.SearchFieldView",
+    "MaterialExpressive.InfoPopoverView",
   ]);
 });
 
@@ -377,4 +391,28 @@ test("the module draws the filled paper plane itself, for the send button (AD0-3
   const source = await read("UriIcon.kt");
   expect(source).toContain('"builtin:send"');
   expect(source).toContain("ImageVector.Builder");
+});
+
+test("the info popover's every prop is read by the Kotlin view, in Material's rich tooltip that opens below the (i) when the page has no room above it (AD1-20)", async () => {
+  const source = await read("InfoPopover.kt");
+  const props: Required<InfoPopoverViewProps> = {
+    title: "Sync",
+    body: "Your phone sends new messages.",
+    description: "About sync",
+    icon: "file:///info.png",
+    iconSize: 24,
+    iconColor: "#666666",
+    containerColor: "#FFFFFF",
+    titleColor: "#171717",
+    contentColor: "#666666",
+    clearTop: 112,
+  };
+  expectAgreement("InfoPopoverView", source, "InfoPopoverProps", props);
+  // Material's own tooltip box and rich tooltip, not a copy; only the placement is the module's.
+  expect(source).toContain("TooltipBox(");
+  expect(source).toContain("RichTooltip(");
+  expect(source).toContain("rememberRichTooltipPositionProvider(");
+  // It keeps Material's place above the (i) unless that reaches into the room the header takes, and then opens below.
+  expect(source).toContain("usual.y < clearTop");
+  expect(source).toContain("anchorBounds.bottom + spacing");
 });

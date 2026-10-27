@@ -64,7 +64,7 @@ async function onAndroid(
   useThemeKind("android");
   env.system.os = "android";
   await warmRoles(
-    ["more", "sort", "down", "check", "mute", "star", "copy", "exit"],
+    ["more", "sort", "down", "check", "mute", "star", "copy", "exit", "info"],
     env.theme.color.text.primary,
   );
   const tree = draw(component, props);
@@ -510,14 +510,27 @@ test("an info popover is a named (i) that opens the system popover on iOS and Ma
   expect(words(nodes(shown.tree, "Popover.Content"))).toContain(
     "Your phone sends new messages.",
   );
-  useThemeKind("android");
-  const tree = draw(InfoPopover, props);
-  const [tip] = nodes(tree, "RichTooltip");
-  expect(tip?.props.containerColor).toBe(env.theme.color.surface.modal.base);
-  expect(text(nodes(tip, "RichTooltip.Title"))).toBe("Sync");
-  expect(modifiersOf(nodes(tree, "IconButton")[0]!)[0]).toMatchObject({
-    contentDescription: "About sync",
+});
+
+test("on Android the (i) is the Material module's tooltip box, which opens below the (i) when the page has no room above it (AD1-20)", async () => {
+  const tree = await onAndroid(InfoPopover, {
+    title: "Sync",
+    body: "Your phone sends new messages.",
+    accessibilityLabel: "About sync",
   });
+  const [tip] = nodes(tree, "InfoPopoverView");
+  expect(tip?.props).toMatchObject({
+    title: "Sync",
+    body: "Your phone sends new messages.",
+    description: "About sync",
+    containerColor: env.theme.color.surface.modal.base,
+    titleColor: env.theme.color.text.primary,
+    contentColor: env.theme.color.text.secondary,
+    iconColor: env.theme.color.text.secondary,
+  });
+  // The room the header takes at the top of the window is the tooltip's to keep clear: none outside a navigator.
+  expect(tip?.props.clearTop).toBe(0);
+  expect(tip?.props.icon).not.toBe("");
 });
 
 // The presentation modifiers belong on the Group inside the sheet: on the sheet itself they reach the host, not the presentation (AD1-29).

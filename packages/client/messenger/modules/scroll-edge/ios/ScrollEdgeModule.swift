@@ -33,6 +33,8 @@ final class ScrollEdgeView: ExpoView {
   var edge = "bottom"
   private var interaction: UIScrollEdgeElementContainerInteraction?
   private weak var softened: UIScrollView?
+  /** What the page's scroll view is watched through, so the bottom effect is asked for again when its content changes size. */
+  private var observations: [NSKeyValueObservation] = []
   /** How many times the page was searched without finding its scroll view: a page without one is not searched for ever. */
   private var misses = 0
 
@@ -68,6 +70,23 @@ final class ScrollEdgeView: ExpoView {
     next.edge = .bottom
     addInteraction(next)
     interaction = next
+    // The page's rows arrive after this container is mounted: the style is asked for again as its content changes size.
+    observations = [
+      scroll.observe(\.contentSize, options: [.new]) { [weak self] _, _ in self?.softenBottom() },
+    ]
+    softenBottom()
+  }
+
+  /**
+   * The bottom edge effect is soft (UL-45, AD0-104, AD0-54). In a plain UIKit page the interaction alone, whose
+   * style is `automatic`, draws nothing under controls over the page's bottom, at rest or scrolled; an explicit
+   * style makes the system draw the fade under the controls and below them, at rest. In the app's own page the
+   * system adds no edge effect view at all yet, with this style or with `hard` (see the card's report), so the
+   * iOS action area stays an opaque band until that is solved; this style is the part that is known to work.
+   */
+  private func softenBottom() {
+    guard let scroll = interaction?.scrollView else { return }
+    scroll.bottomEdgeEffect.style = UIScrollEdgeEffect.Style.soft
   }
 
   /**

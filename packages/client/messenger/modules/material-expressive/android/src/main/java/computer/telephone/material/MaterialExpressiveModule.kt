@@ -26,7 +26,7 @@ class QueryEvent(@Field val query: String = "") : Record
 /**
  * Material 3 Expressive components that `@expo/ui` 57 does not expose (DR-16, UL-07, UL-07b):
  * the menu, buttons and icon buttons at the Expressive sizes, the pill-shaped filter chip, the
- * connected button group and a 48 dp search field. Each view is drawn inside `@expo/ui`'s Compose host, which supplies
+ * connected button group, a 48 dp search field and the (i) with its rich tooltip. Each view is drawn inside `@expo/ui`'s Compose host, which supplies
  * `MaterialExpressiveTheme`, the monochrome scheme and the content colour.
  */
 class MaterialExpressiveModule : Module() {
@@ -71,6 +71,10 @@ class MaterialExpressiveModule : Module() {
       Content { props ->
         SegmentedControlContent(props) { key -> onSegmentChosen(SegmentEvent(key)) }
       }
+    }
+
+    View<InfoPopoverProps>("InfoPopoverView") {
+      Content { props -> InfoPopoverContent(props) }
     }
 
     View<SearchFieldProps>("SearchFieldView") {
