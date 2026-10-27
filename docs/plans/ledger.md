@@ -1,5 +1,13 @@
 # Planning ledger
 
+## UL-43 done — 2026-10-27
+
+- **Change (art director round 1, controls and glyphs):** iOS kit buttons, icon buttons, chips and pills are flat fills with no glass material, so no rim or shadow (AD1-1, AD1-33); ui.md R-3, §1.6, §1.7, §6.x rewritten to match (orchestrator's decision, revert if the owner disagrees: Apple's own guideline keeps glass for the control layer); the iOS action area is opaque in the page colour to the screen edge, content ending 16 pt above the buttons (AD1-2, AD0-54, AD0-104 iOS); Android segmented control is an M3E connected group with full outer ends (AD1-4, new SegmentedControl.kt); compact iOS buttons keep their words' width at every size and long labels wrap (AD1-16); symbols one weight step heavier than semibold labels (AD0-9); Android button and chip gaps (AD0-19); iOS busy keeps its width (AD0-30); a filled send plane (AD0-31); the bar avatar joins the system glass (AD0-87); the lock outline (AD1-28).
+- **Behaviour changes:** iOS buttons lose Liquid Glass; the iOS action area is opaque; compact iOS buttons never take the layout's width at large text; Android send is filled.
+- **Open:** the iOS scroll edge effect never draws at rest (native round 1, needs an iOS rebuild and about 3 GiB disk); AD0-104 on Android stays an inset (no gradient); the Menu trigger and the voice glyph went to UL-44, the selection toolbar (AD0-65) to UL-42; AD0-32 is a catalogue layout.
+- **Evidence:** frames in docs/scratch/design-review/fixes/UL-43/; Android dev client rebuilt from the card's tree and installed; the card's run: 276 files each alone (2,184 pass).
+- **Gate:** all 280 messenger, contracts and snapshot files each in its own process (61 s); guard, format:check, lint, typecheck, typecheck:mobile and knip pass. Merged tip `8f558f55`.
+
 ## UL-41 done — 2026-10-27
 
 - **Change (art director round 1, fields, lists, patterns, identity, feedback):** the iOS Google button and action tiles are flat inset fills, and the active header search keeps the flat grey (re-applied after the system's glass, `barFill.ts`) (AD1-1); the in-place iOS search grows with the text (AD0-1); the sign-in wait keeps both buttons as they are (AD0-10); Android disabled tiles, the iOS phone field, ChoiceCard prices and glyph, IconList wrapping, one iOS leading column, Select All's title (AD1-3, 5, 9, 10, 11, 12, 24); the Gift cookie, a readable empty-state shape, left-aligned list status, no trackless finished bar, one remove mark, the terms line, native separator ends, the Android fast scroller, the iOS accent row tile (accent circle), "Add address" (AD0-34, 35, 44, 77, 92, 97, 99, 101, 102); no focus underline on Android fields (AD1-21).
